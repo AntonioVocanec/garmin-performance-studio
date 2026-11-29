@@ -378,10 +378,12 @@ test("keeps sleep and HRV explanations readable across viewport sizes", async ({
   await page.goto("/");
   for (const width of [390, 836, 1440]) {
     await page.setViewportSize({ width, height: 900 });
-    const context = page.locator("#today-sleep-context");
-    await expect(context).toBeVisible();
-    const size = await context.evaluate(node => parseFloat(getComputedStyle(node).fontSize));
-    expect(size).toBeGreaterThanOrEqual(14);
+    for (const selector of ["#today-sleep-context", "#today-sleep-baseline", "#today-hrv-context"]) {
+      const context = page.locator(selector);
+      await expect(context).toBeVisible();
+      const size = await context.evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+      expect(size).toBeGreaterThanOrEqual(14);
+    }
     await expect(page.locator(".hero")).not.toContainText("read-only");
     await expectActiveViewCentered(page);
   }

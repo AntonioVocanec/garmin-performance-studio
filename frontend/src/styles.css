@@ -450,6 +450,7 @@ html{scroll-padding-top:116px}
 .today-sleep-card .daily-signal-value { color: var(--violet); }
 .today-energy-card .daily-signal-value { color: var(--mint); }
 #daily-signals small, .weather-summary-card small { display: block; color: var(--muted); line-height: 1.4; font-size: var(--text-caption); }
+#daily-signals :is(.today-sleep-card, .today-hrv-card) > small { font-size: var(--text-detail); }
 #daily-signals .today-hero-link { width: 100%; gap: .5rem; margin-top: auto; padding-top: .65rem; min-height: 2rem; }
 #daily-signals .today-status-track { width: 100%; }
 .daily-battery { display: flex; align-items: center; gap: .5rem; }
