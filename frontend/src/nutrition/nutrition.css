@@ -67,6 +67,35 @@
   gap: 16px;
   align-items: start;
 }
+.nutrition-nutrient-card { min-width: 0; }
+.nutrition-nutrient-tabs {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 14px;
+  max-width: 27rem;
+  border-radius: 12px;
+  background: var(--bg);
+}
+.nutrition-nutrient-tabs button {
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: .45rem .55rem;
+  min-height: 44px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-detail);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.nutrition-nutrient-tabs button[aria-selected="true"] {
+  background: var(--surface-hi);
+  border-color: var(--line);
+  color: var(--text);
+  font-weight: 700;
+}
+.nutrition-nutrient-panels { touch-action: pan-y pinch-zoom; }
 .nutrition-day-summary {
   display: grid;
   gap: 12px;

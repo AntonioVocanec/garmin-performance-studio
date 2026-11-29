@@ -28,7 +28,7 @@ for (const [width,kcal,target,remaining,caption] of [
     const card=page.getByRole('article',{name:'Energija'});
     await expect(card.locator('.reading strong')).toHaveText(remaining);
     const layout=await card.evaluate(node=>{
-      const energy=node.getBoundingClientRect();
+      const energy=node.closest('.nutrition-nutrient-card')!.getBoundingClientRect();
       const diary=document.getElementById('nutrition-diary')!.getBoundingClientRect();
       return {verticalGap:diary.top-energy.bottom, horizontalOffset:diary.left-energy.left};
     });

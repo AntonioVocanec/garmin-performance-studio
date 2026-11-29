@@ -15,7 +15,7 @@
   const labels = [['protein','Proteini'],['carbs','Ugljikohidrati'],['fat','Masti'],['fiber','Vlakna']] as const;
 </script>
 
-<article class="panel nutrition-day-summary" aria-label="Energija">
+<article class="nutrition-day-summary" aria-label="Energija">
   <header>
     <div><h3>Energija</h3><span>{target === null ? 'Dnevni cilj nije postavljen' : 'Cilj '+fmt(target,0)+' kcal'}</span></div>
     <button type="button" class="settings" disabled={!settingsReady} onclick={onsettings} aria-label="Uredi ciljeve prehrane" title="Uredi ciljeve prehrane">⚙</button>

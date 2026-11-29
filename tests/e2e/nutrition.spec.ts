@@ -322,3 +322,195 @@ test('edits one gram of berries in the diary and recalculates stock', async ({pa
   const lots=(await (await request.get('/api/nutrition/inventory')).json()).data;
   expect(lots.find((lot:{food_id:string})=>lot.food_id===food.id).quantity).toBe('150');
 });
+
+test('daily micronutrients distinguish zero, partial coverage and a day without data', async ({page}) => {
+  await mockDashboardApi(page);
+  const entries=[
+    {name:'Željezo',group:'minerals',value:'0',unit:'mg',partial:false},
+    {name:'Vitamin C',group:'vitamins',value:'21.5',unit:'mg',partial:true},
+    ...Array.from({length:7},(_,i)=>({name:'Probni mineral '+i,group:'minerals',value:'4',unit:'mg',partial:false})),
+  ];
+  const missing='2026-11-09';
+  await page.route('**/api/nutrition/diary?*',route=>{
+    const date=new URL(route.request().url()).searchParams.get('date');
+    return route.fulfill({json:{ok:true,data:{date,complete:false,entries:[],targets:{},
+      nutrients:{},micronutrients:date===missing?[]:entries}}});
+  });
+  await page.route('**/api/nutrition/energy?*',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
+  await page.setViewportSize({width:320,height:844});
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+  const panel=page.getByRole('article',{name:'Vitamini i minerali'});
+  await expect(panel.getByText('0 mg',{exact:true})).toBeVisible();
+  await expect(panel.getByText('Najmanje 21,5 mg',{exact:true})).toBeVisible();
+  await expect(panel.getByRole('listitem')).toHaveCount(8);
+  await panel.getByRole('button',{name:'Prikaži sve'}).click();
+  await expect(panel.getByRole('heading',{name:'Vitamini',exact:true})).toBeVisible();
+  await expect(panel.getByRole('heading',{name:'Minerali',exact:true})).toBeVisible();
+  await expect(panel.getByRole('listitem')).toHaveCount(9);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.locator('#date').fill(missing);
+  await page.locator('#date').dispatchEvent('change');
+  await expect(panel).toContainText('Nema podataka o vitaminima i mineralima');
+});
+
+test('five days of fruit, vegetables and meat show the recorded micronutrient totals', async ({page,request}) => {
+  test.setTimeout(90_000);
+  const days=['2026-10-05','2026-10-06','2026-10-07','2026-10-08','2026-10-09'];
+  const token=crypto.randomUUID();
+  async function post(path:string,data:unknown){
+    const response=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(response.ok(),await response.text()).toBe(true);
+    return (await response.json()).data;
+  }
+  async function food(name:string,iron:number,vitaminC?:number,b12?:number){
+    const item=await post('/foods',{name:name+' '+token,source:'Sintetička deklaracija · na 100 g',micronutrients:{
+      'Iron, Fe':{value:iron,unit:'mg'},
+      ...(vitaminC===undefined?{}:{'Vitamin C, total ascorbic acid':{value:vitaminC,unit:'mg'}}),
+      ...(b12===undefined?{}:{'Vitamin B-12':{value:b12,unit:'ug'}}),
+    }});
+    await post('/inventory/receipts',{foodId:item.id,quantity:'1000',location:'pantry',receivedOn:days[0]});
+    return item;
+  }
+  async function recipe(name:string,first:string,second:string){
+    return post('/recipes',{name:name+' '+token,portions:2,minutes:5,steps:['Testni recept.'],ingredients:[
+      {foodId:first,quantity:100},{foodId:second,quantity:100},
+    ]});
+  }
+  const berries=await food('Jagode',.4,60);
+  const broccoli=await food('Brokula',1,90);
+  const chicken=await food('Piletina',1.2,0,.5);
+  const beef=await food('Govedina',2.5,0,2);
+  const apple=await food('Jabuka',.2);
+  const fruitAndVeg=await recipe('Probna salata',berries.id,broccoli.id);
+  const meatAndVeg=await recipe('Piletina s brokulom',chicken.id,broccoli.id);
+  const batch=await post('/prep/batches',{recipeVersionId:meatAndVeg.versionId,portions:2,location:'fridge',asOf:days[4]});
+
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/energy?*',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+  const panel=page.getByRole('article',{name:'Vitamini i minerali'});
+  const diary=page.locator('#nutrition-diary');
+  const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
+  const complete=page.getByRole('switch',{name:'Dnevnik je potpun'});
+  async function selectDay(day:string){
+    await page.locator('#date').fill(day);
+    await page.locator('#date').dispatchEvent('change');
+    await expect(page.locator('.nutrition-toolbar')).toContainText(day);
+    await expect(diary).toBeVisible();
+  }
+  async function log(kind:string,id:string,quantity:string){
+    await diary.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+    await dialog.getByRole('combobox',{name:'Vrsta'}).selectOption(kind);
+    await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(id);
+    await dialog.getByLabel(/Količina ·/).fill(quantity);
+    await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
+    await expect(dialog).toBeHidden();
+  }
+  async function check(day:string, entries:number, totals:[string,string|null,string|null][]){
+    const response=await request.get('/api/nutrition/diary?date='+day);
+    expect(response.ok()).toBe(true);
+    const data=(await response.json()).data;
+    expect(data.date).toBe(day);
+    expect(data.entries).toHaveLength(entries);
+    await expect(panel.getByRole('listitem')).toHaveCount(totals.filter(([,value])=>value!==null).length);
+    for(const [name,display,value] of totals){
+      const row=panel.getByRole('listitem').filter({has:page.getByText(name,{exact:true})});
+      const saved=data.micronutrients.find((item:{name:string})=>item.name===name);
+      if(display===null){
+        await expect(row).toHaveCount(0);
+        expect(saved).toBeUndefined();
+      }else{
+        await expect(row.getByText(display,{exact:true})).toBeVisible();
+        expect(saved.value).toBe(value);
+        expect(saved.partial).toBe(display.startsWith('Najmanje'));
+      }
+    }
+  }
+  const dayTotals:[string,string|null,string|null][][]=[
+    [['Vitamin C','75 mg','75'],['Željezo','0,5 mg','0.5'],['Vitamin B12',null,null]],
+    [['Vitamin C','72 mg','72'],['Željezo','2,24 mg','2.24'],['Vitamin B12','Najmanje 0,6 µg','0.6']],
+    [['Vitamin C','75 mg','75'],['Željezo','0,7 mg','0.7'],['Vitamin B12',null,null]],
+    [['Vitamin C','Najmanje 0 mg','0'],['Željezo','3,85 mg','3.85'],['Vitamin B12','Najmanje 3 µg','3']],
+    [['Vitamin C','22,5 mg','22.5'],['Željezo','0,55 mg','0.55'],['Vitamin B12','Najmanje 0,125 µg','0.125']],
+  ];
+  const meals:[string,string,string][][]=[
+    [['food',berries.id,'125']],
+    [['food',broccoli.id,'80'],['food',chicken.id,'120']],
+    [['recipe',fruitAndVeg.versionId,'1']],
+    [['food',beef.id,'150'],['food',apple.id,'50']],
+    [['portion',batch.lotId,'0,5']],
+  ];
+  for(const [i,day] of days.entries()){
+    await selectDay(day);
+    for(const [kind,id,amount] of meals[i]) await log(kind,id,amount);
+    await page.getByRole('tab',{name:'Energija',exact:true}).click();
+    await complete.click();
+    await expect(complete).toBeChecked();
+    await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+    await check(day,meals[i].length,dayTotals[i]);
+  }
+
+  await selectDay(days[0]);
+  await check(days[0],1,dayTotals[0]);
+  await diary.getByRole('button',{name:'Uredi unose'}).click();
+  await diary.getByRole('button',{name:'Uredi količinu · '+berries.name}).click();
+  const editor=page.getByRole('dialog',{name:'Uredi količinu'});
+  await editor.getByLabel(/Količina ·/).fill('100');
+  await editor.getByRole('button',{name:'Spremi količinu'}).click();
+  await expect(editor).toBeHidden();
+  await check(days[0],1,[['Vitamin C','60 mg','60'],['Željezo','0,4 mg','0.4'],['Vitamin B12',null,null]]);
+  await page.getByRole('tab',{name:'Energija',exact:true}).click();
+  await expect(complete).not.toBeChecked();
+  await selectDay(days[4]);
+  await expect(complete).toBeChecked();
+  await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+  await check(days[4],1,dayTotals[4]);
+  await page.reload();
+  await page.setViewportSize({width:1440,height:900});
+  await selectDay(days[4]);
+  await expect(complete).toBeChecked();
+  await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+  await check(days[4],1,dayTotals[4]);
+});
+
+test('swipes between energy and micronutrients and supports keyboard tabs', async ({page,context}) => {
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/energy?*',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
+  await page.goto('/#nutrition-overview');
+  const tabs=page.getByRole('tablist',{name:'Dnevni unos hranjivih tvari'});
+  const energy=tabs.getByRole('tab',{name:'Energija',exact:true});
+  const micros=tabs.getByRole('tab',{name:'Vitamini i minerali'});
+  await expect(energy).toHaveAttribute('aria-selected','true');
+  await expect(page.getByRole('article',{name:'Vitamini i minerali'})).toHaveCount(0);
+  await energy.focus();
+  await energy.press('ArrowRight');
+  await expect(micros).toBeFocused();
+  await expect(micros).toHaveAttribute('aria-selected','true');
+  await micros.press('Home');
+  await expect(energy).toBeFocused();
+  await expect(energy).toHaveAttribute('aria-selected','true');
+
+  const cdp=await context.newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+  await page.setViewportSize({width:390,height:844});
+  await tabs.scrollIntoViewIfNeeded();
+  const touch=async (fromX:number,toX:number,dy=0)=>{
+    const panel=page.locator('.nutrition-nutrient-panels').getByRole('tabpanel');
+    const box=await panel.boundingBox();
+    expect(box).not.toBeNull();
+    const y=Math.round(box!.y+18);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:fromX,y}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:toX,y:y+dy}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  await touch(280,105);
+  await expect(micros).toHaveAttribute('aria-selected','true');
+  await expect(page.getByRole('tabpanel',{name:'Vitamini i minerali'})).toBeVisible();
+  await touch(105,280);
+  await expect(energy).toHaveAttribute('aria-selected','true');
+  await touch(255,225,-100);
+  await expect(energy).toHaveAttribute('aria-selected','true');
+});

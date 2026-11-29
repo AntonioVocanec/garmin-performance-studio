@@ -7,6 +7,7 @@ from .cooking import cooking_plan
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
 from .availability import lot_availability, available_lots
+from .micronutrients import food_micros, combine_micros, scale_micros
 
 
 def frozen_foods(db, recipe_version_id):
@@ -283,6 +284,7 @@ class NutritionService:
                         'cost':plan['cost'], 'costPerPortion':plan['costPerPortion'],
                         'massPerPortion':plan['massPerPortion'], 'previewToken':plan['previewToken']}
             portions=fixed(data['portions'])
+            snapshot['micronutrients'] = self._batch_micros(db, plan['recipeVersionId'], snapshot, decimal(portions))
             db.execute('INSERT INTO nutrition_prep_batches VALUES (?,?,?,?,?,?,?)',(batch,plan['recipeVersionId'],op,portions,fixed(data['cookedMass']) if data.get('cookedMass') else None,dumps(snapshot),now()))
             # A lot tracks fractional portions without assigning raw mass to cooked food.
             lot=uid()
@@ -302,6 +304,53 @@ class NutritionService:
             snapshot['ingredientSources'] = [ingredient_source(food) for food in foods]
             snapshot['nutritionVersionIds'] = [food['nutritionVersionId'] for food in foods]
         return snapshot
+
+    def _batch_micros(self, db, version_id, snapshot, portions):
+        foods = frozen_foods(db, version_id)
+        parts = []
+        for ingredient in snapshot.get('ingredients', []):
+            position = ingredient.get('position')
+            if (not isinstance(position, int) or not 0 <= position < len(foods)
+                    or foods[position]['id'] != ingredient.get('foodId') or 'quantity' not in ingredient):
+                return []
+            parts.append(food_micros(foods[position], Decimal(str(ingredient['quantity']))))
+        return scale_micros(combine_micros(parts), Decimal(1), portions)
+
+    def _portion_micros(self, db, batch, snapshot, quantity):
+        items = snapshot.get('micronutrients')
+        if items is None:
+            items = self._batch_micros(db, batch['recipe_version_id'], snapshot, decimal(batch['portions']))
+        return scale_micros(items, quantity, Decimal(1))
+
+    def _entry_micros(self, db, entry, snapshot, quantity):
+        if 'micronutrients' in snapshot:
+            return snapshot['micronutrients']
+        provenance = snapshot.get('provenance', {})
+        kind = snapshot.get('sourceKind')
+        if kind == 'food' and entry['unit'] == 'g' and provenance.get('nutritionVersionId'):
+            records = rows(db, """
+                SELECT n.nutrient, n.value, n.unit FROM nutrition_nutrient_values n
+                JOIN nutrition_nutrition_versions v ON n.version_id=v.id
+                WHERE n.version_id=? AND v.food_id=? AND n.nutrient LIKE 'micro:%'
+            """, (provenance['nutritionVersionId'], snapshot.get('sourceId')))
+            return food_micros({'unit':'g', 'micronutrients':{
+                row['nutrient'][6:]:{'value':decimal(row['value']), 'unit':row['unit']} for row in records}}, quantity)
+        if kind == 'recipe' and provenance.get('recipeVersionId'):
+            version_id = provenance['recipeVersionId']
+            versions = rows(db, 'SELECT data_json FROM nutrition_recipe_versions WHERE id=?', (version_id,))
+            if versions:
+                recipe = json.loads(versions[0]['data_json'])
+                foods = frozen_foods(db, version_id)
+                if len(foods) == len(recipe['ingredients']):
+                    factor = quantity / Decimal(recipe['portions'])
+                    return combine_micros([food_micros(food, Decimal(ingredient['quantity'])*factor)
+                        for ingredient, food in zip(recipe['ingredients'], foods, strict=True)])
+        if kind == 'portion' and provenance.get('batchId'):
+            batches = rows(db, 'SELECT * FROM nutrition_prep_batches WHERE id=?', (provenance['batchId'],))
+            if batches:
+                batch = batches[0]
+                return self._portion_micros(db, batch, json.loads(batch['snapshot_json']), quantity)
+        return []
 
     def batches(self, db):
         batches = rows(db, 'SELECT * FROM nutrition_prep_batches ORDER BY created_at DESC LIMIT 100')
@@ -357,6 +406,7 @@ class NutritionService:
             nutrients=scaled(snap['perPortion'],quantity)
             comparable = scaled(snap.get('perPortionComparable') or comparison(snap['perPortion'])[0], quantity)
             status = snap.get('carbComparison', 'unavailable')
+            micros = self._portion_micros(db, batch, snap, quantity)
             name=snap['name'];unit='portion'
             if taken:
                 self.change(db, op, lot['id'], -taken, 'consumption', data['date'])
@@ -370,6 +420,7 @@ class NutritionService:
             comparable = scaled(food['comparableNutrients'], mass/100) if mass is not None else {k:None for k in KEYS}
             status = food['carbComparison'] if mass is not None else 'unavailable'
             name=food['name'];unit=food['unit']
+            micros = food_micros(food, quantity)
             needs = {food['id']: (fixed(quantity), name, unit)}
         else:
             recipe=self.recipe(db,version_id=data['sourceId'])
@@ -378,10 +429,13 @@ class NutritionService:
             comparable = scaled(recipe['perPortionComparable'], quantity)
             status = recipe['carbComparison']
             factor = quantity / Decimal(recipe['portions'])
+            parts = []
             for ingredient, food in zip(recipe['ingredients'], frozen_foods(db, recipe['versionId']), strict=True):
+                parts.append(food_micros(food, Decimal(ingredient['quantity'])*factor))
                 already_needed, _, _ = needs.get(food['id'], (0, food['name'], food['unit']))
                 needs[food['id']] = (already_needed + fixed(Decimal(ingredient['quantity']) * factor),
                                      food['name'], food['unit'])
+            micros = combine_micros(parts)
         if data.get('consumeInventory', True):
             for food_id, (required, food_name, food_unit) in needs.items():
                 allocations, missing = self.allocate(db, food_id, required, data['date'])
@@ -399,10 +453,11 @@ class NutritionService:
             provenance = original.get('provenance', {})
             status = original.get('carbComparison', 'unavailable')
             name, unit = previous['name'], previous['unit']
+            micros = scale_micros(self._entry_micros(db, previous, original, old_quantity), quantity, old_quantity)
         entry=uid()
         snapshot={**nutrients,'sourceKind':data['kind'],'sourceId':data['sourceId'],'recordedAt':now(),'provenance':provenance,
                   'comparableNutrients':comparable, 'carbComparison':status, 'stockShortages':shortages,
-                  'consumeInventory':data.get('consumeInventory', True)}
+                  'consumeInventory':data.get('consumeInventory', True), 'micronutrients':micros}
         db.execute('INSERT INTO nutrition_food_log_entries VALUES (?,?,?,?,?,?,?,?,0,?)',(entry,str(data['date']),data['meal'],name,fixed(quantity),unit,dumps(snapshot),op,now()))
         for k in KEYS:
             if nutrients[k] is not None:db.execute('INSERT INTO nutrition_food_log_nutrients VALUES (?,?,?)',(entry,k,fixed(nutrients[k])))
@@ -411,8 +466,10 @@ class NutritionService:
 
     def diary(self,db,day):
         entries=rows(db,'SELECT * FROM nutrition_food_log_entries WHERE entry_date=? AND voided=0 ORDER BY created_at',(str(day),))
+        micro_parts = []
         for e in entries:
             e['nutrients'] = json.loads(e.pop('snapshot_json'))
+            micro_parts.append(self._entry_micros(db, e, e['nutrients'], decimal(e['quantity'])))
             e['quantity'] = text(decimal(e['quantity']))
             e['quantityEditable'] = bool(e['operation_id'] and e['nutrients'].get('sourceId')
                 and e['nutrients'].get('sourceKind') in ('food', 'recipe', 'portion'))
@@ -428,7 +485,7 @@ class NutritionService:
             status = 'unavailable'
         targets=rows(db,'SELECT data_json FROM nutrition_target_periods WHERE effective_date<=? ORDER BY effective_date DESC LIMIT 1',(str(day),))
         return {'date':str(day),'entries':entries,'nutrients':nutrients,'complete':bool(complete and complete[0]['complete']),'targets':json.loads(targets[0]['data_json']) if targets else {},
-                'comparableNutrients':comparable, 'carbComparison':status, 'targetCarbDefinition':'eu_available'}
+                'comparableNutrients':comparable, 'carbComparison':status, 'targetCarbDefinition':'eu_available', 'micronutrients':combine_micros(micro_parts)}
 
     def reverse(self,key,operation_id):
         return self.repo.operation('reverse', key, {'id':operation_id},

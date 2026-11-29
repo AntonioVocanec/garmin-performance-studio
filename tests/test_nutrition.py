@@ -142,6 +142,64 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(self.service.inventory(db)[0]['quantity'], '100')
             self.assertEqual(self.service.diary(db, day)['entries'], [])
 
+    def test_micronutrients_use_recorded_amounts_versions_and_coverage(self):
+        day = self.service.today()
+        food = self.service.save_food(Food(name='Berries', source='Test', micronutrients={
+            'Vitamin C, total ascorbic acid':{'value':40,'unit':'mg'},
+            'Iron, Fe':{'value':0,'unit':'mg'},
+            'Folate, total':{'value':20,'unit':'ug'},
+            'Folate, DFE':{'value':50,'unit':'ug'},
+        }).model_dump())
+        second = self.service.save_food(Food(name='Other berries', source='Test', micronutrients={
+            'Vitamin C':{'value':'.02','unit':'g'},
+        }).model_dump())
+        first_log = self.service.log('berries', Log(date=day, meal='lunch', kind='food', sourceId=food['id'],
+                                             quantity=50, consumeInventory=False).model_dump())
+        other_log = self.service.log('other', Log(date=day, meal='lunch', kind='food', sourceId=second['id'],
+                                            quantity=100, consumeInventory=False).model_dump())
+        self.service.save_food(Food(name='Berries', source='Revised label', micronutrients={
+            'Vitamin C':{'value':90,'unit':'mg'},
+        }).model_dump(), food['id'])
+        # Simulate a prior-version diary record without the new snapshot field.
+        with self.connection() as db:
+            db.execute("UPDATE nutrition_food_log_entries SET snapshot_json=json_remove(snapshot_json,'$.micronutrients') WHERE id=?",
+                       (first_log['entryId'],))
+        self.service.edit_log_quantity('change', first_log['entryId'], {'quantity':100})
+        with self.connection() as db:
+            micros = {item['name']:item for item in self.service.diary(db, day)['micronutrients']}
+            self.assertEqual((micros['Vitamin C']['value'], micros['Vitamin C']['partial']), ('60', False))
+            self.assertEqual((micros['Željezo']['value'], micros['Željezo']['partial']), ('0', True))
+            self.assertEqual(micros['Folat (ukupno)']['value'], '20')
+            self.assertEqual(micros['Folat (DFE)']['value'], '50')
+        self.service.reverse('undo-other', other_log['operationId'])
+        with self.connection() as db:
+            micros = {item['name']:item for item in self.service.diary(db, day)['micronutrients']}
+            self.assertEqual((micros['Željezo']['value'], micros['Željezo']['partial']), ('0', False))
+
+    def test_recipe_and_prepared_portions_use_their_own_ingredients_for_micronutrients(self):
+        day = self.service.today()
+        food = self.service.save_food(Food(name='Berries', source='Test', micronutrients={
+            'Vitamin C':{'value':80,'unit':'mg'},
+        }).model_dump())
+        recipe = self.service.save_recipe(Recipe(name='Mixture', portions=2, minutes=5, ingredients=[
+            {'foodId':food['id'], 'quantity':100},
+            {'foodId':self.food['id'], 'quantity':10, 'optional':True},
+        ], steps=['Mix.']).model_dump())
+        receipt = {'foodId':food['id'],'quantity':100,'location':'pantry','receivedOn':day}
+        self.service.repo.operation('receipt','berries-stock',receipt,lambda db,op:self.service.receive(db,op,receipt))
+        batch = self.service.cook('batch', Cook(recipeVersionId=recipe['versionId'], portions=2, location='fridge',
+            asOf=day, optionalIngredientPositions=[]).model_dump())
+        self.service.log('portion', Log(date=day, meal='lunch', kind='portion', sourceId=batch['lotId'],
+            quantity='.5').model_dump())
+        with self.connection() as db:
+            self.assertEqual([(m['value'],m['partial']) for m in self.service.diary(db, day)['micronutrients']],
+                             [('20',False)])
+        self.service.log('recipe', Log(date=day, meal='dinner', kind='recipe', sourceId=recipe['versionId'],
+            quantity=1, consumeInventory=False).model_dump())
+        with self.connection() as db:
+            self.assertEqual([(m['value'],m['partial']) for m in self.service.diary(db, day)['micronutrients']],
+                             [('60',True)])
+
     def test_delete_plan_preserves_shopping_source_and_checks_version(self):
         from nutrition.routes import create_router
         from nutrition.models import ShoppingCreate

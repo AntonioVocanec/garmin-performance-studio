@@ -4,11 +4,37 @@
  import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type PlanEntry,type Shopping,type Energy,type Overview,type CookingPreview} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
+ import DailyMicronutrients from './DailyMicronutrients.svelte';
  import DiaryMealCard from './DiaryMealCard.svelte';
  import NutritionProfile from './NutritionProfile.svelte';
  import CatalogEditor from './CatalogEditor.svelte';
  import NutritionCharts from './NutritionCharts.svelte';
  import NutritionTraining from '../analytics/NutritionTraining.svelte';
+ const nutrientTabs = [{id:'energy',label:'Energija'}, {id:'micros',label:'Vitamini i minerali'}] as const;
+ type NutrientTab = typeof nutrientTabs[number]['id'];
+ let nutrientTab = $state<NutrientTab>('energy');
+ let nutrientTouch: {id:number;x:number;y:number}|null = null;
+
+ function nutrientKey(event:KeyboardEvent){
+   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+   event.preventDefault();
+   nutrientTab = event.key==='Home'?'energy':event.key==='End'?'micros':nutrientTab==='energy'?'micros':'energy';
+   document.getElementById('nutrition-nutrient-tab-'+nutrientTab)?.focus();
+ }
+ function beginNutrientSwipe(event:PointerEvent){
+   if(event.pointerType!=='touch'||!event.isPrimary)return;
+   const target=event.target;
+   if(target instanceof Element && target.closest('button,a,input,select,summary'))return;
+   nutrientTouch={id:event.pointerId,x:event.clientX,y:event.clientY};
+ }
+ function endNutrientSwipe(event:PointerEvent){
+   if(nutrientTouch?.id!==event.pointerId)return;
+   const dx=event.clientX-nutrientTouch.x,dy=event.clientY-nutrientTouch.y;
+   nutrientTouch=null;
+   if(Math.abs(dx)<55||Math.abs(dx)<Math.abs(dy)*1.5)return;
+   nutrientTab=dx<0?'micros':'energy';
+ }
+
  let view=$state('overview'),active=$state(false),date=$state(''),loading=$state(false),busy=$state(false),error=$state(''),message=$state('');
  let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),overviewResponse=$state<Overview|null>(null),plans=$state<PlanEntry[]>([]),lists=$state<Shopping[]>([]),days=$state<Diary[]>([]),energy=$state<Energy|null>(null);
  let history=$state<{id:string;operation_id:string;created_at:string;reason:string;delta:number;reversed_by:string|null}[]>([]);
@@ -598,9 +624,28 @@
  {#if active}
  {#if isDailyView && diary}
  <div class="nutrition-day">
-   <DailyEnergyCard {diary} {energy} settingsReady={profileReady} busy={busy||loading}
-     onsettings={()=>{if(profileDetails){profileDetails.open=true;profileDetails.querySelector('summary')?.focus()}}}
-     oncomplete={()=>action(()=>api(`/diary/days/${date}`,'PUT',{complete:!diary!.complete}))}/>
+   <section class="panel nutrition-nutrient-card" aria-label="Dnevni unos">
+     <div class="nutrition-nutrient-tabs" role="tablist" aria-label="Dnevni unos hranjivih tvari">
+       {#each nutrientTabs as tab (tab.id)}
+         <button type="button" role="tab" id={'nutrition-nutrient-tab-'+tab.id}
+           aria-controls={'nutrition-nutrient-panel-'+tab.id} aria-selected={nutrientTab===tab.id}
+           tabindex={nutrientTab===tab.id?0:-1} onclick={()=>nutrientTab=tab.id} onkeydown={nutrientKey}>{tab.label}</button>
+       {/each}
+     </div>
+     <div class="nutrition-nutrient-panels" role="group" onpointerdown={beginNutrientSwipe} onpointerup={endNutrientSwipe}
+       onpointercancel={()=>nutrientTouch=null}>
+       <div role="tabpanel" id="nutrition-nutrient-panel-energy" aria-labelledby="nutrition-nutrient-tab-energy"
+         tabindex="0" hidden={nutrientTab!=='energy'}>
+         <DailyEnergyCard {diary} {energy} settingsReady={profileReady} busy={busy||loading}
+           onsettings={()=>{if(profileDetails){profileDetails.open=true;profileDetails.querySelector('summary')?.focus()}}}
+           oncomplete={()=>action(()=>api(`/diary/days/${date}`,'PUT',{complete:!diary!.complete}))}/>
+       </div>
+       <div role="tabpanel" id="nutrition-nutrient-panel-micros" aria-labelledby="nutrition-nutrient-tab-micros"
+         tabindex="0" hidden={nutrientTab!=='micros'}>
+         <DailyMicronutrients items={diary.micronutrients}/>
+       </div>
+     </div>
+   </section>
    <article class="panel nutrition-day-meals" id="nutrition-diary">
      <h3>Dnevnik prehrane</h3>
      {#each dayMeals as meal (date+meal.key)}
