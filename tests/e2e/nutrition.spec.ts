@@ -401,8 +401,8 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
     await expect(page.locator('.nutrition-toolbar')).toContainText(day);
     await expect(diary).toBeVisible();
   }
-  async function log(kind:string,id:string,quantity:string){
-    await diary.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  async function log(kind:string,id:string,quantity:string,meal='Ručak'){
+    await diary.getByRole('button',{name:'Dodaj unos · '+meal}).click();
     await dialog.getByRole('combobox',{name:'Vrsta'}).selectOption(kind);
     await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(id);
     await dialog.getByLabel(/Količina ·/).fill(quantity);
@@ -423,7 +423,7 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
         await expect(row).toHaveCount(0);
         expect(saved).toBeUndefined();
       }else{
-        await expect(row.getByText(display,{exact:true})).toBeVisible();
+        await expect(row.locator('summary').getByText(display,{exact:true})).toBeVisible();
         expect(saved.value).toBe(value);
         expect(saved.partial).toBe(display.startsWith('Najmanje'));
       }
@@ -445,12 +445,30 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
   ];
   for(const [i,day] of days.entries()){
     await selectDay(day);
-    for(const [kind,id,amount] of meals[i]) await log(kind,id,amount);
+    for(const [j,[kind,id,amount]] of meals[i].entries()) await log(kind,id,amount,j===0?'Ručak':'Večera');
     await page.getByRole('tab',{name:'Energija',exact:true}).click();
     await complete.click();
     await expect(complete).toBeChecked();
     await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
     await check(day,meals[i].length,dayTotals[i]);
+    if(i===1){
+      await panel.getByText('Vitamin C',{exact:true}).click();
+      const sources=panel.getByRole('group',{name:'Izvori · Vitamin C'});
+      await expect(sources.getByRole('list',{name:'Ručak'})).toContainText('72 mg');
+      await expect(sources.getByRole('list',{name:'Večera'})).toContainText('0 mg');
+      await panel.getByText('Vitamin B12',{exact:true}).click();
+      await expect(sources).toBeHidden();
+      const b12=panel.getByRole('group',{name:'Izvori · Vitamin B12'});
+      await expect(b12.getByRole('list',{name:'Ručak'})).toContainText('Nema podatka');
+      await expect(b12.getByRole('list',{name:'Večera'})).toContainText('0,6 µg');
+    }
+    if(i===4){
+      await expect(panel.getByRole('group',{name:'Izvori · Vitamin B12'})).toBeHidden();
+      await panel.getByText('Vitamin B12',{exact:true}).click();
+      const source=panel.getByRole('group',{name:'Izvori · Vitamin B12'});
+      await expect(source.getByRole('listitem')).toContainText(meatAndVeg.name);
+      await expect(source.getByRole('listitem')).toContainText('Najmanje 0,125 µg');
+    }
   }
 
   await selectDay(days[0]);

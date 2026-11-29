@@ -642,7 +642,9 @@
        </div>
        <div role="tabpanel" id="nutrition-nutrient-panel-micros" aria-labelledby="nutrition-nutrient-tab-micros"
          tabindex="0" hidden={nutrientTab!=='micros'}>
-         <DailyMicronutrients items={diary.micronutrients}/>
+         {#key diary.date}
+           <DailyMicronutrients items={diary.micronutrients} entries={diary.entries}/>
+         {/key}
        </div>
      </div>
    </section>

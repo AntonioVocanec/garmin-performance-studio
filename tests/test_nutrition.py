@@ -164,10 +164,18 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:
             db.execute("UPDATE nutrition_food_log_entries SET snapshot_json=json_remove(snapshot_json,'$.micronutrients') WHERE id=?",
                        (first_log['entryId'],))
+        with self.connection() as db:
+            diary = self.service.diary(db, day)
+            historical = next(entry for entry in diary['entries'] if entry['id']==first_log['entryId'])
+            self.assertEqual(next(row['value'] for row in historical['micronutrients'] if row['key']=='vitamin c:mg'), '20')
         self.service.edit_log_quantity('change', first_log['entryId'], {'quantity':100})
         with self.connection() as db:
-            micros = {item['name']:item for item in self.service.diary(db, day)['micronutrients']}
+            diary = self.service.diary(db, day)
+            micros = {item['name']:item for item in diary['micronutrients']}
             self.assertEqual((micros['Vitamin C']['value'], micros['Vitamin C']['partial']), ('60', False))
+            contributions = [item['value'] for entry in diary['entries'] for item in entry['micronutrients']
+                             if item['key']==micros['Vitamin C']['key']]
+            self.assertCountEqual(contributions, ['20', '40'])
             self.assertEqual((micros['Željezo']['value'], micros['Željezo']['partial']), ('0', True))
             self.assertEqual(micros['Folat (ukupno)']['value'], '20')
             self.assertEqual(micros['Folat (DFE)']['value'], '50')

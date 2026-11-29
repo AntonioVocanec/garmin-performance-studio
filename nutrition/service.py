@@ -7,7 +7,7 @@ from .cooking import cooking_plan
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
 from .availability import lot_availability, available_lots
-from .micronutrients import food_micros, combine_micros, scale_micros
+from .micronutrients import food_micros, combine_micros, scale_micros, identified_micros
 
 
 def frozen_foods(db, recipe_version_id):
@@ -469,7 +469,8 @@ class NutritionService:
         micro_parts = []
         for e in entries:
             e['nutrients'] = json.loads(e.pop('snapshot_json'))
-            micro_parts.append(self._entry_micros(db, e, e['nutrients'], decimal(e['quantity'])))
+            e['micronutrients'] = identified_micros(self._entry_micros(db, e, e['nutrients'], decimal(e['quantity'])))
+            micro_parts.append(e['micronutrients'])
             e['quantity'] = text(decimal(e['quantity']))
             e['quantityEditable'] = bool(e['operation_id'] and e['nutrients'].get('sourceId')
                 and e['nutrients'].get('sourceKind') in ('food', 'recipe', 'portion'))
@@ -485,7 +486,7 @@ class NutritionService:
             status = 'unavailable'
         targets=rows(db,'SELECT data_json FROM nutrition_target_periods WHERE effective_date<=? ORDER BY effective_date DESC LIMIT 1',(str(day),))
         return {'date':str(day),'entries':entries,'nutrients':nutrients,'complete':bool(complete and complete[0]['complete']),'targets':json.loads(targets[0]['data_json']) if targets else {},
-                'comparableNutrients':comparable, 'carbComparison':status, 'targetCarbDefinition':'eu_available', 'micronutrients':combine_micros(micro_parts)}
+                'comparableNutrients':comparable, 'carbComparison':status, 'targetCarbDefinition':'eu_available', 'micronutrients':identified_micros(combine_micros(micro_parts))}
 
     def reverse(self,key,operation_id):
         return self.repo.operation('reverse', key, {'id':operation_id},

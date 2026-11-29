@@ -6,7 +6,7 @@ Održavati jedan osobni Garmin pregled s jasnim dnevnim sažetkom, odvojenom ana
 
 ## Trenutačno stanje
 
-- Prehrana · Kartica dnevnog unosa u prikazu Moj dan objedinjuje energiju te vitamine i minerale. Prikazi se mijenjaju karticama ili vodoravnim povlačenjem na dodirnom zaslonu.
+- Prehrana · Kartica dnevnog unosa u prikazu Moj dan objedinjuje energiju te vitamine i minerale. Prikazi se mijenjaju karticama ili vodoravnim povlačenjem na dodirnom zaslonu. Otvaranje nutrijenta prikazuje doprinose evidentiranih namirnica, recepata i porcija po obrocima.
 
 - Prehrana · rokovi isteka uklonjeni iz zaliha, pripreme i kupovine. Dnevnik automatski skida raspoložive količine i traži potvrdu unosa s manjkom. Raniji obrok može se poništiti i nakon kasnijih relativnih promjena iste zalihe. Količina postojećeg unosa može se ispraviti iz dnevnika uz preračun hranjivih vrijednosti i zaliha.
 

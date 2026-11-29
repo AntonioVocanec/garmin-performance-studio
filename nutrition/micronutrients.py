@@ -51,6 +51,10 @@ def scale_micros(items, quantity, base):
     return [{**item, 'value':text(Decimal(item['value'])*quantity/base)} for item in items]
 
 
+def identified_micros(items):
+    return [{**item, 'key':item['name'].casefold()+':'+item['unit']} for item in items]
+
+
 def combine_micros(parts):
     combined = {}
     for part in parts:
