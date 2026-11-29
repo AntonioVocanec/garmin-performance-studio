@@ -22,7 +22,7 @@ async function setup(page: Page, section: string) {
   await mockDashboardApi(page);
   for (const [path, data] of Object.entries({ foods: [food], recipes,
     inventory: ['a', 'b'].map(id => ({ id: 'lot-' + id, food_id: food.id, batch_id: null,
-      name: 'Testni lot ' + id, quantity: '100', unit: 'g', location: 'pantry', expires_on: '2099-12-01', version: 1 })),
+      name: 'Testni lot ' + id, quantity: '100', unit: 'g', location: 'pantry', version: 1 })),
   })) await page.route('**/api/nutrition/' + path, route => route.fulfill({ json: { ok: true, data } }));
   await page.route('**/api/nutrition/energy**', route => route.fulfill({ json: { ok: true,
     data: { status: 'unavailable', totalCalories: null, history: [] } } }));
@@ -43,12 +43,11 @@ async function navigateAwayAndBack(page: Page, section: string) {
   await openNutritionSection(page, section);
 }
 
-for (const change of ['date', 'date-return', 'portions', 'recipe', 'optional', 'mass', 'location', 'expiry', 'navigation', 'unchanged']) {
+for (const change of ['date', 'date-return', 'portions', 'recipe', 'optional', 'mass', 'location', 'navigation', 'unchanged']) {
   test('meal prep delayed result respects ' + change, async ({ page }) => {
     await setup(page, 'prep');
     await page.getByRole('combobox', { name: 'Recept', exact: true }).selectOption('version-a');
     await page.getByLabel('Porcije', { exact: true }).fill('2');
-    await page.getByLabel('Rok gotovog jela', { exact: true }).fill('2099-12-01');
     const release = await defer(page, '**/api/nutrition/prep/preview', async route => {
       const body = route.request().postDataJSON();
       await route.fulfill({ json: { ok: true, data: { portions: body.portions, feasible: true,
@@ -68,7 +67,6 @@ for (const change of ['date', 'date-return', 'portions', 'recipe', 'optional', '
     if (change === 'optional') await page.getByRole('checkbox', { name: /Uključi opcionalni/ }).check();
     if (change === 'mass') await page.getByLabel('Gotova masa · g').fill('900');
     if (change === 'location') await page.getByRole('combobox', { name: 'Lokacija', exact: true }).selectOption('freezer');
-    if (change === 'expiry') await page.getByLabel('Rok gotovog jela', { exact: true }).fill('2099-12-02');
     if (change === 'navigation') await navigateAwayAndBack(page, 'prep');
     release();
     await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy', 'false');

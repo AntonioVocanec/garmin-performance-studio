@@ -58,7 +58,7 @@ class AnalyticsTests(unittest.TestCase):
 
     def test_migration_is_additive_and_does_not_rewrite_nutrition(self):
         with core.archive_connection() as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 12)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], core._ARCHIVE_SCHEMA_VERSION)
             self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
             self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_food_log_entries').fetchone()[0], 0)
@@ -165,6 +165,9 @@ class AnalyticsTests(unittest.TestCase):
         with core.archive_connection() as db:
             for table in ['health_observations','health_fetches','analytics_activity_snapshots','analytics_activity_coverage']:
                 db.execute('DROP TABLE '+table)
+            db.execute('DROP INDEX nutrition_lot_received')
+            db.execute('ALTER TABLE nutrition_inventory_lots ADD COLUMN expires_on TEXT')
+            db.execute('CREATE INDEX nutrition_lot_fefo ON nutrition_inventory_lots(food_id,expires_on,received_at)')
             db.execute('PRAGMA user_version=11')
             db.execute('INSERT INTO nutrition_food_log_entries VALUES (?,?,?,?,?,?,?,?,?,?)',('synthetic',str(self.end),'lunch','Synthetic snapshot',1000,'g',snapshot,None,0,'2026-11-14'))
         core._archive_schema_ready=False
@@ -173,7 +176,7 @@ class AnalyticsTests(unittest.TestCase):
     def test_v11_upgrade_preserves_frozen_snapshot_and_creates_backup(self):
         expected=self.legacy_snapshot();core.initialize_archive()
         with core.archive_connection() as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],12)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0],core._ARCHIVE_SCHEMA_VERSION)
             self.assertEqual(db.execute('SELECT snapshot_json FROM nutrition_food_log_entries').fetchone()[0],expected)
         backups=list(core.BACKUP_DIR.glob('*.sqlite3'));self.assertEqual(len(backups),1)
         with closing(sqlite3.connect(backups[0])) as db:

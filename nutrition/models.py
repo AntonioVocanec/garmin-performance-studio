@@ -105,7 +105,6 @@ class Receipt(Input):
     foodId: str
     quantity: Positive
     location: Location
-    expiresOn: date | None = None
     cost: Money | None = None
     receivedOn: date | None = None
 
@@ -147,7 +146,6 @@ class Cook(Input):
     portions: Positive
     cookedMass: Positive | None = None
     location: Location
-    expiresOn: date
     asOf: date
     scheduleId: str | None = None
     optionalIngredientPositions: list[Annotated[int, Field(strict=True, ge=0, le=99)]] | None = Field(None, max_length=100)
@@ -166,7 +164,8 @@ class Log(Input):
     kind: Literal['food', 'recipe', 'portion']
     sourceId: str
     quantity: Positive
-    consumeInventory: bool = False
+    consumeInventory: bool = True
+    allowShortage: bool = False
 
 
 class Day(Input):
@@ -209,7 +208,6 @@ class Purchase(Input):
     itemId: str
     quantity: Positive
     location: Location
-    expiresOn: date | None = None
     cost: Money | None = None
     expectedVersion: int = Field(ge=1)
     receivedOn: date | None = None
@@ -334,12 +332,10 @@ class LotResponse(BaseModel):
     quantity: Decimal
     unit: str
     location: str
-    expires_on: str | None
     version: int
     cost: Decimal | None
     receivedOn: str | None = None
     availableQuantity: Decimal = Decimal(0)
-    expiredQuantity: Decimal = Decimal(0)
     dateKnown: bool = False
 
 

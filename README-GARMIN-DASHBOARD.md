@@ -135,7 +135,7 @@ SQLite migracije 4–9 nadograđuju postojeću arhivu uz postojeći backup. Norm
 
 Količine su pohranjene u tisućinkama jedinice, a cijene u desetisućinkama EUR. Računanje koristi Python Decimal; decimalne vrijednosti u API-ju prenose se kao stringovi. Obrasci prihvaćaju decimalni zarez za količine. Inventarni postupci koriste `BEGIN IMMEDIATE`, FK, provjeru stanja i `Idempotency-Key`. Uređivanje koristi očekivanu verziju zapisa.
 
-Recept čuva nutritivnu verziju sastojka; dnevnik čuva snapshot. Naknadna izmjena izvora ili recepta ne prepisuje prošle unose. Poništenje stvara kompenzaciju i odbija se ako postoje kasnije nepotvrđeno poništene promjene istih lotova. Ručna korekcija stanja ima obavezan razlog. FEFO isključuje istekle lotove; lotovi bez roka dolaze iza poznatih rokova.
+Recept čuva nutritivnu verziju sastojka; dnevnik čuva snapshot. Naknadna izmjena izvora ili recepta ne prepisuje prošle unose. Poništenje stvara kompenzaciju i odbija se ako postoje kasnije nepotvrđeno poništene promjene istih lotova. Ručna korekcija stanja ima obavezan razlog. Zalihe se troše redoslijedom primitka. Otpad se evidentira ručno.
 
 Prazan dnevnik nije potvrđena nula. Dan se može označiti potpunim; novi unos ga ponovno otvara. Službeni Garmin `burnedTotal` prikazuje se odvojeno od aktivnih kalorija. Lokalna procjena dana iz jučerašnjeg mirovanja i današnjih aktivnih kalorija posebno je označena i ne zamjenjuje službenu seriju. Današnja bilanca je privremena. Prehrana radi i bez Garmina.
 
@@ -172,7 +172,7 @@ Migracija 9 → 10 aditivno dodaje stupac i koristi postojeću sigurnosnu kopiju
 
 Verzija arhive 11 dodaje available_on lotovima i event_date prometu. Vrijeme received_at ostaje tehničko vrijeme upisa. Novi primitak koristi receivedOn ili današnji lokalni datum. Priprema koristi asOf. Naknadni upis primitka i pripreme dopušten je uz provjeru datuma i stanja. Poništavanje kompenzira promet na izvornom poslovnom datumu.
 
-Zajednička provjera u nutrition/availability.py ograničava raspoloživu količinu fizičkim stanjem, datumom primitka/pripreme, rokom i najmanjim preostalim saldom kroz kasnije poznate poslovne datume. Time naknadni unos ne može potrošiti količinu pokrivenu tek kasnijom pozitivnom korekcijom. Rok je uključiv do zadanog dana. FEFO prvo troši poznati najbliži rok, zatim lotove bez roka.
+Zajednička provjera u nutrition/availability.py ograničava raspoloživu količinu fizičkim stanjem, datumom primitka/pripreme i najmanjim preostalim saldom kroz kasnije poznate poslovne datume. Time naknadni unos ne može potrošiti količinu pokrivenu tek kasnijom pozitivnom korekcijom. Pri unosu namirnice ili recepta dnevnik skida raspoložive količine. Za manjak traži potvrdu i čuva napomenu uz unos. Gotove porcije skidaju se zasebno jer su sirovine već utrošene pri pripremi.
 
 Inventar prikazuje fizičko, raspoloživo i isteklo stanje. Dashboard i planiranje koriste raspoloživo stanje na datum odluke. Skaliranje i kuhanje koriste datum pripreme, dnevnik datum konzumacije, kupovina datume planiranih obroka, a AI današnji datum. Kupovina dodatno simulira zajedničku potrošnju više obroka i koristi odgovarajuće gotove porcije prije sirovina.
 
@@ -184,7 +184,7 @@ Ovaj prikaz računa koliko se preostale fizičke zalihe smije upotrijebiti na od
 
 Pregled i potvrda koriste isti izračun u nutrition/cooking.py. Izbor optionalIngredientPositions koristi pozicije sastojaka u nepromjenjivoj verziji recepta, počevši od 0. Ako recept ima opcionalne stavke, izričito potvrdi uključene pozicije ili prazan izbor. Isključene stavke izostaju iz kalorija, troška i potrošnje. Brojevi i hranjive vrijednosti gotove šarže slijede prikazane količine zaokružene na 0,001 inventarne jedinice. Manje pozitivne količine odbijaju se uz objašnjenje. Gotova masa je zasebno mjerenje i ostaje nepoznata kada nije unesena.
 
-Pregled vraća previewToken. Sučelje šalje taj token pri potvrdi. Potvrda ponovno izračunava plan unutar BEGIN IMMEDIATE. Promjena relevantnih lotova, FEFO raspodjele, zahtjeva ili rasporeda vraća 409 i strukturirane details s uputom za osvježavanje. Neizvediv plan vraća 422. Jedan pregled može potvrditi jednu šaržu, a ponavljanje istog Idempotency-Key vraća spremljeni rezultat. Mrežna greška zadržava zahtjev za siguran ponovni pokušaj. Kod 409/422 sučelje traži novi pregled.
+Pregled vraća previewToken. Sučelje šalje taj token pri potvrdi. Potvrda ponovno izračunava plan unutar BEGIN IMMEDIATE. Promjena relevantnih lotova, raspodjele zalihe, zahtjeva ili rasporeda vraća 409 i strukturirane details s uputom za osvježavanje. Neizvediv plan vraća 422. Jedan pregled može potvrditi jednu šaržu, a ponavljanje istog Idempotency-Key vraća spremljeni rezultat. Mrežna greška zadržava zahtjev za siguran ponovni pokušaj. Kod 409/422 sučelje traži novi pregled.
 
 Stari pozivi bez tokena ostaju podržani i provjeravaju svježi plan u transakciji, ali nemaju usporedbu s ranijim pregledom. Nepoznati troškovi utrošenih lotova ostaju nepoznati. Povijesni snapshotovi i SQLite v11 shema se ne prepisuju. Aktivacija ovog koda i builda traži zasebno odobrenje.
 

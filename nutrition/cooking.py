@@ -20,8 +20,8 @@ def cooking_plan(service, db, data):
         issues.append({'code':'optional_selection_required', 'message':'Potvrdi uključene i isključene opcionalne sastojke.'})
     if selected - optional or len(selected) != len(choice or []):
         issues.append({'code':'invalid_optional_selection', 'message':'Izbor opcionalnih sastojaka nije valjan.'})
-    if str(data['asOf']) > str(service.today()) or str(data['expiresOn']) < str(data['asOf']):
-        issues.append({'code':'invalid_dates', 'message':'Provjeri datum pripreme i rok gotovog jela.'})
+    if str(data['asOf']) > str(service.today()):
+        issues.append({'code':'invalid_dates', 'message':'Datum pripreme ne može biti u budućnosti.'})
     schedule = None
     if data.get('scheduleId'):
         schedules = rows(db, 'SELECT * FROM nutrition_prep_schedule WHERE id=?', (data['scheduleId'],))
@@ -65,7 +65,7 @@ def cooking_plan(service, db, data):
         remaining = required
         candidates = available_lots(db, data['asOf'], food_id=food_id)
         for lot in candidates:
-            inventory.append({key:lot[key] for key in ('id','version','quantity','expires_on','available_on','cost')})
+            inventory.append({key:lot[key] for key in ('id','version','quantity','available_on','cost')})
             take = min(remaining, lot['quantity'])
             if not take:
                 continue

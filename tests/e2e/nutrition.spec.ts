@@ -35,18 +35,17 @@ test('meal prep refreshes changed preview and commits only selected optional ing
   expect(r.ok(),await r.text()).toBeTruthy();return (await r.json()).data;
  };
  const food=await call('/foods',{name:'Prep test '+crypto.randomUUID(),source:'Synthetic',nutrients:{kcal:400}});
- await call('/inventory/receipts',{foodId:food.id,quantity:500,location:'pantry',expiresOn:'2099-12-01'});
+ await call('/inventory/receipts',{foodId:food.id,quantity:500,location:'pantry'});
  const recipe=await call('/recipes',{name:'Optional prep '+crypto.randomUUID(),portions:1,minutes:5,
   ingredients:[{foodId:food.id,quantity:50},{foodId:food.id,quantity:20,optional:true}],steps:['Mix.']});
  await page.setViewportSize({width:390,height:844});await page.goto('/#nutrition-prep');
  await page.getByRole('combobox',{name:'Recept',exact:true}).selectOption(recipe.versionId);
  await page.getByLabel('Porcije',{exact:true}).fill('1');
- await page.getByLabel('Rok gotovog jela',{exact:true}).fill('2099-11-16');
  const preview=page.getByRole('button',{name:'Provjeri pripremu',exact:true});
  const commit=page.getByRole('button',{name:'Potvrdi kuhanje i potrošnju sastojaka',exact:true});
  await preview.click();await expect(commit).toBeEnabled();
  await expect(page.locator('.nutrition-notice').filter({has:commit})).toContainText('200 kcal');
- await call('/inventory/receipts',{foodId:food.id,quantity:10,location:'pantry',expiresOn:'2099-12-01'});
+ await call('/inventory/receipts',{foodId:food.id,quantity:10,location:'pantry'});
  await commit.click();await expect(page.getByRole('alert')).toContainText('Osvježi pregled');
  await expect(commit).toHaveCount(0);
  await page.getByRole('checkbox',{name:/Uključi opcionalni sastojak/}).check();
@@ -78,7 +77,7 @@ test('nutrition distinguishes reported carbs from comparable EU targets and unkn
  await call('/profile',{effectiveDate:date,expectedVersion:profile.version,carbs:200},'PUT');
  const food=await call('/foods',{name:'Synthetic total '+crypto.randomUUID(),source:'Synthetic confirmed source',
   nutrients:{kcal:350,carbs:70,fiber:10},nutritionData:{carbDefinition:'total_including_fiber'}});
- await call('/diary/entries',{date,meal:'lunch',kind:'food',sourceId:food.id,quantity:100});
+ await call('/diary/entries',{date,meal:'lunch',kind:'food',sourceId:food.id,quantity:100,consumeInventory:false});
  await page.goto('/#nutrition-overview');
  await page.locator('#date').fill(date);await page.locator('#date').dispatchEvent('change');
  const macros=page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:'Makronutrijenti',exact:true})});
@@ -90,7 +89,7 @@ test('nutrition distinguishes reported carbs from comparable EU targets and unkn
  await openNutritionSection(page, 'overview');
  await expect(page.locator('.nutrition')).toContainText('UH 70 g');
  const unknown=await call('/foods',{name:'Synthetic unknown '+crypto.randomUUID(),source:'Synthetic',nutrients:{carbs:5}});
- await call('/diary/entries',{date,meal:'lunch',kind:'food',sourceId:unknown.id,quantity:100});
+ await call('/diary/entries',{date,meal:'lunch',kind:'food',sourceId:unknown.id,quantity:100,consumeInventory:false});
  await page.getByRole('button',{name:'Osvježi prehranu'}).click();
  await expect(carbs.getByText('75 / 200 g')).toBeVisible();
  await expect(carbs).toContainText('Okvirno · prema zapisima');
@@ -107,7 +106,7 @@ test('nutrition preserves Garmin navigation and completes local inventory cookin
  const name='Synthetic oats '+crypto.randomUUID();
  const call=async(path:string,body:unknown)=>{const result=await request.post('/api/nutrition'+path,{data:body,headers:{'Idempotency-Key':crypto.randomUUID()}});expect(result.ok(),await result.text()).toBeTruthy();return (await result.json()).data};
  const food=await call('/foods',{name,source:'Synthetic label',nutrients:{kcal:'400',protein:'10',carbs:'60',fat:'8',fiber:'5'}});
- const stock=await call('/inventory/receipts',{foodId:food.id,quantity:'100',location:'pantry',expiresOn:'2099-12-01'});
+ const stock=await call('/inventory/receipts',{foodId:food.id,quantity:'100',location:'pantry'});
  const recipe=await call('/recipes',{name:'Synthetic porridge '+crypto.randomUUID(),portions:'2',minutes:10,ingredients:[{foodId:food.id,quantity:'100'}],steps:['Cook synthetic ingredients.']});
  await page.setViewportSize({width:390,height:844});
  await page.goto('/#nutrition-prep');
@@ -116,7 +115,6 @@ test('nutrition preserves Garmin navigation and completes local inventory cookin
  const selectedDate=await page.locator('#date').inputValue();
  await page.getByRole('combobox',{name:'Recept',exact:true}).selectOption(recipe.versionId);
  await page.getByLabel('Porcije',{exact:true}).fill('2');
- await page.getByLabel('Rok gotovog jela',{exact:true}).fill('2099-11-16');
  await page.getByRole('button',{name:'Provjeri pripremu',exact:true}).click();
  await expect(page.getByRole('button',{name:'Potvrdi kuhanje i potrošnju sastojaka',exact:true})).toBeEnabled();
  await page.getByRole('button',{name:'Potvrdi kuhanje i potrošnju sastojaka',exact:true}).click();
@@ -167,7 +165,7 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
  expect(preview.find((i:{foodId:string})=>i.foodId===food.id).quantity).toBe('200');
  const list=await call('/shopping/lists',{start:date,end:date});
  const lists=await request.get('/api/nutrition/shopping/lists');const item=(await lists.json()).data.find((l:{id:string})=>l.id===list.id).items.find((i:{food_id:string})=>i.food_id===food.id);
- const key=crypto.randomUUID(),body={itemId:item.id,quantity:'200',location:'freezer',expiresOn:'2099-12-01',cost:'4.20',expectedVersion:item.version};
+ const key=crypto.randomUUID(),body={itemId:item.id,quantity:'200',location:'freezer',cost:'4.20',expectedVersion:item.version};
  const first=await call('/shopping/receive',body,key),second=await call('/shopping/receive',body,key);expect(second).toEqual(first);
  const stock=await request.get('/api/nutrition/inventory');expect((await stock.json()).data.filter((l:{food_id:string})=>l.food_id===food.id)).toHaveLength(1);
  await openNutritionSection(page, 'planner');

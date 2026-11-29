@@ -106,7 +106,7 @@ export interface LifeEvent {
 export type JournalInput = Omit<JournalEntry, "updatedAt">;
 
 export class DashboardApiError extends Error {
-  constructor(message: string, readonly status?: number) {
+  constructor(message: string, readonly status?: number, readonly details?: unknown) {
     super(message);
     this.name = "DashboardApiError";
   }
@@ -136,7 +136,7 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
     const message = isRecord(payload) && typeof payload.error === "string"
       ? payload.error
       : `Zahtjev nije uspio (${response.status}).`;
-    throw new DashboardApiError(message, response.status);
+    throw new DashboardApiError(message, response.status, isRecord(payload) ? payload.details : undefined);
   }
   return payload as T;
 }

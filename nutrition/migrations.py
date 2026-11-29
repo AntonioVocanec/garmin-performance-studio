@@ -75,4 +75,10 @@ def migration_11(db: sqlite3.Connection) -> None:
     db.execute('ALTER TABLE nutrition_inventory_transactions ADD COLUMN event_date TEXT')
 
 
-MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11}
+def migration_13(db: sqlite3.Connection) -> None:
+    db.execute('DROP INDEX nutrition_lot_fefo')
+    db.execute('ALTER TABLE nutrition_inventory_lots DROP COLUMN expires_on')
+    db.execute('CREATE INDEX nutrition_lot_received ON nutrition_inventory_lots(food_id, available_on, received_at)')
+
+
+MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13}

@@ -39,12 +39,12 @@ class NutritionTests(unittest.TestCase):
             db.rollback();raise
         finally:db.close()
 
-    def receipt(self,key,quantity,expiry):
-        data={'foodId':self.food['id'],'quantity':quantity,'location':'pantry','expiresOn':expiry,'cost':None}
+    def receipt(self,key,quantity,received_on=None):
+        data={'foodId':self.food['id'],'quantity':quantity,'location':'pantry','cost':None,'receivedOn':received_on}
         return self.service.repo.operation('receipt',key,data,lambda db,op:self.service.receive(db,op,data))
 
     def test_transfer_unknown_ledger(self):
-        lot = self.receipt('receipt', 100, '2026-12-01')['lotId']
+        lot = self.receipt('receipt', 100)['lotId']
         with self.connection() as db:
             db.execute('UPDATE nutrition_inventory_transactions SET event_date=NULL WHERE lot_id=?', (lot,))
             db.execute('UPDATE nutrition_inventory_lots SET cost=100000 WHERE id=?', (lot,))
@@ -61,17 +61,42 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:
             self.assertEqual(self.service.inventory(db)[0]['quantity'], '100')
 
-    def test_transfer_preserves_dated_and_expired_capacity(self):
-        for expiry, expected in [('2026-11-30', 100), ('2026-11-01', 0)]:
-            lot = self.receipt('receipt-'+expiry, 100, expiry)['lotId']
-            with self.connection() as db:
-                version = next(row['version'] for row in self.service.inventory(db) if row['id']==lot)
-            self.service.lot_change('transfer', 'move-'+expiry,
-                dict(lotId=lot, quantity=40, location='fridge', expectedVersion=version))
-            with self.connection() as db:
-                stock = [row for row in self.service.inventory(db) if row['expires_on']==expiry]
-                self.assertEqual(sum(Decimal(row['quantity']) for row in stock), 100)
-                self.assertEqual(sum(Decimal(row['availableQuantity']) for row in stock), expected)
+    def test_upgrade_removes_expiry_and_preserves_stock(self):
+        lot = self.receipt('receipt', 100)['lotId']
+        with self.connection() as db:
+            db.execute('DROP INDEX nutrition_lot_received')
+            db.execute('ALTER TABLE nutrition_inventory_lots ADD COLUMN expires_on TEXT')
+            db.execute('CREATE INDEX nutrition_lot_fefo ON nutrition_inventory_lots(food_id,expires_on,received_at)')
+            db.execute('UPDATE nutrition_inventory_lots SET expires_on=? WHERE id=?', ('2026-11-01', lot))
+            before = db.execute('SELECT * FROM nutrition_inventory_transactions').fetchall()
+            MIGRATIONS[13](db)
+            self.assertNotIn('expires_on', {row[1] for row in db.execute('PRAGMA table_info(nutrition_inventory_lots)')})
+            self.assertEqual(db.execute('SELECT * FROM nutrition_inventory_transactions').fetchall(), before)
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+            stock = self.service.inventory(db)[0]
+            self.assertEqual((stock['id'], stock['quantity'], stock['availableQuantity']), (lot, '100', '100'))
+
+    def test_diary_deducts_recipe_and_food_with_confirmed_shortage(self):
+        self.receipt('stock', 60)
+        body = Log(date='2026-11-14', meal='lunch', kind='recipe',
+                   sourceId=self.recipe['versionId'], quantity=1).model_dump()
+        self.service.log('recipe', body)
+        food = dict(body, kind='food', sourceId=self.food['id'], quantity='15')
+        with self.assertRaises(DomainError) as error:
+            self.service.log('unconfirmed', food)
+        self.assertEqual(error.exception.details['shortages'][0]['quantity'], '5')
+        with self.connection() as db:
+            self.assertEqual(self.service.inventory(db)[0]['quantity'], '10')
+        food['allowShortage'] = True
+        result = self.service.log('confirmed', food)
+        self.assertEqual(result, self.service.log('confirmed', food))
+        with self.connection() as db:
+            self.assertEqual(self.service.inventory(db), [])
+            self.assertEqual(self.service.diary(db, self.service.today())['entries'][-1]['nutrients']['stockShortages'],
+                             result['shortages'])
+        self.service.reverse('reverse-food', result['operationId'])
+        with self.connection() as db:
+            self.assertEqual(self.service.inventory(db)[0]['quantity'], '10')
 
     def test_delete_plan_preserves_shopping_source_and_checks_version(self):
         from nutrition.routes import create_router
@@ -100,33 +125,33 @@ class NutritionTests(unittest.TestCase):
         self.assertEqual(endpoints['delete_plan'](free, 2)['data']['id'], free)
         self.assertEqual([p['id'] for p in endpoints['plan'](day)['data']], [linked])
 
-    def test_blank_profile_and_exact_fefo_idempotency(self):
+    def test_blank_profile_and_fifo_idempotency(self):
         with self.connection() as db:self.assertEqual(self.service.profile(db),{'version':0})
-        late=self.receipt('late','100','2026-12-01')
-        early=self.receipt('early','100','2026-11-20')
-        self.assertEqual(early,self.receipt('early','100','2026-11-20'))
+        self.receipt('late','100','2026-11-14')
+        early=self.receipt('early','100','2026-11-13')
+        self.assertEqual(early,self.receipt('early','100','2026-11-13'))
         with self.connection() as db:
             allocations,short=self.service.allocate(db,self.food['id'],150000,date(2026,11,14))
-            self.assertEqual(allocations[0]['lotId'],early['lotId']);self.assertEqual(short,0)
-        with self.assertRaises(DomainError):self.receipt('early','50','2026-11-20')
+            self.assertEqual(allocations[0], {'lotId':early['lotId'], 'quantity':100000});self.assertEqual(short,0)
+        with self.assertRaises(DomainError):self.receipt('early','50')
 
     def test_receipt_cannot_be_used_before_business_date(self):
-        self.receipt('stock', '100', '2026-12-01')
+        self.receipt('stock', '100')
         with self.connection() as db:
             self.assertEqual(self.service.allocate(db, self.food['id'], 1000, date(2026,11,13))[1], 1000)
 
     def test_portion_cannot_be_consumed_before_preparation(self):
-        self.receipt('stock', '100', '2026-12-01')
+        self.receipt('stock', '100')
         cooked = self.service.cook('cook', Cook(recipeVersionId=self.recipe['versionId'], portions=2,
-            location='fridge', expiresOn='2026-11-16', asOf='2026-11-14').model_dump())
+            location='fridge', asOf='2026-11-14').model_dump())
         with self.assertRaises(DomainError):
             self.service.log('early', Log(date='2026-11-13', meal='lunch', kind='portion',
                 sourceId=cooked['lotId'], quantity=1).model_dump())
 
-    def test_dashboard_expired_stock_does_not_hide_low_stock(self):
+    def test_dashboard_reports_low_stock(self):
         from nutrition.routes import create_router
         self.service.save_food(Food(name='Oats', source='Test', minimumQuantity=50).model_dump(), self.food['id'])
-        self.receipt('stock', '100', '2026-11-01')
+        self.receipt('stock', '25')
         core = SimpleNamespace(archive_connection=self.connection, iso_today=self.service.today,
             initialize_archive=lambda:None, ENV={}, OPENAI_API_KEY='', OPENAI_LAB_MODEL='test')
         endpoint = next(r.endpoint for r in create_router(core).routes if r.path=='/api/nutrition/dashboard')
@@ -134,10 +159,10 @@ class NutritionTests(unittest.TestCase):
 
     def test_backdated_prep_uses_backdated_receipt_and_keeps_reversal_dates(self):
         body = {'foodId':self.food['id'],'quantity':'100','location':'pantry',
-                'expiresOn':'2026-12-01','cost':None,'receivedOn':'2026-11-12'}
+                'cost':None,'receivedOn':'2026-11-12'}
         self.service.repo.operation('receipt','dated',body,lambda db,op:self.service.receive(db,op,body))
         cook = Cook(recipeVersionId=self.recipe['versionId'], portions=2, location='fridge',
-                    expiresOn='2026-11-16', asOf='2026-11-13').model_dump()
+                    asOf='2026-11-13').model_dump()
         batch = self.service.cook('yesterday',cook)
         self.assertEqual(batch,self.service.cook('yesterday',cook))
         log = Log(date='2026-11-13',meal='lunch',kind='portion',sourceId=batch['lotId'],quantity='0.5').model_dump()
@@ -151,7 +176,7 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(dates,[('2026-11-13',)])
 
     def test_unknown_receipt_date_is_physical_but_unavailable(self):
-        lot = self.receipt('stock','100','2026-12-01')
+        lot = self.receipt('stock','100')
         with self.connection() as db:
             db.execute('UPDATE nutrition_inventory_lots SET available_on=NULL WHERE id=?',(lot['lotId'],))
             db.execute('UPDATE nutrition_inventory_transactions SET event_date=NULL')
@@ -164,8 +189,7 @@ class NutritionTests(unittest.TestCase):
     def test_scaling_shopping_and_ai_share_available_stock(self):
         from nutrition.routes import create_router
         from nutrition.models import AIPreview
-        self.receipt('expired','100','2026-11-01')
-        available = self.receipt('valid','50','2026-11-20')
+        available = self.receipt('valid','50')
         self.service.save_plan({'date':'2026-11-14','meal':'lunch','recipeVersionId':self.recipe['versionId'],'portions':'2'})
         core = SimpleNamespace(archive_connection=self.connection,iso_today=self.service.today,
             initialize_archive=lambda:None,ENV={},OPENAI_API_KEY='',OPENAI_LAB_MODEL='test')
@@ -180,10 +204,10 @@ class NutritionTests(unittest.TestCase):
         self.assertEqual(preview['items'][0]['quantity'],'50')
         with self.assertRaises(DomainError):
             self.service.cook('insufficient',Cook(recipeVersionId=self.recipe['versionId'],portions=2,
-                location='fridge',expiresOn='2026-11-16',asOf='2026-11-14').model_dump())
+                location='fridge',asOf='2026-11-14').model_dump())
 
     def test_later_positive_correction_cannot_fund_earlier_consumption(self):
-        lot = self.receipt('stock','10','2026-12-01')
+        lot = self.receipt('stock','10')
         self.service.today = lambda:date(2026,11,15)
         with self.connection() as db:
             version=db.execute('SELECT version FROM nutrition_inventory_lots WHERE id=?',(lot['lotId'],)).fetchone()[0]
@@ -193,8 +217,8 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(self.service.allocate(db,self.food['id'],50000,date(2026,11,15))[1],0)
 
     def test_cooking_partial_consumption_snapshot_and_reverse(self):
-        self.receipt('stock','100','2026-12-01')
-        request=Cook(recipeVersionId=self.recipe['versionId'],portions='2',location='fridge',expiresOn='2026-11-16',asOf='2026-11-14').model_dump()
+        self.receipt('stock','100')
+        request=Cook(recipeVersionId=self.recipe['versionId'],portions='2',location='fridge',asOf='2026-11-14').model_dump()
         cooked=self.service.cook('cook',request)
         self.assertEqual(cooked,self.service.cook('cook',request))
         entry=Log(date='2026-11-14',meal='lunch',kind='portion',sourceId=cooked['lotId'],quantity='0.5').model_dump()
@@ -209,8 +233,8 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:self.assertEqual(self.service.diary(db,date(2026,11,14))['entries'],[])
 
     def test_failure_rolls_back_all_raw_consumption(self):
-        self.receipt('stock','20','2026-12-01')
-        request=Cook(recipeVersionId=self.recipe['versionId'],portions='2',location='fridge',expiresOn='2026-11-16',asOf='2026-11-14').model_dump()
+        self.receipt('stock','20')
+        request=Cook(recipeVersionId=self.recipe['versionId'],portions='2',location='fridge',asOf='2026-11-14').model_dump()
         with self.assertRaises(DomainError):self.service.cook('cook',request)
         with self.connection() as db:
             self.assertEqual(db.execute('SELECT SUM(quantity) FROM nutrition_inventory_lots').fetchone()[0],20000)
@@ -230,17 +254,17 @@ class NutritionTests(unittest.TestCase):
 
     def cooking_body(self, recipe=None, portions=1):
         return Cook(recipeVersionId=(recipe or self.recipe)['versionId'], portions=portions,
-            location='fridge', expiresOn='2026-11-16', asOf='2026-11-14').model_dump()
+            location='fridge', asOf='2026-11-14').model_dump()
 
     def test_prep_preview_requires_explicit_optional_selection(self):
         recipe = self.optional_recipe()
-        self.receipt('stock','100','2026-12-01')
+        self.receipt('stock','100')
         preview = self.prep_endpoint()(Cook.model_validate(self.cooking_body(recipe)))['data']
         self.assertFalse(preview['feasible'])
 
     def test_optional_exclusion_commits_the_preview_nutrients(self):
         recipe = self.optional_recipe()
-        self.receipt('stock','100','2026-12-01')
+        self.receipt('stock','100')
         body = self.cooking_body(recipe) | {'optionalIngredientPositions':[]}
         preview = self.prep_endpoint()(Cook.model_validate(body))['data']
         self.assertEqual(preview['nutrients']['kcal'],'40')
@@ -267,7 +291,7 @@ class NutritionTests(unittest.TestCase):
 
     def test_cooking_optional_inclusion_and_scaled_mass_cost_match_consumption(self):
         recipe = self.optional_recipe()
-        data={'foodId':self.food['id'],'quantity':100,'location':'pantry','expiresOn':'2026-12-01','cost':'10'}
+        data={'foodId':self.food['id'],'quantity':100,'location':'pantry','cost':'10'}
         self.service.repo.operation('receipt','priced',data,lambda db,op:self.service.receive(db,op,data))
         body=self.cooking_body(recipe,3) | {'optionalIngredientPositions':[1],'cookedMass':Decimal(150)}
         with self.connection() as db:preview=self.service.preview_cook(db,body)
@@ -283,10 +307,9 @@ class NutritionTests(unittest.TestCase):
         self.service.log('eat',Log(date='2026-11-14',meal='lunch',kind='portion',sourceId=cooked['lotId'],quantity=1).model_dump())
         with self.connection() as db:self.assertEqual(self.service.diary(db,date(2026,11,14))['nutrients']['kcal'],'60')
 
-    def test_cooking_preview_availability_aggregates_ingredients_and_excludes_expired_stock(self):
+    def test_cooking_preview_availability_aggregates_ingredients(self):
         recipe = self.optional_recipe()
-        self.receipt('expired','100','2026-11-13')
-        self.receipt('available','30','2026-12-01')
+        self.receipt('available','30')
         body=self.cooking_body(recipe,3) | {'optionalIngredientPositions':[1]}
         preview=self.prep_endpoint()(Cook.model_validate(body))['data']
         self.assertFalse(preview['feasible'])
@@ -297,10 +320,10 @@ class NutritionTests(unittest.TestCase):
         self.assertEqual(preview['missing'][0]['quantity'],'15')
 
     def test_changed_inventory_requires_refresh_even_when_stock_is_still_sufficient(self):
-        self.receipt('stock','200','2026-12-01')
+        self.receipt('stock','200')
         body=self.cooking_body()
         with self.connection() as db:preview=self.service.preview_cook(db,body)
-        self.receipt('new','10','2026-11-16')
+        self.receipt('new','10')
         with self.assertRaises(DomainError) as error:self.service.cook('changed',body | {'previewToken':preview['previewToken']})
         self.assertEqual(error.exception.status,409)
         self.assertEqual(error.exception.details['code'],'preview_changed')
@@ -309,14 +332,14 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT SUM(quantity) FROM nutrition_inventory_lots').fetchone()[0],210000)
 
     def test_preview_and_commit_missing_and_invalid_dates_agree(self):
-        for body in (self.cooking_body(), self.cooking_body() | {'expiresOn':'2026-11-01'}):
+        for body in (self.cooking_body(), self.cooking_body() | {'asOf':'2026-11-15'}):
             with self.connection() as db:preview=self.service.preview_cook(db,body)
             self.assertFalse(preview['feasible'])
             with self.assertRaises(DomainError) as error:self.service.cook('invalid',body)
             self.assertEqual(error.exception.details['currentPreview']['issues'],preview['issues'])
 
     def test_concurrent_same_preview_and_same_key_are_idempotent(self):
-        self.receipt('stock','200','2026-12-01')
+        self.receipt('stock','200')
         body=self.cooking_body()
         with self.connection() as db:preview=self.service.preview_cook(db,body)
         body |= {'previewToken':preview['previewToken']}
@@ -325,7 +348,7 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_prep_batches').fetchone()[0],1)
 
     def test_concurrent_different_keys_cannot_commit_one_preview_twice(self):
-        self.receipt('stock','200','2026-12-01')
+        self.receipt('stock','200')
         body=self.cooking_body()
         with self.connection() as db:preview=self.service.preview_cook(db,body)
         body |= {'previewToken':preview['previewToken']}
@@ -339,8 +362,8 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT SUM(quantity) FROM nutrition_inventory_lots WHERE food_id IS NOT NULL").fetchone()[0],150000)
 
     def test_cooking_rolls_back_after_first_real_deduction(self):
-        self.receipt('early','50','2026-11-16')
-        self.receipt('late','50','2026-12-01')
+        self.receipt('early','50')
+        self.receipt('late','50')
         original=self.service.change
         deductions=[]
         def fail(db,op,lot,delta,reason,event_date=None):
@@ -358,7 +381,7 @@ class NutritionTests(unittest.TestCase):
         self.service.cook('rollback',self.cooking_body(portions=2))
 
     def test_cooking_uses_displayed_rounded_quantities_for_nutrition(self):
-        self.receipt('stock','100','2026-12-01')
+        self.receipt('stock','100')
         recipe=self.service.save_recipe(Recipe(name='Thirds',portions=3,minutes=1,
             ingredients=[{'foodId':self.food['id'],'quantity':100}],steps=['Mix.']).model_dump())
         with self.connection() as db:preview=self.service.preview_cook(db,self.cooking_body(recipe))
@@ -370,13 +393,13 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT SUM(delta) FROM nutrition_inventory_transactions WHERE reason='cooking'").fetchone()[0],-33333)
 
     def test_legacy_cook_request_hash_is_preserved(self):
-        self.receipt('stock','100','2026-12-01')
+        self.receipt('stock','100')
         old_body={k:v for k,v in self.cooking_body().items() if k not in ('previewToken','optionalIngredientPositions')}
         first=self.service.cook('old-key',old_body)
         self.assertEqual(self.service.cook('old-key',self.cooking_body()),first)
 
     def test_scaling_duplicate_ingredients_and_unknown_values(self):
-        self.receipt('stock','50','2026-12-01')
+        self.receipt('stock','50')
         with self.connection() as db:
             result=self.service.scale(db,self.recipe,{'byInventory':True,'asOf':date(2026,11,14)})
             self.assertEqual(Decimal(result['portions']),Decimal(1))
@@ -388,7 +411,7 @@ class NutritionTests(unittest.TestCase):
         self.assertEqual(result['totalCalories'],2300);self.assertEqual(result['localEstimate'],2600)
 
     def test_plan_does_not_consume_stock_and_shopping_consolidates(self):
-        self.receipt('stock','60','2026-12-01')
+        self.receipt('stock','60')
         for day in ('2026-11-15','2026-11-16'):
             self.service.save_plan({'date':day,'meal':'lunch','recipeVersionId':self.recipe['versionId'],'portions':'2','expectedVersion':1})
         with self.connection() as db:
@@ -576,7 +599,7 @@ class NutritionTests(unittest.TestCase):
         self.assertEqual(recipe['perPortionComparable']['carbs'], '30')
         self.service.save_profile(Profile(effectiveDate='2026-11-14', carbs=200).model_dump())
         self.service.log('normalized-log', Log(date='2026-11-14', meal='lunch', kind='recipe',
-            sourceId=recipe['versionId'], quantity=1).model_dump())
+            sourceId=recipe['versionId'], quantity=1, consumeInventory=False).model_dump())
         with self.connection() as db:
             frozen = db.execute('SELECT snapshot_json FROM nutrition_food_log_entries').fetchone()[0]
             diary = self.service.diary(db, date(2026,11,14))
@@ -594,7 +617,7 @@ class NutritionTests(unittest.TestCase):
         self.assertEqual(same['ingredientSources'][0]['nutritionData']['energyMethod'], 'atwater_specific')
 
     def test_legacy_recipe_batch_and_diary_preserve_values_without_semantic_guess(self):
-        self.receipt('stock', '100', '2026-12-01')
+        self.receipt('stock', '100')
         # Simulate food snapshots made before metadata existed.
         with self.connection() as db:
             raw = json.loads(db.execute('SELECT food_snapshot_json FROM nutrition_recipe_ingredients').fetchone()[0])
@@ -602,7 +625,7 @@ class NutritionTests(unittest.TestCase):
                 raw.pop(key, None)
             db.execute('UPDATE nutrition_recipe_ingredients SET food_snapshot_json=?', (json.dumps(raw),))
         body = Cook(recipeVersionId=self.recipe['versionId'], portions=2, location='fridge',
-                    expiresOn='2026-11-16', asOf='2026-11-14').model_dump()
+                    asOf='2026-11-14').model_dump()
         cooked = self.service.cook('cook', body)
         self.service.log('eat', Log(date='2026-11-14', meal='lunch', kind='portion',
             sourceId=cooked['lotId'], quantity='0.5').model_dump())
@@ -618,9 +641,9 @@ class NutritionTests(unittest.TestCase):
         replacement = Food(name='Revised oats', source='Replacement label', sourceId='label-B',
                            nutrients={'kcal':800, 'protein':20, 'carbs':30, 'fat':40, 'fiber':2})
         self.service.save_food(replacement.model_dump(), original['id'])
-        self.receipt('stock', '100', '2026-12-01')
+        self.receipt('stock', '100')
         body = Cook(recipeVersionId=self.recipe['versionId'], portions=2, location='fridge',
-                    expiresOn='2026-11-16', asOf='2026-11-14').model_dump()
+                    asOf='2026-11-14').model_dump()
         batch = self.service.cook('cook', body)
         self.assertEqual(batch, self.service.cook('cook', body))
         with self.connection() as db:
@@ -649,11 +672,11 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(archived['provenance']['ingredientSources'], [source])
 
     def test_legacy_batch_and_diary_resolve_sources_without_rewriting_rows(self):
-        self.receipt('stock', '100', '2026-12-01')
+        self.receipt('stock', '100')
         changed = self.service.save_food(Food(name='Updated oats', source='Replacement',
                                               sourceId='label-B').model_dump(), self.food['id'])
         batch = self.service.cook('cook', Cook(recipeVersionId=self.recipe['versionId'], portions=2,
-                                  asOf='2026-11-14', expiresOn='2026-11-16', location='fridge').model_dump())
+                                  asOf='2026-11-14', location='fridge').model_dump())
         portion = Log(date='2026-11-14', meal='lunch', kind='portion',
                       sourceId=batch['lotId'], quantity='0.5').model_dump()
         self.service.log('old-entry', portion)
@@ -691,7 +714,7 @@ class NutritionTests(unittest.TestCase):
         body.ingredients = list(reversed(body.ingredients[:2]))
         revised = self.service.save_recipe(body.model_dump(), old['id'])
         self.service.log('recipe-entry', Log(date='2026-11-14', meal='lunch', kind='recipe',
-                         sourceId=old['versionId'], quantity=1).model_dump())
+                         sourceId=old['versionId'], quantity=1, consumeInventory=False).model_dump())
         with self.connection() as db:
             snapshot = self.service.diary(db, date(2026,11,14))['entries'][0]['nutrients']
         self.assertIsNone(snapshot['kcal'])
@@ -702,7 +725,7 @@ class NutritionTests(unittest.TestCase):
         self.assertNotEqual(old['versionId'], revised['versionId'])
 
     def test_parallel_consumption_never_goes_negative(self):
-        self.receipt('stock','100','2026-12-01')
+        self.receipt('stock','100')
         body=Log(date='2026-11-14',meal='lunch',kind='food',sourceId=self.food['id'],quantity='100',consumeInventory=True).model_dump()
         def consume(key):
             try:self.service.log(key,body);return True
@@ -711,11 +734,9 @@ class NutritionTests(unittest.TestCase):
         self.assertEqual(sum(result),1)
         with self.connection() as db:self.assertEqual(db.execute('SELECT SUM(quantity) FROM nutrition_inventory_lots').fetchone()[0],0)
 
-    def test_expired_lots_and_unknown_units_do_not_invent_nutrition(self):
-        self.receipt('expired','100','2026-11-01')
-        with self.connection() as db:self.assertEqual(self.service.allocate(db,self.food['id'],1000,date(2026,11,14))[1],1000)
+    def test_unknown_units_do_not_invent_nutrition(self):
         food=self.service.save_food(Food(name='Liquid',unit='ml',source='Synthetic',nutrients={'kcal':'100'}).model_dump())
-        self.service.log('unknown-density',Log(date='2026-11-14',meal='snack',kind='food',sourceId=food['id'],quantity='100').model_dump())
+        self.service.log('unknown-density',Log(date='2026-11-14',meal='snack',kind='food',sourceId=food['id'],quantity='100',consumeInventory=False).model_dump())
         with self.connection() as db:self.assertIsNone(self.service.diary(db,date(2026,11,14))['nutrients']['kcal'])
 
     def test_profile_effective_dates_and_conflicts(self):
@@ -731,8 +752,8 @@ class NutritionTests(unittest.TestCase):
             self.assertIsNone(self.service.diary(db,date(2026,11,15))['targets']['fiber'])
 
     def test_cook_reversal_after_reversed_consumption(self):
-        self.receipt('stock','100','2026-12-01')
-        cooked=self.service.cook('cook',Cook(recipeVersionId=self.recipe['versionId'],portions='2',location='fridge',expiresOn='2026-11-16',asOf='2026-11-14').model_dump())
+        self.receipt('stock','100')
+        cooked=self.service.cook('cook',Cook(recipeVersionId=self.recipe['versionId'],portions='2',location='fridge',asOf='2026-11-14').model_dump())
         eaten=self.service.log('eat',Log(date='2026-11-14',meal='lunch',kind='portion',sourceId=cooked['lotId'],quantity='0.5').model_dump())
         self.service.reverse('undo-eat',eaten['operationId']);self.service.reverse('undo-cook',cooked['operationId'])
         with self.connection() as db:
@@ -746,7 +767,7 @@ class NutritionTests(unittest.TestCase):
         self.food = self.service.save_food(Food(
             name=self.food['name'], source='Synthetic label', allergensKnown=True
         ).model_dump(), self.food['id'])
-        lot = self.receipt('ai-stock', '100', '2026-12-01')
+        lot = self.receipt('ai-stock', '100')
         self.service.save_profile(Profile(
             effectiveDate='2026-11-14', allergens=['peanut'],
             aiDailyRequests=3, aiDailyTokens=24000
@@ -858,8 +879,7 @@ class NutritionTests(unittest.TestCase):
         ingredients=[]
         for name,stock,serving in [('Milk',12000,200),('Rolled oats',1500,50),('Strawberry',2500,80)]:
             food=self.service.save_food(Food(name=name,source='Test',allergensKnown=True).model_dump())
-            receipt={'foodId':food['id'],'quantity':stock,'location':'pantry','expiresOn':None,
-                     'cost':None,'receivedOn':self.service.today()}
+            receipt={'foodId':food['id'],'quantity':stock,'location':'pantry','cost':None,'receivedOn':self.service.today()}
             lot=self.service.repo.operation('receipt',name,receipt,lambda db,op:self.service.receive(db,op,receipt))
             lot_ids.append(lot['lotId'])
             ingredients.append({'name':name,'quantity':serving})
@@ -893,7 +913,7 @@ class NutritionTests(unittest.TestCase):
         with self.assertRaisesRegex(DomainError,'ne sadrži tekst'):
             parse_response({})
         endpoints,preview=self.ai_preview_for_oats()
-        self.receipt('extra','200','2026-12-01')
+        self.receipt('extra','200')
         oversize={**base,'ingredients':[{'name':self.food['name'],'quantity':110}]}
         with self.assertRaises(HTTPException) as error:
             self.generate_mock_recipes(endpoints,preview,[base,oversize])
@@ -940,7 +960,7 @@ class NutritionTests(unittest.TestCase):
         from nutrition.routes import create_router
         from nutrition.models import AIPreview,AIGenerate,AIOutput
         from fastapi import HTTPException
-        self.receipt('stock','100','2026-12-01')
+        self.receipt('stock','100')
         core=SimpleNamespace(archive_connection=self.connection,iso_today=lambda:date(2026,11,14),initialize_archive=lambda:None,ENV={},OPENAI_API_KEY='synthetic',OPENAI_LAB_MODEL='synthetic')
         router=create_router(core);endpoint=lambda path:next(r.endpoint for r in router.routes if r.path=='/api/nutrition'+path)
         with self.connection() as db:lot=self.service.inventory(db)[0]
@@ -956,11 +976,11 @@ class NutritionTests(unittest.TestCase):
 
     def test_scheduled_prep_is_separate_from_cooking_and_reversible(self):
         from nutrition.repository import uid
-        self.receipt('stock','100','2026-12-01')
+        self.receipt('stock','100')
         schedule_id=uid()
         with self.connection() as db:db.execute('INSERT INTO nutrition_prep_schedule(id,planned_date,recipe_version_id,portions) VALUES (?,?,?,?)',(schedule_id,'2026-11-14',self.recipe['versionId'],2000))
         with self.connection() as db:self.assertEqual(db.execute('SELECT SUM(quantity) FROM nutrition_inventory_lots').fetchone()[0],100000)
-        cooked=self.service.cook('scheduled',Cook(recipeVersionId=self.recipe['versionId'],portions='2',location='fridge',expiresOn='2026-11-16',asOf='2026-11-14',scheduleId=schedule_id).model_dump())
+        cooked=self.service.cook('scheduled',Cook(recipeVersionId=self.recipe['versionId'],portions='2',location='fridge',asOf='2026-11-14',scheduleId=schedule_id).model_dump())
         with self.connection() as db:self.assertEqual(db.execute('SELECT status FROM nutrition_prep_schedule').fetchone()[0],'prepared')
         self.service.reverse('undo',cooked['operationId'])
         with self.connection() as db:self.assertEqual(db.execute('SELECT status FROM nutrition_prep_schedule').fetchone()[0],'planned')

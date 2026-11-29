@@ -12,7 +12,7 @@ for (const width of [390, 1440]) {
       expect(res.ok()).toBeTruthy();
       return (await res.json()).data;
     };
-    const food = await post('foods', { name: foodName, source: 'Izmišljena deklaracija', nutrients: { kcal: '400' } });
+    const food = await post('foods', { name: foodName, source: 'Izmišljena deklaracija', minimumQuantity: '250', nutrients: { kcal: '400' } });
     await post('recipes', { name: recipeName, portions: '5', minutes: 10,
       ingredients: [{ foodId: food.id, quantity: '300' }], steps: ['Pomiješaj.'] });
     const inventory = async () => (await (await request.get('/api/nutrition/inventory')).json()).data as
@@ -29,8 +29,6 @@ for (const width of [390, 1440]) {
     const receipt = page.getByRole('dialog', { name: 'Prijem namirnica' });
     await receipt.getByRole('combobox', { name: 'Namirnica', exact: true }).selectOption(food.id);
     await receipt.getByLabel('Količina za prijem · g').fill('500');
-    const today = await receipt.getByLabel('Datum stvarnog primitka').inputValue();
-    await receipt.getByLabel('Rok', { exact: true }).fill(today);
     await receipt.screenshot({ path: info.outputPath('01-prijem.png') });
     await receipt.getByRole('button', { name: 'Potvrdi prijem' }).click();
     await expect(nutrition.getByRole('status')).toBeVisible();
@@ -43,7 +41,6 @@ for (const width of [390, 1440]) {
     const prep = nutrition.locator('article').filter({ has: page.getByRole('heading', { name: 'Priprema unaprijed' }) });
     await expect(prep.getByRole('combobox', { name: 'Recept', exact: true }).locator('option:checked')).toHaveText(recipeName);
     await expect(prep.getByLabel('Porcije', { exact: true })).toHaveValue('5');
-    await prep.getByLabel('Rok gotovog jela').fill('2099-12-01');
     await prep.getByRole('button', { name: 'Provjeri pripremu' }).click();
     const commit = prep.getByRole('button', { name: 'Potvrdi kuhanje i potrošnju sastojaka' });
     await expect(commit).toBeEnabled();
@@ -76,7 +73,6 @@ for (const width of [390, 1440]) {
     await openNutritionSection(page, 'inventory');
     const alerts = nutrition.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Upozorenja zaliha' }) });
     await expect(alerts.getByText(foodName, { exact: true })).toBeVisible();
-    await expect(alerts).toContainText('Rok ' + today);
     await page.locator('#date').fill('2020-01-01');
     await page.locator('#date').dispatchEvent('change');
     await expect(nutrition).toHaveAttribute('aria-busy', 'false');
@@ -356,6 +352,8 @@ test('planner selects a day, edits and copies a plan, and prefills a separate di
   await openNutritionSection(page,'planner');
   await copy.getByRole('link',{name:'Evidentiraj obrok'}).click();
   await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('Zalihe su preniske.');
+  await dialog.getByRole('button',{name:'Spremi unatoč manjku'}).click();
   await expect(dialog).toBeHidden();
   expect((await diary(wednesday)).entries).toEqual([expect.objectContaining({name,nutrients:expect.objectContaining({kcal:'200'})})]);
   expect((await diary(tuesday)).entries).toEqual([]);
@@ -401,7 +399,6 @@ test('scheduled preparation keeps its recipe version and only cooking changes st
   await expect(page.getByRole('combobox',{name:'Recept',exact:true})).toHaveValue(recipe.versionId);
   await expect(page.getByLabel('Porcije',{exact:true})).toHaveValue('3');
   await page.getByRole('checkbox',{name:/Uključi opcionalni sastojak/}).check();
-  await page.getByLabel('Rok gotovog jela').fill('2099-12-01');
   await page.getByRole('button',{name:'Provjeri pripremu'}).click();
   await expect(page.getByText('Potrebno 165 g · raspoloživo 200 g')).toBeVisible();
   expect(await relevantStock()).toEqual([expect.objectContaining({quantity:'200'})]);
@@ -425,7 +422,7 @@ test('meal dialog validates each source in Croatian and preserves successful log
   const food = await post('foods',{name:'Testna namirnica '+token,source:'Izmišljena deklaracija',nutrients:{kcal:'400'}});
   const recipe = await post('recipes',{name:'Testni recept '+token,portions:'2',minutes:10,
     ingredients:[{foodId:food.id,quantity:'100'}],steps:['Pripremi probnu namirnicu.']});
-  await post('inventory/receipts',{foodId:food.id,quantity:'200',location:'pantry',expiresOn:'2099-12-01'});
+  await post('inventory/receipts',{foodId:food.id,quantity:'200',location:'pantry'});
 
   const browserErrors: string[] = [];
   const apiErrors: string[] = [];
@@ -442,7 +439,6 @@ test('meal dialog validates each source in Croatian and preserves successful log
   await page.goto('/#nutrition-prep');
   await page.getByRole('combobox',{name:'Recept',exact:true}).selectOption(recipe.versionId);
   await page.getByLabel('Porcije',{exact:true}).fill('2');
-  await page.getByLabel('Rok gotovog jela',{exact:true}).fill('2099-11-16');
   await page.getByRole('button',{name:'Provjeri pripremu',exact:true}).click();
   await page.getByRole('button',{name:'Potvrdi kuhanje i potrošnju sastojaka',exact:true}).click();
   await expect(page.locator('.nutrition').getByRole('status')).toContainText('Kuhanje je potvrđeno');
@@ -542,8 +538,11 @@ test('adding from Međuobrok stores a snack and updates only its diary section',
   await expect(dialog.getByRole('combobox',{name:'Odaberi',exact:true})).toHaveAccessibleDescription('Odaberi namirnicu.');
   await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(food.id);
   await submit.click();
+  await expect(dialog.getByRole('alert')).toContainText('Zalihe su preniske.');
+  await dialog.getByRole('button',{name:'Spremi unatoč manjku'}).click();
   await expect(dialog).toBeHidden();
   await expect(snack).toContainText(food.name);
+  await expect(snack).toContainText('Zalihe su bile preniske');
   for(const meal of ['Doručak','Ručak','Večera']){
     await expect(diary.getByRole('region',{name:meal,exact:true})).not.toContainText(food.name);
   }

@@ -234,7 +234,6 @@ test('nutrition complete user flow creates food receipt recipe plan batch diary 
   await receipt.getByRole('combobox', { name: 'Namirnica', exact: true }).selectOption({ label: name + ' · g' });
   await receipt.getByLabel('Količina za prijem · g', { exact: true }).fill('200');
   await receipt.getByLabel('Datum stvarnog primitka').fill('2018-05-06');
-  await receipt.getByLabel('Rok', { exact: true }).fill('2099-12-01');
   await receipt.getByLabel('Nabavna cijena ukupno · EUR').fill('4');
   await receipt.getByLabel('Količina za prijem · g', { exact: true }).fill('-1');
   await receipt.getByRole('button', { name: 'Potvrdi prijem' }).click();
@@ -276,7 +275,6 @@ test('nutrition complete user flow creates food receipt recipe plan batch diary 
   await go(page, 'prep');
   await page.getByRole('combobox', { name: 'Recept', exact: true }).selectOption({ label: recipeName });
   await page.getByLabel('Porcije', { exact: true }).fill('2');
-  await page.getByLabel('Rok gotovog jela', { exact: true }).fill('2099-11-16');
   await page.getByRole('button', { name: 'Provjeri pripremu' }).click();
   await page.getByRole('button', { name: 'Potvrdi kuhanje i potrošnju sastojaka' }).click();
   await expect(page.getByRole('status')).toContainText('Kuhanje je potvrđeno');

@@ -6,6 +6,8 @@ Održavati jedan osobni Garmin pregled s jasnim dnevnim sažetkom, odvojenom ana
 
 ## Trenutačno stanje
 
+- Prehrana · rokovi isteka uklonjeni iz zaliha, pripreme i kupovine. Dnevnik automatski skida raspoložive količine i traži potvrdu unosa s manjkom.
+
 - Prehrana · Moj dan samostalno učitava dnevnik i dohvaća katalog pri unosu obroka. Premještanje stare zalihe čuva njezinu raspoloživost, a plan povezan s kupovinom može se preskočiti uz očuvanje veze sa spremljenom listom.
 
 - Četiri pogleda: **Pregled**, **Trening & Load**, **Prehrana** i **Laboratorij**, s brzom navigacijom i sklopivim grupama sadržaja.

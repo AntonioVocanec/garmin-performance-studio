@@ -255,8 +255,7 @@ def create_router(core):
     def dashboard(date:date):
         def work(db):
             diary=service.diary(db,date);inventory=service.inventory(db,date)
-            alerts=[l for l in inventory if l['expires_on'] and l['expires_on']<=str(date+timedelta(days=3))]
-            return {'diary':diary,'profile':service.profile(db),'meals':service.plan(db,date,date),'portions':[{**l,'quantity':l['availableQuantity']} for l in inventory if l['batch_id'] and Decimal(l['availableQuantity'])>0],'alerts':alerts,'lowStock':[f for f in service.foods(db) if sum(Decimal(l['availableQuantity']) for l in inventory if l['food_id']==f['id'])<Decimal(f['minimumQuantity'])]}
+            return {'diary':diary,'profile':service.profile(db),'meals':service.plan(db,date,date),'portions':[{**l,'quantity':l['availableQuantity']} for l in inventory if l['batch_id'] and Decimal(l['availableQuantity'])>0],'lowStock':[f for f in service.foods(db) if sum(Decimal(l['availableQuantity']) for l in inventory if l['food_id']==f['id'])<Decimal(f['minimumQuantity'])]}
         return read(work)
 
     @router.get('/analytics', response_model=Response)
