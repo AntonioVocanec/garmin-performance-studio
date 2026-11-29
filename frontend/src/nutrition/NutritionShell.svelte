@@ -1,7 +1,7 @@
 <script lang="ts">
  import {onMount,tick} from 'svelte';
  import {DashboardApiError} from '../lib/api';
- import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,locationLabels,type Food,type Recipe,type Lot,type Diary,type Profile,type PlanEntry,type Shopping,type Energy,type Overview,type CookingPreview} from '../lib/nutritionApi';
+ import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type PlanEntry,type Shopping,type Energy,type Overview,type CookingPreview} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
  import DiaryMealCard from './DiaryMealCard.svelte';
@@ -47,10 +47,11 @@
  let mealReturnFocus:HTMLButtonElement|undefined;
  let profileDetails=$state<HTMLDetailsElement>();
  let logError=$state('');
+ let editingEntry=$state<Entry|null>(null);
  let shortageFor=$state('');
  let shortages=$state<{name:string;unit:string;quantity:string}[]>([]);
  const logBody=$derived({date,meal:logMeal,kind:logKind,sourceId:logSource,quantity:logQuantity});
- const logFingerprint=$derived(JSON.stringify(logBody));
+ const logFingerprint=$derived(JSON.stringify({entryId:editingEntry?.id,...logBody}));
  const confirmShortage=$derived(shortageFor===logFingerprint);
  let logSourceError=$state('');
  let dailyPlans=$state<PlanEntry[]>([]),mealPortions=$state<Lot[]>([]);
@@ -348,17 +349,18 @@
    }finally{if(current())mealSourcesLoading=false}
  }
  async function openMeal({
-   source,meal='lunch',trigger=mealTrigger,
- }: {source?:{portionId:string}|PlanEntry;meal?:string;trigger?:HTMLButtonElement}={}){
+   source,entry,meal='lunch',trigger=mealTrigger,
+ }: {source?:{portionId:string}|PlanEntry;entry?:Entry;meal?:string;trigger?:HTMLButtonElement}={}){
    const portion=source&&'portionId' in source?source:null;
    const plan=source&&'recipe_version_id' in source?source:null;
    logError='';
    logSourceError='';
    shortageFor='';
+   editingEntry=entry??null;
    logKind=portion?'portion':plan?'recipe':'food';
    logRecipeVersion=plan?{id:plan.recipe_version_id,name:plan.name}:null;
    logSource=portion?.portionId??plan?.recipe_version_id??'';
-   logQuantity=plan?.portions??'1';
+   logQuantity=entry?.quantity??plan?.portions??'1';
    logMeal=plan?.meal??meal;
    const revision=contextRevision;
    await tick();
@@ -367,7 +369,7 @@
      mealReturnFocus=trigger;
      if (!source) trigger?.focus({preventScroll:true});
      mealDialog.showModal();
-     void loadMealSource();
+     if(!entry)void loadMealSource();
    }
  }
  function openLinkedMeal(source:{portionId:string}|PlanEntry){
@@ -388,9 +390,9 @@
  async function log(e:SubmitEvent){
    e.preventDefault();
    const form=e.currentTarget as HTMLFormElement;
-   if(mealSourcesLoading)return;
+   if(!editingEntry&&mealSourcesLoading)return;
    logError='';
-   if (!logSourceField?.value) {
+   if (!editingEntry && !logSourceField?.value) {
      logSourceError=logKind==='portion'?'Odaberi gotovu porciju.':logKind==='recipe'?'Odaberi recept.':'Odaberi namirnicu.';
      await tick();
      logSourceField?.focus();
@@ -401,8 +403,10 @@
    const fingerprint=logFingerprint;
    let saved=false;
    await action(
-     ()=>api('/diary/entries','POST',{...logBody,allowShortage:confirmShortage}),
-     'Obrok je zabilježen.',
+     ()=>editingEntry
+       ? api(`/diary/entries/${editingEntry.id}/quantity`,'POST',{quantity:logQuantity,allowShortage:confirmShortage})
+       : api('/diary/entries','POST',{...logBody,allowShortage:confirmShortage}),
+     editingEntry?'Količina je ispravljena.':'Obrok je zabilježen.',
      {apply:()=>{saved=true},showError:false,
       onError:e=>{
         const details=e instanceof DashboardApiError
@@ -602,6 +606,7 @@
      {#each dayMeals as meal (date+meal.key)}
        <DiaryMealCard {meal} {busy} {loading} {planStatusLabels}
          onadd={trigger=>openMeal({meal:meal.key,trigger})}
+         onedit={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger})}
          onundo={id=>action(()=>api(`/operations/${id}/reverse`,'POST'),'Unos je poništen kompenzacijom povezanog inventara.')}/>
      {/each}
    </article>
@@ -912,10 +917,13 @@
  </dialog>
  <dialog class="panel nutrition-dialog" bind:this={mealDialog} onclose={mealClosed}
    oncancel={(event)=>{if(busy)event.preventDefault()}} aria-labelledby="nutrition-meal-dialog-title">
-   <h3 id="nutrition-meal-dialog-title">Dodaj obrok</h3>
+   <h3 id="nutrition-meal-dialog-title">{editingEntry?'Uredi količinu':'Dodaj obrok'}</h3>
    <p class="quiet">Datum unosa · {date}</p>
    <form class="nutrition-form" novalidate onsubmit={log}>
    <div class="nutrition-fields">
+     {#if editingEntry}
+       <p>{editingEntry.name}</p>
+     {:else}
      <label>Vrsta
        <select bind:value={logKind} onchange={()=>{logSource='';logRecipeVersion=null;logSourceError='';void loadMealSource()}}>
          <option value="food">Namirnica</option>
@@ -935,14 +943,17 @@
        </label>
        {#if logSourceError}<p class="error meal-source-error" id="meal-source-error" role="alert">{logSourceError}</p>{/if}
      </div>
-     <label>Količina · {options.find(o=>o.id===logSource)?.unit??'jedinica'}
+     {/if}
+     <label>Količina · {editingEntry?.unit==='piece'?'kom':editingEntry?.unit==='portion'?'porcija':editingEntry?.unit??options.find(o=>o.id===logSource)?.unit??'jedinica'}
        <input required inputmode="decimal" bind:value={logQuantity}/>
      </label>
+     {#if !editingEntry}
      <label>Obrok
        <select bind:value={logMeal}>{#each Object.entries(mealLabels) as [k,l]}<option value={k}>{l}</option>{/each}</select>
      </label>
+     {/if}
    </div>
-   {#if selectedPortion}
+   {#if !editingEntry && selectedPortion}
    <p class="quiet">Raspoloživo {fmt(selectedPortion.quantity,3)} porcija na {date}.
    {#if portionQuantity>0 && portionQuantity<=Number(selectedPortion.quantity)}
      Nakon upisa ostat će {fmt(Number(selectedPortion.quantity)-portionQuantity,3)} porcija.
@@ -957,7 +968,7 @@
  {/if}
  {#if logError}<p class="error" role="alert">{logError}</p>{/if}
  <div class="nutrition-actions">
-   <button class="btn nutrition-primary" disabled={busy||mealSourcesLoading}>{confirmShortage?'Spremi unatoč manjku':'Potvrdi unos'}</button>
+   <button class="btn nutrition-primary" disabled={busy||(!editingEntry&&mealSourcesLoading)}>{confirmShortage?'Spremi unatoč manjku':editingEntry?'Spremi količinu':'Potvrdi unos'}</button>
    <button class="btn" type="button" disabled={busy} onclick={()=>mealDialog.close()}>Odustani</button>
  </div></form>
  </dialog>

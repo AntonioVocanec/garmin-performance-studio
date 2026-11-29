@@ -135,7 +135,7 @@ SQLite migracije 4–9 nadograđuju postojeću arhivu uz postojeći backup. Norm
 
 Količine su pohranjene u tisućinkama jedinice, a cijene u desetisućinkama EUR. Računanje koristi Python Decimal; decimalne vrijednosti u API-ju prenose se kao stringovi. Obrasci prihvaćaju decimalni zarez za količine. Inventarni postupci koriste `BEGIN IMMEDIATE`, FK, provjeru stanja i `Idempotency-Key`. Uređivanje koristi očekivanu verziju zapisa.
 
-Recept čuva nutritivnu verziju sastojka; dnevnik čuva snapshot. Naknadna izmjena izvora ili recepta ne prepisuje prošle unose. Poništenje stvara kompenzaciju i odbija se ako postoje kasnije nepotvrđeno poništene promjene istih lotova. Ručna korekcija stanja ima obavezan razlog. Zalihe se troše redoslijedom primitka. Otpad se evidentira ručno.
+Recept čuva nutritivnu verziju sastojka; dnevnik čuva snapshot. Naknadna izmjena izvora ili recepta ne prepisuje prošle unose. Poništenje unosa obroka vraća samo stvarno utrošenu količinu, čak i kad je ista zaliha korištena u kasnijem obroku. Ako je fizičko stanje iste zalihe naknadno ručno postavljeno, poništenje traži provjeru te korekcije. Poništenje drugih inventarnih operacija i dalje provjerava kasnije povezane promjene. Ručna korekcija stanja ima obavezan razlog. Zalihe se troše redoslijedom primitka. Otpad se evidentira ručno.
 
 Prazan dnevnik nije potvrđena nula. Dan se može označiti potpunim; novi unos ga ponovno otvara. Službeni Garmin `burnedTotal` prikazuje se odvojeno od aktivnih kalorija. Lokalna procjena dana iz jučerašnjeg mirovanja i današnjih aktivnih kalorija posebno je označena i ne zamjenjuje službenu seriju. Današnja bilanca je privremena. Prehrana radi i bez Garmina.
 

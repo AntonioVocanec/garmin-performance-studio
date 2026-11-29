@@ -168,6 +168,11 @@ class Log(Input):
     allowShortage: bool = False
 
 
+class LogQuantity(Input):
+    quantity: Positive
+    allowShortage: bool = False
+
+
 class Day(Input):
     complete: bool
 

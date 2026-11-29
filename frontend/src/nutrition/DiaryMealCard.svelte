@@ -1,10 +1,10 @@
 <script lang="ts">
   import {fmt, type Entry, type Nutrients, type PlanEntry} from '../lib/nutritionApi';
 
-  let {meal, busy, loading, planStatusLabels, onadd, onundo}: {
+  let {meal, busy, loading, planStatusLabels, onadd, onedit, onundo}: {
     meal: {key:string; label:string; entries:Entry[]; planned:PlanEntry[]};
     busy:boolean; loading:boolean; planStatusLabels:Record<string,string>;
-    onadd:(trigger:HTMLButtonElement)=>void; onundo:(id:string)=>void;
+    onadd:(trigger:HTMLButtonElement)=>void; onedit:(entry:Entry,trigger:HTMLButtonElement)=>void; onundo:(id:string)=>void;
   } = $props();
   let expanded = $state(true);
   let editing = $state(false);
@@ -64,8 +64,16 @@
             </div>
             <span class="energy">{fmt(entry.nutrients.kcal,0)} <small>kcal</small></span>
             {#if editing}
-              <button class="undo" aria-label={'Poništi unos · '+entry.name} disabled={busy}
-                onclick={()=>onundo(entry.operation_id)}>Poništi unos</button>
+              <div class="entry-actions">
+                {#if entry.quantityEditable}
+                  <button class="undo" aria-label={'Uredi količinu · '+entry.name} disabled={busy||loading}
+                    onclick={event=>onedit(entry,event.currentTarget)}>Uredi količinu</button>
+                {/if}
+                {#if entry.operation_id}
+                  <button class="undo" aria-label={'Poništi unos · '+entry.name} disabled={busy||loading}
+                    onclick={()=>onundo(entry.operation_id)}>Poništi unos</button>
+                {/if}
+              </div>
             {/if}
           </li>
         {/each}
@@ -95,6 +103,7 @@
 </section>
 
 <style>
+  .entry-actions { display: grid; justify-items: end; gap: .25rem; }
   .nutrition-meal {
     background:var(--surface); border:1px solid var(--line); border-radius:16px;
     margin-block:10px; padding:12px clamp(12px,2vw,22px) 16px;

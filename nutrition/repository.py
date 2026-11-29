@@ -47,19 +47,22 @@ class Repository:
         self.connection = connection
 
     def operation(self, kind, key, payload, action):
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            return self.record_operation(db, kind, key, payload, action)
+
+    def record_operation(self, db, kind, key, payload, action):
         if not key or len(key) > 150:
             raise DomainError('Potreban je valjan Idempotency-Key.', 422)
         fingerprint = digest(payload)
-        with self.connection() as db:
-            db.execute('BEGIN IMMEDIATE')
-            previous = rows(db, 'SELECT * FROM nutrition_operations WHERE operation_type=? AND idempotency_key=?', (kind, key))
-            if previous:
-                if previous[0]['request_hash'] != fingerprint:
-                    raise DomainError('Ključ je već korišten za drugi zahtjev.')
-                return json.loads(previous[0]['result_json'])
-            operation_id = uid()
-            db.execute('INSERT INTO nutrition_operations VALUES (?,?,?,?,?,?,NULL)', (operation_id, kind, key, fingerprint, '{}', now()))
-            result = action(db, operation_id)
-            result['operationId'] = operation_id
-            db.execute('UPDATE nutrition_operations SET result_json=? WHERE id=?', (dumps(result), operation_id))
-            return json.loads(dumps(result))
+        previous = rows(db, 'SELECT * FROM nutrition_operations WHERE operation_type=? AND idempotency_key=?', (kind, key))
+        if previous:
+            if previous[0]['request_hash'] != fingerprint:
+                raise DomainError('Ključ je već korišten za drugi zahtjev.')
+            return json.loads(previous[0]['result_json'])
+        operation_id = uid()
+        db.execute('INSERT INTO nutrition_operations VALUES (?,?,?,?,?,?,NULL)', (operation_id, kind, key, fingerprint, '{}', now()))
+        result = action(db, operation_id)
+        result['operationId'] = operation_id
+        db.execute('UPDATE nutrition_operations SET result_json=? WHERE id=?', (dumps(result), operation_id))
+        return json.loads(dumps(result))

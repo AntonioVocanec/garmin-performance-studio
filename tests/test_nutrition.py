@@ -98,6 +98,50 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:
             self.assertEqual(self.service.inventory(db)[0]['quantity'], '10')
 
+    def test_reversing_diary_entry_does_not_override_later_stock_count(self):
+        lot = self.receipt('stock', 60)['lotId']
+        entry = self.service.log('food', Log(date='2026-11-14', meal='lunch', kind='food',
+            sourceId=self.food['id'], quantity=10).model_dump())
+        with self.connection() as db:
+            version = self.service.inventory(db)[0]['version']
+        self.service.lot_change('adjustment', 'count', dict(lotId=lot, quantity=40,
+            expectedVersion=version, reason='Testni fizički popis'))
+        with self.assertRaisesRegex(DomainError, 'naknadno je ručno postavljeno'):
+            self.service.reverse('undo', entry['operationId'])
+        with self.connection() as db:
+            self.assertEqual(self.service.inventory(db)[0]['quantity'], '40')
+            self.assertEqual(len(self.service.diary(db, self.service.today())['entries']), 1)
+
+    def test_edit_diary_quantity_preserves_nutrition_and_rolls_back_unconfirmed_shortage(self):
+        day = self.service.today()
+        self.receipt('stock', 100)
+        original = self.service.log('original', Log(date=day, meal='snack', kind='food',
+            sourceId=self.food['id'], quantity=1).model_dump())
+        self.service.save_food(Food(name='Updated label', source='New declaration',
+            nutrients={'kcal':800}).model_dump(), self.food['id'])
+        with self.assertRaises(DomainError) as error:
+            self.service.edit_log_quantity('edit', original['entryId'], {'quantity':120})
+        self.assertEqual(error.exception.details['shortages'][0]['quantity'], '20')
+        with self.connection() as db:
+            self.assertEqual(self.service.inventory(db)[0]['quantity'], '99')
+            self.assertEqual(self.service.diary(db, day)['entries'][0]['id'], original['entryId'])
+        request = {'quantity':120, 'allowShortage':True}
+        updated = self.service.edit_log_quantity('edit', original['entryId'], request)
+        self.assertEqual(updated, self.service.edit_log_quantity('edit', original['entryId'], request))
+        with self.assertRaises(DomainError):
+            self.service.edit_log_quantity('stale-edit', original['entryId'], {'quantity':5})
+        with self.connection() as db:
+            entries = self.service.diary(db, day)['entries']
+            self.assertEqual(len(entries), 1)
+            self.assertEqual((entries[0]['name'], entries[0]['quantity'], entries[0]['nutrients']['kcal']),
+                             ('Test oats', '120', '480'))
+            self.assertEqual(entries[0]['nutrients']['provenance']['nutritionVersionId'], self.food['nutritionVersionId'])
+            self.assertEqual(self.service.inventory(db), [])
+        self.service.reverse('undo-edited', updated['operationId'])
+        with self.connection() as db:
+            self.assertEqual(self.service.inventory(db)[0]['quantity'], '100')
+            self.assertEqual(self.service.diary(db, day)['entries'], [])
+
     def test_delete_plan_preserves_shopping_source_and_checks_version(self):
         from nutrition.routes import create_router
         from nutrition.models import ShoppingCreate

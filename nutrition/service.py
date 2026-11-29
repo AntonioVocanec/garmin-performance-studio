@@ -2,7 +2,7 @@ import json
 from contextlib import nullcontext
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
-from .engine import KEYS, decimal, fixed, grams, quantity_units, scaled, text, total
+from .engine import KEYS, rescale_snapshot, decimal, fixed, grams, quantity_units, scaled, text, total
 from .cooking import cooking_plan
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
@@ -310,76 +310,112 @@ class NutritionService:
         return batches
 
     def log(self,key,data):
-        def action(db,op):
-            if str(data['date'])>str(self.today()):
-                raise DomainError('Konzumacija ne može biti u budućnosti.',422)
-            quantity=Decimal(str(data['quantity']))
-            provenance={}
-            needs = {}
-            shortages = []
-            status = 'unavailable'
-            if data['kind']=='portion':
-                lot=one(db,'SELECT * FROM nutrition_inventory_lots WHERE id=? AND batch_id IS NOT NULL',(data['sourceId'],))
-                if not lot['available_on'] or lot['available_on'] > str(data['date']):
-                    raise DomainError('Porcija nije bila pripremljena na odabrani datum ili datum pripreme nije poznat.')
-                requested = fixed(quantity)
-                taken = min(requested, lot_availability(db, lot, data['date'])['available'])
-                batch=one(db,'SELECT * FROM nutrition_prep_batches WHERE id=?',(lot['batch_id'],))
-                snap = self.batch_snapshot(db, batch)
-                provenance={'batchId':batch['id'],'recipeVersionId':batch['recipe_version_id'],
-                            'ingredientSources': snap['ingredientSources']}
-                nutrients=scaled(snap['perPortion'],quantity)
-                comparable = scaled(snap.get('perPortionComparable') or comparison(snap['perPortion'])[0], quantity)
-                status = snap.get('carbComparison', 'unavailable')
-                name=snap['name'];unit='portion'
-                if taken:
-                    self.change(db, op, lot['id'], -taken, 'consumption', data['date'])
-                if taken < requested:
-                    shortages.append({'name': name, 'unit': unit, 'quantity': text(decimal(requested-taken))})
-            elif data['kind']=='food':
-                food=self.food(db,data['sourceId']);mass=grams(quantity,food)
-                provenance={'nutritionVersionId':food['nutritionVersionId'],'source':food['source'],'state':food['state']}
-                provenance.update(sourceId=food['sourceId'], nutritionData=food['nutritionData'])
-                nutrients=scaled(food['nutrients'],mass/100) if mass is not None else {k:None for k in KEYS}
-                comparable = scaled(food['comparableNutrients'], mass/100) if mass is not None else {k:None for k in KEYS}
-                status = food['carbComparison'] if mass is not None else 'unavailable'
-                name=food['name'];unit=food['unit']
-                needs = {food['id']: (fixed(quantity), name, unit)}
-            else:
-                recipe=self.recipe(db,version_id=data['sourceId'])
-                provenance={'recipeVersionId':recipe['versionId'], 'ingredientSources':recipe['ingredientSources']}
-                nutrients=scaled(recipe['perPortion'],quantity);name=recipe['name'];unit='portion'
-                comparable = scaled(recipe['perPortionComparable'], quantity)
-                status = recipe['carbComparison']
-                factor = quantity / Decimal(recipe['portions'])
-                for ingredient, food in zip(recipe['ingredients'], frozen_foods(db, recipe['versionId']), strict=True):
-                    already_needed, _, _ = needs.get(food['id'], (0, food['name'], food['unit']))
-                    needs[food['id']] = (already_needed + fixed(Decimal(ingredient['quantity']) * factor),
-                                         food['name'], food['unit'])
-            if data.get('consumeInventory', True):
-                for food_id, (required, food_name, food_unit) in needs.items():
-                    allocations, missing = self.allocate(db, food_id, required, data['date'])
-                    for allocation in allocations:
-                        self.change(db, op, allocation['lotId'], -allocation['quantity'], 'consumption', data['date'])
-                    if missing:
-                        shortages.append({'name': food_name, 'unit': food_unit, 'quantity': text(decimal(missing))})
-            if shortages and not data.get('allowShortage', False):
-                raise DomainError('Zalihe su preniske.', details={'code': 'diary_stock_shortage', 'shortages': shortages})
-            entry=uid()
-            snapshot={**nutrients,'sourceKind':data['kind'],'sourceId':data['sourceId'],'recordedAt':now(),'provenance':provenance,
-                      'comparableNutrients':comparable, 'carbComparison':status, 'stockShortages':shortages}
-            db.execute('INSERT INTO nutrition_food_log_entries VALUES (?,?,?,?,?,?,?,?,0,?)',(entry,str(data['date']),data['meal'],name,fixed(quantity),unit,dumps(snapshot),op,now()))
-            for k in KEYS:
-                if nutrients[k] is not None:db.execute('INSERT INTO nutrition_food_log_nutrients VALUES (?,?,?)',(entry,k,fixed(nutrients[k])))
-            db.execute('INSERT INTO nutrition_diary_days VALUES (?,0) ON CONFLICT(entry_date) DO UPDATE SET complete=0',(str(data['date']),))
-            return {'entryId':entry, 'shortages':shortages}
-        return self.repo.operation('log',key,data,action)
+        return self.repo.operation('log', key, data, lambda db, op:self._write_log(db, op, data))
+
+    def edit_log_quantity(self, key, entry_id, data):
+        def edit(db, op):
+            entry = one(db, 'SELECT * FROM nutrition_food_log_entries WHERE id=?', (entry_id,))
+            if entry['voided']:
+                raise DomainError('Unos je već izmijenjen ili poništen. Osvježi dnevnik.')
+            snapshot = json.loads(entry['snapshot_json'])
+            kind, source_id = snapshot.get('sourceKind'), snapshot.get('sourceId')
+            if not entry['operation_id'] or kind not in ('food', 'recipe', 'portion') or not source_id:
+                raise DomainError('Ovaj stari unos nema spremljen izvor za ispravak količine.')
+            original_operation = entry['operation_id']
+            has_consumption = bool(db.execute(
+                'SELECT 1 FROM nutrition_inventory_transactions WHERE operation_id=? AND delta<0 LIMIT 1',
+                (original_operation,),
+            ).fetchone())
+            consume_inventory = snapshot.get('consumeInventory',
+                has_consumption or bool(snapshot.get('stockShortages')))
+            self.repo.record_operation(db, 'reverse', op, {'id':original_operation},
+                lambda connection, reversal:self._reverse_operation(connection, reversal, original_operation))
+            return self._write_log(db, op, {
+                **data, 'date':entry['entry_date'], 'meal':entry['meal'], 'kind':kind,
+                'sourceId':source_id, 'consumeInventory':consume_inventory,
+            }, previous=entry)
+        return self.repo.operation('log', key, {**data, 'replaces':entry_id}, edit)
+
+    def _write_log(self, db, op, data, previous=None):
+        if str(data['date'])>str(self.today()):
+            raise DomainError('Konzumacija ne može biti u budućnosti.',422)
+        quantity=Decimal(str(data['quantity']))
+        provenance={}
+        needs = {}
+        shortages = []
+        status = 'unavailable'
+        if data['kind']=='portion':
+            lot=one(db,'SELECT * FROM nutrition_inventory_lots WHERE id=? AND batch_id IS NOT NULL',(data['sourceId'],))
+            if not lot['available_on'] or lot['available_on'] > str(data['date']):
+                raise DomainError('Porcija nije bila pripremljena na odabrani datum ili datum pripreme nije poznat.')
+            requested = fixed(quantity)
+            taken = min(requested, lot_availability(db, lot, data['date'])['available'])
+            batch=one(db,'SELECT * FROM nutrition_prep_batches WHERE id=?',(lot['batch_id'],))
+            snap = self.batch_snapshot(db, batch)
+            provenance={'batchId':batch['id'],'recipeVersionId':batch['recipe_version_id'],
+                        'ingredientSources': snap['ingredientSources']}
+            nutrients=scaled(snap['perPortion'],quantity)
+            comparable = scaled(snap.get('perPortionComparable') or comparison(snap['perPortion'])[0], quantity)
+            status = snap.get('carbComparison', 'unavailable')
+            name=snap['name'];unit='portion'
+            if taken:
+                self.change(db, op, lot['id'], -taken, 'consumption', data['date'])
+            if taken < requested:
+                shortages.append({'name': name, 'unit': unit, 'quantity': text(decimal(requested-taken))})
+        elif data['kind']=='food':
+            food=self.food(db,data['sourceId']);mass=grams(quantity,food)
+            provenance={'nutritionVersionId':food['nutritionVersionId'],'source':food['source'],'state':food['state']}
+            provenance.update(sourceId=food['sourceId'], nutritionData=food['nutritionData'])
+            nutrients=scaled(food['nutrients'],mass/100) if mass is not None else {k:None for k in KEYS}
+            comparable = scaled(food['comparableNutrients'], mass/100) if mass is not None else {k:None for k in KEYS}
+            status = food['carbComparison'] if mass is not None else 'unavailable'
+            name=food['name'];unit=food['unit']
+            needs = {food['id']: (fixed(quantity), name, unit)}
+        else:
+            recipe=self.recipe(db,version_id=data['sourceId'])
+            provenance={'recipeVersionId':recipe['versionId'], 'ingredientSources':recipe['ingredientSources']}
+            nutrients=scaled(recipe['perPortion'],quantity);name=recipe['name'];unit='portion'
+            comparable = scaled(recipe['perPortionComparable'], quantity)
+            status = recipe['carbComparison']
+            factor = quantity / Decimal(recipe['portions'])
+            for ingredient, food in zip(recipe['ingredients'], frozen_foods(db, recipe['versionId']), strict=True):
+                already_needed, _, _ = needs.get(food['id'], (0, food['name'], food['unit']))
+                needs[food['id']] = (already_needed + fixed(Decimal(ingredient['quantity']) * factor),
+                                     food['name'], food['unit'])
+        if data.get('consumeInventory', True):
+            for food_id, (required, food_name, food_unit) in needs.items():
+                allocations, missing = self.allocate(db, food_id, required, data['date'])
+                for allocation in allocations:
+                    self.change(db, op, allocation['lotId'], -allocation['quantity'], 'consumption', data['date'])
+                if missing:
+                    shortages.append({'name': food_name, 'unit': food_unit, 'quantity': text(decimal(missing))})
+        if shortages and not data.get('allowShortage', False):
+            raise DomainError('Zalihe su preniske.', details={'code': 'diary_stock_shortage', 'shortages': shortages})
+        if previous is not None:
+            original = json.loads(previous['snapshot_json'])
+            old_quantity = decimal(previous['quantity'])
+            nutrients = rescale_snapshot(original, quantity, old_quantity)
+            comparable = rescale_snapshot(comparable_snapshot(original), quantity, old_quantity)
+            provenance = original.get('provenance', {})
+            status = original.get('carbComparison', 'unavailable')
+            name, unit = previous['name'], previous['unit']
+        entry=uid()
+        snapshot={**nutrients,'sourceKind':data['kind'],'sourceId':data['sourceId'],'recordedAt':now(),'provenance':provenance,
+                  'comparableNutrients':comparable, 'carbComparison':status, 'stockShortages':shortages,
+                  'consumeInventory':data.get('consumeInventory', True)}
+        db.execute('INSERT INTO nutrition_food_log_entries VALUES (?,?,?,?,?,?,?,?,0,?)',(entry,str(data['date']),data['meal'],name,fixed(quantity),unit,dumps(snapshot),op,now()))
+        for k in KEYS:
+            if nutrients[k] is not None:db.execute('INSERT INTO nutrition_food_log_nutrients VALUES (?,?,?)',(entry,k,fixed(nutrients[k])))
+        db.execute('INSERT INTO nutrition_diary_days VALUES (?,0) ON CONFLICT(entry_date) DO UPDATE SET complete=0',(str(data['date']),))
+        return {'entryId':entry, 'shortages':shortages}
 
     def diary(self,db,day):
         entries=rows(db,'SELECT * FROM nutrition_food_log_entries WHERE entry_date=? AND voided=0 ORDER BY created_at',(str(day),))
         for e in entries:
             e['nutrients'] = json.loads(e.pop('snapshot_json'))
             e['quantity'] = text(decimal(e['quantity']))
+            e['quantityEditable'] = bool(e['operation_id'] and e['nutrients'].get('sourceId')
+                and e['nutrients'].get('sourceKind') in ('food', 'recipe', 'portion'))
             provenance = e['nutrients'].get('provenance', {})
             if provenance.get('recipeVersionId') and 'ingredientSources' not in provenance:
                 foods = frozen_foods(db, provenance['recipeVersionId'])
@@ -395,28 +431,42 @@ class NutritionService:
                 'comparableNutrients':comparable, 'carbComparison':status, 'targetCarbDefinition':'eu_available'}
 
     def reverse(self,key,operation_id):
-        def action(db,op):
-            old=one(db,'SELECT * FROM nutrition_operations WHERE id=?',(operation_id,))
-            if old['operation_type']=='usda_food_create':
-                raise DomainError('Namirnicu možeš urediti u katalogu.')
-            if old['reversed_by'] or old['operation_type']=='reverse':raise DomainError('Operacija je već poništena ili je kompenzacijska.')
-            transactions=rows(db,'SELECT * FROM nutrition_inventory_transactions WHERE operation_id=?',(operation_id,))
-            for t in transactions:
-                newer=rows(db,'SELECT t.id FROM nutrition_inventory_transactions t JOIN nutrition_operations o ON o.id=t.operation_id WHERE t.lot_id=? AND t.rowid>(SELECT MAX(rowid) FROM nutrition_inventory_transactions WHERE operation_id=?) AND o.reversed_by IS NULL AND o.operation_type<>?',(t['lot_id'],operation_id,'reverse'))
-                if newer:raise DomainError('Lot ima kasnije promjene. Najprije poništi povezane novije operacije.')
-            for t in reversed(transactions):
-                if not t['event_date']:
-                    raise DomainError('Za poništavanje stare operacije nedostaje poslovni datum.', 409)
-                self.change(db,op,t['lot_id'],-t['delta'],'reversal', t['event_date'])
-            db.execute('UPDATE nutrition_food_log_entries SET voided=1 WHERE operation_id=?',(operation_id,))
-            db.execute('UPDATE nutrition_diary_days SET complete=0 WHERE entry_date IN (SELECT entry_date FROM nutrition_food_log_entries WHERE operation_id=?)',(operation_id,))
-            db.execute('UPDATE nutrition_operations SET reversed_by=? WHERE id=?',(op,operation_id))
-            db.execute('UPDATE nutrition_prep_schedule SET status=?,operation_id=NULL WHERE operation_id=?',('planned',operation_id))
-            if old['operation_type']=='purchase':
-                request_result=json.loads(old['result_json'])
-                db.execute('UPDATE nutrition_shopping_items SET received=0,checked=0,version=version+1 WHERE id=?',(request_result.get('itemId'),))
-            return {'reversed':operation_id}
-        return self.repo.operation('reverse',key,{'id':operation_id},action)
+        return self.repo.operation('reverse', key, {'id':operation_id},
+            lambda db, op:self._reverse_operation(db, op, operation_id))
+
+    def _reverse_operation(self, db, op, operation_id):
+        old=one(db,'SELECT * FROM nutrition_operations WHERE id=?',(operation_id,))
+        if old['operation_type']=='usda_food_create':
+            raise DomainError('Namirnicu možeš urediti u katalogu.')
+        if old['reversed_by'] or old['operation_type']=='reverse':raise DomainError('Operacija je već poništena ili je kompenzacijska.')
+        transactions=rows(db,'SELECT * FROM nutrition_inventory_transactions WHERE operation_id=?',(operation_id,))
+        restores_consumption = old['operation_type'] == 'log' and all(t['delta'] < 0 for t in transactions)
+        for t in transactions:
+            newer = rows(db, '''
+                SELECT o.operation_type FROM nutrition_inventory_transactions t
+                JOIN nutrition_operations o ON o.id=t.operation_id
+                WHERE t.lot_id=?
+                  AND t.rowid>(SELECT MAX(rowid) FROM nutrition_inventory_transactions WHERE operation_id=?)
+                  AND o.reversed_by IS NULL AND o.operation_type<>'reverse'
+            ''', (t['lot_id'], operation_id))
+            if restores_consumption:
+                # Relative changes can coexist with restoring stock. An absolute count supersedes it.
+                if any(change['operation_type'] == 'adjustment' for change in newer):
+                    raise DomainError('Stanje zalihe naknadno je ručno postavljeno. Prvo provjeri tu korekciju.')
+            elif newer:
+                raise DomainError('Lot ima kasnije promjene. Najprije poništi povezane novije operacije.')
+        for t in reversed(transactions):
+            if not t['event_date']:
+                raise DomainError('Za poništavanje stare operacije nedostaje poslovni datum.', 409)
+            self.change(db,op,t['lot_id'],-t['delta'],'reversal', t['event_date'])
+        db.execute('UPDATE nutrition_food_log_entries SET voided=1 WHERE operation_id=?',(operation_id,))
+        db.execute('UPDATE nutrition_diary_days SET complete=0 WHERE entry_date IN (SELECT entry_date FROM nutrition_food_log_entries WHERE operation_id=?)',(operation_id,))
+        db.execute('UPDATE nutrition_operations SET reversed_by=? WHERE id=?',(op,operation_id))
+        db.execute('UPDATE nutrition_prep_schedule SET status=?,operation_id=NULL WHERE operation_id=?',('planned',operation_id))
+        if old['operation_type']=='purchase':
+            request_result=json.loads(old['result_json'])
+            db.execute('UPDATE nutrition_shopping_items SET received=0,checked=0,version=version+1 WHERE id=?',(request_result.get('itemId'),))
+        return {'reversed':operation_id}
 
     def plan(self,db,start,end):
         entries = rows(db, '''

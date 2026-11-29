@@ -32,6 +32,11 @@ def scaled(nutrients, factor):
     return {k: None if nutrients.get(k) is None else text(Decimal(str(nutrients[k])) * factor) for k in KEYS}
 
 
+def rescale_snapshot(nutrients, quantity, old_quantity):
+    return {key: None if nutrients.get(key) is None else
+            text(Decimal(str(nutrients[key])) * quantity / old_quantity) for key in KEYS}
+
+
 def per_portion(nutrients, portions):
     return {k:None if nutrients.get(k) is None else text(Decimal(str(nutrients[k])) / portions) for k in KEYS}
 

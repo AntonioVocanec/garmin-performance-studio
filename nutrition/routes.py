@@ -155,6 +155,10 @@ def create_router(core):
     @router.post('/diary/entries', response_model=Response)
     def log(body:m.Log,idempotency_key:Key):return run(lambda:service.log(idempotency_key,body.model_dump()))
 
+    @router.post('/diary/entries/{entry_id}/quantity', response_model=Response)
+    def edit_log_quantity(entry_id:str, body:m.LogQuantity, idempotency_key:Key):
+        return run(lambda:service.edit_log_quantity(idempotency_key, entry_id, body.model_dump()))
+
     @router.put('/diary/days/{day}', response_model=Response)
     def complete_day(day:date,body:m.Day):
         def work(db):
