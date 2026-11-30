@@ -1,9 +1,9 @@
 <script lang="ts">
-  import {fmt, type Entry, type Nutrients, type PlanEntry} from '../lib/nutritionApi';
+  import {fmt, type Entry, type Nutrients} from '../lib/nutritionApi';
 
-  let {meal, busy, loading, planStatusLabels, onadd, onedit, onundo}: {
-    meal: {key:string; label:string; entries:Entry[]; planned:PlanEntry[]};
-    busy:boolean; loading:boolean; planStatusLabels:Record<string,string>;
+  let {meal, busy, loading, onadd, onedit, onundo}: {
+    meal: {key:string; label:string; entries:Entry[]};
+    busy:boolean; loading:boolean;
     onadd:(trigger:HTMLButtonElement)=>void; onedit:(entry:Entry,trigger:HTMLButtonElement)=>void; onundo:(id:string)=>void;
   } = $props();
   let expanded = $state(true);
@@ -79,17 +79,6 @@
         {/each}
       </ul>
     {/if}
-    {#if meal.planned.length}
-      <p class="planned-label">Iz plana</p>
-      <ul aria-label="Iz plana">
-        {#each meal.planned as planned (planned.id)}
-          <li>
-            <span class="item-icon" aria-hidden="true">🍽️</span>
-            <div class="item"><strong>{planned.name}</strong><small>{planStatusLabels[planned.status]??'Iz plana'} · {fmt(planned.portions,3)} porc.</small></div>
-          </li>
-        {/each}
-      </ul>
-    {/if}
     <div class="actions">
       {#if meal.entries.length}
         <button class="edit" aria-pressed={editing} onclick={()=>editing=!editing}>{editing?'Završi uređivanje':'Uredi unose'}</button>
@@ -117,7 +106,7 @@
   .chevron.expanded {transform:rotate(225deg)}
   .meal-energy,.energy {font-variant-numeric:tabular-nums; white-space:nowrap}
   .meal-energy {font-size:1.1rem}
-  small,.macros,.empty,.planned-label {color:var(--muted); font-size:var(--text-detail)}
+  small,.macros,.empty {color:var(--muted); font-size:var(--text-detail)}
   .macros {display:flex; gap:2px 8px; flex-wrap:wrap; margin:0 0 8px 20px}
   .macros span {white-space:nowrap}
   .macros span:not(:last-child)::after {content:' ·'; color:var(--muted)}
@@ -131,5 +120,4 @@
   .add:hover:enabled {filter:brightness(1.1)}
   .edit,.undo {padding:4px; background:transparent; color:var(--muted); font-size:var(--text-detail); text-decoration:underline; text-underline-offset:3px}
   .undo {grid-column:2/-1; justify-self:start}
-  .planned-label {font-weight:650}
 </style>

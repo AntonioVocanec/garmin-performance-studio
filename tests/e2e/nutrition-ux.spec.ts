@@ -191,7 +191,7 @@ test('nutrition empty shopping explains manual lists and clears stale dated prev
   await page.locator('#date').press('Tab');
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy', 'false');
   await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(page.locator('.nutrition')).toContainText('Tjedni plan je prazan. Nema izračunatih stavki');
+  await expect(page.locator('.nutrition')).toContainText('Nema izračunatih manjkova za odabrano razdoblje.');
   await page.getByRole('button', { name: 'Izradi praznu listu' }).click();
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy', 'false');
   const manual = page.locator('.nutrition summary').filter({ hasText: 'Ručno dodaj namirnicu' }).last();
@@ -210,7 +210,7 @@ test('nutrition empty shopping explains manual lists and clears stale dated prev
   await expect(page.getByRole('button', { name: 'Izradi praznu listu' })).toHaveCount(0);
 });
 
-test('nutrition complete user flow creates food receipt recipe plan batch diary and shopping on mobile', async ({ page, request }) => {
+test('nutrition complete user flow creates food receipt recipe batch diary and shopping on mobile', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page, 'catalog');
   await page.locator('#date').fill('2018-05-07');
@@ -262,16 +262,19 @@ test('nutrition complete user flow creates food receipt recipe plan batch diary 
   await page.getByLabel('Koraci · svaki u novom retku').fill('Pomiješaj izmišljenu namirnicu.');
   await page.getByRole('button', { name: 'Spremi', exact: true }).click();
   await expect(page.locator('.nutrition article').filter({ has: page.getByRole('heading', { name: recipeName, exact: true }) })).toContainText('200 kcal');
-  await go(page, 'planner');
-  await page.getByRole('button', { name: 'Planiraj obrok' }).click();
-  await page.getByRole('combobox', { name: 'Recept', exact: true }).selectOption({ label: recipeName });
-  await page.getByLabel('Porcije', { exact: true }).fill('2');
-  await page.getByRole('button', { name: 'Dodaj u plan' }).click();
-  await expect(page.getByRole('status')).toBeVisible();
+  const recipe = (await (await request.get('/api/nutrition/recipes')).json()).data.find((item:{name:string})=>item.name===recipeName);
+  async function seedLegacyPlan(portions:string){
+    const response=await request.post('/api/nutrition/plan/entries',{
+      data:{date:'2018-05-07',meal:'lunch',recipeVersionId:recipe.versionId,portions},
+      headers:{'Idempotency-Key':crypto.randomUUID()},
+    });
+    expect(response.ok(),await response.text()).toBe(true);
+  }
+  await seedLegacyPlan('2');
   expect((await inventory()).find((l: { id: string }) => l.id === raw.id).quantity).toBe('200');
   await go(page, 'shopping');
   await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(page.locator('.nutrition')).toContainText('Za odabrani plan nema izračunatih manjkova.');
+  await expect(page.locator('.nutrition')).toContainText('Nema izračunatih manjkova za odabrano razdoblje.');
   await go(page, 'prep');
   await page.getByRole('combobox', { name: 'Recept', exact: true }).selectOption({ label: recipeName });
   await page.getByLabel('Porcije', { exact: true }).fill('2');
@@ -291,12 +294,7 @@ test('nutrition complete user flow creates food receipt recipe plan batch diary 
   expect(lots.find((l: { id: string }) => l.id === portion.id).quantity).toBe('1.5');
   const diary = (await (await request.get('/api/nutrition/diary?date=2018-05-07')).json()).data;
   expect(diary.entries.find((e: { name: string }) => e.name === recipeName).nutrients.kcal).toBe('100');
-  await go(page, 'planner');
-  await page.getByRole('button', { name: 'Planiraj obrok' }).click();
-  await page.getByRole('combobox', { name: 'Recept', exact: true }).selectOption({ label: recipeName });
-  await page.getByLabel('Porcije', { exact: true }).fill('6');
-  await page.getByRole('button', { name: 'Dodaj u plan' }).click();
-  await expect(page.getByRole('status')).toBeVisible();
+  await seedLegacyPlan('6');
   await go(page, 'shopping');
   await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
   await expect(page.locator('.nutrition')).toContainText(name + ': nedostaje 225 g');

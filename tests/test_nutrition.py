@@ -98,6 +98,85 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:
             self.assertEqual(self.service.inventory(db)[0]['quantity'], '10')
 
+    def test_consumption_reports_ledger_quantities_for_30_business_days(self):
+        lot = self.receipt('stock', '200', '2026-10-01')['lotId']
+        end = date(2026, 11, 14)
+        def log(key, day, amount, kind='food', source=None, allow_shortage=False):
+            return self.service.log(key, Log(date=day, meal='lunch', kind=kind,
+                sourceId=source or self.food['id'], quantity=amount, allowShortage=allow_shortage).model_dump())
+        log('outside', '2026-10-15', '10')
+        first = log('first', '2026-10-16', '20.125')
+        log('direct-recipe', '2026-11-12', '1', 'recipe', self.recipe['versionId'])
+        cook = self.service.cook('batch', Cook(recipeVersionId=self.recipe['versionId'],
+            portions='2', location='fridge', asOf='2026-11-13').model_dump())
+        log('portion', '2026-11-14', '0.5', 'portion', cook['lotId'])
+        with self.connection() as db:
+            version = next(item['version'] for item in self.service.inventory(db) if item['id']==lot)
+        self.service.lot_change('waste','waste',dict(lotId=lot,quantity='2',reason='test',expectedVersion=version))
+        log('short', '2026-11-14', '30', allow_shortage=True)
+        with self.connection() as db:
+            report = self.service.consumption(db, end)
+            self.assertEqual(report, {'start':'2026-10-16', 'end':'2026-11-14', 'items':[{
+                'foodId':self.food['id'], 'name':self.food['name'], 'unit':'g',
+                'quantity':'188', 'lastUsed':'2026-11-14'}]})
+            self.assertEqual(self.service.consumption(db, date(2026, 11, 12))['items'][0]['quantity'], '80.125')
+            db.execute('UPDATE nutrition_foods SET archived=1 WHERE id=?',(self.food['id'],))
+        self.service.reverse('undo-first', first['operationId'])
+        with self.connection() as db:
+            self.assertEqual(self.service.consumption(db, end)['items'][0]['quantity'], '167.875')
+            self.assertEqual(self.service.consumption(db, date(2026, 10, 14))['items'], [])
+
+    def test_consumption_shopping_snapshots_selected_quantities_and_rejects_stale_totals(self):
+        day = date(2026, 11, 14)
+        self.receipt('stock', '100')
+        entry = self.service.log('lunch', Log(date=day, meal='lunch', kind='food',
+            sourceId=self.food['id'], quantity='20.125').model_dump())
+        body = {'end':day, 'items':[{'foodId':self.food['id'], 'quantity':Decimal('20.125')}]}
+        with self.connection() as db:
+            db.execute('UPDATE nutrition_foods SET archived=1 WHERE id=?',(self.food['id'],))
+        first = self.service.shopping_from_consumption('list', body)
+        self.assertEqual(self.service.shopping_from_consumption('list', body), first)
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT food_id, required, quantity FROM nutrition_shopping_items '
+                'WHERE list_id=?',(first['id'],)).fetchall(), [(self.food['id'], 20125, 20125)])
+            self.assertEqual(self.service.inventory(db)[0]['quantity'], '79.875')
+            self.assertEqual(self.service.foods(db), [])
+        self.service.reverse('undo', entry['operationId'])
+        with self.assertRaisesRegex(DomainError, 'Potrošnja se promijenila'):
+            self.service.shopping_from_consumption('stale', body)
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM nutrition_shopping_lists').fetchone()[0],1)
+            self.assertEqual(db.execute("SELECT count(*) FROM nutrition_operations "
+                "WHERE idempotency_key='stale'").fetchone()[0],0)
+            self.assertEqual(self.service.inventory(db)[0]['quantity'], '100')
+
+    def test_consumption_shopping_receipt_reactivates_historical_food_once(self):
+        from nutrition.models import Purchase
+        from nutrition.routes import create_router
+
+        day = self.service.today()
+        self.receipt('stock', '10')
+        self.service.log('eat', Log(date=day, meal='lunch', kind='food',
+            sourceId=self.food['id'], quantity='10').model_dump())
+        with self.connection() as db:
+            db.execute('UPDATE nutrition_foods SET archived=1 WHERE id=?',(self.food['id'],))
+        saved = self.service.shopping_from_consumption('list', {'end':day, 'items':[
+            {'foodId':self.food['id'], 'quantity':Decimal('10')}]})
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=self.service.today,
+            initialize_archive=lambda:None, ENV={}, OPENAI_API_KEY='', OPENAI_LAB_MODEL='')
+        endpoints = {route.name:route.endpoint for route in create_router(core).routes}
+        item = endpoints['shopping_lists']()['data'][0]['items'][0]
+        self.assertEqual((item['list_id'], item['archived'], item['quantity']), (saved['id'], 1, '10'))
+        body = Purchase(itemId=item['id'], quantity='12.5', location='pantry', expectedVersion=item['version'])
+        receipt = endpoints['purchase'](body, 'purchase')
+        self.assertEqual(endpoints['purchase'](body, 'purchase'), receipt)
+        with self.assertRaises(HTTPException) as repeat:
+            endpoints['purchase'](body, 'different-key')
+        self.assertEqual(repeat.exception.status_code, 409)
+        with self.connection() as db:
+            self.assertEqual([food['id'] for food in self.service.foods(db)], [self.food['id']])
+            self.assertEqual([lot['quantity'] for lot in self.service.inventory(db)], ['12.5'])
+
     def test_reversing_diary_entry_does_not_override_later_stock_count(self):
         lot = self.receipt('stock', 60)['lotId']
         entry = self.service.log('food', Log(date='2026-11-14', meal='lunch', kind='food',

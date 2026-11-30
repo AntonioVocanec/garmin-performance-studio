@@ -569,6 +569,46 @@ class NutritionService:
                 db.execute('INSERT INTO nutrition_meal_plan_entries (id,entry_date,meal,recipe_version_id,portions,status) VALUES (?,?,?,?,?,?)',(plan_id,str(data['date']),data['meal'],data['recipeVersionId'],fixed(data['portions']),data.get('status','planned')))
             return {'id':plan_id}
 
+    def consumption(self, db, end):
+        start = end - timedelta(days=29)
+        records = rows(db, """
+            SELECT f.id AS foodId, f.name, f.unit,
+                   SUM(-t.delta) AS quantity, MAX(t.event_date) AS lastUsed
+            FROM nutrition_inventory_transactions t
+            JOIN nutrition_operations o ON o.id=t.operation_id
+            JOIN nutrition_inventory_lots l ON l.id=t.lot_id
+            JOIN nutrition_foods f ON f.id=l.food_id
+            WHERE t.event_date BETWEEN ? AND ?
+              AND t.delta<0 AND o.reversed_by IS NULL
+              AND ((o.operation_type='log' AND t.reason='consumption')
+                OR (o.operation_type='cook' AND t.reason='cooking'))
+            GROUP BY f.id, f.name, f.unit
+            ORDER BY f.unit, quantity DESC, f.name COLLATE NOCASE, f.id
+        """, (str(start), str(end)))
+        for item in records:
+            item['quantity'] = text(decimal(item['quantity']))
+        return {'start': str(start), 'end': str(end), 'items': records}
+
+    def shopping_from_consumption(self, key, data):
+        end = data['end']
+        selected = sorted(data['items'], key=lambda item: item['foodId'])
+
+        def create(db, _operation):
+            consumed = {item['foodId']: Decimal(item['quantity'])
+                        for item in self.consumption(db, end)['items']}
+            if any(consumed.get(item['foodId']) != item['quantity'] for item in selected):
+                raise DomainError('Potrošnja se promijenila. Osvježi pregled i ponovno odaberi namirnice.')
+            list_id = uid()
+            db.execute('INSERT INTO nutrition_shopping_lists VALUES (?,?,?,1)',
+                       (list_id, f'Kupovina prema potrošnji · {end.strftime("%d.%m.%Y.")}', now()))
+            for item in selected:
+                quantity = fixed(item['quantity'])
+                db.execute('INSERT INTO nutrition_shopping_items (id,list_id,food_id,required,quantity) VALUES (?,?,?,?,?)',
+                           (uid(), list_id, item['foodId'], quantity, quantity))
+            return {'id': list_id}
+
+        return self.repo.operation('shopping-consumption', key, {'end': end, 'items': selected}, create)
+
     def shopping(self,db,start,end):
         if end<start or (end-start).days>90:raise DomainError('Odaberi raspon do 90 dana.',422)
         entries=self.plan(db,start,end);needs={};sources={}

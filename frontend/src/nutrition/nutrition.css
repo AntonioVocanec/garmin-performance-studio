@@ -203,3 +203,10 @@
 
 .nutrition-dialog select[aria-invalid="true"] { border-color: var(--rose); }
 .nutrition-dialog .meal-source-error { margin: .35rem 0 0; font-size: var(--text-detail); }
+
+.meal-lookup { display:grid; gap:8px; min-width:0; grid-column:1/-1; }
+.meal-lookup > button { justify-self:start; white-space:normal; }
+.meal-search-results { display:grid; gap:4px; list-style:none; margin:0; padding:0; max-height:13rem; overflow:auto; }
+.meal-search-results button { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; text-align:left; width:100%; white-space:normal; }
+.meal-search-results span { min-width:0; overflow-wrap:anywhere; }
+.meal-search-results small { flex:none; color:var(--muted); }

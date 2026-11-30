@@ -68,7 +68,16 @@ def create_router(core):
     def update_food(food_id: str, body: m.Food): return run(lambda: service.save_food(body.model_dump(), food_id))
 
     @router.get('/inventory', response_model=Response[list[m.LotResponse]])
-    def inventory(): return read(service.inventory)
+    def inventory(asOf:date|None=None): return read(lambda db:service.inventory(db, asOf))
+
+    def validate_consumption_end(end: date):
+        if end < date.min + timedelta(days=29) or end > core.iso_today():
+            raise HTTPException(422, 'Odaberi današnji ili raniji datum.')
+
+    @router.get('/inventory/consumption', response_model=Response)
+    def consumption(end: date):
+        validate_consumption_end(end)
+        return read(lambda db: service.consumption(db, end))
 
     @router.get('/inventory/history', response_model=Response)
     def history(limit: int = Query(100, ge=1, le=500)):
@@ -214,12 +223,26 @@ def create_router(core):
             return {'id':list_id}
         return run(lambda:service.repo.operation('shopping',idempotency_key,body.model_dump(exclude_none=True),action))
 
+    @router.post('/shopping/lists/from-consumption', response_model=Response)
+    def shopping_from_consumption(body: m.ConsumptionShopping, idempotency_key: Key):
+        validate_consumption_end(body.end)
+        return run(lambda: service.shopping_from_consumption(idempotency_key, body.model_dump()))
+
+    @router.post('/shopping/lists/empty', response_model=Response)
+    def shopping_empty(idempotency_key: Key):
+        def create(db, _operation):
+            list_id = uid()
+            db.execute('INSERT INTO nutrition_shopping_lists VALUES (?,?,?,1)',
+                       (list_id, 'Popis za kupovinu', now()))
+            return {'id': list_id}
+        return run(lambda: service.repo.operation('shopping-empty', idempotency_key, {}, create))
+
     @router.get('/shopping/lists', response_model=Response)
     def shopping_lists():
         def work(db):
-            lists=rows(db,'SELECT * FROM nutrition_shopping_lists ORDER BY created_at DESC LIMIT 30')
+            lists=rows(db,'SELECT * FROM nutrition_shopping_lists ORDER BY created_at DESC, rowid DESC LIMIT 30')
             for l in lists:
-                l['items']=rows(db,'SELECT i.*,f.name,f.unit FROM nutrition_shopping_items i JOIN nutrition_foods f ON f.id=i.food_id WHERE list_id=?',(l['id'],))
+                l['items']=rows(db,'SELECT i.*,f.name,f.unit,f.archived FROM nutrition_shopping_items i JOIN nutrition_foods f ON f.id=i.food_id WHERE list_id=?',(l['id'],))
                 for i in l['items']:
                     i['quantity']=text(decimal(i['quantity']));i['required']=text(decimal(i['required']));i['packageSize']=text(decimal(i['package_size'])) if i['package_size'] else None
             return lists
@@ -250,6 +273,8 @@ def create_router(core):
             item=one(db,'SELECT * FROM nutrition_shopping_items WHERE id=?',(body.itemId,))
             if item['received'] or item['version']!=body.expectedVersion:raise DomainError('Stavka je već zaprimljena ili promijenjena.')
             result=service.receive(db,op,{'foodId':item['food_id'],**body.model_dump()})
+            db.execute('UPDATE nutrition_foods SET archived=0,version=version+1 WHERE id=? AND archived=1',
+                       (item['food_id'],))
             db.execute('UPDATE nutrition_shopping_items SET received=1,checked=1,version=version+1 WHERE id=?',(body.itemId,))
             result['itemId']=body.itemId
             return result

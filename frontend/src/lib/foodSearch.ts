@@ -1,0 +1,67 @@
+import {fmt, type Food, type Lot} from './nutritionApi';
+
+const aliases = [
+  ['zobene pahuljice', 'rolled oats', 'oat flakes'],
+  ['sumsko voce', 'mixed berries', 'berry mix', 'berries', 'bobice'],
+  ['trajno mlijeko', 'uht milk', 'uht mlijeko'],
+  ['zamrznuto', 'smrznuto', 'frozen'],
+];
+
+function normalized(value:string) {
+  return value.toLocaleLowerCase('hr').normalize('NFD').replace(/\p{M}/gu,'')
+    .replace(/đ/g,'d').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+}
+
+function withAliases(value:string) {
+  let result=' '+normalized(value)+' ';
+  for(const [primary,...synonyms] of aliases){
+    for(const synonym of synonyms) result=result.replaceAll(' '+synonym+' ',' '+primary+' ');
+  }
+  return result.trim();
+}
+
+function oneEditApart(term:string, word:string){
+  if(term.length<5 || Math.abs(term.length-word.length)>1 || term[0]!==word[0])return false;
+  const [shorter,longer]=term.length<=word.length?[term,word]:[word,term];
+  let index=0;
+  while(index<shorter.length && shorter[index]===longer[index])index++;
+  return shorter.slice(index+(shorter.length===longer.length?1:0))===longer.slice(index+1);
+}
+
+export function matchingFoods(foods:Food[], query:string, stock:Map<string,number>|null=null){
+  const direct=normalized(query);
+  const terms=withAliases(query).split(' ').filter(Boolean);
+  if(!terms.length)return foods;
+  return foods.flatMap(food=>{
+    const names=[food.name,food.nutritionData?.usda?.description??''];
+    const words=names.flatMap(name=>withAliases(name).split(' '));
+    let score=0;
+    for(const term of terms){
+      if(words.includes(term))score+=3;
+      else if(words.some(word=>word.startsWith(term)))score+=2;
+      else if(words.some(word=>oneEditApart(term,word)))score+=1;
+      else return [];
+    }
+    if(names.some(name=>normalized(name)===direct))score+=terms.length*3;
+    return [{food,score}];
+  }).sort((a,b)=>b.score-a.score
+      || Number((stock?.get(b.food.id)??0)>0)-Number((stock?.get(a.food.id)??0)>0)
+      || a.food.name.localeCompare(b.food.name,'hr'))
+    .map(({food})=>food);
+}
+
+export function stockByFood(lots:Lot[]){
+  const totals=new Map<string,number>();
+  for(const lot of lots){
+    if(lot.food_id && lot.availableQuantity!=null){
+      totals.set(lot.food_id,(totals.get(lot.food_id)??0)+Number(lot.availableQuantity));
+    }
+  }
+  return totals;
+}
+
+export function foodStockLabel(food:Food, stock:Map<string,number>|null){
+  const unit=food.unit==='piece'?'kom':food.unit;
+  if(!stock)return unit;
+  return 'Raspoloživo '+fmt(stock.get(food.id)??0,3)+' '+unit;
+}

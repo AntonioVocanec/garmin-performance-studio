@@ -186,6 +186,22 @@ class Plan(Input):
     status: Literal['planned','prepared','consumed','skipped'] = 'planned'
 
 
+class ConsumptionShoppingItem(Input):
+    foodId: str = Field(min_length=1, max_length=80)
+    quantity: Positive
+
+
+class ConsumptionShopping(Input):
+    end: date
+    items: list[ConsumptionShoppingItem] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode='after')
+    def distinct_foods(self):
+        if len({item.foodId for item in self.items}) != len(self.items):
+            raise ValueError('Svaku namirnicu odaberi samo jednom.')
+        return self
+
+
 class ShoppingBuild(Input):
     start: date
     end: date

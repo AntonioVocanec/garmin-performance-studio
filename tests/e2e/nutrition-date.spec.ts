@@ -127,34 +127,31 @@ test('Nutrition refresh reloads the selected energy and rejects missing or misma
   await expect(balance(page)).toHaveCount(0);
 });
 
-test('Moj dan keeps the new diary when the old plan arrives late and the profile fails', async ({page})=>{
+test('stock consumption ignores an earlier period after the dashboard date changes', async ({page})=>{
   await mockDashboardApi(page);
   await page.clock.setFixedTime(new Date(A+'T12:00:00Z'));
   await page.addInitScript(()=>{
     const fetch=window.fetch.bind(window);
-    window.fetch=(url,init)=>fetch(url,String(url).includes('/nutrition/plan?')?{...init,signal:null}:init);
+    window.fetch=(url,init)=>fetch(url,String(url).includes('/inventory/consumption?')?{...init,signal:null}:init);
   });
-  await page.route('**/api/nutrition/profile',route=>route.fulfill({status:503,body:'Nedostupno'}));
   const held=gate();
-  await page.route('**/api/nutrition/plan?*',async route=>{
-    const day=new URL(route.request().url()).searchParams.get('week');
-    if(day===A)await held.wait;
-    await route.fulfill({json:{ok:true,data:[{id:'plan-'+day,entry_date:day,meal:'lunch',
-      name:'Obrok '+day,portions:'1',status:'planned',nutrients:{kcal:'200'}}]}});
+  await page.route('**/api/nutrition/inventory/consumption?*',async route=>{
+    const end=new URL(route.request().url()).searchParams.get('end');
+    if(end===A)await held.wait;
+    await route.fulfill({json:{ok:true,data:{start:'2026-10-01',end,items:[
+      {foodId:end,name:'Namirnica '+end,quantity:'5',unit:'g',lastUsed:end},
+    ]}}});
   });
-  await page.route('**/api/nutrition/energy?*',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
-  const sent=page.waitForRequest(req=>req.url().includes('/plan?week='+A));
-  const delivered=page.waitForResponse(res=>res.url().includes('/plan?week='+A));
-  await page.goto('/#nutrition-overview');
-  const diary=page.locator('#nutrition-diary');
+  const sent=page.waitForRequest(req=>req.url().includes('/inventory/consumption?end='+A));
+  const delivered=page.waitForResponse(res=>res.url().includes('/inventory/consumption?end='+A));
   try{
+    await page.goto('/#nutrition-consumption');
     await sent;
-    await expect(diary).toBeVisible();
-    await expect(page.locator('.nutrition [role=alert]')).toContainText('Profil prehrane');
+    await expect(page.getByText('Učitavam potrošnju zaliha…')).toBeVisible();
     await choose(page,B);
-    await expect(diary).toContainText('Obrok '+B);
+    await expect(page.getByText('Namirnica '+B)).toBeVisible();
   }finally{held.open()}
   await (await delivered).finished();
-  await expect(diary).not.toContainText('Obrok '+A);
-  await expect(diary).toContainText('Obrok '+B);
+  await expect(page.getByText('Namirnica '+A)).toHaveCount(0);
+  await expect(page.getByText('Namirnica '+B)).toBeVisible();
 });

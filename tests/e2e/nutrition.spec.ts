@@ -168,12 +168,6 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
  const key=crypto.randomUUID(),body={itemId:item.id,quantity:'200',location:'freezer',cost:'4.20',expectedVersion:item.version};
  const first=await call('/shopping/receive',body,key),second=await call('/shopping/receive',body,key);expect(second).toEqual(first);
  const stock=await request.get('/api/nutrition/inventory');expect((await stock.json()).data.filter((l:{food_id:string})=>l.food_id===food.id)).toHaveLength(1);
- await openNutritionSection(page, 'planner');
- const linked=page.locator('.nutrition-plan-item').filter({hasText:recipe.name});
- await expect(linked.getByRole('button',{name:'Ukloni plan'})).toHaveCount(0);
- await expect(linked).toContainText('Plan je povezan s kupovinom');
- await linked.getByLabel('Status plana').selectOption('skipped');
- await expect(linked.getByLabel('Status plana')).toHaveValue('skipped');
  await openNutritionSection(page, 'shopping');await expect(page.locator('.nutrition')).toContainText(food.name);
  await page.setViewportSize({width:360,height:800});
  const selected=page.locator('.nutrition-subnav a[href="#nutrition-shopping"]');await expect(selected).toHaveAttribute('aria-current','page');
@@ -205,7 +199,7 @@ test('nutrition catalogue and recipe editor create real local records without ex
  const card=page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:recipeName,exact:true})});await expect(card).toContainText('25 kcal');
 });
 
-test('five nutrition days preserve stock, meal history and correction of an older entry', async ({page,request}) => {
+test('five nutrition days connect diary receipt, cooking, past corrections and shopping from consumption', async ({page,request}) => {
   const dates = ['2026-11-09','2026-11-10','2026-11-11','2026-11-12','2026-11-13'];
   const title = 'Testne zobene ' + crypto.randomUUID();
   async function write(path:string, data:unknown, method='POST'){
@@ -218,7 +212,6 @@ test('five nutrition days preserve stock, meal history and correction of an olde
   const food = await write('/foods', {name:title, source:'Izmišljena deklaracija', nutrients:{kcal:'400'}});
   const recipe = await write('/recipes', {name:'Probni recept '+crypto.randomUUID(), portions:'2', minutes:5,
     ingredients:[{foodId:food.id,quantity:'100'}],steps:['Pomiješaj.']});
-  await write('/inventory/receipts', {foodId:food.id,quantity:'300',location:'pantry',receivedOn:dates[0]});
   await mockDashboardApi(page);
   await page.route('**/api/nutrition/energy?*', route=>route.fulfill({json:{ok:true,data:{
     date:new URL(route.request().url()).searchParams.get('date'),status:'unavailable',
@@ -247,8 +240,22 @@ test('five nutrition days preserve stock, meal history and correction of an olde
     await selectDate(day);
     await diary.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
     await dialog.getByRole('combobox',{name:'Vrsta'}).selectOption(kind);
-    await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(source);
-    await dialog.getByLabel(/Količina ·/).fill(quantity);
+    if(day===dates[0]){
+      await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).fill(title);
+      await dialog.getByRole('list',{name:'Pronađene namirnice'}).getByRole('button',{name:new RegExp(title)}).click();
+      await dialog.getByLabel('Količina · g').fill(quantity);
+      await dialog.getByRole('button',{name:'Dodaj u zalihe'}).click();
+      const receipt=page.getByRole('dialog',{name:'Dodaj u zalihe'});
+      await receipt.getByLabel('Količina za zalihu · g').fill('300');
+      await receipt.getByLabel('Datum stvarnog primitka').fill(day);
+      await receipt.getByRole('button',{name:'Spremi zalihu'}).click();
+      await expect(dialog.getByLabel('Količina · g')).toHaveValue(quantity);
+      expect(await stock()).toBe(300);
+      expect((await readDay(day)).entries).toHaveLength(0);
+    }else{
+      await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(source);
+      await dialog.getByLabel(/Količina ·/).fill(quantity);
+    }
     const before = await stock();
     await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
     if(shortage){
@@ -285,6 +292,34 @@ test('five nutrition days preserve stock, meal history and correction of an olde
   expect(await stock()).toBe(40);
   expect((await readDay(dates[4])).entries).toHaveLength(1);
   expect((await readDay(dates[4])).complete).toBe(true);
+
+  await selectDate(dates[4]);
+  await openNutritionSection(page,'consumption');
+  const report=page.getByRole('region',{name:'Potrošnja u 30 dana'});
+  const row=report.getByRole('listitem').filter({hasText:title});
+  await expect(row).toContainText('300 g');
+  await row.getByRole('checkbox',{name:title}).check();
+  await report.getByRole('button',{name:'Izradi popis za kupovinu'}).click();
+  await report.getByRole('link',{name:'Otvori kupovinu'}).click();
+
+  const item=page.locator('.nutrition details.nutrition-notice').filter({hasText:title});
+  await expect(item.locator(':scope > summary')).toContainText('300 g');
+  expect(await stock()).toBe(40);
+  await item.locator(':scope > summary').click();
+  await item.getByLabel('Kupljeno (još ne mijenja inventar)').check();
+  await item.getByRole('button',{name:'Spremi stavku'}).click();
+  await expect(item.locator(':scope > summary')).toContainText('kupljeno');
+  expect(await stock()).toBe(40);
+  await item.getByText('Zaprimi kupljeno u inventar',{exact:true}).click();
+  await item.getByLabel('Stvarno primljena količina · g').fill('250');
+  await item.getByRole('button',{name:'Potvrdi prijem u inventar'}).click();
+  await expect(item.locator(':scope > summary')).toContainText('zaprimljeno');
+  expect(await stock()).toBe(290);
+
+  await openNutritionSection(page,'consumption');
+  await expect(row).toContainText('300 g');
+  expect((await readDay(dates[4])).complete).toBe(true);
+  expect((await readDay(dates[4])).nutrients.kcal).toBe('640');
 });
 
 test('edits one gram of berries in the diary and recalculates stock', async ({page,request}) => {

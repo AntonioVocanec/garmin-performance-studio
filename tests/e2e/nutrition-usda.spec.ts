@@ -158,3 +158,151 @@ test('USDA name is entered once and a confirmed receipt adds exactly 500 g', asy
   expect(calls).toBe(1);
   expect(await lots()).toMatchObject([{quantity:'500',unit:'g',location:'fridge'}]);
 });
+
+test('meal search finds catalog foods without stock and adds a reviewed USDA food from the diary',async({page,request})=>{
+  const token=crypto.randomUUID();
+  const name='Zamrznuto šumsko voće '+token;
+  const added=await request.post('/api/nutrition/foods',{
+    data:{name,source:'Testna deklaracija',nutrients:{kcal:50}},headers:{'Idempotency-Key':token},
+  });
+  expect(added.ok()).toBe(true);
+  const local=(await added.json()).data;
+  const {hit,draft}=fixture();
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
+  await page.route('**/api/nutrition/food-search?**',route=>route.fulfill({json:{ok:true,data:[hit]}}));
+  await page.route('**/api/nutrition/food-imports/*/preview',route=>route.fulfill({json:{ok:true,data:draft}}));
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#nutrition-overview');
+  const opener=page.getByRole('button',{name:'Dodaj unos · Međuobrok'});
+  const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
+  await opener.click();
+  const search=dialog.getByRole('searchbox',{name:'Pretraži namirnice'});
+  await expect(search).toBeFocused();
+  await search.fill('sumSko zamrznuto '+token);
+  const results=dialog.getByRole('list',{name:'Pronađene namirnice'});
+  await results.getByRole('button',{name:new RegExp(name)}).click();
+  const quantity=dialog.getByLabel('Količina · g');
+  await expect(quantity).toBeFocused();
+  await quantity.fill('120');
+  await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('nedostaje 120 g');
+  await dialog.getByRole('button',{name:'Spremi unatoč manjku'}).click();
+  await expect(dialog).toBeHidden();
+
+  await opener.click();
+  await search.fill('rolled oats');
+  await dialog.getByRole('button',{name:'Dodaj novu namirnicu ili pretraži USDA'}).click();
+  const editor=page.getByRole('dialog',{name:'Nova namirnica'});
+  await expect(editor.getByLabel('Upit za USDA')).toHaveValue('rolled oats');
+  await editor.getByRole('button',{name:'Pretraži USDA',exact:true}).click();
+  await editor.getByRole('button',{name:'Pregledaj '+hit.name}).click();
+  await editor.getByRole('button',{name:'Primijeni u obrazac'}).click();
+  const oats='Zobene pahuljice '+hit.sourceId;
+  await editor.getByLabel('Naziv',{exact:true}).fill(oats);
+  await editor.getByRole('button',{name:'Spremi i odaberi',exact:true}).click();
+  await expect(dialog.getByRole('combobox',{name:'Odaberi',exact:true}).locator('option:checked')).toHaveText(oats);
+  await expect(dialog.getByRole('combobox',{name:'Obrok',exact:true})).toHaveValue('snack');
+  await quantity.fill('40');
+  await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
+  await dialog.getByRole('button',{name:'Spremi unatoč manjku'}).click();
+  await expect(dialog).toBeHidden();
+  const day=await page.locator('#date').inputValue();
+  const diary=(await (await request.get('/api/nutrition/diary?date='+day)).json()).data;
+  expect(diary.entries).toEqual(expect.arrayContaining([
+    expect.objectContaining({name,quantity:'120',meal:'snack'}),
+    expect.objectContaining({name:oats,quantity:'40',meal:'snack',nutrients:expect.objectContaining({kcal:'120'})}),
+  ]));
+  const lots=(await (await request.get('/api/nutrition/inventory')).json()).data;
+  expect(lots.some((lot:{food_id:string;name:string})=>lot.food_id===local.id||lot.name===oats)).toBe(false);
+});
+
+test('suggests a stocked local match for a similar USDA name and deducts only that stock',async({page,request})=>{
+  const suffix=crypto.randomUUID();
+  const name='Zobene pahuljice '+suffix;
+  async function post(path:string,data:unknown){
+    const result=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(result.ok(),await result.text()).toBe(true);
+    return (await result.json()).data;
+  }
+  const food=await post('/foods',{name,source:'Testna deklaracija',nutrients:{kcal:360}});
+  const other=await post('/foods',{name:'Druga namirnica '+suffix,source:'Testna deklaracija',nutrients:{kcal:100}});
+  await post('/inventory/receipts',{foodId:food.id,quantity:500,location:'pantry'});
+  await post('/inventory/receipts',{foodId:other.id,quantity:200,location:'pantry'});
+
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
+  const {hit,draft}=fixture();
+  await page.route('**/api/nutrition/food-search?**',r=>r.fulfill({json:{ok:true,data:[hit]}}));
+  await page.route('**/api/nutrition/food-imports/*/preview',r=>r.fulfill({json:{ok:true,data:draft}}));
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('button',{name:'Dodaj unos · Međuobrok'}).click();
+  const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
+  const search=dialog.getByRole('searchbox',{name:'Pretraži namirnice'});
+  await search.fill('rolled oats '+suffix);
+  const match=dialog.getByRole('list',{name:'Pronađene namirnice'}).getByRole('button',{name:new RegExp(name)});
+  await expect(match).toContainText('Raspoloživo 500 g');
+  await search.fill('zobenee pahuljice '+suffix);
+  await expect(match).toContainText('Raspoloživo 500 g');
+  await dialog.getByRole('button',{name:'Dodaj novu namirnicu ili pretraži USDA'}).click();
+  const editor=page.getByRole('dialog',{name:'Nova namirnica'});
+  await editor.getByLabel('Upit za USDA').fill('rolled oats');
+  await editor.getByRole('button',{name:'Pretraži USDA',exact:true}).click();
+  await editor.getByRole('button',{name:'Pregledaj '+hit.name}).click();
+  await editor.getByRole('button',{name:'Primijeni u obrazac'}).click();
+  const reuse=editor.getByRole('button',{name:new RegExp('Koristi '+name)});
+  await expect(reuse).toContainText('Raspoloživo 500 g');
+  await reuse.click();
+  await expect(dialog.getByRole('combobox',{name:'Odaberi',exact:true}).locator('option:checked')).toHaveText(name);
+  await dialog.getByLabel('Količina · g').fill('60');
+  await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
+  await expect(dialog).toBeHidden();
+  const inventory=(await (await request.get('/api/nutrition/inventory')).json()).data;
+  expect(inventory.find((lot:{food_id:string})=>lot.food_id===food.id).quantity).toBe('440');
+  expect(inventory.find((lot:{food_id:string})=>lot.food_id===other.id).quantity).toBe('200');
+  const catalogue=(await (await request.get('/api/nutrition/foods')).json()).data;
+  expect(catalogue.some((item:{sourceId:string})=>item.sourceId===hit.sourceId)).toBe(false);
+});
+
+test('a diary receipt preserves the selected food and meal',async({page,request})=>{
+  const name='Testno mlijeko '+crypto.randomUUID();
+  const create=await request.post('/api/nutrition/foods',{
+    data:{name,source:'Testna deklaracija',nutrients:{kcal:60}},
+    headers:{'Idempotency-Key':crypto.randomUUID()},
+  });
+  expect(create.ok()).toBe(true);
+  const food=(await create.json()).data;
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('button',{name:'Dodaj unos · Međuobrok'}).click();
+  const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
+  await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).fill(name);
+  await dialog.getByRole('list',{name:'Pronađene namirnice'}).getByRole('button').click();
+  await dialog.getByLabel('Količina · g').fill('60');
+  await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('nedostaje 60 g');
+  await dialog.getByRole('button',{name:'Dodaj u zalihe'}).click();
+  const receipt=page.getByRole('dialog',{name:'Dodaj u zalihe'});
+  await expect(receipt).toContainText(name);
+  await receipt.getByLabel('Količina za zalihu · g').fill('250');
+  await receipt.getByRole('button',{name:'Spremi zalihu'}).click();
+  await expect(dialog.getByLabel('Količina · g')).toHaveValue('60');
+  await expect(dialog.getByRole('combobox',{name:'Odaberi',exact:true})).toHaveValue(food.id);
+  await expect(dialog.getByRole('combobox',{name:'Obrok',exact:true})).toHaveValue('snack');
+  await expect(dialog.getByRole('button',{name:'Spremi unatoč manjku'})).toHaveCount(0);
+  async function stock(){
+    const inventory=(await (await request.get('/api/nutrition/inventory')).json()).data;
+    return inventory.find((lot:{food_id:string})=>lot.food_id===food.id).quantity;
+  }
+  expect(await stock()).toBe('250');
+  const day=await page.locator('#date').inputValue();
+  const readDiary=async()=>(await (await request.get('/api/nutrition/diary?date='+day)).json()).data.entries;
+  expect((await readDiary()).some((entry:{name:string})=>entry.name===name)).toBe(false);
+  await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
+  await expect(dialog).toBeHidden();
+  expect(await stock()).toBe('190');
+  expect(await readDiary()).toEqual(expect.arrayContaining([expect.objectContaining({name,quantity:'60',meal:'snack'})]));
+});

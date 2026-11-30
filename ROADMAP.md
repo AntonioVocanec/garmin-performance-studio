@@ -6,6 +6,14 @@ Održavati jedan osobni Garmin pregled s jasnim dnevnim sažetkom, odvojenom ana
 
 ## Trenutačno stanje
 
+- Prehrana · završna integracijska provjera na izdvojenoj bazi 30. 11. 2026. Petodnevni scenarij povezuje primitak iz dnevnika, obroke, kuhanje, poništavanje, 30-dnevnu potrošnju i primitak kupljenog. Prošlo je 142 Python i 140 Chromium scenarija, provjera tipova i izdvojeni build. SQLite v13 prošao je provjeru integriteta, stranih ključeva i usklađenosti zaliha s transakcijama.
+
+- Prehrana · iz Potrošnje možeš odabrati namirnice i izraditi popis za kupovinu. Predložene količine preuzimaju se iz izvještaja i mogu se urediti na popisu. Ručni popis dostupan je u Kupovini, a zaliha se povećava tek potvrdom primitka.
+
+- Prehrana · Potrošnja zaliha zamjenjuje Tjedni planer. Prikazuje stvarno skinute količine iz dnevnika i pripreme tijekom 30 dana.
+
+- Prehrana · u obrascu Dodaj obrok možeš pretražiti lokalni katalog i iz dnevnika dodati novu namirnicu ručno ili s provjerenim USDA zapisom. Predloženi postojeći zapisi prikazuju raspoloživu količinu za odabrani dan. Odabir postojećeg zapisa povezuje obrok s njegovom zalihom. Iz obrasca se može zasebno zaprimiti odabrana namirnica.
+
 - Prehrana · Kartica dnevnog unosa u prikazu Moj dan objedinjuje energiju te vitamine i minerale. Prikazi se mijenjaju karticama ili vodoravnim povlačenjem na dodirnom zaslonu. Otvaranje nutrijenta prikazuje doprinose evidentiranih namirnica, recepata i porcija po obrocima.
 
 - Prehrana · rokovi isteka uklonjeni iz zaliha, pripreme i kupovine. Dnevnik automatski skida raspoložive količine i traži potvrdu unosa s manjkom. Raniji obrok može se poništiti i nakon kasnijih relativnih promjena iste zalihe. Količina postojećeg unosa može se ispraviti iz dnevnika uz preračun hranjivih vrijednosti i zaliha.

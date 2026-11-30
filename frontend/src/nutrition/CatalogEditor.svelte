@@ -1,9 +1,10 @@
 <script lang="ts">
  import { onDestroy } from 'svelte';
+ import {foodStockLabel, matchingFoods} from '../lib/foodSearch';
  import UsdaFoodPicker from './UsdaFoodPicker.svelte';
  import {DashboardApiError} from '../lib/api';
  import {nutritionApi,type Food,type Recipe,type UsdaDraft} from '../lib/nutritionApi';
- let {mode,foods,onchange,recipe=null,food=null,showLookup=false,initialName='',saving=$bindable(false),onexisting,onrefresh}:{mode:'food'|'recipe';foods:Food[];onchange:(savedFood?:Food)=>Promise<void>;recipe?:Recipe|null;food?:Food|null;showLookup?:boolean;initialName?:string;saving?:boolean;onexisting?:(f:Food)=>void;onrefresh?:()=>Promise<void>}=$props();
+ let {mode,foods,onchange,recipe=null,food=null,showLookup=false,initialName='',savedLabel='Spremi',suggestSimilar=false,stock=null,saving=$bindable(false),onexisting,onrefresh}:{mode:'food'|'recipe';foods:Food[];onchange:(savedFood?:Food)=>Promise<void>;recipe?:Recipe|null;food?:Food|null;showLookup?:boolean;initialName?:string;savedLabel?:string;suggestSimilar?:boolean;stock?:Map<string,number>|null;saving?:boolean;onexisting?:(f:Food)=>void;onrefresh?:()=>Promise<void>}=$props();
  let destroyed=false;
  onDestroy(()=>{destroyed=true});
  let name=$state(''),source=$state(''),foodState=$state('label'),unit=$state('g'),grams=$state(''),minimum=$state('0'),allergens=$state(''),tags=$state(''),known=$state(false);
@@ -17,6 +18,15 @@
  let draft=$state<UsdaDraft|null>(null),allowDuplicate=$state(false);
  const provenance=$derived(draft?.nutritionData ?? food?.nutritionData);
  const matches=$derived(draft ? foods.filter(f=>f.sourceId===draft?.sourceId && f.source?.startsWith('USDA FoodData Central')) : []);
+ const similar=$derived.by(()=>{
+   if(!suggestSimilar||food||name.trim().length<3)return [];
+   const options=new Map<string,Food>();
+   for(const candidate of matchingFoods(foods,name,stock))options.set(candidate.id,candidate);
+   if(draft){
+     for(const candidate of matchingFoods(foods,draft.nutritionData.usda.description,stock))options.set(candidate.id,candidate);
+   }
+   return [...options.values()].filter(candidate=>!matches.some(match=>match.id===candidate.id)).slice(0,5);
+ });
  function applyDraft(next:UsdaDraft){
   const previous=draft;
   draft=next; allowDuplicate=false; source=next.source; known=false;
@@ -46,11 +56,22 @@
  <div class="nutrition-fields"><label>Naziv<input required maxlength="150" bind:value={name}/></label>
  {#if mode==='food'}
  {#if !food && showLookup}<UsdaFoodPicker {name} {nutrients} labels={nutrientLabels} apply={applyDraft}/>{/if}
+ {#if similar.length}
+   <div class="nutrition-wide nutrition-notice">
+     <strong>Slične namirnice u katalogu</strong>
+     <p class="quiet">Ako je to isti proizvod, odaberi postojeći zapis. Dnevnik će tada koristiti njegovu zalihu.</p>
+     {#each similar as existing (existing.id)}
+       <button type="button" class="btn" disabled={saving} onclick={()=>onexisting?.(existing)}>
+         Koristi {existing.name} · {foodStockLabel(existing,stock)}
+       </button>
+     {/each}
+   </div>
+ {/if}
  {#if provenance?.usda}
  <div class="nutrition-wide nutrition-notice"><b>{provenance.usda.description}</b><p>{provenance.usda.dataType} · FDC {draft?.sourceId??food?.sourceId} · USDA /100 g</p>
  <p class="quiet">Provjeri stanje i sastav na svojem proizvodu. Polja možeš ispraviti prije spremanja.</p>
  {#if matches.length}<p>Ovaj FDC zapis već postoji u katalogu.</p>
- {#each matches as existing}<button type="button" class="btn" onclick={()=>onexisting?.(existing)}>Odaberi postojeći zapis · {existing.name}</button>{/each}
+ {#each matches as existing}<button type="button" class="btn" onclick={()=>onexisting?.(existing)}>Odaberi postojeći zapis · {existing.name}{suggestSimilar?' · '+foodStockLabel(existing,stock):''}</button>{/each}
  <label class="nutrition-check"><input type="checkbox" bind:checked={allowDuplicate}/>Želim spremiti zasebnu namirnicu s istim FDC zapisom</label>{/if}</div>
  {/if}
  <label>Stanje namirnice za deklaraciju<select bind:value={foodState}><option value="label">Kako je deklarirano</option><option value="raw">Sirovo</option><option value="cooked">Kuhano</option><option value="dry">Suho</option></select></label>
@@ -76,5 +97,5 @@
  {#each ingredients as item,i}<div class="nutrition-ingredient"><label>Namirnica<select required bind:value={item.foodId}><option value="">Odaberi</option>{#each foods as f}<option value={f.id}>{f.name} · {f.unit} · {f.state}</option>{/each}</select></label><label>Količina<input required inputmode="decimal" bind:value={item.quantity}/></label><button type="button" class="btn" onclick={()=>ingredients=ingredients.filter((_,j)=>j!==i)}>Ukloni</button></div>{/each}
  <button type="button" class="btn" onclick={()=>ingredients.push({foodId:'',quantity:'100',optional:false})}>Dodaj sastojak</button>
  <label>Koraci · svaki u novom retku<textarea required rows="5" bind:value={steps}></textarea></label>{/if}
- {#if error}<p class="error" role="alert">{error}</p>{/if}<button class="btn" disabled={saving || (matches.length>0 && !allowDuplicate)}>{food||recipe?'Spremi novu verziju':'Spremi'}</button>
+ {#if error}<p class="error" role="alert">{error}</p>{/if}<button class="btn" disabled={saving || (matches.length>0 && !allowDuplicate)}>{food||recipe?'Spremi novu verziju':savedLabel}</button>
 </form>

@@ -22,7 +22,7 @@ export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'m
 export interface Diary extends NutritionComparison {micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
 export interface Profile {version:number;calories?:string|null;protein?:string|null;carbs?:string|null;fat?:string|null;fiber?:string|null;restrictions?:string[];allergens?:string[];excludedFoods?:string[];methods?:string[];preferFrozen?:boolean;mealsPerDay?:number|null;prepDays?:number|null;prepPortions?:number|null;sportsRules?:{trainingLabel:string;durationMinutes:number;extraCalories:string;extraCarbs:string}[];aiDailyRequests?:number;aiDailyTokens?:number}
 export interface PlanEntry {linkedToShopping?:boolean;id:string;entry_date:string;meal:string;name:string;recipe_version_id:string;portions:string;status:string;version:number;nutrients:Nutrients}
-export interface ShoppingItem {id:string;food_id:string;name:string;unit:string;quantity:string;required:string;packageSize:string|null;checked:boolean;received:boolean;version:number}
+export interface ShoppingItem {id:string;food_id:string;name:string;unit:string;quantity:string;required:string;packageSize:string|null;checked:boolean;received:boolean;version:number;archived?:boolean}
 export interface Shopping {id:string;name:string;items:ShoppingItem[]}
 export interface ShoppingPreviewItem {name:string;quantity:string|number;unit:string;cost:string|null;priceDate:string|null}
 export function validateShoppingPreview(value:unknown):ShoppingPreviewItem[]{
@@ -59,3 +59,9 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
 export const fmt=(value:unknown,digits=1):string=>value===null||value===undefined||value===''?'—':Number(value).toLocaleString('hr-HR',{maximumFractionDigits:digits});
 export const mealLabels:Record<string,string>={breakfast:'Doručak',lunch:'Ručak',snack:'Međuobrok',dinner:'Večera'};
 export const locationLabels:Record<string,string>={pantry:'Smočnica',fridge:'Hladnjak',freezer:'Zamrzivač'};
+
+export interface ConsumptionReport {
+  start: string;
+  end: string;
+  items: { foodId: string; name: string; unit: string; quantity: string; lastUsed: string }[];
+}

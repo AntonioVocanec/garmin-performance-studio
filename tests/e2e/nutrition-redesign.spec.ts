@@ -93,7 +93,8 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
     ['overview','Moj dan','Moj dan'],
     ['diary','Moj dan','Moj dan'],
     ['trends','Moj dan','Trendovi prehrane'],
-    ['planner','Planer','Tjedni planer'],
+    ['consumption','Potrošnja','Potrošnja zaliha'],
+    ['planner','Potrošnja','Potrošnja zaliha'],
     ['recipes','Kuhinja','Recepti'],
     ['prep','Kuhinja','Meal Prep'],
     ['portions','Kuhinja','Gotove porcije'],
@@ -112,7 +113,7 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
       await expect(dayNav.getByRole('link')).toHaveText(['Moj dan','Trendovi']);
       await expect(dayNav.getByRole('link',{name:'Moj dan',exact:true})).toHaveAttribute('aria-current','page');
     }
-    await expect(navigation.getByRole('link')).toHaveText(['Moj dan','Planer','Kuhinja','Zalihe']);
+    await expect(navigation.getByRole('link')).toHaveText(['Moj dan','Potrošnja','Kuhinja','Zalihe']);
     await expect(navigation.getByRole('link', { name: group })).toHaveAttribute('aria-current','location');
   }
 
@@ -195,7 +196,7 @@ for (const width of [320, 390, 1440]) {
 
 
 for (const width of [320,390,836,1440]) {
-  test('meal card separates logged and planned foods at '+width+' px', async ({page},info)=>{
+  test('meal card shows only logged foods at '+width+' px', async ({page},info)=>{
     await page.setViewportSize({width,height:900});
     await mockDashboardApi(page);
     const names=['Pečena bundeva s ružmarinom','Krem juha od slanutka'];
@@ -216,7 +217,7 @@ for (const width of [320,390,836,1440]) {
     }
     const list=card.getByRole('list',{name:'Evidentirano'});
     await expect(list.getByRole('listitem')).toHaveCount(2);
-    await expect(card.getByRole('list',{name:'Iz plana'})).toContainText('Salata od povrća');
+    await expect(card.getByText('Salata od povrća')).toHaveCount(0);
     const toggle=card.getByRole('button',{name:'Ručak',exact:true});
     await toggle.press('Enter');
     await expect(list).toBeHidden();
@@ -287,83 +288,6 @@ test('shopping keeps its explicit range and rejects a shortage that changed befo
   expect(final).toEqual(expect.arrayContaining([expect.objectContaining({quantity:'75',receivedOn:start})]));
 });
 
-
-test('planner selects a day, edits and copies a plan, and prefills a separate diary entry', async ({page,request}, info)=>{
-  const send=async(path:string,data:object,method='POST')=>{
-    const response=await request.fetch('/api/nutrition/'+path,{method,data,headers:{'Idempotency-Key':crypto.randomUUID()}});
-    expect(response.ok(),await response.text()).toBeTruthy();
-    return (await response.json()).data;
-  };
-  const name='Testni plan '+crypto.randomUUID().slice(0,8);
-  const food=await send('foods',{name:'Namirnica za '+name,source:'Izmišljena deklaracija',nutrients:{kcal:200}});
-  const recipeData={name,portions:2,minutes:12,ingredients:[{foodId:food.id,quantity:100}],steps:['Pomiješaj.']};
-  const recipe=await send('recipes',recipeData);
-  const monday='2017-05-08',tuesday='2017-05-09',wednesday='2017-05-10';
-  await send('plan/entries',{date:tuesday,meal:'dinner',recipeVersionId:recipe.versionId,portions:'1.5'});
-  await send('recipes/'+recipe.id,{...recipeData,ingredients:[{foodId:food.id,quantity:200}]},'PATCH');
-  const diary=async(day:string)=>(await (await request.get('/api/nutrition/diary?date='+day)).json()).data;
-  await page.setViewportSize({width:390,height:844});
-  await mockDashboardApi(page);
-  await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{
-    date:new URL(route.request().url()).searchParams.get('date'),status:'unavailable',totalCalories:null
-  }}}));
-  await page.goto('/#nutrition-planner');
-  await page.locator('#date').fill(monday);
-  const picker=page.getByRole('group',{name:'Odaberi dan u tjednu'});
-  await expect(picker.getByRole('button')).toHaveCount(7);
-  await expect(page.locator('.nutrition-plan-day:visible')).toHaveCount(1);
-  await picker.getByRole('button',{name:/uto/}).click();
-  await expect(page.locator('#date')).toHaveValue(tuesday);
-  await expect(picker.getByRole('button',{name:/uto/})).toHaveAttribute('aria-pressed','true');
-  const selected=page.locator('.nutrition-plan-day:visible');
-  const row=selected.locator('.nutrition-plan-item').filter({hasText:name});
-  await expect(row).toBeVisible();
-  const dimensions=await page.evaluate(()=>[document.documentElement.scrollWidth,document.documentElement.clientWidth]);
-  expect(dimensions[0]).toBeLessThanOrEqual(dimensions[1]+1);
-  await selected.screenshot({path:info.outputPath('planer-390.png')});
-  await row.getByRole('button',{name:'Uredi / premjesti'}).click();
-  const form=page.locator('#nutrition-plan-form');
-  await expect(form.getByLabel('Recept')).toHaveValue(recipe.versionId);
-  await form.getByLabel('Porcije').fill('2');
-  await form.getByRole('button',{name:'Spremi izmjenu plana'}).click();
-  await expect(row).toContainText('2 porcija');
-  await row.getByRole('button',{name:'Kopiraj na sljedeći dan'}).click();
-  await expect(form.getByLabel('Datum')).toHaveValue(wednesday);
-  await form.getByRole('button',{name:'Dodaj u plan'}).click();
-  await expect(form).toBeHidden();
-  await row.getByLabel('Status plana').selectOption('consumed');
-  await expect(page.locator('.nutrition [role=status]')).toContainText('Oznaka obroka u planu');
-  expect((await diary(tuesday)).entries).toEqual([]);
-  expect((await diary(wednesday)).entries).toEqual([]);
-
-  await page.setViewportSize({width:1440,height:900});
-  await expect(page.locator('.nutrition-plan-day:visible')).toHaveCount(7);
-  const copy=page.locator('.nutrition-plan-day[data-date="'+wednesday+'"] .nutrition-plan-item').filter({hasText:name});
-  await expect(copy).toContainText('2 porcija');
-  await page.locator('.nutrition-week').screenshot({path:info.outputPath('planer-1440.png')});
-  await copy.getByRole('link',{name:'Evidentiraj obrok'}).click();
-  const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
-  await expect(dialog).toContainText(wednesday);
-  await expect(dialog.getByLabel('Odaberi')).toHaveValue(recipe.versionId);
-  await expect(dialog.getByRole('combobox',{name:'Obrok',exact:true})).toHaveValue('dinner');
-  await expect(dialog.getByLabel(/Količina/)).toHaveValue('2');
-  await dialog.getByRole('button',{name:'Odustani'}).click();
-  expect((await diary(wednesday)).entries).toEqual([]);
-  await openNutritionSection(page,'planner');
-  await copy.getByRole('link',{name:'Evidentiraj obrok'}).click();
-  await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
-  await expect(dialog.getByRole('alert')).toContainText('Zalihe su preniske.');
-  await dialog.getByRole('button',{name:'Spremi unatoč manjku'}).click();
-  await expect(dialog).toBeHidden();
-  expect((await diary(wednesday)).entries).toEqual([expect.objectContaining({name,nutrients:expect.objectContaining({kcal:'200'})})]);
-  expect((await diary(tuesday)).entries).toEqual([]);
-  await openNutritionSection(page,'planner');
-  await page.getByRole('link',{name:'Izradi popis za kupovinu'}).click();
-  await expect(page).toHaveURL(/#nutrition-shopping$/);
-  await expect(page.getByRole('heading',{name:'Manjkovi za odabrano razdoblje'})).toBeFocused();
-  await expect(page.locator('.nutrition').getByLabel('Početak razdoblja',{exact:true})).toHaveValue(monday);
-  await expect(page.locator('.nutrition').getByLabel('Kraj razdoblja',{exact:true})).toHaveValue('2017-05-14');
-});
 
 test('scheduled preparation keeps its recipe version and only cooking changes stock', async ({page,request})=>{
   const send=async(path:string,data:object,method='POST')=>{
