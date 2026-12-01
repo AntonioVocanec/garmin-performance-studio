@@ -1,33 +1,38 @@
 <script lang="ts">
  import { onDestroy } from 'svelte';
  import { nutritionApi, type UsdaDraft, type UsdaHit } from '../lib/nutritionApi';
- let { name, nutrients, labels, apply }: {
-   name:string; nutrients:Record<string,string>; labels:Record<string,string>; apply:(draft:UsdaDraft)=>void;
+ let { name, apply, rename, selecting=$bindable(false) }: {
+   name:string; apply:(draft:UsdaDraft)=>void; rename:(name:string)=>void; selecting?:boolean;
  } = $props();
  let override = $state<string|null>(null);
  const query = $derived((override ?? name).trim());
  let results = $state<UsdaHit[]>([]), preview = $state<UsdaDraft|null>(null);
- let notice = $state(''), loading = $state(false);
+ let notice = $state(''), loading = $state(false), translating = $state(false);
  let request:AbortController|undefined;
  function reset() {
    request?.abort();
-   results=[]; preview=null; notice=''; loading=false;
+   results=[]; preview=null; notice=''; loading=false; translating=false; selecting=false;
  }
  $effect(()=>{ void query; reset(); });
  onDestroy(()=>request?.abort());
  async function lookup(hit?:UsdaHit) {
    request?.abort();
-   preview=null; notice='';
+   preview=null; notice=''; translating=false; selecting=false;
    if (!hit) results=[];
    if (query.length<2 || query.length>100) {
      notice='Upit treba imati od 2 do 100 znakova.'; loading=false; return;
    }
    const controller = new AbortController();
-   request=controller; loading=true;
+   request=controller; loading=true; selecting=Boolean(hit);
    try {
      if (hit) {
        const draft=await nutritionApi<UsdaDraft>(`/food-imports/${hit.sourceId}/preview`, 'GET', undefined, controller.signal);
-       if (!controller.signal.aborted) preview=draft;
+       if (!controller.signal.aborted) {
+         override=query;
+         apply(draft);
+         preview=draft;
+         notice='Deklaracija je u obrascu. Pregledaj vrijednosti prije spremanja.';
+       }
      } else {
        const hits=await nutritionApi<UsdaHit[]>(`/food-search?q=${encodeURIComponent(query)}`, 'GET', undefined, controller.signal);
        if (!controller.signal.aborted) {
@@ -37,7 +42,62 @@
      }
    } catch (e) {
      if (!controller.signal.aborted) notice=(e instanceof Error ? e.message : 'USDA je nedostupan.')+' Možeš nastaviti s ručnim unosom.';
-   } finally { if (!controller.signal.aborted) loading=false; }
+   } finally { if (!controller.signal.aborted) { loading=false; selecting=false; } }
+ }
+ type BrowserTranslator = {
+   create(options:{sourceLanguage:string;targetLanguage:string;signal:AbortSignal}):Promise<{
+     translate(text:string, options:{signal:AbortSignal}):Promise<string>;
+     destroy():void;
+   }>;
+ };
+ const commonNames:Record<string,string> = {
+   'oats':'Zob',
+   'rolled oats':'Zobene pahuljice',
+   'oat flakes':'Zobene pahuljice',
+   'whole grain rolled oats':'Integralne zobene pahuljice',
+   'quick oats':'Brze zobene pahuljice',
+   'instant oats':'Instant zobene pahuljice',
+   'steel cut oats':'Sjeckana zob',
+   'oats, regular and quick, not fortified, dry':'Zobene pahuljice, suhe, bez dodanih vitamina i minerala',
+   'milk':'Mlijeko',
+   'uht milk':'Trajno mlijeko',
+   'mixed berries':'Šumsko voće',
+   'mixed berries, frozen':'Smrznuto šumsko voće',
+   'strawberries, frozen':'Smrznute jagode',
+ };
+
+ async function translateName(draft:UsdaDraft){
+   request?.abort();
+   const controller=new AbortController();
+   request=controller;
+   translating=true;
+   notice='';
+   const original=draft.nutritionData.usda.description.trim();
+   const nameBeforeTranslation=name;
+   const key=original.toLowerCase();
+   let translated=Object.hasOwn(commonNames,key)?commonNames[key]:undefined;
+   const translator=(globalThis as typeof globalThis & {Translator?:BrowserTranslator}).Translator;
+   if(!translated&&translator){
+     const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]);
+     try{
+       const instance=await translator.create({sourceLanguage:'en',targetLanguage:'hr',signal});
+       try{
+         const result=(await instance.translate(original,{signal})).trim();
+         if(result.toLowerCase()!==original.toLowerCase())translated=result;
+       }finally{
+         instance.destroy();
+       }
+     }catch{
+       // Keep the original USDA name when on-device translation is unavailable.
+     }
+   }
+   if(controller.signal.aborted)return;
+   translating=false;
+   const nameChanged=name!==nameBeforeTranslation;
+   if(translated&&!nameChanged)rename(translated.slice(0,150));
+   notice=!translated?'Hrvatski prijevod nije dostupan. Naziv možeš urediti ručno.'
+     :nameChanged?'Prijevod je dovršen. Tvoj naziv je zadržan.'
+     :'Naziv je preveden. Pregledaj ga prije spremanja.';
  }
 </script>
 
@@ -48,20 +108,16 @@
      onkeydown={e=>{if(e.key==='Enter'){e.preventDefault();void lookup()}}}/></label>
    <button type="button" class="btn" onclick={()=>lookup()}>Pretraži USDA</button>
  </div>
- <p class="quiet">Upit možeš prevesti na engleski. Naziv namirnice u katalogu ostaje tvoj.</p>
- <p role="status">{loading?'Dohvaćam USDA podatke…':notice}</p>
- {#each results as hit}
+ <p class="quiet">Odabir rezultata popunjava deklaraciju. Drugi rezultat zamjenjuje prethodne USDA vrijednosti.</p>
+ <p role="status">{translating?'Prevodim naziv namirnice…':loading?'Dohvaćam USDA podatke…':notice}</p>
+ {#each results as hit (hit.sourceId)}
    <div class="nutrition-row"><span>{hit.name} · {hit.dataType || 'Nepoznat tip'} · FDC {hit.sourceId}{hit.brand?' · '+hit.brand:''}</span>
-     <button type="button" class="btn" aria-label={'Pregledaj '+hit.name} onclick={()=>lookup(hit)}>Pregledaj</button></div>
+     <button type="button" class="btn" aria-label={'Pregledaj '+hit.name} aria-pressed={preview?.sourceId===hit.sourceId} onclick={()=>lookup(hit)}>Pregledaj</button></div>
  {/each}
  {#if preview}
    <h4>{preview.nutritionData.usda.description}</h4>
    <p>{preview.nutritionData.usda.dataType} · FDC {preview.sourceId} · vrijednosti na 100 g</p>
-   {#each Object.entries(labels) as [key,label]}
-     <div class="nutrition-kv"><span>{label}</span><b>{nutrients[key] || 'Nepoznato'} → {preview.nutrients[key as keyof typeof preview.nutrients] ?? 'Nepoznato'}</b></div>
-   {/each}
-   <p class="quiet">Primjenom zamjenjuješ izvor, prikazane vrijednosti i njihove definicije. Preuzeti mikronutrijenti zamijenit će one iz prethodnog USDA odabira i istoimene ručne unose.</p>
-   {#each Object.entries(preview.micronutrients) as [label,micro]}<p>{label} · {micro.value} {micro.unit}</p>{/each}
-   <button type="button" class="btn" onclick={()=>{if(preview)apply(preview);reset();notice='Podaci su u obrascu. Provjeri stanje, alergene i vrijednosti prije spremanja.'}}>Primijeni u obrazac</button>
+   <button type="button" class="btn" disabled={translating}
+     onclick={()=>{if(preview)void translateName(preview)}}>Prevedi naziv</button>
  {/if}
 </section>

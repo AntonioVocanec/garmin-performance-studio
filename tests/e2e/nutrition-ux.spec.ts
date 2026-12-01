@@ -256,11 +256,13 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   const recipeName = 'UX recept ' + crypto.randomUUID();
   await page.getByLabel('Naziv', { exact: true }).fill(recipeName);
   await page.getByLabel('Broj porcija', { exact: true }).fill('2');
+  await page.getByRole('searchbox', { name:'Pronađi sastojak' }).fill(name);
+  await page.getByRole('list',{name:'Pronađeni sastojci'}).getByRole('button').click();
+  await page.getByLabel('Količina novog sastojka · g').fill('100');
   await page.getByRole('button', { name: 'Dodaj sastojak' }).click();
-  await page.getByRole('combobox', { name: 'Namirnica', exact: true }).selectOption({ label: name + ' · g · label' });
-  await page.getByLabel('Količina', { exact: true }).fill('100');
+  await page.getByText('Upute i dodatne postavke',{exact:true}).click();
   await page.getByLabel('Koraci · svaki u novom retku').fill('Pomiješaj izmišljenu namirnicu.');
-  await page.getByRole('button', { name: 'Spremi', exact: true }).click();
+  await page.getByRole('button', { name: 'Spremi recept', exact: true }).click();
   await expect(page.locator('.nutrition article').filter({ has: page.getByRole('heading', { name: recipeName, exact: true }) })).toContainText('200 kcal');
   const recipe = (await (await request.get('/api/nutrition/recipes')).json()).data.find((item:{name:string})=>item.name===recipeName);
   async function seedLegacyPlan(portions:string){

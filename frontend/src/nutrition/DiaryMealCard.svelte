@@ -60,6 +60,7 @@
           <li>
             <span class="item-icon" aria-hidden="true">{icons[entry.nutrients.sourceKind??'']??'🍽️'}</span>
             <div class="item"><strong>{entry.name}</strong><small>{fmt(entry.quantity,3)} {units[entry.unit]??entry.unit}</small>
+              {#if entry.nutrients.photoEstimate}<small>{entry.nutrients.sourceKind==='estimate'?'Procjena sa slike':'Količina procijenjena sa slike'}</small>{/if}
               {#if entry.nutrients.stockShortages?.length}<small>Zalihe su bile preniske</small>{/if}
             </div>
             <span class="energy">{fmt(entry.nutrients.kcal,0)} <small>kcal</small></span>

@@ -159,6 +159,18 @@ def parse_response(payload):
         raise DomainError(prefix+reason, 422) from exc
 
 
+def check_ai_budget(core, service, db, tokens):
+    profile = service.profile(db)
+    tz = getattr(core, 'LOCAL_TZ', timezone.utc)
+    start = datetime.combine(core.iso_today(), day_time.min, tzinfo=tz).astimezone(timezone.utc).isoformat(timespec='seconds')
+    daily = rows(db, 'SELECT created_at, state, tokens_reserved FROM nutrition_ai_requests WHERE created_at>=? AND tokens_reserved>0', (start,))
+    recent = [r for r in daily if datetime.fromisoformat(r['created_at']) > datetime.now(timezone.utc)-timedelta(minutes=1)]
+    if any(r['state']=='running' for r in daily) or len(recent)>=3:
+        raise DomainError('Pričekaj završetak zahtjeva ili ograničenje minute.',429)
+    if len(daily)>=profile.get('aiDailyRequests',0) or sum(r['tokens_reserved'] for r in daily)+tokens>profile.get('aiDailyTokens',0):
+        raise DomainError('Postavi dnevni AI budžet u profilu.',429)
+
+
 def attach_ai_routes(router,core,service,run):
     model=core.ENV.get('NUTRITION_AI_MODEL') or core.OPENAI_LAB_MODEL
 
@@ -196,13 +208,7 @@ def attach_ai_routes(router,core,service,run):
                     raise DomainError('Zahtjev već postoji. Ne šalje se ponovo.')
                 p=one(db,'SELECT * FROM nutrition_ai_requests WHERE id=? AND state=?',(body.previewId,'preview'))
                 if datetime.fromisoformat(p['created_at'])<datetime.now(timezone.utc)-timedelta(minutes=10):raise DomainError('Pregled je istekao.')
-                profile=service.profile(db)
-                tz=getattr(core,'LOCAL_TZ',timezone.utc)
-                start=datetime.combine(core.iso_today(),day_time.min,tzinfo=tz).astimezone(timezone.utc).isoformat(timespec='seconds')
-                daily=rows(db,'SELECT * FROM nutrition_ai_requests WHERE created_at>=? AND tokens_reserved>0',(start,))
-                recent=[r for r in daily if datetime.fromisoformat(r['created_at'])>datetime.now(timezone.utc)-timedelta(minutes=1)]
-                if any(r['state']=='running' for r in daily) or len(recent)>=3:raise DomainError('Pričekaj završetak zahtjeva ili ograničenje minute.',429)
-                if len(daily)>=profile.get('aiDailyRequests',0) or sum(r['tokens_reserved'] for r in daily)+8000>profile.get('aiDailyTokens',0):raise DomainError('Postavi dnevni AI budžet u profilu.',429)
+                check_ai_budget(core, service, db, 8000)
                 request_id=uid();payload=json.loads(p['result_json'])
                 if not payload.get('lotIds'):
                     raise DomainError('Osvježi pregled zalihe i potvrdi slanje.')

@@ -1,5 +1,6 @@
 import {expect, test, type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
+import type {Nutrients} from '../../frontend/src/lib/nutritionApi';
 
 test.use({serviceWorkers:'block'});
 
@@ -17,7 +18,7 @@ async function openEditor(page:Page) {
 
 function fixture() {
   const sourceId=String(Math.floor(100000000+Math.random()*800000000));
-  const nutrients={kcal:'300',protein:'12',carbs:'60',fat:'0',fiber:null};
+  const nutrients:Nutrients={kcal:'300',protein:'12',carbs:'60',fat:'0',fiber:null};
   const hit={sourceId,name:'Synthetic rolled oats',dataType:'Branded',brand:'Test'};
   const draft={sourceId,source:'USDA FoodData Central · /100 g',nutrients,micronutrients:{},
     nutritionData:{usda:{description:hit.name,dataType:hit.dataType,nutrients,carbDefinition:'unknown',energyMethod:'usda_1008'},
@@ -42,9 +43,6 @@ for (const width of [1280,390]) {
     await editor.getByLabel('Upit za USDA').fill('rolled oats');
     await search.press('Enter');
     await editor.getByRole('button',{name:'Pregledaj '+hit.name}).press('Enter');
-    await expect(editor).toContainText('420 → 300');
-    await expect(kcal).toHaveValue('420');
-    await editor.getByRole('button',{name:'Primijeni u obrazac'}).press('Enter');
     await expect(kcal).toHaveValue('300');
     await expect(editor.getByLabel('Vlakna · g na 100 g')).toHaveValue('');
     await expect(editor.getByLabel('Masti · g na 100 g')).toHaveValue('0');
@@ -60,7 +58,6 @@ for (const width of [1280,390]) {
     await editor.getByLabel('Naziv',{exact:true}).fill(name);
     await search.click();
     await editor.getByRole('button',{name:'Pregledaj '+hit.name}).click();
-    await editor.getByRole('button',{name:'Primijeni u obrazac'}).click();
     await expect(editor.getByRole('button',{name:'Spremi',exact:true})).toBeDisabled();
     await editor.getByLabel('Želim spremiti zasebnu namirnicu').check();
     await expect(editor.getByRole('button',{name:'Spremi',exact:true})).toBeEnabled();
@@ -107,7 +104,7 @@ test('USDA delayed detail is discarded after form closes',async({page})=>{
   await editor.locator(':scope > summary').click();
   await editor.locator(':scope > summary').click();
   release();
-  await expect(editor.getByRole('button',{name:'Primijeni u obrazac'})).toHaveCount(0);
+  await expect(editor.getByRole('button',{name:'Prevedi naziv'})).toHaveCount(0);
   await expect(editor.getByLabel('Energija · kcal na 100 g')).toHaveValue('');
 });
 
@@ -139,7 +136,6 @@ test('USDA name is entered once and a confirmed receipt adds exactly 500 g', asy
   await editor.getByLabel('Upit za USDA').fill('rolled oats');
   await editor.getByRole('button',{name:'Pretraži USDA',exact:true}).click();
   await editor.getByRole('button',{name:'Pregledaj '+hit.name}).click();
-  await editor.getByRole('button',{name:'Primijeni u obrazac'}).click();
   await expect(editor.getByLabel('Energija · kcal na 100 g')).toHaveValue('300');
   await editor.getByRole('button',{name:'Spremi',exact:true}).click();
   await expect(receipt.getByRole('combobox',{name:'Namirnica',exact:true}).locator('option:checked')).toHaveText(name+' · g');
@@ -197,7 +193,6 @@ test('meal search finds catalog foods without stock and adds a reviewed USDA foo
   await expect(editor.getByLabel('Upit za USDA')).toHaveValue('rolled oats');
   await editor.getByRole('button',{name:'Pretraži USDA',exact:true}).click();
   await editor.getByRole('button',{name:'Pregledaj '+hit.name}).click();
-  await editor.getByRole('button',{name:'Primijeni u obrazac'}).click();
   const oats='Zobene pahuljice '+hit.sourceId;
   await editor.getByLabel('Naziv',{exact:true}).fill(oats);
   await editor.getByRole('button',{name:'Spremi i odaberi',exact:true}).click();
@@ -250,7 +245,6 @@ test('suggests a stocked local match for a similar USDA name and deducts only th
   await editor.getByLabel('Upit za USDA').fill('rolled oats');
   await editor.getByRole('button',{name:'Pretraži USDA',exact:true}).click();
   await editor.getByRole('button',{name:'Pregledaj '+hit.name}).click();
-  await editor.getByRole('button',{name:'Primijeni u obrazac'}).click();
   const reuse=editor.getByRole('button',{name:new RegExp('Koristi '+name)});
   await expect(reuse).toContainText('Raspoloživo 500 g');
   await reuse.click();
@@ -305,4 +299,82 @@ test('a diary receipt preserves the selected food and meal',async({page,request}
   await expect(dialog).toBeHidden();
   expect(await stock()).toBe('190');
   expect(await readDiary()).toEqual(expect.arrayContaining([expect.objectContaining({name,quantity:'60',meal:'snack'})]));
+});
+
+test('reviewing a USDA result applies its values immediately and translation only changes the name',async({page,request})=>{
+  await page.setViewportSize({width:390,height:844});
+  const editor=await openEditor(page);
+  const first=fixture();
+  first.hit.name='Rolled oats';
+  first.draft.nutritionData.usda.description=first.hit.name;
+  const second=fixture();
+  second.hit.name='Quick oats';
+  second.draft.nutritionData.usda.description=second.hit.name;
+  second.draft.nutrients={...second.draft.nutrients,kcal:'360',protein:'0',carbs:null};
+  second.draft.nutritionData.usda.nutrients=second.draft.nutrients;
+  await page.route('**/api/nutrition/food-search?**',route=>route.fulfill({json:{ok:true,data:[first.hit,second.hit]}}));
+  await page.route('**/api/nutrition/food-imports/*/preview',route=>route.fulfill({
+    json:{ok:true,data:route.request().url().includes(first.hit.sourceId)?first.draft:second.draft},
+  }));
+  await editor.getByLabel('Naziv',{exact:true}).fill('oats');
+  await editor.getByRole('button',{name:'Pretraži USDA',exact:true}).click();
+  await editor.getByRole('button',{name:'Pregledaj Rolled oats',exact:true}).click();
+  await expect(editor.getByLabel('Energija · kcal na 100 g')).toHaveValue('300');
+  await expect(editor.getByLabel('Naziv',{exact:true})).toHaveValue('oats');
+  await editor.getByRole('button',{name:'Prevedi naziv',exact:true}).click();
+  await expect(editor.getByLabel('Naziv',{exact:true})).toHaveValue('Zobene pahuljice');
+  await expect(editor.getByLabel('Upit za USDA')).toHaveValue('oats');
+  await editor.getByLabel('Alergeni (zarez)').fill('testni alergen');
+
+  await editor.getByRole('button',{name:'Pregledaj Quick oats',exact:true}).click();
+  const kcal=editor.getByLabel('Energija · kcal na 100 g');
+  await expect(kcal).toHaveValue('360');
+  await expect(editor.getByLabel('Naziv',{exact:true})).toHaveValue('Quick oats');
+  await kcal.fill('365');
+  await editor.getByRole('button',{name:'Prevedi naziv',exact:true}).click();
+  await expect(editor.getByLabel('Naziv',{exact:true})).toHaveValue('Brze zobene pahuljice');
+  await expect(kcal).toHaveValue('365');
+  await expect(editor.getByLabel('Proteini · g na 100 g')).toHaveValue('0');
+  await expect(editor.getByLabel('Ugljikohidrati · g na 100 g')).toHaveValue('');
+  await expect(editor.getByLabel('Alergeni (zarez)')).toHaveValue('');
+  await expect(editor.getByText('Branded · FDC '+second.hit.sourceId+' · USDA /100 g')).toBeVisible();
+  await expect(editor.getByRole('button',{name:'Pregledaj Rolled oats',exact:true})).toBeVisible();
+  const foods=(await (await request.get('/api/nutrition/foods')).json()).data;
+  expect(foods.some((item:{sourceId:string})=>[first.hit.sourceId,second.hit.sourceId].includes(item.sourceId))).toBe(false);
+});
+
+test('USDA keeps the selected name when browser translation is unavailable and ignores late translations',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.assign(globalThis,{
+      Translator:{create:async()=>({
+        destroy(){},
+        translate:async()=>new Promise<string>(resolve=>{
+          Object.assign(globalThis,{finishTestTranslation:()=>resolve('Stari prijevod')});
+        }),
+      })},
+    });
+  });
+  const editor=await openEditor(page);
+  const first=fixture();
+  const second=fixture();
+  second.hit.name='Second synthetic grain';
+  second.draft.nutritionData.usda.description=second.hit.name;
+  await page.route('**/api/nutrition/food-search?**',route=>route.fulfill({json:{ok:true,data:[first.hit,second.hit]}}));
+  await page.route('**/api/nutrition/food-imports/*/preview',route=>route.fulfill({
+    json:{ok:true,data:route.request().url().includes(first.hit.sourceId)?first.draft:second.draft},
+  }));
+  await editor.getByLabel('Upit za USDA').fill('grain');
+  await editor.getByRole('button',{name:'Pretraži USDA',exact:true}).click();
+  await editor.getByRole('button',{name:'Pregledaj '+first.hit.name,exact:true}).click();
+  await editor.getByRole('button',{name:'Prevedi naziv',exact:true}).click();
+  await expect(editor.getByText('Prevodim naziv namirnice…',{exact:true})).toBeVisible();
+  await editor.getByRole('button',{name:'Pregledaj '+second.hit.name,exact:true}).click();
+  await page.evaluate(()=>{
+    Object.assign(globalThis,{Translator:undefined});
+    (globalThis as typeof globalThis & {finishTestTranslation:()=>void}).finishTestTranslation();
+  });
+  await editor.getByRole('button',{name:'Prevedi naziv',exact:true}).click();
+  await expect(editor.getByLabel('Naziv',{exact:true})).toHaveValue(second.hit.name);
+  await expect(editor.getByText(/Hrvatski prijevod nije dostupan/)).toBeVisible();
+  await expect(editor.getByText('Branded · FDC '+second.hit.sourceId+' · USDA /100 g')).toBeVisible();
 });

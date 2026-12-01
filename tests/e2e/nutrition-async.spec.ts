@@ -168,7 +168,7 @@ test('shopping preserves positive decimals and removes only real zeros', async (
   await page.route('**/api/nutrition/shopping/preview?includeToken=true', route => route.fulfill({ json: { ok: true,
     data: { items:[validItem, { ...validItem, name: 'Decimalna količina', quantity: '0.001' }], token:'a'.repeat(64) } } }));
   await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(page.locator('.nutrition')).toContainText('Decimalna količina: nedostaje 0.001 g');
+  await expect(page.locator('.nutrition')).toContainText('Decimalna količina: nedostaje 0,001 g');
   await expect(page.locator('.nutrition')).not.toContainText('Testna kupovina: nedostaje');
 });
 
@@ -267,10 +267,10 @@ test('new recipe form starts blank after leaving an existing recipe', async ({ p
   const editor = page.locator('details.nutrition-details').filter({has: page.locator('summary').filter({hasText:/^(Uredi recept|Novi recept)$/})});
   await expect(editor.getByLabel('Naziv',{exact:true})).toHaveValue('Testni recept a');
   await editor.getByRole('button',{name:'Završi uređivanje'}).click();
-  await editor.locator('summary').click();
+  await editor.locator(':scope > summary').click();
   await expect(editor.getByLabel('Naziv',{exact:true})).toHaveValue('');
   await expect(editor.getByLabel('Broj porcija')).toHaveValue('1');
-  await expect(editor.getByLabel('Količina',{exact:true})).toHaveCount(0);
+  await expect(editor.locator('.nutrition-ingredient')).toHaveCount(0);
 });
 
 test('pending recipe save locks editor changes and refreshes the saved name once', async ({page}) => {

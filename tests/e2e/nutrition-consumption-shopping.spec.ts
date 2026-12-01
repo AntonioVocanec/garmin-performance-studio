@@ -56,7 +56,7 @@ test('shopping from consumption includes selected items and stocks only the conf
   await item.getByLabel('Potrebna količina').fill('30,5');
   await item.getByLabel('Kupljeno (još ne mijenja inventar)').check();
   await item.getByRole('button',{name:'Spremi stavku'}).click();
-  await expect(item.locator(':scope > summary')).toContainText('30.5 g · kupljeno');
+  await expect(item.locator(':scope > summary')).toContainText('30,5 g · kupljeno');
   expect(await available(oats.food.id)).toEqual(['79.875']);
 
   await item.getByText('Zaprimi kupljeno u inventar',{exact:true}).click();

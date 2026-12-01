@@ -11,6 +11,7 @@ from . import models as m
 from .repository import DomainError, digest, dumps, now, one, rows, uid
 from .engine import decimal, fixed, text
 from .service import NutritionService
+from .providers import open_food_facts
 
 
 T = TypeVar('T')
@@ -67,6 +68,22 @@ def create_router(core):
     @router.patch('/foods/{food_id}', response_model=Response[m.FoodResponse])
     def update_food(food_id: str, body: m.Food): return run(lambda: service.save_food(body.model_dump(), food_id))
 
+    @router.get('/barcodes/{code}', response_model=Response)
+    def barcode(code: str):
+        def find():
+            canonical = open_food_facts.gtin(code)
+            with core.archive_connection() as db:
+                food = service.barcode_food(db, canonical)
+            if food:
+                return {'food':food, 'product':None}
+            return {'food':None, 'product':open_food_facts.lookup(code, canonical)}
+        return run(find)
+
+    @router.post('/barcodes/{code}', response_model=Response[m.FoodResponse])
+    def save_barcode_food(code: str, body: m.BarcodeLink | m.Food, idempotency_key: Key):
+        return run(lambda: service.save_barcode_food(open_food_facts.gtin(code), body.model_dump(),
+                                                     idempotency_key, existing=isinstance(body, m.BarcodeLink)))
+
     @router.get('/inventory', response_model=Response[list[m.LotResponse]])
     def inventory(asOf:date|None=None): return read(lambda db:service.inventory(db, asOf))
 
@@ -105,7 +122,12 @@ def create_router(core):
     def recipe(recipe_id:str):return read(lambda db:service.recipe(db,recipe_id))
 
     @router.post('/recipes', response_model=Response[m.RecipeResponse])
-    def create_recipe(body:m.Recipe):return run(lambda:service.save_recipe(body.model_dump()))
+    def create_recipe(body:m.Recipe, idempotency_key:Annotated[str | None, Header(alias='Idempotency-Key')]=None):
+        data = body.model_dump()
+        if idempotency_key is None:
+            return run(lambda:service.save_recipe(data))
+        return run(lambda:service.repo.operation('recipe_create', idempotency_key, data,
+                                                 lambda db, _:service.save_recipe(data, connection_db=db)))
 
     @router.patch('/recipes/{recipe_id}', response_model=Response[m.RecipeResponse])
     def update_recipe(recipe_id:str,body:m.Recipe):return run(lambda:service.save_recipe(body.model_dump(),recipe_id))
@@ -131,9 +153,10 @@ def create_router(core):
     def batches():return read(service.batches)
 
     @router.get('/prep/portions', response_model=Response)
-    def portions(asOf:date|None=None):
+    def portions(asOf:date|None=None, recipeId:str|None=None):
         def work(db):
-            lots = [lot for lot in service.inventory(db, asOf) if lot['batch_id']]
+            lots = [lot for lot in service.inventory(db, asOf)
+                    if lot['batch_id'] and (recipeId is None or lot.get('recipeId') == recipeId)]
             if asOf is None:
                 return lots
             return [{**lot, 'quantity':lot['availableQuantity']} for lot in lots if Decimal(lot['availableQuantity'])>0]
@@ -161,8 +184,14 @@ def create_router(core):
     @router.get('/diary', response_model=Response)
     def diary(date:date):return read(lambda db:service.diary(db,date))
 
+    @router.get('/diary/recent-foods', response_model=Response)
+    def recent_foods(date:date):return read(lambda db:service.recent_foods(db,date))
+
     @router.post('/diary/entries', response_model=Response)
     def log(body:m.Log,idempotency_key:Key):return run(lambda:service.log(idempotency_key,body.model_dump()))
+
+    @router.post('/diary/photo-entries', response_model=Response)
+    def log_photo(body:m.PhotoLog,idempotency_key:Key):return run(lambda:service.log_photo(idempotency_key,body.model_dump()))
 
     @router.post('/diary/entries/{entry_id}/quantity', response_model=Response)
     def edit_log_quantity(entry_id:str, body:m.LogQuantity, idempotency_key:Key):
@@ -314,6 +343,8 @@ def create_router(core):
     attach_energy_routes(router,core,service,run)
     from .ai import attach_ai_routes
     attach_ai_routes(router,core,service,run)
+    from .photo import attach_photo_routes
+    attach_photo_routes(router,core,service,run)
     from .providers.usda import attach_food_routes
     attach_food_routes(router,core,service,run)
     return router

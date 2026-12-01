@@ -2,7 +2,7 @@ import json
 from contextlib import nullcontext
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
-from .engine import KEYS, rescale_snapshot, decimal, fixed, grams, quantity_units, scaled, text, total
+from .engine import KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
 from .cooking import cooking_plan
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
@@ -60,6 +60,28 @@ class NutritionService:
 
     def foods(self, db):
         return [self.food(db, f['id']) for f in rows(db, 'SELECT id FROM nutrition_foods WHERE archived=0 ORDER BY name')]
+
+    def barcode_food(self, db, code):
+        matches = rows(db, 'SELECT b.food_id FROM nutrition_food_barcodes b '
+                           'JOIN nutrition_foods f ON f.id=b.food_id WHERE b.gtin=? AND f.archived=0', (code,))
+        return self.food(db, matches[0]['food_id']) if matches else None
+
+    def save_barcode_food(self, code, data, key, *, existing=False):
+        def save(db, _operation):
+            linked = self.barcode_food(db, code)
+            if linked and existing and linked['id'] == data['foodId']:
+                return linked
+            if linked:
+                raise DomainError('Barkod je već povezan s namirnicom. Ponovno pretraži kod.')
+            if existing:
+                food = one(db, 'SELECT id FROM nutrition_foods WHERE id=? AND archived=0', (data['foodId'],))
+                food = self.food(db, food['id'])
+            else:
+                food = self.write_food(db, data)
+            db.execute('INSERT INTO nutrition_food_barcodes VALUES (?,?) '
+                       'ON CONFLICT(gtin) DO UPDATE SET food_id=excluded.food_id', (code, food['id']))
+            return food
+        return self.repo.operation('barcode_link', key, {'code':code, 'existing':existing, 'data':data}, save)
 
     def save_food(self, data, food_id=None):
         with self.connection() as db:
@@ -126,8 +148,11 @@ class NutritionService:
         result = []
         for lot in rows(db, 'SELECT l.*,f.name FROM nutrition_inventory_lots l LEFT JOIN nutrition_foods f ON f.id=l.food_id WHERE l.quantity>0 ORDER BY l.available_on,l.received_at,l.id'):
             if lot['batch_id']:
-                batch = one(db, 'SELECT snapshot_json FROM nutrition_prep_batches WHERE id=?', (lot['batch_id'],))
+                batch = one(db, 'SELECT b.snapshot_json, v.recipe_id FROM nutrition_prep_batches b '
+                                'JOIN nutrition_recipe_versions v ON v.id=b.recipe_version_id WHERE b.id=?',
+                            (lot['batch_id'],))
                 lot['name'] = json.loads(batch['snapshot_json'])['name']
+                lot['recipeId'] = batch['recipe_id']
             availability = lot_availability(db, lot, as_of or self.today())
             result.append({**lot, 'quantity': text(decimal(lot['quantity'])), 'cost': text(decimal(lot['cost'],10000)) if lot['cost'] is not None else None,
                            'receivedOn':availability['receivedOn'], 'dateKnown':availability['dateKnown'],
@@ -183,10 +208,10 @@ class NutritionService:
         price_sources=[]
         foods = frozen_foods(db, v['id'])
         for ingredient, food in zip(data['ingredients'], foods, strict=True):
-            mass = grams(Decimal(ingredient['quantity']),food)
-            parts.append(scaled(food['nutrients'],mass/100) if mass is not None else {k:None for k in KEYS})
-            comparable_parts.append(scaled(comparable_snapshot(food), mass/100) if mass is not None else {k:None for k in KEYS})
-            statuses.append(food.get('carbComparison', 'unavailable') if mass is not None else 'unavailable')
+            factor = nutrition_factor(Decimal(ingredient['quantity']),food)
+            parts.append(scaled(food['nutrients'],factor) if factor is not None else {k:None for k in KEYS})
+            comparable_parts.append(scaled(comparable_snapshot(food), factor) if factor is not None else {k:None for k in KEYS})
+            statuses.append(food.get('carbComparison', 'unavailable') if factor is not None else 'unavailable')
             prices = rows(db,'SELECT p.* FROM nutrition_price_history p LEFT JOIN nutrition_operations o ON o.id=p.operation_id WHERE p.food_id=? AND o.reversed_by IS NULL ORDER BY p.purchased_on DESC,p.rowid DESC LIMIT 1',(food['id'],))
             if prices:
                 price_sources.append({'foodId':food['id'],'name':food['name'],'date':prices[0]['purchased_on']})
@@ -361,6 +386,30 @@ class NutritionService:
     def log(self,key,data):
         return self.repo.operation('log', key, data, lambda db, op:self._write_log(db, op, data))
 
+    def log_photo(self, key, data):
+        def save(db, operation):
+            results, shortages = [], []
+            for index, item in enumerate(data['entries']):
+                record = {'date':data['date'], 'meal':data['meal'], 'kind':item['kind'],
+                          'quantity':item['quantity'], 'sourceId':None, 'photoEstimate':True,
+                          'allowShortage':True, 'consumeInventory':False}
+                if item['kind'] == 'food':
+                    food = one(db, 'SELECT id, unit, version FROM nutrition_foods WHERE id=? AND archived=0',
+                               (item['foodId'],))
+                    if food['unit'] != item['unit'] or food['version'] != item['expectedVersion']:
+                        raise DomainError('Deklaracija namirnice promijenjena je nakon odabira. Osvježi katalog i ponovno odaberi namirnicu.', 409)
+                    record.update(sourceId=food['id'], consumeInventory=item['consumeInventory'])
+                else:
+                    record.update(estimatedName=item['name'], estimatedKcal=item['kcal'])
+                result = self.repo.record_operation(db, 'log', f'photo:{operation}:{index}', record,
+                                                    lambda connection, op:self._write_log(connection, op, record))
+                results.append(result)
+                shortages.extend(result['shortages'])
+            if shortages and not data['allowShortage']:
+                raise DomainError('Zalihe su preniske.', details={'code':'diary_stock_shortage', 'shortages':shortages})
+            return {'entries':results}
+        return self.repo.operation('photo_log', key, data, save)
+
     def edit_log_quantity(self, key, entry_id, data):
         def edit(db, op):
             entry = one(db, 'SELECT * FROM nutrition_food_log_entries WHERE id=?', (entry_id,))
@@ -368,7 +417,7 @@ class NutritionService:
                 raise DomainError('Unos je već izmijenjen ili poništen. Osvježi dnevnik.')
             snapshot = json.loads(entry['snapshot_json'])
             kind, source_id = snapshot.get('sourceKind'), snapshot.get('sourceId')
-            if not entry['operation_id'] or kind not in ('food', 'recipe', 'portion') or not source_id:
+            if not entry['operation_id'] or (kind != 'estimate' and (kind not in ('food', 'recipe', 'portion') or not source_id)):
                 raise DomainError('Ovaj stari unos nema spremljen izvor za ispravak količine.')
             original_operation = entry['operation_id']
             has_consumption = bool(db.execute(
@@ -393,7 +442,14 @@ class NutritionService:
         needs = {}
         shortages = []
         status = 'unavailable'
-        if data['kind']=='portion':
+        if data['kind']=='estimate':
+            name = data.get('estimatedName') or previous['name']
+            unit = 'g'
+            nutrients = {**dict.fromkeys(KEYS), 'kcal':data.get('estimatedKcal')}
+            comparable = dict(nutrients)
+            micros = []
+            provenance = {'source':'Procjena sa slike'}
+        elif data['kind']=='portion':
             lot=one(db,'SELECT * FROM nutrition_inventory_lots WHERE id=? AND batch_id IS NOT NULL',(data['sourceId'],))
             if not lot['available_on'] or lot['available_on'] > str(data['date']):
                 raise DomainError('Porcija nije bila pripremljena na odabrani datum ili datum pripreme nije poznat.')
@@ -413,12 +469,12 @@ class NutritionService:
             if taken < requested:
                 shortages.append({'name': name, 'unit': unit, 'quantity': text(decimal(requested-taken))})
         elif data['kind']=='food':
-            food=self.food(db,data['sourceId']);mass=grams(quantity,food)
+            food=self.food(db,data['sourceId']);factor=nutrition_factor(quantity,food)
             provenance={'nutritionVersionId':food['nutritionVersionId'],'source':food['source'],'state':food['state']}
             provenance.update(sourceId=food['sourceId'], nutritionData=food['nutritionData'])
-            nutrients=scaled(food['nutrients'],mass/100) if mass is not None else {k:None for k in KEYS}
-            comparable = scaled(food['comparableNutrients'], mass/100) if mass is not None else {k:None for k in KEYS}
-            status = food['carbComparison'] if mass is not None else 'unavailable'
+            nutrients=scaled(food['nutrients'],factor) if factor is not None else {k:None for k in KEYS}
+            comparable = scaled(food['comparableNutrients'], factor) if factor is not None else {k:None for k in KEYS}
+            status = food['carbComparison'] if factor is not None else 'unavailable'
             name=food['name'];unit=food['unit']
             micros = food_micros(food, quantity)
             needs = {food['id']: (fixed(quantity), name, unit)}
@@ -458,11 +514,37 @@ class NutritionService:
         snapshot={**nutrients,'sourceKind':data['kind'],'sourceId':data['sourceId'],'recordedAt':now(),'provenance':provenance,
                   'comparableNutrients':comparable, 'carbComparison':status, 'stockShortages':shortages,
                   'consumeInventory':data.get('consumeInventory', True), 'micronutrients':micros}
+        if data.get('photoEstimate') or (previous is not None and original.get('photoEstimate')):
+            snapshot['photoEstimate'] = True
         db.execute('INSERT INTO nutrition_food_log_entries VALUES (?,?,?,?,?,?,?,?,0,?)',(entry,str(data['date']),data['meal'],name,fixed(quantity),unit,dumps(snapshot),op,now()))
         for k in KEYS:
             if nutrients[k] is not None:db.execute('INSERT INTO nutrition_food_log_nutrients VALUES (?,?,?)',(entry,k,fixed(nutrients[k])))
         db.execute('INSERT INTO nutrition_diary_days VALUES (?,0) ON CONFLICT(entry_date) DO UPDATE SET complete=0',(str(data['date']),))
         return {'entryId':entry, 'shortages':shortages}
+
+    def recent_foods(self, db, day):
+        history = rows(db, """
+            WITH uses AS (
+                SELECT f.id AS food_id, e.quantity, e.unit, e.meal, e.entry_date, e.rowid AS entry_order,
+                       ROW_NUMBER() OVER (PARTITION BY f.id ORDER BY e.entry_date DESC, e.rowid DESC) AS position,
+                       MAX(e.entry_date || ':' || printf('%020d', e.rowid)) OVER
+                           (PARTITION BY f.id, e.meal) AS meal_recency
+                FROM nutrition_food_log_entries e
+                JOIN nutrition_foods f ON f.id = json_extract(e.snapshot_json, '$.sourceId')
+                WHERE e.voided = 0 AND f.archived = 0 AND e.unit = f.unit
+                  AND json_extract(e.snapshot_json, '$.sourceKind') = 'food'
+                  AND e.entry_date BETWEEN date(?, '-29 days') AND ?
+            ), latest_meals AS (
+                SELECT food_id, meal, MAX(meal_recency) AS meal_recency FROM uses GROUP BY food_id, meal
+            )
+            SELECT u.food_id, u.quantity, u.unit,
+                   (SELECT json_group_object(m.meal, m.meal_recency)
+                    FROM latest_meals m WHERE m.food_id = u.food_id) AS meals
+            FROM uses u WHERE u.position = 1
+            ORDER BY u.entry_date DESC, u.entry_order DESC LIMIT 30
+        """, (str(day), str(day)))
+        return [{'foodId': item['food_id'], 'quantity': text(decimal(item['quantity'])),
+                 'unit': item['unit'], 'meals': json.loads(item['meals'])} for item in history]
 
     def diary(self,db,day):
         entries=rows(db,'SELECT * FROM nutrition_food_log_entries WHERE entry_date=? AND voided=0 ORDER BY created_at',(str(day),))
@@ -472,8 +554,9 @@ class NutritionService:
             e['micronutrients'] = identified_micros(self._entry_micros(db, e, e['nutrients'], decimal(e['quantity'])))
             micro_parts.append(e['micronutrients'])
             e['quantity'] = text(decimal(e['quantity']))
-            e['quantityEditable'] = bool(e['operation_id'] and e['nutrients'].get('sourceId')
-                and e['nutrients'].get('sourceKind') in ('food', 'recipe', 'portion'))
+            kind = e['nutrients'].get('sourceKind')
+            e['quantityEditable'] = bool(e['operation_id'] and (kind == 'estimate'
+                or (kind in ('food', 'recipe', 'portion') and e['nutrients'].get('sourceId'))))
             provenance = e['nutrients'].get('provenance', {})
             if provenance.get('recipeVersionId') and 'ingredientSources' not in provenance:
                 foods = frozen_foods(db, provenance['recipeVersionId'])
@@ -494,7 +577,9 @@ class NutritionService:
 
     def _reverse_operation(self, db, op, operation_id):
         old=one(db,'SELECT * FROM nutrition_operations WHERE id=?',(operation_id,))
-        if old['operation_type']=='usda_food_create':
+        if old['operation_type'] in ('photo_log', 'usda_food_create'):
+            if old['operation_type']=='photo_log':
+                raise DomainError('Poništi pojedine unose fotografije u dnevniku.')
             raise DomainError('Namirnicu možeš urediti u katalogu.')
         if old['reversed_by'] or old['operation_type']=='reverse':raise DomainError('Operacija je već poništena ili je kompenzacijska.')
         transactions=rows(db,'SELECT * FROM nutrition_inventory_transactions WHERE operation_id=?',(operation_id,))

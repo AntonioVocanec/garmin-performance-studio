@@ -1,9 +1,12 @@
 """Recorded micronutrient totals and coverage."""
 from decimal import Decimal
-from .engine import grams, text
+from .engine import nutrition_factor, text
+
+IODINE_NAMES = {'iodine, i', 'iodine', 'jod'}
 
 # Only equivalent names are grouped. IU, RAE, DFE and other forms stay distinct.
 LABELS = {
+    **dict.fromkeys(IODINE_NAMES, 'Jod'),
     'calcium, ca': 'Kalcij', 'calcium': 'Kalcij', 'iron, fe': 'Željezo', 'iron': 'Željezo',
     'magnesium, mg': 'Magnezij', 'magnesium': 'Magnezij', 'phosphorus, p': 'Fosfor',
     'potassium, k': 'Kalij', 'potassium': 'Kalij', 'sodium, na': 'Natrij',
@@ -18,14 +21,14 @@ LABELS = {
     'folate, total': 'Folat (ukupno)', 'folate, dfe': 'Folat (DFE)',
     'vitamin b-12': 'Vitamin B12', 'vitamin b12': 'Vitamin B12',
 }
-MINERALS = {'Kalcij','Željezo','Magnezij','Fosfor','Kalij','Natrij','Cink','Selen','Bakar','Mangan'}
+MINERALS = {'Kalcij','Željezo','Magnezij','Fosfor','Kalij','Natrij','Cink','Selen','Bakar','Mangan','Jod'}
 PREFERRED = ('Željezo','Kalcij','Magnezij','Kalij','Vitamin C','Vitamin B12','Folat (ukupno)','Vitamin A (RAE)')
 MASS_TO_UG = {'g': 1000000, 'mg': 1000, 'ug': 1}
 
 
 def food_micros(food, quantity):
-    mass = grams(quantity, food)
-    if mass is None:
+    factor = nutrition_factor(quantity, food)
+    if factor is None:
         return []
     readings = {}
     for source_name, reading in food.get('micronutrients', {}).items():
@@ -37,13 +40,13 @@ def food_micros(food, quantity):
         amount = Decimal(reading['value'])
         if unit in MASS_TO_UG:
             amount *= MASS_TO_UG[unit]
-            unit = 'ug' if name.startswith(('Vitamin A', 'Vitamin D', 'Vitamin K', 'Vitamin B12', 'Folat', 'Selen')) else 'mg'
+            unit = 'ug' if name.startswith(('Vitamin A', 'Vitamin D', 'Vitamin K', 'Vitamin B12', 'Folat', 'Selen', 'Jod')) else 'mg'
             amount /= MASS_TO_UG[unit]
         key = (name.casefold(), unit)
         readings.setdefault(key, []).append((name, group, amount))
     # Conflicting aliases do not provide a reliable measurement.
     return [dict(name=values[0][0], group=values[0][1], unit=unit,
-                 value=text(values[0][2]*mass/100), partial=False)
+                 value=text(values[0][2]*factor), partial=False)
             for (_, unit), values in readings.items() if len({item[2] for item in values}) == 1]
 
 
@@ -51,14 +54,38 @@ def scale_micros(items, quantity, base):
     return [{**item, 'value':text(Decimal(item['value'])*quantity/base)} for item in items]
 
 
+def _normalize_iodine(items):
+    """Read historical iodine aliases without updating stored snapshots."""
+    iodine = {}
+    for item in items:
+        if ' '.join(item['name'].casefold().split()) not in IODINE_NAMES:
+            yield item
+            continue
+        unit = item['unit']
+        if unit not in MASS_TO_UG:
+            yield {**item, 'name': 'Jod', 'group': 'minerals'}
+            continue
+        amount = Decimal(item['value']) * MASS_TO_UG[unit]
+        iodine.setdefault(amount, []).append(item)
+    # Equivalent labels within one snapshot can describe the same measurement.
+    # Keep conflicting historical observations visible under their original names.
+    if len(iodine) > 1:
+        for readings in iodine.values():
+            yield from readings
+    elif iodine:
+        amount, readings = next(iter(iodine.items()))
+        yield {**readings[0], 'name': 'Jod', 'group': 'minerals', 'unit': 'ug',
+               'value': text(amount), 'partial': any(item['partial'] for item in readings)}
+
+
 def identified_micros(items):
-    return [{**item, 'key':item['name'].casefold()+':'+item['unit']} for item in items]
+    return [{**item, 'key': item['name'].casefold()+':'+item['unit']} for item in _normalize_iodine(items)]
 
 
 def combine_micros(parts):
     combined = {}
     for part in parts:
-        for item in part:
+        for item in _normalize_iodine(part):
             key = (item['name'].casefold(), item['unit'])
             if key not in combined:
                 combined[key] = {**item, 'value':Decimal(0), 'covered':0}

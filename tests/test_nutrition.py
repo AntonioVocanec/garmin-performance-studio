@@ -76,6 +76,77 @@ class NutritionTests(unittest.TestCase):
             stock = self.service.inventory(db)[0]
             self.assertEqual((stock['id'], stock['quantity'], stock['availableQuantity']), (lot, '100', '100'))
 
+    def test_barcode_upgrade_and_volume_snapshots(self):
+        from nutrition.providers.open_food_facts import gtin
+
+        lot = self.receipt('v13-stock', 50)['lotId']
+        with self.connection() as db:
+            db.execute('DROP TABLE nutrition_food_barcodes')
+            before = db.execute('SELECT * FROM nutrition_inventory_lots WHERE id=?', (lot,)).fetchone()
+            MIGRATIONS[14](db)
+            self.assertEqual(before, db.execute('SELECT * FROM nutrition_inventory_lots WHERE id=?', (lot,)).fetchone())
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+        code = gtin('036000291452')
+        self.assertEqual(code, gtin('0036000291452'))
+        drink = Food(name='Testni napitak', unit='ml', source='Deklaracija',
+                     nutrients={'kcal':44,'carbs':0}, nutritionData={'basis':'100ml'},
+                     micronutrients={'Vitamin C':{'value':4,'unit':'mg'}}).model_dump()
+        created = self.service.save_barcode_food(code, drink, 'create')
+        self.assertEqual(created, self.service.save_barcode_food(code, drink, 'create'))
+        with self.assertRaises(DomainError):
+            self.service.save_barcode_food(code, {'foodId':self.food['id']}, 'duplicate', existing=True)
+        log = Log(date='2026-11-14', meal='lunch', kind='food', quantity=250,
+                  sourceId=created['id'], consumeInventory=False).model_dump()
+        result = self.service.log('drink-log', log)
+        recipe = self.service.save_recipe(Recipe(name='Test', portions=2, minutes=1,
+                    ingredients=[{'foodId':created['id'],'quantity':500}], steps=['Posluži.']).model_dump())
+        drink['nutrients']['kcal'] = Decimal(80)
+        self.service.save_food(drink, created['id'])
+        self.service.edit_log_quantity('edit-drink', result['entryId'], {'quantity':500})
+        with self.connection() as db:
+            self.assertEqual(self.service.barcode_food(db, code)['id'], created['id'])
+            entry = self.service.diary(db, date(2026,11,14))['entries'][0]
+            self.assertEqual(entry['nutrients']['kcal'], '220')
+            self.assertEqual(entry['nutrients']['carbs'], '0')
+            self.assertEqual(entry['micronutrients'][0]['value'], '20')
+            self.assertEqual(self.service.recipe(db, version_id=recipe['versionId'])['perPortion']['kcal'], '110')
+        unconfirmed = self.service.save_food(Food(name='Nepoznata gustoća', unit='ml', source='Deklaracija',
+                                                  nutrients={'kcal':44}).model_dump())
+        self.service.log('unknown-mass', {**log, 'sourceId':unconfirmed['id']})
+        with self.connection() as db:
+            entries = self.service.diary(db, date(2026,11,14))['entries']
+            self.assertIsNone(next(e for e in entries if e['name']=='Nepoznata gustoća')['nutrients']['kcal'])
+
+    def test_open_food_facts_validates_barcode_and_preserves_missing_data(self):
+        from urllib.error import HTTPError, URLError
+        from nutrition.providers import open_food_facts as provider
+        from nutrition.providers.open_food_facts import gtin, parse_product
+
+        code = gtin('3017620422003')
+        with self.assertRaises(DomainError):
+            gtin('3017620422004')
+        product = {'product':{'code':'3017620422003', 'product_name_hr':'Test', 'brands':'Primjer',
+                              'nutriments':{'energy-kcal_100g':44, 'fiber_100g':0, 'proteins_100g':'NaN'}}}
+        draft = parse_product(product, code)
+        self.assertEqual(draft['nutrients'], {'kcal':'44','fiber':'0'})
+        self.assertEqual(draft['brand'], 'Primjer')
+        with self.assertRaises(ValueError):
+            parse_product(product, gtin('036000291452'))
+        with patch.dict(provider._CACHE, clear=True), patch.object(provider, 'urlopen') as get:
+            get.return_value = BytesIO(json.dumps(product).encode())
+            self.assertEqual(provider.lookup('3017620422003', code), draft)
+            self.assertEqual(provider.lookup('3017620422003', code), draft)
+            requested = get.call_args.args[0]
+            self.assertIn('/api/v3/product/3017620422003?product_type=food', requested.full_url)
+            self.assertIn('GarminPerformanceStudio', requested.get_header('User-agent'))
+            get.assert_called_once()
+            get.side_effect = HTTPError(requested.full_url, 404, 'Missing', {}, BytesIO())
+            self.assertIsNone(provider.lookup('036000291452', gtin('036000291452')))
+            get.side_effect = URLError('Offline')
+            with self.assertRaises(DomainError) as unavailable:
+                provider.lookup('0300000000124', gtin('0300000000124'))
+            self.assertEqual(unavailable.exception.status, 503)
+
     def test_diary_deducts_recipe_and_food_with_confirmed_shortage(self):
         self.receipt('stock', 60)
         body = Log(date='2026-11-14', meal='lunch', kind='recipe',
@@ -262,6 +333,36 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:
             micros = {item['name']:item for item in self.service.diary(db, day)['micronutrients']}
             self.assertEqual((micros['Željezo']['value'], micros['Željezo']['partial']), ('0', False))
+
+    def test_iodine_aliases_share_a_daily_total_without_rewriting_old_snapshots(self):
+        day = self.service.today()
+        food = self.service.save_food(Food(name='Iodine declaration', source='Test', micronutrients={
+            'Iodine, I': {'value': 150, 'unit': 'ug'},
+        }).model_dump())
+        def log(quantity):
+            return self.service.log(str(quantity), Log(date=day, meal='lunch', kind='food',
+                sourceId=food['id'], quantity=quantity, consumeInventory=False).model_dump())['entryId']
+        historical_id = log(40)
+        log(60)
+        old_snapshot = [
+            {'name': 'Iodine, I', 'group': 'other', 'unit': 'mg', 'value': '0.06', 'partial': False},
+            {'name': 'Iodine', 'group': 'other', 'unit': 'ug', 'value': '60', 'partial': False},
+        ]
+        with self.connection() as db:
+            db.execute("UPDATE nutrition_food_log_entries SET snapshot_json=json_set(snapshot_json,'$.micronutrients',json(?)) WHERE id=?",
+                       (json.dumps(old_snapshot), historical_id))
+        with self.connection() as db:
+            diary = self.service.diary(db, day)
+            self.assertEqual(diary['micronutrients'], [
+                {'name': 'Jod', 'group': 'minerals', 'unit': 'ug', 'value': '150', 'partial': False,
+                 'key': 'jod:ug', 'covered': 2, 'total': 2},
+            ])
+            contributions = [entry['micronutrients'][0] for entry in diary['entries']]
+            self.assertCountEqual([(row['key'], row['value']) for row in contributions],
+                                  [('jod:ug', '60'), ('jod:ug', '90')])
+            stored = db.execute("SELECT snapshot_json FROM nutrition_food_log_entries WHERE id=?",
+                                (historical_id,)).fetchone()[0]
+            self.assertEqual(json.loads(stored)['micronutrients'], old_snapshot)
 
     def test_recipe_and_prepared_portions_use_their_own_ingredients_for_micronutrients(self):
         day = self.service.today()
@@ -948,6 +1049,88 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:
             self.assertEqual(db.execute('SELECT SUM(quantity) FROM nutrition_inventory_lots WHERE food_id IS NOT NULL').fetchone()[0],100000)
             self.assertEqual(db.execute('SELECT SUM(quantity) FROM nutrition_inventory_lots WHERE batch_id IS NOT NULL').fetchone()[0],0)
+
+    def test_photo_diary_atomic_replay_edit_and_stock(self):
+        from nutrition.models import PhotoLog
+
+        self.receipt('photo-stock', 80)
+        body = PhotoLog(date='2026-11-14', meal='lunch', entries=[
+            {'kind':'food','foodId':self.food['id'],'unit':'g','quantity':100,'expectedVersion':self.food['version'],'consumeInventory':True},
+            {'kind':'estimate','name':'Nepoznato jelo','quantity':120,'kcal':180},
+        ]).model_dump()
+        with self.assertRaises(DomainError) as shortage:
+            self.service.log_photo('declined', body)
+        self.assertEqual(shortage.exception.details['shortages'][0]['quantity'], '20')
+        with self.assertRaises(DomainError):
+            self.service.log_photo('missing', {**body, 'entries':[
+                {**body['entries'][0], 'quantity':20},
+                {**body['entries'][0], 'foodId':'missing'},
+            ]})
+        with self.connection() as db:
+            self.assertEqual(self.service.diary(db,self.service.today())['entries'], [])
+            self.assertEqual(self.service.inventory(db)[0]['quantity'], '80')
+        body['allowShortage'] = True
+        result = self.service.log_photo('confirmed-photo', body)
+        self.assertEqual(self.service.log_photo('confirmed-photo', body), result)
+        estimate = result['entries'][1]
+        fixed = self.service.edit_log_quantity('photo-edit', estimate['entryId'], {'quantity':60})
+        with self.connection() as db:
+            food, photo = self.service.diary(db,self.service.today())['entries']
+            self.assertEqual(food['nutrients']['kcal'], '400')
+            self.assertEqual((photo['nutrients']['kcal'], photo['nutrients']['protein']), ('90', None))
+            self.assertTrue(photo['nutrients']['photoEstimate'])
+            self.assertEqual(photo['micronutrients'], [])
+            self.assertTrue(photo['quantityEditable'])
+            self.assertEqual(db.execute('SELECT quantity FROM nutrition_inventory_lots').fetchone()[0], 0)
+        self.service.reverse('undo-estimate', fixed['operationId'])
+        self.service.reverse('undo-photo-food', result['entries'][0]['operationId'])
+        with self.connection() as db:
+            self.assertEqual(self.service.diary(db,self.service.today())['entries'], [])
+            self.assertEqual(self.service.inventory(db)[0]['quantity'], '80')
+
+    def test_photo_budget_and_only_cleaned_image_leave_server(self):
+        from PIL import Image
+        from nutrition.photo import analyze_photo, request_photo
+        import base64
+
+        original = BytesIO()
+        exif = Image.Exif()
+        exif[270] = 'PRIVATE TEST METADATA'
+        Image.new('RGB', (64, 64)).save(original, 'JPEG', exif=exif)
+        source = original.getvalue()
+        self.service.save_profile(Profile(effectiveDate='2026-11-14',aiDailyRequests=1,aiDailyTokens=4000).model_dump())
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=self.service.today,
+                               ENV={}, OPENAI_API_KEY='synthetic')
+        draft = {'readable':True, 'items':[{'name':'Zobene', 'grams':60, 'kcal':None}], 'question':'Je li dodano ulje?'}
+        payload = {'status':'completed','output':[{'type':'message','role':'assistant','content':[
+            {'type':'output_text','text':json.dumps(draft)}]}]}
+        with patch('nutrition.photo.urlopen', return_value=BytesIO(json.dumps(payload).encode())) as send:
+            result = analyze_photo(core, self.service, source, 'same-image')
+            self.assertEqual(result, analyze_photo(core, self.service, source, 'same-image'))
+            with self.assertRaises(DomainError) as budget:
+                analyze_photo(core, self.service, source, 'new-image')
+            self.assertEqual(budget.exception.status, 429)
+            send.assert_called_once()
+            wire = json.loads(send.call_args.args[0].data)
+            self.assertFalse(wire['store'])
+            self.assertEqual(list(wire['input'][0]['content'][0]), ['detail', 'image_url', 'type'])
+            clean = base64.b64decode(wire['input'][0]['content'][0]['image_url'].split(',')[1])
+            with Image.open(BytesIO(clean)) as photo:
+                self.assertEqual(len(photo.getexif()), 0)
+            self.assertNotIn(b'PRIVATE TEST METADATA', clean)
+            self.assertIsNone(result['items'][0]['kcal'])
+        with self.connection() as db:
+            persisted = db.execute('SELECT result_json, tokens_reserved FROM nutrition_ai_requests').fetchone()
+            self.assertEqual(persisted[1], 4000)
+            self.assertNotIn('base64', persisted[0])
+            self.assertEqual(self.service.diary(db,self.service.today())['entries'], [])
+        for output, status in (({'readable':False,'items':[],'question':None},422),
+                               ({'readable':True,'items':[{'name':'Riža','grams':0,'kcal':0}],'question':None},502)):
+            payload['output'][0]['content'][0]['text'] = json.dumps(output)
+            with patch('nutrition.photo.urlopen', return_value=BytesIO(json.dumps(payload).encode())):
+                with self.assertRaises(DomainError) as failure:
+                    request_photo('synthetic','synthetic',clean)
+            self.assertEqual(failure.exception.status, status)
 
     def ai_preview_for_oats(self):
         from nutrition.models import AIPreview

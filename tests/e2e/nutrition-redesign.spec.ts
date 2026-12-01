@@ -382,7 +382,12 @@ test('meal dialog validates each source in Croatian and preserves successful log
   const submit = dialog.getByRole('button',{name:'Potvrdi unos'});
   const error = dialog.locator('#meal-source-error');
   const date = await page.locator('#date').inputValue();
-  const diaryCount = async () => (await (await request.get('/api/nutrition/diary?date='+date)).json()).data.entries.length;
+  const diaryCount = async () => {
+    const response = await request.get('/api/nutrition/diary?date='+date);
+    expect(response.ok()).toBe(true);
+    const {data} = await response.json();
+    return data.entries.filter((entry: {name:string}) => entry.name.includes(token)).length;
+  };
   const initial = await diaryCount();
   const cases = [
     ['food', food.id, 'Odaberi namirnicu.'],
@@ -461,6 +466,9 @@ test('adding from Međuobrok stores a snack and updates only its diary section',
   await submit.click();
   await expect(dialog.getByRole('combobox',{name:'Odaberi',exact:true})).toHaveAccessibleDescription('Odaberi namirnicu.');
   await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(food.id);
+  const quantity=dialog.getByLabel('Količina · g',{exact:true});
+  await expect(quantity).toHaveValue('');
+  await quantity.fill('1');
   await submit.click();
   await expect(dialog.getByRole('alert')).toContainText('Zalihe su preniske.');
   await dialog.getByRole('button',{name:'Spremi unatoč manjku'}).click();

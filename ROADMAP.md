@@ -6,6 +6,24 @@ Održavati jedan osobni Garmin pregled s jasnim dnevnim sažetkom, odvojenom ana
 
 ## Trenutačno stanje
 
+- Prehrana V2 · P3 popravak nakon sedmodnevnog audita. Kupovina koristi isti hrvatski format količina kao Potrošnja. Format se primjenjuje na redak stavke, prikaz manjka i broj pakiranja. Unos decimalnim zarezom može se urediti i spremiti uz postojeću preciznost. Provjereno kroz 49 ciljanih Chromium scenarija u dva prolaza, provjeru tipova i izdvojeni build.
+
+- Prehrana V2 · P2 popravci nakon sedmodnevnog audita. Kad puni opis sa slike nema podudaranja, obrazac može ponuditi kraći upit koji nalazi rezultate u katalogu. Korisnik zatim odabire namirnicu. Otvaranje obrasca stavlja fokus na odabir fotografije, a povratak na ručni unos vraća fokus na gumb za fotografiju. Prošlo je 20 ciljanih Chromium scenarija, uključujući sedmodnevni tok, provjeru tipova i izdvojeni build.
+
+- Prehrana V2 · P1 popravci nakon sedmodnevnog audita. Nacrt iz fotografije preračunava procijenjenu energiju prema gramaži iz početne ili ručno ispravljene procjene. Rezultati pretrage pokazuju stanje namirnice i energiju na 100 g ili 100 ml prema deklaraciji. Prošlo je 15 ciljanih Chromium scenarija, uključujući sedmodnevni tok, provjeru tipova i izdvojeni build.
+
+- Prehrana V2 · faza 4 lokalno provjerena. **Fotografiraj obrok** otvara uređiv AI nacrt uz potvrdu slanja, povezivanje s deklaracijama i zasebne procjene odobrene prije upisa. Transakcijski upis čuva dnevnik i zalihe pri greškama i ponavljanjima zahtjeva. Prošlo je 146 Python testova, 58 ciljanih Chromium scenarija, provjera tipova i izdvojeni build. Provjera stvarnog OpenAI poziva i točnosti na izvaganim obrocima još je otvorena.
+
+- Prehrana V2 · faza 3 lokalno provjerena. Kuhinja koristi pretraživi katalog, USDA i barkod za sastojke. Ručni recept može imati samo naziv, porcije i sastojke, uz prikaz energije i izravno evidentiranje spremljene verzije ili gotove porcije. Prošla su 144 Python testa, 57 ciljanih Chromium scenarija, provjera tipova i izdvojeni build. Automatizirano mjerenje brzine zapisano je u planu redizajna. Korisničko mjerenje na telefonu još je otvoreno.
+
+- Prehrana V2 · faza 2 implementirana i automatizirano provjerena na izdvojenoj bazi. Barkod u **Dodaj unos** traži lokalnu namirnicu pa Open Food Facts. Moguć je ručni unos koda i povezivanje s namirnicom. Deklaracije imaju izričitu osnovicu od 100 g ili 100 ml. SQLite v14 dodaje tablicu veza s barkodovima. Prošla su 144 Python testa, 25 ciljanih Chromium scenarija, provjera tipova i izdvojeni build. Provjera na stvarnim telefonima i uzorku proizvoda još je otvorena.
+
+- Prehrana V2 · faza 1 lokalno provjerena. Moj dan nudi nedavne namirnice sa zadnjom potvrđenom količinom, a **Spremi i dodaj još** zadržava datum i obrok. Poznata namirnica na 390 px može se evidentirati u tri dodira bez tipkanja. Prošlo je 142 Python i 53 ciljana Chromium scenarija, provjera tipova i izdvojeni build. Za korisničko vrijeme slijedi mjerenje na mobitelu.
+
+- Prehrana · klik na Pregledaj odmah popunjava deklaraciju odabranim USDA vrijednostima. Drugi rezultat zamjenjuje prethodne vrijednosti u obrascu, a Prevedi naziv zasebno mijenja samo naziv.
+
+- Prehrana · simulacija 30 dana i provjera pomaka izvještaja 31. dana na izdvojenoj bazi. Potvrđeni su dnevni zbrojevi, manjak, ispravak ranijeg unosa, potrošnja pri pripremi i primitak kupovine. Prošlo je 142 Python i 88 Chromium scenarija iz skupa Prehrane, provjera tipova, build i usklađivanje zaliha s transakcijama.
+
 - Prehrana · završna integracijska provjera na izdvojenoj bazi 30. 11. 2026. Petodnevni scenarij povezuje primitak iz dnevnika, obroke, kuhanje, poništavanje, 30-dnevnu potrošnju i primitak kupljenog. Prošlo je 142 Python i 140 Chromium scenarija, provjera tipova i izdvojeni build. SQLite v13 prošao je provjeru integriteta, stranih ključeva i usklađenosti zaliha s transakcijama.
 
 - Prehrana · iz Potrošnje možeš odabrati namirnice i izraditi popis za kupovinu. Predložene količine preuzimaju se iz izvještaja i mogu se urediti na popisu. Ručni popis dostupan je u Kupovini, a zaliha se povećava tek potvrdom primitka.
@@ -167,3 +185,13 @@ Rad je započet prema sažetku razgovora Product Lab. Nakon što je izvorni plan
 - Provjereni su pregled za slanje, privola, osvježavanje nakon neuspjeha i zadržavanje primljenih AI prijedloga u novom odredištu, sa simuliranim odgovorima.
 - Prošlo je 126/126 Python testova i 104/104 Playwright scenarija. Prošli su pnpm check, izdvojeni Vite build i git diff --check. Faza je dostupna u razvojnom kodu.
 - Dorada pregleda „Moj dan” prikazuje dnevnik i objedinjeni sažetak unosa. Raspored pripreme i gotove porcije dostupni su u Kuhinji, a upozorenja su u Zalihama i koriste aktualni datum zalihe. Prošlo je 18 ciljanih Playwright scenarija, pnpm check i izdvojeni build.
+
+### Vitamini i minerali · dnevne referentne vrijednosti
+
+- [x] Korak 1 · lokalni katalog 27 referentnih vrijednosti za odrasle iz dijela A Priloga XIII. Uredbe (EU) 1169/2011 s hrvatskim nazivima, jedinicama i informativnim prehrambenim izvorima iz NIH ODS-a i EFSA-e.
+- [x] Korak 2 · trake napretka za izravno usporedive dnevne vrijednosti. Nula se prikazuje kao 0 %, djelomičan zbroj kao donja granica, a traka se puni do 100 % uz stvarni postotak u tekstu. Prošli su tri ciljana Chromium scenarija, pnpm check i izdvojeni produkcijski build.
+- [x] Popravci P2 i P3 · točni cijeli postoci, oznaka > 100 % za mala prekoračenja i poruka uz zapis bez usporedive reference. Prošli su 3 ciljana Chromium scenarija, pnpm check i izdvojeni produkcijski build.
+- [x] Korak 3 · pretvorba g, mg i µg pri usporedbi s referencom, provjera kompatibilnih oblika i katalog svih 27 referenci i za prazan dan. Prošlo je 146 Python testova, 11 Chromium scenarija u regresijskom prolazu te ciljani scenarij mikronutrijenata nakon ispravka koraka otvaranja proširenog popisa. Prošli su pnpm check i izdvojeni produkcijski build.
+- [x] Korak 4 · otvoreni detalj prikazuje dnevnu EU referencu, doprinose po obrocima i glavne prehrambene izvore. Uređivanje količine zobenih pahuljica provjereno je kroz zbroj, traku napretka, doprinos obroku i stanje zalihe. Prošlo je 146 Python testova, 12 Chromium regresijskih scenarija, zasebna vizualna provjera na 320, 390 i 1440 px, pnpm check i izdvojeni produkcijski build.
+- [x] P2 nakon sedmodnevne provjere · Iodine, I i Iodine prikazuju se kao Jod u mineralima. Normalizacija postojećih zapisa odvija se pri čitanju. Prošlo je 147 Python testova i četiri ciljana Chromium scenarija.
+- [x] P3 nakon sedmodnevne provjere · jedan red za vitamin A uz odvojene vrijednosti RE, RAE i IU u detalju. Usporedba koristi samo potvrđeni RE. Prošlo je pet ciljanih Chromium scenarija, sedmodnevna simulacija mikronutrijenata na izoliranoj bazi, pnpm check i izdvojeni produkcijski build.

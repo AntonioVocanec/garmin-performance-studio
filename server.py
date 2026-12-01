@@ -104,7 +104,7 @@ _garmin_skin_temp_cache: dict[str, tuple[float, str, dict[str, object]]] = {}
 _archive_lock = threading.RLock()
 ARCHIVE_PATH = Path(os.getenv("GARMIN_DASHBOARD_DB_PATH", str(ROOT / "garmin-dashboard.sqlite3"))).expanduser().resolve()
 BACKUP_DIR = Path(os.getenv("GARMIN_DASHBOARD_BACKUP_DIR", str(ROOT / "backups"))).expanduser().resolve()
-_ARCHIVE_SCHEMA_VERSION = 13
+_ARCHIVE_SCHEMA_VERSION = 14
 _archive_schema_ready = False
 
 

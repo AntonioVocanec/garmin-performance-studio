@@ -2,7 +2,7 @@ from pydantic_core import PydanticCustomError
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Number = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=3, allow_inf_nan=False)]
 Positive = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3, allow_inf_nan=False)]
@@ -38,10 +38,17 @@ class UsdaSource(Input):
     energyMethod: str
 
 
+class OpenFoodFactsSource(Input):
+    code: str = Field(pattern=r'^[0-9]{8,14}$')
+    name: str = Field(max_length=150)
+    brand: str = Field(max_length=150)
+
+
 class NutritionData(Input):
     usda: UsdaSource | None = None
+    openFoodFacts: OpenFoodFactsSource | None = None
     schemaVersion: Literal[1] = 1
-    basis: Literal['100g'] = '100g'
+    basis: Literal['100g', '100ml'] = '100g'
     carbDefinition: Literal['eu_available', 'total_including_fiber', 'unknown'] = 'unknown'
     energyMethod: Literal['declared', 'usda_1008', 'atwater_general', 'atwater_specific', 'unknown'] = 'unknown'
     originalValues: list[NutrientObservation] = Field(default_factory=list, max_length=500)
@@ -93,12 +100,19 @@ class Food(Input):
 
     @model_validator(mode='after')
     def check_usda_basis(self):
+        if self.nutritionData and self.nutritionData.basis == '100ml':
+            if self.unit != 'ml' or self.nutritionData.usda:
+                raise ValueError('Deklaracija na 100 ml zahtijeva inventarnu jedinicu ml i volumenski izvor.')
         if self.nutritionData and self.nutritionData.usda:
             if not self.sourceId or not self.sourceId.isdecimal() or not self.source.startswith('USDA FoodData Central'):
                 raise ValueError('Nedostaje valjan identifikator USDA izvora.')
             if self.unit != 'g' and not self.gramsPerUnit:
                 raise ValueError('Za USDA unos upiši potvrđenu masu po inventarnoj jedinici.')
         return self
+
+
+class BarcodeLink(Input):
+    foodId: str = Field(min_length=1, max_length=150)
 
 
 class Receipt(Input):
@@ -126,11 +140,11 @@ class Ingredient(Input):
 class Recipe(Input):
     name: str = Field(min_length=1, max_length=150)
     portions: Positive
-    minutes: int = Field(ge=0, le=2880)
+    minutes: int | None = Field(default=None, ge=0, le=2880)
     method: Literal['instant_pot', 'one_pot', 'oven', 'air_fryer', 'other'] = 'other'
     category: Meal = 'lunch'
     ingredients: list[Ingredient] = Field(min_length=1, max_length=100)
-    steps: list[Annotated[str, Field(min_length=1, max_length=2000)]] = Field(min_length=1, max_length=100)
+    steps: list[Annotated[str, Field(min_length=1, max_length=2000)]] = Field(default_factory=list, max_length=100)
     tags: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=30)
     expectedVersion: int = Field(1, ge=1)
 
@@ -170,6 +184,29 @@ class Log(Input):
 
 class LogQuantity(Input):
     quantity: Positive
+    allowShortage: bool = False
+
+
+class PhotoCatalogueEntry(Input):
+    kind: Literal['food']
+    foodId: str = Field(min_length=1, max_length=150)
+    unit: Literal['g', 'ml', 'piece']
+    quantity: Positive
+    expectedVersion: int = Field(ge=1)
+    consumeInventory: bool = False
+
+
+class PhotoEstimateEntry(Input):
+    kind: Literal['estimate']
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    quantity: Positive
+    kcal: Annotated[Number, Field(le=10000)]
+
+
+class PhotoLog(Input):
+    date: date
+    meal: Meal
+    entries: list[Annotated[PhotoCatalogueEntry | PhotoEstimateEntry, Field(discriminator='kind')]] = Field(min_length=1, max_length=20)
     allowShortage: bool = False
 
 
@@ -327,7 +364,7 @@ class RecipeResponse(BaseModel):
     version: int
     name: str
     portions: Decimal
-    minutes: int
+    minutes: int | None = None
     method: str
     category: str
     ingredients: list[Ingredient]
@@ -358,6 +395,7 @@ class LotResponse(BaseModel):
     receivedOn: str | None = None
     availableQuantity: Decimal = Decimal(0)
     dateKnown: bool = False
+    recipeId: str | None = None
 
 
 class Micronutrient(Input):

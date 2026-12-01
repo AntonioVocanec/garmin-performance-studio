@@ -2,7 +2,7 @@
 import json
 from decimal import Decimal
 from .availability import available_lots
-from .engine import KEYS, MIN_QUANTITY, decimal, fixed, grams, per_portion, quantity_units, scaled, text, total
+from .engine import KEYS, MIN_QUANTITY, decimal, fixed, nutrition_factor, per_portion, quantity_units, scaled, text, total
 from .normalization import combined_status, comparable_snapshot
 from .repository import digest, rows
 
@@ -51,10 +51,10 @@ def cooking_plan(service, db, data):
                             'position':position, 'name':food['name'], 'unit':food['unit'],
                             'source':recipe['ingredientSources'][position]})
         needs[food['id']] = needs.get(food['id'], 0) + units
-        mass = grams(quantity, food)
-        parts.append(scaled(food['nutrients'], mass/100) if mass is not None else {key:None for key in KEYS})
-        comparable_parts.append(scaled(comparable_snapshot(food), mass/100) if mass is not None else {key:None for key in KEYS})
-        statuses.append(food.get('carbComparison', 'unavailable') if mass is not None else 'unavailable')
+        nutrient_factor = nutrition_factor(quantity, food)
+        parts.append(scaled(food['nutrients'], nutrient_factor) if nutrient_factor is not None else {key:None for key in KEYS})
+        comparable_parts.append(scaled(comparable_snapshot(food), nutrient_factor) if nutrient_factor is not None else {key:None for key in KEYS})
+        statuses.append(food.get('carbComparison', 'unavailable') if nutrient_factor is not None else 'unavailable')
     if not ingredients:
         issues.append({'code':'no_ingredients', 'message':'Odaberi barem jedan sastojak s podržanom količinom.'})
 

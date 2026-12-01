@@ -50,3 +50,10 @@ def grams(quantity, food):
         return quantity
     conversion = food.get('gramsPerUnit')
     return None if conversion is None else quantity * Decimal(str(conversion))
+
+
+def nutrition_factor(quantity, food):
+    if (food.get('nutritionData') or {}).get('basis') == '100ml':
+        return quantity / 100 if food['unit'] == 'ml' else None
+    mass = grams(quantity, food)
+    return None if mass is None else mass / 100

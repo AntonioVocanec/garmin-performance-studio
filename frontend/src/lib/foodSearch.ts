@@ -1,5 +1,9 @@
 import {fmt, type Food, type Lot} from './nutritionApi';
 
+export const foodStateLabels:Record<string,string> = {
+  raw:'sirovo', dry:'suho', cooked:'kuhano', label:'prema deklaraciji',
+};
+
 const aliases = [
   ['zobene pahuljice', 'rolled oats', 'oat flakes'],
   ['sumsko voce', 'mixed berries', 'berry mix', 'berries', 'bobice'],
@@ -48,6 +52,21 @@ export function matchingFoods(foods:Food[], query:string, stock:Map<string,numbe
       || Number((stock?.get(b.food.id)??0)>0)-Number((stock?.get(a.food.id)??0)>0)
       || a.food.name.localeCompare(b.food.name,'hr'))
     .map(({food})=>food);
+}
+
+export function shorterPhotoFoodQuery(foods:Food[], query:string):string|undefined{
+  const full=normalized(query);
+  const phrase=query.replace(/\([^()]*\)/g,' ').replace(/\s+/g,' ').trim();
+  const words=(phrase.match(/[\p{L}\p{N}]+/gu)??[]).slice(0,6);
+  const pairs=words.slice(0,-1).map((word,index)=>word+' '+words[index+1]);
+  const candidates=[phrase,...pairs,...words].map(candidate=>
+    candidate.replace(/\bbobi[čc]asto vo[ćc]e\b/giu,'šumsko voće'));
+  for(const candidate of new Set(candidates)){
+    const key=normalized(candidate);
+    if(key.length>=3 && key!==full && /\p{L}/u.test(key) && matchingFoods(foods,candidate).length){
+      return candidate;
+    }
+  }
 }
 
 export function stockByFood(lots:Lot[]){
