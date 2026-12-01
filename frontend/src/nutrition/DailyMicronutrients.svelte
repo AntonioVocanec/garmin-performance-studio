@@ -25,7 +25,6 @@
       return [{...primaryVitaminA, name: vitaminAReference.name, key: 'vitamin-a', forms}];
     });
   });
-  const shownReferences = $derived(new Set(recorded.map(({reference}) => reference)));
   const referenceCounts = $derived.by(() => {
     const counts = new Map<MicronutrientReference, number>();
     for (const {match} of readingsWithReferences) {
@@ -34,6 +33,7 @@
     return counts;
   });
   const featured = $derived(recorded.slice(0, 8));
+  const canExpand = $derived(recorded.length > featured.length);
 
   const meals = $derived(Object.entries(mealLabels).map(([key,label])=>({
     key,label,entries:entries.filter(entry=>entry.meal===key),
@@ -80,7 +80,7 @@
   </p>
 {/snippet}
 
-{#snippet readings(rows: typeof recorded, missing: MicronutrientReference[] = [])}
+{#snippet readings(rows: typeof recorded)}
   <ul class="readings">
     {#each rows as {item, match, reference, name, key, forms} (key)}
       {@const overlap = match && (referenceCounts.get(match.reference) ?? 0) > 1}
@@ -154,24 +154,6 @@
         </details>
       </li>
     {/each}
-    {#each missing as reference (reference.name)}
-      <li class="reading">
-        <details name="nutrition-micro-source">
-          <summary>
-            <span class="reading-name"><span aria-hidden="true" class="chevron"></span>{reference.name}</span>
-            <span class="quiet">Nema podatka</span>
-          </summary>
-          <div class="contributions" role="group" aria-label={'Izvori · '+reference.name}>
-            {@render referenceIntake(reference)}
-            <div class="diary-sources">
-              <strong>Iz tvojeg dnevnika</strong>
-              <p class="quiet">Nema dostupnih pojedinačnih doprinosa.</p>
-            </div>
-            {@render referenceFoodSources(reference)}
-          </div>
-        </details>
-      </li>
-    {/each}
   </ul>
 {/snippet}
 
@@ -183,22 +165,22 @@
     <p class="quiet">Nema podataka o vitaminima i mineralima u unosima za ovaj dan.</p>
   {/if}
   <div id="nutrition-micronutrient-list">
-    {#if expanded}
+    {#if expanded && canExpand}
       {#each groups as [group, label]}
         {@const rows = recorded.filter(({item, reference}) => (reference?.group ?? item.group) === group)}
-        {@const missing = Object.values(micronutrientReferences).filter(reference =>
-          reference.group === group && !shownReferences.has(reference))}
-        {#if rows.length || missing.length}
+        {#if rows.length}
           <h4>{label}</h4>
-          {@render readings(rows, missing)}
+          {@render readings(rows)}
         {/if}
       {/each}
     {:else if featured.length}
       {@render readings(featured)}
     {/if}
   </div>
-  <button type="button" class="btn" aria-expanded={expanded} aria-controls="nutrition-micronutrient-list"
-    onclick={()=>expanded=!expanded}>{expanded ? 'Prikaži sažetak' : 'Prikaži sve'}</button>
+  {#if canExpand}
+    <button type="button" class="btn" aria-expanded={expanded} aria-controls="nutrition-micronutrient-list"
+      onclick={()=>expanded=!expanded}>{expanded ? 'Prikaži sažetak' : 'Prikaži sve'}</button>
+  {/if}
 </article>
 
 <style>

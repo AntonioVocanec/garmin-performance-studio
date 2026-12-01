@@ -377,7 +377,7 @@ test('editing food quantity updates stock, micronutrient progress and meal contr
   if (!(await sources.isVisible())) await magnesium.click();
   await expect(mealSource).toContainText('150 g');
   await expect(mealSource).toContainText('150 mg');
-  await panel.getByRole('button',{name:'Prikaži sve',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Prikaži sve',exact:true})).toHaveCount(0);
   const iodine = panel.locator('summary').filter({has:page.getByText('Jod',{exact:true})});
   await expect(iodine).toHaveCount(1);
   await expect(iodine.getByText('100 %',{exact:true})).toBeVisible();
@@ -446,7 +446,9 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await panel.getByRole('button',{name:'Prikaži sve'}).click();
   await expect(panel.getByRole('heading',{name:'Vitamini',exact:true})).toBeVisible();
   await expect(panel.getByRole('heading',{name:'Minerali',exact:true})).toBeVisible();
-  await expect(panel.getByRole('listitem')).toHaveCount(32);
+  await expect(panel.getByRole('listitem')).toHaveCount(9);
+  await expect(panel.getByText('Probni mineral 4',{exact:true})).toBeVisible();
+  await expect(panel.getByText('Kalcij',{exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await page.locator('#date').fill(boundaries);
   await page.locator('#date').dispatchEvent('change');
@@ -470,6 +472,8 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await vitaminA.press('Enter');
   const vitaminASources = panel.getByRole('group',{name:'Izvori · Vitamin A',exact:true});
   await expect(vitaminASources.getByText('Vitamin A (RAE) · 220 µg',{exact:true})).toBeVisible();
+  await expect(vitaminASources.getByRole('link',{name:/800 µg · EU referenca/})).toBeVisible();
+  await expect(vitaminASources.getByText('Glavni prehrambeni izvori',{exact:true})).toBeVisible();
   const lunch = vitaminASources.getByRole('list',{name:'Ručak'});
   await expect(lunch).toContainText('Testna namirnica');
   await expect(lunch).toContainText('400 µg');
@@ -482,14 +486,8 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await page.locator('#date').dispatchEvent('change');
   await expect(panel).toContainText('Nema podataka o vitaminima i mineralima');
   await expect(panel.locator('.reference-track')).toHaveCount(0);
-  if (await showAll.isVisible()) await showAll.click();
-  await expect(panel.getByRole('listitem')).toHaveCount(27);
-  const missingB12 = panel.locator('summary').filter({hasText:'Vitamin B12'});
-  await expect(missingB12).toContainText('Nema podatka');
-  await missingB12.focus();
-  await missingB12.press('Enter');
-  await expect(panel.getByRole('link',{name:/2,5 µg · EU referenca/})).toBeVisible();
-  await expect(panel.getByText('Glavni prehrambeni izvori',{exact:true}).filter({visible:true})).toBeVisible();
+  await expect(showAll).toHaveCount(0);
+  await expect(panel.getByRole('listitem')).toHaveCount(0);
   for (const width of [390,1440]) {
     await page.setViewportSize({width,height:844});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
