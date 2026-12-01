@@ -91,6 +91,7 @@
             <span class="reading-name"><span aria-hidden="true" class="chevron"></span>{name}</span>
             <span class="reading-amount">
               <strong>{item.partial ? 'Najmanje ' : ''}{amount(progress && match ? {value: String(match.amount), unit: match.reference.unit} : item)}</strong>
+              {#if item.estimated}<small class="quiet"> · procjena</small>{/if}
               {#if progress && match}<span class="quiet"> / {amount({value: String(match.reference.dailyValue), unit: match.reference.unit})}</span>{/if}
             </span>
             {#if progress}
@@ -133,7 +134,7 @@
                         <span class:quiet={!contributions.length}>
                           {#each contributions as contribution (nutrientKey(contribution))}
                             <span class="meal-contribution">
-                              {contribution.partial ? 'Najmanje ' : ''}{amount(contribution)}
+                              {contribution.partial ? 'Najmanje ' : ''}{amount(contribution)}{contribution.estimated ? ' · procjena' : ''}
                               {#if reference === vitaminAReference}<small>{contribution.name}</small>{/if}
                             </span>
                           {:else}

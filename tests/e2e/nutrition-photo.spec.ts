@@ -110,6 +110,8 @@ test('reviews a photo on mobile and saves confirmed food and an estimate togethe
   await expect(photo.getByText(/Je li dodano ulje/)).toBeVisible();
   await expect(photo.getByRole('img')).toHaveCount(0);
   const catalog=photo.getByRole('group',{name,exact:true});
+  await expect(catalog.getByLabel('Količina · g')).toHaveValue('100');
+  await catalog.getByRole('button',{name:'Promijeni namirnicu'}).click();
   await expect(catalog.getByRole('button',{name:/kuhano.*70 kcal.*100 g/})).toBeVisible();
   await expect(catalog.getByRole('button',{name:/suho.*390 kcal.*100 g/})).toBeVisible();
   await expect(catalog.getByRole('button',{name:/bez energije.*0 kcal.*100 ml/})).toBeVisible();
@@ -189,4 +191,71 @@ test('an unreadable image offers manual entry and a fresh call requires new cons
   await expect(photo.getByRole('button',{name:'Analiziraj fotografiju'})).toBeDisabled();
   await photo.getByRole('button',{name:'Natrag na ručni unos'}).click();
   await expect(page.getByRole('dialog',{name:'Dodaj obrok'})).toBeVisible();
+});
+
+test('previews two declared foods from a photo before confirming the meal', async ({page,request})=>{
+  const foods=[
+    {name:'Zobene pahuljice',label:'Ovsene pahuljice',grams:100,kcal:80,magnesium:40},
+    {name:'Borovnice',label:'Borovnice',grams:50,kcal:60,magnesium:10},
+  ];
+  for(const food of foods){
+    const response=await request.post('/api/nutrition/foods',{data:{name:food.name,source:'Testna deklaracija',
+      nutrients:{kcal:food.kcal},micronutrients:{'Magnesium, Mg':{value:food.magnesium,unit:'mg'}}}});
+    expect(response.ok(),await response.text()).toBe(true);
+  }
+  await page.route('**/api/nutrition/ai/photo',route=>route.fulfill({json:{ok:true,data:{
+    items:foods.map(food=>({name:food.label,grams:food.grams,kcal:99})),question:null,
+  }}}));
+  await page.setViewportSize({width:390,height:844});
+  const photo=await openPhoto(page);
+  const day=await page.locator('#date').inputValue();
+  const diary=async()=>(await (await request.get('/api/nutrition/diary?date='+day)).json()).data;
+  await selectTestPhoto(page);
+  await photo.getByRole('checkbox',{name:/Potvrđujem slanje/}).check();
+  await photo.getByRole('button',{name:'Analiziraj fotografiju'}).click();
+  await expect(photo.getByText('Ukupna energija obroka · 110 kcal')).toBeVisible();
+  expect((await diary()).entries.filter((entry:{name:string})=>foods.some(food=>food.name===entry.name))).toEqual([]);
+  const blueberries=photo.getByRole('group',{name:'Borovnice',exact:true});
+  await blueberries.getByLabel('Količina · g').fill('75');
+  await expect(photo.getByText('Ukupna energija obroka · 125 kcal')).toBeVisible();
+  await blueberries.getByText('Vitamini i minerali',{exact:true}).click();
+  await expect(blueberries.getByText('Magnezij · 7,5 mg',{exact:true})).toBeVisible();
+  await photo.getByRole('button',{name:'Spremi obrok',exact:true}).click();
+  await expect(photo).toBeHidden();
+  const saved=(await diary()).entries;
+  expect(saved).toEqual(expect.arrayContaining([
+    expect.objectContaining({name:'Zobene pahuljice',quantity:'100',nutrients:expect.objectContaining({kcal:'80'})}),
+    expect.objectContaining({name:'Borovnice',quantity:'75',nutrients:expect.objectContaining({kcal:'45'}),
+      micronutrients:expect.arrayContaining([expect.objectContaining({name:'Magnezij',value:'7.5'})])}),
+  ]));
+});
+
+test('saves editable estimated macros and minerals for food outside the catalogue', async ({page,request})=>{
+  const name='Kraftna čokolada '+crypto.randomUUID().slice(0,8);
+  await page.route('**/api/nutrition/ai/photo',route=>route.fulfill({json:{ok:true,data:{question:null,items:[
+    {name,grams:70,kcal:290,protein:4,carbs:32,fat:16,fiber:0,
+     micronutrients:[{name:'Magnezij',unit:'mg',value:60}]},
+  ]}}}));
+  const photo=await openPhoto(page);
+  const day=await page.locator('#date').inputValue();
+  await selectTestPhoto(page);
+  await photo.getByRole('checkbox',{name:/Potvrđujem slanje/}).check();
+  await photo.getByRole('button',{name:'Analiziraj fotografiju'}).click();
+  await photo.getByRole('button',{name:'Zabilježi kao procjenu'}).click();
+  await photo.getByLabel('Količina · g').fill('35');
+  await expect(photo.getByLabel('Ugljikohidrati · g')).toHaveValue('16');
+  await expect(photo.getByLabel('Vlakna · g')).toHaveValue('0');
+  await photo.getByText('Procijenjeni vitamini i minerali',{exact:true}).click();
+  await expect(photo.getByLabel('Magnezij · mg')).toHaveValue('30');
+  await photo.getByLabel('Proteini · g').clear();
+  await photo.getByRole('button',{name:'Spremi obrok',exact:true}).click();
+  await expect(photo).toBeHidden();
+  const diary=(await (await request.get('/api/nutrition/diary?date='+day)).json()).data;
+  expect(diary.entries.find((entry:{name:string})=>entry.name===name)).toMatchObject({
+    quantity:'35',nutrients:{kcal:'145',protein:null,carbs:'16',fat:'8',fiber:'0',sourceKind:'estimate'},
+    micronutrients:[expect.objectContaining({name:'Magnezij',value:'30',estimated:true})],
+  });
+  await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+  const magnesium=page.locator('summary').filter({has:page.getByText('Magnezij',{exact:true})});
+  await expect(magnesium).toContainText('procjena');
 });

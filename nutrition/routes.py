@@ -190,6 +190,12 @@ def create_router(core):
     @router.post('/diary/entries', response_model=Response)
     def log(body:m.Log,idempotency_key:Key):return run(lambda:service.log(idempotency_key,body.model_dump()))
 
+    @router.post('/diary/photo-preview', response_model=Response)
+    def preview_photo(body: list[m.PhotoCatalogueEntry]):
+        if not 1 <= len(body) <= 20:
+            raise HTTPException(422, 'Pregled može sadržavati između 1 i 20 stavki.')
+        return read(lambda db:service.preview_photo(db, [item.model_dump() for item in body]))
+
     @router.post('/diary/photo-entries', response_model=Response)
     def log_photo(body:m.PhotoLog,idempotency_key:Key):return run(lambda:service.log_photo(idempotency_key,body.model_dump()))
 

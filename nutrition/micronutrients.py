@@ -92,6 +92,8 @@ def combine_micros(parts):
             result = combined[key]
             result['value'] += Decimal(item['value'])
             result['covered'] += int(not item['partial'])
+            if item.get('estimated'):
+                result['estimated'] = True
     return [
         {**item, 'value':text(item['value']), 'partial':item['covered'] < len(parts), 'total':len(parts)}
         for item in sorted(combined.values(), key=lambda row: (

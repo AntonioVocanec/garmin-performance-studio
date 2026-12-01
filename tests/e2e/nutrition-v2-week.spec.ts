@@ -17,7 +17,7 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
     expect(response.ok(),await response.text()).toBe(true);
     return (await response.json()).data;
   }
-  const oats=await post('foods',{name:oatsName,source:'Test',nutrients:{kcal:400,protein:10}});
+  const oats=await post('foods',{name:oatsName,source:'Test',nutrients:{kcal:400,protein:10},micronutrients:{'Magnesium, Mg':{value:40,unit:'mg'}}});
   await post('inventory/receipts',{foodId:oats.id,quantity:400,receivedOn:days[0],location:'pantry'});
   const remaining=async(id:string)=>(await read('inventory')).filter((lot:{food_id:string})=>lot.food_id===id)
     .reduce((sum:number,lot:{quantity:string})=>sum+Number(lot.quantity),0);
@@ -117,7 +117,9 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
   await photo.getByRole('checkbox',{name:/Potvrđujem slanje/}).check();
   await photo.getByRole('button',{name:'Analiziraj fotografiju'}).click();
   const known=photo.getByRole('group',{name:oatsName,exact:true});
-  await known.getByRole('button',{name:new RegExp(oatsName)}).click();
+  await expect(known.getByText('Prema deklaraciji · 200 kcal')).toBeVisible();
+  await known.getByText('Vitamini i minerali',{exact:true}).click();
+  await expect(known.getByText('Magnezij · 20 mg',{exact:true})).toBeVisible();
   await known.getByRole('checkbox',{name:'Skini s raspoložive zalihe'}).check();
   await photo.getByRole('group',{name:dish,exact:true}).getByRole('button',{name:'Zabilježi kao procjenu'}).click();
   const estimate=photo.getByRole('group',{name:dish,exact:true});

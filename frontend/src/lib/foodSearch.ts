@@ -5,7 +5,7 @@ export const foodStateLabels:Record<string,string> = {
 };
 
 const aliases = [
-  ['zobene pahuljice', 'rolled oats', 'oat flakes'],
+  ['zobene pahuljice', 'rolled oats', 'oat flakes', 'ovsene pahuljice'],
   ['sumsko voce', 'mixed berries', 'berry mix', 'berries', 'bobice'],
   ['trajno mlijeko', 'uht milk', 'uht mlijeko'],
   ['zamrznuto', 'smrznuto', 'frozen'],
@@ -52,6 +52,14 @@ export function matchingFoods(foods:Food[], query:string, stock:Map<string,numbe
       || Number((stock?.get(b.food.id)??0)>0)-Number((stock?.get(a.food.id)??0)>0)
       || a.food.name.localeCompare(b.food.name,'hr'))
     .map(({food})=>food);
+}
+
+export function exactPhotoFood(foods: Food[], query: string): Food | undefined {
+  const name = withAliases(query);
+  if (!name) return undefined;
+  const matches = foods.filter(food => [food.name, food.nutritionData?.usda?.description ?? '']
+    .some(label => withAliases(label) === name));
+  return matches.length === 1 && matches[0].unit === 'g' ? matches[0] : undefined;
 }
 
 export function shorterPhotoFoodQuery(foods:Food[], query:string):string|undefined{

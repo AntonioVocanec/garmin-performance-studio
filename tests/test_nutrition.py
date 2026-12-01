@@ -1056,7 +1056,8 @@ class NutritionTests(unittest.TestCase):
         self.receipt('photo-stock', 80)
         body = PhotoLog(date='2026-11-14', meal='lunch', entries=[
             {'kind':'food','foodId':self.food['id'],'unit':'g','quantity':100,'expectedVersion':self.food['version'],'consumeInventory':True},
-            {'kind':'estimate','name':'Nepoznato jelo','quantity':120,'kcal':180},
+            {'kind':'estimate','name':'Nepoznato jelo','quantity':120,'kcal':180,'carbs':24,'fat':0,
+             'micronutrients':[{'name':'Iron, Fe','unit':'mg','value':2}] },
         ]).model_dump()
         with self.assertRaises(DomainError) as shortage:
             self.service.log_photo('declined', body)
@@ -1079,7 +1080,12 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(food['nutrients']['kcal'], '400')
             self.assertEqual((photo['nutrients']['kcal'], photo['nutrients']['protein']), ('90', None))
             self.assertTrue(photo['nutrients']['photoEstimate'])
-            self.assertEqual(photo['micronutrients'], [])
+            self.assertEqual(photo['nutrients']['carbs'], '12')
+            self.assertEqual(photo['nutrients']['fat'], '0')
+            self.assertEqual(photo['micronutrients'], [
+                {'name':'Željezo','group':'minerals','unit':'mg','value':'1','partial':False,
+                 'estimated':True,'key':'željezo:mg'},
+            ])
             self.assertTrue(photo['quantityEditable'])
             self.assertEqual(db.execute('SELECT quantity FROM nutrition_inventory_lots').fetchone()[0], 0)
         self.service.reverse('undo-estimate', fixed['operationId'])
@@ -1101,7 +1107,10 @@ class NutritionTests(unittest.TestCase):
         self.service.save_profile(Profile(effectiveDate='2026-11-14',aiDailyRequests=1,aiDailyTokens=4000).model_dump())
         core = SimpleNamespace(archive_connection=self.connection, iso_today=self.service.today,
                                ENV={}, OPENAI_API_KEY='synthetic')
-        draft = {'readable':True, 'items':[{'name':'Zobene', 'grams':60, 'kcal':None}], 'question':'Je li dodano ulje?'}
+        draft = {'readable':True, 'items':[{'name':'Zobene', 'grams':60, 'kcal':None,
+                'protein':4.5, 'carbs':None, 'fat':0, 'fiber':3,
+                'micronutrients':[{'name':'Magnezij','unit':'mg','value':20}]}],
+                 'question':'Je li dodano ulje?'}
         payload = {'status':'completed','output':[{'type':'message','role':'assistant','content':[
             {'type':'output_text','text':json.dumps(draft)}]}]}
         with patch('nutrition.photo.urlopen', return_value=BytesIO(json.dumps(payload).encode())) as send:

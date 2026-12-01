@@ -56,7 +56,8 @@
       <p>Preostale kalorije razlika su između cilja i unosa iz dnevnika. Aktivne kalorije prikazane su zasebno.</p>
       {#if garmin?.provisional || garmin?.status==='partial'}<p>Garminov podatak obuhvaća dosad sinkroniziranu aktivnost.</p>{/if}
       {#if diary.entries.length}
-        <p>{useReportedCarbs ? 'Zbroj ugljikohidrata dolazi iz evidentiranih obroka. Zapisi mogu različito računati vlakna, pa je usporedba s ciljem okvirna.' : carbExplanation(diary.carbComparison)}</p>
+        <p>{useReportedCarbs ? 'Zbroj ugljikohidrata dolazi iz evidentiranih obroka. Zapisi mogu različito računati vlakna, pa je usporedba s ciljem okvirna.' : diary.entries.some(entry=>entry.nutrients.sourceKind==='estimate' && entry.nutrients.carbs!=null)
+          ? 'Zbroj ugljikohidrata uključuje procjene sa slike.' : carbExplanation(diary.carbComparison)}</p>
         <p>UH {fmt(diary.nutrients.carbs)} g prema izvornim zapisima. Energija prema izvornoj deklaraciji.</p>
       {/if}
     </details>

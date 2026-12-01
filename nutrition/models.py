@@ -196,11 +196,36 @@ class PhotoCatalogueEntry(Input):
     consumeInventory: bool = False
 
 
+class PhotoMicronutrient(Input):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    unit: Literal['mg', 'ug']
+    value: Annotated[Number, Field(le=100000)]
+
+
 class PhotoEstimateEntry(Input):
     kind: Literal['estimate']
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
     quantity: Positive
     kcal: Annotated[Number, Field(le=10000)]
+    protein: Annotated[Number, Field(le=5000)] | None = None
+    carbs: Annotated[Number, Field(le=5000)] | None = None
+    fat: Annotated[Number, Field(le=5000)] | None = None
+    fiber: Annotated[Number, Field(le=5000)] | None = None
+    micronutrients: list[PhotoMicronutrient] = Field(default_factory=list, max_length=27)
+
+    @model_validator(mode='after')
+    def plausible_estimate(self):
+        for value in (self.protein, self.carbs, self.fat, self.fiber):
+            if value is not None and value > self.quantity:
+                raise ValueError('Procijenjeni makronutrijent ne može težiti više od porcije.')
+        names = [item.name.casefold() for item in self.micronutrients]
+        if len(set(names)) != len(names):
+            raise ValueError('Ponovljeni mikronutrijent u procjeni.')
+        for item in self.micronutrients:
+            if item.value > self.quantity * (1000 if item.unit == 'mg' else 1000000):
+                raise ValueError('Procijenjeni mikronutrijent ne može težiti više od porcije.')
+        return self
+
 
 
 class PhotoLog(Input):

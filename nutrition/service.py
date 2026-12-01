@@ -386,6 +386,28 @@ class NutritionService:
     def log(self,key,data):
         return self.repo.operation('log', key, data, lambda db, op:self._write_log(db, op, data))
 
+    def _photo_food(self, db, item):
+        one(db, 'SELECT id FROM nutrition_foods WHERE id=? AND archived=0', (item['foodId'],))
+        food = self.food(db, item['foodId'])
+        if food['unit'] != item['unit'] or food['version'] != item['expectedVersion']:
+            raise DomainError('Deklaracija namirnice promijenjena je nakon odabira. Osvježi katalog i ponovno odaberi namirnicu.', 409)
+        return food
+
+    def _food_nutrients(self, food, quantity):
+        factor = nutrition_factor(quantity, food)
+        nutrients = scaled(food['nutrients'], factor) if factor is not None else dict.fromkeys(KEYS)
+        comparable = scaled(food['comparableNutrients'], factor) if factor is not None else dict.fromkeys(KEYS)
+        return nutrients, comparable, food_micros(food, quantity), factor
+
+    def preview_photo(self, db, entries):
+        previews = []
+        for item in entries:
+            food = self._photo_food(db, item)
+            nutrients, comparable, micros, _ = self._food_nutrients(food, item['quantity'])
+            previews.append({'nutrients': nutrients, 'comparableNutrients': comparable,
+                             'micronutrients': identified_micros(micros)})
+        return previews
+
     def log_photo(self, key, data):
         def save(db, operation):
             results, shortages = [], []
@@ -394,13 +416,12 @@ class NutritionService:
                           'quantity':item['quantity'], 'sourceId':None, 'photoEstimate':True,
                           'allowShortage':True, 'consumeInventory':False}
                 if item['kind'] == 'food':
-                    food = one(db, 'SELECT id, unit, version FROM nutrition_foods WHERE id=? AND archived=0',
-                               (item['foodId'],))
-                    if food['unit'] != item['unit'] or food['version'] != item['expectedVersion']:
-                        raise DomainError('Deklaracija namirnice promijenjena je nakon odabira. Osvježi katalog i ponovno odaberi namirnicu.', 409)
+                    food = self._photo_food(db, item)
                     record.update(sourceId=food['id'], consumeInventory=item['consumeInventory'])
                 else:
-                    record.update(estimatedName=item['name'], estimatedKcal=item['kcal'])
+                    record.update(estimatedName=item['name'],
+                                  estimatedNutrients={key: item.get(key) for key in KEYS},
+                                  estimatedMicros=item.get('micronutrients', []))
                 result = self.repo.record_operation(db, 'log', f'photo:{operation}:{index}', record,
                                                     lambda connection, op:self._write_log(connection, op, record))
                 results.append(result)
@@ -445,9 +466,12 @@ class NutritionService:
         if data['kind']=='estimate':
             name = data.get('estimatedName') or previous['name']
             unit = 'g'
-            nutrients = {**dict.fromkeys(KEYS), 'kcal':data.get('estimatedKcal')}
+            nutrients = {**dict.fromkeys(KEYS), **data.get('estimatedNutrients', {})}
             comparable = dict(nutrients)
-            micros = []
+            status = 'estimated' if nutrients.get('carbs') is not None else 'unavailable'
+            source_micros = {item['name']: item for item in data.get('estimatedMicros', [])}
+            micros = [{**item, 'estimated': True} for item in food_micros(
+                {'unit': 'g', 'micronutrients': source_micros}, Decimal(100))]
             provenance = {'source':'Procjena sa slike'}
         elif data['kind']=='portion':
             lot=one(db,'SELECT * FROM nutrition_inventory_lots WHERE id=? AND batch_id IS NOT NULL',(data['sourceId'],))
@@ -469,14 +493,12 @@ class NutritionService:
             if taken < requested:
                 shortages.append({'name': name, 'unit': unit, 'quantity': text(decimal(requested-taken))})
         elif data['kind']=='food':
-            food=self.food(db,data['sourceId']);factor=nutrition_factor(quantity,food)
+            food=self.food(db,data['sourceId'])
             provenance={'nutritionVersionId':food['nutritionVersionId'],'source':food['source'],'state':food['state']}
             provenance.update(sourceId=food['sourceId'], nutritionData=food['nutritionData'])
-            nutrients=scaled(food['nutrients'],factor) if factor is not None else {k:None for k in KEYS}
-            comparable = scaled(food['comparableNutrients'], factor) if factor is not None else {k:None for k in KEYS}
+            nutrients, comparable, micros, factor = self._food_nutrients(food, quantity)
             status = food['carbComparison'] if factor is not None else 'unavailable'
             name=food['name'];unit=food['unit']
-            micros = food_micros(food, quantity)
             needs = {food['id']: (fixed(quantity), name, unit)}
         else:
             recipe=self.recipe(db,version_id=data['sourceId'])

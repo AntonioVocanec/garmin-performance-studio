@@ -1,15 +1,23 @@
 <script lang="ts">
  import {onDestroy,onMount} from 'svelte';
  import {DashboardApiError,requestJson} from '../lib/api';
- import {foodStateLabels,matchingFoods,shorterPhotoFoodQuery} from '../lib/foodSearch';
- import {fmt,mealLabels,nutritionApi,type Food} from '../lib/nutritionApi';
+ import {exactPhotoFood,foodStateLabels,matchingFoods,shorterPhotoFoodQuery} from '../lib/foodSearch';
+ import {fmt,mealLabels,nutritionApi,type Food,type MicronutrientTotal,type Nutrients} from '../lib/nutritionApi';
  import CatalogEditor from './CatalogEditor.svelte';
 
- type Suggestion={name:string;grams:number|null;kcal:number|null};
+ const macroLabels={protein:'Proteini',carbs:'Ugljikohidrati',fat:'Masti',fiber:'Vlakna'} as const;
+ type MacroKey=keyof typeof macroLabels;
+ type EstimateKey=MacroKey|'kcal';
+ type Reference={grams:number;value:number};
+ type Suggestion={name:string;grams:number|null;kcal:number|null;micronutrients?:{name:string;unit:'mg'|'ug';value:number}[]}
+   & Partial<Record<MacroKey,number|null>>;
+ type EstimateMicro={name:string;unit:'mg'|'ug';value:string;reference:Reference|null};
+ const macroKeys=Object.keys(macroLabels) as MacroKey[];
  type Draft={items:Suggestion[];question:string|null};
- type EnergyReference={grams:number;kcal:number};
- type Row={id:number;name:string;query:string;food?:Food;grams:number|null;amount:string;kcal:string;
-   energyReference:EnergyReference|null;estimate:boolean;consume:boolean};
+ type Row={id:number;name:string;query:string;food?:Food;grams:number|null;aiKcal:number|null;amount:string;
+   estimates:Record<EstimateKey,string>; references:Partial<Record<EstimateKey,Reference>>;
+   micros:EstimateMicro[];estimate:boolean;consume:boolean};
+ type Preview={nutrients:Nutrients;comparableNutrients:Nutrients;micronutrients:MicronutrientTotal[]};
  type Shortage={name:string;unit:string;quantity:string};
  let {date,meal,foods,onfood,onback,onsaved,saving=$bindable(false)}:{
    date:string;meal:string;foods:Food[];onfood:(food:Food)=>void;onback:()=>void;onsaved:()=>void;saving?:boolean;
@@ -20,6 +28,8 @@
  let shortages=$state<Shortage[]>([]), shortageFor=$state('');
  let analysisKey='', analysis:AbortController|undefined, selection=0, nextId=0, destroyed=false;
  let photoPicker=$state<HTMLInputElement>();
+ let previewResult=$state<{key:string;rows:Record<number,Preview>}|null>(null);
+ let previewError=$state(''), previewRetry=$state(0);
  onMount(()=>photoPicker?.focus());
  onDestroy(()=>{
    destroyed=true;
@@ -42,10 +52,21 @@
    preview='';
    consent=false;
  }
+ const estimateText=(value:number|null|undefined)=>value==null?'':String(Number(value.toFixed(3)));
  function addRow(item:Suggestion={name:'',grams:null,kcal:null}){
-   const energyReference=item.grams!=null&&item.kcal!=null?{grams:item.grams,kcal:item.kcal}:null;
-   items=[...items,{id:++nextId,name:item.name,query:item.name,grams:item.grams,
-     amount:item.grams?.toString()??'',kcal:item.kcal?.toString()??'',energyReference,estimate:false,consume:false}];
+   const estimates = {kcal:estimateText(item.kcal),protein:estimateText(item.protein),
+     carbs:estimateText(item.carbs),fat:estimateText(item.fat),fiber:estimateText(item.fiber)};
+   const references:Row['references']={};
+   if(item.grams!=null){
+     for(const key of ['kcal', ...macroKeys] as const){
+       if(estimates[key]!=='')references[key]={grams:item.grams,value:Number(estimates[key])};
+     }
+   }
+   const micros=(item.micronutrients??[]).map(micro=>({...micro,value:estimateText(micro.value),
+     reference:item.grams==null?null:{grams:item.grams,value:Number(estimateText(micro.value))}}));
+   const food=exactPhotoFood(foods,item.name);
+   items=[...items,{id:++nextId,name:item.name,query:item.name,food,grams:item.grams,aiKcal:item.kcal,
+     amount:item.grams?.toString()??'',estimates,references,micros,estimate:false,consume:false}];
  }
  async function selectPhoto(event:Event){
    const input=event.currentTarget as HTMLInputElement;
@@ -120,29 +141,57 @@
    item.amount=food.unit==='g' ? item.grams?.toString()??'' : '';
    item.consume=false;
  }
- function setEstimateEnergy(item:Row,value:string){
-   item.kcal=value;
-   const kcal=decimal(value);
-   item.energyReference=validQuantity(item.amount)&&kcal>=0&&kcal<=10000
-     ?{grams:decimal(item.amount),kcal}:null;
+ function estimateReference(amount:string,value:string):Reference|null {
+   return validQuantity(amount)&&decimal(value)>=0?{grams:decimal(amount),value:decimal(value)}:null;
+ }
+ function setEstimateValue(item:Row,key:EstimateKey,value:string) {
+   item.estimates[key]=value;
+   item.references[key]=estimateReference(item.amount,value)??undefined;
+ }
+ function scaleEstimate(amount:string,reference:Reference) {
+   return validQuantity(amount)?estimateText(reference.value*decimal(amount)/reference.grams):'';
  }
  function setEstimateAmount(item:Row,value:string){
    item.amount=value;
-   const reference=item.energyReference;
-   if(!reference){
-     setEstimateEnergy(item,item.kcal);
-     return;
+   for(const key of ['kcal', ...macroKeys] as const){
+     const reference=item.references[key];
+     if(reference)item.estimates[key]=scaleEstimate(value,reference);
+     else item.references[key]=estimateReference(value,item.estimates[key])??undefined;
    }
-   // Scale from the original or last manually confirmed pair, without compounding rounding.
-   item.kcal=validQuantity(value)?String(Number((reference.kcal*decimal(value)/reference.grams).toFixed(3))):'';
+   for(const micro of item.micros){
+     if(micro.reference)micro.value=scaleEstimate(value,micro.reference);
+     else micro.reference=estimateReference(value,micro.value);
+   }
  }
- function estimateEnergy(item:Row){
-   if(item.estimate)return Number.isFinite(decimal(item.kcal))?decimal(item.kcal):null;
-   const food=item.food;
-   if(!food||!validQuantity(item.amount)||food.nutrients.kcal==null)return null;
-   const conversion=food.nutritionData?.basis==='100ml'||food.unit==='g'?1:food.gramsPerUnit;
-   return conversion==null?null:Number(food.nutrients.kcal)*decimal(item.amount)*Number(conversion)/100;
- }
+ const previewInputs=$derived(items.flatMap(item=>item.food&&validQuantity(item.amount)
+   ?[{id:item.id,kind:'food',foodId:item.food.id,unit:item.food.unit,quantity:String(decimal(item.amount)),
+      expectedVersion:item.food.version}]:[]));
+ const previewKey=$derived(JSON.stringify(previewInputs));
+ $effect(()=>{
+   const selected=previewInputs;
+   void previewRetry;
+   const key=previewKey;
+   previewError='';
+   if(!selected.length)return;
+   const controller=new AbortController();
+   const timer=setTimeout(async()=>{
+     try{
+       const result=await requestJson<{data:Preview[]}>('/api/nutrition/diary/photo-preview',{
+         method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,
+         body:JSON.stringify(selected.map(({id,...entry})=>entry)),
+       });
+       if(!controller.signal.aborted)previewResult={key,rows:Object.fromEntries(selected.map(({id},index)=>[id,result.data[index]]))};
+     }catch(error){
+       if(!controller.signal.aborted)previewError=error instanceof Error?error.message:String(error);
+     }
+   },180);
+   return ()=>{clearTimeout(timer);controller.abort();};
+ });
+ const currentPreview=$derived(previewResult?.key===previewKey?previewResult.rows:{});
+ const previewReady=$derived(!previewInputs.length||previewResult?.key===previewKey);
+ const energyValues=$derived(items.map(item=>item.food
+   ?currentPreview[item.id]?.nutrients.kcal??null
+   :item.estimate&&Number.isFinite(decimal(item.estimates.kcal))?decimal(item.estimates.kcal):null));
  function selectCreatedFood(food:Food){
    const target=items.find(item=>item.id===addingFood);
    onfood(food);
@@ -151,14 +200,19 @@
  }
  const entries=$derived(items.map(item=>item.food?
    {kind:'food',foodId:item.food.id,unit:item.food.unit,quantity:item.amount.trim(),expectedVersion:item.food.version,consumeInventory:item.consume}:
-   {kind:'estimate',name:item.name.trim(),quantity:item.amount.trim(),kcal:item.kcal.trim()}));
+   {kind:'estimate',name:item.name.trim(),quantity:item.amount.trim(),kcal:item.estimates.kcal.trim(),
+     ...Object.fromEntries(macroKeys.map(key=>[key,item.estimates[key].trim()||null])),
+     micronutrients:item.micros.filter(micro=>micro.value.trim()).map(({name,unit,value})=>({name,unit,value:value.trim()}))}));
  const fingerprint=$derived(JSON.stringify({date,meal,entries}));
  const confirmShortage=$derived(fingerprint===shortageFor);
  const valid=$derived(items.length>0&&items.every(item=>validQuantity(item.amount)&&
-   (item.food||item.estimate&&item.name.trim()&&decimal(item.kcal)>=0&&decimal(item.kcal)<=10000)));
+   (item.food||item.estimate&&item.name.trim()&&decimal(item.estimates.kcal)>=0&&decimal(item.estimates.kcal)<=10000&&
+     macroKeys.every(key=>!item.estimates[key].trim()||decimal(item.estimates[key])<=Math.min(decimal(item.amount),5000))&&
+     item.micros.every(micro=>!micro.value.trim()||decimal(micro.value)<=Math.min(100000,
+       decimal(item.amount)*(micro.unit==='mg'?1000:1000000))))));
 
  async function save(){
-   if(!valid||saving)return;
+   if(!valid||!previewReady||saving)return;
    saving=true;
    error='';
    const sent=fingerprint;
@@ -202,8 +256,12 @@
  {:else}
    {#if question}<p class="nutrition-notice">{question} Po potrebi ispravi količinu ili dodaj sastojak.</p>{/if}
    {#each items as item,index (item.id)}
+     {@const calculated=currentPreview[item.id]}
      <fieldset disabled={saving}>
        <legend>{item.food?.name||item.name||'Novi sastojak'}</legend>
+       {#if item.name && (item.grams!=null || item.aiKcal!=null)}
+         <p class="quiet">AI procjena · {item.name} · {fmt(item.grams)} g · {fmt(item.aiKcal)} kcal</p>
+       {/if}
        {#if item.food}
          <p class="quiet">{declarationLabel(item.food)}</p>
          <label>Količina · {unitLabel(item.food.unit)}<input inputmode="decimal" bind:value={item.amount}/></label>
@@ -213,8 +271,20 @@
          <label>Naziv procjene<input maxlength="150" bind:value={item.name}/></label>
          <label>Količina · g<input inputmode="decimal" value={item.amount}
            oninput={event=>setEstimateAmount(item,event.currentTarget.value)}/></label>
-         <label>Procjena energije za ovu količinu · kcal<input inputmode="decimal" value={item.kcal}
-           oninput={event=>setEstimateEnergy(item,event.currentTarget.value)}/></label>
+         <label>Procjena energije za ovu količinu · kcal<input inputmode="decimal" value={item.estimates.kcal}
+           oninput={event=>setEstimateValue(item,'kcal',event.currentTarget.value)}/></label>
+         <p class="quiet">Procijenjeni nutrijenti za ovu količinu. Prazno polje znači da podatak nedostaje.</p>
+         {#each macroKeys as key (key)}
+           <label>{macroLabels[key]} · g<input inputmode="decimal" value={item.estimates[key]}
+             oninput={event=>setEstimateValue(item,key,event.currentTarget.value)}/></label>
+         {/each}
+         <details>
+           <summary>Procijenjeni vitamini i minerali</summary>
+           {#each item.micros as micro}
+             <label>{micro.name} · {micro.unit==='ug'?'µg':micro.unit}<input inputmode="decimal" bind:value={micro.value}
+               oninput={event=>micro.reference=estimateReference(item.amount,event.currentTarget.value)}/></label>
+           {:else}<p class="quiet">Nema procjene vitamina i minerala.</p>{/each}
+         </details>
          <button class="btn" type="button" onclick={()=>item.estimate=false}>Pronađi deklaraciju</button>
        {:else}
          {@const matches=item.query.trim()?matchingFoods(foods,item.query).slice(0,5):[]}
@@ -243,7 +313,28 @@
            <button class="btn" type="button" onclick={()=>{item.estimate=true;setEstimateAmount(item,item.amount)}}>Zabilježi kao procjenu</button>
          </div>
        {/if}
-       {#if item.food||item.estimate}<p class="quiet">{item.estimate?'Procjena energije':'Prema deklaraciji'} · {fmt(estimateEnergy(item))} kcal</p>{/if}
+       {#if calculated}
+         <p>Prema deklaraciji · {fmt(calculated.nutrients.kcal,3)} kcal</p>
+         <p class="quiet">
+           {#each Object.entries(macroLabels) as [key,label],i}
+             {i?' · ':''}{label} {fmt(calculated.comparableNutrients[key as keyof typeof macroLabels],3)} g
+           {/each}
+         </p>
+         <details>
+           <summary>Vitamini i minerali</summary>
+           {#if calculated.micronutrients.length}
+             <ul>
+               {#each calculated.micronutrients as micro (micro.key)}
+                 <li>{micro.name} · {fmt(micro.value,3)} {micro.unit==='ug'?'µg':micro.unit}</li>
+               {/each}
+             </ul>
+           {:else}<p class="quiet">Deklaracija nema podatke o mikronutrijentima.</p>{/if}
+         </details>
+       {:else if item.estimate}
+         <p class="quiet">Procjena energije · {fmt(energyValues[index],3)} kcal</p>
+       {:else if item.food && validQuantity(item.amount) && !previewError}
+         <p class="quiet" role="status">Izračunavam nutritivne vrijednosti…</p>
+       {/if}
        <button class="btn" type="button" aria-label={'Ukloni stavku '+(index+1)} onclick={()=>items=items.filter(row=>row.id!==item.id)}>Ukloni stavku</button>
      </fieldset>
    {/each}
@@ -257,7 +348,15 @@
        <ul>{#each shortages as item}<li>{item.name} · nedostaje {fmt(item.quantity,3)} {unitLabel(item.unit)}</li>{/each}</ul>
      </div>
    {/if}
-   <button class="btn nutrition-primary" type="button" disabled={!valid||saving} onclick={save}>{confirmShortage?'Spremi unatoč manjku':'Spremi obrok'}</button>
+   {#if previewError}
+     <p class="quiet" role="status">Nutritivni pregled nije dostupan. {previewError}</p>
+     <button class="btn" type="button" onclick={()=>previewRetry++}>Ponovi nutritivni pregled</button>
+   {/if}
+   {#if energyValues.some(value=>value!==null)}
+     <p><strong>{energyValues.some(value=>value===null)?'Energija poznatih stavki':'Ukupna energija obroka'} ·
+       {fmt(energyValues.reduce<number>((sum,value)=>sum+Number(value??0),0),3)} kcal</strong></p>
+   {/if}
+   <button class="btn nutrition-primary" type="button" disabled={!valid||!previewReady||saving} onclick={save}>{confirmShortage?'Spremi unatoč manjku':'Spremi obrok'}</button>
  {/if}
  {#if error}<p class="error" role="alert">{error}</p>{/if}
  <button class="btn" type="button" disabled={saving||savingFood} onclick={onback}>Natrag na ručni unos</button>
