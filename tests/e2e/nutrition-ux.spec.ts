@@ -260,8 +260,8 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   await page.getByRole('list',{name:'Pronađeni sastojci'}).getByRole('button').click();
   await page.getByLabel('Količina novog sastojka · g').fill('100');
   await page.getByRole('button', { name: 'Dodaj sastojak' }).click();
-  await page.getByText('Upute i dodatne postavke',{exact:true}).click();
-  await page.getByLabel('Koraci · svaki u novom retku').fill('Pomiješaj izmišljenu namirnicu.');
+  await page.getByText('Dodatne postavke recepta',{exact:true}).click();
+  await page.getByLabel('Upute za pripremu · svaki korak u novom retku').fill('Pomiješaj izmišljenu namirnicu.');
   await page.getByRole('button', { name: 'Spremi recept', exact: true }).click();
   await expect(page.locator('.nutrition article').filter({ has: page.getByRole('heading', { name: recipeName, exact: true }) })).toContainText('200 kcal');
   const recipe = (await (await request.get('/api/nutrition/recipes')).json()).data.find((item:{name:string})=>item.name===recipeName);

@@ -48,7 +48,7 @@ const decimalKeys=new Set(['quantity','kcal','protein','carbs','fat','fiber','ca
 function normalizeDecimals(value:unknown,key=''):unknown {if(typeof value==='string'&&decimalKeys.has(key)&&/^\d+,\d+$/.test(value.trim()))return value.trim().replace(',','.');if(Array.isArray(value))return value.map(v=>normalizeDecimals(v));if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,normalizeDecimals(v,k)]));return value}
 export async function nutritionApi<T>(path:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<T>{
   body=normalizeDecimals(body);
-  const fingerprint=method+path+JSON.stringify(body),write=method==='POST';
+  const fingerprint=method+path+JSON.stringify(body),write=method==='POST'&&path!=='/recipes/nutrition-preview';
   let key=pending.get(fingerprint);if(write&&!key){key=crypto.randomUUID();pending.set(fingerprint,key)}
   const result=await requestJson<{ok:true;data:T}>(`/api/nutrition${path}`,{
     method,signal,headers:{'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},

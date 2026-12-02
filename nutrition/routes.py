@@ -114,6 +114,10 @@ def create_router(core):
     @router.get('/recipes', response_model=Response[list[m.RecipeResponse]])
     def recipes(): return read(lambda db:[service.recipe(db,r['id']) for r in rows(db,'SELECT id FROM nutrition_recipes WHERE archived=0 ORDER BY name')])
 
+    @router.post('/recipes/nutrition-preview', response_model=Response)
+    def recipe_nutrition_preview(body: m.RecipeNutritionPreview):
+        return read(lambda db: service.recipe_portion_preview(db, body.ingredients, body.portions))
+
     @router.get('/recipes/versions/{version_id}', response_model=Response[m.RecipeResponse])
     def recipe_version(version_id: str):
         return read(lambda db: service.recipe(db, version_id=version_id))

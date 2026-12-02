@@ -1,8 +1,8 @@
 <script lang="ts">
  import { onDestroy } from 'svelte';
  import { nutritionApi, type UsdaDraft, type UsdaHit } from '../lib/nutritionApi';
- let { name, apply, rename, selecting=$bindable(false) }: {
-   name:string; apply:(draft:UsdaDraft)=>void; rename:(name:string)=>void; selecting?:boolean;
+ let { name, apply, rename, automatic=false, selecting=$bindable(false) }: {
+   name:string; apply:(draft:UsdaDraft)=>void; rename?:(name:string)=>void; automatic?:boolean; selecting?:boolean;
  } = $props();
  let override = $state<string|null>(null);
  const query = $derived((override ?? name).trim());
@@ -13,7 +13,12 @@
    request?.abort();
    results=[]; preview=null; notice=''; loading=false; translating=false; selecting=false;
  }
- $effect(()=>{ void query; reset(); });
+ $effect(()=>{ const term=query;
+   reset();
+   if(!automatic)return;
+   if(term.length<2 || term.length>100){notice='Upit treba imati od 2 do 100 znakova.';return;}
+   const timer=setTimeout(()=>void lookup(),350);
+   return ()=>clearTimeout(timer); });
  onDestroy(()=>request?.abort());
  async function lookup(hit?:UsdaHit) {
    request?.abort();
@@ -28,7 +33,7 @@
      if (hit) {
        const draft=await nutritionApi<UsdaDraft>(`/food-imports/${hit.sourceId}/preview`, 'GET', undefined, controller.signal);
        if (!controller.signal.aborted) {
-         override=query;
+         if(!automatic)override=query;
          apply(draft);
          preview=draft;
          notice='Deklaracija je u obrascu. Pregledaj vrijednosti prije spremanja.';
@@ -94,7 +99,7 @@
    if(controller.signal.aborted)return;
    translating=false;
    const nameChanged=name!==nameBeforeTranslation;
-   if(translated&&!nameChanged)rename(translated.slice(0,150));
+   if(translated&&!nameChanged)rename?.(translated.slice(0,150));
    notice=!translated?'Hrvatski prijevod nije dostupan. Naziv možeš urediti ručno.'
      :nameChanged?'Prijevod je dovršen. Tvoj naziv je zadržan.'
      :'Naziv je preveden. Pregledaj ga prije spremanja.';
@@ -102,6 +107,7 @@
 </script>
 
 <section class="nutrition-notice usda-picker" aria-label="USDA izvor">
+ {#if !automatic}
  <div class="nutrition-actions">
    <label>Upit za USDA<input maxlength="100" value={override ?? name}
      oninput={e=>override=e.currentTarget.value}
@@ -109,12 +115,13 @@
    <button type="button" class="btn" onclick={()=>lookup()}>Pretraži USDA</button>
  </div>
  <p class="quiet">Odabir rezultata popunjava deklaraciju. Drugi rezultat zamjenjuje prethodne USDA vrijednosti.</p>
+ {:else}<strong>Rezultati iz USDA-e</strong>{/if}
  <p role="status">{translating?'Prevodim naziv namirnice…':loading?'Dohvaćam USDA podatke…':notice}</p>
  {#each results as hit (hit.sourceId)}
    <div class="nutrition-row"><span>{hit.name} · {hit.dataType || 'Nepoznat tip'} · FDC {hit.sourceId}{hit.brand?' · '+hit.brand:''}</span>
      <button type="button" class="btn" aria-label={'Pregledaj '+hit.name} aria-pressed={preview?.sourceId===hit.sourceId} onclick={()=>lookup(hit)}>Pregledaj</button></div>
  {/each}
- {#if preview}
+ {#if preview && !automatic}
    <h4>{preview.nutritionData.usda.description}</h4>
    <p>{preview.nutritionData.usda.dataType} · FDC {preview.sourceId} · vrijednosti na 100 g</p>
    <button type="button" class="btn" disabled={translating}

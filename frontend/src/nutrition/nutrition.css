@@ -129,6 +129,33 @@
   overflow: auto;
   color: var(--text);
 }
+.meal-camera-dialog[open] {
+  --meal-visible-height: var(--meal-viewport-height, 100dvh);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  inset-block: calc(var(--meal-viewport-top, 0px) + var(--meal-visible-height) / 2) auto;
+  margin-block: 0;
+  max-height: calc(var(--meal-visible-height) - 16px);
+  transform: translateY(-50%);
+  overflow: hidden;
+}
+.meal-camera-dialog > .nutrition-form {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 4px 8px;
+  margin-inline: -4px;
+}
+.meal-camera-dialog .meal-recent-results { max-height: none; overflow: visible; }
+.meal-recent-results button { display: grid; gap: .1rem; }
+.meal-camera-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  padding-top: .65rem;
+  border-top: 1px solid var(--line);
+}
+.meal-camera-actions .btn { min-height: 44px; white-space: normal; }
 .nutrition-dialog::backdrop {
   background: rgb(3 9 13 / .8);
 }

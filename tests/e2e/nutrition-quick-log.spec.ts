@@ -68,3 +68,33 @@ test('reuses the corrected portion and retries a committed diary write once', as
   const lots = (await (await request.get('/api/nutrition/inventory?asOf=' + day)).json()).data;
   expect(lots).toContainEqual(expect.objectContaining({ food_id: food.id, availableQuantity: '320' }));
 });
+
+test('camera actions stay visible with a long recent foods list and a reduced viewport', async ({page})=>{
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
+  const foods=Array.from({length:14},(_,index)=>({id:'recent-'+index,name:'Probna namirnica '+(index+1),unit:'g',nutrients:{kcal:index===0?'300':index===1?'0':null}}));
+  await page.route('**/api/nutrition/foods',route=>route.fulfill({json:{ok:true,data:foods}}));
+  await page.route('**/api/nutrition/diary/recent-foods?*',route=>route.fulfill({json:{ok:true,data:
+    foods.map(food=>({foodId:food.id,unit:'g',quantity:'10',meals:{}}))}}));
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
+  const recent=dialog.getByRole('list',{name:'Nedavne namirnice'});
+  const camera=dialog.getByRole('group',{name:'Brzi unos kamerom'});
+  await expect(recent.getByRole('listitem')).toHaveCount(10);
+  await expect(recent.getByText('10 g · 30 kcal',{exact:true})).toBeVisible();
+  await expect(recent.getByText('10 g · 0 kcal',{exact:true})).toBeVisible();
+  await expect(recent.getByText('10 g',{exact:true})).toHaveCount(8);
+  await expect(camera).toBeInViewport({ratio:1});
+  await dialog.getByRole('button',{name:'Prikaži još'}).click();
+  await expect(recent.getByRole('listitem')).toHaveCount(14);
+  await expect(camera).toBeInViewport({ratio:1});
+  await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).focus();
+  await page.setViewportSize({width:320,height:420});
+  await dialog.locator('form').evaluate(form=>form.scrollTop=form.scrollHeight);
+  await expect(camera).toBeInViewport({ratio:1});
+  await expect(camera.getByRole('button',{name:'Fotografiraj obrok'})).toBeInViewport({ratio:1});
+  await camera.getByRole('button',{name:'Skeniraj barkod'}).click();
+  await expect(page.getByRole('dialog',{name:'Skeniraj barkod'})).toBeVisible();
+});

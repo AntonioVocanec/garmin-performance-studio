@@ -378,3 +378,110 @@ test('USDA keeps the selected name when browser translation is unavailable and i
   await expect(editor.getByText(/Hrvatski prijevod nije dostupan/)).toBeVisible();
   await expect(editor.getByText('Branded · FDC '+second.hit.sourceId+' · USDA /100 g')).toBeVisible();
 });
+
+for (const flow of ['obrok','recept'] as const) {
+  test('Jedna pretraga za '+flow+' koristi lokalnu deklaraciju prije USDA-e',async({page,request})=>{
+    const {hit,draft}=fixture();
+    const localName='Lokalna mrkva '+hit.sourceId;
+    const created=await request.post('/api/nutrition/foods',{data:{name:localName,source:'Test',nutrients:{kcal:40}},
+      headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(created.ok()).toBe(true);
+    await mockDashboardApi(page);
+    const searches:string[]=[];
+    await page.route('**/api/nutrition/food-search?**',route=>{
+      searches.push(new URL(route.request().url()).searchParams.get('q')??'');
+      return route.fulfill({json:{ok:true,data:[hit]}});
+    });
+    await page.route('**/api/nutrition/food-imports/*/preview',route=>route.fulfill({json:{ok:true,data:draft}}));
+    await page.goto(flow==='obrok'?'/#nutrition-overview':'/#nutrition-recipes');
+    if(flow==='obrok')await page.getByRole('button',{name:'Dodaj unos · Međuobrok'}).click();
+    else await page.getByText('Novi recept',{exact:true}).click();
+    const search=page.getByRole('searchbox',{name:flow==='obrok'?'Pretraži namirnice':'Pronađi sastojak'});
+    await search.fill(localName);
+    await expect(page.getByRole('button',{name:new RegExp(localName)})).toContainText('Raspoloživo 0 g');
+    const remoteQuery='baby carrots '+hit.sourceId;
+    await search.fill(remoteQuery);
+    await page.getByRole('button',{name:'Pregledaj '+hit.name}).click();
+    await expect(page.getByLabel('Energija · kcal na 100 g')).toHaveValue('300');
+    const foods=async()=>(await (await request.get('/api/nutrition/foods')).json()).data;
+    expect(await foods()).not.toContainEqual(expect.objectContaining({sourceId:hit.sourceId}));
+    await page.getByRole('button',{name:'Spremi i odaberi'}).click();
+    if(flow==='obrok')await expect(page.getByLabel('Količina · g',{exact:true})).toBeVisible();
+    else await expect(page.getByLabel('Količina novog sastojka · g')).toBeVisible();
+    expect(searches).toEqual([remoteQuery]);
+  });
+}
+
+test('USDA sastojak zadržava deklaraciju i odvojene količine za prijem, recept i dnevnik',async({page,request})=>{
+  const {hit,draft}=fixture();
+  const name='Baby carrots '+hit.sourceId;
+  hit.name=name;
+  draft.nutritionData.usda.description=name;
+  const recipeName='Ručak '+hit.sourceId;
+  const read=async(path:string)=>(await (await request.get('/api/nutrition'+path)).json()).data;
+  await mockDashboardApi(page);
+  let searches=0,previews=0;
+  await page.route('**/api/nutrition/food-search?**',route=>{
+    searches++;
+    return route.fulfill({json:{ok:true,data:[hit]}});
+  });
+  await page.route('**/api/nutrition/food-imports/*/preview',route=>{
+    previews++;
+    return route.fulfill({json:{ok:true,data:draft}});
+  });
+  await page.goto('/#nutrition-recipes');
+  await page.getByText('Novi recept',{exact:true}).click();
+  await page.getByLabel('Naziv',{exact:true}).fill(recipeName);
+  await page.getByRole('searchbox',{name:'Pronađi sastojak'}).fill(name);
+  await page.getByRole('button',{name:'Pregledaj '+name}).click();
+  await page.getByRole('button',{name:'Spremi i odaberi'}).click();
+  const amount=page.getByLabel('Količina novog sastojka · g');
+  await amount.fill('75');
+  const foods=(await read('/foods')).filter((food:{sourceId:string})=>food.sourceId===hit.sourceId);
+  expect(foods).toHaveLength(1);
+  const food=foods[0];
+  const lots=async()=>(await read('/inventory')).filter((lot:{food_id:string})=>lot.food_id===food.id);
+  const stockButton=page.getByRole('button',{name:'Dodaj u zalihe',exact:true});
+  await stockButton.click();
+  const receipt=page.getByRole('dialog',{name:'Prijem namirnica'});
+  await receipt.getByLabel('Količina za prijem · g').fill('900');
+  await receipt.getByRole('button',{name:'Odustani'}).click();
+  expect(await lots()).toHaveLength(0);
+  await expect(amount).toHaveValue('75');
+  await stockButton.click();
+  await expect(receipt.getByLabel('Količina za prijem · g')).toBeEmpty();
+  await receipt.getByLabel('Količina za prijem · g').fill('500');
+  const keys:string[]=[];
+  await page.route('**/api/nutrition/inventory/receipts',async route=>{
+    keys.push(route.request().headers()['idempotency-key']);
+    const response=await route.fetch();
+    expect(response.ok()).toBe(true);
+    if(keys.length===1)await route.abort('connectionreset');
+    else await route.fulfill({response});
+  });
+  await receipt.getByRole('button',{name:'Potvrdi prijem'}).click();
+  await expect(receipt.getByRole('alert')).toBeVisible();
+  await receipt.getByRole('button',{name:'Potvrdi prijem'}).click();
+  await expect(receipt).toBeHidden();
+  expect(keys).toEqual([expect.any(String),keys[0]]);
+  await expect(amount).toHaveValue('75');
+  await expect(page.getByText('Na zalihi · Raspoloživo 500 g',{exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Dodaj sastojak',exact:true}).click();
+  await page.getByRole('button',{name:'Spremi recept',exact:true}).click();
+  await expect.poll(async()=>(await read('/recipes')).find((r:{name:string})=>r.name===recipeName)?.ingredients)
+    .toEqual([expect.objectContaining({foodId:food.id,quantity:'75'})]);
+  expect(await lots()).toEqual([expect.objectContaining({quantity:'500'})]);
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  const meal=page.getByRole('dialog',{name:'Dodaj obrok'});
+  await meal.getByRole('searchbox',{name:'Pretraži namirnice'}).fill(name);
+  await meal.getByRole('button',{name:new RegExp(name+' .*500 g')}).click();
+  await meal.getByLabel('Količina · g').fill('100');
+  await meal.getByRole('button',{name:'Potvrdi unos'}).click();
+  await expect(meal).toBeHidden();
+  expect(await lots()).toEqual([expect.objectContaining({quantity:'400'})]);
+  const diary=await read('/diary?date='+await page.locator('#date').inputValue());
+  expect(diary.entries.filter((entry:{name:string})=>entry.name===name))
+    .toEqual([expect.objectContaining({quantity:'100',meal:'lunch'})]);
+  expect([searches,previews]).toEqual([1,1]);
+});

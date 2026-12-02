@@ -1,15 +1,17 @@
 <script lang="ts">
- import { onDestroy, tick } from 'svelte';
+ import { onDestroy, tick, untrack } from 'svelte';
  import {foodStateLabels, foodStockLabel, matchingFoods} from '../lib/foodSearch';
+ import RecipePortionSummary from './RecipePortionSummary.svelte';
  import UsdaFoodPicker from './UsdaFoodPicker.svelte';
  import {DashboardApiError} from '../lib/api';
  import {nutritionApi,fmt,mealLabels,type Food,type Recipe,type UsdaDraft,type BarcodeProduct} from '../lib/nutritionApi';
- let {mode,foods,onchange,recipe=null,food=null,showLookup=false,initialName='',savedLabel='Spremi',suggestSimilar=false,stock=null,saving=$bindable(false),onexisting,onrefresh,barcode=null,onRecipeSaved,onIngredientPicker,recipeLogDate}:{
+ let {mode,foods,onchange,recipe=null,food=null,showLookup=false,initialName='',initialDraft=null,savedLabel='Spremi',suggestSimilar=false,stock=null,saving=$bindable(false),onexisting,onrefresh,barcode=null,onRecipeSaved,onIngredientPicker,onIngredientReceipt,recipeLogDate}:{
    mode:'food'|'recipe';foods:Food[];onchange?:(savedFood?:Food)=>Promise<void>;recipe?:Recipe|null;food?:Food|null;
-   showLookup?:boolean;initialName?:string;savedLabel?:string;suggestSimilar?:boolean;stock?:Map<string,number>|null;
+   showLookup?:boolean;initialName?:string;initialDraft?:UsdaDraft|null;savedLabel?:string;suggestSimilar?:boolean;stock?:Map<string,number>|null;
    saving?:boolean;onexisting?:(f:Food)=>void;onrefresh?:()=>Promise<void>;barcode?:{code:string;product:BarcodeProduct|null}|null;
    onRecipeSaved?:(saved:Recipe,log:boolean)=>Promise<void>;
-   onIngredientPicker?:(mode:'barcode'|'catalog',choose:(food:Food)=>void)=>void;
+   onIngredientPicker?:(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft?:UsdaDraft)=>void;
+   onIngredientReceipt?:(food:Food)=>void;
    recipeLogDate?:string;
  }=$props();
  let destroyed=false;
@@ -23,18 +25,20 @@
  let ingredientQuery=$state('');
  let ingredientSearch=$state<HTMLInputElement>(), ingredientAmountInput=$state<HTMLInputElement>();
  let pendingFood=$state<Food|null>(null), pendingAmount=$state('');
- const ingredientMatches=$derived(ingredientQuery.trim()?matchingFoods(foods,ingredientQuery).slice(0,8):[]);
+ const ingredientMatches=$derived(ingredientQuery.trim()?matchingFoods(foods,ingredientQuery,stock).slice(0,8):[]);
  const numericQuantity=(value:string)=>value.trim()?Number(value.trim().replace(',','.')):NaN;
  const pendingValid=$derived(/^\d+(?:[.,]\d{1,3})?$/.test(pendingAmount.trim())&&numericQuantity(pendingAmount)>0);
- const ingredientEnergy=$derived(ingredients.map(item=>{
-   const food=foods.find(candidate=>candidate.id===item.foodId);
-   const quantity=numericQuantity(item.quantity);
+ let summaryMode=$state<'whole'|'portion'>('whole');
+ function energyFor(food:Food|null|undefined, amount:string){
+   const quantity=numericQuantity(amount);
    const kcal=food?.nutrients.kcal;
    if(!food||!Number.isFinite(quantity)||quantity<=0||kcal==null)return null;
    const conversion=food.nutritionData?.basis==='100ml'
      ? (food.unit==='ml'?1:null) : food.unit==='g'?1:food.gramsPerUnit;
    return conversion==null?null:Number(kcal)*quantity*Number(conversion)/100;
- }));
+ }
+ const ingredientEnergy=$derived(ingredients.map(item=>energyFor(foods.find(food=>food.id===item.foodId),item.quantity)));
+ const pendingEnergy=$derived(energyFor(pendingFood,pendingAmount));
  const knownEnergy=$derived(ingredientEnergy.reduce<number>((sum,value)=>sum+(value??0),0));
  const hasEnergy=$derived(ingredientEnergy.some(value=>value!==null));
  const partialEnergy=$derived(ingredientEnergy.some(value=>value===null));
@@ -109,7 +113,7 @@
   return {basis,carbDefinition,energyMethod,openFoodFacts:provenance?.openFoodFacts,
     originalValues:provenance?.openFoodFacts||preserve?food?.nutritionData?.originalValues??[]:[]};
  }
- $effect(()=>{if(recipe){name=recipe.name;portions=recipe.portions;minutes=recipe.minutes==null?'':String(recipe.minutes);method=recipe.method;category=recipe.category;steps=recipe.steps.join('\n');tags=recipe.tags.join(', ');ingredients=recipe.ingredients.map(i=>({...i}))}else if(food){name=food.name;source=food.source;foodState=food.state;unit=food.unit;grams=food.gramsPerUnit??'';minimum=food.minimumQuantity;allergens=food.allergens.join(', ');tags=food.dietaryTags.join(', ');known=food.allergensKnown;micros=Object.entries(food.micronutrients??{}).map(([name,m])=>({name,value:m.value,unit:m.unit}));nutrients=Object.fromEntries(Object.entries(food.nutrients).map(([k,v])=>[k,v??'']))}else if(mode==='food'&&!barcode){name=initialName}});
+ $effect(()=>{if(recipe){name=recipe.name;portions=recipe.portions;minutes=recipe.minutes==null?'':String(recipe.minutes);method=recipe.method;category=recipe.category;steps=recipe.steps.join('\n');tags=recipe.tags.join(', ');ingredients=recipe.ingredients.map(i=>({...i}))}else if(food){name=food.name;source=food.source;foodState=food.state;unit=food.unit;grams=food.gramsPerUnit??'';minimum=food.minimumQuantity;allergens=food.allergens.join(', ');tags=food.dietaryTags.join(', ');known=food.allergensKnown;micros=Object.entries(food.micronutrients??{}).map(([name,m])=>({name,value:m.value,unit:m.unit}));nutrients=Object.fromEntries(Object.entries(food.nutrients).map(([k,v])=>[k,v??'']))}else if(mode==='food'&&!barcode){name=initialName;if(initialDraft){const seed=initialDraft;untrack(()=>applyDraft(seed))}}});
  async function save(e:SubmitEvent){e.preventDefault();if(saving || selectingUsda || (matches.length && !allowDuplicate))return;
  if(mode==='recipe'&&(pendingFood||!ingredients.length)){
    error=pendingFood?'Dodaj odabrani sastojak u recept ili ga ukloni iz pretrage.':'Dodaj barem jedan sastojak.';
@@ -179,7 +183,8 @@
  <label>Alergeni (zarez)<input bind:value={allergens}/></label><label>Potvrđene prehrambene oznake<input bind:value={tags} placeholder="vegetarijansko, bez jaja"/></label>
  <label class="nutrition-check"><input type="checkbox" bind:checked={known}/>Sastav i alergeni provjereni na izvoru</label>
  {:else}
- <label>Broj porcija<input required inputmode="decimal" bind:value={portions}/></label>
+ <label>Broj porcija<input required inputmode="decimal" aria-describedby="recipe-yield-hint" bind:value={portions}/></label>
+ <p id="recipe-yield-hint" class="quiet">Na koliko porcija dijeliš navedene količine sastojaka?</p>
  {/if}</div>
  {#if mode==='food'}<details><summary>Postavke zaliha · opcionalno</summary>
  <label>Prag niske zalihe · {unit==='piece'?'kom':unit}<input inputmode="decimal" bind:value={minimum}/></label>
@@ -191,7 +196,7 @@
    {#each ingredients as item,i}
      {@const ingredient=foods.find(food=>food.id===item.foodId)}
      <div class="nutrition-ingredient">
-       <strong class="recipe-ingredient-name">{ingredient?.name??'Spremljeni sastojak'}</strong>
+       <strong class="recipe-ingredient-name">{ingredient?.name??'Spremljeni sastojak'} <small>{fmt(ingredientEnergy[i])} kcal</small></strong>
        <label>Količina · {ingredient?.unit==='piece'?'kom':ingredient?.unit??'—'}<input required inputmode="decimal" bind:value={item.quantity}/></label>
        <button type="button" class="btn" aria-label={'Ukloni sastojak '+(i+1)} onclick={()=>ingredients=ingredients.filter((_,j)=>j!==i)}>Ukloni</button>
      </div>
@@ -205,25 +210,40 @@
          <input bind:this={ingredientAmountInput} inputmode="decimal" bind:value={pendingAmount}
            onkeydown={event=>{if(event.key==='Enter'){event.preventDefault();void addIngredient()}}}/>
        </label>
+       {#if pendingValid}<small>{fmt(pendingEnergy)} kcal</small>{/if}
        <button type="button" class="btn" disabled={!pendingValid||saving} onclick={addIngredient}>Dodaj sastojak</button>
      </div>
-     <div><button type="button" class="btn" onclick={()=>{pendingFood=null;ingredientSearch?.focus()}}>Odustani od odabira</button></div>
+     <div class="nutrition-actions">
+       {#if onIngredientReceipt}
+         <small>{foodStockLabel(pendingFood,stock)}</small>
+         <button type="button" class="btn" onclick={()=>{if(pendingFood)onIngredientReceipt?.(pendingFood)}}>Dodaj u zalihe</button>
+       {/if}
+       <button type="button" class="btn" onclick={()=>{pendingFood=null;ingredientSearch?.focus()}}>Odustani od odabira</button></div>
    {:else if ingredientQuery.trim()}
      {#if ingredientMatches.length}
        <ul class="meal-search-results" aria-label="Pronađeni sastojci">
          {#each ingredientMatches as ingredient (ingredient.id)}
            <li><button class="btn" type="button" onclick={()=>selectIngredient(ingredient)}>
-             <span>{ingredient.name}</span><small>{ingredient.unit==='piece'?'kom':ingredient.unit} · {foodStateLabels[ingredient.state]??ingredient.state}</small>
+             <span>{ingredient.name}</span><small>{foodStockLabel(ingredient,stock)} · {foodStateLabels[ingredient.state]??ingredient.state}</small>
            </button></li>
          {/each}
        </ul>
-     {:else}<p class="quiet">Nema podudaranja u katalogu.</p>{/if}
+     {:else}
+       <UsdaFoodPicker automatic name={ingredientQuery} apply={draft=>onIngredientPicker?.('catalog',selectIngredient,draft)}/>
+     {/if}
    {/if}
    <div class="nutrition-actions">
      <button type="button" class="btn" disabled={saving} onclick={()=>onIngredientPicker?.('barcode',selectIngredient)}>Skeniraj barkod</button>
      <button type="button" class="btn" disabled={saving} onclick={()=>onIngredientPicker?.('catalog',selectIngredient)}>Nova namirnica ili USDA</button>
    </div>
    {#if ingredients.length}
+     <div class="nutrition-actions recipe-summary-switch" role="group" aria-label="Nutritivne vrijednosti recepta">
+       <button type="button" class="btn" aria-pressed={summaryMode==='whole'} onclick={()=>summaryMode='whole'}>Cijeli recept</button>
+       <button type="button" class="btn" aria-pressed={summaryMode==='portion'} onclick={()=>summaryMode='portion'}>Po porciji</button>
+     </div>
+     {#if summaryMode==='portion'}<RecipePortionSummary {ingredients} {portions}/>
+     {:else}
+     <p>Broj porcija · {fmt(numericQuantity(portions)>0?numericQuantity(portions):null,3)}</p>
      <p class="quiet" aria-live="polite">
        {#if hasEnergy}
          {partialEnergy?'Najmanje ':''}{fmt(knownEnergy)} kcal ukupno
@@ -231,16 +251,17 @@
          {#if partialEnergy} · Djelomični podaci{/if}
        {:else}Energija sastojaka nije dostupna.{/if}
      </p>
+     {/if}
    {/if}
+   <label>Upute za pripremu · svaki korak u novom retku<textarea rows="3" bind:value={steps}></textarea></label>
    <details>
-     <summary>Upute i dodatne postavke</summary>
+     <summary>Dodatne postavke recepta</summary>
      <div class="nutrition-fields">
        <label>Vrijeme · min<input inputmode="numeric" pattern="[0-9]+" bind:value={minutes}/></label>
        <label>Način pripreme<select bind:value={method}><option value="other">Ostalo</option><option value="instant_pot">Instant Pot</option><option value="one_pot">One-pot</option><option value="oven">Pećnica</option><option value="air_fryer">Air fryer</option></select></label>
        <label>Prehrambena oznaka<input bind:value={tags} placeholder="vegetarijansko, bez jaja"/></label>
        <label>Obrok<select bind:value={category}>{#each Object.entries(mealLabels) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
      </div>
-     <label>Koraci · svaki u novom retku<textarea rows="3" bind:value={steps}></textarea></label>
    </details>
  {/if}
  {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -253,6 +274,8 @@
 </form>
 
 <style>
+ .recipe-summary-switch button[aria-pressed=true] {border-color:var(--cyan);font-weight:750}
+ .recipe-ingredient-name small {display:block;font-weight:400}
  .recipe-ingredient-name {overflow-wrap:anywhere}
  @media(max-width:760px){.recipe-ingredient-name{grid-column:1/-1}}
 </style>

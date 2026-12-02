@@ -90,5 +90,6 @@ export function stockByFood(lots:Lot[]){
 export function foodStockLabel(food:Food, stock:Map<string,number>|null){
   const unit=food.unit==='piece'?'kom':food.unit;
   if(!stock)return unit;
-  return 'Raspoloživo '+fmt(stock.get(food.id)??0,3)+' '+unit;
+  const available=stock.get(food.id)??0;
+  return (available>0?'Na zalihi · ':'')+'Raspoloživo '+fmt(available,3)+' '+unit;
 }

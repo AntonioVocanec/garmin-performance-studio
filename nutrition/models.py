@@ -137,6 +137,11 @@ class Ingredient(Input):
     optional: bool = False
 
 
+class RecipeNutritionPreview(Input):
+    portions: Positive
+    ingredients: list[Ingredient] = Field(min_length=1, max_length=100)
+
+
 class Recipe(Input):
     name: str = Field(min_length=1, max_length=150)
     portions: Positive

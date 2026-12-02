@@ -87,3 +87,104 @@ test('creates a basic recipe from three ingredients, retries logging and uses a 
   ]);
   expect((await read('/recipes')).filter((item:{name:string})=>item.name===name)).toHaveLength(1);
 });
+
+test('recalculates the recipe and one portion independently while editing',async({page,request})=>{
+  const suffix=crypto.randomUUID();
+  const names=['Jabuke '+suffix,'Jogurt '+suffix];
+  for(const [index,name] of names.entries()){
+    const response=await request.post('/api/nutrition/foods',{headers:{'Idempotency-Key':crypto.randomUUID()},
+      data:{name,source:'Test',nutrients:{kcal:index?60:48,protein:index?6:null,fat:0,fiber:null},
+        micronutrients:index?{}:{'Vitamin C':{value:'12',unit:'mg'}}}});
+    expect(response.ok(),await response.text()).toBe(true);
+  }
+  await mockDashboardApi(page);
+  await page.goto('/#nutrition-recipes');
+  await page.getByText('Novi recept',{exact:true}).click();
+  const portions=page.getByLabel('Broj porcija',{exact:true});
+  await portions.fill('12');
+  await expect(page.getByLabel('Upute za pripremu · svaki korak u novom retku')).toBeVisible();
+  for(const [index,name] of names.entries()){
+    await page.getByRole('searchbox',{name:'Pronađi sastojak'}).fill(name);
+    await page.getByRole('list',{name:'Pronađeni sastojci'}).getByRole('button').click();
+    await page.getByLabel('Količina novog sastojka · g').fill(index?'100':'250');
+    await page.getByRole('button',{name:'Dodaj sastojak',exact:true}).click();
+  }
+  await expect(page.getByText('180 kcal ukupno · 15 kcal po porciji')).toBeVisible();
+  await expect(page.locator('.recipe-ingredient-name').filter({hasText:names[0]})).toContainText('120 kcal');
+  await page.getByRole('button',{name:'Po porciji',exact:true}).click();
+  const preview=page.getByRole('region',{name:'Vrijednosti po porciji'});
+  const amount=(label:string)=>preview.locator('dl div').filter({has:page.getByText(label,{exact:true})}).locator('dd');
+  await expect(amount('Energija')).toHaveText('15 kcal');
+  await expect(amount('Proteini')).toHaveText('Najmanje 0,5 g');
+  await expect(amount('Masti')).toHaveText('0 g');
+  await expect(amount('Vlakna')).toHaveText('Nema podatka');
+  await expect(amount('Vitamin C')).toHaveText('Najmanje 2,5 mg');
+  await portions.fill('0');
+  await expect(preview.getByRole('status')).toContainText('Provjeri količine');
+  await expect(preview.locator('dl')).toHaveCount(0);
+  await portions.fill('6');
+  await expect(amount('Energija')).toHaveText('30 kcal');
+  await expect(amount('Vitamin C')).toHaveText('Najmanje 5 mg');
+  await page.getByLabel('Količina · g',{exact:true}).first().fill('125');
+  await expect(amount('Energija')).toHaveText('20 kcal');
+  await expect(amount('Vitamin C')).toHaveText('Najmanje 2,5 mg');
+  await page.getByRole('button',{name:'Cijeli recept',exact:true}).click();
+  await expect(page.getByText('120 kcal ukupno · 20 kcal po porciji')).toBeVisible();
+});
+
+test('twelve-portion recipe separates scaling from confirmed intake and preserves its declaration', async({page,request})=>{
+  const suffix=crypto.randomUUID();
+  const name='Recept za 12 '+suffix;
+  const post=async(path:string,data:object)=>{
+    const response=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(response.ok(),await response.text()).toBe(true);
+    return (await response.json()).data;
+  };
+  const read=async(path:string)=>(await (await request.get('/api/nutrition'+path)).json()).data;
+  const declaration={name:'Zob '+suffix,source:'Test',nutrients:{kcal:100,protein:10},micronutrients:{Iron:{value:'3',unit:'mg'}}};
+  const food=await post('/foods',declaration);
+  const recipe=await post('/recipes',{name,portions:'12',ingredients:[{foodId:food.id,quantity:'1200'}]});
+  const update=await request.patch('/api/nutrition/foods/'+food.id,{data:{...declaration,expectedVersion:food.version,nutrients:{kcal:250,protein:20},micronutrients:{Iron:{value:'6',unit:'mg'}}}});
+  expect(update.ok(),await update.text()).toBe(true);
+  await mockDashboardApi(page);
+  await page.goto('/#nutrition-recipes');
+  const day=await page.locator('#date').inputValue();
+  await post('/inventory/receipts',{foodId:food.id,quantity:'2600',location:'pantry',receivedOn:day});
+  const stock=async()=>Number((await read('/inventory')).find((lot:{food_id:string})=>lot.food_id===food.id).quantity);
+  const entries=async()=>(await read('/diary?date='+day)).entries.filter((entry:{name:string})=>entry.name===name);
+  const card=page.locator('article').filter({has:page.getByRole('heading',{name,exact:true})});
+  await card.getByLabel('Željene porcije za pripremu').fill('24');
+  await card.getByRole('button',{name:'Pregled skaliranja'}).click();
+  await expect(card).toContainText('2.400 kcal za pripremu · 100 kcal po porciji');
+  await expect(card.getByRole('list',{name:'Sastojci za željeni broj porcija'})).toContainText('2.400 g');
+  expect((await read('/recipes/'+recipe.id)).portions).toBe('12');
+  const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
+  const amount=dialog.getByLabel('Količina · porcija');
+  let remaining=2600,count=0;
+  for(const choice of ['odustani','1','0,5','2']){
+    await card.getByRole('link',{name:'Evidentiraj porciju'}).click();
+    await expect(amount).toHaveValue('1');
+    const quantity=choice==='odustani'?2:Number(choice.replace(',','.'));
+    await dialog.getByRole('group',{name:'Pojedene porcije'}).getByRole('button',{name:choice==='odustani'?'2':choice,exact:true}).click();
+    await expect(dialog).toContainText('Odabrana količina · '+quantity*100+' kcal');
+    expect(await stock()).toBe(remaining);
+    expect(await entries()).toHaveLength(count);
+    if(choice==='odustani'){
+      await dialog.getByRole('button',{name:'Odustani',exact:true}).click();
+    }else{
+      await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
+      remaining-=quantity*100;
+      count++;
+    }
+    await expect(dialog).toBeHidden();
+    expect(await stock()).toBe(remaining);
+    const logged=await entries();
+    expect(logged).toHaveLength(count);
+    if(choice!=='odustani'){
+      const entry=logged.find((item:{quantity:string})=>Number(item.quantity)===quantity);
+      expect(entry.nutrients).toMatchObject({kcal:String(quantity*100),protein:String(quantity*10)});
+      expect(entry.micronutrients).toContainEqual(expect.objectContaining({name:'Željezo',value:String(quantity*3),unit:'mg'}));
+    }
+    await openNutritionSection(page,'recipes');
+  }
+});

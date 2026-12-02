@@ -275,7 +275,11 @@ class NutritionService:
             allocations,short=self.allocate(db,food_id,quantity,data['asOf'])
             if short:
                 missing.append({'foodId':food_id,'name':self.food(db,food_id)['name'],'quantity':text(decimal(short))})
-        return {'portions':text(portions),'factor':text(factor),'limitingFoodId':limiting,'missing':missing,'feasible':not missing and portions>0,'ingredients':[{**i,'quantity':text(Decimal(i['quantity'])*factor)} for i in recipe['ingredients']],'nutrients':scaled(recipe['nutrients'],factor),'warnings':['Opcionalne sastojke potvrdi zasebno prije kuhanja.'] if any(i.get('optional') for i in recipe['ingredients']) else []}
+        scaled_ingredients = [
+            {**item, 'name':food['name'], 'unit':food['unit'], 'quantity':text(Decimal(item['quantity'])*factor)}
+            for item, food in zip(recipe['ingredients'], frozen_foods(db, recipe['versionId']), strict=True)
+        ]
+        return {'portions':text(portions),'factor':text(factor),'limitingFoodId':limiting,'missing':missing,'feasible':not missing and portions>0,'ingredients':scaled_ingredients,'nutrients':scaled(recipe['nutrients'],factor),'warnings':['Opcionalne sastojke potvrdi zasebno prije kuhanja.'] if any(i.get('optional') for i in recipe['ingredients']) else []}
 
     def preview_cook(self, db, data):
         if not db.in_transaction:
@@ -398,6 +402,27 @@ class NutritionService:
         nutrients = scaled(food['nutrients'], factor) if factor is not None else dict.fromkeys(KEYS)
         comparable = scaled(food['comparableNutrients'], factor) if factor is not None else dict.fromkeys(KEYS)
         return nutrients, comparable, food_micros(food, quantity), factor
+
+    def recipe_portion_preview(self, db, ingredients, portions):
+        parts, comparable_parts, micro_parts, statuses = [], [], [], []
+        for ingredient in ingredients:
+            food = self.food(db, ingredient.foodId)
+            nutrients, comparable, micros, factor = self._food_nutrients(food, ingredient.quantity)
+            parts.append(nutrients)
+            comparable_parts.append(comparable)
+            micro_parts.append(micros)
+            statuses.append(food['carbComparison'] if factor is not None else 'unavailable')
+        # Use comparable carbohydrates only if all ingredients support the comparison.
+        comparable_carbs = total(comparable_parts)['carbs']
+        amounts, partial = {}, {}
+        for key in KEYS:
+            values = [Decimal(part[key]) for part in parts if part[key] is not None]
+            amounts[key] = text(sum(values) / portions) if values else None
+            partial[key] = bool(values) and len(values) < len(parts)
+        if comparable_carbs is not None:
+            amounts['carbs'] = text(Decimal(comparable_carbs) / portions)
+        return {'nutrients': amounts, 'partial': partial, 'carbComparison': combined_status(statuses),
+                'micronutrients': scale_micros(combine_micros(micro_parts), Decimal(1), portions)}
 
     def preview_photo(self, db, entries):
         previews = []

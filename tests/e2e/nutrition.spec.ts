@@ -195,8 +195,8 @@ test('nutrition catalogue and recipe editor create real local records without ex
  await page.getByRole('list',{name:'Pronađeni sastojci'}).getByRole('button').click();
  await page.getByLabel('Količina novog sastojka · g').fill('50');
  await page.getByRole('button',{name:'Dodaj sastojak',exact:true}).click();
- await page.getByText('Upute i dodatne postavke',{exact:true}).click();
- await page.getByRole('textbox',{name:'Koraci · svaki u novom retku',exact:true}).fill('Prepare this synthetic example.');
+ await page.getByText('Dodatne postavke recepta',{exact:true}).click();
+ await page.getByRole('textbox',{name:'Upute za pripremu · svaki korak u novom retku',exact:true}).fill('Prepare this synthetic example.');
  await page.getByRole('button',{name:'Spremi recept',exact:true}).click();
  const card=page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:recipeName,exact:true})});await expect(card).toContainText('25 kcal');
 });
