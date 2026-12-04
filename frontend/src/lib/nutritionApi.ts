@@ -1,5 +1,6 @@
 import { requestJson } from './api';
-export type Nutrients = Record<'kcal'|'protein'|'carbs'|'fat'|'fiber', string|null>;
+export type LabelNutrient = 'sugars'|'addedSugars'|'saturatedFat';
+export type Nutrients = Record<'kcal'|'protein'|'carbs'|'fat'|'fiber', string|null> & Partial<Record<LabelNutrient,string|null>>;
 export interface CookingPreview {
  portions:string;feasible:boolean;previewToken:string;nutrients:Nutrients;cost:string|null;massPerPortion:string|null;
  ingredients:{position:number;name:string;quantity:string;unit:string}[];
@@ -22,8 +23,12 @@ export interface Entry {id:string;micronutrients?:MicronutrientTotal[];quantityE
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
 export interface Diary extends NutritionComparison {micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
 export interface MealSetting {name:string;enabled:boolean}
+export interface WeightGoal {
+  id:string;startedOn:string;startMeasurementOn:string;startKg:string;targetKg:string;
+  completedOn:string|null;completedKg:string|null;cancelledOn:string|null;
+}
 export interface MealTargets {mode:'percent'|'kcal';amounts:Record<string,number>}
-export interface Profile {version:number;mealSettings?:Record<string,MealSetting>;mealTargets?:MealTargets|null;calories?:string|null;protein?:string|null;carbs?:string|null;fat?:string|null;fiber?:string|null;restrictions?:string[];allergens?:string[];excludedFoods?:string[];methods?:string[];preferFrozen?:boolean;mealsPerDay?:number|null;prepDays?:number|null;prepPortions?:number|null;sportsRules?:{trainingLabel:string;durationMinutes:number;extraCalories:string;extraCarbs:string}[];aiDailyRequests?:number;aiDailyTokens?:number}
+export interface Profile extends Partial<Record<LabelNutrient,string|null>> {version:number;mealSettings?:Record<string,MealSetting>;mealTargets?:MealTargets|null;calories?:string|null;protein?:string|null;carbs?:string|null;fat?:string|null;fiber?:string|null;restrictions?:string[];allergens?:string[];excludedFoods?:string[];methods?:string[];preferFrozen?:boolean;mealsPerDay?:number|null;prepDays?:number|null;prepPortions?:number|null;sportsRules?:{trainingLabel:string;durationMinutes:number;extraCalories:string;extraCarbs:string}[];aiDailyRequests?:number;aiDailyTokens?:number}
 export interface PlanEntry {linkedToShopping?:boolean;id:string;entry_date:string;meal:string;name:string;recipe_version_id:string;portions:string;status:string;version:number;nutrients:Nutrients}
 export interface ShoppingItem {id:string;food_id:string;name:string;unit:string;quantity:string;required:string;packageSize:string|null;checked:boolean;received:boolean;version:number;archived?:boolean}
 export interface Shopping {id:string;name:string;items:ShoppingItem[]}
@@ -43,10 +48,10 @@ export function validateShoppingPreview(value:unknown):ShoppingPreviewItem[]{
   }
   return value.filter(item=>Number(item.quantity)>0);
 }
-export interface Energy {status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;history?:{date:string;totalCalories:number|null}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
+export interface Energy {status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
 export interface Overview {diary:Diary;profile:Profile;meals:PlanEntry[];portions:Lot[];lowStock:Food[]}
 const pending = new Map<string,string>();
-const decimalKeys=new Set(['quantity','kcal','protein','carbs','fat','fiber','calories','portions','gramsPerUnit','minimumQuantity','cost','packageSize','cookedMass','extraCalories','extraCarbs','value']);
+const decimalKeys=new Set(['quantity','kcal','protein','carbs','fat','fiber','sugars','addedSugars','saturatedFat','calories','portions','gramsPerUnit','minimumQuantity','cost','packageSize','cookedMass','extraCalories','extraCarbs','value']);
 function normalizeDecimals(value:unknown,key=''):unknown {if(typeof value==='string'&&decimalKeys.has(key)&&/^\d+,\d+$/.test(value.trim()))return value.trim().replace(',','.');if(Array.isArray(value))return value.map(v=>normalizeDecimals(v));if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,normalizeDecimals(v,k)]));return value}
 export async function nutritionApi<T>(path:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<T>{
   body=normalizeDecimals(body);

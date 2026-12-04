@@ -22,7 +22,21 @@ test('meal settings preserve old entries and history while limiting new entries 
   const edit=page.getByRole('button',{name:'Uredi postavke obroka'});
   const settings=page.getByRole('dialog',{name:'Postavke obroka'});
   await edit.click();
-  await settings.getByRole('textbox',{name:'Doručak',exact:true}).fill('Doručak · 6–7 h');
+  const renameBreakfast=settings.getByRole('button',{name:'Preimenuj Doručak',exact:true});
+  await expect(settings.getByRole('group',{name:'Prikaz i naziv obroka'})).toContainText('Doručak');
+  await expect(settings.getByRole('textbox',{name:/Novi naziv/})).toHaveCount(0);
+  await renameBreakfast.click();
+  const breakfastName=settings.getByRole('textbox',{name:'Novi naziv za Doručak',exact:true});
+  await expect(breakfastName).toBeFocused();
+  await breakfastName.fill('   ');
+  await expect(settings.getByRole('button',{name:'Potvrdi naziv'})).toBeDisabled();
+  await breakfastName.fill('Privremeni naziv');
+  await breakfastName.press('Escape');
+  await expect(renameBreakfast).toBeFocused();
+  await renameBreakfast.click();
+  await breakfastName.fill('Doručak · 6–7 h');
+  await settings.getByRole('button',{name:'Potvrdi naziv'}).click();
+  await expect(settings.getByRole('button',{name:'Preimenuj Doručak · 6–7 h',exact:true})).toBeFocused();
   await settings.getByRole('switch',{name:'Večera',exact:true}).click();
   await settings.getByRole('button',{name:'Spremi postavke'}).click();
   await expect(settings).toBeHidden();
@@ -56,7 +70,10 @@ test('meal settings preserve old entries and history while limiting new entries 
   await breakfast.getByRole('button',{name:'Uredi unose'}).click();
   await expect(breakfast.getByRole('button',{name:/Uredi količinu/})).toHaveCount(2);
   await edit.click();
-  await settings.getByRole('textbox',{name:'Doručak',exact:true}).fill('Doručak');
+  await settings.getByRole('button',{name:'Preimenuj Doručak · 6–7 h',exact:true}).click();
+  const resetName=settings.getByRole('textbox',{name:'Novi naziv za Doručak · 6–7 h',exact:true});
+  await resetName.fill('Doručak');
+  await resetName.press('Enter');
   await settings.getByRole('switch',{name:'Doručak',exact:true}).click();
   await settings.getByRole('switch',{name:'Večera',exact:true}).click();
   await settings.getByRole('button',{name:'Spremi postavke'}).click();
@@ -184,7 +201,9 @@ test('offers six fixed slots and supports targets, logging and history for optio
   await evening.click();
   await expect(morning).toHaveAttribute('aria-checked','true');
   await expect(evening).toHaveAttribute('aria-checked','true');
-  await settings.getByRole('textbox',{name:'Večernji snack',exact:true}).fill('Snack nakon večere');
+  await settings.getByRole('button',{name:'Preimenuj Večernji snack',exact:true}).click();
+  await settings.getByRole('textbox',{name:'Novi naziv za Večernji snack',exact:true}).fill('Snack nakon večere');
+  await settings.getByRole('button',{name:'Potvrdi naziv'}).click();
   const names=['Doručak','Prijepodnevni međuobrok','Ručak','Međuobrok','Večera','Snack nakon večere'];
   await settings.getByLabel('Način raspodjele').selectOption('percent');
   for(const [index,label] of names.entries()){

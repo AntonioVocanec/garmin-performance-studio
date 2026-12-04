@@ -7,7 +7,7 @@
   } = $props();
   const target = $derived(Number(diary.targets.calories) > 0 ? Number(diary.targets.calories) : null);
   const intake = $derived(diary.nutrients.kcal == null ? null : Number(diary.nutrients.kcal));
-  const remaining = $derived(target !== null && intake !== null ? Math.round(target - intake) : null);
+  const remaining = $derived(target !== null && intake !== null ? target - intake : null);
   const progress = $derived(target !== null && intake !== null ? Math.min(100, intake / target * 100) : 0);
   const garmin = $derived(energy?.date === diary.date && energy.status !== 'unavailable' ? energy : null);
   const macros = $derived(comparisonNutrients(diary));
@@ -28,8 +28,8 @@
         {#if progress > 0}<path class="fill" d="M 25 119 A 66 66 0 1 1 135 119" pathLength="100" stroke-dasharray={progress+' 100'}/>{/if}
       </svg>
       <div class="reading">
-        <strong>{fmt(remaining === null ? null : Math.abs(remaining),0)}</strong>
-        <small>{remaining !== null && remaining < 0 ? 'kcal iznad cilja' : 'kcal do cilja'}</small>
+        <strong>{fmt(remaining === null ? null : Math.abs(remaining),remaining!==null&&Math.abs(remaining)<1?3:0)}</strong>
+        <small>{remaining===0?'kcal · na cilju':remaining !== null && remaining < 0 ? 'kcal iznad cilja' : 'kcal do cilja'}</small>
       </div>
     </div>
     <div class="side"><span>Aktivno</span><strong>{fmt(garmin?.activeCalories,0)}</strong><small>kcal · Garmin</small></div>

@@ -2,7 +2,7 @@ import json
 from contextlib import nullcontext
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
-from .engine import KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
+from .engine import KEYS, LABEL_KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
 from .cooking import cooking_plan
 from .models import OPTIONAL_MEALS
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
@@ -40,12 +40,13 @@ class NutritionService:
             profile = self.profile(db)
             if profile['version'] != data['expectedVersion']:
                 raise DomainError('Profil je u međuvremenu izmijenjen.')
+            data = {**{field: profile[field] for field in LABEL_KEYS if field in profile}, **data}
             version = profile['version'] + 1
             for field in ('mealSettings', 'mealTargets'):
                 if field in profile:
                     data = {**data, field: profile[field]}
             db.execute('INSERT INTO nutrition_profiles VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json,version=excluded.version', (dumps(data), version))
-            db.execute('INSERT INTO nutrition_target_periods VALUES (?,?) ON CONFLICT(effective_date) DO UPDATE SET data_json=excluded.data_json', (str(data['effectiveDate']), dumps({k: data.get(k) for k in ('calories', 'protein', 'carbs', 'fat', 'fiber')})))
+            db.execute('INSERT INTO nutrition_target_periods VALUES (?,?) ON CONFLICT(effective_date) DO UPDATE SET data_json=excluded.data_json', (str(data['effectiveDate']), dumps({k: data.get(k) for k in ('calories', *KEYS[1:])})))
             return {**data, 'version': version}
 
     def save_meal_settings(self, data):
@@ -129,6 +130,7 @@ class NutritionService:
                 raise DomainError('Namirnica je u međuvremenu izmijenjena.')
             if old['unit'] != data['unit']:
                 raise DomainError('Za drugu inventarnu jedinicu kreiraj novu namirnicu.')
+            data = {**data, 'nutrients': {**{field: old['nutrients'][field] for field in LABEL_KEYS}, **data['nutrients']}}
             db.execute('UPDATE nutrition_foods SET name=?,state=?,grams_per_unit=?,minimum_quantity=?,allergens_json=?,version=version+1 WHERE id=?', (data['name'].strip(), data['state'], fixed(data['gramsPerUnit']) if data['gramsPerUnit'] else None, fixed(data['minimumQuantity']), dumps(data['allergens']), food_id))
         else:
             food_id = uid()
@@ -713,6 +715,39 @@ class NutritionService:
         return {'date':day.isoformat(), 'streak':streak, 'week':week,
                 'calories':{'averageDelta':average, 'days':len(deviations), 'windowDays':28}}
 
+    def trend_days(self, db, start, end):
+        bounds = (str(start), str(end))
+        snapshots = {}
+        for row in rows(db, '''SELECT entry_date, snapshot_json FROM nutrition_food_log_entries
+                               WHERE entry_date BETWEEN ? AND ? AND voided=0''', bounds):
+            snapshots.setdefault(row['entry_date'], []).append(json.loads(row['snapshot_json']))
+        completed = {row['entry_date'] for row in rows(db, '''SELECT entry_date FROM nutrition_diary_days
+                     WHERE entry_date BETWEEN ? AND ? AND complete=1''', bounds)}
+        targets = iter(rows(db, '''SELECT effective_date, data_json FROM nutrition_target_periods
+                       WHERE effective_date BETWEEN ? AND ?
+                          OR effective_date=(SELECT MAX(effective_date) FROM nutrition_target_periods WHERE effective_date<?)
+                       ORDER BY effective_date''', (*bounds, bounds[0])))
+        next_target = next(targets, None)
+        current_targets = {}
+        result = []
+        for offset in range((end - start).days + 1):
+            day = str(start + timedelta(days=offset))
+            while next_target and next_target['effective_date'] <= day:
+                current_targets = json.loads(next_target['data_json'])
+                next_target = next(targets, None)
+            result.append(self._diary_totals(day, snapshots.get(day, []), day in completed, current_targets))
+        return result
+
+    @staticmethod
+    def _diary_totals(day, snapshots, complete, targets):
+        nutrients = total(snapshots) if snapshots else dict.fromkeys(KEYS, '0' if complete else None)
+        comparable = total([comparable_snapshot(snapshot) for snapshot in snapshots]) if snapshots else dict(nutrients)
+        status = combined_status(snapshot.get('carbComparison', 'unavailable') for snapshot in snapshots)
+        if not snapshots and not complete:
+            status = 'unavailable'
+        return {'date': str(day), 'nutrients': nutrients, 'complete': complete, 'targets': targets,
+                'comparableNutrients': comparable, 'carbComparison': status, 'targetCarbDefinition': 'eu_available'}
+
     def diary(self,db,day):
         entries=rows(db,'SELECT * FROM nutrition_food_log_entries WHERE entry_date=? AND voided=0 ORDER BY created_at',(str(day),))
         micro_parts = []
@@ -729,14 +764,10 @@ class NutritionService:
                 foods = frozen_foods(db, provenance['recipeVersionId'])
                 provenance['ingredientSources'] = [ingredient_source(food) for food in foods]
         complete=rows(db,'SELECT complete FROM nutrition_diary_days WHERE entry_date=?',(str(day),))
-        nutrients=total([e['nutrients'] for e in entries]) if entries else {k:'0' if complete and complete[0]['complete'] else None for k in KEYS}
-        comparable = total([comparable_snapshot(e['nutrients']) for e in entries]) if entries else dict(nutrients)
-        status = combined_status(e['nutrients'].get('carbComparison', 'unavailable') for e in entries)
-        if not entries and not (complete and complete[0]['complete']):
-            status = 'unavailable'
         targets=rows(db,'SELECT data_json FROM nutrition_target_periods WHERE effective_date<=? ORDER BY effective_date DESC LIMIT 1',(str(day),))
-        return {'date':str(day),'entries':entries,'nutrients':nutrients,'complete':bool(complete and complete[0]['complete']),'targets':json.loads(targets[0]['data_json']) if targets else {},
-                'comparableNutrients':comparable, 'carbComparison':status, 'targetCarbDefinition':'eu_available', 'micronutrients':identified_micros(combine_micros(micro_parts))}
+        totals = self._diary_totals(day, [entry['nutrients'] for entry in entries],
+                                    bool(complete and complete[0]['complete']), json.loads(targets[0]['data_json']) if targets else {})
+        return {**totals, 'entries': entries, 'micronutrients': identified_micros(combine_micros(micro_parts))}
 
     def reverse(self,key,operation_id):
         return self.repo.operation('reverse', key, {'id':operation_id},

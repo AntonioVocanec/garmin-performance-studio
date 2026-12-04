@@ -23,7 +23,8 @@ def food_from_usda(data, source_id, state):
     observations = []
     candidates = {}
     ids = {1008:'kcal', 2047:'kcal', 2048:'kcal', 1003:'protein',
-           1005:'carbs', 1004:'fat', 1079:'fiber'}
+           1005:'carbs', 1004:'fat', 1079:'fiber', 1258:'saturatedFat', 1235:'addedSugars',
+           1063:'sugars', 2000:'sugars'}
     for row in data.get('foodNutrients', []):
         nutrient = row.get('nutrient', {})
         observation = m.NutrientObservation(nutrientId=str(nutrient.get('id', 'unknown')),
@@ -43,6 +44,10 @@ def food_from_usda(data, source_id, state):
     # Conflicting duplicate observations cannot silently overwrite one another.
     values = {key:items[0] for key, items in candidates.items() if len(set(items)) == 1}
     nutrients = {target:values[key] for key, target in ids.items() if key in values and target != 'kcal'}
+    # The legacy and current total-sugar IDs describe the same quantity.
+    reported_sugars = {value for key in (1063, 2000) for value in candidates.get(key, [])}
+    if len(reported_sugars) > 1:
+        nutrients.pop('sugars', None)
     foundation = data.get('dataType') == 'Foundation'
     energy_order = (2048, 2047, 1008) if foundation else (1008, 2048, 2047)
     selected = next((key for key in energy_order if key in values), None)

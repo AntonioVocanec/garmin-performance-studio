@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from . import models as m
 from .repository import DomainError, digest, dumps, now, one, rows, uid
-from .engine import decimal, fixed, text
+from .engine import LABEL_KEYS, decimal, fixed, text
 from .service import NutritionService
 from .providers import open_food_facts
 
@@ -48,11 +48,20 @@ def create_router(core):
 
     Key = Annotated[str, Header(alias='Idempotency-Key', min_length=1, max_length=150)]
 
+    def food_input(body: m.Food) -> dict:
+        exclude = {'nutrients': set(LABEL_KEYS) - body.nutrients.model_fields_set}
+        if body.nutritionData and body.nutritionData.usda:
+            original = body.nutritionData.usda.nutrients
+            exclude['nutritionData'] = {'usda': {'nutrients': set(LABEL_KEYS) - original.model_fields_set}}
+        return body.model_dump(exclude=exclude)
+
     @router.get('/profile', response_model=Response)
     def profile(): return read(service.profile)
 
     @router.put('/profile', response_model=Response)
-    def save_profile(body: m.Profile): return run(lambda: service.save_profile(body.model_dump()))
+    def save_profile(body: m.Profile):
+        data = body.model_dump(exclude=set(LABEL_KEYS) - body.model_fields_set)
+        return run(lambda: service.save_profile(data))
 
     @router.put('/profile/meal-settings', response_model=Response)
     def save_meal_settings(body: m.MealSettingsUpdate):
@@ -64,13 +73,15 @@ def create_router(core):
     @router.post('/foods', response_model=Response[m.FoodResponse])
     def create_food(body: m.Food, allowDuplicate: bool = False,
                     idempotency_key: Annotated[str | None, Header(alias='Idempotency-Key')] = None):
-        data = body.model_dump()
+        data = food_input(body)
         if body.nutritionData and body.nutritionData.usda:
             return run(lambda: service.create_reviewed_food(data, idempotency_key, allowDuplicate))
         return run(lambda: service.save_food(data))
 
     @router.patch('/foods/{food_id}', response_model=Response[m.FoodResponse])
-    def update_food(food_id: str, body: m.Food): return run(lambda: service.save_food(body.model_dump(), food_id))
+    def update_food(food_id: str, body: m.Food):
+        data = food_input(body)
+        return run(lambda: service.save_food(data, food_id))
 
     @router.get('/barcodes/{code}', response_model=Response)
     def barcode(code: str):
@@ -85,8 +96,10 @@ def create_router(core):
 
     @router.post('/barcodes/{code}', response_model=Response[m.FoodResponse])
     def save_barcode_food(code: str, body: m.BarcodeLink | m.Food, idempotency_key: Key):
-        return run(lambda: service.save_barcode_food(open_food_facts.gtin(code), body.model_dump(),
-                                                     idempotency_key, existing=isinstance(body, m.BarcodeLink)))
+        existing = isinstance(body, m.BarcodeLink)
+        data = body.model_dump() if existing else food_input(body)
+        return run(lambda: service.save_barcode_food(open_food_facts.gtin(code), data,
+                                                     idempotency_key, existing=existing))
 
     @router.get('/inventory', response_model=Response[list[m.LotResponse]])
     def inventory(asOf:date|None=None): return read(lambda db:service.inventory(db, asOf))
@@ -342,8 +355,13 @@ def create_router(core):
         return read(work)
 
     @router.get('/analytics', response_model=Response)
-    def analytics(start:date,end:date):
+    def analytics(start:date,end:date,summary:bool=False):
         def work(db):
+            if summary:
+                if end < start or (end-start).days >= 366:
+                    raise DomainError('Odaberi raspon do 366 dana.', 422)
+                db.execute('BEGIN')
+                return service.trend_days(db, start, end)
             if end<start or (end-start).days>90:raise DomainError('Odaberi raspon do 90 dana.',422)
             return [service.diary(db,start+timedelta(days=i)) for i in range((end-start).days+1)]
         return read(work)

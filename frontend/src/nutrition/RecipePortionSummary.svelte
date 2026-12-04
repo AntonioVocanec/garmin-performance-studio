@@ -4,7 +4,8 @@
  let {ingredients,portions}:{ingredients:Recipe['ingredients'];portions:string}=$props();
  type Preview={nutrients:Nutrients;partial:Record<keyof Nutrients,boolean>;carbComparison:string;micronutrients:MicronutrientTotal[]};
  let preview=$state<Preview|null>(null),notice=$state('');
- const labels:Record<keyof Nutrients,string>={kcal:'Energija',protein:'Proteini',carbs:'Ugljikohidrati',fat:'Masti',fiber:'Vlakna'};
+ const labels:Record<keyof Nutrients,string>={kcal:'Energija',protein:'Proteini',carbs:'Ugljikohidrati',fat:'Masti',fiber:'Vlakna',
+   sugars:'Ukupni šećeri',addedSugars:'Dodani šećeri',saturatedFat:'Zasićene masti'};
  const precision=new Intl.NumberFormat('hr-HR',{maximumSignificantDigits:4});
  const valid=(value:string)=>/^\d+(?:[.,]\d{1,3})?$/.test(value.trim())&&Number(value.replace(',','.'))>0;
  $effect(()=>{
@@ -33,7 +34,7 @@
  {#if notice}<p role="status">{notice}</p>{/if}
  {#if preview}
    <dl>
-     {#each Object.entries(preview.nutrients) as [key,value]}
+     {#each Object.entries(preview.nutrients).filter(([key,value])=>value!==null||!['sugars','addedSugars','saturatedFat'].includes(key)) as [key,value]}
        {@const nutrient=key as keyof Nutrients}
        <div><dt>{labels[nutrient]}{#if key==='carbs' && preview.carbComparison!=='exact'} <small>{preview.carbComparison==='estimated'?'· procjena':'· prema deklaracijama'}</small>{/if}</dt>
          <dd>{value===null?'Nema podatka':(preview.partial[nutrient]?'Najmanje ':'')+precision.format(Number(value))+(key==='kcal'?' kcal':' g')}</dd></div>

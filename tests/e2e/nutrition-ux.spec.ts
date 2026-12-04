@@ -20,6 +20,177 @@ test.describe('Nutrition chart day coverage', () => {
   const dates = Array.from({ length: 7 }, (_, i) => `2026-10-${25 + i}`);
   const missingDay = (date: string) => ({ date, complete: false,
     nutrients: { kcal: null, protein: null, carbs: null, fat: null, fiber: null } });
+
+  test('simulates seven diary days with separate calorie budget and Garmin balance',async({page})=>{
+    await mockDashboardApi(page);
+    const intake=['2000','2400','1900','2100','1800','0',null];
+    const targets=['2000','2000','2200','2200','2200','2200',null];
+    const days=dates.map((date,index)=>({...missingDay(date),complete:![3,6].includes(index),
+      nutrients:{...missingDay(date).nutrients,kcal:intake[index]},targets:{calories:targets[index]}}));
+    const total=[2400,2000,null,2000,1800,2300,null];
+    await page.route('**/api/nutrition/analytics?**',route=>route.fulfill({json:{ok:true,data:days}}));
+    await page.route('**/api/nutrition/energy**',route=>route.fulfill({json:{ok:true,data:{
+      date:new URL(route.request().url()).searchParams.get('date'),status:'available',
+      history:dates.map((date,index)=>({date,totalCalories:total[index],provisional:index===5})),
+    }}}));
+    await page.goto('/#nutrition-trends');
+    await page.getByText('Energetska bilanca · potvrđeni dani',{exact:true}).first().click();
+    const results=page.locator('.energy-results');
+    await expect(results.getByLabel('Odstupanje od kalorijskog cilja')).toContainText('Ispod cilja · 500 kcal dnevno');
+    await expect(results.getByLabel('Odstupanje od kalorijskog cilja')).toContainText('5 / 7 dana');
+    await expect(results.getByLabel('Bilanca prema Garminu')).toContainText('Ravnoteža');
+    await expect(results.getByLabel('Bilanca prema Garminu')).toContainText('3 / 7 dana');
+    days[0].nutrients.kcal='1700';
+    await page.getByRole('button',{name:'Osvježi prehranu'}).click();
+    await expect(results.getByLabel('Bilanca prema Garminu')).toContainText('Deficit · 100 kcal dnevno');
+    for (const width of [320,390,1440]){
+      await page.setViewportSize({width,height:800});
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+    }
+  });
+
+  test('aggregates an entire leap-year range without averaging the monthly averages',async({page})=>{
+    await mockDashboardApi(page);
+    await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
+    await page.route('**/api/nutrition/trends/weight?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
+    await page.route('**/api/nutrition/energy**',route=>route.fulfill({json:{ok:true,data:{
+      date:new URL(route.request().url()).searchParams.get('date'),status:'unavailable',history:[],
+    }}}));
+    await page.route('**/api/nutrition/analytics?**',route=>{
+      const {searchParams}=new URL(route.request().url());
+      const end=searchParams.get('end')!;
+      const rows=[];
+      for (const cursor=new Date(searchParams.get('start')+'T00:00:00Z');cursor.toISOString().slice(0,10)<=end;cursor.setUTCDate(cursor.getUTCDate()+1)){
+        const day=cursor.toISOString().slice(0,10);
+        const kcal=day.startsWith('2023-03')?'2200':day==='2024-02-29'?'1680':null;
+        rows.push({...missingDay(day),complete:kcal!==null,nutrients:{...missingDay(day).nutrients,kcal},targets:{calories:'2000'}});
+      }
+      return route.fulfill({json:{ok:true,data:rows}});
+    });
+    await page.goto('/#nutrition-trends');
+    await page.locator('#date').fill('2024-02-29');
+    await page.locator('#date').dispatchEvent('change');
+    await page.getByRole('button',{name:'1 godina',exact:true}).click();
+    await page.getByText('Energetska bilanca · potvrđeni dani',{exact:true}).first().click();
+    const result=page.locator('.energy-results').getByLabel('Odstupanje od kalorijskog cilja');
+    await expect(result).toContainText('32 / 366 dana');
+    await expect(result).toContainText('Iznad cilja · 184 kcal dnevno');
+    const chartData=page.locator('details[data-chart-inspector-for="nutrition-energy-chart"]');
+    await chartData.locator('summary').click();
+    await expect(chartData.locator('tbody tr')).toHaveCount(12);
+  });
+
+  test('compares dated nutrient goals and preserves coverage and declared zero', async ({page}) => {
+    await mockDashboardApi(page);
+    await page.setViewportSize({width:390,height:844});
+    const rows = dates.slice(0, 3).map((date,index) => ({
+      ...missingDay(date),
+      nutrients: { ...missingDay(date).nutrients, fiber: ['35','45',null][index], addedSugars: index===0?'0':null },
+      comparableNutrients: {...missingDay(date).nutrients,carbs:['328','348',null][index]},
+      targets:{carbs:['240','260','300'][index],fiber:'30',addedSugars:'25'},
+    }));
+    await page.route('**/api/nutrition/analytics?**', route=>route.fulfill({json:{ok:true,data:rows}}));
+    await page.route('**/api/nutrition/trends/*?**', route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
+    await page.goto('/#nutrition-trends');
+    const carbs=page.getByRole('button',{name:/^Ugljikohidrati/});
+    await expect(carbs).toContainText('338 g dnevno');
+    await expect(carbs).toContainText('Cilj 250 g');
+    await expect(carbs).toContainText('Iznad cilja · 88 g');
+    await expect(carbs).toContainText('Podaci za 2 / 3 dana');
+    await carbs.click();
+    await expect(page.locator('#nutrition-macro-chart')).toHaveAttribute('aria-label',/Ugljikohidrati.*328 g/);
+    await expect(page.getByRole('button',{name:/^Vlakna/})).toContainText('Cilj dosegnut');
+    await expect(page.getByRole('button',{name:/^Dodani šećeri/})).toContainText('0 g dnevno');
+    await expect(page.getByRole('button',{name:/^Ukupni šećeri/})).toContainText('Nema podataka');
+    await page.getByRole('button',{name:'1 godina',exact:true}).click();
+    await expect(page.locator('details[data-chart-inspector-for="nutrition-macro-chart"] summary')).toContainText('Mjesečni prosjeci');
+  });
+
+  test('shows an automatically completed weight goal and retains its dated baseline', async ({page}) => {
+    await mockDashboardApi(page);
+    await page.setViewportSize({width:320,height:680});
+    const goal={id:'goal',startedOn:'2026-10-25',startMeasurementOn:'2026-10-24',startKg:'80',targetKg:'75',
+      completedOn:null,completedKg:null,cancelledOn:null};
+    let created=false;
+    await page.route('**/api/nutrition/trends/weight?**', route=>route.fulfill({json:{ok:true,data:{
+      status:'available',history:[{date:'2026-10-26',weightKg:78},{date:'2026-10-28',weightKg:75}],
+    }}}));
+    await page.route('**/api/nutrition/trends/weight-goals', route=>{
+      if(route.request().method()==='POST'){
+        expect(route.request().postDataJSON()).toEqual({targetKg:'75.0'});
+        created=true;
+        return route.fulfill({json:{ok:true,data:goal}});
+      }
+      return route.fulfill({json:{ok:true,data:created?[goal]:[]}});
+    });
+    await page.route('**/api/nutrition/trends/weight-goals/sync', route=>route.fulfill({json:{ok:true,data:[
+      {...goal,completedOn:'2026-10-28',completedKg:'75'},
+    ]}}));
+    await page.goto('/#nutrition-trends');
+    await page.locator('#date').fill('2026-10-31');
+    await page.locator('#date').dispatchEvent('change');
+    const settings=page.getByRole('region',{name:'Cilj tjelesne mase'});
+    await settings.getByRole('button',{name:'Postavi cilj mase'}).click();
+    await settings.getByLabel('Ciljna masa · kg').fill('75,0');
+    await settings.getByRole('button',{name:'Spremi cilj mase'}).click();
+    await expect(settings).toContainText('početna masa 80 kg');
+    await expect(page.locator('#nutrition-weight-chart canvas').first()).toBeVisible();
+    await page.getByRole('button',{name:'Osvježi prehranu'}).click();
+    await expect(settings).toContainText('✓ Ostvaren cilj od 75 kg');
+    await settings.getByText('Povijest ciljeva · 1').click();
+    await expect(settings).toContainText('ostvareno 28. lis 2026.');
+  });
+
+  test('changes the shared range and refreshes Garmin weight independently of the diary', async ({ page }) => {
+    await mockDashboardApi(page);
+    await page.clock.install();
+    await page.setViewportSize({ width: 320, height: 680 });
+    const queries: string[] = [];
+    let latest = 79.4;
+    await page.route('**/api/nutrition/trends/weight?**', route => route.fulfill({ json: { ok: true, data: {
+      status: 'available', history: [{ date: '2025-05-04', weightKg: 84.2 }, { date: '2026-03-30', weightKg: latest }],
+    } } }));
+    await page.route('**/api/nutrition/trends/expenditure?**', route => route.fulfill({ json: { ok: true, data: {
+      status: 'available', history: [{ date: '2025-04-04', totalCalories: 2100 }],
+    } } }));
+    await page.route('**/api/nutrition/energy**', route => route.fulfill({ json: { ok: true, data: {
+      date: new URL(route.request().url()).searchParams.get('date'), status: 'available', history: [],
+    } } }));
+    await page.route('**/api/nutrition/analytics?**', route => {
+      const { searchParams } = new URL(route.request().url());
+      const start = searchParams.get('start')!;
+      queries.push(start);
+      return route.fulfill({ json: { ok: true, data: [missingDay(start), missingDay(searchParams.get('end')!)] } });
+    });
+    await page.goto('/#nutrition-trends');
+    await page.locator('#date').fill('2026-03-31');
+    await page.locator('#date').dispatchEvent('change');
+    const weight = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Tjelesna masa' }) });
+    await expect(weight).toContainText('79,4');
+    await expect(weight.locator('canvas')).toBeVisible();
+    for (const [label, start] of [
+      ['7 dana', '2026-03-25'], ['1 mjesec', '2026-03-01'], ['3 mjeseca', '2026-01-01'],
+      ['6 mjeseci', '2025-10-01'], ['1 godina', '2025-04-01'],
+    ]) {
+      await page.getByRole('button', { name: label, exact: true }).click();
+      await expect.poll(() => queries.at(-1)).toBe(start);
+      await expect(page.getByRole('heading', { name: 'Unos i potrošnja · ' + label })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Makronutrijenti · ' + label })).toBeVisible();
+    }
+    await expect(weight).toContainText('mjerenja: 2');
+    const readings = weight.locator('details[data-chart-inspector-for="nutrition-weight-chart"]');
+    await readings.locator('summary').click();
+    await expect(readings.locator('tbody tr')).toHaveCount(2);
+    latest = 79.1;
+    const refresh = page.waitForRequest(request => request.url().includes('/trends/weight?') && request.url().includes('force=true'));
+    await page.locator('#refresh').click();
+    await refresh;
+    await expect(weight).toContainText('79,1');
+    latest = 78.9;
+    await page.clock.fastForward(5 * 60 * 1000);
+    await expect(weight).toContainText('78,9');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
+  });
   const scenarios = [
     { name: 'no rows', count: 0, values: [], expected: 'Nema dana za prikaz' },
     { name: 'all missing', count: 7, values: [], expected: '7 dana · bez dostupnih vrijednosti' },

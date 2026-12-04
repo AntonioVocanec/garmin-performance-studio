@@ -44,7 +44,8 @@
  }
 
  let view=$state('overview'),active=$state(false),date=$state(''),loading=$state(false),busy=$state(false),error=$state(''),message=$state('');
- let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),overviewResponse=$state<Overview|null>(null),lists=$state<Shopping[]>([]),days=$state<Diary[]>([]),energy=$state<Energy|null>(null);
+ let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),overviewResponse=$state<Overview|null>(null),lists=$state<Shopping[]>([]),energy=$state<Energy|null>(null);
+ let trendsRevision=$state(0),sourceRefresh=$state(0);
  let history=$state<{id:string;operation_id:string;created_at:string;reason:string;delta:number;reversed_by:string|null}[]>([]);
  let foodEdit=$state<Food|null>(null),recipeEdit=$state<Recipe|null>(null),search=$state(''),recipeFilter=$state('');
  let editorOpen=$state(false),editorVersion=$state(0);
@@ -232,7 +233,8 @@
    }finally{if(!signal.aborted&&revision===contextRevision)loading=false}
    return;
  }
- if(isDailyView){
+ if(isDailyView||view==='trends'){
+   if(view==='trends')trendsRevision++;
    const current=()=>active&&!signal.aborted&&revision===contextRevision&&date===requestedDate;
    const report=(section:string,e:unknown)=>{
      if(current())error=[error,section+' · '+(e instanceof Error?e.message:String(e))].filter(Boolean).join(' ');
@@ -252,10 +254,10 @@
    ]);
    return;
  }
- try{const [f,r,l,p,d,o,sl,h,ds,sch]=await Promise.all([api<Food[]>('/foods','GET',undefined,signal),api<Recipe[]>('/recipes','GET',undefined,signal),api<Lot[]>('/inventory','GET',undefined,signal),api<Profile>('/profile','GET',undefined,signal),api<Diary>(`/diary?date=${date}`,'GET',undefined,signal),api<Overview>(`/dashboard?date=${overviewDate}`,'GET',undefined,signal),api<Shopping[]>('/shopping/lists','GET',undefined,signal),api<typeof history>('/inventory/history','GET',undefined,signal),api<Diary[]>(`/analytics?start=${shift(date,-6)}&end=${date}`,'GET',undefined,signal),api<typeof schedule>('/prep/schedule','GET',undefined,signal)]);if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
+ try{const [f,r,l,p,d,o,sl,h,sch]=await Promise.all([api<Food[]>('/foods','GET',undefined,signal),api<Recipe[]>('/recipes','GET',undefined,signal),api<Lot[]>('/inventory','GET',undefined,signal),api<Profile>('/profile','GET',undefined,signal),api<Diary>(`/diary?date=${date}`,'GET',undefined,signal),api<Overview>(`/dashboard?date=${overviewDate}`,'GET',undefined,signal),api<Shopping[]>('/shopping/lists','GET',undefined,signal),api<typeof history>('/inventory/history','GET',undefined,signal),api<typeof schedule>('/prep/schedule','GET',undefined,signal)]);if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
  if(d.date!==requestedDate){diary=null;throw new Error('Datum primljenog dnevnika ne odgovara odabranom danu. Osvježi prehranu.')}
  const revealDiary=!diary&&location.hash==='#nutrition-diary';
- foods=f;recipes=r;lots=l;profile=p;if(!prepQuantity&&p.prepPortions)prepQuantity=String(p.prepPortions);diary=d;overviewResponse=o.diary.date===overviewDate?o:null;lists=sl;history=h;days=ds;schedule=sch;
+ foods=f;recipes=r;lots=l;profile=p;if(!prepQuantity&&p.prepPortions)prepQuantity=String(p.prepPortions);diary=d;overviewResponse=o.diary.date===overviewDate?o:null;lists=sl;history=h;schedule=sch;
  if(revealDiary){
    await tick();
    if(revision===contextRevision&&location.hash==='#nutrition-diary')window.dispatchEvent(new Event('dashboard:content-updated'));
@@ -280,6 +282,10 @@
  }
  function refresh(){
    if(active){invalidateShopping();void load();void loadEnergy()}
+ }
+ function refreshDashboard(){
+   if(active&&view==='trends')sourceRefresh++;
+   refresh();
  }
  let contextRevision=0;
  function clearNotices(){
@@ -426,13 +432,12 @@
      energy=null;
      diary=null;
      overviewResponse=null;
-     days=[];
      refresh();
    };
    window.addEventListener('dashboard:navigation',navigate);
    window.addEventListener('popstate',navigate);
    input.addEventListener('change',changed);
-   document.getElementById('refresh')?.addEventListener('click',refresh);
+   document.getElementById('refresh')?.addEventListener('click',refreshDashboard);
    return()=>{
      viewport?.removeEventListener('resize',updateMealViewport);
      viewport?.removeEventListener('scroll',updateMealViewport);
@@ -441,7 +446,7 @@
      window.removeEventListener('dashboard:navigation',navigate);
      window.removeEventListener('popstate',navigate);
      input.removeEventListener('change',changed);
-     document.getElementById('refresh')?.removeEventListener('click',refresh);
+     document.getElementById('refresh')?.removeEventListener('click',refreshDashboard);
    };
  });
  function resetDateInputs(){
@@ -796,8 +801,8 @@
    {#if active && view==='inventory'}
      <button class="btn nutrition-primary" onclick={()=>openReceipt()} disabled={loading||busy}>Zaprimi namirnicu</button>
    {/if}
-   <button class="btn" onclick={refresh} disabled={loading}>Osvježi prehranu</button>
-   {#if active && view!=='consumption'}<NutritionProfile ready={!isDailyView||profileReady} {profile} {date} onchange={load} bind:details={profileDetails}/>{/if}
+   <button class="btn" onclick={refreshDashboard} disabled={loading}>Osvježi prehranu</button>
+   {#if active && view!=='consumption'}<NutritionProfile ready={(!isDailyView&&view!=='trends')||profileReady} {profile} {date} onchange={load} bind:details={profileDetails}/>{/if}
  </div>
  {#if error}<div class="nutrition-notice error" role="alert">{error}</div>{/if}
  {#if message}<div class="nutrition-notice" role="status">{message}</div>{/if}
@@ -842,9 +847,9 @@
      {/each}
    </article>
  </div>
- {:else if view==='trends' && diary}
- <article class="panel"><h3>Garmin energetski kontekst</h3><strong class="nutrition-value">{fmt(energy?.totalCalories,0)} <small>kcal ukupno</small></strong><p>Aktivno {fmt(energy?.activeCalories,0)} kcal · mirovanje {fmt(energy?.restingCalories,0)} kcal</p><p>Lokalna procjena punog dana: ≈{fmt(energy?.localEstimate,0)} kcal</p><p>Bilanca do sinkronizacije: {fmt(balance,0)} kcal</p><p class="quiet">{energy?.source??'Garmin'} · {energy?.date??date} · {energy==null?'Učitavanje':energy.totalCalories==null?'Nedostupno':energy.status==='partial'?'Djelomično':'Dostupno'}. {diary.complete?'':'Dnevnik je nepotpun.'}</p></article>
- <NutritionCharts {days} {energy}/>
+ {:else if view==='trends' && date}
+ <NutritionCharts {date} {energy} revision={trendsRevision} {sourceRefresh}/>
+ <article class="panel"><h3>Garmin energetski kontekst · odabrani dan</h3><strong class="nutrition-value">{fmt(energy?.totalCalories,0)} <small>kcal ukupno</small></strong><p>Aktivno {fmt(energy?.activeCalories,0)} kcal · mirovanje {fmt(energy?.restingCalories,0)} kcal</p><p>Lokalna procjena punog dana: ≈{fmt(energy?.localEstimate,0)} kcal</p>{#if diary?.date===date}<p>Bilanca do sinkronizacije: {fmt(balance,0)} kcal</p>{/if}<p class="quiet">{energy?.source??'Garmin'} · {energy?.date??date} · {energy==null?'Učitavanje':energy.totalCalories==null?'Nedostupno':energy.status==='partial'?'Djelomično':'Dostupno'}. {diary?.date===date&&!diary.complete?'Dnevnik je nepotpun.':''}</p></article>
  <NutritionTraining {date}/>
  <details class="panel nutrition-details"><summary>Sportska prehrana · tvoja pravila</summary><p class="quiet">Sljedeći trening: {energy?.nextRun?.title??'nije dostupan'}{energy?.nextRun?.date?' · '+energy.nextRun.date:''}. Ovdje sam određuješ prilagodbu; ne izračunava se iz aktivnih kalorija.</p><form class="nutrition-form" onsubmit={(e)=>{e.preventDefault();void adaptive()}}><label>Planirano trajanje · min<input required inputmode="numeric" bind:value={trainingMinutes}/></label><label>Tvoj dodatni kalorijski cilj · kcal<input required inputmode="decimal" bind:value={extraCalories}/></label><label>Tvoj dodatni cilj UH · g<input required inputmode="decimal" bind:value={extraCarbs}/></label><p>Prilagodba se sprema od {date}. Trajanje {trainingMinutes||'nije zadano'} min služi kao tvoj kontekst.</p><button class="btn" disabled={busy}>Potvrdi i spremi prilagođene ciljeve</button></form></details>
 

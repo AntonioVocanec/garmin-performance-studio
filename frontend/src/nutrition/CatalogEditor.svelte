@@ -18,8 +18,10 @@
  onDestroy(()=>{destroyed=true});
  let name=$state(''),source=$state(''),foodState=$state('label'),unit=$state('g'),grams=$state(''),minimum=$state('0'),allergens=$state(''),tags=$state(''),known=$state(false);
  let micros=$state<{name:string;value:string;unit:string}[]>([]);
- const nutrientLabels:Record<string,string>={kcal:'Energija · kcal',protein:'Proteini · g',carbs:'Ugljikohidrati · g',fat:'Masti · g',fiber:'Vlakna · g'};
- let nutrients=$state<Record<string,string>>({kcal:'',protein:'',carbs:'',fat:'',fiber:''});
+ const nutrientLabels:Record<string,string>={kcal:'Energija · kcal',protein:'Proteini · g',carbs:'Ugljikohidrati · g',fat:'Masti · g',fiber:'Vlakna · g',
+   sugars:'Ukupni šećeri · g',addedSugars:'Dodani šećeri · g',saturatedFat:'Zasićene masti · g'};
+ const labelFields=(source:Partial<Record<string,string|null>>={})=>Object.fromEntries(Object.keys(nutrientLabels).map(key=>[key,source[key]??'']));
+ let nutrients=$state<Record<string,string>>(labelFields());
  let portions=$state('1'),minutes=$state(''),method=$state('other'),category=$state('lunch'),steps=$state('');
  let ingredients=$state<{foodId:string;quantity:string;optional:boolean}[]>([]);let error=$state('');
  let ingredientQuery=$state('');
@@ -100,7 +102,7 @@
     foodState='label'; grams=''; allergens=''; tags='';
   }
   draft=next; allowDuplicate=false; source=next.source; known=false;
-  nutrients=Object.fromEntries(Object.entries(next.nutrients).map(([key,value])=>[key,value??'']));
+  nutrients=labelFields(next.nutrients);
   micros=[...micros.filter(m=>!Object.hasOwn(next.micronutrients,m.name) && !Object.hasOwn(previous?.micronutrients??{},m.name)),
          ...Object.entries(next.micronutrients).map(([name,m])=>({name,...m}))];
   carbDefinition=next.nutritionData.carbDefinition??'unknown';
@@ -111,12 +113,15 @@
   const product=barcode?.product;
   if(product)return {basis,carbDefinition,energyMethod,originalValues:product.originalValues,
     openFoodFacts:{name:product.name,brand:product.brand,code:product.code}};
-  const sameValues=food&&Object.entries(nutrients).every(([key,value])=>value===''?food.nutrients[key as keyof typeof food.nutrients]===null:Number(value.replace(',','.'))===Number(food.nutrients[key as keyof typeof food.nutrients]));
+  const sameValues=food&&Object.entries(nutrients).every(([key,value])=>{
+    const saved=food.nutrients[key as keyof typeof food.nutrients];
+    return value===''?saved==null:saved!=null&&Number(value.replace(',','.'))===Number(saved);
+  });
   const preserve=sameValues&&carbDefinition===food?.nutritionData?.carbDefinition&&energyMethod===food?.nutritionData?.energyMethod;
   return {basis,carbDefinition,energyMethod,openFoodFacts:provenance?.openFoodFacts,
     originalValues:provenance?.openFoodFacts||preserve?food?.nutritionData?.originalValues??[]:[]};
  }
- $effect(()=>{if(recipe){name=recipe.name;portions=recipe.portions;minutes=recipe.minutes==null?'':String(recipe.minutes);method=recipe.method;category=recipe.category;steps=recipe.steps.join('\n');tags=recipe.tags.join(', ');ingredients=recipe.ingredients.map(i=>({...i}))}else if(food){name=food.name;source=food.source;foodState=food.state;unit=food.unit;grams=food.gramsPerUnit??'';minimum=food.minimumQuantity;allergens=food.allergens.join(', ');tags=food.dietaryTags.join(', ');known=food.allergensKnown;micros=Object.entries(food.micronutrients??{}).map(([name,m])=>({name,value:m.value,unit:m.unit}));nutrients=Object.fromEntries(Object.entries(food.nutrients).map(([k,v])=>[k,v??'']))}else if(mode==='food'&&!barcode){name=initialDraft?'':initialName;if(initialDraft){const seed=initialDraft;untrack(()=>applyDraft(seed))}}});
+ $effect(()=>{if(recipe){name=recipe.name;portions=recipe.portions;minutes=recipe.minutes==null?'':String(recipe.minutes);method=recipe.method;category=recipe.category;steps=recipe.steps.join('\n');tags=recipe.tags.join(', ');ingredients=recipe.ingredients.map(i=>({...i}))}else if(food){name=food.name;source=food.source;foodState=food.state;unit=food.unit;grams=food.gramsPerUnit??'';minimum=food.minimumQuantity;allergens=food.allergens.join(', ');tags=food.dietaryTags.join(', ');known=food.allergensKnown;micros=Object.entries(food.micronutrients??{}).map(([name,m])=>({name,value:m.value,unit:m.unit}));nutrients=labelFields(food.nutrients)}else if(mode==='food'&&!barcode){name=initialDraft?'':initialName;if(initialDraft){const seed=initialDraft;untrack(()=>applyDraft(seed))}}});
  async function save(e:SubmitEvent){e.preventDefault();if(saving || selectingUsda || (matches.length && !allowDuplicate))return;
  if(mode==='recipe'&&(pendingFood||!ingredients.length)){
    error=pendingFood?'Dodaj odabrani sastojak u recept ili ga ukloni iz pretrage.':'Dodaj barem jedan sastojak.';

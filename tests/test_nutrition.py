@@ -30,6 +30,117 @@ class NutritionTests(unittest.TestCase):
 
     def tearDown(self):self.temp.cleanup()
 
+    def test_trend_days_preserve_missing_zero_and_historical_targets(self):
+        first = date(2026, 11, 12)
+        second = date(2026, 11, 13)
+        self.service.save_profile(Profile(effectiveDate='2026-10-01', calories=2000).model_dump())
+        with self.connection() as db:
+            version = self.service.profile(db)['version']
+        self.service.save_profile(Profile(effectiveDate=second, calories=2300, expectedVersion=version).model_dump())
+        with self.connection() as db:
+            db.execute("INSERT INTO nutrition_diary_days(entry_date,complete) VALUES (?,1)", (str(second),))
+            summary = self.service.trend_days(db, first, second)
+            for measured, day in zip(summary, (first, second)):
+                self.assertEqual(measured, {k: v for k, v in self.service.diary(db, day).items()
+                                            if k not in ('entries', 'micronutrients')})
+        self.assertIsNone(summary[0]['nutrients']['kcal'])
+        self.assertEqual(summary[1]['nutrients']['kcal'], '0')
+        self.assertEqual([row['targets']['calories'] for row in summary], ['2000', '2300'])
+
+        from nutrition.routes import create_router
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=self.service.today,
+                               initialize_archive=lambda: None, ENV={}, OPENAI_LAB_MODEL='test')
+        analytics = next(route.endpoint for route in create_router(core).routes if route.name == 'analytics')
+        year = analytics(date(2023, 3, 1), date(2024, 2, 29), summary=True)['data']
+        self.assertEqual(len(year), 366)
+        self.assertEqual((year[0]['date'], year[-1]['date']), ('2023-03-01', '2024-02-29'))
+        with self.assertRaises(HTTPException) as error:
+            analytics(date(2023, 2, 28), date(2024, 2, 29), summary=True)
+        self.assertEqual(error.exception.status_code, 422)
+
+    def test_trend_weight_keeps_multiple_measurements_and_deduplicates_samples(self):
+        import server
+        end = date(2026, 11, 14)
+        start = date(2025, 11, 15)
+        earlier = {'calendarDate': str(end), 'samplePk': 1, 'timestampGMT': 20, 'weight': 80100}
+        later = {'calendarDate': str(end), 'samplePk': 2, 'timestampGMT': 30, 'weight': 79900}
+        api = SimpleNamespace(get_weight_snapshot=lambda *_: {'dateWeightList': [
+            later, earlier, earlier, {'calendarDate': '2025-11-14', 'weight': 85000},
+            {'calendarDate': str(start), 'weight': 0},
+            {'calendarDate': str(start), 'weight': 84500},
+        ]})
+        with patch.object(server, '_get_garmin_connect_client', return_value=api), \
+                patch.object(server, 'cached_call', side_effect=lambda _, fetch, __: fetch()):
+            result = server.garmin_weight_history(start, end)
+        self.assertEqual(result, {'ok': True, 'data': [
+            {'date': str(start), 'weightKg': 84.5, 'measuredAtMs': None},
+            {'date': str(end), 'weightKg': 80.1, 'measuredAtMs': 20000},
+            {'date': str(end), 'weightKg': 79.9, 'measuredAtMs': 30000},
+        ]})
+
+    def test_weight_goals_record_baseline_and_first_eligible_completion_only_once(self):
+        from nutrition.models import WeightGoal
+        from nutrition.routes import create_router
+        from datetime import datetime, timezone
+        today = date(2026, 11, 14)
+        history = []
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=lambda: today,
+                               initialize_archive=lambda: None, ENV={}, OPENAI_LAB_MODEL='test',
+                               garmin_weight_history=lambda *_: {'ok': True, 'data': history})
+        endpoints = {route.name:route.endpoint for route in create_router(core).routes}
+        start = endpoints['start_weight_goal']
+        sync = endpoints['sync_weight_goals']
+        with self.assertRaises(HTTPException) as missing:
+            start(WeightGoal(targetKg=75))
+        self.assertEqual(missing.exception.status_code, 422)
+        history.extend([{'date':'2026-11-12','weightKg':74}, {'date':'2026-11-13','weightKg':80}])
+        started = datetime(2026, 11, 14, 10, tzinfo=timezone.utc)
+        with patch('nutrition.weight_goals.datetime') as clock:
+            clock.now.return_value = started
+            goal = start(WeightGoal(targetKg=75))['data']
+        self.assertEqual((goal['startKg'], goal['startedOn'], goal['startMeasurementOn']), ('80','2026-11-14','2026-11-13'))
+        with self.assertRaises(HTTPException) as duplicate:
+            start(WeightGoal(targetKg=74))
+        self.assertEqual(duplicate.exception.status_code, 409)
+        prior_ms = int(started.timestamp()*1000)-1000
+        history.append({'date':'2026-11-14','weightKg':74,'measuredAtMs':prior_ms})
+        self.assertIsNone(sync()['data'][0]['completedOn'])
+        today = date(2026, 11, 16)
+        history.extend([{'date':'2026-11-15','weightKg':75}, {'date':'2026-11-16','weightKg':74}])
+        completed = sync()['data'][0]
+        self.assertEqual((completed['completedOn'], completed['completedKg']), ('2026-11-15','75'))
+        self.assertEqual(sync()['data'], [completed])
+        next_goal = start(WeightGoal(targetKg=76))['data']
+        cancelled = endpoints['cancel_weight_goal'](next_goal['id'])['data']
+        self.assertEqual(cancelled['cancelledOn'], '2026-11-16')
+        self.assertEqual(len(endpoints['list_weight_goals']()['data']), 2)
+
+    def test_trend_label_nutrients_keep_sugar_types_distinct_through_recipe_and_quantity_edit(self):
+        from nutrition.providers.usda import food_from_usda
+        from nutrition.providers.open_food_facts import parse_product
+        source = {'fdcId': 7, 'description': 'Test label', 'dataType': 'Foundation', 'foodNutrients': [
+            {'nutrient': {'id': key, 'unitName': 'g'}, 'amount': amount}
+            for key, amount in [(1005, 50), (1079, 8), (2000, 14), (1063, 14), (1235, 0), (1258, 2)]
+        ]}
+        parsed = food_from_usda(source, 7, 'label')
+        self.assertEqual((parsed.nutrients.sugars, parsed.nutrients.addedSugars, parsed.nutrients.saturatedFat), (14, 0, 2))
+        product = parse_product({'product': {'code': '3017620422003', 'nutriments': {
+            'sugars_100g': 9, 'saturated-fat_100g': 0,
+        }}}, '03017620422003')
+        self.assertEqual(product['nutrients'], {'sugars':'9', 'saturatedFat':'0'})
+        food = self.service.save_food(parsed.model_dump())
+        recipe = self.service.save_recipe(Recipe(name='Test label recipe', portions=2,
+            ingredients=[{'foodId':food['id'],'quantity':100}]).model_dump())
+        day = date(2026, 11, 14)
+        entry = self.service.log('label-recipe', Log(date=day, meal='lunch', kind='recipe',
+            sourceId=recipe['versionId'], quantity=1, consumeInventory=False).model_dump())
+        self.service.edit_log_quantity('label-recipe-edit', entry['entryId'], {'quantity': 2})
+        with self.connection() as db:
+            nutrients = self.service.trend_days(db, day, day)[0]['nutrients']
+            self.assertEqual([nutrients[key] for key in ('sugars','addedSugars','saturatedFat')], ['14','0','2'])
+        source['foodNutrients'][-3]['amount'] = 1
+        self.assertIsNone(food_from_usda(source, 7, 'label').nutrients.sugars)
+
     @contextmanager
     def connection(self):
         db=sqlite3.connect(self.path);db.execute('PRAGMA foreign_keys=ON')
@@ -585,7 +696,8 @@ class NutritionTests(unittest.TestCase):
         self.service.repo.operation('receipt','priced',data,lambda db,op:self.service.receive(db,op,data))
         body=self.cooking_body(recipe,3) | {'optionalIngredientPositions':[1],'cookedMass':Decimal(150)}
         with self.connection() as db:preview=self.service.preview_cook(db,body)
-        self.assertEqual(preview['nutrients'],{'kcal':'180','protein':'4.5','carbs':'27','fat':'3.6','fiber':'2.25'})
+        self.assertEqual(preview['nutrients'],{'kcal':'180','protein':'4.5','carbs':'27','fat':'3.6','fiber':'2.25',
+                                              'sugars':None,'addedSugars':None,'saturatedFat':None})
         self.assertEqual(preview['cost'],'4.5')
         self.assertEqual(preview['massPerPortion'],'50')
         self.assertEqual(sum(Decimal(a['quantity']) for a in preview['allocations']),Decimal(45))
@@ -952,7 +1064,8 @@ class NutritionTests(unittest.TestCase):
         self.service.save_food(replacement.model_dump() | {'expectedVersion':2}, original['id'])
         with self.connection() as db:
             diary = self.service.diary(db, date(2026,11,14))
-            self.assertEqual(diary['nutrients'], {'kcal':'100','protein':'2.5','carbs':'15','fat':'2','fiber':'1.25'})
+            self.assertEqual(diary['nutrients'], {'kcal':'100','protein':'2.5','carbs':'15','fat':'2','fiber':'1.25',
+                                                 'sugars':None,'addedSugars':None,'saturatedFat':None})
             self.assertEqual(diary['entries'][0]['nutrients']['provenance']['ingredientSources'], [source])
         undo = self.service.reverse('undo', logged['operationId'])
         self.assertEqual(undo, self.service.reverse('undo', logged['operationId']))

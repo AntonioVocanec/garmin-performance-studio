@@ -1,14 +1,248 @@
 <script lang="ts">
  import {onMount,onDestroy} from 'svelte';
- import {comparisonNutrients,type Diary,type Energy} from '../lib/nutritionApi';
- let {days,energy}:{days:Diary[];energy:Energy|null}=$props();let host:HTMLElement;let mounted=$state(false);
+ import {fmt,nutritionApi,type Energy,type WeightGoal} from '../lib/nutritionApi';
+ import {averageEnergy,dailyEnergy,groupTrendDays,nutrientStatus,nutrientSummary,summarizeEnergy,trendMetrics,type Grouping,type TrendDay,type TrendMetricKey} from '../lib/nutritionTrends';
+ import WeightGoals from './WeightGoals.svelte';
+
+ type Weight={date:string;weightKg:number};
+ type TrendSource<T>={status:'available'|'partial'|'unavailable';history:T[]};
+ const periods=[{label:'7 dana',days:7,months:0},{label:'1 mjesec',months:1},
+   {label:'3 mjeseca',months:3},{label:'6 mjeseci',months:6},{label:'1 godina',months:12}] as const;
+ let {date,energy,revision,sourceRefresh}:{date:string;energy:Energy|null;revision:number;sourceRefresh:number}=$props();
+ let periodIndex=$state(0),host:HTMLElement,mounted=$state(false);
+ let metricKey=$state<TrendMetricKey>('protein');
+ let days=$state<TrendDay[]|null>(null),diaryFailed=$state(false);
+ let weightResponse=$state<{end:string;source:TrendSource<Weight>}|null>(null);
+ let expenditure=$state<TrendSource<NonNullable<Energy['history']>[number]>|null>(null);
+ let checkWeight=$state(0);
+ let goalRefresh=$state(0),goals=$state<WeightGoal[]>([]);
  let charts:typeof import('../lib/charts')|undefined;
- const renderNutritionSeries=(...args:Parameters<typeof import('../lib/charts')['renderNutritionSeries']>)=>charts?.renderNutritionSeries(...args);
- onMount(()=>{let disposed=false;void import('../lib/charts').then(module=>{if(!disposed){charts=module;mounted=true}});return()=>{disposed=true}});onDestroy(()=>{if(host)charts?.disposeChartsInside(host)});
- $effect(()=>{if(!mounted)return;const points=days.map(d=>{const macros=comparisonNutrients(d);const total=energy?.history?.find(h=>h.date===d.date)?.totalCalories??(energy?.date===d.date?energy.totalCalories:null);const intake=d.nutrients.kcal===null?null:Number(d.nutrients.kcal);return {date:d.date,intake,expenditure:total,balance:d.complete&&intake!==null&&total!==null?intake-total:null,protein:d.nutrients.protein===null?null:Number(d.nutrients.protein),carbs:macros.carbs===null?null:Number(macros.carbs),fat:d.nutrients.fat===null?null:Number(d.nutrients.fat)}});renderNutritionSeries('nutrition-energy-chart',points,[{key:'intake',label:'Unos',color:'#69d7ef'},{key:'expenditure',label:'Garmin ukupno',color:'#b9a2fa'}],'kcal','Unos i potrošnja','days');renderNutritionSeries('nutrition-macro-chart',points,[{key:'protein',label:'Proteini',color:'#69d7ef'},{key:'carbs',label:'Ugljikohidrati',color:'#b9a2fa'},{key:'fat',label:'Masti',color:'#d9a6c8'}],'g','Tjedni makronutrijenti','days');renderNutritionSeries('nutrition-balance-chart',points,[{key:'balance',label:'Bilanca potvrđenih dana',color:'#69d7ef'}],'kcal','Energetska bilanca · potvrđeni dani','days')});
+
+ function shift(day:string,offset:number){
+   const value=new Date(day+'T12:00:00Z');
+   value.setUTCDate(value.getUTCDate()+offset);
+   return value.toISOString().slice(0,10);
+ }
+ function rangeStart(end:string,index:number){
+   const period=periods[index];
+   if('days' in period)return shift(end,1-period.days);
+   const value=new Date(end+'T12:00:00Z');
+   const day=value.getUTCDate();
+   value.setUTCDate(1);
+   value.setUTCMonth(value.getUTCMonth()-period.months);
+   const lastDay=new Date(Date.UTC(value.getUTCFullYear(),value.getUTCMonth()+1,0)).getUTCDate();
+   value.setUTCDate(Math.min(day,lastDay)+1);
+   return value.toISOString().slice(0,10);
+ }
+ const start=$derived(rangeStart(date,periodIndex));
+ const period=$derived(periods[periodIndex]);
+ const grouping=$derived<Grouping>(periodIndex<2?'day':periodIndex<4?'week':'month');
+ const buckets=$derived(groupTrendDays(days??[],grouping));
+ const metric=$derived(trendMetrics.find(option=>option.key===metricKey)??trendMetrics[0]);
+ const summaries=$derived(trendMetrics.map(option=>{
+   const summary=nutrientSummary(days??[],option.key);
+   return {...option,...summary,...{status:nutrientStatus(option.rule,summary.difference)}};
+ }));
+ const dateFormat=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeZone:'UTC'});
+ const formatDate=(day:string)=>dateFormat.format(new Date(day+'T12:00:00Z'));
+ const weight=$derived(weightResponse?.end===date?weightResponse.source:null);
+ const filteredWeight=$derived((weight?.history??[]).filter(row=>row.date>=start&&row.date<=date));
+ const latest=$derived(filteredWeight.at(-1));
+ const change=$derived(filteredWeight.length>1&&latest ? latest.weightKg-filteredWeight[0].weightKg : null);
+ const chartGoal=$derived(goals.find(goal=>!goal.cancelledOn&&goal.startedOn<=date&&(!goal.completedOn||goal.completedOn>=start)));
+ const energyPoints=$derived(dailyEnergy(days??[],(periodIndex===0?energy?.history:expenditure?.history)??[],energy));
+ const budget=$derived(summarizeEnergy(energyPoints,'budget'));
+ const balance=$derived(summarizeEnergy(energyPoints,'balance'));
+ const groupedLabel=$derived(grouping==='day'?undefined:grouping==='week'?'Tjedni prosjeci':'Mjesečni prosjeci');
+
+ onMount(()=>{
+   let disposed=false;
+   void import('../lib/charts').then(module=>{if(!disposed){charts=module;mounted=true}});
+   const timer=window.setInterval(()=>{if(!document.hidden)checkWeight++},5*60*1000);
+   return()=>{disposed=true;window.clearInterval(timer)};
+ });
+ onDestroy(()=>{if(host)charts?.disposeChartsInside(host)});
+
+ $effect(()=>{
+   const query=new URLSearchParams({start,end:date,summary:'true'});
+   const request=new AbortController();
+   const requestRevision=revision;
+   days=null;
+   diaryFailed=false;
+   void nutritionApi<TrendDay[]>('/analytics?'+query,'GET',undefined,request.signal).then(rows=>{
+     if(!request.signal.aborted&&revision===requestRevision)days=rows;
+   }).catch(()=>{if(!request.signal.aborted&&revision===requestRevision){diaryFailed=true;days=[]}});
+   return()=>request.abort();
+ });
+ let lastForce=0;
+ let lastCheck=0;
+ $effect(()=>{
+   const end=date;
+   const refresh=sourceRefresh;
+   const check=checkWeight;
+   const request=new AbortController();
+   const query=new URLSearchParams({start:rangeStart(end,4),end});
+   const force=refresh!==lastForce||check!==lastCheck;
+   if(force)query.set('force','true');
+   lastForce=refresh;
+   lastCheck=check;
+   void nutritionApi<TrendSource<Weight>>('/trends/weight?'+query,'GET',undefined,request.signal)
+     .then(source=>{if(!request.signal.aborted)weightResponse={end,source}})
+     .catch(()=>{if(!request.signal.aborted)weightResponse={end,source:{status:'unavailable',history:[]}}})
+     .finally(()=>{if(force&&!request.signal.aborted)goalRefresh++});
+   return()=>request.abort();
+ });
+ let lastExpenditureRefresh=0;
+ $effect(()=>{
+   const refresh=sourceRefresh;
+   expenditure=null;
+   if(periodIndex===0)return;
+   const request=new AbortController();
+   const query=new URLSearchParams({start,end:date});
+   if(refresh!==lastExpenditureRefresh)query.set('force','true');
+   lastExpenditureRefresh=refresh;
+   void nutritionApi<TrendSource<NonNullable<Energy['history']>[number]>>('/trends/expenditure?'+query,'GET',undefined,request.signal)
+     .then(result=>{if(!request.signal.aborted)expenditure=result})
+     .catch(()=>{if(!request.signal.aborted)expenditure={status:'unavailable',history:[]}});
+   return()=>request.abort();
+ });
+ $effect(()=>{
+   if(!mounted)return;
+   const weightGoal=chartGoal&&{
+     start:chartGoal.startedOn<start?start:chartGoal.startedOn,
+     end:chartGoal.completedOn&&chartGoal.completedOn<date?chartGoal.completedOn:date,
+     target:Number(chartGoal.targetKg),
+     baseline:chartGoal.startedOn>=start?Number(chartGoal.startKg):undefined,
+   };
+   charts?.renderNutritionSeries('nutrition-weight-chart',filteredWeight,[{key:'weightKg',label:'Tjelesna masa',color:'#69d7ef'}],
+     'kg','Garminova vaganja','records',{weightRange:{start,end:date},weightGoal});
+ });
+ $effect(()=>{
+   if(!mounted)return;
+   const points=buckets.map(bucket=>{
+     const summary=nutrientSummary(bucket.days,metric.key);
+     return {date:bucket.date,end:bucket.end,intake:summary.value,target:summary.target,
+       statusColor:nutrientStatus(metric.rule,summary.difference).color};
+   });
+   charts?.renderNutritionSeries('nutrition-macro-chart',points,[{key:'intake',label:metric.label,color:'#69d7ef',pointColorKey:'statusColor'},
+     {key:'target',label:'Cilj',color:'#b9a2fa',dashed:true}],'g','Makronutrijenti','days',
+     {allowSingle:true,buckets:grouping!=='day',bucketsLabel:groupedLabel});
+ });
+ $effect(()=>{
+   if(!mounted)return;
+   const points=grouping==='day'?energyPoints:averageEnergy(energyPoints,buckets);
+   const chartOptions={buckets:grouping!=='day',bucketsLabel:groupedLabel};
+   charts?.renderNutritionSeries('nutrition-energy-chart',points,[{key:'intake',label:'Unos',color:'#69d7ef'},
+     {key:'expenditure',label:'Garmin ukupno',color:'#b9a2fa'}],'kcal','Unos i potrošnja','days',chartOptions);
+   charts?.renderNutritionSeries('nutrition-balance-chart',points,[{key:'balance',label:'Bilanca prema Garminu',color:'#69d7ef'},
+     {key:'budget',label:'Odstupanje od cilja',color:'#b9a2fa',dashed:true}],
+     'kcal','Energetska bilanca · potvrđeni dani','days',chartOptions);
+ });
+ function energySummary(average:number|null,kind:'balance'|'budget'){
+   if(average===null)return 'Nema dovoljno podataka';
+   if(Math.round(Math.abs(average))===0)return kind==='balance'?'Ravnoteža':'Na cilju';
+   const label=kind==='balance'?(average<0?'Deficit':'Suficit'):(average<0?'Ispod cilja':'Iznad cilja');
+   return label+' · '+fmt(Math.abs(average),0)+' kcal dnevno';
+ }
 </script>
+
 <div bind:this={host} class="nutrition-grid">
- <article class="panel"><h3>Unos i potrošnja · 7 dana</h3><p class="quiet">Lokalni dnevnik i službeni Garmin ukupni podaci. Praznine ostaju praznine.</p><div id="nutrition-energy-chart"></div></article>
- <article class="panel"><h3>Tjedni makronutrijenti</h3><p class="quiet">UH koriste usporedivu definiciju. Vrijednosti dobivene oduzimanjem vlakana su procjene; nepoznata definicija ostavlja prazninu.</p><div id="nutrition-macro-chart"></div></article>
- <details class="panel nutrition-details nutrition-wide"><summary>Energetska bilanca · potvrđeni dani</summary><p class="quiet">Bilanca je unos − zabilježena ukupna potrošnja. Potpunost dnevnika potvrđuješ sam.</p><div id="nutrition-balance-chart"></div></details>
+ <div class="panel nutrition-wide range">
+   <fieldset>
+     <legend>Razdoblje trendova</legend>
+     <div class="periods">
+       {#each periods as option,index (option.label)}
+         <button type="button" class="btn" aria-pressed={periodIndex===index} onclick={()=>periodIndex=index}>{option.label}</button>
+       {/each}
+     </div>
+   </fieldset>
+   <p class="quiet" aria-live="polite">{formatDate(start)} – {formatDate(date)}</p>
+ </div>
+ <article class="panel nutrition-wide">
+   <h3>Tjelesna masa</h3>
+   {#if weight===null}
+     <p class="quiet" role="status">Učitavam Garminova vaganja…</p>
+   {:else if weight.status==='unavailable'}
+     <p class="quiet">Garminova vaganja trenutačno nisu dostupna.</p>
+   {:else if latest}
+     <div class="weight-summary">
+       <strong class="nutrition-value">{fmt(latest.weightKg,1)} <small>kg</small></strong>
+       <span>{formatDate(latest.date)} · Garmin Connect · mjerenja: {filteredWeight.length}</span>
+       {#if change!==null}<span>{change>0?'+':''}{fmt(change,1)} kg u odnosu na prvo vaganje u razdoblju</span>{/if}
+     </div>
+   {:else}
+     <p class="quiet">Nema Garminovih vaganja u odabranom razdoblju.</p>
+   {/if}
+   <div hidden={!filteredWeight.length}><div id="nutrition-weight-chart"></div></div>
+   <WeightGoals bind:goals refresh={goalRefresh}/>
+ </article>
+ {#if diaryFailed}<p class="nutrition-wide error" role="alert">Dnevni zbrojevi trenutačno nisu dostupni.</p>
+ {:else if days===null}<p class="nutrition-wide quiet" role="status">Učitavam dnevne zbrojeve…</p>{/if}
+ <article class="panel nutrition-wide">
+   <h3>Makronutrijenti · {period.label}</h3>
+   <p class="quiet">Prosjek dnevno iz evidentiranih unosa. Usporedba koristi ciljeve koji su vrijedili na datume unosa.</p>
+   <fieldset class="metric-options">
+     <legend>Odaberi nutrijent za graf</legend>
+     <div class="metrics">
+       {#each summaries as summary (summary.key)}
+         <button type="button" class="btn metric" aria-pressed={metricKey===summary.key} onclick={()=>metricKey=summary.key}>
+           <span>{summary.label}</span>
+           <strong>{summary.value===null?'Nema podataka':fmt(summary.value,1)+' g dnevno'}</strong>
+           {#if summary.target!==null}<small>Cilj {fmt(summary.target,1)} g</small>{/if}
+           {#if summary.status.text}
+             <small class:positive={summary.status.color==='#81dfac'} class:over={summary.status.color==='#ff9c9c'}>
+               {summary.status.text}{summary.difference!==null&&Math.abs(summary.difference)>=.05?' · '+fmt(Math.abs(summary.difference),1)+' g':''}
+             </small>
+           {/if}
+           <small>Podaci za {summary.available} / {days?.length??0} dana</small>
+           {#if summary.compared>0&&summary.compared<summary.available}<small>Usporedba za {summary.compared} dana</small>{/if}
+         </button>
+       {/each}
+     </div>
+   </fieldset>
+   {#if metric.key==='carbs'}<p class="quiet">Graf koristi usporedive ugljikohidrate s odvojenim vlaknima. {summaries.find(summary=>summary.key==='carbs')?.estimated??0} dana s procijenjenim vrijednostima.</p>{/if}
+   <div id="nutrition-macro-chart"></div>
+ </article>
+ <article class="panel nutrition-wide">
+   <h3>Unos i potrošnja · {period.label}</h3>
+   <p class="quiet">Lokalni dnevnik i službeni Garmin ukupni podaci. Praznine ostaju praznine.</p>
+   {#if periodIndex!==0&&expenditure===null}<p class="quiet" role="status">Učitavam Garminovu potrošnju…</p>
+   {:else if expenditure?.status==='unavailable'}<p class="quiet">Garminova potrošnja trenutačno nije dostupna.</p>
+   {:else if expenditure?.status==='partial'}<p class="quiet">Garminova potrošnja dostupna je za dio razdoblja.</p>{/if}
+   <div id="nutrition-energy-chart"></div>
+ </article>
+ <details class="panel nutrition-details nutrition-wide">
+   <summary>Energetska bilanca · potvrđeni dani</summary>
+   <div class="nutrition-grid energy-results">
+     <div aria-label="Odstupanje od kalorijskog cilja">
+       <h4>Odstupanje od kalorijskog cilja</h4>
+       <strong>{energySummary(budget.average,'budget')}</strong>
+       <p class="quiet">Unos prema osobnom cilju · {budget.available} / {days?.length??0} dana</p>
+     </div>
+     <div aria-label="Bilanca prema Garminu">
+       <h4>Bilanca prema Garminu</h4>
+       <strong>{energySummary(balance.average,'balance')}</strong>
+       <p class="quiet">Unos prema ukupnoj Garminovoj potrošnji · {balance.available} / {days?.length??0} dana</p>
+     </div>
+   </div>
+   <p class="quiet">Prosjeci uključuju potvrđene dane s dostupnim podacima. Bilanca preskače tekući dan dok je potrošnja privremena.</p>
+   <div id="nutrition-balance-chart"></div>
+ </details>
 </div>
+
+<style>
+ .range fieldset,.metric-options {border:0;padding:0;margin:0;min-width:0}
+ .range legend,.metric-options legend {font-weight:700;margin-bottom:.6rem}
+ .periods {display:flex;flex-wrap:wrap;gap:.45rem}
+ .periods [aria-pressed=true] {border-color:var(--cyan);color:var(--cyan)}
+ .weight-summary {display:flex;align-items:baseline;gap:.35rem 1rem;flex-wrap:wrap}
+ .weight-summary span {font-size:var(--text-detail);color:var(--muted)}
+ .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:.5rem;margin-bottom:.7rem}
+ .metric {display:grid;align-content:start;gap:.22rem;text-align:start}
+ .metric[aria-pressed=true] {border-color:var(--cyan)}
+ .metric small {color:var(--muted);font-size:var(--text-detail)}
+ .metric .positive {color:#81dfac}
+ .metric .over {color:#ff9c9c}
+ .energy-results>div {padding:.75rem;border:1px solid var(--line);border-radius:.5rem}
+ .energy-results h4 {margin-bottom:.35rem}
+</style>

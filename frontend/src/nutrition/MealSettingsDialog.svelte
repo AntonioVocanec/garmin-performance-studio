@@ -1,10 +1,13 @@
 <script lang="ts">
+ import {tick} from 'svelte';
  import {fmt,mealLabels,defaultMealEnabled,nutritionApi,type MealTargets,type MealSetting,type Profile} from '../lib/nutritionApi';
 
  import {mealCalories} from '../lib/mealTargets';
  let {profile,goal,disabled,onsaved}:{profile:Profile;goal:number|null;disabled:boolean;onsaved:(profile:Profile)=>void}=$props();
  let dialog:HTMLDialogElement;
  let draft=$state<Record<string,MealSetting>>({});
+ let editingMeal=$state<string|null>(null);
+ let editedName=$state('');
  let mode=$state<'none'|MealTargets['mode']>('none');
  let amounts=$state<Record<string,string>>({});
  const enabled=$derived(Object.keys(draft).filter(key=>draft[key].enabled));
@@ -20,7 +23,36 @@
    mode=profile.mealTargets?.mode??'none';
    amounts=Object.fromEntries(Object.keys(draft).map(key=>[key,String(profile.mealTargets?.amounts[key]??'')]));
    error='';
+   editingMeal=null;
    dialog.showModal();
+ }
+
+ async function startRename(key:string){
+   editingMeal=key;
+   editedName=draft[key].name;
+   await tick();
+   const input=dialog.querySelector<HTMLInputElement>('.meal-rename input');
+   input?.focus();
+   input?.select();
+ }
+
+ async function finishRename(confirm:boolean){
+   const key=editingMeal;
+   if(key===null)return;
+   const name=editedName.trim();
+   if(confirm&&!name)return;
+   if(confirm)draft[key].name=name;
+   editingMeal=null;
+   await tick();
+   dialog.querySelector<HTMLButtonElement>(`[data-rename-meal="${key}"]`)?.focus();
+ }
+
+ function renameKeydown(event:KeyboardEvent){
+   if(event.isComposing)return;
+   if(event.key==='Enter'||event.key==='Escape'){
+     event.preventDefault();
+     void finishRename(event.key==='Enter');
+   }
  }
 
  function changeMode(){
@@ -29,7 +61,7 @@
  }
  async function save(event:SubmitEvent){
    event.preventDefault();
-   if(saving)return;
+   if(saving||editingMeal!==null)return;
    if(!Object.values(draft).some(meal=>meal.enabled)){error='Ostavi barem jedan obrok uključen.';return;}
    if(Object.values(draft).some(meal=>!meal.name.trim())){error='Unesi naziv za svaki obrok.';return;}
    const names=enabled.map(key=>draft[key].name.trim().toLocaleLowerCase('hr'));
@@ -58,21 +90,30 @@
  <h3 id="meal-settings-title">Postavke obroka</h3>
  <form class="nutrition-form" onsubmit={save}>
    <fieldset disabled={saving}>
-     <legend>Prikaz obroka</legend>
+     <legend>Prikaz i naziv obroka</legend>
      {#each Object.entries(draft) as [key,item] (key)}
-       <button type="button" class="meal-switch" role="switch" aria-checked={item.enabled}
-         aria-label={item.name||mealLabels[key]} onclick={()=>item.enabled=!item.enabled}>
-         <span>{item.name||mealLabels[key]}</span>
-         <span class="switch-state" aria-hidden="true">
-           {item.enabled?'Uključeno':'Isključeno'} <span class="switch-track"></span>
-         </span>
-       </button>
-     {/each}
-   </fieldset>
-   <fieldset disabled={saving}>
-     <legend>Nazivi obroka</legend>
-     {#each Object.entries(draft) as [key,item] (key)}
-       <label>{mealLabels[key]}<input required maxlength="60" bind:value={item.name}/></label>
+       <div class="meal-setting">
+         <div class="meal-setting-row">
+           <span class="meal-name">{item.name}</span>
+           {#if editingMeal!==key}
+             <button type="button" class="btn rename-button" data-rename-meal={key} aria-label={'Preimenuj '+item.name}
+               disabled={editingMeal!==null} onclick={()=>startRename(key)}>Preimenuj</button>
+           {/if}
+           <button type="button" class="meal-switch" role="switch" aria-checked={item.enabled}
+             aria-label={item.name} title={item.enabled?'Uključeno':'Isključeno'} onclick={()=>item.enabled=!item.enabled}>
+             <span class="switch-track" aria-hidden="true"></span>
+           </button>
+         </div>
+         {#if editingMeal===key}
+           <div class="meal-rename">
+             <input aria-label={'Novi naziv za '+item.name} maxlength="60" bind:value={editedName} onkeydown={renameKeydown}/>
+             <button type="button" class="btn nutrition-primary rename-icon" aria-label="Potvrdi naziv" title="Potvrdi naziv"
+               disabled={!editedName.trim()} onclick={()=>finishRename(true)}>✓</button>
+             <button type="button" class="btn rename-icon" aria-label="Odustani od preimenovanja" title="Odustani od preimenovanja"
+               onclick={()=>finishRename(false)}>×</button>
+           </div>
+         {/if}
+       </div>
      {/each}
    </fieldset>
    <fieldset disabled={saving}>
@@ -101,7 +142,7 @@
    </fieldset>
    {#if error}<p class="error" role="alert">{error}</p>{/if}
    <div class="nutrition-actions">
-     <button type="submit" class="btn nutrition-primary" disabled={saving}>Spremi postavke</button>
+     <button type="submit" class="btn nutrition-primary" disabled={saving||editingMeal!==null}>Spremi postavke</button>
      <button type="button" class="btn" disabled={saving} onclick={()=>dialog.close()}>Odustani</button>
    </div>
  </form>
@@ -109,13 +150,18 @@
 
 <style>
  label {overflow-wrap:anywhere}
+ .meal-setting + .meal-setting {border-top:1px solid var(--line);padding-top:.45rem}
+ .meal-setting-row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.35rem;align-items:center}
+ .meal-name {overflow-wrap:anywhere}
+ .meal-setting-row .rename-button {padding-inline:.45rem;font-size:var(--text-detail)}
+ .meal-rename {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.35rem;margin-top:.35rem}
+ .meal-rename .rename-icon {min-width:44px;padding-inline:.35rem}
  .meal-switch {
-   display:flex;align-items:center;justify-content:space-between;gap:.6rem;
-   width:100%;min-height:44px;padding:.3rem .45rem;border:0;border-radius:.5rem;
-   color:var(--text);background:transparent;text-align:start;overflow-wrap:anywhere;
+   grid-column:3;display:grid;place-items:center;
+   min-width:44px;min-height:44px;padding:0;border:0;border-radius:.5rem;
+   color:var(--text);background:transparent;
  }
  .meal-switch:hover {background:var(--surface)}
- .switch-state {display:flex;align-items:center;gap:.4rem;flex:none;color:var(--muted);font-size:var(--text-detail)}
  .switch-track {width:2.4rem;height:1.35rem;display:flex;align-items:center;padding:2px;border-radius:1rem;background:var(--line)}
  .switch-track::before {content:'';width:1rem;height:1rem;border-radius:50%;background:var(--text)}
  .meal-switch[aria-checked=true] .switch-track {justify-content:flex-end;background:var(--cyan)}

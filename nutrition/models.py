@@ -22,6 +22,9 @@ class Nutrients(Input):
     carbs: Number | None = None
     fat: Number | None = None
     fiber: Number | None = None
+    sugars: Number | None = None
+    addedSugars: Number | None = None
+    saturatedFat: Number | None = None
 
 
 class NutrientObservation(Input):
@@ -29,6 +32,10 @@ class NutrientObservation(Input):
     value: Annotated[Decimal, Field(ge=0, max_digits=20, decimal_places=9, allow_inf_nan=False)] | None
     unit: str = Field(max_length=30)
     name: str = Field(default='', max_length=200)
+
+
+class WeightGoal(Input):
+    targetKg: Annotated[Number, Field(ge=1, le=999)]
 
 
 class UsdaSource(Input):
@@ -105,6 +112,9 @@ class Profile(Input):
     carbs: Positive | None = None
     fat: Positive | None = None
     fiber: Positive | None = None
+    sugars: Positive | None = None
+    addedSugars: Positive | None = None
+    saturatedFat: Positive | None = None
     restrictions: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=30)
     allergens: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=30)
     excludedFoods: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=30)
@@ -427,6 +437,9 @@ class CalculatedNutrients(BaseModel):
     carbs: Decimal | None = None
     fat: Decimal | None = None
     fiber: Decimal | None = None
+    sugars: Decimal | None = None
+    addedSugars: Decimal | None = None
+    saturatedFat: Decimal | None = None
 
 
 class IngredientSource(BaseModel):

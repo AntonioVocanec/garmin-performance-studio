@@ -6,11 +6,13 @@ import {
   DataZoomComponent,
   GridComponent,
   LegendComponent,
+  MarkLineComponent,
+  MarkPointComponent,
   TooltipComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 
-echarts.use([AriaComponent, BarChart, CanvasRenderer, DataZoomComponent, GridComponent, LegendComponent, LineChart, ScatterChart, TooltipComponent]);
+echarts.use([AriaComponent, BarChart, CanvasRenderer, DataZoomComponent, GridComponent, LegendComponent, LineChart, MarkLineComponent, MarkPointComponent, ScatterChart, TooltipComponent]);
 
 const chartReferenceColor = "#82979f";
 
@@ -27,10 +29,15 @@ function dayCoverageLabel(total: number, available: number): string {
 export function renderNutritionSeries(
   id: string,
   points: Point[],
-  series: { key: string; label: string; color: string }[],
+  series: { key: string; label: string; color: string; pointColorKey?: string; dashed?: boolean }[],
   unit: string,
   title = "Prehrana",
   rowKind: "records" | "days" = "records",
+  options: {
+    weightRange?: { start: string; end: string };
+    weightGoal?: { start: string; end: string; target: number; baseline?: number };
+    buckets?: boolean; bucketsLabel?:string; allowSingle?:boolean;
+  } = {},
 ): void {
   const normalized = points.map(point => ({
     ...point,
@@ -42,13 +49,17 @@ export function renderNutritionSeries(
   };
   const describePoint = (point: Point) => series.map(item => `${item.label}: ${formatValue(point, item.key)}`).join(", ");
   const valueCount = normalized.filter(point => series.some(item => valueOf(point, item.key) != null)).length;
-  const coverage = rowKind === "days" ? dayCoverageLabel(normalized.length, valueCount) : undefined;
-  const description = `${title}.${coverage ? ` ${coverage}.` : ""} ${normalized.map(point => `${fullDate(point.date)}. ${describePoint(point)}.`).join(" ")}`;
-  const target = prepareTarget(id, normalized, description, 220, valueCount);
+  const endDateKey = options.buckets ? "end" : undefined;
+  const formatRange = (point: Point) => options.buckets && point.end !== point.date
+    ? `${fullDate(point.date)} – ${fullDate(point.end)}` : fullDate(point.date);
+  const coverage = options.bucketsLabel ?? (rowKind === "days" ? dayCoverageLabel(normalized.length, valueCount) : undefined);
+  const description = `${title}.${coverage ? ` ${coverage}.` : ""} ${normalized.map(point => `${formatRange(point)}. ${describePoint(point)}.`).join(" ")}`;
+  const { weightRange, weightGoal } = options;
+  const target = prepareTarget(id, normalized, description, 220, valueCount, weightRange || options.allowSingle ? 1 : 2);
   const inspectorTarget = target ?? targetFor(id);
   if (inspectorTarget) {
     setChartInspector(inspectorTarget, title, normalized, "date",
-      series.map(item => ({ label: item.label, value: point => formatValue(point, item.key) })), undefined, coverage);
+      series.map(item => ({ label: item.label, value: point => formatValue(point, item.key) })), endDateKey, coverage);
     if (!target && coverage) {
       const empty = inspectorTarget.querySelector(".empty-chart");
       if (empty) empty.textContent = coverage + (valueCount ? ". Za graf su potrebna barem dva dana s vrijednostima." : "");
@@ -63,28 +74,55 @@ export function renderNutritionSeries(
     aria: { enabled: true, label: { description } },
     tooltip: {
       ...tooltipBase,
-      trigger: "axis",
+      trigger: weightRange ? "item" : "axis",
       formatter: (params: unknown) => {
         const first = (Array.isArray(params) ? params[0] : params) as { dataIndex?: number };
         const point = normalized[first?.dataIndex ?? -1];
         if (!point) return "";
-        return `${escapeTooltip(fullDate(point.date))}<br/>${series.map(item =>
+        return `${escapeTooltip(formatRange(point))}<br/>${series.map(item =>
           `${escapeTooltip(item.label)}: <b>${escapeTooltip(formatValue(point, item.key))}</b>`).join("<br/>")}`;
       },
     },
     legend: { bottom: 0, textStyle: { color: "#94a9ae" } },
     grid: { left: 48, right: 16, top: 20, bottom: 55 },
-    xAxis: { type: "category", data: normalized.map(point => shortDate(point.date)), axisLabel: { color: "#94a9ae" } },
-    yAxis: { type: "value", name: unit, axisLabel: { color: "#94a9ae" }, splitLine: { lineStyle: { color: "#24363e" } } },
+    useUTC: Boolean(weightRange),
+    xAxis: weightRange
+      ? { type: "time", min: weightRange.start, max: weightRange.end, axisLabel: { color: "#94a9ae", formatter: (value: number) => shortDate(new Date(value).toISOString()) } }
+      : { type: "category", data: normalized.map(point => shortDate(point.date)), axisLabel: { color: "#94a9ae" } },
+    yAxis: {
+      type: "value", name: unit, scale: Boolean(weightRange), axisLabel: { color: "#94a9ae" }, splitLine: { lineStyle: { color: "#24363e" } },
+      ...(weightGoal ? {
+        min: ({min}: {min:number})=>Math.floor(Math.min(min,weightGoal.target,weightGoal.baseline??min))-.5,
+        max: ({max}: {max:number})=>Math.ceil(Math.max(max,weightGoal.target,weightGoal.baseline??max))+.5,
+      } : {}),
+    },
     series: series.map(item => ({
-      name: item.label, type: "line", connectNulls: false,
-      data: normalized.map(point => valueOf(point, item.key)),
-      lineStyle: { color: item.color, width: 2.5 }, itemStyle: { color: item.color },
+      name: item.label, type: "line", connectNulls: false, showSymbol: true, symbolSize: 5,
+      data: normalized.map(point => {
+        const value = valueOf(point, item.key);
+        const color = item.pointColorKey && point[item.pointColorKey];
+        if (typeof color === "string" && value !== null) return { value, itemStyle: { color } };
+        return weightRange ? [point.date, value] : value;
+      }),
+      showAllSymbol: true,
+      lineStyle: { color: item.color, width: 2.5, type: item.dashed ? "dashed" : "solid" }, itemStyle: { color: item.color },
+      ...(weightGoal ? {
+        markLine: {
+          symbol: "none", silent: true, lineStyle: { color: "#81dfac", type: "dashed" },
+          label: { formatter: "Cilj", color: "#81dfac", position: "insideEndTop" },
+          data: [[{ coord: [weightGoal.start, weightGoal.target] }, { coord: [weightGoal.end, weightGoal.target] }]],
+        },
+        markPoint: {
+          silent: true, symbol: "circle", symbolSize: 9, itemStyle: { color: "#81dfac" },
+          label: { show: true, formatter: "Početak", position: "top", color: "#81dfac" },
+          data: weightGoal.baseline===undefined ? [] : [{coord: [weightGoal.start,weightGoal.baseline]}],
+        },
+      } : {}),
       emphasis: { focus: "series", lineStyle: { width: 4 } }, blur: { lineStyle: { opacity: .15 } },
     })),
   } as EChartsOption);
   chart?.resize();
-  if (chart) bindTimeSeriesInteractions(chart, target, normalized, "date", undefined, describePoint);
+  if (chart) bindTimeSeriesInteractions(chart, target, normalized, "date", endDateKey, describePoint, Boolean(weightRange));
 }
 
 export function renderAnalyticsSeries(id:string,points:Record<string,unknown>[],series:{key:string;label:string;color:string}[],unit:string,title:string):void {
@@ -477,6 +515,7 @@ function bindTimeSeriesInteractions(
   dateKey: string,
   endDateKey?: string,
   describePoint: (point: Point) => string = () => "",
+  timeAxis = false,
 ): void {
   const previous = timeSeriesBindings.get(target);
   if (previous) {
@@ -493,6 +532,16 @@ function bindTimeSeriesInteractions(
     if (!chart.containPixel({ gridIndex: 0 }, [x, y])) return;
     const axisValue = chart.convertFromPixel({ xAxisIndex: 0 }, x);
     if (axisValue == null) return;
+    if (timeAxis) {
+      let closest = -1;
+      let distance = Infinity;
+      points.forEach((point, index) => {
+        const difference = Math.abs(Date.parse(String(point[dateKey])) - Number(axisValue));
+        if (difference < distance) { closest = index; distance = difference; }
+      });
+      if (closest >= 0) emitDateSelection(target, points, dateKey, closest, endDateKey);
+      return;
+    }
     const exactDate = String(axisValue).slice(0, 10);
     const index = /^\d{4}-\d{2}-\d{2}$/.test(exactDate)
       ? points.findIndex((point) => String(point[dateKey] ?? "").slice(0, 10) === exactDate)
@@ -638,11 +687,11 @@ export function disposeChartsInside(container: HTMLElement): void {
   });
 }
 
-function prepareTarget(id: string, points: Point[], ariaLabel: string, height: number, valueCount = points.length): HTMLElement | null {
+function prepareTarget(id: string, points: Point[], ariaLabel: string, height: number, valueCount = points.length, minimumValues = 2): HTMLElement | null {
   const target = targetFor(id);
   if (!target) return null;
   disposeTarget(target);
-  if (valueCount < 2) {
+  if (valueCount < minimumValues) {
     target.innerHTML = `<div class="empty-chart">${insufficientDataMessage(valueCount)}</div>`;
     return null;
   }

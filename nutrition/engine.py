@@ -2,7 +2,8 @@
 from decimal import Decimal, ROUND_HALF_UP
 from .repository import DomainError
 
-KEYS = ('kcal', 'protein', 'carbs', 'fat', 'fiber')
+LABEL_KEYS = ('sugars', 'addedSugars', 'saturatedFat')
+KEYS = ('kcal', 'protein', 'carbs', 'fat', 'fiber', *LABEL_KEYS)
 MIN_QUANTITY = Decimal('0.001')
 
 

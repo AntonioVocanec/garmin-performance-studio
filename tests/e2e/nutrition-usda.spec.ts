@@ -18,7 +18,7 @@ async function openEditor(page:Page) {
 
 function fixture() {
   const sourceId=String(Math.floor(100000000+Math.random()*800000000));
-  const nutrients:Nutrients={kcal:'300',protein:'12',carbs:'60',fat:'0',fiber:null};
+  const nutrients:Nutrients={kcal:'300',protein:'12',carbs:'60',fat:'0',fiber:null,sugars:'5',addedSugars:null,saturatedFat:'0'};
   const hit={sourceId,name:'Synthetic rolled oats',dataType:'Branded',brand:'Test'};
   const draft={sourceId,source:'USDA FoodData Central · /100 g',nutrients,micronutrients:{},
     nutritionData:{usda:{description:hit.name,dataType:hit.dataType,nutrients,carbDefinition:'unknown',energyMethod:'usda_1008'},
@@ -45,7 +45,10 @@ for (const width of [1280,390]) {
     await editor.getByRole('button',{name:'Pregledaj '+hit.name}).press('Enter');
     await expect(kcal).toHaveValue('300');
     await expect(editor.getByLabel('Vlakna · g na 100 g')).toHaveValue('');
-    await expect(editor.getByLabel('Masti · g na 100 g')).toHaveValue('0');
+    await expect(editor.getByLabel('Masti · g na 100 g',{exact:true})).toHaveValue('0');
+    await expect(editor.getByLabel('Zasićene masti · g na 100 g',{exact:true})).toHaveValue('0');
+    await expect(editor.getByLabel('Ukupni šećeri · g na 100 g',{exact:true})).toHaveValue('5');
+    await expect(editor.getByLabel('Dodani šećeri · g na 100 g',{exact:true})).toHaveValue('');
     await expect(editor.getByLabel('Sastav i alergeni provjereni na izvoru')).toHaveCount(0);
     expect(await foods()).toHaveLength(0);
     await kcal.fill('333');
@@ -53,7 +56,7 @@ for (const width of [1280,390]) {
     await editor.getByRole('button',{name:'Spremi',exact:true}).click();
     await expect.poll(async()=>(await foods()).length).toBe(1);
     const [saved]=await foods();
-    expect(saved).toMatchObject({name,state:'dry',allergensKnown:false,sourceId:hit.sourceId,nutrients:{kcal:'333',fiber:null,fat:'0'},
+    expect(saved).toMatchObject({name,state:'dry',allergensKnown:false,sourceId:hit.sourceId,nutrients:{kcal:'333',fiber:null,fat:'0',sugars:'5',addedSugars:null,saturatedFat:'0'},
       nutritionData:{energyMethod:'unknown',usda:{description:hit.name,nutrients:{kcal:'300'}}}});
     await editor.getByLabel('Naziv',{exact:true}).fill(name);
     await search.click();

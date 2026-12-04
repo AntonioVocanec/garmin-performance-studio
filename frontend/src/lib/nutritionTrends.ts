@@ -1,0 +1,101 @@
+import {comparisonNutrients,type Diary,type Energy,type Nutrients} from './nutritionApi';
+
+export type TrendDay=Omit<Diary,'entries'|'micronutrients'>;
+export type TrendBucket={date:string;end:string;days:TrendDay[]};
+export type Grouping='day'|'week'|'month';
+
+export const trendMetrics=[
+  {key:'protein',label:'Proteini',rule:'minimum'},
+  {key:'carbs',label:'Ugljikohidrati',rule:'maximum'},
+  {key:'fiber',label:'Vlakna',rule:'minimum'},
+  {key:'fat',label:'Ukupne masti',rule:'neutral'},
+  {key:'sugars',label:'Ukupni šećeri',rule:'maximum'},
+  {key:'addedSugars',label:'Dodani šećeri',rule:'maximum'},
+  {key:'saturatedFat',label:'Zasićene masti',rule:'maximum'},
+] as const;
+export type TrendMetric=typeof trendMetrics[number];
+export type TrendMetricKey=TrendMetric['key'];
+
+export function reading(value:string|number|null|undefined):number|null{
+  if(value==null||String(value).trim()==='')return null;
+  const number=Number(value);
+  return Number.isFinite(number)?number:null;
+}
+
+export function mean(values:(number|null)[]):number|null{
+  const known=values.filter((value):value is number=>value!==null);
+  return known.length?known.reduce((sum,value)=>sum+value,0)/known.length:null;
+}
+
+export function groupTrendDays(days:TrendDay[],grouping:Grouping):TrendBucket[]{
+  const buckets=new Map<string,TrendBucket>();
+  for(const day of days){
+    const value=new Date(day.date+'T12:00:00Z');
+    if(grouping==='week')value.setUTCDate(value.getUTCDate()-(value.getUTCDay()+6)%7);
+    const key=grouping==='month'?day.date.slice(0,7):value.toISOString().slice(0,10);
+    const bucket=buckets.get(key);
+    if(bucket){bucket.days.push(day);bucket.end=day.date}
+    else buckets.set(key,{date:day.date,end:day.date,days:[day]});
+  }
+  return [...buckets.values()];
+}
+
+export function nutrientSummary(days:TrendDay[],key:TrendMetricKey){
+  const values=days.map(day=>{
+    const nutrition:Nutrients=key==='carbs'?comparisonNutrients(day):day.nutrients;
+    return {value:reading(nutrition[key]),target:reading(day.targets?.[key]),
+      estimated:key==='carbs'&&day.carbComparison==='estimated'};
+  });
+  const comparable=values.flatMap(({value,target})=>value===null||target===null?[]:[{value,target}]);
+  return {
+    value:mean(values.map(row=>row.value)),
+    target:mean(comparable.map(row=>row.target))??mean(values.map(row=>row.target)),
+    difference:mean(comparable.map(({value,target})=>value-target)),
+    available:values.filter(row=>row.value!==null).length,
+    compared:comparable.length,
+    estimated:values.filter(row=>row.value!==null&&row.estimated).length,
+  };
+}
+
+export function nutrientStatus(rule:TrendMetric['rule'],difference:number|null){
+  if(difference===null)return {text:'',color:null};
+  const rounded=Math.round(Math.abs(difference)*10)/10;
+  if(rounded===0)return {text:'Na cilju',color:rule==='minimum'?'#81dfac':null};
+  if(rule==='minimum'&&difference>0)return {text:'Cilj dosegnut',color:'#81dfac'};
+  if(rule==='maximum'&&difference>0)return {text:'Iznad cilja',color:'#ff9c9c'};
+  return {text:difference>0?'Iznad cilja':'Ispod cilja',color:null};
+}
+
+export function dailyEnergy(days:TrendDay[],history:NonNullable<Energy['history']>,selected:Energy|null){
+  const expenditure=new Map(history.map(row=>[row.date,row]));
+  if(selected&&!expenditure.has(selected.date)){
+    expenditure.set(selected.date,{date:selected.date,totalCalories:selected.totalCalories,provisional:selected.provisional});
+  }
+  return days.map(day=>{
+    const intake=reading(day.nutrients.kcal);
+    const official=expenditure.get(day.date);
+    const spent=reading(official?.totalCalories);
+    const provisional=official?.provisional||selected?.date===day.date&&(selected.provisional||selected.status==='partial');
+    const target=reading(day.targets?.calories);
+    return {
+      date:day.date,intake,expenditure:spent,
+      budget:day.complete&&intake!==null&&target!==null&&target>0?intake-target:null,
+      balance:day.complete&&!provisional&&intake!==null&&spent!==null?intake-spent:null,
+    };
+  });
+}
+
+export function summarizeEnergy(points:ReturnType<typeof dailyEnergy>,key:'budget'|'balance'){
+  const values=points.map(point=>point[key]).filter(value=>value!==null);
+  return {average:mean(values),available:values.length};
+}
+
+export function averageEnergy(points:ReturnType<typeof dailyEnergy>,grouped:TrendBucket[]){
+  const byDay=new Map(points.map(point=>[point.date,point]));
+  return grouped.map(bucket=>{
+    const values=bucket.days.map(day=>byDay.get(day.date)!);
+    return {date:bucket.date,end:bucket.end,
+      intake:mean(values.map(day=>day.intake)),expenditure:mean(values.map(day=>day.expenditure)),
+      budget:mean(values.map(day=>day.budget)),balance:mean(values.map(day=>day.balance))};
+  });
+}

@@ -86,4 +86,17 @@ def migration_14(db: sqlite3.Connection) -> None:
                "gtin TEXT PRIMARY KEY NOT NULL, food_id TEXT NOT NULL REFERENCES nutrition_foods(id))")
 
 
-MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14}
+def migration_15(db: sqlite3.Connection) -> None:
+    db.execute("""CREATE TABLE nutrition_weight_goals (
+        id TEXT PRIMARY KEY, started_on TEXT NOT NULL, started_at_ms INTEGER NOT NULL,
+        start_measurement_on TEXT NOT NULL, start_weight INTEGER NOT NULL CHECK(start_weight>0),
+        target_weight INTEGER NOT NULL CHECK(target_weight>0 AND target_weight<>start_weight),
+        completed_on TEXT, completed_weight INTEGER CHECK(completed_weight>0), cancelled_on TEXT,
+        CHECK((completed_on IS NULL)=(completed_weight IS NULL)),
+        CHECK(completed_on IS NULL OR cancelled_on IS NULL)
+    )""")
+    db.execute("""CREATE UNIQUE INDEX nutrition_one_active_weight_goal
+        ON nutrition_weight_goals ((1)) WHERE completed_on IS NULL AND cancelled_on IS NULL""")
+
+
+MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15}

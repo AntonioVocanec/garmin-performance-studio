@@ -77,6 +77,29 @@ class ArchiveMigrationTests(unittest.TestCase):
             self.assertEqual(verified.execute("PRAGMA quick_check").fetchone()[0], "ok")
 
 
+    def test_v14_upgrade_adds_weight_goal_storage_and_preserves_every_existing_table(self) -> None:
+        core.initialize_archive()
+        def contents(db):
+            names = [name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+            return {name:db.execute(f'SELECT * FROM "{name}"').fetchall()
+                    for name in names if name != "nutrition_weight_goals"}
+        with core.archive_connection() as db:
+            db.execute("DROP TABLE nutrition_weight_goals")
+            db.execute("PRAGMA user_version=14")
+            previous = contents(db)
+        core._archive_schema_ready = False
+        core.initialize_archive()
+        with core.archive_connection() as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 15)
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [('ok',)])
+            self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+            self.assertEqual(db.execute("SELECT * FROM nutrition_weight_goals").fetchall(), [])
+            self.assertEqual(contents(db), previous)
+        backup = sorted(core.BACKUP_DIR.glob('*.sqlite3'))[-1]
+        with closing(sqlite3.connect(backup)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 14)
+            self.assertEqual(contents(db), previous)
+
     def test_upgrades_version_three_without_replacing_existing_health_records(self) -> None:
         with closing(sqlite3.connect(core.ARCHIVE_PATH)) as db:
             core._migration_2(db)

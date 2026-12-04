@@ -40,7 +40,8 @@ def parse_product(payload, code):
     if not isinstance(values, dict):
         values = {}
     for field, key in {'energy-kcal':'kcal', 'proteins':'protein', 'carbohydrates':'carbs',
-                       'fat':'fat', 'fiber':'fiber'}.items():
+                       'fat':'fat', 'fiber':'fiber', 'sugars':'sugars',
+                       'added-sugars':'addedSugars', 'saturated-fat':'saturatedFat'}.items():
         field += '_100g'
         try:
             value = Decimal(str(values.get(field)))
