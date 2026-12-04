@@ -60,7 +60,11 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
   return result.data;
 }
 export const fmt=(value:unknown,digits=1):string=>value===null||value===undefined||value===''?'—':Number(value).toLocaleString('hr-HR',{maximumFractionDigits:digits});
-export const mealLabels:Record<string,string>={breakfast:'Doručak',lunch:'Ručak',snack:'Međuobrok',dinner:'Večera'};
+export const mealLabels:Record<string,string>={
+  breakfast:'Doručak',morning_snack:'Prijepodnevni međuobrok',lunch:'Ručak',
+  snack:'Međuobrok',dinner:'Večera',evening_snack:'Večernji snack',
+};
+export const defaultMealEnabled=(key:string)=>key!=='morning_snack'&&key!=='evening_snack';
 export const locationLabels:Record<string,string>={pantry:'Smočnica',fridge:'Hladnjak',freezer:'Zamrzivač'};
 
 export interface ConsumptionReport {

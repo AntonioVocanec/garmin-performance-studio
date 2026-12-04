@@ -227,3 +227,5 @@ Rad je započet prema sažetku razgovora Product Lab. Nakon što je izvorni plan
 - Potvrda potpunog dnevnika i pojednostavljeno zaglavlje Prehrane aktivirani su uz restart. Provjereni su posluženi build, prikaz potvrde uz simulirani upis i podudaranje svih 37 tablica s kopijom prije aktivacije.
 - Postavke obroka u razvojnoj verziji omogućuju preimenovanje, uključivanje i isključivanje iz dnevnika. Kalorijski ciljevi podržavaju raspodjelu od 100 % ili fiksne kcal, uz prikaz unosa po obroku i provjeru zbroja nakon zaokruživanja.
 - Postavke obroka aktivirane su na dashboardu uz restart. Potvrđeni su prikaz raspodjele od 100 %, podudaranje posluženog builda i očuvanje podataka u svih 37 tablica.
+- Postavke obroka u razvojnoj verziji koriste prekidače Uključeno / Isključeno i šest fiksnih mjesta. Prijepodnevni međuobrok i večernji snack početno su isključeni. Uključeni obroci dostupni su u dnevniku, povijesti i raspodjeli cilja.
+- Postavke sa šest obroka aktivirane su na dashboardu uz restart. Aktivni build i raspodjela od 100 % provjereni su na 320 px. Svih 37 tablica podudara se sa sigurnosnom kopijom prije aktivacije.

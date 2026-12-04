@@ -5,14 +5,14 @@
  import UsdaFoodPicker from './UsdaFoodPicker.svelte';
  import {DashboardApiError} from '../lib/api';
  import {nutritionApi,fmt,mealLabels,type Food,type Recipe,type UsdaDraft,type BarcodeProduct} from '../lib/nutritionApi';
- let {mode,foods,onchange,recipe=null,food=null,showLookup=false,initialName='',initialDraft=null,savedLabel='Spremi',suggestSimilar=false,stock=null,saving=$bindable(false),onexisting,onrefresh,barcode=null,onRecipeSaved,onIngredientPicker,onIngredientReceipt,recipeLogDate}:{
+ let {mode,foods,onchange,recipe=null,food=null,showLookup=false,initialName='',initialDraft=null,savedLabel='Spremi',suggestSimilar=false,stock=null,saving=$bindable(false),onexisting,onrefresh,barcode=null,onRecipeSaved,onIngredientPicker,onIngredientReceipt,recipeLogDate,categories=mealLabels}:{
    mode:'food'|'recipe';foods:Food[];onchange?:(savedFood?:Food)=>Promise<void>;recipe?:Recipe|null;food?:Food|null;
    showLookup?:boolean;initialName?:string;initialDraft?:UsdaDraft|null;savedLabel?:string;suggestSimilar?:boolean;stock?:Map<string,number>|null;
    saving?:boolean;onexisting?:(f:Food)=>void;onrefresh?:()=>Promise<void>;barcode?:{code:string;product:BarcodeProduct|null}|null;
    onRecipeSaved?:(saved:Recipe,log:boolean)=>Promise<void>;
    onIngredientPicker?:(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft?:UsdaDraft)=>void;
    onIngredientReceipt?:(food:Food)=>void;
-   recipeLogDate?:string;
+   recipeLogDate?:string;categories?:Record<string,string>;
  }=$props();
  let destroyed=false;
  onDestroy(()=>{destroyed=true});
@@ -265,7 +265,7 @@
        <label>Vrijeme · min<input inputmode="numeric" pattern="[0-9]+" bind:value={minutes}/></label>
        <label>Način pripreme<select bind:value={method}><option value="other">Ostalo</option><option value="instant_pot">Instant Pot</option><option value="one_pot">One-pot</option><option value="oven">Pećnica</option><option value="air_fryer">Air fryer</option></select></label>
        <label>Prehrambena oznaka<input bind:value={tags} placeholder="vegetarijansko, bez jaja"/></label>
-       <label>Obrok<select bind:value={category}>{#each Object.entries(mealLabels) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
+       <label>Obrok<select bind:value={category}>{#each Object.entries(categories) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
      </div>
    </details>
  {/if}

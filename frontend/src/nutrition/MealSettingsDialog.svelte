@@ -1,5 +1,5 @@
 <script lang="ts">
- import {fmt,mealLabels,nutritionApi,type MealTargets,type MealSetting,type Profile} from '../lib/nutritionApi';
+ import {fmt,mealLabels,defaultMealEnabled,nutritionApi,type MealTargets,type MealSetting,type Profile} from '../lib/nutritionApi';
 
  import {mealCalories} from '../lib/mealTargets';
  let {profile,goal,disabled,onsaved}:{profile:Profile;goal:number|null;disabled:boolean;onsaved:(profile:Profile)=>void}=$props();
@@ -16,7 +16,7 @@
 
  function open(){
    version=profile.version;
-   draft=Object.fromEntries(Object.entries(mealLabels).map(([key,name])=>[key,{...(profile.mealSettings?.[key]??{name,enabled:true})}]));
+   draft=Object.fromEntries(Object.entries(mealLabels).map(([key,name])=>[key,{...(profile.mealSettings?.[key]??{name,enabled:defaultMealEnabled(key)})}]));
    mode=profile.mealTargets?.mode??'none';
    amounts=Object.fromEntries(Object.keys(draft).map(key=>[key,String(profile.mealTargets?.amounts[key]??'')]));
    error='';
@@ -32,7 +32,7 @@
    if(saving)return;
    if(!Object.values(draft).some(meal=>meal.enabled)){error='Ostavi barem jedan obrok uključen.';return;}
    if(Object.values(draft).some(meal=>!meal.name.trim())){error='Unesi naziv za svaki obrok.';return;}
-   const names=Object.values(draft).map(meal=>meal.name.trim().toLocaleLowerCase('hr'));
+   const names=enabled.map(key=>draft[key].name.trim().toLocaleLowerCase('hr'));
    if(new Set(names).size!==names.length){error='Svaki obrok mora imati različit naziv.';return;}
    if(mode!=='none'){
      const maximum=mode==='percent'?100:999999999;
@@ -60,7 +60,13 @@
    <fieldset disabled={saving}>
      <legend>Prikaz obroka</legend>
      {#each Object.entries(draft) as [key,item] (key)}
-       <label class="nutrition-check"><input type="checkbox" bind:checked={item.enabled}/><span>{item.name||mealLabels[key]}</span></label>
+       <button type="button" class="meal-switch" role="switch" aria-checked={item.enabled}
+         aria-label={item.name||mealLabels[key]} onclick={()=>item.enabled=!item.enabled}>
+         <span>{item.name||mealLabels[key]}</span>
+         <span class="switch-state" aria-hidden="true">
+           {item.enabled?'Uključeno':'Isključeno'} <span class="switch-track"></span>
+         </span>
+       </button>
      {/each}
    </fieldset>
    <fieldset disabled={saving}>
@@ -103,5 +109,16 @@
 
 <style>
  label {overflow-wrap:anywhere}
+ .meal-switch {
+   display:flex;align-items:center;justify-content:space-between;gap:.6rem;
+   width:100%;min-height:44px;padding:.3rem .45rem;border:0;border-radius:.5rem;
+   color:var(--text);background:transparent;text-align:start;overflow-wrap:anywhere;
+ }
+ .meal-switch:hover {background:var(--surface)}
+ .switch-state {display:flex;align-items:center;gap:.4rem;flex:none;color:var(--muted);font-size:var(--text-detail)}
+ .switch-track {width:2.4rem;height:1.35rem;display:flex;align-items:center;padding:2px;border-radius:1rem;background:var(--line)}
+ .switch-track::before {content:'';width:1rem;height:1rem;border-radius:50%;background:var(--text)}
+ .meal-switch[aria-checked=true] .switch-track {justify-content:flex-end;background:var(--cyan)}
+ .meal-switch[aria-checked=true] .switch-track::before {background:var(--bg)}
  fieldset {min-width:0;margin:0;padding:.6rem;display:grid;gap:.45rem;border:1px solid var(--line);border-radius:.5rem}
 </style>

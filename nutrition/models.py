@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 Number = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=3, allow_inf_nan=False)]
 Positive = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3, allow_inf_nan=False)]
 Money = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4, allow_inf_nan=False)]
-Meal = Literal['breakfast', 'lunch', 'dinner', 'snack']
+Meal = Literal['breakfast', 'morning_snack', 'lunch', 'snack', 'dinner', 'evening_snack']
+OPTIONAL_MEALS = frozenset({'morning_snack', 'evening_snack'})
 Location = Literal['pantry', 'fridge', 'freezer']
 
 
@@ -78,16 +79,17 @@ class MealSettingsUpdate(Input):
 
     @model_validator(mode='after')
     def validate_meals(self):
-        if set(self.meals) != {'breakfast', 'lunch', 'snack', 'dinner'}:
-            raise ValueError('Postavke moraju sadržavati sva četiri obroka.')
+        standard_meals = {'breakfast', 'lunch', 'snack', 'dinner'}
+        if set(self.meals) not in (standard_meals, standard_meals | OPTIONAL_MEALS):
+            raise ValueError('Postavke moraju sadržavati četiri osnovna obroka, uz oba dodatna mjesta ako se koriste.')
         if not any(meal.enabled for meal in self.meals.values()):
             raise ValueError('Ostavi barem jedan obrok uključen.')
-        names = {meal.name.casefold() for meal in self.meals.values()}
-        if len(names) != len(self.meals):
+        names = [meal.name.casefold() for meal in self.meals.values() if meal.enabled]
+        if len(set(names)) != len(names):
             raise ValueError('Svaki obrok mora imati različit naziv.')
         if self.targets is not None:
             if self.targets.amounts.keys() != self.meals.keys():
-                raise ValueError('Unesi ciljeve za sva četiri obroka.')
+                raise ValueError('Unesi ciljeve za sva mjesta u postavkama.')
             if self.targets.mode == 'percent':
                 if any(value > 100 for value in self.targets.amounts.values()):
                     raise ValueError('Postotak obroka mora biti od 0 do 100.')

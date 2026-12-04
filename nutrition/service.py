@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
 from .engine import KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
 from .cooking import cooking_plan
+from .models import OPTIONAL_MEALS
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
 from .availability import lot_availability, available_lots
@@ -54,6 +55,8 @@ class NutritionService:
             version = profile.pop('version')
             if version != data['expectedVersion']:
                 raise DomainError('Profil je u međuvremenu izmijenjen. Osvježi prehranu i pokušaj ponovno.')
+            if not OPTIONAL_MEALS <= data['meals'].keys() and OPTIONAL_MEALS & profile.get('mealSettings', {}).keys():
+                raise DomainError('Osvježi aplikaciju prije spremanja postavki dodatnih obroka.')
             profile.update(mealSettings=data['meals'], mealTargets=data['targets'])
             db.execute('INSERT INTO nutrition_profiles VALUES (1,?,?) ON CONFLICT(id) DO UPDATE '
                        'SET data_json=excluded.data_json,version=excluded.version', (dumps(profile), version + 1))
@@ -61,7 +64,7 @@ class NutritionService:
 
     def _require_enabled_meal(self, db, meal):
         settings = self.profile(db).get('mealSettings', {})
-        if not settings.get(meal, {}).get('enabled', True):
+        if not settings.get(meal, {}).get('enabled', meal not in OPTIONAL_MEALS):
             raise DomainError('Odabrani obrok je isključen u postavkama. Odaberi uključen obrok.')
 
     def food(self, db, food_id):

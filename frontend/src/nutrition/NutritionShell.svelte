@@ -3,7 +3,7 @@
  import NutritionConsumption from './NutritionConsumption.svelte';
  import {foodStockLabel, matchingFoods, stockByFood} from '../lib/foodSearch';
  import {DashboardApiError} from '../lib/api';
- import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft} from '../lib/nutritionApi';
+ import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
@@ -125,12 +125,14 @@
  const stockOverview=$derived(overviewResponse?.diary.date===receiptToday()?overviewResponse:null);
  const mealChoices=$derived(Object.entries(mealLabels).map(([key,defaultName])=>({
    key, label:profile.mealSettings?.[key]?.name??defaultName,
-   enabled:profile.mealSettings?.[key]?.enabled??true,
+   enabled:profile.mealSettings?.[key]?.enabled??defaultMealEnabled(key),
  })));
  const enabledMeals=$derived(mealChoices.filter(meal=>meal.enabled));
  const diaryMealLabels=$derived(Object.fromEntries(mealChoices.map(({key,label})=>[key,label])));
  const calorieGoal=$derived(dailyCalories(diary?.targets.calories));
  const caloriesByMeal=$derived(mealCalories(profile.mealTargets,calorieGoal,enabledMeals.map(meal=>meal.key)));
+ const recipeCategories=$derived(Object.fromEntries(mealChoices
+   .filter(meal=>meal.enabled||meal.key===(recipeEdit?.category??'lunch')).map(({key,label})=>[key,label])));
  const dayMeals=$derived(mealChoices.map(meal=>({
    ...meal, targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
  })).filter(meal=>meal.enabled||meal.entries.length));
@@ -880,7 +882,7 @@
  <details class="panel nutrition-details" open={Boolean(recipeEdit)}>
    <summary>{recipeEdit?'Uredi recept':'Novi recept'}</summary>
    {#key recipeEdit?.id}
-     <CatalogEditor mode="recipe" bind:saving={savingRecipe} {foods} recipe={recipeEdit} onIngredientReceipt={openReceipt} stock={stockByFood(inventoryLots)}
+     <CatalogEditor mode="recipe" bind:saving={savingRecipe} {foods} recipe={recipeEdit} categories={recipeCategories} onIngredientReceipt={openReceipt} stock={stockByFood(inventoryLots)}
        {onRecipeSaved} onIngredientPicker={pickRecipeIngredient} recipeLogDate={date}/>
    {/key}
    {#if recipeEdit}<button class="btn" disabled={savingRecipe} onclick={()=>recipeEdit=null}>Završi uređivanje</button>{/if}
