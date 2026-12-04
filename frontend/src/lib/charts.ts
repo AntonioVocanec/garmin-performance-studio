@@ -37,6 +37,7 @@ export function renderNutritionSeries(
     weightRange?: { start: string; end: string };
     weightGoal?: { start: string; end: string; target: number; baseline?: number };
     buckets?: boolean; bucketsLabel?:string; allowSingle?:boolean;
+    intakeStack?: { intakeKey: string; targetKey: string; aboveColor: string; aboveLabel?: string };
   } = {},
 ): void {
   const normalized = points.map(point => ({
@@ -54,7 +55,7 @@ export function renderNutritionSeries(
     ? `${fullDate(point.date)} – ${fullDate(point.end)}` : fullDate(point.date);
   const coverage = options.bucketsLabel ?? (rowKind === "days" ? dayCoverageLabel(normalized.length, valueCount) : undefined);
   const description = `${title}.${coverage ? ` ${coverage}.` : ""} ${normalized.map(point => `${formatRange(point)}. ${describePoint(point)}.`).join(" ")}`;
-  const { weightRange, weightGoal } = options;
+  const { weightRange, weightGoal, intakeStack } = options;
   const target = prepareTarget(id, normalized, description, 220, valueCount, weightRange || options.allowSingle ? 1 : 2);
   const inspectorTarget = target ?? targetFor(id);
   if (inspectorTarget) {
@@ -83,7 +84,7 @@ export function renderNutritionSeries(
           `${escapeTooltip(item.label)}: <b>${escapeTooltip(formatValue(point, item.key))}</b>`).join("<br/>")}`;
       },
     },
-    legend: { bottom: 0, textStyle: { color: "#94a9ae" } },
+    legend: { bottom: 0, textStyle: { color: "#94a9ae" }, selectedMode: !intakeStack },
     grid: { left: 48, right: 16, top: 20, bottom: 55 },
     useUTC: Boolean(weightRange),
     xAxis: weightRange
@@ -96,31 +97,47 @@ export function renderNutritionSeries(
         max: ({max}: {max:number})=>Math.ceil(Math.max(max,weightGoal.target,weightGoal.baseline??max))+.5,
       } : {}),
     },
-    series: series.map(item => ({
-      name: item.label, type: "line", connectNulls: false, showSymbol: true, symbolSize: 5,
-      data: normalized.map(point => {
-        const value = valueOf(point, item.key);
-        const color = item.pointColorKey && point[item.pointColorKey];
-        if (typeof color === "string" && value !== null) return { value, itemStyle: { color } };
-        return weightRange ? [point.date, value] : value;
-      }),
-      showAllSymbol: true,
-      lineStyle: { color: item.color, width: 2.5, type: item.dashed ? "dashed" : "solid" }, itemStyle: { color: item.color },
-      ...(weightGoal ? {
-        markLine: {
-          symbol: "none", silent: true, lineStyle: { color: "#81dfac", type: "dashed" },
-          label: { formatter: "Cilj", color: "#81dfac", position: "insideEndTop" },
-          data: [[{ coord: [weightGoal.start, weightGoal.target] }, { coord: [weightGoal.end, weightGoal.target] }]],
-        },
-        markPoint: {
-          silent: true, symbol: "circle", symbolSize: 9, itemStyle: { color: "#81dfac" },
-          label: { show: true, formatter: "Početak", position: "top", color: "#81dfac" },
-          data: weightGoal.baseline===undefined ? [] : [{coord: [weightGoal.start,weightGoal.baseline]}],
-        },
-      } : {}),
-      emphasis: { focus: "series", lineStyle: { width: 4 } }, blur: { lineStyle: { opacity: .15 } },
-    })),
-  } as EChartsOption);
+    series: series.flatMap<Record<string, unknown>>(item => {
+      if (intakeStack && item.key === intakeStack.intakeKey) {
+        const segments = normalized.map(point => {
+          const intake = valueOf(point, item.key);
+          const goal = valueOf(point, intakeStack.targetKey);
+          if (intake === null) return { base: null, above: null };
+          return goal === null ? { base: intake, above: null }
+            : { base: Math.min(intake, goal), above: Math.max(0, intake - goal) };
+        });
+        const column = { type: "bar", stack: "intake", barMaxWidth: 42, z: 2 };
+        return [
+          { ...column, name: "Unos", data: segments.map(point => point.base), itemStyle: { color: item.color } },
+          { ...column, name: intakeStack.aboveLabel ?? "Dio iznad cilja", data: segments.map(point => point.above), itemStyle: { color: intakeStack.aboveColor } },
+        ];
+      }
+      return [{
+        name: item.label, type: "line", z: 3, connectNulls: false, showSymbol: true, symbolSize: 5,
+        data: normalized.map(point => {
+          const value = valueOf(point, item.key);
+          const color = item.pointColorKey && point[item.pointColorKey];
+          if (typeof color === "string" && value !== null) return { value, itemStyle: { color } };
+          return weightRange ? [point.date, value] : value;
+        }),
+        showAllSymbol: true,
+        lineStyle: { color: item.color, width: 2.5, type: item.dashed ? "dashed" : "solid" }, itemStyle: { color: item.color },
+        ...(weightGoal ? {
+          markLine: {
+            symbol: "none", silent: true, lineStyle: { color: "#81dfac", type: "dashed" },
+            label: { formatter: "Cilj", color: "#81dfac", position: "insideEndTop" },
+            data: [[{ coord: [weightGoal.start, weightGoal.target] }, { coord: [weightGoal.end, weightGoal.target] }]],
+          },
+          markPoint: {
+            silent: true, symbol: "circle", symbolSize: 9, itemStyle: { color: "#81dfac" },
+            label: { show: true, formatter: "Početak", position: "top", color: "#81dfac" },
+            data: weightGoal.baseline===undefined ? [] : [{coord: [weightGoal.start,weightGoal.baseline]}],
+          },
+        } : {}),
+        emphasis: { focus: "series", lineStyle: { width: 4 } }, blur: { lineStyle: { opacity: .15 } },
+      }];
+    }),
+  } as EChartsOption, { replaceMerge: ["series"] });
   chart?.resize();
   if (chart) bindTimeSeriesInteractions(chart, target, normalized, "date", endDateKey, describePoint, Boolean(weightRange));
 }

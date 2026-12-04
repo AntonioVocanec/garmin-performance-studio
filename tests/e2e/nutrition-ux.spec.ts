@@ -28,25 +28,53 @@ test.describe('Nutrition chart day coverage', () => {
     const days=dates.map((date,index)=>({...missingDay(date),complete:![3,6].includes(index),
       nutrients:{...missingDay(date).nutrients,kcal:intake[index]},targets:{calories:targets[index]}}));
     const total=[2400,2000,null,2000,1800,2300,null];
+    const history=dates.map((date,index)=>({date,totalCalories:total[index],provisional:index===5}));
+    await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history}}}));
+    await page.route('**/api/nutrition/trends/weight?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
     await page.route('**/api/nutrition/analytics?**',route=>route.fulfill({json:{ok:true,data:days}}));
     await page.route('**/api/nutrition/energy**',route=>route.fulfill({json:{ok:true,data:{
       date:new URL(route.request().url()).searchParams.get('date'),status:'available',
-      history:dates.map((date,index)=>({date,totalCalories:total[index],provisional:index===5})),
+      history,
     }}}));
     await page.goto('/#nutrition-trends');
-    await page.getByText('Energetska bilanca · potvrđeni dani',{exact:true}).first().click();
     const results=page.locator('.energy-results');
-    await expect(results.getByLabel('Odstupanje od kalorijskog cilja')).toContainText('Ispod cilja · 500 kcal dnevno');
-    await expect(results.getByLabel('Odstupanje od kalorijskog cilja')).toContainText('5 / 7 dana');
-    await expect(results.getByLabel('Bilanca prema Garminu')).toContainText('Ravnoteža');
-    await expect(results.getByLabel('Bilanca prema Garminu')).toContainText('3 / 7 dana');
+    await expect(results.getByRole('group',{name:'Unos prema osobnom cilju'})).toContainText('500 kcal ispod cilja dnevno');
+    await expect(results.getByRole('group',{name:'Unos prema osobnom cilju'})).toContainText('5 / 7 dana');
+    await expect(results.getByRole('group',{name:'Unos prema Garminovoj potrošnji'})).toContainText('Unos i potrošnja su približno jednaki');
+    await expect(results.getByRole('group',{name:'Unos prema Garminovoj potrošnji'})).toContainText('3 / 7 dana');
     days[0].nutrients.kcal='1700';
+    days[5].nutrients.kcal='2500';
     await page.getByRole('button',{name:'Osvježi prehranu'}).click();
-    await expect(results.getByLabel('Bilanca prema Garminu')).toContainText('Deficit · 100 kcal dnevno');
+    await expect(results.getByRole('group',{name:'Unos prema Garminovoj potrošnji'})).toContainText('100 kcal manje od potrošnje dnevno');
+    const energyGraph=page.locator('#nutrition-energy-chart');
+    const fills=()=>energyGraph.locator('canvas').first().evaluate(element=>{
+      const ctx=(element as HTMLCanvasElement).getContext('2d')!;
+      const {width,height}=ctx.canvas;
+      const {data}=ctx.getImageData(0,0,width,Math.floor(height*0.73));
+      const redColumns=new Set<number>();
+      let intake=0,expenditure=0;
+      for(let pixel=0;pixel<data.length;pixel+=4){
+        if(data[pixel+3]!==255)continue;
+        const r=data[pixel],g=data[pixel+1],b=data[pixel+2];
+        if(r===255&&g===156&&b===156)redColumns.add((pixel/4)%width);
+        if(r===105&&g===215&&b===239)intake++;
+        if(r===185&&g===162&&b===250)expenditure++;
+      }
+      const highlights=[...redColumns].filter(x=>!redColumns.has(x-1)).length;
+      return { highlights, intake, expenditure };
+    });
+    await expect.poll(async()=> (await fills()).highlights).toBe(1);
+    await expect.poll(async()=> (await fills()).intake).toBeGreaterThan(300);
+    await expect.poll(async()=> (await fills()).expenditure).toBeGreaterThan(20);
+
     for (const width of [320,390,1440]){
       await page.setViewportSize({width,height:800});
       expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
     }
+    await page.getByRole('button',{name:'1 mjesec',exact:true}).click();
+    await expect.poll(async()=> (await fills()).highlights).toBe(0);
+    await page.getByRole('button',{name:'7 dana',exact:true}).click();
+    await expect.poll(async()=> (await fills()).highlights).toBe(1);
   });
 
   test('aggregates an entire leap-year range without averaging the monthly averages',async({page})=>{
@@ -71,10 +99,9 @@ test.describe('Nutrition chart day coverage', () => {
     await page.locator('#date').fill('2024-02-29');
     await page.locator('#date').dispatchEvent('change');
     await page.getByRole('button',{name:'1 godina',exact:true}).click();
-    await page.getByText('Energetska bilanca · potvrđeni dani',{exact:true}).first().click();
-    const result=page.locator('.energy-results').getByLabel('Odstupanje od kalorijskog cilja');
+    const result=page.locator('.energy-results').getByRole('group',{name:'Unos prema osobnom cilju'});
     await expect(result).toContainText('32 / 366 dana');
-    await expect(result).toContainText('Iznad cilja · 184 kcal dnevno');
+    await expect(result).toContainText('184 kcal iznad cilja dnevno');
     const chartData=page.locator('details[data-chart-inspector-for="nutrition-energy-chart"]');
     await chartData.locator('summary').click();
     await expect(chartData.locator('tbody tr')).toHaveCount(12);
@@ -99,6 +126,23 @@ test.describe('Nutrition chart day coverage', () => {
     await expect(carbs).toContainText('Podaci za 2 / 3 dana');
     await carbs.click();
     await expect(page.locator('#nutrition-macro-chart')).toHaveAttribute('aria-label',/Ugljikohidrati.*328 g/);
+    const canvas=page.locator('#nutrition-macro-chart canvas').first();
+    // Solid fills distinguish the stacked columns from the thin target line.
+    const countColor=(rgb:number[])=>canvas.evaluate((element,color)=>{
+      const ctx=(element as HTMLCanvasElement).getContext('2d')!;
+      const {data}=ctx.getImageData(0,0,ctx.canvas.width,Math.floor(ctx.canvas.height*0.73));
+      let count=0;
+      for(let pixel=0;pixel<data.length;pixel+=4)
+        if(data[pixel]===color[0]&&data[pixel+1]===color[1]&&data[pixel+2]===color[2]&&data[pixel+3]===255)count++;
+      return count;
+    },rgb);
+    await expect.poll(()=>countColor([105,215,239])).toBeGreaterThan(300);
+    await expect.poll(()=>countColor([255,156,156])).toBeGreaterThan(300);
+    await expect.poll(()=>countColor([185,162,250])).toBeGreaterThan(20);
+    await expect(page.locator('#nutrition-macro-chart')).toHaveAttribute('aria-label',/Ugljikohidrati: nema podatka, Cilj: 300 g/);
+    await page.getByRole('button',{name:/^Vlakna/}).click();
+    await expect.poll(()=>countColor([129,223,172])).toBeGreaterThan(300);
+
     await expect(page.getByRole('button',{name:/^Vlakna/})).toContainText('Cilj dosegnut');
     await expect(page.getByRole('button',{name:/^Dodani šećeri/})).toContainText('0 g dnevno');
     await expect(page.getByRole('button',{name:/^Ukupni šećeri/})).toContainText('Nema podataka');
@@ -274,7 +318,15 @@ test.describe('Nutrition chart day coverage', () => {
     for (const id of ['nutrition-energy-chart', 'nutrition-macro-chart', 'nutrition-balance-chart']) {
       const inspector = page.locator(`details[data-chart-inspector-for="${id}"]`);
       await expect(inspector.locator('summary')).toContainText('7 dana · 1 dan s vrijednostima');
-      if (id === 'nutrition-balance-chart') await page.locator('.nutrition details > summary').filter({ hasText: /^Energetska bilanca · potvrđeni dani$/ }).click();
+      if (id === 'nutrition-balance-chart') {
+        const summary = page.getByText('Graf kalorijskih razlika', { exact: true });
+        const disclosure = summary.locator('..');
+        await expect(disclosure).toHaveJSProperty('open', true);
+        await summary.click();
+        await expect(disclosure).toHaveJSProperty('open', false);
+        await summary.click();
+        await expect(disclosure).toHaveJSProperty('open', true);
+      }
       await inspector.locator('summary').click();
       await expect(inspector.locator('tbody tr')).toHaveCount(7);
       await expect(inspector.locator('tbody tr').first()).toContainText('0');

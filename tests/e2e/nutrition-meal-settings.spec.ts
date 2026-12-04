@@ -67,8 +67,7 @@ test('meal settings preserve old entries and history while limiting new entries 
     data:{date:wednesday,meal:'breakfast',kind:'food',sourceId:food.id,quantity:'100',consumeInventory:false},
   });
   expect(blocked.status()).toBe(409);
-  await breakfast.getByRole('button',{name:'Uredi unose'}).click();
-  await expect(breakfast.getByRole('button',{name:/Uredi količinu/})).toHaveCount(2);
+  await expect(breakfast.getByRole('button',{name:/Detalji unosa/})).toHaveCount(2);
   await edit.click();
   await settings.getByRole('button',{name:'Preimenuj Doručak · 6–7 h',exact:true}).click();
   const resetName=settings.getByRole('textbox',{name:'Novi naziv za Doručak · 6–7 h',exact:true});

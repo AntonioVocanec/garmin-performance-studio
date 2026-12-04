@@ -184,9 +184,8 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
   await closeDay();
   await day(3);
   const lunch=page.getByRole('region',{name:'Ručak',exact:true});
-  await lunch.getByRole('button',{name:'Uredi unose'}).click();
-  await lunch.getByRole('button',{name:'Uredi količinu · '+dish}).click();
-  const edit=page.getByRole('dialog',{name:'Uredi količinu'});
+  await lunch.getByRole('button',{name:'Detalji unosa · '+dish}).click();
+  const edit=page.getByRole('dialog',{name:'Detalji unosa'});
   await edit.getByLabel('Količina · g').fill('75');
   await edit.getByRole('button',{name:'Spremi količinu'}).click();
   await expect(edit).toBeHidden();

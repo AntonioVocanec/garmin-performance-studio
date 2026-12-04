@@ -207,6 +207,7 @@ for (const width of [320,390,836,1440]) {
       date:new URL(route.request().url()).searchParams.get('date'),complete:false,targets:{},
       nutrients:{kcal:'184',fiber:null},
       entries:names.map((name,i)=>({id:'test'+i,operation_id:'op'+i,meal:'lunch',name,quantity:'100',unit:'g',
+        micronutrients:[{name:'Vitamin C',group:'vitamins',value:'10',unit:'mg',partial:false}],
         nutrients:{sourceKind:i?'recipe':'food',kcal:'92',protein:'2',fat:'0',fiber:i?null:'3',carbs:'10',comparableNutrients:{carbs:'7'}}}))
     }}}));
     await page.route('**/api/nutrition/plan?**', route=>route.fulfill({json:{ok:true,data:[
@@ -225,9 +226,50 @@ for (const width of [320,390,836,1440]) {
     await toggle.press('Enter');
     await expect(list).toBeHidden();
     await toggle.press('Space');
-    await card.getByRole('button',{name:'Uredi unose'}).click();
-    await expect(card.getByRole('button',{name:'Poništi unos · '+names[0]})).toBeVisible();
-    await card.getByRole('button',{name:'Završi uređivanje'}).click();
+    const item=card.getByRole('button',{name:'Detalji unosa · '+names[0]});
+    await item.press('Enter');
+    const details=page.getByRole('dialog',{name:'Detalji unosa'});
+    await expect(details.getByRole('heading',{name:names[0]})).toBeVisible();
+    await expect(details).toContainText('Količina · 100 g');
+    await expect(details).toContainText('92 kcal');
+    await details.getByText('Vitamini i minerali',{exact:true}).click();
+    await expect(details).toContainText('10 mg');
+    await expect(details.getByRole('button',{name:'Spremi količinu'})).toHaveCount(0);
+    await details.getByRole('button',{name:'Zatvori',exact:true}).click();
+    await expect(item).toBeFocused();
+    if(width===390||width===1440){
+      const deletion=page.getByRole('dialog',{name:'Obriši unos'});
+      await item.scrollIntoViewIfNeeded();
+      const bounds=(await item.boundingBox())!;
+      const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
+      if(width===390){
+        const cdp=await page.context().newCDPSession(page);
+        await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+30}]});
+        await page.waitForTimeout(600);
+        await expect(deletion).toBeHidden();
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await item.scrollIntoViewIfNeeded();
+        const target=(await item.boundingBox())!;
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',
+          touchPoints:[{x:target.x+target.width/2,y:target.y+target.height/2}]});
+        await expect(deletion).toBeVisible();
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await cdp.detach();
+      }else{
+        await page.mouse.move(x,y);
+        await page.mouse.down();
+        await expect(deletion).toBeVisible();
+        await page.mouse.up();
+      }
+      await expect(deletion).toBeVisible();
+      await deletion.getByRole('button',{name:'Otkaži',exact:true}).click();
+      await expect(deletion).toBeHidden();
+      await expect(item).toBeFocused();
+      await expect(list.getByRole('listitem')).toHaveCount(2);
+    }
+    await expect(card.getByRole('button',{name:'Uredi unose'})).toHaveCount(0);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     await card.screenshot({path:info.outputPath('rucak.png')});
   });

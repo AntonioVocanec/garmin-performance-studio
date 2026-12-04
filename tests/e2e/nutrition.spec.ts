@@ -298,8 +298,18 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
     expect(result.entries).toHaveLength(1);
   }
   await selectDate(dates[0]);
-  await diary.getByRole('button',{name:'Uredi unose'}).click();
-  await diary.getByRole('button',{name:'Poništi unos · '+title}).click();
+  const diaryEntry=diary.getByRole('button',{name:'Detalji unosa · '+title});
+  await diaryEntry.click();
+  const details=page.getByRole('dialog',{name:'Detalji unosa'});
+  await expect(details.getByRole('region',{name:'Zabilježene nutritivne vrijednosti'})).toContainText('160 kcal');
+  await details.getByRole('button',{name:'Obriši unos',exact:true}).click();
+  const deletion=page.getByRole('dialog',{name:'Obriši unos'});
+  await expect(deletion.getByRole('button',{name:'Otkaži'})).toBeFocused();
+  await deletion.getByRole('button',{name:'Otkaži'}).click();
+  await expect(details).toBeVisible();
+  expect((await readDay(dates[0])).entries).toHaveLength(1);
+  await details.getByRole('button',{name:'Obriši unos',exact:true}).click();
+  await deletion.getByRole('button',{name:'Obriši',exact:true}).click();
   await expect(diary.getByText(title,{exact:true})).toHaveCount(0);
   await expect(complete).not.toBeChecked();
   expect(await stock()).toBe(40);
@@ -370,9 +380,8 @@ test('editing food quantity updates stock, micronutrient progress and meal contr
   await expect(sources.getByRole('link',{name:'Izvor',exact:true})).toHaveAttribute('href',/Magnesium-HealthProfessional/);
 
   const snack=page.getByRole('region',{name:'Međuobrok',exact:true});
-  await snack.getByRole('button',{name:'Uredi unose'}).click();
-  await snack.getByRole('button',{name:'Uredi količinu · '+title}).click();
-  const editor=page.getByRole('dialog',{name:'Uredi količinu'});
+  await snack.getByRole('button',{name:'Detalji unosa · '+title}).click();
+  const editor=page.getByRole('dialog',{name:'Detalji unosa'});
   const quantity=editor.getByRole('textbox',{name:'Količina · g'});
   await expect(quantity).toHaveValue('1');
   await quantity.fill('150');
@@ -638,9 +647,8 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
 
   await selectDay(days[0]);
   await check(days[0],1,dayTotals[0]);
-  await diary.getByRole('button',{name:'Uredi unose'}).click();
-  await diary.getByRole('button',{name:'Uredi količinu · '+berries.name}).click();
-  const editor=page.getByRole('dialog',{name:'Uredi količinu'});
+  await diary.getByRole('button',{name:'Detalji unosa · '+berries.name}).click();
+  const editor=page.getByRole('dialog',{name:'Detalji unosa'});
   await editor.getByLabel(/Količina ·/).fill('100');
   await editor.getByRole('button',{name:'Spremi količinu'}).click();
   await expect(editor).toBeHidden();

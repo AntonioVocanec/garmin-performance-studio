@@ -5,7 +5,7 @@ const A = '2026-11-14', B = '2026-11-13', C = '2026-11-12';
 const card = (page: Page) => page.locator('.nutrition article').filter({
   has: page.getByRole('heading', { name: 'Garmin energetski kontekst' }),
 });
-const balance = (page: Page) => card(page).locator('p').filter({ hasText: 'Bilanca do sinkronizacije' });
+const balance = (page: Page) => card(page).locator('p').filter({ hasText: 'Razlika (unos − potrošnja)' });
 const choose = async (page: Page, date: string) => {
   await page.locator('#date').fill(date);
   await page.locator('#date').press('Tab');
@@ -57,7 +57,7 @@ test('energy and diary follow the date selected outside Nutrition without flashi
   await page.evaluate(() => {
     const root = document.querySelector<HTMLElement>('.nutrition')!;
     new MutationObserver(() => {
-      const row = [...root.querySelectorAll('p')].find(p => p.textContent?.startsWith('Bilanca do sinkronizacije'));
+      const row = [...root.querySelectorAll('p')].find(p => p.textContent?.startsWith('Razlika (unos − potrošnja)'));
       if (row?.getClientRects().length && /[-−]300 kcal/.test(row.textContent ?? ''))
         root.dataset.wrongBalanceSeen = 'true';
     }).observe(root, {subtree:true, childList:true, characterData:true});
@@ -74,6 +74,22 @@ test('energy and diary follow the date selected outside Nutrition without flashi
   await expect(card(page)).toContainText(B);
   await expect(page.locator('.nutrition')).not.toHaveAttribute('data-wrong-balance-seen', 'true');
   expect(state.calls.at(-1)).toBe(B);
+});
+
+test('puts the selected day first and the shared range below the weight chart', async ({page}) => {
+  await setup(page);
+  await page.setViewportSize({width:390,height:844});
+  const context=card(page);
+  const range=page.getByRole('group',{name:'Razdoblje trendova'});
+  const weight=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Tjelesna masa',exact:true})});
+  await expect(context.getByText('Potrošnja do zadnje sinkronizacije',{exact:false})).toBeVisible();
+  const top=async(locator:typeof context)=>(await locator.boundingBox())!.y;
+  expect(await top(context)).toBeLessThan(await top(weight));
+  const weightBox=(await weight.boundingBox())!;
+  expect(await top(range)).toBeGreaterThanOrEqual(weightBox.y+weightBox.height);
+  await range.getByRole('button',{name:'1 mjesec',exact:true}).click();
+  await expect(context.locator('time')).toHaveText(A);
+  await expect(context.locator('strong')).toHaveText('2.300 kcal ukupno');
 });
 
 test('rapid date changes ignore late responses and preserve a real zero', async ({page}) => {

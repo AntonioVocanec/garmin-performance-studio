@@ -42,6 +42,14 @@ def create_router(core,detail_loader=None):
         from .training import nutrition_context
         return nutrition_context(core,start,end)
 
+    @router.get('/nutrition-recovery')
+    def nutrition_recovery_history(start: date, end: date):
+        check(end)
+        if start < date.min.replace(year=2) or end < start or (end - start).days >= 366:
+            raise HTTPException(422, 'Odaberi do 366 dana.')
+        from .nutrition_recovery import nutrition_recovery
+        return nutrition_recovery(core, start, end)
+
     @router.get('/activities')
     def activities(start:date,end:date,q:str=Query(default='',max_length=100),reference:str|None=None,offset:int=Query(default=0,ge=0),limit:int=Query(default=50,ge=1,le=100)):
         check(end)

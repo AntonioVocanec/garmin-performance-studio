@@ -51,12 +51,49 @@ test('recovery cards show values and relevant coverage without technical metadat
  await expect(panel).not.toContainText('Dohvat');
 });
 
-test('nutrition training context explains incomplete days without inventing groups',async({page})=>{
+test('nutrition performance shows the prior diary and pulse at a similar pace on mobile and desktop',async({page})=>{
  await mockDashboardApi(page);
- await page.route('**/api/analytics/nutrition-training?**',r=>r.fulfill({json:{ok:true,rows:[{date:'2026-11-01',load:null,kcal:null,carbs:null,complete:false,carbComparison:'unavailable',nextDate:'2026-11-02',nextHrv:null,nextSleep:null,nextRestingHeartRate:null,exclusions:['Dnevnik nije potvrđen kao potpun.']}],groups:[],eligibleDays:0,thresholds:{lowerMax:null,higherAbove:null},sufficient:false,note:'Opisna usporedba; povezanost nije dokaz uzroka.'}}));
- await page.goto('/');await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
+ await page.route('**/api/analytics/nutrition-recovery?**',route=>{
+   const date=new URL(route.request().url()).searchParams.get('end')!;
+   const diary={date:'2026-10-31',complete:false,nutrients:{kcal:'2100',carbs:'230',protein:'110',fiber:'30'},
+     comparableNutrients:{carbs:'210'},carbComparison:'exact',targets:{calories:'2000',carbs:'250',protein:'120',fiber:'30'}};
+   const row={date,before:diary,diary:{...diary,date},nextDate:'2026-11-02',nextPending:false,sleepBefore:21600,load:45,
+     activityCoverage:true,workouts:[{id:'1',name:'Lagano trčanje',isRun:true,pace:345,pulse:130,rpe:3,
+       referencePace:355,referenceCount:2,paceDelta:-10,load:40,pulseReference:136,pulseDelta:-6,
+       pulseMatches:[{id:'2',date:'2026-10-25',pace:346,pulse:136,before:{...diary,date:'2026-10-24'}}]},
+       {id:'3',name:'Sobni bicikl',isRun:false,pace:null,pulse:90,rpe:null,load:5,pulseMatches:[]}],
+     next:{restingHeartRate:{value:52,delta:4,baselineDays:7},hrv:null,sleepSeconds:{value:25200}}};
+   return route.fulfill({json:{ok:true,rows:[row],micronutrientsBefore:[]}});
+ });
+ await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{status:'available',history:[]}}));
+ await page.setViewportSize({width:320,height:820});
+ await page.goto('/');await page.locator('#date').fill('2026-11-01');await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
  await page.getByRole('link',{name:'Trendovi',exact:true}).click();
- await page.locator('#nutrition-training-context > summary').click();await expect(page.locator('#nutrition-training-context')).toContainText('Dnevnik nije potvrđen kao potpun.');await expect(page.locator('#nutrition-training-context')).toContainText('najmanje 5');
+ const panel=page.locator('#nutrition-training-context');
+ const summary=panel.locator(':scope > summary');
+ const food=panel.getByRole('heading',{name:'Prehrana prethodnog dana'});
+ await expect(food).toBeVisible();
+ await summary.press('Enter');
+ await expect(food).toBeHidden();
+ await summary.press('Enter');
+ await expect(food).toBeVisible();
+ await expect(panel).toContainText('6 otk./min niži nego na jednom usporedivom trčanju');
+ await expect(panel).toContainText('Dnevnik nije potvrđen kao potpun.');
+ await expect(panel).toContainText('210 / 250 g');
+ await expect(panel).toContainText('10 s/km brži od medijana usporedivih trčanja');
+ await expect(panel).toContainText('Trening 1. stu 2026. · usporedba s prethodnih 7 dana (25. lis 2026. – 31. lis 2026.)');
+ await expect(panel).toContainText('puls je bio 6 otk./min niži');
+ await panel.getByText('Usporediva trčanja (1)',{exact:true}).click();
+ await expect(panel).toContainText('Prehrana 24. lis 2026. · 2.100 kcal');
+ await panel.getByText('Opterećenje po aktivnosti',{exact:true}).click();
+ await expect(panel.getByText('Sobni bicikl',{exact:true}).last()).toBeVisible();
+ await panel.getByRole('combobox',{name:'Odaberi trening',exact:true}).selectOption('3');
+ await expect(panel.getByText('Usporediva trčanja (1)',{exact:true})).toHaveCount(0);
+ await expect(panel.getByRole('heading',{name:'Sljedeće jutro'})).toHaveCount(0);
+ await expect(panel).not.toContainText('San prije treninga');
+ expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+ await page.setViewportSize({width:1440,height:950});
+ await expect(panel.getByRole('heading',{name:'Izvedba sljedećeg dana'})).toBeVisible();
 });
 
 test('running comparison selects two runs and preserves unverified route warning',async({page})=>{
@@ -81,6 +118,10 @@ test('analytics HTTP contracts reject oversized ranges and duplicate IDs without
  expect((await request.post('/api/analytics/health/fetch',{data:{start:'2000-01-01',end:'2000-01-15',metrics:['hrv']}})).status()).toBe(422);
  expect((await request.post('/api/analytics/running-comparison',{data:{activityIds:['1','1']}})).status()).toBe(422);
  expect((await request.get(`/api/analytics/nutrition-training?${range}`)).status()).toBe(200);
+ const recovery=await request.get(`/api/analytics/nutrition-recovery?${range}`);
+ expect(recovery.status()).toBe(200);
+ expect((await recovery.json()).rows[0].before.date).toBe('1999-12-31');
+ expect((await request.get('/api/analytics/nutrition-recovery?start=2000-01-01&end=2001-01-01')).status()).toBe(422);
  expect((await request.get(`/api/analytics/training-response?${range}`)).status()).toBe(200);
 });
 
@@ -94,4 +135,41 @@ test('late health history responses cannot overwrite a newer range',async({page}
  await page.goto('/');await page.getByRole('tab',{name:'Laboratorij',exact:true}).click();await page.locator('#lab-recovery-tab-baseline').click();await page.locator('#health-history-panel > summary').click();
  await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('90');await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('365');
  await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');await page.waitForTimeout(350);await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');
+});
+
+test('nutrition performance stays on the selected day when the Trendovi range changes',async({page})=>{
+ await mockDashboardApi(page);
+ const endDay='2026-11-14', beforeDay='2026-11-13';
+ const requests:string[]=[];
+ const diary={date:beforeDay,complete:true,nutrients:{kcal:'2200',protein:'110',fiber:'30'},
+   comparableNutrients:{carbs:'210'},carbComparison:'exact',targets:{calories:'2000',carbs:'250',protein:'120',fiber:'30'}};
+ const row={date:endDay,before:diary,load:50,activityCoverage:true,workouts:[{id:'1',name:'Odabrano trčanje',
+   isRun:true,pace:350,pulse:132,rpe:null,referencePace:355,referenceCount:2,paceDelta:-5}]};
+ const history=[{date:beforeDay,totalCalories:2500,provisional:false}];
+ await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{status:'available',date:endDay,history:[]}}}));
+ await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history}}}));
+ await page.route('**/api/nutrition/trends/weight?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
+ await page.route('**/api/nutrition/analytics?**',route=>route.fulfill({json:{ok:true,data:[]}}));
+ await page.route('**/api/analytics/nutrition-recovery?**',route=>{
+   requests.push(new URL(route.request().url()).search);
+   return route.fulfill({json:{ok:true,rows:[row],micronutrientsBefore:[]}});
+ });
+ await page.setViewportSize({width:390,height:844});
+ await page.goto('/');
+ await page.locator('#date').fill(endDay);
+ await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
+ await page.getByRole('link',{name:'Trendovi',exact:true}).click();
+ const panel=page.locator('#nutrition-training-context');
+ await expect(panel).toContainText('13. stu 2026.');
+ await expect(panel).toContainText('14. stu 2026.');
+ const balance=panel.getByText('Procijenjena bilanca',{exact:true}).locator('..');
+ await expect(balance).toContainText('−300 kcal');
+ const changed=page.waitForResponse(response=>response.url().includes('/api/nutrition/analytics?'));
+ await page.getByRole('button',{name:'3 mjeseca',exact:true}).click();
+ await changed;
+ await expect(panel).toContainText('Odabrano trčanje');
+ await expect(panel).toContainText('5 s/km brži');
+ await expect(balance).toContainText('−300 kcal');
+ await expect(panel.getByRole('button',{name:'Usporedi slične treninge'})).toHaveCount(0);
+ expect(requests).toEqual(['?start=2026-11-14&end=2026-11-14']);
 });
