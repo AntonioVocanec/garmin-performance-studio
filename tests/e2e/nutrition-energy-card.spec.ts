@@ -48,3 +48,42 @@ for (const [width,kcal,target,remaining,caption] of [
     await expect(page.locator('.nutrition-profile')).toHaveAttribute('open','');
   });
 }
+
+test('completed diary shows its streak, week and a 28-day average with historical goals', async({page,request})=>{
+  const [monday,tuesday,wednesday]=['2024-01-15','2024-01-16','2024-01-17'];
+  const api=async(method:string,path:string,data?:object)=>{
+    const response=await request.fetch('/api/nutrition'+path,{method,data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(response.ok(),await response.text()).toBe(true);
+    return (await response.json()).data;
+  };
+  for(const [effectiveDate,calories] of [[monday,1000],[wednesday,1800]] as const){
+    const profile=await api('GET','/profile');
+    await api('PUT','/profile',{effectiveDate,calories,expectedVersion:profile.version});
+  }
+  const known=await api('POST','/foods',{name:'Probne kalorije '+crypto.randomUUID(),source:'Test',nutrients:{kcal:100}});
+  const unknown=await api('POST','/foods',{name:'Bez energetskog podatka '+crypto.randomUUID(),source:'Test'});
+  for(const [date,sourceId,quantity] of [[monday,known.id,'1500'],[tuesday,unknown.id,'100'],[wednesday,known.id,'1400']]){
+    await api('POST','/diary/entries',{date,meal:'lunch',kind:'food',sourceId,quantity,consumeInventory:false});
+    if(date!==wednesday)await api('PUT','/diary/days/'+date,{complete:true});
+  }
+  await mockDashboardApi(page);
+  await page.setViewportSize({width:320,height:680});
+  await page.goto('/#nutrition-overview');
+  await page.locator('#date').fill(wednesday);
+  await page.locator('#date').dispatchEvent('change');
+  await expect(page.locator('.nutrition-toolbar')).toContainText(wednesday);
+  const toggle=page.getByRole('switch',{name:'Dnevnik je potpun'});
+  await toggle.click();
+  const summary=page.getByRole('dialog',{name:'Dnevnik je potpun'});
+  await expect(summary.locator('.streak')).toHaveText('3 dana zaredom');
+  await expect(summary.getByRole('listitem',{name:'Pon, potvrđen'})).toBeVisible();
+  await expect(summary.getByRole('listitem',{name:'Sri, potvrđen'})).toHaveAttribute('aria-current','date');
+  await expect(summary.getByRole('listitem',{name:'Čet, nakon odabranog datuma'})).toBeVisible();
+  await expect(summary).toContainText('Prosječno 50 kcal dnevno iznad cilja.');
+  await expect(summary).toContainText('Izračun iz 2 od 28 dana.');
+  await summary.getByRole('button',{name:'Gotovo'}).click();
+  await expect(toggle).toBeFocused();
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await expect(summary).toBeHidden();
+});

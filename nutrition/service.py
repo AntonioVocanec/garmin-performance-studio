@@ -40,9 +40,29 @@ class NutritionService:
             if profile['version'] != data['expectedVersion']:
                 raise DomainError('Profil je u međuvremenu izmijenjen.')
             version = profile['version'] + 1
+            for field in ('mealSettings', 'mealTargets'):
+                if field in profile:
+                    data = {**data, field: profile[field]}
             db.execute('INSERT INTO nutrition_profiles VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json,version=excluded.version', (dumps(data), version))
             db.execute('INSERT INTO nutrition_target_periods VALUES (?,?) ON CONFLICT(effective_date) DO UPDATE SET data_json=excluded.data_json', (str(data['effectiveDate']), dumps({k: data.get(k) for k in ('calories', 'protein', 'carbs', 'fat', 'fiber')})))
             return {**data, 'version': version}
+
+    def save_meal_settings(self, data):
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            profile = self.profile(db)
+            version = profile.pop('version')
+            if version != data['expectedVersion']:
+                raise DomainError('Profil je u međuvremenu izmijenjen. Osvježi prehranu i pokušaj ponovno.')
+            profile.update(mealSettings=data['meals'], mealTargets=data['targets'])
+            db.execute('INSERT INTO nutrition_profiles VALUES (1,?,?) ON CONFLICT(id) DO UPDATE '
+                       'SET data_json=excluded.data_json,version=excluded.version', (dumps(profile), version + 1))
+            return {**profile, 'version': version + 1}
+
+    def _require_enabled_meal(self, db, meal):
+        settings = self.profile(db).get('mealSettings', {})
+        if not settings.get(meal, {}).get('enabled', True):
+            raise DomainError('Odabrani obrok je isključen u postavkama. Odaberi uključen obrok.')
 
     def food(self, db, food_id):
         f = one(db, 'SELECT * FROM nutrition_foods WHERE id=?', (food_id,))
@@ -456,6 +476,61 @@ class NutritionService:
             return {'entries':results}
         return self.repo.operation('photo_log', key, data, save)
 
+    def _previous_meal_entries(self, db, day, meal):
+        monday = day - timedelta(days=day.weekday())
+        return rows(db, """
+            SELECT * FROM nutrition_food_log_entries
+            WHERE entry_date >= ? AND entry_date < ? AND meal = ? AND voided = 0
+            ORDER BY entry_date DESC, rowid
+        """, (monday.isoformat(), day.isoformat(), meal))
+
+    def previous_meals(self, db, day, meal):
+        groups = {}
+        for entry in self._previous_meal_entries(db, day, meal):
+            snapshot = json.loads(entry['snapshot_json'])
+            groups.setdefault(entry['entry_date'], []).append({
+                'id': entry['id'], 'name': entry['name'], 'unit': entry['unit'],
+                'quantity': text(decimal(entry['quantity'])), 'kcal': snapshot.get('kcal'),
+                'repeatable': self._repeatable_source(db, entry, snapshot),
+            })
+        return [{'date': day, 'entries': entries} for day, entries in groups.items()]
+
+    def _repeatable_source(self, db, entry, snapshot):
+        kind, source = snapshot.get('sourceKind'), snapshot.get('sourceId')
+        if kind == 'estimate':
+            return True
+        if kind == 'food' and source:
+            return db.execute('SELECT 1 FROM nutrition_foods WHERE id=? AND unit=?',
+                              (source, entry['unit'])).fetchone() is not None
+        return kind in ('recipe', 'portion') and bool(source)
+
+    def repeat_meal(self, key, data):
+        def save(db, operation):
+            self._require_enabled_meal(db, data['meal'])
+            source_day = data['sourceDate'].isoformat()
+            originals = {entry['id']: entry for entry in self._previous_meal_entries(db, data['date'], data['meal'])
+                         if entry['entry_date'] == source_day}
+            quantities = {item['entryId']: item['quantity'] for item in data['entries']}
+            if not originals or originals.keys() != quantities.keys() or len(quantities) != len(data['entries']):
+                raise DomainError('Prethodni obrok se promijenio ili je izvan odabranog tjedna. Ponovno otvori pregled.')
+            results, shortages = [], []
+            for index, (entry_id, entry) in enumerate(originals.items()):
+                snapshot = json.loads(entry['snapshot_json'])
+                if not self._repeatable_source(db, entry, snapshot):
+                    raise DomainError('Neke stavke ovog obroka više se ne mogu ponoviti.')
+                record = {'date': data['date'], 'meal': data['meal'], 'kind': snapshot['sourceKind'],
+                          'sourceId': snapshot.get('sourceId'), 'quantity': quantities[entry_id],
+                          'consumeInventory': snapshot.get('consumeInventory', snapshot['sourceKind'] != 'estimate'),
+                          'allowShortage': True}
+                result = self.repo.record_operation(db, 'log', f'repeat:{operation}:{index}', record,
+                    lambda connection, op: self._write_log(connection, op, record, previous=entry))
+                results.append(result)
+                shortages.extend(result['shortages'])
+            if shortages and not data['allowShortage']:
+                raise DomainError('Zalihe su preniske.', details={'code': 'diary_stock_shortage', 'shortages': shortages})
+            return {'entries': results}
+        return self.repo.operation('repeat_meal', key, data, save)
+
     def edit_log_quantity(self, key, entry_id, data):
         def edit(db, op):
             entry = one(db, 'SELECT * FROM nutrition_food_log_entries WHERE id=?', (entry_id,))
@@ -481,6 +556,8 @@ class NutritionService:
         return self.repo.operation('log', key, {**data, 'replaces':entry_id}, edit)
 
     def _write_log(self, db, op, data, previous=None):
+        if previous is None:
+            self._require_enabled_meal(db, data['meal'])
         if str(data['date'])>str(self.today()):
             raise DomainError('Konzumacija ne može biti u budućnosti.',422)
         quantity=Decimal(str(data['quantity']))
@@ -592,6 +669,46 @@ class NutritionService:
         """, (str(day), str(day)))
         return [{'foodId': item['food_id'], 'quantity': text(decimal(item['quantity'])),
                  'unit': item['unit'], 'meals': json.loads(item['meals'])} for item in history]
+
+    def diary_completion_summary(self, db, day):
+        monday = day - timedelta(days=day.weekday())
+        start = date.fromordinal(max(1, day.toordinal() - 27))
+        completed = {item['entry_date'] for item in rows(db, """
+            SELECT entry_date FROM nutrition_diary_days WHERE complete=1 AND entry_date<=?
+        """, (day.isoformat(),))}
+        streak = 0
+        for ordinal in range(day.toordinal(), 0, -1):
+            if date.fromordinal(ordinal).isoformat() not in completed:
+                break
+            streak += 1
+        week = []
+        for offset in range(7):
+            current = monday + timedelta(days=offset)
+            week.append({'date':current.isoformat(), 'state':'upcoming' if current > day else
+                         'complete' if current.isoformat() in completed else 'incomplete'})
+
+        records = rows(db, """
+            SELECT e.entry_date, e.snapshot_json,
+                   (SELECT p.data_json FROM nutrition_target_periods p
+                    WHERE p.effective_date<=e.entry_date
+                    ORDER BY p.effective_date DESC LIMIT 1) AS target
+            FROM nutrition_food_log_entries e
+            JOIN nutrition_diary_days d ON d.entry_date=e.entry_date AND d.complete=1
+            WHERE e.voided=0 AND e.entry_date BETWEEN ? AND ?
+        """, (start.isoformat(), day.isoformat()))
+        calories_by_day, targets = {}, {}
+        for record in records:
+            key = record['entry_date']
+            calories_by_day.setdefault(key, []).append(json.loads(record['snapshot_json']).get('kcal'))
+            targets[key] = json.loads(record['target']).get('calories') if record['target'] else None
+        deviations = []
+        for key, calories in calories_by_day.items():
+            target = targets[key]
+            if target is not None and Decimal(str(target)) > 0 and all(value is not None for value in calories):
+                deviations.append(sum(Decimal(str(value)) for value in calories) - Decimal(str(target)))
+        average = text(sum(deviations) / len(deviations)) if deviations else None
+        return {'date':day.isoformat(), 'streak':streak, 'week':week,
+                'calories':{'averageDelta':average, 'days':len(deviations), 'windowDays':28}}
 
     def diary(self,db,day):
         entries=rows(db,'SELECT * FROM nutrition_food_log_entries WHERE entry_date=? AND voided=0 ORDER BY created_at',(str(day),))

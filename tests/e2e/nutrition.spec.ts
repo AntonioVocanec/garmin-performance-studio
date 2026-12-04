@@ -120,11 +120,9 @@ test('nutrition preserves Garmin navigation and completes local inventory cookin
  await page.getByRole('button',{name:'Potvrdi kuhanje i potrošnju sastojaka',exact:true}).click();
  await page.getByRole('link',{name:'Otvori gotove porcije'}).click();
  await expect(page.getByRole('link',{name:'Zabilježi konzumaciju',exact:true}).last()).toBeVisible();
- const lotResponse=await request.get('/api/nutrition/inventory');const lot=(await lotResponse.json()).data.find((l:{name:string})=>l.name===recipe.name);
- await openNutritionSection(page, 'overview');
- await page.getByRole('button',{name:'Evidentiraj obrok'}).click();
- await page.getByRole('combobox',{name:'Vrsta',exact:true}).selectOption('portion');
- await page.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(lot.id);
+ await page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:recipe.name,exact:true})})
+   .getByRole('link',{name:'Zabilježi konzumaciju',exact:true}).click();
+ await expect(page.getByRole('dialog',{name:'Dodaj obrok'}).getByText('Gotova porcija',{exact:true})).toBeVisible();
  await page.getByLabel(/Količina ·/).fill('0.5');
  await page.getByRole('button',{name:'Potvrdi unos',exact:true}).click();
  await expect(page.locator('.nutrition')).toContainText(recipe.name);
@@ -215,6 +213,7 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
   const recipe = await write('/recipes', {name:'Probni recept '+crypto.randomUUID(), portions:'2', minutes:5,
     ingredients:[{foodId:food.id,quantity:'100'}],steps:['Pomiješaj.']});
   await mockDashboardApi(page);
+  await page.route('**/api/nutrition/food-search?*',route=>route.fulfill({json:{ok:true,data:[]}}));
   await page.route('**/api/nutrition/energy?*', route=>route.fulfill({json:{ok:true,data:{
     date:new URL(route.request().url()).searchParams.get('date'),status:'unavailable',
   }}}));
@@ -240,8 +239,14 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
   }
   async function log(day:string,kind:string,source:string,quantity:string,expectedStock:number,shortage=false){
     await selectDate(day);
-    await diary.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
-    await dialog.getByRole('combobox',{name:'Vrsta'}).selectOption(kind);
+    if(kind==='portion'){
+      await openNutritionSection(page,'portions');
+      await page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:recipe.name,exact:true})})
+        .getByRole('link',{name:'Zabilježi konzumaciju'}).click();
+    }else{
+      await diary.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+      await dialog.getByRole('combobox',{name:'Vrsta'}).selectOption(kind);
+    }
     if(day===dates[0]){
       await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).fill(title);
       await dialog.getByRole('list',{name:'Pronađene namirnice'}).getByRole('button',{name:new RegExp(title)}).click();
@@ -255,7 +260,12 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
       expect(await stock()).toBe(300);
       expect((await readDay(day)).entries).toHaveLength(0);
     }else{
-      await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(source);
+      if(kind==='food'){
+        await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).fill(title);
+        await dialog.getByRole('list',{name:'Pronađene namirnice'}).getByRole('button',{name:new RegExp(title)}).click();
+      }else{
+        await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(source);
+      }
       await dialog.getByLabel(/Količina ·/).fill(quantity);
     }
     const before = await stock();
@@ -270,6 +280,7 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
     await expect(dialog).toBeHidden();
     await complete.click();
     await expect(complete).toBeChecked();
+    await page.getByRole('dialog',{name:'Dnevnik je potpun'}).getByRole('button',{name:'Gotovo'}).click();
     expect(await stock()).toBe(expectedStock);
   }
   await log(dates[0],'food',food.id,'40',260);
@@ -527,6 +538,7 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
   const batch=await post('/prep/batches',{recipeVersionId:meatAndVeg.versionId,portions:2,location:'fridge',asOf:days[4]});
 
   await mockDashboardApi(page);
+  await page.route('**/api/nutrition/food-search?*',route=>route.fulfill({json:{ok:true,data:[]}}));
   await page.route('**/api/nutrition/energy?*',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
   await page.setViewportSize({width:390,height:844});
   await page.goto('/#nutrition-overview');
@@ -542,9 +554,21 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
     await expect(diary).toBeVisible();
   }
   async function log(kind:string,id:string,quantity:string,meal='Ručak'){
-    await diary.getByRole('button',{name:'Dodaj unos · '+meal}).click();
-    await dialog.getByRole('combobox',{name:'Vrsta'}).selectOption(kind);
-    await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(id);
+    if(kind==='portion'){
+      await openNutritionSection(page,'portions');
+      await page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:meatAndVeg.name,exact:true})})
+        .getByRole('link',{name:'Zabilježi konzumaciju'}).click();
+    }else{
+      await diary.getByRole('button',{name:'Dodaj unos · '+meal}).click();
+      await dialog.getByRole('combobox',{name:'Vrsta'}).selectOption(kind);
+    }
+    if(kind==='food'){
+      const name=[berries,broccoli,chicken,beef,apple].find(food=>food.id===id).name;
+      await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).fill(name);
+      await dialog.getByRole('list',{name:'Pronađene namirnice'}).getByRole('button',{name:new RegExp(name)}).click();
+    }else{
+      await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(id);
+    }
     await dialog.getByLabel(/Količina ·/).fill(quantity);
     await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
     await expect(dialog).toBeHidden();
@@ -589,6 +613,7 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
     await page.getByRole('tab',{name:'Energija',exact:true}).click();
     await complete.click();
     await expect(complete).toBeChecked();
+    await page.getByRole('dialog',{name:'Dnevnik je potpun'}).getByRole('button',{name:'Gotovo'}).click();
     await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
     await check(day,meals[i].length,dayTotals[i]);
     if(i===1){

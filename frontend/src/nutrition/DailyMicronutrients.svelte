@@ -5,7 +5,7 @@
     euMicronutrientReference, matchMicronutrientReference, micronutrientCatalogEntry, micronutrientReferences, type MicronutrientReference,
   } from './micronutrientReferences';
 
-  let {items = [], entries}: {items?: MicronutrientTotal[]; entries:Entry[]} = $props();
+  let {items = [], entries, labels=mealLabels}: {items?: MicronutrientTotal[]; entries:Entry[];labels?:Record<string,string>} = $props();
   let expanded = $state(false);
   const groups = [['vitamins','Vitamini'], ['minerals','Minerali'], ['other','Ostali mikronutrijenti']] as const;
   const vitaminAReference = micronutrientReferences['vitamin-a'];
@@ -35,7 +35,7 @@
   const featured = $derived(recorded.slice(0, 8));
   const canExpand = $derived(recorded.length > featured.length);
 
-  const meals = $derived(Object.entries(mealLabels).map(([key,label])=>({
+  const meals = $derived(Object.entries(labels).map(([key,label])=>({
     key,label,entries:entries.filter(entry=>entry.meal===key),
   })).filter(meal=>meal.entries.length));
   const nutrientKey = (item:MicronutrientTotal) => item.key ?? item.name.toLowerCase()+':'+item.unit;

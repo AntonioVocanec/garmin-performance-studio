@@ -19,8 +19,8 @@
    micros:EstimateMicro[];estimate:boolean;consume:boolean};
  type Preview={nutrients:Nutrients;comparableNutrients:Nutrients;micronutrients:MicronutrientTotal[]};
  type Shortage={name:string;unit:string;quantity:string};
- let {date,meal,foods,onfood,onback,onsaved,saving=$bindable(false)}:{
-   date:string;meal:string;foods:Food[];onfood:(food:Food)=>void;onback:()=>void;onsaved:()=>void;saving?:boolean;
+ let {date,meal,mealLabel=mealLabels[meal],foods,onfood,onback,onsaved,saving=$bindable(false)}:{
+   date:string;meal:string;mealLabel?:string;foods:Food[];onfood:(food:Food)=>void;onback:()=>void;onsaved:()=>void;saving?:boolean;
  }=$props();
  let jpeg=$state<Blob|null>(null), preview=$state(''), consent=$state(false);
  let preparing=$state(false), analyzing=$state(false), error=$state(''), question=$state<string|null>(null);
@@ -231,7 +231,7 @@
 </script>
 
 <div class="nutrition-form">
- <p class="quiet">{mealLabels[meal]} · {date}</p>
+ <p class="quiet">{mealLabel} · {date}</p>
  {#if addingFood!==null}
    <CatalogEditor mode="food" {foods} showLookup initialName={items.find(item=>item.id===addingFood)?.query??''}
      bind:saving={savingFood} onexisting={selectCreatedFood} savedLabel="Spremi i odaberi"

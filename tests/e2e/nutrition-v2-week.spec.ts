@@ -53,6 +53,7 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
     const complete=page.getByRole('switch',{name:'Dnevnik je potpun'});
     await complete.click();
     await expect(complete).toBeChecked();
+    await page.getByRole('dialog',{name:'Dnevnik je potpun'}).getByRole('button',{name:'Gotovo'}).click();
   }
   async function lookupBarcode(){
     await page.getByRole('button',{name:'Dodaj unos · Doručak'}).click();
@@ -160,10 +161,9 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
   const batch=await post('prep/batches',{...cooking,previewToken:forecast.previewToken});
   expect(await remaining(oats.id)).toBe(225);
   expect(await remaining(drink.id)).toBe(175);
-  await openNutritionSection(page,'recipes');
+  await openNutritionSection(page,'portions');
   await page.locator('article').filter({has:page.getByRole('heading',{name:recipeName,exact:true})})
-    .getByRole('link',{name:'Evidentiraj porciju'}).click();
-  await dialog.getByRole('button',{name:/Koristi gotovu porciju/}).click();
+    .getByRole('link',{name:'Zabilježi konzumaciju'}).click();
   await expect(dialog.getByRole('combobox',{name:'Odaberi',exact:true})).toHaveValue(batch.lotId);
   await dialog.getByLabel('Količina · porcija').fill('0,5');
   await submit();

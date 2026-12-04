@@ -5,10 +5,14 @@
  import {DashboardApiError} from '../lib/api';
  import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
+ import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
  import DailyMicronutrients from './DailyMicronutrients.svelte';
+ import {dailyCalories,mealCalories} from '../lib/mealTargets';
+ import MealSettingsDialog from './MealSettingsDialog.svelte';
  import DiaryMealCard from './DiaryMealCard.svelte';
  import NutritionProfile from './NutritionProfile.svelte';
+ import PreviousMeals from './PreviousMeals.svelte';
  import UsdaFoodPicker from './UsdaFoodPicker.svelte';
  import CatalogEditor from './CatalogEditor.svelte';
  import BarcodePicker from './BarcodePicker.svelte';
@@ -55,14 +59,12 @@
  let savingIngredient=$state(false);
  let acceptIngredient:((food:Food)=>void)|undefined;
  let logRecipe=$state<Recipe|null>(null);
- let recipePortions=$state<Lot[]>([]);
  let savingReceiptFood=$state(false);
  let receiptQuery=$state(''),receiptError=$state(''),receiptAddingFood=$state(false);
  let receiptFood=$state(''),receiptQuantity=$state(''),receiptLocation=$state('pantry'),receiptCost=$state(''),receiptDate=$state('');
  let logKind=$state('food'),logSource=$state(''),logQuantity=$state(''),logMeal=$state('lunch');
  type RecentFood = {foodId:string;quantity:string;unit:string;meals:Record<string,string>};
  let recentFoods=$state<RecentFood[]>([]);
- let showMoreRecent=$state(false);
  let mealViewport=$state<{height:number;top:number}>();
  let logSubmit=$state<HTMLButtonElement>();
  let continueAfterShortage=false;
@@ -86,7 +88,8 @@
  let controller:AbortController|undefined,energyController:AbortController|undefined;
  const titles:Record<string,string>={overview:'Moj dan',trends:'Trendovi prehrane',consumption:'Potrošnja zaliha',recipes:'Recepti',prep:'Meal Prep',portions:'Gotove porcije','ai-recipes':'AI recepti',inventory:'Zalihe',shopping:'Kupovina',catalog:'Katalog namirnica','inventory-history':'Povijest inventara'};
  let mealDialog: HTMLDialogElement;
- let mealTrigger=$state<HTMLButtonElement>();
+ let completionSummary=$state<DiaryCompletionSummary|null>(null);
+ let completionTrigger:HTMLElement|null=null;
  let mealReturnFocus:HTMLButtonElement|undefined;
  let profileDetails=$state<HTMLDetailsElement>();
  let logError=$state('');
@@ -106,6 +109,8 @@
  let logQuery=$state('');
  let logStock=$state<Map<string,number>|null>(null);
  let logAddingFood=$state(false);
+ let previousMealsOpen=$state(false), repeatingMeal=$state(false);
+ let previousMealsTrigger=$state<HTMLButtonElement>();
  let photoOpen=$state(false), photoLoading=$state(false), photoSaving=$state(false);
  let PhotoEditor=$state<typeof import('./MealPhotoEditor.svelte').default>();
  let photoTrigger=$state<HTMLButtonElement>();
@@ -118,10 +123,17 @@
  const isDailyView=$derived(view==='overview');
  const overview=$derived(overviewResponse?.diary.date===date?overviewResponse:null);
  const stockOverview=$derived(overviewResponse?.diary.date===receiptToday()?overviewResponse:null);
- const dayMeals=$derived(Object.entries(mealLabels).map(([key,label])=>({
-   label,key,
-   entries:diary?.entries.filter(entry=>entry.meal===key)??[],
+ const mealChoices=$derived(Object.entries(mealLabels).map(([key,defaultName])=>({
+   key, label:profile.mealSettings?.[key]?.name??defaultName,
+   enabled:profile.mealSettings?.[key]?.enabled??true,
  })));
+ const enabledMeals=$derived(mealChoices.filter(meal=>meal.enabled));
+ const diaryMealLabels=$derived(Object.fromEntries(mealChoices.map(({key,label})=>[key,label])));
+ const calorieGoal=$derived(dailyCalories(diary?.targets.calories));
+ const caloriesByMeal=$derived(mealCalories(profile.mealTargets,calorieGoal,enabledMeals.map(meal=>meal.key)));
+ const dayMeals=$derived(mealChoices.map(meal=>({
+   ...meal, targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
+ })).filter(meal=>meal.enabled||meal.entries.length));
  const selectedPortion=$derived(logKind==='portion'?mealPortions.find(l=>l.id===logSource):undefined);
  const portionQuantity=$derived(Number(logQuantity.replace(',','.')));
  const nutritionSection=$derived('nutrition-'+view);
@@ -155,8 +167,7 @@
    const food=foods.find(item=>item.id===recent.foodId&&item.unit===recent.unit);
    return food?[{food,recent}]:[];
  }).sort((a,b)=>(b.recent.meals[logMeal]??'').localeCompare(a.recent.meals[logMeal]??'')));
- const visibleRecentChoices=$derived(showMoreRecent?recentChoices:recentChoices.slice(0,10));
- const showCameraActions=$derived(!photoOpen&&!logScanning&&!logAddingFood&&!logReceiving&&!editingEntry&&logKind==='food');
+ const showCameraActions=$derived(!previousMealsOpen&&!photoOpen&&!logScanning&&!logAddingFood&&!logReceiving&&!editingEntry&&logKind==='food');
  function recentFoodCalories(food:Food, quantity:string):number|null {
    const kcal=food.nutrients?.kcal;
    if(kcal==null)return null;
@@ -271,6 +282,7 @@
  let contextRevision=0;
  function clearNotices(){
   contextRevision++;error='';message='';logError='';
+  completionSummary=null;
   mealDialog?.close();
   receiptDialog?.close();
   ingredientDialog?.close();
@@ -302,6 +314,24 @@
      location.hash='#nutrition-diary';
      openLinkedMeal({recipe:saved});
    }else await load();
+ }
+ async function confirmDiary(){
+   if(!diary||busy)return;
+   const day=date, complete=!diary.complete, revision=contextRevision;
+   const trigger=document.activeElement instanceof HTMLElement?document.activeElement:null;
+   let summary:DiaryCompletionSummary|undefined;
+   await action(()=>api<Diary & {completionSummary?:DiaryCompletionSummary}>(`/diary/days/${day}`,'PUT',{complete}),
+     complete?'Dan je potvrđen.':'Dnevnik je ponovno otvoren.',{
+       apply:result=>{summary=result?.completionSummary},
+     });
+   if(complete&&revision===contextRevision&&summary?.date===day){
+     completionTrigger=trigger;
+     completionSummary=summary;
+   }
+ }
+ function closeCompletion(){
+   completionSummary=null;
+   if(completionTrigger?.isConnected)completionTrigger.focus({preventScroll:true});
  }
  async function action<T>(
   work:()=>Promise<T>,
@@ -476,12 +506,6 @@
        const result=await api<Food[]>('/foods');
        if(current())foods=result;
      }else if(kind==='recipe'){
-       recipePortions=[];
-       if(logRecipe){
-         void api<Lot[]>(`/prep/portions?asOf=${day}&recipeId=${encodeURIComponent(logRecipe.id)}`).then(portions=>{
-           if(current())recipePortions=portions;
-         }).catch(()=>{ /* The saved recipe remains selectable. */ });
-       }
        const result=await api<Recipe[]>('/recipes');
        if(current())recipes=result;
      }else{
@@ -496,7 +520,7 @@
    }finally{if(current())mealSourcesLoading=false}
  }
  async function openMeal({
-   source,entry,meal='lunch',trigger=mealTrigger,
+   source,entry,meal='lunch',trigger,
  }: {source?:{portionId?:string;recipe?:Recipe};entry?:Entry;meal?:string;trigger?:HTMLButtonElement}={}){
    logError='';
    logSourceError='';
@@ -507,13 +531,11 @@
    logReceiptNotice='';
    editingEntry=entry??null;
    logRecipe=source?.recipe??null;
-   recipePortions=[];
    logKind=source?.recipe?'recipe':source?.portionId?'portion':'food';
    logSource=source?.recipe?.versionId??source?.portionId??'';
    logQuantity=entry?.quantity??(source?'1':'');
    recentFoods=[];
-   showMoreRecent=false;
-   logMeal=meal;
+   logMeal=entry||enabledMeals.some(choice=>choice.key===meal)?meal:(enabledMeals[0]?.key??'lunch');
    const revision=contextRevision;
    await tick();
    if(active&&isDailyView&&revision===contextRevision&&!mealDialog.open){
@@ -532,20 +554,15 @@
    const day=date;
    requestAnimationFrame(()=>{if(isDailyView&&date===day)void openMeal({source,meal:source.recipe?.category??'lunch'})});
  }
- function useRecipePortion(portion:Lot){
-   logKind='portion';
-   mealPortions=recipePortions;
-   logSource=portion.id;
-   shortageFor='';
- }
  function mealClosed(){
+   previousMealsOpen=false;
    logQuery='';
    logDraft=null;
    photoOpen=false;
    logScanning=false;
    logBarcode=null;
    if (active && isDailyView && document.activeElement===document.body) {
-     (mealReturnFocus?.isConnected ? mealReturnFocus : mealTrigger)?.focus({preventScroll:true});
+     mealReturnFocus?.focus({preventScroll:true});
    }
    mealReturnFocus=undefined;
  }
@@ -774,9 +791,6 @@
        <span class="badge">{diary.complete?'Potvrđen dan':'Dnevnik nije zaključen'}</span>
      {/if}
    </div>
-   {#if active && isDailyView}
-     <button class="btn nutrition-primary" bind:this={mealTrigger} onclick={()=>openMeal()} disabled={loading||busy||!diary}>Evidentiraj obrok</button>
-   {/if}
    {#if active && view==='inventory'}
      <button class="btn nutrition-primary" onclick={()=>openReceipt()} disabled={loading||busy}>Zaprimi namirnicu</button>
    {/if}
@@ -803,18 +817,21 @@
          tabindex="0" hidden={nutrientTab!=='energy'}>
          <DailyEnergyCard {diary} {energy} settingsReady={profileReady} busy={busy||loading}
            onsettings={()=>{if(profileDetails){profileDetails.open=true;profileDetails.querySelector('summary')?.focus()}}}
-           oncomplete={()=>action(()=>api(`/diary/days/${date}`,'PUT',{complete:!diary!.complete}))}/>
+           oncomplete={confirmDiary}/>
        </div>
        <div role="tabpanel" id="nutrition-nutrient-panel-micros" aria-labelledby="nutrition-nutrient-tab-micros"
          tabindex="0" hidden={nutrientTab!=='micros'}>
          {#key diary.date}
-           <DailyMicronutrients items={diary.micronutrients} entries={diary.entries}/>
+           <DailyMicronutrients labels={diaryMealLabels} items={diary.micronutrients} entries={diary.entries}/>
          {/key}
        </div>
      </div>
    </section>
    <article class="panel nutrition-day-meals" id="nutrition-diary">
-     <h3>Dnevnik prehrane</h3>
+     <div class="nutrition-diary-heading">
+       <h3>Dnevnik prehrane</h3>
+       {#key date}<MealSettingsDialog {profile} goal={calorieGoal} disabled={busy||!profileReady} onsaved={updated=>profile=updated}/>{/key}
+     </div>
      {#each dayMeals as meal (date+meal.key)}
        <DiaryMealCard {meal} {busy} {loading}
          onadd={trigger=>openMeal({meal:meal.key,trigger})}
@@ -868,7 +885,7 @@
    {/key}
    {#if recipeEdit}<button class="btn" disabled={savingRecipe} onclick={()=>recipeEdit=null}>Završi uređivanje</button>{/if}
  </details>
- <div class="nutrition-grid">{#each shownRecipes as r}<article class="panel"><h3>{r.name}</h3><p>{r.portions} porcija{r.minutes==null?'':' · '+r.minutes+' min'}</p><p>{fmt(r.perPortion.kcal,0)} kcal · {fmt(r.perPortion.protein)} g proteina / porcija · {fmt(r.costPerPortion,2)} EUR</p><p class="quiet">{r.nutritionComplete?'Nutritivni podaci dostupni':'Nutritivni podaci nepotpuni'} · cijena prema zabilježenim nabavama</p><details><summary>Sastojci, izvori cijena i priprema</summary>{#each r.priceSources??[] as source}<p class="quiet">Nabavna cijena: {source.name} · {source.date}</p>{/each}{#each r.ingredients as i}<p>{sourceName(i.foodId)} · {i.quantity} {foods.find(f=>f.id===i.foodId)?.unit}</p>{/each}<ol>{#each r.steps as s}<li>{s}</li>{/each}</ol></details><div class="nutrition-actions"><a class="btn nutrition-primary" href="#nutrition-diary" onclick={()=>openLinkedMeal({recipe:r})}>Evidentiraj porciju</a><button class="btn" disabled={savingRecipe} onclick={()=>recipeEdit=r}>Uredi</button><button class="btn" disabled={busy} onclick={()=>action(()=>api(`/recipes/${r.id}/duplicate`,'POST'))}>Dupliciraj</button><a class="btn nutrition-link" href="#nutrition-prep" onclick={()=>setPrepRecipe(r)}>Pripremi</a></div>
+ <div class="nutrition-grid">{#each shownRecipes as r}<article class="panel"><h3>{r.name}</h3><p>{r.portions} porcija{r.minutes==null?'':' · '+r.minutes+' min'}</p><p>{fmt(r.perPortion.kcal,0)} kcal · {fmt(r.perPortion.protein)} g proteina / porcija · {fmt(r.costPerPortion,2)} EUR</p><p class="quiet">{r.nutritionComplete?'Nutritivni podaci dostupni':'Nutritivni podaci nepotpuni'} · cijena prema zabilježenim nabavama</p><details><summary>Sastojci, izvori cijena i priprema</summary>{#each r.priceSources??[] as source}<p class="quiet">Nabavna cijena: {source.name} · {source.date}</p>{/each}{#each r.ingredients as i}<p>{sourceName(i.foodId)} · {i.quantity} {foods.find(f=>f.id===i.foodId)?.unit}</p>{/each}<ol>{#each r.steps as s}<li>{s}</li>{/each}</ol></details><div class="nutrition-actions"><a class="btn nutrition-primary" href="#nutrition-diary" onclick={()=>openLinkedMeal({recipe:r})}>Evidentiraj porciju</a><button class="btn" disabled={savingRecipe} onclick={()=>recipeEdit=r}>Uredi</button><button class="btn" disabled={busy} onclick={()=>action(()=>api(`/recipes/${r.id}/duplicate`,'POST'))}>Dupliciraj</button></div>
  <form class="nutrition-form" onsubmit={(e)=>previewScale(e,r)} oninput={()=>delete scale[r.id]} onchange={()=>delete scale[r.id]}><label>Željene porcije za pripremu<input name="portions" inputmode="decimal" value={r.portions}/></label><label class="nutrition-check"><input type="checkbox" name="byInventory"/>Najveći broj porcija prema zalihama</label><button class="btn" disabled={busy}>Pregled skaliranja</button></form>{#if scale[r.id]}<p>{scale[r.id].portions} porcija · faktor {scale[r.id].factor} · {scale[r.id].feasible?'izvedivo':'nedostaju sastojci'}</p>{#if scale[r.id].nutrients}
      <p>{fmt(scale[r.id].nutrients.kcal)} kcal za pripremu · {fmt(r.perPortion.kcal)} kcal po porciji</p>
    {/if}
@@ -1028,6 +1045,7 @@
  </article>
  {/if}
  {/if}
+ {#if completionSummary}<DiaryCompletionDialog summary={completionSummary} onclose={closeCompletion}/>{/if}
  <dialog class="panel nutrition-dialog" bind:this={receiptDialog}
    onclose={()=>{if(!receiptDialog.open)receiptAddingFood=false}} oncancel={(e)=>{if(busy||savingReceiptFood)e.preventDefault()}} aria-labelledby="nutrition-receipt-title">
    <article>
@@ -1096,10 +1114,18 @@
    style:--meal-viewport-height={mealViewport?mealViewport.height+'px':undefined}
    style:--meal-viewport-top={mealViewport?mealViewport.top+'px':undefined}
    bind:this={mealDialog} onclose={mealClosed}
-   oncancel={(event)=>{if(busy||savingLogFood||photoSaving)event.preventDefault()}} aria-labelledby="nutrition-meal-dialog-title">
-   <h3 id="nutrition-meal-dialog-title">{photoOpen?'Fotografiraj obrok':logScanning?'Skeniraj barkod':logAddingFood?'Nova namirnica':logReceiving?'Dodaj u zalihe':editingEntry?'Uredi količinu':'Dodaj obrok'}</h3>
-   {#if photoOpen && PhotoEditor}
-     <PhotoEditor {date} meal={logMeal} {foods} bind:saving={photoSaving} onback={returnFromPhoto}
+   oncancel={(event)=>{if(busy||savingLogFood||photoSaving||repeatingMeal)event.preventDefault()}} aria-labelledby="nutrition-meal-dialog-title">
+   <header class="meal-dialog-header">
+     <h3 id="nutrition-meal-dialog-title">{previousMealsOpen?'Prethodni obroci':photoOpen?'Fotografiraj obrok':logScanning?'Skeniraj barkod':logAddingFood?(logDraft?'Pregled USDA deklaracije':'Nova namirnica'):logReceiving?'Dodaj u zalihe':editingEntry?'Uredi količinu':'Dodaj obrok'}</h3>
+     <button type="button" class="btn" disabled={busy||savingLogFood||photoSaving||repeatingMeal}
+       onclick={()=>mealDialog.close()}>Zatvori</button>
+   </header>
+   {#if previousMealsOpen}
+     <PreviousMeals {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} bind:saving={repeatingMeal}
+       onback={()=>{previousMealsOpen=false;void tick().then(()=>previousMealsTrigger?.focus())}}
+       onsaved={()=>{mealDialog.close();void load()}}/>
+   {:else if photoOpen && PhotoEditor}
+     <PhotoEditor {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} {foods} bind:saving={photoSaving} onback={returnFromPhoto}
        onfood={food=>{if(!foods.some(item=>item.id===food.id))foods=[...foods,food]}}
        onsaved={()=>{mealDialog.close();void load()}}/>
    {:else if logScanning}
@@ -1107,7 +1133,7 @@
        oncreate={(code,product)=>{logBarcode={code,product};logScanning=false;logAddingFood=true}}
        onback={()=>{logScanning=false;void tick().then(()=>barcodeTrigger?.focus())}}/>
    {:else if logAddingFood}
-     <CatalogEditor mode="food" {foods} initialDraft={logDraft} initialName={logDraft?'':logQuery.trim()} showLookup={!logBarcode&&!logDraft} bind:saving={savingLogFood}
+     <CatalogEditor mode="food" {foods} initialDraft={logDraft} initialName={logQuery.trim()} bind:saving={savingLogFood}
        barcode={logBarcode} savedLabel="Spremi i odaberi" suggestSimilar={!logBarcode} stock={logStock} onexisting={chooseLogFood}
        onchange={async food=>{if(food)chooseLogFood(food)}} onrefresh={loadMealSource}/>
      <button class="btn" type="button" disabled={savingLogFood} onclick={returnFromLogCatalog}>Natrag na obrok</button>
@@ -1139,28 +1165,34 @@
      {#if editingEntry}
        <p>{editingEntry.name}</p>
      {:else}
+     {#if logKind==='portion'}
+       <p>Gotova porcija</p>
+     {:else}
      <label>Vrsta
        <select bind:value={logKind} onchange={()=>{logSource='';logQuantity=logKind==='food'?'':'1';logQuery='';logReceiptNotice='';logSourceError='';shortageFor='';void loadMealSource()}}>
          <option value="food">Namirnica</option>
-         <option value="recipe">Recept · potrošnja sastojaka</option>
-         <option value="portion">Gotova porcija · potrošnja</option>
+         <option value="recipe">Recept</option>
        </select>
      </label>
+     {/if}
      <div class="meal-lookup">
        {#if logKind==='food'}
          <label>Pretraži namirnice
            <input type="search" bind:this={logFoodSearch} bind:value={logQuery} maxlength="150"
              placeholder="Npr. zobene pahuljice ili mlijeko"
-             aria-invalid={logHasQuery&&logSourceError?'true':undefined}
-             aria-describedby={logHasQuery&&logSourceError?'meal-source-error':undefined}
+             aria-invalid={logSourceError?'true':undefined}
+             aria-describedby={logSourceError?'meal-source-error':undefined}
              oninput={()=>{logSource='';logQuantity='';logReceiptNotice='';logSourceError='';shortageFor=''}}
              onkeydown={event=>{if(event.key==='Enter')event.preventDefault()}}/>
          </label>
        {/if}
+       {#if logKind==='food' && !logHasQuery && !logSource}
+         <button type="button" class="btn" bind:this={previousMealsTrigger} onclick={()=>previousMealsOpen=true}>Prethodni obroci</button>
+       {/if}
        {#if logKind==='food' && !logHasQuery && !logSource && recentChoices.length}
          <p class="quiet">Nedavne namirnice</p>
-         <ul class="meal-search-results meal-recent-results" id="meal-recent-results" aria-label="Nedavne namirnice">
-           {#each visibleRecentChoices as {food,recent} (food.id)}
+         <ul class="meal-search-results meal-recent-results" aria-label="Nedavne namirnice">
+           {#each recentChoices as {food,recent} (food.id)}
              {@const calories=recentFoodCalories(food,recent.quantity)}
              <li><button type="button" class="btn" onclick={()=>chooseLogFood(food,true)}>
                <span>{food.name}</span>
@@ -1168,10 +1200,6 @@
              </button></li>
            {/each}
          </ul>
-         {#if recentChoices.length>10}
-           <button type="button" class="btn" aria-expanded={showMoreRecent} aria-controls="meal-recent-results"
-             onclick={()=>showMoreRecent=!showMoreRecent}>{showMoreRecent?'Prikaži manje':'Prikaži još'}</button>
-         {/if}
        {/if}
        {#if logKind==='food' && logHasQuery}
          {#if mealSourcesLoading}
@@ -1184,10 +1212,9 @@
                </button></li>
              {/each}
            </ul>
-         {:else}
-           <UsdaFoodPicker automatic name={logQuery} apply={draft=>{logDraft=draft;logAddingFood=true}}/>
          {/if}
-       {:else}
+         <UsdaFoodPicker automatic name={logQuery} apply={draft=>{logDraft=draft;logAddingFood=true}}/>
+       {:else if logKind!=='food' || logSource || !recentChoices.length}
        <label>Odaberi
          <select required disabled={mealSourcesLoading} bind:this={logSourceField} bind:value={logSource}
            aria-invalid={logSourceError?'true':undefined}
@@ -1209,7 +1236,7 @@
        {/if}
        {#if logKind==='food' && !mealSourcesLoading}
          <div class="nutrition-actions">
-           <button type="button" class="btn" onclick={()=>logAddingFood=true}>Dodaj novu namirnicu ili pretraži USDA</button>
+           <button type="button" class="btn" onclick={()=>logAddingFood=true}>Dodaj namirnicu ručno</button>
          </div>
        {/if}
        {#if logSourceError}<p class="error meal-source-error" id="meal-source-error" role="alert">{logSourceError}</p>{/if}
@@ -1220,7 +1247,7 @@
      </label>
      {#if !editingEntry}
      <label>Obrok
-       <select bind:value={logMeal}>{#each Object.entries(mealLabels) as [k,l]}<option value={k}>{l}</option>{/each}</select>
+       <select bind:value={logMeal}>{#each enabledMeals as meal (meal.key)}<option value={meal.key}>{meal.label}</option>{/each}</select>
      </label>
      {/if}
    </div>
@@ -1239,18 +1266,6 @@
        {/if}
      </p>
    {/if}
- {/if}
- {#if !editingEntry && logKind==='recipe' && logSource===logRecipe?.versionId && recipePortions.length}
-   <div class="nutrition-notice">
-     <strong>Gotove porcije ovog recepta</strong>
-     <p class="quiet">Odaberi gotovu porciju ako je obrok već pripremljen.</p>
-     {#each recipePortions as portion (portion.id)}
-       <button class="btn" type="button" disabled={busy} onclick={()=>useRecipePortion(portion)}>
-         Koristi gotovu porciju · {fmt(portion.quantity,3)} dostupno · {locationLabels[portion.location]}
-         {portion.receivedOn?' · '+portion.receivedOn:''}
-       </button>
-     {/each}
-   </div>
  {/if}
  {#if !editingEntry && selectedPortion}
    <p class="quiet">Raspoloživo {fmt(selectedPortion.quantity,3)} porcija na {date}.

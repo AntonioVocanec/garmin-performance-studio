@@ -2,7 +2,7 @@
   import {fmt, type Entry, type Nutrients} from '../lib/nutritionApi';
 
   let {meal, busy, loading, onadd, onedit, onundo}: {
-    meal: {key:string; label:string; entries:Entry[]};
+    meal: {key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]};
     busy:boolean; loading:boolean;
     onadd:(trigger:HTMLButtonElement)=>void; onedit:(entry:Entry,trigger:HTMLButtonElement)=>void; onundo:(id:string)=>void;
   } = $props();
@@ -33,10 +33,12 @@
     <h4 id={'diary-meal-'+meal.key}>
       <button class="toggle" aria-expanded={expanded} aria-controls={'meal-body-'+meal.key}
         onclick={()=>{expanded=!expanded; editing=false}}>
-        <span class="chevron" class:expanded aria-hidden="true"></span>{meal.label}
+        <span class="chevron" class:expanded aria-hidden="true"></span><span class="meal-label">{meal.label}</span>
       </button>
     </h4>
-    {#if meal.entries.length}
+    {#if meal.targetCalories!==undefined}
+      <strong class="meal-energy" aria-label="Uneseno / cilj">{fmt(total('kcal'),0)} / {fmt(meal.targetCalories,0)} <small>kcal</small></strong>
+    {:else if meal.entries.length}
       <strong class="meal-energy">{fmt(total('kcal'),0)} <small>kcal</small></strong>
     {/if}
   </header>
@@ -86,8 +88,10 @@
       {:else}
         <span class="empty">Nema unosa</span>
       {/if}
-      <button class="add" aria-label={'Dodaj unos · '+meal.label} disabled={loading||busy}
-        onclick={event=>onadd(event.currentTarget)}><span aria-hidden="true">+</span> Dodaj unos</button>
+      {#if meal.enabled}
+        <button class="add" aria-label={'Dodaj unos · '+meal.label} disabled={loading||busy}
+          onclick={event=>onadd(event.currentTarget)}><span aria-hidden="true">+</span> Dodaj unos</button>
+      {/if}
     </div>
   </div>
 </section>
@@ -99,11 +103,12 @@
     margin-block:10px; padding:12px clamp(12px,2vw,22px) 16px;
   }
   header,.actions {display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap}
-  .nutrition-meal header h4 {margin:0; flex:1}
+  .nutrition-meal header h4 {margin:0; flex:1;min-width:0}
   button {font:inherit; cursor:pointer; min-height:44px; border:0; border-radius:8px}
   button:disabled {opacity:.55; cursor:default}
   .toggle {display:flex; gap:12px; align-items:center; width:100%; padding:0; background:transparent; color:var(--text); font-size:1.12rem; font-weight:750}
-  .chevron {width:8px; height:8px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg)}
+  .meal-label {min-width:0;overflow-wrap:anywhere;text-align:start}
+  .chevron {flex:none;width:8px; height:8px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg)}
   .chevron.expanded {transform:rotate(225deg)}
   .meal-energy,.energy {font-variant-numeric:tabular-nums; white-space:nowrap}
   .meal-energy {font-size:1.1rem}

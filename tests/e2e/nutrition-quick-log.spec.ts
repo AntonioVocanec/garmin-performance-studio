@@ -78,23 +78,92 @@ test('camera actions stay visible with a long recent foods list and a reduced vi
     foods.map(food=>({foodId:food.id,unit:'g',quantity:'10',meals:{}}))}}));
   await page.setViewportSize({width:390,height:844});
   await page.goto('/#nutrition-overview');
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  const opener=page.getByRole('button',{name:'Dodaj unos · Ručak'});
+  await opener.click();
   const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
   const recent=dialog.getByRole('list',{name:'Nedavne namirnice'});
   const camera=dialog.getByRole('group',{name:'Brzi unos kamerom'});
-  await expect(recent.getByRole('listitem')).toHaveCount(10);
+  await expect(recent.getByRole('listitem')).toHaveCount(14);
+  await expect(dialog.getByRole('combobox',{name:'Odaberi',exact:true})).toHaveCount(0);
   await expect(recent.getByText('10 g · 30 kcal',{exact:true})).toBeVisible();
   await expect(recent.getByText('10 g · 0 kcal',{exact:true})).toBeVisible();
-  await expect(recent.getByText('10 g',{exact:true})).toHaveCount(8);
+  await expect(recent.getByText('10 g',{exact:true})).toHaveCount(12);
   await expect(camera).toBeInViewport({ratio:1});
-  await dialog.getByRole('button',{name:'Prikaži još'}).click();
-  await expect(recent.getByRole('listitem')).toHaveCount(14);
+  await expect(dialog.getByRole('button',{name:'Prikaži još'})).toHaveCount(0);
+  expect(await recent.evaluate(list=>list.scrollHeight>list.clientHeight)).toBe(true);
+  await recent.evaluate(list=>list.scrollTop=list.scrollHeight);
+  await expect(recent.getByRole('button',{name:/Probna namirnica 14/})).toBeInViewport();
   await expect(camera).toBeInViewport({ratio:1});
   await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).focus();
   await page.setViewportSize({width:320,height:420});
   await dialog.locator('form').evaluate(form=>form.scrollTop=form.scrollHeight);
   await expect(camera).toBeInViewport({ratio:1});
   await expect(camera.getByRole('button',{name:'Fotografiraj obrok'})).toBeInViewport({ratio:1});
+  const close=dialog.getByRole('button',{name:'Zatvori',exact:true});
+  await expect(close).toBeInViewport({ratio:1});
+  await close.click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  await opener.click();
   await camera.getByRole('button',{name:'Skeniraj barkod'}).click();
   await expect(page.getByRole('dialog',{name:'Skeniraj barkod'})).toBeVisible();
+});
+
+test('repeats only the same meal from earlier this week and commits the whole meal together',async({page,request})=>{
+  const token=crypto.randomUUID();
+  const post=async(path:string,data:object)=>{
+    const response=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(response.ok(),await response.text()).toBe(true);
+    return (await response.json()).data;
+  };
+  const names=['Jogurt','Jagode','Zob'].map(name=>name+' '+token);
+  const foods=[];
+  for(const name of names)foods.push(await post('/foods',{name,source:'Probe',nutrients:{kcal:100}}));
+  const destination='2026-09-09',monday='2026-09-07';
+  for(const food of foods){
+    await post('/inventory/receipts',{foodId:food.id,quantity:'100',location:'pantry',receivedOn:monday});
+    await post('/diary/entries',{date:monday,meal:'breakfast',kind:'food',sourceId:food.id,quantity:'50'});
+  }
+  for(const [date,meal] of [['2026-09-06','breakfast'],[monday,'dinner'],[destination,'breakfast']]){
+    await post('/diary/entries',{date,meal,kind:'food',sourceId:foods[0].id,quantity:'1',consumeInventory:false});
+  }
+  const updated=await request.patch('/api/nutrition/foods/'+foods[0].id,{
+    data:{name:names[0],source:'Nova deklaracija',expectedVersion:foods[0].version,nutrients:{kcal:200}},
+  });
+  expect(updated.ok(),await updated.text()).toBe(true);
+  await mockDashboardApi(page);
+  await page.goto('/#nutrition-overview');
+  await page.locator('#date').fill(destination);
+  await page.locator('#date').dispatchEvent('change');
+  await page.getByRole('button',{name:'Dodaj unos · Doručak'}).click();
+  await page.getByRole('button',{name:'Prethodni obroci',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Prethodni obroci'});
+  const list=dialog.getByRole('list',{name:'Prethodni obroci ovog tjedna'});
+  await expect(list.getByRole('listitem')).toHaveCount(1);
+  await expect(list).toContainText('3 stavki · 150 kcal');
+  await list.getByRole('button',{name:/Ponovi obrok/}).click();
+  const quantity=dialog.getByLabel(names[0]+' · g',{exact:true});
+  await expect(quantity).toBeFocused();
+  await expect(quantity).toHaveValue('50');
+  await quantity.fill('75');
+  const read=async(path:string)=>(await (await request.get('/api/nutrition'+path)).json()).data;
+  const lots=async()=>(await read('/inventory')).filter((lot:{food_id:string})=>foods.some(food=>food.id===lot.food_id));
+  const before=await lots();
+  await dialog.getByRole('button',{name:'Potvrdi ponavljanje obroka'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('nedostaje 25 g');
+  expect(await lots()).toEqual(before);
+  expect((await read('/diary?date='+destination)).entries.filter((entry:{name:string})=>entry.name.includes(token))).toHaveLength(1);
+  const confirmed=page.waitForRequest(req=>req.method()==='POST'&&req.url().endsWith('/diary/repeat-meal'));
+  await dialog.getByRole('button',{name:'Spremi unatoč manjku'}).click();
+  await expect(dialog).toBeHidden();
+  const original=await confirmed;
+  const replay=await request.post('/api/nutrition/diary/repeat-meal',{
+    data:original.postDataJSON(),headers:{'Idempotency-Key':original.headers()['idempotency-key']},
+  });
+  expect(replay.ok(),await replay.text()).toBe(true);
+  expect(await lots()).toHaveLength(0);
+  const entries=(await read('/diary?date='+destination)).entries.filter((entry:{name:string;quantity:string})=>entry.name.includes(token)&&entry.quantity!=='1');
+  expect(entries).toHaveLength(3);
+  expect(entries).toEqual(expect.arrayContaining(names.map((name,index)=>expect.objectContaining({name,meal:'breakfast',quantity:index?'50':'75',nutrients:expect.objectContaining({kcal:index?'50':'75'})}))));
+  expect((await read('/diary?date='+monday)).entries.filter((entry:{name:string;meal:string})=>entry.name.includes(token)&&entry.meal==='breakfast')).toHaveLength(3);
 });

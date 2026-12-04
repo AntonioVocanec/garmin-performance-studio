@@ -646,7 +646,11 @@ export async function mockDashboardApi(page: import("@playwright/test").Page, op
 
 
 export async function openNutritionSection(page: Page, section: string) {
-  const parent = ({ trends: "overview", prep: "recipes", portions: "recipes", "ai-recipes": "recipes", shopping: "inventory", catalog: "inventory", "inventory-history": "inventory" } as Record<string, string>)[section];
+  if (section === "prep" || section === "portions") {
+    await page.goto("/#nutrition-" + section);
+    return;
+  }
+  const parent = ({ trends: "overview", "ai-recipes": "recipes", shopping: "inventory", catalog: "inventory", "inventory-history": "inventory" } as Record<string, string>)[section];
   if (parent) {
     const primary = page.locator(`.quick-nav a[href="#nutrition-${parent}"]`);
     if (await primary.getAttribute("aria-current") !== "location") await primary.click();

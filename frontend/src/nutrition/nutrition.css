@@ -100,6 +100,8 @@
   display: grid;
   gap: 12px;
 }
+.nutrition-diary-heading {display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.nutrition-diary-heading h3 {margin:0}
 .nutrition .nutrition-day-meals {
   background: transparent;
   box-shadow: none;
@@ -129,6 +131,14 @@
   overflow: auto;
   color: var(--text);
 }
+.meal-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.meal-dialog-header h3 { margin: 0; }
+.meal-dialog-header .btn { flex: none; min-height: 44px; }
 .meal-camera-dialog[open] {
   --meal-visible-height: var(--meal-viewport-height, 100dvh);
   display: grid;
@@ -146,7 +156,6 @@
   padding: 4px 4px 8px;
   margin-inline: -4px;
 }
-.meal-camera-dialog .meal-recent-results { max-height: none; overflow: visible; }
 .meal-recent-results button { display: grid; gap: .1rem; }
 .meal-camera-actions {
   display: grid;

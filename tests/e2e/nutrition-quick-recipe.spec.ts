@@ -71,10 +71,9 @@ test('creates a basic recipe from three ingredients, retries logging and uses a 
   const batch=await post('/prep/batches',{recipeVersionId:recipe.versionId,portions:'2',location:'fridge',asOf:day});
   const inventory=async ()=>(await read('/inventory')).filter((lot:{food_id:string})=>foods.some(food=>food.id===lot.food_id));
   const before=await inventory();
-  await openNutritionSection(page,'recipes');
-  const recipeCard=page.locator('article').filter({has:page.getByRole('heading',{name,exact:true})});
-  await recipeCard.getByRole('link',{name:'Evidentiraj porciju'}).click();
-  await diary.getByRole('button',{name:/Koristi gotovu porciju/}).click();
+  await openNutritionSection(page,'portions');
+  await page.locator('article').filter({has:page.getByRole('heading',{name:name,exact:true})})
+    .getByRole('link',{name:'Zabilježi konzumaciju'}).click();
   await expect(diary.getByRole('combobox',{name:'Odaberi',exact:true})).toHaveValue(batch.lotId);
   await amount.fill('0,5');
   await diary.getByRole('button',{name:'Potvrdi unos'}).click();

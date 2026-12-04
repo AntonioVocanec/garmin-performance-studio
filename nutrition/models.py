@@ -61,6 +61,42 @@ class SportsRule(Input):
     extraCarbs: Number
 
 
+class MealSetting(Input):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    enabled: bool
+
+
+class MealTargets(Input):
+    mode: Literal['percent', 'kcal']
+    amounts: dict[Meal, Annotated[int, Field(strict=True, ge=0, le=999999999)]]
+
+
+class MealSettingsUpdate(Input):
+    meals: dict[Meal, MealSetting]
+    targets: MealTargets | None = None
+    expectedVersion: int = Field(ge=0)
+
+    @model_validator(mode='after')
+    def validate_meals(self):
+        if set(self.meals) != {'breakfast', 'lunch', 'snack', 'dinner'}:
+            raise ValueError('Postavke moraju sadržavati sva četiri obroka.')
+        if not any(meal.enabled for meal in self.meals.values()):
+            raise ValueError('Ostavi barem jedan obrok uključen.')
+        names = {meal.name.casefold() for meal in self.meals.values()}
+        if len(names) != len(self.meals):
+            raise ValueError('Svaki obrok mora imati različit naziv.')
+        if self.targets is not None:
+            if self.targets.amounts.keys() != self.meals.keys():
+                raise ValueError('Unesi ciljeve za sva četiri obroka.')
+            if self.targets.mode == 'percent':
+                if any(value > 100 for value in self.targets.amounts.values()):
+                    raise ValueError('Postotak obroka mora biti od 0 do 100.')
+                total = sum(self.targets.amounts[key] for key, meal in self.meals.items() if meal.enabled)
+                if total != 100:
+                    raise ValueError('Zbroj uključenih obroka mora biti 100 %.')
+        return self
+
+
 class Profile(Input):
     calories: Positive | None = None
     protein: Positive | None = None
@@ -184,6 +220,19 @@ class Log(Input):
     sourceId: str
     quantity: Positive
     consumeInventory: bool = True
+    allowShortage: bool = False
+
+
+class RepeatMealItem(Input):
+    entryId: str = Field(min_length=1, max_length=150)
+    quantity: Positive
+
+
+class RepeatMeal(Input):
+    date: date
+    meal: Meal
+    sourceDate: date
+    entries: list[RepeatMealItem] = Field(min_length=1)
     allowShortage: bool = False
 
 

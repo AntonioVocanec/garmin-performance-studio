@@ -206,3 +206,24 @@ Rad je započet prema sažetku razgovora Product Lab. Nakon što je izvorni plan
 - Prehrana · faza 3 (razvojna verzija). U uređivanju recepta vidi se energija uz unesenu količinu svakog sastojka. Cijeli recept prikazuje ukupnu energiju i broj porcija, a Po porciji računa energiju, makronutrijente i dostupne vitamine i minerale. Djelomične vrijednosti nose oznaku Najmanje, a upute za pripremu vidljive su u glavnom obrascu.
 - Prehrana · faza 4 (razvojna verzija). Pregled skaliranja prikazuje količine sastojaka i kalorije za željeni broj porcija. Evidentiraj porciju otvara unos s jednom porcijom, brzim izborom 0,5 / 1 / 2 i ručnim unosom. Na izdvojenoj bazi provjeren je recept od 12 porcija, skaliranje na 24, odustajanje i potrošnja prema potvrđenoj količini uz očuvanje deklaracije spremljene uz recept.
 - Aktivacija 2. 12. 2026. Četiri faze Prehrane i dorada brzog unosa dostupne su na dashboardu. Provjereni su posluženi build, izračun po porciji i integritet baze SQLite v14.
+- U razvojnoj verziji Dodaj unos iz istog upita prikazuje spremljene namirnice i automatski dohvaća USDA rezultate. Odabrani USDA zapis otvara pregled deklaracije, a ručni unos ima zaseban prečac.
+- Objedinjena pretraga u Dodaj unos aktivirana je na dashboardu bez restarta. Svih 24 posluženih datoteka podudara se s provjerenim buildom.
+- Dodaj obrok u razvojnoj verziji ima vidljiv gumb Zatvori uz naslov. Provjereni su mali zaslon, pomicanje dugog popisa i povrat fokusa na Dodaj unos.
+- Gumb Zatvori aktiviran je na dashboardu bez restarta. Na aktivnom buildu provjereni su zatvaranje obrasca i povrat fokusa na Dodaj unos.
+- Dodaj unos u razvojnoj verziji prikazuje nedavne namirnice bez paralelnog padajućeg popisa. Pretraga i dalje otvara katalog i USDA, a padajući odabir služi kao alternativa kad nema nedavnih unosa.
+- Nedavne namirnice sada se prikazuju u jednom pomičnom popisu uz postojeće količine i kalorije. Stavke su dostupne bez gumba Prikaži još.
+- Pomični popis nedavnih namirnica aktiviran je bez restarta. Na dashboardu je potvrđeno pomicanje do zadnje probne stavke, bez dvostrukog odabira, uz vidljive prečace kamere.
+- Pregled nove USDA deklaracije skriva kvačicu za potvrdu alergena. Novi USDA zapis zadržava nepotvrđeni status alergena.
+- Pregled nove USDA deklaracije bez kvačice za alergene aktiviran je bez restarta. Na dashboardu je potvrđeno da se deklaracija učita i da je spremanje dostupno.
+- Prethodni obroci u Dodaj unos prikazuju isti tip obroka s ranijih dana odabranog tjedna. Količine se mogu prilagoditi prije zajedničkog upisa uz provjeru zaliha i očuvanje povijesnih nutritivnih vrijednosti. Čeka aktivaciju.
+- Prethodni obroci aktivirani su na dashboardu. Provjereni su prikaz povijesti doručka, API za sva četiri tipa obroka i očuvanje podataka u svih 37 tablica SQLite v14.
+- U razvojnoj verziji Dodaj obrok nudi Namirnicu i Recept kao vrste unosa. Gotove porcije evidentiraju se iz Kuhinje ili prečacem uz odabrani recept.
+- Izbornik Namirnica i Recept aktiviran je bez restarta. Na dashboardu su potvrđene obje opcije i učitavanje odabira recepta.
+- Kuhinja u razvojnoj verziji prikazuje Recepti i AI recepti. Priprema i Gotove porcije uklonjene su iz redovne navigacije i prečaca u dnevniku. Stare izravne poveznice i povijesni zapisi ostaju dostupni.
+- Pojednostavljena navigacija Kuhinje aktivirana je bez restarta. Na dashboardu su provjereni Recepti, AI recepti i pristup postojećim porcijama preko stare izravne poveznice.
+- Zaglavlje dashboarda u razvojnoj verziji prikazuje Performance Studio uz opis Trening, oporavak i prehrana.
+- Zaglavlje Performance Studio aktivirano je bez restarta. Naslov i opis potvrđeni su na širinama 320, 390 i 1440 px.
+- Potvrda potpunog dnevnika u razvojnoj verziji otvara prozor s nizom, pregledom tjedna i prosjekom odstupanja od tadašnjih kalorijskih ciljeva kroz najviše 28 dana. U zaglavlju Prehrane uklonjen je dvostruki gumb za unos.
+- Potvrda potpunog dnevnika i pojednostavljeno zaglavlje Prehrane aktivirani su uz restart. Provjereni su posluženi build, prikaz potvrde uz simulirani upis i podudaranje svih 37 tablica s kopijom prije aktivacije.
+- Postavke obroka u razvojnoj verziji omogućuju preimenovanje, uključivanje i isključivanje iz dnevnika. Kalorijski ciljevi podržavaju raspodjelu od 100 % ili fiksne kcal, uz prikaz unosa po obroku i provjeru zbroja nakon zaokruživanja.
+- Postavke obroka aktivirane su na dashboardu uz restart. Potvrđeni su prikaz raspodjele od 100 %, podudaranje posluženog builda i očuvanje podataka u svih 37 tablica.

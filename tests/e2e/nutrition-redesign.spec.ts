@@ -13,7 +13,7 @@ for (const width of [390, 1440]) {
       return (await res.json()).data;
     };
     const food = await post('foods', { name: foodName, source: 'Izmišljena deklaracija', minimumQuantity: '250', nutrients: { kcal: '400' } });
-    await post('recipes', { name: recipeName, portions: '5', minutes: 10,
+    const recipe=await post('recipes', { name: recipeName, portions: '5', minutes: 10,
       ingredients: [{ foodId: food.id, quantity: '300' }], steps: ['Pomiješaj.'] });
     const inventory = async () => (await (await request.get('/api/nutrition/inventory')).json()).data as
       { id: string; name: string; quantity: string; unit: string }[];
@@ -37,10 +37,13 @@ for (const width of [390, 1440]) {
 
     await openNutritionSection(page, 'recipes');
     const card = nutrition.locator('article').filter({ has: page.getByRole('heading', { name: recipeName, exact: true }) });
-    await card.getByRole('link', {name:'Pripremi', exact:true}).click();
+    const kitchen = page.getByRole('navigation',{name:'Odjeljci · Kuhinja'});
+    await expect(kitchen.getByRole('link')).toHaveText(['Recepti','AI recepti']);
+    await expect(card.getByRole('link', {name:'Pripremi', exact:true})).toHaveCount(0);
+    await openNutritionSection(page, 'prep');
     const prep = nutrition.locator('article').filter({ has: page.getByRole('heading', { name: 'Priprema unaprijed' }) });
-    await expect(prep.getByRole('combobox', { name: 'Recept', exact: true }).locator('option:checked')).toHaveText(recipeName);
-    await expect(prep.getByLabel('Porcije', { exact: true })).toHaveValue('5');
+    await prep.getByRole('combobox', { name: 'Recept', exact: true }).selectOption(recipe.versionId);
+    await prep.getByLabel('Porcije', { exact: true }).fill('5');
     await prep.getByRole('button', { name: 'Provjeri pripremu' }).click();
     const commit = prep.getByRole('button', { name: 'Potvrdi kuhanje i potrošnju sastojaka' });
     await expect(commit).toBeEnabled();
@@ -132,8 +135,8 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
   await kitchen.focus();
   await page.keyboard.press('Enter');
   await expect(toolbar).toHaveText('Recepti');
-  await page.getByRole('link', { name:'Priprema', exact:true }).click();
-  await expect(toolbar).toHaveText('Meal Prep');
+  await page.getByRole('link', { name:'AI recepti', exact:true }).click();
+  await expect(toolbar).toHaveText('AI recepti');
   await page.goBack();
   await expect(toolbar).toHaveText('Recepti');
   await page.goBack();
@@ -164,9 +167,9 @@ for (const width of [320, 390, 1440]) {
       date:new URL(route.request().url()).searchParams.get('date'),status:'unavailable',totalCalories:null
     }}}));
     await page.goto('/#view-nutrition');
-    const trigger = page.getByRole('button',{name:'Evidentiraj obrok'});
+    const trigger = page.getByRole('button',{name:'Dodaj unos · Ručak'});
     await expect(trigger).toBeEnabled();
-    await expect(trigger).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button',{name:'Evidentiraj obrok'})).toHaveCount(0);
     await expect(page.locator('#nutrition-energy-chart')).toHaveCount(0);
     const diary=page.locator('#nutrition-diary');
     const mealGroups=diary.locator('.nutrition-meal');
@@ -357,25 +360,17 @@ test('meal dialog validates each source in Croatian and preserves successful log
     if (path.startsWith('/api/nutrition/') && response.status() >= 400) apiErrors.push(path + ' ' + response.status());
   });
   await mockDashboardApi(page);
+  await page.route('**/api/nutrition/diary/recent-foods?*',route=>route.fulfill({json:{ok:true,data:[]}}));
   await page.route('**/api/nutrition/energy?**', route => route.fulfill({json:{ok:true,data:{
     date:new URL(route.request().url()).searchParams.get('date'),status:'unavailable',totalCalories:null,
   }}}));
-  await page.goto('/#nutrition-prep');
-  await page.getByRole('combobox',{name:'Recept',exact:true}).selectOption(recipe.versionId);
-  await page.getByLabel('Porcije',{exact:true}).fill('2');
-  await page.getByRole('button',{name:'Provjeri pripremu',exact:true}).click();
-  await page.getByRole('button',{name:'Potvrdi kuhanje i potrošnju sastojaka',exact:true}).click();
-  await expect(page.locator('.nutrition').getByRole('status')).toContainText('Kuhanje je potvrđeno');
-  const lots = (await (await request.get('/api/nutrition/inventory')).json()).data;
-  const portion = lots.find((lot: {name:string}) => lot.name === recipe.name);
-  expect(portion?.id).toBeTruthy();
+  await page.goto('/#nutrition-overview');
 
   const sent: unknown[] = [];
   page.on('request', req => {
     if (req.method()==='POST' && new URL(req.url()).pathname==='/api/nutrition/diary/entries') sent.push(req.postDataJSON());
   });
-  await openNutritionSection(page,'overview');
-  const trigger = page.getByRole('button',{name:'Evidentiraj obrok'});
+  const trigger = page.getByRole('button',{name:'Dodaj unos · Ručak'});
   const dialog = page.getByRole('dialog',{name:'Dodaj obrok'});
   const kind = dialog.getByRole('combobox',{name:'Vrsta'});
   const source = dialog.getByRole('combobox',{name:'Odaberi',exact:true});
@@ -392,7 +387,6 @@ test('meal dialog validates each source in Croatian and preserves successful log
   const cases = [
     ['food', food.id, 'Odaberi namirnicu.'],
     ['recipe', recipe.versionId, 'Odaberi recept.'],
-    ['portion', portion.id, 'Odaberi gotovu porciju.'],
   ];
   const locale = test.info().project.use.locale ?? 'en-US';
   await expect.poll(() => page.evaluate(() => navigator.language)).toBe(locale);
@@ -400,6 +394,7 @@ test('meal dialog validates each source in Croatian and preserves successful log
     await page.setViewportSize({width,height:900});
     await trigger.click();
     await expect(dialog).toBeVisible();
+    await expect(kind.getByRole('option')).toHaveText(['Namirnica','Recept']);
     await submit.press('Enter');
     await expect(source).toBeFocused();
     await expect(source).toHaveAccessibleDescription('Odaberi namirnicu.');
@@ -452,6 +447,7 @@ test('adding from Međuobrok stores a snack and updates only its diary section',
   expect(create.ok()).toBeTruthy();
   const food=(await create.json()).data;
   await mockDashboardApi(page);
+  await page.route('**/api/nutrition/diary/recent-foods?*',route=>route.fulfill({json:{ok:true,data:[]}}));
   await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{
     date:new URL(route.request().url()).searchParams.get('date'),status:'unavailable',totalCalories:null,
   }}}));
@@ -493,6 +489,6 @@ test('Moj dan opens independently of inventory history and shopping', async ({pa
   });
   await page.goto('/#nutrition-overview');
   await expect(page.locator('#nutrition-diary')).toBeVisible();
-  await expect(page.getByRole('button',{name:'Evidentiraj obrok'})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Dodaj unos · Ručak'})).toBeEnabled();
   expect(unrelated).toEqual([]);
 });

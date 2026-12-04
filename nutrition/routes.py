@@ -54,6 +54,10 @@ def create_router(core):
     @router.put('/profile', response_model=Response)
     def save_profile(body: m.Profile): return run(lambda: service.save_profile(body.model_dump()))
 
+    @router.put('/profile/meal-settings', response_model=Response)
+    def save_meal_settings(body: m.MealSettingsUpdate):
+        return run(lambda: service.save_meal_settings(body.model_dump()))
+
     @router.get('/foods', response_model=Response[list[m.FoodResponse]])
     def foods(): return read(service.foods)
 
@@ -191,6 +195,14 @@ def create_router(core):
     @router.get('/diary/recent-foods', response_model=Response)
     def recent_foods(date:date):return read(lambda db:service.recent_foods(db,date))
 
+    @router.get('/diary/previous-meals', response_model=Response)
+    def previous_meals(date: date, meal: m.Meal):
+        return read(lambda db: service.previous_meals(db, date, meal))
+
+    @router.post('/diary/repeat-meal', response_model=Response)
+    def repeat_meal(body: m.RepeatMeal, idempotency_key: Key):
+        return run(lambda: service.repeat_meal(idempotency_key, body.model_dump()))
+
     @router.post('/diary/entries', response_model=Response)
     def log(body:m.Log,idempotency_key:Key):return run(lambda:service.log(idempotency_key,body.model_dump()))
 
@@ -212,7 +224,10 @@ def create_router(core):
         def work(db):
             if day>core.iso_today():raise DomainError('Budući dan ne može biti zaključen.',422)
             db.execute('INSERT INTO nutrition_diary_days VALUES (?,?) ON CONFLICT(entry_date) DO UPDATE SET complete=excluded.complete',(str(day),int(body.complete)))
-            return service.diary(db,day)
+            diary = service.diary(db,day)
+            if body.complete:
+                diary['completionSummary'] = service.diary_completion_summary(db, day)
+            return diary
         return read(work)
 
     @router.post('/operations/{operation_id}/reverse', response_model=Response)
