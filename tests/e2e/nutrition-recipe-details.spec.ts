@@ -18,6 +18,13 @@ for (const width of [320, 1440]) {
     });
     expect(foodResponse.ok()).toBeTruthy();
     const food = (await foodResponse.json()).data;
+    if(width===1440){
+      const receipt=await request.post('/api/nutrition/inventory/receipts',{
+        headers:{'Idempotency-Key':crypto.randomUUID()},
+        data:{foodId:food.id,quantity:100,cost:'4.50',location:'fridge'},
+      });
+      expect(receipt.ok()).toBeTruthy();
+    }
     const recipeData = { name, portions: '5', ingredients: [{ foodId: food.id, quantity: '250', nameEn:'Carrot, raw',nameHr:'Sirova mrkva' }], steps:['Dodaj 250 g mrkve.','Promiješaj i posluži.'], stepIngredients:[[1],[]] };
     const created = await request.post('/api/nutrition/recipes', { data: recipeData });
     expect(created.ok()).toBeTruthy();
@@ -28,6 +35,10 @@ for (const width of [320, 1440]) {
     await page.goto('/#nutrition-recipes');
     await page.getByLabel('Pretraži recepte').fill(name);
     const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
+    const summary=card.locator('.recipe-card-summary');
+    await expect(summary).toHaveText(width===1440?'Po porciji · 25 kcal · 2,25 EUR':'Po porciji · 25 kcal');
+    await expect(summary).not.toContainText('proteina');
+    await expect(card.getByText('Nutritivni podaci dostupni',{exact:true})).toHaveCount(0);
     await card.getByText('Sastojci, izvori cijena i priprema',{exact:true}).click();
     const nutrition=card.getByRole('region',{name:'Vrijednosti po porciji'});
     for(const text of ['Proteini','Ukupne masti','Vlakna','Zasićene masti','Ukupni šećeri','Natrij','40 mg','25']){

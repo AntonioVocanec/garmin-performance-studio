@@ -1078,7 +1078,25 @@
    {#if recipeDraft}<button class="btn" disabled={savingRecipe} onclick={()=>recipeDraft=null}>Zatvori nacrt</button>
    {:else if recipeEdit}<button class="btn" disabled={savingRecipe} onclick={()=>recipeEdit=null}>Završi uređivanje</button>{/if}
  </details>
- <div class="nutrition-grid">{#each shownRecipes as r (r.id)}<article class="panel"><h3 class="recipe-card-name"><img src={recipeIcon(r.iconId).src} alt="" width="32" height="32" loading="lazy"/><span>{r.name}</span></h3>{#if r.author||r.website}<p class="recipe-credit quiet">{#if r.author}<span>{r.author}</span>{/if}{#if r.website}<a href={r.website} target="_blank" rel="noopener noreferrer">Izvor recepta</a>{/if}</p>{/if}<p>{r.portions} porcija{r.minutes==null?'':' · '+r.minutes+' min'}</p><p>{fmt(r.perPortion.kcal,0)} kcal · {fmt(r.perPortion.protein)} g proteina / porcija · {fmt(r.costPerPortion,2)} EUR</p><p class="quiet">{r.nutritionComplete?'Nutritivni podaci dostupni':'Nutritivni podaci nepotpuni'} · cijena prema zabilježenim nabavama</p><details><summary>Sastojci, izvori cijena i priprema</summary>
+ <div class="nutrition-grid">{#each shownRecipes as r (r.id)}
+   {@const energy=r.nutritionPerPortion?.nutrients.kcal??r.perPortion.kcal}
+   <article class="panel">
+   <h3 class="recipe-card-name"><img src={recipeIcon(r.iconId).src} alt="" width="32" height="32" loading="lazy"/><span>{r.name}</span></h3>
+   {#if r.author||r.website}
+     <p class="recipe-credit quiet">
+       {#if r.author}<span>{r.author}</span>{/if}
+       {#if r.website}<a href={r.website} target="_blank" rel="noopener noreferrer">Izvor recepta</a>{/if}
+     </p>
+   {/if}
+   <p>{r.portions} porcija{r.minutes==null?'':' · '+r.minutes+' min'}</p>
+   {#if energy!=null||r.costPerPortion!=null}
+     <p class="recipe-card-summary">Po porciji ·
+       {#if energy!=null}<strong>{r.nutritionPerPortion?.partial.kcal?'Najmanje ':''}{fmt(energy,0)} kcal</strong>{/if}
+       {#if r.costPerPortion!=null}{energy!=null?' · ':''}{fmt(r.costPerPortion,2)} EUR{/if}
+     </p>
+   {/if}
+   {#if !r.nutritionComplete}<p class="quiet">Nutritivni podaci nepotpuni</p>{/if}
+   <details><summary>Sastojci, izvori cijena i priprema</summary>
    {#if r.nutritionPerPortion}<SavedRecipeNutrition name={r.name} nutrition={r.nutritionPerPortion}/>{/if}
    <h4>Sastojci</h4>
    {#if r.cookingIngredients}
