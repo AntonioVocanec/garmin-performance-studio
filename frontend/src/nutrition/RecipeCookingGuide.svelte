@@ -1,11 +1,50 @@
 <script lang="ts">
  import {tick} from 'svelte';
+ import CookingScreenWake from './CookingScreenWake.svelte';
  import {fmt,recipeIngredientName,type Recipe} from '../lib/nutritionApi';
 
  let {recipe}:{recipe:Recipe}=$props();
  let dialog=$state<HTMLDialogElement>(), launch=$state<HTMLButtonElement>(), heading=$state<HTMLHeadingElement>();
  let step=$state(0);
  let completed=$state<number[]>([]);
+ let startedAt=$state<number|null>(null), finishedAt=$state<number|null>(null), now=$state(0);
+ let minutes=$state<number|undefined>(5), seconds=$state<number|undefined>(0);
+ let deadline=$state<number|null>(null), pausedRemaining=$state<number|null>(null);
+ const duration=$derived((minutes??0)*60+(seconds??0));
+ const validDuration=$derived(Number.isInteger(minutes??0)&&Number.isInteger(seconds??0)&&
+   (minutes??0)>=0&&(minutes??0)<=999&&(seconds??0)>=0&&(seconds??0)<=59&&duration>0);
+ const remaining=$derived(deadline===null?pausedRemaining:Math.max(0,deadline-now));
+ const elapsed=$derived(startedAt===null?0:Math.max(0,(finishedAt??now)-startedAt));
+ const running=$derived(deadline!==null&&remaining!==null&&remaining>0);
+ const expired=$derived(deadline!==null&&remaining===0);
+ $effect(()=>{
+   if(startedAt===null||finishedAt!==null)return;
+   const timer=setInterval(()=>now=Date.now(),250);
+   return ()=>clearInterval(timer);
+ });
+
+ function formatTime(totalSeconds:number){
+   const hours=Math.floor(totalSeconds/3600);
+   const mins=Math.floor(totalSeconds/60)%60;
+   const secs=String(totalSeconds%60).padStart(2,'0');
+   return hours?hours+':'+String(mins).padStart(2,'0')+':'+secs:String(mins).padStart(2,'0')+':'+secs;
+ }
+
+ function resetCountdown(){
+   deadline=null;
+   pausedRemaining=null;
+ }
+
+ function changeCountdown(){
+   now=Date.now();
+   if(deadline!==null&&deadline>now){
+     pausedRemaining=deadline-now;
+     deadline=null;
+   }else if(pausedRemaining||validDuration){
+     deadline=now+(pausedRemaining??duration*1000);
+     pausedRemaining=null;
+   }
+ }
  const steps=$derived(recipe.steps);
  const ingredients=$derived(recipe.cookingIngredients??[]);
  const done=$derived(step===steps.length);
@@ -17,11 +56,34 @@
    return ingredients.filter(item=>[item.nameHr,item.nameEn,item.name].some(name=>name&&instruction.includes(normalized(name))));
  });
  async function focusStep(){await tick();if(dialog?.open)heading?.focus()}
- function start(){step=0;completed=[];dialog?.showModal();void focusStep()}
+ function start(){
+   if(!dialog||dialog.open)return;
+   step=0;
+   completed=[];
+   minutes=5;
+   seconds=0;
+   resetCountdown();
+   now=Date.now();
+   startedAt=now;
+   finishedAt=null;
+   dialog.showModal();
+   void focusStep();
+ }
+ function close(){
+   if(dialog?.open)return;
+   startedAt=null;
+   finishedAt=null;
+   resetCountdown();
+   launch?.focus();
+ }
  function advance(){
    if(done)return;
    if(!completed.includes(step))completed=[...completed,step];
    step++;
+   if(done){
+     finishedAt=Date.now();
+     resetCountdown();
+   }
    void focusStep();
  }
  function back(){if(step>0)step--;void focusStep()}
@@ -29,12 +91,18 @@
 
 {#if steps.length}
  <button bind:this={launch} class="btn nutrition-primary" type="button" aria-haspopup="dialog" onclick={start}>Pokreni kuhanje</button>
- <dialog bind:this={dialog} class="panel nutrition-dialog cooking-dialog" aria-label={'Vodič za kuhanje · '+recipe.name} onclose={()=>launch?.focus()}>
+ <dialog bind:this={dialog} class="panel nutrition-dialog cooking-dialog" aria-label={'Vodič za kuhanje · '+recipe.name} onclose={close}>
    <header>
      <p class="quiet">{recipe.name}</p>
      <button class="btn" type="button" onclick={()=>dialog?.close()}>Zatvori</button>
    </header>
    <progress value={completed.length} max={steps.length} aria-label="Dovršeni koraci"></progress>
+   {#if startedAt!==null}
+     <div class="cooking-time">
+       <p>Ukupno vrijeme <strong role="timer" aria-label="Ukupno vrijeme kuhanja">{formatTime(Math.floor(elapsed/1000))}</strong></p>
+       {#if !done}<CookingScreenWake/>{/if}
+     </div>
+   {/if}
    {#if done}
      <h3 bind:this={heading} tabindex="-1">Priprema je gotova</h3>
      <p>Označio si svih {steps.length} koraka.</p>
@@ -54,6 +122,25 @@
          {/each}</ul>
        </details>
      {/if}
+     <fieldset class="cooking-countdown">
+       <legend>Odbrojavanje</legend>
+       {#if remaining===null||expired}
+         <div class="duration-fields">
+           <label>Minute<input type="number" min="0" max="999" step="1" inputmode="numeric" bind:value={minutes}/></label>
+           <label>Sekunde<input type="number" min="0" max="59" step="1" inputmode="numeric" bind:value={seconds}/></label>
+         </div>
+       {/if}
+       {#if remaining!==null}
+         <strong class="countdown-time" role="timer" aria-label="Preostalo vrijeme">{formatTime(Math.ceil(remaining/1000))}</strong>
+       {/if}
+       {#if expired}<p class="timer-finished" role="status">Vrijeme je isteklo.</p>{/if}
+       <div class="nutrition-actions">
+         <button class="btn" type="button" disabled={!running&&pausedRemaining===null&&!validDuration} onclick={changeCountdown}>
+           {running?'Pauziraj':pausedRemaining!==null?'Nastavi odbrojavanje':'Pokreni odbrojavanje'}
+         </button>
+         {#if remaining!==null}<button class="btn" type="button" onclick={resetCountdown}>Poništi odbrojavanje</button>{/if}
+       </div>
+     </fieldset>
      <footer>
        {#if step>0}<button class="btn" type="button" onclick={back}>Prethodni</button>{/if}
        <button class="btn nutrition-primary" type="button" onclick={advance}><span aria-hidden="true">✓</span> {step+1===steps.length?'Završi pripremu':'Dovrši korak i nastavi'}</button>
@@ -67,5 +154,14 @@
  .cooking-dialog header,.cooking-dialog footer {display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap}
  .cooking-dialog footer {margin-top:1rem}
  .cooking-dialog progress {display:block;width:100%;margin:.75rem 0;accent-color:var(--cyan)}
+ .cooking-time {display:flex;align-items:baseline;justify-content:space-between;gap:.55rem 1rem;flex-wrap:wrap;margin-bottom:1rem}
+ .cooking-time p,.timer-finished {margin:0}
+ .cooking-time strong,.countdown-time {color:var(--cyan);font-variant-numeric:tabular-nums}
+ .cooking-countdown {display:grid;gap:.55rem;min-width:0;margin:1rem 0 0;border:1px solid var(--line);border-radius:.5rem;padding:.65rem}
+ .cooking-countdown legend {padding:0 .25rem}
+ .duration-fields {display:flex;gap:.65rem}
+ .duration-fields label {display:grid;gap:.2rem;max-width:6.5rem;min-width:0}
+ .duration-fields input {width:100%;min-width:0}
+ .countdown-time {font-size:1.55rem}
  .instruction {font-size:clamp(1rem,3vw,1.3rem);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
