@@ -17,7 +17,7 @@
 
 <article class="nutrition-day-summary" aria-label="Energija">
   <header>
-    <div><h3>Energija</h3><span>{target === null ? 'Dnevni cilj nije postavljen' : 'Cilj '+fmt(target,0)+' kcal'}</span></div>
+    <div><h3>Energija</h3><span>{target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':'Cilj ')+fmt(target,0)+' kcal'}</span></div>
     <button type="button" class="settings" disabled={!settingsReady} onclick={onsettings} aria-label="Uredi ciljeve prehrane" title="Uredi ciljeve prehrane">⚙</button>
   </header>
   <div class="balance">

@@ -1,3 +1,5 @@
+import { expect, type Page } from '@playwright/test';
+
 function zagrebToday() {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Europe/Zagreb",
@@ -335,6 +337,15 @@ export function dashboardPayload(date: string) {
 }
 
 export async function mockDashboardApi(page: import("@playwright/test").Page, options: { eventPatternFixture?: boolean; activitySourceMode?: "failed" | "partial" | "empty"; hydrationMode?: "zero" | "unavailable" } = {}) {
+  await page.route(/\/api\/nutrition\/recipes(?:\/[^/]+)?\/review-and-save$/, async route=>{
+    const draft=route.request().postDataJSON();
+    const references=draft.ingredients.map((_:unknown,index:number)=>index+1);
+    const reviewed={...draft,steps:draft.steps.length?draft.steps:['Pripremi i sjedini sastojke.'],
+      stepIngredients:draft.steps.length?draft.steps.map(()=>references):[references]};
+    const url=route.request().url().replace('/review-and-save','');
+    const response=await route.fetch({url,method:url.endsWith('/recipes')?'POST':'PATCH',postData:reviewed});
+    return route.fulfill({response});
+  });
   await page.route("**/api/weather/forecast", route => route.fulfill({ json: { days: [], stale: false } }));
   const dashboardDates: string[] = [];
   const journalWrites: Record<string, unknown>[] = [];
@@ -658,4 +669,19 @@ export async function openNutritionSection(page: Page, section: string) {
   } else {
     await page.locator(`.quick-nav a[href="#nutrition-${section}"]`).click();
   }
+}
+
+export async function setRecipePortions(page: Page, amount: string) {
+  await page.getByRole('button', { name: /^Broj porcija · / }).click();
+  const dialog = page.getByRole('dialog', { name: 'Broj porcija', exact: true });
+  await dialog.getByLabel('Broj porcija', { exact: true }).fill(amount);
+  await dialog.getByRole('button', { name: 'Primijeni broj porcija' }).click();
+}
+
+export async function openRecipeIngredientPicker(page: Page) {
+  const trigger = page.getByRole('button', { name: '+ Dodaj sastojak', exact: true });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Dodaj sastojak', exact: true });
+  await expect(dialog.getByRole('searchbox', { name: 'Pronađi sastojak' })).toBeFocused();
+  return dialog;
 }

@@ -1,0 +1,168 @@
+import { expect, test } from '@playwright/test';
+import { mockDashboardApi } from './fixtures';
+
+test.use({ serviceWorkers: 'block', reducedMotion: 'reduce' });
+
+for (const width of [320, 1440]) {
+  test(`recipe details preserve versioned metadata at ${width} px`, async ({ page, request }, info) => {
+    const name = `Test detalja recepta ${width} ${crypto.randomUUID().slice(0, 6)}`;
+    const foodResponse = await request.post('/api/nutrition/foods', {
+      data: {
+        name, source:'Testna deklaracija',
+        nutrients:{kcal:'50',carbs:'8',fat:'1.2',saturatedFat:'0.3',fiber:'2',sugars:'1',protein:'2.3'},
+        micronutrients:{'Vitamin C':{value:'12',unit:'mg'},'Vitamin A, RAE':{value:'40',unit:'ug'},
+          'Magnesium, Mg':{value:'30',unit:'mg'},'Sodium, Na':{value:'80',unit:'mg'}},
+        nutritionData:{originalValues:[{nutrientId:'1293',unit:'g',value:'0.4'},
+          {nutrientId:'1257',unit:'g',value:'0'}]},
+      },
+    });
+    expect(foodResponse.ok()).toBeTruthy();
+    const food = (await foodResponse.json()).data;
+    const recipeData = { name, portions: '5', ingredients: [{ foodId: food.id, quantity: '250', nameEn:'Carrot, raw',nameHr:'Sirova mrkva' }], steps:['Dodaj 250 g mrkve.','Promiješaj i posluži.'], stepIngredients:[[1],[]] };
+    const created = await request.post('/api/nutrition/recipes', { data: recipeData });
+    expect(created.ok()).toBeTruthy();
+    const oldRecipe = (await created.json()).data;
+
+    await page.setViewportSize({ width, height: 850 });
+    await mockDashboardApi(page);
+    await page.goto('/#nutrition-recipes');
+    await page.getByLabel('Pretraži recepte').fill(name);
+    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
+    await card.getByText('Sastojci, izvori cijena i priprema',{exact:true}).click();
+    const nutrition=card.getByRole('region',{name:'Vrijednosti po porciji'});
+    for(const text of ['Proteini','Ukupne masti','Vlakna','Zasićene masti','Ukupni šećeri','Natrij','40 mg','25']){
+      await expect(nutrition.getByText(text,{exact:true})).toBeVisible();
+    }
+    await expect(nutrition.getByText('Vitamin C',{exact:true})).toHaveCount(0);
+    const calories=nutrition.getByText('25',{exact:true});
+    const macros=nutrition.getByText('Ukupne masti',{exact:true});
+    expect((await calories.boundingBox())!.x).toBeLessThan((await macros.boundingBox())!.x);
+    expect(await calories.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)))
+      .toBeGreaterThan(await macros.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)));
+    const nutrientTrigger=nutrition.getByRole('button',{name:'Pogledaj sve nutrijente'});
+    await nutrition.screenshot({path:info.outputPath('vrijednosti-po-porciji.png')});
+    await nutrientTrigger.click();
+    const nutrients=page.getByRole('dialog',{name:'Nutritivne vrijednosti po porciji'});
+    await expect(nutrients.getByRole('heading',{name:'Nutritivne vrijednosti po porciji'})).toBeFocused();
+    expect((await nutrients.boundingBox())!.width).toBeLessThan(width);
+    const detailed=nutrients.locator('.detail-nutrients');
+    await expect(detailed.locator('dt')).toHaveText([
+      'Energija','Ukupne masti','Zasićene masti','Višestruko nezasićene masti','Trans masti',
+      'Natrij',/^Ugljikohidrati\s*Prema deklaracijama$/,'Vlakna','Ukupni šećeri','Proteini',
+    ]);
+    await expect(detailed.getByText('0,2 g',{exact:true})).toBeVisible();
+    await expect(detailed.getByText('0 g',{exact:true})).toBeVisible();
+    const vitamins=nutrients.getByRole('region',{name:'Vitamini'});
+    await expect(vitamins.locator('dt')).toHaveText(['Vitamin A (RAE)','Vitamin C']);
+    await expect(vitamins.getByText('6 mg',{exact:true})).toBeVisible();
+    expect((await vitamins.getByText('Vitamin A (RAE)').boundingBox())!.y)
+      .toBeLessThan((await vitamins.getByText('Vitamin C').boundingBox())!.y);
+    const minerals=nutrients.getByRole('region',{name:'Minerali'});
+    await expect(minerals.getByText('Magnezij',{exact:true})).toBeVisible();
+    await expect(minerals.getByText('15 mg',{exact:true})).toBeVisible();
+    await nutrients.screenshot({path:info.outputPath('svi-nutrijenti.png')});
+    await page.keyboard.press('Escape');
+    await expect(nutrients).toBeHidden();
+    await expect(nutrientTrigger).toBeFocused();
+    await nutrientTrigger.click();
+    await nutrients.getByRole('button',{name:'Zatvori',exact:true}).click();
+    await expect(nutrients).toBeHidden();
+    const start=card.getByRole('button',{name:'Pokreni kuhanje'});
+    await start.click();
+    const guide=page.getByRole('dialog',{name:'Vodič za kuhanje · '+name});
+    await expect(guide.getByText('Dodaj 250 g mrkve.')).toBeVisible();
+    await expect(guide.getByText('Carrot, raw (Sirova mrkva) · 250 g')).toBeVisible();
+    expect((await guide.boundingBox())!.width).toBeLessThan(width);
+    await guide.getByRole('button',{name:'Dovrši korak i nastavi'}).click();
+    await expect(guide.getByText('Promiješaj i posluži.')).toBeVisible();
+    await guide.getByRole('button',{name:'Prethodni'}).click();
+    await expect(guide.getByText('Korak 1 od 2')).toBeFocused();
+    await guide.getByRole('button',{name:'Dovrši korak i nastavi'}).click();
+    await guide.getByRole('button',{name:'Završi pripremu'}).click();
+    await expect(guide.getByText('Priprema je gotova')).toBeVisible();
+    await guide.getByRole('button',{name:'Gotovo'}).click();
+    await expect(start).toBeFocused();
+    await card.getByRole('button', { name: 'Uredi', exact: true }).click();
+
+    const details = page.getByRole('region', { name: 'Detalji recepta' });
+    const author = details.getByLabel('Autor');
+    const website = details.getByLabel('Poveznica na recept');
+    await expect(author).toHaveValue('');
+    await expect(website).toHaveValue('');
+    await expect(details.getByRole('button', { name: 'Broj porcija · 5', exact: true })).toBeVisible();
+    const title = details.getByLabel('Naziv', { exact: true });
+    const minutes = details.getByLabel('Vrijeme pripreme · min');
+    const prepMethod = details.getByLabel('Način pripreme');
+    const tags = details.getByLabel('Prehrambena oznaka');
+    const meal = details.getByLabel('Obrok', { exact: true });
+    await expect(minutes).toHaveValue('');
+    await expect(prepMethod).toHaveValue('other');
+    await expect(tags).toHaveValue('');
+    await expect(meal).toHaveValue('lunch');
+    await minutes.fill('25');
+    await prepMethod.selectOption('oven');
+    await tags.fill('vegetarijansko');
+    await meal.selectOption('dinner');
+    expect((await minutes.boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y);
+    expect((await author.boundingBox())!.y).toBeGreaterThan((await meal.boundingBox())!.y);
+    await author.fill('Testna kuhinja');
+    await website.fill('https://example.com/recept');
+    const authorBox = (await author.boundingBox())!;
+    const websiteBox = (await website.boundingBox())!;
+    if (width === 320) {
+      expect(websiteBox.y).toBeGreaterThan(authorBox.y);
+      expect(websiteBox.x + websiteBox.width).toBeLessThanOrEqual(width);
+    } else {
+      expect(websiteBox.y).toBe(authorBox.y);
+      expect(websiteBox.x).toBeGreaterThan(authorBox.x);
+    }
+
+    const iconTrigger = details.getByRole('button', { name: /Odaberi ikonu recepta/ });
+    await iconTrigger.click();
+    const picker = page.getByRole('dialog', { name: 'Ikona recepta' });
+    const search = picker.getByRole('searchbox', { name: 'Pretraži ikone' });
+    await search.fill('kikiriki maslac');
+    await search.press('Enter');
+    await expect(picker.getByRole('button', { name: 'Staklenka' })).toBeVisible();
+    await expect(picker.getByRole('button', { name: 'Jabuka' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    await expect(iconTrigger).toBeFocused();
+    await iconTrigger.click();
+    await search.fill('Jabuka');
+    await picker.getByRole('button', { name: 'Jabuka' }).click();
+    await expect(iconTrigger).toContainText('Jabuka');
+    await expect.poll(() => iconTrigger.locator('img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    await details.screenshot({ path: info.outputPath('detalji-recepta.png') });
+
+    await page.getByLabel('Upute za pripremu · svaki korak u novom retku').fill('');
+    const versionSaved = page.waitForResponse(response => response.request().method() === 'POST'
+      && response.url().endsWith('/recipes/' + oldRecipe.id + '/review-and-save'));
+    await page.getByRole('button', { name: 'Spremi novu verziju', exact: true }).click();
+    const savedResponse = await versionSaved;
+    expect(savedResponse.ok()).toBeTruthy();
+    const saved = (await savedResponse.json()).data;
+    expect(saved).toMatchObject({ minutes: 25, method: 'oven', tags: ['vegetarijansko'], category: 'dinner',
+      version:2,steps:['Pripremi i sjedini sastojke.'],stepIngredients:[[1]] });
+    await card.getByRole('button', { name: 'Uredi', exact: true }).click();
+    await expect(minutes).toHaveValue('25');
+    await expect(prepMethod).toHaveValue('oven');
+    await expect(tags).toHaveValue('vegetarijansko');
+    await expect(meal).toHaveValue('dinner');
+    await expect(card).toContainText('Testna kuhinja');
+    await expect(card.getByRole('link', { name: 'Izvor recepta' })).toHaveAttribute('href', 'https://example.com/recept');
+    await expect(card.locator('h3 img')).toHaveAttribute('src', /apple-/);
+
+    const historical = await request.get('/api/nutrition/recipes/versions/' + oldRecipe.versionId);
+    expect((await historical.json()).data).toMatchObject({ author: null, website: null, iconId: null, steps:recipeData.steps });
+    const duplicate = await request.post('/api/nutrition/recipes/' + oldRecipe.id + '/duplicate');
+    expect((await duplicate.json()).data).toMatchObject({ author: 'Testna kuhinja', website: 'https://example.com/recept', iconId: 'apple' });
+    const legacyEdit = await request.patch('/api/nutrition/recipes/' + oldRecipe.id, {
+      data: { ...recipeData, expectedVersion: saved.version },
+    });
+    expect((await legacyEdit.json()).data).toMatchObject({ author: 'Testna kuhinja', website: 'https://example.com/recept', iconId: 'apple' });
+
+    const unsafe = await request.post('/api/nutrition/recipes', { data: { ...recipeData, website: 'javascript:alert(1)' } });
+    expect(unsafe.status()).toBe(422);
+  });
+}

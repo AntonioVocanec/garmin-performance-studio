@@ -99,4 +99,8 @@ def migration_15(db: sqlite3.Connection) -> None:
         ON nutrition_weight_goals ((1)) WHERE completed_on IS NULL AND cancelled_on IS NULL""")
 
 
-MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15}
+def migration_16(db: sqlite3.Connection) -> None:
+    db.execute('CREATE TABLE nutrition_final_garmin_targets (entry_date TEXT PRIMARY KEY, calories TEXT NOT NULL)')
+
+
+MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15, 16:migration_16}

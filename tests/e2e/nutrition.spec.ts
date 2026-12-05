@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import { mockDashboardApi, openNutritionSection } from './fixtures';
+import { mockDashboardApi, openNutritionSection, setRecipePortions, openRecipeIngredientPicker } from './fixtures';
 
 test('nutrition AI budgets explain limits and save valid integers and cleared limits',async({page,request})=>{
  await mockDashboardApi(page);
@@ -7,6 +7,7 @@ test('nutrition AI budgets explain limits and save valid integers and cleared li
  await page.goto('/#nutrition-overview');
  const summary=page.locator('.nutrition summary').filter({hasText:'Profil i ciljevi prehrane'});
  await summary.click();
+ await page.getByText('Postavke AI recepata i ograničenja prehrane',{exact:true}).click();
  const requests=page.getByRole('textbox',{name:'AI · najviše poziva dnevno',exact:true});
  const tokens=page.getByRole('textbox',{name:'AI · dnevni budžet tokena',exact:true});
  await requests.fill('101');await tokens.fill('50000');
@@ -143,15 +144,16 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
  await page.getByRole('textbox',{name:'Energija · kcal',exact:true}).fill('2300');
  await page.getByRole('textbox',{name:'Proteini · g',exact:true}).fill('110');
  await page.getByRole('textbox',{name:'Ugljikohidrati · g',exact:true}).fill('250');
+ await page.getByRole('switch',{name:'Prati najmanji dnevni unos vlakana'}).check();
  const fiberGoal=page.getByRole('textbox',{name:'Vlakna · g dnevno'});
  await fiberGoal.fill('25,5');
  await page.getByRole('button',{name:'Spremi profil',exact:true}).click();
  await expect(page.locator('.nutrition')).toContainText('Cilj 2.300 kcal');
  const fiberCard=page.locator('.nutrition-day-summary .macro.fiber');
  await expect(fiberCard).toContainText('/ 25,5 g');
- await page.locator('.nutrition-profile summary').click();
+ await page.locator('.nutrition-profile > summary').click();
  await expect(fiberGoal).toHaveValue('25.5');
- await fiberGoal.fill('');
+ await page.getByRole('switch',{name:'Prati najmanji dnevni unos vlakana'}).uncheck();
  await page.getByRole('button',{name:'Spremi profil',exact:true}).click();
  await expect(fiberCard).not.toContainText('/');
  const call=async(path:string,body:unknown,key=crypto.randomUUID())=>{const r=await request.post('/api/nutrition'+path,{data:body,headers:{'Idempotency-Key':key}});expect(r.ok(),await r.text()).toBeTruthy();return (await r.json()).data};
@@ -188,12 +190,12 @@ test('nutrition catalogue and recipe editor create real local records without ex
  await page.locator('.nutrition summary').filter({hasText:'Novi recept'}).click();
  const recipeName='Synthetic edited '+crypto.randomUUID();
  await page.getByRole('textbox',{name:'Naziv',exact:true}).fill(recipeName);
- await page.getByRole('textbox',{name:'Broj porcija',exact:true}).fill('2');
+ await setRecipePortions(page,'2');
+ await openRecipeIngredientPicker(page);
  await page.getByRole('searchbox',{name:'Pronađi sastojak'}).fill(name);
  await page.getByRole('list',{name:'Pronađeni sastojci'}).getByRole('button').click();
  await page.getByLabel('Količina novog sastojka · g').fill('50');
  await page.getByRole('button',{name:'Dodaj sastojak',exact:true}).click();
- await page.getByText('Dodatne postavke recepta',{exact:true}).click();
  await page.getByRole('textbox',{name:'Upute za pripremu · svaki korak u novom retku',exact:true}).fill('Prepare this synthetic example.');
  await page.getByRole('button',{name:'Spremi recept',exact:true}).click();
  const card=page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:recipeName,exact:true})});await expect(card).toContainText('25 kcal');
@@ -227,7 +229,7 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
     await dateInput.fill(day);
     await dateInput.dispatchEvent('change');
     await expect(diary).toBeVisible();
-    await expect(page.locator('.nutrition-toolbar')).toContainText(day);
+    await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',day);
   }
   async function stock(){
     const res = await request.get('/api/nutrition/inventory');
@@ -559,7 +561,7 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
   async function selectDay(day:string){
     await page.locator('#date').fill(day);
     await page.locator('#date').dispatchEvent('change');
-    await expect(page.locator('.nutrition-toolbar')).toContainText(day);
+    await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',day);
     await expect(diary).toBeVisible();
   }
   async function log(kind:string,id:string,quantity:string,meal='Ručak'){

@@ -82,18 +82,20 @@ class ArchiveMigrationTests(unittest.TestCase):
         def contents(db):
             names = [name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
             return {name:db.execute(f'SELECT * FROM "{name}"').fetchall()
-                    for name in names if name != "nutrition_weight_goals"}
+                    for name in names if name not in ("nutrition_weight_goals", "nutrition_final_garmin_targets")}
         with core.archive_connection() as db:
+            db.execute("DROP TABLE nutrition_final_garmin_targets")
             db.execute("DROP TABLE nutrition_weight_goals")
             db.execute("PRAGMA user_version=14")
             previous = contents(db)
         core._archive_schema_ready = False
         core.initialize_archive()
         with core.archive_connection() as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 15)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], core._ARCHIVE_SCHEMA_VERSION)
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchall(), [('ok',)])
             self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
             self.assertEqual(db.execute("SELECT * FROM nutrition_weight_goals").fetchall(), [])
+            self.assertEqual(db.execute("SELECT * FROM nutrition_final_garmin_targets").fetchall(), [])
             self.assertEqual(contents(db), previous)
         backup = sorted(core.BACKUP_DIR.glob('*.sqlite3'))[-1]
         with closing(sqlite3.connect(backup)) as db:

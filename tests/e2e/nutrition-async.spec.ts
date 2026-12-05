@@ -6,7 +6,7 @@ test.use({ serviceWorkers: 'block' });
 async function chooseDate(page: Page, date: string) {
   await page.locator('#date').fill(date);
   await page.locator('#date').press('Tab');
-  await expect(page.locator('.nutrition-toolbar .badge')).toContainText(date);
+  await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',date);
 }
 
 const nutrients = { kcal: '100', protein: '10', carbs: '10', fat: '2', fiber: '1' };
@@ -87,7 +87,7 @@ for (const change of ['date', 'portions', 'navigation']) {
     const release = await defer(page, '**/api/nutrition/recipes/recipe-a/scale-preview', route =>
       route.fulfill({ json: { ok: true, data: { portions: '777', factor: '388.5', feasible: true, missing: [], warnings: [] } } }));
     const sent = page.waitForRequest('**/api/nutrition/recipes/recipe-a/scale-preview');
-    await card.getByRole('button', { name: 'Pregled skaliranja' }).click();
+    await card.getByRole('button', { name: 'Prilagodi porcije' }).click();
     await sent;
     if (change === 'date') await chooseDate(page, '2019-02-05');
     if (change === 'portions') await card.getByLabel('Željene porcije').fill('9');
@@ -115,11 +115,11 @@ test('USDA ignores results for an edited query', async ({ page }) => {
 });
 
 for (const stage of ['preview', 'generate']) {
-  test('AI ignores delayed ' + stage + ' after changing selected lots', async ({ page }) => {
+  test('AI ignores delayed ' + stage + ' after changing the recipe brief', async ({ page }) => {
     await setup(page, 'ai-recipes');
-    const assistant = page.locator('.nutrition article').filter({ has: page.getByRole('heading', { name: 'AI Recipe Assistant' }) });
-    await assistant.getByRole('checkbox', { name: /Testni lot a/ }).check();
-    const previewData = { previewId: 'synthetic-preview', items: [{ name: 'STARI AI PREGLED', quantity: '100', unit: 'g' }], staticInstructions: 'Testne upute' };
+    const assistant = page.locator('.nutrition article').filter({ has: page.getByRole('heading', { name: 'AI recepti' }) });
+    await assistant.getByLabel('Naputci za AI').fill('Iskoristi baby mrkvu.');
+    const previewData = { previewId: 'synthetic-preview', brief: { portions: '2', category: 'lunch', tags: [], notes: 'STARI AI PREGLED' }, staticInstructions: 'Testne upute' };
     let release: () => void;
     if (stage === 'preview') {
       release = await defer(page, '**/api/nutrition/ai/preview', route => route.fulfill({ json: { ok: true, data: previewData } }));
@@ -134,10 +134,10 @@ for (const stage of ['preview', 'generate']) {
         drafts: [{ id: 'old-draft', recipe: { name: 'STARI AI RECEPT', ingredients: [], steps: [] } }],
       } } }));
       const sent = page.waitForRequest('**/api/nutrition/ai/generate');
-      await assistant.getByRole('button', { name: 'Generiraj recepte' }).click();
+      await assistant.getByRole('button', { name: 'Generiraj recept' }).click();
       await sent;
     }
-    await assistant.getByRole('checkbox', { name: /Testni lot b/ }).check();
+    await assistant.getByLabel('Naputci za AI').fill('Iskoristi brokulu.');
     release();
     await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy', 'false');
     await expect(assistant).not.toContainText('STARI AI PREGLED');
@@ -178,7 +178,7 @@ test('accepted scaling is cleared on a date change and invalid shopping clears a
   await page.route('**/api/nutrition/recipes/recipe-a/scale-preview', route => route.fulfill({ json: {
     ok: true, data: { portions: '777', factor: '388.5', feasible: true, missing: [], warnings: [] },
   } }));
-  await card.getByRole('button', { name: 'Pregled skaliranja' }).click();
+  await card.getByRole('button', { name: 'Prilagodi porcije' }).click();
   await expect(card).toContainText('777 porcija');
   await chooseDate(page, '2019-02-05');
   await expect(card).not.toContainText('777 porcija');
@@ -196,14 +196,14 @@ test('accepted scaling is cleared on a date change and invalid shopping clears a
 test('an already received AI recipe stays available when navigating away and back', async ({ page }) => {
   await setup(page, 'ai-recipes');
   await page.route('**/api/nutrition/ai/preview', route => route.fulfill({ json: { ok: true,
-    data: { previewId: 'accepted-preview', items: [], staticInstructions: 'Testne upute' } } }));
+    data: { previewId: 'accepted-preview', brief: { portions: '2', category: 'lunch', tags: [], notes: 'Iskoristi baby mrkvu.' }, staticInstructions: 'Testne upute' } } }));
   await page.route('**/api/nutrition/ai/generate', route => route.fulfill({ json: { ok: true,
     data: { drafts: [{ id: 'accepted', recipe: { name: 'Primljeni recept', ingredients: [], steps: [] } }] } } }));
-  const assistant = page.locator('.nutrition article').filter({ has: page.getByRole('heading', { name: 'AI Recipe Assistant' }) });
-  await assistant.getByRole('checkbox', { name: /Testni lot a/ }).check();
+  const assistant = page.locator('.nutrition article').filter({ has: page.getByRole('heading', { name: 'AI recepti' }) });
+  await assistant.getByLabel('Naputci za AI').fill('Iskoristi baby mrkvu.');
   await assistant.getByRole('button', { name: 'Prikaži sadržaj za slanje' }).click();
   await assistant.getByRole('checkbox', { name: /Potvrđujem slanje/ }).check();
-  await assistant.getByRole('button', { name: 'Generiraj recepte' }).click();
+  await assistant.getByRole('button', { name: 'Generiraj recept' }).click();
   await expect(assistant).toContainText('Primljeni recept');
   await navigateAwayAndBack(page, 'ai-recipes');
   await expect(assistant).toContainText('Primljeni recept');
@@ -211,10 +211,10 @@ test('an already received AI recipe stays available when navigating away and bac
 
 test('AI failure requires a refreshed preview and fresh confirmation', async ({ page }) => {
   await setup(page, 'ai-recipes');
-  const panel = page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:'AI Recipe Assistant'})});
+  const panel = page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:'AI recepti'})});
   let previews=0, generations=0;
   await page.route('**/api/nutrition/ai/preview', route=>route.fulfill({json:{ok:true,data:{
-    previewId:'preview-'+(++previews),items:[{name:'Test',quantity:String(12000/previews),unit:'g'}],staticInstructions:'Provjeri količine.'
+    previewId:'preview-'+(++previews),brief:{portions:'2',category:'lunch',tags:[],notes:'Naputak '+previews},staticInstructions:'Provjeri količine.'
   }}}));
   await page.route('**/api/nutrition/ai/generate', route=>{
     generations++;
@@ -222,15 +222,15 @@ test('AI failure requires a refreshed preview and fresh confirmation', async ({ 
     return generations===1 ? route.fulfill({status:422,json:{ok:false,error:'Prijedlog 2: nedostaje sastojak.'}})
       : route.fulfill({json:{ok:true,data:{drafts:[{id:'draft',recipe:{name:'Potvrđen nacrt',ingredients:[],steps:[]}}]}}});
   });
-  await panel.getByLabel(/Testni lot a/).check();
+  await panel.getByLabel('Naputci za AI').fill('Iskoristi baby mrkvu.');
   await panel.getByRole('button',{name:'Prikaži sadržaj za slanje'}).click();
   await panel.getByLabel(/Potvrđujem slanje/).check();
-  const generate=panel.getByRole('button',{name:'Generiraj recepte'});
+  const generate=panel.getByRole('button',{name:'Generiraj recept'});
   await generate.click();
   await expect(page.locator('.nutrition [role=alert]')).toContainText('Prijedlog 2');
   await panel.getByRole('button',{name:'Novi pregled za slanje'}).click();
-  await expect(panel).toContainText('6000 g');
-  await expect(panel.getByLabel(/Testni lot a/)).toBeChecked();
+  await expect(panel).toContainText('Naputak 2');
+  await expect(panel.getByLabel('Naputci za AI')).toHaveValue('Iskoristi baby mrkvu.');
   await expect(generate).toBeDisabled();
   expect(generations).toBe(1);
   await panel.getByLabel(/Potvrđujem slanje/).check();
@@ -242,7 +242,7 @@ test('AI failure requires a refreshed preview and fresh confirmation', async ({ 
 test('scaling a recipe preserves an open profile draft without reloading local data', async ({ page }) => {
   await setup(page, 'recipes');
   const profile = page.locator('.nutrition-profile');
-  await profile.locator('summary').click();
+  await profile.locator(':scope > summary').click();
   const goal = profile.getByLabel('Energija · kcal', {exact:true});
   await goal.fill('2137');
   const reloads: string[] = [];
@@ -253,7 +253,7 @@ test('scaling a recipe preserves an open profile draft without reloading local d
     ok:true, data:{portions:'3', factor:'1.5', feasible:true, missing:[], warnings:[]},
   }}));
   const card = page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:'Testni recept a',exact:true})});
-  await card.getByRole('button',{name:'Pregled skaliranja'}).click();
+  await card.getByRole('button',{name:'Prilagodi porcije'}).click();
   await expect(card).toContainText('3 porcija');
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
   expect(reloads).toEqual([]);
@@ -269,7 +269,7 @@ test('new recipe form starts blank after leaving an existing recipe', async ({ p
   await editor.getByRole('button',{name:'Završi uređivanje'}).click();
   await editor.locator(':scope > summary').click();
   await expect(editor.getByLabel('Naziv',{exact:true})).toHaveValue('');
-  await expect(editor.getByLabel('Broj porcija')).toHaveValue('1');
+  await expect(editor.getByRole('button',{name:'Broj porcija · 1',exact:true})).toBeVisible();
   await expect(editor.locator('.nutrition-ingredient')).toHaveCount(0);
 });
 
@@ -281,8 +281,9 @@ test('pending recipe save locks editor changes and refreshes the saved name once
     reads++;
     return route.fulfill({json:{ok:true,data:list}});
   });
-  const release = await defer(page, '**/api/nutrition/recipes/recipe-a', async route => {
-    expect(route.request().method()).toBe('PATCH');
+  const release = await defer(page, '**/api/nutrition/recipes/recipe-a/review-and-save', async route => {
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().postDataJSON().expectedVersion).toBe(list[0].version);
     writes++;
     list[0].name = route.request().postDataJSON().name;
     await route.fulfill({json:{ok:true,data:list[0]}});
@@ -291,7 +292,7 @@ test('pending recipe save locks editor changes and refreshes the saved name once
   await edit.first().click();
   const editor = page.locator('details').filter({has:page.getByRole('button',{name:'Završi uređivanje'})});
   await editor.getByLabel('Naziv',{exact:true}).fill('Novi naziv recepta');
-  const sent = page.waitForRequest('**/api/nutrition/recipes/recipe-a');
+  const sent = page.waitForRequest('**/api/nutrition/recipes/recipe-a/review-and-save');
   await editor.getByRole('button',{name:'Spremi novu verziju'}).click();
   await sent;
   try {

@@ -9,7 +9,7 @@ LABELS = {
     **dict.fromkeys(IODINE_NAMES, 'Jod'),
     'calcium, ca': 'Kalcij', 'calcium': 'Kalcij', 'iron, fe': 'Željezo', 'iron': 'Željezo',
     'magnesium, mg': 'Magnezij', 'magnesium': 'Magnezij', 'phosphorus, p': 'Fosfor',
-    'potassium, k': 'Kalij', 'potassium': 'Kalij', 'sodium, na': 'Natrij',
+    'potassium, k': 'Kalij', 'potassium': 'Kalij', 'sodium, na': 'Natrij', 'sodium': 'Natrij', 'natrij': 'Natrij',
     'zinc, zn': 'Cink', 'selenium, se': 'Selen', 'copper, cu': 'Bakar', 'manganese, mn': 'Mangan',
     'vitamin a, rae': 'Vitamin A (RAE)', 'vitamin a, iu': 'Vitamin A (IU)',
     'vitamin c, total ascorbic acid': 'Vitamin C', 'vitamin c': 'Vitamin C',
@@ -48,6 +48,31 @@ def food_micros(food, quantity):
     return [dict(name=values[0][0], group=values[0][1], unit=unit,
                  value=text(values[0][2]*factor), partial=False)
             for (_, unit), values in readings.items() if len({item[2] for item in values}) == 1]
+
+
+RECIPE_DETAIL_IDS = {'1093': ('sodium', 'mg'), '1257': ('transFat', 'g'),
+                     '1292': ('monounsaturatedFat', 'g'), '1293': ('polyunsaturatedFat', 'g')}
+
+
+def recipe_detail_nutrients(food, factor, micros):
+    if factor is None:
+        return {}
+    candidates = {}
+    original = (food.get('nutritionData') or {}).get('originalValues') or []
+    for item in original:
+        descriptor = RECIPE_DETAIL_IDS.get(str(item.get('nutrientId')))
+        unit = str(item.get('unit', '')).strip().lower().replace('µ', 'u').replace('μ', 'u')
+        if not descriptor or unit not in MASS_TO_UG or item.get('value') is None:
+            continue
+        key, target_unit = descriptor
+        amount = Decimal(str(item['value']))
+        if amount.is_finite() and amount >= 0:
+            converted = amount * MASS_TO_UG[unit] / MASS_TO_UG[target_unit]
+            candidates.setdefault(key, set()).add(converted * factor)
+    sodium = next((item for item in micros if item['name'] == 'Natrij' and item['unit'] == 'mg'), None)
+    if sodium is not None:
+        candidates['sodium'] = {Decimal(sodium['value'])}
+    return {key: next(iter(values)) for key, values in candidates.items() if len(values) == 1}
 
 
 def scale_micros(items, quantity, base):

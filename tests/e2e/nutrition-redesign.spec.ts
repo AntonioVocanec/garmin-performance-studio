@@ -207,7 +207,10 @@ for (const width of [320,390,836,1440]) {
       date:new URL(route.request().url()).searchParams.get('date'),complete:false,targets:{},
       nutrients:{kcal:'184',fiber:null},
       entries:names.map((name,i)=>({id:'test'+i,operation_id:'op'+i,meal:'lunch',name,quantity:'100',unit:'g',
-        micronutrients:[{name:'Vitamin C',group:'vitamins',value:'10',unit:'mg',partial:false}],
+        micronutrients:[
+          {name:'Željezo',group:'minerals',value:'1',unit:'mg',partial:false},
+          {name:'Vitamin C',group:'vitamins',value:'10',unit:'mg',partial:false},
+        ],
         nutrients:{sourceKind:i?'recipe':'food',kcal:'92',protein:'2',fat:'0',fiber:i?null:'3',carbs:'10',comparableNutrients:{carbs:'7'}}}))
     }}}));
     await page.route('**/api/nutrition/plan?**', route=>route.fulfill({json:{ok:true,data:[
@@ -233,7 +236,10 @@ for (const width of [320,390,836,1440]) {
     await expect(details).toContainText('Količina · 100 g');
     await expect(details).toContainText('92 kcal');
     await details.getByText('Vitamini i minerali',{exact:true}).click();
-    await expect(details).toContainText('10 mg');
+    const groups=details.locator('.micronutrient-group');
+    await expect(groups.getByRole('heading')).toHaveText(['Vitamini','Minerali']);
+    await expect(details.getByRole('region',{name:'Vitamini',exact:true})).toContainText('Vitamin C10 mg');
+    await expect(details.getByRole('region',{name:'Minerali',exact:true})).toContainText('Željezo1 mg');
     await expect(details.getByRole('button',{name:'Spremi količinu'})).toHaveCount(0);
     await details.getByRole('button',{name:'Zatvori',exact:true}).click();
     await expect(item).toBeFocused();

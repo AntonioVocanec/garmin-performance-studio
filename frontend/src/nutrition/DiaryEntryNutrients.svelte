@@ -3,6 +3,12 @@
 
   let {entry}:{entry:Entry}=$props();
   const nutrients=$derived(entry.nutrients);
+  const micronutrientGroups=$derived([
+    {key:'vitamins',label:'Vitamini'},
+    {key:'minerals',label:'Minerali'},
+    {key:'other',label:'Ostale vrijednosti'},
+  ].map(group=>({...group,items:entry.micronutrients?.filter(item=>item.group===group.key)??[]}))
+    .filter(group=>group.items.length));
   const carbs=$derived(nutrients.comparableNutrients?.carbs ?? nutrients.carbs);
   const macros=$derived([
     {label:'Energija',value:nutrients.kcal,unit:'kcal'},
@@ -18,7 +24,10 @@
 </script>
 
 <section aria-label="Zabilježene nutritivne vrijednosti">
-  <h4>Zabilježene nutritivne vrijednosti</h4>
+  <h4>Energija i makronutrijenti</h4>
+  {#if entry.quantityEditable}
+    <p class="quiet basis">Za zabilježenu količinu · {fmt(entry.quantity,3)} {entry.unit==='piece'?'kom':entry.unit==='portion'?'porcija':entry.unit}</p>
+  {/if}
   {#if nutrients.photoEstimate}<p class="quiet">{nutrients.sourceKind==='estimate'?'Procjena sa slike':'Količina procijenjena sa slike'}</p>{/if}
   <dl>
     {#each macros as item (item.label)}
@@ -27,22 +36,31 @@
       {/if}
     {/each}
   </dl>
-  {#if entry.micronutrients?.length}
+  {#if micronutrientGroups.length}
     <details>
       <summary>Vitamini i minerali</summary>
-      <dl>
-        {#each entry.micronutrients as item}
-          <div><dt>{item.name}</dt><dd>{item.partial?'najmanje ':''}{fmt(item.value,3)} {item.unit==='ug'?'µg':item.unit}{item.estimated?' · procjena':''}</dd></div>
-        {/each}
-      </dl>
+      {#each micronutrientGroups as group (group.key)}
+        <section class="micronutrient-group" aria-labelledby={'entry-nutrients-'+group.key}>
+          <h5 id={'entry-nutrients-'+group.key}>{group.label}</h5>
+          <dl>
+            {#each group.items as item}
+              <div><dt>{item.name}</dt><dd>{item.partial?'najmanje ':''}<span class="amount">{fmt(item.value,3)} {item.unit==='ug'?'µg':item.unit}</span>{item.estimated?' · procjena':''}</dd></div>
+            {/each}
+          </dl>
+        </section>
+      {/each}
     </details>
   {/if}
 </section>
 
 <style>
- h4 {margin:0 0 .4rem}
- dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.35rem 1rem;margin:.5rem 0}
- dl div {display:flex;justify-content:space-between;align-items:baseline;gap:.45rem;padding:.3rem 0;border-bottom:1px solid var(--line)}
- dt {overflow-wrap:anywhere}
- dd {margin:0;text-align:end;font-weight:650;font-variant-numeric:tabular-nums}
+ h4 {margin:0}
+ .basis {margin-top:.25rem}
+ dl {display:grid;grid-template-columns:minmax(0,1fr);margin:.35rem 0 0}
+ dl div {display:flex;justify-content:space-between;align-items:baseline;gap:.65rem;padding:.28rem 0;border-bottom:1px solid var(--line)}
+ dt {overflow-wrap:anywhere;min-width:0}
+ dd {margin:0;text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+ .amount {white-space:nowrap}
+ .micronutrient-group + .micronutrient-group {margin-top:.9rem}
+ h5 {margin:0;color:var(--text);font-size:var(--text-detail)}
 </style>

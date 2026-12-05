@@ -1,5 +1,5 @@
 import {expect, test, type Page} from '@playwright/test';
-import {mockDashboardApi} from './fixtures';
+import {mockDashboardApi,openRecipeIngredientPicker} from './fixtures';
 import type {Nutrients} from '../../frontend/src/lib/nutritionApi';
 
 test.use({serviceWorkers:'block'});
@@ -392,15 +392,16 @@ for (const flow of ['obrok','recept'] as const) {
     await page.route('**/api/nutrition/food-imports/*/preview',route=>route.fulfill({json:{ok:true,data:draft}}));
     await page.goto(flow==='obrok'?'/#nutrition-overview':'/#nutrition-recipes');
     if(flow==='obrok')await page.getByRole('button',{name:'Dodaj unos · Međuobrok'}).click();
-    else await page.getByText('Novi recept',{exact:true}).click();
+    else {
+      await page.getByText('Novi recept',{exact:true}).click();
+      await openRecipeIngredientPicker(page);
+    }
     const search=page.getByRole('searchbox',{name:flow==='obrok'?'Pretraži namirnice':'Pronađi sastojak'});
     await search.fill(localName);
     await expect(page.getByRole('button',{name:new RegExp(localName)})).toContainText('Raspoloživo 0 g');
-    if(flow==='obrok'){
-      await expect(page.getByRole('button',{name:'Pregledaj '+hit.name})).toBeVisible();
-      await expect(page.getByRole('button',{name:new RegExp(localName)})).toBeVisible();
-      await expect(page.getByRole('button',{name:'Pretraži USDA',exact:true})).toHaveCount(0);
-    }
+    await expect(page.getByRole('button',{name:'Pregledaj '+hit.name})).toBeVisible();
+    await expect(page.getByRole('button',{name:new RegExp(localName)})).toBeVisible();
+    await expect(page.getByRole('button',{name:'Pretraži USDA',exact:true})).toHaveCount(0);
     const remoteQuery='baby carrots '+hit.sourceId;
     await search.fill(remoteQuery);
     await page.getByRole('button',{name:'Pregledaj '+hit.name}).click();
@@ -410,7 +411,7 @@ for (const flow of ['obrok','recept'] as const) {
     await page.getByRole('button',{name:'Spremi i odaberi'}).click();
     if(flow==='obrok')await expect(page.getByLabel('Količina · g',{exact:true})).toBeVisible();
     else await expect(page.getByLabel('Količina novog sastojka · g')).toBeVisible();
-    expect(searches).toEqual(flow==='obrok'?[localName,remoteQuery]:[remoteQuery]);
+    expect(searches).toEqual([localName,remoteQuery]);
   });
 }
 
@@ -434,6 +435,7 @@ test('USDA sastojak zadržava deklaraciju i odvojene količine za prijem, recept
   await page.goto('/#nutrition-recipes');
   await page.getByText('Novi recept',{exact:true}).click();
   await page.getByLabel('Naziv',{exact:true}).fill(recipeName);
+  await openRecipeIngredientPicker(page);
   await page.getByRole('searchbox',{name:'Pronađi sastojak'}).fill(name);
   await page.getByRole('button',{name:'Pregledaj '+name}).click();
   await page.getByRole('button',{name:'Spremi i odaberi'}).click();

@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import {mockDashboardApi,openNutritionSection} from './fixtures';
+import {mockDashboardApi,openNutritionSection,openRecipeIngredientPicker,setRecipePortions} from './fixtures';
 
 test('seven days reconcile barcode, photo, quick recipes, prepared portions and shopping',async ({page,request},run)=>{
   test.setTimeout(90000);
@@ -140,8 +140,9 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
   await openNutritionSection(page,'recipes');
   await page.getByText('Novi recept',{exact:true}).click();
   await page.getByLabel('Naziv',{exact:true}).fill(recipeName);
-  await page.getByLabel('Broj porcija',{exact:true}).fill('2');
+  await setRecipePortions(page,'2');
   for(const [name,amount,unit] of [[oatsName,'100','g'],[beverage,'200','ml']]){
+    await openRecipeIngredientPicker(page);
     await page.getByRole('searchbox',{name:'Pronađi sastojak'}).fill(name);
     await page.getByRole('list',{name:'Pronađeni sastojci'}).getByRole('button').click();
     await page.getByLabel('Količina novog sastojka · '+unit).fill(amount);

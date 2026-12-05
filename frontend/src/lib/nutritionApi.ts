@@ -17,18 +17,121 @@ export interface NutritionComparison {comparableNutrients?:Nutrients;carbCompari
 export const comparisonNutrients=(value:{nutrients:Nutrients}&NutritionComparison):Nutrients=>value.comparableNutrients??{...value.nutrients,carbs:null};
 export const carbExplanation=(status?:string):string=>status==='exact'?'UH prema potvrđenoj EU definiciji':status==='estimated'?'UH su procjena nakon oduzimanja potvrđenih vlakana; mogu odstupati od EU deklaracije.':'Usporedba UH s ciljem nije dostupna jer definicija ili podaci nisu potvrđeni.';
 export interface Food extends NutritionComparison {nutritionData?:NutritionData;id:string;name:string;state:string;unit:string;version:number;gramsPerUnit:string|null;minimumQuantity:string;nutrients:Nutrients;source:string;sourceId:string|null;retrievedAt?:string|null;allergens:string[];allergensKnown:boolean;dietaryTags:string[];micronutrients?:Record<string,{value:string;unit:string}>}
-export interface Recipe extends NutritionComparison {perPortionComparable?:Nutrients;id:string;versionId:string;version:number;name:string;portions:string;minutes:number|null;method:string;category:string;ingredients:{foodId:string;quantity:string;optional:boolean}[];steps:string[];tags:string[];nutrients:Nutrients;perPortion:Nutrients;cost:string|null;costPerPortion:string|null;nutritionComplete:boolean;priceSources?:{foodId:string;name:string;date:string}[]}
+export const recipeMethodLabels = { other:'Ostalo',instant_pot:'Instant Pot',one_pot:'One-pot',oven:'Pećnica',air_fryer:'Air fryer' };
+export interface AiRecipeBrief {
+  portions:string;
+  kcalPerPortion?:number;
+  maxMinutes?:number;
+  budget?:string;
+  method?:keyof typeof recipeMethodLabels;
+  category:string;
+  notes:string;
+  preferences?:string[];
+  stockOnly?:true;
+}
+export interface AiRecipeIngredient {
+  name:string;
+  searchName:string;
+  quantity:string;
+  unit:'g'|'ml'|'piece';
+  state:string;
+  foodId:string|null;
+  match:'matched'|'ambiguous'|'restricted'|'unmatched'|'automatic';
+  declaration?:Pick<Food,'nutrients'|'nutritionData'|'unit'>;
+}
+export interface AiRecipeStock {
+  issues:{name:string;unit:string;missing:string;kind:'shortage'|'unmatched'}[];
+  maxPortions:string|null;
+}
+export interface AiSubstitutionIngredient {
+  name:string;
+  searchName:string;
+  quantity:string;
+  unit:string;
+  state:string;
+  foodId:string|null;
+}
+export interface AiSubstitutionRecipe {
+  name:string;
+  portions:string;
+  method:string;
+  tags:string[];
+  ingredients:AiSubstitutionIngredient[];
+  steps:string[];
+}
+export interface AiRecipeReview {
+  linkedCount:number;
+  kcalPerPortion:string|null;
+  kcalPartial:boolean;
+  pricedCount:number;
+  cost:string|null;
+  stock?:AiRecipeStock;
+}
+export interface AiSubstitutionOption {
+  replacements:AiRecipeIngredient[];
+  ratio:string|null;
+  note:string;
+  stepUpdates:{position:number;instruction:string}[];
+  applicable:boolean;
+  restricted:boolean;
+  stockIssues:AiRecipeStock['issues'];
+  review:AiRecipeReview;
+}
+export function substitutionSteps(steps:string[],option:AiSubstitutionOption):string[]{
+  const updates=new Map(option.stepUpdates.map(step=>[step.position,step.instruction]));
+  return steps.map((step,index)=>updates.get(index+1)??step);
+}
+export interface AiRecipeDraft {
+  id:string;
+  recipe:{
+    name:string;
+    author:string;
+    portions:string;
+    minutes:number;
+    method:keyof typeof recipeMethodLabels;
+    category:string;
+    tags:string[];
+    iconId:string|null;
+    ingredients:AiRecipeIngredient[];
+    stepIngredients?:number[][];
+    review:AiRecipeReview;
+    stockOnly?:boolean;
+    steps:string[];
+    targets:{kcalPerPortion:number|null;budget:string|null};
+  };
+}
+export interface RecentFood {foodId:string;quantity:string;unit:string;meals:Record<string,string>}
+export type RecipeDetailNutrient='sodium'|'transFat'|'monounsaturatedFat'|'polyunsaturatedFat';
+export interface RecipeNutrition {additional?:Partial<Record<RecipeDetailNutrient,{value:string;partial:boolean}>>;nutrients:Nutrients;partial:Record<keyof Nutrients,boolean>;carbComparison:string;micronutrients:MicronutrientTotal[]}
+export interface CookingIngredient {name:string;nameEn?:string|null;nameHr?:string|null;quantity:string;unit:string;optional:boolean}
+export function recipeIngredientName(english:string|null|undefined,croatian:string|null|undefined){
+  if(english&&croatian&&english.toLowerCase()!==croatian.toLowerCase())return english+' ('+croatian+')';
+  return croatian||english||'';
+}
+export interface Recipe extends NutritionComparison {author?:string|null;website?:string|null;iconId?:string|null;perPortionComparable?:Nutrients;id:string;versionId:string;version:number;name:string;portions:string;minutes:number|null;method:string;category:string;ingredients:{foodId:string;quantity:string;optional:boolean;nameEn?:string|null;nameHr?:string|null}[];steps:string[];stepIngredients?:number[][]|null;tags:string[];nutrients:Nutrients;perPortion:Nutrients;nutritionPerPortion?:RecipeNutrition; cookingIngredients?:CookingIngredient[];cost:string|null;costPerPortion:string|null;nutritionComplete:boolean;priceSources?:{foodId:string;name:string;date:string}[]}
 export interface Lot {availableQuantity?:string;receivedOn?:string|null;dateKnown?:boolean;id:string;food_id:string|null;batch_id:string|null;name:string;quantity:string;unit:string;location:string;version:number}
 export interface Entry {id:string;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string}
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
-export interface Diary extends NutritionComparison {micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
+export interface Diary extends NutritionComparison {micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
 export interface MealSetting {name:string;enabled:boolean}
 export interface WeightGoal {
   id:string;startedOn:string;startMeasurementOn:string;startKg:string;targetKg:string;
   completedOn:string|null;completedKg:string|null;cancelledOn:string|null;
 }
 export interface MealTargets {mode:'percent'|'kcal';amounts:Record<string,number>}
-export interface Profile extends Partial<Record<LabelNutrient,string|null>> {version:number;mealSettings?:Record<string,MealSetting>;mealTargets?:MealTargets|null;calories?:string|null;protein?:string|null;carbs?:string|null;fat?:string|null;fiber?:string|null;restrictions?:string[];allergens?:string[];excludedFoods?:string[];methods?:string[];preferFrozen?:boolean;mealsPerDay?:number|null;prepDays?:number|null;prepPortions?:number|null;sportsRules?:{trainingLabel:string;durationMinutes:number;extraCalories:string;extraCarbs:string}[];aiDailyRequests?:number;aiDailyTokens?:number}
+export type CalorieGoalMode = 'manual'|'garmin';
+export interface GarminCalorieGoal {
+  date:string;
+  status:'available'|'missingBase'|'missingActivity'|'unavailable';
+  restingCalories:number|null;
+  activeCalories:number|null;
+  targetCalories:number|null;
+  daysUsed:number;
+  fetchedAt:string|null;
+  provisional:boolean;
+}
+export type MacroKey='carbs'|'protein'|'fat';
+export interface Profile extends Partial<Record<LabelNutrient,string|null>> {version:number;mealSettings?:Record<string,MealSetting>;mealTargets?:MealTargets|null;calorieGoalMode?:CalorieGoalMode;macroShares?:Record<MacroKey,string>|null;micronutrientGoals?:Record<string,string>;calories?:string|null;protein?:string|null;carbs?:string|null;fat?:string|null;fiber?:string|null;restrictions?:string[];allergens?:string[];excludedFoods?:string[];methods?:string[];preferFrozen?:boolean;mealsPerDay?:number|null;prepDays?:number|null;prepPortions?:number|null;sportsRules?:{trainingLabel:string;durationMinutes:number;extraCalories:string;extraCarbs:string}[];aiDailyRequests?:number;aiDailyTokens?:number}
 export interface PlanEntry {linkedToShopping?:boolean;id:string;entry_date:string;meal:string;name:string;recipe_version_id:string;portions:string;status:string;version:number;nutrients:Nutrients}
 export interface ShoppingItem {id:string;food_id:string;name:string;unit:string;quantity:string;required:string;packageSize:string|null;checked:boolean;received:boolean;version:number;archived?:boolean}
 export interface Shopping {id:string;name:string;items:ShoppingItem[]}
@@ -51,11 +154,11 @@ export function validateShoppingPreview(value:unknown):ShoppingPreviewItem[]{
 export interface Energy {status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
 export interface Overview {diary:Diary;profile:Profile;meals:PlanEntry[];portions:Lot[];lowStock:Food[]}
 const pending = new Map<string,string>();
-const decimalKeys=new Set(['quantity','kcal','protein','carbs','fat','fiber','sugars','addedSugars','saturatedFat','calories','portions','gramsPerUnit','minimumQuantity','cost','packageSize','cookedMass','extraCalories','extraCarbs','value']);
+const decimalKeys=new Set(['quantity','kcal','protein','carbs','fat','fiber','sugars','addedSugars','saturatedFat','calories','portions','gramsPerUnit','minimumQuantity','cost','packageSize','cookedMass','extraCalories','extraCarbs','value','budget']);
 function normalizeDecimals(value:unknown,key=''):unknown {if(typeof value==='string'&&decimalKeys.has(key)&&/^\d+,\d+$/.test(value.trim()))return value.trim().replace(',','.');if(Array.isArray(value))return value.map(v=>normalizeDecimals(v));if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,normalizeDecimals(v,k)]));return value}
 export async function nutritionApi<T>(path:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<T>{
   body=normalizeDecimals(body);
-  const fingerprint=method+path+JSON.stringify(body),write=method==='POST'&&path!=='/recipes/nutrition-preview';
+  const fingerprint=method+path+JSON.stringify(body),write=method==='POST'&&path!=='/recipes/nutrition-preview'&&!path.endsWith('/scale-preview');
   let key=pending.get(fingerprint);if(write&&!key){key=crypto.randomUUID();pending.set(fingerprint,key)}
   const result=await requestJson<{ok:true;data:T}>(`/api/nutrition${path}`,{
     method,signal,headers:{'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},

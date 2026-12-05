@@ -93,3 +93,12 @@ export function foodStockLabel(food:Food, stock:Map<string,number>|null){
   const available=stock.get(food.id)??0;
   return (available>0?'Na zalihi · ':'')+'Raspoloživo '+fmt(available,3)+' '+unit;
 }
+
+export function foodEnergyForQuantity(food:Pick<Food,'nutrients'|'nutritionData'|'unit'> & Partial<Pick<Food,'gramsPerUnit'>>|null|undefined, amount:string):number|null{
+  const quantity=Number(amount.trim().replace(',','.'));
+  const kcal=food?.nutrients?.kcal;
+  if(!food||!Number.isFinite(quantity)||quantity<=0||kcal==null)return null;
+  const conversion=food.nutritionData?.basis==='100ml'
+    ? (food.unit==='ml'?1:null) : food.unit==='g'?1:food.gramsPerUnit;
+  return conversion==null?null:Number(kcal)*quantity*Number(conversion)/100;
+}

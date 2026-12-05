@@ -1,6 +1,8 @@
 """Read the existing dashboard source; no independent Garmin credentials."""
 from datetime import date, timedelta
 from calendar import monthrange
+from math import isfinite
+from statistics import median
 from . import models, weight_goals
 from .repository import DomainError
 
@@ -18,7 +20,66 @@ def energy_context(payload, today):
     return {'date':day,'activeCalories':active,'restingCalories':resting,'totalCalories':total,'localEstimate':estimate,'status':'unavailable' if unavailable else 'partial' if source.get('partial') else 'available','fetchedAt':source.get('fetchedAt'),'source':'Garmin dailySummaries','provisional':day==str(today),'history':[] if unavailable else payload.get('normalized',{}).get('energyHistory',[]),'nextRun':payload.get('normalized',{}).get('runnaSchedule',{}).get('nextRun')}
 
 
+def garmin_calorie_goal(core, day, force=False):
+    return garmin_calorie_goals(core, [day], force)[day]
+
+
+def garmin_calorie_goals(core, days, force=False):
+    today = core.iso_today()
+    remaining = sorted(set(days))
+    results = {}
+    while remaining:
+        first = remaining[0]
+        cutoff = first.toordinal() + 48
+        batch = [day for day in remaining if day.toordinal() <= cutoff]
+        remaining = remaining[len(batch):]
+        start = date.fromordinal(max(1, min(first, today).toordinal() - 7))
+        source = core.safe_call('usersummary-service/v2/dailysummaries',
+                                {'startDate': str(start), 'endDate': str(min(batch[-1], today))}, force)
+        daily = core.records(source.get('data', {})) if source.get('ok') else []
+        results.update((day, _daily_goal(core, day, source, daily)) for day in batch)
+    return results
+
+
+def _daily_goal(core, day, source, daily):
+    today = core.iso_today()
+    # Resting calories on a day in progress may be incomplete.
+    base_through = date.fromordinal(max(1, min(day, today).toordinal() - 1))
+    start = date.fromordinal(max(1, base_through.toordinal() - 6))
+    result = {
+        'date': str(day), 'status': 'unavailable', 'restingCalories': None, 'activeCalories': None,
+        'targetCalories': None, 'daysUsed': 0, 'fetchedAt': None, 'provisional': day >= today,
+    }
+    if not source.get('ok'):
+        return result
+
+    base_days = {}
+    active = None
+    for row in daily:
+        if not isinstance(row, dict) or not isinstance(row.get('calories'), dict):
+            continue
+        key = str(row.get('calendarDate') or '')[:10]
+        calories = row['calories']
+        if str(start) <= key <= str(base_through) and key < str(day):
+            resting = core.as_number(calories.get('burnedResting'))
+            if resting is not None and isfinite(resting) and resting > 0:
+                base_days[key] = resting
+        if key == str(day) and day <= today:
+            value = core.as_number(calories.get('burnedActive'))
+            if value is not None and isfinite(value) and value >= 0:
+                active = value
+    resting = median(base_days.values()) if base_days else None
+    target = resting + active if resting is not None and active is not None else None
+    return {**result, 'restingCalories':resting, 'activeCalories':active, 'targetCalories':target,
+            'daysUsed':len(base_days), 'fetchedAt':source.get('_fetchedAt'),
+            'status':'missingBase' if resting is None else 'missingActivity' if active is None else 'available'}
+
+
 def attach_energy_routes(router,core,service,run):
+    @router.get('/profile/calorie-goal')
+    def calorie_goal(date:date, force:bool=False):
+        return run(lambda: garmin_calorie_goal(core, date, force))
+
     def year_start(day):
         length = monthrange(day.year-1, day.month)[1]
         return day.replace(year=day.year-1, day=min(day.day, length)) + timedelta(days=1)
@@ -89,11 +150,19 @@ def attach_energy_routes(router,core,service,run):
     def trend_weight(start: date, end: date, force: bool = False):
         def work():
             through = trend_bounds(start, end)
-            if through < start:
-                return {'status': 'available', 'history': []}
-            result = core.garmin_weight_history(start, through, force)
-            return {'status': 'available' if result.get('ok') else 'unavailable',
-                    'history': result.get('data', []) if result.get('ok') else []}
+            result = core.garmin_weight_history(start, through, force) if through >= start else {'ok': True}
+            history = result.get('data', []) if result.get('ok') else []
+            if history:
+                return {'status': 'available', 'history': history}
+            fallback = core.garmin_latest_weight(through, force)
+            latest = fallback.get('data') if fallback.get('ok') else None
+            if result.get('ok') and fallback.get('ok'):
+                status = 'available'
+            elif result.get('ok') or latest:
+                status = 'partial'
+            else:
+                status = 'unavailable'
+            return {'status': status, 'history': [], 'latest': latest, 'historyAvailable': bool(result.get('ok'))}
         return run(work)
 
     @router.get('/trends/expenditure')

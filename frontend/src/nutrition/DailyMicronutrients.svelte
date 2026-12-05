@@ -5,7 +5,7 @@
     euMicronutrientReference, matchMicronutrientReference, micronutrientCatalogEntry, micronutrientReferences, type MicronutrientReference,
   } from './micronutrientReferences';
 
-  let {items = [], entries, labels=mealLabels}: {items?: MicronutrientTotal[]; entries:Entry[];labels?:Record<string,string>} = $props();
+  let {items = [], entries, labels=mealLabels,goals={}}: {goals?:Record<string,string>;items?: MicronutrientTotal[]; entries:Entry[];labels?:Record<string,string>} = $props();
   let expanded = $state(false);
   const groups = [['vitamins','Vitamini'], ['minerals','Minerali'], ['other','Ostali mikronutrijenti']] as const;
   const vitaminAReference = micronutrientReferences['vitamin-a'];
@@ -84,7 +84,10 @@
   <ul class="readings">
     {#each rows as {item, match, reference, name, key, forms} (key)}
       {@const overlap = match && (referenceCounts.get(match.reference) ?? 0) > 1}
-      {@const progress = match && !overlap ? referenceProgress(match.amount, match.reference.dailyValue, item.partial) : null}
+      {@const goalKey = match && Object.entries(micronutrientReferences).find(([,reference])=>reference===match.reference)?.[0]}
+      {@const customGoal = goalKey ? Number(goals[goalKey]) : 0}
+      {@const goal = customGoal>0 ? customGoal : match?.reference.dailyValue??0}
+      {@const progress = match && !overlap ? referenceProgress(match.amount, goal, item.partial) : null}
       <li class="reading">
         <details name="nutrition-micro-source">
           <summary>
@@ -92,7 +95,7 @@
             <span class="reading-amount">
               <strong>{item.partial ? 'Najmanje ' : ''}{amount(progress && match ? {value: String(match.amount), unit: match.reference.unit} : item)}</strong>
               {#if item.estimated}<small class="quiet"> · procjena</small>{/if}
-              {#if progress && match}<span class="quiet"> / {amount({value: String(match.reference.dailyValue), unit: match.reference.unit})}</span>{/if}
+              {#if progress && match}<span class="quiet"> / {amount({value: String(goal), unit: match.reference.unit})}</span>{/if}
             </span>
             {#if progress}
               <span class="reference-progress">
@@ -106,6 +109,7 @@
             {/if}
           </summary>
           <div class="contributions" role="group" aria-label={'Izvori · '+name}>
+            {#if customGoal>0&&match}<p>Osobni dnevni cilj · {amount({value:String(customGoal),unit:match.reference.unit})}</p>{/if}
             {#if reference}{@render referenceIntake(reference)}{/if}
             {#if reference === vitaminAReference}
               <div class="diary-sources">

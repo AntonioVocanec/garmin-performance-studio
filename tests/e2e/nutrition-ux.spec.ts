@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockDashboardApi, openNutritionSection } from './fixtures';
+import { mockDashboardApi, openNutritionSection, setRecipePortions, openRecipeIngredientPicker } from './fixtures';
 
 async function setup(page: Page, section = 'overview') {
   await mockDashboardApi(page);
@@ -235,6 +235,43 @@ test.describe('Nutrition chart day coverage', () => {
     await expect(weight).toContainText('78,9');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
   });
+  test('weight chart shows the last measured date when the selected range is empty',async({page})=>{
+    await mockDashboardApi(page);
+    await page.setViewportSize({width:320,height:680});
+    await page.route('**/api/nutrition/trends/weight?**',route=>{
+      const end=new URL(route.request().url()).searchParams.get('end');
+      return route.fulfill({json:{ok:true,data:end==='2026-03-31'
+        ?{status:'available',history:[{date:'2026-01-12',weightKg:80.5}]}
+        :{status:'available',history:[],latest:{date:'2024-06-05',weightKg:81.3}}}});
+    });
+    await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
+    await page.route('**/api/nutrition/analytics?**',route=>route.fulfill({json:{ok:true,data:[]}}));
+    await page.route('**/api/nutrition/energy**',route=>route.fulfill({json:{ok:true,data:{status:'unavailable',history:[]}}}));
+    await page.goto('/#nutrition-trends');
+    const date=page.locator('#date');
+    const setDate=async(value:string)=>{
+      await date.fill(value);
+      await date.dispatchEvent('change');
+    };
+    await setDate('2026-03-31');
+    const weight=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Tjelesna masa',exact:true})});
+    for(const range of ['7 dana','1 mjesec']){
+      await page.getByRole('button',{name:range,exact:true}).click();
+      await expect(weight).toContainText('80,5 kg');
+      await expect(weight.locator('time')).toHaveAttribute('datetime','2026-01-12');
+      await expect(weight).toContainText('Nema vaganja u odabranom razdoblju.');
+      await expect(weight.locator('canvas')).toBeVisible();
+    }
+    await page.getByRole('button',{name:'1 godina',exact:true}).click();
+    await expect(weight).toContainText('mjerenja: 1');
+    await expect(weight.getByText('Zadnje Garminovo vaganje')).toHaveCount(0);
+    await setDate('2025-03-31');
+    await expect(weight).toContainText('81,3 kg');
+    await expect(weight.locator('time')).toHaveAttribute('datetime','2024-06-05');
+    await expect(weight.locator('canvas')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
+  });
+
   const scenarios = [
     { name: 'no rows', count: 0, values: [], expected: 'Nema dana za prikaz' },
     { name: 'all missing', count: 7, values: [], expected: '7 dana · bez dostupnih vrijednosti' },
@@ -478,12 +515,12 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   await page.locator('.nutrition summary').filter({ hasText: /^Novi recept$/ }).click();
   const recipeName = 'UX recept ' + crypto.randomUUID();
   await page.getByLabel('Naziv', { exact: true }).fill(recipeName);
-  await page.getByLabel('Broj porcija', { exact: true }).fill('2');
+  await setRecipePortions(page,'2');
+  await openRecipeIngredientPicker(page);
   await page.getByRole('searchbox', { name:'Pronađi sastojak' }).fill(name);
   await page.getByRole('list',{name:'Pronađeni sastojci'}).getByRole('button').click();
   await page.getByLabel('Količina novog sastojka · g').fill('100');
-  await page.getByRole('button', { name: 'Dodaj sastojak' }).click();
-  await page.getByText('Dodatne postavke recepta',{exact:true}).click();
+  await page.getByRole('button', { name: 'Dodaj sastojak', exact: true }).click();
   await page.getByLabel('Upute za pripremu · svaki korak u novom retku').fill('Pomiješaj izmišljenu namirnicu.');
   await page.getByRole('button', { name: 'Spremi recept', exact: true }).click();
   await expect(page.locator('.nutrition article').filter({ has: page.getByRole('heading', { name: recipeName, exact: true }) })).toContainText('200 kcal');

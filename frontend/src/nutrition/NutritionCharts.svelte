@@ -7,13 +7,14 @@
 
  type Weight={date:string;weightKg:number};
  type TrendSource<T>={status:'available'|'partial'|'unavailable';history:T[]};
+ type WeightSource=TrendSource<Weight>&{latest?:Weight|null;historyAvailable?:boolean};
  const periods=[{label:'7 dana',days:7,months:0},{label:'1 mjesec',months:1},
    {label:'3 mjeseca',months:3},{label:'6 mjeseci',months:6},{label:'1 godina',months:12}] as const;
  let {date,energy,revision,sourceRefresh}:{date:string;energy:Energy|null;revision:number;sourceRefresh:number}=$props();
  let periodIndex=$state(0),host:HTMLElement,mounted=$state(false);
  let metricKey=$state<TrendMetricKey>('protein');
  let days=$state<TrendDay[]|null>(null),diaryFailed=$state(false);
- let weightResponse=$state<{end:string;source:TrendSource<Weight>}|null>(null);
+ let weightResponse=$state<{end:string;source:WeightSource}|null>(null);
  let expenditure=$state<TrendSource<NonNullable<Energy['history']>[number]>|null>(null);
  let checkWeight=$state(0);
  let goalRefresh=$state(0),goals=$state<WeightGoal[]>([]);
@@ -47,8 +48,12 @@
  const dateFormat=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeZone:'UTC'});
  const formatDate=(day:string)=>dateFormat.format(new Date(day+'T12:00:00Z'));
  const weight=$derived(weightResponse?.end===date?weightResponse.source:null);
- const filteredWeight=$derived((weight?.history??[]).filter(row=>row.date>=start&&row.date<=date));
- const latest=$derived(filteredWeight.at(-1));
+ const historyThroughDate=$derived((weight?.history??[]).filter(row=>row.date<=date));
+ const filteredWeight=$derived(historyThroughDate.filter(row=>row.date>=start));
+ const lastKnown=$derived(historyThroughDate.at(-1)??(weight?.latest&&weight.latest.date<=date?weight.latest:null));
+ const latest=$derived(filteredWeight.at(-1)??lastKnown);
+ const showSingleReference=$derived(filteredWeight.length===0&&latest!==null);
+ const weightPoints=$derived(showSingleReference&&latest?[latest]:filteredWeight);
  const change=$derived(filteredWeight.length>1&&latest ? latest.weightKg-filteredWeight[0].weightKg : null);
  const chartGoal=$derived(goals.find(goal=>!goal.cancelledOn&&goal.startedOn<=date&&(!goal.completedOn||goal.completedOn>=start)));
  const energyPoints=$derived(dailyEnergy(days??[],(periodIndex===0?energy?.history:expenditure?.history)??[],energy));
@@ -87,7 +92,7 @@
    if(force)query.set('force','true');
    lastForce=refresh;
    lastCheck=check;
-   void nutritionApi<TrendSource<Weight>>('/trends/weight?'+query,'GET',undefined,request.signal)
+   void nutritionApi<WeightSource>('/trends/weight?'+query,'GET',undefined,request.signal)
      .then(source=>{if(!request.signal.aborted)weightResponse={end,source}})
      .catch(()=>{if(!request.signal.aborted)weightResponse={end,source:{status:'unavailable',history:[]}}})
      .finally(()=>{if(force&&!request.signal.aborted)goalRefresh++});
@@ -109,14 +114,17 @@
  });
  $effect(()=>{
    if(!mounted)return;
-   const weightGoal=chartGoal&&{
+   const weightGoal=!showSingleReference&&chartGoal?{
      start:chartGoal.startedOn<start?start:chartGoal.startedOn,
      end:chartGoal.completedOn&&chartGoal.completedOn<date?chartGoal.completedOn:date,
      target:Number(chartGoal.targetKg),
      baseline:chartGoal.startedOn>=start?Number(chartGoal.startKg):undefined,
-   };
-   charts?.renderNutritionSeries('nutrition-weight-chart',filteredWeight,[{key:'weightKg',label:'Tjelesna masa',color:'#69d7ef'}],
-     'kg','Garminova vaganja','records',{weightRange:{start,end:date},weightGoal});
+   }:undefined;
+   const weightRange=showSingleReference&&latest
+     ? {start:shift(latest.date,-1),end:shift(latest.date,1)}
+     : {start,end:date};
+   charts?.renderNutritionSeries('nutrition-weight-chart',weightPoints,[{key:'weightKg',label:'Tjelesna masa',color:'#69d7ef'}],
+     'kg',showSingleReference?'Zadnje Garminovo vaganje':'Garminova vaganja','records',{weightRange,weightGoal});
  });
  $effect(()=>{
    if(!mounted)return;
@@ -159,18 +167,24 @@
    <h3>Tjelesna masa</h3>
    {#if weight===null}
      <p class="quiet" role="status">Učitavam Garminova vaganja…</p>
-   {:else if weight.status==='unavailable'}
-     <p class="quiet">Garminova vaganja trenutačno nisu dostupna.</p>
    {:else if latest}
      <div class="weight-summary">
        <strong class="nutrition-value">{fmt(latest.weightKg,1)} <small>kg</small></strong>
-       <span>{formatDate(latest.date)} · Garmin Connect · mjerenja: {filteredWeight.length}</span>
-       {#if change!==null}<span>{change>0?'+':''}{fmt(change,1)} kg u odnosu na prvo vaganje u razdoblju</span>{/if}
+       {#if showSingleReference}
+         <span>Zadnje Garminovo vaganje · <time datetime={latest.date}>{formatDate(latest.date)}</time></span>
+         <span>{weight.historyAvailable===false?'Povijest za odabrano razdoblje trenutačno nije dostupna.':
+           latest.date<start?'Nema vaganja u odabranom razdoblju.':'Prikaz pojedinačnog mjerenja.'}</span>
+       {:else}
+         <span>{formatDate(latest.date)} · Garmin Connect · mjerenja: {filteredWeight.length}</span>
+         {#if change!==null}<span>{change>0?'+':''}{fmt(change,1)} kg u odnosu na prvo vaganje u razdoblju</span>{/if}
+       {/if}
      </div>
+   {:else if weight.status!=='available'}
+     <p class="quiet">Garminova vaganja trenutačno nisu dostupna.</p>
    {:else}
-     <p class="quiet">Nema Garminovih vaganja u odabranom razdoblju.</p>
+     <p class="quiet">Nema spremljenih Garminovih vaganja do odabranog datuma.</p>
    {/if}
-   <div hidden={!filteredWeight.length}><div id="nutrition-weight-chart"></div></div>
+   <div hidden={!weightPoints.length}><div id="nutrition-weight-chart"></div></div>
    <WeightGoals bind:goals refresh={goalRefresh}/>
  </article>
  <div class="panel nutrition-wide range">

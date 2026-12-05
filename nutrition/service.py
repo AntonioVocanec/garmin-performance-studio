@@ -4,11 +4,11 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
 from .engine import KEYS, LABEL_KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
 from .cooking import cooking_plan
-from .models import OPTIONAL_MEALS
+from .models import OPTIONAL_MEALS, RECIPE_DETAIL_FIELDS
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
 from .availability import lot_availability, available_lots
-from .micronutrients import food_micros, combine_micros, scale_micros, identified_micros
+from .micronutrients import food_micros, combine_micros, scale_micros, identified_micros, recipe_detail_nutrients
 
 
 def frozen_foods(db, recipe_version_id):
@@ -25,10 +25,11 @@ def ingredient_source(food):
 
 
 class NutritionService:
-    def __init__(self, connection, today):
+    def __init__(self, connection, today, garmin_goals=None):
         self.repo = Repository(connection)
         self.connection = connection
         self.today = today
+        self.garmin_goals = garmin_goals
 
     def profile(self, db):
         found = rows(db, 'SELECT * FROM nutrition_profiles WHERE id=1')
@@ -40,13 +41,27 @@ class NutritionService:
             profile = self.profile(db)
             if profile['version'] != data['expectedVersion']:
                 raise DomainError('Profil je u međuvremenu izmijenjen.')
-            data = {**{field: profile[field] for field in LABEL_KEYS if field in profile}, **data}
+            validate_grams = 'macroShares' in data and data['macroShares'] is None
+            data = {**{field: profile[field] for field in (*LABEL_KEYS, 'calorieGoalMode', 'macroShares', 'micronutrientGoals') if field in profile}, **data}
             version = profile['version'] + 1
             for field in ('mealSettings', 'mealTargets'):
                 if field in profile:
                     data = {**data, field: profile[field]}
             db.execute('INSERT INTO nutrition_profiles VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json,version=excluded.version', (dumps(data), version))
-            db.execute('INSERT INTO nutrition_target_periods VALUES (?,?) ON CONFLICT(effective_date) DO UPDATE SET data_json=excluded.data_json', (str(data['effectiveDate']), dumps({k: data.get(k) for k in ('calories', *KEYS[1:])})))
+            targets = {key:data.get(key) for key in ('calories', *KEYS[1:])}
+            shares = data.get('macroShares')
+            if shares:
+                targets['macroShares'] = shares
+            elif validate_grams and data.get('calorieGoalMode') != 'garmin' and data.get('calories'):
+                energy = sum(Decimal(str(data.get(key) or 0)) * factor for key, factor in (('carbs', 4), ('protein', 4), ('fat', 9)))
+                if energy > Decimal(str(data['calories'])):
+                    raise DomainError('Uskladi makronutrijente s kalorijskim ciljem.', 422)
+            if data.get('micronutrientGoals'):
+                targets['micronutrientGoals'] = data['micronutrientGoals']
+            if data.get('calorieGoalMode') == 'garmin':
+                targets['calorieGoalMode'] = 'garmin'
+            db.execute('INSERT INTO nutrition_target_periods VALUES (?,?) ON CONFLICT(effective_date) DO UPDATE SET data_json=excluded.data_json',
+                       (str(data['effectiveDate']), dumps(targets)))
             return {**data, 'version': version}
 
     def save_meal_settings(self, data):
@@ -222,31 +237,43 @@ class NutritionService:
             return {'ok':True}
         return self.repo.operation(kind,key,data,action)
 
+    def recipe_ingredient_price(self, db, food):
+        prices = rows(db, 'SELECT p.* FROM nutrition_price_history p LEFT JOIN nutrition_operations o ON o.id=p.operation_id WHERE p.food_id=? AND p.unit=? AND o.reversed_by IS NULL ORDER BY p.purchased_on DESC,p.rowid DESC LIMIT 1', (food['id'], food['unit']))
+        return prices[0] if prices else None
+
     def recipe(self, db, recipe_id=None, version_id=None):
         v = one(db, 'SELECT v.*,r.name FROM nutrition_recipe_versions v JOIN nutrition_recipes r ON r.id=v.recipe_id WHERE '+('v.id=?' if version_id else 'r.id=?')+' ORDER BY v.version_number DESC LIMIT 1', (version_id or recipe_id,))
         data = json.loads(v['data_json'])
-        parts = []
-        comparable_parts = []
-        statuses = []
+        parts, comparable_parts, micro_parts, detail_parts, statuses = [], [], [], [], []
         cost = Decimal(0)
         cost_complete = True
         price_sources=[]
         foods = frozen_foods(db, v['id'])
         for ingredient, food in zip(data['ingredients'], foods, strict=True):
-            factor = nutrition_factor(Decimal(ingredient['quantity']),food)
+            quantity = Decimal(ingredient['quantity'])
+            factor = nutrition_factor(quantity, food)
+            micros = food_micros(food, quantity)
             parts.append(scaled(food['nutrients'],factor) if factor is not None else {k:None for k in KEYS})
+            micro_parts.append(micros)
+            detail_parts.append(recipe_detail_nutrients(food, factor, micros))
             comparable_parts.append(scaled(comparable_snapshot(food), factor) if factor is not None else {k:None for k in KEYS})
             statuses.append(food.get('carbComparison', 'unavailable') if factor is not None else 'unavailable')
-            prices = rows(db,'SELECT p.* FROM nutrition_price_history p LEFT JOIN nutrition_operations o ON o.id=p.operation_id WHERE p.food_id=? AND o.reversed_by IS NULL ORDER BY p.purchased_on DESC,p.rowid DESC LIMIT 1',(food['id'],))
-            if prices:
-                price_sources.append({'foodId':food['id'],'name':food['name'],'date':prices[0]['purchased_on']})
-                cost += decimal(prices[0]['cost'],10000)*Decimal(ingredient['quantity'])/decimal(prices[0]['quantity'])
+            price = self.recipe_ingredient_price(db, food)
+            if price:
+                price_sources.append({'foodId':food['id'],'name':food['name'],'date':price['purchased_on']})
+                cost += decimal(price['cost'],10000)*Decimal(ingredient['quantity'])/decimal(price['quantity'])
             else:
                 cost_complete=False
         nutrients=total(parts)
         comparable = total(comparable_parts)
+        portions = Decimal(data['portions'])
+        nutrition_per_portion = self._recipe_nutrition_preview(parts, comparable_parts, micro_parts, detail_parts, statuses, portions)
         return {**data,'id':v['recipe_id'],'versionId':v['id'],'version':v['version_number'],'nutrients':nutrients,'perPortion':scaled(nutrients,1/Decimal(data['portions'])),'cost':text(cost) if cost_complete else None,'costPerPortion':text(cost/Decimal(data['portions'])) if cost_complete else None,'nutritionComplete':all(nutrients[k] is not None for k in ('kcal','protein','carbs','fat')),'priceSources':price_sources,
                 'ingredientSources': [ingredient_source(food) for food in foods],
+                'nutritionPerPortion': nutrition_per_portion,
+                'cookingIngredients': [{'name': food['name'], 'unit': food['unit'], 'quantity': item['quantity'],
+                                        'optional': item.get('optional', False), 'nameEn': item.get('nameEn'), 'nameHr': item.get('nameHr')}
+                                       for item, food in zip(data['ingredients'], foods, strict=True)],
                 'comparableNutrients':comparable, 'perPortionComparable':scaled(comparable, 1/Decimal(data['portions'])),
                 'carbComparison':combined_status(statuses)}
 
@@ -259,6 +286,12 @@ class NutritionService:
                 if r['version']!=data['expectedVersion']:
                     raise DomainError('Recept je u međuvremenu izmijenjen.')
                 version=r['version']+1
+                omitted = (set(RECIPE_DETAIL_FIELDS) - {'stepIngredients'}) - data.keys()
+                if omitted:
+                    previous = one(db, 'SELECT data_json FROM nutrition_recipe_versions WHERE recipe_id=? AND version_number=?',
+                                   (recipe_id, r['version']))
+                    saved_details = json.loads(previous['data_json'])
+                    data = {**{key: saved_details[key] for key in omitted if key in saved_details}, **data}
                 db.execute('UPDATE nutrition_recipes SET name=?,version=? WHERE id=?',(data['name'],version,recipe_id))
             else:
                 recipe_id=uid()
@@ -281,7 +314,40 @@ class NutritionService:
             needs[item['foodId']]=needs.get(item['foodId'],0)+(quantity_units(requested) if requested else 0)
         return needs
 
+    def scale_stock(self, db, recipe, foods, portions, day):
+        required = {}
+        for item, food in zip(recipe['ingredients'], foods, strict=True):
+            if not item.get('optional'):
+                amount, _ = required.get(food['id'], (Decimal(0), food))
+                required[food['id']] = (amount + Decimal(item['quantity']), food)
+
+        missing, limits = [], []
+        original_portions = Decimal(recipe['portions'])
+        for food_id, (amount, food) in required.items():
+            lots, _ = self.allocate(db, food_id, 10**18, day)
+            available = decimal(sum(lot['quantity'] for lot in lots))
+            limits.append(available * original_portions / amount)
+            needed = amount * portions / original_portions
+            if needed > available:
+                missing.append({'foodId':food_id, 'name':food['name'], 'unit':food['unit'],
+                                'required':text(needed), 'available':text(available),
+                                'quantity':text(needed-available)})
+        maximum = min(limits).quantize(Decimal('.001'), rounding=ROUND_DOWN) if limits else None
+        return {'maxPortions':text(maximum) if maximum is not None else None, 'missing':missing}
+
     def scale(self,db,recipe,data):
+        if data.get('checkStock') is not None:
+            portions = Decimal(str(data.get('portions') or recipe['portions']))
+            factor = portions/Decimal(recipe['portions'])
+            foods = frozen_foods(db, recipe['versionId'])
+            ingredients = [
+                {**item, 'name':food['name'], 'unit':food['unit'], 'quantity':text(Decimal(item['quantity'])*factor)}
+                for item, food in zip(recipe['ingredients'], foods, strict=True)
+            ]
+            return {'portions':text(portions), 'ingredients':ingredients,
+                    'nutrients':scaled(recipe['nutrients'],factor),
+                    'stock':self.scale_stock(db, recipe, foods, portions, data['asOf']) if data['checkStock'] else None}
+
         needs=self.requirements(recipe,recipe['portions'])
         factors=[]
         missing=[]
@@ -428,15 +494,27 @@ class NutritionService:
         comparable = scaled(food['comparableNutrients'], factor) if factor is not None else dict.fromkeys(KEYS)
         return nutrients, comparable, food_micros(food, quantity), factor
 
-    def recipe_portion_preview(self, db, ingredients, portions):
-        parts, comparable_parts, micro_parts, statuses = [], [], [], []
+    def recipe_portion_preview(self, db, ingredients, portions, automatic=None):
+        parts, comparable_parts, micro_parts, detail_parts, statuses = [], [], [], [], []
         for ingredient in ingredients:
-            food = self.food(db, ingredient.foodId)
+            food = (automatic or {}).get(ingredient.foodId)
+            if food:
+                metadata = nutrition_metadata(food)
+                comparable_values, status = comparison(food['nutrients'], metadata)
+                food = {**food, 'nutritionData': metadata, 'comparableNutrients': comparable_values,
+                        'carbComparison': status}
+            else:
+                food = self.food(db, ingredient.foodId)
             nutrients, comparable, micros, factor = self._food_nutrients(food, ingredient.quantity)
             parts.append(nutrients)
             comparable_parts.append(comparable)
             micro_parts.append(micros)
+            detail_parts.append(recipe_detail_nutrients(food, factor, micros))
             statuses.append(food['carbComparison'] if factor is not None else 'unavailable')
+        return self._recipe_nutrition_preview(parts, comparable_parts, micro_parts, detail_parts, statuses, portions)
+
+    @staticmethod
+    def _recipe_nutrition_preview(parts, comparable_parts, micro_parts, detail_parts, statuses, portions):
         # Use comparable carbohydrates only if all ingredients support the comparison.
         comparable_carbs = total(comparable_parts)['carbs']
         amounts, partial = {}, {}
@@ -446,7 +524,12 @@ class NutritionService:
             partial[key] = bool(values) and len(values) < len(parts)
         if comparable_carbs is not None:
             amounts['carbs'] = text(Decimal(comparable_carbs) / portions)
+        additional = {}
+        for key in {key for part in detail_parts for key in part}:
+            values = [part[key] for part in detail_parts if key in part]
+            additional[key] = {'value':text(sum(values) / portions), 'partial':len(values) < len(detail_parts)}
         return {'nutrients': amounts, 'partial': partial, 'carbComparison': combined_status(statuses),
+                'additional': additional,
                 'micronutrients': scale_micros(combine_micros(micro_parts), Decimal(1), portions)}
 
     def preview_photo(self, db, entries):
@@ -675,7 +758,76 @@ class NutritionService:
         return [{'foodId': item['food_id'], 'quantity': text(decimal(item['quantity'])),
                  'unit': item['unit'], 'meals': json.loads(item['meals'])} for item in history]
 
-    def diary_completion_summary(self, db, day):
+    @staticmethod
+    def target_periods(db, start, end):
+        bounds = (str(start), str(end))
+        periods = iter(rows(db, '''SELECT effective_date, data_json FROM nutrition_target_periods
+                       WHERE effective_date BETWEEN ? AND ?
+                          OR effective_date=(SELECT MAX(effective_date) FROM nutrition_target_periods WHERE effective_date<?)
+                       ORDER BY effective_date''', (*bounds, bounds[0])))
+        next_period = next(periods, None)
+        current = {}
+        for offset in range((end-start).days+1):
+            day = str(start + timedelta(days=offset))
+            while next_period and next_period['effective_date'] <= day:
+                current = json.loads(next_period['data_json'])
+                next_period = next(periods, None)
+            yield day, current
+
+    def garmin_targets_for_range(self, start, end):
+        with self.connection() as db:
+            days = [day for day, target in self.target_periods(db, start, end) if target.get('calorieGoalMode') == 'garmin']
+            frozen = {row['entry_date'] for row in rows(db, 'SELECT entry_date FROM nutrition_final_garmin_targets WHERE entry_date BETWEEN ? AND ?',
+                                                        (str(start), str(end)))} if days else set()
+        pending = [date.fromisoformat(day) for day in days if day not in frozen]
+        return self.garmin_goals(pending) if pending and self.garmin_goals else {}
+
+    def resolve_targets(self, db, targets_by_day, garmin=None):
+        auto_days = [day for day, targets in targets_by_day.items() if targets.get('calorieGoalMode') == 'garmin']
+        frozen = {}
+        if auto_days:
+            frozen = {row['entry_date']: row['calories'] for row in rows(db,
+                'SELECT entry_date, calories FROM nutrition_final_garmin_targets WHERE entry_date BETWEEN ? AND ?',
+                (min(auto_days), max(auto_days)))}
+        pending = [date.fromisoformat(day) for day in auto_days if day not in frozen]
+        if garmin is None:
+            garmin = self.garmin_goals(pending) if pending and self.garmin_goals else {}
+        resolved = {}
+        for day, raw in targets_by_day.items():
+            targets = dict(raw)
+            if day in auto_days:
+                value = garmin.get(date.fromisoformat(day), {}).get('targetCalories')
+                targets['calories'] = frozen.get(day, text(Decimal(str(value))) if value is not None else None)
+                targets['calorieGoalProvisional'] = date.fromisoformat(day) >= self.today()
+            if shares := targets.get('macroShares'):
+                calories = targets.get('calories')
+                for key, factor in (('carbs', 4), ('protein', 4), ('fat', 9)):
+                    targets[key] = (text((Decimal(str(calories)) * Decimal(str(shares[key])) / (100 * factor)).quantize(Decimal('.001')))
+                                    if calories is not None else None)
+            resolved[day] = targets
+        return resolved
+
+    def freeze_completed_goal(self, db, day, targets):
+        if day < self.today() and targets.get('calorieGoalMode') == 'garmin' and targets.get('calories') is not None:
+            db.execute('INSERT OR IGNORE INTO nutrition_final_garmin_targets VALUES (?,?)', (str(day), targets['calories']))
+
+    def finalize_resolved_goals(self, summaries):
+        today = str(self.today())
+        completed = {item['date']: item['targets']['calories'] for item in summaries
+                     if item['complete'] and item['date'] < today
+                     and item['targets'].get('calorieGoalMode') == 'garmin'
+                     and item['targets'].get('calories') is not None}
+        if not completed:
+            return
+        with self.connection() as db:
+            existing = rows(db, 'SELECT entry_date FROM nutrition_final_garmin_targets WHERE entry_date BETWEEN ? AND ?',
+                            (min(completed), max(completed)))
+            for row in existing:
+                completed.pop(row['entry_date'], None)
+            if completed:
+                db.executemany('INSERT OR IGNORE INTO nutrition_final_garmin_targets VALUES (?,?)', completed.items())
+
+    def diary_completion_summary(self, db, day, garmin=None):
         monday = day - timedelta(days=day.weekday())
         start = date.fromordinal(max(1, day.toordinal() - 27))
         completed = {item['entry_date'] for item in rows(db, """
@@ -705,17 +857,18 @@ class NutritionService:
         for record in records:
             key = record['entry_date']
             calories_by_day.setdefault(key, []).append(json.loads(record['snapshot_json']).get('kcal'))
-            targets[key] = json.loads(record['target']).get('calories') if record['target'] else None
+            targets[key] = json.loads(record['target']) if record['target'] else {}
         deviations = []
+        resolved = self.resolve_targets(db, targets, garmin)
         for key, calories in calories_by_day.items():
-            target = targets[key]
+            target = resolved[key].get('calories')
             if target is not None and Decimal(str(target)) > 0 and all(value is not None for value in calories):
                 deviations.append(sum(Decimal(str(value)) for value in calories) - Decimal(str(target)))
         average = text(sum(deviations) / len(deviations)) if deviations else None
         return {'date':day.isoformat(), 'streak':streak, 'week':week,
                 'calories':{'averageDelta':average, 'days':len(deviations), 'windowDays':28}}
 
-    def trend_days(self, db, start, end):
+    def trend_days(self, db, start, end, garmin=None):
         bounds = (str(start), str(end))
         snapshots = {}
         for row in rows(db, '''SELECT entry_date, snapshot_json FROM nutrition_food_log_entries
@@ -723,20 +876,9 @@ class NutritionService:
             snapshots.setdefault(row['entry_date'], []).append(json.loads(row['snapshot_json']))
         completed = {row['entry_date'] for row in rows(db, '''SELECT entry_date FROM nutrition_diary_days
                      WHERE entry_date BETWEEN ? AND ? AND complete=1''', bounds)}
-        targets = iter(rows(db, '''SELECT effective_date, data_json FROM nutrition_target_periods
-                       WHERE effective_date BETWEEN ? AND ?
-                          OR effective_date=(SELECT MAX(effective_date) FROM nutrition_target_periods WHERE effective_date<?)
-                       ORDER BY effective_date''', (*bounds, bounds[0])))
-        next_target = next(targets, None)
-        current_targets = {}
-        result = []
-        for offset in range((end - start).days + 1):
-            day = str(start + timedelta(days=offset))
-            while next_target and next_target['effective_date'] <= day:
-                current_targets = json.loads(next_target['data_json'])
-                next_target = next(targets, None)
-            result.append(self._diary_totals(day, snapshots.get(day, []), day in completed, current_targets))
-        return result
+        resolved = self.resolve_targets(db, dict(self.target_periods(db, start, end)), garmin)
+        return [self._diary_totals(day, snapshots.get(day, []), day in completed, target)
+                for day, target in resolved.items()]
 
     @staticmethod
     def _diary_totals(day, snapshots, complete, targets):
@@ -745,10 +887,12 @@ class NutritionService:
         status = combined_status(snapshot.get('carbComparison', 'unavailable') for snapshot in snapshots)
         if not snapshots and not complete:
             status = 'unavailable'
-        return {'date': str(day), 'nutrients': nutrients, 'complete': complete, 'targets': targets,
+        return {'date': str(day), 'nutrients': nutrients, 'complete': complete, 'targets': {key: value for key, value in targets.items() if key not in ('macroShares', 'micronutrientGoals', 'calorieGoalProvisional')},
+                'micronutrientGoals': targets.get('micronutrientGoals', {}),
+                'calorieGoalProvisional': targets.get('calorieGoalProvisional', False),
                 'comparableNutrients': comparable, 'carbComparison': status, 'targetCarbDefinition': 'eu_available'}
 
-    def diary(self,db,day):
+    def diary(self,db,day,resolved_targets=None,garmin=None):
         entries=rows(db,'SELECT * FROM nutrition_food_log_entries WHERE entry_date=? AND voided=0 ORDER BY created_at',(str(day),))
         micro_parts = []
         for e in entries:
@@ -764,9 +908,11 @@ class NutritionService:
                 foods = frozen_foods(db, provenance['recipeVersionId'])
                 provenance['ingredientSources'] = [ingredient_source(food) for food in foods]
         complete=rows(db,'SELECT complete FROM nutrition_diary_days WHERE entry_date=?',(str(day),))
-        targets=rows(db,'SELECT data_json FROM nutrition_target_periods WHERE effective_date<=? ORDER BY effective_date DESC LIMIT 1',(str(day),))
+        if resolved_targets is None:
+            targets=rows(db,'SELECT data_json FROM nutrition_target_periods WHERE effective_date<=? ORDER BY effective_date DESC LIMIT 1',(str(day),))
+            resolved_targets = self.resolve_targets(db, {str(day): json.loads(targets[0]['data_json']) if targets else {}}, garmin)[str(day)]
         totals = self._diary_totals(day, [entry['nutrients'] for entry in entries],
-                                    bool(complete and complete[0]['complete']), json.loads(targets[0]['data_json']) if targets else {})
+                                    bool(complete and complete[0]['complete']), resolved_targets)
         return {**totals, 'entries': entries, 'micronutrients': identified_micros(combine_micros(micro_parts))}
 
     def reverse(self,key,operation_id):

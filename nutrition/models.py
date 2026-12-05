@@ -1,8 +1,9 @@
 from pydantic_core import PydanticCustomError
+from .ai_preferences import CATALOG as AI_PREFERENCES, validate_preferences
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, HttpUrl, field_validator, model_validator
 
 Number = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=3, allow_inf_nan=False)]
 Positive = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3, allow_inf_nan=False)]
@@ -106,11 +107,26 @@ class MealSettingsUpdate(Input):
         return self
 
 
+class MacroShares(Input):
+    carbs: Number = Field(le=100)
+    protein: Number = Field(le=100)
+    fat: Number = Field(le=100)
+
+    @model_validator(mode='after')
+    def check_total(self):
+        if self.carbs + self.protein + self.fat != 100:
+            raise ValueError('Postoci makronutrijenata moraju dati 100 %.')
+        return self
+
+
 class Profile(Input):
+    macroShares: MacroShares | None = None
+    micronutrientGoals: dict[Annotated[str, Field(pattern=r'^[a-z][a-z0-9-]{0,39}$')], Positive] = Field(default_factory=dict, max_length=27)
+    calorieGoalMode: Literal['manual', 'garmin'] = 'manual'
     calories: Positive | None = None
-    protein: Positive | None = None
-    carbs: Positive | None = None
-    fat: Positive | None = None
+    protein: Number | None = None
+    carbs: Number | None = None
+    fat: Number | None = None
     fiber: Positive | None = None
     sugars: Positive | None = None
     addedSugars: Positive | None = None
@@ -181,16 +197,52 @@ class LotChange(Input):
 
 class Ingredient(Input):
     foodId: str
+    nameEn: str | None = Field(default=None, max_length=150)
+    nameHr: str | None = Field(default=None, max_length=150)
     quantity: Positive
     optional: bool = False
 
 
 class RecipeNutritionPreview(Input):
+    draftId: str | None = Field(default=None, max_length=80)
     portions: Positive
     ingredients: list[Ingredient] = Field(min_length=1, max_length=100)
 
 
+RECIPE_DETAIL_FIELDS = ('author', 'website', 'iconId', 'stepIngredients')
+
+
 class Recipe(Input):
+    author: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)] | None = None
+    website: str | None = Field(default=None, max_length=2083)
+    iconId: str | None = Field(default=None, max_length=40, pattern=r'^[a-z][a-z0-9-]*$')
+
+    @field_validator('website')
+    @classmethod
+    def validate_website(cls, value):
+        if value is None:
+            return None
+        url = HttpUrl(value.strip())
+        if url.username is not None or url.password is not None:
+            raise ValueError('Poveznica na recept ne smije sadržavati podatke za prijavu.')
+        return str(url)
+
+    stepIngredients: list[list[Annotated[int, Field(ge=1, le=100)]]] | None = Field(default=None, max_length=100)
+
+    @model_validator(mode='after')
+    def validate_guide_references(self):
+        if self.stepIngredients is not None and (
+            len(self.stepIngredients) != len(self.steps)
+            or any(len(refs) > 100 or len(refs) != len(set(refs)) or any(ref > len(self.ingredients) for ref in refs)
+                   for refs in self.stepIngredients)
+        ):
+            raise ValueError('Koraci kuhanja sadrže neispravne poveznice na sastojke.')
+        return self
+
+    def version_data(self):
+        omitted_details = set(RECIPE_DETAIL_FIELDS) - self.model_fields_set
+        return self.model_dump(exclude=omitted_details)
+
     name: str = Field(min_length=1, max_length=150)
     portions: Positive
     minutes: int | None = Field(default=None, ge=0, le=2880)
@@ -205,6 +257,7 @@ class Recipe(Input):
 class Scale(Input):
     portions: Positive | None = None
     byInventory: bool = False
+    checkStock: bool | None = None
     asOf: date
 
 
@@ -372,6 +425,30 @@ class FoodImport(Input):
     confirmed: Literal[True]
 
 
+class AICreativeBrief(Input):
+    portions: Positive
+    kcalPerPortion: int | None = Field(default=None, gt=0, le=10000)
+    maxMinutes: int | None = Field(default=None, ge=0, le=2880)
+    budget: Money | None = None
+    method: Literal['instant_pot', 'one_pot', 'oven', 'air_fryer', 'other'] | None = None
+    category: Meal
+    tags: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=30)
+    notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1500)] = ''
+    preferences: list[str] = Field(default_factory=list, max_length=35)
+    stockOnly: Literal[True] | None = None
+
+    @field_validator('preferences')
+    @classmethod
+    def validate_quick_preferences(cls, values):
+        return validate_preferences(values)
+
+    @model_validator(mode='after')
+    def require_compatible_method(self):
+        if 'no-cook' in self.preferences and self.method in AI_PREFERENCES['heatingMethods']:
+            raise ValueError('Odabir bez kuhanja nije spojiv s odabranim načinom pripreme.')
+        return self
+
+
 class AIGenerate(Input):
     previewId: str
     confirmation: Literal[True]
@@ -407,6 +484,82 @@ class AIProposal(Input):
 
 class AIOutput(Input):
     recipes: list[AIProposal] = Field(min_length=2, max_length=3)
+
+
+class AICreativeIngredient(AIIngredient):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    searchName: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    stockRef: Annotated[int, Field(strict=True, gt=0)] | None = None
+    unit: Literal['g', 'ml', 'piece']
+    state: Literal['raw', 'dry', 'cooked', 'label']
+
+
+class AICreativeStep(AIStep):
+    instruction: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
+class AICreativeProposal(AIProposal):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    method: Literal['instant_pot', 'one_pot', 'oven', 'air_fryer', 'other']
+    category: Meal
+    tags: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(max_length=30)
+    iconId: str = Field(max_length=40, pattern=r'^[a-z][a-z0-9-]*$')
+    ingredients: list[AICreativeIngredient] = Field(min_length=1, max_length=20)
+    steps: list[AICreativeStep] = Field(min_length=1, max_length=15)
+
+
+class AIManualRecipeStep(Input):
+    instruction: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    ingredientRefs: list[Annotated[int, Field(strict=True, ge=1, le=100)]] = Field(max_length=100)
+
+
+class AIManualRecipeReview(Input):
+    steps: list[AIManualRecipeStep] = Field(min_length=1, max_length=40)
+
+
+class AICreativeOutput(Input):
+    recipes: list[AICreativeProposal] = Field(min_length=1, max_length=1)
+
+
+class AISubstitutionIngredient(AICreativeIngredient):
+    foodId: str | None = Field(default=None, max_length=150)
+
+
+class AISubstitutionRecipe(Input):
+    name: str = Field(max_length=150)
+    portions: Positive
+    method: Literal['instant_pot', 'one_pot', 'oven', 'air_fryer', 'other']
+    tags: list[Annotated[str, Field(max_length=100)]] = Field(max_length=30)
+    ingredients: list[AISubstitutionIngredient] = Field(min_length=1, max_length=100)
+    steps: list[Annotated[str, Field(min_length=1, max_length=2000)]] = Field(max_length=100)
+
+
+class AISubstitutionRequest(Input):
+    confirmation: Literal[True]
+    ingredientIndex: Annotated[int, Field(strict=True, ge=0, le=99)]
+    recipe: AISubstitutionRecipe
+
+    @model_validator(mode='after')
+    def require_ingredient(self):
+        if self.ingredientIndex >= len(self.recipe.ingredients):
+            raise ValueError('Odaberi sastojak koji postoji u receptu.')
+        return self
+
+
+class AISubstitutionStep(Input):
+    position: Annotated[int, Field(strict=True, ge=1, le=100)]
+    instruction: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+
+
+class AISubstitutionOption(Input):
+    replacements: list[AICreativeIngredient] = Field(min_length=1, max_length=4)
+    ratio: str | None = Field(max_length=100)
+    note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
+    stepUpdates: list[AISubstitutionStep] = Field(max_length=15)
+
+
+class AISubstitutionOutput(Input):
+    options: list[AISubstitutionOption] = Field(max_length=3)
 
 
 class FoodResponse(BaseModel):
@@ -453,6 +606,9 @@ class IngredientSource(BaseModel):
 
 
 class RecipeResponse(BaseModel):
+    author: str | None = None
+    website: str | None = None
+    iconId: str | None = None
     id: str
     versionId: str
     version: int
@@ -466,6 +622,9 @@ class RecipeResponse(BaseModel):
     tags: list[str]
     nutrients: CalculatedNutrients
     perPortion: CalculatedNutrients
+    nutritionPerPortion: dict
+    cookingIngredients: list[dict]
+    stepIngredients: list[list[int]] | None = None
     cost: Decimal | None
     costPerPortion: Decimal | None
     nutritionComplete: bool

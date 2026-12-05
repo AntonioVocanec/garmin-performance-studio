@@ -71,7 +71,7 @@ test('completed diary shows its streak, week and a 28-day average with historica
   await page.goto('/#nutrition-overview');
   await page.locator('#date').fill(wednesday);
   await page.locator('#date').dispatchEvent('change');
-  await expect(page.locator('.nutrition-toolbar')).toContainText(wednesday);
+  await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',wednesday);
   const toggle=page.getByRole('switch',{name:'Dnevnik je potpun'});
   await toggle.click();
   const summary=page.getByRole('dialog',{name:'Dnevnik je potpun'});

@@ -2,11 +2,11 @@ import json
 import sqlite3
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -29,6 +29,30 @@ class NutritionTests(unittest.TestCase):
         self.recipe=self.service.save_recipe(Recipe(name='Test meal',portions='2',minutes=10,ingredients=[{'foodId':self.food['id'],'quantity':'100'}],steps=['Cook synthetic sample.']).model_dump())
 
     def tearDown(self):self.temp.cleanup()
+
+    def test_recipe_details_use_frozen_nutrient_readings_and_preserve_missing_values(self):
+        fat_food = self.service.save_food(Food(name='Synthetic oil', source='Synthetic declaration',
+            nutritionData={'originalValues':[
+                {'nutrientId':'1292','unit':'g','value':'20'},
+                {'nutrientId':'1293','unit':'mg','value':'4000'},
+                {'nutrientId':'1257','unit':'g','value':'0'},
+                {'nutrientId':'1093','unit':'mg','value':'12'},
+            ]}).model_dump())
+        recipe = self.service.save_recipe(Recipe(name='Test fats', portions=2, ingredients=[
+            {'foodId':fat_food['id'],'quantity':50}, {'foodId':self.food['id'],'quantity':50},
+        ]).model_dump())
+        with self.connection() as db:
+            data = self.service.recipe(db, recipe['id'])['nutritionPerPortion']['additional']
+        self.assertEqual(data, {
+            'monounsaturatedFat':{'value':'5','partial':True},
+            'polyunsaturatedFat':{'value':'1','partial':True},
+            'transFat':{'value':'0','partial':True},
+            'sodium':{'value':'3','partial':True},
+        })
+        updated=Food(name='Synthetic oil edited', source='Synthetic declaration', expectedVersion=fat_food['version'])
+        self.service.save_food(updated.model_dump(), fat_food['id'])
+        with self.connection() as db:
+            self.assertEqual(self.service.recipe(db, version_id=recipe['versionId'])['nutritionPerPortion']['additional'], data)
 
     def test_trend_days_preserve_missing_zero_and_historical_targets(self):
         first = date(2026, 11, 12)
@@ -58,6 +82,89 @@ class NutritionTests(unittest.TestCase):
             analytics(date(2023, 2, 28), date(2024, 2, 29), summary=True)
         self.assertEqual(error.exception.status_code, 422)
 
+    def test_garmin_calorie_goal_uses_completed_resting_median_and_adds_activity_once(self):
+        from nutrition.garmin_adapter import garmin_calorie_goal
+        day=date(2026,11,14)
+        records=[
+            {'calendarDate':'2026-11-06','calories':{'burnedResting':100}},
+            {'calendarDate':'2026-11-10','calories':{'burnedResting':1900}},
+            {'calendarDate':'2026-11-11','calories':{'burnedResting':2100}},
+            {'calendarDate':'2026-11-13','calories':{'burnedResting':2000}},
+            {'calendarDate':'2026-11-14','calories':{'burnedResting':120,'burnedActive':350,'burnedTotal':470}},
+        ]
+        fetch=SimpleNamespace(response={'ok':True,'data':records,'_fetchedAt':'test'})
+        with patch.object(fetch,'safe_call',create=True,side_effect=lambda *_:fetch.response) as safe:
+            core=SimpleNamespace(iso_today=lambda:day,safe_call=safe,records=lambda value:value,as_number=lambda x:x)
+            computed=garmin_calorie_goal(core,day,force=True)
+            safe.assert_called_once_with('usersummary-service/v2/dailysummaries',
+                                         {'startDate':'2026-11-07','endDate':'2026-11-14'},True)
+            self.assertEqual(computed['restingCalories'],2000)
+            self.assertEqual(computed['targetCalories'],2350)
+            self.assertEqual(computed['daysUsed'],3)
+            self.assertTrue(computed['provisional'])
+            records[-1]['calories']['burnedActive']=0
+            self.assertEqual(garmin_calorie_goal(core,day)['targetCalories'],2000)
+            del records[-1]['calories']['burnedActive']
+            missing=garmin_calorie_goal(core,day)
+            self.assertEqual(missing['status'],'missingActivity')
+            self.assertIsNone(missing['targetCalories'])
+            old=garmin_calorie_goal(core,date(2026,11,13))
+            self.assertEqual(old['restingCalories'],1900)
+            self.assertFalse(old['provisional'])
+            fetch.response={'ok':True,'data':[]}
+            self.assertEqual(garmin_calorie_goal(core,day)['status'],'missingBase')
+            fetch.response={'ok':False}
+            self.assertEqual(garmin_calorie_goal(core,day)['status'],'unavailable')
+
+    def test_profile_calorie_mode_keeps_manual_goal_and_dated_preferences(self):
+        from nutrition.routes import create_router
+        core=SimpleNamespace(archive_connection=self.connection,iso_today=self.service.today,
+                             initialize_archive=lambda:None,ENV={},OPENAI_LAB_MODEL='test')
+        save=next(route.endpoint for route in create_router(core).routes if route.name=='save_profile')
+        a=save(Profile(effectiveDate='2026-11-10',calories=2200))['data']
+        b=save(Profile(effectiveDate='2026-11-11',expectedVersion=a['version'],
+                       calories=2200,calorieGoalMode='garmin'))['data']
+        old_client=save(Profile(effectiveDate='2026-11-12',expectedVersion=b['version'],calories=2200))['data']
+        self.assertEqual(old_client['calorieGoalMode'],'garmin')
+        self.assertEqual(old_client['calories'],'2200')
+        c=save(Profile(effectiveDate='2026-11-14',expectedVersion=old_client['version'],
+                       calories=2200,calorieGoalMode='manual'))['data']
+        self.assertEqual(c['calorieGoalMode'],'manual')
+        with self.connection() as db:
+            days=self.service.trend_days(db,date(2026,11,10),date(2026,11,14))
+            self.assertEqual([item['targets'].get('calorieGoalMode','manual') for item in days],
+                             ['manual','garmin','garmin','garmin','manual'])
+            self.assertEqual([item['targets']['calories'] for item in days],['2200', None, None, None, '2200'])
+
+    def test_automatic_targets_macros_and_micronutrients_use_the_selected_day(self):
+        day = date(2026, 11, 12)
+        next_day = day + timedelta(days=1)
+        self.service.today = lambda: date(2026, 11, 14)
+        self.service.garmin_goals = MagicMock(return_value={
+            day: {'targetCalories': 2000}, next_day: {'targetCalories': 2400}
+        })
+        profile = Profile(effectiveDate=day, calories=2100, calorieGoalMode='garmin',
+                          macroShares={'carbs': 55, 'fat': 20, 'protein': 25},
+                          micronutrientGoals={'vitamin-c': 95})
+        self.service.save_profile(profile.model_dump())
+        with self.connection() as db:
+            days = self.service.trend_days(db, day, next_day)
+            self.service.garmin_goals.assert_called_once_with([day, next_day])
+            self.assertEqual(days[0]['targets']['carbs'], '275')
+            self.assertEqual(days[0]['targets']['protein'], '125')
+            self.assertEqual(days[0]['targets']['fat'], '44.444')
+            self.assertEqual(days[1]['targets']['carbs'], '330')
+            self.assertEqual(days[1]['micronutrientGoals'], {'vitamin-c': '95'})
+            self.service.freeze_completed_goal(db, day, days[0]['targets'])
+        self.service.garmin_goals.reset_mock()
+        self.service.garmin_goals.return_value = {}
+        with self.connection() as db:
+            self.assertEqual(self.service.diary(db, day)['targets']['calories'], '2000')
+            self.service.garmin_goals.assert_not_called()
+            self.assertIsNone(self.service.diary(db, next_day)['targets']['protein'])
+        with self.assertRaises(ValueError):
+            Profile(effectiveDate=day, macroShares={'carbs': 55, 'fat': 20, 'protein': 20})
+
     def test_trend_weight_keeps_multiple_measurements_and_deduplicates_samples(self):
         import server
         end = date(2026, 11, 14)
@@ -77,6 +184,33 @@ class NutritionTests(unittest.TestCase):
             {'date': str(end), 'weightKg': 80.1, 'measuredAtMs': 20000},
             {'date': str(end), 'weightKg': 79.9, 'measuredAtMs': 30000},
         ]})
+
+    def test_latest_weight_uses_measurement_date_and_rejects_future_values(self):
+        import server
+        from datetime import datetime, timezone
+        from nutrition.routes import create_router
+
+        end = date(2026, 11, 14)
+        measured = datetime(2024, 6, 5, 9, tzinfo=timezone.utc)
+        reading = {'date':int(measured.timestamp()*1000),'weight':80500}
+        api = SimpleNamespace(get_latest_weight=lambda day: reading)
+        with patch.object(server,'_get_garmin_connect_client',return_value=api), \
+             patch.object(server,'cached_call',side_effect=lambda _,fetch,__ : fetch()):
+            expected = {'date':'2024-06-05','measuredAtMs':None,'weightKg':80.5}
+            self.assertEqual(server.garmin_latest_weight(end),{'ok':True,'data':expected})
+            reading['calendarDate'] = '2026-11-15'
+            self.assertEqual(server.garmin_latest_weight(end),{'ok':False})
+            reading.pop('calendarDate')
+            core = SimpleNamespace(archive_connection=self.connection,iso_today=lambda:end,
+                                   initialize_archive=lambda:None,ENV={},OPENAI_LAB_MODEL='test',
+                                   garmin_weight_history=lambda *_:{'ok':True,'data':[]},
+                                   garmin_latest_weight=server.garmin_latest_weight)
+            trend = next(route.endpoint for route in create_router(core).routes if route.name=='trend_weight')
+            response = trend(date(2026,11,8),date(2026,11,15))['data']
+            self.assertEqual(response,{'status':'available','history':[],'latest':expected,'historyAvailable':True})
+            core.garmin_weight_history=lambda *_:{'ok':False}
+            response = trend(date(2026,11,8),end)['data']
+            self.assertEqual(response,{'status':'partial','history':[],'latest':expected,'historyAvailable':False})
 
     def test_weight_goals_record_baseline_and_first_eligible_completion_only_once(self):
         from nutrition.models import WeightGoal
@@ -1281,8 +1415,384 @@ class NutritionTests(unittest.TestCase):
     def generate_mock_recipes(self, endpoints, preview, recipes, key='try'):
         response = {'output':[{'type':'message', 'content':[
             {'type':'output_text', 'text':json.dumps({'recipes':recipes})}]}]}
-        with patch('nutrition.ai.urlopen', return_value=BytesIO(json.dumps(response).encode())):
+        with patch('nutrition.ai.urlopen', side_effect=lambda *args, **kwargs: BytesIO(json.dumps(response).encode())):
             return endpoints['/ai/generate'](AIGenerate(previewId=preview['previewId'], confirmation=True), key)['data']
+
+    def test_manual_recipe_requires_review_and_retry_is_idempotent(self):
+        from nutrition.routes import create_router
+
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=self.service.today,
+                               initialize_archive=lambda:None, ENV={}, OPENAI_API_KEY='synthetic',
+                               OPENAI_LAB_MODEL='synthetic')
+        review = next(r.endpoint for r in create_router(core).routes if r.name=='review_and_save')
+        body = Recipe(name='Ručno uneseni recept', author='Privatni autor', website='https://example.com/',
+                      portions=2, ingredients=[{'foodId':self.food['id'],'quantity':100}])
+        with patch('nutrition.ai.urlopen') as provider, self.assertRaises(HTTPException) as disabled:
+            review(body, 'manual')
+        self.assertEqual(disabled.exception.status_code, 429)
+        provider.assert_not_called()
+        self.service.save_profile(Profile(effectiveDate='2026-11-14', aiDailyRequests=3, aiDailyTokens=12000).model_dump())
+        invalid = {'steps':[{'instruction':'Posluži.','ingredientRefs':[2]}]}
+        corrected = {'steps':[{'instruction':'Izvaži 100 g zobenih pahuljica.','ingredientRefs':[1]},
+                              {'instruction':'Prebaci u zdjelu i posluži.','ingredientRefs':[]}]}
+        def wire(result):
+            return BytesIO(json.dumps({'output_text':json.dumps(result)}).encode())
+
+        with patch('nutrition.ai.urlopen', side_effect=[wire(invalid), wire(corrected)]) as provider:
+            with self.assertRaises(HTTPException) as rejected:
+                review(body, 'manual')
+            self.assertEqual(rejected.exception.status_code, 422)
+            with self.connection() as db:
+                self.assertEqual(db.execute('SELECT count(*) FROM nutrition_recipes').fetchone()[0], 1)
+            saved=review(body, 'manual')['data']
+            replay=review(body, 'manual')['data']
+            self.assertEqual(provider.call_count, 2)
+            payload=json.loads(json.loads(provider.call_args.args[0].data)['input'])
+            self.assertEqual(payload['steps'], [])
+            self.assertEqual(payload['ingredients'][0]['quantity'], '100')
+            self.assertEqual(payload['ingredients'][0]['unit'], 'g')
+            self.assertNotIn('author', payload)
+            self.assertNotIn('website', payload)
+        self.assertEqual(saved, replay)
+        self.assertEqual(saved['author'], 'Privatni autor')
+        self.assertEqual(saved['stepIngredients'], [[1], []])
+        self.assertEqual(saved['steps'][0], corrected['steps'][0]['instruction'])
+        self.assertEqual(saved['ingredients'][0]['quantity'], '100')
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM nutrition_recipes').fetchone()[0], 2)
+
+    def test_reviewing_an_existing_recipe_keeps_versions_and_diary_history(self):
+        from nutrition.models import AIManualRecipeReview
+        from nutrition.routes import create_router
+
+        core=SimpleNamespace(archive_connection=self.connection,iso_today=self.service.today,
+            initialize_archive=lambda:None,ENV={},OPENAI_API_KEY='synthetic',OPENAI_LAB_MODEL='synthetic')
+        review=next(route.endpoint for route in create_router(core).routes if route.name=='review_and_update')
+        day=self.service.today()
+        old=self.recipe
+        self.service.log('before-review',Log(date=day,meal='lunch',kind='recipe',
+            sourceId=old['versionId'],quantity=1,consumeInventory=False).model_dump())
+        self.service.save_profile(Profile(effectiveDate=day,aiDailyRequests=3,aiDailyTokens=12000).model_dump())
+        with self.connection() as db:
+            prior_diary=self.service.diary(db,day)
+        edited=Recipe(name='Izmijenjeni recept',portions=4,
+            ingredients=[{'foodId':self.food['id'],'quantity':140}],steps=['Posluži.','Skuhaj.'],
+            expectedVersion=old['version'])
+        result=AIManualRecipeReview(steps=[
+            {'instruction':'Skuhaj 140 g zobenih pahuljica.','ingredientRefs':[1]},
+            {'instruction':'Posluži.','ingredientRefs':[]}])
+
+        with patch('nutrition.ai_recipe_review.request_ai_output',side_effect=[
+            DomainError('Privremena greška AI provjere.',503),result]) as provider:
+            with self.assertRaises(HTTPException) as unavailable:
+                review(old['id'],edited,'same-edit')
+            self.assertEqual(unavailable.exception.status_code,503)
+            with self.connection() as db:
+                self.assertEqual(self.service.recipe(db,old['id'])['versionId'],old['versionId'])
+            new=review(old['id'],edited,'same-edit')['data']
+            replay=review(old['id'],edited,'same-edit')['data']
+            with self.assertRaises(HTTPException) as stale:
+                review(old['id'],edited,'stale-edit')
+            self.assertEqual(stale.exception.status_code,409)
+            self.assertEqual(provider.call_count,2)
+            payload=provider.call_args.args[2]
+            self.assertEqual(payload['steps'],['Posluži.','Skuhaj.'])
+            self.assertEqual(payload['ingredients'][0]['quantity'],'140')
+
+        self.assertEqual(new,replay)
+        self.assertEqual((new['id'],new['version']), (old['id'],old['version']+1))
+        self.assertEqual(new['steps'], ['Skuhaj 140 g zobenih pahuljica.','Posluži.'])
+        with self.connection() as db:
+            self.assertEqual(self.service.recipe(db,version_id=old['versionId'])['steps'],old['steps'])
+            self.assertEqual(self.service.diary(db,day),prior_diary)
+
+    def test_manual_recipe_review_replaces_instructions_but_keeps_metadata(self):
+        from nutrition.ai_recipe_review import reviewed_recipe
+        from nutrition.models import AIManualRecipeReview
+
+        original = Recipe(name='Zobene', portions=2, method='one_pot',
+                          ingredients=[{'foodId':self.food['id'],'quantity':100}],
+                          steps=['Posluži.', 'Skuhaj zobene.'])
+        review = AIManualRecipeReview(steps=[
+            {'instruction':'Skuhaj 100 g zobenih pahuljica.','ingredientRefs':[1]},
+            {'instruction':'Posluži.','ingredientRefs':[]}])
+        saved = reviewed_recipe(original, review)
+        self.assertEqual(saved['steps'], ['Skuhaj 100 g zobenih pahuljica.', 'Posluži.'])
+        self.assertEqual(saved['stepIngredients'], [[1], []])
+        self.assertEqual(saved['ingredients'], original.version_data()['ingredients'])
+        self.assertEqual(saved['method'], original.method)
+        self.assertEqual(saved['portions'], original.portions)
+
+    def test_ai_creative_brief_uses_only_confirmed_parameters_and_replays_draft(self):
+        from nutrition.models import AICreativeBrief
+        endpoints, _ = self.ai_preview_for_oats()
+        brief = AICreativeBrief(portions=2, kcalPerPortion=500, maxMinutes=30, budget='10',
+                               method='oven', category='lunch', tags=['vegetarijansko'],
+                               notes='Iskoristi baby mrkvu.',preferences=['more-protein','mexican'])
+        preview = endpoints['/ai/preview'](brief)['data']
+        self.assertNotIn('items', preview)
+        self.assertEqual(preview['brief']['notes'], brief.notes)
+        proposal = {
+            'name':'Pečena baby mrkva', 'portions':2, 'minutes':24, 'method':'oven',
+            'category':'lunch','tags':['vegetarijansko'],'iconId':'carrot',
+            'ingredients':[{'name':'Baby mrkva','searchName':'baby carrots raw','quantity':200,'unit':'g','state':'raw'}],
+            'steps':[{'action':'bake','ingredientRefs':[1],'instruction':'Peci mrkvu 24 minute.'}],
+        }
+        wire = {'output_text':json.dumps({'recipes':[proposal]})}
+        body = AIGenerate(previewId=preview['previewId'], confirmation=True)
+        with patch('nutrition.ai.urlopen', side_effect=lambda *args, **kwargs: BytesIO(json.dumps(wire).encode())) as provider:
+            created = endpoints['/ai/generate'](body, 'creative-1')['data']
+            replay = endpoints['/ai/generate'](body, 'creative-1')['data']
+            self.assertEqual(provider.call_count, 2)
+            request = json.loads(provider.call_args_list[0].args[0].data)
+            review = json.loads(provider.call_args_list[1].args[0].data)
+            self.assertEqual(review['text']['format']['name'], 'nutrition_recipe_review')
+            self.assertEqual(json.loads(review['input'])['draft']['name'], proposal['name'])
+            sent = json.loads(request['input'])
+            expected = json.loads(json.dumps(brief.model_dump(exclude={'preferences','stockOnly'}),default=str))
+            self.assertEqual(sent, {**expected,'quickInstructions':preview['quickInstructions']})
+            self.assertEqual(len(preview['quickInstructions']),2)
+            self.assertNotIn('more-protein', request['input'])
+            schema=request['text']['format']['schema']['$defs']['AICreativeIngredient']
+            self.assertIn('stockRef',schema['required'])
+            self.assertNotIn('default',schema['properties']['stockRef'])
+            self.assertFalse(request['store'])
+        self.assertEqual(created, replay)
+        recipe = created['drafts'][0]['recipe']
+        self.assertEqual(recipe['author'], 'OpenAI')
+        self.assertEqual(recipe['iconId'], 'carrot')
+        self.assertEqual(recipe['ingredients'][0]['name'], 'Baby mrkva')
+        self.assertEqual(recipe['steps'], ['Peci mrkvu 24 minute.'])
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_recipes').fetchone()[0], 1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_foods').fetchone()[0], 1)
+
+    def test_ai_automatically_resolves_exact_usda_and_saves_atomically(self):
+        from nutrition.models import AICreativeBrief
+        endpoints, _ = self.ai_preview_for_oats()
+        self.service.save_profile(Profile(effectiveDate='2026-11-14', expectedVersion=1, aiDailyRequests=3, aiDailyTokens=24000).model_dump())
+        preview = endpoints['/ai/preview'](AICreativeBrief(portions=2, category='lunch'))['data']
+        proposal = {'name':'Mrkva', 'portions':2, 'minutes':10, 'method':'other',
+            'category':'lunch','tags':[],'iconId':'carrot',
+            'ingredients':[{'name':'Sirova mrkva','searchName':'Carrots baby raw','quantity':200,'unit':'g','state':'raw'}],
+            'steps':[{'action':'chop','ingredientRefs':[1],'instruction':'Nasjeckaj 200 g mrkve.'}]}
+        rows = [{'fdcId':460001,'description':'Carrots, baby, raw','dataType':'SR Legacy'},
+                {'fdcId':460002,'description':'Carrots, baby, cooked','dataType':'SR Legacy'}]
+        detail = {**rows[0], 'foodNutrients':[
+            {'nutrient':{'id':1008,'name':'Energy','unitName':'kcal'},'amount':35},
+            {'nutrient':{'id':1162,'name':'Vitamin C','unitName':'mg'},'amount':3.5}]}
+        wire = {'output_text':json.dumps({'recipes':[proposal]})}
+        corrected = {**proposal, 'steps':[{'action':'chop','ingredientRefs':[1],
+                                             'instruction':'Nasjeckaj 200 g sirove mrkve.'}]}
+        review_wire = {'output_text':json.dumps({'recipes':[corrected]})}
+        with patch('nutrition.ai.urlopen', side_effect=[BytesIO(json.dumps(wire).encode()),
+                                                         BytesIO(json.dumps(review_wire).encode())]), \
+                patch('nutrition.providers.usda.fetch_usda', side_effect=[{'foods':rows},detail]):
+            generated = endpoints['/ai/generate'](AIGenerate(previewId=preview['previewId'], confirmation=True), 'exact-usda')['data']
+        draft = generated['drafts'][0]
+        item = draft['recipe']['ingredients'][0]
+        self.assertEqual(item['match'], 'automatic')
+        self.assertEqual(draft['recipe']['steps'], ['Nasjeckaj 200 g sirove mrkve.'])
+        self.assertEqual(draft['recipe']['review']['kcalPerPortion'], '35')
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_foods').fetchone()[0], 1)
+        recipe = Recipe(name='Mrkva', portions=2, ingredients=[
+            {'foodId':item['foodId'], 'quantity':200, 'nameEn':item['searchName'], 'nameHr':item['name']}],
+            steps=draft['recipe']['steps'],stepIngredients=draft['recipe']['stepIngredients'])
+        saved = endpoints['/ai/drafts/{draft_id}/adopt'](draft['id'], recipe)['data']
+        replay = endpoints['/ai/drafts/{draft_id}/adopt'](draft['id'], recipe)['data']
+        self.assertEqual(saved, replay)
+        self.assertEqual(saved['stepIngredients'], [[1]])
+        self.assertEqual(saved['nutritionPerPortion']['micronutrients'][0]['value'], '3.5')
+        self.assertEqual(saved['cookingIngredients'][0]['nameHr'], 'Sirova mrkva')
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_foods').fetchone()[0], 2)
+
+    def test_automatic_usda_leaves_uncertain_results_for_manual_review(self):
+        from nutrition.ai import automatic_usda_foods
+        item = {'searchName':'Carrots baby raw', 'state':'raw', 'match':'unmatched', 'unit':'g'}
+        hits = [{'fdcId':source_id,'description':'Carrots, baby, raw','dataType':'SR Legacy'} for source_id in (1, 2)]
+        with patch('nutrition.providers.usda.fetch_usda', return_value={'foods':hits}) as fetch:
+            self.assertEqual(automatic_usda_foods(None, [item], {}), {})
+            fetch.assert_called_once()
+            self.assertEqual(automatic_usda_foods(None, [item], {'allergens':['peanut']}), {})
+            self.assertEqual(automatic_usda_foods(None, [item | {'state':'cooked'}], {}), {})
+            fetch.assert_called_once()
+
+    def test_ai_creative_rejects_conflicting_or_unknown_quick_preferences(self):
+        from pydantic import ValidationError
+        from nutrition.models import AICreativeBrief
+        for preferences in (['vegan','with-fish'],['mild','spicy'],['mexican','japanese'],['other'],['keto','keto']):
+            with self.subTest(preferences=preferences), self.assertRaises(ValidationError):
+                AICreativeBrief(portions=2,category='lunch',preferences=preferences)
+        with self.assertRaises(ValidationError):
+            AICreativeBrief(portions=2,category='lunch',method='oven',preferences=['no-cook'])
+        self.assertEqual(AICreativeBrief(portions=2,category='lunch',preferences=['more-protein','no-eggs']).preferences,
+                         ['more-protein','no-eggs'])
+
+    def test_ai_creative_matches_only_one_confirmed_food_in_the_same_state_and_unit(self):
+        from nutrition.ai import resolve_creative_ingredients
+        from nutrition.models import AICreativeProposal
+        raw = self.service.save_food(Food(name='Bébi mrkva', state='raw', source='Test',
+                                          nutrients={'kcal':40}).model_dump())
+        self.service.save_food(Food(name='Bebi mrkva', state='cooked', source='Test',
+                                    nutrients={'kcal':20}).model_dump())
+        proposal = AICreativeProposal(
+            name='Salata', portions=2, minutes=5, method='other', category='lunch', tags=[], iconId='salad',
+            ingredients=[
+                {'name':'Bebi mrkva','searchName':'baby carrots raw','quantity':200,'unit':'g','state':'raw'},
+                {'name':'Riža','searchName':'cooked rice','quantity':25,'unit':'g','state':'cooked'},
+            ],
+            steps=[{'action':'mix','ingredientRefs':[1,2],'instruction':'Pomiješaj.'}])
+        with self.connection() as db:
+            db.execute("INSERT INTO nutrition_price_history VALUES (?,?,?,?,?,?,?,NULL)",
+                       ('test-price', raw['id'], 1000000, 'g', 20000, 'EUR', '2026-11-14'))
+            matches, review = resolve_creative_ingredients(db, self.service, proposal.ingredients, proposal.portions)
+        self.assertEqual([(i['foodId'],i['match']) for i in matches], [(raw['id'],'matched'),(None,'unmatched')])
+        self.assertEqual(review, {'linkedCount':1,'kcalPerPortion':'40','kcalPartial':True,'pricedCount':1,'cost':'0.4'})
+        self.service.save_food(Food(name='Bebi mrkva', state='raw', source='Drugi izvor').model_dump())
+        with self.connection() as db:
+            matches, review = resolve_creative_ingredients(db, self.service, proposal.ingredients, proposal.portions)
+        self.assertEqual(matches[0]['match'],'ambiguous')
+        self.assertIsNone(review['kcalPerPortion'])
+
+    def test_ai_creative_stock_aggregates_lots_and_checks_total_after_generation(self):
+        from nutrition.models import AICreativeBrief
+        endpoints, _ = self.ai_preview_for_oats()
+        self.receipt('second-lot','50')
+        brief = AICreativeBrief(portions=2,category='lunch',stockOnly=True)
+        preview = endpoints['/ai/preview'](brief)['data']
+        self.assertEqual(preview['stockItems'][0]['quantity'],'150')
+        self.assertNotIn('foodId',preview['stockItems'][0])
+        proposal = {
+            'name':'Zob','portions':2,'minutes':10,'method':'other',
+            'category':'lunch','tags':[],'iconId':'bowl',
+            'ingredients':[{'name':self.food['name'],'searchName':'oats','quantity':100,
+                            'unit':'g','state':self.food['state'],'stockRef':1}]*2,
+            'steps':[{'action':'cook','ingredientRefs':[1,2],'instruction':'Skuhaj zob.'}],
+        }
+        wire={'output_text':json.dumps({'recipes':[proposal]})}
+        body=AIGenerate(previewId=preview['previewId'],confirmation=True)
+        with patch('nutrition.ai.urlopen',side_effect=lambda *args, **kwargs: BytesIO(json.dumps(wire).encode())) as provider:
+            generated=endpoints['/ai/generate'](body,'creative-stock')['data']
+            sent=json.loads(json.loads(provider.call_args_list[0].args[0].data)['input'])
+            self.assertEqual(sent['stockItems'],preview['stockItems'])
+            self.assertEqual(json.loads(json.loads(provider.call_args.args[0].data)['input'])['brief']['stockItems'], sent['stockItems'])
+            self.assertNotIn('foodId',str(sent))
+        draft=generated['drafts'][0]
+        self.assertTrue(draft['recipe']['stockOnly'])
+        self.assertEqual(draft['recipe']['review']['stock'],{
+            'issues':[{'name':self.food['name'],'unit':'g','missing':'50','kind':'shortage'}],
+            'maxPortions':'1.5'})
+        adopt=endpoints['/ai/drafts/{draft_id}/adopt']
+        with self.assertRaises(HTTPException) as shortage:
+            adopt(draft['id'],Recipe(name='Zob',portions=2,
+                  ingredients=[{'foodId':self.food['id'],'quantity':200}]))
+        self.assertIn('Nedostaje na zalihama',shortage.exception.detail)
+        adopted=adopt(draft['id'],Recipe(name='Zob',portions='1.5',
+                      ingredients=[{'foodId':self.food['id'],'quantity':150}]))['data']
+        self.assertEqual(adopted['portions'],'1.5')
+        with self.connection() as db:
+            self.assertEqual(sum(Decimal(i['availableQuantity']) for i in self.service.inventory(db)),Decimal(150))
+
+    def test_ai_substitutions_return_exact_amounts_and_keep_recipe_unchanged(self):
+        from nutrition.models import AICreativeBrief, AISubstitutionRequest
+        endpoints, _ = self.ai_preview_for_oats()
+        base={'name':self.food['name'],'searchName':'oats','quantity':100,'unit':'g','state':self.food['state']}
+        preview=endpoints['/ai/preview'](AICreativeBrief(portions=2,category='lunch',preferences=['no-eggs']))['data']
+        proposal={'name':'Zob','portions':2,'minutes':10,'method':'other','category':'lunch','tags':[],
+                  'iconId':'bowl','ingredients':[base],
+                  'steps':[{'action':'cook','ingredientRefs':[1],'instruction':'Skuhaj zob.'}]}
+        draft=self.generate_mock_recipes(endpoints,preview,[proposal],'replacement-recipe')['drafts'][0]
+        millet=self.service.save_food(Food(name='Proso',source='Test',allergensKnown=True,
+                                         nutrients={'kcal':300}).model_dump())
+        substitution=endpoints['/ai/drafts/{draft_id}/substitutions']
+        body=AISubstitutionRequest(confirmation=True,ingredientIndex=0,recipe={
+            'name':'Zob','portions':2,'method':'other','tags':[],
+            'ingredients':[{**base,'foodId':self.food['id']}],'steps':['Skuhaj zob.'],
+        })
+        proso={'name':'Proso','searchName':'millet','quantity':100,'unit':'g','state':'label'}
+        voda={'name':'Voda','searchName':'water','quantity':30,'unit':'ml','state':'label'}
+        proposals=[
+            {'replacements':[proso],'ratio':'1:1','note':'Skuhaj proso.','stepUpdates':[{'position':1,'instruction':'Skuhaj proso.'}]},
+            {'replacements':[{**proso,'quantity':75}],'ratio':'3:4','note':'Manja količina.','stepUpdates':[]},
+            {'replacements':[proso,voda],'ratio':None,'note':'Dodaj vodu.','stepUpdates':[{'position':1,'instruction':'Skuhaj proso s vodom.'}]},
+        ]
+        wire={'output_text':json.dumps({'options':proposals})}
+        with patch('nutrition.ai.urlopen',return_value=BytesIO(json.dumps(wire).encode())) as provider:
+            result=substitution(draft['id'],body,'replace-once')['data']
+            replay=substitution(draft['id'],body,'replace-once')['data']
+            self.assertEqual(result,replay)
+            provider.assert_called_once()
+            sent=json.loads(json.loads(provider.call_args.args[0].data)['input'])
+            self.assertEqual(sent['targetIngredient'],1)
+            self.assertEqual(sent['quickInstructions'],['Izostavi jaja.'])
+            self.assertNotIn('foodId',str(sent))
+        self.assertEqual([o['replacements'][0]['quantity'] for o in result['options']],['100','75','100'])
+        self.assertEqual(result['options'][0]['replacements'][0]['foodId'],millet['id'])
+        self.assertEqual(result['options'][0]['review']['kcalPerPortion'],'150')
+        self.assertEqual(len(result['options'][2]['replacements']),2)
+        self.assertTrue(result['options'][2]['review']['kcalPartial'])
+        record=endpoints['/ai/requests/{request_id}'](result['requestId'])['data']
+        self.assertEqual(record['result']['options'],result['options'])
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_recipes').fetchone()[0],1)
+            original=json.loads(db.execute('SELECT proposal_json FROM nutrition_ai_drafts WHERE id=?',(draft['id'],)).fetchone()[0])
+            self.assertEqual(original['proposal']['ingredients'][0]['name'],self.food['name'])
+
+    def test_ai_substitution_stock_counts_ingredients_already_in_recipe(self):
+        from nutrition.ai import strict_stock_preview
+        from nutrition.ai_substitution import resolve_options
+        from nutrition.models import AISubstitutionOption, AISubstitutionRecipe
+        with self.connection() as db, self.assertRaises(DomainError):
+            strict_stock_preview(db,self.service)
+        self.receipt('shared-stock',100)
+        with self.connection() as db:
+            stock=strict_stock_preview(db,self.service)
+            food={'name':self.food['name'],'searchName':'oats','quantity':80,
+                  'state':self.food['state'],'unit':'g','foodId':self.food['id']}
+            recipe=AISubstitutionRecipe(name='Recept',portions=2,method='other',tags=[],
+                ingredients=[{**food,'name':'Brašno','foodId':None},food],steps=['Pomiješaj sastojke.'])
+            candidate={k:v for k,v in food.items() if k!='foodId'}
+            option=AISubstitutionOption(replacements=[{**candidate,'quantity':30,'stockRef':1}],
+                                        ratio=None,note='Dodaj zob.',stepUpdates=[])
+            result=resolve_options(db,self.service,recipe,0,[option],stock)[0]
+        self.assertFalse(result['applicable'])
+        self.assertEqual(result['stockIssues'][0]['missing'],'10')
+
+    def test_ai_creative_adoption_validates_foods_and_saves_once(self):
+        from nutrition.models import AICreativeBrief
+        endpoints, _ = self.ai_preview_for_oats()
+        brief = AICreativeBrief(portions=2, category='lunch')
+        preview = endpoints['/ai/preview'](brief)['data']
+        proposal = {
+            'name':'Zobene pahuljice','portions':2,'minutes':10,'method':'other',
+            'category':'lunch','tags':[],'iconId':'bowl',
+            'ingredients':[{'name':self.food['name'],'searchName':'oats dry','quantity':100,'unit':'g','state':'dry'}],
+            'steps':[{'action':'cook','ingredientRefs':[1],'instruction':'Skuhaj zob.'}],
+        }
+        generated = self.generate_mock_recipes(endpoints, preview, [proposal], 'creative-adopt')
+        draft_id = generated['drafts'][0]['id']
+        adopt = endpoints['/ai/drafts/{draft_id}/adopt']
+        unverified = self.service.save_food(Food(name='Nepotvrđeni sastojak',source='Test').model_dump())
+        body = Recipe(name='Moja zob',portions=2,author='OpenAI',iconId='bowl',steps=['Skuhaj zob.'],
+                      ingredients=[{'foodId':unverified['id'],'quantity':100}])
+        with self.assertRaises(HTTPException) as error:
+            adopt(draft_id,body)
+        self.assertIn('alergena',error.exception.detail)
+        body.ingredients[0].foodId = self.food['id']
+        first = adopt(draft_id,body)['data']
+        self.assertEqual(adopt(draft_id,body)['data']['versionId'],first['versionId'])
+        self.assertEqual(first['author'],'OpenAI')
+        self.assertEqual(first['ingredients'][0]['foodId'],self.food['id'])
+        body.name = 'Kasnija promjena'
+        with self.assertRaises(HTTPException) as conflict:
+            adopt(draft_id,body)
+        self.assertEqual(conflict.exception.status_code,409)
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_recipes').fetchone()[0],2)
+            self.assertEqual(db.execute('SELECT saved_recipe_id FROM nutrition_ai_drafts WHERE id=?',(draft_id,)).fetchone()[0],
+                             first['id'])
 
     def test_ai_rejects_allergen_only_in_instructions(self):
         endpoints, preview = self.ai_preview_for_oats()

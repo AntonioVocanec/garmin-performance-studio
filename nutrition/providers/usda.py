@@ -72,20 +72,20 @@ def food_from_usda(data, source_id, state):
                   nutrients=nutrients, micronutrients=micros, nutritionData=metadata)
 
 
-def attach_food_routes(router, core, service, run):
-    def fetch(path, params):
-        key = os.getenv('USDA_API_KEY') or core.ENV.get('USDA_API_KEY')
-        if not key:
-            raise HTTPException(503, 'USDA nije konfiguriran. Dostupan je ručni unos.')
-        url = 'https://api.nal.usda.gov/fdc/v1/' + path + '?' + urlencode({**params, 'api_key': key})
-        try:
-            with urlopen(url, timeout=15) as response:
-                return json.loads(response.read(1000000))
-        except (HttpProtocolError, OSError, ValueError) as exc:
-            raise HTTPException(503, 'USDA trenutačno nije dostupan. Pokušaj ponovno ili nastavi ručno.') from exc
+def fetch_usda(core, path, params, timeout=15):
+    key = os.getenv('USDA_API_KEY') or core.ENV.get('USDA_API_KEY')
+    if not key:
+        raise HTTPException(503, 'USDA nije konfiguriran. Dostupan je ručni unos.')
+    url = 'https://api.nal.usda.gov/fdc/v1/' + path + '?' + urlencode({**params, 'api_key': key})
+    try:
+        with urlopen(url, timeout=timeout) as response:
+            return json.loads(response.read(1000000))
+    except (HttpProtocolError, OSError, ValueError) as exc:
+        raise HTTPException(503, 'USDA trenutačno nije dostupan. Pokušaj ponovno ili nastavi ručno.') from exc
 
+def attach_food_routes(router, core, service, run):
     def detail(source_id, state):
-        data = fetch(f'food/{source_id}', {})
+        data = fetch_usda(core, f'food/{source_id}', {})
         try:
             return food_from_usda(data, source_id, state)
         except (AttributeError, TypeError, ValueError, ArithmeticError) as exc:
@@ -104,7 +104,7 @@ def attach_food_routes(router, core, service, run):
         if provider != 'usda':
             raise HTTPException(503, 'Odabrani izvor nije dostupan.')
         def work():
-            data = fetch('foods/search', {'query': q, 'pageSize': 15})
+            data = fetch_usda(core, 'foods/search', {'query': q, 'pageSize': 15})
             try:
                 if not isinstance(data['foods'], list):
                     raise ValueError()

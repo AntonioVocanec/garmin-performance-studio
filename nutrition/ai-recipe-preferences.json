@@ -1,0 +1,253 @@
+{
+  "groups": [
+    {
+      "id": "preparation",
+      "label": "Vrijeme i priprema",
+      "items": [
+        {
+          "id": "no-cook",
+          "label": "Bez kuhanja",
+          "instruction": "Pripremi jelo bez kuhanja ili zagrijavanja."
+        },
+        {
+          "id": "beginner",
+          "label": "Jednostavno za početnike",
+          "instruction": "Koristi jednostavne korake prikladne početniku."
+        },
+        {
+          "id": "one-vessel",
+          "label": "Jedno posuđe",
+          "instruction": "Neka priprema koristi što manje posuđa, po mogućnosti jedno."
+        },
+        {
+          "id": "make-ahead",
+          "label": "Priprema unaprijed",
+          "instruction": "Predloži jelo prikladno za pripremu unaprijed."
+        }
+      ]
+    },
+    {
+      "id": "nutrition",
+      "label": "Nutritivni naglasak",
+      "items": [
+        {
+          "id": "balanced",
+          "label": "Uravnotežen obrok",
+          "instruction": "Teži uravnoteženom obroku."
+        },
+        {
+          "id": "more-vegetables",
+          "label": "Više povrća",
+          "instruction": "Uključi više povrća."
+        },
+        {
+          "id": "less-kcal",
+          "label": "Manje kalorija",
+          "instruction": "Predloži lakši obrok; slijedi brojčani kalorijski cilj ako je zadan."
+        },
+        {
+          "id": "more-protein",
+          "label": "Više proteina",
+          "instruction": "Daj prednost sastojcima bogatijim proteinima."
+        },
+        {
+          "id": "more-fiber",
+          "label": "Više vlakana",
+          "instruction": "Daj prednost sastojcima bogatijim vlaknima."
+        },
+        {
+          "id": "lower-carb",
+          "label": "Manje ugljikohidrata",
+          "instruction": "Daj prednost sastojcima s manje ugljikohidrata."
+        },
+        {
+          "id": "keto",
+          "label": "Keto",
+          "instruction": "Predloži jelo u keto stilu."
+        },
+        {
+          "id": "less-fat",
+          "label": "Manje masti",
+          "instruction": "Daj prednost sastojcima s manje masti."
+        },
+        {
+          "id": "less-added-sugar",
+          "label": "Manje dodanog šećera",
+          "instruction": "Ograniči dodani šećer."
+        }
+      ]
+    },
+    {
+      "id": "diet",
+      "label": "Prehrana i ograničenja",
+      "items": [
+        {
+          "id": "vegan",
+          "label": "Vegansko",
+          "instruction": "Koristi samo biljne namirnice."
+        },
+        {
+          "id": "vegetarian",
+          "label": "Vegetarijansko",
+          "instruction": "Izostavi meso i ribu."
+        },
+        {
+          "id": "no-meat",
+          "label": "Bez mesa",
+          "instruction": "Izostavi meso."
+        },
+        {
+          "id": "no-red-meat",
+          "label": "Bez crvenog mesa",
+          "instruction": "Izostavi crveno meso."
+        },
+        {
+          "id": "no-chicken",
+          "label": "Bez piletine",
+          "instruction": "Izostavi piletinu."
+        },
+        {
+          "id": "no-eggs",
+          "label": "Bez jaja",
+          "instruction": "Izostavi jaja."
+        },
+        {
+          "id": "no-dairy",
+          "label": "Bez mliječnih proizvoda",
+          "instruction": "Izostavi mliječne proizvode."
+        },
+        {
+          "id": "with-fish",
+          "label": "S ribom",
+          "instruction": "Uključi ribu."
+        },
+        {
+          "id": "no-fish",
+          "label": "Bez ribe",
+          "instruction": "Izostavi ribu."
+        },
+        {
+          "id": "with-alcohol",
+          "label": "S alkoholom",
+          "instruction": "Uključi alkohol kao sastojak."
+        },
+        {
+          "id": "no-alcohol",
+          "label": "Bez alkohola",
+          "instruction": "Izostavi alkohol."
+        }
+      ]
+    },
+    {
+      "id": "budget",
+      "label": "Budžet i zalihe",
+      "items": [
+        {
+          "id": "budget-friendly",
+          "label": "Povoljno",
+          "instruction": "Daj prednost uobičajenim i povoljnijim sastojcima."
+        },
+        {
+          "id": "few-ingredients",
+          "label": "Što manje sastojaka",
+          "instruction": "Koristi što manje različitih sastojaka."
+        }
+      ]
+    },
+    {
+      "id": "flavor",
+      "label": "Okusi i kuhinja",
+      "items": [
+        {
+          "id": "mild",
+          "label": "Blago",
+          "instruction": "Pripremi blago začinjeno jelo."
+        },
+        {
+          "id": "spicy",
+          "label": "Ljuto",
+          "instruction": "Pripremi ljuto jelo."
+        },
+        {
+          "id": "bold",
+          "label": "Intenzivni okusi",
+          "instruction": "Naglasak stavi na intenzivne okuse."
+        },
+        {
+          "id": "fresh",
+          "label": "Svježe i lagano",
+          "instruction": "Predloži svježe i lagane okuse."
+        },
+        {
+          "id": "croatian",
+          "label": "Hrvatska kuhinja",
+          "instruction": "Inspiriraj se hrvatskom kuhinjom."
+        },
+        {
+          "id": "mediterranean",
+          "label": "Mediteranska kuhinja",
+          "instruction": "Inspiriraj se mediteranskom kuhinjom."
+        },
+        {
+          "id": "italian",
+          "label": "Talijanska kuhinja",
+          "instruction": "Inspiriraj se talijanskom kuhinjom."
+        },
+        {
+          "id": "mexican",
+          "label": "Meksička kuhinja",
+          "instruction": "Inspiriraj se meksičkom kuhinjom."
+        },
+        {
+          "id": "indian",
+          "label": "Indijska kuhinja",
+          "instruction": "Inspiriraj se indijskom kuhinjom."
+        },
+        {
+          "id": "japanese",
+          "label": "Japanska kuhinja",
+          "instruction": "Inspiriraj se japanskom kuhinjom."
+        }
+      ]
+    }
+  ],
+  "conflicts": [
+    [
+      "vegan",
+      "vegetarian"
+    ],
+    [
+      "vegan",
+      "with-fish"
+    ],
+    [
+      "vegetarian",
+      "with-fish"
+    ],
+    [
+      "no-fish",
+      "with-fish"
+    ],
+    [
+      "no-alcohol",
+      "with-alcohol"
+    ],
+    [
+      "mild",
+      "spicy"
+    ]
+  ],
+  "cuisines": [
+    "croatian",
+    "mediterranean",
+    "italian",
+    "mexican",
+    "indian",
+    "japanese"
+  ],
+  "heatingMethods": [
+    "instant_pot",
+    "oven",
+    "air_fryer"
+  ]
+}

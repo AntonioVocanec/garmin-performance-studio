@@ -104,7 +104,7 @@ _garmin_skin_temp_cache: dict[str, tuple[float, str, dict[str, object]]] = {}
 _archive_lock = threading.RLock()
 ARCHIVE_PATH = Path(os.getenv("GARMIN_DASHBOARD_DB_PATH", str(ROOT / "garmin-dashboard.sqlite3"))).expanduser().resolve()
 BACKUP_DIR = Path(os.getenv("GARMIN_DASHBOARD_BACKUP_DIR", str(ROOT / "backups"))).expanduser().resolve()
-_ARCHIVE_SCHEMA_VERSION = 15
+_ARCHIVE_SCHEMA_VERSION = 16
 _archive_schema_ready = False
 
 
@@ -993,6 +993,33 @@ def _normalize_race_predictions(raw: object) -> dict[str, object] | None:
     return {"date": str(raw.get("calendarDate") or "")[:10] or None, "predictions": predictions}
 
 
+def _garmin_weight_measurement(row: dict, allow_date_fallback: bool = False) -> dict[str, object] | None:
+    weight = _finite_number(row.get("weight"))
+    if weight is None or weight <= 0:
+        return None
+    timestamp = _finite_number(row.get("timestampGMT")) or 0
+    timestamp_ms = int(timestamp * 1000 if 0 < timestamp < 10**11 else timestamp)
+    day = str(row.get("calendarDate") or "")[:10]
+    if allow_date_fallback and not day:
+        raw_date = row.get("date")
+        day = raw_date[:10] if isinstance(raw_date, str) and '-' in raw_date else ""
+        if not day:
+            try:
+                if timestamp_ms > 0:
+                    day = datetime.fromtimestamp(timestamp_ms / 1000, LOCAL_TZ).date().isoformat()
+                elif (raw_timestamp := _finite_number(raw_date)) and raw_timestamp > 0:
+                    seconds = raw_timestamp / 1000 if raw_timestamp >= 10**11 else raw_timestamp
+                    day = datetime.fromtimestamp(seconds, timezone.utc).date().isoformat()
+            except (OverflowError, OSError, ValueError):
+                return None
+    try:
+        measured_on = date.fromisoformat(day)
+    except ValueError:
+        return None
+    return {"date": measured_on.isoformat(), "measuredAtMs": timestamp_ms or None,
+            "weightKg": weight / 1000 if weight >= 1000 else weight}
+
+
 def garmin_weight_history(start: date, end: date, force_refresh: bool = False) -> dict[str, object]:
     def fetch():
         try:
@@ -1008,23 +1035,36 @@ def garmin_weight_history(start: date, end: date, force_refresh: bool = False) -
         for row in raw["dateWeightList"]:
             if not isinstance(row, dict):
                 continue
-            day = str(row.get("calendarDate") or "")[:10]
-            weight = _finite_number(row.get("weight"))
-            if not (start.isoformat() <= day <= end.isoformat()) or weight is None or weight <= 0:
+            measurement = _garmin_weight_measurement(row)
+            if measurement is None or not start.isoformat() <= measurement["date"] <= end.isoformat():
                 continue
             sample = row.get("samplePk")
             if isinstance(sample, (int, str)):
                 if sample in seen:
                     continue
                 seen.add(sample)
-            timestamp = _finite_number(row.get("timestampGMT")) or 0
-            timestamp_ms = int(timestamp * 1000 if 0 < timestamp < 10**11 else timestamp)
-            measurements.append({"date": day, "measuredAtMs": timestamp_ms or None,
-                                 "weightKg": weight / 1000 if weight >= 1000 else weight})
+            measurements.append(measurement)
         measurements.sort(key=lambda row: (row["date"], row["measuredAtMs"] or 0))
         return {"ok": True, "data": measurements}
 
     return cached_call(f"garmin-connect-weight:{start}:{end}", fetch, force_refresh)
+
+
+def garmin_latest_weight(through: date, force_refresh: bool = False) -> dict[str, object]:
+    def fetch():
+        try:
+            with _garmin_connect_api_lock:
+                raw = _get_garmin_connect_client().get_latest_weight(through.isoformat())
+        except Exception:
+            return {"ok": False}
+        if raw is None or raw == {}:
+            return {"ok": True, "data": None}
+        measurement = _garmin_weight_measurement(raw, allow_date_fallback=True) if isinstance(raw, dict) else None
+        if measurement is None or measurement["date"] > through.isoformat():
+            return {"ok": False}
+        return {"ok": True, "data": measurement}
+
+    return cached_call(f"garmin-connect-weight-latest:{through}", fetch, force_refresh)
 
 
 def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) -> dict[str, object]:

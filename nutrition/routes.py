@@ -24,7 +24,7 @@ class Response(BaseModel, Generic[T]):
 
 def create_router(core):
     router = APIRouter(prefix='/api/nutrition', tags=['nutrition'])
-    service = NutritionService(core.archive_connection, core.iso_today)
+    service = NutritionService(core.archive_connection, core.iso_today, lambda days: garmin_calorie_goals(core, days))
 
     def run(action):
         core.initialize_archive()
@@ -55,12 +55,22 @@ def create_router(core):
             exclude['nutritionData'] = {'usda': {'nutrients': set(LABEL_KEYS) - original.model_fields_set}}
         return body.model_dump(exclude=exclude)
 
+    def read_with_goals(start, end, action, completed_goals=None):
+        def work():
+            garmin = service.garmin_targets_for_range(start, end)
+            with core.archive_connection() as db:
+                result = action(db, garmin)
+            if completed_goals:
+                service.finalize_resolved_goals(completed_goals(result))
+            return result
+        return run(work)
+
     @router.get('/profile', response_model=Response)
     def profile(): return read(service.profile)
 
     @router.put('/profile', response_model=Response)
     def save_profile(body: m.Profile):
-        data = body.model_dump(exclude=set(LABEL_KEYS) - body.model_fields_set)
+        data = body.model_dump(exclude=(set(LABEL_KEYS) | {'calorieGoalMode', 'macroShares', 'micronutrientGoals'}) - body.model_fields_set)
         return run(lambda: service.save_profile(data))
 
     @router.put('/profile/meal-settings', response_model=Response)
@@ -133,7 +143,13 @@ def create_router(core):
 
     @router.post('/recipes/nutrition-preview', response_model=Response)
     def recipe_nutrition_preview(body: m.RecipeNutritionPreview):
-        return read(lambda db: service.recipe_portion_preview(db, body.ingredients, body.portions))
+        def work(db):
+            automatic = {}
+            if body.draftId:
+                draft = one(db, 'SELECT proposal_json FROM nutrition_ai_drafts WHERE id=?', (body.draftId,))
+                automatic = json.loads(draft['proposal_json']).get('automaticFoods', {})
+            return service.recipe_portion_preview(db, body.ingredients, body.portions, automatic)
+        return read(work)
 
     @router.get('/recipes/versions/{version_id}', response_model=Response[m.RecipeResponse])
     def recipe_version(version_id: str):
@@ -144,14 +160,14 @@ def create_router(core):
 
     @router.post('/recipes', response_model=Response[m.RecipeResponse])
     def create_recipe(body:m.Recipe, idempotency_key:Annotated[str | None, Header(alias='Idempotency-Key')]=None):
-        data = body.model_dump()
+        data = body.version_data()
         if idempotency_key is None:
             return run(lambda:service.save_recipe(data))
         return run(lambda:service.repo.operation('recipe_create', idempotency_key, data,
                                                  lambda db, _:service.save_recipe(data, connection_db=db)))
 
     @router.patch('/recipes/{recipe_id}', response_model=Response[m.RecipeResponse])
-    def update_recipe(recipe_id:str,body:m.Recipe):return run(lambda:service.save_recipe(body.model_dump(),recipe_id))
+    def update_recipe(recipe_id:str,body:m.Recipe):return run(lambda:service.save_recipe(body.version_data(),recipe_id))
 
     @router.post('/recipes/{recipe_id}/duplicate', response_model=Response)
     def duplicate(recipe_id:str):
@@ -203,7 +219,7 @@ def create_router(core):
         return read(action)
 
     @router.get('/diary', response_model=Response)
-    def diary(date:date):return read(lambda db:service.diary(db,date))
+    def diary(date:date):return read_with_goals(date, date, lambda db, garmin:service.diary(db, date, garmin=garmin), lambda result: [result])
 
     @router.get('/diary/recent-foods', response_model=Response)
     def recent_foods(date:date):return read(lambda db:service.recent_foods(db,date))
@@ -234,14 +250,16 @@ def create_router(core):
 
     @router.put('/diary/days/{day}', response_model=Response)
     def complete_day(day:date,body:m.Day):
-        def work(db):
+        def work(db, garmin):
             if day>core.iso_today():raise DomainError('Budući dan ne može biti zaključen.',422)
             db.execute('INSERT INTO nutrition_diary_days VALUES (?,?) ON CONFLICT(entry_date) DO UPDATE SET complete=excluded.complete',(str(day),int(body.complete)))
-            diary = service.diary(db,day)
+            diary = service.diary(db,day,garmin=garmin)
             if body.complete:
-                diary['completionSummary'] = service.diary_completion_summary(db, day)
+                service.freeze_completed_goal(db, day, diary['targets'])
+                diary['completionSummary'] = service.diary_completion_summary(db, day, garmin)
             return diary
-        return read(work)
+        start = date.fromordinal(max(1, day.toordinal()-27)) if body.complete else day
+        return read_with_goals(start, day, work)
 
     @router.post('/operations/{operation_id}/reverse', response_model=Response)
     def reverse(operation_id:str,idempotency_key:Key):return run(lambda:service.reverse(idempotency_key,operation_id))
@@ -349,24 +367,26 @@ def create_router(core):
 
     @router.get('/dashboard', response_model=Response)
     def dashboard(date:date):
-        def work(db):
-            diary=service.diary(db,date);inventory=service.inventory(db,date)
+        def work(db, garmin):
+            diary=service.diary(db,date,garmin=garmin);inventory=service.inventory(db,date)
             return {'diary':diary,'profile':service.profile(db),'meals':service.plan(db,date,date),'portions':[{**l,'quantity':l['availableQuantity']} for l in inventory if l['batch_id'] and Decimal(l['availableQuantity'])>0],'lowStock':[f for f in service.foods(db) if sum(Decimal(l['availableQuantity']) for l in inventory if l['food_id']==f['id'])<Decimal(f['minimumQuantity'])]}
-        return read(work)
+        return read_with_goals(date, date, work, lambda result: [result['diary']])
 
     @router.get('/analytics', response_model=Response)
     def analytics(start:date,end:date,summary:bool=False):
-        def work(db):
+        if end < start or (end-start).days > (365 if summary else 90):
+            raise HTTPException(422, 'Odaberi raspon do 366 dana.' if summary else 'Odaberi raspon do 90 dana.')
+        def work(db, garmin):
+            db.execute('BEGIN')
             if summary:
-                if end < start or (end-start).days >= 366:
-                    raise DomainError('Odaberi raspon do 366 dana.', 422)
-                db.execute('BEGIN')
-                return service.trend_days(db, start, end)
-            if end<start or (end-start).days>90:raise DomainError('Odaberi raspon do 90 dana.',422)
-            return [service.diary(db,start+timedelta(days=i)) for i in range((end-start).days+1)]
-        return read(work)
+                return service.trend_days(db, start, end, garmin)
+            return [service.diary(db, date.fromisoformat(item['date']), {
+                        **item['targets'], 'micronutrientGoals': item['micronutrientGoals'],
+                        'calorieGoalProvisional': item['calorieGoalProvisional'],
+                    }) for item in service.trend_days(db, start, end, garmin)]
+        return read_with_goals(start, end, work, lambda result: result)
 
-    from .garmin_adapter import attach_energy_routes
+    from .garmin_adapter import attach_energy_routes, garmin_calorie_goals
     from .adaptive import SportsAdjustment, preview as sports_preview
     @router.post('/adaptive/preview', response_model=Response)
     def adaptive(body:SportsAdjustment,date:date):

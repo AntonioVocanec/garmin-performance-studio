@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockDashboardApi, openNutritionSection } from './fixtures';
+import { mockDashboardApi, openNutritionSection, setRecipePortions, openRecipeIngredientPicker } from './fixtures';
 
 test.use({ viewport:{width:390,height:844}, hasTouch:true, isMobile:true });
 
@@ -26,23 +26,32 @@ test('creates a basic recipe from three ingredients, retries logging and uses a 
   const started=performance.now();
   await page.getByText('Novi recept',{exact:true}).click();
   await page.getByLabel('Naziv',{exact:true}).fill(name);
-  await page.getByLabel('Broj porcija',{exact:true}).fill('2');
-  const search=page.getByRole('searchbox',{name:'Pronađi sastojak'});
+  await setRecipePortions(page,'2');
+  const pickerTrigger=page.getByRole('button',{name:'+ Dodaj sastojak',exact:true});
   for(const food of foods.slice(0,2)){
-    await search.fill(food.name);
+    const picker=await openRecipeIngredientPicker(page);
+    await picker.getByRole('searchbox').fill(food.name);
     await page.getByRole('list',{name:'Pronađeni sastojci'}).getByRole('button').click();
     await page.getByLabel('Količina novog sastojka · g').fill('100');
     await page.getByRole('button',{name:'Dodaj sastojak',exact:true}).click();
-    await expect(search).toBeFocused();
+    await expect(pickerTrigger).toBeFocused();
   }
-  await page.getByRole('button',{name:'Skeniraj barkod'}).click();
+  const picker=await openRecipeIngredientPicker(page);
+  await picker.getByRole('button',{name:'Skeniraj barkod'}).click();
   const scanner=page.getByRole('dialog',{name:'Skeniraj sastojak'});
   await scanner.getByLabel('Znamenke barkoda').fill(barcode);
   await scanner.getByRole('button',{name:'Pronađi proizvod'}).click();
   await page.getByLabel('Količina novog sastojka · g').fill('100');
   await page.getByRole('button',{name:'Dodaj sastojak',exact:true}).click();
   await expect(page.getByText('550 kcal ukupno · 275 kcal po porciji')).toBeVisible();
-  const postedRecipe=page.waitForRequest(request=>request.method()==='POST'&&request.url().endsWith('/api/nutrition/recipes'));
+  await page.route('**/api/nutrition/recipes/review-and-save',route=>route.fulfill({
+    status:503,json:{ok:false,error:'AI provjera nije dovršena.'},
+  }),{times:1});
+  await page.getByRole('button',{name:'Spremi i evidentiraj porciju'}).click();
+  await expect(page.getByRole('alert')).toContainText('AI provjera nije dovršena.');
+  await expect(page.getByLabel('Naziv',{exact:true})).toHaveValue(name);
+  expect((await read('/recipes')).filter((item:{name:string})=>item.name===name)).toHaveLength(0);
+  const postedRecipe=page.waitForRequest(request=>request.method()==='POST'&&request.url().endsWith('/api/nutrition/recipes/review-and-save'));
   await page.getByRole('button',{name:'Spremi i evidentiraj porciju'}).click();
   const diary=page.getByRole('dialog',{name:'Dodaj obrok'});
   const amount=diary.getByLabel('Količina · porcija');
@@ -50,13 +59,8 @@ test('creates a basic recipe from three ingredients, retries logging and uses a 
   const matchingRecipes=(await read('/recipes')).filter((item:{name:string})=>item.name===name);
   expect(matchingRecipes).toHaveLength(1);
   const [recipe]=matchingRecipes;
-  expect(recipe).toMatchObject({minutes:null,steps:[],version:1});
-  const original=await postedRecipe;
-  const replay=await request.post('/api/nutrition/recipes',{
-    data:original.postDataJSON(),headers:{'Idempotency-Key':original.headers()['idempotency-key']},
-  });
-  expect(replay.ok()).toBe(true);
-  expect((await replay.json()).data.versionId).toBe(recipe.versionId);
+  expect(recipe).toMatchObject({minutes:null,steps:['Pripremi i sjedini sastojke.'],stepIngredients:[[1,2,3]],version:1});
+  expect((await postedRecipe).postDataJSON().steps).toEqual([]);
   await expect(diary.getByRole('combobox',{name:'Odaberi',exact:true})).toHaveValue(recipe.versionId);
   await amount.fill('0,5');
   await page.route('**/api/nutrition/diary/entries',route=>route.fulfill({
@@ -85,6 +89,50 @@ test('creates a basic recipe from three ingredients, retries logging and uses a 
     ['0.5','recipe','137.5'],['0.5','portion','137.5'],
   ]);
   expect((await read('/recipes')).filter((item:{name:string})=>item.name===name)).toHaveLength(1);
+  await page.goto('/#nutrition-recipes');
+  const card=page.getByRole('article').filter({has:page.getByRole('heading',{name,exact:true})});
+  await card.getByText('Sastojci, izvori cijena i priprema',{exact:true}).click();
+  await card.getByRole('button',{name:'Pokreni kuhanje'}).click();
+  const guide=page.getByRole('dialog',{name:/Vodič za kuhanje/});
+  await expect(guide.getByText('Pripremi i sjedini sastojke.')).toBeVisible();
+  await guide.getByRole('button',{name:'Završi pripremu'}).click();
+  await expect(guide.getByText('Priprema je gotova')).toBeVisible();
+});
+
+test('adds a recent food to a recipe without a USDA call', async ({page,request})=>{
+  const name='Nedavni sastojak '+crypto.randomUUID();
+  const post=async(path:string,data:object)=>{
+    const response=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(response.ok(),await response.text()).toBe(true);
+    return (await response.json()).data;
+  };
+  const food=await post('/foods',{name,source:'Test',nutrients:{kcal:80}});
+  await mockDashboardApi(page);
+  let usdaSearches=0;
+  await page.route('**/api/nutrition/food-search?**',route=>{
+    usdaSearches++;
+    return route.fulfill({json:{ok:true,data:[]}});
+  });
+  await page.goto('/#nutrition-recipes');
+  const date=await page.locator('#date').inputValue();
+  await post('/diary/entries',{date,meal:'lunch',kind:'food',sourceId:food.id,quantity:'75',consumeInventory:false});
+  await page.getByText('Novi recept',{exact:true}).click();
+
+  const picker=await openRecipeIngredientPicker(page);
+  const recent=picker.getByRole('list',{name:'Nedavne namirnice'}).getByRole('button',{name:new RegExp(name)});
+  await expect(recent).toContainText('75 g · 60 kcal');
+  await recent.click();
+  const quantity=picker.getByLabel('Količina novog sastojka · g');
+  await expect(quantity).toHaveValue('75');
+  await picker.getByRole('button',{name:'Zatvori',exact:true}).click();
+  await expect(page.locator('.recipe-ingredient-name')).toHaveCount(0);
+
+  await openRecipeIngredientPicker(page);
+  await recent.click();
+  await quantity.fill('50');
+  await picker.getByRole('button',{name:'Dodaj sastojak',exact:true}).click();
+  await expect(page.locator('.recipe-ingredient-name')).toContainText('40 kcal');
+  expect(usdaSearches).toBe(0);
 });
 
 test('recalculates the recipe and one portion independently while editing',async({page,request})=>{
@@ -99,10 +147,10 @@ test('recalculates the recipe and one portion independently while editing',async
   await mockDashboardApi(page);
   await page.goto('/#nutrition-recipes');
   await page.getByText('Novi recept',{exact:true}).click();
-  const portions=page.getByLabel('Broj porcija',{exact:true});
-  await portions.fill('12');
+  await setRecipePortions(page,'12');
   await expect(page.getByLabel('Upute za pripremu · svaki korak u novom retku')).toBeVisible();
   for(const [index,name] of names.entries()){
+    await openRecipeIngredientPicker(page);
     await page.getByRole('searchbox',{name:'Pronađi sastojak'}).fill(name);
     await page.getByRole('list',{name:'Pronađeni sastojci'}).getByRole('button').click();
     await page.getByLabel('Količina novog sastojka · g').fill(index?'100':'250');
@@ -110,7 +158,9 @@ test('recalculates the recipe and one portion independently while editing',async
   }
   await expect(page.getByText('180 kcal ukupno · 15 kcal po porciji')).toBeVisible();
   await expect(page.locator('.recipe-ingredient-name').filter({hasText:names[0]})).toContainText('120 kcal');
-  await page.getByRole('button',{name:'Po porciji',exact:true}).click();
+  await page.getByRole('button',{name:'Broj porcija · 12',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Broj porcija',exact:true});
+  const portions=dialog.getByLabel('Broj porcija',{exact:true});
   const preview=page.getByRole('region',{name:'Vrijednosti po porciji'});
   const amount=(label:string)=>preview.locator('dl div').filter({has:page.getByText(label,{exact:true})}).locator('dd');
   await expect(amount('Energija')).toHaveText('15 kcal');
@@ -124,11 +174,15 @@ test('recalculates the recipe and one portion independently while editing',async
   await portions.fill('6');
   await expect(amount('Energija')).toHaveText('30 kcal');
   await expect(amount('Vitamin C')).toHaveText('Najmanje 5 mg');
+  await expect(dialog.getByText('Cijeli recept · 180 kcal')).toBeVisible();
+  await dialog.getByRole('button',{name:'Odustani'}).click();
+  await expect(page.getByRole('button',{name:'Broj porcija · 12',exact:true})).toBeFocused();
+  await setRecipePortions(page,'6');
   await page.getByLabel('Količina · g',{exact:true}).first().fill('125');
+  await expect(page.getByText('120 kcal ukupno · 20 kcal po porciji')).toBeVisible();
+  await page.getByRole('button',{name:'Broj porcija · 6',exact:true}).click();
   await expect(amount('Energija')).toHaveText('20 kcal');
   await expect(amount('Vitamin C')).toHaveText('Najmanje 2,5 mg');
-  await page.getByRole('button',{name:'Cijeli recept',exact:true}).click();
-  await expect(page.getByText('120 kcal ukupno · 20 kcal po porciji')).toBeVisible();
 });
 
 test('twelve-portion recipe separates scaling from confirmed intake and preserves its declaration', async({page,request})=>{
@@ -152,8 +206,9 @@ test('twelve-portion recipe separates scaling from confirmed intake and preserve
   const stock=async()=>Number((await read('/inventory')).find((lot:{food_id:string})=>lot.food_id===food.id).quantity);
   const entries=async()=>(await read('/diary?date='+day)).entries.filter((entry:{name:string})=>entry.name===name);
   const card=page.locator('article').filter({has:page.getByRole('heading',{name,exact:true})});
+  await card.getByRole('button',{name:'Prilagodi porcije'}).click();
   await card.getByLabel('Željene porcije za pripremu').fill('24');
-  await card.getByRole('button',{name:'Pregled skaliranja'}).click();
+  await card.getByRole('button',{name:'Izračunaj količine'}).click();
   await expect(card).toContainText('2.400 kcal za pripremu · 100 kcal po porciji');
   await expect(card.getByRole('list',{name:'Sastojci za željeni broj porcija'})).toContainText('2.400 g');
   expect((await read('/recipes/'+recipe.id)).portions).toBe('12');

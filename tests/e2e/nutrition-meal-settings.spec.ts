@@ -18,7 +18,7 @@ test('meal settings preserve old entries and history while limiting new entries 
   await page.goto('/#nutrition-overview');
   await page.locator('#date').fill(wednesday);
   await page.locator('#date').dispatchEvent('change');
-  await expect(page.locator('.nutrition-toolbar')).toContainText(wednesday);
+  await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',wednesday);
   const edit=page.getByRole('button',{name:'Uredi postavke obroka'});
   const settings=page.getByRole('dialog',{name:'Postavke obroka'});
   await edit.click();
@@ -93,7 +93,7 @@ test('meal targets balance 100 percent, round to the daily goal and show fixed-k
   const selectDate=async(day:string)=>{
     await page.locator('#date').fill(day);
     await page.locator('#date').dispatchEvent('change');
-    await expect(page.locator('.nutrition-toolbar')).toContainText(day);
+    await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',day);
   };
   await selectDate(date);
   const edit=page.getByRole('button',{name:'Uredi postavke obroka'});
@@ -182,7 +182,7 @@ test('offers six fixed slots and supports targets, logging and history for optio
   const selectDate=async(day:string)=>{
     await page.locator('#date').fill(day);
     await page.locator('#date').dispatchEvent('change');
-    await expect(page.locator('.nutrition-toolbar')).toContainText(day);
+    await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',day);
   };
   await selectDate(date);
   const diary=page.locator('#nutrition-diary');
