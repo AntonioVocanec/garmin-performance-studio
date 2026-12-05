@@ -16,7 +16,12 @@ INSTRUCTIONS = (
     'Zadrži namjeru, metodu i ispravne upute korisnika. Posloži korake redom kojim se izvode. '
     'Dodaj potrebne pripremne korake ako nedostaju; kad nema uputa, napiši cijeli postupak na hrvatskom. '
     'Svaki korak neka opisuje jednu jasnu radnju za vodič kroz kuhanje. Navedi vrijeme i temperaturu ako su bitni. '
-    'Koristi samo navedene sastojke, njihove jedinice i količine za cijeli recept. Navedi količinu pri dodavanju. '
+    'Pročitaj aiReviewNotes kao korisnikov kontekst za kuhanje: čemu služe sastojci, kako ih treba koristiti i što količine predstavljaju. '
+    'Uvaži taj kontekst pri ispravku uputa. Zadrži popis sastojaka, jedinice i količine recepta. '
+    'Navedi količinu pri dodavanju kad je količina iz recepta doista namijenjena toj radnji. '
+    'Ako naputak kaže da je količina ulja procijenjena ukupna količina koju jelo upije, nemoj je navoditi kao količinu za prženje. '
+    'U koraku prženja upotrijebi količinu iz naputka ako je navedena; inače reci da se koristi dovoljno ulja za prženje. '
+    'Ne izmišljaj količine niti pretvaraj mililitre u grame bez poznatog omjera. Naputak primijeni kroz upute umjesto da ga prepišeš kao zaseban korak. '
     'Ako isti sastojak podijeliš među koracima, provjeri da zbroj odgovara zadanoj količini. '
     'Sastojak označen kao opcionalan ostaje opcionalan. '
     'Za ingredientRefs vrati jedinstvene redne brojeve upotrijebljenih sastojaka počevši od 1; '
@@ -59,6 +64,7 @@ def attach_manual_recipe_review(router, core, service, run, model):
             key = 'recipe-review:' + digest(idempotency_key)
             data = body.version_data()
             fingerprint = digest({'recipeId':recipe_id, 'data':data}) if recipe_id else digest(data)
+            notes = body.aiReviewNotes
             with core.archive_connection() as db:
                 db.execute('BEGIN IMMEDIATE')
                 prior = rows(db, 'SELECT * FROM nutrition_ai_requests WHERE idempotency_key=?', (key,))
@@ -76,6 +82,10 @@ def attach_manual_recipe_review(router, core, service, run, model):
                     recipe = one(db, 'SELECT version FROM nutrition_recipes WHERE id=? AND archived=0', (recipe_id,))
                     if recipe['version'] != body.expectedVersion:
                         raise DomainError('Recept je u međuvremenu izmijenjen. Otvori zadnju verziju i pokušaj ponovno.')
+                    if 'aiReviewNotes' not in data:
+                        version = one(db, 'SELECT data_json FROM nutrition_recipe_versions WHERE recipe_id=? AND version_number=?',
+                                      (recipe_id, body.expectedVersion))
+                        notes = json.loads(version['data_json']).get('aiReviewNotes')
                 if not core.OPENAI_API_KEY:
                     raise DomainError('AI provjera nije dostupna jer OpenAI nije konfiguriran.', 503)
                 foods = recipe_foods(db, service, body.ingredients)
@@ -85,6 +95,8 @@ def attach_manual_recipe_review(router, core, service, run, model):
                            (request_id, key, fingerprint, 'running', now(), REVIEW_TOKENS))
             payload = body.model_dump(include={'name','portions','method','minutes','steps'}, mode='json')
             payload['ingredients'] = [item for _, item in foods]
+            if notes:
+                payload['aiReviewNotes'] = notes
             try:
                 result = request_ai_output(core.OPENAI_API_KEY, model, payload, INSTRUCTIONS,
                                            m.AIManualRecipeReview, 'manual_recipe_review', REVIEW_TOKENS, [])

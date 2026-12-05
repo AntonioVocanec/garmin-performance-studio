@@ -67,6 +67,8 @@
  let receiptDialog:HTMLDialogElement;
  let receiptSearch=$state<HTMLInputElement>(),receiptAmount=$state<HTMLInputElement>();
  let savingRecipe=$state(false);
+ let recipeDialog=$state<HTMLDialogElement>(), recipeDialogTitle=$state<HTMLHeadingElement>();
+ let recipeEditTrigger:HTMLButtonElement|undefined;
  let recipeDraft=$state<AiRecipeDraft|null>(null);
  let adoptedDrafts=$state<Record<string,boolean>>({});
  let ingredientDialog:HTMLDialogElement;
@@ -160,7 +162,7 @@
  const calorieGoal=$derived(dailyCalories(diary?.targets.calories));
  const caloriesByMeal=$derived(mealCalories(profile.mealTargets,calorieGoal,enabledMeals.map(meal=>meal.key)));
  const recipeCategories=$derived(Object.fromEntries(mealChoices
-   .filter(meal=>meal.enabled||meal.key===(recipeEdit?.category??recipeDraft?.recipe.category??'lunch')).map(({key,label})=>[key,label])));
+   .filter(meal=>meal.enabled||meal.key===recipeEdit?.category||meal.key===(recipeDraft?.recipe.category??'lunch')).map(({key,label})=>[key,label])));
  const dayMeals=$derived(mealChoices.map(meal=>({
    ...meal, targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
  })).filter(meal=>meal.enabled||meal.entries.length));
@@ -313,6 +315,7 @@
   mealDialog?.close();
   receiptDialog?.close();
   ingredientDialog?.close();
+  recipeDialog?.close();
   if(profileDetails)profileDetails.open=false;
   prepPreview=null;preparedDate='';scheduleSelection++;invalidateShopping();
   aiPreview=null;aiConfirmed=false;aiRetry=false;
@@ -332,11 +335,34 @@
    ingredientDialog.close();
    choose?.(food);
  }
+ async function openRecipeEditor(recipe:Recipe,trigger:HTMLButtonElement){
+   if(savingRecipe||recipeDialog?.open)return;
+   recipeEditTrigger=trigger;
+   recipeEdit=recipe;
+   await tick();
+   if(view!=='recipes'||recipeEdit?.id!==recipe.id||!recipeDialog)return;
+   recipeDialog.showModal();
+   recipeDialog.scrollTop=0;
+   recipeDialogTitle?.focus({preventScroll:true});
+ }
+ function recipeEditorClosed(){
+   if(recipeDialog?.open)return;
+   const trigger=recipeEditTrigger;
+   recipeEdit=null;
+   recipeEditTrigger=undefined;
+   void tick().then(()=>{
+     if(view==='recipes'&&!recipeDialog?.open&&trigger?.isConnected)trigger.focus({preventScroll:true});
+   });
+ }
  async function onRecipeSaved(saved:Recipe,logPortion:boolean){
    const index=recipes.findIndex(recipe=>recipe.id===saved.id);
    if(index===-1)recipes=[...recipes,saved];
    else recipes[index]=saved;
-   recipeEdit=null;
+   if(recipeEdit){
+     await load();
+     if(recipeEdit?.id===saved.id)recipeDialog?.close();
+     return;
+   }
    if(recipeDraft){
      adoptedDrafts[recipeDraft.id]=true;
      recipeDraft=null;
@@ -1050,7 +1076,7 @@
        {#if adoptedDrafts[draft.id]}
          <a class="btn" href="#nutrition-recipes">Idi na spremljene recepte</a>
        {:else}
-         <a class="btn nutrition-primary" href="#nutrition-recipes" onclick={()=>{recipeEdit=null;recipeDraft=draft}}>Otvori kao novi recept</a>
+         <a class="btn nutrition-primary" href="#nutrition-recipes" onclick={()=>{recipeDraft=draft}}>Otvori kao novi recept</a>
        {/if}
      </article>
    {/each}
@@ -1069,14 +1095,12 @@
  <article class="panel"><h3>Promjene zaliha</h3>{#each history as h}<div class="nutrition-row"><span>{h.created_at} · {h.reason} · {fmt(h.delta/1000)}</span><button class="btn" disabled={busy||Boolean(h.reversed_by)} onclick={()=>action(()=>api(`/operations/${h.operation_id}/reverse`,'POST'))}>Poništi operaciju</button></div>{:else}<p class="quiet">Nema zaprimanja ni promjena zaliha.</p>{/each}</article>
  {:else if view==='recipes'}
  <div class="nutrition-fields"><label>Pretraži recepte<input type="search" bind:value={search}/></label><label>Prehrambena oznaka<input bind:value={recipeFilter} placeholder="Prazno za sve"/></label></div>
- <details class="panel nutrition-details" open={Boolean(recipeEdit||recipeDraft)}>
-   <summary>{recipeEdit?'Uredi recept':'Novi recept'}</summary>
-   {#key recipeEdit?.id??recipeDraft?.id}
-     <CatalogEditor mode="recipe" bind:saving={savingRecipe} {foods} recipe={recipeEdit} {recipeDraft} categories={recipeCategories} onIngredientReceipt={openReceipt} stock={stockByFood(inventoryLots)}
-       {onRecipeSaved} onIngredientPicker={pickRecipeIngredient} recipeLogDate={date}/>
+ <details class="panel nutrition-details" open={Boolean(recipeDraft)}>
+   <summary>Novi recept</summary>
+   {#key recipeDraft?.id}
+     {@render recipeEditor(null,recipeDraft)}
    {/key}
-   {#if recipeDraft}<button class="btn" disabled={savingRecipe} onclick={()=>recipeDraft=null}>Zatvori nacrt</button>
-   {:else if recipeEdit}<button class="btn" disabled={savingRecipe} onclick={()=>recipeEdit=null}>Završi uređivanje</button>{/if}
+   {#if recipeDraft}<button class="btn" disabled={savingRecipe} onclick={()=>recipeDraft=null}>Zatvori nacrt</button>{/if}
  </details>
  <div class="nutrition-grid">{#each shownRecipes as r (r.id)}
    {@const energy=r.nutritionPerPortion?.nutrients.kcal??r.perPortion.kcal}
@@ -1110,7 +1134,7 @@
      <RecipeCookingGuide recipe={r}/>
      <ol>{#each r.steps as instruction}<li>{instruction}</li>{/each}</ol>
    {/if}
- </details><div class="nutrition-actions"><a class="btn nutrition-primary" href="#nutrition-diary" onclick={()=>openLinkedMeal({recipe:r})}>Evidentiraj porciju</a><button class="btn" disabled={savingRecipe} onclick={()=>{recipeDraft=null;recipeEdit=r}}>Uredi</button><button class="btn" disabled={busy} onclick={()=>action(()=>api(`/recipes/${r.id}/duplicate`,'POST'))}>Dupliciraj</button></div>
+ </details><div class="nutrition-actions"><a class="btn nutrition-primary" href="#nutrition-diary" onclick={()=>openLinkedMeal({recipe:r})}>Evidentiraj porciju</a><button type="button" class="btn" aria-haspopup="dialog" disabled={savingRecipe} onclick={event=>void openRecipeEditor(r,event.currentTarget)}>Uredi</button><button class="btn" disabled={busy} onclick={()=>action(()=>api(`/recipes/${r.id}/duplicate`,'POST'))}>Dupliciraj</button></div>
  {#key r.versionId + ':' + date}<RecipeScalePreview recipe={r} {date}/>{/key}</article>{:else}<article class="panel">Nema recepata za ovaj filtar.</article>{/each}</div>
  {:else if view==='prep'}
  <article class="panel">
@@ -1311,6 +1335,23 @@
        </form>
      {/if}
    </article>
+ </dialog>
+ {#snippet recipeEditor(existing:Recipe|null,draft:AiRecipeDraft|null)}
+   <CatalogEditor mode="recipe" bind:saving={savingRecipe} {foods} recipe={existing} recipeDraft={draft}
+     categories={recipeCategories} onIngredientReceipt={openReceipt} stock={stockByFood(inventoryLots)}
+     {onRecipeSaved} onIngredientPicker={pickRecipeIngredient} recipeLogDate={date}/>
+ {/snippet}
+ <dialog class="panel nutrition-dialog recipe-edit-dialog" bind:this={recipeDialog} aria-labelledby="recipe-editor-title"
+   oncancel={event=>{if(savingRecipe)event.preventDefault()}} onclose={recipeEditorClosed}>
+   {#if recipeEdit}
+     <header class="meal-dialog-header recipe-edit-header">
+       <h3 id="recipe-editor-title" bind:this={recipeDialogTitle} tabindex="-1">Uredi recept</h3>
+       <button class="btn" type="button" disabled={savingRecipe} onclick={()=>recipeDialog?.close()}>Zatvori</button>
+     </header>
+     {#key recipeEdit.id}
+       {@render recipeEditor(recipeEdit,null)}
+     {/key}
+   {/if}
  </dialog>
  <dialog class="panel nutrition-dialog" bind:this={ingredientDialog} aria-labelledby="recipe-ingredient-title"
    oncancel={event=>{if(savingIngredient)event.preventDefault()}}
@@ -1558,6 +1599,8 @@
  .recipe-card-name, .recipe-credit {display:flex;align-items:center;gap:.55rem;overflow-wrap:anywhere}
  .recipe-card-name img {flex:none}
  .recipe-credit {flex-wrap:wrap}
+ .recipe-edit-dialog {width:min(52rem,calc(100% - 1.5rem));max-height:calc(100dvh - 2rem);background:var(--surface)}
+ .recipe-edit-header {position:sticky;top:0;z-index:1;background:var(--surface);padding-block:.25rem .65rem;margin-bottom:.55rem;border-bottom:1px solid var(--line)}
  .nutrition-fields.entry-fields {grid-template-columns:minmax(0,1fr);align-items:start;gap:.75rem}
  .entry-fields > h4 {margin:0}
  .nutrition-delete-entry {border-color:#b56b6b;color:#ffb1b1}

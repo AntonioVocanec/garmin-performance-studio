@@ -263,10 +263,18 @@ test('scaling a recipe preserves an open profile draft without reloading local d
 test('new recipe form starts blank after leaving an existing recipe', async ({ page }) => {
   await setup(page, 'recipes');
   const card = page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:'Testni recept a',exact:true})});
-  await card.getByRole('button',{name:'Uredi',exact:true}).click();
-  const editor = page.locator('details.nutrition-details').filter({has: page.locator('summary').filter({hasText:/^(Uredi recept|Novi recept)$/})});
-  await expect(editor.getByLabel('Naziv',{exact:true})).toHaveValue('Testni recept a');
-  await editor.getByRole('button',{name:'Završi uređivanje'}).click();
+  const trigger=card.getByRole('button',{name:'Uredi',exact:true});
+  await trigger.click();
+  const dialog=page.getByRole('dialog',{name:'Uredi recept'});
+  await expect(dialog.getByLabel('Naziv',{exact:true})).toHaveValue('Testni recept a');
+  await dialog.getByLabel('Naziv',{exact:true}).fill('Privremena izmjena');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(dialog.getByLabel('Naziv',{exact:true})).toHaveValue('Testni recept a');
+  await dialog.getByRole('button',{name:'Zatvori',exact:true}).click();
+  const editor=page.locator('details.nutrition-details').filter({has:page.getByText('Novi recept',{exact:true})});
   await editor.locator(':scope > summary').click();
   await expect(editor.getByLabel('Naziv',{exact:true})).toHaveValue('');
   await expect(editor.getByRole('button',{name:'Broj porcija · 1',exact:true})).toBeVisible();
@@ -290,16 +298,20 @@ test('pending recipe save locks editor changes and refreshes the saved name once
   });
   const edit = page.locator('.nutrition article').getByRole('button',{name:'Uredi',exact:true});
   await edit.first().click();
-  const editor = page.locator('details').filter({has:page.getByRole('button',{name:'Završi uređivanje'})});
+  const editor=page.getByRole('dialog',{name:'Uredi recept'});
   await editor.getByLabel('Naziv',{exact:true}).fill('Novi naziv recepta');
   const sent = page.waitForRequest('**/api/nutrition/recipes/recipe-a/review-and-save');
   await editor.getByRole('button',{name:'Spremi novu verziju'}).click();
   await sent;
   try {
-    await expect(editor.getByRole('button',{name:'Završi uređivanje'})).toBeDisabled();
+    await expect(editor.getByRole('button',{name:'Zatvori',exact:true})).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeVisible();
     await expect(edit.nth(1)).toBeDisabled();
   } finally { release(); }
+  await expect(editor).toBeHidden();
   await expect(page.getByRole('heading',{name:'Novi naziv recepta',exact:true})).toBeVisible();
+  await expect(edit.first()).toBeFocused();
   await expect(edit.nth(1)).toBeEnabled();
   expect({reads,writes}).toEqual({reads:1,writes:1});
 });

@@ -27,7 +27,7 @@
    sugars:'Ukupni šećeri · g',addedSugars:'Dodani šećeri · g',saturatedFat:'Zasićene masti · g'};
  const labelFields=(source:Partial<Record<string,string|null>>={})=>Object.fromEntries(Object.keys(nutrientLabels).map(key=>[key,source[key]??'']));
  let nutrients=$state<Record<string,string>>(labelFields());
- let author=$state(''),website=$state(''),iconId=$state<string|null>(null);
+ let author=$state(''),website=$state(''),iconId=$state<string|null>(null),aiReviewNotes=$state('');
  let portions=$state('1'),minutes=$state(''),method=$state('other'),category=$state('lunch'),steps=$state('');
  type IngredientRow=Recipe['ingredients'][number]&{proposal?:AiRecipeIngredient};
  let ingredients=$state<IngredientRow[]>([]);let error=$state('');
@@ -153,7 +153,7 @@
   return {basis,carbDefinition,energyMethod,openFoodFacts:provenance?.openFoodFacts,
     originalValues:provenance?.openFoodFacts||preserve?food?.nutritionData?.originalValues??[]:[]};
  }
- $effect(()=>{if(recipe){name=recipe.name;author=recipe.author??'';website=recipe.website??'';iconId=recipe.iconId??null;portions=recipe.portions;minutes=recipe.minutes==null?'':String(recipe.minutes);method=recipe.method;category=recipe.category;steps=recipe.steps.join('\n');tags=recipe.tags.join(', ');ingredients=recipe.ingredients.map(i=>({...i}))}else if(recipeDraft){
+ $effect(()=>{if(recipe){name=recipe.name;author=recipe.author??'';aiReviewNotes=recipe.aiReviewNotes??'';website=recipe.website??'';iconId=recipe.iconId??null;portions=recipe.portions;minutes=recipe.minutes==null?'':String(recipe.minutes);method=recipe.method;category=recipe.category;steps=recipe.steps.join('\n');tags=recipe.tags.join(', ');ingredients=recipe.ingredients.map(i=>({...i}))}else if(recipeDraft){
    const proposal=recipeDraft.recipe;
    name=proposal.name;author=proposal.author;iconId=proposal.iconId;portions=proposal.portions;
    minutes=String(proposal.minutes);method=proposal.method;category=proposal.category;
@@ -179,13 +179,14 @@
    const saved=await nutritionApi<Recipe>(path,'POST',{
      name,author:author.trim()||null,website:website.trim()||null,iconId,portions,minutes:minutes.trim()?Number(minutes):null,method,category,
      steps:instructions,stepIngredients:references??null,ingredients:linkedIngredients,
+     ...(reviewRecipe?{aiReviewNotes:aiReviewNotes.trim()||null}:{}),
      tags:tags.split(',').map(tag=>tag.trim()).filter(Boolean),expectedVersion:recipe?.version??1,
    });
    if(!destroyed)await onRecipeSaved?.(saved,selectedDate===recipeLogDate&&e.submitter?.getAttribute('value')==='log');
  }
  if(destroyed)return;
  if(mode==='food')await onchange?.(savedFood);
- if(!recipe&&!food){name='';author='';website='';iconId=null;ingredients=[];steps='';portions='1';minutes='';method='other';category='lunch';tags=''}
+ if(!recipe&&!food){name='';author='';aiReviewNotes='';website='';iconId=null;ingredients=[];steps='';portions='1';minutes='';method='other';category='lunch';tags=''}
  }catch(e){if(destroyed)return;error=e instanceof Error?e.message:String(e);if(draft && e instanceof DashboardApiError && e.status===409)await onrefresh?.()}finally{saving=false}}
 </script>
 <form class="nutrition-form" onsubmit={save}>
@@ -331,6 +332,11 @@
    <label>Upute za pripremu · svaki korak u novom retku<textarea class="recipe-instructions" rows="7" bind:value={steps}></textarea></label>
  {/if}
  {#if reviewRecipe}
+   <label>Naputak za AI <span class="quiet">(neobavezno)</span>
+     <textarea rows="3" maxlength="1500" bind:value={aiReviewNotes} readonly={saving}
+       placeholder="Npr. 70 ml ulja je procjena koliko upije svih 14 krafni. Za prženje koristi dovoljno ulja."></textarea>
+   </label>
+   <p class="quiet">Opiši čemu služi sastojak ili što predstavlja unesena količina. Naputak se sprema uz recept.</p>
    <p class="quiet">Pri spremanju AI provjerava redoslijed koraka i dopunjava upute za pripremu.</p>
    {#if saving}<p role="status">AI provjerava upute za pripremu…</p>{/if}
  {/if}

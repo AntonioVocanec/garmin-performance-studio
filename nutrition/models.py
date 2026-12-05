@@ -209,10 +209,11 @@ class RecipeNutritionPreview(Input):
     ingredients: list[Ingredient] = Field(min_length=1, max_length=100)
 
 
-RECIPE_DETAIL_FIELDS = ('author', 'website', 'iconId', 'stepIngredients')
+RECIPE_DETAIL_FIELDS = ('author', 'website', 'iconId', 'stepIngredients', 'aiReviewNotes')
 
 
 class Recipe(Input):
+    aiReviewNotes: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)] | None = None
     author: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)] | None = None
     website: str | None = Field(default=None, max_length=2083)
     iconId: str | None = Field(default=None, max_length=40, pattern=r'^[a-z][a-z0-9-]*$')
@@ -606,6 +607,7 @@ class IngredientSource(BaseModel):
 
 
 class RecipeResponse(BaseModel):
+    aiReviewNotes: str | None = None
     author: str | None = None
     website: str | None = None
     iconId: str | None = None

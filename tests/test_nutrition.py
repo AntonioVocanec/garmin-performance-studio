@@ -1475,15 +1475,18 @@ class NutritionTests(unittest.TestCase):
         self.service.save_profile(Profile(effectiveDate=day,aiDailyRequests=3,aiDailyTokens=12000).model_dump())
         with self.connection() as db:
             prior_diary=self.service.diary(db,day)
-        edited=Recipe(name='Izmijenjeni recept',portions=4,
-            ingredients=[{'foodId':self.food['id'],'quantity':140}],steps=['Posluži.','Skuhaj.'],
-            expectedVersion=old['version'])
+        oil=self.service.save_food(Food(name='Probno ulje',unit='ml',source='Synthetic declaration').model_dump())
+        notes='70 ml ulja predstavlja ukupnu upijenu količinu za 14 krafni.'
+        edited=Recipe(name='Izmijenjeni recept',portions=14,aiReviewNotes=notes,
+            ingredients=[{'foodId':self.food['id'],'quantity':140},{'foodId':oil['id'],'quantity':70}],
+            steps=['Posluži.','Skuhaj.'],expectedVersion=old['version'])
         result=AIManualRecipeReview(steps=[
             {'instruction':'Skuhaj 140 g zobenih pahuljica.','ingredientRefs':[1]},
+            {'instruction':'Prži u dovoljno ulja.','ingredientRefs':[2]},
             {'instruction':'Posluži.','ingredientRefs':[]}])
 
         with patch('nutrition.ai_recipe_review.request_ai_output',side_effect=[
-            DomainError('Privremena greška AI provjere.',503),result]) as provider:
+            DomainError('Privremena greška AI provjere.',503),result,result]) as provider:
             with self.assertRaises(HTTPException) as unavailable:
                 review(old['id'],edited,'same-edit')
             self.assertEqual(unavailable.exception.status_code,503)
@@ -1498,10 +1501,17 @@ class NutritionTests(unittest.TestCase):
             payload=provider.call_args.args[2]
             self.assertEqual(payload['steps'],['Posluži.','Skuhaj.'])
             self.assertEqual(payload['ingredients'][0]['quantity'],'140')
+            self.assertEqual((payload['ingredients'][1]['quantity'],payload['ingredients'][1]['unit']),('70','ml'))
+            self.assertEqual(payload['aiReviewNotes'],notes)
+            older_editor=Recipe.model_validate({**edited.model_dump(exclude={'aiReviewNotes'}),'expectedVersion':new['version']})
+            kept=review(old['id'],older_editor,'legacy-edit')['data']
+            self.assertEqual(provider.call_args.args[2]['aiReviewNotes'],notes)
+            self.assertEqual(kept['aiReviewNotes'],notes)
 
         self.assertEqual(new,replay)
         self.assertEqual((new['id'],new['version']), (old['id'],old['version']+1))
-        self.assertEqual(new['steps'], ['Skuhaj 140 g zobenih pahuljica.','Posluži.'])
+        self.assertEqual(new['steps'], ['Skuhaj 140 g zobenih pahuljica.','Prži u dovoljno ulja.','Posluži.'])
+        self.assertEqual(new['aiReviewNotes'],notes)
         with self.connection() as db:
             self.assertEqual(self.service.recipe(db,version_id=old['versionId'])['steps'],old['steps'])
             self.assertEqual(self.service.diary(db,day),prior_diary)

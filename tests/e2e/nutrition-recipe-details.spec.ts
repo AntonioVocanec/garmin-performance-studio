@@ -93,9 +93,17 @@ for (const width of [320, 1440]) {
     await expect(guide.getByText('Priprema je gotova')).toBeVisible();
     await guide.getByRole('button',{name:'Gotovo'}).click();
     await expect(start).toBeFocused();
-    await card.getByRole('button', { name: 'Uredi', exact: true }).click();
+    const edit=card.getByRole('button',{name:'Uredi',exact:true});
+    await edit.scrollIntoViewIfNeeded();
+    const beforeEdit=await page.evaluate(()=>window.scrollY);
+    await edit.click();
 
-    const details = page.getByRole('region', { name: 'Detalji recepta' });
+    const editor=page.getByRole('dialog',{name:'Uredi recept'});
+    await expect(editor).toBeVisible();
+    await expect(editor.getByRole('heading',{name:'Uredi recept'})).toBeFocused();
+    expect((await editor.boundingBox())!.width).toBeLessThan(width);
+    expect(await page.evaluate(()=>window.scrollY)).toBe(beforeEdit);
+    const details=editor.getByRole('region',{name:'Detalji recepta'});
     const author = details.getByLabel('Autor');
     const website = details.getByLabel('Poveznica na recept');
     await expect(author).toHaveValue('');
@@ -145,21 +153,39 @@ for (const width of [320, 1440]) {
     await expect(iconTrigger).toContainText('Jabuka');
     await expect.poll(() => iconTrigger.locator('img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
     await details.screenshot({ path: info.outputPath('detalji-recepta.png') });
+    const addIngredient=editor.getByRole('button',{name:'+ Dodaj sastojak',exact:true});
+    await addIngredient.click();
+    const ingredientPicker=page.getByRole('dialog',{name:'Dodaj sastojak',exact:true});
+    await ingredientPicker.getByRole('button',{name:'Skeniraj barkod'}).click();
+    const scanner=page.getByRole('dialog',{name:'Skeniraj sastojak'});
+    await expect(scanner).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(scanner).toBeHidden();
+    await ingredientPicker.getByRole('button',{name:'Zatvori',exact:true}).click();
+    await expect(editor).toBeVisible();
 
-    await page.getByLabel('Upute za pripremu · svaki korak u novom retku').fill('');
+    await editor.getByLabel('Upute za pripremu · svaki korak u novom retku').fill('');
+    const notes=editor.getByRole('textbox',{name:/Naputak za AI/});
+    const note='Mrkva se dodaje tek pred kraj pripreme.';
+    await notes.fill(note);
     const versionSaved = page.waitForResponse(response => response.request().method() === 'POST'
       && response.url().endsWith('/recipes/' + oldRecipe.id + '/review-and-save'));
-    await page.getByRole('button', { name: 'Spremi novu verziju', exact: true }).click();
+    await editor.getByRole('button', { name: 'Spremi novu verziju', exact: true }).click();
     const savedResponse = await versionSaved;
     expect(savedResponse.ok()).toBeTruthy();
     const saved = (await savedResponse.json()).data;
+    await expect(editor).toBeHidden();
+    await expect(edit).toBeFocused();
     expect(saved).toMatchObject({ minutes: 25, method: 'oven', tags: ['vegetarijansko'], category: 'dinner',
-      version:2,steps:['Pripremi i sjedini sastojke.'],stepIngredients:[[1]] });
+      version:2,steps:['Pripremi i sjedini sastojke.'],stepIngredients:[[1]],aiReviewNotes:note });
+    expect(savedResponse.request().postDataJSON().aiReviewNotes).toBe(note);
     await card.getByRole('button', { name: 'Uredi', exact: true }).click();
     await expect(minutes).toHaveValue('25');
     await expect(prepMethod).toHaveValue('oven');
     await expect(tags).toHaveValue('vegetarijansko');
     await expect(meal).toHaveValue('dinner');
+    await expect(notes).toHaveValue(note);
+    await editor.getByRole('button',{name:'Zatvori',exact:true}).click();
     await expect(card).toContainText('Testna kuhinja');
     await expect(card.getByRole('link', { name: 'Izvor recepta' })).toHaveAttribute('href', 'https://example.com/recept');
     await expect(card.locator('h3 img')).toHaveAttribute('src', /apple-/);
@@ -171,7 +197,7 @@ for (const width of [320, 1440]) {
     const legacyEdit = await request.patch('/api/nutrition/recipes/' + oldRecipe.id, {
       data: { ...recipeData, expectedVersion: saved.version },
     });
-    expect((await legacyEdit.json()).data).toMatchObject({ author: 'Testna kuhinja', website: 'https://example.com/recept', iconId: 'apple' });
+    expect((await legacyEdit.json()).data).toMatchObject({ author: 'Testna kuhinja', website: 'https://example.com/recept', iconId: 'apple',aiReviewNotes:note });
 
     const unsafe = await request.post('/api/nutrition/recipes', { data: { ...recipeData, website: 'javascript:alert(1)' } });
     expect(unsafe.status()).toBe(422);
