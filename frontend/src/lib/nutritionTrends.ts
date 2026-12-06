@@ -90,6 +90,12 @@ export function dailyEnergy(days:TrendDay[],history:NonNullable<Energy['history'
   });
 }
 
+export function energyGoalSegments(ratio:number|null){
+  const progress=Math.max(0,ratio??0);
+  const scale=Math.max(1,progress);
+  return {goal:Math.min(progress,1)/scale,excess:Math.max(progress-1,0)/scale};
+}
+
 export function summarizeEnergy(points:ReturnType<typeof dailyEnergy>,key:'budget'|'balance'){
   const values=points.map(point=>point[key]).filter(value=>value!==null);
   return {average:mean(values),available:values.length};

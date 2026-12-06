@@ -946,6 +946,24 @@ class NutritionTests(unittest.TestCase):
         result=energy_context({'date':'2026-11-14','normalized':{'dailySummary':{'activeCalories':500,'totalCalories':2300,'previousDayRestingCalories':2100}},'sources':{'dailySummaries':{'ok':True}}},date(2026,11,14))
         self.assertEqual(result['totalCalories'],2300);self.assertEqual(result['localEstimate'],2600)
 
+    def test_energy_lists_selected_workouts_without_changing_daily_active_calories(self):
+        run = {'id': 12, 'date': '2026-11-14 08:00:00', 'name': 'Trčanje', 'type': 'running',
+               'activeCalories': 403, 'calories': 440}
+        bike = {'id': 13, 'date': '2026-11-14 18:00:00', 'type': 'indoor_cycling', 'calories': 300}
+        result = energy_context({
+            'date': '2026-11-14',
+            'normalized': {'dailySummary': {'activeCalories': 500}, 'activitiesOnDate': [
+                run, run, bike, {**run, 'id': 11, 'date': '2026-11-13'},
+            ]},
+            'sources': {'activities': {'ok': True, 'partial': True}},
+        }, date(2026, 11, 14))
+        self.assertEqual(result['activeCalories'], 500)
+        self.assertEqual(result['workoutStatus'], 'partial')
+        self.assertEqual(result['workouts'], [
+            {'name': 'Trčanje', 'type': 'running', 'activeCalories': 403, 'calories': 440},
+            {'name': None, 'type': 'indoor_cycling', 'activeCalories': None, 'calories': 300},
+        ])
+
     def test_plan_does_not_consume_stock_and_shopping_consolidates(self):
         self.receipt('stock','60')
         for day in ('2026-11-15','2026-11-16'):

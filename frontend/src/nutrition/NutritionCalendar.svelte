@@ -6,7 +6,7 @@
  import {tick} from 'svelte';
  import {fmt,nutritionApi,type Energy} from '../lib/nutritionApi';
  import {shift} from '../lib/analyticsApi';
- import {dailyEnergy,type TrendDay} from '../lib/nutritionTrends';
+ import {dailyEnergy,energyGoalSegments,type TrendDay} from '../lib/nutritionTrends';
 
  let {date,today,onselect,preference}:{
    date:string;today:()=>string;onselect:(day:string)=>void;preference:CalendarPreference;
@@ -14,6 +14,7 @@
  const monthFormatter=new Intl.DateTimeFormat('hr-HR',{month:'long',year:'numeric',timeZone:'UTC'});
  const dayFormatter=new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
  const weekdays=['Pon','Uto','Sri','Čet','Pet','Sub','Ned'];
+ const dateFormatter=new Intl.DateTimeFormat('hr-HR',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
  const dayLabel=(day:string)=>dayFormatter.format(new Date(day+'T12:00:00Z'));
 
  let dialog:HTMLDialogElement;
@@ -24,8 +25,11 @@
  let days=$state<TrendDay[]|null>(null), history=$state<NonNullable<Energy['history']>|null>(null);
  let diaryError=$state(false), garminError=$state(false);
  const monthStart=$derived(month?month+'-01':'');
- const next=$derived(month ? monthShift(month,1):'');
- const monthEnd=$derived(next?shift(next+'-01',-1):'');
+ const maxDay='9999-12-31';
+ const previousDay=$derived(shift(date,-1));
+ const followingDay=$derived(date<maxDay?shift(date,1):date);
+ const next=$derived(month&&month<'9999-12' ? monthShift(month,1):'');
+ const monthEnd=$derived(next?shift(next+'-01',-1):month==='9999-12'?maxDay:'');
  const firstOffset=$derived(monthStart?(new Date(monthStart+'T12:00:00Z').getUTCDay()+6)%7:0);
  const calendarDays=$derived(monthEnd?Array.from({length:Number(monthEnd.slice(-2))},(_,index)=>shift(monthStart,index)):[]);
  const energyPoints=$derived(new Map(dailyEnergy(days??[],history??[],null).map(point=>[point.date,point])));
@@ -111,16 +115,24 @@
       : status==='equal'?mode==='garmin'?'Približna ravnoteža':'Na budžetu'
       : mode==='garmin'?status==='under'?'Procijenjeni deficit':'Procijenjeni suficit':status==='under'?'Ispod budžeta':'Iznad budžeta';
    const showRatio=ratio!==null&&(mode==='budget'||compared);
-   return {intake,label,status,difference:day<=todayDate&&compared?difference:null,progress:showRatio&&ratio!==null?Math.min(100,ratio*100):0,
+   const segments=energyGoalSegments(showRatio?ratio:null);
+   const excess=showRatio&&ratio!==null&&ratio>1?(ratio-1)*100:null;
+   return {intake,label,status,difference:day<=todayDate&&compared?difference:null,segments,excess,
      percent:showRatio&&ratio!==null?fmt(ratio*100)+' %':''};
  }
 </script>
 
-<button type="button" class="btn date-trigger" aria-haspopup="dialog" aria-label={'Otvori kalendar · '+dayLabel(date)}
-  bind:this={trigger} onclick={show}>
-  <span class="calendar-icon" aria-hidden="true"></span>
-  <time datetime={date}>{date===today()?'Danas, ':''}{dayLabel(date)}</time>
-</button>
+<div class="date-navigation" role="group" aria-label="Datum dnevnika">
+  <button type="button" class="btn day-arrow" aria-label="Prethodni dan"
+    disabled={date<='1900-01-01'} onclick={()=>onselect(previousDay)}>‹</button>
+  <button type="button" class="btn date-trigger" aria-haspopup="dialog" aria-label={'Otvori kalendar · '+dayLabel(date)}
+    bind:this={trigger} onclick={show}>
+    <span class="calendar-icon" aria-hidden="true"></span>
+    <time datetime={date} aria-live="polite">{date===today()?'Danas, ':''}{dateFormatter.format(new Date(date+'T12:00:00Z'))}</time>
+  </button>
+  <button type="button" class="btn day-arrow" aria-label="Sljedeći dan"
+    disabled={date>=maxDay} onclick={()=>onselect(followingDay)}>›</button>
+</div>
 
 <dialog class="panel nutrition-dialog calorie-calendar" bind:this={dialog} onclose={()=>open=false} aria-labelledby="calorie-calendar-title">
  {#if open}
@@ -131,7 +143,7 @@
   <div class="month-nav">
     <button class="btn" type="button" aria-label="Prethodni mjesec" disabled={month<='1900-01'} onclick={()=>month=monthShift(month,-1)}>‹</button>
     <strong aria-live="polite">{monthFormatter.format(new Date(monthStart+'T12:00:00Z'))}</strong>
-    <button class="btn" type="button" aria-label="Sljedeći mjesec" disabled={next>todayDate.slice(0,7)} onclick={()=>month=next}>›</button>
+    <button class="btn" type="button" aria-label="Sljedeći mjesec" disabled={!next} onclick={()=>month=next}>›</button>
   </div>
   {#if diaryError}<p class="quiet" role="status">Unosi za ovaj mjesec trenutačno nisu dostupni.</p>
   {:else if days===null||mode==='garmin'&&history===null}<p class="quiet" role="status">Učitavam podatke za mjesec…</p>
@@ -145,12 +157,13 @@
         {#if day}
           {@const info=values(day)}
           <button type="button" class="day" class:under={info.status==='under'} class:above={info.status==='above'} class:equal={info.status==='equal'}
-            aria-current={day===date?'date':undefined} disabled={day>todayDate} onclick={()=>choose(day)}
-            aria-label={dayLabel(day)+(day>todayDate?'':', '+(info.intake===null?'nema unosa':fmt(info.intake,0)+' kcal')+', '+info.label+(info.percent?', '+info.percent:''))}
+            aria-current={day===date?'date':undefined} class:future={day>todayDate} onclick={()=>choose(day)}
+            aria-label={dayLabel(day)+(day>todayDate?', plan obroka':', '+(info.intake===null?'nema unosa':fmt(info.intake,0)+' kcal')+', '+info.label+(info.percent?', '+info.percent:'')+(info.excess===null?'':', '+(info.excess<.5?'< 1':fmt(info.excess))+' % iznad cilja'))}
             title={day<=todayDate?info.label:undefined}>
             <span class="day-number">{Number(day.slice(-2))}</span>
             {#if day<=todayDate}
-              <span class="gauge" style:--progress={info.progress*1.8+'deg'} aria-hidden="true"></span>
+              <span class="gauge" style:--goal-progress={info.segments.goal*180+'deg'}
+                style:--total-progress={(info.segments.goal+info.segments.excess)*180+'deg'} aria-hidden="true"></span>
               <span class="kcal">{fmt(info.intake,0)}</span>
               {#if info.percent}<span class="percent">{info.percent}</span>{/if}
             {/if}
@@ -179,8 +192,11 @@
 </dialog>
 
 <style>
+ .date-navigation {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:.3rem;width:min(100%,23rem);margin-inline:auto}
+ .day-arrow {min-width:44px;min-height:44px;padding:0;font-size:1.55rem}
+ .date-navigation .date-trigger {min-height:44px;min-width:0;text-align:center;line-height:1.25}
  .date-trigger {display:inline-flex;align-items:center;justify-content:center;gap:.65rem}
- .calendar-icon {width:1.05rem;height:1rem;border:1.5px solid var(--cyan);border-radius:.2rem;position:relative}
+ .calendar-icon {flex:none;width:1.05rem;height:1rem;border:1.5px solid var(--cyan);border-radius:.2rem;position:relative}
  .calendar-icon::before {content:'';position:absolute;inset:.24rem 0 auto;border-top:1.5px solid var(--cyan)}
  .calendar-icon::after {content:'';position:absolute;inset:-.2rem .2rem auto;height:.28rem;border-inline:1.5px solid var(--cyan)}
  .calorie-calendar {width:min(650px,calc(100% - 18px));padding:clamp(.65rem,2.4vw,1.15rem)}
@@ -193,7 +209,7 @@
    display:grid;place-items:center;align-content:start;gap:.1rem;border:1px solid var(--line);border-radius:.55rem;
    color:var(--text);background:var(--surface);font:inherit;cursor:pointer}
  .day[aria-current=date] {border-color:var(--cyan)}
- .day:disabled {opacity:.48;cursor:default}
+ .day.future .day-number {color:var(--muted)}
  .day.under,.day.equal {--day-color:#81dfac}
  .day.above {--day-color:#ff9c9c}
  .week-total {grid-column:8;display:grid;place-items:center;align-content:center;gap:.12rem;
@@ -208,7 +224,8 @@
  .percent {color:var(--day-color)}
  .gauge {width:min(83%,2.65rem);aspect-ratio:2/1;overflow:hidden;position:relative}
  .gauge::before {content:'';display:block;width:100%;aspect-ratio:1;border-radius:50%;
-   background:conic-gradient(from 270deg,var(--day-color) var(--progress),var(--line) 0);
+   background:conic-gradient(from 270deg,var(--mint) 0 var(--goal-progress),
+     var(--rose) var(--goal-progress) var(--total-progress),var(--line) var(--total-progress));
    mask:radial-gradient(circle,transparent 55%,black 57%)}
  .legend {display:flex;justify-content:center;flex-wrap:wrap;gap:.15rem .65rem;margin-top:.65rem}
  .legend-under {color:#81dfac}

@@ -1,6 +1,45 @@
 import {expect, test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
+test('steps across dates and saves a future recipe as a meal plan',async({page,request})=>{
+  const post=async(path:string,data:object)=>{
+    const response=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(response.ok(),await response.text()).toBe(true);
+    return (await response.json()).data;
+  };
+  const suffix=crypto.randomUUID().slice(0,8);
+  const food=await post('/foods',{name:'Plan '+suffix,source:'Test',nutrients:{kcal:100}});
+  const recipe=await post('/recipes',{name:'Ručak '+suffix,portions:'2',ingredients:[{foodId:food.id,quantity:'100'}]});
+  await page.clock.setFixedTime(new Date('2026-12-06T12:00:00+01:00'));
+  await mockDashboardApi(page);
+  await page.setViewportSize({width:320,height:780});
+  await page.goto('/#nutrition-overview');
+  const dates=page.getByRole('group',{name:'Datum dnevnika'});
+  const next=dates.getByRole('button',{name:'Sljedeći dan'});
+  const previous=dates.getByRole('button',{name:'Prethodni dan'});
+  await expect(dates.locator('time')).toContainText('Danas, nedjelja, 6. prosinca 2026.');
+  await previous.click();
+  await expect(dates.locator('time')).toHaveAttribute('datetime','2026-12-05');
+  await expect(page.getByRole('heading',{name:'Dnevnik prehrane'})).toBeVisible();
+  await next.click();
+  await next.click();
+  const plan=page.getByRole('region',{name:'Plan obroka'});
+  await expect(dates.locator('time')).toHaveAttribute('datetime','2026-12-07');
+  await plan.getByLabel('Recept').selectOption(recipe.versionId);
+  await plan.getByLabel('Obrok').selectOption('lunch');
+  await plan.getByLabel('Broj porcija').fill('1,5');
+  await plan.getByRole('button',{name:'Dodaj u plan'}).click();
+  await expect(plan.getByRole('list')).toContainText('Ručak · '+recipe.name+' · 1,5 porcija');
+  await previous.click();
+  await expect(dates.locator('time')).toHaveAttribute('datetime','2026-12-06');
+  await expect(page.getByRole('heading',{name:'Dnevnik prehrane'})).toBeVisible();
+  await next.click();
+  await expect(dates.locator('time')).toHaveAttribute('datetime','2026-12-07');
+  await expect(plan.getByRole('list')).toContainText(recipe.name);
+  const diary=await request.get('/api/nutrition/diary?date=2026-12-07');
+  expect((await diary.json()).data.entries).toHaveLength(0);
+});
+
 test('monthly calendar compares Garmin by default and remembers a separate calorie budget',async({page})=>{
   await page.clock.setFixedTime(new Date('2026-12-05T12:00:00+01:00'));
   await mockDashboardApi(page);
@@ -32,13 +71,16 @@ test('monthly calendar compares Garmin by default and remembers a separate calor
   await page.setViewportSize({width:320,height:800});
   await page.goto('/#nutrition-overview');
   const trigger=page.getByRole('button',{name:/Otvori kalendar/});
-  await expect(trigger).toContainText('Danas, 5. prosinca 2026.');
+  await expect(trigger).toContainText('Danas, subota, 5. prosinca 2026.');
   await trigger.click();
   const calendar=page.getByRole('dialog',{name:'Kalendar kalorija'});
   const dateButton=(day:number)=>calendar.getByRole('button',{name:new RegExp('^'+day+'\\. prosinca')});
   await expect(calendar.getByRole('button',{name:/Garminova potrošnja|Vlastiti budžet/})).toHaveCount(0);
   await expect(dateButton(1)).toHaveAccessibleName(/procijenjeni deficit, 88 %/i);
-  await expect(dateButton(2)).toHaveAccessibleName(/procijenjeni suficit, 120 %/i);
+  await expect(dateButton(2)).toHaveAccessibleName(/procijenjeni suficit, 120 %, 20 % iznad cilja/i);
+  const gauge=dateButton(2).locator('.gauge');
+  await expect(gauge).toHaveCSS('--total-progress','180deg');
+  expect(parseFloat(await gauge.evaluate(el=>getComputedStyle(el).getPropertyValue('--goal-progress')))).toBeCloseTo(150);
   await expect(dateButton(3)).toHaveAccessibleName(/dnevnik nije potvrđen/i);
   await expect(dateButton(5)).toHaveAccessibleName(/bilanca nije dostupna/i);
   const week=calendar.getByRole('group',{name:/^Week 49/});
@@ -46,8 +88,8 @@ test('monthly calendar compares Garmin by default and remembers a separate calor
   await expect(week.getByText('Over',{exact:true})).toHaveCSS('color','rgb(255, 156, 156)');
   await expect(calendar.getByRole('group',{name:/^Week 50/})).not.toContainText('Under');
 
-  await expect(dateButton(6)).toBeDisabled();
-  await expect(calendar.getByRole('button',{name:'Sljedeći mjesec'})).toBeDisabled();
+  await expect(dateButton(6)).toBeEnabled();
+  await expect(calendar.getByRole('button',{name:'Sljedeći mjesec'})).toBeEnabled();
 
   const profile=page.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true});
   const settings=page.getByRole('form',{name:'Postavke kalendara kalorija'});

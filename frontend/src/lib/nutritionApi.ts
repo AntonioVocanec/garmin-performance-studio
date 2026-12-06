@@ -163,7 +163,8 @@ export function validateShoppingPreview(value:unknown):ShoppingPreviewItem[]{
   }
   return value.filter(item=>Number(item.quantity)>0);
 }
-export interface Energy {status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
+export interface EnergyWorkout {name:string|null;type:string|null;activeCalories:number|null;calories:number|null}
+export interface Energy {status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;workouts?:EnergyWorkout[];workoutStatus?:'available'|'partial'|'unavailable';history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
 export interface Overview {diary:Diary;profile:Profile;meals:PlanEntry[];portions:Lot[];lowStock:Food[]}
 const pending = new Map<string,string>();
 const decimalKeys=new Set(['quantity','kcal','protein','carbs','fat','fiber','sugars','addedSugars','saturatedFat','calories','portions','gramsPerUnit','minimumQuantity','cost','packageSize','cookedMass','extraCalories','extraCarbs','value','budget']);

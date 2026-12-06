@@ -26,9 +26,13 @@ class ActivityNormalizationTests(unittest.TestCase):
             "durationInSeconds": 1800,
             "averageHR": 145,
             "maxHR": 174,
+            "activeKilocalories": 403,
+            "calories": 440,
         })
         self.assertEqual(activity["avgHeartRate"], 145)
         self.assertEqual(activity["maxHeartRate"], 174)
+        self.assertEqual(activity["activeCalories"], 403)
+        self.assertEqual(activity["calories"], 440)
 
     def test_activity_details_read_heart_rate_summary_and_trace(self) -> None:
         detail = core.normalize_activity_details(

@@ -8,6 +8,7 @@
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
+ import FutureMealPlan from './FutureMealPlan.svelte';
  import DailyMicronutrients from './DailyMicronutrients.svelte';
  import {dailyCalories,mealCalories} from '../lib/mealTargets';
  import MealSettingsDialog from './MealSettingsDialog.svelte';
@@ -354,7 +355,7 @@
  async function loadEnergy(){
    energyController?.abort();
    energy=null;
-   if(!active||!date||view==='consumption')return;
+   if(!active||!date||view==='consumption'||isDailyView&&date>receiptToday())return;
    const requestedDate=date,revision=contextRevision;
    energyController=new AbortController();
    const signal=energyController.signal;
@@ -995,7 +996,9 @@
  {#if busy&&['ai-recipes','recipes'].includes(view)}<RecipeProgress status={recipeAction}/>{/if}
  {#if loading&&!diary}<div class="loading">Učitavam prehranu…</div>{/if}
  {#if active}
- {#if isDailyView && diary}
+ {#if isDailyView && date>receiptToday()}
+   {#key date}<FutureMealPlan {date} meals={enabledMeals}/>{/key}
+ {:else if isDailyView && diary}
  <div class="nutrition-day">
    <section class="panel nutrition-nutrient-card" aria-label="Dnevni unos">
      <div class="nutrition-nutrient-tabs" role="tablist" aria-label="Dnevni unos hranjivih tvari">

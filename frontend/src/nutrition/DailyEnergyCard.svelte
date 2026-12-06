@@ -1,5 +1,6 @@
 <script lang="ts">
   import {fmt, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
+  import {energyGoalSegments} from '../lib/nutritionTrends';
 
   let {diary, energy, busy, settingsReady, onsettings, oncomplete}: {
     diary: Diary; energy: Energy | null; busy: boolean; settingsReady: boolean;
@@ -8,8 +9,20 @@
   const target = $derived(Number(diary.targets.calories) > 0 ? Number(diary.targets.calories) : null);
   const intake = $derived(diary.nutrients.kcal == null ? null : Number(diary.nutrients.kcal));
   const remaining = $derived(target !== null && intake !== null ? target - intake : null);
-  const progress = $derived(target !== null && intake !== null ? Math.min(100, intake / target * 100) : 0);
+  const ratio = $derived(target !== null && intake !== null ? intake / target : null);
+  const segments = $derived(energyGoalSegments(ratio));
+  const goalArc = $derived(segments.goal * 100);
+  const excessArc = $derived(segments.excess * 100);
+  const arc = 'M 25 119 A 66 66 0 1 1 135 119';
+  const excessPercent = $derived(ratio!==null&&ratio>1 ? (ratio-1)*100 : null);
   const garmin = $derived(energy?.date === diary.date && energy.status !== 'unavailable' ? energy : null);
+  const workoutEnergy = $derived(energy?.date === diary.date ? energy : null);
+  const workoutTypes:Record<string,string> = {
+    running:'Trčanje', trail_running:'Trail trčanje', treadmill_running:'Trčanje na traci',
+    cycling:'Biciklizam', indoor_cycling:'Sobni bicikl', indoor_cardio:'Indoor cardio',
+    walking:'Hodanje', hiking:'Planinarenje', strength_training:'Trening snage',
+  };
+  const workoutType = (type:string|null)=>type ? (workoutTypes[type]??type.replaceAll('_',' ')) : 'Trening';
   const macros = $derived(comparisonNutrients(diary));
   const useReportedCarbs = $derived(macros.carbs == null && diary.nutrients.carbs != null);
   const fiberTotal = $derived(macros.fiber ?? diary.nutrients.fiber);
@@ -23,15 +36,16 @@
 
 <article class="nutrition-day-summary" aria-label="Energija">
   <header>
-    <div><h3>Energija</h3><span>{target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':'Cilj ')+fmt(target,0)+' kcal'}</span></div>
+    <div><h3>Energija</h3><span>{target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':diary.targets.calorieGoalMode==='garmin'?'Garminov cilj ':'Cilj ')+fmt(target,0)+' kcal'}</span></div>
     <button type="button" class="settings" disabled={!settingsReady} onclick={event=>onsettings(event.currentTarget)} aria-haspopup="dialog" aria-label="Uredi ciljeve prehrane" title="Uredi ciljeve prehrane">⚙</button>
   </header>
   <div class="balance">
     <div class="side"><span>Uneseno</span><strong>{fmt(intake,0)}</strong><small>kcal</small></div>
-    <div class="gauge" class:over={remaining !== null && remaining < 0}>
+    <div class="gauge">
       <svg viewBox="0 0 160 136" aria-hidden="true">
-        <path d="M 25 119 A 66 66 0 1 1 135 119" pathLength="100"/>
-        {#if progress > 0}<path class="fill" d="M 25 119 A 66 66 0 1 1 135 119" pathLength="100" stroke-dasharray={progress+' 100'}/>{/if}
+        <path d={arc} pathLength="100"/>
+        {#if goalArc>0}<path class="goal-fill" d={arc} pathLength="100" stroke-dasharray={goalArc+' 100'}/>{/if}
+        {#if excessArc>0}<path class="excess-fill" d={arc} pathLength="100" stroke-dasharray={'0 '+goalArc+' '+excessArc+' 100'}/>{/if}
       </svg>
       <div class="reading">
         <strong>{fmt(remaining === null ? null : Math.abs(remaining),0)}</strong>
@@ -40,6 +54,36 @@
     </div>
     <div class="side"><span>Aktivno</span><strong>{fmt(garmin?.activeCalories,0)}</strong><small>kcal · Garmin</small></div>
   </div>
+  {#if ratio!==null}
+    <p class="goal-progress">
+      <strong>{fmt(ratio*100)} % cilja</strong>
+      {#if excessPercent!==null}<span>{excessPercent<.5?'< 1':fmt(excessPercent)} % iznad cilja</span>{/if}
+    </p>
+  {/if}
+  {#if workoutEnergy?.workoutStatus}
+    <section class="workouts" aria-label="Kalorije po treningu">
+      <h4>Kalorije po treningu</h4>
+      {#if workoutEnergy.workouts?.length}
+        <ul>
+          {#each workoutEnergy.workouts as workout}
+            {@const sport=workoutType(workout.type)}
+            <li>
+              <span>{workout.name||sport}{#if workout.name&&workout.type&&workout.name!==sport}<small>{sport}</small>{/if}</span>
+              <span class="workout-reading">
+                {#if workout.activeCalories!=null}<strong>{fmt(workout.activeCalories)} aktivnih kcal</strong>
+                {:else if workout.calories!=null}<strong>{fmt(workout.calories)} kcal</strong><small>Ukupno za trening</small>
+                {:else}<small>Kalorije nisu dostupne</small>{/if}
+              </span>
+            </li>
+          {/each}
+        </ul>
+        <p>Garminove dnevne aktivne kalorije uključuju i kretanje izvan treninga.</p>
+        {#if workoutEnergy.workoutStatus==='partial'}<p>Popis treninga može biti nepotpun.</p>{/if}
+      {:else}
+        <p>{workoutEnergy.workoutStatus==='available'?'Garmin za ovaj dan nema zabilježenih treninga.':'Popis Garmin treninga trenutačno nije dostupan.'}</p>
+      {/if}
+    </section>
+  {/if}
   <section>
     <h4>Makronutrijenti</h4>
     <div class="macros">
@@ -85,14 +129,26 @@
   .side,.reading {display:grid; justify-items:center; gap:2px; min-width:0}
   .side strong,.reading strong,.macro strong {font-variant-numeric:tabular-nums}
   .side strong {font-size:1.25rem}
-  .gauge {position:relative; width:100%; max-width:184px; justify-self:center; color:var(--mint)}
-  .gauge.over {color:var(--amber)}
+  .gauge {position:relative; width:100%; max-width:184px; justify-self:center}
   svg {display:block; width:100%}
   path {stroke:var(--line); stroke-width:10; fill:none; stroke-linecap:round}
-  path.fill {stroke:currentColor}
+  .goal-fill,.excess-fill {stroke-linecap:butt}
+  .goal-fill {stroke:var(--mint)}
+  .excess-fill {stroke:var(--rose)}
   .reading {position:absolute; inset:22% 0 0; align-content:center}
   .reading strong {font-size:clamp(1.4rem,3vw,2.25rem); line-height:1.1}
   .reading small {font-size:var(--text-caption); color:var(--text)}
+  .goal-progress {display:flex;justify-content:center;flex-wrap:wrap;gap:4px 12px;margin:0 0 12px;font-size:var(--text-detail)}
+  .goal-progress span {color:var(--rose)}
+  .workouts {margin:12px 0 16px;padding:12px 0;border-block:1px solid var(--line)}
+  .workouts ul {margin:4px 0 0;padding:0;list-style:none}
+  .workouts li {display:flex;justify-content:space-between;align-items:start;gap:12px;padding:8px 0}
+  .workouts li+li {border-top:1px solid var(--line)}
+  .workouts li>span {min-width:0;overflow-wrap:anywhere}
+  .workouts small {display:block}
+  .workout-reading {text-align:right}
+  .workout-reading strong {font-variant-numeric:tabular-nums}
+  .workouts p {margin:4px 0 0;color:var(--muted);font-size:var(--text-detail)}
   .macros {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 20px; margin-block:12px 4px}
   .macro {display:flex; flex-direction:column; justify-content:space-between; gap:4px; --accent:var(--cyan)}
   .protein {--accent:var(--violet)} .fat {--accent:var(--amber)}

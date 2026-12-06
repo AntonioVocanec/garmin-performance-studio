@@ -9,15 +9,36 @@ from .repository import DomainError
 
 def energy_context(payload, today):
     day=payload.get('date')
-    summary=payload.get('normalized',{}).get('dailySummary',{})
-    source=payload.get('sources',{}).get('dailySummaries',{})
+    normalized=payload.get('normalized',{})
+    sources=payload.get('sources',{})
+    summary=normalized.get('dailySummary',{})
+    source=sources.get('dailySummaries',{})
+    activity_source = sources.get('activities', {})
+    workouts = []
+    seen = set()
+    for activity in normalized.get('activitiesOnDate', normalized.get('activities', [])):
+        if str(activity.get('date', ''))[:10] != day:
+            continue
+        activity_id = activity.get('id')
+        if activity_id is not None:
+            if str(activity_id) in seen:
+                continue
+            seen.add(str(activity_id))
+        workouts.append({key: activity.get(key) for key in ('name', 'type', 'activeCalories', 'calories')})
+    if activity_source.get('ok') and not activity_source.get('partial'):
+        workout_status = 'available'
+    elif activity_source.get('partial') or workouts:
+        workout_status = 'partial'
+    else:
+        workout_status = 'unavailable'
     unavailable=source.get('ok') is False
     active=None if unavailable else summary.get('activeCalories')
     resting=None if unavailable else summary.get('restingCalories')
     total=None if unavailable else summary.get('totalCalories')
     previous=summary.get('previousDayRestingCalories')
     estimate=active+previous if day==str(today) and active is not None and previous is not None and not unavailable else None
-    return {'date':day,'activeCalories':active,'restingCalories':resting,'totalCalories':total,'localEstimate':estimate,'status':'unavailable' if unavailable else 'partial' if source.get('partial') else 'available','fetchedAt':source.get('fetchedAt'),'source':'Garmin dailySummaries','provisional':day==str(today),'history':[] if unavailable else payload.get('normalized',{}).get('energyHistory',[]),'nextRun':payload.get('normalized',{}).get('runnaSchedule',{}).get('nextRun')}
+    return {'date':day,'activeCalories':active,'restingCalories':resting,'totalCalories':total,'localEstimate':estimate,'status':'unavailable' if unavailable else 'partial' if source.get('partial') else 'available','fetchedAt':source.get('fetchedAt'),'source':'Garmin dailySummaries','provisional':day==str(today),'history':[] if unavailable else normalized.get('energyHistory',[]),'nextRun':normalized.get('runnaSchedule',{}).get('nextRun'),
+            'workouts':workouts,'workoutStatus':workout_status}
 
 
 def garmin_calorie_goal(core, day, force=False):
@@ -200,5 +221,5 @@ def attach_energy_routes(router,core,service,run):
             try:
                 return energy_context(core.build_dashboard(date,force_refresh=force),core.iso_today())
             except core.GarminError:
-                return {'date':str(date),'status':'unavailable','totalCalories':None,'activeCalories':None,'restingCalories':None,'localEstimate':None,'source':'Garmin dailySummaries','fetchedAt':None,'provisional':date==core.iso_today()}
+                return {'date':str(date),'status':'unavailable','totalCalories':None,'activeCalories':None,'restingCalories':None,'localEstimate':None,'source':'Garmin dailySummaries','fetchedAt':None,'provisional':date==core.iso_today(),'workouts':[],'workoutStatus':'unavailable'}
         return run(work)

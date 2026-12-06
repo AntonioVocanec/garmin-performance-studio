@@ -3,7 +3,8 @@ import {mockDashboardApi} from './fixtures';
 
 for (const [width,kcal,target,remaining,caption] of [
   [390,'558','2062','1.504','kcal do cilja'],
-  [836,'2162','2062','100','kcal iznad cilja'],
+  [836,'3877','2062','1.815','kcal iznad cilja'],
+  [1024,'2062','2062','0','kcal · na cilju'],
   [1440,'0','2062','2.062','kcal do cilja'],
   [320,null,null,'—','kcal do cilja'],
 ] as const) {
@@ -23,7 +24,12 @@ for (const [width,kcal,target,remaining,caption] of [
     });
     await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{
       date:width===320?'1999-01-01':new URL(route.request().url()).searchParams.get('date'),
-      status:'available',activeCalories:width===1440?0:701,provisional:true}}}));
+      status:'available',activeCalories:width===1440?0:701,provisional:true,
+      workoutStatus:width===1440?'available':'partial',workouts:width===1440?[]:[
+        {name:null,type:'running',activeCalories:403,calories:440},
+        {name:null,type:'indoor_cycling',activeCalories:null,calories:280},
+        {name:null,type:'indoor_cardio',activeCalories:null,calories:null},
+      ]}}}));
     await page.goto('/#nutrition-overview');
     const card=page.getByRole('article',{name:'Energija'});
     await expect(card.locator('.reading strong')).toHaveText(remaining);
@@ -35,7 +41,27 @@ for (const [width,kcal,target,remaining,caption] of [
     expect(layout.verticalGap).toBeGreaterThanOrEqual(0);
     expect(Math.abs(layout.horizontalOffset)).toBeLessThan(2);
     await expect(card.locator('.reading small')).toHaveText(caption);
+    if(width===836){
+      await expect(card.getByText('188 % cilja',{exact:true})).toBeVisible();
+      await expect(card.getByText('88 % iznad cilja',{exact:true})).toBeVisible();
+      await expect(card.locator('.goal-fill')).toHaveCSS('stroke','rgb(132, 224, 176)');
+      await expect(card.locator('.excess-fill')).toHaveCSS('stroke','rgb(242, 139, 136)');
+    }else{
+      await expect(card.locator('.excess-fill')).toHaveCount(0);
+      if(width===1024)await expect(card.getByText('100 % cilja',{exact:true})).toBeVisible();
+    }
     await expect(card.locator('.side').last().locator('strong')).toHaveText(width===320?'—':width===1440?'0':'701');
+    const workouts=card.getByRole('region',{name:'Kalorije po treningu'});
+    if(width===320){
+      await expect(workouts).toHaveCount(0);
+    }else if(width===1440){
+      await expect(workouts).toContainText('nema zabilježenih treninga');
+    }else{
+      await expect(workouts.getByRole('listitem')).toHaveText([
+        /Trčanje.*403 aktivnih kcal/, /Sobni bicikl.*280 kcal.*Ukupno za trening/, /Indoor cardio.*Kalorije nisu dostupne/,
+      ]);
+      await expect(workouts).toContainText('Popis treninga može biti nepotpun.');
+    }
     await expect(card.getByText('70 / 330 g')).toBeVisible();
     await expect(card.getByText('4 g',{exact:true})).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
