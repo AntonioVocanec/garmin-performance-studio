@@ -204,7 +204,6 @@
 @media (min-width: 900px) {
   .nutrition-day-summary {grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap:32px}
   .nutrition-day-summary > header, .nutrition-day-summary > .completion {grid-column:1/-1}
-  .nutrition-day-summary > .balance {align-self:center}
 }
 
 .nutrition-receipt-fields {

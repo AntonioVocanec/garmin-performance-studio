@@ -53,13 +53,13 @@
       </div>
     </div>
     <div class="side"><span>Aktivno</span><strong>{fmt(garmin?.activeCalories,0)}</strong><small>kcal · Garmin</small></div>
+    {#if ratio!==null}
+      <p class="goal-progress">
+        <strong>{fmt(ratio*100)} % cilja</strong>
+        {#if excessPercent!==null}<span>{excessPercent<.5?'< 1':fmt(excessPercent)} % iznad cilja</span>{/if}
+      </p>
+    {/if}
   </div>
-  {#if ratio!==null}
-    <p class="goal-progress">
-      <strong>{fmt(ratio*100)} % cilja</strong>
-      {#if excessPercent!==null}<span>{excessPercent<.5?'< 1':fmt(excessPercent)} % iznad cilja</span>{/if}
-    </p>
-  {/if}
   {#if workoutEnergy?.workoutStatus}
     <section class="workouts" aria-label="Kalorije po treningu">
       <h4>Kalorije po treningu</h4>
@@ -138,7 +138,7 @@
   .reading {position:absolute; inset:22% 0 0; align-content:center}
   .reading strong {font-size:clamp(1.4rem,3vw,2.25rem); line-height:1.1}
   .reading small {font-size:var(--text-caption); color:var(--text)}
-  .goal-progress {display:flex;justify-content:center;flex-wrap:wrap;gap:4px 12px;margin:0 0 12px;font-size:var(--text-detail)}
+  .goal-progress {grid-column:1/-1;display:flex;justify-content:center;flex-wrap:wrap;gap:4px 12px;margin:4px 0 0;font-size:var(--text-detail)}
   .goal-progress span {color:var(--rose)}
   .workouts {margin:12px 0 16px;padding:12px 0;border-block:1px solid var(--line)}
   .workouts ul {margin:4px 0 0;padding:0;list-style:none}
@@ -149,6 +149,10 @@
   .workout-reading {text-align:right}
   .workout-reading strong {font-variant-numeric:tabular-nums}
   .workouts p {margin:4px 0 0;color:var(--muted);font-size:var(--text-detail)}
+  @media (min-width:900px) {
+    .balance {grid-column:1/-1;justify-self:center;width:min(100%,36rem)}
+    .workouts {margin:0;padding:0;border:0}
+  }
   .macros {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 20px; margin-block:12px 4px}
   .macro {display:flex; flex-direction:column; justify-content:space-between; gap:4px; --accent:var(--cyan)}
   .protein {--accent:var(--violet)} .fat {--accent:var(--amber)}

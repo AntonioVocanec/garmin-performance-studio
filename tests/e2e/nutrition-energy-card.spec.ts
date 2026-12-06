@@ -5,7 +5,7 @@ for (const [width,kcal,target,remaining,caption] of [
   [390,'558','2062','1.504','kcal do cilja'],
   [836,'3877','2062','1.815','kcal iznad cilja'],
   [1024,'2062','2062','0','kcal · na cilju'],
-  [1440,'0','2062','2.062','kcal do cilja'],
+  [1440,'5145','4045','1.100','kcal iznad cilja'],
   [320,null,null,'—','kcal do cilja'],
 ] as const) {
   test('daily energy budget at '+width+' px',async({page},info)=>{
@@ -40,10 +40,23 @@ for (const [width,kcal,target,remaining,caption] of [
     });
     expect(layout.verticalGap).toBeGreaterThanOrEqual(0);
     expect(Math.abs(layout.horizontalOffset)).toBeLessThan(2);
+    if(target!==null){
+      const positions=await card.evaluate(node=>{
+        const gauge=node.querySelector('.gauge')!.getBoundingClientRect();
+        const progress=node.querySelector('.goal-progress')!.getBoundingClientRect();
+        const card=node.getBoundingClientRect();
+        const center=(rect:DOMRect)=>rect.left+rect.width/2;
+        return {verticalGap:progress.top-gauge.bottom,gaugeOffset:center(gauge)-center(card),
+          progressOffset:center(progress)-center(gauge)};
+      });
+      expect(positions.verticalGap).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(positions.gaugeOffset)).toBeLessThan(2);
+      expect(Math.abs(positions.progressOffset)).toBeLessThan(2);
+    }
     await expect(card.locator('.reading small')).toHaveText(caption);
-    if(width===836){
-      await expect(card.getByText('188 % cilja',{exact:true})).toBeVisible();
-      await expect(card.getByText('88 % iznad cilja',{exact:true})).toBeVisible();
+    if(width===836||width===1440){
+      await expect(card.getByText(width===836?'188 % cilja':'127 % cilja',{exact:true})).toBeVisible();
+      await expect(card.getByText(width===836?'88 % iznad cilja':'27 % iznad cilja',{exact:true})).toBeVisible();
       await expect(card.locator('.goal-fill')).toHaveCSS('stroke','rgb(132, 224, 176)');
       await expect(card.locator('.excess-fill')).toHaveCSS('stroke','rgb(242, 139, 136)');
     }else{
