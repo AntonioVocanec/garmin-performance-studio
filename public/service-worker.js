@@ -1,9 +1,11 @@
-const CACHE_NAME = "garmin-performance-shell-v2";
+const CACHE_NAME = "garmin-performance-shell-v4";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
+  "/icons/icon-180.png?v=4",
+  "/icons/icon-192.png?v=4",
+  "/icons/icon-512.png?v=4",
+  "/icons/icon-512-maskable.png?v=4",
 ];
 
 self.addEventListener("install", (event) => {
@@ -39,7 +41,24 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  const isAppAsset = url.pathname === "/manifest.webmanifest" || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/assets/");
+  if (url.pathname === "/manifest.webmanifest") {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      try {
+        const response = await fetch(request, { cache: "no-cache" });
+        if (response.ok) {
+          await cache.put(request, response.clone()).catch(() => undefined);
+          return response;
+        }
+        return (await cache.match(request)) || response;
+      } catch {
+        return (await cache.match(request)) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  const isAppAsset = url.pathname.startsWith("/icons/") || url.pathname.startsWith("/assets/");
   if (!isAppAsset) return;
   event.respondWith(
     caches.match(request).then((cached) => cached || fetch(request).then((response) => {
