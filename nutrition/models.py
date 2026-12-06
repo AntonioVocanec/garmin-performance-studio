@@ -9,6 +9,7 @@ Number = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=3, allow_i
 Positive = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3, allow_inf_nan=False)]
 Money = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4, allow_inf_nan=False)]
 Meal = Literal['breakfast', 'morning_snack', 'lunch', 'snack', 'dinner', 'evening_snack']
+RecipeCategory = Literal[Meal, 'dessert']
 OPTIONAL_MEALS = frozenset({'morning_snack', 'evening_snack'})
 Location = Literal['pantry', 'fridge', 'freezer']
 
@@ -248,7 +249,7 @@ class Recipe(Input):
     portions: Positive
     minutes: int | None = Field(default=None, ge=0, le=2880)
     method: Literal['instant_pot', 'one_pot', 'oven', 'air_fryer', 'other'] = 'other'
-    category: Meal = 'lunch'
+    category: RecipeCategory = 'lunch'
     ingredients: list[Ingredient] = Field(min_length=1, max_length=100)
     steps: list[Annotated[str, Field(min_length=1, max_length=2000)]] = Field(default_factory=list, max_length=100)
     tags: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=30)
@@ -432,7 +433,7 @@ class AICreativeBrief(Input):
     maxMinutes: int | None = Field(default=None, ge=0, le=2880)
     budget: Money | None = None
     method: Literal['instant_pot', 'one_pot', 'oven', 'air_fryer', 'other'] | None = None
-    category: Meal
+    category: RecipeCategory
     tags: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(default_factory=list, max_length=30)
     notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1500)] = ''
     preferences: list[str] = Field(default_factory=list, max_length=35)
@@ -502,7 +503,7 @@ class AICreativeStep(AIStep):
 class AICreativeProposal(AIProposal):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
     method: Literal['instant_pot', 'one_pot', 'oven', 'air_fryer', 'other']
-    category: Meal
+    category: RecipeCategory
     tags: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]] = Field(max_length=30)
     iconId: str = Field(max_length=40, pattern=r'^[a-z][a-z0-9-]*$')
     ingredients: list[AICreativeIngredient] = Field(min_length=1, max_length=20)

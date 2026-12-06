@@ -121,7 +121,7 @@ for (const width of [320, 1440]) {
     await minutes.fill('25');
     await prepMethod.selectOption('oven');
     await tags.fill('vegetarijansko');
-    await meal.selectOption('dinner');
+    await meal.selectOption({label:'Desert'});
     expect((await minutes.boundingBox())!.y).toBeGreaterThan((await title.boundingBox())!.y);
     expect((await author.boundingBox())!.y).toBeGreaterThan((await meal.boundingBox())!.y);
     await author.fill('Testna kuhinja');
@@ -176,14 +176,14 @@ for (const width of [320, 1440]) {
     const saved = (await savedResponse.json()).data;
     await expect(editor).toBeHidden();
     await expect(edit).toBeFocused();
-    expect(saved).toMatchObject({ minutes: 25, method: 'oven', tags: ['vegetarijansko'], category: 'dinner',
+    expect(saved).toMatchObject({ minutes: 25, method: 'oven', tags: ['vegetarijansko'], category: 'dessert',
       version:2,steps:['Pripremi i sjedini sastojke.'],stepIngredients:[[1]],aiReviewNotes:note });
     expect(savedResponse.request().postDataJSON().aiReviewNotes).toBe(note);
     await card.getByRole('button', { name: 'Uredi', exact: true }).click();
     await expect(minutes).toHaveValue('25');
     await expect(prepMethod).toHaveValue('oven');
     await expect(tags).toHaveValue('vegetarijansko');
-    await expect(meal).toHaveValue('dinner');
+    await expect(meal).toHaveValue('dessert');
     await expect(notes).toHaveValue(note);
     await editor.getByRole('button',{name:'Zatvori',exact:true}).click();
     await expect(card).toContainText('Testna kuhinja');
@@ -193,7 +193,12 @@ for (const width of [320, 1440]) {
     const historical = await request.get('/api/nutrition/recipes/versions/' + oldRecipe.versionId);
     expect((await historical.json()).data).toMatchObject({ author: null, website: null, iconId: null, steps:recipeData.steps });
     const duplicate = await request.post('/api/nutrition/recipes/' + oldRecipe.id + '/duplicate');
-    expect((await duplicate.json()).data).toMatchObject({ author: 'Testna kuhinja', website: 'https://example.com/recept', iconId: 'apple' });
+    expect((await duplicate.json()).data).toMatchObject({ author: 'Testna kuhinja', website: 'https://example.com/recept', iconId: 'apple',category:'dessert' });
+    await card.getByRole('link',{name:'Evidentiraj porciju'}).click();
+    const diary=page.getByRole('dialog',{name:'Dodaj obrok'});
+    await expect(diary.getByRole('combobox',{name:'Obrok',exact:true})).toHaveValue('snack');
+    await expect(diary.getByRole('option',{name:'Desert',exact:true})).toHaveCount(0);
+    await diary.getByRole('button',{name:'Zatvori',exact:true}).click();
     const legacyEdit = await request.patch('/api/nutrition/recipes/' + oldRecipe.id, {
       data: { ...recipeData, expectedVersion: saved.version },
     });

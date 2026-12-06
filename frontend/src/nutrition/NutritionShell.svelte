@@ -161,8 +161,12 @@
  const diaryMealLabels=$derived(Object.fromEntries(mealChoices.map(({key,label})=>[key,label])));
  const calorieGoal=$derived(dailyCalories(diary?.targets.calories));
  const caloriesByMeal=$derived(mealCalories(profile.mealTargets,calorieGoal,enabledMeals.map(meal=>meal.key)));
- const recipeCategories=$derived(Object.fromEntries(mealChoices
-   .filter(meal=>meal.enabled||meal.key===recipeEdit?.category||meal.key===(recipeDraft?.recipe.category??'lunch')).map(({key,label})=>[key,label])));
+ const recipeCategories=$derived({
+   ...Object.fromEntries(mealChoices
+     .filter(meal=>meal.enabled||meal.key===recipeEdit?.category||meal.key===(recipeDraft?.recipe.category??'lunch'))
+     .map(({key,label})=>[key,label])),
+   dessert:'Desert',
+ });
  const dayMeals=$derived(mealChoices.map(meal=>({
    ...meal, targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
  })).filter(meal=>meal.enabled||meal.entries.length));
@@ -622,7 +626,9 @@
  function openLinkedMeal(source:{portionId?:string;recipe?:Recipe}){
    // The dashboard handles the anchor at document level before opening the form.
    const day=date;
-   requestAnimationFrame(()=>{if(isDailyView&&date===day)void openMeal({source,meal:source.recipe?.category??'lunch'})});
+   const category=source.recipe?.category;
+   const meal=category==='dessert'?'snack':category??'lunch';
+   requestAnimationFrame(()=>{if(isDailyView&&date===day)void openMeal({source,meal})});
  }
  function mealClosed(){
    if(mealDialog.open)return;
