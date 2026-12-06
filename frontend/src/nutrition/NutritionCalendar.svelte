@@ -112,7 +112,7 @@
       : mode==='garmin'?status==='under'?'Procijenjeni deficit':'Procijenjeni suficit':status==='under'?'Ispod budžeta':'Iznad budžeta';
    const showRatio=ratio!==null&&(mode==='budget'||compared);
    return {intake,label,status,difference:day<=todayDate&&compared?difference:null,progress:showRatio&&ratio!==null?Math.min(100,ratio*100):0,
-     percent:showRatio&&ratio!==null?fmt(ratio*100,1)+' %':''};
+     percent:showRatio&&ratio!==null?fmt(ratio*100)+' %':''};
  }
 </script>
 

@@ -1,13 +1,12 @@
 <script lang="ts">
  import {tick} from 'svelte';
- import type {Nutrients,RecipeDetailNutrient,RecipeNutrition} from '../lib/nutritionApi';
+ import {fmt,fmtMicronutrient,type Nutrients,type RecipeDetailNutrient,type RecipeNutrition} from '../lib/nutritionApi';
 
  let {name,nutrition}:{name:string;nutrition:RecipeNutrition}=$props();
  const titleId=$props.id();
  let dialog=$state<HTMLDialogElement>();
  let trigger=$state<HTMLButtonElement>();
  let heading=$state<HTMLHeadingElement>();
- const precision=new Intl.NumberFormat('hr-HR',{maximumSignificantDigits:4});
  const fats=[
    ['monounsaturatedFat','Jednostruko nezasićene masti'],
    ['polyunsaturatedFat','Višestruko nezasićene masti'],
@@ -25,8 +24,8 @@
    nutrition.micronutrients.find(item=>item.name.toLocaleLowerCase('hr')==='natrij'&&item.unit==='mg'));
  const energy=$derived(nutrition.nutrients.kcal);
 
- function amount(value:string|null|undefined,unit:string,partial=false){
-   return value==null?'Nema podatka':(partial?'Najmanje ':'')+precision.format(Number(value))+' '+unit;
+ function amount(value:string|null|undefined,unit:string,partial=false,format=fmt){
+   return value==null?'Nema podatka':(partial?'Najmanje ':'')+format(value)+' '+unit;
  }
  async function show(){
    dialog?.showModal();
@@ -58,7 +57,7 @@
      <span>Energija</span>
      {#if energy!=null}
        {#if nutrition.partial.kcal}<small>Najmanje</small>{/if}
-       <strong>{precision.format(Number(energy))}</strong>
+       <strong>{fmt(energy)}</strong>
        <span>kcal</span>
      {:else}
        <span class="quiet">Nema podatka</span>
@@ -108,7 +107,7 @@
        <dl>
          {#each group.items as item (item.key??item.name+':'+item.unit)}
            <div class="nutrient-row"><dt>{item.name}</dt>
-             <dd>{amount(item.value,item.unit==='ug'?'µg':item.unit,item.partial)}</dd></div>
+             <dd>{amount(item.value,item.unit==='ug'?'µg':item.unit,item.partial,fmtMicronutrient)}</dd></div>
          {/each}
        </dl>
      {:else if group.key==='minerals'&&sodium}

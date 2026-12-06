@@ -2,7 +2,7 @@
  import {onDestroy,onMount} from 'svelte';
  import {DashboardApiError,requestJson} from '../lib/api';
  import {exactPhotoFood,foodStateLabels,matchingFoods,shorterPhotoFoodQuery} from '../lib/foodSearch';
- import {fmt,mealLabels,nutritionApi,type Food,type MicronutrientTotal,type Nutrients} from '../lib/nutritionApi';
+ import {fmt,fmtMicronutrient,mealLabels,nutritionApi,type Food,type MicronutrientTotal,type Nutrients} from '../lib/nutritionApi';
  import {prepareMealImage} from '../lib/mealImage';
  import CatalogEditor from './CatalogEditor.svelte';
 
@@ -44,7 +44,7 @@
  function declarationLabel(food:Food){
    const basis=food.nutritionData?.basis==='100ml'?'100 ml':'100 g';
    const state=foodStateLabels[food.state]??'stanje nepoznato';
-   const energy=food.nutrients.kcal==null?'energija nepoznata':`${fmt(food.nutrients.kcal,3)} kcal / ${basis}`;
+   const energy=food.nutrients.kcal==null?'energija nepoznata':`${fmt(food.nutrients.kcal)} kcal / ${basis}`;
    return `${state} · ${energy}`;
  }
  function clearPhoto(){
@@ -302,10 +302,10 @@
          </div>
        {/if}
        {#if calculated}
-         <p>Prema deklaraciji · {fmt(calculated.nutrients.kcal,3)} kcal</p>
+         <p>Prema deklaraciji · {fmt(calculated.nutrients.kcal)} kcal</p>
          <p class="quiet">
            {#each Object.entries(macroLabels) as [key,label],i}
-             {i?' · ':''}{label} {fmt(calculated.comparableNutrients[key as keyof typeof macroLabels],3)} g
+             {i?' · ':''}{label} {fmt(calculated.comparableNutrients[key as keyof typeof macroLabels])} g
            {/each}
          </p>
          <details>
@@ -313,13 +313,13 @@
            {#if calculated.micronutrients.length}
              <ul>
                {#each calculated.micronutrients as micro (micro.key)}
-                 <li>{micro.name} · {fmt(micro.value,3)} {micro.unit==='ug'?'µg':micro.unit}</li>
+                 <li>{micro.name} · {fmtMicronutrient(micro.value)} {micro.unit==='ug'?'µg':micro.unit}</li>
                {/each}
              </ul>
            {:else}<p class="quiet">Deklaracija nema podatke o mikronutrijentima.</p>{/if}
          </details>
        {:else if item.estimate}
-         <p class="quiet">Procjena energije · {fmt(energyValues[index],3)} kcal</p>
+         <p class="quiet">Procjena energije · {fmt(energyValues[index])} kcal</p>
        {:else if item.food && validQuantity(item.amount) && !previewError}
          <p class="quiet" role="status">Izračunavam nutritivne vrijednosti…</p>
        {/if}
@@ -342,7 +342,7 @@
    {/if}
    {#if energyValues.some(value=>value!==null)}
      <p><strong>{energyValues.some(value=>value===null)?'Energija poznatih stavki':'Ukupna energija obroka'} ·
-       {fmt(energyValues.reduce<number>((sum,value)=>sum+Number(value??0),0),3)} kcal</strong></p>
+       {fmt(energyValues.reduce<number>((sum,value)=>sum+Number(value??0),0))} kcal</strong></p>
    {/if}
    <button class="btn nutrition-primary" type="button" disabled={!valid||!previewReady||saving} onclick={save}>{confirmShortage?'Spremi unatoč manjku':'Spremi obrok'}</button>
  {/if}

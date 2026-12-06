@@ -61,7 +61,7 @@ test('creates a basic recipe from three ingredients, retries logging and uses a 
   const [recipe]=matchingRecipes;
   expect(recipe).toMatchObject({minutes:null,steps:['Pripremi i sjedini sastojke.'],stepIngredients:[[1,2,3]],version:1});
   expect((await postedRecipe).postDataJSON().steps).toEqual([]);
-  await expect(diary.getByRole('combobox',{name:'Odaberi',exact:true})).toHaveValue(recipe.versionId);
+  await expect(diary.getByRole('button',{name:new RegExp(name)})).toHaveAttribute('aria-pressed','true');
   await amount.fill('0,5');
   await page.route('**/api/nutrition/diary/entries',route=>route.fulfill({
     status:503,json:{ok:false,error:'Probni prekid spremanja.'},
@@ -164,10 +164,10 @@ test('recalculates the recipe and one portion independently while editing',async
   const preview=page.getByRole('region',{name:'Vrijednosti po porciji'});
   const amount=(label:string)=>preview.locator('dl div').filter({has:page.getByText(label,{exact:true})}).locator('dd');
   await expect(amount('Energija')).toHaveText('15 kcal');
-  await expect(amount('Proteini')).toHaveText('Najmanje 0,5 g');
+  await expect(amount('Proteini')).toHaveText('Najmanje 1 g');
   await expect(amount('Masti')).toHaveText('0 g');
   await expect(amount('Vlakna')).toHaveText('Nema podatka');
-  await expect(amount('Vitamin C')).toHaveText('Najmanje 2,5 mg');
+  await expect(amount('Vitamin C')).toHaveText('Najmanje 3 mg');
   await portions.fill('0');
   await expect(preview.getByRole('status')).toContainText('Provjeri količine');
   await expect(preview.locator('dl')).toHaveCount(0);
@@ -182,7 +182,7 @@ test('recalculates the recipe and one portion independently while editing',async
   await expect(page.getByText('120 kcal ukupno · 20 kcal po porciji')).toBeVisible();
   await page.getByRole('button',{name:'Broj porcija · 6',exact:true}).click();
   await expect(amount('Energija')).toHaveText('20 kcal');
-  await expect(amount('Vitamin C')).toHaveText('Najmanje 2,5 mg');
+  await expect(amount('Vitamin C')).toHaveText('Najmanje 3 mg');
 });
 
 test('twelve-portion recipe separates scaling from confirmed intake and preserves its declaration', async({page,request})=>{

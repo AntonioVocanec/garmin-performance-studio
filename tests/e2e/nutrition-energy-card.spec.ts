@@ -44,8 +44,19 @@ for (const [width,kcal,target,remaining,caption] of [
     const toggle=card.getByRole('switch',{name:'Dnevnik je potpun'});
     await toggle.press('Space');
     await expect(toggle).toBeChecked();
-    await card.getByRole('button',{name:'Uredi ciljeve prehrane'}).click();
-    await expect(page.locator('.nutrition-profile')).toHaveAttribute('open','');
+    const settings=card.getByRole('button',{name:'Uredi ciljeve prehrane'});
+    await settings.click();
+    const modal=page.getByRole('dialog',{name:'Profil i ciljevi prehrane'});
+    await expect(modal.getByRole('heading',{name:'Profil i ciljevi prehrane'})).toBeFocused();
+    expect(await modal.evaluate(element=>element.matches(':modal')&&element.scrollWidth<=element.clientWidth+1)).toBe(true);
+    const calories=modal.getByLabel('Energija · kcal',{exact:true});
+    const savedCalories=await calories.inputValue();
+    await calories.fill('2900');
+    await page.keyboard.press('Escape');
+    await expect(modal).toBeHidden();
+    await expect(settings).toBeFocused();
+    await settings.click();
+    await expect(calories).toHaveValue(savedCalories);
   });
 }
 
@@ -86,4 +97,52 @@ test('completed diary shows its streak, week and a 28-day average with historica
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   await expect(summary).toBeHidden();
+});
+
+test('shows known fiber with partial coverage, including recorded zero',async({page,request})=>{
+  const create=async(path:string,data:object)=>{
+    const response=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(response.ok(),await response.text()).toBe(true);
+    return (await response.json()).data;
+  };
+  const names=['Vlakna 37,565','Vlakna nula','Vlakna nepoznata'];
+  const foods=[];
+  for(const [index,fiber] of ['37.565','0',null].entries()){
+    foods.push(await create('/foods',{name:names[index]+' '+crypto.randomUUID(),source:'Test',nutrients:{kcal:100,fiber,carbs:'15.75',sugars:fiber===null?null:'4.75',saturatedFat:fiber===null?null:'1.6'}}));
+  }
+  const [mixed,zero,unknown]=['2024-02-13','2024-02-14','2024-02-15'];
+  for(const [date,indices] of [[mixed,[0,1,2]],[zero,[1,2]],[unknown,[2]]] as const){
+    for(const index of indices){
+      await create('/diary/entries',{date,meal:'lunch',kind:'food',sourceId:foods[index].id,quantity:'100',consumeInventory:false});
+    }
+  }
+  await mockDashboardApi(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#nutrition-overview');
+  const dateInput=page.locator('#date');
+  const fiber=page.getByRole('article',{name:'Energija'}).locator('.macro.fiber');
+  for(const [date,value,coverage] of [[mixed,'Evidentirano 38','Podaci iz 2 od 3 unosa'],
+    [zero,'Evidentirano 0','Podaci iz 1 od 2 unosa'],[unknown,'—',null]] as const){
+    await dateInput.fill(date);
+    await dateInput.dispatchEvent('change');
+    await expect(fiber.locator('strong')).toContainText(value);
+    if(coverage) await expect(fiber).toContainText(coverage);
+    else await expect(fiber.getByText('Podaci iz',{exact:false})).toHaveCount(0);
+  }
+  const response=await request.get('/api/nutrition/analytics?summary=true&start='+mixed+'&end='+unknown);
+  expect(response.ok()).toBe(true);
+  const [trend]=(await response.json()).data;
+  expect(trend.nutrients).toMatchObject({fiber:null,sugars:null,saturatedFat:null});
+  expect(trend.partialNutrients).toMatchObject({fiber:'37.565',sugars:'9.5',saturatedFat:'3.2'});
+  await page.goto('/#nutrition-trends');
+  await dateInput.fill(unknown);
+  await dateInput.dispatchEvent('change');
+  const chart=page.locator('#nutrition-macro-chart');
+  await page.getByRole('button',{name:/^Ugljikohidrati/}).click();
+  await expect(chart).toHaveAttribute('aria-label',/Ugljikohidrati: 47 g · Prema zapisima/);
+  await page.getByRole('button',{name:/^Šećeri/}).click();
+  await expect(chart).toHaveAttribute('aria-label',/Šećeri: 10 g · Djelomičan unos/);
+  await page.getByRole('button',{name:/^Zasićene masti/}).click();
+  await expect(chart).toHaveAttribute('aria-label',/Zasićene masti: 3 g · Djelomičan unos/);
+  await expect(page.getByRole('button',{name:/^Dodani šećeri/})).toHaveCount(0);
 });

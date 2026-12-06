@@ -1,6 +1,6 @@
 <script lang="ts">
  import {analytics, shift, numberText as fmt} from '../lib/analyticsApi';
- import {nutritionApi, type Energy, type MicronutrientTotal} from '../lib/nutritionApi';
+ import {fmtMicronutrient,nutritionApi, type Energy, type MicronutrientTotal} from '../lib/nutritionApi';
  import {dailyEnergy, type TrendDay} from '../lib/nutritionTrends';
  import {comparisonDayNutrients, type RecoveryContext} from '../lib/nutritionRecovery';
 
@@ -70,7 +70,7 @@
  <details><summary>Vitamini i minerali prethodnog dana</summary>
    {#if items.length}
      <ul>{#each items as item}
-       <li>{item.name} · {item.partial?'najmanje ':''}{fmt(item.value,2)} {item.unit==='ug'?'µg':item.unit}{item.estimated?' · procjena':''}</li>
+       <li>{item.name} · {item.partial?'najmanje ':''}{fmtMicronutrient(item.value)} {item.unit==='ug'?'µg':item.unit}{item.estimated?' · procjena':''}</li>
      {/each}</ul>
    {:else}<p class="quiet">Nema zapisanih vrijednosti.</p>{/if}
  </details>
@@ -109,8 +109,8 @@
          <dl>
            {#if workout.isRun&&workout.pace!==null}<div><dt>Prosječni tempo</dt><dd>{pace(workout.pace)}</dd></div>{/if}
            {#if workout.pulse!==null}<div><dt>Prosječni puls</dt><dd>{fmt(workout.pulse)} otk./min</dd></div>{/if}
-           {#if workout.rpe!==null}<div><dt>Zabilježeni napor</dt><dd>{fmt(workout.rpe)} / 10</dd></div>{/if}
-           <div><dt>Zbroj opterećenja</dt><dd>{fmt(selected.load)}{selected.workouts.length>1?' · više aktivnosti':''}</dd></div>
+           {#if workout.rpe!==null}<div><dt>Zabilježeni napor</dt><dd>{fmt(workout.rpe,1)} / 10</dd></div>{/if}
+           <div><dt>Zbroj opterećenja</dt><dd>{fmt(selected.load,1)}{selected.workouts.length>1?' · više aktivnosti':''}</dd></div>
          </dl>
          {#if workout.isRun}
            <p class="quiet">Trening {dayLabel(selected.date)} · usporedba s prethodnih 7 dana ({comparisonDates})</p>
@@ -143,7 +143,7 @@
            <details><summary>Opterećenje po aktivnosti</summary>
              <p class="quiet">Zbroj Garminovih ocjena za aktivnosti zabilježene tog dana.</p>
              <dl>{#each selected.workouts as item (item.id)}
-               <div><dt>{item.name||'Trening'}</dt><dd>{fmt(item.load)}</dd></div>
+               <div><dt>{item.name||'Trening'}</dt><dd>{fmt(item.load,1)}</dd></div>
              {/each}</dl>
            </details>
          {/if}

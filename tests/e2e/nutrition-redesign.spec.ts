@@ -420,11 +420,13 @@ test('meal dialog validates each source in Croatian and preserves successful log
   });
   const trigger = page.getByRole('button',{name:'Dodaj unos · Ručak'});
   const dialog = page.getByRole('dialog',{name:'Dodaj obrok'});
-  const kind = dialog.getByRole('combobox',{name:'Vrsta'});
+  const tabs = dialog.getByRole('tablist',{name:'Odabir unosa'});
   const source = dialog.getByRole('combobox',{name:'Odaberi',exact:true});
   const submit = dialog.getByRole('button',{name:'Potvrdi unos'});
   const error = dialog.locator('#meal-source-error');
-  const date = await page.locator('#date').inputValue();
+  const dateInput=page.locator('#date');
+  await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  const date=await dateInput.inputValue();
   const diaryCount = async () => {
     const response = await request.get('/api/nutrition/diary?date='+date);
     expect(response.ok()).toBe(true);
@@ -442,7 +444,7 @@ test('meal dialog validates each source in Croatian and preserves successful log
     await page.setViewportSize({width,height:900});
     await trigger.click();
     await expect(dialog).toBeVisible();
-    await expect(kind.getByRole('option')).toHaveText(['Namirnica','Recept']);
+    await expect(tabs.getByRole('tab')).toHaveText(['Nedavne namirnice','Prethodni obroci','Recepti']);
     await submit.press('Enter');
     await expect(source).toBeFocused();
     await expect(source).toHaveAccessibleDescription('Odaberi namirnicu.');
@@ -464,12 +466,14 @@ test('meal dialog validates each source in Croatian and preserves successful log
   for (const [index,[type,id,message]] of cases.entries()) {
     await trigger.click();
     await expect(error).toBeHidden();
-    await kind.selectOption(type);
+    if(type==='recipe')await tabs.getByRole('tab',{name:'Recepti',exact:true}).click();
     await submit.press('Enter');
-    await expect(source).toBeFocused();
-    await expect(source).toHaveAccessibleDescription(message);
+    const invalid=type==='recipe'?dialog.getByRole('list',{name:'Spremljeni recepti'}):source;
+    await expect(invalid).toBeFocused();
+    await expect(invalid).toHaveAccessibleDescription(message);
     expect(sent).toHaveLength(index);
-    await source.selectOption(id);
+    if(type==='recipe')await invalid.locator('[data-recipe-version="'+id+'"]').click();
+    else await source.selectOption(id);
     await expect(error).toBeHidden();
     const amount=dialog.getByLabel(/Količina ·/);
     await amount.clear();

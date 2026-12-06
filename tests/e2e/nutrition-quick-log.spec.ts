@@ -96,7 +96,7 @@ test('camera actions stay visible with a long recent foods list and a reduced vi
   await expect(camera).toBeInViewport({ratio:1});
   await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).focus();
   await page.setViewportSize({width:320,height:420});
-  await dialog.locator('form').evaluate(form=>form.scrollTop=form.scrollHeight);
+  await dialog.locator('.meal-dialog-scroll').evaluate(panel=>panel.scrollTop=panel.scrollHeight);
   await expect(camera).toBeInViewport({ratio:1});
   await expect(camera.getByRole('button',{name:'Fotografiraj obrok'})).toBeInViewport({ratio:1});
   const close=dialog.getByRole('button',{name:'Zatvori',exact:true});
@@ -136,7 +136,7 @@ test('repeats only the same meal from earlier this week and commits the whole me
   await page.locator('#date').fill(destination);
   await page.locator('#date').dispatchEvent('change');
   await page.getByRole('button',{name:'Dodaj unos · Doručak'}).click();
-  await page.getByRole('button',{name:'Prethodni obroci',exact:true}).click();
+  await page.getByRole('tab',{name:'Prethodni obroci',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Prethodni obroci'});
   const list=dialog.getByRole('list',{name:'Prethodni obroci ovog tjedna'});
   await expect(list.getByRole('listitem')).toHaveCount(1);
@@ -166,4 +166,42 @@ test('repeats only the same meal from earlier this week and commits the whole me
   expect(entries).toHaveLength(3);
   expect(entries).toEqual(expect.arrayContaining(names.map((name,index)=>expect.objectContaining({name,meal:'breakfast',quantity:index?'50':'75',nutrients:expect.objectContaining({kcal:index?'50':'75'})}))));
   expect((await read('/diary?date='+monday)).entries.filter((entry:{name:string;meal:string})=>entry.name.includes(token)&&entry.meal==='breakfast')).toHaveLength(3);
+});
+
+test('keyboard tabs show alphabetic recipes and keep quick actions and confirmation visible',async({page})=>{
+  await mockDashboardApi(page);
+  await page.setViewportSize({width:320,height:500});
+  await page.route('**/api/nutrition/recipes',route=>route.fulfill({json:{ok:true,data:[
+    {versionId:'z',name:'Zobena kaša',portions:'2',perPortion:{kcal:'215'}},
+    {versionId:'p',name:'Palačinke',portions:'4',perPortion:{kcal:'100'}},
+    {versionId:'a',name:'Aromatična riža',portions:'3',perPortion:{kcal:'200'}},
+  ]}}));
+  await page.route('**/api/nutrition/diary/entries',route=>{
+    expect(route.request().postDataJSON()).toMatchObject({kind:'recipe',sourceId:'a',quantity:'0.5',meal:'lunch'});
+    return route.fulfill({json:{ok:true,data:{}}});
+  });
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
+  const recent=dialog.getByRole('tab',{name:'Nedavne namirnice'});
+  await expect(recent).toBeFocused();
+  await recent.press('End');
+  const recipes=dialog.getByRole('tab',{name:'Recepti',exact:true});
+  await expect(recipes).toBeFocused();
+  await expect(recipes).toHaveAttribute('aria-selected','true');
+  const list=dialog.getByRole('list',{name:'Spremljeni recepti'});
+  await expect(list.locator('strong')).toHaveText(['Aromatična riža','Palačinke','Zobena kaša']);
+  const quick=dialog.getByRole('group',{name:'Brzi unos'});
+  const confirm=dialog.getByRole('button',{name:'Potvrdi unos',exact:true});
+  await expect(quick).toBeInViewport({ratio:1});
+  await list.getByRole('button',{name:/Aromatična riža/}).click();
+  await dialog.getByLabel('Količina · porcija').fill('0,5');
+  await expect(confirm).toBeInViewport({ratio:1});
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await quick.getByRole('button',{name:'Skeniraj barkod'}).click();
+  const scan=page.getByRole('dialog',{name:'Skeniraj barkod'});
+  await scan.getByRole('button',{name:'Zatvori brzi unos'}).click();
+  await expect(quick.getByRole('button',{name:'Skeniraj barkod'})).toBeFocused();
 });

@@ -49,7 +49,7 @@ test('meal settings preserve old entries and history while limiting new entries 
   await breakfast.getByRole('button',{name:/Dodaj unos/}).click();
   const meal=page.getByRole('dialog',{name:'Dodaj obrok'});
   await expect(meal.getByRole('combobox',{name:'Obrok',exact:true}).getByRole('option')).toHaveText(['Doručak · 6–7 h','Ručak','Međuobrok']);
-  await meal.getByRole('button',{name:'Prethodni obroci',exact:true}).click();
+  await meal.getByRole('tab',{name:'Prethodni obroci',exact:true}).click();
   const history=page.getByRole('dialog',{name:'Prethodni obroci'});
   await expect(history.getByRole('list',{name:'Prethodni obroci ovog tjedna'})).toContainText(name);
   await expect(history).toContainText('Doručak · 6–7 h');
@@ -227,7 +227,7 @@ test('offers six fixed slots and supports targets, logging and history for optio
 
   await selectDate(following);
   await snack.getByRole('button',{name:/Dodaj unos/}).click();
-  await modal.getByRole('button',{name:'Prethodni obroci'}).click();
+  await modal.getByRole('tab',{name:'Prethodni obroci'}).click();
   const history=page.getByRole('dialog',{name:'Prethodni obroci'});
   await expect(history.getByRole('list',{name:'Prethodni obroci ovog tjedna'})).toContainText(name);
   await history.getByRole('button',{name:/Ponovi obrok/}).click();

@@ -112,9 +112,9 @@ test.describe('Nutrition chart day coverage', () => {
     await page.setViewportSize({width:390,height:844});
     const rows = dates.slice(0, 3).map((date,index) => ({
       ...missingDay(date),
-      nutrients: { ...missingDay(date).nutrients, fiber: ['35','45',null][index], addedSugars: index===0?'0':null },
+      nutrients: { ...missingDay(date).nutrients, fiber: ['35','45',null][index], sugars: index===0?'0':null },
       comparableNutrients: {...missingDay(date).nutrients,carbs:['328','348',null][index]},
-      targets:{carbs:['240','260','300'][index],fiber:'30',addedSugars:'25'},
+      targets:{carbs:['240','260','300'][index],fiber:'30',sugars:'25'},
     }));
     await page.route('**/api/nutrition/analytics?**', route=>route.fulfill({json:{ok:true,data:rows}}));
     await page.route('**/api/nutrition/trends/*?**', route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
@@ -144,8 +144,8 @@ test.describe('Nutrition chart day coverage', () => {
     await expect.poll(()=>countColor([129,223,172])).toBeGreaterThan(300);
 
     await expect(page.getByRole('button',{name:/^Vlakna/})).toContainText('Cilj dosegnut');
-    await expect(page.getByRole('button',{name:/^Dodani šećeri/})).toContainText('0 g dnevno');
-    await expect(page.getByRole('button',{name:/^Ukupni šećeri/})).toContainText('Nema podataka');
+    await expect(page.getByRole('button',{name:/^Šećeri/})).toContainText('0 g dnevno');
+    await expect(page.getByRole('button',{name:/^Dodani šećeri/})).toHaveCount(0);
     await page.getByRole('button',{name:'1 godina',exact:true}).click();
     await expect(page.locator('details[data-chart-inspector-for="nutrition-macro-chart"] summary')).toContainText('Mjesečni prosjeci');
   });

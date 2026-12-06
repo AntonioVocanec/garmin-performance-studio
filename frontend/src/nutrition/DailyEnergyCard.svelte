@@ -3,7 +3,7 @@
 
   let {diary, energy, busy, settingsReady, onsettings, oncomplete}: {
     diary: Diary; energy: Energy | null; busy: boolean; settingsReady: boolean;
-    onsettings: () => void; oncomplete: () => void;
+    onsettings: (trigger: HTMLButtonElement) => void; oncomplete: () => void;
   } = $props();
   const target = $derived(Number(diary.targets.calories) > 0 ? Number(diary.targets.calories) : null);
   const intake = $derived(diary.nutrients.kcal == null ? null : Number(diary.nutrients.kcal));
@@ -12,13 +12,19 @@
   const garmin = $derived(energy?.date === diary.date && energy.status !== 'unavailable' ? energy : null);
   const macros = $derived(comparisonNutrients(diary));
   const useReportedCarbs = $derived(macros.carbs == null && diary.nutrients.carbs != null);
+  const fiberTotal = $derived(macros.fiber ?? diary.nutrients.fiber);
+  const knownFiber = $derived.by(()=>{
+    if(fiberTotal!=null)return null;
+    const values=diary.entries.flatMap(entry=>entry.nutrients.fiber==null?[]:[Number(entry.nutrients.fiber)]);
+    return values.length?{total:values.reduce((sum,value)=>sum+value,0),count:values.length}:null;
+  });
   const labels = [['protein','Proteini'],['carbs','Ugljikohidrati'],['fat','Masti'],['fiber','Vlakna']] as const;
 </script>
 
 <article class="nutrition-day-summary" aria-label="Energija">
   <header>
     <div><h3>Energija</h3><span>{target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':'Cilj ')+fmt(target,0)+' kcal'}</span></div>
-    <button type="button" class="settings" disabled={!settingsReady} onclick={onsettings} aria-label="Uredi ciljeve prehrane" title="Uredi ciljeve prehrane">⚙</button>
+    <button type="button" class="settings" disabled={!settingsReady} onclick={event=>onsettings(event.currentTarget)} aria-haspopup="dialog" aria-label="Uredi ciljeve prehrane" title="Uredi ciljeve prehrane">⚙</button>
   </header>
   <div class="balance">
     <div class="side"><span>Uneseno</span><strong>{fmt(intake,0)}</strong><small>kcal</small></div>
@@ -28,7 +34,7 @@
         {#if progress > 0}<path class="fill" d="M 25 119 A 66 66 0 1 1 135 119" pathLength="100" stroke-dasharray={progress+' 100'}/>{/if}
       </svg>
       <div class="reading">
-        <strong>{fmt(remaining === null ? null : Math.abs(remaining),remaining!==null&&Math.abs(remaining)<1?3:0)}</strong>
+        <strong>{fmt(remaining === null ? null : Math.abs(remaining),0)}</strong>
         <small>{remaining===0?'kcal · na cilju':remaining !== null && remaining < 0 ? 'kcal iznad cilja' : 'kcal do cilja'}</small>
       </div>
     </div>
@@ -39,15 +45,17 @@
     <div class="macros">
       {#each labels as [key,label]}
         {@const reported = key === 'carbs' && useReportedCarbs}
-        {@const value = reported ? diary.nutrients.carbs : macros[key]}
+        {@const partial = key==='fiber'?knownFiber:null}
+        {@const value = key==='fiber'?fiberTotal??partial?.total:reported?diary.nutrients.carbs:macros[key]}
         {@const goal = Number(diary.targets[key])}
         <div class={'macro '+key}>
           <span>{label}</span>
           {#if goal > 0 && value != null}
-            <progress aria-label={reported ? 'Ugljikohidrati prema zapisima · okvirni napredak' : label} value={Math.min(Number(value),goal)} max={goal}></progress>
+            <progress aria-label={reported ? 'Ugljikohidrati prema zapisima · okvirni napredak' : partial ? 'Vlakna · najmanje evidentirano' : label} value={Math.min(Number(value),goal)} max={goal}></progress>
           {/if}
-          <strong>{key === 'carbs' && !reported && value != null && diary.carbComparison === 'estimated' ? '≈ ' : ''}{fmt(value)}{goal > 0 ? ' / '+fmt(goal) : ''} g</strong>
+          <strong>{partial?'Evidentirano ':''}{key === 'carbs' && !reported && value != null && diary.carbComparison === 'estimated' ? '≈ ' : ''}{fmt(value)}{goal > 0 ? ' / '+fmt(goal) : ''} g</strong>
           {#if reported}<small>{goal > 0 ? 'Okvirno · prema zapisima' : 'Prema zapisima'}</small>{/if}
+          {#if partial}<small>Podaci iz {partial.count} od {diary.entries.length} unosa</small>{/if}
         </div>
       {/each}
     </div>

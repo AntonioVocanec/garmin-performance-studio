@@ -49,7 +49,7 @@ test('monthly calendar compares Garmin by default and remembers a separate calor
   await expect(dateButton(6)).toBeDisabled();
   await expect(calendar.getByRole('button',{name:'Sljedeći mjesec'})).toBeDisabled();
 
-  const profile=page.getByText('Profil i ciljevi prehrane',{exact:true});
+  const profile=page.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true});
   const settings=page.getByRole('form',{name:'Postavke kalendara kalorija'});
   const reference=settings.getByLabel('Referenca kalendara');
   async function setReference(mode:'garmin'|'budget', value?:string){
@@ -59,13 +59,13 @@ test('monthly calendar compares Garmin by default and remembers a separate calor
     if(value!==undefined)await settings.getByRole('spinbutton',{name:'Dnevni budžet · kcal'}).fill(value);
     await settings.getByRole('button',{name:'Spremi postavke kalendara'}).click();
     await expect(settings.getByRole('status')).toContainText('spremljene');
-    await profile.click();
+    await page.getByRole('dialog',{name:'Profil i ciljevi prehrane'}).getByRole('button',{name:'Zatvori',exact:true}).click();
     await trigger.click();
   }
   await setReference('budget','2200');
   await expect(dateButton(1)).toHaveAccessibleName(/na budžetu, 100 %/i);
-  await expect(dateButton(2)).toHaveAccessibleName(/iznad budžeta, 109,1 %/i);
-  await expect(dateButton(5)).toHaveAccessibleName(/iznad budžeta, 118,2 %/i);
+  await expect(dateButton(2)).toHaveAccessibleName(/iznad budžeta, 109 %/i);
+  await expect(dateButton(5)).toHaveAccessibleName(/iznad budžeta, 118 %/i);
   await expect(week).toHaveAccessibleName('Week 49 · Over 600 kcal · 3 / 5 dana u izračunu');
   await setReference('budget','2600');
   await expect(week).toHaveAccessibleName('Week 49 · Under 600 kcal · 3 / 5 dana u izračunu');
@@ -87,7 +87,7 @@ test('monthly calendar compares Garmin by default and remembers a separate calor
   await profile.click();
   await expect(reference).toHaveValue('budget');
   await expect(settings.getByRole('spinbutton',{name:'Dnevni budžet · kcal'})).toHaveValue('2200');
-  await profile.click();
+  await page.getByRole('dialog',{name:'Profil i ciljevi prehrane'}).getByRole('button',{name:'Zatvori',exact:true}).click();
   await trigger.click();
   await expect(dateButton(1)).toHaveAccessibleName(/na budžetu, 100 %/i);
   await setReference('garmin');

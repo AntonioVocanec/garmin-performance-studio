@@ -18,8 +18,8 @@ test('manual calorie goal survives Garmin mode and unavailable activity', async 
       daysUsed:7,provisional:true}}});
   });
   await page.goto('/#nutrition-overview');
-  const dialog=page.locator('details.nutrition-profile');
-  const show=()=>dialog.getByText('Profil i ciljevi prehrane',{exact:true}).click();
+  const dialog=page.locator('dialog.nutrition-profile');
+  const show=()=>page.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true}).click();
   await show();
   const toggle=dialog.getByRole('switch',{name:'Postavi automatski iz Garmina'});
   const manual=dialog.getByLabel('Energija · kcal',{exact:true});
@@ -52,14 +52,14 @@ test('manual calorie goal survives Garmin mode and unavailable activity', async 
 test('calorie percentages, gram adjustment and optional targets', async ({page,request})=>{
   await mockDashboardApi(page);
   await page.goto('/#nutrition-overview');
-  const profile=page.locator('details.nutrition-profile');
-  const open=()=>profile.getByText('Profil i ciljevi prehrane',{exact:true}).click();
+  const profile=page.locator('dialog.nutrition-profile');
+  const open=()=>page.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true}).click();
   await open();
   await profile.getByLabel('Energija · kcal',{exact:true}).fill('2000');
   await profile.getByLabel('Raspodjela makronutrijenata').selectOption('shares');
   await expect(profile.getByText('275 g',{exact:true})).toBeVisible();
   await expect(profile.getByText('125 g',{exact:true})).toBeVisible();
-  await expect(profile.getByText('44,4 g',{exact:true})).toBeVisible();
+  await expect(profile.getByText('44 g',{exact:true})).toBeVisible();
   await profile.getByLabel('Masti · %').fill('19');
   await profile.getByRole('button',{name:'Spremi profil'}).click();
   await expect(profile.getByRole('alert')).toContainText('100 %');

@@ -481,7 +481,7 @@ class NutritionService:
     def log(self,key,data):
         return self.repo.operation('log', key, data, lambda db, op:self._write_log(db, op, data))
 
-    def _photo_food(self, db, item):
+    def checked_catalogue_food(self, db, item):
         one(db, 'SELECT id FROM nutrition_foods WHERE id=? AND archived=0', (item['foodId'],))
         food = self.food(db, item['foodId'])
         if food['unit'] != item['unit'] or food['version'] != item['expectedVersion']:
@@ -535,7 +535,7 @@ class NutritionService:
     def preview_photo(self, db, entries):
         previews = []
         for item in entries:
-            food = self._photo_food(db, item)
+            food = self.checked_catalogue_food(db, item)
             nutrients, comparable, micros, _ = self._food_nutrients(food, item['quantity'])
             previews.append({'nutrients': nutrients, 'comparableNutrients': comparable,
                              'micronutrients': identified_micros(micros)})
@@ -549,7 +549,7 @@ class NutritionService:
                           'quantity':item['quantity'], 'sourceId':None, 'photoEstimate':True,
                           'allowShortage':True, 'consumeInventory':False}
                 if item['kind'] == 'food':
-                    food = self._photo_food(db, item)
+                    food = self.checked_catalogue_food(db, item)
                     record.update(sourceId=food['id'], consumeInventory=item['consumeInventory'])
                 else:
                     record.update(estimatedName=item['name'],
@@ -877,8 +877,21 @@ class NutritionService:
         completed = {row['entry_date'] for row in rows(db, '''SELECT entry_date FROM nutrition_diary_days
                      WHERE entry_date BETWEEN ? AND ? AND complete=1''', bounds)}
         resolved = self.resolve_targets(db, dict(self.target_periods(db, start, end)), garmin)
-        return [self._diary_totals(day, snapshots.get(day, []), day in completed, target)
-                for day, target in resolved.items()]
+        result = []
+        for day, target in resolved.items():
+            entries = snapshots.get(day, [])
+            summary = self._diary_totals(day, entries, day in completed, target)
+            known = {}
+            for key in ('carbs', 'fiber', 'sugars', 'saturatedFat'):
+                if summary['nutrients'][key] is not None:
+                    continue
+                values = [Decimal(str(entry[key])) for entry in entries if entry.get(key) is not None]
+                if values:
+                    known[key] = text(sum(values))
+            if known:
+                summary['partialNutrients'] = known
+            result.append(summary)
+        return result
 
     @staticmethod
     def _diary_totals(day, snapshots, complete, targets):

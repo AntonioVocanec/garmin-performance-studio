@@ -46,7 +46,8 @@ export function renderNutritionSeries(
   }));
   const formatValue = (point: Point, key: string): string => {
     const value = valueOf(point, key);
-    return value == null ? "nema podatka" : `${value.toLocaleString("hr-HR", { maximumFractionDigits: 1 })} ${unit}`;
+    const note = key === "intake" && typeof point.intakeNote === "string" && point.intakeNote ? " · " + point.intakeNote : "";
+    return value == null ? "nema podatka" : `${value.toLocaleString("hr-HR", { maximumFractionDigits: unit === "kg" ? 1 : 0 })} ${unit}${note}`;
   };
   const describePoint = (point: Point) => series.map(item => `${item.label}: ${formatValue(point, item.key)}`).join(", ");
   const valueCount = normalized.filter(point => series.some(item => valueOf(point, item.key) != null)).length;
@@ -91,7 +92,7 @@ export function renderNutritionSeries(
       ? { type: "time", min: weightRange.start, max: weightRange.end, axisLabel: { color: "#94a9ae", formatter: (value: number) => shortDate(new Date(value).toISOString()) } }
       : { type: "category", data: normalized.map(point => shortDate(point.date)), axisLabel: { color: "#94a9ae" } },
     yAxis: {
-      type: "value", name: unit, scale: Boolean(weightRange), axisLabel: { color: "#94a9ae" }, splitLine: { lineStyle: { color: "#24363e" } },
+      type: "value", name: unit, scale: Boolean(weightRange), minInterval: unit === "kg" ? undefined : 1, axisLabel: { color: "#94a9ae" }, splitLine: { lineStyle: { color: "#24363e" } },
       ...(weightGoal ? {
         min: ({min}: {min:number})=>Math.floor(Math.min(min,weightGoal.target,weightGoal.baseline??min))-.5,
         max: ({max}: {max:number})=>Math.ceil(Math.max(max,weightGoal.target,weightGoal.baseline??max))+.5,

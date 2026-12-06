@@ -142,30 +142,62 @@
 .meal-camera-dialog[open] {
   --meal-visible-height: var(--meal-viewport-height, 100dvh);
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   inset-block: calc(var(--meal-viewport-top, 0px) + var(--meal-visible-height) / 2) auto;
   margin-block: 0;
   max-height: calc(var(--meal-visible-height) - 16px);
   transform: translateY(-50%);
   overflow: hidden;
 }
-.meal-camera-dialog > .nutrition-form {
+.meal-camera-dialog > .meal-dialog-scroll {
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 4px 4px 8px;
+  padding: .35rem 4px .7rem;
   margin-inline: -4px;
 }
-.meal-recent-results button { display: grid; gap: .1rem; }
-.meal-camera-actions {
+.meal-entry-tabs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: .5rem;
-  padding-top: .65rem;
-  border-top: 1px solid var(--line);
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: .25rem;
+  padding: .25rem;
+  margin-top: .55rem;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+  background: var(--bg);
 }
-.meal-camera-actions .meal-ai-action {grid-column:1/-1;order:-1}
-.meal-camera-actions .btn { min-height: 44px; white-space: normal; }
+.meal-entry-tabs .btn {
+  min-height: 44px;
+  padding: .3rem .25rem;
+  text-wrap: balance;
+  border-color: transparent;
+  white-space: normal;
+  font-size: .83rem;
+}
+.meal-entry-tabs .btn[aria-selected="true"] {
+  border-color: var(--line);
+  background: var(--surface-hi);
+  color: var(--cyan);
+}
+.meal-floating-actions {
+  display: grid;
+  gap: .5rem;
+  padding-top: .55rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.meal-floating-actions:empty {display:none}
+.meal-floating-actions > .btn {justify-self:end;min-height:44px}
+.meal-floating-confirm {display:inline-flex;align-items:center;gap:.45rem}
+.meal-camera-actions {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:.35rem;
+}
+.meal-camera-actions .btn {padding:.3rem .2rem;min-height:44px;white-space:normal;text-wrap:balance;font-size:.81rem}
+.meal-camera-dialog .meal-search-results .meal-choice {display:flex;align-items:center;min-height:44px}
+.meal-choice small {display:block}
+.meal-choice-plus {font-size:1.28rem;color:var(--cyan)}
 .nutrition-dialog::backdrop {
   background: rgb(3 9 13 / .8);
 }
@@ -173,29 +205,6 @@
   .nutrition-day-summary {grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap:32px}
   .nutrition-day-summary > header, .nutrition-day-summary > .completion {grid-column:1/-1}
   .nutrition-day-summary > .balance {align-self:center}
-}
-
-.nutrition details.nutrition-profile > summary {
-  display: flex;
-  align-items: center;
-  padding: 9px 12px;
-  list-style: none;
-}
-.nutrition-profile > summary::-webkit-details-marker {
-  display: none;
-}
-.nutrition-profile[open] {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-.nutrition-profile[open] > summary {
-  width: fit-content;
-}
-.nutrition-profile > form {
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
 }
 
 .nutrition-receipt-fields {

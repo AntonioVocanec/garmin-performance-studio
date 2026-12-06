@@ -61,8 +61,8 @@ for (const width of [320, 1440]) {
       'Energija','Ukupne masti','Zasićene masti','Višestruko nezasićene masti','Trans masti',
       'Natrij',/^Ugljikohidrati\s*Prema deklaracijama$/,'Vlakna','Ukupni šećeri','Proteini',
     ]);
-    await expect(detailed.getByText('0,2 g',{exact:true})).toBeVisible();
-    await expect(detailed.getByText('0 g',{exact:true})).toBeVisible();
+    await expect(detailed.locator('.nutrient-row').filter({hasText:'Trans masti'}).locator('dd')).toHaveText('0 g');
+    await expect(detailed.locator('.nutrient-row').filter({hasText:'Višestruko nezasićene masti'}).locator('dd')).toHaveText('0 g');
     const vitamins=nutrients.getByRole('region',{name:'Vitamini'});
     await expect(vitamins.locator('dt')).toHaveText(['Vitamin A (RAE)','Vitamin C']);
     await expect(vitamins.getByText('6 mg',{exact:true})).toBeVisible();

@@ -5,7 +5,7 @@ test('nutrition AI budgets explain limits and save valid integers and cleared li
  await mockDashboardApi(page);
  await page.route('**/api/nutrition/energy**',r=>r.fulfill({json:{ok:true,data:{status:'unavailable',history:[]}}}));
  await page.goto('/#nutrition-overview');
- const summary=page.locator('.nutrition summary').filter({hasText:'Profil i ciljevi prehrane'});
+ const summary=page.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true});
  await summary.click();
  await page.getByText('Postavke AI recepata i ograničenja prehrane',{exact:true}).click();
  const requests=page.getByRole('textbox',{name:'AI · najviše poziva dnevno',exact:true});
@@ -18,7 +18,9 @@ test('nutrition AI budgets explain limits and save valid integers and cleared li
  await expect(requests).toBeHidden();
  let profile=(await (await request.get('/api/nutrition/profile')).json()).data;
  expect(profile.aiDailyRequests).toBe(3);expect(profile.aiDailyTokens).toBe(50000);
- await summary.click();await tokens.fill('50.000');
+ await summary.click();
+ await page.getByText('Postavke AI recepata i ograničenja prehrane',{exact:true}).click();
+ await tokens.fill('50.000');
  await page.getByRole('button',{name:'Spremi profil',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('bez separatora');
  await tokens.fill('');
@@ -140,7 +142,7 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
  await mockDashboardApi(page);
  await page.route('**/api/nutrition/energy**',r=>r.fulfill({json:{ok:true,data:{status:'unavailable',date:'2026-11-14',totalCalories:null,activeCalories:null,restingCalories:null,localEstimate:null,history:[]}}}));
  await page.goto('/#nutrition-overview');
- await page.locator('.nutrition summary').filter({hasText:'Profil i ciljevi prehrane'}).click();
+ await page.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true}).click();
  await page.getByRole('textbox',{name:'Energija · kcal',exact:true}).fill('2300');
  await page.getByRole('textbox',{name:'Proteini · g',exact:true}).fill('110');
  await page.getByRole('textbox',{name:'Ugljikohidrati · g',exact:true}).fill('250');
@@ -150,8 +152,8 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
  await page.getByRole('button',{name:'Spremi profil',exact:true}).click();
  await expect(page.locator('.nutrition')).toContainText('Cilj 2.300 kcal');
  const fiberCard=page.locator('.nutrition-day-summary .macro.fiber');
- await expect(fiberCard).toContainText('/ 25,5 g');
- await page.locator('.nutrition-profile > summary').click();
+ await expect(fiberCard).toContainText('/ 26 g');
+ await page.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true}).click();
  await expect(fiberGoal).toHaveValue('25.5');
  await page.getByRole('switch',{name:'Prati najmanji dnevni unos vlakana'}).uncheck();
  await page.getByRole('button',{name:'Spremi profil',exact:true}).click();
@@ -247,7 +249,7 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
         .getByRole('link',{name:'Zabilježi konzumaciju'}).click();
     }else{
       await diary.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
-      await dialog.getByRole('combobox',{name:'Vrsta'}).selectOption(kind);
+      if(kind==='recipe')await dialog.getByRole('tab',{name:'Recepti',exact:true}).click();
     }
     if(day===dates[0]){
       await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).fill(title);
@@ -266,7 +268,8 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
         await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).fill(title);
         await dialog.getByRole('list',{name:'Pronađene namirnice'}).getByRole('button',{name:new RegExp(title)}).click();
       }else{
-        await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(source);
+        if(kind==='recipe')await dialog.locator('[data-recipe-version="'+source+'"]').click();
+      else await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(source);
       }
       await dialog.getByLabel(/Količina ·/).fill(quantity);
     }
@@ -454,7 +457,7 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
   const panel=page.getByRole('article',{name:'Vitamini i minerali'});
   await expect(panel.getByText('0 mg',{exact:true})).toBeVisible();
-  await expect(panel.getByText('Najmanje 21,5 mg',{exact:true})).toBeVisible();
+  await expect(panel.getByText('Najmanje 22 mg',{exact:true})).toBeVisible();
   await expect(panel.getByText('0 %',{exact:true})).toBeVisible();
   await expect(panel.getByText('najmanje 26 %',{exact:true})).toBeVisible();
   const b12 = panel.getByRole('listitem').filter({hasText:'Vitamin B12'});
@@ -571,14 +574,15 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
         .getByRole('link',{name:'Zabilježi konzumaciju'}).click();
     }else{
       await diary.getByRole('button',{name:'Dodaj unos · '+meal}).click();
-      await dialog.getByRole('combobox',{name:'Vrsta'}).selectOption(kind);
+      if(kind==='recipe')await dialog.getByRole('tab',{name:'Recepti',exact:true}).click();
     }
     if(kind==='food'){
       const name=[berries,broccoli,chicken,beef,apple].find(food=>food.id===id).name;
       await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).fill(name);
       await dialog.getByRole('list',{name:'Pronađene namirnice'}).getByRole('button',{name:new RegExp(name)}).click();
     }else{
-      await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(id);
+      if(kind==='recipe')await dialog.locator('[data-recipe-version="'+id+'"]').click();
+      else await dialog.getByRole('combobox',{name:'Odaberi',exact:true}).selectOption(id);
     }
     await dialog.getByLabel(/Količina ·/).fill(quantity);
     await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
@@ -605,11 +609,11 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
     }
   }
   const dayTotals:[string,string|null,string|null][][]=[
-    [['Vitamin C','75 mg','75'],['Željezo','0,5 mg','0.5'],['Vitamin B12',null,null]],
-    [['Vitamin C','72 mg','72'],['Željezo','2,24 mg','2.24'],['Vitamin B12','Najmanje 0,6 µg','0.6']],
-    [['Vitamin C','75 mg','75'],['Željezo','0,7 mg','0.7'],['Vitamin B12',null,null]],
-    [['Vitamin C','Najmanje 0 mg','0'],['Željezo','3,85 mg','3.85'],['Vitamin B12','Najmanje 3 µg','3']],
-    [['Vitamin C','22,5 mg','22.5'],['Željezo','0,55 mg','0.55'],['Vitamin B12','Najmanje 0,125 µg','0.125']],
+    [['Vitamin C','75 mg','75'],['Željezo','1 mg','0.5'],['Vitamin B12',null,null]],
+    [['Vitamin C','72 mg','72'],['Željezo','2 mg','2.24'],['Vitamin B12','Najmanje 1 µg','0.6']],
+    [['Vitamin C','75 mg','75'],['Željezo','1 mg','0.7'],['Vitamin B12',null,null]],
+    [['Vitamin C','Najmanje 0 mg','0'],['Željezo','4 mg','3.85'],['Vitamin B12','Najmanje 3 µg','3']],
+    [['Vitamin C','23 mg','22.5'],['Željezo','1 mg','0.55'],['Vitamin B12','Najmanje < 1 µg','0.125']],
   ];
   const meals:[string,string,string][][]=[
     [['food',berries.id,'125']],
@@ -636,14 +640,14 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
       await expect(sources).toBeHidden();
       const b12=panel.getByRole('group',{name:'Izvori · Vitamin B12'});
       await expect(b12.getByRole('list',{name:'Ručak'})).toContainText('Nema podatka');
-      await expect(b12.getByRole('list',{name:'Večera'})).toContainText('0,6 µg');
+      await expect(b12.getByRole('list',{name:'Večera'})).toContainText('1 µg');
     }
     if(i===4){
       await expect(panel.getByRole('group',{name:'Izvori · Vitamin B12'})).toBeHidden();
       await panel.getByText('Vitamin B12',{exact:true}).click();
       const source=panel.getByRole('group',{name:'Izvori · Vitamin B12'});
       await expect(source.getByRole('listitem')).toContainText(meatAndVeg.name);
-      await expect(source.getByRole('listitem')).toContainText('Najmanje 0,125 µg');
+      await expect(source.getByRole('listitem')).toContainText('Najmanje < 1 µg');
     }
   }
 
@@ -654,7 +658,7 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
   await editor.getByLabel(/Količina ·/).fill('100');
   await editor.getByRole('button',{name:'Spremi količinu'}).click();
   await expect(editor).toBeHidden();
-  await check(days[0],1,[['Vitamin C','60 mg','60'],['Željezo','0,4 mg','0.4'],['Vitamin B12',null,null]]);
+  await check(days[0],1,[['Vitamin C','60 mg','60'],['Željezo','< 1 mg','0.4'],['Vitamin B12',null,null]]);
   await page.getByRole('tab',{name:'Energija',exact:true}).click();
   await expect(complete).not.toBeChecked();
   await selectDay(days[4]);

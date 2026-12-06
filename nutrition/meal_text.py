@@ -41,7 +41,7 @@ class MealItems(m.Input):
     items: list[MealItem] = Field(max_length=12)
 
 
-class SelectedFood(m.Input):
+class SelectedUsdaFood(m.Input):
     sourceId: int = Field(gt=0)
     quantity: Annotated[m.Positive, Field(le=10000)]
 
@@ -49,7 +49,7 @@ class SelectedFood(m.Input):
 class AcceptedMeal(m.Input):
     date: date
     meal: m.Meal
-    entries: list[SelectedFood] = Field(min_length=1, max_length=12)
+    entries: list[SelectedUsdaFood | m.PhotoCatalogueEntry] = Field(min_length=1, max_length=12)
 
 
 def interpret(core, service, text, key):
@@ -115,12 +115,14 @@ def save_meal(core, service, body, key):
             raise DomainError('Odabrana USDA deklaracija nema podatak o kalorijama.', 422)
         return str(source), declaration
 
-    sources = {item.sourceId for item in body.entries}
-    with ThreadPoolExecutor(max_workers=min(4, len(sources))) as pool:
-        declarations = dict(pool.map(fetch, sources))
+    sources = {item.sourceId for item in body.entries if isinstance(item, SelectedUsdaFood)}
+    declarations = {}
+    if sources:
+        with ThreadPoolExecutor(max_workers=min(4, len(sources))) as pool:
+            declarations = dict(pool.map(fetch, sources))
 
     def write(db, operation):
-        catalogue = service.foods(db)
+        catalogue = service.foods(db) if declarations else []
         linked = {}
         for source, declaration in declarations.items():
             existing = next((food for food in catalogue if food['sourceId'] == source and food['unit'] == 'g'
@@ -129,8 +131,10 @@ def save_meal(core, service, body, key):
             linked[source] = existing or service.write_food(db, declaration)
         results = []
         for index, item in enumerate(body.entries):
+            food = (linked[str(item.sourceId)] if isinstance(item, SelectedUsdaFood)
+                    else service.checked_catalogue_food(db, item.model_dump()))
             record = {'date':body.date, 'meal':body.meal, 'kind':'food', 'quantity':item.quantity,
-                      'sourceId':linked[str(item.sourceId)]['id'], 'consumeInventory':False}
+                      'sourceId':food['id'], 'consumeInventory':False}
             results.append(service.repo.record_operation(
                 db, 'log', f'meal-text:{operation}:{index}', record,
                 lambda connection, op:service._write_log(connection, op, record)))

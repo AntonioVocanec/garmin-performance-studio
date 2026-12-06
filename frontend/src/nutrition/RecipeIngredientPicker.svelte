@@ -144,7 +144,7 @@
            {@const calories=foodEnergyForQuantity(food,quantity)}
            <li><button type="button" class="btn" onclick={()=>select(food,quantity)}>
              <span>{food.name}</span>
-             <small>{fmt(quantity,3)} {food.unit==='piece'?'kom':food.unit}{#if calories!=null}{' · '}{fmt(calories,1)} kcal{/if}</small>
+             <small>{fmt(quantity,3)} {food.unit==='piece'?'kom':food.unit}{#if calories!=null}{' · '}{fmt(calories)} kcal{/if}</small>
            </button></li>
          {/each}
        </ul>

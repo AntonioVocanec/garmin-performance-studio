@@ -1,6 +1,6 @@
 import {comparisonNutrients,type Diary,type Energy,type Nutrients} from './nutritionApi';
 
-export type TrendDay=Omit<Diary,'entries'|'micronutrients'>;
+export type TrendDay=Omit<Diary,'entries'|'micronutrients'> & {partialNutrients?:Partial<Nutrients>};
 export type TrendBucket={date:string;end:string;days:TrendDay[]};
 export type Grouping='day'|'week'|'month';
 
@@ -9,8 +9,7 @@ export const trendMetrics=[
   {key:'carbs',label:'Ugljikohidrati',rule:'maximum'},
   {key:'fiber',label:'Vlakna',rule:'minimum'},
   {key:'fat',label:'Ukupne masti',rule:'neutral'},
-  {key:'sugars',label:'Ukupni šećeri',rule:'maximum'},
-  {key:'addedSugars',label:'Dodani šećeri',rule:'maximum'},
+  {key:'sugars',label:'Šećeri',rule:'maximum'},
   {key:'saturatedFat',label:'Zasićene masti',rule:'maximum'},
 ] as const;
 export type TrendMetric=typeof trendMetrics[number];
@@ -43,16 +42,22 @@ export function groupTrendDays(days:TrendDay[],grouping:Grouping):TrendBucket[]{
 export function nutrientSummary(days:TrendDay[],key:TrendMetricKey){
   const values=days.map(day=>{
     const nutrition:Nutrients=key==='carbs'?comparisonNutrients(day):day.nutrients;
-    return {value:reading(nutrition[key]),target:reading(day.targets?.[key]),
-      estimated:key==='carbs'&&day.carbComparison==='estimated'};
+    const normalized=reading(nutrition[key]);
+    const reported=normalized===null&&key==='carbs'?reading(day.nutrients.carbs):null;
+    const partial=normalized===null&&reported===null?reading(day.partialNutrients?.[key]):null;
+    return {value:normalized??reported??partial,target:reading(day.targets?.[key]),
+      comparable:normalized!==null, reported:reported!==null||key==='carbs'&&partial!==null, partial:partial!==null,
+      estimated:normalized!==null&&key==='carbs'&&day.carbComparison==='estimated'};
   });
-  const comparable=values.flatMap(({value,target})=>value===null||target===null?[]:[{value,target}]);
+  const comparable=values.flatMap(({value,target,comparable})=>!comparable||value===null||target===null?[]:[{value,target}]);
   return {
     value:mean(values.map(row=>row.value)),
     target:mean(comparable.map(row=>row.target))??mean(values.map(row=>row.target)),
     difference:mean(comparable.map(({value,target})=>value-target)),
     available:values.filter(row=>row.value!==null).length,
     compared:comparable.length,
+    partial:values.filter(row=>row.partial).length,
+    reported:values.filter(row=>row.reported).length,
     estimated:values.filter(row=>row.value!==null&&row.estimated).length,
   };
 }

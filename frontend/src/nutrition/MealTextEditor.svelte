@@ -1,10 +1,11 @@
 <script lang="ts">
  import {onDestroy,onMount} from 'svelte';
- import {fmt,nutritionApi,type UsdaDraft,type UsdaHit} from '../lib/nutritionApi';
+ import {foodNutritionFactor,foodStateLabels,matchingFoods,shorterPhotoFoodQuery} from '../lib/foodSearch';
+ import {fmt,fmtMicronutrient,nutritionApi,type Food,type UsdaDraft,type UsdaHit} from '../lib/nutritionApi';
  import RecipeProgress from './RecipeProgress.svelte';
 
  type Item={name:string;searchName:string;grams:number|null;note:string|null};
- type Row=Item&{id:number;query:string;amount:string;hits:UsdaHit[];sourceId:string;draft:UsdaDraft|null;checked:boolean;status:string;error:string};
+ type Row=Item&{id:number;query:string;amount:string;hits:UsdaHit[];sourceId:string;draft:UsdaDraft|null;local:Food|null;checked:boolean;status:string;error:string};
  type SpeechResult={isFinal:boolean;0:{transcript:string}};
  type Recognition={
    lang:string;interimResults:boolean;continuous:boolean;
@@ -15,8 +16,8 @@
  };
  type SpeechWindow=Window&{SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};
 
- let {date,meal,mealLabel,onback,onsaved,saving=$bindable(false)}:{
-   date:string;meal:string;mealLabel:string;onback:()=>void;onsaved:()=>void;saving?:boolean;
+ let {date,meal,mealLabel,foods,onback,onsaved,saving=$bindable(false)}:{
+   date:string;meal:string;mealLabel:string;foods:Food[];onback:()=>void;onsaved:()=>void;saving?:boolean;
  }=$props();
  let description=$state(''),interim=$state(''),listening=$state(false),speechAvailable=$state(false);
  let rows=$state<Row[]>([]),processing=$state(''),error=$state(''),speechError=$state('');
@@ -29,7 +30,7 @@
  const grams=(text:string)=>/^\d+(?:[.,]\d{1,3})?$/.test(text.trim())?Number(text.replace(',','.')):NaN;
  const validAmount=(text:string)=>grams(text)>0&&grams(text)<=10000;
  const selected=$derived(rows.filter(row=>row.checked));
- const valid=$derived(selected.length>0&&selected.every(row=>row.draft&&row.sourceId&&validAmount(row.amount)&&!row.status));
+ const valid=$derived(selected.length>0&&selected.every(row=>(row.local||row.draft&&row.sourceId)&&validAmount(row.amount)&&!row.status));
  const labels={kcal:'Energija',protein:'Proteini',carbs:'Ugljikohidrati',fat:'Masti',fiber:'Vlakna',
    sugars:'Ukupni šećeri',addedSugars:'Dodani šećeri',saturatedFat:'Zasićene masti'};
  const speechConstructor=()=>{const browser=window as SpeechWindow;return browser.SpeechRecognition??browser.webkitSpeechRecognition};
@@ -78,6 +79,27 @@
    rows=[];
    error='';
  }
+ function localMatches(row:Row){
+   const full=[...matchingFoods(foods,row.name),...matchingFoods(foods,row.searchName)];
+   const shorter=full.length?undefined:shorterPhotoFoodQuery(foods,row.name);
+   const matches=shorter?matchingFoods(foods,shorter):full;
+   return [...new Map(matches.map(food=>[food.id,food])).values()].slice(0,5);
+ }
+ const unitLabel=(unit:string)=>unit==='piece'?'kom':unit;
+ function selectLocal(row:Row,food:Food){
+   requests.get(row.id)?.abort();
+   const currentUnit=row.local?.unit??'g';
+   if(food.unit!==currentUnit){
+     const conversion=food.unit==='g'?1:Number(food.gramsPerUnit);
+     row.amount=row.grams!=null&&conversion>0?String(Number((row.grams/conversion).toFixed(3))):'';
+   }
+   row.local=food;
+   row.draft=null;
+   row.sourceId='';
+   row.checked=false;
+   row.status='';
+   row.error='';
+ }
  function startLookup(row:Row,status:string){
    requests.get(row.id)?.abort();
    const controller=new AbortController();
@@ -87,6 +109,8 @@
    row.checked=false;
    row.draft=null;
    row.sourceId='';
+   if(row.local?.unit&&row.local.unit!=='g')row.amount=row.grams?.toString()??'';
+   row.local=null;
    return controller;
  }
  async function loadDeclaration(row:Row,sourceId:string,controller:AbortController){
@@ -127,11 +151,12 @@
      const result=await nutritionApi<{items:Item[]}>('/ai/meal-text','POST',{text:description.trim()},controller.signal);
      if(controller.signal.aborted)return;
      rows=result.items.map((item,id)=>({...item,id,query:item.searchName,amount:item.grams?.toString()??'',hits:[],
-       sourceId:'',draft:null,checked:false,status:'',error:''}));
+       sourceId:'',draft:null,local:null,checked:false,status:'',error:''}));
      if(!rows.length){error='U opisu nije prepoznata hrana. Dopuni opis i pokušaj ponovno.';return}
      processing='Tražim USDA deklaracije…';
-     for(let offset=0;offset<rows.length&&!controller.signal.aborted;offset+=4){
-       await Promise.all(rows.slice(offset,offset+4).map(search));
+     const unmatched=rows.filter(row=>!localMatches(row).length);
+     for(let offset=0;offset<unmatched.length&&!controller.signal.aborted;offset+=4){
+       await Promise.all(unmatched.slice(offset,offset+4).map(search));
      }
    }catch(problem){
      if(!controller.signal.aborted)error=problem instanceof Error?problem.message:'Obrada opisa nije uspjela.';
@@ -142,15 +167,16 @@
    saving=true;
    error='';
    try{
-     await nutritionApi('/diary/ai-meal-entries','POST',{date,meal,entries:selected.map(row=>({
-       sourceId:Number(row.sourceId),quantity:String(grams(row.amount)),
-     }))});
+     await nutritionApi('/diary/ai-meal-entries','POST',{date,meal,entries:selected.map(row=>row.local
+       ?{kind:'food',foodId:row.local.id,expectedVersion:row.local.version,unit:row.local.unit,quantity:String(grams(row.amount))}
+       :{sourceId:Number(row.sourceId),quantity:String(grams(row.amount))})});
      if(!destroyed)onsaved();
    }catch(problem){if(!destroyed)error=problem instanceof Error?problem.message:'Obrok nije spremljen.'}
    finally{saving=false}
  }
- function scaled(value:string|number|null,amount:string,digits=1){
-   return value==null||!validAmount(amount)?'—':fmt(Number(value)*grams(amount)/100,digits);
+ function scaled(value:string|number|null,row:Row,format=fmt){
+   const factor=row.local?foodNutritionFactor(row.local,row.amount):grams(row.amount)/100;
+   return value==null||factor==null||!validAmount(row.amount)?'—':format(Number(value)*factor);
  }
 </script>
 
@@ -174,12 +200,25 @@
    <button class="btn nutrition-primary" type="button" disabled={listening||Boolean(processing)||description.trim().length<2}
      onclick={process}>Obradi opis</button>
  {:else}
-   <p>Provjeri USDA deklaraciju i gramažu. Označi stavke koje želiš upisati.</p>
+   <p>Provjeri deklaraciju i količinu. Označi stavke koje želiš upisati.</p>
    {#each rows as row (row.id)}
+     {@const matches=localMatches(row)}
+     {@const declaration=row.local??row.draft}
      <fieldset disabled={saving||Boolean(processing)}>
        <legend>{row.name}</legend>
        {#if row.grams!==null}<small class="quiet">AI procjena · {fmt(row.grams)} g</small>{/if}
        {#if row.note}<p class="quiet">{row.note}</p>{/if}
+       {#if matches.length}
+         <p><strong>Spremljene namirnice</strong></p>
+         <ul class="meal-search-results" aria-label="Spremljene namirnice">
+           {#each matches as food (food.id)}
+             <li><button type="button" class="btn" aria-pressed={row.local?.id===food.id}
+               onclick={()=>selectLocal(row,food)}>{food.name}
+               <small> · {foodStateLabels[food.state]??food.state} · {unitLabel(food.unit)}</small>
+             </button></li>
+           {/each}
+         </ul>
+       {/if}
        <form class="nutrition-actions" onsubmit={event=>{event.preventDefault();void search(row)}}>
          <label>USDA upit<input type="search" bind:value={row.query} minlength="2" maxlength="100" required/></label>
          <button type="submit" class="btn" disabled={Boolean(row.status)}>Pretraži USDA</button>
@@ -196,23 +235,23 @@
        {/if}
        {#if row.status}<RecipeProgress status={row.status}/>{/if}
        {#if row.error}<p role="status">{row.error}</p>{/if}
-       <label>Količina · g<input inputmode="decimal" bind:value={row.amount}/></label>
-       {#if row.draft}
-         <p><strong>{scaled(row.draft.nutrients.kcal,row.amount,0)} kcal</strong> · USDA FoodData Central</p>
+       <label>Količina · {unitLabel(row.local?.unit??'g')}<input inputmode="decimal" bind:value={row.amount}/></label>
+       {#if declaration}
+         <p><strong>{scaled(declaration.nutrients.kcal,row)} kcal</strong> · {row.local?row.local.name:'USDA FoodData Central'}</p>
          <details>
            <summary>Nutritivne vrijednosti za ovu količinu</summary>
            <dl>
-             {#each Object.entries(row.draft.nutrients) as [key,value]}
-               {#if value!=null}<div class="nutrition-row"><dt>{labels[key as keyof typeof labels]}</dt><dd>{scaled(value,row.amount)} {key==='kcal'?'kcal':'g'}</dd></div>{/if}
+             {#each Object.entries(declaration.nutrients) as [key,value]}
+               {#if value!=null}<div class="nutrition-row"><dt>{labels[key as keyof typeof labels]}</dt><dd>{scaled(value,row)} {key==='kcal'?'kcal':'g'}</dd></div>{/if}
              {/each}
-             {#each Object.entries(row.draft.micronutrients??{}) as [name,micro]}
-               <div class="nutrition-row"><dt>{name}</dt><dd>{scaled(micro.value,row.amount,3)} {micro.unit==='ug'?'µg':micro.unit}</dd></div>
+             {#each Object.entries(declaration.micronutrients??{}) as [name,micro]}
+               <div class="nutrition-row"><dt>{name}</dt><dd>{scaled(micro.value,row,fmtMicronutrient)} {micro.unit==='ug'?'µg':micro.unit}</dd></div>
              {/each}
            </dl>
          </details>
        {/if}
        <label class="nutrition-check">
-         <input type="checkbox" bind:checked={row.checked} disabled={!row.draft||Boolean(row.status)}/>
+         <input type="checkbox" bind:checked={row.checked} disabled={!declaration||Boolean(row.status)}/>
          Uključi {row.name}
        </label>
      </fieldset>

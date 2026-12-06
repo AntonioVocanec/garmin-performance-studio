@@ -94,11 +94,16 @@ export function foodStockLabel(food:Food, stock:Map<string,number>|null){
   return (available>0?'Na zalihi · ':'')+'Raspoloživo '+fmt(available,3)+' '+unit;
 }
 
-export function foodEnergyForQuantity(food:Pick<Food,'nutrients'|'nutritionData'|'unit'> & Partial<Pick<Food,'gramsPerUnit'>>|null|undefined, amount:string):number|null{
+export function foodNutritionFactor(food:Pick<Food,'nutritionData'|'unit'> & Partial<Pick<Food,'gramsPerUnit'>>,amount:string):number|null{
   const quantity=Number(amount.trim().replace(',','.'));
-  const kcal=food?.nutrients?.kcal;
-  if(!food||!Number.isFinite(quantity)||quantity<=0||kcal==null)return null;
+  if(!Number.isFinite(quantity)||quantity<=0)return null;
   const conversion=food.nutritionData?.basis==='100ml'
     ? (food.unit==='ml'?1:null) : food.unit==='g'?1:food.gramsPerUnit;
-  return conversion==null?null:Number(kcal)*quantity*Number(conversion)/100;
+  return conversion==null?null:quantity*Number(conversion)/100;
+}
+
+export function foodEnergyForQuantity(food:Pick<Food,'nutrients'|'nutritionData'|'unit'> & Partial<Pick<Food,'gramsPerUnit'>>|null|undefined, amount:string):number|null{
+  if(!food||food.nutrients?.kcal==null)return null;
+  const factor=foodNutritionFactor(food,amount);
+  return factor==null?null:Number(food.nutrients.kcal)*factor;
 }

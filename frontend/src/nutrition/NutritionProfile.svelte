@@ -1,18 +1,15 @@
 <script lang="ts">
+ import {tick} from 'svelte';
  import { fmt, nutritionApi, type CalorieGoalMode, type GarminCalorieGoal, type MacroKey, type Profile } from '../lib/nutritionApi';
  import {micronutrientReferences} from './micronutrientReferences';
  import type {CalendarPreference} from './NutritionCalendar.svelte';
- let {profile,date,onchange,ready=true,details=$bindable(),calendarPreference,oncalendarpreference}:{
-   ready?:boolean;profile:Profile;date:string;onchange:()=>Promise<void>;details?:HTMLDetailsElement;
+ let {profile,date,onchange,ready=true,calendarPreference,oncalendarpreference}:{
+   ready?:boolean;profile:Profile;date:string;onchange:()=>Promise<void>;
    calendarPreference:CalendarPreference;oncalendarpreference:(preference:CalendarPreference)=>void;
  }=$props();
  let calendarMode=$state<CalendarPreference['mode']>('garmin');
  let calendarBudget=$state<number|undefined>(undefined);
  let calendarStatus=$state('');
- $effect(()=>{
-   calendarMode=calendarPreference.mode;
-   calendarBudget=calendarPreference.budget??undefined;
- });
  function saveCalendar(e:SubmitEvent){
    e.preventDefault();
    const budget=calendarBudget!==undefined&&Number.isSafeInteger(calendarBudget)&&calendarBudget>0?calendarBudget:null;
@@ -40,12 +37,6 @@
  const macroEnergy=$derived(macros.reduce((sum,key)=>sum+valueOf(form[key])*macroFactors[key],0));
  const excess=$derived(budget>0&&macroEnergy-budget>.00001);
  const availableMicros=$derived(Object.entries(micronutrientReferences).filter(([key])=>!(key in microGoals)));
- $effect(()=>{
-   macroMode=profile.macroShares?'shares':'grams';
-   shares=profile.macroShares?{...profile.macroShares}:{carbs:'55',protein:'25',fat:'20'};
-   optional=Object.fromEntries(optionalGoals.map(key=>[key,profile[key]!=null]));
-   microGoals={...profile.micronutrientGoals};
- });
  function proposeAdjustment(){
    if(!excess)return;
    adjustPreview={carbs:'',protein:'',fat:''};
@@ -54,7 +45,6 @@
    }
  }
  let lastRefresh=0;
- $effect(()=>{calorieGoalMode=profile.calorieGoalMode??'manual'});
  $effect(()=>{
   if(!open||!ready||calorieGoalMode!=='garmin'||!date){
    automatic=null;
@@ -77,7 +67,41 @@
    .catch(()=>{if(!controller.signal.aborted)automaticFailed=true});
   return ()=>controller.abort();
  });
- $effect(()=>{form={calories:profile.calories??'',protein:profile.protein??'',carbs:profile.carbs??'',fat:profile.fat??'',fiber:profile.fiber??'',sugars:profile.sugars??'',addedSugars:profile.addedSugars??'',saturatedFat:profile.saturatedFat??'',restrictions:(profile.restrictions??[]).join(', '),allergens:(profile.allergens??[]).join(', '),excludedFoods:(profile.excludedFoods??[]).join(', '),methods:(profile.methods??[]).join(', '),mealsPerDay:String(profile.mealsPerDay??''),prepDays:String(profile.prepDays??''),prepPortions:String(profile.prepPortions??''),aiDailyRequests:String(profile.aiDailyRequests??0),aiDailyTokens:String(profile.aiDailyTokens??0)}});
+ let dialog:HTMLDialogElement;
+ let heading=$state<HTMLHeadingElement>();
+ let opener:HTMLElement|undefined;
+ let preferFrozen=$state(false);
+ let expectedVersion=0;
+ export async function openSettings(trigger:HTMLElement){
+   if(!ready||dialog.open)return;
+   opener=trigger;
+   expectedVersion=profile.version;
+   calorieGoalMode=profile.calorieGoalMode??'manual';
+   macroMode=profile.macroShares?'shares':'grams';
+   shares=profile.macroShares?{...profile.macroShares}:{carbs:'55',protein:'25',fat:'20'};
+   optional=Object.fromEntries(optionalGoals.map(key=>[key,profile[key]!=null]));
+   microGoals={...profile.micronutrientGoals};
+   preferFrozen=profile.preferFrozen??false;
+   calendarMode=calendarPreference.mode;
+   calendarBudget=calendarPreference.budget??undefined;
+   calendarStatus='';
+   error='';
+   adjustPreview=null;
+   newMicro='';
+   form={calories:profile.calories??'',protein:profile.protein??'',carbs:profile.carbs??'',fat:profile.fat??'',fiber:profile.fiber??'',sugars:profile.sugars??'',addedSugars:profile.addedSugars??'',saturatedFat:profile.saturatedFat??'',restrictions:(profile.restrictions??[]).join(', '),allergens:(profile.allergens??[]).join(', '),excludedFoods:(profile.excludedFoods??[]).join(', '),methods:(profile.methods??[]).join(', '),mealsPerDay:String(profile.mealsPerDay??''),prepDays:String(profile.prepDays??''),prepPortions:String(profile.prepPortions??''),aiDailyRequests:String(profile.aiDailyRequests??0),aiDailyTokens:String(profile.aiDailyTokens??0)}
+   open=true;
+   dialog.showModal();
+   await tick();
+   if(dialog.open)heading?.focus({preventScroll:true});
+ }
+ export function closeSettings(){
+   if(dialog?.open)dialog.close();
+ }
+ function closed(){
+   if(dialog.open)return;
+   open=false;
+   if(opener?.isConnected)opener.focus({preventScroll:true});
+ }
  const labels:Record<string,string>={protein:'Proteini · g',carbs:'Ugljikohidrati · g',fat:'Masti · g',sugars:'Ukupni šećeri · g',addedSugars:'Dodani šećeri · g',saturatedFat:'Zasićene masti · g',fiber:'Vlakna · g dnevno',restrictions:'Prehrambene oznake (zarez)',allergens:'Alergeni (zarez)',excludedFoods:'Isključene namirnice (zarez)',methods:'Preferirani načini pripreme (zarez)',mealsPerDay:'Broj obroka',prepDays:'Meal Prep · 3, 5 ili 7 dana',prepPortions:'Zadani broj porcija',aiDailyRequests:'AI · najviše poziva dnevno',aiDailyTokens:'AI · dnevni budžet tokena'};
 
  const integerRanges:Record<string,[number,number]>={mealsPerDay:[1,12],prepDays:[3,7],prepPortions:[1,100],aiDailyRequests:[0,100],aiDailyTokens:[0,1000000]};
@@ -95,7 +119,7 @@
  async function save(e:SubmitEvent){
   e.preventDefault();if(busy)return;busy=true;error='';
   try{
-   const body:Record<string,unknown>={expectedVersion:profile.version,effectiveDate:date,calorieGoalMode,preferFrozen:profile.preferFrozen??false,sportsRules:profile.sportsRules??[]};
+   const body:Record<string,unknown>={expectedVersion,effectiveDate:date,calorieGoalMode,preferFrozen,sportsRules:profile.sportsRules??[]};
    for(const key of Object.keys(form)){
     if(['restrictions','allergens','excludedFoods','methods'].includes(key))
      body[key]=form[key].split(',').map(value=>value.trim()).filter(Boolean);
@@ -112,13 +136,22 @@
      throw new Error('Uskladi makronutrijente s kalorijskim ciljem prije spremanja.');
    }
    body.micronutrientGoals=Object.fromEntries(Object.entries(microGoals).map(([key,value])=>[key,value.trim().replace(',','.')]));
-   await nutritionApi('/profile','PUT',body);await onchange();if(details){details.open=false;details.querySelector('summary')?.focus()}
+   await nutritionApi('/profile','PUT',body);await onchange();closeSettings()
   }catch(e){error=e instanceof Error?e.message:String(e)}
   finally{busy=false}
  }
 
 </script>
-<details inert={!ready} aria-disabled={!ready} bind:this={details} bind:open class="nutrition-profile"><summary class="btn">Profil i ciljevi prehrane</summary><form class="nutrition-form" onsubmit={save}>
+<button type="button" class="btn" aria-haspopup="dialog" disabled={!ready}
+ onclick={event=>void openSettings(event.currentTarget)}>Profil i ciljevi prehrane</button>
+<dialog class="panel nutrition-dialog nutrition-profile" bind:this={dialog} aria-labelledby="nutrition-profile-title"
+ onclose={closed} oncancel={event=>{if(busy)event.preventDefault()}}>
+ {#if open}
+ <header class="meal-dialog-header profile-header">
+   <h3 id="nutrition-profile-title" bind:this={heading} tabindex="-1">Profil i ciljevi prehrane</h3>
+   <button type="button" class="btn" disabled={busy} onclick={closeSettings}>Zatvori</button>
+ </header>
+ <form class="nutrition-form" onsubmit={save}>
  <p class="quiet">Ove postavke ciljeva vrijede od {date}. Ugljikohidrati i vlakna računaju se odvojeno.</p>
  <fieldset class="calorie-goal">
    <legend>Dnevni kalorijski cilj</legend>
@@ -167,7 +200,7 @@
    {#each macros as key}
      {#if macroMode==='shares'}
        <label>{macroNames[key]} · %<input bind:value={shares[key]} inputmode="decimal" maxlength="7" /></label>
-       <small>{budget>0&&Number.isFinite(valueOf(shares[key]))?fmt(budget*valueOf(shares[key])/100/macroFactors[key],1)+' g':'Grami se izračunavaju kad je kalorijski cilj dostupan.'}</small>
+       <small>{budget>0&&Number.isFinite(valueOf(shares[key]))?fmt(budget*valueOf(shares[key])/100/macroFactors[key])+' g':'Grami se izračunavaju kad je kalorijski cilj dostupan.'}</small>
      {:else}
        <label>{labels[key]}<input bind:value={form[key]} inputmode="decimal" maxlength="13" oninput={()=>adjustPreview=null}/></label>
        {#if budget>0}
@@ -181,14 +214,14 @@
      <p role="status">Zbroj · {fmt(shareTotal,2)} od 100 %</p>
    {:else if budget>0&&Number.isFinite(macroEnergy)}
      {#if excess}
-       <p role="status">Prekoračenje · {fmt(macroEnergy-budget,1)} kcal. Za ove količine potrebno je najmanje {fmt(Math.ceil(macroEnergy),0)} kcal.</p>
+       <p role="status">Prekoračenje · {fmt(macroEnergy-budget)} kcal. Za ove količine potrebno je najmanje {fmt(Math.ceil(macroEnergy),0)} kcal.</p>
        <button class="btn" type="button" onclick={proposeAdjustment}>Uskladi makronutrijente</button>
        {#if adjustPreview}
-         <p>{macros.map(key=>macroNames[key]+' '+fmt(adjustPreview?.[key],3)+' g').join(' · ')}</p>
+         <p>{macros.map(key=>macroNames[key]+' '+fmt(adjustPreview?.[key])+' g').join(' · ')}</p>
          <button class="btn" type="button" onclick={()=>{Object.assign(form,adjustPreview);adjustPreview=null}}>Primijeni raspodjelu</button>
        {/if}
      {:else}
-       <p role="status">Preostalo za raspodjelu · {fmt(budget-macroEnergy,1)} kcal</p>
+       <p role="status">Preostalo za raspodjelu · {fmt(budget-macroEnergy)} kcal</p>
      {/if}
    {/if}
  </fieldset>
@@ -219,8 +252,8 @@
  <summary>Postavke AI recepata i ograničenja prehrane</summary>
  <div class="nutrition-fields">{#each ['restrictions','allergens','excludedFoods','methods','aiDailyRequests','aiDailyTokens'] as key}<label>{labels[key]}<input bind:value={form[key]} maxlength="500"/></label>{/each}</div>
 
- <label class="nutrition-check"><input type="checkbox" bind:checked={profile.preferFrozen}/>Prednost smrznutom voću i povrću</label><p class="quiet">AI je isključen uz budžet 0. Za izradu AI recepta rezervira se 8000 tokena, a za provjeru recepta pri spremanju 4000.</p></details>
- {#if error}<p role="alert" class="error">{error}</p>{/if}<button class="btn" disabled={busy}>Spremi profil</button>
+ <label class="nutrition-check"><input type="checkbox" bind:checked={preferFrozen}/>Prednost smrznutom voću i povrću</label><p class="quiet">AI je isključen uz budžet 0. Za izradu AI recepta rezervira se 8000 tokena, a za provjeru recepta pri spremanju 4000.</p></details>
+ {#if error}<p role="alert" class="error">{error}</p>{/if}<button class="btn nutrition-primary" disabled={busy}>Spremi profil</button>
 </form>
  <form class="nutrition-form calendar-settings" onsubmit={saveCalendar} aria-label="Postavke kalendara kalorija">
    <h3>Kalendar kalorija</h3>
@@ -239,9 +272,13 @@
    {#if calendarStatus}<p role="status">{calendarStatus}</p>{/if}
    <button class="btn" type="submit">Spremi postavke kalendara</button>
  </form>
-</details>
+ {/if}
+</dialog>
 
 <style>
+ .nutrition-profile {width:min(42rem,calc(100% - 1.5rem));max-height:calc(100dvh - 2rem);overflow:auto;background:var(--surface);color:var(--text);overscroll-behavior:contain}
+ .profile-header {position:sticky;top:0;z-index:1;background:var(--surface);padding-bottom:.55rem;border-bottom:1px solid var(--line);margin-bottom:.75rem}
+
  .calorie-goal {min-width:0;margin:0;padding:.75rem;display:grid;gap:.45rem;border:1px solid var(--line);border-radius:.5rem}
  .calorie-goal>button {justify-self:start}
  .automatic-goal-switch {display:flex;align-items:center;gap:.75rem;text-align:left}

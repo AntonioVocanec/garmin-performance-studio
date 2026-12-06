@@ -130,12 +130,14 @@
    if(!mounted)return;
    const points=buckets.map(bucket=>{
      const summary=nutrientSummary(bucket.days,metric.key);
-     return {date:bucket.date,end:bucket.end,intake:summary.value,target:summary.target};
+     const note=[summary.partial?'Djelomičan unos':'',summary.reported?'Prema zapisima':''].filter(Boolean).join(' · ');
+     return {date:bucket.date,end:bucket.end,intake:summary.value,target:summary.target,
+       comparisonTarget:note?null:summary.target,intakeNote:note};
    });
    charts?.renderNutritionSeries('nutrition-macro-chart',points,[{key:'intake',label:metric.label,color:'#69d7ef'},
      {key:'target',label:'Cilj',color:'#b9a2fa',dashed:true}],'g','Makronutrijenti','days',
      {allowSingle:true,buckets:grouping!=='day',bucketsLabel:groupedLabel,
-       intakeStack:{intakeKey:'intake',targetKey:'target',aboveColor:nutrientStatus(metric.rule,1).color??'#6097dc'}});
+       intakeStack:{intakeKey:'intake',targetKey:'comparisonTarget',aboveColor:nutrientStatus(metric.rule,1).color??'#6097dc'}});
  });
  $effect(()=>{
    if(!mounted)return;
@@ -209,20 +211,25 @@
        {#each summaries as summary (summary.key)}
          <button type="button" class="btn metric" aria-pressed={metricKey===summary.key} onclick={()=>metricKey=summary.key}>
            <span>{summary.label}</span>
-           <strong>{summary.value===null?'Nema podataka':fmt(summary.value,1)+' g dnevno'}</strong>
-           {#if summary.target!==null}<small>Cilj {fmt(summary.target,1)} g</small>{/if}
+           <strong>{summary.value===null?'Nema podataka':fmt(summary.value)+' g dnevno'}</strong>
+           {#if summary.target!==null}<small>Cilj {fmt(summary.target)} g</small>{/if}
            {#if summary.status.text}
              <small class:positive={summary.status.color==='#81dfac'} class:over={summary.status.color==='#ff9c9c'}>
-               {summary.status.text}{summary.difference!==null&&Math.abs(summary.difference)>=.05?' · '+fmt(Math.abs(summary.difference),1)+' g':''}
+               {summary.status.text}{summary.difference!==null&&Math.abs(summary.difference)>=.5?' · '+fmt(Math.abs(summary.difference))+' g':''}
              </small>
            {/if}
            <small>Podaci za {summary.available} / {days?.length??0} dana</small>
+           {#if summary.partial}<small>Djelomičan unos za {summary.partial} dana</small>{/if}
+           {#if summary.reported}<small>Prema zapisima za {summary.reported} dana</small>{/if}
            {#if summary.compared>0&&summary.compared<summary.available}<small>Usporedba za {summary.compared} dana</small>{/if}
          </button>
        {/each}
      </div>
    </fieldset>
-   {#if metric.key==='carbs'}<p class="quiet">Graf koristi usporedive ugljikohidrate s odvojenim vlaknima. {summaries.find(summary=>summary.key==='carbs')?.estimated??0} dana s procijenjenim vrijednostima.</p>{/if}
+   {#if metric.key==='carbs'}<p class="quiet">Usporedba s ciljem koristi ugljikohidrate s odvojenim vlaknima. Za ostale dane graf prikazuje unos prema zapisima kad je dostupan.</p>{/if}
+   {#if summaries.find(summary=>summary.key===metric.key)?.partial}
+     <p class="quiet">Djelomični iznosi uključuju stavke s dostupnim podacima i ulaze u prosjek unosa. Usporedba s ciljem koristi potpune podatke.</p>
+   {/if}
    <div id="nutrition-macro-chart"></div>
  </article>
  <article class="panel nutrition-wide">

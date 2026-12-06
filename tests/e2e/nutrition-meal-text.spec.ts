@@ -86,3 +86,42 @@ test('supports typed input when the browser has no speech recognition',async({pa
   await dialog.getByRole('button',{name:'Natrag na obrok'}).click();
   await expect(page.getByRole('button',{name:'Unesi preko AI-ja'})).toBeFocused();
 });
+
+test('offers a similar saved food before USDA and logs its own declaration',async({page,request})=>{
+  const name='Smrznuto šumsko voće '+crypto.randomUUID();
+  const response=await request.post('/api/nutrition/foods',{data:{name,source:'Moja deklaracija',
+    nutrients:{kcal:48,fiber:5},micronutrients:{'Vitamin C':{value:28,unit:'mg'}}}});
+  expect(response.ok()).toBe(true);
+  const food=(await response.json()).data;
+  await mockDashboardApi(page);
+  let usdaCalls=0;
+  await page.route('**/api/nutrition/food-search?**',route=>{
+    usdaCalls++;
+    return route.fulfill({json:{ok:true,data:[]}});
+  });
+  await page.route('**/api/nutrition/ai/meal-text',route=>route.fulfill({json:{ok:true,data:{items:[
+    {name:'Šumsko voće',searchName:'Mixed berries',grams:150,note:null},
+  ]}}}));
+  await page.goto('/#nutrition-overview');
+  const dateInput=page.locator('#date');
+  await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  const day=await dateInput.inputValue();
+  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
+  const dialog=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
+  await dialog.getByRole('textbox').fill('150 grama šumskog voća');
+  await dialog.getByRole('button',{name:'Obradi opis'}).click();
+  const local=dialog.getByRole('list',{name:'Spremljene namirnice'});
+  await local.getByRole('button',{name:new RegExp(name)}).click();
+  await expect(dialog.getByText('72 kcal',{exact:true}).first()).toBeVisible();
+  await dialog.getByRole('checkbox',{name:'Uključi Šumsko voće'}).check();
+  await dialog.getByRole('button',{name:'Prihvati (1)',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(usdaCalls).toBe(0);
+  const diary=await request.get('/api/nutrition/diary?date='+day);
+  expect((await diary.json()).data.entries).toContainEqual(expect.objectContaining({
+    name,quantity:'150',
+    nutrients:expect.objectContaining({sourceId:food.id,kcal:'72',fiber:'7.5'}),
+    micronutrients:expect.arrayContaining([expect.objectContaining({name:'Vitamin C',value:'42'})]),
+  }));
+});

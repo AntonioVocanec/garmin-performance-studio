@@ -374,7 +374,7 @@
      </p>
    {/if}
    {#if recipeDraft?.recipe.targets.kcalPerPortion!=null}
-     <p class="quiet">Cilj iz AI naputaka · {recipeDraft.recipe.targets.kcalPerPortion} kcal po porciji</p>
+     <p class="quiet">Cilj iz AI naputaka · {fmt(recipeDraft.recipe.targets.kcalPerPortion)} kcal po porciji</p>
    {/if}
    <label>Upute za pripremu · svaki korak u novom retku<textarea class="recipe-instructions" rows="7" bind:value={steps}></textarea></label>
  {/if}

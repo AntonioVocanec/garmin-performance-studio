@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {fmt, mealLabels, type Entry, type MicronutrientTotal} from '../lib/nutritionApi';
+  import {fmt, fmtMicronutrient, mealLabels, type Entry, type MicronutrientTotal} from '../lib/nutritionApi';
 
   import {
     euMicronutrientReference, matchMicronutrientReference, micronutrientCatalogEntry, micronutrientReferences, type MicronutrientReference,
@@ -60,8 +60,7 @@
   }
 
   function amount(item: Pick<MicronutrientTotal, 'value' | 'unit'>) {
-    const value = Number(item.value);
-    const display = value > 0 && value < .001 ? '< 0,001' : fmt(item.value, 3);
+    const display = fmtMicronutrient(item.value);
     return display + ' ' + (item.unit === 'ug' ? 'µg' : item.unit);
   }
 </script>

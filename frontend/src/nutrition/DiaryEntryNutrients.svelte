@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {fmt, type Entry} from '../lib/nutritionApi';
+  import {fmt, fmtMicronutrient, type Entry} from '../lib/nutritionApi';
 
   let {entry}:{entry:Entry}=$props();
   const nutrients=$derived(entry.nutrients);
@@ -32,7 +32,7 @@
   <dl>
     {#each macros as item (item.label)}
       {#if item.value!=null||!item.optional}
-        <div><dt>{item.label}</dt><dd>{item.value==null?'—':(item.estimated?'≈ ':'')+fmt(item.value,1)+' '+item.unit}</dd></div>
+        <div><dt>{item.label}</dt><dd>{item.value==null?'—':(item.estimated?'≈ ':'')+fmt(item.value)+' '+item.unit}</dd></div>
       {/if}
     {/each}
   </dl>
@@ -44,7 +44,7 @@
           <h5 id={'entry-nutrients-'+group.key}>{group.label}</h5>
           <dl>
             {#each group.items as item}
-              <div><dt>{item.name}</dt><dd>{item.partial?'najmanje ':''}<span class="amount">{fmt(item.value,3)} {item.unit==='ug'?'µg':item.unit}</span>{item.estimated?' · procjena':''}</dd></div>
+              <div><dt>{item.name}</dt><dd>{item.partial?'najmanje ':''}<span class="amount">{fmtMicronutrient(item.value)} {item.unit==='ug'?'µg':item.unit}</span>{item.estimated?' · procjena':''}</dd></div>
             {/each}
           </dl>
         </section>

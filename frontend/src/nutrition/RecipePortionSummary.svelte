@@ -1,13 +1,12 @@
 <script lang="ts">
  import RecipeProgress from './RecipeProgress.svelte';
 
- import {nutritionApi,type Nutrients,type Recipe,type RecipeNutrition} from '../lib/nutritionApi';
+ import {fmt,fmtMicronutrient,nutritionApi,type Nutrients,type Recipe,type RecipeNutrition} from '../lib/nutritionApi';
 
  let {ingredients=[],portions='1',incomplete=false,draftId}:{ingredients?:Recipe['ingredients'];portions?:string;incomplete?:boolean;draftId?:string}=$props();
  let preview=$state<RecipeNutrition|null>(null),notice=$state(''),calculating=$state(false);
  const labels:Record<keyof Nutrients,string>={kcal:'Energija',protein:'Proteini',carbs:'Ugljikohidrati',fat:'Masti',fiber:'Vlakna',
    sugars:'Ukupni šećeri',addedSugars:'Dodani šećeri',saturatedFat:'Zasićene masti'};
- const precision=new Intl.NumberFormat('hr-HR',{maximumSignificantDigits:4});
  const valid=(value:string)=>{
    const amount=Number(value.replace(',','.'));
    return /^\d+(?:[.,]\d{1,3})?$/.test(value.trim())&&amount>0&&amount<1e9;
@@ -52,13 +51,13 @@
      {#each Object.entries(preview.nutrients) as [key,value]}
        {@const nutrient=key as keyof Nutrients}
        <div><dt>{labels[nutrient]}{#if key==='carbs' && preview.carbComparison!=='exact'} <small>{preview.carbComparison==='estimated'?'· procjena':'· prema deklaracijama'}</small>{/if}</dt>
-         <dd>{value===null?'Nema podatka':(preview.partial[nutrient]||incomplete?'Najmanje ':'')+precision.format(Number(value))+(key==='kcal'?' kcal':' g')}</dd></div>
+         <dd>{value===null?'Nema podatka':(preview.partial[nutrient]||incomplete?'Najmanje ':'')+fmt(value)+(key==='kcal'?' kcal':' g')}</dd></div>
      {/each}
    </dl>
    {#each micronutrientGroups as group (group.key)}
      <h4>{group.label}</h4>
      <dl>{#each group.items as item}
-       <div><dt>{item.name}</dt><dd>{item.partial||incomplete?'Najmanje ':''}{precision.format(Number(item.value))} {item.unit==='ug'?'µg':item.unit}</dd></div>
+       <div><dt>{item.name}</dt><dd>{item.partial||incomplete?'Najmanje ':''}{fmtMicronutrient(item.value)} {item.unit==='ug'?'µg':item.unit}</dd></div>
      {/each}</dl>
    {:else}<p class="quiet">Sastojci nemaju podatke o vitaminima i mineralima.</p>{/each}
  {/if}

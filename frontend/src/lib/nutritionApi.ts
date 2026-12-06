@@ -179,7 +179,8 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
   pending.delete(fingerprint);
   return result.data;
 }
-export const fmt=(value:unknown,digits=1):string=>value===null||value===undefined||value===''?'—':Number(value).toLocaleString('hr-HR',{maximumFractionDigits:digits});
+export const fmt=(value:unknown,digits=0):string=>value===null||value===undefined||value===''?'—':Number(value).toLocaleString('hr-HR',{maximumFractionDigits:digits});
+export const fmtMicronutrient=(value:unknown):string=>Number(value)>0&&Number(value)<0.5?'< 1':fmt(value);
 export const mealLabels:Record<string,string>={
   breakfast:'Doručak',morning_snack:'Prijepodnevni međuobrok',lunch:'Ručak',
   snack:'Međuobrok',dinner:'Večera',evening_snack:'Večernji snack',
