@@ -77,7 +77,7 @@
  let ingredientDraft=$state<UsdaDraft|null>(null);
  let logDraft=$state<UsdaDraft|null>(null);
  let ingredientPicker=$state<'barcode'|'catalog'|null>(null);
- let ingredientBarcode=$state<{code:string;product:BarcodeProduct|null}|null>(null);
+ let ingredientBarcode=$state<{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null>(null);
  let savingIngredient=$state(false);
  let acceptIngredient:((food:Food)=>void)|undefined;
  let logRecipe=$state<Recipe|null>(null);
@@ -150,7 +150,7 @@
  let PhotoEditor=$state<typeof import('./MealPhotoEditor.svelte').default>();
  let photoTrigger=$state<HTMLButtonElement>();
  let logScanning=$state(false);
- let logBarcode=$state<{code:string;product:BarcodeProduct|null}|null>(null);
+ let logBarcode=$state<{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null>(null);
  let barcodeTrigger=$state<HTMLButtonElement>();
  let logReceiving=$state(false), logReceiptError=$state(''), logReceiptNotice=$state('');
  let logReceiptInput=$state<HTMLInputElement>();
@@ -1387,7 +1387,7 @@
    <h3 id="recipe-ingredient-title">{ingredientPicker==='barcode'?'Skeniraj sastojak':'Nova namirnica za recept'}</h3>
    {#if ingredientPicker==='barcode'}
      <BarcodePicker {foods} onchoose={chooseRecipeIngredient} backLabel="Natrag na recept"
-       oncreate={(code,product)=>{ingredientBarcode={code,product};ingredientPicker='catalog'}}
+       oncreate={(code,product,scanLabel)=>{ingredientBarcode={code,product,scanLabel};ingredientPicker='catalog'}}
        onback={()=>ingredientDialog.close()}/>
    {:else if ingredientPicker==='catalog'}
      <CatalogEditor mode="food" {foods} initialDraft={ingredientDraft} barcode={ingredientBarcode}
@@ -1435,7 +1435,7 @@
        onsaved={()=>{mealDialog.close();void load()}}/>
    {:else if logScanning}
      <BarcodePicker {foods} onchoose={chooseLogFood}
-       oncreate={(code,product)=>{logBarcode={code,product};logScanning=false;logAddingFood=true}}
+       oncreate={(code,product,scanLabel)=>{logBarcode={code,product,scanLabel};logScanning=false;logAddingFood=true}}
        onback={()=>{logScanning=false;void tick().then(()=>barcodeTrigger?.focus())}}/>
    {:else if logAddingFood}
      <CatalogEditor mode="food" {foods} initialDraft={logDraft} initialName={logQuery.trim()} bind:saving={savingLogFood}

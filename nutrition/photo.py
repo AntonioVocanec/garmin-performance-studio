@@ -81,13 +81,13 @@ def clean_jpeg(raw):
         raise DomainError('Fotografija nije čitljiv JPEG. Odaberi drugu sliku.', 422) from error
 
 
-def request_photo(key, model, jpeg):
+def request_image(key, model, jpeg, instructions, schema, schema_name, *, detail, max_tokens):
     body = {
-        'model': model, 'store': False, 'max_output_tokens': 2800, 'instructions': INSTRUCTIONS,
-        'input': [{'role':'user', 'content':[{'type':'input_image', 'detail':'low',
+        'model': model, 'store': False, 'max_output_tokens': max_tokens, 'instructions': instructions,
+        'input': [{'role':'user', 'content':[{'type':'input_image', 'detail':detail,
                     'image_url':'data:image/jpeg;base64,'+base64.b64encode(jpeg).decode('ascii')}]}],
-        'text': {'format': {'type':'json_schema','name':'nutrition_photo','strict':True,
-                            'schema':PhotoDraft.model_json_schema()}},
+        'text': {'format': {'type':'json_schema','name':schema_name,'strict':True,
+                            'schema':schema.model_json_schema()}},
     }
     request = OpenAIRequest('https://api.openai.com/v1/responses', data=dumps(body).encode(), method='POST',
                             headers={'Authorization':'Bearer '+key, 'Content-Type':'application/json'})
@@ -95,31 +95,39 @@ def request_photo(key, model, jpeg):
         with urlopen(request, timeout=25) as response:
             payload = json.loads(response.read(128 * 1024))
         if payload.get('status') != 'completed':
-            raise ValueError('Incomplete photo response')
+            raise ValueError('Incomplete image response')
         parts = [part for item in payload['output'] if item.get('type') == 'message' and item.get('role') == 'assistant'
                  for part in item['content']]
         if any(part.get('type') == 'refusal' for part in parts):
             raise DomainError('Fotografiju nije bilo moguće analizirati. Nastavi ručnim unosom.', 422)
         text = ''.join(part['text'] for part in parts if part.get('type') == 'output_text')
-        output = PhotoDraft.model_validate_json(text)
-        if not output.readable or not output.items:
-            raise DomainError('Na slici nije prepoznat obrok. Odaberi drugu sliku ili nastavi ručno.', 422)
-        return {'items':output.model_dump()['items'], 'question':output.question}
-    except DomainError:
-        raise
+        return schema.model_validate_json(text)
     except (ValueError, KeyError, TypeError, AttributeError) as error:
-        raise DomainError('OpenAI nije vratio čitljivu procjenu. Možeš nastaviti ručno.', 502) from error
+        raise DomainError('AI nije vratio čitljiv rezultat. Možeš nastaviti ručno.', 502) from error
     except OSError as error:
         if hasattr(error, 'close'):
             error.close()
         raise DomainError('Obrada fotografije trenutačno nije dostupna. Možeš nastaviti ručno.', 503) from error
 
 
+def request_photo(key, model, jpeg):
+    output = request_image(key, model, jpeg, INSTRUCTIONS, PhotoDraft, 'nutrition_photo', detail='low', max_tokens=2800)
+    if not output.readable or not output.items:
+        raise DomainError('Na slici nije prepoznat obrok. Odaberi drugu sliku ili nastavi ručno.', 422)
+    return {'items':output.model_dump()['items'], 'question':output.question}
+
+
 def analyze_photo(core, service, raw, key):
+    return analyze_image(core, service, raw, key, kind='photo', reserve=TOKEN_RESERVATION,
+                         model=core.ENV.get('NUTRITION_PHOTO_MODEL') or 'gpt-4.1-mini', analyze=request_photo)
+
+
+def analyze_image(core, service, raw, key, *, kind, reserve, model, analyze):
     if not core.OPENAI_API_KEY:
         raise DomainError('OpenAI nije konfiguriran. Možeš nastaviti ručnim unosom.', 503)
     jpeg = clean_jpeg(raw)
-    fingerprint = 'photo:' + hashlib.sha256(raw).hexdigest()
+    fingerprint = kind + ':' + hashlib.sha256(raw).hexdigest()
+    success = kind + '_success'
     with core.archive_connection() as db:
         db.execute('BEGIN IMMEDIATE')
         previous = rows(db, 'SELECT * FROM nutrition_ai_requests WHERE idempotency_key=?', (key,))
@@ -127,25 +135,37 @@ def analyze_photo(core, service, raw, key):
             row = previous[0]
             if row['payload_hash'] != fingerprint:
                 raise DomainError('Isti ključ već pripada drugom zahtjevu.')
-            if row['state'] == 'photo_success':
+            if row['state'] == success:
                 return json.loads(row['result_json'])
             if row['state'] == 'failed':
                 raise DomainError(row['error'], 422)
             raise DomainError('Obrada ove fotografije već traje. Pokušaj ponovno dohvatiti rezultat.')
-        check_ai_budget(core, service, db, TOKEN_RESERVATION)
+        check_ai_budget(core, service, db, reserve)
         request_id = uid()
         db.execute('INSERT INTO nutrition_ai_requests VALUES (?,?,?,?,?,?,NULL,NULL)',
-                   (request_id, key, fingerprint, 'running', now(), TOKEN_RESERVATION))
-    model = core.ENV.get('NUTRITION_PHOTO_MODEL') or 'gpt-4.1-mini'
+                   (request_id, key, fingerprint, 'running', now(), reserve))
     try:
-        result = request_photo(core.OPENAI_API_KEY, model, jpeg)
+        result = analyze(core.OPENAI_API_KEY, model, jpeg)
     except DomainError as error:
         with core.archive_connection() as db:
             db.execute("UPDATE nutrition_ai_requests SET state='failed',error=? WHERE id=?", (str(error), request_id))
         raise
     with core.archive_connection() as db:
-        db.execute("UPDATE nutrition_ai_requests SET state='photo_success',result_json=? WHERE id=?", (dumps(result), request_id))
+        db.execute("UPDATE nutrition_ai_requests SET state=?,result_json=? WHERE id=?", (success, dumps(result), request_id))
     return result
+
+
+async def read_confirmed_image(request, consent):
+    if consent != '1':
+        raise HTTPException(422, 'Prvo potvrdi slanje fotografije OpenAI-ju.')
+    if request.headers.get('content-type') != 'image/jpeg':
+        raise HTTPException(415, 'Za obradu je potreban JPEG.')
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > MAX_UPLOAD:
+            raise HTTPException(413, 'Fotografija premašuje 1 MB.')
+        raw.extend(chunk)
+    return raw
 
 
 def attach_photo_routes(router, core, service, run):
@@ -155,13 +175,16 @@ def attach_photo_routes(router, core, service, run):
         key: Annotated[str, Header(alias='Idempotency-Key', min_length=1, max_length=150)],
         consent: Annotated[str | None, Header(alias='X-Photo-Consent')] = None,
     ):
-        if consent != '1':
-            raise HTTPException(422, 'Prvo potvrdi slanje fotografije OpenAI-ju.')
-        if request.headers.get('content-type') != 'image/jpeg':
-            raise HTTPException(415, 'Za obradu je potreban JPEG.')
-        raw = bytearray()
-        async for chunk in request.stream():
-            if len(raw) + len(chunk) > MAX_UPLOAD:
-                raise HTTPException(413, 'Fotografija premašuje 1 MB.')
-            raw.extend(chunk)
+        raw = await read_confirmed_image(request, consent)
         return await run_in_threadpool(run, lambda: analyze_photo(core, service, raw, key))
+
+    from .label_scan import analyze_label
+
+    @router.post('/ai/nutrition-label')
+    async def nutrition_label(
+        request: Request,
+        key: Annotated[str, Header(alias='Idempotency-Key', min_length=1, max_length=150)],
+        consent: Annotated[str | None, Header(alias='X-Photo-Consent')] = None,
+    ):
+        raw = await read_confirmed_image(request, consent)
+        return await run_in_threadpool(run, lambda: analyze_label(core, service, raw, key))

@@ -11,6 +11,13 @@ export interface CookingPreview {
 export interface UsdaSource {description:string;dataType:string;nutrients:Nutrients;carbDefinition:string;energyMethod:string}
 export interface UsdaHit {sourceId:string;name:string;dataType?:string;brand?:string}
 export interface UsdaDraft {sourceId:string;source:string;nutrients:Nutrients;micronutrients:Record<string,{value:string;unit:string}>;nutritionData:NutritionData & {usda:UsdaSource}}
+export interface ScannedNutritionLabel {
+  basis:'100g'|'100ml';
+  carbDefinition:'unknown'|'eu_available';
+  nutrients:Partial<Record<keyof Nutrients,number|null>>;
+  micronutrients:Record<string,{value:number;unit:string}>;
+  note:string|null;
+}
 export interface BarcodeProduct {name:string;brand:string;code:string;nutrients:Partial<Nutrients>;originalValues:NonNullable<NutritionData['originalValues']>}
 export interface NutritionData {usda?:UsdaSource;openFoodFacts?:{name:string;brand:string;code:string};schemaVersion?:number;basis?:string;carbDefinition?:string;energyMethod?:string;originalValues?:{nutrientId:string;value:string|null;unit:string;name?:string}[]}
 export interface NutritionComparison {comparableNutrients?:Nutrients;carbComparison?:string}

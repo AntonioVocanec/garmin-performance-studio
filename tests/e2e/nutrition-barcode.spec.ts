@@ -16,7 +16,9 @@ test('reviews a barcode declaration, logs 250 ml and reuses the local product', 
   });
   await page.setViewportSize({ width:390, height:844 });
   await page.goto('/#nutrition-overview');
-  const day = await page.locator('#date').inputValue();
+  const dateInput = page.locator('#date');
+  await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  const day = await dateInput.inputValue();
   const open = page.getByRole('button', {name:'Dodaj unos · Doručak'});
   const dialog = page.getByRole('dialog');
   async function findProduct() {

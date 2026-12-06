@@ -1,6 +1,7 @@
 <script lang="ts">
  import { onDestroy, tick, untrack } from 'svelte';
  import {foodEnergyForQuantity, foodStockLabel, matchingFoods} from '../lib/foodSearch';
+ import NutritionLabelScanner from './NutritionLabelScanner.svelte';
  import RecipeProgress from './RecipeProgress.svelte';
  import AiIngredientSubstitution from './AiIngredientSubstitution.svelte';
  import RecipeIngredientPicker from './RecipeIngredientPicker.svelte';
@@ -8,11 +9,11 @@
  import RecipePortionSummary from './RecipePortionSummary.svelte';
  import UsdaFoodPicker from './UsdaFoodPicker.svelte';
  import {DashboardApiError} from '../lib/api';
- import {nutritionApi,fmt,mealLabels,type Food,type Recipe,type UsdaDraft,type BarcodeProduct,type AiRecipeDraft,type AiRecipeIngredient,type AiSubstitutionRecipe,type AiSubstitutionOption,recipeMethodLabels,substitutionMinutes,substitutionSteps,recipeIngredientName} from '../lib/nutritionApi';
+ import {nutritionApi,fmt,mealLabels,type Food,type Recipe,type UsdaDraft,type BarcodeProduct,type ScannedNutritionLabel,type AiRecipeDraft,type AiRecipeIngredient,type AiSubstitutionRecipe,type AiSubstitutionOption,recipeMethodLabels,substitutionMinutes,substitutionSteps,recipeIngredientName} from '../lib/nutritionApi';
  let {mode,foods,onchange,recipe=null,recipeDraft=null,food=null,showLookup=false,initialName='',initialDraft=null,savedLabel='Spremi',suggestSimilar=false,stock=null,saving=$bindable(false),onexisting,onrefresh,barcode=null,onRecipeSaved,onIngredientPicker,onIngredientReceipt,recipeLogDate,categories=mealLabels}:{
    mode:'food'|'recipe';foods:Food[];onchange?:(savedFood?:Food)=>Promise<void>;recipe?:Recipe|null;recipeDraft?:AiRecipeDraft|null;food?:Food|null;
    showLookup?:boolean;initialName?:string;initialDraft?:UsdaDraft|null;savedLabel?:string;suggestSimilar?:boolean;stock?:Map<string,number>|null;
-   saving?:boolean;onexisting?:(f:Food)=>void;onrefresh?:()=>Promise<void>;barcode?:{code:string;product:BarcodeProduct|null}|null;
+   saving?:boolean;onexisting?:(f:Food)=>void;onrefresh?:()=>Promise<void>;barcode?:{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null;
    onRecipeSaved?:(saved:Recipe,log:boolean)=>Promise<void>;
    onIngredientPicker?:(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft?:UsdaDraft)=>void;
    onIngredientReceipt?:(food:Food)=>void;
@@ -104,6 +105,33 @@
    error='';
  }
  let carbDefinition=$state('unknown'),energyMethod=$state('declared');
+ let scanOpen=$state(untrack(()=>Boolean(barcode?.scanLabel)));
+ let scannedLabel=$state<ScannedNutritionLabel|null>(null);
+ let foodNameInput=$state<HTMLInputElement>();
+ function scannedValue(value:number|null|undefined){
+   if(value==null)return '';
+   const rounded=Number(value.toFixed(3));
+   return value>0&&rounded===0?'':String(rounded);
+ }
+ async function applyScannedLabel(label:ScannedNutritionLabel){
+   scannedLabel=label;
+   barcodeBasis=label.basis;
+   unit=label.basis==='100ml'?'ml':'g';
+   grams='';
+   source='Fotografirana deklaracija proizvoda';
+   nutrients=labelFields(Object.fromEntries(Object.entries(label.nutrients).map(([key,value])=>[
+     key,scannedValue(value),
+   ])));
+   micros=Object.entries(label.micronutrients).map(([name,item])=>({
+     name,value:scannedValue(item.value),unit:item.unit,
+   })).filter(item=>item.value!=='');
+   carbDefinition=label.carbDefinition;
+   energyMethod=label.nutrients.kcal==null?'unknown':'declared';
+   error='';
+   scanOpen=false;
+   await tick();
+   foodNameInput?.focus();
+ }
  let barcodeBasis=$state('');
  const basis=$derived(barcode?barcodeBasis:food?.nutritionData?.basis??'100g');
  const basisLabel=$derived(basis==='100ml'?'100 ml':basis==='100g'?'100 g':'odabranu osnovicu');
@@ -178,7 +206,7 @@
  }
  error='';saving=true;try{
  let savedFood:Food|undefined;
- if(mode==='food'){savedFood=await nutritionApi<Food>(food?`/foods/${food.id}`:barcode?`/barcodes/${barcode.code}`:allowDuplicate?'/foods?allowDuplicate=true':'/foods',food?'PATCH':'POST',{name,state:foodState,unit:basis==='100ml'?'ml':unit,gramsPerUnit:grams||null,minimumQuantity:minimum,allergens:allergens.split(',').map(x=>x.trim()).filter(Boolean),allergensKnown:known,dietaryTags:tags.split(',').map(x=>x.trim()).filter(Boolean),nutrients:Object.fromEntries(Object.entries(nutrients).map(([k,v])=>[k,v||null])),source,sourceId:draft?.sourceId??food?.sourceId??barcode?.product?.code??null,nutritionData:nutritionData(),micronutrients:Object.fromEntries(micros.filter(m=>m.name).map(m=>[m.name,{value:m.value,unit:m.unit}])),expectedVersion:food?.version??1})}
+ if(mode==='food'){savedFood=await nutritionApi<Food>(food?`/foods/${food.id}`:barcode?`/barcodes/${barcode.code}`:allowDuplicate?'/foods?allowDuplicate=true':'/foods',food?'PATCH':'POST',{name,state:foodState,unit:basis==='100ml'?'ml':unit,gramsPerUnit:grams||null,minimumQuantity:minimum,allergens:allergens.split(',').map(x=>x.trim()).filter(Boolean),allergensKnown:known,dietaryTags:tags.split(',').map(x=>x.trim()).filter(Boolean),nutrients:Object.fromEntries(Object.entries(nutrients).map(([k,v])=>[k,v||null])),source,sourceId:draft?.sourceId??food?.sourceId??(scannedLabel?barcode?.code:barcode?.product?.code)??null,nutritionData:nutritionData(),micronutrients:Object.fromEntries(micros.filter(m=>m.name).map(m=>[m.name,{value:m.value,unit:m.unit}])),expectedVersion:food?.version??1})}
  else {
    const selectedDate=recipeLogDate;
    const path=recipe?`/recipes/${recipe.id}/review-and-save`:recipeDraft?`/ai/drafts/${recipeDraft.id}/adopt`:'/recipes/review-and-save';
@@ -200,12 +228,21 @@
  if(!recipe&&!food){name='';author='';aiReviewNotes='';website='';iconId=null;ingredients=[];steps='';portions='1';minutes='';method='other';category='lunch';tags=''}
  }catch(e){if(destroyed)return;error=e instanceof Error?e.message:String(e);if(draft && e instanceof DashboardApiError && e.status===409)await onrefresh?.()}finally{saving=false}}
 </script>
+{#if scanOpen}
+ <NutritionLabelScanner onread={applyScannedLabel} onback={()=>scanOpen=false}/>
+{:else}
 <form class="nutrition-form" onsubmit={save}>
  {#if mode==='food'}<p class="quiet">Nutritivne vrijednosti unesi na {basisLabel}. Količinu za zalihe unosiš zasebno u Prijemu namirnica.</p>{/if}
  {#if barcode}
    <p>Barkod {barcode.code}{barcode.product?.brand?' · '+barcode.product.brand:''}</p>
    {#if barcode.product}
      <p class="quiet">Provjeri vrijednosti i osnovicu na ambalaži. Izvor je <a href={`https://world.openfoodfacts.org/product/${barcode.product.code}`} target="_blank" rel="noreferrer">Open Food Facts</a>.</p>
+   {/if}
+   {#if !barcode.product}
+     {#if scannedLabel}
+       <p class="nutrition-notice">Provjeri očitane vrijednosti prema ambalaži. Prazna polja možeš dopuniti ručno.{#if scannedLabel.note} {scannedLabel.note}{/if}</p>
+     {/if}
+     <button class="btn" type="button" disabled={saving} onclick={()=>scanOpen=true}>{scannedLabel?'Ponovno skeniraj deklaraciju':'Skeniraj nutritivnu deklaraciju'}</button>
    {/if}
    <label>Osnovica na ambalaži
      <select required bind:value={barcodeBasis} onchange={()=>{unit=barcodeBasis==='100ml'?'ml':'g';grams=''}}>
@@ -217,7 +254,7 @@
    <p class="quiet">{provenance.openFoodFacts.brand} · <a href={`https://world.openfoodfacts.org/product/${provenance.openFoodFacts.code}`} target="_blank" rel="noreferrer">Open Food Facts</a> · <a href="https://world.openfoodfacts.org/terms-of-use" target="_blank" rel="noreferrer">ODbL</a></p>
  {/if}
  {#if mode==='food'}
- <div class="nutrition-fields"><label>Naziv<input required maxlength="150" bind:value={name}/></label>
+ <div class="nutrition-fields"><label>Naziv<input required maxlength="150" bind:this={foodNameInput} bind:value={name}/></label>
  {#if !food && showLookup}<UsdaFoodPicker {name} apply={applyDraft} rename={setUsdaName} bind:selecting={selectingUsda}/>{/if}
  {#if similar.length}
    <div class="nutrition-wide nutrition-notice">
@@ -290,7 +327,7 @@
  <label>Prag niske zalihe · {unit==='piece'?'kom':unit}<input inputmode="decimal" bind:value={minimum}/></label>
  <p class="quiet">Postavi količinu pri kojoj želiš upozorenje o niskoj zalihi. Vrijednost 0 isključuje upozorenje. Primjer za grame je prag od 200 g.</p>
  </details>{/if}
- {#if mode==='food'}<details><summary>Opcionalni mikronutrijenti · {basisLabel}</summary>{#each micros as micro,i}<div class="nutrition-ingredient"><label>Naziv mikronutrijenta<input required bind:value={micro.name}/></label><label>Vrijednost<input required inputmode="decimal" bind:value={micro.value}/></label><label>Jedinica<select bind:value={micro.unit}><option>mg</option><option>ug</option><option>g</option><option>IU</option></select></label><button type="button" class="btn" onclick={()=>micros=micros.filter((_,j)=>i!==j)}>Ukloni</button></div>{/each}<button type="button" class="btn" onclick={()=>micros.push({name:'',value:'',unit:'mg'})}>Dodaj mikronutrijent</button></details>{/if}
+ {#if mode==='food'}<details open={Boolean(scannedLabel&&micros.length)}><summary>Opcionalni mikronutrijenti · {basisLabel}</summary>{#each micros as micro,i}<div class="nutrition-ingredient"><label>Naziv mikronutrijenta<input required bind:value={micro.name}/></label><label>Vrijednost<input required inputmode="decimal" bind:value={micro.value}/></label><label>Jedinica<select bind:value={micro.unit}><option>mg</option><option>ug</option><option>g</option><option>IU</option></select></label><button type="button" class="btn" onclick={()=>micros=micros.filter((_,j)=>i!==j)}>Ukloni</button></div>{/each}<button type="button" class="btn" onclick={()=>micros.push({name:'',value:'',unit:'mg'})}>Dodaj mikronutrijent</button></details>{/if}
  {#if mode==='recipe'}
    <h4>Sastojci</h4>
    {#if unresolved}<p class="quiet">Odaberi deklaracije za {unresolved} sastojaka prije spremanja.</p>{/if}
@@ -359,6 +396,7 @@
    {/if}
  </div>
 </form>
+{/if}
 
 <style>
  .recipe-detail-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start; max-width:52rem; }

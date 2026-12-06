@@ -3,6 +3,7 @@
  import {DashboardApiError,requestJson} from '../lib/api';
  import {exactPhotoFood,foodStateLabels,matchingFoods,shorterPhotoFoodQuery} from '../lib/foodSearch';
  import {fmt,mealLabels,nutritionApi,type Food,type MicronutrientTotal,type Nutrients} from '../lib/nutritionApi';
+ import {prepareMealImage} from '../lib/mealImage';
  import CatalogEditor from './CatalogEditor.svelte';
 
  const macroLabels={protein:'Proteini',carbs:'Ugljikohidrati',fat:'Masti',fiber:'Vlakna'} as const;
@@ -86,21 +87,8 @@
    if(file.size>20*1024*1024){error='Odaberi sliku manju od 20 MB.';return;}
    preparing=true;
    try{
-     const image=await createImageBitmap(file);
-     const canvas=document.createElement('canvas');
-     try{
-       const factor=Math.min(1,1024/Math.max(image.width,image.height));
-       canvas.width=Math.max(1,Math.round(image.width*factor));
-       canvas.height=Math.max(1,Math.round(image.height*factor));
-       const context=canvas.getContext('2d');
-       if(!context)throw new Error();
-       context.fillStyle='white';
-       context.fillRect(0,0,canvas.width,canvas.height);
-       context.drawImage(image,0,0,canvas.width,canvas.height);
-     }finally{image.close()}
-     const blob=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/jpeg',0.82));
+     const blob=await prepareMealImage(file);
      if(destroyed||current!==selection)return;
-     if(!blob||blob.size>1024*1024)throw new Error();
      jpeg=blob;
      preview=URL.createObjectURL(blob);
      analysisKey=crypto.randomUUID();

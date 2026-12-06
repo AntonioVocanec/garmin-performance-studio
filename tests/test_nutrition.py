@@ -1388,6 +1388,42 @@ class NutritionTests(unittest.TestCase):
                     request_photo('synthetic','synthetic',clean)
             self.assertEqual(failure.exception.status, status)
 
+    def test_scanned_label_copies_readable_values_without_saving_food(self):
+        from PIL import Image
+        from nutrition.label_scan import analyze_label, request_label
+
+        image=BytesIO()
+        Image.new('RGB',(90,90)).save(image,'JPEG')
+        self.service.save_profile(Profile(effectiveDate='2026-11-14',aiDailyRequests=1,aiDailyTokens=4000).model_dump())
+        core=SimpleNamespace(archive_connection=self.connection,iso_today=self.service.today,
+                             ENV={},OPENAI_API_KEY='synthetic')
+        draft={'basis':'100ml','carbDefinition':'eu_available','nutrients':{
+            'kcal':42,'protein':None,'carbs':10.2,'fat':0,'fiber':None,
+            'sugars':9.2,'addedSugars':None,'saturatedFat':0},
+            'saltGrams':0.12,'sodiumMg':None,
+            'micronutrients':[{'name':'Vitamin B6','value':0.3,'unit':'mg'}],'note':None}
+        content={'type':'output_text','text':json.dumps(draft)}
+        payload={'status':'completed','output':[{'type':'message','role':'assistant','content':[content]}]}
+        with patch('nutrition.photo.urlopen',return_value=BytesIO(json.dumps(payload).encode())) as provider:
+            scanned=analyze_label(core,self.service,image.getvalue(),'scan-label')
+            self.assertEqual(scanned,analyze_label(core,self.service,image.getvalue(),'scan-label'))
+            provider.assert_called_once()
+            wire=json.loads(provider.call_args.args[0].data)
+            self.assertEqual(wire['input'][0]['content'][0]['detail'],'high')
+            self.assertFalse(wire['store'])
+        self.assertEqual(scanned['basis'],'100ml')
+        self.assertEqual(scanned['nutrients']['fat'],0)
+        self.assertIsNone(scanned['nutrients']['protein'])
+        self.assertEqual(scanned['micronutrients']['Sol'],{'value':0.12,'unit':'g'})
+        self.assertNotIn('Natrij',scanned['micronutrients'])
+        with self.connection() as db:
+            self.assertEqual(len(self.service.foods(db)),1)
+            self.assertEqual(self.service.diary(db,self.service.today())['entries'],[])
+        content['text']=json.dumps({**draft,'basis':None})
+        with patch('nutrition.photo.urlopen',return_value=BytesIO(json.dumps(payload).encode())):
+            with self.assertRaisesRegex(DomainError,'100 g ili 100 ml'):
+                request_label('synthetic','synthetic',image.getvalue())
+
     def ai_preview_for_oats(self):
         from nutrition.models import AIPreview
         from nutrition.routes import create_router

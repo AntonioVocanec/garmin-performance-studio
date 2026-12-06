@@ -6,7 +6,7 @@
  import {DashboardApiError} from '../lib/api';
 
  let {foods,onchoose,oncreate,onback,backLabel='Natrag na obrok'}:{foods:Food[];onchoose:(food:Food)=>void;
-   oncreate:(code:string,product:BarcodeProduct|null)=>void;onback:()=>void;backLabel?:string}=$props();
+   oncreate:(code:string,product:BarcodeProduct|null,scanLabel?:boolean)=>void;onback:()=>void;backLabel?:string}=$props();
  let code=$state(''), error=$state(''), cameraError=$state(''), busy=$state(false), scanning=$state(false);
  let lookedUp=$state(''), product=$state<BarcodeProduct|null>(null), localQuery=$state(''), linking=$state(false);
  let input:HTMLInputElement, video:HTMLVideoElement;
@@ -135,6 +135,7 @@
      <button type="button" class="btn nutrition-primary" disabled={busy} onclick={()=>oncreate(lookedUp,product)}>Pregledaj deklaraciju</button>
    {:else}
      {#if !error}<p role="status">Proizvod nije pronađen za ovaj barkod.</p>{/if}
+     <button type="button" class="btn nutrition-primary" disabled={busy} onclick={()=>oncreate(lookedUp,null,true)}>Skeniraj nutritivnu deklaraciju</button>
      <button type="button" class="btn" disabled={busy} onclick={()=>oncreate(lookedUp,null)}>Unesi deklaraciju ručno</button>
    {/if}
    {#if foods.length}
