@@ -1,9 +1,10 @@
 <script lang="ts">
+  import type {Snippet} from 'svelte';
   import {fmt, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
   import {energyGoalSegments} from '../lib/nutritionTrends';
 
-  let {diary, energy, busy, oncomplete}: {
-    diary: Diary; energy: Energy | null; busy: boolean; oncomplete: () => void;
+  let {diary, energy, busy, actions, oncomplete}: {
+    diary: Diary; energy: Energy | null; busy: boolean; actions: Snippet; oncomplete: () => void;
   } = $props();
   const target = $derived(Number(diary.targets.calories) > 0 ? Number(diary.targets.calories) : null);
   const intake = $derived(diary.nutrients.kcal == null ? null : Number(diary.nutrients.kcal));
@@ -36,6 +37,7 @@
 <article class="nutrition-day-summary" aria-label="Energija">
   <header>
     <div><h3>Energija</h3><span>{target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':diary.targets.calorieGoalMode==='garmin'?'Garminov cilj ':'Cilj ')+fmt(target,0)+' kcal'}</span></div>
+    {@render actions()}
   </header>
   <div class="balance">
     <div class="side"><span>Uneseno</span><strong>{fmt(intake,0)}</strong><small>kcal</small></div>

@@ -973,6 +973,17 @@
 
 </script>
 
+{#snippet nutritionActions(compact:boolean)}
+ <div class="nutrition-toolbar-actions" role="group" aria-label="Postavke i osvježavanje prehrane">
+   {#if active && view!=='consumption'}<NutritionProfile ready={(!isDailyView&&view!=='trends')||profileReady} {compact} {profile} {date} onchange={load} bind:this={profileEditor}
+     {calendarPreference} oncalendarpreference={saveCalendarPreference}/>{/if}
+   <button class="btn" class:refresh-icon={compact} type="button" onclick={refreshDashboard} disabled={loading}
+     aria-label={compact?'Osvježi prehranu':undefined} title={compact?'Osvježi prehranu':undefined}>
+     {#if compact}<span aria-hidden="true">↻</span>{:else}Osvježi prehranu{/if}
+   </button>
+ </div>
+{/snippet}
+
 <div class="nutrition" class:daily-layout={isDailyView} aria-busy={loading||busy}>
  {#if active && navigationGroup.secondary.length}
  <nav class="nutrition-subnav" aria-label={'Odjeljci · '+navigationGroup.label}>
@@ -989,18 +1000,11 @@
      {:else}
        <span class="badge"><time datetime={date}>{date}</time></span>
      {/if}
-     {#if isDailyView && diary && (diary.complete || diary.entries.length)}
-       <span class="badge">{diary.complete?'Potvrđen dan':'Dnevnik nije zaključen'}</span>
-     {/if}
    </div>
    {#if active && view==='inventory'}
      <button class="btn nutrition-primary" onclick={()=>openReceipt()} disabled={loading||busy}>Zaprimi namirnicu</button>
    {/if}
-   <div class="nutrition-toolbar-actions" role="group" aria-label="Postavke i osvježavanje prehrane">
-     {#if active && view!=='consumption'}<NutritionProfile ready={(!isDailyView&&view!=='trends')||profileReady} compact={isDailyView} {profile} {date} onchange={load} bind:this={profileEditor}
-       {calendarPreference} oncalendarpreference={saveCalendarPreference}/>{/if}
-     <button class="btn" type="button" onclick={refreshDashboard} disabled={loading}>Osvježi prehranu</button>
-   </div>
+   {#if !isDailyView}{@render nutritionActions(false)}{/if}
  </div>
  {#if error}<div class="nutrition-notice error" role="alert">{error}</div>{/if}
  {#if message}<div class="nutrition-notice" role="status">{message}</div>{/if}
@@ -1009,7 +1013,7 @@
  {#if active}
  {#if isDailyView && date>receiptToday()}
    {#key date}<FutureMealPlan {date} meals={enabledMeals}/>{/key}
- {:else if isDailyView && diary}
+ {:else if isDailyView}
  <div class="nutrition-day">
    <section class="panel nutrition-nutrient-card" aria-label="Dnevni unos">
      <div class="nutrition-nutrient-tabs" role="tablist" aria-label="Dnevni unos hranjivih tvari">
@@ -1023,17 +1027,25 @@
        onpointercancel={()=>nutrientTouch=null}>
        <div role="tabpanel" id="nutrition-nutrient-panel-energy" aria-labelledby="nutrition-nutrient-tab-energy"
          tabindex="0" hidden={nutrientTab!=='energy'}>
-         <DailyEnergyCard {diary} {energy} busy={busy||loading} oncomplete={confirmDiary}/>
+         {#snippet actions()}{@render nutritionActions(true)}{/snippet}
+         {#if diary}
+           <DailyEnergyCard {diary} {energy} busy={busy||loading} {actions} oncomplete={confirmDiary}/>
+         {:else}
+           <article class="nutrition-energy-placeholder" aria-label="Energija">
+             <h3>Energija</h3>
+             {@render actions()}
+           </article>
+         {/if}
        </div>
        <div role="tabpanel" id="nutrition-nutrient-panel-micros" aria-labelledby="nutrition-nutrient-tab-micros"
          tabindex="0" hidden={nutrientTab!=='micros'}>
-         {#key diary.date}
+         {#if diary}{#key diary.date}
            <DailyMicronutrients goals={diary.micronutrientGoals} labels={diaryMealLabels} items={diary.micronutrients} entries={diary.entries}/>
-         {/key}
+         {/key}{/if}
        </div>
      </div>
    </section>
-   <article class="panel nutrition-day-meals" id="nutrition-diary">
+   {#if diary}<article class="panel nutrition-day-meals" id="nutrition-diary">
      <div class="nutrition-diary-heading">
        <h3 id="nutrition-diary-heading" tabindex="-1">Dnevnik prehrane</h3>
        {#key date}<MealSettingsDialog {profile} goal={calorieGoal} disabled={busy||!profileReady} onsaved={updated=>profile=updated}/>{/key}
@@ -1044,7 +1056,7 @@
          onentry={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger})}
          onremove={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger,deleteEntry:true})}/>
      {/each}
-   </article>
+   </article>{/if}
  </div>
  {:else if view==='trends' && date}
  <article class="panel">
@@ -1740,6 +1752,9 @@
  .daily-toolbar .nutrition-heading {flex-basis:100%;text-align:center}
  .daily-calendar {margin-top:.35rem}
  .nutrition-toolbar-actions {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem}
+ .nutrition-energy-placeholder {display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .nutrition-energy-placeholder h3 {margin:0}
+ .btn.refresh-icon {width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:1.55rem;line-height:1}
  .nutrition-dialog.entry-details-dialog {width:min(460px, calc(100% - 38px))}
  .recipe-card-name, .recipe-credit {display:flex;align-items:center;gap:.55rem;overflow-wrap:anywhere}
  .recipe-card-name img {flex:none}

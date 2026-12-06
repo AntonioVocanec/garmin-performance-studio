@@ -83,15 +83,18 @@ for (const [width,kcal,target,remaining,caption] of [
     const toggle=card.getByRole('switch',{name:'Dnevnik je potpun'});
     await toggle.press('Space');
     await expect(toggle).toBeChecked();
-    const actions=page.getByRole('group',{name:'Postavke i osvježavanje prehrane'});
+    const actions=card.getByRole('group',{name:'Postavke i osvježavanje prehrane'});
     const settings=actions.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true});
     const refresh=actions.getByRole('button',{name:'Osvježi prehranu',exact:true});
     await expect(page.getByRole('button',{name:/Uredi ciljeve prehrane|Profil i ciljevi prehrane/})).toHaveCount(1);
     await expect(page.getByRole('button',{name:'Osvježi prehranu',exact:true})).toHaveCount(1);
     await expect(refresh).toBeVisible();
+    await expect(refresh).toHaveText('↻');
     if(width===390){
       await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
-      await expect(settings).toBeVisible();
+      await expect(settings).toBeHidden();
+      await expect(refresh).toBeHidden();
+      await page.getByRole('tab',{name:'Energija',exact:true}).click();
       const request=page.waitForRequest(request=>request.url().includes('/api/nutrition/energy?'));
       await refresh.click();
       await request;
@@ -111,8 +114,10 @@ for (const [width,kcal,target,remaining,caption] of [
   });
 }
 
-test('completed diary shows its streak, week and a 28-day average with historical goals', async({page,request})=>{
-  const [monday,tuesday,wednesday]=['2024-01-15','2024-01-16','2024-01-17'];
+test('completed diary shows its streak, week and a 28-day average with historical goals', async({page,request,browserName})=>{
+  const [monday,tuesday,wednesday]=browserName==='firefox'
+    ? ['2025-01-13','2025-01-14','2025-01-15']
+    : ['2024-01-15','2024-01-16','2024-01-17'];
   const api=async(method:string,path:string,data?:object)=>{
     const response=await request.fetch('/api/nutrition'+path,{method,data,headers:{'Idempotency-Key':crypto.randomUUID()}});
     expect(response.ok(),await response.text()).toBe(true);
@@ -135,6 +140,9 @@ test('completed diary shows its streak, week and a 28-day average with historica
   await page.locator('#date').dispatchEvent('change');
   await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',wednesday);
   const toggle=page.getByRole('switch',{name:'Dnevnik je potpun'});
+  const calendarStatus=page.locator('.nutrition-toolbar').getByText(/Dnevnik nije zaključen|Potvrđen dan/);
+  await expect(toggle).not.toBeChecked();
+  await expect(calendarStatus).toHaveCount(0);
   await toggle.click();
   const summary=page.getByRole('dialog',{name:'Dnevnik je potpun'});
   await expect(summary.locator('.streak')).toHaveText('3 dana zaredom');
@@ -144,6 +152,8 @@ test('completed diary shows its streak, week and a 28-day average with historica
   await expect(summary).toContainText('Prosječno 50 kcal dnevno iznad cilja.');
   await expect(summary).toContainText('Izračun iz 2 od 28 dana.');
   await summary.getByRole('button',{name:'Gotovo'}).click();
+  await expect(toggle).toBeChecked();
+  await expect(calendarStatus).toHaveCount(0);
   await expect(toggle).toBeFocused();
   await toggle.click();
   await expect(toggle).not.toBeChecked();
