@@ -1,11 +1,11 @@
-const CACHE_NAME = "garmin-performance-shell-v4";
+const CACHE_NAME = "garmin-performance-shell-v5";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",
-  "/icons/icon-180.png?v=4",
-  "/icons/icon-192.png?v=4",
-  "/icons/icon-512.png?v=4",
-  "/icons/icon-512-maskable.png?v=4",
+  "/icons/icon-180.png?v=5",
+  "/icons/icon-192.png?v=5",
+  "/icons/icon-512.png?v=5",
+  "/icons/icon-512-maskable.png?v=5",
 ];
 
 self.addEventListener("install", (event) => {

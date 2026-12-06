@@ -7,7 +7,6 @@
       <stop stop-color="#84e0b0"/><stop offset="1" stop-color="#69d7ef"/>
     </linearGradient>
   </defs>
-  <circle cx="256" cy="256" r="248" fill="url(#bg)" stroke="#29434b" stroke-width="8"/>
-  <circle cx="256" cy="256" r="160" fill="none" stroke="#29434b" stroke-width="18"/>
-  <path d="M125 275h72l34-85 49 145 39-92 23 32h45" fill="none" stroke="url(#line)" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="256" r="152" fill="url(#bg)" stroke="#31505a" stroke-width="12"/>
+  <path d="M125 275h72l34-85 49 145 39-92 23 32h45" fill="none" stroke="url(#line)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
