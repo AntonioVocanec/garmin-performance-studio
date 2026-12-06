@@ -34,12 +34,16 @@ for (const [width,kcal,target,remaining,caption] of [
     const card=page.getByRole('article',{name:'Energija'});
     await expect(card.locator('.reading strong')).toHaveText(remaining);
     const layout=await card.evaluate(node=>{
-      const energy=node.closest('.nutrition-nutrient-card')!.getBoundingClientRect();
+      const container=node.closest('.nutrition-nutrient-card')!;
+      const energy=container.getBoundingClientRect();
+      const tabs=container.querySelector('[role=tablist]')!.getBoundingClientRect();
       const diary=document.getElementById('nutrition-diary')!.getBoundingClientRect();
-      return {verticalGap:diary.top-energy.bottom, horizontalOffset:diary.left-energy.left};
+      return {verticalGap:diary.top-energy.bottom,horizontalOffset:diary.left-energy.left,
+        tabCenterOffset:(tabs.left+tabs.width/2)-(energy.left+energy.width/2)};
     });
     expect(layout.verticalGap).toBeGreaterThanOrEqual(0);
     expect(Math.abs(layout.horizontalOffset)).toBeLessThan(2);
+    expect(Math.abs(layout.tabCenterOffset)).toBeLessThan(2);
     if(target!==null){
       const positions=await card.evaluate(node=>{
         const gauge=node.querySelector('.gauge')!.getBoundingClientRect();
