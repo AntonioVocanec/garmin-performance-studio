@@ -3,8 +3,8 @@
  import { fmt, nutritionApi, type CalorieGoalMode, type GarminCalorieGoal, type MacroKey, type Profile } from '../lib/nutritionApi';
  import {micronutrientReferences} from './micronutrientReferences';
  import type {CalendarPreference} from './NutritionCalendar.svelte';
- let {profile,date,onchange,ready=true,calendarPreference,oncalendarpreference}:{
-   ready?:boolean;profile:Profile;date:string;onchange:()=>Promise<void>;
+ let {profile,date,onchange,ready=true,compact=false,calendarPreference,oncalendarpreference}:{
+   ready?:boolean;compact?:boolean;profile:Profile;date:string;onchange:()=>Promise<void>;
    calendarPreference:CalendarPreference;oncalendarpreference:(preference:CalendarPreference)=>void;
  }=$props();
  let calendarMode=$state<CalendarPreference['mode']>('garmin');
@@ -72,7 +72,7 @@
  let opener:HTMLElement|undefined;
  let preferFrozen=$state(false);
  let expectedVersion=0;
- export async function openSettings(trigger:HTMLElement){
+ async function openSettings(trigger:HTMLElement){
    if(!ready||dialog.open)return;
    opener=trigger;
    expectedVersion=profile.version;
@@ -142,8 +142,12 @@
  }
 
 </script>
-<button type="button" class="btn" aria-haspopup="dialog" disabled={!ready}
- onclick={event=>void openSettings(event.currentTarget)}>Profil i ciljevi prehrane</button>
+<button type="button" class="btn" class:compact aria-haspopup="dialog" disabled={!ready}
+ aria-label={compact?'Profil i ciljevi prehrane':undefined}
+ title={compact?'Profil i ciljevi prehrane':undefined}
+ onclick={event=>void openSettings(event.currentTarget)}>
+ {#if compact}<span aria-hidden="true">⚙</span>{:else}Profil i ciljevi prehrane{/if}
+</button>
 <dialog class="panel nutrition-dialog nutrition-profile" bind:this={dialog} aria-labelledby="nutrition-profile-title"
  onclose={closed} oncancel={event=>{if(busy)event.preventDefault()}}>
  {#if open}
@@ -276,6 +280,7 @@
 </dialog>
 
 <style>
+ .btn.compact {width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:1.35rem}
  .nutrition-profile {width:min(42rem,calc(100% - 1.5rem));max-height:calc(100dvh - 2rem);overflow:auto;background:var(--surface);color:var(--text);overscroll-behavior:contain}
  .profile-header {position:sticky;top:0;z-index:1;background:var(--surface);padding-bottom:.55rem;border-bottom:1px solid var(--line);margin-bottom:.75rem}
 

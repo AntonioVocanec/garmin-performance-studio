@@ -2,9 +2,8 @@
   import {fmt, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
   import {energyGoalSegments} from '../lib/nutritionTrends';
 
-  let {diary, energy, busy, settingsReady, onsettings, oncomplete}: {
-    diary: Diary; energy: Energy | null; busy: boolean; settingsReady: boolean;
-    onsettings: (trigger: HTMLButtonElement) => void; oncomplete: () => void;
+  let {diary, energy, busy, oncomplete}: {
+    diary: Diary; energy: Energy | null; busy: boolean; oncomplete: () => void;
   } = $props();
   const target = $derived(Number(diary.targets.calories) > 0 ? Number(diary.targets.calories) : null);
   const intake = $derived(diary.nutrients.kcal == null ? null : Number(diary.nutrients.kcal));
@@ -37,7 +36,6 @@
 <article class="nutrition-day-summary" aria-label="Energija">
   <header>
     <div><h3>Energija</h3><span>{target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':diary.targets.calorieGoalMode==='garmin'?'Garminov cilj ':'Cilj ')+fmt(target,0)+' kcal'}</span></div>
-    <button type="button" class="settings" disabled={!settingsReady} onclick={event=>onsettings(event.currentTarget)} aria-haspopup="dialog" aria-label="Uredi ciljeve prehrane" title="Uredi ciljeve prehrane">⚙</button>
   </header>
   <div class="balance">
     <div class="side"><span>Uneseno</span><strong>{fmt(intake,0)}</strong><small>kcal</small></div>
@@ -123,8 +121,7 @@
   header,.completion {display:flex; align-items:center; justify-content:space-between; gap:8px}
   header h3,section h4 {margin:0}
   header span,small,.side span,.macro span,details {color:var(--muted); font-size:var(--text-detail)}
-  .settings,.completion {color:var(--text); background:transparent; border:0; cursor:pointer; min-height:44px}
-  .settings {font-size:1.45rem; width:44px; border-radius:50%; background:var(--surface-hi)}
+  .completion {color:var(--text); background:transparent; border:0; cursor:pointer; min-height:44px}
   .balance {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.8fr) minmax(0,1fr); align-items:center; text-align:center; margin-block:8px}
   .side,.reading {display:grid; justify-items:center; gap:2px; min-width:0}
   .side strong,.reading strong,.macro strong {font-variant-numeric:tabular-nums}

@@ -83,7 +83,19 @@ for (const [width,kcal,target,remaining,caption] of [
     const toggle=card.getByRole('switch',{name:'Dnevnik je potpun'});
     await toggle.press('Space');
     await expect(toggle).toBeChecked();
-    const settings=card.getByRole('button',{name:'Uredi ciljeve prehrane'});
+    const actions=page.getByRole('group',{name:'Postavke i osvježavanje prehrane'});
+    const settings=actions.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true});
+    const refresh=actions.getByRole('button',{name:'Osvježi prehranu',exact:true});
+    await expect(page.getByRole('button',{name:/Uredi ciljeve prehrane|Profil i ciljevi prehrane/})).toHaveCount(1);
+    await expect(page.getByRole('button',{name:'Osvježi prehranu',exact:true})).toHaveCount(1);
+    await expect(refresh).toBeVisible();
+    if(width===390){
+      await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+      await expect(settings).toBeVisible();
+      const request=page.waitForRequest(request=>request.url().includes('/api/nutrition/energy?'));
+      await refresh.click();
+      await request;
+    }
     await settings.click();
     const modal=page.getByRole('dialog',{name:'Profil i ciljevi prehrane'});
     await expect(modal.getByRole('heading',{name:'Profil i ciljevi prehrane'})).toBeFocused();

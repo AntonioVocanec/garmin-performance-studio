@@ -121,7 +121,7 @@
  let completionSummary=$state<DiaryCompletionSummary|null>(null);
  let completionTrigger:HTMLElement|null=null;
  let mealReturnFocus:HTMLButtonElement|undefined;
- let profileEditor:{openSettings:(trigger:HTMLElement)=>Promise<void>;closeSettings:()=>void}|undefined=$state();
+ let profileEditor:{closeSettings:()=>void}|undefined=$state();
  let logError=$state('');
  let editingEntry=$state<Entry|null>(null);
  let confirmEntryDelete=$state(false);
@@ -996,9 +996,11 @@
    {#if active && view==='inventory'}
      <button class="btn nutrition-primary" onclick={()=>openReceipt()} disabled={loading||busy}>Zaprimi namirnicu</button>
    {/if}
-   <button class="btn" onclick={refreshDashboard} disabled={loading}>Osvježi prehranu</button>
-   {#if active && view!=='consumption'}<NutritionProfile ready={(!isDailyView&&view!=='trends')||profileReady} {profile} {date} onchange={load} bind:this={profileEditor}
-     {calendarPreference} oncalendarpreference={saveCalendarPreference}/>{/if}
+   <div class="nutrition-toolbar-actions" role="group" aria-label="Postavke i osvježavanje prehrane">
+     {#if active && view!=='consumption'}<NutritionProfile ready={(!isDailyView&&view!=='trends')||profileReady} compact={isDailyView} {profile} {date} onchange={load} bind:this={profileEditor}
+       {calendarPreference} oncalendarpreference={saveCalendarPreference}/>{/if}
+     <button class="btn" type="button" onclick={refreshDashboard} disabled={loading}>Osvježi prehranu</button>
+   </div>
  </div>
  {#if error}<div class="nutrition-notice error" role="alert">{error}</div>{/if}
  {#if message}<div class="nutrition-notice" role="status">{message}</div>{/if}
@@ -1021,9 +1023,7 @@
        onpointercancel={()=>nutrientTouch=null}>
        <div role="tabpanel" id="nutrition-nutrient-panel-energy" aria-labelledby="nutrition-nutrient-tab-energy"
          tabindex="0" hidden={nutrientTab!=='energy'}>
-         <DailyEnergyCard {diary} {energy} settingsReady={profileReady} busy={busy||loading}
-           onsettings={trigger=>void profileEditor?.openSettings(trigger)}
-           oncomplete={confirmDiary}/>
+         <DailyEnergyCard {diary} {energy} busy={busy||loading} oncomplete={confirmDiary}/>
        </div>
        <div role="tabpanel" id="nutrition-nutrient-panel-micros" aria-labelledby="nutrition-nutrient-tab-micros"
          tabindex="0" hidden={nutrientTab!=='micros'}>
@@ -1739,6 +1739,7 @@
  .daily-toolbar {justify-content:center}
  .daily-toolbar .nutrition-heading {flex-basis:100%;text-align:center}
  .daily-calendar {margin-top:.35rem}
+ .nutrition-toolbar-actions {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem}
  .nutrition-dialog.entry-details-dialog {width:min(460px, calc(100% - 38px))}
  .recipe-card-name, .recipe-credit {display:flex;align-items:center;gap:.55rem;overflow-wrap:anywhere}
  .recipe-card-name img {flex:none}
