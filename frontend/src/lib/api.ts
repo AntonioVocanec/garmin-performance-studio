@@ -1,3 +1,7 @@
+export const zagrebToday = () => new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Zagreb", year: "numeric", month: "2-digit", day: "2-digit",
+}).format(new Date());
+
 export interface DashboardSource {
   ok: boolean;
   configured?: boolean;

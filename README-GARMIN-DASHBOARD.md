@@ -1,6 +1,6 @@
 # Garmin Performance Studio
 
-Lokalni dashboard za Garmin. Uobičajeni health i activity podaci čitaju se preko Garmin Connect Personal API-ja, a Garminove napredne metrike preko postojeće lokalne Garmin Connect sesije. Oba izvora su read-only; ključevi, sesijski tokeni i sirovi odgovori ostaju na serveru, a preglednik prima samo normalizirane sažetke. Aplikacija ne poziva MCP alate.
+Dashboard prvo provjerava poslužiteljsku predmemoriju. Za dnevni san, puls i povijest koraka koristi lokalni Garmin MCP kada je sesija spremna. Putanju instaliranog programa za stdio postavi u `GARMIN_MCP_EXECUTABLE`. Ako alat ne odgovori ili vrati neupotrebljiv zapis, slijedi Garmin Connect Personal API. Aktivnosti, grupni povijesni upiti i sirovi uzorci za grafove i dalje koriste postojeće izvore. Napredne metrike koriste lokalnu Garmin Connect sesiju. Preglednik prima normalizirane sažetke.
 
 ## Garmin konfiguracija
 

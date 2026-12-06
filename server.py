@@ -22,6 +22,8 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+import garmin_mcp_source
+
 
 ROOT = Path(__file__).resolve().parent
 HOST = os.getenv("GARMIN_DASHBOARD_HOST", "127.0.0.1")
@@ -89,6 +91,9 @@ GARMIN_CONNECT_TOKEN_PATH = (
     or ENV.get("GARMIN_CONNECT_TOKEN_PATH")
     or str(Path.home() / ".garminconnect")
 ).strip()
+
+GARMIN_MCP_EXECUTABLE = os.getenv("GARMIN_MCP_EXECUTABLE", ENV.get("GARMIN_MCP_EXECUTABLE", ""))
+
 
 _token_lock = threading.Lock()
 _bearer_token = ""
@@ -282,7 +287,14 @@ def safe_call(
     force_refresh: bool = False,
 ) -> dict[str, object]:
     cache_key = "garmin:" + path + "?" + json.dumps(params or {}, sort_keys=True, separators=(",", ":"))
-    return cached_call(cache_key, lambda: {"ok": True, "data": garmin_get(path, params)}, force_refresh)
+
+    def read_source():
+        data = garmin_mcp_source.read_compatible(path, params)
+        if data is None:
+            data = garmin_get(path, params)
+        return {"ok": True, "data": data}
+
+    return cached_call(cache_key, read_source, force_refresh)
 
 
 def _get_garmin_connect_client():
@@ -3669,7 +3681,8 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
     ]
     results: dict[str, dict[str, object]] = {}
     try:
-        obtain_bearer_token()
+        if garmin_mcp_source.client.session is None:
+            obtain_bearer_token()
     except GarminError as exc:
         return {
             "ok": False,
@@ -3679,6 +3692,8 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
         }
     runna_result: dict[str, object]
     with ThreadPoolExecutor(max_workers=12) as pool:
+        runna_future = pool.submit(cached_runna_schedule, force_refresh)
+        garmin_training_future = pool.submit(safe_garmin_training_call, target, force_refresh)
         futures = {
             pool.submit(safe_call, path, params, force_refresh): (name, None)
             for name, (path, params) in specs.items()
@@ -3694,8 +3709,6 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
                 else:
                     path, params = f"usersummary-service/stats/{endpoint}/daily/{start_text}/{end_text}", None
                 futures[pool.submit(safe_call, path, params, force_refresh)] = (name, chunk_index)
-        runna_future = pool.submit(cached_runna_schedule, force_refresh)
-        garmin_training_future = pool.submit(safe_garmin_training_call, target, force_refresh)
         ranged_results: dict[str, list[tuple[int, dict[str, object]]]] = {name: [] for name in ranged_specs}
         for future in as_completed(futures):
             name, chunk_index = futures[future]

@@ -1,4 +1,4 @@
-const CACHE_NAME = "garmin-performance-shell-v1";
+const CACHE_NAME = "garmin-performance-shell-v2";
 const APP_SHELL = [
   "/",
   "/manifest.webmanifest",

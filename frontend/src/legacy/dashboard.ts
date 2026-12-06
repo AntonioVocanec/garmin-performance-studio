@@ -1,5 +1,5 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
-import { analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
+import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
 import {publishDashboard} from '../lib/analyticsApi';
 
 let chartModulePromise;
@@ -13,11 +13,10 @@ const renderCorrelationScatter=(...args)=>{void chartModule().then(module=>modul
 const renderWeeklyVolume=(...args)=>{void chartModule().then(module=>module.renderWeeklyVolume(...args))};
 const renderHeartRateZoneComparison=(...args)=>{void chartModule().then(module=>module.renderHeartRateZoneComparison(...args))};
 
-export function startLegacyDashboard() {
+export function startLegacyDashboard(initial) {
 const $=id=>document.getElementById(id), dateInput=$("date");
   const chartColors={cyan:"#69d7ef",blue:"#78bce8",sky:"#8eb0ee",violet:"#b9a2fa",plum:"#c79be8",slate:"#91aebb",teal:"#5bb6d0"};
-  const zagrebToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Zagreb",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-  dateInput.value=zagrebToday();
+  dateInput.value=initial.date;
   const escapeHtml=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
   const num=(v,d=0)=>v==null||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("hr-HR",{minimumFractionDigits:0,maximumFractionDigits:d});
   const baselineReference=(metric,divisor=1,precision=0,unit="")=>{
@@ -1334,7 +1333,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   const render=payload=>{lastDashboardPayload=payload;const n=payload.normalized||{},s=n.sleep||{},r=n.recovery||{},t=n.training||{},a=n.activity||{},d=n.sleepDebt||{},detail=n.activityDetail||{},hs=n.healthSnapshot||{},sources=payload.sources||{};$("range").textContent=`Zdravlje ${fmtIsoYearDay(payload.range?.start)} — ${fmtIsoYearDay(payload.date)} · aktivnosti od ${fmtIsoYearDay(payload.range?.activityStart)}`;$("last-updated").textContent=`Pregled učitan ${new Date().toLocaleTimeString("hr-HR",{hour:"2-digit",minute:"2-digit"})}`;$("api-status").innerHTML='<i class="dot"></i>Garmin povezan';$("api-status").className="status";const sourceVals=Object.values(sources).filter(x=>x.configured!==false),good=sourceVals.filter(x=>x.ok&&!x.partial).length;renderSourceAvailability(sources);$("data-quality").textContent=`${good}/${sourceVals.length} izvora`;
     baseChartAnnotations=makeDashboardAnnotations(payload);dashboardChartAnnotations=[...baseChartAnnotations];updateChartAnnotations();
     const dayCalories=calorieBreakdown(n.dailySummary||{},payload.date);
-    const sleepTime=duration(s.totalSeconds),hrv=r.hrvLastNight,load=t.trainingLoad7d;renderHealthOverview(payload);renderDailySnapshot(payload);
+    const sleepTime=duration(s.totalSeconds),hrv=r.hrvLastNight,load=t.trainingLoad7d;
     const scheduleDate=n.runnaSchedule?.referenceDate;$("schedule-context").textContent=payload.date===scheduleDate?"Runna · aktualni raspored":"Runna · aktualni raspored, nije povijesna snimka";renderSchedule(n.runnaSchedule);renderPlanActual(n.planVsActual,sources.activities);renderActivityGoals(r,n.dailySummary||{},payload.date,sources.dailySummaries?.fetchedAt);renderTrainingPatterns(t,sources.activities,payload.date);renderRunningTrends(t,sources.activities);renderPerformance(t,payload.range,sources.activities);renderGarminTraining(n.garminTraining,sources.garminTraining);renderBaseline(n,r,s);
     renderWeeklyVolumeSection(t,sources.activities);renderTrainingBalance(t.trainingBalance,sources.activities);renderWeeklyReview(n,payload);renderMonthlyReview(n,payload);const activityUnavailable=sources.activities?.ok===false,activityUnconfirmedZero=sources.activities?.partial&&Number(t.runCount7d)===0;$("load-7").textContent=activityUnavailable||activityUnconfirmedZero||load==null?"—":num(load,0);$("load-base").textContent=activityUnavailable||activityUnconfirmedZero||t.trainingLoadPrevious21dWeeklyAverage==null?"—":num(t.trainingLoadPrevious21dWeeklyAverage,0);$("load-ratio").textContent=activityUnavailable||activityUnconfirmedZero||t.acuteChronicRatio==null?"—":num(t.acuteChronicRatio,2);$("load-ring").style.setProperty("--ratio-angle",`${activityUnavailable||activityUnconfirmedZero?0:Math.min(1,Math.max(0,(Number(t.acuteChronicRatio)||0)/2))*360}deg`);$("aerobic-effect").textContent=a.trainingEffect==null?"—":`${num(a.trainingEffect,1)} · ${escapeHtml(a.trainingEffectLabel||"")}`;$("anaerobic-effect").textContent=a.anaerobicEffect==null?"—":num(a.anaerobicEffect,1);
     const zones=t.heartRateZones7d||[],zoneColors=["#58c7bb","#70c9a1","#aedb7c","#efc66f","#ef9185"];$("zone-bars").innerHTML=zones.some(z=>z.seconds>0)?zones.map((z,i)=>`<div class="zone-row"><span>Z${z.zone}</span><div class="zone-track"><i style="width:${Math.max(0,Math.min(100,Number(z.percentage)||0))}%;--zone-color:${zoneColors[i]}"></i></div><span class="zone-time">${duration(z.seconds)}</span></div>`).join(""):'<div class="quiet">Podaci o vremenu u zonama nisu dostupni u sažetku ovih aktivnosti.</div>';
@@ -1437,12 +1436,25 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }catch(error){$("activity-rpe-status").className="journal-status error";$("activity-rpe-status").textContent=error.message}
     finally{button.disabled=false}
   });
-  const load=async(forceRefresh=false)=>{
-    if(activeController)activeController.abort();activeController=new AbortController();void loadSkinTemperature(dateInput.value,forceRefresh);void loadGarminProfile(dateInput.value,forceRefresh);const button=$("refresh");button.disabled=true;button.textContent="Učitavam…";$("api-status").innerHTML='<i class="dot"></i>Učitavam Garmin';$("api-status").className="status";
+  const load=async(forceRefresh=false, startup=null)=>{
+    if(activeController)activeController.abort();const controller=startup?.controller ?? new AbortController();activeController=controller;void loadSkinTemperature(dateInput.value,forceRefresh);void loadGarminProfile(dateInput.value,forceRefresh);const button=$("refresh");button.disabled=true;button.textContent="Učitavam…";$("api-status").innerHTML='<i class="dot"></i>Učitavam Garmin';$("api-status").className="status";
     try{
-      const target=dateInput.value;const payload=await getDashboard(target,forceRefresh,activeController.signal);if(payload.date!==dateInput.value)return;render(payload);publishDashboard(payload);window.dispatchEvent(new Event("dashboard:content-updated"));await loadJournal(target);
+      const target = dateInput.value;
+      const payload = await (startup?.response ?? getDashboard(target, forceRefresh, controller.signal));
+      if (controller.signal.aborted || payload.date !== dateInput.value) return;
+      renderHealthOverview(payload);
+      renderDailySnapshot(payload);
+      if (document.visibilityState === "visible") {
+        // Paint the daily signals before constructing historical charts and tables.
+        await new Promise(resolve => {
+          const fallback = setTimeout(resolve, 80);
+          requestAnimationFrame(() => { clearTimeout(fallback); setTimeout(resolve, 0); });
+        });
+      }
+      if (controller.signal.aborted || payload.date !== dateInput.value) return;
+      render(payload);publishDashboard(payload);window.dispatchEvent(new Event("dashboard:content-updated"));await loadJournal(target);
     }catch(error){if(error.name==="AbortError")return;$("source-warning")?.setAttribute("hidden","");const offline=!navigator.onLine,message=offline?"Poveži se s kućnim računalom putem Tailscalea pa osvježi.":error.message;$("api-status").textContent=offline?"Izvan mreže":"Pogreška pri učitavanju";$("api-status").className="status error";$("today-interpretation").textContent="Pregled zdravlja nije dostupan";$("hero-executive-copy").textContent=message;$("hero-weekly-link").hidden=true;$("hero-check-in-link").hidden=true;$("health-overview-title").textContent="Pregled zdravlja nije dostupan";$("health-overview-summary").textContent=message;$("health-overview-coverage").textContent="—";$("health-insight-title").textContent="Čekam novu vezu s Garmin podacima";$("health-insight-copy").textContent="Zdravstveni signali i tjedni trendovi prikazat će se nakon osvježavanja.";$("health-weekly-trends").innerHTML="";$("overview").innerHTML=`<article class="metric error">${escapeHtml(message)}</article>`;$("schedule").innerHTML=`<div class="error">${offline?"Dashboard je izvan mreže.":"Provjeri Garmin ključ i API pristup."}</div>`}
-    finally{button.disabled=false;button.textContent="Osvježi podatke"}
+    finally{if(activeController===controller){button.disabled=false;button.textContent="Osvježi podatke"}}
   };
   let bloodLabAnalysis=null,bloodLabAiConfigured=false,bloodLabAiStatus=null,bloodLabBusy=false,bloodLabFiles=[];
   const bloodLabHistory=$("blood-lab-history"),bloodLabReview=$("blood-lab-review"),bloodLabStatus=$("blood-lab-status"),bloodLabAnalyzeButton=$("blood-lab-analyze");
@@ -1738,5 +1750,5 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }else syncHistoryWindowControls();
     load(false);
   });
-  syncHistoryWindowControls();load(false);
+  syncHistoryWindowControls();load(false,initial);
 }

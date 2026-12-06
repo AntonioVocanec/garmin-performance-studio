@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 import asyncio
 import logging
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 import threading
@@ -14,6 +14,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import server as core
@@ -55,13 +56,17 @@ async def lifespan(_app: FastAPI):
         logger.info("SQLite backup completed: %s", path.name)
     except (OSError, sqlite3.Error):
         logger.exception("Startup SQLite backup failed")
-    task = asyncio.create_task(_periodic_backups())
+    tasks = [asyncio.create_task(_periodic_backups())]
+    if core.GARMIN_MCP_EXECUTABLE:
+        tasks.append(asyncio.create_task(core.garmin_mcp_source.client.serve(
+            core.GARMIN_MCP_EXECUTABLE, core.GARMIN_CONNECT_TOKEN_PATH,
+        )))
     try:
         yield
     finally:
-        task.cancel()
-        with suppress(asyncio.CancelledError):
-            await task
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 app = FastAPI(
@@ -73,6 +78,8 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
     lifespan=lifespan,
 )
+
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=3)
 
 
 class JournalInput(BaseModel):
@@ -219,8 +226,7 @@ async def validation_error_handler(_request: Request, exc: RequestValidationErro
     )
 
 
-@app.middleware("http")
-async def cap_journal_request_size(request: Request, call_next):
+def request_size_error(request: Request) -> JSONResponse | None:
     if request.method == "POST" and request.url.path == "/api/lab-reports/analyze":
         try:
             content_length = int(request.headers.get("content-length", "0"))
@@ -242,7 +248,23 @@ async def cap_journal_request_size(request: Request, call_next):
             return JSONResponse(status_code=400, content={"ok": False, "error": "Neispravna veličina zahtjeva."})
         if content_length > 4096:
             return JSONResponse(status_code=413, content={"ok": False, "error": "Zahtjev je prevelik."})
-    return await call_next(request)
+    return None
+
+
+class RequestSizeMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] in {"POST", "PUT"}:
+            error = request_size_error(Request(scope))
+            if error is not None:
+                await error(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(RequestSizeMiddleware)
 
 
 @app.get("/api/lab-reports", tags=["health"])
