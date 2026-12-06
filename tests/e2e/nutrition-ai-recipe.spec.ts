@@ -130,13 +130,15 @@ for (const width of [390,1440]) {
         searches.push(new URL(route.request().url()).searchParams.get('q')??'');
         return route.fulfill({json:{ok:true,data:[]}});
       });
-      await page.route('**/api/nutrition/ai/drafts/one-draft/substitutions',route=>{
+      let releaseSubstitution: (()=>void)|undefined;
+      await page.route('**/api/nutrition/ai/drafts/one-draft/substitutions',async route=>{
         substitutionRequests++;
         const body=route.request().postDataJSON();
-        expect(body).toMatchObject({confirmation:true,ingredientIndex:0,recipe:{
+        expect(body).toMatchObject({confirmation:true,ingredientIndex:0,notes:'Ne volim mrkvu.',recipe:{
           portions:'2',ingredients:[{name:carrot,quantity:'100'},{name:rice,quantity:'200'}],
           steps:['Peci mrkvu.','Posluži s rižom.'],
         }});
+        await new Promise<void>(resolve=>{releaseSubstitution=resolve});
         return route.fulfill({json:{ok:true,data:{options:[{
           replacements:[{foodId:localBroccoli.id,name:broccoli,searchName:'raw broccoli',
             unit:'g',state:'raw',quantity:'100',match:'matched'}],
@@ -168,8 +170,20 @@ for (const width of [390,1440]) {
       await expect(page.getByText('Najmanje 20 kcal po porciji.',{exact:false})).toBeVisible();
       expect(generated).toBe(1);
 
-      const replace=()=>page.getByRole('button',{name:'Pronađi zamjenu za '+carrot,exact:true}).click();
-      const substitutions=page.getByRole('dialog',{name:'Zamjena za '+carrot,exact:true});
+      const substitutions=page.getByRole('dialog',{name:'Zamjena sastojka',exact:true});
+      const replace=async()=>{
+        const trigger=page.getByRole('button',{name:'Pronađi zamjenu',exact:true});
+        await expect(trigger).toHaveCount(1);
+        await trigger.click();
+        await substitutions.getByRole('combobox',{name:'Sastojak',exact:true}).selectOption({index:1});
+        await substitutions.getByLabel('Dodatna uputa AI-ju').fill('Ne volim mrkvu.');
+        await substitutions.getByRole('button',{name:'Generiraj zamjenu'}).click();
+        await expect(substitutions.getByRole('progressbar',{name:'AI traži zamjene…'})).toBeVisible();
+        await expect.poll(()=>Boolean(releaseSubstitution)).toBe(true);
+        releaseSubstitution?.();
+        releaseSubstitution=undefined;
+        await expect(substitutions.getByRole('progressbar')).toHaveCount(0);
+      };
       await replace();
       await expect(substitutions).toContainText('Brokulu peci kraće.');
       await expect(substitutions).toContainText('Omjer · 1:1');

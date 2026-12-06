@@ -82,7 +82,7 @@ test('camera actions stay visible with a long recent foods list and a reduced vi
   await opener.click();
   const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
   const recent=dialog.getByRole('list',{name:'Nedavne namirnice'});
-  const camera=dialog.getByRole('group',{name:'Brzi unos kamerom'});
+  const camera=dialog.getByRole('group',{name:'Brzi unos'});
   await expect(recent.getByRole('listitem')).toHaveCount(14);
   await expect(dialog.getByRole('combobox',{name:'Odaberi',exact:true})).toHaveCount(0);
   await expect(recent.getByText('10 g · 30 kcal',{exact:true})).toBeVisible();

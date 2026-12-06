@@ -26,6 +26,7 @@ INSTRUCTIONS = (
     'Sastojak označen kao opcionalan ostaje opcionalan. '
     'Za ingredientRefs vrati jedinstvene redne brojeve upotrijebljenih sastojaka počevši od 1; '
     'vrati praznu listu za radnje bez sastojaka. Uključi svaki obavezni sastojak. '
+    'Za svaki korak procijeni cijele minute (durationMinutes), najmanje 1, uz poštivanje eksplicitnog vremena i razdvajanje bitno različitih radnji. '
     'Prije odgovora ponovno provjeri slijed, količine i poveznice. Vrati samo pregledane korake.'
 )
 REVIEW_TOKENS = 4000
@@ -53,7 +54,8 @@ def reviewed_recipe(body, model_result):
         # Validate out-of-range and duplicate references using the saved recipe contract.
         return m.Recipe.model_validate({**body.version_data(),
             'steps':[step.instruction for step in model_result.steps],
-            'stepIngredients':references}).version_data()
+            'stepIngredients':references,
+            'stepMinutes':[step.durationMinutes for step in model_result.steps]}).version_data()
     except ValidationError as exc:
         raise DomainError('AI provjera vratila je neispravne korake. Pokušaj ponovno.', 422) from exc
 

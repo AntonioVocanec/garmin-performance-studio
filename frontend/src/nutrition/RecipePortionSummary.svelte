@@ -1,8 +1,10 @@
 <script lang="ts">
+ import RecipeProgress from './RecipeProgress.svelte';
+
  import {nutritionApi,type Nutrients,type Recipe,type RecipeNutrition} from '../lib/nutritionApi';
 
  let {ingredients=[],portions='1',incomplete=false,draftId}:{ingredients?:Recipe['ingredients'];portions?:string;incomplete?:boolean;draftId?:string}=$props();
- let preview=$state<RecipeNutrition|null>(null),notice=$state('');
+ let preview=$state<RecipeNutrition|null>(null),notice=$state(''),calculating=$state(false);
  const labels:Record<keyof Nutrients,string>={kcal:'Energija',protein:'Proteini',carbs:'Ugljikohidrati',fat:'Masti',fiber:'Vlakna',
    sugars:'Ukupni šećeri',addedSugars:'Dodani šećeri',saturatedFat:'Zasićene masti'};
  const precision=new Intl.NumberFormat('hr-HR',{maximumSignificantDigits:4});
@@ -18,6 +20,7 @@
    const items=ingredients.map(({foodId,quantity,optional})=>({foodId,quantity:quantity.trim(),optional}));
    const yieldValue=portions.trim();
    preview=null;
+   calculating=false;
    if(!valid(yieldValue)||!items.every(item=>valid(item.quantity))){
      notice='Provjeri količine sastojaka i broj porcija.';
      return;
@@ -27,21 +30,22 @@
      return;
    }
    const controller=new AbortController();
-   notice='Računam vrijednosti po porciji…';
+   notice='';
+   calculating=true;
    const timer=setTimeout(async()=>{
      try{
        const result=await nutritionApi<RecipeNutrition>('/recipes/nutrition-preview','POST',{ingredients:items,portions:yieldValue,draftId},controller.signal);
        if(!controller.signal.aborted){preview=result;notice=''}
      }catch(error){
        if(!controller.signal.aborted)notice=error instanceof Error?error.message:'Izračun trenutačno nije dostupan.';
-     }
+     }finally{if(!controller.signal.aborted)calculating=false}
    },180);
    return ()=>{clearTimeout(timer);controller.abort()};
  });
 </script>
 
 <section aria-label="Vrijednosti po porciji">
- {#if notice}<p role="status">{notice}</p>{/if}
+ {#if calculating}<RecipeProgress status="Računam vrijednosti po porciji…"/>{:else if notice}<p role="status">{notice}</p>{/if}
  {#if preview}
    <h4>Vrijednosti po porciji</h4>
    <dl>

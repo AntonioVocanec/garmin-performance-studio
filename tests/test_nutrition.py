@@ -1524,11 +1524,12 @@ class NutritionTests(unittest.TestCase):
                           ingredients=[{'foodId':self.food['id'],'quantity':100}],
                           steps=['Posluži.', 'Skuhaj zobene.'])
         review = AIManualRecipeReview(steps=[
-            {'instruction':'Skuhaj 100 g zobenih pahuljica.','ingredientRefs':[1]},
-            {'instruction':'Posluži.','ingredientRefs':[]}])
+            {'instruction':'Skuhaj 100 g zobenih pahuljica.','ingredientRefs':[1],'durationMinutes':8},
+            {'instruction':'Posluži.','ingredientRefs':[],'durationMinutes':1}])
         saved = reviewed_recipe(original, review)
         self.assertEqual(saved['steps'], ['Skuhaj 100 g zobenih pahuljica.', 'Posluži.'])
         self.assertEqual(saved['stepIngredients'], [[1], []])
+        self.assertEqual(saved['stepMinutes'], [8, 1])
         self.assertEqual(saved['ingredients'], original.version_data()['ingredients'])
         self.assertEqual(saved['method'], original.method)
         self.assertEqual(saved['portions'], original.portions)
@@ -1717,7 +1718,7 @@ class NutritionTests(unittest.TestCase):
         millet=self.service.save_food(Food(name='Proso',source='Test',allergensKnown=True,
                                          nutrients={'kcal':300}).model_dump())
         substitution=endpoints['/ai/drafts/{draft_id}/substitutions']
-        body=AISubstitutionRequest(confirmation=True,ingredientIndex=0,recipe={
+        body=AISubstitutionRequest(confirmation=True,ingredientIndex=0,notes="Ne volim zob.",recipe={
             'name':'Zob','portions':2,'method':'other','tags':[],
             'ingredients':[{**base,'foodId':self.food['id']}],'steps':['Skuhaj zob.'],
         })
@@ -1736,6 +1737,7 @@ class NutritionTests(unittest.TestCase):
             provider.assert_called_once()
             sent=json.loads(json.loads(provider.call_args.args[0].data)['input'])
             self.assertEqual(sent['targetIngredient'],1)
+            self.assertEqual(sent['substitutionNotes'],'Ne volim zob.')
             self.assertEqual(sent['quickInstructions'],['Izostavi jaja.'])
             self.assertNotIn('foodId',str(sent))
         self.assertEqual([o['replacements'][0]['quantity'] for o in result['options']],['100','75','100'])
@@ -1749,6 +1751,73 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_recipes').fetchone()[0],1)
             original=json.loads(db.execute('SELECT proposal_json FROM nutrition_ai_drafts WHERE id=?',(draft['id'],)).fetchone()[0])
             self.assertEqual(original['proposal']['ingredients'][0]['name'],self.food['name'])
+
+    def test_meal_text_sends_only_description_and_replays_analysis(self):
+        from nutrition.meal_text import MealText
+
+        endpoints, _ = self.ai_preview_for_oats()
+        body = MealText(text='Pojeo sam veliku bananu.')
+        wire = {'output_text':json.dumps({'items':[{
+            'name':'Banana','searchName':'Bananas, raw','grams':136,'note':None,
+        }]})}
+        with patch('nutrition.ai.urlopen',return_value=BytesIO(json.dumps(wire).encode())) as provider:
+            first = endpoints['/ai/meal-text'](body,'banana')['data']
+            replay = endpoints['/ai/meal-text'](body,'banana')['data']
+            self.assertEqual(first,replay)
+            self.assertEqual(first['items'][0]['grams'],136)
+            provider.assert_called_once()
+            params = json.loads(provider.call_args.args[0].data)
+            self.assertEqual(json.loads(params['input']),{'mealDescription':body.text})
+            self.assertFalse(params['store'])
+
+    def test_meal_text_confirmation_is_atomic_and_replays_without_usda(self):
+        from nutrition.meal_text import AcceptedMeal
+        from nutrition.routes import create_router
+
+        core = SimpleNamespace(archive_connection=self.connection,iso_today=self.service.today,
+                               initialize_archive=lambda:None,ENV={},OPENAI_API_KEY='',OPENAI_LAB_MODEL='test')
+        endpoints = {r.path:r.endpoint for r in create_router(core).routes}
+        save = endpoints['/api/nutrition/diary/ai-meal-entries']
+        day = self.service.today()
+        body = AcceptedMeal(date=day,meal='lunch',entries=[{'sourceId':11,'quantity':150},{'sourceId':12,'quantity':200}])
+        def declaration(_core,path,_params,timeout):
+            source_id = int(path.split('/')[1])
+            return {'fdcId':source_id,'description':f'USDA test {source_id}','dataType':'SR Legacy',
+                    'foodNutrients':[{'nutrient':{'id':1008,'name':'Energy','unitName':'kcal'},'amount':80},
+                                     {'nutrient':{'id':1087,'name':'Calcium, Ca','unitName':'mg'},'amount':20}]}
+        with patch('nutrition.meal_text.fetch_usda',side_effect=declaration):
+            saved = save(body,'accept')['data']
+            self.assertEqual(len(saved['entries']),2)
+            invalid = body.model_copy(update={'date':day+timedelta(days=1)})
+            with self.assertRaises(HTTPException):
+                save(invalid,'invalid-date')
+        with patch('nutrition.meal_text.fetch_usda',side_effect=AssertionError('replay fetched USDA')):
+            self.assertEqual(save(body,'accept')['data'],saved)
+        with self.connection() as db:
+            diary = self.service.diary(db,day)
+            entries = diary['entries']
+            self.assertEqual(len(entries),2)
+            self.assertEqual({entry['nutrients']['kcal'] for entry in entries},{'120','160'})
+            self.assertTrue(all(entry['micronutrients'] for entry in entries))
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM nutrition_operations WHERE idempotency_key='invalid-date'").fetchone()[0],0)
+
+    def test_ai_removal_requires_an_instruction_and_leaves_a_recipe(self):
+        from nutrition.ai_substitution import resolve_options
+        from nutrition.models import AISubstitutionOption, AISubstitutionRecipe
+
+        item = {'name':self.food['name'], 'searchName':'oats', 'quantity':100,
+                'unit':'g', 'state':self.food['state'], 'foodId':self.food['id']}
+        recipe = AISubstitutionRecipe(name='Zob i cimet', portions=2, method='other', tags=[],
+                                      ingredients=[item, {**item, 'name':'Cimet'}],
+                                      steps=['Skuhaj zob i dodaj cimet.'])
+        option = AISubstitutionOption(replacements=[], ratio=None, note='Izostavi cimet.',
+                                      stepUpdates=[{'position':1,'instruction':'Skuhaj zob.','durationMinutes':5}])
+        with self.connection() as db:
+            self.assertEqual(resolve_options(db,self.service,recipe,1,[option],None), [])
+            result = resolve_options(db,self.service,recipe,1,[option],None,allow_removal=True)
+        self.assertEqual(result[0]['replacements'], [])
+        self.assertTrue(result[0]['applicable'])
+        self.assertEqual(result[0]['stepUpdates'][0]['durationMinutes'],5)
 
     def test_ai_substitution_stock_counts_ingredients_already_in_recipe(self):
         from nutrition.ai import strict_stock_preview

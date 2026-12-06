@@ -71,7 +71,7 @@ export interface AiSubstitutionOption {
   replacements:AiRecipeIngredient[];
   ratio:string|null;
   note:string;
-  stepUpdates:{position:number;instruction:string}[];
+  stepUpdates:{position:number;instruction:string;durationMinutes?:number|null}[];
   applicable:boolean;
   restricted:boolean;
   stockIssues:AiRecipeStock['issues'];
@@ -80,6 +80,10 @@ export interface AiSubstitutionOption {
 export function substitutionSteps(steps:string[],option:AiSubstitutionOption):string[]{
   const updates=new Map(option.stepUpdates.map(step=>[step.position,step.instruction]));
   return steps.map((step,index)=>updates.get(index+1)??step);
+}
+export function substitutionMinutes(steps:string[],minutes:(number|null)[]|null|undefined,option:AiSubstitutionOption):(number|null)[]{
+  const updates=new Map(option.stepUpdates.map(step=>[step.position,step.durationMinutes??null]));
+  return steps.map((_,index)=>updates.has(index+1)?updates.get(index+1)??null:minutes?.[index]??null);
 }
 export interface AiRecipeDraft {
   id:string;
@@ -94,6 +98,7 @@ export interface AiRecipeDraft {
     iconId:string|null;
     ingredients:AiRecipeIngredient[];
     stepIngredients?:number[][];
+    stepMinutes?:(number|null)[]|null;
     review:AiRecipeReview;
     stockOnly?:boolean;
     steps:string[];
@@ -108,7 +113,7 @@ export function recipeIngredientName(english:string|null|undefined,croatian:stri
   if(english&&croatian&&english.toLowerCase()!==croatian.toLowerCase())return english+' ('+croatian+')';
   return croatian||english||'';
 }
-export interface Recipe extends NutritionComparison {aiReviewNotes?:string|null;author?:string|null;website?:string|null;iconId?:string|null;perPortionComparable?:Nutrients;id:string;versionId:string;version:number;name:string;portions:string;minutes:number|null;method:string;category:string;ingredients:{foodId:string;quantity:string;optional:boolean;nameEn?:string|null;nameHr?:string|null}[];steps:string[];stepIngredients?:number[][]|null;tags:string[];nutrients:Nutrients;perPortion:Nutrients;nutritionPerPortion?:RecipeNutrition; cookingIngredients?:CookingIngredient[];cost:string|null;costPerPortion:string|null;nutritionComplete:boolean;priceSources?:{foodId:string;name:string;date:string}[]}
+export interface Recipe extends NutritionComparison {aiReviewNotes?:string|null;author?:string|null;website?:string|null;iconId?:string|null;perPortionComparable?:Nutrients;id:string;versionId:string;version:number;name:string;portions:string;minutes:number|null;method:string;category:string;ingredients:{foodId:string;quantity:string;optional:boolean;nameEn?:string|null;nameHr?:string|null}[];steps:string[];stepIngredients?:number[][]|null;stepMinutes?:(number|null)[]|null;tags:string[];nutrients:Nutrients;perPortion:Nutrients;nutritionPerPortion?:RecipeNutrition; cookingIngredients?:CookingIngredient[];cost:string|null;costPerPortion:string|null;nutritionComplete:boolean;priceSources?:{foodId:string;name:string;date:string}[]}
 export interface Lot {availableQuantity?:string;receivedOn?:string|null;dateKnown?:boolean;id:string;food_id:string|null;batch_id:string|null;name:string;quantity:string;unit:string;location:string;version:number}
 export interface Entry {id:string;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string}
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}

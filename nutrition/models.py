@@ -210,7 +210,7 @@ class RecipeNutritionPreview(Input):
     ingredients: list[Ingredient] = Field(min_length=1, max_length=100)
 
 
-RECIPE_DETAIL_FIELDS = ('author', 'website', 'iconId', 'stepIngredients', 'aiReviewNotes')
+RECIPE_DETAIL_FIELDS = ('author', 'website', 'iconId', 'stepIngredients', 'stepMinutes', 'aiReviewNotes')
 
 
 class Recipe(Input):
@@ -229,10 +229,13 @@ class Recipe(Input):
             raise ValueError('Poveznica na recept ne smije sadržavati podatke za prijavu.')
         return str(url)
 
+    stepMinutes: list[Annotated[int, Field(strict=True, ge=1, le=999)] | None] | None = Field(default=None, max_length=100)
     stepIngredients: list[list[Annotated[int, Field(ge=1, le=100)]]] | None = Field(default=None, max_length=100)
 
     @model_validator(mode='after')
     def validate_guide_references(self):
+        if self.stepMinutes is not None and len(self.stepMinutes) != len(self.steps):
+            raise ValueError('Trajanja moraju odgovarati koracima kuhanja.')
         if self.stepIngredients is not None and (
             len(self.stepIngredients) != len(self.steps)
             or any(len(refs) > 100 or len(refs) != len(set(refs)) or any(ref > len(self.ingredients) for ref in refs)
@@ -497,6 +500,7 @@ class AICreativeIngredient(AIIngredient):
 
 
 class AICreativeStep(AIStep):
+    durationMinutes: int | None = Field(default=None, strict=True, ge=1, le=999)
     instruction: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
@@ -511,6 +515,7 @@ class AICreativeProposal(AIProposal):
 
 
 class AIManualRecipeStep(Input):
+    durationMinutes: int | None = Field(default=None, strict=True, ge=1, le=999)
     instruction: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
     ingredientRefs: list[Annotated[int, Field(strict=True, ge=1, le=100)]] = Field(max_length=100)
 
@@ -540,6 +545,7 @@ class AISubstitutionRequest(Input):
     confirmation: Literal[True]
     ingredientIndex: Annotated[int, Field(strict=True, ge=0, le=99)]
     recipe: AISubstitutionRecipe
+    notes: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ''
 
     @model_validator(mode='after')
     def require_ingredient(self):
@@ -549,12 +555,13 @@ class AISubstitutionRequest(Input):
 
 
 class AISubstitutionStep(Input):
+    durationMinutes: int | None = Field(default=None, strict=True, ge=1, le=999)
     position: Annotated[int, Field(strict=True, ge=1, le=100)]
     instruction: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
 
 class AISubstitutionOption(Input):
-    replacements: list[AICreativeIngredient] = Field(min_length=1, max_length=4)
+    replacements: list[AICreativeIngredient] = Field(max_length=4)
     ratio: str | None = Field(max_length=100)
     note: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
     stepUpdates: list[AISubstitutionStep] = Field(max_length=15)
@@ -628,6 +635,7 @@ class RecipeResponse(BaseModel):
     nutritionPerPortion: dict
     cookingIngredients: list[dict]
     stepIngredients: list[list[int]] | None = None
+    stepMinutes: list[int | None] | None = None
     cost: Decimal | None
     costPerPortion: Decimal | None
     nutritionComplete: bool

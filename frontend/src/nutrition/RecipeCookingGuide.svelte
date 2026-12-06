@@ -47,6 +47,7 @@
  }
  const steps=$derived(recipe.steps);
  const ingredients=$derived(recipe.cookingIngredients??[]);
+ const stepEstimate=$derived(recipe.stepMinutes?.[step]??null);
  const done=$derived(step===steps.length);
  const normalized=(value:string)=>value.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
  const visibleIngredients=$derived.by(()=>{
@@ -56,14 +57,18 @@
    return ingredients.filter(item=>[item.nameHr,item.nameEn,item.name].some(name=>name&&instruction.includes(normalized(name))));
  });
  async function focusStep(){await tick();if(dialog?.open)heading?.focus()}
+ function startStep(){
+   resetCountdown();
+   now=Date.now();
+   minutes=recipe.stepMinutes?.[step]??5;
+   seconds=0;
+   if(recipe.stepMinutes?.[step]!=null)deadline=now+minutes*60_000;
+ }
  function start(){
    if(!dialog||dialog.open)return;
    step=0;
    completed=[];
-   minutes=5;
-   seconds=0;
-   resetCountdown();
-   now=Date.now();
+   startStep();
    startedAt=now;
    finishedAt=null;
    dialog.showModal();
@@ -79,14 +84,22 @@
  function advance(){
    if(done)return;
    if(!completed.includes(step))completed=[...completed,step];
+   const wasTimed=stepEstimate!==null;
    step++;
    if(done){
      finishedAt=Date.now();
      resetCountdown();
+   }else if(wasTimed||stepEstimate!==null)startStep();
+   void focusStep();
+ }
+ function back(){
+   if(step>0){
+     const wasTimed=stepEstimate!==null;
+     step--;
+     if(wasTimed||stepEstimate!==null)startStep();
    }
    void focusStep();
  }
- function back(){if(step>0)step--;void focusStep()}
 </script>
 
 {#if steps.length}
@@ -124,6 +137,7 @@
      {/if}
      <fieldset class="cooking-countdown">
        <legend>Odbrojavanje</legend>
+       {#if stepEstimate!==null}<small class="quiet">AI procjena · {stepEstimate} min</small>{/if}
        {#if remaining===null||expired}
          <div class="duration-fields">
            <label>Minute<input type="number" min="0" max="999" step="1" inputmode="numeric" bind:value={minutes}/></label>

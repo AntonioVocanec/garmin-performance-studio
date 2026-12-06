@@ -4,7 +4,7 @@
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, stockByFood} from '../lib/foodSearch';
  import {DashboardApiError} from '../lib/api';
  import {recipeIcon} from './recipeIcons';
- import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionSteps} from '../lib/nutritionApi';
+ import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
@@ -19,6 +19,7 @@
  import RecipeCookingGuide from './RecipeCookingGuide.svelte';
  import SavedRecipeNutrition from './SavedRecipeNutrition.svelte';
  import {recipeIngredientName} from '../lib/nutritionApi';
+ import RecipeProgress from './RecipeProgress.svelte';
  import AiIngredientSubstitution from './AiIngredientSubstitution.svelte';
  import AiRecipePreferences from './AiRecipePreferences.svelte';
  import aiPreferenceCatalog from '../../../nutrition/ai-recipe-preferences.json';
@@ -66,6 +67,7 @@
  let editorOpen=$state(false),editorVersion=$state(0);
  let receiptDialog:HTMLDialogElement;
  let receiptSearch=$state<HTMLInputElement>(),receiptAmount=$state<HTMLInputElement>();
+ let recipeAction=$state('');
  let savingRecipe=$state(false);
  let recipeDialog=$state<HTMLDialogElement>(), recipeDialogTitle=$state<HTMLHeadingElement>();
  let recipeEditTrigger:HTMLButtonElement|undefined;
@@ -141,6 +143,9 @@
  let logAddingFood=$state(false);
  let previousMealsOpen=$state(false), repeatingMeal=$state(false);
  let previousMealsTrigger=$state<HTMLButtonElement>();
+ let mealTextOpen=$state(false),mealTextLoading=$state(false),mealTextSaving=$state(false);
+ let MealTextEditor=$state<typeof import('./MealTextEditor.svelte').default>();
+ let mealTextTrigger=$state<HTMLButtonElement>();
  let photoOpen=$state(false), photoLoading=$state(false), photoSaving=$state(false);
  let PhotoEditor=$state<typeof import('./MealPhotoEditor.svelte').default>();
  let photoTrigger=$state<HTMLButtonElement>();
@@ -203,7 +208,7 @@
    const food=foods.find(item=>item.id===recent.foodId&&item.unit===recent.unit);
    return food?[{food,recent}]:[];
  }).sort((a,b)=>(b.recent.meals[logMeal]??'').localeCompare(a.recent.meals[logMeal]??'')));
- const showCameraActions=$derived(!previousMealsOpen&&!photoOpen&&!logScanning&&!logAddingFood&&!logReceiving&&!editingEntry&&logKind==='food');
+ const showCameraActions=$derived(!previousMealsOpen&&!mealTextOpen&&!photoOpen&&!logScanning&&!logAddingFood&&!logReceiving&&!editingEntry&&logKind==='food');
  function suggestedFoodQuantity(food:Food){
    return recentFoods.find(item=>item.foodId===food.id&&item.unit===food.unit)?.quantity??'';
  }
@@ -397,12 +402,12 @@
  async function action<T>(
   work:()=>Promise<T>,
   success='Promjena je spremljena.',
-  options:{apply?:(result:T)=>void;isCurrent?:()=>boolean;onError?:(error:unknown)=>void;showError?:boolean;reloadAfterSuccess?:boolean}={},
+  options:{apply?:(result:T)=>void;isCurrent?:()=>boolean;onError?:(error:unknown)=>void;showError?:boolean;reloadAfterSuccess?:boolean;status?:string}={},
  ){
   if(busy)return;
   const revision=contextRevision;
   const isCurrent=()=>active&&revision===contextRevision&&(options.isCurrent?.()??true);
-  busy=true;error='';message='';
+  busy=true;recipeAction=options.status??'Obrađujem promjenu…';error='';message='';
   try{
    const result=await work();
    if(!isCurrent())return;
@@ -414,7 +419,7 @@
     options.onError?.(e);
     if(options.showError!==false)error=e instanceof Error?e.message:String(e);
    }
-  }finally{busy=false}
+  }finally{busy=false;recipeAction=''}
  }
  function invalidateShopping(){
    shoppingRevision++;
@@ -636,6 +641,7 @@
    logQuery='';
    logDraft=null;
    photoOpen=false;
+   mealTextOpen=false;
    logScanning=false;
    logBarcode=null;
    if (active && isDailyView && document.activeElement===document.body) {
@@ -670,6 +676,21 @@
      onError:error=>{logError=error instanceof Error?error.message:String(error)},
    });
    if(removed&&revision===contextRevision&&mealDialog.open)mealDialog.close();
+ }
+ async function openMealText(){
+   if(mealTextLoading)return;
+   mealTextLoading=true;
+   const revision=contextRevision;
+   try{
+     MealTextEditor??=(await import('./MealTextEditor.svelte')).default;
+     if(revision===contextRevision&&mealDialog.open)mealTextOpen=true;
+   }catch{
+     if(revision===contextRevision&&mealDialog.open)logError='AI obrazac nije dostupan. Nastavi ručnim unosom.';
+   }finally{mealTextLoading=false}
+ }
+ function returnFromMealText(){
+   mealTextOpen=false;
+   void tick().then(()=>mealTextTrigger?.focus());
  }
  async function openMealPhoto(){
    if(photoLoading)return;
@@ -808,7 +829,8 @@
    aiUndo={id:draft.id,recipe:original};
    draft.recipe={...original,ingredients:[
      ...original.ingredients.slice(0,index),...option.replacements,...original.ingredients.slice(index+1),
-   ],steps:substitutionSteps(original.steps,option),review:option.review};
+   ],steps:substitutionSteps(original.steps,option),stepIngredients:undefined,
+     stepMinutes:substitutionMinutes(original.steps,original.stepMinutes,option),review:option.review};
  }
  function undoDraftSubstitution(draft:AiRecipeDraft){
    if(aiUndo?.id!==draft.id)return;
@@ -826,7 +848,7 @@
     preferences:aiPreferences.length?aiPreferences:undefined,stockOnly:aiStockOnly?true:undefined};
   await action(()=>api<NonNullable<typeof aiPreview>>('/ai/preview','POST',brief),
    'Pregledaj naputke prije slanja.',{
-    reloadAfterSuccess:false,isCurrent:()=>aiRevision===revision,
+    status:'Pripremam naputke…',reloadAfterSuccess:false,isCurrent:()=>aiRevision===revision,
     apply:result=>{aiPreview=result},
    });
  }
@@ -836,7 +858,7 @@
   aiDrafts=[];
   await action(()=>api<{drafts:typeof aiDrafts}>('/ai/generate','POST',{previewId,confirmation:true}),
    'Prijedlozi su spremni za pregled.',{
-    reloadAfterSuccess:false,isCurrent:()=>aiConfirmed&&aiPreview?.previewId===previewId&&aiRevision===revision,
+    status:'AI sastavlja recept…',reloadAfterSuccess:false,isCurrent:()=>aiConfirmed&&aiPreview?.previewId===previewId&&aiRevision===revision,
     onError:()=>{resetAi();aiRetry=true},
     apply:result=>{aiDrafts=result.drafts;aiPreview=null;aiConfirmed=false},
    });
@@ -909,6 +931,7 @@
  </div>
  {#if error}<div class="nutrition-notice error" role="alert">{error}</div>{/if}
  {#if message}<div class="nutrition-notice" role="status">{message}</div>{/if}
+ {#if busy&&['ai-recipes','recipes'].includes(view)}<RecipeProgress status={recipeAction}/>{/if}
  {#if loading&&!diary}<div class="loading">Učitavam prehranu…</div>{/if}
  {#if active}
  {#if isDailyView && diary}
@@ -1069,16 +1092,15 @@
              {:else if item.match==='automatic'} · USDA deklaracija odabrana
              {:else if item.match==='unmatched'} · Odaberi deklaraciju{/if}
            </span>
-           {#if !adoptedDrafts[draft.id]}
-             <AiIngredientSubstitution draftId={draft.id} recipe={draft.recipe} ingredientIndex={index}
-               onapply={option=>applyDraftSubstitution(draft,index,option)}/>
-           {/if}
          </li>
        {/each}</ul>
+       {#if !adoptedDrafts[draft.id]}
+         <AiIngredientSubstitution draftId={draft.id} recipe={draft.recipe} onapply={(index,option)=>applyDraftSubstitution(draft,index,option)}/>
+       {/if}
        {#if aiUndo?.id===draft.id&&!adoptedDrafts[draft.id]}
          <button type="button" class="btn" onclick={()=>undoDraftSubstitution(draft)}>Poništi zamjenu</button>
        {/if}
-       <ol>{#each draft.recipe.steps as step}<li>{step}</li>{/each}</ol>
+       <ol>{#each draft.recipe.steps as step,index}<li>{step}{#if draft.recipe.stepMinutes?.[index]} <small class="quiet">· {draft.recipe.stepMinutes[index]} min</small>{/if}</li>{/each}</ol>
        {#if adoptedDrafts[draft.id]}
          <a class="btn" href="#nutrition-recipes">Idi na spremljene recepte</a>
        {:else}
@@ -1138,7 +1160,7 @@
    {#if r.steps.length}
      <h4>Priprema</h4>
      <RecipeCookingGuide recipe={r}/>
-     <ol>{#each r.steps as instruction}<li>{instruction}</li>{/each}</ol>
+     <ol>{#each r.steps as instruction,index}<li>{instruction}{#if r.stepMinutes?.[index]} <small class="quiet">· {r.stepMinutes[index]} min</small>{/if}</li>{/each}</ol>
    {/if}
  </details><div class="nutrition-actions"><a class="btn nutrition-primary" href="#nutrition-diary" onclick={()=>openLinkedMeal({recipe:r})}>Evidentiraj porciju</a><button type="button" class="btn" aria-haspopup="dialog" disabled={savingRecipe} onclick={event=>void openRecipeEditor(r,event.currentTarget)}>Uredi</button><button class="btn" disabled={busy} onclick={()=>action(()=>api(`/recipes/${r.id}/duplicate`,'POST'))}>Dupliciraj</button></div>
  {#key r.versionId + ':' + date}<RecipeScalePreview recipe={r} {date}/>{/key}</article>{:else}<article class="panel">Nema recepata za ovaj filtar.</article>{/each}</div>
@@ -1385,12 +1407,12 @@
    style:--meal-viewport-top={mealViewport?mealViewport.top+'px':undefined}
    bind:this={mealDialog} onclose={mealClosed}
    oncancel={(event)=>{
-     if(busy||savingLogFood||photoSaving||repeatingMeal)event.preventDefault();
+     if(busy||savingLogFood||photoSaving||mealTextSaving||repeatingMeal)event.preventDefault();
      else if(confirmEntryDelete){event.preventDefault();cancelEntryDelete()}
    }} aria-labelledby="nutrition-meal-dialog-title">
    <header class="meal-dialog-header">
-     <h3 id="nutrition-meal-dialog-title">{previousMealsOpen?'Prethodni obroci':photoOpen?'Fotografiraj obrok':logScanning?'Skeniraj barkod':logAddingFood?(logDraft?'Pregled USDA deklaracije':'Nova namirnica'):logReceiving?'Dodaj u zalihe':editingEntry?(confirmEntryDelete?'Obriši unos':'Detalji unosa'):'Dodaj obrok'}</h3>
-     <button type="button" class="btn" disabled={busy||savingLogFood||photoSaving||repeatingMeal}
+     <h3 id="nutrition-meal-dialog-title">{previousMealsOpen?'Prethodni obroci':mealTextOpen?'Unesi preko AI-ja':photoOpen?'Fotografiraj obrok':logScanning?'Skeniraj barkod':logAddingFood?(logDraft?'Pregled USDA deklaracije':'Nova namirnica'):logReceiving?'Dodaj u zalihe':editingEntry?(confirmEntryDelete?'Obriši unos':'Detalji unosa'):'Dodaj obrok'}</h3>
+     <button type="button" class="btn" disabled={busy||savingLogFood||photoSaving||mealTextSaving||repeatingMeal}
        onclick={()=>confirmEntryDelete?cancelEntryDelete():mealDialog.close()}>Zatvori</button>
    </header>
    {#if editingEntry && confirmEntryDelete}
@@ -1404,6 +1426,9 @@
      <PreviousMeals {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} bind:saving={repeatingMeal}
        onback={()=>{previousMealsOpen=false;void tick().then(()=>previousMealsTrigger?.focus())}}
        onsaved={()=>{mealDialog.close();void load()}}/>
+   {:else if mealTextOpen && MealTextEditor}
+     <MealTextEditor {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} bind:saving={mealTextSaving}
+       onback={returnFromMealText} onsaved={()=>{mealDialog.close();void load()}}/>
    {:else if photoOpen && PhotoEditor}
      <PhotoEditor {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} {foods} bind:saving={photoSaving} onback={returnFromPhoto}
        onfood={food=>{if(!foods.some(item=>item.id===food.id))foods=[...foods,food]}}
@@ -1585,8 +1610,10 @@
    <button class="btn" type="button" disabled={busy} onclick={()=>mealDialog.close()}>Odustani</button>
  </div></form>
  {#if showCameraActions}
-   <div class="meal-camera-actions" role="group" aria-label="Brzi unos kamerom">
+   <div class="meal-camera-actions" role="group" aria-label="Brzi unos">
      <button type="button" class="btn" bind:this={barcodeTrigger} disabled={busy} onclick={()=>logScanning=true}>Skeniraj barkod</button>
+     <button type="button" class="btn meal-ai-action" bind:this={mealTextTrigger}
+       disabled={mealTextLoading||busy} onclick={openMealText}>{mealTextLoading?'Učitavam AI unos…':'Unesi preko AI-ja'}</button>
      <button type="button" class="btn" bind:this={photoTrigger} disabled={photoLoading||busy} onclick={openMealPhoto}>Fotografiraj obrok</button>
    </div>
  {/if}

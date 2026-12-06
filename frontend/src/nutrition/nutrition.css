@@ -164,6 +164,7 @@
   padding-top: .65rem;
   border-top: 1px solid var(--line);
 }
+.meal-camera-actions .meal-ai-action {grid-column:1/-1;order:-1}
 .meal-camera-actions .btn { min-height: 44px; white-space: normal; }
 .nutrition-dialog::backdrop {
   background: rgb(3 9 13 / .8);

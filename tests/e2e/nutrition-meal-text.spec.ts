@@ -1,0 +1,88 @@
+import {expect,test} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+
+test.use({viewport:{width:390,height:844},serviceWorkers:'block'});
+
+test('dictates a meal, reviews USDA declarations and submits only the checked food',async({page})=>{
+  const transcript='Pojeo sam jednu veliku bananu i popio jedan Monster.';
+  await page.addInitScript(text=>{
+    class SpeechMock {
+      onresult:((event:unknown)=>void)|undefined;
+      onend:(()=>void)|undefined;
+      start(){this.onresult?.({resultIndex:0,results:[{0:{transcript:text},isFinal:true}]})}
+      stop(){this.onend?.()}
+      abort(){}
+    }
+    Object.defineProperty(window,'SpeechRecognition',{value:SpeechMock});
+  },transcript);
+  await mockDashboardApi(page);
+  let analysisCalls=0,saveCalls=0;
+  await page.route('**/api/nutrition/ai/meal-text',route=>{
+    analysisCalls++;
+    expect(route.request().postDataJSON()).toEqual({text:transcript});
+    return route.fulfill({json:{ok:true,data:{items:[
+      {name:'Banana',searchName:'Bananas, raw',grams:136,note:null},
+      {name:'Monster',searchName:'Monster Energy',grams:500,note:'Provjeri varijantu.'},
+    ]}}});
+  });
+  await page.route('**/api/nutrition/food-search?**',route=>{
+    const banana=new URL(route.request().url()).searchParams.get('q')==='Bananas, raw';
+    return route.fulfill({json:{ok:true,data:banana?[{sourceId:'101',name:'Bananas, raw'}]:[
+      {sourceId:'202',name:'Energy drink, original',brand:'Monster'},
+      {sourceId:'203',name:'Energy drink, zero',brand:'Monster'},
+    ]}});
+  });
+  await page.route('**/api/nutrition/food-imports/*/preview',route=>{
+    const sourceId=new URL(route.request().url()).pathname.split('/').at(-2);
+    return route.fulfill({json:{ok:true,data:{sourceId,nutrients:{kcal:sourceId==='101'?'89':'42',carbs:'23'},
+       micronutrients:{Potassium:{value:'358',unit:'mg'}}}}});
+  });
+  await page.goto('/#nutrition-overview');
+  const dateInput=page.locator('#date');
+  await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  const date=await dateInput.inputValue();
+  await page.route('**/api/nutrition/diary/ai-meal-entries',route=>{
+    saveCalls++;
+    expect(route.request().postDataJSON()).toEqual({date,meal:'lunch',entries:[{sourceId:101,quantity:'150'}]});
+    return route.fulfill({json:{ok:true,data:{entries:[]}}});
+  });
+  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
+  const dialog=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
+  await dialog.getByRole('button',{name:'Uključi mikrofon'}).click();
+  await expect(dialog.getByRole('button',{name:'Obradi opis'})).toBeDisabled();
+  await dialog.getByRole('button',{name:'Završi diktiranje'}).click();
+  await expect(dialog.getByRole('textbox',{name:'Što si pojeo ili popio?'})).toHaveValue(transcript);
+  expect(analysisCalls).toBe(0);
+  await dialog.getByRole('button',{name:'Obradi opis'}).click();
+  const banana=dialog.getByRole('group',{name:'Banana',exact:true});
+  const monster=dialog.getByRole('group',{name:'Monster',exact:true});
+  await expect(banana).toContainText('121 kcal');
+  await expect(monster.getByRole('checkbox')).toBeDisabled();
+  await expect(dialog.getByRole('button',{name:'Prihvati'})).toBeDisabled();
+  await monster.getByRole('combobox',{name:'USDA deklaracija'}).selectOption('202');
+  await expect(monster).toContainText('210 kcal');
+  await banana.getByLabel('Količina · g').fill('150');
+  await expect(banana).toContainText('134 kcal');
+  await banana.getByRole('checkbox',{name:'Uključi Banana'}).check();
+  await dialog.getByRole('button',{name:'Prihvati (1)',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
+  expect(saveCalls).toBe(1);
+});
+
+test('supports typed input when the browser has no speech recognition',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'SpeechRecognition',{value:undefined});
+    Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined});
+  });
+  await mockDashboardApi(page);
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
+  const dialog=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
+  await expect(dialog.getByRole('button',{name:'Uključi mikrofon'})).toHaveCount(0);
+  await dialog.getByRole('textbox').fill('Jedna velika banana');
+  await expect(dialog.getByRole('button',{name:'Obradi opis'})).toBeEnabled();
+  await dialog.getByRole('button',{name:'Natrag na obrok'}).click();
+  await expect(page.getByRole('button',{name:'Unesi preko AI-ja'})).toBeFocused();
+});

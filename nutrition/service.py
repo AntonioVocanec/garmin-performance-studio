@@ -286,7 +286,7 @@ class NutritionService:
                 if r['version']!=data['expectedVersion']:
                     raise DomainError('Recept je u međuvremenu izmijenjen.')
                 version=r['version']+1
-                omitted = (set(RECIPE_DETAIL_FIELDS) - {'stepIngredients'}) - data.keys()
+                omitted = (set(RECIPE_DETAIL_FIELDS) - {'stepIngredients', 'stepMinutes'}) - data.keys()
                 if omitted:
                     previous = one(db, 'SELECT data_json FROM nutrition_recipe_versions WHERE recipe_id=? AND version_number=?',
                                    (recipe_id, r['version']))
@@ -921,6 +921,8 @@ class NutritionService:
 
     def _reverse_operation(self, db, op, operation_id):
         old=one(db,'SELECT * FROM nutrition_operations WHERE id=?',(operation_id,))
+        if old['operation_type'] == 'meal_text_log':
+            raise DomainError('Poništi pojedine stavke obroka u dnevniku.')
         if old['operation_type'] in ('photo_log', 'usda_food_create'):
             if old['operation_type']=='photo_log':
                 raise DomainError('Poništi pojedine unose fotografije u dnevniku.')

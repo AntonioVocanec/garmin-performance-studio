@@ -43,6 +43,7 @@ CREATIVE_INSTRUCTIONS = (
     'Provjeri jesu li nazivi, stanja, količine i jedinice u koracima u skladu s popisom sastojaka i porcijama. '
     'Pri prvom dodavanju sastojka navedi njegovu količinu i jedinicu. Ako se sastojak koristi u više koraka, raspodijeli količinu i provjeri zbroj. '
     'Vrati potpune upute s vremenom i temperaturom gdje su primjenjivi. '
+    'Za svaki korak procijeni cijele minute (durationMinutes), najmanje 1, uz poštivanje eksplicitnog vremena. '
     'U svakom koraku referenciraj odgovarajuće sastojke njihovim rednim brojem počevši od 1. '
     'Upotrijebi svaki sastojak i izaberi iconId iz ovog popisa: ' + ', '.join(CREATIVE_ICONS) + '.'
 )
@@ -291,6 +292,7 @@ def render_stored_draft(db, service, draft):
             'review': review,
             'steps': [step.instruction for step in proposal.steps],
             'stepIngredients': [step.ingredientRefs for step in proposal.steps],
+            'stepMinutes': [step.durationMinutes for step in proposal.steps],
             'iconId': proposal.iconId if proposal.iconId in CREATIVE_ICONS else None,
             'author': 'OpenAI',
             'targets': stored['targets'],
@@ -335,6 +337,11 @@ def request_ai_output(key,model,items,instructions,output_model,schema_name,max_
             obj['required']=list(props)
             for prop in props.values():
                 prop.pop('default',None)
+    for step_type in ('AICreativeStep', 'AIManualRecipeStep', 'AISubstitutionStep'):
+        step = schema.get('$defs', {}).get(step_type)
+        if step is not None:
+            # Newly generated steps require a duration. Stored drafts may predate it.
+            step['properties']['durationMinutes'] = {'type':'integer', 'minimum':1, 'maximum':999}
     # Decimal's default Pydantic schema permits arbitrary strings and numbers.
     # Match the existing 12-digit, 3-decimal domain without floating-point conversion.
     for definition, field in definitions:

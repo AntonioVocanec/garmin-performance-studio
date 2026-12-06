@@ -3,13 +3,13 @@ import {mockDashboardApi} from './fixtures';
 
 test.use({viewport:{width:320,height:710},serviceWorkers:'block'});
 
-async function startGuide(page:Page,request:APIRequestContext){
+async function startGuide(page:Page,request:APIRequestContext, stepMinutes?:number[]){
   const name='Proba mjerača '+crypto.randomUUID();
   const food=await request.post('/api/nutrition/foods',{data:{name,source:'Testna deklaracija',nutrients:{kcal:100}}});
   expect(food.ok()).toBe(true);
   const {id}= (await food.json()).data;
   const recipe=await request.post('/api/nutrition/recipes',{data:{name,portions:2,ingredients:[{foodId:id,quantity:100}],
-    steps:['Zagrij pećnicu.','Dodaj sastojak i ispeci.'],stepIngredients:[[],[1]]}});
+    steps:['Zagrij pećnicu.','Dodaj sastojak i ispeci.'],stepIngredients:[[],[1]],stepMinutes}});
   expect(recipe.ok()).toBe(true);
   await mockDashboardApi(page);
   await page.goto('/#nutrition-recipes');
@@ -106,4 +106,18 @@ test('countdown remains usable when the browser lacks screen wake lock', async (
   await expect(guide.getByText(/podržanim preglednicima preko sigurne veze/)).toBeVisible();
   await guide.getByRole('button',{name:'Pokreni odbrojavanje'}).click();
   await expect(guide.getByRole('timer',{name:'Preostalo vrijeme'})).toBeVisible();
+});
+
+test('starts each estimated step automatically at its own duration', async ({page,request})=>{
+  await page.clock.install();
+  const {guide}=await startGuide(page,request,[2,7]);
+  const countdown=guide.getByRole('timer',{name:'Preostalo vrijeme'});
+  await expect(countdown).toHaveText(/^0[12]:/);
+  await page.clock.fastForward(30_000);
+  await expect(countdown).toHaveText(/^01:2[89]|01:30$/);
+  await guide.getByRole('button',{name:'Dovrši korak i nastavi'}).click();
+  await expect(guide.getByText('AI procjena · 7 min')).toBeVisible();
+  await expect(countdown).toHaveText(/^0[67]:/);
+  await page.clock.fastForward(420_000);
+  await expect(countdown).toHaveText('00:00');
 });

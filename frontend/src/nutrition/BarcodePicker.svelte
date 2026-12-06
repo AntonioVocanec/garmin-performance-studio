@@ -1,4 +1,5 @@
 <script lang="ts">
+ import RecipeProgress from './RecipeProgress.svelte';
  import {onDestroy,onMount} from 'svelte';
  import {nutritionApi,type Food,type BarcodeProduct} from '../lib/nutritionApi';
  import {matchingFoods} from '../lib/foodSearch';
@@ -125,7 +126,7 @@
      <button class="btn nutrition-primary" disabled={busy}>Pronađi proizvod</button>
    </div>
  </form>
- {#if busy}<p role="status">Obrađujem barkod…</p>{/if}
+ {#if busy}<RecipeProgress status={linking?'Povezujem barkod s namirnicom…':'Tražim proizvod prema barkodu…'}/>{/if}
  {#if error}<p class="error" role="alert">{error}</p>{/if}
  {#if lookedUp}
    {#if product}

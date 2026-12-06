@@ -408,6 +408,8 @@ def create_router(core):
     attach_ai_routes(router,core,service,run)
     from .photo import attach_photo_routes
     attach_photo_routes(router,core,service,run)
+    from .meal_text import attach_meal_text_routes
+    attach_meal_text_routes(router,core,service,run)
     from .providers.usda import attach_food_routes
     attach_food_routes(router,core,service,run)
     return router

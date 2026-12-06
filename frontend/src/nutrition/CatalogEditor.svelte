@@ -1,13 +1,14 @@
 <script lang="ts">
  import { onDestroy, tick, untrack } from 'svelte';
  import {foodEnergyForQuantity, foodStockLabel, matchingFoods} from '../lib/foodSearch';
+ import RecipeProgress from './RecipeProgress.svelte';
  import AiIngredientSubstitution from './AiIngredientSubstitution.svelte';
  import RecipeIngredientPicker from './RecipeIngredientPicker.svelte';
  import RecipeIconPicker from './RecipeIconPicker.svelte';
  import RecipePortionSummary from './RecipePortionSummary.svelte';
  import UsdaFoodPicker from './UsdaFoodPicker.svelte';
  import {DashboardApiError} from '../lib/api';
- import {nutritionApi,fmt,mealLabels,type Food,type Recipe,type UsdaDraft,type BarcodeProduct,type AiRecipeDraft,type AiRecipeIngredient,type AiSubstitutionRecipe,type AiSubstitutionOption,recipeMethodLabels,substitutionSteps,recipeIngredientName} from '../lib/nutritionApi';
+ import {nutritionApi,fmt,mealLabels,type Food,type Recipe,type UsdaDraft,type BarcodeProduct,type AiRecipeDraft,type AiRecipeIngredient,type AiSubstitutionRecipe,type AiSubstitutionOption,recipeMethodLabels,substitutionMinutes,substitutionSteps,recipeIngredientName} from '../lib/nutritionApi';
  let {mode,foods,onchange,recipe=null,recipeDraft=null,food=null,showLookup=false,initialName='',initialDraft=null,savedLabel='Spremi',suggestSimilar=false,stock=null,saving=$bindable(false),onexisting,onrefresh,barcode=null,onRecipeSaved,onIngredientPicker,onIngredientReceipt,recipeLogDate,categories=mealLabels}:{
    mode:'food'|'recipe';foods:Food[];onchange?:(savedFood?:Food)=>Promise<void>;recipe?:Recipe|null;recipeDraft?:AiRecipeDraft|null;food?:Food|null;
    showLookup?:boolean;initialName?:string;initialDraft?:UsdaDraft|null;savedLabel?:string;suggestSimilar?:boolean;stock?:Map<string,number>|null;
@@ -67,13 +68,22 @@
        foodId:item.foodId||null};
    }),
  });
- let substitutionUndo=$state<{ingredients:IngredientRow[];steps:string;after:string}|null>(null);
+ let replacementTiming=$state<{steps:string[];stepMinutes:(number|null)[]}|null>(null);
+ function minutesFor(instructions:string[]){
+   const source=replacementTiming??recipeDraft?.recipe;
+   const sourceMinutes=source?.stepMinutes;
+   return sourceMinutes&&source?instructions.map((line,index)=>line===source.steps[index]?sourceMinutes[index]??null:null):null;
+ }
+ let substitutionUndo=$state<{ingredients:IngredientRow[];steps:string;timing:typeof replacementTiming;after:string}|null>(null);
  const substitutionFingerprint=$derived(JSON.stringify([ingredients,steps]));
  function applySubstitution(index:number,option:AiSubstitutionOption){
-   const original={ingredients:$state.snapshot(ingredients),steps};
+   const original={ingredients:$state.snapshot(ingredients),steps,timing:replacementTiming};
+   const oldSteps=stepLines(steps);
+   const newSteps=substitutionSteps(oldSteps,option);
+   replacementTiming={steps:newSteps,stepMinutes:substitutionMinutes(oldSteps,minutesFor(oldSteps),option)};
    const replacementRows=option.replacements.map(item=>({foodId:item.foodId??'',quantity:item.quantity,optional:false,proposal:item}));
    ingredients=[...ingredients.slice(0,index),...replacementRows,...ingredients.slice(index+1)];
-   steps=substitutionSteps(stepLines(steps),option).join('\n');
+   steps=newSteps.join('\n');
    substitutionUndo={...original,after:JSON.stringify([ingredients,steps])};
    error='';
  }
@@ -81,6 +91,7 @@
    if(!substitutionUndo||substitutionUndo.after!==substitutionFingerprint)return;
    ingredients=substitutionUndo.ingredients;
    steps=substitutionUndo.steps;
+   replacementTiming=substitutionUndo.timing;
    substitutionUndo=null;
  }
  function resolveIngredient(index:number,food:Food,quantity:string){
@@ -178,7 +189,7 @@
    const references=sameSequence&&proposal?.steps.join('\n')===instructions.join('\n')?proposal.stepIngredients:null;
    const saved=await nutritionApi<Recipe>(path,'POST',{
      name,author:author.trim()||null,website:website.trim()||null,iconId,portions,minutes:minutes.trim()?Number(minutes):null,method,category,
-     steps:instructions,stepIngredients:references??null,ingredients:linkedIngredients,
+     steps:instructions,stepMinutes:minutesFor(instructions),stepIngredients:references??null,ingredients:linkedIngredients,
      ...(reviewRecipe?{aiReviewNotes:aiReviewNotes.trim()||null}:{}),
      tags:tags.split(',').map(tag=>tag.trim()).filter(Boolean),expectedVersion:recipe?.version??1,
    });
@@ -303,14 +314,13 @@
        {/if}
        <div class="nutrition-actions recipe-ingredient-actions">
          <button type="button" class="btn" aria-label={'Ukloni sastojak '+(i+1)} onclick={()=>ingredients=ingredients.filter((_,j)=>j!==i)}>Ukloni</button>
-         {#if recipeDraft}
-           <AiIngredientSubstitution draftId={recipeDraft.id} recipe={substitutionRecipe} ingredientIndex={i}
-             disabled={saving} onapply={option=>applySubstitution(i,option)}/>
-         {/if}
        </div>
      </div>
    {/each}
    <div class="nutrition-actions">
+     {#if recipeDraft}
+       <AiIngredientSubstitution draftId={recipeDraft.id} recipe={substitutionRecipe} disabled={saving} onapply={applySubstitution}/>
+     {/if}
      {#if substitutionUndo?.after===substitutionFingerprint}
        <button type="button" class="btn" disabled={saving} onclick={undoSubstitution}>Poništi zamjenu</button>
      {/if}
@@ -338,10 +348,11 @@
    </label>
    <p class="quiet">Opiši čemu služi sastojak ili što predstavlja unesena količina. Naputak se sprema uz recept.</p>
    <p class="quiet">Pri spremanju AI provjerava redoslijed koraka i dopunjava upute za pripremu.</p>
-   {#if saving}<p role="status">AI provjerava upute za pripremu…</p>{/if}
+
  {/if}
  {#if error}<p class="error" role="alert">{error}</p>{/if}
  <div class="nutrition-actions">
+   {#if saving}<RecipeProgress status={mode==='food'?'Spremam namirnicu…':recipeDraft?'Spremam AI recept…':'AI provjerava pripremu i sprema recept…'}/>{/if}
    <button class="btn nutrition-primary" disabled={saving || selectingUsda || (matches.length>0 && !allowDuplicate)}>{food||recipe?'Spremi novu verziju':mode==='recipe'?'Spremi recept':savedLabel}</button>
    {#if mode==='recipe'&&!recipe}
      <button type="submit" value="log" class="btn" disabled={saving}>Spremi i evidentiraj porciju</button>

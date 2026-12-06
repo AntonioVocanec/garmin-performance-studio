@@ -1,4 +1,6 @@
 <script lang="ts">
+ import RecipeProgress from './RecipeProgress.svelte';
+
  import { onDestroy } from 'svelte';
  import { nutritionApi, type UsdaDraft, type UsdaHit } from '../lib/nutritionApi';
  let { name, apply, rename, automatic=false, selecting=$bindable(false) }: {
@@ -116,7 +118,8 @@
  </div>
  <p class="quiet">Odabir rezultata popunjava deklaraciju. Drugi rezultat zamjenjuje prethodne USDA vrijednosti.</p>
  {:else}<strong>Rezultati iz USDA-e</strong>{/if}
- <p role="status">{translating?'Prevodim naziv namirnice…':loading?'Dohvaćam USDA podatke…':notice}</p>
+ {#if translating||loading}<RecipeProgress status={translating?'Prevodim naziv namirnice…':'Dohvaćam USDA podatke…'}/>
+ {:else if notice}<p role="status">{notice}</p>{/if}
  {#each results as hit (hit.sourceId)}
    <div class="nutrition-row"><span>{hit.name} · {hit.dataType || 'Nepoznat tip'} · FDC {hit.sourceId}{hit.brand?' · '+hit.brand:''}</span>
      <button type="button" class="btn" aria-label={'Pregledaj '+hit.name} aria-pressed={preview?.sourceId===hit.sourceId} onclick={()=>lookup(hit)}>Pregledaj</button></div>
