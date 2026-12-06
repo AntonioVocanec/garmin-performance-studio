@@ -11,13 +11,13 @@ const aliases = [
   ['zamrznuto', 'smrznuto', 'frozen'],
 ];
 
-function normalized(value:string) {
+export function normalizeSearchText(value:string) {
   return value.toLocaleLowerCase('hr').normalize('NFD').replace(/\p{M}/gu,'')
     .replace(/đ/g,'d').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 }
 
 function withAliases(value:string) {
-  let result=' '+normalized(value)+' ';
+  let result=' '+normalizeSearchText(value)+' ';
   for(const [primary,...synonyms] of aliases){
     for(const synonym of synonyms) result=result.replaceAll(' '+synonym+' ',' '+primary+' ');
   }
@@ -33,7 +33,7 @@ function oneEditApart(term:string, word:string){
 }
 
 export function matchingFoods(foods:Food[], query:string, stock:Map<string,number>|null=null){
-  const direct=normalized(query);
+  const direct=normalizeSearchText(query);
   const terms=withAliases(query).split(' ').filter(Boolean);
   if(!terms.length)return foods;
   return foods.flatMap(food=>{
@@ -46,7 +46,7 @@ export function matchingFoods(foods:Food[], query:string, stock:Map<string,numbe
       else if(words.some(word=>oneEditApart(term,word)))score+=1;
       else return [];
     }
-    if(names.some(name=>normalized(name)===direct))score+=terms.length*3;
+    if(names.some(name=>normalizeSearchText(name)===direct))score+=terms.length*3;
     return [{food,score}];
   }).sort((a,b)=>b.score-a.score
       || Number((stock?.get(b.food.id)??0)>0)-Number((stock?.get(a.food.id)??0)>0)
@@ -63,14 +63,14 @@ export function exactPhotoFood(foods: Food[], query: string): Food | undefined {
 }
 
 export function shorterPhotoFoodQuery(foods:Food[], query:string):string|undefined{
-  const full=normalized(query);
+  const full=normalizeSearchText(query);
   const phrase=query.replace(/\([^()]*\)/g,' ').replace(/\s+/g,' ').trim();
   const words=(phrase.match(/[\p{L}\p{N}]+/gu)??[]).slice(0,6);
   const pairs=words.slice(0,-1).map((word,index)=>word+' '+words[index+1]);
   const candidates=[phrase,...pairs,...words].map(candidate=>
     candidate.replace(/\bbobi[čc]asto vo[ćc]e\b/giu,'šumsko voće'));
   for(const candidate of new Set(candidates)){
-    const key=normalized(candidate);
+    const key=normalizeSearchText(candidate);
     if(key.length>=3 && key!==full && /\p{L}/u.test(key) && matchingFoods(foods,candidate).length){
       return candidate;
     }

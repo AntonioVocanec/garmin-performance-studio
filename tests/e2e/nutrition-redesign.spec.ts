@@ -468,11 +468,11 @@ test('meal dialog validates each source in Croatian and preserves successful log
     await expect(error).toBeHidden();
     if(type==='recipe')await tabs.getByRole('tab',{name:'Recepti',exact:true}).click();
     await submit.press('Enter');
-    const invalid=type==='recipe'?dialog.getByRole('list',{name:'Spremljeni recepti'}):source;
+    const invalid=type==='recipe'?dialog.getByRole('searchbox',{name:'Pretraži recepte'}):source;
     await expect(invalid).toBeFocused();
     await expect(invalid).toHaveAccessibleDescription(message);
     expect(sent).toHaveLength(index);
-    if(type==='recipe')await invalid.locator('[data-recipe-version="'+id+'"]').click();
+    if(type==='recipe')await dialog.getByRole('list',{name:'Spremljeni recepti'}).locator('[data-recipe-version="'+id+'"]').click();
     else await source.selectOption(id);
     await expect(error).toBeHidden();
     const amount=dialog.getByLabel(/Količina ·/);

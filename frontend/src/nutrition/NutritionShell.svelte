@@ -1,7 +1,7 @@
 <script lang="ts">
  import {onMount,tick} from 'svelte';
  import NutritionConsumption from './NutritionConsumption.svelte';
- import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, stockByFood} from '../lib/foodSearch';
+ import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
  import {DashboardApiError} from '../lib/api';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
@@ -89,7 +89,7 @@
  let recentFoods=$state<RecentFood[]>([]);
  let mealViewport=$state<{height:number;top:number}>();
  let logSubmit=$state<HTMLButtonElement>();
- let mealRecipeList=$state<HTMLUListElement>();
+ let logRecipeSearch=$state<HTMLInputElement>();
  let continueAfterShortage=false;
  let prepRecipe=$state(''),prepQuantity=$state(''),prepLocation=$state('fridge'),prepMass=$state('');
  let prepRecipeVersion=$state<Recipe|null>(null),preparedDate=$state('');
@@ -217,6 +217,15 @@
  const showMealTabs=$derived(!quickMealFlow&&!editingEntry&&logKind!=='portion');
  const showCameraActions=$derived(showMealTabs&&!repeatConfirmation);
  const sortedMealRecipes=$derived([...recipes].sort((a,b)=>a.name.localeCompare(b.name,'hr')));
+ const visibleMealRecipes=$derived.by(()=>{
+   const query=normalizeSearchText(logQuery);
+   if(!query)return sortedMealRecipes;
+   const terms=query.split(' ');
+   return sortedMealRecipes.filter(recipe=>{
+     const name=normalizeSearchText(recipe.name);
+     return terms.every(term=>name.includes(term));
+   });
+ });
  const mealLabel=$derived(diaryMealLabels[logMeal]??logMeal);
  function switchMealTab(tab:MealTab){
    if(mealDialogBusy||tab===mealTab)return;
@@ -815,7 +824,7 @@
    if (!editingEntry && !logSource) {
      logSourceError=logKind==='portion'?'Odaberi gotovu porciju.':logKind==='recipe'?'Odaberi recept.':'Odaberi namirnicu.';
      await tick();
-     (logKind==='recipe'?mealRecipeList:logSourceField??logFoodSearch)?.focus();
+     (logKind==='recipe'?logRecipeSearch:logSourceField??logFoodSearch)?.focus();
      return;
    }
    logSourceError='';
@@ -1591,11 +1600,18 @@
          {/if}
          <UsdaFoodPicker automatic name={logQuery} apply={draft=>{logDraft=draft;logAddingFood=true}}/>
        {:else if logKind==='recipe'}
+         <label>Pretraži recepte
+           <input type="search" bind:this={logRecipeSearch} bind:value={logQuery} maxlength="150"
+             placeholder="Upiši naziv recepta"
+             aria-invalid={logSourceError?'true':undefined}
+             aria-describedby={logSourceError?'meal-source-error':undefined}
+             oninput={()=>logSourceError=''}
+             onkeydown={event=>{if(event.key==='Enter')event.preventDefault()}}/>
+         </label>
          {#if mealSourcesLoading}<p role="status">Učitavam recepte…</p>
-         {:else if sortedMealRecipes.length}
-           <ul class="meal-search-results meal-recipe-results" bind:this={mealRecipeList} tabindex="-1"
-             aria-label="Spremljeni recepti" aria-describedby={logSourceError?'meal-source-error':undefined}>
-             {#each sortedMealRecipes as recipe (recipe.versionId)}
+         {:else if visibleMealRecipes.length}
+           <ul class="meal-search-results meal-recipe-results" aria-label="Spremljeni recepti">
+             {#each visibleMealRecipes as recipe (recipe.versionId)}
                <li><button type="button" class="btn meal-choice" aria-pressed={logSource===recipe.versionId} data-recipe-version={recipe.versionId}
                  onclick={()=>chooseLogRecipe(recipe)}>
                  <span><strong>{recipe.name}</strong>{#if recipe.perPortion.kcal!=null}<small>{fmt(recipe.perPortion.kcal)} kcal po porciji</small>{/if}</span>
@@ -1603,10 +1619,11 @@
                </button></li>
              {/each}
            </ul>
-           {#if logRecipe&&!sortedMealRecipes.some(recipe=>recipe.versionId===logRecipe?.versionId)}
-             <p class="quiet">{logRecipe.name} · spremljena verzija</p>
-           {/if}
+         {:else if sortedMealRecipes.length}<p class="quiet" role="status">Nema recepata koji odgovaraju pretrazi.</p>
          {:else if !logSource}<p class="quiet">Nema spremljenih recepata.</p>{/if}
+         {#if !mealSourcesLoading&&logRecipe&&!visibleMealRecipes.some(recipe=>recipe.versionId===logRecipe?.versionId)}
+           <p class="quiet">Odabrano · {logRecipe.name}</p>
+         {/if}
        {:else if logKind==='portion' || logSource || !recentChoices.length}
        <label>Odaberi
          <select required disabled={mealSourcesLoading} bind:this={logSourceField} bind:value={logSource}

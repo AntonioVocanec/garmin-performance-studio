@@ -168,13 +168,17 @@ test('repeats only the same meal from earlier this week and commits the whole me
   expect((await read('/diary?date='+monday)).entries.filter((entry:{name:string;meal:string})=>entry.name.includes(token)&&entry.meal==='breakfast')).toHaveLength(3);
 });
 
-test('keyboard tabs show alphabetic recipes and keep quick actions and confirmation visible',async({page})=>{
+test('recipe search filters alphabetic recipes and keeps quick actions and confirmation visible',async({page})=>{
   await mockDashboardApi(page);
   await page.setViewportSize({width:320,height:500});
+  const manyRecipes=Array.from({length:24},(_,index)=>({
+    versionId:'recipe-'+index,name:'Recept '+String(index+1).padStart(2,'0'),portions:'2',perPortion:{kcal:'150'},
+  }));
   await page.route('**/api/nutrition/recipes',route=>route.fulfill({json:{ok:true,data:[
     {versionId:'z',name:'Zobena kaša',portions:'2',perPortion:{kcal:'215'}},
     {versionId:'p',name:'Palačinke',portions:'4',perPortion:{kcal:'100'}},
     {versionId:'a',name:'Aromatična riža',portions:'3',perPortion:{kcal:'200'}},
+    ...manyRecipes,
   ]}}));
   await page.route('**/api/nutrition/diary/entries',route=>{
     expect(route.request().postDataJSON()).toMatchObject({kind:'recipe',sourceId:'a',quantity:'0.5',meal:'lunch'});
@@ -190,12 +194,31 @@ test('keyboard tabs show alphabetic recipes and keep quick actions and confirmat
   await expect(recipes).toBeFocused();
   await expect(recipes).toHaveAttribute('aria-selected','true');
   const list=dialog.getByRole('list',{name:'Spremljeni recepti'});
-  await expect(list.locator('strong')).toHaveText(['Aromatična riža','Palačinke','Zobena kaša']);
+  const names=['Aromatična riža','Palačinke',...manyRecipes.map(recipe=>recipe.name),'Zobena kaša'];
+  await expect(list.locator('strong')).toHaveText(names);
+  const search=dialog.getByRole('searchbox',{name:'Pretraži recepte'});
+  await search.fill('nema takvog recepta');
+  await expect(dialog.getByText('Nema recepata koji odgovaraju pretrazi.')).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await page.setViewportSize({width:1440,height:900});
+  await search.fill('PALACINKE');
+  await expect(list.locator('strong')).toHaveText(['Palačinke']);
+  await search.clear();
+  await expect(list.locator('strong')).toHaveText(names);
+  await page.setViewportSize({width:320,height:500});
   const quick=dialog.getByRole('group',{name:'Brzi unos'});
   const confirm=dialog.getByRole('button',{name:'Potvrdi unos',exact:true});
   await expect(quick).toBeInViewport({ratio:1});
+  await search.fill('RIZA aromat');
+  await search.press('Enter');
+  await expect(dialog).toBeVisible();
+  await expect(list.locator('strong')).toHaveText(['Aromatična riža']);
   await list.getByRole('button',{name:/Aromatična riža/}).click();
   await dialog.getByLabel('Količina · porcija').fill('0,5');
+  await search.fill('kaša');
+  await expect(list.locator('strong')).toHaveText(['Zobena kaša']);
+  await expect(dialog.getByText('Odabrano · Aromatična riža')).toBeVisible();
+  await expect(dialog.getByLabel('Količina · porcija')).toHaveValue('0,5');
   await expect(confirm).toBeInViewport({ratio:1});
   await confirm.click();
   await expect(dialog).toBeHidden();
