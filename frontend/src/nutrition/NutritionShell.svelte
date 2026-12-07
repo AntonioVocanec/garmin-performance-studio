@@ -60,7 +60,8 @@
    nutrientTab=dx<0?'micros':'energy';
  }
 
- let view=$state('overview'),active=$state(false),date=$state(''),loading=$state(false),busy=$state(false),error=$state(''),message=$state('');
+ let view=$state('overview'),active=$state(false),date=$state(''),loading=$state(false),busy=$state(false),error=$state('');
+ let toastModule:typeof import('./nutritionToast')|undefined;
  let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),overviewResponse=$state<Overview|null>(null),lists=$state<Shopping[]>([]),energy=$state<Energy|null>(null);
  let trendsRevision=$state(0),sourceRefresh=$state(0);
  let history=$state<{id:string;operation_id:string;created_at:string;reason:string;delta:number;reversed_by:string|null}[]>([]);
@@ -386,8 +387,17 @@
    refresh();
  }
  let contextRevision=0;
+ async function notifySuccess(message:string){
+   const revision=contextRevision;
+   await tick();
+   try{
+     toastModule??=await import('./nutritionToast');
+     if(active&&revision===contextRevision)toastModule.showNutritionToast(message);
+   }catch(cause){console.error('Obavijest o prehrani nije dostupna.',cause)}
+ }
  function clearNotices(){
-  contextRevision++;error='';message='';logError='';
+  contextRevision++;error='';logError='';
+  toastModule?.dismissNutritionToasts();
   completionSummary=null;
   mealDialog?.close();
   receiptDialog?.close();
@@ -432,12 +442,16 @@
    });
  }
  async function onRecipeSaved(saved:Recipe,logPortion:boolean){
+   const revision=contextRevision;
    const index=recipes.findIndex(recipe=>recipe.id===saved.id);
    if(index===-1)recipes=[...recipes,saved];
    else recipes[index]=saved;
    if(recipeEdit){
      await load();
-     if(recipeEdit?.id===saved.id)recipeDialog?.close();
+     if(recipeEdit?.id===saved.id&&revision===contextRevision){
+       recipeDialog?.close();
+       void notifySuccess('Recept je spremljen.');
+     }
      return;
    }
    if(recipeDraft){
@@ -447,21 +461,25 @@
    if(logPortion){
      location.hash='#nutrition-diary';
      openLinkedMeal({recipe:saved});
-   }else await load();
+   }else{
+     await load();
+     if(revision===contextRevision)void notifySuccess('Recept je spremljen.');
+   }
  }
  async function confirmDiary(){
    if(!diary||busy)return;
    const day=date, complete=!diary.complete, revision=contextRevision;
    const trigger=document.activeElement instanceof HTMLElement?document.activeElement:null;
-   let summary:DiaryCompletionSummary|undefined;
-   await action(()=>api<Diary & {completionSummary?:DiaryCompletionSummary}>(`/diary/days/${day}`,'PUT',{complete}),
-     complete?'Dan je potvrđen.':'Dnevnik je ponovno otvoren.',{
-       apply:result=>{summary=result?.completionSummary},
-     });
-   if(complete&&revision===contextRevision&&summary?.date===day){
+   let saved=false,summary:DiaryCompletionSummary|undefined;
+   await action(()=>api<Diary & {completionSummary?:DiaryCompletionSummary}>(`/diary/days/${day}`,'PUT',{complete}),'',{
+     apply:result=>{saved=true;summary=result?.completionSummary},
+   });
+   if(!saved||revision!==contextRevision)return;
+   if(complete&&summary?.date===day){
      completionTrigger=trigger;
      completionSummary=summary;
    }
+   void notifySuccess(complete?'Dan je potvrđen.':'Dnevnik je ponovno otvoren.');
  }
  function closeCompletion(){
    completionSummary=null;
@@ -475,13 +493,13 @@
   if(busy)return;
   const revision=contextRevision;
   const isCurrent=()=>active&&revision===contextRevision&&(options.isCurrent?.()??true);
-  busy=true;recipeAction=options.status??'Obrađujem promjenu…';error='';message='';
+  busy=true;recipeAction=options.status??'Obrađujem promjenu…';error='';
   try{
    const result=await work();
    if(!isCurrent())return;
    options.apply?.(result);
-   message=success;
    if(options.reloadAfterSuccess!==false)await load();
+   if(success&&isCurrent())void notifySuccess(success);
   }catch(e){
    if(isCurrent()){
     options.onError?.(e);
@@ -537,6 +555,11 @@
    });
  }
  function navigate(){const previousView=view,wasActive=active;const hash=location.hash;active=document.querySelector('main.shell')?.getAttribute('data-active-view')==='nutrition'||hash.startsWith('#nutrition-')||hash==='#view-nutrition';view=nutritionViewForHash(hash);if(previousView!==view||wasActive!==active)clearNotices();if(active&&date&&(!diary||previousView!==view||!wasActive)){void load();if(energy?.date!==date)void loadEnergy()}}
+ function closeAfterMealSaved(){
+   mealDialog.close();
+   void load();
+   void notifySuccess('Obrok je zabilježen.');
+ }
  onMount(()=>{
    try{
      const saved=JSON.parse(localStorage.getItem(calendarPreferenceKey)??'null');
@@ -570,6 +593,8 @@
    input.addEventListener('change',changed);
    document.getElementById('refresh')?.addEventListener('click',refreshDashboard);
    return()=>{
+     contextRevision++;
+     toastModule?.dismissNutritionToasts();
      viewport?.removeEventListener('resize',updateMealViewport);
      viewport?.removeEventListener('scroll',updateMealViewport);
      controller?.abort();
@@ -1007,7 +1032,6 @@
    {#if !isDailyView}{@render nutritionActions(false)}{/if}
  </div>
  {#if error}<div class="nutrition-notice error" role="alert">{error}</div>{/if}
- {#if message}<div class="nutrition-notice" role="status">{message}</div>{/if}
  {#if busy&&['ai-recipes','recipes'].includes(view)}<RecipeProgress status={recipeAction}/>{/if}
  {#if loading&&!diary}<div class="loading">Učitavam prehranu…</div>{/if}
  {#if active}
@@ -1198,7 +1222,7 @@
  <details class="panel nutrition-details" bind:open={editorOpen}><summary>{foodEdit?'Uredi namirnicu':'Nova namirnica'}</summary>
  {#key JSON.stringify([date,foodEdit?.id,editorVersion])}
  <CatalogEditor mode="food" {foods} food={foodEdit} showLookup={editorOpen} onexisting={f=>{foodEdit=f;editorOpen=true}}
-   onrefresh={load} onchange={async()=>{foodEdit=null;editorVersion++;message='Namirnica je spremljena u katalog.';await load()}}/>
+   onrefresh={load} onchange={async()=>{foodEdit=null;editorVersion++;void notifySuccess('Namirnica je spremljena u katalog.');await load()}}/>
  {/key}{#if foodEdit}<button type="button" class="btn" onclick={()=>foodEdit=null}>Završi uređivanje namirnice</button>{/if}</details>
  <details class="panel nutrition-details"><summary>Provjereni nutritivni izvori · USDA</summary>
  <p>Pronađi izvor i pregledaj vrijednosti u obrascu prije spremanja.</p>
@@ -1523,14 +1547,14 @@
      </div>
    {:else if previousMealsOpen}
      <PreviousMeals {date} meal={logMeal} {mealLabel} bind:saving={repeatingMeal} bind:confirmation={repeatConfirmation}
-       onsaved={()=>{mealDialog.close();void load()}}/>
+       onsaved={closeAfterMealSaved}/>
    {:else if mealTextOpen && MealTextEditor}
      <MealTextEditor {date} {foods} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} bind:saving={mealTextSaving}
-       onback={returnFromMealText} onsaved={()=>{mealDialog.close();void load()}}/>
+       onback={returnFromMealText} onsaved={closeAfterMealSaved}/>
    {:else if photoOpen && PhotoEditor}
      <PhotoEditor {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} {foods} bind:saving={photoSaving} onback={returnFromPhoto}
        onfood={food=>{if(!foods.some(item=>item.id===food.id))foods=[...foods,food]}}
-       onsaved={()=>{mealDialog.close();void load()}}/>
+       onsaved={closeAfterMealSaved}/>
    {:else if logScanning}
      <BarcodePicker {foods} onchoose={chooseLogFood}
        oncreate={(code,product,scanLabel)=>{logBarcode={code,product,scanLabel};logScanning=false;logAddingFood=true}}

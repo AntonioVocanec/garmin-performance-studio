@@ -177,6 +177,9 @@ test('meal search finds catalog foods without stock and adds a reviewed USDA foo
   const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
   await opener.click();
   const search=dialog.getByRole('searchbox',{name:'Pretraži namirnice'});
+  const recent=dialog.getByRole('tab',{name:'Nedavne namirnice'});
+  await expect(recent).toBeFocused();
+  await recent.press('Tab');
   await expect(search).toBeFocused();
   await search.fill('sumSko zamrznuto '+token);
   const results=dialog.getByRole('list',{name:'Pronađene namirnice'});

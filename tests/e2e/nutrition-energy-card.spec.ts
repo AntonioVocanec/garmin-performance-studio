@@ -149,6 +149,9 @@ test('completed diary shows its streak, week and a 28-day average with historica
   await expect(calendarStatus).toHaveCount(0);
   await toggle.click();
   const summary=page.getByRole('dialog',{name:'Dnevnik je potpun'});
+  const confirmed=summary.getByRole('status').filter({hasText:'Dan je potvrđen.'});
+  await expect(confirmed).toBeVisible();
+  await expect(page.locator('.nutrition-toolbar').getByText('Dan je potvrđen.')).toHaveCount(0);
   await expect(summary.locator('.streak')).toHaveText('3 dana zaredom');
   await expect(summary.getByRole('listitem',{name:'Pon, potvrđen'})).toBeVisible();
   await expect(summary.getByRole('listitem',{name:'Sri, potvrđen'})).toHaveAttribute('aria-current','date');
@@ -162,6 +165,9 @@ test('completed diary shows its streak, week and a 28-day average with historica
   await toggle.click();
   await expect(toggle).not.toBeChecked();
   await expect(summary).toBeHidden();
+  const reopened=page.getByRole('status').filter({hasText:'Dnevnik je ponovno otvoren.'});
+  await expect(reopened).toBeVisible();
+  await expect(reopened).toHaveCount(0,{timeout:6500});
 });
 
 test('shows known fiber with partial coverage, including recorded zero',async({page,request})=>{
