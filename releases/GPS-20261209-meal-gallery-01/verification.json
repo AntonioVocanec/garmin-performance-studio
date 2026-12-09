@@ -1,0 +1,31 @@
+{
+  "browserTests": {
+    "chromium": 232,
+    "firefox": 232
+  },
+  "backendTests": 198,
+  "webkit390": "PASS",
+  "physicalCamera": false,
+  "integrity": {
+    "version": 18,
+    "photoCountBefore": 1,
+    "photoCountAfter": 1,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "unchangedNutritionTables": 30,
+    "comparedWith": "automatic schema-17 backup immediately before migration",
+    "diaryConfirmationsBetweenBackups": 1
+  },
+  "taskStatus": {
+    "1": "PASS",
+    "2": "PASS",
+    "3": "PASS",
+    "4": "PASS",
+    "5": "PASS",
+    "6": "PARTIAL",
+    "7": "PASS",
+    "8": "PASS",
+    "9": "PARTIAL",
+    "10": "PASS"
+  }
+}
