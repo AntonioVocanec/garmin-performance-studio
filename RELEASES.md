@@ -7,6 +7,7 @@
 | GPS-20261114-git-normalization-01 | 2026-11-14, priprema; 2026-11-15, audit | READY_FOR_DEPLOYMENT | 1.0.0 | `7b95de3` (naknadni audit) | 11 |
 | GPS-20261209-diary-performance-01 | 2026-12-09 | DEPLOYED & VERIFIED | Dnevnik prehrane | `d36fcc7` | 17 |
 | GPS-20261209-loading-experience-01 | 2026-12-09 | DEPLOYED & VERIFIED | Učitavanje dana | `702eda46` | 17 |
+| GPS-20261209-unified-diary-plan-01 | 2026-12-09 | DEPLOYED & VERIFIED | Obroci u dnevniku | `f8e2f6f8` | 17 |
 
 ## GPS-20261114-date-consistency-01
 
@@ -194,3 +195,7 @@ Dnevnik koristi zajedničku predmemoriju i ograničava čekanje Garminovih podat
 Početni prikaz koristi tri prstena i odabrani datum. Dnevnik pri promjeni datuma čuva položaj kalendara i visinu kartica. Ako dohvat potraje, korisnik vidi kratku poruku. Nakon greške može odmah ponovno pokušati. Prikaz poštuje postavku smanjenog kretanja.
 
 Usporedba prethodnog i novog izdanja obuhvatila je 320 mjerenja nad istim probnim podacima, naizmjenično u oba izdanja. Produkcijski pregled prošao je u Chromiumu i Firefoxu na širinama 390 i 1440 px. [Mjerenja](releases/GPS-20261209-loading-experience-01/benchmark.csv) · [Manifest](releases/GPS-20261209-loading-experience-01/release-manifest.json) · [Provjera aktivacije](releases/GPS-20261209-loading-experience-01/local-activation.json)
+
+## GPS-20261209-unified-diary-plan-01
+
+Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dana prema spremljenoj verziji recepta. Realizacija zamjenjuje plan evidentiranim porcijama u jednoj transakciji. [Manifest](releases/GPS-20261209-unified-diary-plan-01/release-manifest.json) · [Provjera aktivacije](releases/GPS-20261209-unified-diary-plan-01/local-activation.json)

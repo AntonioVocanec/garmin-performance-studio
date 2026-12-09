@@ -1,0 +1,86 @@
+{
+  "releaseId": "GPS-20261209-unified-diary-plan-01",
+  "sourceCommit": "f8e2f6f882dd3a7aec1dd3975b18f138e7c26b44",
+  "verifiedAt": "2026-12-09T17:52:48+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "b9ed8c7491afecff6f5eec9af889cd096d83eb698939c3c8765ee5989deeb45c",
+  "serverRestarted": true,
+  "frontendAssets": {
+    "loopback": 56,
+    "tailscale": 56
+  },
+  "previousChunksRetained": 7,
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "database": {
+    "schema": 17,
+    "migration": false,
+    "backupIntegrity": "ok",
+    "liveIntegrity": "ok",
+    "foreignKeyViolations": 0,
+    "unchangedNutritionTables": 30,
+    "existingActivePlansVisibleOnce": 1
+  },
+  "productionSmoke": [
+    {
+      "browser": "chromium",
+      "width": 390,
+      "dates": [
+        "today",
+        "past",
+        "future"
+      ],
+      "mealActions": 4,
+      "redundantReads": 0,
+      "httpErrors": 0,
+      "consoleErrors": 0,
+      "pageErrors": 0
+    },
+    {
+      "browser": "chromium",
+      "width": 1440,
+      "dates": [
+        "today",
+        "past",
+        "future"
+      ],
+      "mealActions": 4,
+      "redundantReads": 0,
+      "httpErrors": 0,
+      "consoleErrors": 0,
+      "pageErrors": 0
+    },
+    {
+      "browser": "firefox",
+      "width": 390,
+      "dates": [
+        "today",
+        "past",
+        "future"
+      ],
+      "mealActions": 4,
+      "redundantReads": 0,
+      "httpErrors": 0,
+      "consoleErrors": 0,
+      "pageErrors": 0
+    },
+    {
+      "browser": "firefox",
+      "width": 1440,
+      "dates": [
+        "today",
+        "past",
+        "future"
+      ],
+      "mealActions": 4,
+      "redundantReads": 0,
+      "httpErrors": 0,
+      "consoleErrors": 0,
+      "pageErrors": 0
+    }
+  ],
+  "logErrors": 0,
+  "logLinesInspected": 246
+}
