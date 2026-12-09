@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
+  import {changedNutrition} from '../lib/dailyNutritionCache';
   import {requestJson} from '../lib/api';
   import {prepareMealImage} from '../lib/mealImage';
   import {nutritionApi} from '../lib/nutritionApi';
@@ -25,6 +26,7 @@
       const result=await requestJson<{data:{photoId:string}}>('/api/nutrition'+endpoint,{
         method:'PUT',body:jpeg,headers:{'Content-Type':'image/jpeg'},
       });
+      changedNutrition('diary:'+date);
       onchange(date,meal,result.data.photoId);
       removing=false;
     }catch(cause){error=cause instanceof Error?cause.message:'Fotografiju nije moguće spremiti.'}

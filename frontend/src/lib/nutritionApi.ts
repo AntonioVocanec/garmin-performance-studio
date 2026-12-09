@@ -166,10 +166,12 @@ export function validateShoppingPreview(value:unknown):ShoppingPreviewItem[]{
 export interface EnergyWorkout {name:string|null;type:string|null;activeCalories:number|null;calories:number|null}
 export interface Energy {status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;workouts?:EnergyWorkout[];workoutStatus?:'available'|'partial'|'unavailable';history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
 export interface Overview {diary:Diary;profile:Profile;meals:PlanEntry[];portions:Lot[];lowStock:Food[]}
+import {changedNutrition, dailyRevision} from './dailyNutritionCache';
 const pending = new Map<string,string>();
 const decimalKeys=new Set(['quantity','kcal','protein','carbs','fat','fiber','sugars','addedSugars','saturatedFat','calories','portions','gramsPerUnit','minimumQuantity','cost','packageSize','cookedMass','extraCalories','extraCarbs','value','budget']);
 function normalizeDecimals(value:unknown,key=''):unknown {if(typeof value==='string'&&decimalKeys.has(key)&&/^\d+,\d+$/.test(value.trim()))return value.trim().replace(',','.');if(Array.isArray(value))return value.map(v=>normalizeDecimals(v));if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,normalizeDecimals(v,k)]));return value}
 export async function nutritionApi<T>(path:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<T>{
+  const revision = dailyRevision();
   body=normalizeDecimals(body);
   const fingerprint=method+path+JSON.stringify(body),write=method==='POST'&&path!=='/recipes/nutrition-preview'&&!path.endsWith('/scale-preview');
   let key=pending.get(fingerprint);if(write&&!key){key=crypto.randomUUID();pending.set(fingerprint,key)}
@@ -177,6 +179,15 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
     method,signal,headers:{'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},
     ...(body===undefined?{}:{body:JSON.stringify(body)}),
   });
+  if (method !== 'GET') {
+    const saved = result.data as Partial<Diary> | null;
+    const day = saved?.date ?? (body as {date?:string}|undefined)?.date;
+    if (path === '/profile' || path === '/profile/meal-settings' || path === '/adaptive/apply') changedNutrition('profile');
+    else if (/^\/diary\/(entries|ai-meal-entries|photo-entries|repeat-meal|days)(\/|$)/.test(path) || path.startsWith('/operations/')) {
+      const full = revision === dailyRevision() && path.startsWith('/diary/days/') && Array.isArray(saved?.entries) && saved?.targets && saved?.nutrients;
+      changedNutrition('diary:' + (day || '*'), full ? saved : undefined);
+    } else if (path.startsWith('/meal-photos/')) changedNutrition('diary:' + path.split('/')[2]);
+  }
   pending.delete(fingerprint);
   return result.data;
 }

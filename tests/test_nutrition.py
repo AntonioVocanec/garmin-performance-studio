@@ -82,6 +82,33 @@ class NutritionTests(unittest.TestCase):
             analytics(date(2023, 2, 28), date(2024, 2, 29), summary=True)
         self.assertEqual(error.exception.status_code, 422)
 
+    def test_interactive_diary_releases_slow_garmin_goal_without_inventing_calories(self):
+        from threading import Event
+        from nutrition.routes import create_router
+        day = self.service.today()
+        self.service.save_profile(Profile(effectiveDate=day, expectedVersion=0, calorieGoalMode='garmin').model_dump())
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=self.service.today,
+                               initialize_archive=lambda: None, ENV={}, OPENAI_LAB_MODEL='test')
+        release, finished = Event(), Event()
+        def slow(*args):
+            try:
+                release.wait(5)
+                return {day: {'targetCalories': 2200}}
+            finally:
+                finished.set()
+        try:
+            with patch('nutrition.garmin_adapter.garmin_calorie_goals', side_effect=slow) as fetch:
+                diary = next(r.endpoint for r in create_router(core).routes if r.name == 'diary')
+                result = diary(day)['data']
+                self.assertEqual(result['date'], str(day))
+                self.assertIsNone(result['targets']['calories'])
+                self.assertFalse(finished.is_set())
+                self.assertIsNone(diary(day+timedelta(days=1))['data']['targets']['calories'])
+                self.assertEqual(fetch.call_count, 1)
+        finally:
+            release.set()
+            finished.wait(5)
+
     def test_garmin_calorie_goal_uses_completed_resting_median_and_adds_activity_once(self):
         from nutrition.garmin_adapter import garmin_calorie_goal
         day=date(2026,11,14)

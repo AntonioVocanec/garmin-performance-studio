@@ -2,6 +2,7 @@
  import {onMount,tick} from 'svelte';
  import NutritionConsumption from './NutritionConsumption.svelte';
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
+ import {dailyRead,freshDaily,forgetDailyReads,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {DashboardApiError} from '../lib/api';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
@@ -339,13 +340,14 @@
    const report=(section:string,e:unknown)=>{
      if(current())error=[error,section+' · '+(e instanceof Error?e.message:String(e))].filter(Boolean).join(' ');
    };
-   profileReady=false;
+   profileReady=!!freshDaily<Profile>('profile');
    const dayEnergy=isDailyView?loadEnergy():Promise.resolve();
-   const dayProfile=api<Profile>('/profile','GET',undefined,signal).then(value=>{
+   const dayProfile=dailyRead('profile',signal,()=>api<Profile>('/profile','GET',undefined,signal),value=>typeof value?.version==='number',300_000).then(value=>{
      if(current()){profile=value;profileReady=true}
    }).catch(e=>report('Profil prehrane',e));
    await Promise.all([
-     api<Diary>(`/diary?date=${requestedDate}`,'GET',undefined,signal).then(async value=>{
+     dailyRead('diary:'+requestedDate,signal,()=>api<Diary>(`/diary?date=${requestedDate}`,'GET',undefined,signal),
+       value=>value.date===requestedDate && !(value.targets?.calorieGoalMode==='garmin' && value.targets.calories==null)).then(async value=>{
        await Promise.all([dayEnergy,dayProfile]);
        if(!current())return;
        if(value.date!==requestedDate)throw new Error('Datum primljenog dnevnika ne odgovara odabranom danu.');
@@ -367,26 +369,23 @@
    if(revision===contextRevision&&location.hash==='#nutrition-diary')window.dispatchEvent(new Event('dashboard:content-updated'));
  }}
  catch(e){if(!signal.aborted&&revision===contextRevision)error=e instanceof Error?e.message:String(e)}finally{if(!signal.aborted)loading=false}}
- const energyDays=new Map<string,{value:Energy;until:number}>();
  async function loadEnergy(){
    energyController?.abort();
    if(energy?.date!==date)energy=null;
    if(!active||!date||view==='consumption'||isDailyView&&date>receiptToday())return;
    const requestedDate=date,revision=contextRevision;
-   const cached=isDailyView?energyDays.get(date):undefined;
-   if(cached&&cached.until>Date.now()){energy=cached.value;return}
    energyController=new AbortController();
    const signal=energyController.signal;
    const unavailable:Energy={date:requestedDate,status:'unavailable',source:'Garmin',fetchedAt:null,
      totalCalories:null,activeCalories:null,restingCalories:null,localEstimate:null,provisional:false,workoutStatus:'unavailable',workouts:[]};
    try{
-     const result=await api<Energy>(`/energy?date=${requestedDate}${isDailyView?'&daily=true':''}`,'GET',undefined,AbortSignal.any([signal,AbortSignal.timeout(12000)]));
+     const daily=isDailyView;
+     const read=()=>api<Energy>(`/energy?date=${requestedDate}${daily?'&daily=true':''}`,'GET',undefined,
+       AbortSignal.any([signal,AbortSignal.timeout(daily?1200:12000)]));
+     const result=daily?await dailyRead('energy:'+requestedDate,signal,read,
+       value=>value.date===requestedDate && value.status==='available' && value.workoutStatus!=='unavailable'):await read();
      if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
      energy=result.date===requestedDate ? result : unavailable;
-     if(isDailyView&&energy.status==='available'&&energy.workoutStatus!=='unavailable'){
-       if(energyDays.size>=32)energyDays.delete(energyDays.keys().next().value!);
-       energyDays.set(date,{value:energy,until:Date.now()+60000});
-     }
    }catch{
      if(!signal.aborted&&date===requestedDate&&revision===contextRevision&&active)energy=unavailable;
    }
@@ -395,7 +394,7 @@
    if(active){invalidateShopping();void load();if(!isDailyView)void loadEnergy()}
  }
  function refreshDashboard(){
-   energyDays.clear();
+   forgetDailyReads();
    if(active&&view==='trends')sourceRefresh++;
    refresh();
  }
@@ -576,6 +575,9 @@
        void openMealPhoto(true);
      });
    }
+   const stopCacheListener=onRemoteNutritionChange(key=>{
+     if(active && isDailyView && (key==='profile'||key==='diary:*'||key==='diary:'+date))void load();
+   });
    const viewport=window.visualViewport;
    const updateMealViewport=()=>{
      if(viewport)mealViewport={height:viewport.height,top:viewport.offsetTop};
@@ -591,8 +593,8 @@
      resetDateInputs();
      controller?.abort();
      energyController?.abort();
-     energy=null;
-     diary=null;
+     energy=isDailyView ? freshDaily<Energy>('energy:'+date)??null : null;
+     diary=isDailyView && profileReady && (energy || date>receiptToday()) ? freshDaily<Diary>('diary:'+date)??null : null;
      overviewResponse=null;
      refresh();
    };
@@ -601,6 +603,7 @@
    input.addEventListener('change',changed);
    document.getElementById('refresh')?.addEventListener('click',refreshDashboard);
    return()=>{
+     stopCacheListener();
      viewport?.removeEventListener('resize',updateMealViewport);
      viewport?.removeEventListener('scroll',updateMealViewport);
      controller?.abort();
@@ -829,6 +832,8 @@
    if(id)mealPhotos[meal]=id;
    else delete mealPhotos[meal];
    diary={...diary,mealPhotos};
+   // A concurrent refresh may already hold the pre-upload snapshot while waiting for Garmin.
+   if(loading)void load();
  }
  function returnFromPhoto(){
    savePhotoDraft(null);

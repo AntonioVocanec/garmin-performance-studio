@@ -3,6 +3,8 @@ import base64
 import binascii
 import json
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from threading import BoundedSemaphore
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated, Any, Generic, TypeVar
@@ -15,6 +17,27 @@ from .repository import DomainError, digest, dumps, now, one, rows, uid
 from .engine import LABEL_KEYS, decimal, fixed, text
 from .service import NutritionService
 from .providers import open_food_facts
+
+
+# A slow goal lookup can finish warming the existing Garmin source cache.
+# Bound outstanding work as well as the wait on the interactive diary path.
+_goal_workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix='nutrition-goal')
+_goal_slots = BoundedSemaphore(4)
+
+
+def bounded_goal_lookup(provider, days):
+    if not _goal_slots.acquire(blocking=False):
+        return {}
+    try:
+        job = _goal_workers.submit(provider, days)
+    except BaseException:
+        _goal_slots.release()
+        raise
+    job.add_done_callback(lambda _: _goal_slots.release())
+    try:
+        return job.result(timeout=1.0)
+    except FutureTimeout:
+        return {}
 
 
 T = TypeVar('T')
@@ -58,9 +81,10 @@ def create_router(core):
             exclude['nutritionData'] = {'usda': {'nutrients': set(LABEL_KEYS) - original.model_fields_set}}
         return body.model_dump(exclude=exclude)
 
-    def read_with_goals(start, end, action, completed_goals=None):
+    def read_with_goals(start, end, action, completed_goals=None, *, interactive=False):
         def work():
-            garmin = service.garmin_targets_for_range(start, end)
+            lookup = (lambda days: bounded_goal_lookup(service.garmin_goals, days)) if interactive else None
+            garmin = {} if interactive and start > core.iso_today() else service.garmin_targets_for_range(start, end, lookup)
             with core.archive_connection() as db:
                 result = action(db, garmin)
             if completed_goals:
@@ -222,7 +246,7 @@ def create_router(core):
         return read(action)
 
     @router.get('/diary', response_model=Response)
-    def diary(date:date):return read_with_goals(date, date, lambda db, garmin:service.diary(db, date, garmin=garmin), lambda result: [result])
+    def diary(date:date):return read_with_goals(date, date, lambda db, garmin:service.diary(db, date, garmin=garmin), lambda result: [result], interactive=True)
 
     @router.get('/diary/recent-foods', response_model=Response)
     def recent_foods(date:date):return read(lambda db:service.recent_foods(db,date))
@@ -262,7 +286,7 @@ def create_router(core):
                 diary['completionSummary'] = service.diary_completion_summary(db, day, garmin)
             return diary
         start = date.fromordinal(max(1, day.toordinal()-27)) if body.complete else day
-        return read_with_goals(start, day, work)
+        return read_with_goals(start, day, work, interactive=True)
 
     @router.post('/operations/{operation_id}/reverse', response_model=Response)
     def reverse(operation_id:str,idempotency_key:Key):return run(lambda:service.reverse(idempotency_key,operation_id))

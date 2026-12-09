@@ -10,9 +10,11 @@
   <title>Garmin Performance Studio</title>
 
 
+  <script>document.documentElement.dataset.entryHash = location.hash.slice(1);</script>
   <style>
     #startup-status{padding:3rem;text-align:center;background:#10191f;color:#e3eeee}
     body:has(#startup-status) main.shell{visibility:hidden}
+    :is([data-entry-hash="nutrition-overview"],[data-entry-hash="nutrition-diary"],[data-entry-hash="view-nutrition"]) body:has(#startup-status) main.shell{display:none}
   </style>
 </head>
 <body>

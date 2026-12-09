@@ -734,7 +734,7 @@ class NutritionService:
         for k in KEYS:
             if nutrients[k] is not None:db.execute('INSERT INTO nutrition_food_log_nutrients VALUES (?,?,?)',(entry,k,fixed(nutrients[k])))
         db.execute('INSERT INTO nutrition_diary_days VALUES (?,0) ON CONFLICT(entry_date) DO UPDATE SET complete=0',(str(data['date']),))
-        return {'entryId':entry, 'shortages':shortages}
+        return {'entryId':entry, 'shortages':shortages, 'date':str(data['date'])}
 
     def recent_foods(self, db, day):
         history = rows(db, """
@@ -776,13 +776,14 @@ class NutritionService:
                 next_period = next(periods, None)
             yield day, current
 
-    def garmin_targets_for_range(self, start, end):
+    def garmin_targets_for_range(self, start, end, fetch_goals=None):
         with self.connection() as db:
             days = [day for day, target in self.target_periods(db, start, end) if target.get('calorieGoalMode') == 'garmin']
             frozen = {row['entry_date'] for row in rows(db, 'SELECT entry_date FROM nutrition_final_garmin_targets WHERE entry_date BETWEEN ? AND ?',
                                                         (str(start), str(end)))} if days else set()
         pending = [date.fromisoformat(day) for day in days if day not in frozen]
-        return self.garmin_goals(pending) if pending and self.garmin_goals else {}
+        provider = fetch_goals or self.garmin_goals
+        return provider(pending) if pending and provider else {}
 
     def resolve_targets(self, db, targets_by_day, garmin=None):
         auto_days = [day for day, targets in targets_by_day.items() if targets.get('calorieGoalMode') == 'garmin']
@@ -972,7 +973,8 @@ class NutritionService:
         if old['operation_type']=='purchase':
             request_result=json.loads(old['result_json'])
             db.execute('UPDATE nutrition_shopping_items SET received=0,checked=0,version=version+1 WHERE id=?',(request_result.get('itemId'),))
-        return {'reversed':operation_id}
+        affected = rows(db, 'SELECT DISTINCT entry_date FROM nutrition_food_log_entries WHERE operation_id=?', (operation_id,))
+        return {'reversed':operation_id, **({'date':affected[0]['entry_date']} if len(affected)==1 else {})}
 
     def plan(self,db,start,end):
         entries = rows(db, '''
