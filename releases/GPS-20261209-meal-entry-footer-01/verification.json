@@ -1,0 +1,24 @@
+{
+  "typecheck": "0 errors, 0 warnings",
+  "build": "pass, pre-existing ECharts size warning",
+  "backendPassed": 204,
+  "browserPassed": {
+    "chromium": 48,
+    "firefox": 48
+  },
+  "tested": "Add and keep open, confirm and close, save retry/idempotency and shortage, discard, fixed footer during search, keyboard focus, contextual barcode/AI, photos, gallery, recipe logging and previous meals",
+  "keyboard": "Mobile dimensions plus simulated visualViewport resize and offset with focused input. Physical Android offline.",
+  "production": {
+    "readOnlySmokeRuns": 4,
+    "assetCounts": {
+      "loopback": 61,
+      "tailscale": 61
+    },
+    "database": {
+      "version": 18,
+      "integrity": "ok",
+      "foreignKeyViolations": 0,
+      "unchangedNutritionTables": 30
+    }
+  }
+}
