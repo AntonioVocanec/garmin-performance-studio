@@ -5,14 +5,14 @@ import {
   AriaComponent,
   DataZoomComponent,
   GridComponent,
-  LegendComponent,
+  LegendPlainComponent,
   MarkLineComponent,
   MarkPointComponent,
   TooltipComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 
-echarts.use([AriaComponent, BarChart, CanvasRenderer, DataZoomComponent, GridComponent, LegendComponent, LineChart, MarkLineComponent, MarkPointComponent, ScatterChart, TooltipComponent]);
+echarts.use([AriaComponent, BarChart, CanvasRenderer, DataZoomComponent, GridComponent, LegendPlainComponent, LineChart, MarkLineComponent, MarkPointComponent, ScatterChart, TooltipComponent]);
 
 const chartReferenceColor = "#82979f";
 
@@ -72,6 +72,7 @@ export function renderNutritionSeries(
   if (!target) return;
   const chart = echarts.getInstanceByDom(target);
   chart?.setOption({
+    animation: false,
     backgroundColor: "transparent",
     aria: { enabled: true, label: { description } },
     tooltip: {
@@ -151,7 +152,7 @@ export function renderAnalyticsSeries(id:string,points:Record<string,unknown>[],
 export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<string,unknown>[]}[],metric:string):void {
  const points=runs.flatMap(r=>r.trace??[]);const target=prepareTarget(id,points,'Usporedba trčanja po proteklom vremenu',260,points.filter(p=>p[metric]!=null).length);if(!target)return;
  const colors=['#69d7ef','#b9a2fa','#d9a6c8','#78bce8','#c6b4e8'];const chart=echarts.getInstanceByDom(target);
- chart?.setOption({aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:'#acbdc4'}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:'Minute',axisLabel:{color:'#acbdc4',formatter:(s:number)=>(s/60).toFixed(0)}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':'s/km',scale:true,axisLabel:{color:'#acbdc4'},splitLine:{lineStyle:{color:'#29383e'}}},series:runs.map((r,i)=>({name:r.name,type:'line',showSymbol:false,connectNulls:false,lineStyle:{color:colors[i],width:2.5},itemStyle:{color:colors[i]},emphasis:{focus:'series',lineStyle:{width:4}},data:(r.trace??[]).map(p=>[p.elapsedSeconds,p[metric]??null])}))},{notMerge:true});
+ chart?.setOption({animation:false,aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:'#acbdc4'}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:'Minute',axisLabel:{color:'#acbdc4',formatter:(s:number)=>(s/60).toFixed(0)}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':'s/km',scale:true,axisLabel:{color:'#acbdc4'},splitLine:{lineStyle:{color:'#29383e'}}},series:runs.map((r,i)=>({name:r.name,type:'line',showSymbol:false,connectNulls:false,lineStyle:{color:colors[i],width:2.5},itemStyle:{color:colors[i]},emphasis:{focus:'series',lineStyle:{width:4}},data:(r.trace??[]).map(p=>[p.elapsedSeconds,p[metric]??null])}))},{notMerge:true});
 }
 
 type Point = Record<string, unknown>;
@@ -1148,6 +1149,7 @@ export function renderPairLineChart(
   const base = makeLineOption(displayPoints, keyA, { color: colorA, ariaLabel, height: 150, dateKey: context.dateKey, endDateKey: context.endDateKey }, labelA);
   const baseSeries = Array.isArray(base.series) ? base.series[0] : undefined;
   chart?.setOption({
+    animation: false,
     ...base,
     legend: {
       show: true,
@@ -1240,6 +1242,7 @@ export function renderTimelineSeriesChart(
     formatValue: primary.formatValue,
   }, primary.label);
   chart?.setOption({
+    animation: false,
     ...base,
     legend: series.length > 1 ? {
       show: true,

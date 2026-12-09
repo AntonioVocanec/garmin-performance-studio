@@ -46,10 +46,10 @@ function subscribe<T>(flight: Flight, signal: AbortSignal): Promise<T> {
 }
 
 export async function dailyRead<T>(key: string, signal: AbortSignal, read: (shared: AbortSignal) => Promise<T>,
-  valid: (value: T) => boolean, ttl: number | ((value: T) => number) = 60_000): Promise<T> {
+  valid: (value: T) => boolean, ttl: number | ((value: T) => number) = 60_000, force = false): Promise<T> {
   signal.throwIfAborted();
   const prior = entries.get(key);
-  if (prior && prior.expires > Date.now()) return prior.value as T;
+  if (!force && prior && prior.expires > Date.now()) return prior.value as T;
   let slot = prior;
   if (!slot?.flight || slot.flight.controller.signal.aborted) {
     const controller = new AbortController();

@@ -1,6 +1,8 @@
 """Per-calendar-day observations. Failed refreshes never erase saved measurements."""
 import json
 import math
+import logging
+from time import perf_counter
 from datetime import date, datetime, timedelta, timezone
 
 METRICS = {
@@ -38,10 +40,12 @@ def finite(value):
 _UPSERT_OBSERVATION = """INSERT INTO health_observations VALUES (?,?,?,?,?)
     ON CONFLICT(observation_date,metric) DO UPDATE SET value=excluded.value,
     source=excluded.source,fetched_at=excluded.fetched_at
-    WHERE excluded.fetched_at>=health_observations.fetched_at"""
+    WHERE excluded.fetched_at>health_observations.fetched_at OR (excluded.fetched_at=health_observations.fetched_at
+      AND (excluded.value IS NOT health_observations.value OR excluded.source IS NOT health_observations.source))"""
 _UPSERT_COVERAGE = """INSERT INTO health_fetches VALUES (?,?,?,?,?) ON CONFLICT(observation_date,source)
     DO UPDATE SET status=excluded.status,attempted_at=excluded.attempted_at,message=excluded.message
-    WHERE excluded.attempted_at>=health_fetches.attempted_at"""
+    WHERE excluded.attempted_at>health_fetches.attempted_at OR (excluded.attempted_at=health_fetches.attempted_at
+      AND (excluded.status IS NOT health_fetches.status OR excluded.message IS NOT health_fetches.message))"""
 
 
 def _observation_rows(day, values, source, fetched_at):
@@ -57,18 +61,20 @@ def store_observations(core, day, values, source, fetched_at):
         db.executemany(_UPSERT_OBSERVATION, _observation_rows(day, values, source, fetched_at))
 
 
-def store_results(core, results, start, end, sleep=None, *, rows=None):
+def store_results(core, results, start, end, sleep=None, *, rows=None, intervals=()):
     if rows is None:
         if sleep is None:
             sleep = core.normalize_sleep({}, results.get('sleepHistory', {}).get('data', []))
         rows = core.daily_trends(results, sleep)
-    calendar = days(start, end)
-    for source, result in results.items():
+    started = perf_counter()
+    observations, coverage = [], []
+    sources = [(source, result, start, end) for source, result in results.items()]
+    for source, result, first, last in [*sources, *intervals]:
         relevant = [k for k, definition in METRICS.items() if definition[0] == source]
-        if not relevant:
+        if not relevant or result.get("freshness") == "stale":
             continue
+        calendar = days(first, last)
         fetched = result.get('_fetchedAt') or datetime.now(timezone.utc).isoformat(timespec='seconds')
-        observations = []
         if result.get('ok'):
             for row in rows:
                 day = str(row.get('date', ''))[:10]
@@ -76,10 +82,23 @@ def store_results(core, results, start, end, sleep=None, *, rows=None):
                     observations.extend(_observation_rows(day, {k: row.get(k) for k in relevant}, source, fetched))
         status = 'available' if result.get('ok') and not result.get('partial') else 'failed'
         message = str(result.get('message') or '')[:200] or None
-        # A source's measurements and its coverage become visible in the same transaction.
-        with core.archive_connection() as db:
-            db.executemany(_UPSERT_OBSERVATION, observations)
-            db.executemany(_UPSERT_COVERAGE, ((day, source, status, fetched, message) for day in calendar))
+        coverage.extend((day, source, status, fetched, message) for day in calendar)
+    if not coverage and not observations:
+        return
+    with core.archive_connection() as db:
+        opening = perf_counter()
+        db.execute("BEGIN IMMEDIATE")
+        locked = perf_counter()
+        db.executemany(_UPSERT_OBSERVATION, observations)
+        db.executemany(_UPSERT_COVERAGE, coverage)
+        executed = perf_counter()
+        changed = db.total_changes
+    committed = perf_counter()
+    logging.getLogger(__name__).log(logging.WARNING if committed-started > .25 else logging.DEBUG,
+        "health archive prepare_and_open_ms=%.1f write_lock_ms=%.1f sql_ms=%.1f commit_and_close_ms=%.1f "
+        "rows=%d changed=%d total_ms=%.1f", 1000*(opening-started), 1000*(locked-opening),
+        1000*(executed-locked), 1000*(committed-executed), len(coverage)+len(observations),
+        changed, 1000*(committed-started))
 
 
 def read_history(core, start, end, metrics):
@@ -143,14 +162,18 @@ def fetch_chunk(core,start,end,metrics):
 
 
 def store_activities(core,activities,source,start,end):
+    if source.get('freshness') == 'stale':
+        return
     stamp=source.get('_fetchedAt') or datetime.now(timezone.utc).isoformat(timespec='seconds')
     with core.archive_connection() as db:
         for item in activities:
             if item.get('id') is not None:
                 db.execute('''INSERT INTO analytics_activity_snapshots VALUES (?,?,?) ON CONFLICT(activity_id)
                     DO UPDATE SET data_json=excluded.data_json,fetched_at=excluded.fetched_at
-                    WHERE excluded.fetched_at>=analytics_activity_snapshots.fetched_at''',(str(item['id']),json.dumps(item,ensure_ascii=False),stamp))
+                    WHERE excluded.fetched_at>analytics_activity_snapshots.fetched_at OR (excluded.fetched_at=analytics_activity_snapshots.fetched_at
+                    AND excluded.data_json IS NOT analytics_activity_snapshots.data_json)''',(str(item['id']),json.dumps(item,ensure_ascii=False),stamp))
         for day in days(start,end):
             db.execute('''INSERT INTO analytics_activity_coverage VALUES (?,?,?) ON CONFLICT(activity_date)
                 DO UPDATE SET complete=excluded.complete,fetched_at=excluded.fetched_at
-                WHERE excluded.fetched_at>=analytics_activity_coverage.fetched_at''',(day,int(bool(source.get('ok') and not source.get('partial'))),stamp))
+                WHERE excluded.fetched_at>analytics_activity_coverage.fetched_at OR (excluded.fetched_at=analytics_activity_coverage.fetched_at
+                AND excluded.complete IS NOT analytics_activity_coverage.complete)''',(day,int(bool(source.get('ok') and not source.get('partial'))),stamp))

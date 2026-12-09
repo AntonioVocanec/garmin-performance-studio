@@ -5,12 +5,17 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 logger = logging.getLogger(__name__)
+
+
+class SourceLimited(Exception):
+    """The MCP tool explicitly reported an upstream quota response."""
 
 
 class GarminMcp:
@@ -51,9 +56,13 @@ class GarminMcp:
         request = asyncio.run_coroutine_threadsafe(session.call_tool(tool, arguments), self.loop)
         try:
             result = request.result(timeout=4)
+            if result.isError and any(re.search(r"\b429\b|too many requests", getattr(item, "text", ""), re.I) for item in result.content):
+                raise SourceLimited
             if result.isError or len(result.content) != 1:
                 return None
             return json.loads(result.content[0].text)
+        except SourceLimited:
+            raise
         except (ValueError, AttributeError):
             return None
         except Exception:

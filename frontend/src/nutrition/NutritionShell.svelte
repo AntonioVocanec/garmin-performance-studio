@@ -5,7 +5,7 @@
  import DaySkeleton from './DaySkeleton.svelte';
  import {delayedDayFeedback} from '../lib/dayLoading';
  import {dailyRevision,changedNutrition,dailyRead,freshDaily,forgetDailyReads,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
- import {DashboardApiError} from '../lib/api';
+ import {DashboardApiError, zagrebToday as receiptToday} from '../lib/api';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
@@ -29,9 +29,8 @@
  import AiRecipePreferences from './AiRecipePreferences.svelte';
  import aiPreferenceCatalog from '../../../nutrition/ai-recipe-preferences.json';
  import UsdaFoodPicker from './UsdaFoodPicker.svelte';
- import CatalogEditor from './CatalogEditor.svelte';
+ import CatalogEditor from './LazyCatalogEditor.svelte';
  import BarcodePicker from './BarcodePicker.svelte';
- import NutritionCharts from './NutritionCharts.svelte';
  import NutritionCalendar, {type CalendarPreference} from './NutritionCalendar.svelte';
  const calendarPreferenceKey='nutrition-calendar-reference';
  let calendarPreference=$state<CalendarPreference>({mode:'garmin',budget:null});
@@ -677,9 +676,6 @@
    plannedPrepDate=date>receiptToday()?date:receiptToday();
    resetShoppingRange();
  }
- function receiptToday(){
-   return new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Zagreb',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- }
  function selectDiaryDate(day:string){
    const input=document.getElementById('date');
    if(!(input instanceof HTMLInputElement)||input.value===day)return;
@@ -1227,7 +1223,13 @@
    {/if}
    {#if energy?.localEstimate!=null}<p class="quiet">Procjena ukupne potrošnje do kraja dana · ≈{fmt(energy.localEstimate,0)} kcal</p>{/if}
  </article>
- <NutritionCharts {date} {energy} revision={trendsRevision} {sourceRefresh}/>
+ {#await import('./NutritionCharts.svelte')}
+   <p role="status">Učitavam trendove…</p>
+ {:then charts}
+   <charts.default {date} {energy} revision={trendsRevision} {sourceRefresh}/>
+ {:catch}
+   <p role="alert">Trendove trenutačno nije moguće učitati.</p>
+ {/await}
 
  {:else if view==='inventory'}
  {#if stockOverview && stockOverview.lowStock.length}

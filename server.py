@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import json
 import math
+import logging
+import random
+from email.utils import parsedate_to_datetime
 import os
 import base64
 import binascii
@@ -105,7 +108,12 @@ DATA_CACHE_TTL_SECONDS = 300
 DATA_CACHE_MAX_ITEMS = 512
 _data_cache_lock = threading.RLock()
 _source_requests: dict[str, Future] = {}
-_data_cache: dict[str, tuple[float, str, object]] = {}
+_data_cache: dict[str, tuple[float, dict, float]] = {}
+_source_limits: dict[str, tuple[float, int]] = {}
+_quota_probes: set[str] = set()
+_external_reads = threading.BoundedSemaphore(12)
+_FORCE_INTERVAL = 30
+_LKG_TTL = 24 * 3600
 _garmin_connect_api_lock = threading.RLock()
 _garmin_connect_api = None
 _garmin_skin_temp_cache_lock = threading.RLock()
@@ -119,14 +127,25 @@ _archive_schema_ready = False
 
 @contextmanager
 def archive_connection():
+    started = time.perf_counter()
     with _archive_lock:
+        acquired = time.perf_counter()
         db = sqlite3.connect(ARCHIVE_PATH, timeout=15)
         try:
             db.execute("PRAGMA busy_timeout=15000")
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA synchronous=NORMAL")
+            opened = time.perf_counter()
             yield db
+            committing = time.perf_counter()
             db.commit()
+            finished = time.perf_counter()
+            if finished - started > .25:
+                logging.getLogger(__name__).warning(
+                    "archive access lock_ms=%.1f connect_ms=%.1f work_ms=%.1f commit_ms=%.1f changed=%d",
+                    1000*(acquired-started), 1000*(opened-acquired), 1000*(committing-opened),
+                    1000*(finished-committing), db.total_changes)
+
         except Exception:
             db.rollback()
             raise
@@ -135,9 +154,10 @@ def archive_connection():
 
 
 class GarminError(RuntimeError):
-    def __init__(self, message: str, status: int | None = None):
+    def __init__(self, message: str, status: int | None = None, retry_after=None):
         super().__init__(message)
         self.status = status
+        self.retry_after = retry_after
 
 
 def _json_request(request: Request, timeout: int = 30) -> object:
@@ -153,7 +173,7 @@ def _raw_request(request: Request, timeout: int = 30) -> bytes:
         with urlopen(request, timeout=timeout) as response:
             return response.read()
     except HTTPError as exc:
-        raise GarminError(f"Garmin API HTTP {exc.code}", exc.code) from exc
+        raise GarminError(f"Garmin API HTTP {exc.code}", exc.code, exc.headers.get("Retry-After") if exc.headers else None) from exc
     except URLError as exc:
         raise GarminError("Garmin API nije dostupan") from exc
 
@@ -170,12 +190,13 @@ def _jwt_expiration(token: str) -> float | None:
         return None
 
 
-def obtain_bearer_token(force: bool = False) -> str:
+def obtain_bearer_token(force: bool = False, *, rejected_token: str | None = None) -> str:
     global _bearer_token, _bearer_expires_at, _bearer_retry_after
     if not API_KEY:
         raise GarminError("GARMIN_API_TOKEN nije postavljen u .env datoteci")
     with _token_lock:
-        if not force and _bearer_token and time.time() < _bearer_expires_at - 120:
+        reuse = not force or (rejected_token is not None and _bearer_token != rejected_token)
+        if reuse and _bearer_token and time.time() < _bearer_expires_at - 120:
             return _bearer_token
         url = (
             f"{BASE_URL}/personalapitoken-service/personal-api/"
@@ -191,13 +212,18 @@ def obtain_bearer_token(force: bool = False) -> str:
                 "User-Agent": "Garmin-Daily-Intelligence/0.2",
             },
         )
+        if _cooldown("garmin-auth"):
+            raise GarminError("Garmin je privremeno ograničio prijavu.", 429, _cooldown("garmin-auth"))
         if time.monotonic() < _bearer_retry_after:
             raise GarminError("Garminova prijava trenutačno nije dostupna.", 503)
         try:
             raw_token = _raw_request(request).decode("utf-8").strip()
-        except GarminError:
+        except GarminError as exc:
+            if exc.status == 429:
+                _limit("garmin-auth", exc.retry_after)
             _bearer_retry_after = time.monotonic() + 3
             raise
+        _clear_limit("garmin-auth")
         # The official client expects a raw JWT, but accept JSON too for
         # compatibility with older Garmin gateway responses.
         token = raw_token
@@ -232,7 +258,7 @@ def garmin_get(path: str, params: dict[str, object] | None = None) -> object:
         return _json_request(request)
     except GarminError as exc:
         if exc.status == 401:
-            token = obtain_bearer_token(force=True)
+            token = obtain_bearer_token(force=True, rejected_token=token)
             request.add_header("Authorization", f"Bearer {token}")
             return _json_request(request)
         raise
@@ -252,32 +278,129 @@ def parse_requested_date(query: dict[str, list[str]]) -> date:
         raise GarminError("Datum mora biti u formatu YYYY-MM-DD") from exc
 
 
-def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[str, object]:
-    now = time.time()
+def _source_scope(key):
+    # Source families share an endpoint quota across dates. Authentication is global.
+    return key.split("/", 1)[0].split("?", 1)[0] if key.startswith("garmin:") else key.split(":", 1)[0]
+
+
+def _cooldown(scope):
     with _data_cache_lock:
-        if not force_refresh:
-            cached = _data_cache.get(cache_key)
-            if cached and now - cached[0] < DATA_CACHE_TTL_SECONDS:
-                age = max(0, int(now - cached[0]))
-                return {
-                    "ok": True,
-                    "data": copy.deepcopy(cached[2]),
-                    "_fetchedAt": cached[1],
-                    "_cacheHit": True,
-                    "_cacheAgeSeconds": age,
-                }
+        until, _ = _source_limits.get(scope, (0, 0))
+        return max(0, math.ceil(until - time.monotonic()))
+
+
+def _limit(scope, header):
+    with _data_cache_lock:
+        now = time.monotonic()
+        until, previous = _source_limits.get(scope, (0, 0))
+        if until > now:
+            return
+        try:
+            delay = int(header)
+        except (ValueError, TypeError):
+            try:
+                delay = parsedate_to_datetime(header).timestamp() - time.time()
+            except (TypeError, ValueError, OverflowError, AttributeError):
+                delay = None
+        attempts = min(previous + 1, 6)
+        wait = max(1, delay) if delay is not None else random.uniform(.75, 1) * min(300, 10 * 2 ** (attempts - 1))
+        _source_limits[scope] = (now + wait, attempts)
+
+
+def _clear_limit(scope):
+    with _data_cache_lock:
+        if not _cooldown(scope):
+            _source_limits.pop(scope, None)
+
+
+def _source_ttl(key):
+    if "heartRateZones" in key or key.startswith("garmin-connect-profile:"):
+        return 3600
+    dates = re.findall(r"\d{4}-\d{2}-\d{2}", key)
+    if dates:
+        age = (iso_today() - date.fromisoformat(max(dates))).days
+        if age > 1:
+            return 6 * 3600
+        if age == 1:
+            return 900
+    return DATA_CACHE_TTL_SECONDS
+
+
+def _cached_snapshot(key, failure=None):
+    with _data_cache_lock:
+        entry = _data_cache.get(key)
+        if entry is None:
+            return failure
+        age = max(0, time.monotonic() - entry[0])
+        if age >= _LKG_TTL:
+            return failure
+        snapshot = {**copy.deepcopy(entry[1]), "_cacheHit": True, "_cacheAgeSeconds": int(age)}
+    if failure:
+        snapshot.update(partial=True, freshness="stale", status=failure.get("status"),
+                        message=failure.get("message"), retryAfter=failure.get("retryAfter"))
+    return snapshot
+
+
+def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[str, object]:
+    scope = _source_scope(cache_key)
+    with _data_cache_lock:
+        now = time.monotonic()
+        cached = _data_cache.get(cache_key)
+        if cached and not force_refresh and now - cached[0] < _source_ttl(cache_key) and scope not in _source_limits and cached[1].get("freshness") != "stale":
+            return _cached_snapshot(cache_key)
+        delay = _cooldown(scope)
+        if delay:
+            return _cached_snapshot(cache_key, {"ok": False, "freshness": "unavailable", "status": 429,
+                "retryAfter": delay, "message": "Garmin je privremeno ograničio ovaj izvor."})
+        if cached and force_refresh and scope not in _source_limits and now - cached[2] < _FORCE_INTERVAL:
+            return _cached_snapshot(cache_key)
         pending = _source_requests.get(cache_key)
         owner = pending is None
+        probing = owner and scope in _source_limits
+        if probing:
+            if scope in _quota_probes:
+                return _cached_snapshot(cache_key, {"ok": False, "status": 429, "freshness": "unavailable",
+                    "message": "Provjeravamo dostupnost Garminova izvora."})
+            _quota_probes.add(scope)
         if owner:
             pending = Future()
             _source_requests[cache_key] = pending
     if not owner:
         try:
             return copy.deepcopy(pending.result(timeout=45))
-        except TimeoutError as exc:
-            raise GarminError("Isteklo je vrijeme čekanja na izvor podataka.") from exc
+        except TimeoutError:
+            return _cached_snapshot(cache_key, {"ok": False, "status": 504, "message": "Izvor još nije odgovorio."})
     try:
-        result = _fetch_and_cache(cache_key, fetcher)
+        try:
+            payload = fetcher()
+        except (GarminError, TimeoutError) as exc:
+            payload = {"ok": False, "message": str(exc), "status": getattr(exc, "status", 504),
+                       "retryAfter": getattr(exc, "retry_after", None)}
+        if payload.get("status") == 429:
+            _limit(scope, payload.get("retryAfter"))
+            payload["retryAfter"] = _cooldown(scope)
+        if payload.get("ok"):
+            _clear_limit(scope)
+            now = time.monotonic()
+            result = {**payload, "_cacheHit": False, "_cacheAgeSeconds": 0,
+                      "freshness": "partial" if payload.get("partial") else "fresh",
+                      "_fetchedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+            with _data_cache_lock:
+                if payload.get("partial") and cached and now - cached[0] < _LKG_TTL and cached[1].get("freshness") in ("fresh", "stale"):
+                    result = _cached_snapshot(cache_key, payload) or result
+                else:
+                    _data_cache.pop(cache_key, None)
+                    while len(_data_cache) >= DATA_CACHE_MAX_ITEMS:
+                        _data_cache.pop(next(iter(_data_cache)))
+                    _data_cache[cache_key] = (now, copy.deepcopy(result), now if force_refresh else -math.inf)
+        else:
+            result = {**payload, "freshness": "unavailable"}
+            if payload.get("status") not in (400, 401, 403, 404) and not cache_key.startswith("runna:"):
+                result = _cached_snapshot(cache_key, result)
+        if result.get("freshness") == "stale" and cached:
+            with _data_cache_lock:
+                if cache_key in _data_cache:
+                    _data_cache[cache_key] = (cached[0], copy.deepcopy(result), time.monotonic() if force_refresh else cached[2])
         pending.set_result(result)
         return result
     except BaseException as exc:
@@ -286,33 +409,12 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
     finally:
         with _data_cache_lock:
             _source_requests.pop(cache_key, None)
+            if probing:
+                _quota_probes.discard(scope)
 
 
-def _fetch_and_cache(cache_key, fetcher):
-    now = time.time()
-    try:
-        payload = fetcher()
-    except GarminError as exc:
-        payload = {"ok": False, "message": str(exc)}
-        if exc.status is not None:
-            payload["status"] = exc.status
-    if not payload.get("ok"):
-        return payload
-    fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    data = payload.get("data")
-    with _data_cache_lock:
-        expired = [key for key, entry in _data_cache.items() if now - entry[0] >= DATA_CACHE_TTL_SECONDS]
-        for key in expired:
-            _data_cache.pop(key, None)
-        while len(_data_cache) >= DATA_CACHE_MAX_ITEMS:
-            _data_cache.pop(next(iter(_data_cache)))
-        _data_cache[cache_key] = (now, fetched_at, copy.deepcopy(data))
-    return {
-        **payload,
-        "_fetchedAt": fetched_at,
-        "_cacheHit": False,
-        "_cacheAgeSeconds": 0,
-    }
+def source_cache_key(path, params):
+    return "garmin:" + path + "?" + json.dumps(params or {}, sort_keys=True, separators=(",", ":"))
 
 
 def safe_call(
@@ -320,15 +422,40 @@ def safe_call(
     params: dict[str, object] | None = None,
     force_refresh: bool = False,
 ) -> dict[str, object]:
-    cache_key = "garmin:" + path + "?" + json.dumps(params or {}, sort_keys=True, separators=(",", ":"))
+    cache_key = source_cache_key(path, params)
 
     def read_source():
-        data = garmin_mcp_source.read_compatible(path, params)
-        if data is None:
-            data = garmin_get(path, params)
-        return {"ok": True, "data": data}
+        if not _external_reads.acquire(timeout=DASHBOARD_SOURCE_BUDGET):
+            return {"ok": False, "status": 503, "message": "Garminovi izvori su zauzeti."}
+        scope = _source_scope(cache_key)
+        try:
+            delay = _cooldown(scope)
+            if delay:
+                raise GarminError("Garmin je privremeno ograničio ovaj izvor.", 429, delay)
+            try:
+                data = garmin_mcp_source.read_compatible(path, params)
+            except garmin_mcp_source.SourceLimited as exc:
+                raise GarminError("Garmin je privremeno ograničio ovaj izvor.", 429) from exc
+            if data is None:
+                data = garmin_get(path, params)
+            return {"ok": True, "data": data}
+        except GarminError as exc:
+            if exc.status == 429:
+                _limit(scope, exc.retry_after)
+            raise
+        finally:
+            _external_reads.release()
 
     return cached_call(cache_key, read_source, force_refresh)
+
+
+def _native_limit(exc):
+    response = getattr(exc, "response", None)
+    if getattr(exc, "status", None) == 429 or getattr(response, "status_code", None) == 429 or "TooManyRequests" in type(exc).__name__:
+        raise GarminError("Garmin Connect privremeno ograničava zahtjeve.", 429,
+                          getattr(response, "headers", {}).get("Retry-After")) from exc
+    if isinstance(exc, GarminError) and exc.status == 429:
+        raise exc
 
 
 def _get_garmin_connect_client():
@@ -337,6 +464,8 @@ def _get_garmin_connect_client():
     with _garmin_connect_api_lock:
         if _garmin_connect_api is not None:
             return _garmin_connect_api
+        if _cooldown("connect-login"):
+            raise GarminError("Garmin Connect privremeno ograničava prijavu.", 429, _cooldown("connect-login"))
         token_path = Path(GARMIN_CONNECT_TOKEN_PATH).expanduser()
         if not (token_path / "garmin_tokens.json").is_file():
             raise GarminError("Lokalna Garmin Connect sesija nije pronađena.")
@@ -350,7 +479,8 @@ def _get_garmin_connect_client():
         except Exception as exc:
             message = str(exc).lower()
             if "429" in message or "427" in message or "too many" in message:
-                raise GarminError("Garmin Connect privremeno ograničava zahtjeve.") from exc
+                _limit("connect-login", getattr(getattr(exc, "response", None), "headers", {}).get("Retry-After"))
+                raise GarminError("Garmin Connect privremeno ograničava zahtjeve.", 429, _cooldown("connect-login")) from exc
             if "401" in message or "unauthorized" in message or "authentication" in message:
                 raise GarminError("Lokalna Garmin Connect sesija je istekla; potrebno ju je obnoviti.") from exc
             raise GarminError("Prijava spremljenom Garmin Connect sesijom nije uspjela.") from exc
@@ -584,7 +714,8 @@ def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict
                 ):
                     try:
                         raw[key] = request()
-                    except Exception:
+                    except Exception as exc:
+                        _native_limit(exc)
                         errors.append(key)
                 normalized = _normalize_garmin_training_metrics(
                     raw.get("training"), raw.get("tolerance"), raw.get("endurance"), raw.get("vo2Max"), target
@@ -602,14 +733,20 @@ def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict
                     "data": normalized,
                 }
         except GarminError as exc:
+            _native_limit(exc)
             return {"ok": False, "message": str(exc)}
-        except Exception:
+        except Exception as exc:
+            _native_limit(exc)
             return {"ok": False, "message": "Garmin Connect napredne metrike trenutačno nisu dostupne."}
 
     return cached_call(cache_key, fetch, force_refresh)
 
 
 def safe_garmin_skin_temperature_call(target: date, force_refresh: bool = False, *, days: int = 28) -> dict[str, object]:
+    return cached_call(f"garmin-connect-skin:{target}:{days}", partial(_skin_temperature, target, force_refresh, days=days), force_refresh)
+
+
+def _skin_temperature(target: date, force_refresh: bool, *, days: int) -> dict[str, object]:
     """Return Garmin's nightly skin-temperature deviation and its 28-night context."""
     today = iso_today()
     end = min(target, today)
@@ -646,7 +783,7 @@ def safe_garmin_skin_temperature_call(target: date, force_refresh: bool = False,
                     except Exception as exc:
                         status = getattr(exc, 'status', None) or getattr(exc, 'code', None) or getattr(getattr(exc, 'response', None), 'status_code', None)
                         if status == 429:
-                            return {'ok': False, 'status': 429, 'message': 'Garmin je ograničio dohvat temperature kože. Nastavi kasnije.'}
+                            return {'ok': False, 'status': 429, 'retryAfter': getattr(getattr(exc, 'response', None), 'headers', {}).get('Retry-After'), 'message': 'Garmin je ograničio dohvat temperature kože. Nastavi kasnije.'}
                         errors += 1
                         continue
                     payload = raw if isinstance(raw, dict) else {}
@@ -719,6 +856,15 @@ def key_name(value: object) -> str:
     return _normalized_key(str(value))
 
 
+@lru_cache(maxsize=256)
+def _field_positions(keys):
+    """Garmin repeats the same record layouts. Preserve first-match order for aliases."""
+    positions = {}
+    for index, key in enumerate(keys):
+        positions.setdefault(key_name(key), (index, key))
+    return positions
+
+
 def find_value(value: object, names: set[str], depth: int = 0) -> object | None:
     return _find_normalized(value, {key_name(name) for name in names}, depth)
 
@@ -727,9 +873,19 @@ def _find_normalized(value: object, names: set[str], depth: int) -> object | Non
     if depth > 6:
         return None
     if isinstance(value, dict):
-        for key, child in value.items():
-            if key_name(key) in names:
-                return child
+        if 8 <= len(value) <= 128:
+            positions = _field_positions(tuple(value))
+            first = None
+            for name in names:
+                match = positions.get(name)
+                if match is not None and (first is None or match[0] < first[0]):
+                    first = match
+            if first is not None:
+                return value[first[1]]
+        else:
+            for key, child in value.items():
+                if _normalized_key(str(key)) in names:
+                    return child
         children = value.values()
     elif isinstance(value, list):
         children = value[:80]
@@ -1081,7 +1237,8 @@ def garmin_weight_history(start: date, end: date, force_refresh: bool = False) -
             with _garmin_connect_api_lock:
                 api = _get_garmin_connect_client()
                 raw = api.get_weight_snapshot(start.isoformat(), end.isoformat())
-        except Exception:
+        except Exception as exc:
+            _native_limit(exc)
             return {"ok": False}
         if not isinstance(raw, dict) or not isinstance(raw.get("dateWeightList"), list):
             return {"ok": False}
@@ -1110,7 +1267,8 @@ def garmin_latest_weight(through: date, force_refresh: bool = False) -> dict[str
         try:
             with _garmin_connect_api_lock:
                 raw = _get_garmin_connect_client().get_latest_weight(through.isoformat())
-        except Exception:
+        except Exception as exc:
+            _native_limit(exc)
             return {"ok": False}
         if raw is None or raw == {}:
             return {"ok": True, "data": None}
@@ -1145,7 +1303,8 @@ def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) 
                 for key, request in requests:
                     try:
                         raw[key] = request()
-                    except Exception:
+                    except Exception as exc:
+                        _native_limit(exc)
                         errors.append(key)
                 gear_rows = raw.get("gear") if isinstance(raw.get("gear"), list) else None
                 gear_defaults = None
@@ -1154,7 +1313,8 @@ def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) 
                     if profile_number is not None:
                         try:
                             gear_defaults = api.get_gear_defaults(str(profile_number))
-                        except Exception:
+                        except Exception as exc:
+                            _native_limit(exc)
                             errors.append("gearDefaults")
                 ecg_rows = raw.get("ecg")
                 ecg_content = ecg_rows.get("content", []) if isinstance(ecg_rows, dict) else []
@@ -1163,7 +1323,8 @@ def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) 
                 if latest_ecg and latest_ecg.get("id"):
                     try:
                         ecg_detail = api.get_ecg(str(latest_ecg["id"]))
-                    except Exception:
+                    except Exception as exc:
+                        _native_limit(exc)
                         errors.append("ecgDetail")
                 data = {
                     "date": target.isoformat(),
@@ -1188,8 +1349,10 @@ def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) 
                     "data": data,
                 }
         except GarminError as exc:
+            _native_limit(exc)
             return {"ok": False, "message": str(exc)}
-        except Exception:
+        except Exception as exc:
+            _native_limit(exc)
             return {"ok": False, "message": "Garmin Connect profil trenutačno nije dostupan."}
 
     return cached_call(cache_key, fetch, force_refresh)
@@ -1208,8 +1371,10 @@ def safe_garmin_activity_gear_call(activity_id: int | str, force_refresh: bool =
             items = normalize_garmin_gear_inventory(raw).get("items", [])
             return {"ok": True, "data": {"available": True, "items": items, "linkedCount": len(items)}}
         except GarminError as exc:
+            _native_limit(exc)
             return {"ok": False, "message": str(exc)}
-        except Exception:
+        except Exception as exc:
+            _native_limit(exc)
             return {"ok": False, "message": "Garmin Connect podaci o opremi za aktivnost nisu dostupni."}
 
     return cached_call(cache_key, fetch, force_refresh)
@@ -3299,6 +3464,16 @@ def normalize_health_snapshot(value: object, target: date) -> dict[str, object]:
 
 
 def fetch_activity_history(target: date, force_refresh: bool = False, *, since: date | None = None) -> dict[str, object]:
+    return _activity_pages(target, since, lambda path, params: safe_call(path, params, force_refresh))
+
+
+def cached_activity_history(target, failure, *, since=None):
+    def cached_page(path, params):
+        return _cached_snapshot(source_cache_key(path, params), failure)
+    return _activity_pages(target, since, cached_page)
+
+
+def _activity_pages(target, since, read_page):
     start = since or target - timedelta(days=364)
     path = "activitylist-service/activities/search/activities"
     limit = 100
@@ -3307,20 +3482,14 @@ def fetch_activity_history(target: date, force_refresh: bool = False, *, since: 
     page_results: list[dict[str, object]] = []
     partial = False
     message = None
+    failed = {}
     for page in range(max_pages):
-        result = safe_call(
-            path,
-            {
-                "start": page * limit,
-                "limit": limit,
-                "startDate": start.isoformat(),
-                "endDate": target.isoformat(),
-            },
-            force_refresh,
-        )
+        params = {"start": page * limit, "limit": limit, "startDate": start.isoformat(), "endDate": target.isoformat()}
+        result = read_page(path, params)
         if not result.get("ok"):
             if not items:
                 return result
+            failed = result
             partial = True
             message = f"Dostupno {len(items)} aktivnosti; stranica {page + 1} nije dohvaćena."
             break
@@ -3332,12 +3501,15 @@ def fetch_activity_history(target: date, force_refresh: bool = False, *, since: 
     else:
         partial = True
         message = f"Povijest je ograničena na {len(items)} aktivnosti po dohvaćanju."
+    stale = any(item.get("freshness") == "stale" for item in page_results)
     return {
+        "freshness": "stale" if stale else "partial" if partial else "fresh",
         "ok": bool(page_results),
         "data": items,
-        "partial": partial,
+        "partial": partial or any(item.get("partial") for item in page_results),
+        "status": failed.get("status") or next((item["status"] for item in page_results if item.get("status")), None),
         "message": message,
-        "_fetchedAt": max((item.get("_fetchedAt") for item in page_results if item.get("_fetchedAt")), default=None),
+        "_fetchedAt": min((item.get("_fetchedAt") for item in page_results if item.get("_fetchedAt")), default=None),
         "_cacheHit": bool(page_results) and all(item.get("_cacheHit") for item in page_results),
         "_cacheAgeSeconds": max((int(item.get("_cacheAgeSeconds") or 0) for item in page_results), default=0),
     }
@@ -3733,7 +3905,7 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
     reads = {}
 
     def add(name, key, read):
-        reads[name] = ((key, force_refresh), read)
+        reads[name] = (key, read)
 
     for name, (path, params) in specs.items():
         add((name, None), (path, json.dumps(params, sort_keys=True)), partial(safe_call, path, params, force_refresh))
@@ -3760,6 +3932,14 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
     critical = {jobs[name] for name in first_view}
     collected = dashboard_reads.collect_dashboard(jobs, deadline - time.monotonic(), critical=critical)
     for (name, index), result in collected.items():
+        key, _ = reads[(name, index)]
+        if result.get("status") == 504:
+            if name == "activities":
+                result = cached_activity_history(target, result)
+            elif name == "garminTraining":
+                result = _cached_snapshot(f"garmin-connect-training:{target}", result)
+            elif isinstance(key, tuple) and isinstance(key[1], str):
+                result = _cached_snapshot(source_cache_key(key[0], json.loads(key[1])), result)
         if index is None:
             results[name] = result
         else:
@@ -3780,14 +3960,17 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
                 data_rows.extend(records(chunk_result.get("data")))
             else:
                 failures.append({"chunk": chunk_index + 1, "status": chunk_result.get("status")})
+        degraded = [item for _, item in chunks_for_source if item.get("partial") or not item.get("ok")]
         results[name] = {
+            "freshness": "unavailable" if not successful_chunks else "partial" if degraded else "fresh",
+            "retryAfter": max((item.get("retryAfter") or 0 for item in degraded), default=0),
             "ok": successful_chunks > 0,
             "data": data_rows,
-            "partial": bool(failures),
-            "status": failures[0]["status"] if failures and not successful_chunks else None,
+            "partial": bool(degraded),
+            "status": next((item["status"] for item in degraded if item.get("status") == 429), failures[0]["status"] if failures else None),
             "message": f"Dostupno {successful_chunks}/{len(chunks)} razdoblja." if failures else None,
             "failures": failures,
-            "_fetchedAt": max(
+            "_fetchedAt": min(
                 (item.get("_fetchedAt") for _, item in chunks_for_source if item.get("_fetchedAt")),
                 default=None,
             ),
@@ -3837,7 +4020,7 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
         }
         remaining = deadline - time.monotonic()
         if remaining > 0:
-            details = {name: dashboard_reads.submit(((path, "null"), force_refresh),
+            details = {name: dashboard_reads.submit((path, "null"),
                        partial(safe_call, path, force_refresh=force_refresh)) for name, path in paths.items()}
             results.update(dashboard_reads.collect(details, min(remaining, .35)))
             detail = results["activityDetail"].get("data")
@@ -3860,6 +4043,8 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
             "count": source_count,
             "fetchedAt": result.get("_fetchedAt"),
             "cacheHit": bool(result.get("_cacheHit")),
+            "freshness": result.get("freshness") or ("unavailable" if not result.get("ok") else "partial" if result.get("partial") else "fresh"),
+            "retryAfter": result.get("retryAfter"),
             "cacheAgeSeconds": result.get("_cacheAgeSeconds"),
         }
     source_status["runnaCalendar"] = {
@@ -3948,7 +4133,13 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
     if archive_ready:
         try:
             from studio_analytics.health import store_results, store_activities
-            store_results(sys.modules[__name__], results, start56, target, sleep, rows=trends)
+            # A range combines independently timestamped reads. Archive each chunk
+            # under its own observation interval and successful fetch timestamp.
+            core = sys.modules[__name__]
+            intervals = [(name, item, *chunks[index]) for name in ("sleepHistory", "stress")
+                         for index, item in ranged_results[name]]
+            store_results(core, {k: v for k, v in results.items() if k not in ranged_specs},
+                          start56, target, sleep, rows=trends, intervals=intervals)
             store_activities(sys.modules[__name__], activities, results.get('activities', {}), activity_start, target)
         except sqlite3.Error:
             archive_write_ok = False

@@ -231,13 +231,17 @@ def attach_energy_routes(router,core,service,run):
                     params = {'startDate': str(date - timedelta(days=1)), 'endDate': str(date)}
                     source = 'usersummary-service/v2/dailysummaries'
                     jobs = {
-                        'activities': dashboard_reads.submit((('day-activities', date), force),
+                        'activities': dashboard_reads.submit(('day-activities', date),
                             partial(core.fetch_activity_history, date, force, since=date)),
-                        'summary': dashboard_reads.submit(((source, json.dumps(params, sort_keys=True)), force),
+                        'summary': dashboard_reads.submit((source, json.dumps(params, sort_keys=True)),
                             partial(core.safe_call, source, params, force))
                     }
                     values = dashboard_reads.collect(jobs, 0.9)
                     activity, summary = values['activities'], values['summary']
+                    if activity.get('status') == 504 and not activity.get('ok'):
+                        activity = core.cached_activity_history(date, activity, since=date)
+                    if summary.get('status') == 504 and not summary.get('ok'):
+                        summary = core._cached_snapshot(core.source_cache_key(source, params), summary)
                     return energy_context({
                         'date': str(date),
                         'sources': {'activities': activity, 'dailySummaries': {**summary, 'fetchedAt': summary.get('_fetchedAt')}},

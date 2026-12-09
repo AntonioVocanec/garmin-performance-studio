@@ -507,7 +507,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const affected=Object.entries(sources||{}).filter(([,source])=>source.configured!==false&&(!source.ok||source.partial));
     warning.hidden=affected.length===0;
     warning.textContent=!affected.length?"":sources?.activities?.ok===false?"Povijest aktivnosti nije dostupna":sources?.activities?.partial?"Povijest aktivnosti je djelomična":`Djelomični podaci · ${num(affected.length)} izvora`;
-    warning.title=affected.map(([key,source])=>`${sourceNames[key]||key}: ${source.partial?"djelomično":source.message||"nije dostupno"}`).join("\n");
+    if(affected.some(([,source])=>source.status===429))warning.textContent="Garmin privremeno ograničava osvježavanje";
+    warning.title=affected.map(([key,source])=>`${sourceNames[key]||key}: ${source.freshness==="stale"?"posljednji dostupni podatak":source.partial?"djelomično":source.message||"nije dostupno"}`).join("\n");
   };
   const renderSchedule=s=>{
     if(!s?.configured){
@@ -1412,7 +1413,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const n=payload.normalized||{}, r=n.recovery||{}, sources=payload.sources||{};
     renderHealthOverview(payload);
     renderDailySnapshot(payload);
-    $("range").textContent=`Zdravlje ${fmtIsoYearDay(payload.range?.start)} — ${fmtIsoYearDay(payload.date)} · aktivnosti od ${fmtIsoYearDay(payload.range?.activityStart)}`;$("last-updated").textContent=`Pregled učitan ${new Date().toLocaleTimeString("hr-HR",{hour:"2-digit",minute:"2-digit"})}`;$("api-status").innerHTML='<i class="dot"></i>Garmin povezan';$("api-status").className="status";const sourceVals=Object.values(sources).filter(x=>x.configured!==false),good=sourceVals.filter(x=>x.ok&&!x.partial).length;if(!hasGarminSources(payload)){$("api-status").textContent="Garmin trenutačno nije dostupan";$("api-status").className="status error"}renderSourceAvailability(sources);$("data-quality").textContent=`${good}/${sourceVals.length} izvora`;
+    $("range").textContent=`Zdravlje ${fmtIsoYearDay(payload.range?.start)} — ${fmtIsoYearDay(payload.date)} · aktivnosti od ${fmtIsoYearDay(payload.range?.activityStart)}`;const timestamps=Object.entries(sources).filter(([name,item])=>!name.startsWith("runna") && item.ok && item.fetchedAt).map(([,item])=>Date.parse(item.fetchedAt)).filter(Number.isFinite);
+    $("last-updated").textContent=timestamps.length ? "Zadnji dohvat · "+new Date(Math.max(...timestamps)).toLocaleString("hr-HR",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
+    $("api-status").innerHTML='<i class="dot"></i>Garmin povezan';$("api-status").className="status";const sourceVals=Object.values(sources).filter(x=>x.configured!==false),good=sourceVals.filter(x=>x.ok&&!x.partial).length;if(!hasGarminSources(payload)){$("api-status").textContent="Garmin trenutačno nije dostupan";$("api-status").className="status error"}renderSourceAvailability(sources);$("data-quality").textContent=`${good}/${sourceVals.length} izvora`;
     const scheduleDate=n.runnaSchedule?.referenceDate;$("schedule-context").textContent=payload.date===scheduleDate?"Runna · aktualni raspored":"Runna · aktualni raspored, nije povijesna snimka";renderSchedule(n.runnaSchedule);
     renderActivityGoals(r,n.dailySummary||{},payload.date,sources.dailySummaries?.fetchedAt);
     renderBaseline(n,r,n.sleep||{});
@@ -1637,13 +1640,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const key="dashboard:"+target;
     const cached=freshDaily(key);
     const snapshot=cached ?? previousDaily(key, 5*60_000);
+    if(activeTarget===target && !startup)return;
     loadSecondary(view,target,forceRefresh);
     if(snapshot) {
       present(snapshot);
       showDayState(null);
       if(cached && !forceRefresh && !startup)return;
     }
-    if(activeTarget===target && !forceRefresh && !startup)return;
     activeController?.abort();
     const controller=startup?.controller ?? new AbortController();
     activeController=controller;

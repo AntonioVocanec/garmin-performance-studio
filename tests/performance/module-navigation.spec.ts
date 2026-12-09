@@ -14,7 +14,7 @@ for(const mode of modes) test('module navigation '+mode, async({browser,baseURL}
       await c.send('Network.enable');
       if(mode==='mobile-cpu')await c.send('Emulation.setCPUThrottlingRate',{rate:4});
       if(mode==='slow-network')await c.send('Network.emulateNetworkConditions',{offline:false,latency:80,downloadThroughput:750000,uploadThroughput:250000});
-      if(mode==='mobile-cpu' && !repetition)await c.send('Tracing.start',{categories:'devtools.timeline,disabled-by-default-v8.cpu_profiler,blink.user_timing',transferMode:'ReturnAsStream'});
+      if(mode==='mobile-cpu' && [0,8,16].includes(repetition))await c.send('Tracing.start',{categories:'devtools.timeline,disabled-by-default-v8.cpu_profiler,blink.user_timing',transferMode:'ReturnAsStream'});
       const wait=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
       await page.route('**/api/dashboard?**',async r=>{
         await wait(mode==='slow-garmin'?1200:160);
@@ -100,9 +100,9 @@ for(const mode of modes) test('module navigation '+mode, async({browser,baseURL}
         await record('unavailable-overview',()=>click('overview'),()=>page.locator('main[data-day-load="error"] button:not([hidden])').first().waitFor({state:'attached'}));
         await record('offline-return-diary',()=>click('nutrition'),()=>ready('nutrition'));
       }
-      if(mode==='mobile-cpu' && !repetition){
+      if(mode==='mobile-cpu' && [0,8,16].includes(repetition)){
         const ended=new Promise<any>(r=>c.once('Tracing.tracingComplete',r));await c.send('Tracing.end');
-        const {stream}=await ended;let eof=false;const target='tmp/trace-'+version+'.json';fs.writeFileSync(target,'');
+        const {stream}=await ended;let eof=false;const target='tmp/trace-'+version+(repetition?'-'+repetition:'')+'.json';fs.writeFileSync(target,'');
         while(!eof){const part=await c.send('IO.read',{handle:stream});fs.appendFileSync(target,part.data);eof=part.eof}await c.send('IO.close',{handle:stream});
       }
       expect(errors).toEqual([]);

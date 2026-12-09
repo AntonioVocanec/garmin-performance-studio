@@ -1,7 +1,8 @@
-import {changedNutrition, dailyRead, forgetDaily} from './dailyNutritionCache';
-export const zagrebToday = () => new Intl.DateTimeFormat("en-CA", {
+import {changedNutrition, dailyRead} from './dailyNutritionCache';
+const localDateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Zagreb", year: "numeric", month: "2-digit", day: "2-digit",
-}).format(new Date());
+});
+export const zagrebToday = () => localDateFormat.format(new Date());
 
 export interface DashboardSource {
   ok: boolean;
@@ -161,13 +162,12 @@ export function getDashboard(date: string, force = false, signal?: AbortSignal):
   const query = new URLSearchParams({ date });
   if (force) query.set("force", "1");
   const key = 'dashboard:' + date;
-  if (force) forgetDaily(key);
   return dailyRead(key, signal ?? new AbortController().signal, async shared => {
     const data = await requestJson<DashboardPayload>(`/api/dashboard?${query}`, {signal: shared});
     if (data.date !== date) throw new DashboardApiError('Datum odgovora ne odgovara odabranom danu.');
     return data;
   }, hasGarminSources,
-    data => Object.values(data.sources ?? {}).some(source => source.status === 429 || (source.status ?? 0) >= 500) ? 5_000 : 60_000);
+    data => Object.values(data.sources ?? {}).some(source => source.status === 429 || (source.status ?? 0) >= 500) ? 5_000 : 60_000, force);
 }
 
 export function getSkinTemperature(date: string, force = false, signal?: AbortSignal): Promise<{
