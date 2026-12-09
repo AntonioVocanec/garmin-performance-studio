@@ -8,12 +8,14 @@
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
+ import {readPhotoDraft,savePhotoDraft} from '../lib/mealPhotoDraft';
  import FutureMealPlan from './FutureMealPlan.svelte';
  import DailyMicronutrients from './DailyMicronutrients.svelte';
  import {dailyCalories,mealCalories} from '../lib/mealTargets';
  import MealSettingsDialog from './MealSettingsDialog.svelte';
  import DiaryEntryNutrients from './DiaryEntryNutrients.svelte';
  import DiaryMealCard from './DiaryMealCard.svelte';
+ import MealPhotoDialog from './MealPhotoDialog.svelte';
  import NutritionProfile from './NutritionProfile.svelte';
  import PreviousMeals from './PreviousMeals.svelte';
  import RecipeScalePreview from './RecipeScalePreview.svelte';
@@ -61,7 +63,6 @@
  }
 
  let view=$state('overview'),active=$state(false),date=$state(''),loading=$state(false),busy=$state(false),error=$state('');
- let toastModule:typeof import('./nutritionToast')|undefined;
  let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),overviewResponse=$state<Overview|null>(null),lists=$state<Shopping[]>([]),energy=$state<Energy|null>(null);
  let trendsRevision=$state(0),sourceRefresh=$state(0);
  let history=$state<{id:string;operation_id:string;created_at:string;reason:string;delta:number;reversed_by:string|null}[]>([]);
@@ -150,7 +151,7 @@
  let mealTextTrigger=$state<HTMLButtonElement>();
  let photoOpen=$state(false), photoLoading=$state(false), photoSaving=$state(false);
  let PhotoEditor=$state<typeof import('./MealPhotoEditor.svelte').default>();
- let photoTrigger=$state<HTMLButtonElement>();
+ let photoMeal=$state<string|null>(null),mealDescription=$state('');
  let logScanning=$state(false);
  let logBarcode=$state<{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null>(null);
  let barcodeTrigger=$state<HTMLButtonElement>();
@@ -339,18 +340,22 @@
      if(current())error=[error,section+' · '+(e instanceof Error?e.message:String(e))].filter(Boolean).join(' ');
    };
    profileReady=false;
+   const dayEnergy=isDailyView?loadEnergy():Promise.resolve();
+   const dayProfile=api<Profile>('/profile','GET',undefined,signal).then(value=>{
+     if(current()){profile=value;profileReady=true}
+   }).catch(e=>report('Profil prehrane',e));
    await Promise.all([
      api<Diary>(`/diary?date=${requestedDate}`,'GET',undefined,signal).then(async value=>{
+       await Promise.all([dayEnergy,dayProfile]);
        if(!current())return;
        if(value.date!==requestedDate)throw new Error('Datum primljenog dnevnika ne odgovara odabranom danu.');
        const reveal=!diary&&location.hash==='#nutrition-diary';
        diary=value;
        if(reveal){await tick();if(current())window.dispatchEvent(new Event('dashboard:content-updated'))}
      }).catch(e=>{if(current())diary=null;report('Dnevnik',e)}).finally(()=>{if(current())loading=false}),
-     api<Profile>('/profile','GET',undefined,signal).then(value=>{
-       if(current()){profile=value;profileReady=true}
-     }).catch(e=>report('Profil prehrane',e)),
+     dayProfile,
    ]);
+   if(current()&&isDailyView){await tick();window.dispatchEvent(new Event(diary&&profileReady?'nutrition:initial-ready':'nutrition:initial-error'))}
    return;
  }
  try{const [f,r,l,p,d,o,sl,h,sch]=await Promise.all([api<Food[]>('/foods','GET',undefined,signal),api<Recipe[]>('/recipes','GET',undefined,signal),api<Lot[]>('/inventory','GET',undefined,signal),api<Profile>('/profile','GET',undefined,signal),api<Diary>(`/diary?date=${date}`,'GET',undefined,signal),api<Overview>(`/dashboard?date=${overviewDate}`,'GET',undefined,signal),api<Shopping[]>('/shopping/lists','GET',undefined,signal),api<typeof history>('/inventory/history','GET',undefined,signal),api<typeof schedule>('/prep/schedule','GET',undefined,signal)]);if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
@@ -362,43 +367,43 @@
    if(revision===contextRevision&&location.hash==='#nutrition-diary')window.dispatchEvent(new Event('dashboard:content-updated'));
  }}
  catch(e){if(!signal.aborted&&revision===contextRevision)error=e instanceof Error?e.message:String(e)}finally{if(!signal.aborted)loading=false}}
+ const energyDays=new Map<string,{value:Energy;until:number}>();
  async function loadEnergy(){
    energyController?.abort();
-   energy=null;
+   if(energy?.date!==date)energy=null;
    if(!active||!date||view==='consumption'||isDailyView&&date>receiptToday())return;
    const requestedDate=date,revision=contextRevision;
+   const cached=isDailyView?energyDays.get(date):undefined;
+   if(cached&&cached.until>Date.now()){energy=cached.value;return}
    energyController=new AbortController();
    const signal=energyController.signal;
    const unavailable:Energy={date:requestedDate,status:'unavailable',source:'Garmin',fetchedAt:null,
-     totalCalories:null,activeCalories:null,restingCalories:null,localEstimate:null,provisional:false};
+     totalCalories:null,activeCalories:null,restingCalories:null,localEstimate:null,provisional:false,workoutStatus:'unavailable',workouts:[]};
    try{
-     const result=await api<Energy>(`/energy?date=${requestedDate}`,'GET',undefined,signal);
+     const result=await api<Energy>(`/energy?date=${requestedDate}${isDailyView?'&daily=true':''}`,'GET',undefined,AbortSignal.any([signal,AbortSignal.timeout(12000)]));
      if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
      energy=result.date===requestedDate ? result : unavailable;
+     if(isDailyView&&energy.status==='available'&&energy.workoutStatus!=='unavailable'){
+       if(energyDays.size>=32)energyDays.delete(energyDays.keys().next().value!);
+       energyDays.set(date,{value:energy,until:Date.now()+60000});
+     }
    }catch{
      if(!signal.aborted&&date===requestedDate&&revision===contextRevision&&active)energy=unavailable;
    }
  }
  function refresh(){
-   if(active){invalidateShopping();void load();void loadEnergy()}
+   if(active){invalidateShopping();void load();if(!isDailyView)void loadEnergy()}
  }
  function refreshDashboard(){
+   energyDays.clear();
    if(active&&view==='trends')sourceRefresh++;
    refresh();
  }
  let contextRevision=0;
- async function notifySuccess(message:string){
-   const revision=contextRevision;
-   await tick();
-   try{
-     toastModule??=await import('./nutritionToast');
-     if(active&&revision===contextRevision)toastModule.showNutritionToast(message);
-   }catch(cause){console.error('Obavijest o prehrani nije dostupna.',cause)}
- }
  function clearNotices(){
   contextRevision++;error='';logError='';
-  toastModule?.dismissNutritionToasts();
   completionSummary=null;
+  photoMeal=null;
   mealDialog?.close();
   receiptDialog?.close();
   ingredientDialog?.close();
@@ -450,7 +455,6 @@
      await load();
      if(recipeEdit?.id===saved.id&&revision===contextRevision){
        recipeDialog?.close();
-       void notifySuccess('Recept je spremljen.');
      }
      return;
    }
@@ -461,25 +465,20 @@
    if(logPortion){
      location.hash='#nutrition-diary';
      openLinkedMeal({recipe:saved});
-   }else{
-     await load();
-     if(revision===contextRevision)void notifySuccess('Recept je spremljen.');
-   }
+   }else await load();
  }
  async function confirmDiary(){
    if(!diary||busy)return;
    const day=date, complete=!diary.complete, revision=contextRevision;
    const trigger=document.activeElement instanceof HTMLElement?document.activeElement:null;
-   let saved=false,summary:DiaryCompletionSummary|undefined;
-   await action(()=>api<Diary & {completionSummary?:DiaryCompletionSummary}>(`/diary/days/${day}`,'PUT',{complete}),'',{
-     apply:result=>{saved=true;summary=result?.completionSummary},
+   let summary:DiaryCompletionSummary|undefined;
+   await action(()=>api<Diary & {completionSummary?:DiaryCompletionSummary}>(`/diary/days/${day}`,'PUT',{complete}),{
+     apply:result=>{summary=result?.completionSummary},
    });
-   if(!saved||revision!==contextRevision)return;
-   if(complete&&summary?.date===day){
+   if(complete&&revision===contextRevision&&summary?.date===day){
      completionTrigger=trigger;
      completionSummary=summary;
    }
-   void notifySuccess(complete?'Dan je potvrđen.':'Dnevnik je ponovno otvoren.');
  }
  function closeCompletion(){
    completionSummary=null;
@@ -487,7 +486,6 @@
  }
  async function action<T>(
   work:()=>Promise<T>,
-  success='Promjena je spremljena.',
   options:{apply?:(result:T)=>void;isCurrent?:()=>boolean;onError?:(error:unknown)=>void;showError?:boolean;reloadAfterSuccess?:boolean;status?:string}={},
  ){
   if(busy)return;
@@ -499,7 +497,6 @@
    if(!isCurrent())return;
    options.apply?.(result);
    if(options.reloadAfterSuccess!==false)await load();
-   if(success&&isCurrent())void notifySuccess(success);
   }catch(e){
    if(isCurrent()){
     options.onError?.(e);
@@ -521,8 +518,7 @@
    const range={...shoppingRange};
    invalidateShopping();
    const revision=shoppingRevision;
-   await action(()=>api<{items:unknown;token:string}>('/shopping/preview?includeToken=true','POST',range),
-     'Pregled manjka je spreman.',{
+   await action(()=>api<{items:unknown;token:string}>('/shopping/preview?includeToken=true','POST',range),{
        reloadAfterSuccess:false,
        isCurrent:()=>revision===shoppingRevision,
        apply:result=>{
@@ -537,28 +533,26 @@
  async function saveConsumptionShopping(items:{foodId:string;quantity:string}[]){
    if(!consumption||consumptionListSaved)return;
    const end=consumption.end;
-   await action(()=>api('/shopping/lists/from-consumption','POST',{end,items}),
-     'Popis prema potrošnji je spremljen.',{
+   await action(()=>api('/shopping/lists/from-consumption','POST',{end,items}),{
        apply:()=>{consumptionListSaved=true},
        reloadAfterSuccess:false,
      });
  }
  async function createEmptyShopping(){
-   await action(()=>api('/shopping/lists/empty','POST'),'Prazan popis za kupovinu je spremljen.');
+   await action(()=>api('/shopping/lists/empty','POST'));
  }
  async function saveShopping(){
    if(!shoppingPreview||!shoppingRangeValid)return;
    const body={...shoppingRange,previewToken:shoppingPreview.token};
-   await action(()=>api('/shopping/lists','POST',body),'Popis za kupovinu je spremljen.',{
+   await action(()=>api('/shopping/lists','POST',body),{
      apply:invalidateShopping,
      onError:e=>{if(e instanceof DashboardApiError&&e.status===409)invalidateShopping()},
    });
  }
- function navigate(){const previousView=view,wasActive=active;const hash=location.hash;active=document.querySelector('main.shell')?.getAttribute('data-active-view')==='nutrition'||hash.startsWith('#nutrition-')||hash==='#view-nutrition';view=nutritionViewForHash(hash);if(previousView!==view||wasActive!==active)clearNotices();if(active&&date&&(!diary||previousView!==view||!wasActive)){void load();if(energy?.date!==date)void loadEnergy()}}
+ function navigate(){const previousView=view,wasActive=active;const hash=location.hash;active=document.querySelector('main.shell')?.getAttribute('data-active-view')==='nutrition'||hash.startsWith('#nutrition-')||hash==='#view-nutrition';view=nutritionViewForHash(hash);if(previousView!==view||wasActive!==active)clearNotices();if(active&&date&&(!diary||previousView!==view||!wasActive)){void load();if(!isDailyView)void loadEnergy()}}
  function closeAfterMealSaved(){
    mealDialog.close();
    void load();
-   void notifySuccess('Obrok je zabilježen.');
  }
  onMount(()=>{
    try{
@@ -570,6 +564,18 @@
    date=input.value;
    resetDateInputs();
    navigate();
+   const photoDraft=readPhotoDraft();
+   if(active&&isDailyView&&photoDraft?.date===date){
+     void openMeal({meal:photoDraft.meal}).then(()=>{
+       if(!mealDialog.open||date!==photoDraft.date)return;
+       logMeal=photoDraft.meal;
+       logSource=photoDraft.source;
+       logQuantity=photoDraft.quantity;
+       logQuery=photoDraft.query;
+       mealDescription=photoDraft.description??'';
+       void openMealPhoto(true);
+     });
+   }
    const viewport=window.visualViewport;
    const updateMealViewport=()=>{
      if(viewport)mealViewport={height:viewport.height,top:viewport.offsetTop};
@@ -578,8 +584,10 @@
    viewport?.addEventListener('resize',updateMealViewport);
    viewport?.addEventListener('scroll',updateMealViewport);
    const changed=()=>{
+     if(input.value===date)return;
      clearNotices();
      date=input.value;
+     if(active&&isDailyView)historyDate(date);
      resetDateInputs();
      controller?.abort();
      energyController?.abort();
@@ -593,8 +601,6 @@
    input.addEventListener('change',changed);
    document.getElementById('refresh')?.addEventListener('click',refreshDashboard);
    return()=>{
-     contextRevision++;
-     toastModule?.dismissNutritionToasts();
      viewport?.removeEventListener('resize',updateMealViewport);
      viewport?.removeEventListener('scroll',updateMealViewport);
      controller?.abort();
@@ -605,6 +611,9 @@
      document.getElementById('refresh')?.removeEventListener('click',refreshDashboard);
    };
  });
+ function historyDate(day:string){
+   window.history.replaceState({...window.history.state,nutritionDate:day},'');
+ }
  function resetDateInputs(){
    plannedPrepDate=date>receiptToday()?date:receiptToday();
    resetShoppingRange();
@@ -651,7 +660,7 @@
    let saved=false;
    const body={foodId:receiptFood,quantity:receiptQuantity,location:receiptLocation,
      cost:receiptCost||null,receivedOn:receiptDate};
-   await action(()=>api('/inventory/receipts','POST',body),'Namirnica je zaprimljena u zalihe.',{
+   await action(()=>api('/inventory/receipts','POST',body),{
      apply:()=>{saved=true},
      onError:e=>{receiptError=e instanceof Error?e.message:String(e)},
      showError:false,
@@ -693,6 +702,7 @@
  }: {source?:{portionId?:string;recipe?:Recipe};entry?:Entry;meal?:string;trigger?:HTMLButtonElement;deleteEntry?:boolean}={}){
    previousMealsOpen=false;
    repeatConfirmation=null;
+   mealDescription='';
    logError='';
    logSourceError='';
    shortageFor='';
@@ -732,6 +742,7 @@
  }
  function mealClosed(){
    if(mealDialog.open)return;
+   savePhotoDraft(null);
    previousMealsOpen=false;
    repeatConfirmation=null;
    logQuery='';
@@ -767,7 +778,7 @@
    logError='';
    const revision=contextRevision;
    let removed=false;
-   await action(()=>api(`/operations/${encodeURIComponent(operation)}/reverse`,'POST'), 'Unos je obrisan.', {
+   await action(()=>api(`/operations/${encodeURIComponent(operation)}/reverse`,'POST'), {
      apply:()=>{removed=true},showError:false,
      onError:error=>{logError=error instanceof Error?error.message:String(error)},
    });
@@ -779,29 +790,50 @@
    const revision=contextRevision;
    try{
      MealTextEditor??=(await import('./MealTextEditor.svelte')).default;
-     if(revision===contextRevision&&mealDialog.open)mealTextOpen=true;
+     if(revision===contextRevision&&mealDialog.open){
+       photoOpen=false;
+       mealTextOpen=true;
+     }
    }catch{
      if(revision===contextRevision&&mealDialog.open)logError='AI obrazac nije dostupan. Nastavi ručnim unosom.';
    }finally{mealTextLoading=false}
  }
  function returnFromMealText(){
+   savePhotoDraft(null);
    mealTextOpen=false;
    void tick().then(()=>mealTextTrigger?.focus());
  }
- async function openMealPhoto(){
+ async function openMealPhoto(resume=false){
    if(photoLoading)return;
    photoLoading=true;
    const revision=contextRevision;
    try{
      PhotoEditor??=(await import('./MealPhotoEditor.svelte')).default;
-     if(revision===contextRevision&&mealDialog.open)photoOpen=true;
+     if(revision===contextRevision&&mealDialog.open){
+       if(!resume){
+         const draft=readPhotoDraft();
+         const previous=draft?.date===date&&draft.meal===logMeal?draft:null;
+         savePhotoDraft({...previous,date,meal:logMeal,source:logSource,quantity:logQuantity,query:logQuery,
+           description:mealDescription,analysisKey:previous?.description===mealDescription?previous?.analysisKey:crypto.randomUUID()});
+       }
+       mealTextOpen=false;
+       photoOpen=true;
+     }
    }catch{
      if(revision===contextRevision&&mealDialog.open)logError='Obrazac za fotografiju nije dostupan. Nastavi ručnim unosom.';
    }finally{photoLoading=false}
  }
+ function updateMealPhoto(day:string,meal:string,id:string|null){
+   if(diary?.date!==day)return;
+   const mealPhotos={...diary.mealPhotos};
+   if(id)mealPhotos[meal]=id;
+   else delete mealPhotos[meal];
+   diary={...diary,mealPhotos};
+ }
  function returnFromPhoto(){
+   savePhotoDraft(null);
    photoOpen=false;
-   void tick().then(()=>photoTrigger?.focus());
+   void tick().then(()=>mealTextTrigger?.focus());
  }
  async function openLogReceipt(){
    logReceiptError='';
@@ -827,7 +859,7 @@
      quantity:String(fields.get('quantity')),
      location:String(fields.get('location')),
      receivedOn,
-   }),'Namirnica je zaprimljena u zalihe.',{
+   }),{
      apply:()=>{saved=true;shortageFor=''},
      onError:e=>{logReceiptError=e instanceof Error?e.message:String(e)},
      showError:false,
@@ -862,7 +894,6 @@
      ()=>editingEntry
        ? api(`/diary/entries/${editingEntry.id}/quantity`,'POST',{quantity:logQuantity,allowShortage:confirmShortage})
        : api('/diary/entries','POST',{...logBody,allowShortage:confirmShortage}),
-     editingEntry?'Količina je ispravljena.':'Obrok je zabilježen.',
      {apply:()=>{saved=true},showError:false,
       onError:e=>{
         const details=e instanceof DashboardApiError
@@ -895,8 +926,7 @@
   const body={...prepBody,optionalIngredientPositions:[...prepBody.optionalIngredientPositions]};
   const fingerprint=JSON.stringify(body);
   prepPreview=null;preparedDate='';
-  await action(()=>api<CookingPreview>('/prep/preview','POST',body),
-   'Provjeri sastojke i količine prije potvrde kuhanja.',{
+  await action(()=>api<CookingPreview>('/prep/preview','POST',body),{
     reloadAfterSuccess:false,
     isCurrent:()=>fingerprint===JSON.stringify(prepBody),
     apply:result=>{prepPreview={...result,fingerprint}},
@@ -907,8 +937,7 @@
   if(!prepPreview?.feasible||prepPreview.fingerprint!==JSON.stringify(prepBody))return;
   const fingerprint=prepPreview.fingerprint;
   const body={...prepBody,optionalIngredientPositions:[...prepBody.optionalIngredientPositions],previewToken:prepPreview.previewToken};
-  await action(()=>api('/prep/batches','POST',body),
-   'Kuhanje je potvrđeno; gotove porcije su u zalihama.',{
+  await action(()=>api('/prep/batches','POST',body),{
     isCurrent:()=>fingerprint===JSON.stringify(prepBody),
     apply:()=>{prepPreview=null;scheduleId=null;preparedDate=body.asOf},
     onError:e=>{if(e instanceof DashboardApiError&&(e.status===409||e.status===422))prepPreview=null},
@@ -942,8 +971,7 @@
     method:aiMethod||undefined,category:aiMeal,
     notes:aiNotes.trim(),
     preferences:aiPreferences.length?aiPreferences:undefined,stockOnly:aiStockOnly?true:undefined};
-  await action(()=>api<NonNullable<typeof aiPreview>>('/ai/preview','POST',brief),
-   'Pregledaj naputke prije slanja.',{
+  await action(()=>api<NonNullable<typeof aiPreview>>('/ai/preview','POST',brief),{
     status:'Pripremam naputke…',reloadAfterSuccess:false,isCurrent:()=>aiRevision===revision,
     apply:result=>{aiPreview=result},
    });
@@ -952,8 +980,7 @@
   if(!aiPreview||!aiConfirmed)return;
   const previewId=aiPreview.previewId,revision=aiRevision;
   aiDrafts=[];
-  await action(()=>api<{drafts:typeof aiDrafts}>('/ai/generate','POST',{previewId,confirmation:true}),
-   'Prijedlozi su spremni za pregled.',{
+  await action(()=>api<{drafts:typeof aiDrafts}>('/ai/generate','POST',{previewId,confirmation:true}),{
     status:'AI sastavlja recept…',reloadAfterSuccess:false,isCurrent:()=>aiConfirmed&&aiPreview?.previewId===previewId&&aiRevision===revision,
     onError:()=>{resetAi();aiRetry=true},
     apply:result=>{aiDrafts=result.drafts;aiPreview=null;aiConfirmed=false},
@@ -990,7 +1017,7 @@
  async function savePrepSchedule(e:SubmitEvent){
    e.preventDefault();
    const body={plannedDate:plannedPrepDate,recipeVersionId:scheduledRecipe,portions:scheduledQuantity};
-   await action(()=>api('/prep/schedule','POST',body),'Priprema je zakazana.',{
+   await action(()=>api('/prep/schedule','POST',body),{
      apply:()=>{scheduledRecipe='';scheduledQuantity='1'},
    });
  }
@@ -1035,9 +1062,7 @@
  {#if busy&&['ai-recipes','recipes'].includes(view)}<RecipeProgress status={recipeAction}/>{/if}
  {#if loading&&!diary}<div class="loading">Učitavam prehranu…</div>{/if}
  {#if active}
- {#if isDailyView && date>receiptToday()}
-   {#key date}<FutureMealPlan {date} meals={enabledMeals}/>{/key}
- {:else if isDailyView}
+ {#if isDailyView}
  <div class="nutrition-day">
    <section class="panel nutrition-nutrient-card" aria-label="Dnevni unos">
      <div class="nutrition-nutrient-tabs" role="tablist" aria-label="Dnevni unos hranjivih tvari">
@@ -1053,7 +1078,7 @@
          tabindex="0" hidden={nutrientTab!=='energy'}>
          {#snippet actions()}{@render nutritionActions(true)}{/snippet}
          {#if diary}
-           <DailyEnergyCard {diary} {energy} busy={busy||loading} {actions} oncomplete={confirmDiary}/>
+           <DailyEnergyCard {diary} {energy} busy={busy||loading||date>receiptToday()} {actions} oncomplete={confirmDiary}/>
          {:else}
            <article class="nutrition-energy-placeholder" aria-label="Energija">
              <h3>Energija</h3>
@@ -1069,13 +1094,18 @@
        </div>
      </div>
    </section>
+   {#if date>receiptToday()}
+     {#key date}<FutureMealPlan {date} meals={enabledMeals}/>{/key}
+     <p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>
+   {/if}
    {#if diary}<article class="panel nutrition-day-meals" id="nutrition-diary">
      <div class="nutrition-diary-heading">
        <h3 id="nutrition-diary-heading" tabindex="-1">Dnevnik prehrane</h3>
        {#key date}<MealSettingsDialog {profile} goal={calorieGoal} disabled={busy||!profileReady} onsaved={updated=>profile=updated}/>{/key}
      </div>
      {#each dayMeals as meal (date+meal.key)}
-       <DiaryMealCard {meal} {busy} {loading}
+       <DiaryMealCard {meal} {busy} {loading} photoId={diary.mealPhotos?.[meal.key]}
+         onphoto={()=>photoMeal=meal.key}
          onadd={trigger=>openMeal({meal:meal.key,trigger})}
          onentry={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger})}
          onremove={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger,deleteEntry:true})}/>
@@ -1222,7 +1252,7 @@
  <details class="panel nutrition-details" bind:open={editorOpen}><summary>{foodEdit?'Uredi namirnicu':'Nova namirnica'}</summary>
  {#key JSON.stringify([date,foodEdit?.id,editorVersion])}
  <CatalogEditor mode="food" {foods} food={foodEdit} showLookup={editorOpen} onexisting={f=>{foodEdit=f;editorOpen=true}}
-   onrefresh={load} onchange={async()=>{foodEdit=null;editorVersion++;void notifySuccess('Namirnica je spremljena u katalog.');await load()}}/>
+   onrefresh={load} onchange={async()=>{foodEdit=null;editorVersion++;await load()}}/>
  {/key}{#if foodEdit}<button type="button" class="btn" onclick={()=>foodEdit=null}>Završi uređivanje namirnice</button>{/if}</details>
  <details class="panel nutrition-details"><summary>Provjereni nutritivni izvori · USDA</summary>
  <p>Pronađi izvor i pregledaj vrijednosti u obrascu prije spremanja.</p>
@@ -1360,7 +1390,7 @@
        <div class="nutrition-actions">
          <button class="btn" disabled={busy||scheduleId===item.id} onclick={()=>loadScheduledPrep(item)}>Odaberi za kuhanje</button>
          <button class="btn" disabled={busy} onclick={()=>action(()=>api(`/prep/schedule/${item.id}`,'DELETE'),
-           'Zakazana priprema je otkazana.',{apply:()=>{scheduleSelection++;if(scheduleId===item.id){scheduleId=null;prepPreview=null}}})}>Otkaži plan</button>
+           {apply:()=>{scheduleSelection++;if(scheduleId===item.id){scheduleId=null;prepPreview=null}}})}>Otkaži plan</button>
        </div>
      </div>
    {:else}
@@ -1422,6 +1452,13 @@
    {/if}
  </article>
  {/if}
+ {/if}
+ {#if photoMeal}
+   {#key date+photoMeal}
+     <MealPhotoDialog {date} meal={photoMeal} label={diaryMealLabels[photoMeal]??photoMeal}
+       photoId={diary?.date===date?diary.mealPhotos?.[photoMeal]??null:null}
+       onchange={updateMealPhoto} onclose={()=>photoMeal=null}/>
+   {/key}
  {/if}
  {#if completionSummary}<DiaryCompletionDialog summary={completionSummary} onclose={closeCompletion}/>{/if}
  <dialog class="panel nutrition-dialog" bind:this={receiptDialog}
@@ -1521,7 +1558,7 @@
    }} aria-labelledby="nutrition-meal-dialog-title">
    <div class="meal-dialog-top">
    <header class="meal-dialog-header">
-     <h3 id="nutrition-meal-dialog-title">{previousMealsOpen?'Prethodni obroci':mealTextOpen?'Unesi preko AI-ja':photoOpen?'Fotografiraj obrok':logScanning?'Skeniraj barkod':logAddingFood?(logDraft?'Pregled USDA deklaracije':'Nova namirnica'):logReceiving?'Dodaj u zalihe':editingEntry?(confirmEntryDelete?'Obriši unos':'Detalji unosa'):'Dodaj obrok'}</h3>
+     <h3 id="nutrition-meal-dialog-title">{previousMealsOpen?'Prethodni obroci':(mealTextOpen||photoOpen)?'Unesi preko AI-ja':logScanning?'Skeniraj barkod':logAddingFood?(logDraft?'Pregled USDA deklaracije':'Nova namirnica'):logReceiving?'Dodaj u zalihe':editingEntry?(confirmEntryDelete?'Obriši unos':'Detalji unosa'):'Dodaj obrok'}</h3>
      <button type="button" class="btn" disabled={busy||savingLogFood||photoSaving||mealTextSaving||repeatingMeal}
        onclick={()=>confirmEntryDelete?cancelEntryDelete():mealDialog.close()}>Zatvori</button>
    </header>
@@ -1550,9 +1587,11 @@
        onsaved={closeAfterMealSaved}/>
    {:else if mealTextOpen && MealTextEditor}
      <MealTextEditor {date} {foods} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} bind:saving={mealTextSaving}
+       bind:description={mealDescription} onphoto={()=>void openMealPhoto()}
        onback={returnFromMealText} onsaved={closeAfterMealSaved}/>
    {:else if photoOpen && PhotoEditor}
-     <PhotoEditor {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} {foods} bind:saving={photoSaving} onback={returnFromPhoto}
+     <PhotoEditor {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} {foods} bind:saving={photoSaving} bind:description={mealDescription}
+       ontext={()=>void openMealText()} onback={returnFromPhoto}
        onfood={food=>{if(!foods.some(item=>item.id===food.id))foods=[...foods,food]}}
        onsaved={closeAfterMealSaved}/>
    {:else if logScanning}
@@ -1746,7 +1785,7 @@
      {#if showCameraActions}
        <div class="meal-camera-actions" role="group" aria-label="Brzi unos">
          <button type="button" class="btn" bind:this={barcodeTrigger} disabled={mealDialogBusy} onclick={()=>openQuickMealFlow(()=>logScanning=true)}>Skeniraj barkod</button>
-         <button type="button" class="btn" bind:this={photoTrigger} disabled={photoLoading||mealDialogBusy} onclick={()=>openQuickMealFlow(openMealPhoto)}>Fotografiraj obrok</button>
+         <button type="button" class="btn" disabled={mealDialogBusy} onclick={()=>photoMeal=logMeal}>Dodaj fotografiju obroka</button>
          <button type="button" class="btn" bind:this={mealTextTrigger} disabled={mealTextLoading||mealDialogBusy}
            onclick={()=>openQuickMealFlow(openMealText)}>{mealTextLoading?'Učitavam AI unos…':'Unesi preko AI-ja'}</button>
        </div>

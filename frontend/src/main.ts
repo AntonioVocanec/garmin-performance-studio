@@ -2,7 +2,7 @@ import type { InitialDashboard } from "./startup";
 import { mount } from "svelte";
 import App from "./App.svelte";
 import WeatherForecast from "./WeatherForecast.svelte";
-import { initializeDashboardViews } from "./lib/dashboardViews";
+import { initializeDashboardViews, whenOutsideNutrition } from "./lib/dashboardViews";
 import { startLegacyDashboard } from "./legacy/dashboard";
 import HealthHistory from './analytics/HealthHistory.svelte';
 import RecoveryContributions from './analytics/RecoveryContributions.svelte';
@@ -17,7 +17,7 @@ export function mountDashboard(initial: InitialDashboard) {
   mount(App, { target: connectivityRoot });
   initializeDashboardViews();
   const weatherRoot = document.getElementById("weather-root");
-  if (weatherRoot) mount(WeatherForecast, { target: weatherRoot });
+  if (weatherRoot) whenOutsideNutrition(() => mount(WeatherForecast, { target: weatherRoot }));
   startLegacyDashboard(initial);
   const nutritionRoot = document.getElementById("nutrition-root");
   if (nutritionRoot) {

@@ -17,7 +17,7 @@ test('dictates a meal, reviews USDA declarations and submits only the checked fo
   },transcript);
   await mockDashboardApi(page);
   let analysisCalls=0,saveCalls=0;
-  await page.route('**/api/nutrition/ai/meal-text',route=>{
+  await page.route('**/api/nutrition/ai/meal',route=>{
     analysisCalls++;
     expect(route.request().postDataJSON()).toEqual({text:transcript});
     return route.fulfill({json:{ok:true,data:{items:[
@@ -99,7 +99,7 @@ test('offers a similar saved food before USDA and logs its own declaration',asyn
     usdaCalls++;
     return route.fulfill({json:{ok:true,data:[]}});
   });
-  await page.route('**/api/nutrition/ai/meal-text',route=>route.fulfill({json:{ok:true,data:{items:[
+  await page.route('**/api/nutrition/ai/meal',route=>route.fulfill({json:{ok:true,data:{items:[
     {name:'Šumsko voće',searchName:'Mixed berries',grams:150,note:null},
   ]}}}));
   await page.goto('/#nutrition-overview');

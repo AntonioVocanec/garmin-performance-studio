@@ -124,7 +124,7 @@ export interface Recipe extends NutritionComparison {aiReviewNotes?:string|null;
 export interface Lot {availableQuantity?:string;receivedOn?:string|null;dateKnown?:boolean;id:string;food_id:string|null;batch_id:string|null;name:string;quantity:string;unit:string;location:string;version:number}
 export interface Entry {id:string;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string}
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
-export interface Diary extends NutritionComparison {micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
+export interface Diary extends NutritionComparison {mealPhotos?:Record<string,string>;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
 export interface MealSetting {name:string;enabled:boolean}
 export interface WeightGoal {
   id:string;startedOn:string;startMeasurementOn:string;startKg:string;targetKg:string;

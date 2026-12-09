@@ -89,7 +89,7 @@ test('USDA short, empty and unavailable search preserve manual entry', async({pa
   await expect(editor).toContainText('USDA nije konfiguriran.');
   await editor.getByLabel('Izvor podataka').fill('Testna deklaracija');
   await editor.getByRole('button',{name:'Spremi',exact:true}).click();
-  await expect(page.getByRole('status').filter({hasText:'Namirnica je spremljena u katalog.'})).toBeVisible();
+  await expect(page.locator('details').filter({has:page.getByText(/^Katalog namirnica ·/)})).toContainText('Ručni test');
 });
 
 test('USDA delayed detail is discarded after form closes',async({page})=>{

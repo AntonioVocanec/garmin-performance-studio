@@ -1,4 +1,5 @@
 """Read the existing dashboard source; no independent Garmin credentials."""
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from calendar import monthrange
 from math import isfinite
@@ -216,9 +217,21 @@ def attach_energy_routes(router,core,service,run):
         return run(work)
 
     @router.get('/energy')
-    def energy(date:date,force:bool=False):
+    def energy(date:date,force:bool=False,daily:bool=False):
         def work():
             try:
+                if daily:
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        activities = pool.submit(core.fetch_activity_history, date, force, since=date)
+                        summary = core.safe_call('usersummary-service/v2/dailysummaries',
+                            {'startDate': str(date - timedelta(days=1)), 'endDate': str(date)}, force)
+                        activity = activities.result()
+                    return energy_context({
+                        'date': str(date),
+                        'sources': {'activities': activity, 'dailySummaries': {**summary, 'fetchedAt': summary.get('_fetchedAt')}},
+                        'normalized': {'dailySummary': core.normalize_daily_summary(summary.get('data'), date),
+                                       'activitiesOnDate': core.normalize_activities(activity.get('data'), date)},
+                    }, core.iso_today())
                 return energy_context(core.build_dashboard(date,force_refresh=force),core.iso_today())
             except core.GarminError:
                 return {'date':str(date),'status':'unavailable','totalCalories':None,'activeCalories':None,'restingCalories':None,'localEstimate':None,'source':'Garmin dailySummaries','fetchedAt':None,'provisional':date==core.iso_today(),'workouts':[],'workoutStatus':'unavailable'}

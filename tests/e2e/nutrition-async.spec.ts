@@ -241,19 +241,22 @@ test('AI failure requires a refreshed preview and fresh confirmation', async ({ 
 
 test('scaling a recipe preserves an open profile draft without reloading local data', async ({ page }) => {
   await setup(page, 'recipes');
-  const profile = page.locator('.nutrition-profile');
-  await profile.locator(':scope > summary').click();
-  const goal = profile.getByLabel('Energija · kcal', {exact:true});
-  await goal.fill('2137');
+  let releasePreview!: () => void;
+  const waitForDraft = new Promise<void>(resolve => { releasePreview = resolve; });
   const reloads: string[] = [];
   page.on('request', request => {
     if (request.method() === 'GET' && request.url().includes('/api/nutrition/')) reloads.push(request.url());
   });
-  await page.route('**/api/nutrition/recipes/recipe-a/scale-preview', route => route.fulfill({json: {
-    ok:true, data:{portions:'3', factor:'1.5', feasible:true, missing:[], warnings:[]},
-  }}));
+  await page.route('**/api/nutrition/recipes/recipe-a/scale-preview', async route => {
+    await waitForDraft;
+    await route.fulfill({json:{ok:true,data:{portions:'3',ingredients:[],nutrients:{}}}});
+  });
   const card = page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:'Testni recept a',exact:true})});
   await card.getByRole('button',{name:'Prilagodi porcije'}).click();
+  await page.getByRole('button',{name:'Profil i ciljevi prehrane'}).click();
+  const goal = page.getByRole('dialog').getByLabel('Energija · kcal',{exact:true});
+  await goal.fill('2137');
+  releasePreview();
   await expect(card).toContainText('3 porcija');
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
   expect(reloads).toEqual([]);

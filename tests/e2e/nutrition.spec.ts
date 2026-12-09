@@ -55,7 +55,7 @@ test('meal prep refreshes changed preview and commits only selected optional ing
  await preview.click();await expect(commit).toBeEnabled();
  await expect(page.locator('.nutrition-notice').filter({has:commit})).toContainText('280 kcal');
  await commit.click();
- await expect(page.locator('.nutrition')).toContainText('Kuhanje je potvrđeno');
+ await expect(commit).toHaveCount(0);
  const stock=(await (await request.get('/api/nutrition/inventory')).json()).data;
  expect(stock.filter((l:{food_id:string})=>l.food_id===food.id).reduce((n:number,l:{quantity:string})=>n+Number(l.quantity),0)).toBe(440);
  const batches=(await (await request.get('/api/nutrition/prep/batches')).json()).data;
@@ -696,9 +696,20 @@ test('swipes between energy and micronutrients and supports keyboard tabs', asyn
   await tabs.scrollIntoViewIfNeeded();
   const touch=async (fromX:number,toX:number,dy=0)=>{
     const panel=page.locator('.nutrition-nutrient-panels').getByRole('tabpanel');
+    await panel.evaluate(el=>el.scrollIntoView({block:'start'}));
     const box=await panel.boundingBox();
     expect(box).not.toBeNull();
-    const y=Math.round(box!.y+18);
+    const y=await panel.evaluate((el,x)=>{
+      const bounds=el.getBoundingClientRect();
+      for(let y=Math.max(30,Math.ceil(bounds.top)+30);y<Math.min(innerHeight,bounds.bottom)-30;y+=8){
+        const clear=[-25,0,25].every(dx=>[-25,0,25].every(dy=>{
+          const hit=document.elementFromPoint(x+dx,y+dy);
+          return hit && el.contains(hit) && !hit.closest('button,a,input,select,summary,label');
+        }));
+        if(clear)return y;
+      }
+      throw new Error('Nema vidljive površine panela za gestu');
+    },fromX);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:fromX,y}]});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:toX,y:y+dy}]});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});

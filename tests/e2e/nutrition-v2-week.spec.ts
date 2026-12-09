@@ -31,10 +31,11 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
     return route.fulfill({json:{ok:true,data:{food:null,product:{name:beverage,code:barcode,brand:'Testna marka',
       nutrients:{kcal:'44',protein:'2',fiber:'0'},originalValues:[]}}}});
   });
-  await page.route('**/api/nutrition/ai/photo',route=>{
+  await page.route('**/api/nutrition/ai/meal',route=>{
     photoCalls++;
-    expect(route.request().headers()['x-photo-consent']).toBe('1');
-    expect(route.request().postDataBuffer()?.subarray(0,2)).toEqual(Buffer.from([255,216]));
+    const {image,photoConsent}=route.request().postDataJSON();
+    expect(photoConsent).toBe(true);
+    expect(Buffer.from(image,'base64').subarray(0,2)).toEqual(Buffer.from([255,216]));
     return route.fulfill({json:{ok:true,data:{items:[
       {name:oatsName,grams:50,kcal:190},{name:dish,grams:150,kcal:210},
       {name:'Pogrešno prepoznata jabuka',grams:null,kcal:null},
@@ -101,8 +102,9 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
   await closeDay();
   await day(3);
   await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
-  await dialog.getByRole('button',{name:'Fotografiraj obrok'}).click();
-  const photo=page.getByRole('dialog',{name:'Fotografiraj obrok'});
+  await dialog.getByRole('button',{name:'Unesi preko AI-ja'}).click();
+  const photo=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
+  await photo.getByRole('button',{name:'Priloži fotografiju'}).click();
   await expect(photo).toBeVisible();
   await expect(photo.getByLabel('Odaberi fotografiju')).toBeFocused();
   const png=await page.evaluate(()=>{

@@ -2,9 +2,9 @@
   import DiaryEntryRow from './DiaryEntryRow.svelte';
   import {fmt, type Entry, type Nutrients} from '../lib/nutritionApi';
 
-  let {meal, busy, loading, onadd, onentry, onremove}: {
+  let {meal, busy, loading, photoId, onphoto, onadd, onentry, onremove}: {
     meal: {key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]};
-    busy:boolean; loading:boolean;
+    busy:boolean; loading:boolean; photoId?:string; onphoto:()=>void;
     onadd:(trigger:HTMLButtonElement)=>void; onentry:(entry:Entry,trigger:HTMLButtonElement)=>void; onremove:(entry:Entry,trigger:HTMLButtonElement)=>void;
   } = $props();
   let expanded = $state(true);
@@ -34,11 +34,19 @@
         <span class="chevron" class:expanded aria-hidden="true"></span><span class="meal-label">{meal.label}</span>
       </button>
     </h4>
+    <div class="meal-nutrition">
     {#if meal.targetCalories!==undefined}
       <strong class="meal-energy" aria-label="Uneseno / cilj">{fmt(total('kcal'),0)} / {fmt(meal.targetCalories,0)} <small>kcal</small></strong>
     {:else if meal.entries.length}
       <strong class="meal-energy">{fmt(total('kcal'),0)} <small>kcal</small></strong>
     {/if}
+    {#if photoId}
+      <button class="meal-thumbnail" type="button" aria-label={'Pogledaj fotografiju · '+meal.label}
+        aria-haspopup="dialog" onclick={onphoto}>
+        <img src={'/api/nutrition/meal-photos/'+photoId} alt="" loading="lazy"/>
+      </button>
+    {/if}
+    </div>
   </header>
   {#if meal.entries.length}
     <div class="macros">
@@ -73,6 +81,9 @@
 </section>
 
 <style>
+  .meal-nutrition{display:flex;align-items:center;gap:8px}
+  button.meal-thumbnail{display:grid;place-items:center;width:44px;min-height:44px;padding:0;background:transparent}
+  .meal-thumbnail img{width:32px;height:32px;object-fit:cover;border-radius:50%}
   .nutrition-meal {
     background:var(--surface); border:1px solid var(--line); border-radius:16px;
     margin-block:10px; padding:12px clamp(12px,2vw,22px) 16px;

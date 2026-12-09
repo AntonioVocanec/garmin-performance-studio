@@ -20,6 +20,52 @@ class GarminSourceTests(unittest.TestCase):
             self.assertEqual(read.call_count, 2)
             direct.assert_not_called()
 
+    def test_overlapping_reads_share_one_source_request(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        entered, release = Event(), Event()
+        calls = []
+        def read():
+            calls.append(1)
+            entered.set()
+            release.wait(5)
+            return {'ok': True, 'data': [0]}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(server.cached_call, 'test-day', read)
+            self.assertTrue(entered.wait(5))
+            second = pool.submit(server.cached_call, 'test-day', read)
+            release.set()
+            self.assertEqual(first.result()['data'], second.result()['data'])
+            self.assertEqual(len(calls), 1)
+
+    def test_daily_energy_limits_sources_to_selected_workouts_and_two_summaries(self):
+        from datetime import date
+        from fastapi import APIRouter
+        from nutrition.garmin_adapter import attach_energy_routes
+
+        day = date.fromisoformat(self.day)
+        router = APIRouter()
+        attach_energy_routes(router, server, None, lambda work: work())
+        energy = next(route.endpoint for route in router.routes if route.name == 'energy')
+        def source(path, params, force_refresh=False):
+            self.assertEqual(params['endDate'], self.day)
+            if path.startswith('activitylist-service/'):
+                self.assertEqual(params['startDate'], self.day)
+                data = [{'activityId': 5, 'activityName': 'Run', 'startTimeLocal': self.day + ' 10:00:00',
+                         'calories': 125}]
+            else:
+                self.assertEqual(params['startDate'], '2026-03-09')
+                data = [{'calendarDate': self.day, 'calories': {'burnedTotal': 2100, 'burnedActive': 0}}]
+            return {'ok': True, 'data': data}
+
+        with patch.object(server, 'safe_call', side_effect=source) as read:
+            result = energy(day, daily=True)
+        self.assertEqual(read.call_count, 2)
+        self.assertEqual(result['totalCalories'], 2100)
+        self.assertEqual(result['activeCalories'], 0)
+        self.assertEqual(result['workoutStatus'], 'available')
+        self.assertEqual([row['name'] for row in result['workouts']], ['Run'])
+
     def test_wrong_date_or_unavailable_session_falls_back(self):
         for result in (None, [], [{"calendarDate": "2026-03-12", "totalSteps": 5}]):
             with self.subTest(result=result), patch.object(mcp.client, "read", return_value=result), patch.object(server, "garmin_get", return_value=["direct"]) as direct:

@@ -4,6 +4,7 @@
  import {exactPhotoFood,foodStateLabels,matchingFoods,shorterPhotoFoodQuery} from '../lib/foodSearch';
  import {fmt,fmtMicronutrient,mealLabels,nutritionApi,type Food,type MicronutrientTotal,type Nutrients} from '../lib/nutritionApi';
  import {prepareMealImage} from '../lib/mealImage';
+ import {photoDataUrl,readPhotoDraft,savePhotoDraft} from '../lib/mealPhotoDraft';
  import CatalogEditor from './CatalogEditor.svelte';
 
  const macroLabels={protein:'Proteini',carbs:'Ugljikohidrati',fat:'Masti',fiber:'Vlakna'} as const;
@@ -20,8 +21,8 @@
    micros:EstimateMicro[];estimate:boolean;consume:boolean};
  type Preview={nutrients:Nutrients;comparableNutrients:Nutrients;micronutrients:MicronutrientTotal[]};
  type Shortage={name:string;unit:string;quantity:string};
- let {date,meal,mealLabel=mealLabels[meal],foods,onfood,onback,onsaved,saving=$bindable(false)}:{
-   date:string;meal:string;mealLabel?:string;foods:Food[];onfood:(food:Food)=>void;onback:()=>void;onsaved:()=>void;saving?:boolean;
+ let {date,meal,mealLabel=mealLabels[meal],foods,onfood,onback,onsaved,ontext,description=$bindable(''),saving=$bindable(false)}:{
+   date:string;meal:string;mealLabel?:string;foods:Food[];onfood:(food:Food)=>void;onback:()=>void;onsaved:()=>void;ontext:()=>void;description?:string;saving?:boolean;
  }=$props();
  let jpeg=$state<Blob|null>(null), preview=$state(''), consent=$state(false);
  let preparing=$state(false), analyzing=$state(false), error=$state(''), question=$state<string|null>(null);
@@ -31,7 +32,25 @@
  let photoPicker=$state<HTMLInputElement>();
  let previewResult=$state<{key:string;rows:Record<number,Preview>}|null>(null);
  let previewError=$state(''), previewRetry=$state(0);
- onMount(()=>photoPicker?.focus());
+ let showCamera=$state(false);
+ onMount(()=>{
+   const touch=matchMedia('(any-pointer: coarse)');
+   const update=()=>showCamera=touch.matches;
+   update();
+   if(!showCamera)photoPicker?.focus();
+   touch.addEventListener('change',update);
+   const draft=readPhotoDraft();
+   if(draft?.date===date&&draft.meal===meal&&draft.image&&draft.analysisKey){
+     const current=selection;
+     void fetch(draft.image).then(response=>response.blob()).then(blob=>{
+       if(destroyed||current!==selection||blob.type!=='image/jpeg')return;
+       jpeg=blob;
+       preview=URL.createObjectURL(blob);
+       analysisKey=draft.analysisKey!;
+     }).catch(()=>{});
+   }
+   return()=>touch.removeEventListener('change',update);
+ });
  onDestroy(()=>{
    destroyed=true;
    analysis?.abort();
@@ -77,21 +96,26 @@
    const current=++selection;
    analysis?.abort();
    analyzing=false;
-   clearPhoto();
-   reviewed=false;
-   items=[];
-   question=null;
-   shortages=[];
-   shortageFor='';
+   preparing=false;
    error='';
    if(file.size>20*1024*1024){error='Odaberi sliku manju od 20 MB.';return;}
    preparing=true;
    try{
      const blob=await prepareMealImage(file);
      if(destroyed||current!==selection)return;
+     clearPhoto();
+     reviewed=false;
+     items=[];
+     question=null;
+     shortages=[];
+     shortageFor='';
      jpeg=blob;
      preview=URL.createObjectURL(blob);
      analysisKey=crypto.randomUUID();
+     const image=await photoDataUrl(blob).catch(()=>null);
+     const draft=readPhotoDraft();
+     if(image&&!destroyed&&current===selection&&draft?.date===date&&draft.meal===meal)
+       savePhotoDraft({...draft,image,analysisKey});
    }catch{
      if(!destroyed&&current===selection)error='Sliku nije moguće učitati. Odaberi drugu fotografiju u JPEG ili PNG formatu.';
    }finally{
@@ -100,15 +124,16 @@
  }
 
  async function analyze(){
-   if(!jpeg||!consent||analyzing)return;
+   if(!jpeg||!consent||analyzing||preparing)return;
    analyzing=true;
    error='';
    const controller=new AbortController();
    analysis=controller;
    try{
-     const response=await requestJson<{ok:true;data:Draft}>('/api/nutrition/ai/photo',{
-       method:'POST',body:jpeg,signal:controller.signal,
-       headers:{'Content-Type':'image/jpeg','Idempotency-Key':analysisKey,'X-Photo-Consent':'1'},
+     const image=(await photoDataUrl(jpeg)).split(',',2)[1];
+     const response=await requestJson<{ok:true;data:Draft}>('/api/nutrition/ai/meal',{
+       method:'POST',body:JSON.stringify({image,text:description.trim(),photoConsent:true}),signal:controller.signal,
+       headers:{'Content-Type':'application/json','Idempotency-Key':analysisKey},
      });
      if(controller.signal.aborted||destroyed)return;
      items=[];
@@ -117,7 +142,10 @@
      reviewed=true;
      clearPhoto();
    }catch(e){
-     if(!controller.signal.aborted&&!destroyed)error=e instanceof Error?e.message:String(e);
+     if(!controller.signal.aborted&&!destroyed){
+       const detail=e instanceof Error?e.message:String(e);
+       error=detail+' Fotografija je još odabrana. Možeš pokušati ponovno ili nastaviti ručno.';
+     }
    }finally{
      if(analysis===controller)analyzing=false;
    }
@@ -226,19 +254,31 @@
      onchange={async food=>{if(food)selectCreatedFood(food)}}/>
    <button class="btn" type="button" disabled={savingFood} onclick={()=>addingFood=null}>Natrag na procjenu</button>
  {:else if !reviewed}
+   <label>Opis obroka (opcionalno)
+     <textarea bind:value={description} maxlength="1500" rows="2" readonly={analyzing}
+       oninput={event=>{
+         analysisKey=crypto.randomUUID();
+         const draft=readPhotoDraft();
+         if(draft?.date===date&&draft.meal===meal)savePhotoDraft({...draft,description:event.currentTarget.value,analysisKey});
+       }}></textarea></label>
+   <button type="button" class="btn" disabled={analyzing||preparing} onclick={ontext}>Uredi ili diktiraj opis</button>
    <div class="nutrition-fields">
-     <label>Snimi fotografiju<input type="file" accept="image/*" capture="environment" onchange={selectPhoto}/></label>
+     {#if showCamera}<label>Snimi fotografiju<input type="file" accept="image/*" capture="environment" onchange={selectPhoto}/></label>{/if}
      <label>Odaberi fotografiju<input bind:this={photoPicker} type="file" accept="image/*" onchange={selectPhoto}/></label>
    </div>
    {#if preparing}<p role="status">Pripremam fotografiju…</p>{/if}
    {#if jpeg}
      <img src={preview} alt="Fotografija obroka za pregled prije slanja" />
-     <p class="quiet">OpenAI-ju se šalje samo umanjena fotografija i upute za analizu. Obrada troši jedan poziv i rezervira 4.000 tokena iz dnevnog AI budžeta.</p>
+     <p class="quiet">OpenAI-ju se šalju umanjena fotografija, upute za analizu i opis ako si ga upisao. Obrada troši jedan poziv i rezervira 4.000 tokena iz dnevnog AI budžeta.</p>
      <a class="quiet" href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">Kako OpenAI obrađuje podatke</a>
      <label class="nutrition-check"><input type="checkbox" bind:checked={consent} disabled={analyzing}/>Potvrđujem slanje fotografije OpenAI-ju</label>
      <div class="nutrition-actions">
-       <button class="btn nutrition-primary" type="button" disabled={!consent||analyzing} onclick={analyze}>{analyzing?'Analiziram…':error?'Ponovno dohvati rezultat':'Analiziraj fotografiju'}</button>
-       {#if error&&!analyzing}<button class="btn" type="button" onclick={()=>{analysisKey=crypto.randomUUID();consent=false;error=''}}>Pripremi novi AI poziv</button>{/if}
+       <button class="btn nutrition-primary" type="button" disabled={!consent||analyzing||preparing} onclick={analyze}>{analyzing?'Analiziram…':error?'Ponovno dohvati rezultat':'Analiziraj fotografiju'}</button>
+       {#if error&&!analyzing}<button class="btn" type="button" onclick={()=>{
+         analysisKey=crypto.randomUUID();consent=false;error='';
+         const draft=readPhotoDraft();
+         if(draft?.date===date&&draft.meal===meal)savePhotoDraft({...draft,analysisKey});
+       }}>Pripremi novi AI poziv</button>{/if}
      </div>
    {/if}
  {:else}

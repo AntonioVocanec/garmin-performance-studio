@@ -2,6 +2,17 @@ import { nutritionGroups, nutritionGroupFor, nutritionSectionIds } from "./nutri
 
 type ViewId = "overview" | "performance" | "nutrition" | "lab";
 
+/** Initialize secondary dashboard panels once their dashboard is first needed. */
+export function whenOutsideNutrition(initialize: () => void) {
+  function checkView() {
+    if (document.querySelector("main.shell")?.getAttribute("data-active-view") === "nutrition") return;
+    window.removeEventListener("dashboard:navigation", checkView);
+    initialize();
+  }
+  window.addEventListener("dashboard:navigation", checkView);
+  checkView();
+}
+
 const scrollBehavior = (): ScrollBehavior => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 
 const views: Array<{

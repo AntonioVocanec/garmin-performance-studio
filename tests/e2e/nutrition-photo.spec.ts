@@ -6,11 +6,24 @@ async function openPhoto(page:Page,byKeyboard=false){
   await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
   await page.goto('/#nutrition-overview');
   await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
-  const photoTrigger=page.getByRole('button',{name:'Fotografiraj obrok',exact:true});
+  const photoTrigger=page.getByRole('button',{name:'Unesi preko AI-ja',exact:true});
   if(byKeyboard)await photoTrigger.press('Enter');
   else await photoTrigger.click();
-  return page.getByRole('dialog',{name:'Fotografiraj obrok'});
+  const dialog=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
+  const attach=dialog.getByRole('button',{name:'Priloži fotografiju'});
+  if(byKeyboard)await attach.press('Enter');
+  else await attach.click();
+  return dialog;
 }
+
+test.describe('touch photo picker',()=>{
+  test.use({hasTouch:true,viewport:{width:390,height:844}});
+  test('shows camera capture alongside the file picker',async({page})=>{
+    const photo=await openPhoto(page);
+    await expect(photo.getByLabel('Snimi fotografiju')).toHaveAttribute('capture','environment');
+    await expect(photo.getByLabel('Odaberi fotografiju')).toBeVisible();
+  });
+});
 
 test('opens photo import with keyboard focus and offers a shorter catalogue query',async ({page,request})=>{
   const name='Šumsko voće';
@@ -19,7 +32,7 @@ test('opens photo import with keyboard focus and offers a shorter catalogue quer
   const unmatched='Neprepoznat zalogajvxyz';
   const created=await request.post('/api/nutrition/foods',{data:{name,source:'Testna deklaracija',nutrients:{kcal:45}}});
   expect(created.ok()).toBe(true);
-  await page.route('**/api/nutrition/ai/photo',route=>route.fulfill({json:{ok:true,data:{
+  await page.route('**/api/nutrition/ai/meal',route=>route.fulfill({json:{ok:true,data:{
     items:[{name:description,grams:80,kcal:50},{name:descriptiveName,grams:20,kcal:null},
       {name:unmatched,grams:null,kcal:null}],question:null,
   }}}));
@@ -27,9 +40,10 @@ test('opens photo import with keyboard focus and offers a shorter catalogue quer
   const photo=await openPhoto(page,true);
   await expect(photo.getByLabel('Odaberi fotografiju')).toBeFocused();
   await photo.getByRole('button',{name:'Natrag na ručni unos'}).press('Enter');
-  const opener=page.getByRole('button',{name:'Fotografiraj obrok',exact:true});
+  const opener=page.getByRole('button',{name:'Unesi preko AI-ja',exact:true});
   await expect(opener).toBeFocused();
   await opener.press('Enter');
+  await photo.getByRole('button',{name:'Priloži fotografiju'}).press('Enter');
   await expect(photo.getByLabel('Odaberi fotografiju')).toBeFocused();
   await selectTestPhoto(page);
   await photo.getByRole('checkbox',{name:/Potvrđujem slanje/}).check();
@@ -53,14 +67,14 @@ test('opens photo import with keyboard focus and offers a shorter catalogue quer
   await expect(unknown.getByRole('button',{name:/Pretraži kraći upit/})).toHaveCount(0);
 });
 
-async function selectTestPhoto(page:Page){
-  const encoded=await page.evaluate(()=>{
+async function selectTestPhoto(page:Page,label='Odaberi fotografiju',width=64){
+  const encoded=await page.evaluate(width=>{
     const canvas=document.createElement('canvas');
-    canvas.width=64;
+    canvas.width=width;
     canvas.height=64;
     return canvas.toDataURL('image/png').split(',')[1];
-  });
-  await page.getByLabel('Odaberi fotografiju').setInputFiles({
+  },width);
+  await page.getByLabel(label,{exact:true}).setInputFiles({
     name:'lokalna-fotografija.png',mimeType:'image/png',buffer:Buffer.from(encoded,'base64'),
   });
 }
@@ -86,11 +100,12 @@ test('reviews a photo on mobile and saves confirmed food and an estimate togethe
     expect(declaration.ok()).toBe(true);
   }
   let calls=0;
-  await page.route('**/api/nutrition/ai/photo',route=>{
+  await page.route('**/api/nutrition/ai/meal',route=>{
     calls++;
-    expect(route.request().headers()['x-photo-consent']).toBe('1');
-    expect(route.request().headers()['content-type']).toBe('image/jpeg');
-    expect(route.request().postDataBuffer()?.subarray(0,2)).toEqual(Buffer.from([0xff,0xd8]));
+    const {image,text,photoConsent}=route.request().postDataJSON();
+    expect(photoConsent).toBe(true);
+    expect(text).toBe('Zobene za ručak');
+    expect(Buffer.from(image,'base64').subarray(0,2)).toEqual(Buffer.from([0xff,0xd8]));
     return route.fulfill({json:{ok:true,data:{items:[
       {name,grams:100,kcal:350},{name:'Umiješano jelo',grams:150,kcal:210},
     ],question:'Je li dodano ulje?'}}});
@@ -102,6 +117,12 @@ test('reviews a photo on mobile and saves confirmed food and an estimate togethe
     data:{foodId:food.id,quantity:'80',location:'pantry',receivedOn:day},headers:{'Idempotency-Key':crypto.randomUUID()},
   });
   await selectTestPhoto(page);
+  await expect(photo.getByRole('img',{name:/Fotografija obroka/})).toBeVisible();
+  await photo.getByRole('button',{name:'Uredi ili diktiraj opis'}).click();
+  await photo.getByRole('textbox',{name:'Što si pojeo ili popio?'}).fill('Zobene za ručak');
+  await photo.getByRole('button',{name:'Priloži fotografiju'}).click();
+  await expect(photo.getByRole('textbox',{name:/Opis obroka/})).toHaveValue('Zobene za ručak');
+  await expect(photo.getByRole('img',{name:/Fotografija obroka/})).toBeVisible();
   const analyze=photo.getByRole('button',{name:'Analiziraj fotografiju'});
   await expect(analyze).toBeDisabled();
   expect(calls).toBe(0);
@@ -152,37 +173,44 @@ test('reviews a photo on mobile and saves confirmed food and an estimate togethe
 test('ignores a delayed draft after returning to manual logging',async ({page})=>{
   let release!:()=>void;
   const response=new Promise<void>(resolve=>{release=resolve});
-  await page.route('**/api/nutrition/ai/photo',async route=>{
+  await page.route('**/api/nutrition/ai/meal',async route=>{
     await response;
     await route.fulfill({json:{ok:true,data:{items:[{name:'Zakašnjela juha',grams:120,kcal:null}],question:null}}});
   });
   const photo=await openPhoto(page);
   await selectTestPhoto(page);
   await photo.getByRole('checkbox',{name:/Potvrđujem slanje/}).check();
-  const requested=page.waitForRequest('**/api/nutrition/ai/photo');
+  const requested=page.waitForRequest('**/api/nutrition/ai/meal');
   await photo.getByRole('button',{name:'Analiziraj fotografiju'}).click();
   await requested;
   await photo.getByRole('button',{name:'Natrag na ručni unos'}).click();
   release();
   const manual=page.getByRole('dialog',{name:'Dodaj obrok'});
   await expect(manual.getByRole('searchbox',{name:'Pretraži namirnice'})).toBeVisible();
-  await manual.getByRole('button',{name:'Fotografiraj obrok'}).click();
+  await manual.getByRole('button',{name:'Unesi preko AI-ja'}).click();
+  await photo.getByRole('button',{name:'Priloži fotografiju'}).click();
   await expect(photo.getByText('Zakašnjela juha')).toHaveCount(0);
   await expect(photo.getByLabel('Odaberi fotografiju')).toBeVisible();
 });
 
 test('an unreadable image offers manual entry and a fresh call requires new consent',async ({page})=>{
   const keys:string[]=[];
-  await page.route('**/api/nutrition/ai/photo', route=>{
+  await page.route('**/api/nutrition/ai/meal', route=>{
     keys.push(route.request().headers()['idempotency-key']);
     return route.fulfill({status:422,json:{ok:false,error:'Na slici nije prepoznat obrok.'}});
   });
   const photo=await openPhoto(page);
+  await expect(photo.getByLabel('Snimi fotografiju')).toHaveCount(0);
   await selectTestPhoto(page);
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('nutrition.meal-photo-draft')??'null')?.image?.startsWith('data:image/jpeg;'))).toBe(true);
+  await page.reload();
   const consent=photo.getByRole('checkbox',{name:/Potvrđujem slanje/});
+  await expect(photo.getByRole('img',{name:/Fotografija obroka/})).toBeVisible();
+  await expect(consent).not.toBeChecked();
   await consent.check();
   await photo.getByRole('button',{name:'Analiziraj fotografiju'}).click();
   await expect(photo.getByRole('alert')).toContainText('nije prepoznat obrok');
+  await expect(photo.getByRole('img',{name:/Fotografija obroka/})).toBeVisible();
   await photo.getByRole('button',{name:'Ponovno dohvati rezultat'}).click();
   await expect(photo.getByRole('alert')).toContainText('nije prepoznat obrok');
   expect(keys[0]).toBe(keys[1]);
@@ -203,7 +231,7 @@ test('previews two declared foods from a photo before confirming the meal', asyn
       nutrients:{kcal:food.kcal},micronutrients:{'Magnesium, Mg':{value:food.magnesium,unit:'mg'}}}});
     expect(response.ok(),await response.text()).toBe(true);
   }
-  await page.route('**/api/nutrition/ai/photo',route=>route.fulfill({json:{ok:true,data:{
+  await page.route('**/api/nutrition/ai/meal',route=>route.fulfill({json:{ok:true,data:{
     items:foods.map(food=>({name:food.label,grams:food.grams,kcal:99})),question:null,
   }}}));
   await page.setViewportSize({width:390,height:844});
@@ -232,7 +260,7 @@ test('previews two declared foods from a photo before confirming the meal', asyn
 
 test('saves editable estimated macros and minerals for food outside the catalogue', async ({page,request})=>{
   const name='Kraftna čokolada '+crypto.randomUUID().slice(0,8);
-  await page.route('**/api/nutrition/ai/photo',route=>route.fulfill({json:{ok:true,data:{question:null,items:[
+  await page.route('**/api/nutrition/ai/meal',route=>route.fulfill({json:{ok:true,data:{question:null,items:[
     {name,grams:70,kcal:290,protein:4,carbs:32,fat:16,fiber:0,
      micronutrients:[{name:'Magnezij',unit:'mg',value:60}]},
   ]}}}));
@@ -258,4 +286,49 @@ test('saves editable estimated macros and minerals for food outside the catalogu
   await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
   const magnesium=page.locator('summary').filter({has:page.getByText('Magnezij',{exact:true})});
   await expect(magnesium).toContainText('procjena');
+});
+
+test('stores, replaces and removes a meal photo without AI, scoped to day and meal',async({page,request})=>{
+  await mockDashboardApi(page);
+  const aiCalls:string[]=[];
+  page.on('request',req=>{
+    if(new URL(req.url()).pathname.startsWith('/api/nutrition/ai/'))aiCalls.push(req.url());
+  });
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#nutrition-overview');
+  const day=await page.locator('#date').inputValue();
+  const mealButton=page.getByRole('button',{name:'Dodaj unos · Doručak'});
+  await mealButton.click();
+  const entry=page.getByRole('dialog',{name:'Dodaj obrok'});
+  await entry.getByRole('button',{name:'Dodaj fotografiju obroka'}).click();
+  const photo=page.getByRole('dialog',{name:'Fotografija obroka · Doručak'});
+  await expect(photo).toBeVisible();
+  await selectTestPhoto(page,'Odaberi fotografiju',1600);
+  const preview=photo.getByRole('img');
+  await expect(preview).toBeVisible();
+  expect(await preview.evaluate((img:HTMLImageElement)=>img.decode().then(()=>img.naturalWidth))).toBe(1024);
+  const firstUrl=(await preview.getAttribute('src'))!;
+  const diary=async(date:string)=>(await (await request.get('/api/nutrition/diary?date='+date)).json()).data;
+  expect((await diary(day)).mealPhotos).toEqual({breakfast:firstUrl.split('/').at(-1)});
+  const previous=new Date(day+'T00:00:00Z');
+  previous.setUTCDate(previous.getUTCDate()-1);
+  expect((await diary(previous.toISOString().slice(0,10))).mealPhotos).toEqual({});
+  await photo.getByRole('button',{name:'Zatvori',exact:true}).click();
+  await expect(entry).toBeVisible();
+  await entry.getByRole('button',{name:'Zatvori',exact:true}).click();
+  await page.reload();
+  const thumbnail=page.getByRole('button',{name:'Pogledaj fotografiju · Doručak'});
+  await expect(thumbnail.locator('img')).toHaveCSS('border-radius','50%');
+  await thumbnail.click();
+  await expect(preview).toHaveAttribute('src',firstUrl);
+  await selectTestPhoto(page,'Zamijeni fotografiju');
+  await expect(preview).not.toHaveAttribute('src',firstUrl);
+  expect((await request.get(firstUrl)).status()).toBe(404);
+  const replacement=(await preview.getAttribute('src'))!;
+  await photo.getByRole('button',{name:'Ukloni fotografiju'}).click();
+  await photo.getByRole('button',{name:'Potvrdi uklanjanje'}).click();
+  await expect(preview).toHaveCount(0);
+  expect((await request.get(replacement)).status()).toBe(404);
+  expect((await diary(day)).mealPhotos).toEqual({});
+  expect(aiCalls).toEqual([]);
 });

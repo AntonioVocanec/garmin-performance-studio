@@ -16,10 +16,10 @@
  };
  type SpeechWindow=Window&{SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};
 
- let {date,meal,mealLabel,foods,onback,onsaved,saving=$bindable(false)}:{
-   date:string;meal:string;mealLabel:string;foods:Food[];onback:()=>void;onsaved:()=>void;saving?:boolean;
+ let {date,meal,mealLabel,foods,onback,onsaved,onphoto,description=$bindable(''),saving=$bindable(false)}:{
+   date:string;meal:string;mealLabel:string;foods:Food[];onback:()=>void;onsaved:()=>void;onphoto:()=>void;description?:string;saving?:boolean;
  }=$props();
- let description=$state(''),interim=$state(''),listening=$state(false),speechAvailable=$state(false);
+ let interim=$state(''),listening=$state(false),speechAvailable=$state(false);
  let rows=$state<Row[]>([]),processing=$state(''),error=$state(''),speechError=$state('');
  let textArea=$state<HTMLTextAreaElement>();
  let recognition:Recognition|undefined;
@@ -148,7 +148,7 @@
    const controller=new AbortController();
    analysis=controller;
    try{
-     const result=await nutritionApi<{items:Item[]}>('/ai/meal-text','POST',{text:description.trim()},controller.signal);
+     const result=await nutritionApi<{items:Item[]}>('/ai/meal','POST',{text:description.trim()},controller.signal);
      if(controller.signal.aborted)return;
      rows=result.items.map((item,id)=>({...item,id,query:item.searchName,amount:item.grams?.toString()??'',hits:[],
        sourceId:'',draft:null,local:null,checked:false,status:'',error:''}));
@@ -196,6 +196,7 @@
      <p class="quiet">Upiši opis ili diktiraj mikrofonom na tipkovnici mobitela.</p>
    {/if}
    {#if speechError}<p role="status">{speechError}</p>{/if}
+   <button type="button" class="btn" disabled={listening||Boolean(processing)} onclick={onphoto}>Priloži fotografiju</button>
    <p class="quiet">Diktiranje koristi govornu uslugu preglednika. „Obradi opis” šalje prikazani tekst OpenAI-ju.</p>
    <button class="btn nutrition-primary" type="button" disabled={listening||Boolean(processing)||description.trim().length<2}
      onclick={process}>Obradi opis</button>

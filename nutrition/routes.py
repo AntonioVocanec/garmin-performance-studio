@@ -1,11 +1,14 @@
 """Nutrition API. All writes remain local except explicit AI/import actions."""
+import base64
+import binascii
 import json
 import sqlite3
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Annotated, Any, Generic, TypeVar
-from fastapi import APIRouter, Header, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Header, HTTPException, Query, Request
+from fastapi.responses import JSONResponse, Response as RawResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from . import models as m
 from .repository import DomainError, digest, dumps, now, one, rows, uid
@@ -406,10 +409,70 @@ def create_router(core):
     attach_energy_routes(router,core,service,run)
     from .ai import attach_ai_routes
     attach_ai_routes(router,core,service,run)
-    from .photo import attach_photo_routes
+    from .photo import MAX_UPLOAD, analyze_photo, attach_photo_routes, clean_jpeg, read_jpeg
     attach_photo_routes(router,core,service,run)
-    from .meal_text import attach_meal_text_routes
+    from .meal_text import attach_meal_text_routes, interpret
     attach_meal_text_routes(router,core,service,run)
+
+    @router.post('/ai/meal')
+    async def ai_meal(request: Request, key: Key):
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > (MAX_UPLOAD * 4 // 3) + 16384:
+                raise HTTPException(413, 'Fotografija premašuje 1 MB.')
+            body.extend(chunk)
+        try:
+            data = json.loads(body)
+            description = data.get('text', '').strip()
+            image = data.get('image')
+            if image is not None and (not isinstance(image, str) or not image):
+                raise ValueError
+        except (ValueError, AttributeError):
+            raise HTTPException(422, 'Opis ili fotografija nisu valjani.') from None
+        if len(description) > 1500 or not image and len(description) < 2:
+            raise HTTPException(422, 'Upiši opis obroka ili dodaj fotografiju.')
+        if not image:
+            return await run_in_threadpool(run, lambda: interpret(core, service, description, key))
+        if data.get('photoConsent') is not True:
+            raise HTTPException(422, 'Prvo potvrdi slanje fotografije OpenAI-ju.')
+        try:
+            jpeg = base64.b64decode(image, validate=True)
+        except (ValueError, TypeError, binascii.Error):
+            raise HTTPException(422, 'Fotografija nije valjana.') from None
+        if len(jpeg) > MAX_UPLOAD:
+            raise HTTPException(413, 'Fotografija premašuje 1 MB.')
+        return await run_in_threadpool(run, lambda: analyze_photo(core, service, jpeg, key, description))
+
+    @router.get('/meal-photos/{photo_id}')
+    def meal_photo(photo_id: str):
+        core.initialize_archive()
+        with core.archive_connection() as db:
+            record = db.execute('SELECT jpeg FROM nutrition_meal_photos WHERE photo_id=?', (photo_id,)).fetchone()
+        if not record:
+            raise HTTPException(404, 'Fotografija više nije dostupna.')
+        return RawResponse(record[0], media_type='image/jpeg', headers={'Cache-Control': 'private, no-store'})
+
+    @router.put('/meal-photos/{day}/{meal}')
+    async def save_meal_photo(day: date, meal: m.Meal, request: Request):
+        raw = await read_jpeg(request)
+        def save():
+            jpeg = clean_jpeg(raw)
+            photo_id = uid()
+            with core.archive_connection() as db:
+                db.execute("""INSERT INTO nutrition_meal_photos (entry_date, meal, photo_id, jpeg)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(entry_date, meal) DO UPDATE SET photo_id=excluded.photo_id, jpeg=excluded.jpeg""",
+                           (str(day), meal, photo_id, jpeg))
+            return {'photoId': photo_id}
+        return await run_in_threadpool(run, save)
+
+    @router.delete('/meal-photos/{day}/{meal}')
+    def delete_meal_photo(day: date, meal: m.Meal):
+        def remove():
+            with core.archive_connection() as db:
+                db.execute('DELETE FROM nutrition_meal_photos WHERE entry_date=? AND meal=?', (str(day), meal))
+            return {'photoId': None}
+        return run(remove)
     from .providers.usda import attach_food_routes
     attach_food_routes(router,core,service,run)
     return router

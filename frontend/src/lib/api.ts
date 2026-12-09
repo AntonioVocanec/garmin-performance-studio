@@ -123,8 +123,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(url, { cache: "no-store", ...init });
+    const timeout = AbortSignal.timeout(45_000);
+    const signal = init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+    response = await fetch(url, { cache: "no-store", ...init, signal: (init?.method ?? "GET") === "GET" ? signal : init?.signal });
   } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") throw new DashboardApiError("Isteklo je vrijeme učitavanja. Pokušaj ponovno.");
     if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new DashboardApiError("Dashboard nije dostupan. Provjeri vezu i pokušaj ponovno.");
   }

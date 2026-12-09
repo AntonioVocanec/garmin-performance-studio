@@ -1,5 +1,6 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
 import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
+import { whenOutsideNutrition } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
 
 let chartModulePromise;
@@ -1452,8 +1453,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         });
       }
       if (controller.signal.aborted || payload.date !== dateInput.value) return;
-      render(payload);publishDashboard(payload);window.dispatchEvent(new Event("dashboard:content-updated"));await loadJournal(target);
-    }catch(error){if(error.name==="AbortError")return;$("source-warning")?.setAttribute("hidden","");const offline=!navigator.onLine,message=offline?"Poveži se s kućnim računalom putem Tailscalea pa osvježi.":error.message;$("api-status").textContent=offline?"Izvan mreže":"Pogreška pri učitavanju";$("api-status").className="status error";$("today-interpretation").textContent="Pregled zdravlja nije dostupan";$("hero-executive-copy").textContent=message;$("hero-weekly-link").hidden=true;$("hero-check-in-link").hidden=true;$("health-overview-title").textContent="Pregled zdravlja nije dostupan";$("health-overview-summary").textContent=message;$("health-overview-coverage").textContent="—";$("health-insight-title").textContent="Čekam novu vezu s Garmin podacima";$("health-insight-copy").textContent="Zdravstveni signali i tjedni trendovi prikazat će se nakon osvježavanja.";$("health-weekly-trends").innerHTML="";$("overview").innerHTML=`<article class="metric error">${escapeHtml(message)}</article>`;$("schedule").innerHTML=`<div class="error">${offline?"Dashboard je izvan mreže.":"Provjeri Garmin ključ i API pristup."}</div>`}
+      render(payload);publishDashboard(payload);if(startup)window.dispatchEvent(new Event("dashboard:initial-ready"));window.dispatchEvent(new Event("dashboard:content-updated"));await loadJournal(target);
+    }catch(error){if(startup)window.dispatchEvent(new Event("dashboard:initial-error"));if(error.name==="AbortError")return;$("source-warning")?.setAttribute("hidden","");const offline=!navigator.onLine,message=offline?"Poveži se s kućnim računalom putem Tailscalea pa osvježi.":error.message;$("api-status").textContent=offline?"Izvan mreže":"Pogreška pri učitavanju";$("api-status").className="status error";$("today-interpretation").textContent="Pregled zdravlja nije dostupan";$("hero-executive-copy").textContent=message;$("hero-weekly-link").hidden=true;$("hero-check-in-link").hidden=true;$("health-overview-title").textContent="Pregled zdravlja nije dostupan";$("health-overview-summary").textContent=message;$("health-overview-coverage").textContent="—";$("health-insight-title").textContent="Čekam novu vezu s Garmin podacima";$("health-insight-copy").textContent="Zdravstveni signali i tjedni trendovi prikazat će se nakon osvježavanja.";$("health-weekly-trends").innerHTML="";$("overview").innerHTML=`<article class="metric error">${escapeHtml(message)}</article>`;$("schedule").innerHTML=`<div class="error">${offline?"Dashboard je izvan mreže.":"Provjeri Garmin ključ i API pristup."}</div>`}
     finally{if(activeController===controller){button.disabled=false;button.textContent="Osvježi podatke"}}
   };
   let bloodLabAnalysis=null,bloodLabAiConfigured=false,bloodLabAiStatus=null,bloodLabBusy=false,bloodLabFiles=[];
@@ -1670,7 +1671,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       await loadBloodLabReports();
     }catch(error){button.disabled=false;button.textContent="Spremi ispravak";bloodLabStatus.className="journal-status error";bloodLabStatus.textContent=error.message}
   });
-  void loadBloodLabReports();
+  whenOutsideNutrition(() => void loadBloodLabReports());
   const trainingCalendar=$("training-calendar");
   const quickNav=document.querySelector(".quick-nav"),quickNavLinks=[...document.querySelectorAll(".quick-nav a[href^='#']")];
   const revealQuickNavLink=link=>{
@@ -1738,7 +1739,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(end>dateInput.value){historyWindowError.textContent="Kraj razdoblja ne može biti nakon datuma pregleda.";return}
     applyHistoryWindow("custom",{start,end});
   });
-  $("refresh").addEventListener("click",()=>load(true));dateInput.addEventListener("change",()=>{
+  let deferredDay=false;
+  window.addEventListener("dashboard:navigation",()=>{
+    if(deferredDay&&document.querySelector("main.shell")?.getAttribute("data-active-view")!=="nutrition"){
+      deferredDay=false;void load(false);
+    }
+  });
+  $("refresh").addEventListener("click",()=>{deferredDay=false;void load(true)});dateInput.addEventListener("change",()=>{
     $("today-interpretation").textContent="Učitavam dnevni uvid";
     $("hero-executive-copy").textContent="";
     $("hero-weekly-link").hidden=true;
@@ -1748,7 +1755,11 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const end=dateInput.value,start=activeHistoryRange.start>end?isoShift(end,-27):activeHistoryRange.start;
       historyRangeStart.value=start;historyRangeEnd.value=end;applyHistoryWindow("custom",{start,end});
     }else syncHistoryWindowControls();
-    load(false);
+    if(document.querySelector("main.shell")?.getAttribute("data-active-view")==="nutrition"){
+      activeController?.abort();deferredDay=true;
+    }else{deferredDay=false;void load(false)}
   });
-  syncHistoryWindowControls();load(false,initial);
+  syncHistoryWindowControls();
+  if(initial.response)void load(false,initial);
+  else deferredDay=true;
 }

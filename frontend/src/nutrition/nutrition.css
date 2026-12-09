@@ -67,35 +67,6 @@
   gap: 16px;
   align-items: start;
 }
-.nutrition-toast-host:popover-open {
-  position:fixed;inset:0 auto auto 0;width:0;height:0;margin:0;padding:0;border:0;
-  background:transparent;overflow:visible;pointer-events:none;
-}
-.nutrition-toast-host .Toastify__toast-container {
-  top:calc(env(safe-area-inset-top,0px) + 1rem);
-  right:calc(env(safe-area-inset-right,0px) + 1rem);
-  width:min(24rem,calc(100vw - 2rem));
-  padding:0;
-}
-.nutrition-toast-host .Toastify__toast {
-  color:var(--text);background:var(--surface-hi);border:1px solid var(--line);
-  border-radius:12px;box-shadow:var(--shadow);font:inherit;pointer-events:auto;
-}
-.nutrition-toast-host .Toastify__toast-icon {color:var(--mint)}
-.nutrition-toast-host .Toastify__progress-bar--success {background:var(--mint)}
-.nutrition-toast-close {
-  display:grid;place-items:center;min-width:36px;min-height:36px;margin-left:auto;
-  border:0;border-radius:8px;color:var(--text);background:transparent;font:inherit;font-size:1.35rem;cursor:pointer;
-}
-.nutrition-toast-close:focus-visible {outline:2px solid var(--cyan)}
-@media(max-width:600px){
-  .nutrition-toast-host .Toastify__toast-container {
-    left:50%;right:auto;transform:translateX(-50%);
-  }
-}
-@media(prefers-reduced-motion:reduce){
-  .nutrition-toast-host .Toastify__animated {animation-duration:1ms}
-}
 .nutrition-nutrient-card { min-width: 0; }
 .nutrition-nutrient-tabs {
   display: grid;

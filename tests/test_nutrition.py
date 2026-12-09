@@ -66,7 +66,7 @@ class NutritionTests(unittest.TestCase):
             summary = self.service.trend_days(db, first, second)
             for measured, day in zip(summary, (first, second)):
                 self.assertEqual(measured, {k: v for k, v in self.service.diary(db, day).items()
-                                            if k not in ('entries', 'micronutrients')})
+                                            if k not in ('entries', 'micronutrients', 'mealPhotos')})
         self.assertIsNone(summary[0]['nutrients']['kcal'])
         self.assertEqual(summary[1]['nutrients']['kcal'], '0')
         self.assertEqual([row['targets']['calories'] for row in summary], ['2000', '2300'])
@@ -1824,6 +1824,38 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(json.loads(params['input']),{'mealDescription':body.text})
             self.assertFalse(params['store'])
 
+    def test_unified_meal_analysis_selects_text_or_vision_and_requires_photo_consent(self):
+        from asyncio import run
+        from fastapi import Request
+        from nutrition.routes import create_router
+
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=self.service.today,
+                               initialize_archive=lambda: None, ENV={}, OPENAI_LAB_MODEL='test')
+        with patch('nutrition.meal_text.interpret', return_value={'items': []}) as parse_text, \
+             patch('nutrition.photo.analyze_photo', return_value={'items': [], 'question': None}) as parse_image:
+            endpoint = next(route.endpoint for route in create_router(core).routes
+                            if route.path == '/api/nutrition/ai/meal')
+
+            def submit(payload):
+                async def receive():
+                    return {'type': 'http.request', 'body': json.dumps(payload).encode()}
+                return run(endpoint(Request({'type': 'http'}, receive), 'test-unified'))
+
+            description = 'Sendvič i banana'
+            self.assertTrue(submit({'text': description})['ok'])
+            parse_text.assert_called_once()
+            self.assertEqual(parse_text.call_args.args[2:], (description, 'test-unified'))
+            parse_image.assert_not_called()
+            photo = {'text': description, 'image': '/9g='}
+            with self.assertRaises(HTTPException) as missing_consent:
+                submit(photo)
+            self.assertEqual(missing_consent.exception.status_code, 422)
+            parse_image.assert_not_called()
+            self.assertTrue(submit({**photo, 'photoConsent': True})['ok'])
+            parse_text.assert_called_once()
+            parse_image.assert_called_once()
+            self.assertEqual(parse_image.call_args.args[2:], (b'\xff\xd8', 'test-unified', description))
+
     def test_meal_text_confirmation_is_atomic_and_replays_without_usda(self):
         from nutrition.meal_text import AcceptedMeal
         from nutrition.routes import create_router
@@ -1842,9 +1874,11 @@ class NutritionTests(unittest.TestCase):
         with patch('nutrition.meal_text.fetch_usda',side_effect=declaration):
             saved = save(body,'accept')['data']
             self.assertEqual(len(saved['entries']),2)
-            invalid = body.model_copy(update={'date':day+timedelta(days=1)})
+            future = body.model_copy(update={'date':day+timedelta(days=1)})
+            self.assertEqual(len(save(future,'future-meal')['data']['entries']),2)
+            invalid = body.model_copy(update={'meal':'evening_snack'})
             with self.assertRaises(HTTPException):
-                save(invalid,'invalid-date')
+                save(invalid,'disabled-meal')
         with patch('nutrition.meal_text.fetch_usda',side_effect=AssertionError('replay fetched USDA')):
             self.assertEqual(save(body,'accept')['data'],saved)
         with self.connection() as db:
@@ -1853,7 +1887,7 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(len(entries),2)
             self.assertEqual({entry['nutrients']['kcal'] for entry in entries},{'120','160'})
             self.assertTrue(all(entry['micronutrients'] for entry in entries))
-            self.assertEqual(db.execute("SELECT COUNT(*) FROM nutrition_operations WHERE idempotency_key='invalid-date'").fetchone()[0],0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM nutrition_operations WHERE idempotency_key='disabled-meal'").fetchone()[0],0)
 
     def test_ai_removal_requires_an_instruction_and_leaves_a_recipe(self):
         from nutrition.ai_substitution import resolve_options

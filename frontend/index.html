@@ -10,8 +10,13 @@
   <title>Garmin Performance Studio</title>
 
 
+  <style>
+    #startup-status{padding:3rem;text-align:center;background:#10191f;color:#e3eeee}
+    body:has(#startup-status) main.shell{visibility:hidden}
+  </style>
 </head>
 <body>
+  <div id="startup-status" role="status"><p>Učitavam odabrani dan…</p><button class="btn" type="button" hidden>Pokušaj ponovno</button></div>
   <div id="connectivity-root"></div>
 <main class="shell">
   <header class="topbar">

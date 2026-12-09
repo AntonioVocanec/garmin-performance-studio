@@ -31,7 +31,7 @@ for (const width of [390, 1440]) {
     await receipt.getByLabel('Količina za prijem · g').fill('500');
     await receipt.screenshot({ path: info.outputPath('01-prijem.png') });
     await receipt.getByRole('button', { name: 'Potvrdi prijem' }).click();
-    await expect(page.locator('.nutrition-toast-host').getByRole('status')).toBeVisible();
+    await expect(receipt).toBeHidden();
     const raw = (await inventory()).find(lot => lot.name === foodName);
     expect(raw).toMatchObject({ quantity: '500', unit: 'g' });
 
@@ -51,7 +51,7 @@ for (const width of [390, 1440]) {
     expect((await inventory()).find(lot => lot.id === raw!.id)?.quantity).toBe('500');
     await prep.screenshot({ path: info.outputPath('02-pregled-kuhanja.png') });
     await commit.click();
-    await expect(page.getByRole('status').filter({hasText:'Kuhanje je potvrđeno'})).toBeVisible();
+    await expect(prep.getByRole('link',{name:'Otvori gotove porcije'})).toBeVisible();
     const portions = (await inventory()).find(lot => lot.name === recipeName);
     expect(portions?.quantity).toBe('5');
     expect((await inventory()).find(lot => lot.id === raw!.id)?.quantity).toBe('200');
@@ -64,15 +64,8 @@ for (const width of [390, 1440]) {
     await log.getByRole('combobox', { name: 'Obrok', exact: true }).selectOption('breakfast');
     await log.screenshot({ path: info.outputPath('03-dnevnik.png') });
     await log.getByRole('button', { name: 'Potvrdi unos' }).click();
-    const saved=page.getByRole('status').filter({hasText:'Obrok je zabilježen'});
-    await expect(saved).toBeVisible();
-    const toastBox=(await page.locator('.nutrition-toast-host .Toastify__toast-container').boundingBox())!;
-    if(width===390)expect(Math.abs(toastBox.x+toastBox.width/2-width/2)).toBeLessThan(3);
-    else expect(toastBox.x).toBeGreaterThan(width/2);
-    expect(toastBox.y).toBeLessThan(100);
-    await expect(nutrition.locator('.nutrition-toolbar').getByText('Obrok je zabilježen')).toHaveCount(0);
-    await saved.getByRole('button',{name:'Zatvori obavijest'}).click();
-    await expect(saved).toHaveCount(0);
+    await expect(log).toBeHidden();
+    await expect(page.getByText('Obrok je zabilježen.',{exact:true})).toHaveCount(0);
     const lots = await inventory();
     expect(lots.find(lot => lot.id === portions!.id)?.quantity).toBe('4');
     expect(lots.find(lot => lot.id === raw!.id)?.quantity).toBe('200');

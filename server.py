@@ -14,7 +14,7 @@ import threading
 import time
 import uuid
 from contextlib import closing, contextmanager
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import date, datetime, time as datetime_time, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -101,6 +101,7 @@ _bearer_expires_at = 0.0
 DATA_CACHE_TTL_SECONDS = 300
 DATA_CACHE_MAX_ITEMS = 512
 _data_cache_lock = threading.RLock()
+_source_requests: dict[str, Future] = {}
 _data_cache: dict[str, tuple[float, str, object]] = {}
 _garmin_connect_api_lock = threading.RLock()
 _garmin_connect_api = None
@@ -109,7 +110,7 @@ _garmin_skin_temp_cache: dict[str, tuple[float, str, dict[str, object]]] = {}
 _archive_lock = threading.RLock()
 ARCHIVE_PATH = Path(os.getenv("GARMIN_DASHBOARD_DB_PATH", str(ROOT / "garmin-dashboard.sqlite3"))).expanduser().resolve()
 BACKUP_DIR = Path(os.getenv("GARMIN_DASHBOARD_BACKUP_DIR", str(ROOT / "backups"))).expanduser().resolve()
-_ARCHIVE_SCHEMA_VERSION = 16
+_ARCHIVE_SCHEMA_VERSION = 17
 _archive_schema_ready = False
 
 
@@ -244,8 +245,8 @@ def parse_requested_date(query: dict[str, list[str]]) -> date:
 
 def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[str, object]:
     now = time.time()
-    if not force_refresh:
-        with _data_cache_lock:
+    with _data_cache_lock:
+        if not force_refresh:
             cached = _data_cache.get(cache_key)
             if cached and now - cached[0] < DATA_CACHE_TTL_SECONDS:
                 age = max(0, int(now - cached[0]))
@@ -256,6 +257,30 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
                     "_cacheHit": True,
                     "_cacheAgeSeconds": age,
                 }
+        pending = _source_requests.get(cache_key)
+        owner = pending is None
+        if owner:
+            pending = Future()
+            _source_requests[cache_key] = pending
+    if not owner:
+        try:
+            return copy.deepcopy(pending.result(timeout=45))
+        except TimeoutError as exc:
+            raise GarminError("Isteklo je vrijeme čekanja na izvor podataka.") from exc
+    try:
+        result = _fetch_and_cache(cache_key, fetcher)
+        pending.set_result(result)
+        return result
+    except BaseException as exc:
+        pending.set_exception(exc)
+        raise
+    finally:
+        with _data_cache_lock:
+            _source_requests.pop(cache_key, None)
+
+
+def _fetch_and_cache(cache_key, fetcher):
+    now = time.time()
     try:
         payload = fetcher()
     except GarminError as exc:
@@ -3255,8 +3280,8 @@ def normalize_health_snapshot(value: object, target: date) -> dict[str, object]:
     }
 
 
-def fetch_activity_history(target: date, force_refresh: bool = False) -> dict[str, object]:
-    start = target - timedelta(days=364)
+def fetch_activity_history(target: date, force_refresh: bool = False, *, since: date | None = None) -> dict[str, object]:
+    start = since or target - timedelta(days=364)
     path = "activitylist-service/activities/search/activities"
     limit = 100
     max_pages = 12

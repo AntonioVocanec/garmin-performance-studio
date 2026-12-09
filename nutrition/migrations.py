@@ -103,4 +103,11 @@ def migration_16(db: sqlite3.Connection) -> None:
     db.execute('CREATE TABLE nutrition_final_garmin_targets (entry_date TEXT PRIMARY KEY, calories TEXT NOT NULL)')
 
 
-MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15, 16:migration_16}
+def migration_17(db: sqlite3.Connection) -> None:
+    db.execute("""CREATE TABLE nutrition_meal_photos (
+        entry_date TEXT NOT NULL, meal TEXT NOT NULL,
+        photo_id TEXT NOT NULL UNIQUE, jpeg BLOB NOT NULL,
+        PRIMARY KEY(entry_date, meal))""")
+
+
+MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15, 16:migration_16, 17:migration_17}

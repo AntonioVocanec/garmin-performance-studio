@@ -647,7 +647,9 @@ class NutritionService:
         if previous is None:
             self._require_enabled_meal(db, data['meal'])
         if str(data['date'])>str(self.today()):
-            raise DomainError('Konzumacija ne može biti u budućnosti.',422)
+            if data['kind']=='portion':
+                raise DomainError('Gotovu porciju možeš potrošiti na dan obroka.',422)
+            data = {**data, 'consumeInventory': False}
         quantity=Decimal(str(data['quantity']))
         provenance={}
         needs = {}
@@ -926,7 +928,9 @@ class NutritionService:
             resolved_targets = self.resolve_targets(db, {str(day): json.loads(targets[0]['data_json']) if targets else {}}, garmin)[str(day)]
         totals = self._diary_totals(day, [entry['nutrients'] for entry in entries],
                                     bool(complete and complete[0]['complete']), resolved_targets)
-        return {**totals, 'entries': entries, 'micronutrients': identified_micros(combine_micros(micro_parts))}
+        photos = rows(db, 'SELECT meal, photo_id FROM nutrition_meal_photos WHERE entry_date=?', (str(day),))
+        return {**totals, 'entries': entries, 'micronutrients': identified_micros(combine_micros(micro_parts)),
+                'mealPhotos': {row['meal']: row['photo_id'] for row in photos}}
 
     def reverse(self,key,operation_id):
         return self.repo.operation('reverse', key, {'id':operation_id},
