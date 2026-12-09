@@ -479,14 +479,23 @@ def create_router(core):
     from .meal_photos import change as change_photo
 
     @router.get('/meal-photos/{photo_id}')
-    def meal_photo(photo_id: str, thumb: bool = False):
+    def meal_photo(photo_id: str, request: Request, thumb: bool = False):
         core.initialize_archive()
         column = 'thumbnail' if thumb else 'jpeg'
+        # Replacements get new IDs. Check existence even on a conditional hit
+        # so a removed photo cannot be revived by a cached validator.
+        tag = f'"{photo_id}-{column}"'
+        validators = request.headers.get('if-none-match', '').split(',')
+        matched = any(item.strip().removeprefix('W/') in ('*', tag) for item in validators)
+        projection = '1' if matched else column
         with core.archive_connection() as db:
-            record = db.execute(f'SELECT {column} FROM nutrition_meal_photos WHERE photo_id=?', (photo_id,)).fetchone()
+            record = db.execute(f'SELECT {projection} FROM nutrition_meal_photos WHERE photo_id=?', (photo_id,)).fetchone()
         if not record:
-            raise HTTPException(404, 'Fotografija više nije dostupna.')
-        return RawResponse(record[0], media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400, immutable'})
+            raise HTTPException(404, 'Fotografija više nije dostupna.', headers={'Cache-Control': 'private, no-store'})
+        headers = {'ETag': 'W/' + tag, 'Cache-Control': 'private, no-cache'}
+        if matched:
+            return RawResponse(status_code=304, headers=headers)
+        return RawResponse(record[0], media_type='image/jpeg', headers=headers)
 
     @router.post('/meal-photos/{day}/{meal}')
     async def save_meal_photo(day: date, meal: m.Meal, request: Request, idempotency_key: Key, replace: str | None = None):

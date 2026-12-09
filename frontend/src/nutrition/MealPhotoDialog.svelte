@@ -1,5 +1,6 @@
 <script lang="ts">
   import {onMount,tick} from 'svelte';
+  import MealPhotoPreview from './MealPhotoPreview.svelte';
   import {dailyRevision} from '../lib/dailyNutritionCache';
   import {requestJson} from '../lib/api';
   import {prepareMealImage} from '../lib/mealImage';
@@ -72,9 +73,11 @@
       <button class="btn" disabled={!!progress} onclick={()=>camera?.click()}>Fotografiraj</button>{/if}
     {#if initial&&photos.length}<button class="btn" disabled={!!progress} onclick={()=>{picking=false;error='';retryFile=null;jpeg=null}}>Natrag</button>{/if}
   {:else if current}
-    <img src={api+current} alt={'Fotografija obroka '+label}
+    <div role="group" aria-label="Pregled fotografije"
       ontouchstart={e=>{startX=e.touches[0].clientX;startY=e.touches[0].clientY}}
-      ontouchend={e=>{const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(e.changedTouches[0].clientY-startY))move(dx<0?1:-1)}}/>
+      ontouchend={e=>{const dx=e.changedTouches[0].clientX-startX;if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(e.changedTouches[0].clientY-startY))move(dx<0?1:-1)}}>
+      {#key current}<MealPhotoPreview src={api+current} {label}/>{/key}
+    </div>
     {#if photos.length>1}<div class="pager"><button class="btn" aria-label="Prethodna fotografija" onclick={()=>move(-1)}>‹</button>
       <span>{index+1} / {photos.length}</span><button class="btn" aria-label="Sljedeća fotografija" onclick={()=>move(1)}>›</button></div>{/if}
     {#if removing}<p>Ukloniti ovu fotografiju?</p><button class="btn" disabled={!!progress} onclick={remove}>Potvrdi uklanjanje</button>
@@ -88,7 +91,6 @@
   {#if error}<p role="alert">{error}</p>{#if picking&&retryFile}<button class="btn" onclick={save}>Pokušaj ponovno</button>{/if}{/if}
 </dialog>
 <style>
-  img{display:block;width:auto;max-width:100%;max-height:55dvh;object-fit:contain;margin:.75rem auto;touch-action:pan-y}
   .pager{display:flex;align-items:center;justify-content:center;gap:12px}
   button{min-height:44px;min-width:44px}
 </style>
