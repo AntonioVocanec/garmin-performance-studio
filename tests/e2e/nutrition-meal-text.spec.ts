@@ -46,7 +46,7 @@ test('dictates a meal, reviews USDA declarations and submits only the checked fo
     expect(route.request().postDataJSON()).toEqual({date,meal:'lunch',entries:[{sourceId:101,quantity:'150'}]});
     return route.fulfill({json:{ok:true,data:{entries:[]}}});
   });
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
   await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
   const dialog=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
   await dialog.getByRole('button',{name:'Uključi mikrofon'}).click();
@@ -77,14 +77,14 @@ test('supports typed input when the browser has no speech recognition',async({pa
   });
   await mockDashboardApi(page);
   await page.goto('/#nutrition-overview');
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
   await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
   const dialog=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
   await expect(dialog.getByRole('button',{name:'Uključi mikrofon'})).toHaveCount(0);
   await dialog.getByRole('textbox').fill('Jedna velika banana');
   await expect(dialog.getByRole('button',{name:'Obradi opis'})).toBeEnabled();
   await dialog.getByRole('button',{name:'Natrag na obrok'}).click();
-  await expect(page.getByRole('button',{name:'Unesi preko AI-ja'})).toBeFocused();
+  await expect(page.getByRole('searchbox',{name:'Pretraži namirnice'})).toBeFocused();
 });
 
 test('offers a similar saved food before USDA and logs its own declaration',async({page,request})=>{
@@ -106,7 +106,7 @@ test('offers a similar saved food before USDA and logs its own declaration',asyn
   const dateInput=page.locator('#date');
   await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const day=await dateInput.inputValue();
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
   await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
   const dialog=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
   await dialog.getByRole('textbox').fill('150 grama šumskog voća');

@@ -191,7 +191,7 @@ for (const width of [320, 390, 1440]) {
       const add=diary.getByRole('button',{name:'Dodaj unos · '+label,exact:true});
       await add.press('Enter');
       await expect(dialog.getByRole('combobox',{name:'Obrok',exact:true})).toHaveValue(value);
-      await dialog.getByRole('button',{name:'Odustani',exact:true}).click();
+      await dialog.getByRole('button',{name:'Zatvori',exact:true}).click();
       await expect(add).toBeFocused();
     }
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
@@ -470,7 +470,7 @@ test('meal dialog validates each source in Croatian and preserves successful log
       await expect(source).toBeFocused();
       await dialog.screenshot({path:info.outputPath('qa-001-validacija.png')});
     }
-    await dialog.getByRole('button',{name:'Odustani'}).click();
+    await dialog.getByRole('button',{name:'Zatvori'}).click();
     await expect(dialog).toBeHidden();
     await expect(trigger).toBeFocused();
   }

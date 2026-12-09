@@ -224,7 +224,7 @@ test('twelve-portion recipe separates scaling from confirmed intake and preserve
     expect(await stock()).toBe(remaining);
     expect(await entries()).toHaveLength(count);
     if(choice==='odustani'){
-      await dialog.getByRole('button',{name:'Odustani',exact:true}).click();
+      await dialog.getByRole('button',{name:'Zatvori',exact:true}).click();
     }else{
       await dialog.getByRole('button',{name:'Potvrdi unos'}).click();
       remaining-=quantity*100;

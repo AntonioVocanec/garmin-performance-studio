@@ -19,11 +19,11 @@ test('reviews a barcode declaration, logs 250 ml and reuses the local product', 
   const dateInput = page.locator('#date');
   await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const day = await dateInput.inputValue();
-  const open = page.getByRole('button', {name:'Dodaj unos · Doručak'});
+  const open = page.getByRole('button', {name:'Radnje obroka · Doručak'});
   const dialog = page.getByRole('dialog');
   async function findProduct() {
     await open.click();
-    await dialog.getByRole('button', {name:'Skeniraj barkod'}).click();
+    await page.getByRole('button', {name:'Skeniraj barkod'}).click();
     await dialog.getByLabel('Znamenke barkoda').fill(code);
     await dialog.getByRole('button', {name:'Pronađi proizvod'}).click();
   }
@@ -63,9 +63,9 @@ test('falls back to manual input when the camera and product source are unavaila
     status:503,json:{ok:false,error:'Open Food Facts trenutačno nije dostupan.'},
   }));
   await page.goto('/#nutrition-overview');
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
   const dialog=page.getByRole('dialog');
-  await dialog.getByRole('button',{name:'Skeniraj barkod'}).click();
+  await page.getByRole('button',{name:'Skeniraj barkod'}).click();
   await dialog.getByRole('button',{name:'Pokreni kameru'}).click();
   await expect(dialog.getByRole('status')).toContainText('Kameru nije moguće pokrenuti');
   await dialog.getByLabel('Znamenke barkoda').fill('3017620422003');
@@ -116,9 +116,9 @@ test('decodes one EAN from a simulated camera and links an unknown product', asy
     return route.fulfill({json:{ok:true,data:{food:null,product:null}}});
   });
   await page.goto('/#nutrition-overview');
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
   const dialog=page.getByRole('dialog');
-  await dialog.getByRole('button',{name:'Skeniraj barkod'}).click();
+  await page.getByRole('button',{name:'Skeniraj barkod'}).click();
   await dialog.getByRole('button',{name:'Pokreni kameru'}).click();
   await expect(dialog.getByRole('status')).toContainText('Proizvod nije pronađen');
   await expect(dialog.getByLabel('Znamenke barkoda')).toHaveValue(new RegExp('^0?'+code.slice(1)+'$'));

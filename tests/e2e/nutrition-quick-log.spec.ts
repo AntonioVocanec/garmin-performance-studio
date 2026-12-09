@@ -69,7 +69,7 @@ test('reuses the corrected portion and retries a committed diary write once', as
   expect(lots).toContainEqual(expect.objectContaining({ food_id: food.id, availableQuantity: '320' }));
 });
 
-test('camera actions stay visible with a long recent foods list and a reduced viewport', async ({page})=>{
+test('save actions stay visible with a long recent foods list and a reduced viewport', async ({page})=>{
   await mockDashboardApi(page);
   await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
   const foods=Array.from({length:14},(_,index)=>({id:'recent-'+index,name:'Probna namirnica '+(index+1),unit:'g',nutrients:{kcal:index===0?'300':index===1?'0':null}}));
@@ -82,30 +82,32 @@ test('camera actions stay visible with a long recent foods list and a reduced vi
   await opener.click();
   const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
   const recent=dialog.getByRole('list',{name:'Nedavne namirnice'});
-  const camera=dialog.getByRole('group',{name:'Brzi unos'});
+  const footer=dialog.locator('footer');
+  for(const name of ['Skeniraj barkod','Unesi preko AI-ja','Odustani'])await expect(dialog.getByRole('button',{name,exact:true})).toHaveCount(0);
+  await expect(footer.getByRole('button')).toHaveCount(2);
   await expect(recent.getByRole('listitem')).toHaveCount(14);
   await expect(dialog.getByRole('combobox',{name:'Odaberi',exact:true})).toHaveCount(0);
   await expect(recent.getByText('10 g · 30 kcal',{exact:true})).toBeVisible();
   await expect(recent.getByText('10 g · 0 kcal',{exact:true})).toBeVisible();
   await expect(recent.getByText('10 g',{exact:true})).toHaveCount(12);
-  await expect(camera).toBeInViewport({ratio:1});
+  await expect(footer).toBeInViewport({ratio:1});
   await expect(dialog.getByRole('button',{name:'Prikaži još'})).toHaveCount(0);
-  expect(await recent.evaluate(list=>list.scrollHeight>list.clientHeight)).toBe(true);
-  await recent.evaluate(list=>list.scrollTop=list.scrollHeight);
+  expect(await recent.evaluate(list=>list.scrollHeight<=list.clientHeight+1)).toBe(true);
+  await recent.getByRole('button',{name:/Probna namirnica 14/}).scrollIntoViewIfNeeded();
   await expect(recent.getByRole('button',{name:/Probna namirnica 14/})).toBeInViewport();
-  await expect(camera).toBeInViewport({ratio:1});
+  await expect(footer).toBeInViewport({ratio:1});
   await dialog.getByRole('searchbox',{name:'Pretraži namirnice'}).focus();
   await page.setViewportSize({width:320,height:420});
   await dialog.locator('.meal-dialog-scroll').evaluate(panel=>panel.scrollTop=panel.scrollHeight);
-  await expect(camera).toBeInViewport({ratio:1});
-  await expect(camera.getByRole('button',{name:'Dodaj fotografiju obroka'})).toHaveCount(0);
+  await expect(footer).toBeInViewport({ratio:1});
+  await expect(dialog.getByRole('button',{name:'Dodaj fotografiju obroka'})).toHaveCount(0);
   const close=dialog.getByRole('button',{name:'Zatvori',exact:true});
   await expect(close).toBeInViewport({ratio:1});
   await close.click();
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
-  await opener.click();
-  await camera.getByRole('button',{name:'Skeniraj barkod'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
+  await page.getByRole('button',{name:'Skeniraj barkod'}).click();
   await expect(page.getByRole('dialog',{name:'Skeniraj barkod'})).toBeVisible();
 });
 
@@ -168,7 +170,7 @@ test('repeats only the same meal from earlier this week and commits the whole me
   expect((await read('/diary?date='+monday)).entries.filter((entry:{name:string;meal:string})=>entry.name.includes(token)&&entry.meal==='breakfast')).toHaveLength(3);
 });
 
-test('recipe search filters alphabetic recipes and keeps quick actions and confirmation visible',async({page})=>{
+test('recipe search filters alphabetic recipes and keeps confirmation visible',async({page})=>{
   await mockDashboardApi(page);
   await page.setViewportSize({width:320,height:500});
   const manyRecipes=Array.from({length:24},(_,index)=>({
@@ -197,18 +199,19 @@ test('recipe search filters alphabetic recipes and keeps quick actions and confi
   const names=['Aromatična riža','Palačinke',...manyRecipes.map(recipe=>recipe.name),'Zobena kaša'];
   await expect(list.locator('strong')).toHaveText(names);
   const search=dialog.getByRole('searchbox',{name:'Pretraži recepte'});
+  const footerBefore=await dialog.locator('footer').boundingBox();
   await search.fill('nema takvog recepta');
   await expect(dialog.getByText('Nema recepata koji odgovaraju pretrazi.')).toBeVisible();
   await expect(list).toHaveCount(0);
+  expect(await dialog.locator('footer').boundingBox()).toEqual(footerBefore);
   await page.setViewportSize({width:1440,height:900});
   await search.fill('PALACINKE');
   await expect(list.locator('strong')).toHaveText(['Palačinke']);
   await search.clear();
   await expect(list.locator('strong')).toHaveText(names);
   await page.setViewportSize({width:320,height:500});
-  const quick=dialog.getByRole('group',{name:'Brzi unos'});
   const confirm=dialog.getByRole('button',{name:'Potvrdi unos',exact:true});
-  await expect(quick).toBeInViewport({ratio:1});
+  await expect(confirm).toBeInViewport({ratio:1});
   await search.fill('RIZA aromat');
   await search.press('Enter');
   await expect(dialog).toBeVisible();
@@ -222,9 +225,22 @@ test('recipe search filters alphabetic recipes and keeps quick actions and confi
   await expect(confirm).toBeInViewport({ratio:1});
   await confirm.click();
   await expect(dialog).toBeHidden();
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
-  await quick.getByRole('button',{name:'Skeniraj barkod'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
+  await page.getByRole('button',{name:'Skeniraj barkod'}).click();
   const scan=page.getByRole('dialog',{name:'Skeniraj barkod'});
   await scan.getByRole('button',{name:'Zatvori brzi unos'}).click();
-  await expect(quick.getByRole('button',{name:'Skeniraj barkod'})).toBeFocused();
+  await expect(dialog.getByRole('searchbox',{name:'Pretraži namirnice'})).toBeFocused();
+});
+
+test('footer stays above occluded keyboard and close discards without writing',async({page})=>{
+ await mockDashboardApi(page);await page.setViewportSize({width:360,height:800});
+ await page.goto('/#nutrition-overview');
+ let writes=0;page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/diary/entries'))writes++});
+ const open=page.getByRole('button',{name:'Dodaj unos · Ručak'});await open.click();
+ const d=page.getByRole('dialog',{name:'Dodaj obrok'});
+ const qty=d.getByLabel(/Količina ·/);await qty.fill('123');
+ await page.evaluate(()=>{const v=window.visualViewport!;Object.defineProperty(v,'height',{configurable:true,value:360});Object.defineProperty(v,'offsetTop',{configurable:true,value:30});v.dispatchEvent(new Event('resize'));});
+ const primary=d.getByRole('button',{name:'Potvrdi unos'});await expect.poll(async()=>{const r=await primary.boundingBox();return r!.y+r!.height}).toBeLessThanOrEqual(390);
+ await expect(qty).toHaveValue('123');await d.getByRole('button',{name:'Zatvori',exact:true}).click();
+ await expect(d).toBeHidden();await expect(open).toBeFocused();await open.click();await expect(qty).toHaveValue('');expect(writes).toBe(0);
 });

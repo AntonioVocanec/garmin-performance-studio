@@ -57,8 +57,8 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
     await page.getByRole('dialog',{name:'Dnevnik je potpun'}).getByRole('button',{name:'Gotovo'}).click();
   }
   async function lookupBarcode(){
-    await page.getByRole('button',{name:'Dodaj unos · Doručak'}).click();
-    await dialog.getByRole('button',{name:'Skeniraj barkod'}).click();
+    await page.getByRole('button',{name:'Radnje obroka · Doručak'}).click();
+    await page.getByRole('button',{name:'Skeniraj barkod'}).click();
     const scanner=page.getByRole('dialog',{name:'Skeniraj barkod'});
     await scanner.getByLabel('Znamenke barkoda').fill(barcode);
     await scanner.getByRole('button',{name:'Pronađi proizvod'}).click();
@@ -101,8 +101,8 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
   await expect(dialog).toBeHidden();
   await closeDay();
   await day(3);
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
-  await dialog.getByRole('button',{name:'Unesi preko AI-ja'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
+  await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
   const photo=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
   await photo.getByRole('button',{name:'Priloži fotografiju'}).click();
   await expect(photo).toBeVisible();

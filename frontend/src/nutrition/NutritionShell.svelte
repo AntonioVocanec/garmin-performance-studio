@@ -157,14 +157,12 @@
  let previousMealsOpen=$state(false), repeatingMeal=$state(false), repeatConfirmation=$state<string|null>(null);
  let mealTextOpen=$state(false),mealTextLoading=$state(false),mealTextSaving=$state(false);
  let MealTextEditor=$state<typeof import('./MealTextEditor.svelte').default>();
- let mealTextTrigger=$state<HTMLButtonElement>();
  let photoOpen=$state(false), photoLoading=$state(false), photoSaving=$state(false);
  let PhotoEditor=$state<typeof import('./MealPhotoEditor.svelte').default>();
  let selectedPhoto=$state<string|null>(null);
  let photoMeal=$state<string|null>(null),mealDescription=$state('');
  let logScanning=$state(false);
  let logBarcode=$state<{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null>(null);
- let barcodeTrigger=$state<HTMLButtonElement>();
  let logReceiving=$state(false), logReceiptError=$state(''), logReceiptNotice=$state('');
  let logReceiptInput=$state<HTMLInputElement>();
  let savingLogFood=$state(false);
@@ -228,7 +226,6 @@
  const quickMealFlow=$derived(mealTextOpen||photoOpen||logScanning||logAddingFood||logReceiving);
  const mealDialogBusy=$derived(busy||savingLogFood||photoSaving||mealTextSaving||repeatingMeal);
  const showMealTabs=$derived(!quickMealFlow&&!editingEntry&&logKind!=='portion');
- const showCameraActions=$derived(showMealTabs&&!repeatConfirmation);
  const sortedMealRecipes=$derived([...recipes].sort((a,b)=>a.name.localeCompare(b.name,'hr')));
  const visibleMealRecipes=$derived.by(()=>{
    const query=normalizeSearchText(logQuery);
@@ -284,11 +281,7 @@
    else if(photoOpen)returnFromPhoto();
    else if(logReceiving)closeLogReceipt();
    else if(logAddingFood)returnFromLogCatalog();
-   else if(logScanning){logScanning=false;void tick().then(()=>barcodeTrigger?.focus())}
- }
- function openQuickMealFlow(flow:()=>void){
-   if(mealTab!=='recent')switchMealTab('recent');
-   flow();
+   else if(logScanning){logScanning=false;void tick().then(()=>logFoodSearch?.focus())}
  }
  function suggestedFoodQuantity(food:Food){
    return recentFoods.find(item=>item.foodId===food.id&&item.unit===food.unit)?.quantity??'';
@@ -864,7 +857,7 @@
  function returnFromMealText(){
    savePhotoDraft(null);
    mealTextOpen=false;
-   void tick().then(()=>mealTextTrigger?.focus());
+   void tick().then(()=>logFoodSearch?.focus());
  }
  async function openMealPhoto(resume=false){
    if(photoLoading)return;
@@ -906,13 +899,13 @@
    const revision=contextRevision;
    await openMeal({meal,trigger});
    if(contextRevision!==revision||!mealDialog.open)return;
-   if(kind==='barcode')openQuickMealFlow(()=>logScanning=true);
-   else openQuickMealFlow(openMealText);
+   if(kind==='barcode')logScanning=true;
+   else await openMealText();
  }
  function returnFromPhoto(){
    savePhotoDraft(null);
    photoOpen=false;
-   void tick().then(()=>mealTextTrigger?.focus());
+   void tick().then(()=>logFoodSearch?.focus());
  }
  async function openLogReceipt(){
    logReceiptError='';
@@ -1705,7 +1698,7 @@
    {:else if logScanning}
      <BarcodePicker {foods} onchoose={chooseLogFood}
        oncreate={(code,product,scanLabel)=>{logBarcode={code,product,scanLabel};logScanning=false;logAddingFood=true}}
-       onback={()=>{logScanning=false;void tick().then(()=>barcodeTrigger?.focus())}}/>
+       onback={()=>{logScanning=false;void tick().then(()=>logFoodSearch?.focus())}}/>
    {:else if logAddingFood}
      <CatalogEditor mode="food" {foods} initialDraft={logDraft} initialName={logQuery.trim()} bind:saving={savingLogFood}
        barcode={logBarcode} savedLabel="Spremi i odaberi" suggestSimilar={!logBarcode} stock={logStock} onexisting={chooseLogFood}
@@ -1874,6 +1867,7 @@
    </div>
  {/if}
  {#if logError}<p class="error" role="alert">{logError}</p>{/if}
+ {#if editingEntry}
  <div class="nutrition-actions">
    {#if editingEntry?.quantityEditable}
    <button class="btn nutrition-primary" disabled={busy}>{confirmShortage&&!editingEntry.plan?'Spremi unatoč manjku':'Spremi količinu'}</button>
@@ -1886,22 +1880,14 @@
    {#if editingEntry?.operation_id || editingEntry?.plan}
      <button class="btn nutrition-delete-entry" type="button" bind:this={entryDeleteTrigger} disabled={busy} onclick={askToDeleteEntry}>Obriši unos</button>
    {/if}
-   {#if !editingEntry && !confirmShortage}
-     <button class="btn" type="submit" value="another" disabled={busy||mealSourcesLoading}>Spremi i dodaj još</button>
-   {/if}
    <button class="btn" type="button" disabled={busy} onclick={()=>mealDialog.close()}>Odustani</button>
- </div></form>
+ </div>
+ {/if}
+ </form>
  {/if}
    </div>
  {#if !editingEntry}
    <footer class="meal-floating-actions">
-     {#if showCameraActions}
-       <div class="meal-camera-actions" role="group" aria-label="Brzi unos">
-         <button type="button" class="btn" bind:this={barcodeTrigger} disabled={mealDialogBusy} onclick={()=>openQuickMealFlow(()=>logScanning=true)}>Skeniraj barkod</button>
-         <button type="button" class="btn" bind:this={mealTextTrigger} disabled={mealTextLoading||mealDialogBusy}
-           onclick={()=>openQuickMealFlow(openMealText)}>{mealTextLoading?'Učitavam AI unos…':'Unesi preko AI-ja'}</button>
-       </div>
-     {/if}
      {#if quickMealFlow}
        <button class="btn" type="button" disabled={mealDialogBusy} onclick={closeQuickMealFlow}>Zatvori brzi unos</button>
      {:else if previousMealsOpen}
@@ -1911,6 +1897,9 @@
          </button>
        {/if}
      {:else}
+       {#if !confirmShortage}
+         <button class="btn" type="submit" form="nutrition-log-form" value="another" disabled={mealDialogBusy||mealSourcesLoading}>Spremi i dodaj još</button>
+       {/if}
        <button class="btn nutrition-primary meal-floating-confirm" type="submit" form="nutrition-log-form" bind:this={logSubmit}
          disabled={mealDialogBusy||mealSourcesLoading}><span aria-hidden="true">✓</span> {confirmShortage?'Spremi unatoč manjku':'Potvrdi unos'}</button>
      {/if}

@@ -108,7 +108,7 @@
 {/if}
 
 <style>
- .previous-meals-list {list-style:none;padding:0;display:grid;gap:.5rem;max-height:14rem;overflow:auto;overscroll-behavior:contain}
+ .previous-meals-list {list-style:none;padding:0;display:grid;gap:.5rem}
  .previous-meals-list li:has(button) {position:relative;padding-inline-end:3.75rem}
  .previous-meals-list li button {position:absolute;inset-block-start:.6rem;inset-inline-end:.6rem;min-width:44px;min-height:44px;font-size:1.25rem}
  .previous-meals-list small {display:block}

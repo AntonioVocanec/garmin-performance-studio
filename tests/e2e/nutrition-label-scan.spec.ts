@@ -31,9 +31,8 @@ test('scans an unknown barcode label, reviews editable nutrition and logs the dr
   const dateInput=page.locator('#date');
   await expect(dateInput).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const day=await dateInput.inputValue();
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
-  const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
-  await dialog.getByRole('button',{name:'Skeniraj barkod'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
+  await page.getByRole('button',{name:'Skeniraj barkod'}).click();
   const meal=page.getByRole('dialog');
   await meal.getByLabel('Znamenke barkoda').fill(code);
   await meal.getByRole('button',{name:'Pronađi proizvod'}).click();

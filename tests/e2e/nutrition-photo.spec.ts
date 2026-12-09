@@ -5,7 +5,7 @@ async function openPhoto(page:Page,byKeyboard=false){
   await mockDashboardApi(page);
   await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
   await page.goto('/#nutrition-overview');
-  await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
   const photoTrigger=page.getByRole('button',{name:'Unesi preko AI-ja',exact:true});
   if(byKeyboard)await photoTrigger.press('Enter');
   else await photoTrigger.click();
@@ -41,7 +41,9 @@ test('opens photo import with keyboard focus and offers a shorter catalogue quer
   await expect(photo.getByLabel('Odaberi fotografiju')).toBeFocused();
   await photo.getByRole('button',{name:'Natrag na ručni unos'}).press('Enter');
   const opener=page.getByRole('button',{name:'Unesi preko AI-ja',exact:true});
-  await expect(opener).toBeFocused();
+  await expect(page.getByRole('searchbox',{name:'Pretraži namirnice'})).toBeFocused();
+  await page.getByRole('button',{name:'Zatvori',exact:true}).press('Enter');
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).press('Enter');
   await opener.press('Enter');
   await photo.getByRole('button',{name:'Priloži fotografiju'}).press('Enter');
   await expect(photo.getByLabel('Odaberi fotografiju')).toBeFocused();
@@ -187,7 +189,9 @@ test('ignores a delayed draft after returning to manual logging',async ({page})=
   release();
   const manual=page.getByRole('dialog',{name:'Dodaj obrok'});
   await expect(manual.getByRole('searchbox',{name:'Pretraži namirnice'})).toBeVisible();
-  await manual.getByRole('button',{name:'Unesi preko AI-ja'}).click();
+  await manual.getByRole('button',{name:'Zatvori',exact:true}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
+  await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
   await photo.getByRole('button',{name:'Priloži fotografiju'}).click();
   await expect(photo.getByText('Zakašnjela juha')).toHaveCount(0);
   await expect(photo.getByLabel('Odaberi fotografiju')).toBeVisible();

@@ -150,6 +150,9 @@
   transform: translateY(-50%);
   overflow: hidden;
 }
+.meal-camera-dialog[open]:has(.meal-entry-tabs) {
+  height:min(50rem, calc(var(--meal-visible-height) - 16px));
+}
 .meal-camera-dialog > .meal-dialog-scroll {
   min-height: 0;
   overflow: auto;
@@ -181,21 +184,16 @@
   color: var(--cyan);
 }
 .meal-floating-actions {
-  display: grid;
-  gap: .5rem;
-  padding-top: .55rem;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:flex-end;
+  gap:.375rem;
 }
 .meal-floating-actions:empty {display:none}
-.meal-floating-actions > .btn {justify-self:end;min-height:44px}
-.meal-floating-confirm {display:inline-flex;align-items:center;gap:.45rem}
-.meal-camera-actions {
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:.35rem;
-}
-.meal-camera-actions .btn {padding:.3rem .2rem;min-height:44px;white-space:normal;text-wrap:balance;font-size:.81rem}
+.meal-floating-actions > .btn {min-height:44px;max-width:100%;white-space:normal}
+.meal-floating-confirm {display:inline-flex;align-items:center;justify-content:center;gap:.45rem}
+.meal-camera-dialog #nutrition-log-form .meal-search-results {max-height:none;overflow:visible}
 .meal-camera-dialog .meal-search-results .meal-choice {display:flex;align-items:center;min-height:44px}
 .meal-choice small {display:block}
 .meal-choice-plus {font-size:1.28rem;color:var(--cyan)}
