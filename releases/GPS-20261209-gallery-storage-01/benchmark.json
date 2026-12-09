@@ -1,0 +1,363 @@
+{
+  "jpegBytes": [
+    81825,
+    109048,
+    177344
+  ],
+  "thumbnailBytes": [
+    3424,
+    3303,
+    3857
+  ],
+  "emptyArchiveMs": {
+    "n": 20,
+    "p50": 7.896,
+    "p95": 9.948,
+    "max": 10.63
+  },
+  "tiers": {
+    "1000": {
+      "dbBytes": 127877120,
+      "backupMs": 552.8,
+      "plan": [
+        [
+          4,
+          0,
+          62,
+          "SEARCH nutrition_meal_photos USING INDEX sqlite_autoindex_nutrition_meal_photos_2 (entry_date=?)"
+        ]
+      ],
+      "timingsMs": {
+        "diary": {
+          "n": 20,
+          "p50": 3.424,
+          "p95": 3.556,
+          "max": 3.794
+        },
+        "metadata": {
+          "n": 20,
+          "p50": 2.371,
+          "p95": 2.488,
+          "max": 2.522
+        },
+        "thumbnail": {
+          "n": 20,
+          "p50": 2.415,
+          "p95": 2.639,
+          "max": 2.702
+        },
+        "jpeg": {
+          "n": 20,
+          "p50": 2.431,
+          "p95": 2.659,
+          "max": 2.661
+        },
+        "upload": {
+          "n": 20,
+          "p50": 11.461,
+          "p95": 12.537,
+          "max": 154.034
+        },
+        "delete": {
+          "n": 20,
+          "p50": 9.048,
+          "p95": 9.51,
+          "max": 9.54
+        },
+        "writeTx": {
+          "n": 20,
+          "p50": 7.414,
+          "p95": 8.141,
+          "max": 149.294
+        },
+        "health": {
+          "n": 20,
+          "p50": 7.942,
+          "p95": 8.198,
+          "max": 8.239
+        },
+        "healthConcurrent": {
+          "n": 20,
+          "p50": 8.034,
+          "p95": 8.811,
+          "max": 11.379
+        },
+        "photoConcurrent": {
+          "n": 20,
+          "p50": 18.316,
+          "p95": 19.502,
+          "max": 21.325
+        }
+      },
+      "browserMs": {
+        "diary": {
+          "n": 20,
+          "p50": 19.418,
+          "p95": 21.113,
+          "max": 298.258
+        },
+        "gallery": {
+          "n": 20,
+          "p50": 11.237,
+          "p95": 12.158,
+          "max": 34.085
+        }
+      }
+    },
+    "5000": {
+      "dbBytes": 637845504,
+      "backupMs": 3004.5,
+      "plan": [
+        [
+          4,
+          0,
+          62,
+          "SEARCH nutrition_meal_photos USING INDEX sqlite_autoindex_nutrition_meal_photos_2 (entry_date=?)"
+        ]
+      ],
+      "timingsMs": {
+        "diary": {
+          "n": 20,
+          "p50": 3.417,
+          "p95": 3.683,
+          "max": 3.765
+        },
+        "metadata": {
+          "n": 20,
+          "p50": 2.396,
+          "p95": 2.735,
+          "max": 2.755
+        },
+        "thumbnail": {
+          "n": 20,
+          "p50": 2.411,
+          "p95": 2.615,
+          "max": 2.992
+        },
+        "jpeg": {
+          "n": 20,
+          "p50": 2.452,
+          "p95": 2.881,
+          "max": 2.899
+        },
+        "upload": {
+          "n": 20,
+          "p50": 21.885,
+          "p95": 24.523,
+          "max": 26.561
+        },
+        "delete": {
+          "n": 20,
+          "p50": 18.371,
+          "p95": 20.197,
+          "max": 25.9
+        },
+        "writeTx": {
+          "n": 20,
+          "p50": 17.95,
+          "p95": 20.046,
+          "max": 21.797
+        },
+        "health": {
+          "n": 20,
+          "p50": 16.264,
+          "p95": 18.662,
+          "max": 19.977
+        },
+        "healthConcurrent": {
+          "n": 20,
+          "p50": 16.272,
+          "p95": 18.125,
+          "max": 19.192
+        },
+        "photoConcurrent": {
+          "n": 20,
+          "p50": 36.839,
+          "p95": 40.685,
+          "max": 42.755
+        }
+      },
+      "browserMs": {
+        "diary": {
+          "n": 20,
+          "p50": 19.017,
+          "p95": 19.944,
+          "max": 128.284
+        },
+        "gallery": {
+          "n": 20,
+          "p50": 11.203,
+          "p95": 12.901,
+          "max": 32.337
+        }
+      }
+    },
+    "10000": {
+      "dbBytes": 1275346944,
+      "backupMs": 7875.8,
+      "plan": [
+        [
+          4,
+          0,
+          62,
+          "SEARCH nutrition_meal_photos USING INDEX sqlite_autoindex_nutrition_meal_photos_2 (entry_date=?)"
+        ]
+      ],
+      "timingsMs": {
+        "diary": {
+          "n": 20,
+          "p50": 4.265,
+          "p95": 5.016,
+          "max": 6.012
+        },
+        "metadata": {
+          "n": 20,
+          "p50": 2.749,
+          "p95": 3.669,
+          "max": 3.888
+        },
+        "thumbnail": {
+          "n": 20,
+          "p50": 3.193,
+          "p95": 5.017,
+          "max": 6.92
+        },
+        "jpeg": {
+          "n": 20,
+          "p50": 3.071,
+          "p95": 3.699,
+          "max": 6.801
+        },
+        "upload": {
+          "n": 20,
+          "p50": 38.088,
+          "p95": 68.053,
+          "max": 73.34
+        },
+        "delete": {
+          "n": 20,
+          "p50": 33.329,
+          "p95": 43.513,
+          "max": 61.722
+        },
+        "writeTx": {
+          "n": 20,
+          "p50": 32.334,
+          "p95": 61.294,
+          "max": 68.647
+        },
+        "health": {
+          "n": 20,
+          "p50": 27.398,
+          "p95": 48.656,
+          "max": 155.404
+        },
+        "healthConcurrent": {
+          "n": 20,
+          "p50": 27.6,
+          "p95": 39.087,
+          "max": 199.831
+        },
+        "photoConcurrent": {
+          "n": 20,
+          "p50": 67.538,
+          "p95": 195.271,
+          "max": 232.094
+        }
+      },
+      "browserMs": {
+        "diary": {
+          "n": 20,
+          "p50": 19.633,
+          "p95": 23.132,
+          "max": 132.698
+        },
+        "gallery": {
+          "n": 20,
+          "p50": 13.756,
+          "p95": 37.568,
+          "max": 37.838
+        }
+      }
+    }
+  },
+  "finalBuild10000BrowserMs": {
+    "diary": {
+      "n": 20,
+      "p50": 18.628,
+      "p95": 21.406,
+      "max": 144.038
+    },
+    "gallery": {
+      "n": 20,
+      "p50": 12.98,
+      "p95": 15.363,
+      "max": 31.005
+    }
+  },
+  "slowNetwork": {
+    "thumbnailMs": 75.89320000000009,
+    "fullMs": 1561.5838000000003,
+    "fullRequests": 1,
+    "pagerShiftPx": 0,
+    "latency": 200,
+    "downloadBytesPerSec": 64000
+  },
+  "soak": {
+    "samples": [
+      {
+        "cycles": 10,
+        "heapBytes": 4163820,
+        "dom": {
+          "documents": 3,
+          "nodes": 3637,
+          "jsEventListeners": 115
+        },
+        "liveElements": 1406,
+        "mountedImages": 0,
+        "rendererAndGpuPrivateMiB": 83.3
+      },
+      {
+        "cycles": 40,
+        "heapBytes": 4317080,
+        "dom": {
+          "documents": 3,
+          "nodes": 3637,
+          "jsEventListeners": 115
+        },
+        "liveElements": 1406,
+        "mountedImages": 0,
+        "rendererAndGpuPrivateMiB": 107.7
+      },
+      {
+        "cycles": 80,
+        "heapBytes": 4400688,
+        "dom": {
+          "documents": 3,
+          "nodes": 3637,
+          "jsEventListeners": 115
+        },
+        "liveElements": 1406,
+        "mountedImages": 0,
+        "rendererAndGpuPrivateMiB": 93.8
+      },
+      {
+        "cycles": 120,
+        "heapBytes": 4482860,
+        "dom": {
+          "documents": 3,
+          "nodes": 3637,
+          "jsEventListeners": 115
+        },
+        "liveElements": 1406,
+        "mountedImages": 0,
+        "rendererAndGpuPrivateMiB": 122.7
+      }
+    ],
+    "imageHttpStatuses": {
+      "200": 6,
+      "304": 11
+    },
+    "errors": []
+  }
+}

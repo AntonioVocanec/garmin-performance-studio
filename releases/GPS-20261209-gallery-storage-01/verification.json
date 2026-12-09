@@ -1,0 +1,35 @@
+{
+  "backendTestsPassed": 204,
+  "browserTestsPassed": {
+    "chromium": 16,
+    "firefox": 16
+  },
+  "typecheck": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "build": "passed (existing ECharts chunk warning)",
+  "baselineFailure": "Gallery had no preview while original was held",
+  "diaryBlobAccessDeniedDuringTests": true,
+  "backupsVerifiedRowsForeignKeysAndIntegrity": [
+    1000,
+    5000,
+    10000
+  ],
+  "productionPhotoHttpStatuses": {
+    "loopback": [
+      200,
+      304,
+      200,
+      304
+    ],
+    "tailnet": [
+      200,
+      304,
+      200,
+      304
+    ]
+  },
+  "physicalAndroid": "unverified; Android tailnet peer offline, adb unavailable",
+  "testMutations": "isolated databases only"
+}
