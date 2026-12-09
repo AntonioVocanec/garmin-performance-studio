@@ -35,38 +35,51 @@ def finite(value):
         return None
 
 
-def store_observations(core, day, values, source, fetched_at):
+_UPSERT_OBSERVATION = """INSERT INTO health_observations VALUES (?,?,?,?,?)
+    ON CONFLICT(observation_date,metric) DO UPDATE SET value=excluded.value,
+    source=excluded.source,fetched_at=excluded.fetched_at
+    WHERE excluded.fetched_at>=health_observations.fetched_at"""
+_UPSERT_COVERAGE = """INSERT INTO health_fetches VALUES (?,?,?,?,?) ON CONFLICT(observation_date,source)
+    DO UPDATE SET status=excluded.status,attempted_at=excluded.attempted_at,message=excluded.message
+    WHERE excluded.attempted_at>=health_fetches.attempted_at"""
+
+
+def _observation_rows(day, values, source, fetched_at):
     date.fromisoformat(day)
+    for metric, value in values.items():
+        number = finite(value)
+        if metric in METRICS and number is not None:
+            yield day, metric, number, source, fetched_at
+
+
+def store_observations(core, day, values, source, fetched_at):
     with core.archive_connection() as db:
-        for metric, value in values.items():
-            number = finite(value)
-            if metric in METRICS and number is not None:
-                db.execute('''INSERT INTO health_observations VALUES (?,?,?,?,?)
-                    ON CONFLICT(observation_date,metric) DO UPDATE SET value=excluded.value,
-                    source=excluded.source,fetched_at=excluded.fetched_at
-                    WHERE excluded.fetched_at>=health_observations.fetched_at''', (day,metric,number,source,fetched_at))
+        db.executemany(_UPSERT_OBSERVATION, _observation_rows(day, values, source, fetched_at))
 
 
-def store_results(core, results, start, end, sleep=None):
-    sleep = sleep if sleep is not None else core.normalize_sleep({}, results.get('sleepHistory', {}).get('data', []))
-    rows = core.daily_trends(results, sleep)
+def store_results(core, results, start, end, sleep=None, *, rows=None):
+    if rows is None:
+        if sleep is None:
+            sleep = core.normalize_sleep({}, results.get('sleepHistory', {}).get('data', []))
+        rows = core.daily_trends(results, sleep)
+    calendar = days(start, end)
     for source, result in results.items():
         relevant = [k for k, definition in METRICS.items() if definition[0] == source]
         if not relevant:
             continue
         fetched = result.get('_fetchedAt') or datetime.now(timezone.utc).isoformat(timespec='seconds')
+        observations = []
         if result.get('ok'):
             for row in rows:
                 day = str(row.get('date', ''))[:10]
-                if str(start) <= day <= str(end):
-                    store_observations(core, day, {k:row.get(k) for k in relevant}, source, fetched)
+                if calendar and calendar[0] <= day <= calendar[-1]:
+                    observations.extend(_observation_rows(day, {k: row.get(k) for k in relevant}, source, fetched))
+        status = 'available' if result.get('ok') and not result.get('partial') else 'failed'
+        message = str(result.get('message') or '')[:200] or None
+        # A source's measurements and its coverage become visible in the same transaction.
         with core.archive_connection() as db:
-            for day in days(start,end):
-                db.execute('''INSERT INTO health_fetches VALUES (?,?,?,?,?) ON CONFLICT(observation_date,source)
-                    DO UPDATE SET status=excluded.status,attempted_at=excluded.attempted_at,message=excluded.message
-                    WHERE excluded.attempted_at>=health_fetches.attempted_at''',
-                    (day,source,'available' if result.get('ok') and not result.get('partial') else 'failed',fetched,
-                     str(result.get('message') or '')[:200] or None))
+            db.executemany(_UPSERT_OBSERVATION, observations)
+            db.executemany(_UPSERT_COVERAGE, ((day, source, status, fetched, message) for day in calendar))
 
 
 def read_history(core, start, end, metrics):

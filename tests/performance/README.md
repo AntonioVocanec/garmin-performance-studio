@@ -24,3 +24,14 @@ pnpm exec playwright test -c playwright.performance.config.ts module-navigation.
 ```
 
 Scenarij po konfiguraciji otvara 20 novih konteksta Chromiuma. Mjeri prvi uporabivi dnevnik, prvi stvarni klik na unos, hladnu i toplu navigaciju četirima modulima, promjene datuma i povratak nakon prekida izvora. Uspoređuj isti viewport, usporavanje CPU-a, mrežu i odgovore izvora. Rezultati i Chromeov trag za četverostruko usporeni CPU spremaju se u `tmp/navigation-<oznaka>.jsonl` i `tmp/trace-<oznaka>.json`.
+
+
+## Latencija produkcijskog Pregleda
+
+U korijenu izdvojene radne kopije pokreni sljedeću naredbu s dva ovlaštena izvora iste verzije. Zamijeni datum datumom s usporedivim zapisima. Mjerenje otvara nove kontekste i naizmjenično mijenja redoslijed preglednika i adresa. U svakoj kombinaciji ponavlja prvi ulazak iz dnevnika, povratak uz valjan cache i ručno osvježavanje istog dana.
+
+```powershell
+node tests/performance/production-latency.cjs naziv-mjerenja http://127.0.0.1:8787 https://ime-posluzitelja 2026-12-06 20
+```
+
+Trajanja, veličine i statusi izvora spremaju se u `tmp/latency-naziv-mjerenja.jsonl`. Nova oznaka pokreće zasebnu seriju. Ista oznaka nastavlja prekinutu seriju. Firefox izvještava o vremenu od parsiranja do potvrđenog prikaza. Chromium dodatno izvještava o JavaScriptu, stilu i layoutu putem CDP-a.

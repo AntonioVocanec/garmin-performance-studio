@@ -56,7 +56,11 @@ for(const mode of modes) test('module navigation '+mode, async({browser,baseURL}
           const durations=tasks.filter(([s]:number[])=>s>=start).map(([,v]:number[])=>v);
           let display=0,opened=0;
           for(const [t,show] of skeleton){if(t<start)continue;if(show)opened=t;else if(opened){display+=t-opened;opened=0}}
-          return {tbt:durations.reduce((s:number,v:number)=>s+Math.max(0,v-50),0),long:durations.length,maxTask:Math.max(0,...durations),
+          const assets = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(r=>new URL(r.name).pathname.startsWith('/assets/'));
+          const overlappingAssets = assets.filter(r=>r.startTime<start && r.responseEnd>=start).map(r=>new URL(r.name).pathname.split('/').pop());
+          const assetBytes = assets.reduce((sum,r)=>sum+r.encodedBodySize,0);
+          const dateRequests=(performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter(r=>r.startTime>=start&&new URL(r.name).pathname.startsWith('/api/nutrition/')).map(r=>[new URL(r.name).pathname,Math.round(r.requestStart-start),Math.round(r.responseEnd-start)]);
+          return {overlappingAssets, assetBytes, dateRequests, tbt:durations.reduce((s:number,v:number)=>s+Math.max(0,v-50),0),long:durations.length,maxTask:Math.max(0,...durations),
             cls:shifts.filter(([t]:number[])=>t>=start).reduce((s:number,[,v]:number[])=>s+v,0),visual:click>=start&&frame>=click?frame-click:null,skeleton:display+(opened?performance.now()-opened:0)};
         },from);
         fs.appendFileSync('tmp/navigation-'+version+'.jsonl',JSON.stringify({name,mode,repetition,usable,...result,requests:calls.length-pos,paths:calls.slice(pos).map(c=>c.path),errors:[...errors]})+'\n');

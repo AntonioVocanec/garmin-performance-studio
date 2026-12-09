@@ -6,16 +6,43 @@ import { whenDashboardView } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
 
 let chartModulePromise;
-const chartModule=()=>chartModulePromise??=(import("../lib/charts").catch(error=>{chartModulePromise=null;throw error}));
+let chartRange = null, chartAnnotations = [];
+const chartModule=()=>chartModulePromise??=(import("../lib/charts").then(module => {
+  module.setChartDateRange(chartRange?.start || null, chartRange?.end || null);
+  module.setChartAnnotations(chartAnnotations);
+  return module;
+}).catch(error=>{chartModulePromise=null;throw error}));
 const pendingCharts=new Map();
-function flushChart(id) {
-  const request=pendingCharts.get(id), target=document.getElementById(id);
-  if(!request || !target)return;
-  if(target.closest("[hidden],details:not([open])"))return;
-  void chartModule().then(module=>{
-    if(pendingCharts.get(id)!==request || target!==document.getElementById(id) || target.closest("[hidden],details:not([open])"))return;
+// Wait for a brief tab visit to settle before the first chart download.
+let firstChartTimer;
+function flushChart(id, settled = false) {
+  const request = pendingCharts.get(id), target = document.getElementById(id);
+  if (!request || !target || target.closest("[hidden],details:not([open])")) return;
+  if (!chartModulePromise && !settled) {
+    if (firstChartTimer === undefined) {
+      firstChartTimer = setTimeout(() => {
+        firstChartTimer = undefined;
+        for (const chartId of pendingCharts.keys()) flushChart(chartId, true);
+      }, 120);
+    }
+    return;
+  }
+  void chartModule().then(module => {
+    if (pendingCharts.get(id) !== request || target !== document.getElementById(id) || target.closest("[hidden],details:not([open])")) return;
     pendingCharts.delete(id);
     module[request.method](...request.args);
+  }).catch(() => {
+    if (pendingCharts.get(id) !== request || target !== document.getElementById(id)) return;
+    pendingCharts.delete(id);
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn';
+    retry.textContent = 'Graf se nije učitao. Pokušaj ponovno';
+    retry.onclick = () => {
+      history.replaceState({...history.state, moduleRetryDate:document.getElementById('date').value}, '');
+      location.reload();
+    };
+    target.replaceChildren(retry);
   });
 }
 function chartRenderer(method) {
@@ -32,6 +59,7 @@ const disposeChartsInside=container=>{
   }
   if(chartModulePromise)void chartModulePromise.then(module=>module.disposeChartsInside(container));
 };
+const renderEcgWaveform=chartRenderer('renderEcgWaveform');
 const renderLineChart=chartRenderer('renderLineChart');
 const renderIntradayLineChart=chartRenderer('renderIntradayLineChart');
 const renderPairLineChart=chartRenderer('renderPairLineChart');
@@ -99,7 +127,8 @@ const $=id=>document.getElementById(id), dateInput=$("date");
     selectedHistoryWindow=mode;activeHistoryRange=range;
     window.dispatchEvent(new CustomEvent('analytics:range',{detail:range}));
     historyWindowError.textContent="";
-    void chartModule().then(module=>module.setChartDateRange(range?.start||null,range?.end||null));
+    chartRange = range;
+    if(chartModulePromise) void chartModulePromise.then(module=>module.setChartDateRange(chartRange?.start||null,chartRange?.end||null));
     syncHistoryWindowControls();
   };
   const openCustomHistoryRange=()=>{
@@ -298,11 +327,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
           ?`Garmin još uspostavlja osobnu bazu · ${num(calibrationDays)} dana.`
           :`Osobna Garminova baza · ${num(calibrationDays)} dana.`;
       if(result.message)$("skin-temperature-date").title=result.message;
-      const charts=await chartModule();
-      if(controller.signal.aborted||dateInput.value!==target)return;
-      charts.disposeChartsInside(chart);
+      disposeChartsInside(chart);
       if(available>=2){
-        charts.renderLineChart("skin-temperature-chart",history,"deviationC",{
+        renderLineChart("skin-temperature-chart",history,"deviationC",{
           color:"#f2a98b",height:170,unit:" °C",referenceLine:{value:0},dateKey:"date",
           formatValue:value=>`${value>0?"+":value<0?"−":""}${num(Math.abs(value),1)}`,
           ariaLabel:"Garminovo noćno odstupanje temperature kože od osobne baze tijekom 28 noći",sourceLabel:"Garmin Connect",
@@ -337,7 +364,6 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }).join(""):'<div class="empty-chart">Nema Garmin ECG očitanja za dostupno razdoblje.</div>';
   };
   const renderEcgSignal=(reading,waveform,loading=false,message=null)=>{
-    const id=String(reading?.id||selectedEcgId||"");
     $("ecg-rhythm").textContent=reading?rhythmLabel(reading.rhythmClassification):"Nema ECG zapisa";
     $("ecg-date").textContent=reading?`${fmtIsoDay(reading.date)} · ${fmtDateTime(reading.localTime)}`:"Garmin nije vratio ECG očitanja.";
     $("ecg-heart-rate").textContent=reading?.heartRateAverage==null?"—":`${num(reading.heartRateAverage)} bpm`;
@@ -346,7 +372,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(loading){$("ecg-sample-count").textContent="Učitavam signal…";chart.innerHTML='<div class="loading">Dohvaćam detalje odabranog ECG zapisa…</div>';return}
     if(waveform?.samples?.length>=2&&Number(waveform.sampleRate)>0){
       $("ecg-sample-count").textContent=`${num(waveform.durationSeconds,0)} s · ${num(waveform.sampleCount)} uzoraka`;
-      void chartModule().then(charts=>{if(selectedEcgId===id)charts.renderEcgWaveform("ecg-waveform-chart",waveform.samples,waveform.sampleRate,waveform.sampleStride,waveform.durationSeconds,`Garmin ECG signal od ${fmtIsoDay(reading.date)}; sirovi zapis bez dijagnostičke interpretacije`)});
+      renderEcgWaveform("ecg-waveform-chart",waveform.samples,waveform.sampleRate,waveform.sampleStride,waveform.durationSeconds,`Garmin ECG signal od ${fmtIsoDay(reading.date)}; sirovi zapis bez dijagnostičke interpretacije`);
     }else{
       $("ecg-sample-count").textContent="Signal nije dostupan";
       chart.innerHTML=`<div class="empty-chart">${escapeHtml(message||"Za ovo očitanje Garmin nije vratio detaljni signal.")}</div>`;
@@ -1235,14 +1261,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }).join(""):`${activityNote}<div class="quiet">${activitySource?.partial?"Nema aktivnosti među dostupnim zapisima; povijest je djelomična.":"Nema zabilježenih aktivnosti u dostupnoj povijesti."}</div>`;
   };
   const activityScrollBehavior=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
-  const scrollToActivityDetails=()=>{
-    const target=$("activity-details");if(!target)return;
-    requestAnimationFrame(()=>{
-      const tabs=document.querySelector(".dashboard-tabs"),quick=document.querySelector(".quick-nav"),stickyBottom=Math.max(tabs?.getBoundingClientRect().bottom||0,quick?.getBoundingClientRect().bottom||0)+12;
-      const top=Math.max(0,window.scrollY+target.getBoundingClientRect().top-stickyBottom);
-      window.scrollTo({top,behavior:activityScrollBehavior()});
-    });
-  };
+  const scrollToActivityDetails=()=>window.dispatchEvent(new Event('dashboard:scroll-activity'));
   const selectActivity=async(id,scrollIntoView=false,providedActivity=null)=>{
     id=String(id||"");const activity=providedActivity||visibleActivities.find(item=>String(item.id)===id);if(!activity||!id)return;
     const activityDisclosure=$("activity-details")?.closest("details.section-disclosure");if(activityDisclosure && scrollIntoView){
@@ -1358,7 +1377,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     renderLifeEventPatterns(data?.eventHistory||events,lastDashboardPayload);
   };
   let baseChartAnnotations=[],dashboardChartAnnotations=[];
-  const updateChartAnnotations=()=>void chartModule().then(module=>module.setChartAnnotations(dashboardChartAnnotations));
+  const updateChartAnnotations=()=>{
+    chartAnnotations = dashboardChartAnnotations;
+    if(chartModulePromise) void chartModulePromise.then(module=>module.setChartAnnotations(chartAnnotations));
+  };
   const chartDate=value=>{const date=String(value||"").slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(date)?date:null};
   const makeDashboardAnnotations=payload=>{
     const n=payload.normalized||{},training=n.training||{},calendar=training.trainingPatterns?.dailyRunCalendar||[],activityMap=new Map();
@@ -1795,8 +1817,11 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }).join("")||'<div class="blood-lab-empty">Nijedan spremljeni rezultat ne odgovara odabranom filtru. Promijeni filtre za prikaz cijele arhive.</div>';
   };
   const loadBloodLabReports=async()=>{
+    const priorMessage = bloodLabStatus.textContent;
     try{
       const payload=await getBloodLabReports();bloodLabAiConfigured=payload.aiConfigured;bloodLabAiStatus=payload.aiStatus||null;renderBloodLabHistory(payload.reports||[]);
+      syncBloodLabControls();
+      if (bloodLabStatus.textContent !== priorMessage) return;
       const last=bloodLabAiStatus,when=last?.checkedAt?new Date(last.checkedAt).toLocaleString("hr-HR"):null;
       bloodLabStatus.className="journal-status";
       if(!bloodLabAiConfigured)bloodLabStatus.textContent="OpenAI API ključ nije konfiguriran. Dodaj OPENAI_API_KEY u .env i ponovno pokreni dashboard.";
@@ -1804,8 +1829,14 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       else if(last?.state==="checking")bloodLabStatus.textContent="OpenAI analiza je u tijeku. PDF se obrađuje samo za ovaj zahtjev.";
       else if(last?.message)bloodLabStatus.textContent=`OpenAI ključ je konfiguriran · zadnji pokušaj ${when||"od pokretanja"}: ${last.message}`;
       else bloodLabStatus.textContent=`OpenAI API ključ konfiguriran · dostupnost i kvota nisu provjerene. To se utvrđuje tek pri analizi (${payload.model||"model nije naveden"}); PDF se šalje samo nakon tvoje potvrde.`;
+    }catch(error){
+      bloodLabAiConfigured=false;
       syncBloodLabControls();
-    }catch(error){bloodLabAiConfigured=false;syncBloodLabControls();bloodLabStatus.className="journal-status error";bloodLabStatus.textContent=error.message;bloodLabHistory.innerHTML='<div class="blood-lab-empty">Lokalna arhiva nalaza trenutačno nije dostupna.</div>'}
+      if (bloodLabStatus.textContent === priorMessage) {
+        bloodLabStatus.className="journal-status error";
+        bloodLabStatus.textContent=error.message;
+      }
+      bloodLabHistory.innerHTML='<div class="blood-lab-empty">Lokalna arhiva nalaza trenutačno nije dostupna.</div>'}
   };
   $("blood-lab-file").addEventListener("change",()=>{
     if(bloodLabBusy||bloodLabAnalysis)return;
@@ -1979,6 +2010,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   function flushVisibleCharts(){for(const id of pendingCharts.keys())flushChart(id)}
   document.addEventListener("toggle", flushVisibleCharts, true);
   window.addEventListener("resize", flushVisibleCharts);
+  window.addEventListener("dashboard:navigation", flushVisibleCharts);
   syncHistoryWindowControls();
   void load(false,initial);
 }

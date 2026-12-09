@@ -27,7 +27,7 @@ export default defineConfig({
             {
               name: "echarts",
               test: /(?:^|[\\/])node_modules[\\/](?:echarts|zrender)[\\/]/,
-              maxSize: 450 * 1024,
+              // Charts are imported as a unit. One on-demand vendor request leaves HTTP/1 connections for the selected day.
               priority: 10,
             },
           ],

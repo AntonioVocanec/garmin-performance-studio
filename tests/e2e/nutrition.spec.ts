@@ -232,6 +232,7 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
     await dateInput.dispatchEvent('change');
     await expect(diary).toBeVisible();
     await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',day);
+    await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
   }
   async function stock(){
     const res = await request.get('/api/nutrition/inventory');

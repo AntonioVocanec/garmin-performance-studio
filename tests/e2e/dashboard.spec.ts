@@ -5,6 +5,9 @@ async function showView(page: Page, name: "Pregled" | "Trening & Load" | "Labora
   const tab = page.getByRole("tab", { name });
   if (await tab.getAttribute("aria-selected") !== "true") await tab.click();
   await expect(tab).toHaveAttribute("aria-selected", "true");
+  const panel = page.locator('#' + await tab.getAttribute('aria-controls'));
+  await expect(panel).toHaveAttribute('data-rendered-date', await page.locator('#date').inputValue());
+  await expect(panel).toHaveAttribute('data-ready-state', /ready|stale/);
 }
 
 async function openDisclosure(page: Page, id: string) {
@@ -300,6 +303,7 @@ test("shows Garmin VO₂ max with its sparse ninety-day history", async ({ page 
   await expect(page.locator("#garmin-vo2max-value")).toHaveText("59,6");
   await expect(page.locator("#garmin-vo2max-change")).toHaveText("+3,8");
   await expect(page.locator("#garmin-vo2max-coverage")).toHaveText("3/90");
+  await page.locator("#garmin-vo2max-chart").scrollIntoViewIfNeeded();
   await expect(page.locator("#garmin-vo2max-chart canvas")).toBeVisible();
   await expect(page.locator("#garmin-vo2max-chart")).toHaveAttribute("role", "img");
   await expect(page.locator("#garmin-vo2max-note")).toContainText("dani bez podatka nemaju vlastitu procjenu");
@@ -962,8 +966,17 @@ test("combines multiple PDF reports while preserving each measurement's source a
 
 test("rejects too many PDF files without sending them for analysis", async ({ page }) => {
   const { bloodLabUploads } = await mockDashboardApi(page);
+  let finish!: () => void;
+  const delayed = new Promise<void>(resolve => { finish = resolve; });
+  await page.route("**/api/lab-reports", async route => {await delayed; await route.fallback()});
   await page.goto("/#blood-labs");
+  await expect(page.locator("#startup-status")).toHaveCount(0);
   await page.locator("#blood-lab-file").setInputFiles(Array.from({ length: 11 }, (_, index) => ({ name: `nalaz-${index}.pdf`, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 test") })));
+  await expect(page.locator("#blood-lab-status")).toContainText("najviše 10");
+  const response = page.waitForResponse(r => new URL(r.url()).pathname === "/api/lab-reports");
+  finish();
+  await response;
+  await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   await expect(page.locator("#blood-lab-status")).toContainText("najviše 10");
   await expect(page.locator(".blood-lab-file-row")).toHaveCount(0);
   await expect(page.locator("#blood-lab-analyze")).toBeDisabled();

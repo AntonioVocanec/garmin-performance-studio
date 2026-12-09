@@ -69,7 +69,11 @@
       const clock = gate.querySelector('time');
       const daily = document.documentElement.hasAttribute('data-daily-entry');
       // History state belongs to this entry and is available before navigation timing is finalized.
-      const saved = daily ? history.state?.nutritionDate : null;
+      const saved = history.state?.moduleRetryDate ?? (daily ? history.state?.nutritionDate : null);
+      if (history.state?.moduleRetryDate) {
+        const {moduleRetryDate, ...state} = history.state;
+        history.replaceState(state, '');
+      }
       const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Zagreb'}).format(new Date());
       clock.dateTime = typeof saved === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(saved) && Number.isFinite(Date.parse(saved)) ? saved : today;
       function reveal() {

@@ -42,6 +42,8 @@
  const nutrientTabs = [{id:'energy',label:'Energija'}, {id:'micros',label:'Vitamini i minerali'}] as const;
  type NutrientTab = typeof nutrientTabs[number]['id'];
  let nutrientTab = $state<NutrientTab>('energy');
+ let openedMicrosDate = $state('');
+ $effect(() => { if (nutrientTab === 'micros' && diary) openedMicrosDate = diary.date; });
  let nutrientTouch: {id:number;x:number;y:number}|null = null;
 
  function nutrientKey(event:KeyboardEvent){
@@ -76,6 +78,7 @@
  let foodEdit=$state<Food|null>(null),recipeEdit=$state<Recipe|null>(null),search=$state(''),recipeFilter=$state('');
  let editorOpen=$state(false),editorVersion=$state(0);
  let receiptDialog:HTMLDialogElement;
+ let receiptOpened = $state(false);
  let receiptSearch=$state<HTMLInputElement>(),receiptAmount=$state<HTMLInputElement>();
  let recipeAction=$state('');
  let savingRecipe=$state(false);
@@ -691,6 +694,10 @@
    receiptLocation='pantry';
    receiptDate=receiptToday();
    receiptCost='';
+   receiptOpened = true;
+   const revision = contextRevision;
+   await tick();
+   if(!active || revision !== contextRevision || receiptDialog.open)return;
    receiptDialog.showModal();
    if(food){await tick();receiptAmount?.focus()}
  }
@@ -1168,7 +1175,7 @@
        </div>
        <div role="tabpanel" id="nutrition-nutrient-panel-micros" aria-labelledby="nutrition-nutrient-tab-micros"
          tabindex="0" hidden={nutrientTab!=='micros'}>
-         {#if diary}{#key diary.date}
+         {#if diary && (nutrientTab==='micros' || openedMicrosDate===diary.date)}{#key diary.date}
            <DailyMicronutrients goals={diary.micronutrientGoals} labels={diaryMealLabels} items={diary.micronutrients} entries={diary.entries}/>
          {/key}{:else if loading && nutrientTab==='micros'}
            <DaySkeleton kind="micros" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
@@ -1544,6 +1551,7 @@
  {#if completionSummary}<DiaryCompletionDialog summary={completionSummary} onclose={closeCompletion}/>{/if}
  <dialog class="panel nutrition-dialog" bind:this={receiptDialog}
    onclose={()=>{if(!receiptDialog.open)receiptAddingFood=false}} oncancel={(e)=>{if(busy||savingReceiptFood)e.preventDefault()}} aria-labelledby="nutrition-receipt-title">
+   {#if receiptOpened}
    <article>
      {#if receiptAddingFood}
        <h3 id="nutrition-receipt-title">Nova namirnica</h3>
@@ -1590,7 +1598,8 @@
        </form>
      {/if}
    </article>
- </dialog>
+  {/if}
+  </dialog>
  {#snippet recipeEditor(existing:Recipe|null,draft:AiRecipeDraft|null)}
    <CatalogEditor mode="recipe" bind:saving={savingRecipe} {foods} recipe={existing} recipeDraft={draft}
      categories={recipeCategories} onIngredientReceipt={openReceipt} stock={stockByFood(inventoryLots)}

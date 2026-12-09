@@ -1,7 +1,7 @@
 import type { InitialDashboard } from './startup';
 import { mount } from 'svelte';
 import App from './App.svelte';
-import { initializeDashboardViews, whenDashboardView } from './lib/dashboardViews';
+import { initializeDashboardViews, viewIsActive, whenDashboardView } from './lib/dashboardViews';
 import { getDashboard } from './lib/api';
 import './analytics/analytics.css';
 
@@ -13,6 +13,14 @@ export function mountDashboard(initial: InitialDashboard) {
   date.value = initial.date;
   mount(App, {target: root});
   initializeDashboardViews();
+
+  function retryModule(anchor?: string) {
+    // A failed native module can stay in the document's module map until reload.
+    const url = new URL(location.href);
+    if (anchor) url.hash = anchor;
+    history.replaceState({...history.state, moduleRetryDate:date.value}, '', url);
+    location.reload();
+  }
 
   let loading = false;
   let opening = initial;
@@ -47,7 +55,7 @@ export function mountDashboard(initial: InitialDashboard) {
         notice.querySelector('[role=status]')!.textContent = 'Pregled se nije učitao.';
         const retry = notice.querySelector('button')!;
         retry.hidden = false;
-        retry.onclick = () => { notice.hidden = true; void openDashboard(); };
+        retry.onclick = () => retryModule();
       }
     } finally {
       loading = false;
@@ -57,50 +65,71 @@ export function mountDashboard(initial: InitialDashboard) {
   window.addEventListener('dashboard:navigation',openDashboard);
   void openDashboard();
 
-  const nutritionRoot = document.getElementById('nutrition-root');
-  if (nutritionRoot) {
-    const openNutrition = async () => {
-      if (shell.dataset.activeView !== 'nutrition') return;
-      window.removeEventListener('dashboard:navigation', openNutrition);
-      try {
-        const {default: NutritionShell} = await import('./nutrition/NutritionShell.svelte');
-        nutritionRoot.textContent = '';
-        mount(NutritionShell, {target: nutritionRoot});
-      } catch {
-        window.dispatchEvent(new Event('nutrition:initial-error'));
-        nutritionRoot.textContent = 'Prehrana se nije učitala. Osvježi stranicu za ponovni pokušaj.';
-        window.addEventListener('dashboard:navigation', openNutrition);
+  function mountOnOpen(
+    view: Parameters<typeof viewIsActive>[0],
+    id: string,
+    load: () => Promise<(target: HTMLElement) => void>,
+  ) {
+    // The navigation builds disclosure containers on their owning tab's first visit.
+    whenDashboardView(view, () => {
+      const target = document.getElementById(id);
+      if (!target) return;
+      const events = new AbortController();
+      // The weather component owns the toggle for its initially hidden panel.
+      const visible = () => viewIsActive(view) && (id === 'weather-root' || !target.closest('[hidden],details:not([open])'));
+      let waiting = false;
+      async function check() {
+        if (waiting || !visible()) return;
+        waiting = true;
+        try {
+          const initialize = await load();
+          if (!visible()) return;
+          initialize(target!);
+          events.abort();
+        } catch {
+          events.abort();
+          if (view === 'nutrition') window.dispatchEvent(new Event('nutrition:initial-error'));
+          const retry = document.createElement('button');
+          retry.className = 'btn';
+          retry.textContent = 'Pokušaj ponovno';
+          const message = document.createElement('p');
+          message.setAttribute('role', 'status');
+          message.textContent = 'Odjeljak se nije učitao.';
+          target!.append(message, retry);
+          retry.onclick = () => retryModule(id === 'nutrition-root' ? 'nutrition-overview' : id);
+        } finally {
+          waiting = false;
+        }
       }
-    };
-    window.addEventListener('dashboard:navigation', openNutrition);
-    void openNutrition();
+      window.addEventListener('dashboard:navigation', check, {signal:events.signal});
+      if (target.closest('details')) document.addEventListener('toggle', check, {capture:true, signal:events.signal});
+      if (view === 'lab') window.addEventListener('dashboard:lab-panel', check, {signal:events.signal});
+      void check();
+    });
   }
 
-  whenDashboardView('overview', async () => {
-    const weather = document.getElementById('weather-root');
-    const recovery = document.getElementById('recovery-root');
-    const [forecast, contributions] = await Promise.all([import('./WeatherForecast.svelte'), import('./analytics/RecoveryContributions.svelte')]);
-    whenDashboardView('overview', () => {
-      if (weather) mount(forecast.default, {target:weather});
-      if (recovery) mount(contributions.default, {target:recovery});
-    });
+  mountOnOpen('nutrition', 'nutrition-root', async () => {
+    const {default: component} = await import('./nutrition/NutritionShell.svelte');
+    return target => { target.replaceChildren(); mount(component, {target}); };
   });
-  whenDashboardView('lab', async () => {
-    const history = await import('./analytics/HealthHistory.svelte');
-    whenDashboardView('lab', () => {
-      const target = document.createElement('div');
-      document.getElementById('lab-recovery-panel-baseline')?.append(target);
-      mount(history.default, {target});
-    });
+  mountOnOpen('overview', 'weather-root', async () => {
+    const {default: component} = await import('./WeatherForecast.svelte');
+    return target => mount(component, {target});
   });
-  whenDashboardView('performance', async () => {
-    const [comparison, response] = await Promise.all([import('./analytics/RunComparison.svelte'), import('./analytics/TrainingResponse.svelte')]);
-    whenDashboardView('performance', () => {
-      for (const [id, component] of [['performance-trends', comparison.default], ['weekly-review', response.default]] as const) {
-        const target = document.createElement('div');
-        document.getElementById(id)?.append(target);
-        mount(component, {target});
-      }
-    });
+  mountOnOpen('overview', 'recovery-root', async () => {
+    const {default: component} = await import('./analytics/RecoveryContributions.svelte');
+    return target => mount(component, {target});
+  });
+  mountOnOpen('lab', 'lab-recovery-panel-baseline', async () => {
+    const {default: component} = await import('./analytics/HealthHistory.svelte');
+    return target => mount(component, {target});
+  });
+  mountOnOpen('performance', 'performance-trends', async () => {
+    const {default: component} = await import('./analytics/RunComparison.svelte');
+    return target => mount(component, {target});
+  });
+  mountOnOpen('performance', 'weekly-review', async () => {
+    const {default: component} = await import('./analytics/TrainingResponse.svelte');
+    return target => mount(component, {target});
   });
 }

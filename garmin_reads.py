@@ -29,12 +29,18 @@ class GarminReadPool:
             future.add_done_callback(release)
             return future
 
-    def collect_dashboard(self, jobs, timeout, grace=.6):
-        """Once most sources respond, give slow independent sources a short final window."""
+    def collect_dashboard(self, jobs, timeout, grace=.6, *, critical=()):
+        """Allow a final grace window once the first view or most sources are ready."""
         deadline = monotonic() + max(timeout, 0)
         remaining = set(jobs.values())
         threshold = len(remaining) // 2
+        critical = set(critical)
         while len(remaining) > threshold:
+            if critical and not (remaining & critical):
+                if all(not f.cancelled() and f.exception() is None and f.result().get('ok') for f in critical):
+                    break
+                # A failed core read must not cut off other potentially useful sources.
+                critical.clear()
             budget = deadline - monotonic()
             if budget <= 0:
                 break

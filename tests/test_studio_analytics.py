@@ -28,6 +28,30 @@ class AnalyticsTests(unittest.TestCase):
         from studio_analytics.health import store_observations
         store_observations(core, day, values, 'Synthetic', '2026-11-15T00:00:00+00:00')
 
+    def test_source_coverage_and_all_measurements_roll_back_together(self):
+        day = self.end.isoformat()
+        with core.archive_connection() as db:
+            db.execute("CREATE TRIGGER reject_test_coverage BEFORE INSERT ON health_fetches "
+                       "BEGIN SELECT RAISE(ABORT, 'fixture failure'); END")
+        with self.assertRaises(sqlite3.IntegrityError):
+            store_results(core, {'hrv': {'ok': True}}, self.end, self.end,
+                          rows=[{'date': day, 'hrv': 44}])
+        with core.archive_connection() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM health_observations").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM health_fetches").fetchone()[0], 0)
+
+    def test_source_alias_lookup_keeps_depth_order_zero_and_list_limit(self):
+        aliases = {'heartRate', 'avgHR'}
+        self.assertEqual(core.find_value({'deep': {'avgHR': 99}, 'heart-rate': 0}, aliases), 0)
+        self.assertIsNone(core.find_value({'hr': [{'avgHR': None}], 'heart rate': None}, aliases))
+        self.assertIsNone(core.find_value([{}] * 80 + [{'avgHR': 93}], aliases))
+        nested = {'avgHR': 98}
+        for _ in range(6):
+            nested = [nested]
+        self.assertEqual(core.find_value(nested, aliases), 98)
+        self.assertIsNone(core.find_value([nested], aliases))
+        self.assertEqual(core.key_name(['A-B']), 'ab')
+
     def test_year_range_preserves_gaps_and_zero(self):
         start = self.end - timedelta(days=364)
         self.seed_health(str(start), hrv=50, stress=0)

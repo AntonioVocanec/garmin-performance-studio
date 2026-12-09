@@ -456,6 +456,7 @@ test('meal dialog validates each source in Croatian and preserves successful log
     await trigger.click();
     await expect(dialog).toBeVisible();
     await expect(tabs.getByRole('tab')).toHaveText(['Nedavne namirnice','Prethodni obroci','Recepti']);
+    await expect(submit).toBeEnabled();
     await submit.press('Enter');
     await expect(source).toBeFocused();
     await expect(source).toHaveAccessibleDescription('Odaberi namirnicu.');
@@ -464,6 +465,7 @@ test('meal dialog validates each source in Croatian and preserves successful log
     expect(await dialog.evaluate(d => d.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
     if (width===390) {
       await dialog.getByLabel(/Količina ·/).clear();
+      await expect(submit).toBeEnabled();
       await submit.press('Enter');
       await expect(source).toBeFocused();
       await dialog.screenshot({path:info.outputPath('qa-001-validacija.png')});
@@ -478,6 +480,7 @@ test('meal dialog validates each source in Croatian and preserves successful log
     await trigger.click();
     await expect(error).toBeHidden();
     if(type==='recipe')await tabs.getByRole('tab',{name:'Recepti',exact:true}).click();
+    await expect(submit).toBeEnabled();
     await submit.press('Enter');
     const invalid=type==='recipe'?dialog.getByRole('searchbox',{name:'Pretraži recepte'}):source;
     await expect(invalid).toBeFocused();

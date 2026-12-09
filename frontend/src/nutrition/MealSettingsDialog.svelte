@@ -7,6 +7,7 @@
  import {mealCalories} from '../lib/mealTargets';
  let {profile,goal,disabled,onsaved}:{profile:Profile;goal:number|null;disabled:boolean;onsaved:(profile:Profile)=>void}=$props();
  let dialog:HTMLDialogElement;
+ let opened = $state(false);
  let draft=$state<Record<string,MealSetting>>({});
  let editingMeal=$state<string|null>(null);
  let editedName=$state('');
@@ -27,7 +28,7 @@
    ])]);
  }
 
- function open(){
+ async function open(){
    version=profile.version;
    openedSettings=comparableSettings(profile);
    draft=Object.fromEntries(Object.entries(mealLabels).map(([key,name])=>[key,{...(profile.mealSettings?.[key]??{name,enabled:defaultMealEnabled(key)})}]));
@@ -35,7 +36,9 @@
    amounts=Object.fromEntries(Object.keys(draft).map(key=>[key,String(profile.mealTargets?.amounts[key]??'')]));
    error='';
    editingMeal=null;
-   dialog.showModal();
+   opened = true;
+   await tick();
+   if (dialog?.isConnected && !dialog.open) dialog.showModal();
  }
 
  async function startRename(key:string){
@@ -113,6 +116,7 @@
 <button type="button" class="btn" aria-label="Uredi postavke obroka" {disabled} onclick={open}>Uredi</button>
 <dialog class="panel nutrition-dialog" bind:this={dialog} aria-labelledby="meal-settings-title"
  oncancel={event=>{if(saving)event.preventDefault()}}>
+ {#if opened}
  <h3 id="meal-settings-title">Postavke obroka</h3>
  <form class="nutrition-form" onsubmit={save}>
    <fieldset disabled={saving}>
@@ -172,6 +176,7 @@
      <button type="button" class="btn" disabled={saving} onclick={()=>dialog.close()}>Odustani</button>
    </div>
  </form>
+ {/if}
 </dialog>
 
 <style>

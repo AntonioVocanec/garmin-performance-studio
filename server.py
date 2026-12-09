@@ -15,7 +15,7 @@ import time
 import uuid
 from contextlib import closing, contextmanager
 from concurrent.futures import Future, ThreadPoolExecutor
-from functools import partial
+from functools import lru_cache, partial
 from garmin_reads import dashboard_reads
 from datetime import date, datetime, time as datetime_time, timedelta, timezone
 from pathlib import Path
@@ -710,25 +710,34 @@ def safe_garmin_skin_temperature_call(target: date, force_refresh: bool = False,
     }
 
 
+@lru_cache(maxsize=1024)
+def _normalized_key(key: str) -> str:
+    return "".join(ch.lower() for ch in key if ch.isalnum())
+
+
 def key_name(value: object) -> str:
-    return "".join(ch.lower() for ch in str(value) if ch.isalnum())
+    return _normalized_key(str(value))
 
 
 def find_value(value: object, names: set[str], depth: int = 0) -> object | None:
-    normalized_names = {key_name(name) for name in names}
+    return _find_normalized(value, {key_name(name) for name in names}, depth)
+
+
+def _find_normalized(value: object, names: set[str], depth: int) -> object | None:
     if depth > 6:
         return None
     if isinstance(value, dict):
         for key, child in value.items():
-            if key_name(key) in normalized_names:
+            if key_name(key) in names:
                 return child
-        for child in value.values():
-            found = find_value(child, names, depth + 1)
-            if found is not None:
-                return found
+        children = value.values()
     elif isinstance(value, list):
-        for child in value[:80]:
-            found = find_value(child, names, depth + 1)
+        children = value[:80]
+    else:
+        return None
+    for child in children:
+        if isinstance(child, (dict, list)):
+            found = _find_normalized(child, names, depth + 1)
             if found is not None:
                 return found
     return None
@@ -3721,10 +3730,10 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
     if garmin_mcp_source.client.session is None and not API_KEY:
         return {"ok": False, "date": target.isoformat(), "error": "Garmin nije konfiguriran.", "sources": {}}
     deadline = time.monotonic() + DASHBOARD_SOURCE_BUDGET
-    jobs = {}
+    reads = {}
 
     def add(name, key, read):
-        jobs[name] = dashboard_reads.submit((key, force_refresh), read)
+        reads[name] = ((key, force_refresh), read)
 
     for name, (path, params) in specs.items():
         add((name, None), (path, json.dumps(params, sort_keys=True)), partial(safe_call, path, params, force_refresh))
@@ -3742,7 +3751,15 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
             else:
                 path, params = f"usersummary-service/stats/{endpoint}/daily/{start_text}/{end_text}", None
             add((name, index), (path, json.dumps(params, sort_keys=True)), partial(safe_call, path, params, force_refresh))
-    for (name, index), result in dashboard_reads.collect_dashboard(jobs, deadline-time.monotonic()).items():
+    # First-view sources for the selected date precede history in the same bounded pool.
+    latest = len(chunks) - 1
+    first_view = [("dailySummaries", None), ("sleep", None), ("hrv", None), ("heartRate", None),
+                  ("sleepHistory", latest), ("bodyBattery", latest)]
+    order = dict.fromkeys([*first_view, *reads])
+    jobs = {name: dashboard_reads.submit(*reads[name]) for name in order}
+    critical = {jobs[name] for name in first_view}
+    collected = dashboard_reads.collect_dashboard(jobs, deadline - time.monotonic(), critical=critical)
+    for (name, index), result in collected.items():
         if index is None:
             results[name] = result
         else:
@@ -3931,7 +3948,7 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
     if archive_ready:
         try:
             from studio_analytics.health import store_results, store_activities
-            store_results(sys.modules[__name__], results, start56, target, sleep)
+            store_results(sys.modules[__name__], results, start56, target, sleep, rows=trends)
             store_activities(sys.modules[__name__], activities, results.get('activities', {}), activity_start, target)
         except sqlite3.Error:
             archive_write_ok = False

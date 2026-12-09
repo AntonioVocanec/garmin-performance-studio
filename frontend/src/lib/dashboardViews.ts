@@ -300,6 +300,7 @@ export function initializeDashboardViews(): void {
             if (selected && focus) button.focus();
             if (selected && panel) requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
           }
+          window.dispatchEvent(new Event("dashboard:lab-panel"));
         };
         tabs.addEventListener("click", event => {
           const button = (event.target as Element).closest<HTMLButtonElement>("[role=tab]");
@@ -512,21 +513,28 @@ export function initializeDashboardViews(): void {
     const match = hash.match(/^#view-(overview|performance|nutrition|lab)$/);
     return match ? match[1] as ViewId : null;
   };
+  let alignFrame = 0;
+  const alignQuickNav = () => {
+    if (alignFrame) return;
+    alignFrame = requestAnimationFrame(() => {
+      alignFrame = 0;
+      const anchor = quickNavLinks.querySelector<HTMLAnchorElement>('a[aria-current="location"]');
+      if (!anchor || anchor.hidden || quickNavLinks.scrollWidth <= quickNavLinks.clientWidth) return;
+      const left = quickNavLinks.scrollLeft + anchor.getBoundingClientRect().left
+        - quickNavLinks.getBoundingClientRect().left - (quickNavLinks.clientWidth - anchor.clientWidth) / 2;
+      quickNavLinks.scrollTo({left:Math.max(0, left), behavior:scrollBehavior()});
+    });
+  };
   const setCurrentSection = (targetId: string | null) => {
     const nutritionActive = targetId ? sectionViews[targetId] === "nutrition" : location.hash === "#view-nutrition";
     const currentId = nutritionActive ? nutritionGroupFor(targetId ?? "").primary.id : targetId;
     for (const anchor of quickNavLinks.querySelectorAll<HTMLAnchorElement>("a[data-dashboard-view]")) {
-      if (currentId && anchor.hash === `#${encodeURIComponent(currentId)}`) {
-        anchor.setAttribute("aria-current", "location");
-        quickNavLinks.scrollTo({
-          left: Math.max(0, quickNavLinks.scrollLeft + anchor.getBoundingClientRect().left
-            - quickNavLinks.getBoundingClientRect().left - (quickNavLinks.clientWidth - anchor.clientWidth) / 2),
-          behavior: scrollBehavior(),
-        });
-      } else anchor.removeAttribute("aria-current");
+      if (currentId && anchor.hash === `#${encodeURIComponent(currentId)}`) anchor.setAttribute("aria-current", "location");
+      else anchor.removeAttribute("aria-current");
     }
+    alignQuickNav();
   };
-  window.addEventListener("resize",()=>requestAnimationFrame(()=>{const current=quickNavLinks.querySelector<HTMLAnchorElement>('a[aria-current="location"]');if(current)setCurrentSection(decodeURIComponent(current.hash.slice(1)))}));
+  window.addEventListener("resize", alignQuickNav);
   const sectionTargets = new Map<ViewId, string[]>();
   for (const view of views) {
     const targets = Array.from(quickNavLinks.querySelectorAll<HTMLAnchorElement>(`a[data-dashboard-view="${view.id}"]`));
@@ -537,11 +545,30 @@ export function initializeDashboardViews(): void {
     if (location.hash === hash) return;
     history[replace ? "replaceState" : "pushState"]({ dashboardView: viewId }, "", hash);
   };
-  const scrollToDashboardTarget = (target: HTMLElement | null) => {
+  let anchorObserver: ResizeObserver | undefined;
+  const stopFollowingAnchor = () => { anchorObserver?.disconnect(); anchorObserver = undefined; };
+  const scrollToDashboardTarget = (target: HTMLElement | null, followSection = false) => {
+    stopFollowingAnchor();
     if (!target) return;
-    const stickyOffset = Math.ceil(tabs.getBoundingClientRect().height + quickNav.getBoundingClientRect().height + 12);
-    const top = Math.max(0, target.getBoundingClientRect().top + window.scrollY - stickyOffset);
-    window.scrollTo({ top, behavior: scrollBehavior() });
+    const destination = () => {
+      const offset = Math.ceil(tabs.getBoundingClientRect().height + quickNav.getBoundingClientRect().height + 12);
+      return Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset);
+    };
+    let top = destination();
+    window.scrollTo({top, behavior:scrollBehavior()});
+    const panel = panels.get(activeView);
+    const hash = location.hash;
+    if (!panel || !panel.contains(target) || !target.id || (!followSection && hash !== '#' + target.id)) return;
+    // Reports above a deep link can grow after the first scroll. Follow only the chosen anchor.
+    anchorObserver = new ResizeObserver(() => {
+      if (userScrollIntent || panel.hidden || location.hash !== hash) { stopFollowingAnchor(); return; }
+      const updated = destination();
+      if (Math.abs(updated - top) > 1) {
+        top = updated;
+        window.scrollTo({top, behavior:'instant'});
+      }
+    });
+    anchorObserver.observe(panel);
   };
   window.addEventListener("dashboard:content-updated", () => {
     let targetId = "";
@@ -553,8 +580,12 @@ export function initializeDashboardViews(): void {
     }));
   });
   let userScrollIntent = false;
+  window.addEventListener('dashboard:scroll-activity', () => {
+    userScrollIntent = false;
+    requestAnimationFrame(() => { if (activeView === 'performance') scrollToDashboardTarget(document.getElementById('activity-details'), true); });
+  });
   let scrollFrame = 0;
-  const noteUserScroll = () => { userScrollIntent = true; };
+  const noteUserScroll = () => { userScrollIntent = true; stopFollowingAnchor(); };
   window.addEventListener("wheel", noteUserScroll, { passive: true });
   window.addEventListener("touchmove", noteUserScroll, { passive: true });
   window.addEventListener("keydown", (event) => {
@@ -577,6 +608,7 @@ export function initializeDashboardViews(): void {
     });
   }, { passive: true });
   const activateView = (viewId: ViewId, scrollToPanel = false) => {
+    stopFollowingAnchor();
     if (activeView !== viewId && main.dataset.activeView) positions.set(activeView, window.scrollY);
     userScrollIntent = false;
     activeView = viewId;

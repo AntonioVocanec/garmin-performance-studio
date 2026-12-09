@@ -4,6 +4,40 @@ from garmin_reads import GarminReadPool
 
 
 class GarminReadTests(unittest.TestCase):
+    def test_selected_day_can_finish_while_a_majority_of_secondary_reads_are_pending(self):
+        from concurrent.futures import Future
+        from time import monotonic
+        pool = GarminReadPool()
+        try:
+            jobs = {k: Future() for k in ('day', 'history', 'zones', 'profile', 'archive')}
+            jobs['day'].set_result({'ok': True, 'data': 0})
+            started = monotonic()
+            result = pool.collect_dashboard(jobs, timeout=1.5, grace=0, critical={jobs['day']})
+            self.assertLess(monotonic() - started, .5)
+            self.assertEqual(result['day']['data'], 0)
+            self.assertTrue(all(result[k]['status'] == 504 for k in jobs if k != 'day'))
+            for job in list(jobs.values())[1:]:
+                job.set_result({'ok': True})
+            self.assertTrue(all(v['ok'] for v in pool.collect_dashboard(jobs, 1).values()))
+        finally:
+            pool.executor.shutdown()
+
+    def test_failure_of_core_sources_keeps_the_existing_majority_window(self):
+        from concurrent.futures import Future
+        from threading import Timer
+        pool = GarminReadPool()
+        jobs = {k: Future() for k in ('day', 'history', 'zones')}
+        jobs['day'].set_result({'ok': False, 'status': 503})
+        ready = Timer(.04, jobs['history'].set_result, args=({'ok': True, 'data': 17},))
+        ready.start()
+        try:
+            result = pool.collect_dashboard(jobs, timeout=1, grace=0, critical={jobs['day']})
+            self.assertEqual(result['history']['data'], 17)
+            self.assertEqual(result['zones']['status'], 504)
+        finally:
+            ready.join()
+            pool.executor.shutdown()
+
     def test_fast_timeout_shared_saturation_and_recovery(self):
         pool = GarminReadPool(workers=2, capacity=2)
         release, started = Event(), Event()
