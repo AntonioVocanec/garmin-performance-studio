@@ -126,7 +126,7 @@ export interface DiaryPlan {version:number;recipeVersionId:string;status:'planne
 export interface PlanHistoryItem {id:string;name:string;meal:string;quantity:string;plan:DiaryPlan}
 export interface Entry {id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
-export interface Diary extends NutritionComparison {planHistory?:PlanHistoryItem[];mealPhotos?:Record<string,string>;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
+export interface Diary extends NutritionComparison {planHistory?:PlanHistoryItem[];mealPhotos?:Record<string,string>;mealPhotoGallery?:Record<string,string[]>;mealPhotoLimit?:number;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
 export interface MealSetting {name:string;enabled:boolean}
 export interface WeightGoal {
   id:string;startedOn:string;startMeasurementOn:string;startKg:string;targetKg:string;

@@ -472,36 +472,41 @@ def create_router(core):
             raise HTTPException(413, 'Fotografija premašuje 1 MB.')
         return await run_in_threadpool(run, lambda: analyze_photo(core, service, jpeg, key, description))
 
+    @router.post('/diary/{day}/{meal}/clear')
+    def clear_meal(day: date, meal: m.Meal, body: dict[str, int], idempotency_key: Key):
+        return run(lambda: service.clear_meal(idempotency_key, day, meal, body))
+
+    from .meal_photos import change as change_photo
+
     @router.get('/meal-photos/{photo_id}')
-    def meal_photo(photo_id: str):
+    def meal_photo(photo_id: str, thumb: bool = False):
         core.initialize_archive()
+        column = 'thumbnail' if thumb else 'jpeg'
         with core.archive_connection() as db:
-            record = db.execute('SELECT jpeg FROM nutrition_meal_photos WHERE photo_id=?', (photo_id,)).fetchone()
+            record = db.execute(f'SELECT {column} FROM nutrition_meal_photos WHERE photo_id=?', (photo_id,)).fetchone()
         if not record:
             raise HTTPException(404, 'Fotografija više nije dostupna.')
-        return RawResponse(record[0], media_type='image/jpeg', headers={'Cache-Control': 'private, no-store'})
+        return RawResponse(record[0], media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400, immutable'})
 
-    @router.put('/meal-photos/{day}/{meal}')
-    async def save_meal_photo(day: date, meal: m.Meal, request: Request):
+    @router.post('/meal-photos/{day}/{meal}')
+    async def save_meal_photo(day: date, meal: m.Meal, request: Request, idempotency_key: Key, replace: str | None = None):
         raw = await read_jpeg(request)
-        def save():
-            jpeg = clean_jpeg(raw)
-            photo_id = uid()
-            with core.archive_connection() as db:
-                db.execute("""INSERT INTO nutrition_meal_photos (entry_date, meal, photo_id, jpeg)
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT(entry_date, meal) DO UPDATE SET photo_id=excluded.photo_id, jpeg=excluded.jpeg""",
-                           (str(day), meal, photo_id, jpeg))
-            return {'photoId': photo_id}
-        return await run_in_threadpool(run, save)
+        return await run_in_threadpool(run, lambda: change_photo(service, day, meal, idempotency_key, jpeg=clean_jpeg(raw), target=replace))
+
+    # Previously installed clients identify a single photo by day and meal.
+    @router.put('/meal-photos/{day}/{meal}')
+    async def legacy_save_photo(day: date, meal: m.Meal, request: Request):
+        raw = await read_jpeg(request)
+        return await run_in_threadpool(run, lambda: change_photo(service, day, meal, uid(), jpeg=clean_jpeg(raw), legacy=True))
 
     @router.delete('/meal-photos/{day}/{meal}')
-    def delete_meal_photo(day: date, meal: m.Meal):
-        def remove():
-            with core.archive_connection() as db:
-                db.execute('DELETE FROM nutrition_meal_photos WHERE entry_date=? AND meal=?', (str(day), meal))
-            return {'photoId': None}
-        return run(remove)
+    def legacy_delete_photo(day: date, meal: m.Meal):
+        return run(lambda: change_photo(service, day, meal, uid(), legacy=True))
+
+    @router.delete('/meal-photos/{day}/{meal}/{photo_id}')
+    def delete_meal_photo(day: date, meal: m.Meal, photo_id: str, idempotency_key: Key):
+        return run(lambda: change_photo(service, day, meal, idempotency_key, target=photo_id))
+
     from .providers.usda import attach_food_routes
     attach_food_routes(router,core,service,run)
     return router

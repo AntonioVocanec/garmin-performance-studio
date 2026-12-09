@@ -30,6 +30,37 @@ class NutritionTests(unittest.TestCase):
 
     def tearDown(self):self.temp.cleanup()
 
+    def test_meal_photo_retries_concurrent_capacity_and_group_reversal(self):
+        from PIL import Image
+        from nutrition.meal_photos import change
+        day=date(2026,11,14)
+        buf=BytesIO()
+        Image.new('RGB',(140,200)).save(buf,'JPEG')
+        jpeg=buf.getvalue()
+        def add(key):
+            try:return change(self.service, day, 'lunch', key, jpeg=jpeg)['photoId']
+            except DomainError:return None
+        first=add('first')
+        self.assertEqual(add('first'),first)
+        with ThreadPoolExecutor(5) as pool:
+            result=list(pool.map(add,map(str,range(5))))
+        self.assertEqual(sum(bool(x) for x in result),2)
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM nutrition_meal_photos').fetchone()[0],3)
+        self.receipt('gallery-oats',100)
+        self.service.log('test-entry',Log(date=day,meal='lunch',kind='food',sourceId=self.food['id'],quantity=10).model_dump())
+        with self.connection() as db:
+            diary=self.service.diary(db,day)
+        expected={e['id']:0 for e in diary['entries']}
+        with self.assertRaises(DomainError):self.service.clear_meal('stale',day,'lunch',{})
+        self.service.clear_meal('clear',day,'lunch',expected)
+        with self.connection() as db:
+            cleared=self.service.diary(db,day)
+            self.assertEqual(self.service.inventory(db)[0]['quantity'], '100')
+            self.assertEqual(cleared['entries'],[])
+            self.assertEqual(cleared['mealPhotoGallery'],diary['mealPhotoGallery'])
+
+
     def test_recipe_details_use_frozen_nutrient_readings_and_preserve_missing_values(self):
         fat_food = self.service.save_food(Food(name='Synthetic oil', source='Synthetic declaration',
             nutritionData={'originalValues':[
@@ -66,7 +97,7 @@ class NutritionTests(unittest.TestCase):
             summary = self.service.trend_days(db, first, second)
             for measured, day in zip(summary, (first, second)):
                 self.assertEqual(measured, {k: v for k, v in self.service.diary(db, day).items()
-                                            if k not in ('entries', 'micronutrients', 'mealPhotos')})
+                                            if k not in ('entries', 'micronutrients', 'mealPhotos', 'mealPhotoGallery', 'mealPhotoLimit')})
         self.assertIsNone(summary[0]['nutrients']['kcal'])
         self.assertEqual(summary[1]['nutrients']['kcal'], '0')
         self.assertEqual([row['targets']['calories'] for row in summary], ['2000', '2300'])

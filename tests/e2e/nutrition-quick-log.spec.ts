@@ -98,7 +98,7 @@ test('camera actions stay visible with a long recent foods list and a reduced vi
   await page.setViewportSize({width:320,height:420});
   await dialog.locator('.meal-dialog-scroll').evaluate(panel=>panel.scrollTop=panel.scrollHeight);
   await expect(camera).toBeInViewport({ratio:1});
-  await expect(camera.getByRole('button',{name:'Dodaj fotografiju obroka'})).toBeInViewport({ratio:1});
+  await expect(camera.getByRole('button',{name:'Dodaj fotografiju obroka'})).toHaveCount(0);
   const close=dialog.getByRole('button',{name:'Zatvori',exact:true});
   await expect(close).toBeInViewport({ratio:1});
   await close.click();

@@ -993,10 +993,36 @@ class NutritionService:
             resolved_targets = self.resolve_targets(db, {str(day): json.loads(targets[0]['data_json']) if targets else {}}, garmin)[str(day)]
         totals = self._diary_totals(day, [entry['nutrients'] for entry in entries],
                                     bool(complete and complete[0]['complete']), resolved_targets)
-        photos = rows(db, 'SELECT meal, photo_id FROM nutrition_meal_photos WHERE entry_date=?', (str(day),))
+        from .meal_photos import PHOTO_LIMIT
+        photos = {}
+        for meal, photo_id in db.execute('SELECT meal, photo_id FROM nutrition_meal_photos WHERE entry_date=? ORDER BY meal,position', (str(day),)):
+            photos.setdefault(meal, []).append(photo_id)
         return {**totals, 'entries': entries, 'micronutrients': identified_micros(combine_micros(micro_parts)),
-                'mealPhotos': {row['meal']: row['photo_id'] for row in photos},
+                'mealPhotos': {meal: ids[0] for meal, ids in photos.items()}, 'mealPhotoGallery': photos, 'mealPhotoLimit': PHOTO_LIMIT,
                 **({'planHistory': plan_history} if plan_history else {})}
+
+    def clear_meal(self, key, day, meal, expected):
+        def clear(db, operation):
+            entries = rows(db, """SELECT id,operation_id FROM nutrition_food_log_entries
+                WHERE entry_date=? AND meal=? AND voided=0 ORDER BY rowid DESC""", (str(day),meal))
+            plans = list(self._diary_plans(db,day,day,active_only=True,meal=meal))
+            actual = {entry['id']:0 for entry in entries}
+            actual.update({plan['id']:plan['plan']['version'] for plan in plans})
+            if actual != expected:
+                raise DomainError('Obrok se promijenio. Ponovno otvori dnevnik prije brisanja.')
+            for entry in entries:
+                original = entry['operation_id']
+                if not original or db.execute('SELECT count(*) FROM nutrition_food_log_entries WHERE operation_id=? AND voided=0',(original,)).fetchone()[0] != 1:
+                    raise DomainError('Ovaj unos zahtijeva pojedinačnu provjeru.')
+                self.repo.record_operation(db,'reverse',uid(),{'id':original},
+                    lambda connection, op: self._reverse_operation(connection,op,original))
+            for plan in plans:
+                if plan['plan']['linkedToShopping']:
+                    db.execute("UPDATE nutrition_meal_plan_entries SET status='skipped',version=version+1 WHERE id=?", (plan['id'],))
+                else:
+                    db.execute('DELETE FROM nutrition_meal_plan_entries WHERE id=?',(plan['id'],))
+            return {'date':str(day)}
+        return self.repo.operation('clear-meal',key,{'day':str(day),'meal':meal,'entries':expected},clear)
 
     def reverse(self,key,operation_id):
         return self.repo.operation('reverse', key, {'id':operation_id},

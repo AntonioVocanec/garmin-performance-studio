@@ -4,7 +4,7 @@
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
  import DaySkeleton from './DaySkeleton.svelte';
  import {delayedDayFeedback} from '../lib/dayLoading';
- import {dailyRead,freshDaily,forgetDailyReads,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
+ import {dailyRevision,changedNutrition,dailyRead,freshDaily,forgetDailyReads,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {DashboardApiError} from '../lib/api';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
@@ -161,6 +161,7 @@
  let mealTextTrigger=$state<HTMLButtonElement>();
  let photoOpen=$state(false), photoLoading=$state(false), photoSaving=$state(false);
  let PhotoEditor=$state<typeof import('./MealPhotoEditor.svelte').default>();
+ let selectedPhoto=$state<string|null>(null);
  let photoMeal=$state<string|null>(null),mealDescription=$state('');
  let logScanning=$state(false);
  let logBarcode=$state<{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null>(null);
@@ -188,7 +189,7 @@
  const dayMeals=$derived(mealChoices.map(meal=>({
    ...meal, targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
    history:diary?.planHistory?.filter(entry=>entry.meal===meal.key)??[],
- })).filter(meal=>meal.enabled||meal.entries.length||meal.history.length));
+ })).filter(meal=>meal.enabled||meal.entries.length||meal.history.length||diary?.mealPhotos?.[meal.key]));
  const selectedPortion=$derived(logKind==='portion'?mealPortions.find(l=>l.id===logSource):undefined);
  const portionQuantity=$derived(Number(logQuantity.replace(',','.')));
  const nutritionSection=$derived('nutrition-'+view);
@@ -889,14 +890,28 @@
      if(revision===contextRevision&&mealDialog.open)logError='Obrazac za fotografiju nije dostupan. Nastavi ručnim unosom.';
    }finally{photoLoading=false}
  }
- function updateMealPhoto(day:string,meal:string,id:string|null){
-   if(diary?.date!==day)return;
-   const mealPhotos={...diary.mealPhotos};
-   if(id)mealPhotos[meal]=id;
-   else delete mealPhotos[meal];
-   diary={...diary,mealPhotos};
-   // A concurrent refresh may already hold the pre-upload snapshot while waiting for Garmin.
-   if(loading)void load();
+ function updateMealPhoto(day:string,meal:string,ids:string[],revision:number){
+   if(diary?.date!==day||date!==day){changedNutrition('diary:'+day);if(date===day&&active&&isDailyView)void load();return}
+   const raced=revision!==dailyRevision()||loading;
+   const mealPhotos={...diary.mealPhotos},mealPhotoGallery={...diary.mealPhotoGallery};
+   if(ids.length){mealPhotos[meal]=ids[0];mealPhotoGallery[meal]=ids}
+   else{delete mealPhotos[meal];delete mealPhotoGallery[meal]}
+   diary={...diary,mealPhotos,mealPhotoGallery};
+   changedNutrition('diary:'+day,raced?undefined:diary);
+   if(raced)void load();
+ }
+ async function clearMeal(meal:string,entries:Entry[]){
+   const day=date;
+   await api('/diary/'+day+'/'+meal+'/clear','POST',Object.fromEntries(entries.map(e=>[e.id,e.plan?.version??0])));
+   changedNutrition('diary:'+day);
+   if(date===day)await load();
+ }
+ async function quickMeal(kind:'barcode'|'ai',meal:string,trigger:HTMLButtonElement){
+   const revision=contextRevision;
+   await openMeal({meal,trigger});
+   if(contextRevision!==revision||!mealDialog.open)return;
+   if(kind==='barcode')openQuickMealFlow(()=>logScanning=true);
+   else openQuickMealFlow(openMealText);
  }
  function returnFromPhoto(){
    savePhotoDraft(null);
@@ -1190,8 +1205,8 @@
      </div>
      {#if date>receiptToday()}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>{/if}
      {#each dayMeals as meal (date+meal.key)}
-       <DiaryMealCard {meal} {busy} {loading} photoId={diary.mealPhotos?.[meal.key]}
-         onphoto={()=>photoMeal=meal.key}
+       <DiaryMealCard {meal} {busy} {loading} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
+         onphoto={id=>{selectedPhoto=id;photoMeal=meal.key}} onquick={(kind,trigger)=>quickMeal(kind,meal.key,trigger)} onclear={entries=>clearMeal(meal.key,entries)}
          onadd={trigger=>openMeal({meal:meal.key,trigger})}
          onentry={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger})}
          onremove={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger,deleteEntry:true})}/>
@@ -1544,7 +1559,7 @@
  {#if photoMeal}
    {#key date+photoMeal}
      <MealPhotoDialog {date} meal={photoMeal} label={diaryMealLabels[photoMeal]??photoMeal}
-       photoId={diary?.date===date?diary.mealPhotos?.[photoMeal]??null:null}
+       photos={diary?.mealPhotoGallery?.[photoMeal]??[]} limit={diary?.mealPhotoLimit??1} initial={selectedPhoto}
        onchange={updateMealPhoto} onclose={()=>photoMeal=null}/>
    {/key}
  {/if}
@@ -1881,7 +1896,6 @@
      {#if showCameraActions}
        <div class="meal-camera-actions" role="group" aria-label="Brzi unos">
          <button type="button" class="btn" bind:this={barcodeTrigger} disabled={mealDialogBusy} onclick={()=>openQuickMealFlow(()=>logScanning=true)}>Skeniraj barkod</button>
-         <button type="button" class="btn" disabled={mealDialogBusy} onclick={()=>photoMeal=logMeal}>Dodaj fotografiju obroka</button>
          <button type="button" class="btn" bind:this={mealTextTrigger} disabled={mealTextLoading||mealDialogBusy}
            onclick={()=>openQuickMealFlow(openMealText)}>{mealTextLoading?'Učitavam AI unos…':'Unesi preko AI-ja'}</button>
        </div>

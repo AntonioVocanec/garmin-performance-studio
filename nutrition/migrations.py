@@ -110,4 +110,27 @@ def migration_17(db: sqlite3.Connection) -> None:
         PRIMARY KEY(entry_date, meal))""")
 
 
-MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15, 16:migration_16, 17:migration_17}
+def migration_18(db: sqlite3.Connection) -> None:
+    from .meal_photos import thumbnail
+    db.execute('ALTER TABLE nutrition_meal_photos RENAME TO nutrition_meal_photos_old')
+    db.execute("""CREATE TABLE nutrition_meal_photos (
+        photo_id TEXT PRIMARY KEY NOT NULL, entry_date TEXT NOT NULL, meal TEXT NOT NULL,
+        jpeg BLOB NOT NULL, thumbnail BLOB NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
+        position INTEGER NOT NULL, created_at TEXT, UNIQUE(entry_date, meal, position))""")
+    for day, meal, photo_id, jpeg in db.execute('SELECT entry_date,meal,photo_id,jpeg FROM nutrition_meal_photos_old'):
+        db.execute('INSERT INTO nutrition_meal_photos VALUES (?,?,?,?,?,?,?,1,NULL)',
+                   (photo_id, day, meal, jpeg, *thumbnail(jpeg)))
+    # A downgrade exposes one picture to old clients and retains the others in the
+    # same database. Restore those rows when the collection schema becomes active.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meal_photos_rollback_v18'").fetchone():
+        db.execute("""UPDATE nutrition_meal_photos SET (position,created_at)=(SELECT position,created_at
+            FROM meal_photo_first_metadata_v18 AS m WHERE m.photo_id=nutrition_meal_photos.photo_id)
+            WHERE photo_id IN (SELECT photo_id FROM meal_photo_first_metadata_v18)""")
+        db.execute('DROP TABLE meal_photo_first_metadata_v18')
+        db.execute("""INSERT INTO nutrition_meal_photos
+            SELECT * FROM meal_photos_rollback_v18 ORDER BY entry_date,meal,position""")
+        db.execute('DROP TABLE meal_photos_rollback_v18')
+    db.execute('DROP TABLE nutrition_meal_photos_old')
+
+
+MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15, 16:migration_16, 17:migration_17, 18:migration_18}

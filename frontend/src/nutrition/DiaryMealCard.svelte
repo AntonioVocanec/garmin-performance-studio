@@ -1,14 +1,36 @@
 <script lang="ts">
+  import {tick} from 'svelte';
   import DiaryEntryRow from './DiaryEntryRow.svelte';
   import {fmt, type Entry, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
 
-  let {meal, busy, loading, photoId, onphoto, onadd, onentry, onremove}: {
+  let {meal, busy, loading, photos, limit, onquick, onclear, onphoto, onadd, onentry, onremove}: {
     meal: {key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
-    busy:boolean; loading:boolean; photoId?:string; onphoto:()=>void;
+    busy:boolean; loading:boolean; photos:string[]; limit:number; onphoto:(id:string|null)=>void;
+    onquick:(action:'barcode'|'ai',trigger:HTMLButtonElement)=>void; onclear:(entries:Entry[])=>Promise<void>;
     onadd:(trigger:HTMLButtonElement)=>void; onentry:(entry:Entry,trigger:HTMLButtonElement)=>void; onremove:(entry:Entry,trigger:HTMLButtonElement)=>void;
   } = $props();
   let expanded = $state(true);
 
+  let menu:HTMLElement, trigger:HTMLButtonElement, detail=$state<HTMLDialogElement>();
+  let mode=$state<'summary'|'delete'|null>(null), error=$state(''), deleting=$state(false);
+  let snapshot:Entry[]=[];
+  let menuOpen=$state(false);
+  let populated=$state(false);
+  async function toggleMenu(){
+    if(menu.matches(':popover-open')){menu.hidePopover();return}
+    populated=true;await tick();menu.showPopover();
+    const rect=trigger.getBoundingClientRect(),box=menu.getBoundingClientRect();
+    menu.style.left=Math.max(6,Math.min(innerWidth-box.width-6,rect.right-box.width))+'px';
+    menu.style.top=Math.max(6,Math.min(innerHeight-box.height-6,rect.bottom+box.height<=innerHeight?rect.bottom:rect.top-box.height))+'px';
+    menu.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({preventScroll:true});
+  }
+  function select(action:()=>void){menu.hidePopover();trigger.focus({preventScroll:true});action()}
+  async function showDetail(next:'summary'|'delete'){mode=next;error='';snapshot=[...meal.entries];await tick();detail?.showModal()}
+  async function clear(){
+    if(deleting)return;
+    deleting=true;error='';
+    try{await onclear(snapshot);detail?.close()}catch(e){error=e instanceof Error?e.message:'Brisanje nije uspjelo.'}finally{deleting=false}
+  }
   function total(key:keyof Nutrients, useSourceCarbs=false) {
     let sum = 0;
     for (const {nutrients} of meal.entries) {
@@ -37,15 +59,26 @@
     <div class="meal-nutrition">
     {#if meal.targetCalories!==undefined}
       <strong class="meal-energy" aria-label="Uneseno / cilj">{fmt(total('kcal'),0)} / {fmt(meal.targetCalories,0)} <small>kcal</small></strong>
-    {:else if meal.entries.length}
+    {:else if meal.entries.length||photos.length}
       <strong class="meal-energy">{fmt(total('kcal'),0)} <small>kcal</small></strong>
     {/if}
-    {#if photoId}
-      <button class="meal-thumbnail" type="button" aria-label={'Pogledaj fotografiju · '+meal.label}
-        aria-haspopup="dialog" onclick={onphoto}>
-        <img src={'/api/nutrition/meal-photos/'+photoId} alt="" loading="lazy"/>
-      </button>
+    {#if photos.length}
+      <div class="thumbnails">
+        {#each photos as id,i (id)}<button class="meal-thumbnail" aria-label={'Pogledaj fotografiju '+(i+1)+' · '+meal.label}
+          onclick={()=>onphoto(id)}><img src={'/api/nutrition/meal-photos/'+id+'?thumb=true'} alt="" loading="lazy"/>
+          {#if !i&&photos.length>1}<span class="count">{photos.length}</span>{/if}</button>{/each}
+      </div>
     {/if}
+    <button class="more" bind:this={trigger} aria-label={'Radnje obroka · '+meal.label} aria-expanded={menuOpen} aria-controls={'actions-'+meal.key}
+      disabled={loading||busy} onclick={toggleMenu}>⋮</button>
+    <div popover="auto" class="meal-menu" id={'actions-'+meal.key} bind:this={menu} ontoggle={()=>menuOpen=menu.matches(':popover-open')}>
+      {#if populated}<button disabled={!meal.enabled} onclick={()=>select(()=>onquick('barcode',trigger))}>Skeniraj barkod</button>
+      <button disabled={!meal.enabled} onclick={()=>select(()=>onquick('ai',trigger))}>Unesi preko AI-ja</button>
+      <button disabled={photos.length>=limit} onclick={()=>select(()=>onphoto(null))}>Dodaj fotografiju obroka</button>
+      <button disabled={!photos.length} onclick={()=>select(()=>onphoto(photos[0]))}>Pregledaj fotografije</button>
+      <button disabled={!meal.entries.length} onclick={()=>select(()=>showDetail('summary'))}>Sažetak obroka</button>
+      <button disabled={!meal.entries.length} onclick={()=>select(()=>showDetail('delete'))}>Obriši unose obroka</button>{/if}
+    </div>
     </div>
   </header>
   {#if meal.entries.length}
@@ -81,9 +114,31 @@
       {/if}
     </div>
   </div>
+  {#if mode}<dialog onclose={()=>{mode=null;trigger.focus({preventScroll:true})}} class="panel nutrition-dialog" bind:this={detail} aria-label={(mode==='summary'?'Sažetak obroka':'Obriši unose obroka')+' · '+meal.label}>
+    <h3>{mode==='summary'?'Sažetak obroka':'Obriši unose obroka'} · {meal.label}</h3>
+    {#if mode==='summary'}
+      <strong>{fmt(total('kcal'),0)} kcal</strong>
+      {#each macros as [key,label]}<p>{fmt(key==='carbs'?(comparableCarbs??reportedCarbs):total(key))} g {label}</p>{/each}
+    {:else}
+      <p>Obrisati sve prikazane unose za ovaj obrok? Iskorištene zalihe vratit će se na stanje.</p>
+      <button class="btn" disabled={deleting} onclick={clear}>Potvrdi brisanje</button>
+    {/if}
+    {#if error}<p role="alert">{error}</p>{/if}
+    <button class="btn" onclick={()=>detail?.close()}>{mode==='summary'?'Zatvori':'Odustani'}</button>
+  </dialog>{/if}
 </section>
 
 <style>
+  .more{min-width:44px;background:transparent;color:var(--text);font-size:1.55rem}
+  .meal-menu{position:fixed;inset:auto;margin:0;padding:4px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:12px;max-height:calc(100dvh - 12px);overflow:auto}
+  .meal-menu button{display:block;width:100%;text-align:left;color:inherit;background:transparent;padding:0 12px}
+  .meal-menu button:is(:hover,:focus-visible){background:var(--line)}
+  .thumbnails{display:flex;align-items:center}
+  .meal-thumbnail{position:relative}
+  .meal-thumbnail+.meal-thumbnail{margin-left:-7px}
+  .count{display:none}
+  @media(max-width:420px){.meal-thumbnail~.meal-thumbnail{display:none}.count{display:block;position:absolute;bottom:0;right:0;background:var(--surface);color:var(--text);font-size:.75rem;border-radius:20px;padding:0 3px}}
+
   .meal-nutrition{display:flex;align-items:center;gap:8px}
   button.meal-thumbnail{display:grid;place-items:center;width:44px;min-height:44px;padding:0;background:transparent}
   .meal-thumbnail img{width:32px;height:32px;object-fit:cover;border-radius:50%}

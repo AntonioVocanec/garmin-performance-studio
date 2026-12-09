@@ -48,10 +48,10 @@ for(const width of [390,1440])test('date lifecycle '+width,async({page,request})
 test('rotated and unsupported diary images, failed replacement and Escape',async({page,request})=>{
   await mockDashboardApi(page);
   await page.goto('/#nutrition-overview');
-  await page.getByRole('button',{name:'Dodaj unos · Večera'}).click();
+  await page.getByRole('button',{name:'Radnje obroka · Večera'}).click();
   await page.getByRole('button',{name:'Dodaj fotografiju obroka'}).click();
-  const dialog=page.getByRole('dialog',{name:'Fotografija obroka · Večera'});
-  const file=dialog.getByLabel('Odaberi fotografiju');
+  const dialog=page.getByRole('dialog',{name:'Fotografije · Večera'});
+  const file=dialog.getByLabel('Datoteka iz galerije');
   await file.setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('invalid')});
   await expect(dialog.getByRole('alert')).toContainText('Slika se ne može pročitati');
   const encoded=await page.evaluate(()=>{
@@ -64,16 +64,18 @@ test('rotated and unsupported diary images, failed replacement and Escape',async
   const rotated=Buffer.concat([image.subarray(0,2),exif,image.subarray(2)]);
   const upload={name:'portrait.jpg',mimeType:'image/jpeg',buffer:rotated};
   await file.setInputFiles(upload);
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button',{name:'Pogledaj fotografiju 1 · Večera'}).click();
   const preview=dialog.getByRole('img');
   await expect(preview).toBeVisible();
   expect(await preview.evaluate(async(img:HTMLImageElement)=>{await img.decode();return [img.naturalWidth,img.naturalHeight]})).toEqual([40,80]);
   const saved=await preview.getAttribute('src');
-  await page.route('**/meal-photos/*/dinner',route=>route.fulfill({status:503,json:{ok:false,error:'Spremanje nije dostupno.'}}));
-  await dialog.getByLabel('Zamijeni fotografiju').setInputFiles(upload);
+  await page.route('**/meal-photos/*/dinner?replace=*',route=>route.fulfill({status:503,json:{ok:false,error:'Spremanje nije dostupno.'}}));
+  await dialog.getByRole('button',{name:'Zamijeni fotografiju'}).click();await file.setInputFiles(upload);
   await expect(dialog.getByRole('alert')).toContainText('Spremanje nije dostupno');
-  await expect(preview).toHaveAttribute('src',saved!);
+  expect((await request.get(saved!)).ok()).toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('dialog',{name:'Dodaj obrok'})).toBeVisible();
+  await expect(page.getByRole('dialog',{name:'Dodaj obrok'})).toBeHidden();
   expect((await request.delete('/api/nutrition/meal-photos/'+await page.locator('#date').inputValue()+'/dinner')).ok()).toBe(true);
 });
