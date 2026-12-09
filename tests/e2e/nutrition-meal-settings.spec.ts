@@ -158,6 +158,27 @@ test('meal targets balance 100 percent, round to the daily goal and show fixed-k
   await mode.selectOption('none');
   await save.click();
   await expect(settings).toBeHidden();
+  // Another device edits the same meal fields while this dialog is open.
+  await edit.click();
+  await settings.getByRole('switch',{name:'Večera',exact:true}).click();
+  const prior=(await (await request.get('/api/nutrition/profile')).json()).data;
+  const renamed={...prior.mealSettings,lunch:{...prior.mealSettings.lunch,name:'Ručak iz drugog taba'}};
+  const concurrent=await request.put('/api/nutrition/profile/meal-settings',{
+    data:{expectedVersion:prior.version,meals:renamed,targets:null}
+  });
+  expect(concurrent.ok(),await concurrent.text()).toBe(true);
+  await save.click();
+  await expect(settings.getByRole('alert')).toContainText('Postavke obroka su izmijenjene');
+  const current=(await (await request.get('/api/nutrition/profile')).json()).data;
+  expect(current.mealSettings.lunch.name).toBe('Ručak iz drugog taba');
+  expect(current.mealSettings.dinner.enabled).toBe(true);
+  await settings.getByRole('button',{name:'Odustani'}).click();
+  await edit.click();
+  await expect(settings.getByRole('switch',{name:'Ručak iz drugog taba',exact:true})).toBeVisible();
+  const restore=await request.put('/api/nutrition/profile/meal-settings',{
+    data:{expectedVersion:current.version,meals:prior.mealSettings,targets:null}
+  });
+  expect(restore.ok(),await restore.text()).toBe(true);
 });
 
 test('offers six fixed slots and supports targets, logging and history for optional snacks',async({page,request})=>{

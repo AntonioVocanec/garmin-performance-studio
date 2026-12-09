@@ -357,10 +357,10 @@
      ? delayedDayFeedback(signal, phase=>{if(current())dayFeedback=phase})
      : undefined;
    const dayEnergy=isDailyView?loadEnergy():Promise.resolve();
-   const dayProfile=dailyRead('profile',signal,()=>api<Profile>('/profile','GET',undefined,signal),value=>typeof value?.version==='number',300_000).then(value=>{
+   const dayProfile=dailyRead('profile',signal,shared=>api<Profile>('/profile','GET',undefined,shared),value=>typeof value?.version==='number',300_000).then(value=>{
      if(current()){profile=value;profileReady=true}
    }).catch(e=>report('Profil prehrane',e));
-   const dayDiary=dailyRead('diary:'+requestedDate,signal,()=>api<Diary>(`/diary?date=${requestedDate}`,'GET',undefined,signal),
+   const dayDiary=dailyRead('diary:'+requestedDate,signal,shared=>api<Diary>(`/diary?date=${requestedDate}`,'GET',undefined,shared),
      value=>value.date===requestedDate && !(value.targets?.calorieGoalMode==='garmin' && value.targets.calories==null))
      .then(value=>{
        if(value.date!==requestedDate)throw new Error('Datum primljenog dnevnika ne odgovara odabranom danu.');
@@ -393,7 +393,7 @@
  async function loadEnergy(){
    energyController?.abort();
    if(energy?.date!==date)energy=null;
-   if(!active||!date||view==='consumption'||isDailyView&&date>receiptToday())return;
+   if(!active||!date||!(isDailyView||view==='trends')||isDailyView&&date>receiptToday())return;
    const requestedDate=date,revision=contextRevision;
    energyController=new AbortController();
    const signal=energyController.signal;
@@ -401,10 +401,10 @@
      totalCalories:null,activeCalories:null,restingCalories:null,localEstimate:null,provisional:false,workoutStatus:'unavailable',workouts:[]};
    try{
      const daily=isDailyView;
-     const read=()=>api<Energy>(`/energy?date=${requestedDate}${daily?'&daily=true':''}`,'GET',undefined,
-       AbortSignal.any([signal,AbortSignal.timeout(daily?1200:12000)]));
+     const read=(shared:AbortSignal)=>api<Energy>(`/energy?date=${requestedDate}${daily?'&daily=true':''}`,'GET',undefined,
+       AbortSignal.any([shared,AbortSignal.timeout(daily?1200:12000)]));
      const result=daily?await dailyRead('energy:'+requestedDate,signal,read,
-       value=>value.date===requestedDate && value.status==='available' && value.workoutStatus!=='unavailable'):await read();
+       value=>value.date===requestedDate && value.status==='available' && value.workoutStatus!=='unavailable'):await read(signal);
      if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
      energy=result.date===requestedDate ? result : unavailable;
    }catch{
@@ -412,7 +412,7 @@
    }
  }
  function refresh(){
-   if(active){invalidateShopping();void load();if(!isDailyView)void loadEnergy()}
+   if(active){invalidateShopping();void load();if(view==='trends')void loadEnergy()}
  }
  function refreshDashboard(){
    forgetDailyReads();
@@ -569,7 +569,29 @@
      onError:e=>{if(e instanceof DashboardApiError&&e.status===409)invalidateShopping()},
    });
  }
- function navigate(){const previousView=view,wasActive=active;const hash=location.hash;active=document.querySelector('main.shell')?.getAttribute('data-active-view')==='nutrition'||hash.startsWith('#nutrition-')||hash==='#view-nutrition';view=nutritionViewForHash(hash);if(previousView!==view||wasActive!==active)clearNotices();if(active&&date&&(!diary||previousView!==view||!wasActive)){void load();if(!isDailyView)void loadEnergy()}}
+ function navigate(){
+   const previousView=view,wasActive=active;
+   active=document.querySelector<HTMLElement>('main.shell')?.dataset.activeView==='nutrition';
+   if(!active)return;
+   view=nutritionViewForHash(location.hash);
+   if(previousView!==view||wasActive!==active)clearNotices();
+   if(!wasActive && isDailyView && diary?.date===date && freshDaily<Diary>('diary:'+date)
+       && freshDaily<Profile>('profile') && (date>receiptToday()||freshDaily<Energy>('energy:'+date))){
+     diary=freshDaily<Diary>('diary:'+date)!;
+     profile=freshDaily<Profile>('profile')!;
+     energy=freshDaily<Energy>('energy:'+date)??null;
+     profileReady=true;dayLoadFailed=false;loading=false;
+     return;
+   }
+   if(date&&(!diary||previousView!==view||!wasActive)){
+     void load();
+     // Reports have their own loading and retry controls. Their navigation is ready at mount.
+     if(!isDailyView && document.getElementById('startup-status')){
+       void tick().then(()=>{if(active && !isDailyView)window.dispatchEvent(new Event('nutrition:initial-ready'))});
+     }
+     if(view==='trends')void loadEnergy();
+   }
+ }
  function closeAfterMealSaved(){
    mealDialog.close();
    void load();
@@ -1084,8 +1106,13 @@
    {#if active && view!=='consumption'}<NutritionProfile ready={(!isDailyView&&view!=='trends')||profileReady} {compact} {profile} {date} onchange={load} bind:this={profileEditor}
      {calendarPreference} oncalendarpreference={saveCalendarPreference}/>{/if}
    <button class="btn" class:refresh-icon={compact} type="button" onclick={refreshDashboard} disabled={loading}
-     aria-label={compact?'Osvježi prehranu':undefined} title={compact?'Osvježi prehranu':undefined}>
-     {#if compact}<span aria-hidden="true">↻</span>{:else}Osvježi prehranu{/if}
+     aria-label="Osvježi prehranu" title={compact?'Osvježi prehranu':undefined}>
+     {#if compact}<span aria-hidden="true">↻</span>{:else}
+       <span class="refresh-caption">
+         <span class:concealed={loading}>Osvježi prehranu</span>
+         <span class:concealed={!loading}>Učitavam…</span>
+       </span>
+     {/if}
    </button>
  </div>
 {/snippet}
@@ -1117,7 +1144,6 @@
    {#if isDailyView && dayLoadFailed}<button type="button" class="btn" onclick={()=>void load()}>Pokušaj ponovno</button>{/if}
  </div>{/if}
  {#if busy&&['ai-recipes','recipes'].includes(view)}<RecipeProgress status={recipeAction}/>{/if}
- {#if loading&&!diary&&!isDailyView}<div class="loading">Učitavam prehranu…</div>{/if}
  {#if active}
  {#if isDailyView}
  <div class="nutrition-day" class:day-arrived={dayArrived}>
@@ -1628,7 +1654,7 @@
      </div>
    {/if}
    </div>
-   <div class="meal-dialog-scroll" id={showMealTabs?'meal-entry-panel':undefined} role={showMealTabs?'tabpanel':undefined}
+   <div class="meal-dialog-scroll" tabindex="-1" id={showMealTabs?'meal-entry-panel':undefined} role={showMealTabs?'tabpanel':undefined}
      aria-labelledby={showMealTabs?'meal-entry-tab-'+mealTab:undefined}>
    {#if editingEntry && confirmEntryDelete}
      <p>Obrisati unos <strong>{editingEntry.name}</strong> ({fmt(editingEntry.quantity,3)} {editingEntry.unit==='piece'?'kom':editingEntry.unit==='portion'?'porcija':editingEntry.unit})?</p>
@@ -1869,6 +1895,9 @@
 </div>
 
 <style>
+ .refresh-caption {display:inline-grid}
+ .refresh-caption > span {grid-area:1 / 1}
+ .refresh-caption .concealed {visibility:hidden}
  .ai-stock-preview {max-height:14rem;overflow:auto}
  .ai-draft-ingredient {display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;margin:.35rem 0}
  .ai-draft-ingredient span {overflow-wrap:anywhere;min-width:0}

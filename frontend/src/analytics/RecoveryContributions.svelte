@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {viewIsActive} from '../lib/dashboardViews';
  import {onMount} from 'svelte';
  import {dashboardSnapshot,numberText,selectedDate,type Contribution,type RecoveryContributions} from '../lib/analyticsApi';
  let data=$state<RecoveryContributions|null>(null);
@@ -12,10 +13,12 @@
   return 'Dostupno';
  }
  onMount(()=>{
-  const update=(p:Record<string,unknown>|null)=>{data=p?.date===selectedDate()?((p?.normalized as Record<string,unknown>)?.recoveryContributions as RecoveryContributions)??null:null};
-  update(dashboardSnapshot);const change=()=>{data=null};const receive=(e:Event)=>update((e as CustomEvent<Record<string,unknown>>).detail);
+  const update=(p:Record<string,unknown>|null)=>{if(!viewIsActive('overview'))return;data=p?.date===selectedDate()?((p?.normalized as Record<string,unknown>)?.recoveryContributions as RecoveryContributions)??null:null};
+  const sync=()=>update(dashboardSnapshot);
+  sync();window.addEventListener('dashboard:navigation',sync);
+  const change=()=>{if(viewIsActive('overview'))data=null};const receive=(e:Event)=>update((e as CustomEvent<Record<string,unknown>>).detail);
   window.addEventListener('analytics:dashboard',receive);document.getElementById('date')?.addEventListener('change',change);
-  return()=>{window.removeEventListener('analytics:dashboard',receive);document.getElementById('date')?.removeEventListener('change',change)};
+  return()=>{window.removeEventListener('dashboard:navigation',sync);window.removeEventListener('analytics:dashboard',receive);document.getElementById('date')?.removeEventListener('change',change)};
  });
 </script>
 <section id="recovery-contributions" class="recovery-contribution-panel" aria-labelledby="recovery-contribution-title">

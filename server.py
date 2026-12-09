@@ -14,7 +14,9 @@ import threading
 import time
 import uuid
 from contextlib import closing, contextmanager
-from concurrent.futures import Future, ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor
+from functools import partial
+from garmin_reads import dashboard_reads
 from datetime import date, datetime, time as datetime_time, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -98,6 +100,7 @@ GARMIN_MCP_EXECUTABLE = os.getenv("GARMIN_MCP_EXECUTABLE", ENV.get("GARMIN_MCP_E
 _token_lock = threading.Lock()
 _bearer_token = ""
 _bearer_expires_at = 0.0
+_bearer_retry_after = 0.0
 DATA_CACHE_TTL_SECONDS = 300
 DATA_CACHE_MAX_ITEMS = 512
 _data_cache_lock = threading.RLock()
@@ -168,7 +171,7 @@ def _jwt_expiration(token: str) -> float | None:
 
 
 def obtain_bearer_token(force: bool = False) -> str:
-    global _bearer_token, _bearer_expires_at
+    global _bearer_token, _bearer_expires_at, _bearer_retry_after
     if not API_KEY:
         raise GarminError("GARMIN_API_TOKEN nije postavljen u .env datoteci")
     with _token_lock:
@@ -188,7 +191,13 @@ def obtain_bearer_token(force: bool = False) -> str:
                 "User-Agent": "Garmin-Daily-Intelligence/0.2",
             },
         )
-        raw_token = _raw_request(request).decode("utf-8").strip()
+        if time.monotonic() < _bearer_retry_after:
+            raise GarminError("Garminova prijava trenutačno nije dostupna.", 503)
+        try:
+            raw_token = _raw_request(request).decode("utf-8").strip()
+        except GarminError:
+            _bearer_retry_after = time.monotonic() + 3
+            raise
         # The official client expects a raw JWT, but accept JSON too for
         # compatibility with older Garmin gateway responses.
         token = raw_token
@@ -3662,6 +3671,9 @@ def summarize_training(activities: list[dict[str, object]], target: date) -> dic
     }
 
 
+DASHBOARD_SOURCE_BUDGET = 5.0
+
+
 def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, object]:
     archive_ready = True
     archive_write_ok = True
@@ -3706,45 +3718,38 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
         for offset in range(0, 56, 14)
     ]
     results: dict[str, dict[str, object]] = {}
-    try:
-        if garmin_mcp_source.client.session is None:
-            obtain_bearer_token()
-    except GarminError as exc:
-        return {
-            "ok": False,
-            "date": target.isoformat(),
-            "error": str(exc),
-            "sources": {},
-        }
-    runna_result: dict[str, object]
-    with ThreadPoolExecutor(max_workers=12) as pool:
-        runna_future = pool.submit(cached_runna_schedule, force_refresh)
-        garmin_training_future = pool.submit(safe_garmin_training_call, target, force_refresh)
-        futures = {
-            pool.submit(safe_call, path, params, force_refresh): (name, None)
-            for name, (path, params) in specs.items()
-        }
-        futures[pool.submit(fetch_activity_history, target, force_refresh)] = ("activities", None)
-        for name, endpoint in ranged_specs.items():
-            for chunk_index, (chunk_start, chunk_end) in enumerate(chunks):
-                start_text, end_text = chunk_start.isoformat(), chunk_end.isoformat()
-                if endpoint == "sleep":
-                    path, params = "sleep-service/sleep/dailySleepSummariesByDate", {"startDate": start_text, "endDate": end_text}
-                elif endpoint == "bodyBattery":
-                    path, params = "wellness-service/wellness/bodyBattery/reports/daily", {"startDate": start_text, "endDate": end_text}
-                else:
-                    path, params = f"usersummary-service/stats/{endpoint}/daily/{start_text}/{end_text}", None
-                futures[pool.submit(safe_call, path, params, force_refresh)] = (name, chunk_index)
-        ranged_results: dict[str, list[tuple[int, dict[str, object]]]] = {name: [] for name in ranged_specs}
-        for future in as_completed(futures):
-            name, chunk_index = futures[future]
-            result = future.result()
-            if chunk_index is None:
-                results[name] = result
+    if garmin_mcp_source.client.session is None and not API_KEY:
+        return {"ok": False, "date": target.isoformat(), "error": "Garmin nije konfiguriran.", "sources": {}}
+    deadline = time.monotonic() + DASHBOARD_SOURCE_BUDGET
+    jobs = {}
+
+    def add(name, key, read):
+        jobs[name] = dashboard_reads.submit((key, force_refresh), read)
+
+    for name, (path, params) in specs.items():
+        add((name, None), (path, json.dumps(params, sort_keys=True)), partial(safe_call, path, params, force_refresh))
+    add(("activities", None), ("activities", target), partial(fetch_activity_history, target, force_refresh))
+    add(("runna", None), "runna", partial(cached_runna_schedule, force_refresh))
+    add(("garminTraining", None), ("garminTraining", target), partial(safe_garmin_training_call, target, force_refresh))
+    ranged_results = {name: [] for name in ranged_specs}
+    for name, endpoint in ranged_specs.items():
+        for index, (chunk_start, chunk_end) in enumerate(chunks):
+            start_text, end_text = chunk_start.isoformat(), chunk_end.isoformat()
+            if endpoint == "sleep":
+                path, params = "sleep-service/sleep/dailySleepSummariesByDate", {"startDate": start_text, "endDate": end_text}
+            elif endpoint == "bodyBattery":
+                path, params = "wellness-service/wellness/bodyBattery/reports/daily", {"startDate": start_text, "endDate": end_text}
             else:
-                ranged_results[name].append((chunk_index, result))
-        runna_result = runna_future.result()
-        results["garminTraining"] = garmin_training_future.result()
+                path, params = f"usersummary-service/stats/{endpoint}/daily/{start_text}/{end_text}", None
+            add((name, index), (path, json.dumps(params, sort_keys=True)), partial(safe_call, path, params, force_refresh))
+    for (name, index), result in dashboard_reads.collect_dashboard(jobs, deadline-time.monotonic()).items():
+        if index is None:
+            results[name] = result
+        else:
+            ranged_results[name].append((index, result))
+    runna_result = results.pop("runna")
+    if not runna_result.get("ok"):
+        runna_result = {**runna_result, "configured": bool(RUNNA_ICAL_URL)}
     archive_write_ok = archive_write_ok and bool(runna_result.get("archiveWriteOk", True))
     if not archive_write_ok and archive_message is None:
         archive_message = "Runna plan nije spremljen u lokalnu arhivu."
@@ -3762,6 +3767,7 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
             "ok": successful_chunks > 0,
             "data": data_rows,
             "partial": bool(failures),
+            "status": failures[0]["status"] if failures and not successful_chunks else None,
             "message": f"Dostupno {successful_chunks}/{len(chunks)} razdoblja." if failures else None,
             "failures": failures,
             "_fetchedAt": max(
@@ -3807,17 +3813,19 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
     last_activity_id = activities[0].get("id") if activities else None
     activity_detail: dict[str, object] = {}
     if last_activity_id:
-        detail_result = safe_call(f"activity-service/activity/{last_activity_id}", force_refresh=force_refresh)
-        results["activityDetail"] = detail_result
-        detail = detail_result.get("data") if detail_result.get("ok") else None
-        if isinstance(detail, dict):
-            workout_result = safe_call(
-                f"activity-service/activity/{last_activity_id}/workouts",
-                force_refresh=force_refresh,
-            )
-            results["activityWorkout"] = workout_result
-            workout_data = workout_result.get("data") if workout_result.get("ok") else []
-            activity_detail = normalize_activity_details(detail, workouts_data=workout_data)
+        # The activity details panel can retry independently when the summary's budget expires.
+        paths = {
+            "activityDetail": f"activity-service/activity/{last_activity_id}",
+            "activityWorkout": f"activity-service/activity/{last_activity_id}/workouts",
+        }
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            details = {name: dashboard_reads.submit(((path, "null"), force_refresh),
+                       partial(safe_call, path, force_refresh=force_refresh)) for name, path in paths.items()}
+            results.update(dashboard_reads.collect(details, min(remaining, .35)))
+            detail = results["activityDetail"].get("data")
+            if isinstance(detail, dict):
+                activity_detail = normalize_activity_details(detail, workouts_data=results["activityWorkout"].get("data") or [])
     source_status: dict[str, dict[str, object]] = {}
     for name, result in results.items():
         data = result.get("data")

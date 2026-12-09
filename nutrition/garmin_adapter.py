@@ -1,5 +1,7 @@
 """Read the existing dashboard source; no independent Garmin credentials."""
-from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+import json
+from garmin_reads import dashboard_reads
 from datetime import date, timedelta
 from calendar import monthrange
 from math import isfinite
@@ -32,13 +34,18 @@ def energy_context(payload, today):
         workout_status = 'partial'
     else:
         workout_status = 'unavailable'
-    unavailable=source.get('ok') is False
+    unavailable=source.get('ok') is False or payload.get('ok') is False
     active=None if unavailable else summary.get('activeCalories')
     resting=None if unavailable else summary.get('restingCalories')
     total=None if unavailable else summary.get('totalCalories')
     previous=summary.get('previousDayRestingCalories')
     estimate=active+previous if day==str(today) and active is not None and previous is not None and not unavailable else None
-    return {'date':day,'activeCalories':active,'restingCalories':resting,'totalCalories':total,'localEstimate':estimate,'status':'unavailable' if unavailable else 'partial' if source.get('partial') else 'available','fetchedAt':source.get('fetchedAt'),'source':'Garmin dailySummaries','provisional':day==str(today),'history':[] if unavailable else normalized.get('energyHistory',[]),'nextRun':normalized.get('runnaSchedule',{}).get('nextRun'),
+    reason = None
+    if source.get('status') == 504 or activity_source.get('status') == 504:
+        reason = 'timeout'
+    elif unavailable or workout_status == 'unavailable':
+        reason = 'unavailable'
+    return {'date':day,'availabilityReason':reason,'activeCalories':active,'restingCalories':resting,'totalCalories':total,'localEstimate':estimate,'status':'unavailable' if unavailable else 'partial' if source.get('partial') else 'available','fetchedAt':source.get('fetchedAt'),'source':'Garmin dailySummaries','provisional':day==str(today),'history':[] if unavailable else normalized.get('energyHistory',[]),'nextRun':normalized.get('runnaSchedule',{}).get('nextRun'),
             'workouts':workouts,'workoutStatus':workout_status}
 
 
@@ -221,11 +228,16 @@ def attach_energy_routes(router,core,service,run):
         def work():
             try:
                 if daily:
-                    with ThreadPoolExecutor(max_workers=2) as pool:
-                        activities = pool.submit(core.fetch_activity_history, date, force, since=date)
-                        summary = core.safe_call('usersummary-service/v2/dailysummaries',
-                            {'startDate': str(date - timedelta(days=1)), 'endDate': str(date)}, force)
-                        activity = activities.result()
+                    params = {'startDate': str(date - timedelta(days=1)), 'endDate': str(date)}
+                    source = 'usersummary-service/v2/dailysummaries'
+                    jobs = {
+                        'activities': dashboard_reads.submit((('day-activities', date), force),
+                            partial(core.fetch_activity_history, date, force, since=date)),
+                        'summary': dashboard_reads.submit(((source, json.dumps(params, sort_keys=True)), force),
+                            partial(core.safe_call, source, params, force))
+                    }
+                    values = dashboard_reads.collect(jobs, 0.9)
+                    activity, summary = values['activities'], values['summary']
                     return energy_context({
                         'date': str(date),
                         'sources': {'activities': activity, 'dailySummaries': {**summary, 'fetchedAt': summary.get('_fetchedAt')}},

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {viewIsActive} from './lib/dashboardViews';
   import { onMount } from 'svelte';
   import { dashboardSnapshot } from './lib/analyticsApi';
 
@@ -100,6 +101,7 @@
 
   onMount(() => {
     function readSchedule(payload: Record<string, unknown> | null) {
+      if (!viewIsActive('overview')) return;
       const normalized = payload?.normalized as { runnaSchedule?: RunnaSchedule } | undefined;
       schedule = normalized?.runnaSchedule ?? null;
     }
@@ -158,7 +160,9 @@
         if (!controller.signal.aborted && today !== localDate.format(new Date())) void refresh();
       }
     }
-    const refreshWhenVisible = () => { if (!document.hidden) void refresh(); };
+    const refreshWhenVisible = () => { if (!document.hidden && viewIsActive('overview')) void refresh(); };
+    const resume = () => { readSchedule(dashboardSnapshot); refreshWhenVisible(); };
+    window.addEventListener('dashboard:navigation', resume);
     const handleToggle = () => {
       if (!disclosure || !toggle) return;
       disclosure.hidden = !disclosure.hidden;
@@ -180,6 +184,7 @@
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       controller.abort();
+      window.removeEventListener('dashboard:navigation', resume);
       window.removeEventListener('analytics:dashboard', receiveSchedule);
       clearTimeout(timer);
       toggle?.removeEventListener('click', handleToggle);

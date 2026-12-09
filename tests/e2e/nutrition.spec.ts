@@ -673,7 +673,7 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
   await check(days[4],1,dayTotals[4]);
 });
 
-test('swipes between energy and micronutrients and supports keyboard tabs', async ({page,context}) => {
+test('swipes between energy and micronutrients and supports keyboard tabs', async ({page,context,browserName}) => {
   await mockDashboardApi(page);
   await page.route('**/api/nutrition/energy?*',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
   await page.goto('/#nutrition-overview');
@@ -690,8 +690,8 @@ test('swipes between energy and micronutrients and supports keyboard tabs', asyn
   await expect(energy).toBeFocused();
   await expect(energy).toHaveAttribute('aria-selected','true');
 
-  const cdp=await context.newCDPSession(page);
-  await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+  const cdp=browserName==='chromium'?await context.newCDPSession(page):null;
+  await cdp?.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   await page.setViewportSize({width:390,height:844});
   await tabs.scrollIntoViewIfNeeded();
   const touch=async (fromX:number,toX:number,dy=0)=>{
@@ -710,6 +710,12 @@ test('swipes between energy and micronutrients and supports keyboard tabs', asyn
       }
       throw new Error('Nema vidljive površine panela za gestu');
     },fromX);
+    if(!cdp){
+      const start={pointerType:'touch',pointerId:1,isPrimary:true,button:0,clientX:fromX,clientY:y};
+      await panel.dispatchEvent('pointerdown',start);
+      await panel.dispatchEvent('pointerup',{...start,clientX:toX,clientY:y+dy});
+      return;
+    }
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:fromX,y}]});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:toX,y:y+dy}]});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});

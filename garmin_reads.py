@@ -1,0 +1,61 @@
+"""Bound the wait and concurrency of independent dashboard source reads."""
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from time import monotonic
+from threading import RLock
+
+
+class GarminReadPool:
+    def __init__(self, workers=12, capacity=48):
+        self.executor = ThreadPoolExecutor(max_workers=workers, thread_name_prefix='garmin-source')
+        self.capacity = capacity
+        self.lock = RLock()
+        self.pending = {}
+
+    def submit(self, key, read):
+        with self.lock:
+            if key in self.pending:
+                return self.pending[key]
+            if len(self.pending) >= self.capacity:
+                busy = Future()
+                busy.set_result({'ok': False, 'status': 503, 'message': 'Garminovi izvori trenutačno su zauzeti.'})
+                return busy
+            future = self.executor.submit(read)
+            self.pending[key] = future
+
+            def release(_):
+                with self.lock:
+                    self.pending.pop(key, None)
+
+            future.add_done_callback(release)
+            return future
+
+    def collect_dashboard(self, jobs, timeout, grace=.6):
+        """Once most sources respond, give slow independent sources a short final window."""
+        deadline = monotonic() + max(timeout, 0)
+        remaining = set(jobs.values())
+        threshold = len(remaining) // 2
+        while len(remaining) > threshold:
+            budget = deadline - monotonic()
+            if budget <= 0:
+                break
+            _, remaining = wait(remaining, timeout=budget, return_when=FIRST_COMPLETED)
+        return self.collect(jobs, min(grace, max(0, deadline - monotonic())))
+
+    def collect(self, jobs, timeout):
+        """Completed sources remain usable even when another read is still warming its cache."""
+        if not jobs:
+            return {}
+        done, _ = wait(set(jobs.values()), timeout=max(0, timeout))
+        results = {}
+        for name, future in jobs.items():
+            if future not in done:
+                results[name] = {'ok': False, 'status': 504, 'message': 'Izvor nije odgovorio na vrijeme.'}
+            else:
+                try:
+                    results[name] = future.result()
+                except Exception:
+                    results[name] = {'ok': False, 'status': 503, 'message': 'Garminov izvor trenutačno nije dostupan.'}
+        return results
+
+
+dashboard_reads = GarminReadPool()

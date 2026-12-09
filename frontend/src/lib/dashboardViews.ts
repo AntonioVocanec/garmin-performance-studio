@@ -2,10 +2,32 @@ import { nutritionGroups, nutritionGroupFor, nutritionSectionIds } from "./nutri
 
 type ViewId = "overview" | "performance" | "nutrition" | "lab";
 
-/** Initialize secondary dashboard panels once their dashboard is first needed. */
-export function whenOutsideNutrition(initialize: () => void) {
+export function viewIsActive(view: ViewId): boolean {
+  return document.querySelector<HTMLElement>("main.shell")?.dataset.activeView === view;
+}
+
+// A report opened by the user follows the selected day when its tab becomes visible.
+export function onVisibleDate(view: ViewId, changed: () => void) {
+  const input = document.querySelector<HTMLInputElement>("#date")!;
+  let previous = input.value;
+  const sync = () => {
+    if (viewIsActive(view) && previous !== input.value) {
+      previous = input.value;
+      changed();
+    }
+  };
+  input.addEventListener("change", sync);
+  window.addEventListener("dashboard:navigation", sync);
+  return () => {
+    input.removeEventListener("change", sync);
+    window.removeEventListener("dashboard:navigation", sync);
+  };
+}
+
+/** Mount a secondary component only when its owning tab is requested. */
+export function whenDashboardView(view: ViewId, initialize: () => void) {
   function checkView() {
-    if (document.querySelector("main.shell")?.getAttribute("data-active-view") === "nutrition") return;
+    if (!viewIsActive(view)) return;
     window.removeEventListener("dashboard:navigation", checkView);
     initialize();
   }
@@ -191,239 +213,245 @@ export function initializeDashboardViews(): void {
     else labPanel.append(skinTemperaturePanel);
   }
 
-  const sleepRecoverySection = labPanel?.querySelector<HTMLElement>("#sleep-recovery");
-  if (sleepRecoverySection && !sleepRecoverySection.querySelector(":scope > .lab-recovery-tabs")) {
-    const sleepGrid = sleepRecoverySection.querySelector<HTMLElement>(":scope > .layout-3");
-    const sleepDebt = sleepGrid?.children.item(0) as HTMLElement | null;
-    const sleepNight = sleepGrid?.children.item(1) as HTMLElement | null;
-    const recoverySignals = sleepGrid?.children.item(2) as HTMLElement | null;
-    const bodyBattery = sleepRecoverySection.querySelector<HTMLElement>("#body-battery-day");
-    const directPanels = Array.from(sleepRecoverySection.children).filter((child): child is HTMLElement => child instanceof HTMLElement && child.matches(".panel"));
-    const recoveryTrendPanel = directPanels.find(panel => panel.querySelector("#recovery-chart")) ?? null;
-    const personalBaselinePanel = directPanels.find(panel => panel.querySelector("#baseline-hrv")) ?? null;
-    const stressHeading = recoveryTrendPanel?.querySelector<HTMLElement>(".stress-trend-heading") ?? null;
-    const stressChart = recoveryTrendPanel?.querySelector<HTMLElement>("#stress-trend-chart") ?? null;
-    const stressNote = stressChart?.nextElementSibling instanceof HTMLElement ? stressChart.nextElementSibling : null;
-    if (sleepGrid && sleepDebt && sleepNight && recoverySignals && bodyBattery && recoveryTrendPanel && personalBaselinePanel && stressHeading && stressChart) {
-      const tabDefinitions = [
-        { id: "sleep", label: "San", items: [sleepDebt, sleepNight] },
-        { id: "recovery", label: "Oporavak", items: [recoverySignals, bodyBattery, recoveryTrendPanel] },
-        { id: "stress", label: "Stres", items: [] as HTMLElement[] },
-        { id: "baseline", label: "Osobna baza", items: [personalBaselinePanel] },
-      ];
-      const tabs = document.createElement("div");
-      tabs.className = "lab-recovery-tabs";
-      tabs.setAttribute("role", "tablist");
-      tabs.setAttribute("aria-label", "Podkartice sna i oporavka");
-      const content = document.createElement("div");
-      content.className = "lab-recovery-content";
-      const tabButtons = new Map<string, HTMLButtonElement>();
-      const tabPanels = new Map<string, HTMLElement>();
-      for (const [index, definition] of tabDefinitions.entries()) {
-        const tab = document.createElement("button");
-        tab.type = "button";
-        tab.id = `lab-recovery-tab-${definition.id}`;
-        tab.className = "lab-recovery-tab";
-        tab.setAttribute("role", "tab");
-        tab.setAttribute("aria-controls", `lab-recovery-panel-${definition.id}`);
-        tab.setAttribute("aria-selected", String(index === 0));
-        tab.tabIndex = index === 0 ? 0 : -1;
-        tab.textContent = definition.label;
-        tabs.append(tab);
-        tabButtons.set(definition.id, tab);
+  // These two views share a few detail panels. Finish their DOM structure on first use.
+  let detailsInitialized = false;
+  function initializeDetailViews() {
+    if (detailsInitialized) return;
+    detailsInitialized = true;
+    const sleepRecoverySection = labPanel?.querySelector<HTMLElement>("#sleep-recovery");
+    if (sleepRecoverySection && !sleepRecoverySection.querySelector(":scope > .lab-recovery-tabs")) {
+      const sleepGrid = sleepRecoverySection.querySelector<HTMLElement>(":scope > .layout-3");
+      const sleepDebt = sleepGrid?.children.item(0) as HTMLElement | null;
+      const sleepNight = sleepGrid?.children.item(1) as HTMLElement | null;
+      const recoverySignals = sleepGrid?.children.item(2) as HTMLElement | null;
+      const bodyBattery = sleepRecoverySection.querySelector<HTMLElement>("#body-battery-day");
+      const directPanels = Array.from(sleepRecoverySection.children).filter((child): child is HTMLElement => child instanceof HTMLElement && child.matches(".panel"));
+      const recoveryTrendPanel = directPanels.find(panel => panel.querySelector("#recovery-chart")) ?? null;
+      const personalBaselinePanel = directPanels.find(panel => panel.querySelector("#baseline-hrv")) ?? null;
+      const stressHeading = recoveryTrendPanel?.querySelector<HTMLElement>(".stress-trend-heading") ?? null;
+      const stressChart = recoveryTrendPanel?.querySelector<HTMLElement>("#stress-trend-chart") ?? null;
+      const stressNote = stressChart?.nextElementSibling instanceof HTMLElement ? stressChart.nextElementSibling : null;
+      if (sleepGrid && sleepDebt && sleepNight && recoverySignals && bodyBattery && recoveryTrendPanel && personalBaselinePanel && stressHeading && stressChart) {
+        const tabDefinitions = [
+          { id: "sleep", label: "San", items: [sleepDebt, sleepNight] },
+          { id: "recovery", label: "Oporavak", items: [recoverySignals, bodyBattery, recoveryTrendPanel] },
+          { id: "stress", label: "Stres", items: [] as HTMLElement[] },
+          { id: "baseline", label: "Osobna baza", items: [personalBaselinePanel] },
+        ];
+        const tabs = document.createElement("div");
+        tabs.className = "lab-recovery-tabs";
+        tabs.setAttribute("role", "tablist");
+        tabs.setAttribute("aria-label", "Podkartice sna i oporavka");
+        const content = document.createElement("div");
+        content.className = "lab-recovery-content";
+        const tabButtons = new Map<string, HTMLButtonElement>();
+        const tabPanels = new Map<string, HTMLElement>();
+        for (const [index, definition] of tabDefinitions.entries()) {
+          const tab = document.createElement("button");
+          tab.type = "button";
+          tab.id = `lab-recovery-tab-${definition.id}`;
+          tab.className = "lab-recovery-tab";
+          tab.setAttribute("role", "tab");
+          tab.setAttribute("aria-controls", `lab-recovery-panel-${definition.id}`);
+          tab.setAttribute("aria-selected", String(index === 0));
+          tab.tabIndex = index === 0 ? 0 : -1;
+          tab.textContent = definition.label;
+          tabs.append(tab);
+          tabButtons.set(definition.id, tab);
 
-        const panel = document.createElement("section");
-        panel.id = `lab-recovery-panel-${definition.id}`;
-        panel.className = "lab-recovery-panel";
-        panel.setAttribute("role", "tabpanel");
-        panel.setAttribute("aria-labelledby", tab.id);
-        panel.tabIndex = 0;
-        panel.hidden = index !== 0;
-        const grid = document.createElement("div");
-        grid.className = "lab-recovery-grid";
-        panel.append(grid);
-        content.append(panel);
-        tabPanels.set(definition.id, grid);
-      }
-      const stressPanel = tabPanels.get("stress")!;
-      const stressCard = document.createElement("article");
-      stressCard.className = "panel lab-recovery-wide";
-      stressCard.append(stressHeading, stressChart);
-      if (stressNote) stressCard.append(stressNote);
-      tabPanels.get("sleep")!.append(...tabDefinitions[0].items);
-      tabPanels.get("recovery")!.append(...tabDefinitions[1].items);
-      stressPanel.append(stressCard);
-      tabPanels.get("baseline")!.append(...tabDefinitions[3].items);
-      bodyBattery.classList.add("lab-recovery-wide");
-      recoveryTrendPanel.classList.add("lab-recovery-wide");
-      personalBaselinePanel.classList.add("lab-recovery-wide");
-      sleepGrid.remove();
-      sleepRecoverySection.querySelector(":scope > .section-head")?.insertAdjacentElement("afterend", tabs);
-      tabs.insertAdjacentElement("afterend", content);
-
-      const activateLabTab = (id: string, focus = false) => {
-        for (const definition of tabDefinitions) {
-          const selected = definition.id === id;
-          const button = tabButtons.get(definition.id)!;
-          const panel = button.getAttribute("aria-controls");
-          button.setAttribute("aria-selected", String(selected));
-          button.tabIndex = selected ? 0 : -1;
-          const panelElement = tabPanels.get(definition.id)?.parentElement;
-          if (panelElement) panelElement.hidden = !selected;
-          if (selected && focus) button.focus();
-          if (selected && panel) requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+          const panel = document.createElement("section");
+          panel.id = `lab-recovery-panel-${definition.id}`;
+          panel.className = "lab-recovery-panel";
+          panel.setAttribute("role", "tabpanel");
+          panel.setAttribute("aria-labelledby", tab.id);
+          panel.tabIndex = 0;
+          panel.hidden = index !== 0;
+          const grid = document.createElement("div");
+          grid.className = "lab-recovery-grid";
+          panel.append(grid);
+          content.append(panel);
+          tabPanels.set(definition.id, grid);
         }
-      };
-      tabs.addEventListener("click", event => {
-        const button = (event.target as Element).closest<HTMLButtonElement>("[role=tab]");
-        if (button) activateLabTab(button.id.replace("lab-recovery-tab-", ""));
+        const stressPanel = tabPanels.get("stress")!;
+        const stressCard = document.createElement("article");
+        stressCard.className = "panel lab-recovery-wide";
+        stressCard.append(stressHeading, stressChart);
+        if (stressNote) stressCard.append(stressNote);
+        tabPanels.get("sleep")!.append(...tabDefinitions[0].items);
+        tabPanels.get("recovery")!.append(...tabDefinitions[1].items);
+        stressPanel.append(stressCard);
+        tabPanels.get("baseline")!.append(...tabDefinitions[3].items);
+        bodyBattery.classList.add("lab-recovery-wide");
+        recoveryTrendPanel.classList.add("lab-recovery-wide");
+        personalBaselinePanel.classList.add("lab-recovery-wide");
+        sleepGrid.remove();
+        sleepRecoverySection.querySelector(":scope > .section-head")?.insertAdjacentElement("afterend", tabs);
+        tabs.insertAdjacentElement("afterend", content);
+
+        const activateLabTab = (id: string, focus = false) => {
+          for (const definition of tabDefinitions) {
+            const selected = definition.id === id;
+            const button = tabButtons.get(definition.id)!;
+            const panel = button.getAttribute("aria-controls");
+            button.setAttribute("aria-selected", String(selected));
+            button.tabIndex = selected ? 0 : -1;
+            const panelElement = tabPanels.get(definition.id)?.parentElement;
+            if (panelElement) panelElement.hidden = !selected;
+            if (selected && focus) button.focus();
+            if (selected && panel) requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+          }
+        };
+        tabs.addEventListener("click", event => {
+          const button = (event.target as Element).closest<HTMLButtonElement>("[role=tab]");
+          if (button) activateLabTab(button.id.replace("lab-recovery-tab-", ""));
+        });
+        tabs.addEventListener("keydown", event => {
+          if (!(event instanceof KeyboardEvent)) return;
+          const currentIndex = tabDefinitions.findIndex(item => tabButtons.get(item.id)?.getAttribute("aria-selected") === "true");
+          const nextIndex = event.key === "ArrowRight" ? (currentIndex + 1) % tabDefinitions.length
+            : event.key === "ArrowLeft" ? (currentIndex + tabDefinitions.length - 1) % tabDefinitions.length
+              : event.key === "Home" ? 0 : event.key === "End" ? tabDefinitions.length - 1 : -1;
+          if (nextIndex < 0) return;
+          event.preventDefault();
+          activateLabTab(tabDefinitions[nextIndex].id, true);
+        });
+      }
+    }
+
+    if (labPanel) {
+      const labDeepDive = document.createElement("section");
+      labDeepDive.className = "section lab-deep-dive-section";
+      labDeepDive.id = "lab-deep-dive";
+      labDeepDive.innerHTML = '<div class="section-head"><h2>Dublje usporedbe i tablice</h2><span class="section-note">Detaljni pregled treninga i njegovih izvora</span></div><div class="lab-analytics-grid"></div>';
+      const analyticsGrid = labDeepDive.querySelector<HTMLElement>(".lab-analytics-grid")!;
+      const detailedPanels = [
+        panels.get("performance")?.querySelector<HTMLElement>(".monthly-review-panel"),
+        panels.get("performance")?.querySelector<HTMLElement>(".performance-dynamics"),
+        panels.get("performance")?.querySelector<HTMLElement>(".sport-balance-panel"),
+        panels.get("performance")?.querySelector<HTMLElement>(".hr-zone-comparison-panel"),
+      ].filter((panel): panel is HTMLElement => Boolean(panel));
+      detailedPanels.forEach((panel) => analyticsGrid.append(panel));
+      if (detailedPanels.length) {
+        labPanel.append(labDeepDive);
+      }
+    }
+
+    const performancePanel = panels.get("performance");
+    const trainingLoadSection = performancePanel?.querySelector<HTMLElement>("#training-load");
+    const trainingLoadGrid = trainingLoadSection?.querySelector<HTMLElement>(":scope > .layout-3");
+    const loadRatioCard = trainingLoadSection?.querySelector<HTMLElement>("#load-ring")?.closest<HTMLElement>(".panel");
+    const trainingStatusCard = trainingLoadSection?.querySelector<HTMLElement>("#garmin-training-status")?.closest<HTMLElement>(".garmin-performance-card");
+    const runningToleranceCard = trainingLoadSection?.querySelector<HTMLElement>("#running-tolerance-load")?.closest<HTMLElement>(".garmin-performance-card");
+    if (trainingLoadSection && trainingLoadGrid && loadRatioCard && trainingStatusCard && runningToleranceCard) {
+      const priorityGrid = document.createElement("div");
+      priorityGrid.className = "load-priority-grid";
+      priorityGrid.setAttribute("aria-label", "Najvažnije metrike statusa i opterećenja");
+      priorityGrid.append(trainingStatusCard, loadRatioCard, runningToleranceCard);
+      trainingLoadSection.insertBefore(priorityGrid, trainingLoadGrid);
+      trainingLoadGrid.classList.replace("layout-3", "layout-2");
+    }
+
+    if (performancePanel) {
+      const orderedSections = [
+        "training-load", "training-patterns", "performance-trends", "garmin-performance-profile",
+        "weekly-review", "plan-and-execution", "gear-overview", "activity-details",
+      ];
+      for (const id of orderedSections) {
+        const section = performancePanel.querySelector<HTMLElement>(`#${id}`);
+        if (section) performancePanel.append(section);
+      }
+    }
+
+    const createDisclosureGroup = (
+      owner: HTMLElement | null | undefined,
+      id: string,
+      title: string,
+      description: string,
+      sectionIdsToGroup: string[],
+    ): HTMLDetailsElement | null => {
+      if (!owner) return null;
+      const sections = sectionIdsToGroup
+        .map((sectionId) => owner.querySelector<HTMLElement>(`#${CSS.escape(sectionId)}`))
+        .filter((section): section is HTMLElement => Boolean(section));
+      if (!sections.length) return null;
+
+      const details = document.createElement("details");
+      details.className = "section-disclosure";
+      details.id = id;
+      const summary = document.createElement("summary");
+      summary.className = "section-disclosure-summary";
+      const heading = document.createElement("span");
+      heading.className = "section-disclosure-heading";
+      const titleElement = document.createElement("span");
+      titleElement.setAttribute("role", "heading");
+      titleElement.setAttribute("aria-level", "2");
+      titleElement.className = "section-disclosure-title";
+      titleElement.textContent = title;
+      const descriptionElement = document.createElement("span");
+      descriptionElement.className = "section-note";
+      descriptionElement.textContent = description;
+      heading.append(titleElement, descriptionElement);
+      const badge = document.createElement("span");
+      badge.className = "badge section-disclosure-state";
+      badge.textContent = "Otvori";
+      summary.setAttribute("aria-controls", `${id}-content`);
+      summary.append(heading, badge);
+      const content = document.createElement("div");
+      content.className = "section-disclosure-content";
+      content.id = `${id}-content`;
+      details.append(summary, content);
+      sections[0].insertAdjacentElement("beforebegin", details);
+      content.append(...sections);
+      details.addEventListener("toggle", () => {
+        badge.textContent = details.open ? "Sklopi" : "Otvori";
+        if (details.open) requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
       });
-      tabs.addEventListener("keydown", event => {
-        if (!(event instanceof KeyboardEvent)) return;
-        const currentIndex = tabDefinitions.findIndex(item => tabButtons.get(item.id)?.getAttribute("aria-selected") === "true");
-        const nextIndex = event.key === "ArrowRight" ? (currentIndex + 1) % tabDefinitions.length
-          : event.key === "ArrowLeft" ? (currentIndex + tabDefinitions.length - 1) % tabDefinitions.length
-            : event.key === "Home" ? 0 : event.key === "End" ? tabDefinitions.length - 1 : -1;
-        if (nextIndex < 0) return;
-        event.preventDefault();
-        activateLabTab(tabDefinitions[nextIndex].id, true);
-      });
-    }
+      return details;
+    };
+
+    createDisclosureGroup(
+      performancePanel,
+      "performance-trends-disclosure",
+      "Trendovi i forma",
+      "Godišnji napredak, Garminove procjene, utrke i osobni rekordi.",
+      ["performance-trends", "garmin-performance-profile"],
+    );
+    createDisclosureGroup(
+      performancePanel,
+      "weekly-plan-disclosure",
+      "Tjedni osvrt i plan",
+      "Tjedni kontekst, Runna plan i usporedba planiranog s izvedenim.",
+      ["weekly-review", "plan-and-execution"],
+    );
+    createDisclosureGroup(
+      performancePanel,
+      "gear-activity-disclosure",
+      "Oprema i aktivnosti",
+      "Istrošenost opreme i detalji odabranih Garmin aktivnosti.",
+      ["gear-overview", "activity-details"],
+    );
+    createDisclosureGroup(
+      labPanel,
+      "measurements-disclosure",
+      "Tjelesna mjerenja",
+      "Vaganja i ECG očitanja iz Garmin Connecta.",
+      ["garmin-measurements"],
+    );
+    createDisclosureGroup(
+      labPanel,
+      "advanced-analytics-disclosure",
+      "Napredna analitika",
+      "Korelacije, usporedbe razdoblja i detaljne tablice.",
+      ["correlation-lab", "lab-deep-dive"],
+    );
+    createDisclosureGroup(
+      labPanel,
+      "journal-sources-disclosure",
+      "Dnevnik i izvori podataka",
+      "Osobni check-in, trkačke zone i dostupnost Garmin izvora.",
+      ["daily-check-in", "running-zones", "data-sources"],
+    );
   }
-
-  if (labPanel) {
-    const labDeepDive = document.createElement("section");
-    labDeepDive.className = "section lab-deep-dive-section";
-    labDeepDive.id = "lab-deep-dive";
-    labDeepDive.innerHTML = '<div class="section-head"><h2>Dublje usporedbe i tablice</h2><span class="section-note">Detaljni pregled treninga i njegovih izvora</span></div><div class="lab-analytics-grid"></div>';
-    const analyticsGrid = labDeepDive.querySelector<HTMLElement>(".lab-analytics-grid")!;
-    const detailedPanels = [
-      panels.get("performance")?.querySelector<HTMLElement>(".monthly-review-panel"),
-      panels.get("performance")?.querySelector<HTMLElement>(".performance-dynamics"),
-      panels.get("performance")?.querySelector<HTMLElement>(".sport-balance-panel"),
-      panels.get("performance")?.querySelector<HTMLElement>(".hr-zone-comparison-panel"),
-    ].filter((panel): panel is HTMLElement => Boolean(panel));
-    detailedPanels.forEach((panel) => analyticsGrid.append(panel));
-    if (detailedPanels.length) {
-      labPanel.append(labDeepDive);
-    }
-  }
-
-  const performancePanel = panels.get("performance");
-  const trainingLoadSection = performancePanel?.querySelector<HTMLElement>("#training-load");
-  const trainingLoadGrid = trainingLoadSection?.querySelector<HTMLElement>(":scope > .layout-3");
-  const loadRatioCard = trainingLoadSection?.querySelector<HTMLElement>("#load-ring")?.closest<HTMLElement>(".panel");
-  const trainingStatusCard = trainingLoadSection?.querySelector<HTMLElement>("#garmin-training-status")?.closest<HTMLElement>(".garmin-performance-card");
-  const runningToleranceCard = trainingLoadSection?.querySelector<HTMLElement>("#running-tolerance-load")?.closest<HTMLElement>(".garmin-performance-card");
-  if (trainingLoadSection && trainingLoadGrid && loadRatioCard && trainingStatusCard && runningToleranceCard) {
-    const priorityGrid = document.createElement("div");
-    priorityGrid.className = "load-priority-grid";
-    priorityGrid.setAttribute("aria-label", "Najvažnije metrike statusa i opterećenja");
-    priorityGrid.append(trainingStatusCard, loadRatioCard, runningToleranceCard);
-    trainingLoadSection.insertBefore(priorityGrid, trainingLoadGrid);
-    trainingLoadGrid.classList.replace("layout-3", "layout-2");
-  }
-
-  if (performancePanel) {
-    const orderedSections = [
-      "training-load", "training-patterns", "performance-trends", "garmin-performance-profile",
-      "weekly-review", "plan-and-execution", "gear-overview", "activity-details",
-    ];
-    for (const id of orderedSections) {
-      const section = performancePanel.querySelector<HTMLElement>(`#${id}`);
-      if (section) performancePanel.append(section);
-    }
-  }
-
-  const createDisclosureGroup = (
-    owner: HTMLElement | null | undefined,
-    id: string,
-    title: string,
-    description: string,
-    sectionIdsToGroup: string[],
-  ): HTMLDetailsElement | null => {
-    if (!owner) return null;
-    const sections = sectionIdsToGroup
-      .map((sectionId) => owner.querySelector<HTMLElement>(`#${CSS.escape(sectionId)}`))
-      .filter((section): section is HTMLElement => Boolean(section));
-    if (!sections.length) return null;
-
-    const details = document.createElement("details");
-    details.className = "section-disclosure";
-    details.id = id;
-    const summary = document.createElement("summary");
-    summary.className = "section-disclosure-summary";
-    const heading = document.createElement("span");
-    heading.className = "section-disclosure-heading";
-    const titleElement = document.createElement("span");
-    titleElement.setAttribute("role", "heading");
-    titleElement.setAttribute("aria-level", "2");
-    titleElement.className = "section-disclosure-title";
-    titleElement.textContent = title;
-    const descriptionElement = document.createElement("span");
-    descriptionElement.className = "section-note";
-    descriptionElement.textContent = description;
-    heading.append(titleElement, descriptionElement);
-    const badge = document.createElement("span");
-    badge.className = "badge section-disclosure-state";
-    badge.textContent = "Otvori";
-    summary.setAttribute("aria-controls", `${id}-content`);
-    summary.append(heading, badge);
-    const content = document.createElement("div");
-    content.className = "section-disclosure-content";
-    content.id = `${id}-content`;
-    details.append(summary, content);
-    sections[0].insertAdjacentElement("beforebegin", details);
-    content.append(...sections);
-    details.addEventListener("toggle", () => {
-      badge.textContent = details.open ? "Sklopi" : "Otvori";
-      if (details.open) requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
-    });
-    return details;
-  };
-
-  createDisclosureGroup(
-    performancePanel,
-    "performance-trends-disclosure",
-    "Trendovi i forma",
-    "Godišnji napredak, Garminove procjene, utrke i osobni rekordi.",
-    ["performance-trends", "garmin-performance-profile"],
-  );
-  createDisclosureGroup(
-    performancePanel,
-    "weekly-plan-disclosure",
-    "Tjedni osvrt i plan",
-    "Tjedni kontekst, Runna plan i usporedba planiranog s izvedenim.",
-    ["weekly-review", "plan-and-execution"],
-  );
-  createDisclosureGroup(
-    performancePanel,
-    "gear-activity-disclosure",
-    "Oprema i aktivnosti",
-    "Istrošenost opreme i detalji odabranih Garmin aktivnosti.",
-    ["gear-overview", "activity-details"],
-  );
-  createDisclosureGroup(
-    labPanel,
-    "measurements-disclosure",
-    "Tjelesna mjerenja",
-    "Vaganja i ECG očitanja iz Garmin Connecta.",
-    ["garmin-measurements"],
-  );
-  createDisclosureGroup(
-    labPanel,
-    "advanced-analytics-disclosure",
-    "Napredna analitika",
-    "Korelacije, usporedbe razdoblja i detaljne tablice.",
-    ["correlation-lab", "lab-deep-dive"],
-  );
-  createDisclosureGroup(
-    labPanel,
-    "journal-sources-disclosure",
-    "Dnevnik i izvori podataka",
-    "Osobni check-in, trkačke zone i dostupnost Garmin izvora.",
-    ["daily-check-in", "running-zones", "data-sources"],
-  );
 
   for (const view of views) {
     const panel = panels.get(view.id);
@@ -434,7 +462,7 @@ export function initializeDashboardViews(): void {
   for (const view of views) {
     const orderedLinks = view.links
       .map((link, order) => {
-        const target = main.querySelector<HTMLElement>(`#${CSS.escape(link.id)}`) ?? (view.id === "nutrition" ? panels.get("nutrition") : null);
+        const target = main.querySelector<HTMLElement>(`#${CSS.escape(link.id)}`) ?? (view.id === "nutrition" || link.id === "lab-deep-dive" ? panels.get(view.id) : null);
         return { link, order, section: target?.closest<HTMLElement>(".section") ?? target };
       })
       .filter((item): item is typeof item & { section: HTMLElement } => Boolean(item.section))
@@ -477,6 +505,8 @@ export function initializeDashboardViews(): void {
     });
   };
 
+  const positions = new Map<ViewId, number>();
+  const lastSection = new Map<ViewId, string>();
   let activeView: ViewId = "overview";
   const viewFromHash = (hash: string): ViewId | null => {
     const match = hash.match(/^#view-(overview|performance|nutrition|lab)$/);
@@ -503,7 +533,7 @@ export function initializeDashboardViews(): void {
     sectionTargets.set(view.id, targets.map(anchor => decodeURIComponent(anchor.hash.slice(1))));
   }
   const writeViewHash = (viewId: ViewId, replace = false) => {
-    const hash = `#view-${viewId}`;
+    const hash = lastSection.get(viewId) ?? `#view-${viewId}`;
     if (location.hash === hash) return;
     history[replace ? "replaceState" : "pushState"]({ dashboardView: viewId }, "", hash);
   };
@@ -516,7 +546,7 @@ export function initializeDashboardViews(): void {
   window.addEventListener("dashboard:content-updated", () => {
     let targetId = "";
     try { targetId = decodeURIComponent(location.hash.slice(1)); } catch { targetId = location.hash.slice(1); }
-    if (!sectionViews[targetId]) return;
+    if (!sectionViews[targetId] || userScrollIntent) return;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       revealCollapsedTarget(targetId);
       scrollToDashboardTarget(document.getElementById(targetId));
@@ -547,7 +577,10 @@ export function initializeDashboardViews(): void {
     });
   }, { passive: true });
   const activateView = (viewId: ViewId, scrollToPanel = false) => {
+    if (activeView !== viewId && main.dataset.activeView) positions.set(activeView, window.scrollY);
+    userScrollIntent = false;
     activeView = viewId;
+    if (viewId === "lab" || viewId === "performance") initializeDetailViews();
     for (const view of views) {
       const selected = view.id === activeView;
       const panel = panels.get(view.id);
@@ -562,7 +595,12 @@ export function initializeDashboardViews(): void {
       anchor.hidden = anchor.dataset.dashboardView !== activeView;
     }
     if (scrollToPanel) {
-      requestAnimationFrame(() => scrollToDashboardTarget(panels.get(activeView) ?? null));
+      requestAnimationFrame(() => {
+        if (viewId !== activeView || userScrollIntent) return;
+        const prior = positions.get(viewId);
+        if (prior !== undefined) window.scrollTo({top: prior, behavior: "instant"});
+        else scrollToDashboardTarget(panels.get(viewId) ?? null);
+      });
     }
     requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
     main.dataset.activeView = activeView;
@@ -571,8 +609,12 @@ export function initializeDashboardViews(): void {
 
   for (const [viewId, tab] of tabButtons) {
     tab.addEventListener("click", () => {
+      if (viewId === "nutrition" && activeView === viewId) {
+        lastSection.delete(viewId);
+        positions.delete(viewId);
+      }
       writeViewHash(viewId);
-      setCurrentSection(null);
+      setCurrentSection(lastSection.get(viewId)?.slice(1) ?? null);
       activateView(viewId, true);
     });
   }
@@ -592,7 +634,7 @@ export function initializeDashboardViews(): void {
     event.preventDefault();
     const next = views[nextIndex];
     writeViewHash(next.id);
-    setCurrentSection(null);
+    setCurrentSection(lastSection.get(next.id)?.slice(1) ?? null);
     activateView(next.id, true);
     tabButtons.get(next.id)?.focus();
   });
@@ -609,6 +651,7 @@ export function initializeDashboardViews(): void {
     if (location.hash !== hash) history.pushState({ dashboardSection: targetId }, "", hash);
     if (nextView !== activeView) activateView(nextView);
     window.dispatchEvent(new CustomEvent("dashboard:navigation", {detail:{view:activeView,hash:location.hash}}));
+    lastSection.set(nextView, hash);
     setCurrentSection(targetId);
     revealCollapsedTarget(targetId);
     requestAnimationFrame(() => scrollToDashboardTarget(document.getElementById(targetId) ?? (nextView === "nutrition" ? panels.get("nutrition") ?? null : null)));
@@ -619,6 +662,7 @@ export function initializeDashboardViews(): void {
     try { targetId = decodeURIComponent(location.hash.slice(1)); } catch { targetId = location.hash.slice(1); }
     const targetView = sectionViews[targetId];
     if (targetView) {
+      lastSection.set(targetView, location.hash);
       activateView(targetView);
       setCurrentSection(targetId);
       revealCollapsedTarget(targetId);

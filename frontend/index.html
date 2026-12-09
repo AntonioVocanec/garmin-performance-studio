@@ -12,11 +12,11 @@
 
   <script>
     document.documentElement.toggleAttribute('data-daily-entry',
-      ['#nutrition-overview', '#nutrition-diary', '#view-nutrition'].includes(location.hash));
+      location.hash.startsWith('#nutrition-') || location.hash === '#view-nutrition');
   </script>
   <style>
     main.shell[aria-busy="true"] { visibility: hidden; }
-    html[data-daily-entry] main.shell[aria-busy="true"] { display: none; }
+    html[data-daily-entry] main.shell[aria-busy="true"]:not([data-active-view]) { display: none; }
     #startup-status {
       position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; contain: layout paint style;
       padding: 1.5rem; overflow: auto; text-align: center;

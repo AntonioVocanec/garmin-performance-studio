@@ -1,12 +1,20 @@
 <script lang="ts">
  import {onMount,onDestroy} from 'svelte';
+ import {onVisibleDate} from '../lib/dashboardViews';
  import {analytics,selectedDate,shift,numberText as fmt} from '../lib/analyticsApi';
  import ResponseScatter from './ResponseScatter.svelte';
  interface Row {id:string;date:string;name:string;type:string;sportGroup:string;durationSeconds:number|null;trainingLoad:number|null;rpe:number|null;nextDate:string;sameDayFatigue:{fatigue:number|null}|null;nextDayFatigue:{fatigue:number|null}|null;activitiesOnDay:number;dayCoverage:boolean}
  interface Response {rows:Row[];groups:{sport:string;label:string;activities:number;rated:number;medianRpe:number|null}[];sports:Record<string,string>;rated:number;total:number;coveredDays?:number;expectedDays?:number;note:string}
  let open=$state(false),date=$state(''),span=$state('28'),sport=$state(''),data=$state<Response|null>(null),busy=$state(false),error=$state('');let controller:AbortController|undefined;
  async function load(){controller?.abort();const c=new AbortController();controller=c;busy=true;error='';data=null;try{const r=await analytics<Response>(`/training-response?${new URLSearchParams({start:shift(date,-Number(span)+1),end:date,...(sport?{sport}:{})})}`,c.signal);if(!c.signal.aborted)data=r}catch(e){if(!c.signal.aborted)error=e instanceof Error?e.message:'Zapisi nisu dostupni.'}finally{if(controller===c)busy=false}}
- onMount(()=>{date=selectedDate();const change=()=>{controller?.abort();date=selectedDate();data=null};document.getElementById('date')?.addEventListener('change',change);return()=>document.getElementById('date')?.removeEventListener('change',change)});
+ onMount(()=>{
+   date=selectedDate();
+   return onVisibleDate('performance',()=>{
+     controller?.abort();
+     date=selectedDate();
+     data=null;
+   });
+ });
  $effect(()=>{date;span;sport;if(open&&date)void load()});onDestroy(()=>controller?.abort());
 </script>
 <details class="panel analytics-panel" id="training-response" ontoggle={e=>open=e.currentTarget.open}><summary><strong>Kako odgovaraš na trening?</strong></summary>

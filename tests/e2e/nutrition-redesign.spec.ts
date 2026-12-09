@@ -200,7 +200,7 @@ for (const width of [320, 390, 1440]) {
 
 
 for (const width of [320,390,836,1440]) {
-  test('meal card shows only logged foods at '+width+' px', async ({page},info)=>{
+  test('meal card shows only logged foods at '+width+' px', async ({page,browserName},info)=>{
     await page.setViewportSize({width,height:900});
     await mockDashboardApi(page);
     const names=['Pečena bundeva s ružmarinom','Krem juha od slanutka'];
@@ -249,7 +249,17 @@ for (const width of [320,390,836,1440]) {
       await item.scrollIntoViewIfNeeded();
       const bounds=(await item.boundingBox())!;
       const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
-      if(width===390){
+      if(width===390 && browserName==='firefox'){
+        const touch={pointerType:'touch',pointerId:1,isPrimary:true,button:0,clientX:x,clientY:y};
+        await item.dispatchEvent('pointerdown',touch);
+        await item.dispatchEvent('pointermove',{...touch,clientY:y+30});
+        await page.waitForTimeout(600);
+        await expect(deletion).toBeHidden();
+        await item.dispatchEvent('pointerup',touch);
+        await item.dispatchEvent('pointerdown',touch);
+        await expect(deletion).toBeVisible();
+        await item.dispatchEvent('pointerup',touch);
+      }else if(width===390){
         const cdp=await page.context().newCDPSession(page);
         await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
         await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});

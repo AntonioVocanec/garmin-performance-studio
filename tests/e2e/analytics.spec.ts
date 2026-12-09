@@ -106,9 +106,21 @@ test('running comparison selects two runs and preserves unverified route warning
 });
 
 test('training response keeps same and next day fatigue apart with incomplete RPE',async({page})=>{
+ const days:string[]=[];
+ page.on('request',req=>{
+   const url=new URL(req.url());
+   if(url.pathname==='/api/analytics/training-response')days.push(url.searchParams.get('end')!);
+ });
  await mockDashboardApi(page);await page.route('**/api/analytics/training-response?**',r=>r.fulfill({json:{ok:true,rows:[{id:'101',date:'2026-11-01',name:'Synthetic run',type:'running',sportGroup:'running',durationSeconds:1800,trainingLoad:30,rpe:null,nextDate:'2026-11-02',sameDayFatigue:{fatigue:2},nextDayFatigue:{fatigue:7},activitiesOnDay:2,dayCoverage:true}],groups:[{sport:'running',label:'Trčanje',activities:1,rated:0,medianRpe:null}],sports:{running:'Trčanje'},rated:0,total:1,note:'Umor je dnevni zapis.'}}));
  await page.goto('/');await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();await page.locator('#weekly-plan-disclosure > summary').click();await page.locator('#training-response > summary').click();
  await expect(page.locator('#training-response')).toContainText('0/1 aktivnosti');await expect(page.locator('#training-response')).toContainText('2 aktivnosti tog dana');await expect(page.locator('#training-response')).toContainText('7 / 10');await expect(page.locator('#training-response')).toContainText('Dopuni RPE');
+ await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
+ await page.locator('#date').fill('2026-10-28');
+ await expect(page.getByRole('button',{name:'Dodaj unos · Ručak'})).toBeVisible();
+ expect(days).not.toContain('2026-10-28');
+ await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
+ await expect.poll(()=>days.filter(day=>day==='2026-10-28').length).toBe(1);
+
 });
 
 test('analytics HTTP contracts reject oversized ranges and duplicate IDs without external calls',async({request})=>{

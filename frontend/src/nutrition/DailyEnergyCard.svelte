@@ -80,7 +80,7 @@
         <p>Garminove dnevne aktivne kalorije uključuju i kretanje izvan treninga.</p>
         {#if workoutEnergy.workoutStatus==='partial'}<p>Popis treninga može biti nepotpun.</p>{/if}
       {:else}
-        <p>{workoutEnergy.workoutStatus==='available'?'Garmin za ovaj dan nema zabilježenih treninga.':'Popis Garmin treninga trenutačno nije dostupan.'}</p>
+        <p>{workoutEnergy.workoutStatus==='available'?'Garmin za ovaj dan nema zabilježenih treninga.':workoutEnergy.availabilityReason==='timeout'?'Garmin nije odgovorio na vrijeme. Podatke možeš osvježiti.':'Popis Garmin treninga trenutačno nije dostupan.'}</p>
       {/if}
     </section>
   {/if}

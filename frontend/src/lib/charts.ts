@@ -139,7 +139,6 @@ export function renderNutritionSeries(
       }];
     }),
   } as EChartsOption, { replaceMerge: ["series"] });
-  chart?.resize();
   if (chart) bindTimeSeriesInteractions(chart, target, normalized, "date", endDateKey, describePoint, Boolean(weightRange));
 }
 
@@ -152,7 +151,7 @@ export function renderAnalyticsSeries(id:string,points:Record<string,unknown>[],
 export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<string,unknown>[]}[],metric:string):void {
  const points=runs.flatMap(r=>r.trace??[]);const target=prepareTarget(id,points,'Usporedba trčanja po proteklom vremenu',260,points.filter(p=>p[metric]!=null).length);if(!target)return;
  const colors=['#69d7ef','#b9a2fa','#d9a6c8','#78bce8','#c6b4e8'];const chart=echarts.getInstanceByDom(target);
- chart?.setOption({aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:'#acbdc4'}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:'Minute',axisLabel:{color:'#acbdc4',formatter:(s:number)=>(s/60).toFixed(0)}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':'s/km',scale:true,axisLabel:{color:'#acbdc4'},splitLine:{lineStyle:{color:'#29383e'}}},series:runs.map((r,i)=>({name:r.name,type:'line',showSymbol:false,connectNulls:false,lineStyle:{color:colors[i],width:2.5},itemStyle:{color:colors[i]},emphasis:{focus:'series',lineStyle:{width:4}},data:(r.trace??[]).map(p=>[p.elapsedSeconds,p[metric]??null])}))},{notMerge:true});chart?.resize();
+ chart?.setOption({aria:{enabled:true},tooltip:{trigger:'axis'},legend:{bottom:0,textStyle:{color:'#acbdc4'}},grid:{left:50,right:20,top:30,bottom:70},xAxis:{type:'value',name:'Minute',axisLabel:{color:'#acbdc4',formatter:(s:number)=>(s/60).toFixed(0)}},yAxis:{type:'value',name:metric==='heartRate'?'bpm':'s/km',scale:true,axisLabel:{color:'#acbdc4'},splitLine:{lineStyle:{color:'#29383e'}}},series:runs.map((r,i)=>({name:r.name,type:'line',showSymbol:false,connectNulls:false,lineStyle:{color:colors[i],width:2.5},itemStyle:{color:colors[i]},emphasis:{focus:'series',lineStyle:{width:4}},data:(r.trace??[]).map(p=>[p.elapsedSeconds,p[metric]??null])}))},{notMerge:true});
 }
 
 type Point = Record<string, unknown>;
@@ -728,7 +727,10 @@ function prepareTarget(id: string, points: Point[], ariaLabel: string, height: n
   // pointers on its trend charts, so use a full canvas repaint for reliable hover.
   const chart = echarts.init(target, undefined, { renderer: "canvas", useDirtyRect: false });
   const binding: ResizeBinding = { chart };
-  binding.observer = new ResizeObserver(() => chart.resize());
+  binding.observer = new ResizeObserver(([entry]) => {
+    const {width, height} = entry.contentRect;
+    if (width > 0 && height > 0 && (Math.abs(chart.getWidth()-width) >= 1 || Math.abs(chart.getHeight()-height) >= 1)) chart.resize();
+  });
   binding.observer.observe(target);
   bindings.set(target, binding);
   return target;
@@ -878,7 +880,6 @@ export function renderLineChart(
   if (!chartTarget) return;
   const chart = echarts.getInstanceByDom(chartTarget);
   chart?.setOption(makeLineOption(displayPoints, key, options, name), { notMerge: true, lazyUpdate: true });
-  chart?.resize();
   if (chart) {
     bindTimeSeriesInteractions(
       chart,
@@ -959,7 +960,6 @@ export function renderEcgWaveform(
       emphasis: { disabled: true },
     }],
   }, { notMerge: true, lazyUpdate: true });
-  chart?.resize();
   if (durationSeconds != null) chartTarget.setAttribute("aria-label", `${ariaLabel}; ${durationSeconds} sekundi`);
 }
 
@@ -1036,7 +1036,6 @@ export function renderIntradayLineChart(
       emphasis: { focus: "series", scale: 1.25, lineStyle: { width: 3.5 } },
     }],
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
-  chart?.resize();
 }
 
 export function renderActivityMetric(
@@ -1114,7 +1113,6 @@ export function renderActivityMetric(
       emphasis: { focus: "series", scale: 1.2, lineStyle: { width: 3.4 } },
     }],
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
-  chart?.resize();
 }
 
 export function renderPairLineChart(
@@ -1180,7 +1178,6 @@ export function renderPairLineChart(
       { ...baseSeries, name: labelB, type: "line", data: displayPoints.map((point) => valueOf(point, keyB)), itemStyle: { color: colorB }, lineStyle: { color: colorB, width: 2.4 }, areaStyle: { color: colorB, opacity: 0.04 }, blur: { lineStyle: { opacity: 0.14 }, itemStyle: { opacity: 0.14 }, areaStyle: { opacity: 0.01 } }, emphasis: { focus: "series", lineStyle: { width: 3.6 } } },
     ],
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
-  chart?.resize();
   if (chart) {
     bindTimeSeriesInteractions(
       chart,
@@ -1288,7 +1285,6 @@ export function renderTimelineSeriesChart(
       emphasis: { focus: "series", scale: 1.2, lineStyle: { width: 3.6 } },
     })),
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
-  chart?.resize();
   if (chart) {
     bindTimeSeriesInteractions(
       chart,
@@ -1388,7 +1384,6 @@ export function renderCorrelationScatter(
       }] : []),
     ],
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
-  chart?.resize();
 }
 
 export function renderWeeklyVolume(id: string, points: Point[], sportLabel = "Trčanje"): void {
@@ -1464,7 +1459,6 @@ export function renderWeeklyVolume(id: string, points: Point[], sportLabel = "Tr
       emphasis: { focus: "series", itemStyle: { color: "#8eb0ee" } },
     }],
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
-  chart?.resize();
   if (chart) bindTimeSeriesInteractions(chart, chartTarget, displayPoints, "start", "end", (point) => {
     const distance = valueOf(point, "distanceKm");
     const count = point.count == null ? null : Number(point.count);
@@ -1540,5 +1534,4 @@ export function renderHeartRateZoneComparison(
       data: periods.map((period) => period[index]?.percentage ?? null),
     })),
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
-  chart?.resize();
 }

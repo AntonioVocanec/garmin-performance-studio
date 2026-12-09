@@ -1,5 +1,7 @@
 <script lang="ts">
  import {tick} from 'svelte';
+ import {DashboardApiError} from '../lib/api';
+ import {forgetDaily} from '../lib/dailyNutritionCache';
  import {fmt,mealLabels,defaultMealEnabled,nutritionApi,type MealTargets,type MealSetting,type Profile} from '../lib/nutritionApi';
 
  import {mealCalories} from '../lib/mealTargets';
@@ -16,9 +18,18 @@
  const preview=$derived(mode==='none'?{}:mealCalories({mode,amounts:parsedAmounts},goal,enabled));
  let saving=$state(false), error=$state('');
  let version=0;
+ let openedSettings='';
+
+ function comparableSettings(value:Profile){
+   return JSON.stringify([value.mealTargets?.mode??'none',Object.entries(mealLabels).map(([key,label])=>[
+     key,value.mealSettings?.[key]?.name??label,value.mealSettings?.[key]?.enabled??defaultMealEnabled(key),
+     value.mealTargets?.amounts[key]??null
+   ])]);
+ }
 
  function open(){
    version=profile.version;
+   openedSettings=comparableSettings(profile);
    draft=Object.fromEntries(Object.entries(mealLabels).map(([key,name])=>[key,{...(profile.mealSettings?.[key]??{name,enabled:defaultMealEnabled(key)})}]));
    mode=profile.mealTargets?.mode??'none';
    amounts=Object.fromEntries(Object.keys(draft).map(key=>[key,String(profile.mealTargets?.amounts[key]??'')]));
@@ -76,7 +87,22 @@
    }
    error='';saving=true;
    try{
-     const updated=await nutritionApi<Profile>('/profile/meal-settings','PUT',{meals:draft,expectedVersion:version,targets:mode==='none'?null:{mode,amounts:parsedAmounts}});
+     const write=(expectedVersion:number)=>nutritionApi<Profile>('/profile/meal-settings','PUT',{
+       meals:draft,expectedVersion,targets:mode==='none'?null:{mode,amounts:parsedAmounts}
+     });
+     let updated:Profile;
+     try{
+       updated=await write(version);
+     }catch(cause){
+       if(!(cause instanceof DashboardApiError) || cause.status!==409)throw cause;
+       const latest=await nutritionApi<Profile>('/profile');
+       forgetDaily('profile');
+       onsaved(latest);
+       if(comparableSettings(latest)!==openedSettings){
+         throw new Error('Postavke obroka su izmijenjene. Ponovno otvori postavke za pregled novih vrijednosti.');
+       }
+       updated=await write(latest.version);
+     }
      onsaved(updated);
      dialog.close();
    }catch(cause){error=cause instanceof Error?cause.message:'Postavke obroka nisu spremljene.'}

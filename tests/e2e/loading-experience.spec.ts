@@ -222,8 +222,59 @@ test('opening nutrition defers dashboard analytics until its first visit', async
   const contributions=page.locator('#recovery-contributions');
   await expect(contributions).toHaveCount(0);
   await page.getByRole('tab',{name:'Laboratorij',exact:true}).click();
+  await expect(contributions).toHaveCount(0);
+  await page.getByRole('tab',{name:'Pregled',exact:true}).click();
   await expect(contributions).toHaveCount(1);
   await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
   await page.getByRole('tab',{name:'Laboratorij',exact:true}).click();
   await expect(contributions).toHaveCount(1);
+});
+
+test('a same-day stale overview stays visible on refresh failure and retries locally',async({page})=>{
+  await setup(page);
+  let fail=false;
+  await page.route('**/api/dashboard?**',route=>fail
+    ? route.fulfill({status:503,json:{ok:false,error:'Privremeno nedostupno'}})
+    : route.fallback());
+  await page.goto('/#nutrition-overview');
+  await expectReady(page,today);
+  const overview=page.getByRole('tab',{name:'Pregled',exact:true});
+  await overview.click();
+  const panel=page.locator('#dashboard-view-overview');
+  await expect(panel).toHaveAttribute('data-rendered-date',today);
+  await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
+  await page.clock.setFixedTime(new Date(today+'T12:01:10Z'));
+  fail=true;
+  await overview.click();
+  const shell=page.locator('main.shell');
+  await expect(shell).toHaveAttribute('data-day-load','stale');
+  await expect(panel.locator('#today-energy')).toBeVisible();
+  await expect(panel.locator('#today-energy')).toHaveText('70');
+  await expect(page.locator('#startup-status')).toHaveCount(0);
+  fail=false;
+  await shell.locator('.dashboard-day-feedback button').click();
+  await expect(panel).toHaveAttribute('data-ready-state','ready');
+  await expect(panel).toHaveAttribute('data-rendered-date',today);
+});
+
+test('returning to a nutrition subsection keeps its date and scroll at a small mobile height',async({page})=>{
+  await page.setViewportSize({width:360,height:568});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await setup(page);
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('/#nutrition-diary');
+  await expectReady(page,today);
+  await page.locator('#date').fill(first);
+  await expectReady(page,first);
+  await page.evaluate(()=>window.scrollTo(0,480));
+  const position=await page.evaluate(()=>scrollY);
+  await page.locator('#dashboard-tab-overview').dispatchEvent('click');
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date',first);
+  await page.locator('#dashboard-tab-nutrition').dispatchEvent('click');
+  await expectReady(page,first);
+  await expect(page).toHaveURL(/#nutrition-diary$/);
+  await expect.poll(()=>page.evaluate(p=>Math.abs(window.scrollY-p),position)).toBeLessThan(3);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  expect(errors).toEqual([]);
 });

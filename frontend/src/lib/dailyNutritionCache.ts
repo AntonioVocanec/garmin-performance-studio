@@ -1,15 +1,24 @@
-// Daily reads share a bounded in-memory cache. Only invalidation keys cross tabs.
-type Slot = { value?: unknown; expires: number; pending?: Promise<unknown>; signal?: AbortSignal };
+// Snapshots are keyed by resource and local date. Only invalidation keys cross tabs.
+type Flight = { controller: AbortController; result: Promise<unknown>; readers: number };
+type Slot = { value?: unknown; expires: number; flight?: Flight; invalidated?: boolean };
 const entries = new Map<string, Slot>();
 const notification = 'nutrition-daily-change-v1';
-const capacity = 65; // A profile plus a diary and energy for 32 dates.
+const capacity = 72;
 let revision = 0;
 export const dailyRevision = () => revision;
 
 function put(key: string, slot: Slot) {
   entries.delete(key);
   entries.set(key, slot);
-  if (entries.size > capacity) entries.delete(entries.keys().next().value!);
+  trim();
+}
+
+function trim() {
+  if (entries.size <= capacity) return;
+  for (const [key, entry] of entries) {
+    if (!entry.flight) entries.delete(key);
+    if (entries.size <= capacity) break;
+  }
 }
 
 export function freshDaily<T>(key: string): T | undefined {
@@ -17,36 +26,73 @@ export function freshDaily<T>(key: string): T | undefined {
   return prior && prior.expires > Date.now() ? prior.value as T : undefined;
 }
 
-export async function dailyRead<T>(key: string, signal: AbortSignal, read: () => Promise<T>,
-  valid: (value: T) => boolean, ttl = 60_000): Promise<T> {
+export function previousDaily<T>(key: string, maxStale: number): T | undefined {
+  const prior = entries.get(key);
+  return prior && prior.expires + maxStale > Date.now() ? prior.value as T : undefined;
+}
+
+function subscribe<T>(flight: Flight, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+  flight.readers++;
+  let abort: () => void;
+  return new Promise<T>((resolve, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, {once: true});
+    flight.result.then(value => resolve(value as T), reject);
+  }).finally(() => {
+    signal.removeEventListener('abort', abort);
+    if (--flight.readers === 0) flight.controller.abort();
+  });
+}
+
+export async function dailyRead<T>(key: string, signal: AbortSignal, read: (shared: AbortSignal) => Promise<T>,
+  valid: (value: T) => boolean, ttl: number | ((value: T) => number) = 60_000): Promise<T> {
+  signal.throwIfAborted();
   const prior = entries.get(key);
   if (prior && prior.expires > Date.now()) return prior.value as T;
-  if (prior?.pending && !prior.signal?.aborted) return prior.pending as Promise<T>;
-  const slot: Slot = { expires: 0, signal };
-  put(key, slot);
-  try {
-    slot.pending = read();
-    const value = await slot.pending as T;
-    signal.throwIfAborted();
-    if (entries.get(key) !== slot) return dailyRead(key, signal, read, valid, ttl);
-    if (valid(value)) put(key, { value, expires: Date.now() + ttl });
-    return value;
-  } finally {
-    if (entries.get(key) === slot) entries.delete(key);
+  let slot = prior;
+  if (!slot?.flight || slot.flight.controller.signal.aborted) {
+    const controller = new AbortController();
+    const current: Slot = {value: prior?.value, expires: prior?.expires ?? 0};
+    const result = Promise.resolve().then(() => read(controller.signal)).then(value => {
+      controller.signal.throwIfAborted();
+      if (!current.invalidated && entries.get(key) === current && valid(value)) {
+        current.value = value;
+        current.expires = Date.now() + (typeof ttl === 'number' ? ttl : ttl(value));
+      }
+      return value;
+    }).finally(() => {
+      delete current.flight;
+      trim();
+      if (entries.get(key) === current && current.value === undefined) entries.delete(key);
+    });
+    current.flight = {controller, result, readers: 0};
+    put(key, current);
+    slot = current;
   }
+  try {
+    const value = await subscribe<T>(slot.flight!, signal);
+    signal.throwIfAborted();
+    if (!slot.invalidated) return value;
+  } catch (error) {
+    if (!slot.invalidated || signal.aborted) throw error;
+  }
+  return dailyRead(key, signal, read, valid, ttl);
 }
 
 function clear(key: string) {
   revision++;
-  if (key === '*') entries.clear();
-  else if (key === 'profile') {
-    for (const k of entries.keys()) if (k === 'profile' || k.startsWith('diary:')) entries.delete(k);
-  } else if (key === 'diary:*') {
-    for (const k of entries.keys()) if (k.startsWith('diary:')) entries.delete(k);
-  } else entries.delete(key);
+  for (const [k, entry] of entries) {
+    if (k === key || key === '*' || (key === 'profile' || key === 'diary:*') && k.startsWith('diary:') ||
+        key === 'dashboard:*' && k.startsWith('dashboard:')) {
+      entry.invalidated = true;
+      entries.delete(k);
+    }
+  }
 }
 
 export function forgetDailyReads() { clear('*'); }
+export function forgetDaily(key: string) { clear(key); }
 
 export function changedNutrition(key: string, updatedDiary?: unknown) {
   clear(key);
@@ -56,15 +102,21 @@ export function changedNutrition(key: string, updatedDiary?: unknown) {
   } catch { /* Reads still expire when browser storage is disabled. */ }
 }
 
+const changeListeners = new Set<(key:string)=>void>();
+function receiveChange(event: StorageEvent) {
+  if (event.key !== notification || !event.newValue) return;
+  let key;
+  try { key = JSON.parse(event.newValue).key; } catch { return; }
+  if (typeof key !== 'string' || !/^(?:profile|(?:diary|dashboard):(?:\*|\d{4}-\d{2}-\d{2}))$/.test(key)) return;
+  clear(key);
+  for (const listener of changeListeners) listener(key);
+}
+
 export function onRemoteNutritionChange(reload: (key:string)=>void) {
-  function receive(event: StorageEvent) {
-    if (event.key !== notification || !event.newValue) return;
-    let key;
-    try { key = JSON.parse(event.newValue).key; } catch { return; }
-    if (typeof key !== 'string' || !/^(?:profile|diary:(?:\*|\d{4}-\d{2}-\d{2}))$/.test(key)) return;
-    clear(key);
-    reload(key);
-  }
-  window.addEventListener('storage', receive);
-  return () => window.removeEventListener('storage', receive);
+  if (!changeListeners.size) window.addEventListener('storage', receiveChange);
+  changeListeners.add(reload);
+  return () => {
+    changeListeners.delete(reload);
+    if (!changeListeners.size) window.removeEventListener('storage', receiveChange);
+  };
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {onVisibleDate} from '../lib/dashboardViews';
  import {onMount,onDestroy} from 'svelte';
  import {analytics,selectedDate,shift,numberText as fmt} from '../lib/analyticsApi';
  import RunOverlay from './RunOverlay.svelte';
@@ -9,7 +10,7 @@
  async function search(){controller?.abort();const c=new AbortController();controller=c;busy=true;error='';try{const r=await analytics<{items:Run[];total:number;suggestions:Run[]}>(`/activities?${new URLSearchParams({start:shift(end,-364),end,q:query,offset:String(offset),reference:selected[0]??''})}`,c.signal);if(!c.signal.aborted){runs=r.items;total=r.total;suggested=r.suggestions}}catch(e){if(!c.signal.aborted)error=e instanceof Error?e.message:'Pretraga nije dostupna.'}finally{if(controller===c)busy=false}}
  async function compare(){controller?.abort();const c=new AbortController();controller=c;busy=true;error='';result=null;try{const r=await analytics<{runs:Run[];routeStatus:string;warnings:string[]}>('/running-comparison',c.signal,{activityIds:selected,sameRouteConfirmed:same});if(!c.signal.aborted)result=r}catch(e){if(!c.signal.aborted)error=e instanceof Error?e.message:'Usporedba nije dostupna.'}finally{if(controller===c)busy=false}}
  function choose(id:string,checked:boolean){selected=checked?[...selected,id]:selected.filter(v=>v!==id);result=null;same=false;void search()}
- onMount(()=>{end=selectedDate();const change=()=>{controller?.abort();end=selectedDate();selected=[];same=false;result=null;offset=0;runs=[];suggested=[];if(open)void search()};document.getElementById('date')?.addEventListener('change',change);return()=>document.getElementById('date')?.removeEventListener('change',change)});onDestroy(()=>controller?.abort());
+ onMount(()=>{end=selectedDate();const change=()=>{controller?.abort();end=selectedDate();selected=[];same=false;result=null;offset=0;runs=[];suggested=[];if(open)void search()};return onVisibleDate('performance',change)});onDestroy(()=>controller?.abort());
  const metrics=[['distanceMeters','Udaljenost','m'],['durationSeconds','Trajanje','s'],['avgHeartRate','Puls','bpm'],['elevationGain','Uspon','m'],['averageCadence','Kadenca','spm'],['strideLength','Duljina koraka','cm'],['groundContactTime','Dodir tla','ms'],['averagePower','Snaga','W'],['verticalOscillation','Vertikalna oscilacija','cm'],['verticalRatio','Vertikalni omjer','%']];
 </script>
 <details class="panel analytics-panel" id="running-comparison" ontoggle={e=>{open=e.currentTarget.open;if(open)void search();else controller?.abort()}}><summary><strong>Usporedi ponovljena trčanja</strong></summary>

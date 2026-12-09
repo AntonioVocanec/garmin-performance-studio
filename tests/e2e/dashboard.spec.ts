@@ -124,12 +124,11 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#body-battery-day-chart canvas")).toBeVisible();
   await expect(page.locator("#body-battery-day-note")).toContainText("06:15–21:45 · 3 zapisa");
   await showView(page, "Trening & Load");
+  await openDisclosure(page, "weekly-plan-disclosure");
   await expect(page.locator("#planned30-count")).toHaveText("Nedostupno");
   await expect(page.locator("#matched30-count")).toHaveText("Nedostupno");
   await expect(page.locator("#match-rate")).toHaveText("Nedostupno");
   await expect(page.locator("#actual30-distance")).toHaveText("24 km");
-  await expect(page.locator("#training-balance-rows")).toContainText("Biciklizam");
-  await expect(page.locator("#training-balance-coverage")).toContainText("4/4 trajanje");
   await expect(page.locator("#weekly-run-summary")).toContainText("3 trčanja · 18,6 km");
   await expect(page.locator("#weekly-sleep-debt")).toHaveText("1 h 30 min");
   await expect(page.locator("#weekly-rpe-average")).toHaveText("6 / 10");
@@ -174,6 +173,8 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#performance-timeline-chart canvas")).toBeVisible();
   await showView(page, "Laboratorij");
   await openDisclosure(page, "advanced-analytics-disclosure");
+  await expect(page.locator("#training-balance-rows")).toContainText("Biciklizam");
+  await expect(page.locator("#training-balance-coverage")).toContainText("4/4 trajanje");
   await expect(page.locator("#hr-zone-comparison-chart canvas")).toBeVisible();
   await expect(page.locator("#hr-zone-comparison-coverage")).toContainText("9/12 · 8/11");
   await expect(page.locator("#hr-zone-comparison-note")).toContainText("dostupnim Garminovim zonama");
@@ -269,6 +270,8 @@ test("shows a covered 28-day personal report against the preceding 28 days", asy
   await page.goto("/");
   await showView(page, "Trening & Load");
 
+  await showView(page, "Laboratorij");
+  await openDisclosure(page, "advanced-analytics-disclosure");
   const report = page.locator("#monthly-review-grid");
   await expect(page.locator("#monthly-review-range")).toContainText("Prethodno");
   await expect(page.locator("#monthly-review-range")).toContainText("zadnje");
@@ -724,6 +727,7 @@ test("distinguishes missing Runna history from future workouts awaiting executio
   await page.locator("#date").fill("2026-11-01");
   await expect.poll(() => dashboardDates).toContain("2026-11-01");
 
+  await openDisclosure(page, "weekly-plan-disclosure");
   await expect(page.locator("#plan-archive-note")).toContainText("12/30 dana");
   await expect(page.locator("#planned30-count")).toHaveText("Nedostupno");
   await expect(page.locator("#matched30-count")).toHaveText("Nedostupno");
@@ -833,6 +837,7 @@ test("distinguishes an unavailable activity source from a genuine zero", async (
   await expect(page.locator("#source-warning")).toHaveText("Povijest aktivnosti nije dostupna");
   await showView(page, "Trening & Load");
   await expect(page.locator("#load-7")).toHaveText("—");
+  await openDisclosure(page, "weekly-plan-disclosure");
   await expect(page.locator("#weekly-run-summary")).toHaveText("Povijest nije dostupna");
   await expect(page.locator("#weekly-volume-distance")).toHaveText("—");
   await openDisclosure(page, "gear-activity-disclosure");
@@ -853,7 +858,9 @@ test("labels activity-derived metrics as partial when Garmin history is incomple
   await page.goto("/");
   await expect(page.locator("#source-warning")).toHaveText("Povijest aktivnosti je djelomična");
   await showView(page, "Trening & Load");
+  await openDisclosure(page, "weekly-plan-disclosure");
   await expect(page.locator("#weekly-run-summary")).toContainText("Najmanje");
+  await openDisclosure(page, "performance-trends-disclosure");
   await expect(page.locator("#run-trend-note")).toContainText("djelomična");
   await openDisclosure(page, "gear-activity-disclosure");
   await expect(page.locator("#activity-list")).toContainText("povijest je djelomična");
@@ -865,9 +872,12 @@ test("labels activity-derived metrics as partial when Garmin history is incomple
 test("keeps recorded zero hydration and activity values distinct from missing data", async ({ page }) => {
   await mockDashboardApi(page, { activitySourceMode: "empty", hydrationMode: "zero" });
   await page.goto("/");
+  await showView(page, "Laboratorij");
   await expect(page.locator("#hydration")).toHaveText("0 ml / —");
+  await showView(page, "Trening & Load");
   await expect(page.locator("#load-7")).toHaveText("0");
   await showView(page, "Trening & Load");
+  await openDisclosure(page, "weekly-plan-disclosure");
   await expect(page.locator("#weekly-run-summary")).toHaveText("0 trčanja");
   await openDisclosure(page, "gear-activity-disclosure");
   await expect(page.locator("#activity-list")).toContainText("Nema zabilježenih aktivnosti");
@@ -876,6 +886,7 @@ test("keeps recorded zero hydration and activity values distinct from missing da
 test("shows unavailable hydration instead of an unrecorded or zero value", async ({ page }) => {
   await mockDashboardApi(page, { hydrationMode: "unavailable" });
   await page.goto("/");
+  await showView(page, "Laboratorij");
   await expect(page.locator("#hydration")).toHaveText("Nije dostupno / —");
 });
 

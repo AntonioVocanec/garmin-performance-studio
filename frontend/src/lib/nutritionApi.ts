@@ -1,4 +1,4 @@
-import { requestJson } from './api';
+import { DashboardApiError, requestJson } from './api';
 export type LabelNutrient = 'sugars'|'addedSugars'|'saturatedFat';
 export type Nutrients = Record<'kcal'|'protein'|'carbs'|'fat'|'fiber', string|null> & Partial<Record<LabelNutrient,string|null>>;
 export interface CookingPreview {
@@ -166,7 +166,7 @@ export function validateShoppingPreview(value:unknown):ShoppingPreviewItem[]{
   return value.filter(item=>Number(item.quantity)>0);
 }
 export interface EnergyWorkout {name:string|null;type:string|null;activeCalories:number|null;calories:number|null}
-export interface Energy {status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;workouts?:EnergyWorkout[];workoutStatus?:'available'|'partial'|'unavailable';history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
+export interface Energy {availabilityReason?:'timeout'|'unavailable'|null;status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;workouts?:EnergyWorkout[];workoutStatus?:'available'|'partial'|'unavailable';history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
 export interface Overview {diary:Diary;profile:Profile;meals:PlanEntry[];portions:Lot[];lowStock:Food[]}
 import {changedNutrition, dailyRevision} from './dailyNutritionCache';
 const pending = new Map<string,string>();
@@ -176,10 +176,20 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
   const revision = dailyRevision();
   body=normalizeDecimals(body);
   const fingerprint=method+path+JSON.stringify(body),write=method==='POST'&&path!=='/recipes/nutrition-preview'&&!path.endsWith('/scale-preview');
-  let key=pending.get(fingerprint);if(write&&!key){key=crypto.randomUUID();pending.set(fingerprint,key)}
+  let key=pending.get(fingerprint);
+  if(write&&!key){
+    if(pending.size>=128)throw new Error('Previše je zahtjeva s nepotvrđenim ishodom. Ponovi raniji zahtjev ili provjeri spremljene unose.');
+    key=crypto.randomUUID();
+    pending.set(fingerprint,key);
+  }
   const result=await requestJson<{ok:true;data:T}>(`/api/nutrition${path}`,{
-    method,signal,headers:{'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},
+    method,signal,priority:method==='GET' && (path.startsWith('/diary?') || path.startsWith('/energy?'))?'high':'auto',
+    headers:{'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},
     ...(body===undefined?{}:{body:JSON.stringify(body)}),
+  }).catch((error:unknown)=>{
+    // A definite validation rejection can be corrected. A lost response must retry with the same key.
+    if(error instanceof DashboardApiError && [400,401,403,404,409,413,415,422,429].includes(error.status??0) && pending.get(fingerprint)===key)pending.delete(fingerprint);
+    throw error;
   });
   if (method !== 'GET') {
     const saved = result.data as Partial<Diary> | null;
@@ -193,7 +203,7 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
       changedNutrition(method==='POST' && day ? 'diary:'+day : 'diary:*');
     } else if (path.startsWith('/meal-photos/')) changedNutrition('diary:' + path.split('/')[2]);
   }
-  pending.delete(fingerprint);
+  if(pending.get(fingerprint)===key)pending.delete(fingerprint);
   return result.data;
 }
 export const fmt=(value:unknown,digits=0):string=>value===null||value===undefined||value===''?'—':Number(value).toLocaleString('hr-HR',{maximumFractionDigits:digits});

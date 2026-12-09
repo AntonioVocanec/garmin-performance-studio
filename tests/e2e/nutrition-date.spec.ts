@@ -150,6 +150,11 @@ test('stock consumption ignores an earlier period after the dashboard date chang
     const fetch=window.fetch.bind(window);
     window.fetch=(url,init)=>fetch(url,String(url).includes('/inventory/consumption?')?{...init,signal:null}:init);
   });
+  const externalReads:string[]=[];
+  page.on('request',req=>{
+    const path=new URL(req.url()).pathname;
+    if(path==='/api/dashboard'||path==='/api/nutrition/energy')externalReads.push(path);
+  });
   const held=gate();
   await page.route('**/api/nutrition/inventory/consumption?*',async route=>{
     const end=new URL(route.request().url()).searchParams.get('end');
@@ -168,6 +173,35 @@ test('stock consumption ignores an earlier period after the dashboard date chang
     await expect(page.getByText('Namirnica '+B)).toBeVisible();
   }finally{held.open()}
   await (await delivered).finished();
+  expect(externalReads).toEqual([]);
   await expect(page.getByText('Namirnica '+A)).toHaveCount(0);
   await expect(page.getByText('Namirnica '+B)).toBeVisible();
+});
+
+test('catalog summary stays under the pointer when initial data arrives', async({page})=>{
+  await mockDashboardApi(page);
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const held=gate();
+  const waiting=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/nutrition/foods');
+  await page.route('**/api/nutrition/foods',async route=>{
+    await held.wait;
+    await route.fulfill({json:{ok:true,data:[]}});
+  });
+  const summary=page.locator('summary').filter({hasText:/^Nova namirnica$/});
+  try{
+    await page.goto('/#nutrition-catalog');
+    await waiting;
+    await expect(summary).toBeVisible();
+    await summary.scrollIntoViewIfNeeded();
+    const box=(await summary.boundingBox())!;
+    const x=box.x+box.width/2,y=box.y+box.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    held.open();
+    await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
+    await page.mouse.up();
+    const editor=page.locator('details').filter({has:summary});
+    await expect(editor.getByRole('textbox',{name:'Naziv',exact:true})).toBeVisible();
+  }finally{held.open()}
 });

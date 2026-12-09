@@ -728,6 +728,71 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(self.service.diary(db,later)['nutrients']['kcal'],'400')
             self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_inventory_transactions').fetchone()[0],0)
 
+    def test_simultaneous_plan_realization_replay_and_reversal(self):
+        from threading import Barrier
+        day = self.service.today()
+        lot = self.receipt('stock', 200, str(day))['lotId']
+        settings = {'expectedVersion': 1, 'allowShortage': False}
+        body = dict(date=day, meal='lunch', recipeVersionId=self.recipe['versionId'], portions='1')
+        for same_key in (True, False):
+            plan = self.service.save_plan(body)['id']
+            keys = [plan, plan if same_key else plan+'-second']
+            barrier = Barrier(2)
+            def eat(key):
+                barrier.wait(timeout=3)
+                try:
+                    return self.service.consume_plan(key, plan, settings)
+                except DomainError as exc:
+                    return exc.status
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(eat, keys))
+            success = next(result for result in results if isinstance(result, dict))
+            if same_key:
+                self.assertEqual(results, [success, success])
+            else:
+                self.assertIn(409, results)
+            winner = keys[results.index(success)]
+            self.assertEqual(self.service.consume_plan(winner, plan, settings), success)
+            with self.connection() as db:
+                diary = self.service.diary(db, day)
+                self.assertEqual(len(diary['entries']), 1)
+                self.assertEqual(diary['nutrients']['kcal'], '200')
+                op = diary['entries'][0]['operation_id']
+                self.assertEqual(db.execute('SELECT quantity FROM nutrition_inventory_lots WHERE id=?',(lot,)).fetchone()[0],150000)
+            self.service.reverse('undo-'+plan, op)
+            with self.connection() as db:
+                self.assertEqual(self.service.diary(db, day)['entries'], [])
+                self.assertEqual(db.execute('SELECT quantity FROM nutrition_inventory_lots WHERE id=?',(lot,)).fetchone()[0],200000)
+                self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
+    def test_two_editors_move_one_plan_preserving_its_recipe_version(self):
+        from threading import Barrier
+        day = self.service.today()
+        body = dict(date=day, meal='lunch', recipeVersionId=self.recipe['versionId'], portions='1')
+        plan = self.service.save_plan(body)['id']
+        self.service.save_recipe(Recipe(name='Updated recipe',portions='4',expectedVersion=1,
+            ingredients=[{'foodId':self.food['id'],'quantity':'100'}],steps=['Mix.']).model_dump(), self.recipe['id'])
+        barrier = Barrier(2)
+        def edit(portions):
+            target = day + timedelta(days=portions)
+            barrier.wait(timeout=3)
+            try:
+                self.service.save_plan({**body,'date':target,'portions':portions,'expectedVersion':1}, plan)
+                return True
+            except DomainError as exc:
+                self.assertEqual(exc.status,409)
+                return False
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(edit, (2,3)))
+        self.assertEqual(sum(outcomes),1)
+        portions = 2 if outcomes[0] else 3
+        with self.connection() as db:
+            report = self.service.diary(db,day+timedelta(days=portions))
+            self.assertEqual(self.service.diary(db,day)['entries'], [])
+            self.assertEqual(report['nutrients']['kcal'],str(portions*200))
+            self.assertEqual(report['entries'][0]['plan']['version'],2)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_inventory_transactions').fetchone()[0],0)
+
     def test_prepared_plan_uses_cooked_stock_and_closed_history_never_adds_nutrients(self):
         day = self.service.today()
         raw = self.receipt('oats', '200', str(day))

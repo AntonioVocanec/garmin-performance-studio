@@ -120,7 +120,7 @@ for (const [width,kcal,target,remaining,caption] of [
 
 test('completed diary shows its streak, week and a 28-day average with historical goals', async({page,request,browserName})=>{
   const [monday,tuesday,wednesday]=browserName==='firefox'
-    ? ['2025-01-13','2025-01-14','2025-01-15']
+    ? ['2025-02-10','2025-02-11','2025-02-12']
     : ['2024-01-15','2024-01-16','2024-01-17'];
   const api=async(method:string,path:string,data?:object)=>{
     const response=await request.fetch('/api/nutrition'+path,{method,data,headers:{'Idempotency-Key':crypto.randomUUID()}});
