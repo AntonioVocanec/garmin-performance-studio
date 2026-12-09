@@ -1,0 +1,91 @@
+{
+  "releaseId": "GPS-20261209-production-latency-01",
+  "sourceCommit": "74edbd7d36562bf53871bef52f24baa2a5f18062",
+  "verifiedAt": "2026-12-09T20:57:31+01:00",
+  "tasks": {
+    "1": "PASS",
+    "2": "PASS",
+    "3": "PASS",
+    "4": "PASS",
+    "5": "PASS",
+    "6": "PASS",
+    "7": "PASS"
+  },
+  "runtime": {
+    "baseline": {
+      "productionNavigationSamples": 240,
+      "maxDashboardCallsOnWarmReturn": 0,
+      "productionRuntimeErrors": 0,
+      "controlledSamples": 1240
+    },
+    "release": {
+      "productionNavigationSamples": 240,
+      "maxDashboardCallsOnWarmReturn": 0,
+      "productionRuntimeErrors": 0,
+      "controlledSamples": 1240
+    }
+  },
+  "qa": {
+    "backendUnitAndIntegration": 197,
+    "fullBrowserSuite": {
+      "chromium": {
+        "tests": 226,
+        "passed": 226,
+        "singletonProfileDatabaseIsolated": true
+      },
+      "firefox": {
+        "tests": 226,
+        "passed": 226,
+        "singletonProfileDatabaseIsolated": true
+      }
+    },
+    "repeatBrowser": {
+      "multiTabAndSharedCache_chromium": 100,
+      "multiTabAndSharedCache_firefox": 100,
+      "guardedImportAndListenerTestsBothEngines": 160,
+      "delayedLabResponseAndExpiredDashboardBothEngines": 80,
+      "keyboardFocusBothEngines": 20
+    },
+    "faultMatrix": {
+      "lanesPassed": 5,
+      "casesPerCondition": {
+        "500": 20,
+        "1000": 20,
+        "3000": 20,
+        "5000": 20,
+        "10000": 20,
+        "timeout": 20,
+        "503": 20,
+        "offline": 20
+      }
+    }
+  },
+  "typecheck": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "productionBuild": "passed",
+  "database": {
+    "version": 17,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "unchangedNutritionTables": 30
+  },
+  "dataComparison": {
+    "normalizedParity": true,
+    "normalizedSha256": "fa681e2620694c6312d2b1c3a8c99d17559aa78165364347f33fc86cc908642a",
+    "archiveValueAndCoverageParity": {
+      "observations": 1013,
+      "coverage": 528
+    },
+    "schemaVersion": 17
+  },
+  "physicalPhone": false,
+  "performanceReadOnlyProduction": true,
+  "limitations": [
+    "Mobile viewport and 4x Chromium CPU emulation on Windows. Local Tailscale endpoint, not a cellular WAN.",
+    "Initial navigation is first Overview visit from a loaded Diary in a fresh browser context.",
+    "Warm and forced upstream data may fluctuate. Frozen Garmin and SQLite snapshots control parity.",
+    "Garmin upstream calls behind MCP are not observable. Firefox JS time is sampled on a fixed replay, not directly measured on the production network."
+  ]
+}
