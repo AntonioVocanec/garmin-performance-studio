@@ -2,6 +2,8 @@
  import {onMount,tick} from 'svelte';
  import NutritionConsumption from './NutritionConsumption.svelte';
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
+ import DaySkeleton from './DaySkeleton.svelte';
+ import {delayedDayFeedback} from '../lib/dayLoading';
  import {dailyRead,freshDaily,forgetDailyReads,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {DashboardApiError} from '../lib/api';
  import {recipeIcon} from './recipeIcons';
@@ -64,6 +66,11 @@
  }
 
  let view=$state('overview'),active=$state(false),date=$state(''),loading=$state(false),busy=$state(false),error=$state('');
+ let dayFeedback=$state<'quiet'|'visible'|'slow'>('quiet'), dayLoadFailed=$state(false), dayArrived=$state(false);
+ let nutrientPanels=$state<HTMLDivElement>(), mealsPanel=$state<HTMLElement>();
+ let panelHeight=$state<number>(), mealsHeight=$state<number>();
+ const slowDayMessage='Čekamo odgovor poslužitelja za dnevnik odabranog dana.';
+
  let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),overviewResponse=$state<Overview|null>(null),lists=$state<Shopping[]>([]),energy=$state<Energy|null>(null);
  let trendsRevision=$state(0),sourceRefresh=$state(0);
  let history=$state<{id:string;operation_id:string;created_at:string;reason:string;delta:number;reversed_by:string|null}[]>([]);
@@ -340,24 +347,38 @@
    const report=(section:string,e:unknown)=>{
      if(current())error=[error,section+' · '+(e instanceof Error?e.message:String(e))].filter(Boolean).join(' ');
    };
+   dayFeedback='quiet';
+   dayArrived=false;
+   dayLoadFailed=false;
    profileReady=!!freshDaily<Profile>('profile');
+   const startup=document.getElementById('startup-status');
+   if(startup && isDailyView)startup.dataset.waiting=slowDayMessage;
+   const stopFeedback=isDailyView && !diary && !startup
+     ? delayedDayFeedback(signal, phase=>{if(current())dayFeedback=phase})
+     : undefined;
    const dayEnergy=isDailyView?loadEnergy():Promise.resolve();
    const dayProfile=dailyRead('profile',signal,()=>api<Profile>('/profile','GET',undefined,signal),value=>typeof value?.version==='number',300_000).then(value=>{
      if(current()){profile=value;profileReady=true}
    }).catch(e=>report('Profil prehrane',e));
-   await Promise.all([
-     dailyRead('diary:'+requestedDate,signal,()=>api<Diary>(`/diary?date=${requestedDate}`,'GET',undefined,signal),
-       value=>value.date===requestedDate && !(value.targets?.calorieGoalMode==='garmin' && value.targets.calories==null)).then(async value=>{
-       await Promise.all([dayEnergy,dayProfile]);
-       if(!current())return;
+   const dayDiary=dailyRead('diary:'+requestedDate,signal,()=>api<Diary>(`/diary?date=${requestedDate}`,'GET',undefined,signal),
+     value=>value.date===requestedDate && !(value.targets?.calorieGoalMode==='garmin' && value.targets.calories==null))
+     .then(value=>{
        if(value.date!==requestedDate)throw new Error('Datum primljenog dnevnika ne odgovara odabranom danu.');
-       const reveal=!diary&&location.hash==='#nutrition-diary';
-       diary=value;
-       if(reveal){await tick();if(current())window.dispatchEvent(new Event('dashboard:content-updated'))}
-     }).catch(e=>{if(current())diary=null;report('Dnevnik',e)}).finally(()=>{if(current())loading=false}),
-     dayProfile,
-   ]);
-   if(current()&&isDailyView){await tick();window.dispatchEvent(new Event(diary&&profileReady?'nutrition:initial-ready':'nutrition:initial-error'))}
+       return value;
+     }).catch(e=>{report('Dnevnik',e);return null});
+   const [value]=await Promise.all([dayDiary,dayProfile,dayEnergy]);
+   stopFeedback?.();
+   if(!current())return;
+   const reveal=!diary && location.hash==='#nutrition-diary';
+   dayLoadFailed=isDailyView && (!value || !profileReady);
+   dayArrived=dayFeedback!=='quiet' && !dayLoadFailed;
+   diary=dayLoadFailed ? null : value;
+   loading=false;
+   dayFeedback='quiet';
+   await tick();
+   if(!current())return;
+   if(isDailyView)window.dispatchEvent(new Event(dayLoadFailed?'nutrition:initial-error':'nutrition:initial-ready'));
+   if(reveal && diary)window.dispatchEvent(new Event('dashboard:content-updated'));
    return;
  }
  try{const [f,r,l,p,d,o,sl,h,sch]=await Promise.all([api<Food[]>('/foods','GET',undefined,signal),api<Recipe[]>('/recipes','GET',undefined,signal),api<Lot[]>('/inventory','GET',undefined,signal),api<Profile>('/profile','GET',undefined,signal),api<Diary>(`/diary?date=${date}`,'GET',undefined,signal),api<Overview>(`/dashboard?date=${overviewDate}`,'GET',undefined,signal),api<Shopping[]>('/shopping/lists','GET',undefined,signal),api<typeof history>('/inventory/history','GET',undefined,signal),api<typeof schedule>('/prep/schedule','GET',undefined,signal)]);if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
@@ -587,14 +608,23 @@
    viewport?.addEventListener('scroll',updateMealViewport);
    const changed=()=>{
      if(input.value===date)return;
+     const next=input.value;
+     const cachedEnergy=isDailyView ? freshDaily<Energy>('energy:'+next) : undefined;
+     const cachedDiary=isDailyView && freshDaily<Profile>('profile') && (cachedEnergy || next>receiptToday())
+       ? freshDaily<Diary>('diary:'+next) : undefined;
+     if(active && isDailyView && diary && !cachedDiary){
+       // Read the outgoing geometry once, before changing the DOM. Warm dates bypass this path.
+       panelHeight=nutrientPanels?.offsetHeight;
+       mealsHeight=mealsPanel?.offsetHeight;
+     }
      clearNotices();
-     date=input.value;
+     date=next;
      if(active&&isDailyView)historyDate(date);
      resetDateInputs();
      controller?.abort();
      energyController?.abort();
-     energy=isDailyView ? freshDaily<Energy>('energy:'+date)??null : null;
-     diary=isDailyView && profileReady && (energy || date>receiptToday()) ? freshDaily<Diary>('diary:'+date)??null : null;
+     energy=cachedEnergy??null;
+     diary=cachedDiary??null;
      overviewResponse=null;
      refresh();
    };
@@ -1041,6 +1071,7 @@
  </div>
 {/snippet}
 
+<div class="day-announcement" role="status" aria-atomic="true">{active && isDailyView && loading && dayFeedback!=='quiet' ? (dayFeedback==='slow'?slowDayMessage:'Pripremamo odabrani dan.') : ''}</div>
 <div class="nutrition" class:daily-layout={isDailyView} aria-busy={loading||busy}>
  {#if active && navigationGroup.secondary.length}
  <nav class="nutrition-subnav" aria-label={'Odjeljci · '+navigationGroup.label}>
@@ -1063,12 +1094,14 @@
    {/if}
    {#if !isDailyView}{@render nutritionActions(false)}{/if}
  </div>
- {#if error}<div class="nutrition-notice error" role="alert">{error}</div>{/if}
+ {#if error}<div class="nutrition-notice error" role="alert">{error}
+   {#if isDailyView && dayLoadFailed}<button type="button" class="btn" onclick={()=>void load()}>Pokušaj ponovno</button>{/if}
+ </div>{/if}
  {#if busy&&['ai-recipes','recipes'].includes(view)}<RecipeProgress status={recipeAction}/>{/if}
- {#if loading&&!diary}<div class="loading">Učitavam prehranu…</div>{/if}
+ {#if loading&&!diary&&!isDailyView}<div class="loading">Učitavam prehranu…</div>{/if}
  {#if active}
  {#if isDailyView}
- <div class="nutrition-day">
+ <div class="nutrition-day" class:day-arrived={dayArrived}>
    <section class="panel nutrition-nutrient-card" aria-label="Dnevni unos">
      <div class="nutrition-nutrient-tabs" role="tablist" aria-label="Dnevni unos hranjivih tvari">
        {#each nutrientTabs as tab (tab.id)}
@@ -1077,33 +1110,32 @@
            tabindex={nutrientTab===tab.id?0:-1} onclick={()=>nutrientTab=tab.id} onkeydown={nutrientKey}>{tab.label}</button>
        {/each}
      </div>
-     <div class="nutrition-nutrient-panels" role="group" onpointerdown={beginNutrientSwipe} onpointerup={endNutrientSwipe}
+     <div class="nutrition-nutrient-panels" bind:this={nutrientPanels} role="group" onpointerdown={beginNutrientSwipe} onpointerup={endNutrientSwipe}
        onpointercancel={()=>nutrientTouch=null}>
        <div role="tabpanel" id="nutrition-nutrient-panel-energy" aria-labelledby="nutrition-nutrient-tab-energy"
          tabindex="0" hidden={nutrientTab!=='energy'}>
          {#snippet actions()}{@render nutritionActions(true)}{/snippet}
          {#if diary}
            <DailyEnergyCard {diary} {energy} busy={busy||loading||date>receiptToday()} {actions} oncomplete={confirmDiary}/>
-         {:else}
-           <article class="nutrition-energy-placeholder" aria-label="Energija">
-             <h3>Energija</h3>
-             {@render actions()}
-           </article>
+         {:else if loading && nutrientTab==='energy'}
+           <DaySkeleton kind="energy" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
          {/if}
        </div>
        <div role="tabpanel" id="nutrition-nutrient-panel-micros" aria-labelledby="nutrition-nutrient-tab-micros"
          tabindex="0" hidden={nutrientTab!=='micros'}>
          {#if diary}{#key diary.date}
            <DailyMicronutrients goals={diary.micronutrientGoals} labels={diaryMealLabels} items={diary.micronutrients} entries={diary.entries}/>
-         {/key}{/if}
+         {/key}{:else if loading && nutrientTab==='micros'}
+           <DaySkeleton kind="micros" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
+         {/if}
        </div>
      </div>
    </section>
-   {#if date>receiptToday()}
+   {#if date>receiptToday() && diary}
      {#key date}<FutureMealPlan {date} meals={enabledMeals}/>{/key}
      <p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>
    {/if}
-   {#if diary}<article class="panel nutrition-day-meals" id="nutrition-diary">
+   {#if diary}<article class="panel nutrition-day-meals" bind:this={mealsPanel} id="nutrition-diary">
      <div class="nutrition-diary-heading">
        <h3 id="nutrition-diary-heading" tabindex="-1">Dnevnik prehrane</h3>
        {#key date}<MealSettingsDialog {profile} goal={calorieGoal} disabled={busy||!profileReady} onsaved={updated=>profile=updated}/>{/key}
@@ -1115,7 +1147,9 @@
          onentry={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger})}
          onremove={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger,deleteEntry:true})}/>
      {/each}
-   </article>{/if}
+   </article>{:else if loading}
+     <DaySkeleton kind="meals" height={mealsHeight} meals={enabledMeals.length} visible={dayFeedback!=='quiet'}/>
+   {/if}
  </div>
  {:else if view==='trends' && date}
  <article class="panel">
@@ -1820,8 +1854,6 @@
  .daily-toolbar .nutrition-heading {flex-basis:100%;text-align:center}
  .daily-calendar {margin-top:.35rem}
  .nutrition-toolbar-actions {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem}
- .nutrition-energy-placeholder {display:flex;align-items:center;justify-content:space-between;gap:8px}
- .nutrition-energy-placeholder h3 {margin:0}
  .btn.refresh-icon {width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:1.55rem;line-height:1}
  .nutrition-dialog.entry-details-dialog {width:min(460px, calc(100% - 38px))}
  .recipe-card-name, .recipe-credit {display:flex;align-items:center;gap:.55rem;overflow-wrap:anywhere}

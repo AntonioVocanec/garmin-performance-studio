@@ -1,5 +1,6 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
 import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
+import { delayedDayFeedback } from "../lib/dayLoading";
 import { whenOutsideNutrition } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
 
@@ -1288,7 +1289,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   };
   $("correlation-x").addEventListener("change",()=>{selectedCorrelationX=$("correlation-x").value;if(selectedCorrelationX===selectedCorrelationY)selectedCorrelationY=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationX)?.key||selectedCorrelationY;renderCorrelationEngine()});
   $("correlation-y").addEventListener("change",()=>{selectedCorrelationY=$("correlation-y").value;if(selectedCorrelationY===selectedCorrelationX)selectedCorrelationX=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationY)?.key||selectedCorrelationX;renderCorrelationEngine()});
+  const journalSection=$("daily-check-in");
   const renderJournal=data=>{
+    if(data?.date!==dateInput.value)return;
+    journalSection.dataset.date=data.date;
+    journalSection.setAttribute("aria-busy","false");
+    $("journal-load-error").hidden=true;
     const entry=data?.entry||{},history=data?.history||[],events=data?.events||[];
     latestJournalHistory=history;renderCorrelationEngine();
     $("journal-date-label").textContent=fmtIsoDay(data?.date||dateInput.value);
@@ -1394,12 +1400,23 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   };
   let activeController=null,journalController=null;
   const loadJournal=async target=>{
-    if(journalController)journalController.abort();journalController=new AbortController();
+    journalController?.abort();
+    const controller=new AbortController();
+    journalController=controller;
+    if(journalSection.dataset.date!==target)journalSection.setAttribute("aria-busy","true");
+    $("journal-load-error").hidden=true;
     try{
-      const data=await getJournal(target,journalController.signal);
-      if(dateInput.value===target)renderJournal(data);
-    }catch(error){if(error.name==="AbortError")return;const status=$("journal-status");status.className="journal-status error";status.textContent=!navigator.onLine?"Nema veze s dashboardom; unos nije spremljen.":error.message}
+      const data=await getJournal(target,controller.signal);
+      if(controller.signal.aborted || dateInput.value!==target)return;
+      if(data.date!==target)throw new Error("Datum dnevnika ne odgovara odabranom danu.");
+      renderJournal(data);
+    }catch{
+      if(controller.signal.aborted || dateInput.value!==target)return;
+      journalSection.setAttribute("aria-busy","false");
+      $("journal-load-error").hidden=false;
+    }
   };
+  $("journal-retry").onclick=()=>void loadJournal(dateInput.value);
   $("journal-form").addEventListener("submit",async event=>{
     event.preventDefault();const button=$("journal-save"),target=dateInput.value;
     const numberInput=id=>$(id).value===""?null:Number($(id).value);
@@ -1417,6 +1434,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     button.disabled=true;$("life-event-status").className="journal-status";$("life-event-status").textContent="Spremam događaj…";
     try{
       const data=await saveLifeEvent({date:target,time:$("life-event-time").value||null,category:$("life-event-category").value,impact:Number($("life-event-impact").value),note:$("life-event-note").value});
+      if(dateInput.value!==target)return;
       $("life-event-time").value="";$("life-event-note").value="";renderJournal(data);$("life-event-status").textContent="Događaj je spremljen lokalno.";
     }catch(error){$("life-event-status").className="journal-status error";$("life-event-status").textContent=error.message}
     finally{button.disabled=false}
@@ -1437,12 +1455,59 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }catch(error){$("activity-rpe-status").className="journal-status error";$("activity-rpe-status").textContent=error.message}
     finally{button.disabled=false}
   });
+  const shell=document.querySelector("main.shell");
+  const dayNotice=shell.querySelector(".dashboard-day-feedback");
+  const dayMessage=dayNotice.querySelector("[role=status]");
+  const retryDay=dayNotice.querySelector("button");
+  const dashboardPanels=shell.querySelectorAll(".dashboard-view:not(#dashboard-view-nutrition)");
+  let renderedDay=null;
+  function showDayState(state, message=""){
+    if(state)shell.dataset.dayLoad=state;
+    else delete shell.dataset.dayLoad;
+    dayMessage.textContent=message;
+    dayNotice.hidden=!message;
+    retryDay.hidden=state!=="error";
+    const busy=["pending","visible","slow"].includes(state);
+    for(const panel of dashboardPanels){
+      panel.setAttribute("aria-busy", String(busy));
+      panel.classList.toggle("day-masked",busy || state==="error");
+      panel.classList.toggle("day-placeholder",state==="visible" || state==="slow");
+      panel.classList.toggle("day-arrived",state==="arrived");
+    }
+  }
+  retryDay.onclick=()=>void load(false);
   const load=async(forceRefresh=false, startup=null)=>{
-    if(activeController)activeController.abort();const controller=startup?.controller ?? new AbortController();activeController=controller;void loadSkinTemperature(dateInput.value,forceRefresh);void loadGarminProfile(dateInput.value,forceRefresh);const button=$("refresh");button.disabled=true;button.textContent="Učitavam…";$("api-status").innerHTML='<i class="dot"></i>Učitavam Garmin';$("api-status").className="status";
+    activeController?.abort();
+    const controller=startup?.controller ?? new AbortController();
+    activeController=controller;
+    const target=dateInput.value;
+    const maskingDay=["pending","visible","slow","error"].includes(shell.dataset.dayLoad);
+    const changingDay=!startup && (renderedDay!==target || maskingDay) && shell.dataset.activeView!=="nutrition";
+    let showedSkeleton=false, stopFeedback;
+    if(changingDay){
+      if(journalSection.dataset.date!==target){
+        journalSection.setAttribute("aria-busy","true");
+        $("journal-load-error").hidden=true;
+        latestJournalHistory=[];
+      }
+      showDayState("pending");
+      stopFeedback=delayedDayFeedback(controller.signal, phase=>{
+        showedSkeleton=true;
+        showDayState(phase, phase==="slow" ? "Čekamo odgovor poslužitelja za dnevni pregled." : "");
+      });
+    }else if(shell.dataset.dayLoad)showDayState(null);
+    void loadSkinTemperature(target,forceRefresh);
+    void loadGarminProfile(target,forceRefresh);
+    const button=$("refresh");
+    button.disabled=true;
+    if(!changingDay && !startup){
+      $("api-status").innerHTML='<i class="dot"></i>Osvježavanje';
+      $("api-status").className="status";
+    }
     try{
-      const target = dateInput.value;
       const payload = await (startup?.response ?? getDashboard(target, forceRefresh, controller.signal));
-      if (controller.signal.aborted || payload.date !== dateInput.value) return;
+      if (controller.signal.aborted || target !== dateInput.value) return;
+      if (payload.date !== target) throw new Error("Datum odgovora ne odgovara odabranom danu.");
       renderHealthOverview(payload);
       renderDailySnapshot(payload);
       if (document.visibilityState === "visible") {
@@ -1453,9 +1518,19 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         });
       }
       if (controller.signal.aborted || payload.date !== dateInput.value) return;
-      render(payload);publishDashboard(payload);if(startup)window.dispatchEvent(new Event("dashboard:initial-ready"));window.dispatchEvent(new Event("dashboard:content-updated"));await loadJournal(target);
-    }catch(error){if(startup)window.dispatchEvent(new Event("dashboard:initial-error"));if(error.name==="AbortError")return;$("source-warning")?.setAttribute("hidden","");const offline=!navigator.onLine,message=offline?"Poveži se s kućnim računalom putem Tailscalea pa osvježi.":error.message;$("api-status").textContent=offline?"Izvan mreže":"Pogreška pri učitavanju";$("api-status").className="status error";$("today-interpretation").textContent="Pregled zdravlja nije dostupan";$("hero-executive-copy").textContent=message;$("hero-weekly-link").hidden=true;$("hero-check-in-link").hidden=true;$("health-overview-title").textContent="Pregled zdravlja nije dostupan";$("health-overview-summary").textContent=message;$("health-overview-coverage").textContent="—";$("health-insight-title").textContent="Čekam novu vezu s Garmin podacima";$("health-insight-copy").textContent="Zdravstveni signali i tjedni trendovi prikazat će se nakon osvježavanja.";$("health-weekly-trends").innerHTML="";$("overview").innerHTML=`<article class="metric error">${escapeHtml(message)}</article>`;$("schedule").innerHTML=`<div class="error">${offline?"Dashboard je izvan mreže.":"Provjeri Garmin ključ i API pristup."}</div>`}
-    finally{if(activeController===controller){button.disabled=false;button.textContent="Osvježi podatke"}}
+      render(payload);publishDashboard(payload);
+      renderedDay=target;
+      stopFeedback?.();
+      if(changingDay)showDayState(showedSkeleton?"arrived":null);
+      if(startup)window.dispatchEvent(new Event("dashboard:initial-ready"));
+      window.dispatchEvent(new Event("dashboard:content-updated"));
+      await loadJournal(target);
+    }catch(error){
+      if(controller.signal.aborted || target!==dateInput.value)return;
+      if(startup)window.dispatchEvent(new Event("dashboard:initial-error"));
+      if(changingDay)showDayState("error","Podaci za odabrani dan nisu dostupni.");
+      $("source-warning")?.setAttribute("hidden","");const offline=!navigator.onLine,message=offline?"Poveži se s kućnim računalom putem Tailscalea pa osvježi.":error.message;$("api-status").textContent=offline?"Izvan mreže":"Pogreška pri učitavanju";$("api-status").className="status error";$("today-interpretation").textContent="Pregled zdravlja nije dostupan";$("hero-executive-copy").textContent=message;$("hero-weekly-link").hidden=true;$("hero-check-in-link").hidden=true;$("health-overview-title").textContent="Pregled zdravlja nije dostupan";$("health-overview-summary").textContent=message;$("health-overview-coverage").textContent="—";$("health-insight-title").textContent="Čekam novu vezu s Garmin podacima";$("health-insight-copy").textContent="Zdravstveni signali i tjedni trendovi prikazat će se nakon osvježavanja.";$("health-weekly-trends").innerHTML="";$("overview").innerHTML=`<article class="metric error">${escapeHtml(message)}</article>`;$("schedule").innerHTML=`<div class="error">${offline?"Dashboard je izvan mreže.":"Provjeri Garmin ključ i API pristup."}</div>`}
+    finally{stopFeedback?.();if(activeController===controller){button.disabled=false;button.textContent="Osvježi podatke"}}
   };
   let bloodLabAnalysis=null,bloodLabAiConfigured=false,bloodLabAiStatus=null,bloodLabBusy=false,bloodLabFiles=[];
   const bloodLabHistory=$("blood-lab-history"),bloodLabReview=$("blood-lab-review"),bloodLabStatus=$("blood-lab-status"),bloodLabAnalyzeButton=$("blood-lab-analyze");
@@ -1746,10 +1821,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }
   });
   $("refresh").addEventListener("click",()=>{deferredDay=false;void load(true)});dateInput.addEventListener("change",()=>{
-    $("today-interpretation").textContent="Učitavam dnevni uvid";
-    $("hero-executive-copy").textContent="";
-    $("hero-weekly-link").hidden=true;
-    $("hero-check-in-link").hidden=true;
+    // Keep the outgoing layout in place under the date mask until the new snapshot is ready.
     if(selectedHistoryWindow!=="auto"&&selectedHistoryWindow!=="custom")applyHistoryWindow(selectedHistoryWindow,presetHistoryRange(selectedHistoryWindow));
     else if(selectedHistoryWindow==="custom"&&activeHistoryRange?.end>dateInput.value){
       const end=dateInput.value,start=activeHistoryRange.start>end?isoShift(end,-27):activeHistoryRange.start;

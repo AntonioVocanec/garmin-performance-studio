@@ -10,17 +10,106 @@
   <title>Garmin Performance Studio</title>
 
 
-  <script>document.documentElement.dataset.entryHash = location.hash.slice(1);</script>
+  <script>
+    document.documentElement.toggleAttribute('data-daily-entry',
+      ['#nutrition-overview', '#nutrition-diary', '#view-nutrition'].includes(location.hash));
+  </script>
   <style>
-    #startup-status{padding:3rem;text-align:center;background:#10191f;color:#e3eeee}
-    body:has(#startup-status) main.shell{visibility:hidden}
-    :is([data-entry-hash="nutrition-overview"],[data-entry-hash="nutrition-diary"],[data-entry-hash="view-nutrition"]) body:has(#startup-status) main.shell{display:none}
+    main.shell[aria-busy="true"] { visibility: hidden; }
+    html[data-daily-entry] main.shell[aria-busy="true"] { display: none; }
+    #startup-status {
+      position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; contain: layout paint style;
+      padding: 1.5rem; overflow: auto; text-align: center;
+      background: var(--bg, #080e12); color: var(--text, #edf5f4);
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    }
+    .startup-content { width: min(100%, 28rem); }
+    .startup-rings { display: grid; place-items: center; margin: 0 auto 1.5rem; width: 5rem; height: 5rem; }
+    .startup-rings i {
+      grid-area: 1 / 1; position: relative; box-sizing: border-box;
+      width: 100%; aspect-ratio: 1; border-radius: 50%; border: 3px solid var(--line, #24363e);
+      color: var(--cyan, #69d7ef); --turn: 3.2s; --angle: -32deg;
+    }
+    .startup-rings i:nth-child(2) { width: 75%; color: var(--mint, #84e0b0); --turn: 4.1s; --angle: 110deg; }
+    .startup-rings i:nth-child(3) { width: 50%; color: var(--violet, #b9a2fa); --turn: 3.6s; --angle: 215deg; }
+    .startup-rings i::after {
+      content: ""; position: absolute; inset: -3px; border-radius: inherit;
+      border: 3px solid transparent; border-top-color: currentColor; border-right-color: currentColor;
+      transform: rotate(var(--angle)); animation: day-ring var(--turn) linear infinite;
+    }
+    @keyframes day-ring { to { transform: rotate(calc(var(--angle) + 360deg)); } }
+    .startup-title { margin: 0; font-size: clamp(1.35rem, 3vw, 1.7rem); font-weight: 650; letter-spacing: -.035em; }
+    #startup-status time, .startup-note { display: block; color: var(--muted, #94a9ae); font-size: var(--text-detail, .875rem); }
+    #startup-status time { margin-top: .35rem; }
+    .startup-note { margin: 1rem 0 0; min-height: 1.55em; }
+    #startup-status [hidden] { display: none; }
+    #startup-status button { min-height: 44px; margin-top: 1rem; }
+    @media (prefers-reduced-motion: reduce) { .startup-rings i::after { animation: none; } }
   </style>
 </head>
 <body>
-  <div id="startup-status" role="status"><p>Učitavam odabrani dan…</p><button class="btn" type="button" hidden>Pokušaj ponovno</button></div>
+  <div id="startup-status">
+    <div class="startup-content" hidden>
+      <div class="startup-rings" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div role="status" aria-atomic="true">
+        <p class="startup-title">Pripremamo tvoj dan</p>
+        <time id="startup-date"></time>
+        <p class="startup-note"></p>
+      </div>
+      <button class="btn" type="button" hidden>Pokušaj ponovno</button>
+    </div>
+  </div>
+  <script>
+    // The existing ready events also work when the application bundle arrives over a slow connection.
+    (() => {
+      const gate = document.getElementById('startup-status');
+      const content = gate.querySelector('.startup-content');
+      const note = gate.querySelector('.startup-note');
+      const retry = gate.querySelector('button');
+      const clock = gate.querySelector('time');
+      const daily = document.documentElement.hasAttribute('data-daily-entry');
+      // History state belongs to this entry and is available before navigation timing is finalized.
+      const saved = daily ? history.state?.nutritionDate : null;
+      const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Zagreb'}).format(new Date());
+      clock.dateTime = typeof saved === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(saved) && Number.isFinite(Date.parse(saved)) ? saved : today;
+      function reveal() {
+        if (!content.hidden) return;
+        clock.textContent = new Intl.DateTimeFormat('hr-HR', {dateStyle:'full', timeZone:'UTC'})
+          .format(new Date(clock.dateTime + 'T12:00:00Z'));
+        content.hidden = false;
+      }
+
+      const timers = [];
+      const after = (ms, action) => timers.push(setTimeout(action, Math.max(0, ms - performance.now())));
+      const events = new AbortController();
+      const scope = daily ? 'nutrition' : 'dashboard';
+      function clearTimers() { timers.forEach(clearTimeout); }
+      function failed() {
+        clearTimers();
+        reveal();
+        gate.querySelector('.startup-rings').hidden = true;
+        gate.querySelector('.startup-title').textContent = 'Dan se nije učitao';
+        note.textContent = navigator.onLine ? 'Pokušaj ponovno učitati odabrani dan.' : 'Provjeri mrežnu vezu pa pokušaj ponovno.';
+        retry.hidden = false;
+      }
+      retry.onclick = () => location.reload();
+      after(150, reveal);
+      after(3000, () => { note.textContent = gate.dataset.waiting || 'Učitavamo aplikaciju…'; });
+      after(45000, failed);
+      window.addEventListener(scope + ':initial-ready', () => {
+        clearTimers();
+        events.abort();
+        gate.remove();
+        document.querySelector('main.shell').removeAttribute('aria-busy');
+      }, {signal:events.signal});
+      window.addEventListener(scope + ':initial-error', failed, {signal:events.signal});
+      window.addEventListener('error', event => {
+        if (event.target instanceof HTMLScriptElement && event.target.type === 'module') failed();
+      }, {capture:true, signal:events.signal});
+    })();
+  </script>
   <div id="connectivity-root"></div>
-<main class="shell">
+<main class="shell" aria-busy="true">
   <header class="topbar">
     <div class="brand-lockup"><div class="brand-mark">↗</div><div><div class="brand">Performance Studio</div><small class="quiet">Trening, oporavak i prehrana</small></div></div>
     <div class="toolbar"><input id="date" type="date" aria-label="Datum pregleda"/><button class="btn" id="refresh">Osvježi podatke</button></div>
@@ -273,7 +362,8 @@
     <div class="note" id="correlation-note">Odaberi dvije metrike. Korelacija se računa samo na datumima gdje obje imaju zapis; za izračun su potrebna najmanje 7 zajednička dana.</div>
   </article></section>
 
-  <section class="section"><div class="section-head"><h2>Dnevni check-in</h2><span class="section-note">Subjektivni kontekst uz Garmin podatke</span></div><div class="layout-2">
+  <section class="section"><div class="section-head"><h2>Dnevni check-in</h2><span class="section-note">Subjektivni kontekst uz Garmin podatke</span></div>
+    <div id="journal-load-error" hidden role="alert">Dnevni check-in nije dostupan. <button id="journal-retry" type="button" class="btn">Pokušaj ponovno</button></div><div class="layout-2">
     <article class="panel"><div class="panel-title"><h3>Kako se danas osjećaš?</h3><span class="badge" id="journal-date-label">—</span></div><form id="journal-form" class="journal-form"><div class="journal-fields">
       <label class="journal-field">Napor treninga · RPE 0–10<input id="journal-rpe" type="number" min="0" max="10" step="1" inputmode="numeric" placeholder="—"></label>
       <label class="journal-field">Umor · 0–10<input id="journal-fatigue" type="number" min="0" max="10" step="1" inputmode="numeric" placeholder="—"></label>
@@ -309,6 +399,9 @@
   <section class="section"><div class="section-head"><h2>Osobne trkačke zone</h2><span class="section-note">Postavke koje Garmin koristi za računanje</span></div><article class="panel"><div class="source-grid" id="running-zones-data"><div class="loading">Učitavam zone…</div></div><div class="note">Rasponi su izvedeni iz tvojih Garmin postavki za trčanje. Pragovi se mogu razlikovati po uređaju ili profilu sporta.</div></article></section>
 
   <section class="section"><details class="panel"><summary><span><strong>Izvori podataka i dostupnost</strong><span class="section-note" style="margin-left:10px">Garmin i Runna · <span id="data-quality">—</span></span></span><span class="badge">Otvori</span></summary><div class="source-content"><div class="source-grid" id="sources"><div class="loading">Čekam odgovore izvora…</div></div><div class="note">Sažeti prikaz skriva sirove odgovore API-ja; privatni Runna feed URL ne šalje se pregledniku.</div></div></details></section>
+  <div class="dashboard-day-feedback" hidden>
+    <div><span role="status" aria-atomic="true"></span><button class="btn" type="button" hidden>Pokušaj ponovno</button></div>
+  </div>
   <footer class="footer">Garmin podaci ostaju read-only · check-in se sprema lokalno · trendovi nisu medicinska procjena.</footer>
 </main>
 <script type="module" src="/src/startup.ts"></script>

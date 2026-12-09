@@ -505,3 +505,28 @@ html{scroll-padding-top:116px}
 .hero-insight-actions a { color: var(--cyan); font-size: var(--text-detail); font-weight: 650; text-underline-offset: .2em; padding-block: .3rem; }
 .hero-insight-actions a:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
 .hero-insight-actions:has(a:not([hidden])) { margin-top: .35rem; }
+
+/* Keep the dashboard's actual card footprints while changing dates. */
+.dashboard-view.day-masked { visibility:hidden; }
+.dashboard-view.day-masked > .dashboard-view-heading { visibility:visible; }
+.day-placeholder :is(.panel,.hero-main,.today-hero-card,.metric) { position:relative; }
+.day-placeholder :is(.panel,.hero-main,.today-hero-card,.metric)::before {
+  content:""; position:absolute; inset:0; pointer-events:none; visibility:visible;
+  border:1px solid var(--line); border-radius:inherit;
+  background:linear-gradient(var(--line),var(--line)) 1rem 1.2rem / min(46%,11rem) .75rem no-repeat,
+             linear-gradient(var(--line),var(--line)) 1rem 3.2rem / min(70%,18rem) .55rem no-repeat,
+             var(--surface);
+}
+.dashboard-day-feedback { position:relative; height:0; z-index:2; }
+.dashboard-day-feedback > div { position:absolute; inset-inline:0; top:.75rem; width:fit-content;
+  max-width:100%; margin:auto; display:flex; gap:.75rem; align-items:center; flex-wrap:wrap;
+  padding:.65rem 1rem; border:1px solid var(--line); border-radius:12px; background:var(--surface-hi); }
+.dashboard-day-feedback[hidden],.shell[data-active-view="nutrition"] .dashboard-day-feedback { display:none; }
+.day-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+@keyframes day-arrival { from { opacity:.65; } to { opacity:1; } }
+@media (prefers-reduced-motion:no-preference) {
+  .dashboard-view.day-arrived:not([hidden]),
+  .day-arrived .nutrition-nutrient-panels, .day-arrived .nutrition-day-meals { animation:day-arrival 150ms ease-out; }
+}
+#daily-check-in[aria-busy="true"] > .layout-2,
+#journal-load-error:not([hidden]) + .layout-2 { visibility:hidden; }

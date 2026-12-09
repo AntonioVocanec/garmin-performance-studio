@@ -192,10 +192,13 @@
 </dialog>
 
 <style>
- .date-navigation {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:.3rem;width:min(100%,23rem);margin-inline:auto}
+ .date-navigation {display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:.3rem;width:min(100%,28rem);margin-inline:auto}
  .day-arrow {min-width:44px;min-height:44px;padding:0;font-size:1.55rem}
  .date-navigation .date-trigger {min-height:44px;min-width:0;text-align:center;line-height:1.25}
  .date-trigger {display:inline-flex;align-items:center;justify-content:center;gap:.65rem}
+ @media (max-width:32rem) {
+   .date-navigation .date-trigger {min-height:max(44px,calc(2.5em + 1rem + 2px));padding-block:.5rem}
+ }
  .calendar-icon {flex:none;width:1.05rem;height:1rem;border:1.5px solid var(--cyan);border-radius:.2rem;position:relative}
  .calendar-icon::before {content:'';position:absolute;inset:.24rem 0 auto;border-top:1.5px solid var(--cyan)}
  .calendar-icon::after {content:'';position:absolute;inset:-.2rem .2rem auto;height:.28rem;border-inline:1.5px solid var(--cyan)}
