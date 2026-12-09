@@ -1,0 +1,98 @@
+{
+  "baseline": {
+    "windowMs": 1463.6,
+    "recordedMainThreadMs": {
+      "layout": 301.3,
+      "style": 60.5,
+      "paint": 20.8,
+      "script": 214.6,
+      "other": 69.7
+    },
+    "topSlices": [
+      {
+        "event": "next",
+        "ms": 269.0,
+        "stack": [
+          "FireAnimationFrame"
+        ]
+      },
+      {
+        "event": "Layout",
+        "ms": 233.2,
+        "stack": [
+          "FireAnimationFrame",
+          "next"
+        ]
+      },
+      {
+        "event": "EvaluateScript",
+        "ms": 79.2,
+        "stack": []
+      },
+      {
+        "event": "Layout",
+        "ms": 65.8,
+        "stack": []
+      },
+      {
+        "event": "FunctionCall",
+        "ms": 54.0,
+        "stack": []
+      },
+      {
+        "event": "FunctionCall",
+        "ms": 47.1,
+        "stack": []
+      }
+    ],
+    "cpuProfileChunks": 1107
+  },
+  "approved": {
+    "windowMs": 1131.2,
+    "recordedMainThreadMs": {
+      "layout": 238.5,
+      "style": 50.9,
+      "paint": 14.5,
+      "script": 162.4,
+      "other": 54.1
+    },
+    "topSlices": [
+      {
+        "event": "next",
+        "ms": 101.8,
+        "stack": [
+          "FireAnimationFrame"
+        ]
+      },
+      {
+        "event": "Layout",
+        "ms": 88.7,
+        "stack": [
+          "FireAnimationFrame",
+          "next"
+        ]
+      },
+      {
+        "event": "Layout",
+        "ms": 69.2,
+        "stack": []
+      },
+      {
+        "event": "FunctionCall",
+        "ms": 59.0,
+        "stack": []
+      },
+      {
+        "event": "Layout",
+        "ms": 52.9,
+        "stack": []
+      },
+      {
+        "event": "EvaluateScript",
+        "ms": 52.6,
+        "stack": []
+      }
+    ],
+    "cpuProfileChunks": 480
+  }
+}

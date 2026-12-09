@@ -1,0 +1,402 @@
+{
+  "navigationMeasurementRecovery": {
+    "initialRun": "Four profiles completed. A Chromium net::ERR_NO_BUFFER_SPACE occurred on page.goto before the application could load for the 15th slow-network iteration.",
+    "rerun": "The entire slow-network profile was rerun in a new browser process. Only this complete 20-iteration series is used in the published comparison. The partial series is retained in the local archive."
+  },
+  "targetedRegressionReproductions": {
+    "catalogClickDuringLoad": {
+      "priorFailures": 2,
+      "correctedBrowsers": 2
+    },
+    "hiddenTrainingResponse": {
+      "priorFailure": true,
+      "correctedBrowsers": 2
+    }
+  },
+  "types": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "productionBuild": "passed",
+  "backendTests": 193,
+  "finalSourceBackendRerun": 193,
+  "browserRegression": {
+    "Chromium": 221,
+    "Firefox": 221
+  },
+  "twoBrowserTabs": 20,
+  "garminBaselineFaultsMs": {
+    "500": {
+      "n": 20,
+      "p50": 528.46,
+      "p95": 540.31,
+      "maximum": 541.96
+    },
+    "1000": {
+      "n": 20,
+      "p50": 1027.81,
+      "p95": 1029.97,
+      "maximum": 1029.99
+    },
+    "3000": {
+      "n": 20,
+      "p50": 1227.6,
+      "p95": 1229.62,
+      "maximum": 1230.86
+    },
+    "5000": {
+      "n": 20,
+      "p50": 1226.48,
+      "p95": 1229.14,
+      "maximum": 1229.45
+    },
+    "10000": {
+      "n": 20,
+      "p50": 1227.65,
+      "p95": 1229.37,
+      "maximum": 1229.4
+    },
+    "timeout": {
+      "n": 20,
+      "p50": 1227.0,
+      "p95": 1229.37,
+      "maximum": 1230.03
+    },
+    "503": {
+      "n": 20,
+      "p50": 30.24,
+      "p95": 43.93,
+      "maximum": 48.07
+    },
+    "offline": {
+      "n": 20,
+      "p50": 31.89,
+      "p95": 44.62,
+      "maximum": 52.21
+    }
+  },
+  "garminFaultsMs": {
+    "500": {
+      "n": 20,
+      "p50": 528.19,
+      "p95": 539.79,
+      "maximum": 540.45
+    },
+    "1000": {
+      "n": 20,
+      "p50": 1027.88,
+      "p95": 1029.11,
+      "maximum": 1029.91
+    },
+    "3000": {
+      "n": 20,
+      "p50": 1226.04,
+      "p95": 1228.8,
+      "maximum": 1228.88
+    },
+    "5000": {
+      "n": 20,
+      "p50": 1226.54,
+      "p95": 1239.27,
+      "maximum": 1242.07
+    },
+    "10000": {
+      "n": 20,
+      "p50": 1227.09,
+      "p95": 1228.71,
+      "maximum": 1228.81
+    },
+    "timeout": {
+      "n": 20,
+      "p50": 1226.35,
+      "p95": 1229.66,
+      "maximum": 1230.97
+    },
+    "503": {
+      "n": 20,
+      "p50": 41.76,
+      "p95": 57.47,
+      "maximum": 57.78
+    },
+    "offline": {
+      "n": 20,
+      "p50": 37.09,
+      "p95": 55.17,
+      "maximum": 58.37
+    }
+  },
+  "transactionTestsMs": {
+    "test_simultaneous_plan_realization_replay_and_reversal": {
+      "n": 20,
+      "p50": 311.9,
+      "p95": 362.02,
+      "maximum": 909.78
+    },
+    "test_two_editors_move_one_plan_preserving_its_recipe_version": {
+      "n": 20,
+      "p50": 269.55,
+      "p95": 315.87,
+      "maximum": 525.62
+    },
+    "test_delete_plan_preserves_shopping_source_and_checks_version": {
+      "n": 20,
+      "p50": 375.55,
+      "p95": 480.91,
+      "maximum": 825.21
+    }
+  },
+  "upstreamTransportReads": {
+    "production-baseline": {
+      "diary-energy / cold": {
+        "n": 20,
+        "p50": 2.0,
+        "p95": 2,
+        "maximum": 2
+      },
+      "diary-energy / warm": {
+        "n": 20,
+        "p50": 0.0,
+        "p95": 0,
+        "maximum": 0
+      },
+      "diary-energy / explicit-refresh": {
+        "n": 20,
+        "p50": 2.0,
+        "p95": 2,
+        "maximum": 2
+      },
+      "overview / cold": {
+        "n": 20,
+        "p50": 27.0,
+        "p95": 27,
+        "maximum": 27
+      },
+      "overview / warm": {
+        "n": 20,
+        "p50": 0.0,
+        "p95": 0,
+        "maximum": 0
+      },
+      "overview / explicit-refresh": {
+        "n": 20,
+        "p50": 27.0,
+        "p95": 27,
+        "maximum": 27
+      }
+    },
+    "release-backend": {
+      "diary-energy / cold": {
+        "n": 20,
+        "p50": 2.0,
+        "p95": 2,
+        "maximum": 2
+      },
+      "diary-energy / warm": {
+        "n": 20,
+        "p50": 0.0,
+        "p95": 0,
+        "maximum": 0
+      },
+      "diary-energy / explicit-refresh": {
+        "n": 20,
+        "p50": 2.0,
+        "p95": 2,
+        "maximum": 2
+      },
+      "overview / cold": {
+        "n": 20,
+        "p50": 27.0,
+        "p95": 27,
+        "maximum": 27
+      },
+      "overview / warm": {
+        "n": 20,
+        "p50": 0.0,
+        "p95": 0,
+        "maximum": 0
+      },
+      "overview / explicit-refresh": {
+        "n": 20,
+        "p50": 27.0,
+        "p95": 27,
+        "maximum": 27
+      }
+    }
+  },
+  "pairedSlowConnectionDiagnostic": {
+    "release / direct": {
+      "usableMs": {
+        "n": 20,
+        "p50": 216.9,
+        "p95": 233.6,
+        "maximum": 233.9
+      },
+      "requests": {
+        "n": 20,
+        "p50": 2.0,
+        "p95": 2,
+        "maximum": 2
+      },
+      "overlappingCompletedStaticTransfers": {
+        "n": 20,
+        "p50": 0.0,
+        "p95": 0,
+        "maximum": 0
+      },
+      "diaryResponseEndMs": {
+        "n": 20,
+        "p50": 111.0,
+        "p95": 116,
+        "maximum": 117
+      }
+    },
+    "release / after-tabs": {
+      "usableMs": {
+        "n": 20,
+        "p50": 419.1,
+        "p95": 450.8,
+        "maximum": 456
+      },
+      "requests": {
+        "n": 20,
+        "p50": 2.0,
+        "p95": 2,
+        "maximum": 2
+      },
+      "overlappingCompletedStaticTransfers": {
+        "n": 20,
+        "p50": 15.0,
+        "p95": 15,
+        "maximum": 15
+      },
+      "diaryResponseEndMs": {
+        "n": 20,
+        "p50": 396.5,
+        "p95": 407,
+        "maximum": 415
+      }
+    },
+    "baseline / direct": {
+      "usableMs": {
+        "n": 20,
+        "p50": 229.35,
+        "p95": 230.2,
+        "maximum": 230.4
+      },
+      "requests": {
+        "n": 20,
+        "p50": 2.0,
+        "p95": 2,
+        "maximum": 2
+      },
+      "overlappingCompletedStaticTransfers": {
+        "n": 20,
+        "p50": 0.0,
+        "p95": 0,
+        "maximum": 0
+      },
+      "diaryResponseEndMs": {
+        "n": 20,
+        "p50": 106.5,
+        "p95": 116,
+        "maximum": 116
+      }
+    },
+    "baseline / after-tabs": {
+      "usableMs": {
+        "n": 20,
+        "p50": 417.7,
+        "p95": 436,
+        "maximum": 436.8
+      },
+      "requests": {
+        "n": 20,
+        "p50": 2.0,
+        "p95": 2,
+        "maximum": 2
+      },
+      "overlappingCompletedStaticTransfers": {
+        "n": 20,
+        "p50": 7.0,
+        "p95": 7,
+        "maximum": 7
+      },
+      "diaryResponseEndMs": {
+        "n": 20,
+        "p50": 172.5,
+        "p95": 194,
+        "maximum": 195
+      }
+    }
+  },
+  "isolatedSqlite": {
+    "9203": {
+      "integrity": "ok",
+      "foreignKeyViolations": 0
+    },
+    "9204": {
+      "integrity": "ok",
+      "foreignKeyViolations": 0
+    },
+    "9205": {
+      "integrity": "ok",
+      "foreignKeyViolations": 0
+    },
+    "9208": {
+      "integrity": "ok",
+      "foreignKeyViolations": 0
+    },
+    "9209": {
+      "integrity": "ok",
+      "foreignKeyViolations": 0
+    }
+  },
+  "serverLogs": {
+    "approved-full-chromium": {
+      "backend5xx": 0,
+      "serverTracebacks": 2,
+      "transportResets": 2
+    },
+    "approved-full-firefox": {
+      "backend5xx": 0,
+      "serverTracebacks": 0,
+      "transportResets": 0
+    },
+    "approved-settings-chromium": {
+      "backend5xx": 0,
+      "serverTracebacks": 0,
+      "transportResets": 0
+    },
+    "approved-settings-firefox": {
+      "backend5xx": 0,
+      "serverTracebacks": 0,
+      "transportResets": 0
+    },
+    "approved-tabs": {
+      "backend5xx": 0,
+      "serverTracebacks": 0,
+      "transportResets": 0
+    },
+    "approved-faults": {
+      "backend5xx": 0,
+      "serverTracebacks": 0,
+      "transportResets": 0
+    },
+    "bench-approved": {
+      "backend5xx": 0,
+      "serverTracebacks": 0,
+      "transportResets": 0
+    },
+    "bench-approved-slow-repeat": {
+      "backend5xx": 0,
+      "serverTracebacks": 0,
+      "transportResets": 0
+    }
+  },
+  "limitations": [
+    "Controlled Garmin and AI responses for functional and fault tests.",
+    "Mobile emulation in Chromium and Firefox, no physical handset.",
+    "Chromium native touch emulation and synthetic touch pointer events in Firefox.",
+    "Upstream transport counts exclude separately simulated Runna and extended training services."
+  ]
+}
