@@ -1,0 +1,3607 @@
+{
+  "before": {
+    "ui": {
+      "mobile-cpu / initial": {
+        "usable": {
+          "n": 20,
+          "p50": 878.24,
+          "p95": 975.98,
+          "maximum": 1087.9
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 170.0,
+          "p95": 235,
+          "maximum": 241
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 120.5,
+          "p95": 150,
+          "maximum": 153
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 167953.0,
+          "p95": 167953,
+          "maximum": 167953
+        }
+      },
+      "mobile-cpu / first-interaction": {
+        "usable": {
+          "n": 20,
+          "p50": 222.82,
+          "p95": 259.72,
+          "maximum": 272.76
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 26.5,
+          "p95": 33,
+          "maximum": 34
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 76.5,
+          "p95": 83,
+          "maximum": 84
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 167953.0,
+          "p95": 167953,
+          "maximum": 167953
+        }
+      },
+      "mobile-cpu / nutrition-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 377.59,
+          "p95": 396.02,
+          "maximum": 507.75
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 182.5,
+          "p95": 206,
+          "maximum": 213
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 166.5,
+          "p95": 180,
+          "maximum": 188
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "mobile-cpu / overview-nutrition": {
+        "usable": {
+          "n": 20,
+          "p50": 49.25,
+          "p95": 54.64,
+          "maximum": 56.04
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "mobile-cpu / return-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 39.28,
+          "p95": 44.35,
+          "maximum": 45.17
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "mobile-cpu / overview-training": {
+        "usable": {
+          "n": 20,
+          "p50": 181.38,
+          "p95": 211.82,
+          "maximum": 216.66
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 79.5,
+          "p95": 98,
+          "maximum": 101
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 129.5,
+          "p95": 146,
+          "maximum": 148
+        },
+        "requests": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 238314.0,
+          "p95": 238314,
+          "maximum": 238314
+        }
+      },
+      "mobile-cpu / training-lab": {
+        "usable": {
+          "n": 20,
+          "p50": 601.43,
+          "p95": 917.91,
+          "maximum": 926.07
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 416.0,
+          "p95": 696,
+          "maximum": 699
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 255.5,
+          "p95": 330,
+          "maximum": 334
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 454695.0,
+          "p95": 454695,
+          "maximum": 454695
+        }
+      },
+      "mobile-cpu / rapid-tabs": {
+        "usable": {
+          "n": 20,
+          "p50": 321.62,
+          "p95": 340.19,
+          "maximum": 370.79
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 87.5,
+          "p95": 103,
+          "maximum": 121
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 128.0,
+          "p95": 140,
+          "maximum": 159
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 454695.0,
+          "p95": 454695,
+          "maximum": 454695
+        }
+      },
+      "mobile-cpu / cold-date": {
+        "usable": {
+          "n": 20,
+          "p50": 247.07,
+          "p95": 256.82,
+          "maximum": 257.98
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 454695.0,
+          "p95": 454695,
+          "maximum": 454695
+        }
+      },
+      "mobile-cpu / date-then-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 248.64,
+          "p95": 256.97,
+          "maximum": 263.1
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 52.0,
+          "p95": 81,
+          "maximum": 83
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 100.5,
+          "p95": 120,
+          "maximum": 121
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 454695.0,
+          "p95": 454695,
+          "maximum": 454695
+        }
+      },
+      "mobile-cpu / rapid-dates": {
+        "usable": {
+          "n": 20,
+          "p50": 252.14,
+          "p95": 260.57,
+          "maximum": 260.95
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 4.0,
+          "p95": 4,
+          "maximum": 4
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 454695.0,
+          "p95": 454695,
+          "maximum": 454695
+        }
+      },
+      "mobile-cpu / warm-date": {
+        "usable": {
+          "n": 20,
+          "p50": 29.13,
+          "p95": 34.08,
+          "maximum": 35.6
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 454695.0,
+          "p95": 454695,
+          "maximum": 454695
+        }
+      },
+      "desktop / initial": {
+        "usable": {
+          "n": 20,
+          "p50": 359.96,
+          "p95": 368.99,
+          "maximum": 457.18
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 167953.0,
+          "p95": 167953,
+          "maximum": 167953
+        }
+      },
+      "desktop / first-interaction": {
+        "usable": {
+          "n": 20,
+          "p50": 55.03,
+          "p95": 86.86,
+          "maximum": 91.88
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 167953.0,
+          "p95": 167953,
+          "maximum": 167953
+        }
+      },
+      "desktop / nutrition-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 216.38,
+          "p95": 225.11,
+          "maximum": 230.96
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "desktop / overview-nutrition": {
+        "usable": {
+          "n": 20,
+          "p50": 11.19,
+          "p95": 19.91,
+          "maximum": 24.92
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "desktop / return-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 8.32,
+          "p95": 9.75,
+          "maximum": 9.76
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "desktop / overview-training": {
+        "usable": {
+          "n": 20,
+          "p50": 15.02,
+          "p95": 38.36,
+          "maximum": 41.6
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "desktop / training-lab": {
+        "usable": {
+          "n": 20,
+          "p50": 12.61,
+          "p95": 36.37,
+          "maximum": 37.37
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "desktop / rapid-tabs": {
+        "usable": {
+          "n": 20,
+          "p50": 32.55,
+          "p95": 34.81,
+          "maximum": 38.24
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "desktop / cold-date": {
+        "usable": {
+          "n": 20,
+          "p50": 222.72,
+          "p95": 232.09,
+          "maximum": 232.63
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "desktop / date-then-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 190.23,
+          "p95": 201.01,
+          "maximum": 208.04
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "desktop / rapid-dates": {
+        "usable": {
+          "n": 20,
+          "p50": 223.04,
+          "p95": 238.1,
+          "maximum": 238.71
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 4.0,
+          "p95": 4,
+          "maximum": 4
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "desktop / warm-date": {
+        "usable": {
+          "n": 20,
+          "p50": 7.87,
+          "p95": 9.07,
+          "maximum": 9.45
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "slow-network / initial": {
+        "usable": {
+          "n": 20,
+          "p50": 974.07,
+          "p95": 991.03,
+          "maximum": 994.39
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 167953.0,
+          "p95": 167953,
+          "maximum": 167953
+        }
+      },
+      "slow-network / first-interaction": {
+        "usable": {
+          "n": 20,
+          "p50": 80.51,
+          "p95": 83.81,
+          "maximum": 85.7
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 167953.0,
+          "p95": 167953,
+          "maximum": 167953
+        }
+      },
+      "slow-network / nutrition-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 252.06,
+          "p95": 256.21,
+          "maximum": 270.7
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "slow-network / overview-nutrition": {
+        "usable": {
+          "n": 20,
+          "p50": 10.58,
+          "p95": 11.84,
+          "maximum": 13.07
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "slow-network / return-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 7.88,
+          "p95": 12.31,
+          "maximum": 13.62
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "slow-network / overview-training": {
+        "usable": {
+          "n": 20,
+          "p50": 14.1,
+          "p95": 14.87,
+          "maximum": 15.03
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "slow-network / training-lab": {
+        "usable": {
+          "n": 20,
+          "p50": 33.68,
+          "p95": 36.04,
+          "maximum": 40.33
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "slow-network / rapid-tabs": {
+        "usable": {
+          "n": 20,
+          "p50": 30.77,
+          "p95": 34.55,
+          "maximum": 34.63
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "slow-network / cold-date": {
+        "usable": {
+          "n": 20,
+          "p50": 230.45,
+          "p95": 232.15,
+          "maximum": 232.47
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "slow-network / date-then-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 183.95,
+          "p95": 198.61,
+          "maximum": 201.03
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "slow-network / rapid-dates": {
+        "usable": {
+          "n": 20,
+          "p50": 222.64,
+          "p95": 226.29,
+          "maximum": 229.01
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 4.0,
+          "p95": 4,
+          "maximum": 4
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      },
+      "slow-network / warm-date": {
+        "usable": {
+          "n": 20,
+          "p50": 7.61,
+          "p95": 11.66,
+          "maximum": 15.18
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 226543.0,
+          "p95": 226543,
+          "maximum": 226543
+        }
+      }
+    },
+    "fixedSnapshot": {
+      "backendMs": {
+        "n": 20,
+        "p50": 335.55,
+        "p95": 349.32,
+        "maximum": 481.42
+      },
+      "archiveMs": {
+        "n": 20,
+        "p50": 12.72,
+        "p95": 16.56,
+        "maximum": 36.92
+      },
+      "connections": {
+        "n": 20,
+        "p50": 8.0,
+        "p95": 8,
+        "maximum": 8
+      },
+      "workers": 12,
+      "queueCapacity": 48
+    },
+    "replayWithInjectedDelays": {
+      "backendMs": {
+        "n": 20,
+        "p50": 558.85,
+        "p95": 564.06,
+        "maximum": 582.58
+      },
+      "archiveMs": {
+        "n": 20,
+        "p50": 12.84,
+        "p95": 13.57,
+        "maximum": 14.47
+      },
+      "connections": {
+        "n": 20,
+        "p50": 8.0,
+        "p95": 8,
+        "maximum": 8
+      },
+      "workers": 12,
+      "queueCapacity": 48
+    },
+    "traceEventMaxima": [
+      {
+        "scripting": {
+          "count": 476,
+          "maxMs": 200.31
+        },
+        "style": {
+          "count": 158,
+          "maxMs": 21.5
+        },
+        "layout": {
+          "count": 60,
+          "maxMs": 131.56
+        },
+        "paint": {
+          "count": 213,
+          "maxMs": 15.24
+        },
+        "gc": {
+          "count": 6,
+          "maxMs": 2.61
+        }
+      },
+      {
+        "scripting": {
+          "count": 466,
+          "maxMs": 260.05
+        },
+        "style": {
+          "count": 153,
+          "maxMs": 20.83
+        },
+        "layout": {
+          "count": 63,
+          "maxMs": 128.78
+        },
+        "paint": {
+          "count": 204,
+          "maxMs": 15.6
+        },
+        "gc": {
+          "count": 6,
+          "maxMs": 3.05
+        }
+      },
+      {
+        "scripting": {
+          "count": 465,
+          "maxMs": 261.44
+        },
+        "style": {
+          "count": 161,
+          "maxMs": 21.9
+        },
+        "layout": {
+          "count": 65,
+          "maxMs": 134.44
+        },
+        "paint": {
+          "count": 210,
+          "maxMs": 15.72
+        },
+        "gc": {
+          "count": 6,
+          "maxMs": 2.29
+        }
+      }
+    ],
+    "bundles": {
+      "analyticsApi-Cr0wbY_j.js": {
+        "raw": 788,
+        "gzip": 551
+      },
+      "charts-gUy8vafe.js": {
+        "raw": 36904,
+        "gzip": 11299
+      },
+      "dashboard-COrTcoA8.js": {
+        "raw": 155093,
+        "gzip": 47703
+      },
+      "dayLoading-ww-l3lDd.js": {
+        "raw": 342,
+        "gzip": 226
+      },
+      "echarts-Wh576oy4.js": {
+        "raw": 617451,
+        "gzip": 205737
+      },
+      "esm-_nTTslWT.js": {
+        "raw": 492406,
+        "gzip": 127318
+      },
+      "frontend-BIPV8Lwq.js": {
+        "raw": 9286,
+        "gzip": 3826
+      },
+      "HealthHistory-BFVsanTQ.js": {
+        "raw": 7147,
+        "gzip": 3552
+      },
+      "index-q-MWCkTa.js": {
+        "raw": 47,
+        "gzip": 65
+      },
+      "main-EK0TS_7g.js": {
+        "raw": 77143,
+        "gzip": 27346
+      },
+      "MealPhotoEditor-BJqNXpGj.js": {
+        "raw": 17529,
+        "gzip": 7046
+      },
+      "MealTextEditor-BNTasuQ1.js": {
+        "raw": 11892,
+        "gzip": 5154
+      },
+      "NutritionShell-s86W_D8B.js": {
+        "raw": 297400,
+        "gzip": 93183
+      },
+      "nutritionViews-ChG8G7vA.js": {
+        "raw": 1157,
+        "gzip": 523
+      },
+      "RecipeProgress-BjDv756W.js": {
+        "raw": 6889,
+        "gzip": 3410
+      },
+      "RecoveryContributions-sy5MBUSV.js": {
+        "raw": 3618,
+        "gzip": 1714
+      },
+      "rolldown-runtime-Bi-D_2cA.js": {
+        "raw": 244,
+        "gzip": 208
+      },
+      "RunComparison-vEMJxppC.js": {
+        "raw": 8591,
+        "gzip": 3812
+      },
+      "TrainingResponse-44i6D0nf.js": {
+        "raw": 6348,
+        "gzip": 3034
+      },
+      "WeatherForecast-BXj9vjYN.js": {
+        "raw": 12622,
+        "gzip": 5260
+      }
+    },
+    "quota": {
+      "normal": {
+        "external": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "reads": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "usable": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "complete": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "limited": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "hits": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "stale": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "elapsedMs": {
+          "n": 20,
+          "p50": 0.01,
+          "p95": 0.01,
+          "maximum": 0.02
+        }
+      },
+      "burst": {
+        "external": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "reads": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "usable": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "complete": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "limited": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "hits": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "stale": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "elapsedMs": {
+          "n": 20,
+          "p50": 0.69,
+          "p95": 1.19,
+          "maximum": 1.22
+        }
+      },
+      "429": {
+        "external": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "reads": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "usable": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "complete": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "limited": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "hits": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "stale": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "elapsedMs": {
+          "n": 20,
+          "p50": 0.36,
+          "p95": 0.41,
+          "maximum": 0.45
+        }
+      },
+      "timeout": {
+        "external": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "reads": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "usable": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "complete": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "limited": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "hits": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "stale": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "elapsedMs": {
+          "n": 20,
+          "p50": 0.5,
+          "p95": 0.68,
+          "maximum": 0.71
+        }
+      }
+    },
+    "interleavedFrozen": {
+      "backendMs": {
+        "n": 20,
+        "p50": 324.36,
+        "p95": 337.35,
+        "maximum": 468.83
+      },
+      "archiveMs": {
+        "n": 20,
+        "p50": 12.25,
+        "p95": 13.93,
+        "maximum": 42.88
+      },
+      "sqliteConnections": {
+        "n": 20,
+        "p50": 8.0,
+        "p95": 8,
+        "maximum": 8
+      }
+    },
+    "soak": {
+      "checkpoints": [
+        {
+          "n": 20,
+          "documents": 3,
+          "nodes": 4557,
+          "jsEventListeners": 265,
+          "heap": 11263216,
+          "charts": 5,
+          "attached": 1915,
+          "timers": [
+            1,
+            0
+          ],
+          "pending": 0
+        },
+        {
+          "n": 40,
+          "documents": 3,
+          "nodes": 4563,
+          "jsEventListeners": 266,
+          "heap": 12263884,
+          "charts": 5,
+          "attached": 1915,
+          "timers": [
+            1,
+            0
+          ],
+          "pending": 0
+        },
+        {
+          "n": 60,
+          "documents": 3,
+          "nodes": 4594,
+          "jsEventListeners": 283,
+          "heap": 13078376,
+          "charts": 5,
+          "attached": 1930,
+          "timers": [
+            1,
+            0
+          ],
+          "pending": 0
+        },
+        {
+          "n": 80,
+          "documents": 3,
+          "nodes": 4569,
+          "jsEventListeners": 265,
+          "heap": 13418872,
+          "charts": 5,
+          "attached": 1915,
+          "timers": [
+            1,
+            0
+          ],
+          "pending": 0
+        },
+        {
+          "n": 100,
+          "documents": 3,
+          "nodes": 4575,
+          "jsEventListeners": 266,
+          "heap": 13575920,
+          "charts": 5,
+          "attached": 1915,
+          "timers": [
+            1,
+            0
+          ],
+          "pending": 0
+        }
+      ],
+      "interactionsMs": {
+        "overview": {
+          "n": 34,
+          "p50": 70.68,
+          "p95": 109.08,
+          "maximum": 134.58
+        },
+        "date": {
+          "n": 100,
+          "p50": 32.3,
+          "p95": 62.68,
+          "maximum": 67.94
+        },
+        "menu": {
+          "n": 20,
+          "p50": 249.53,
+          "p95": 266.96,
+          "maximum": 267.12
+        },
+        "performance": {
+          "n": 33,
+          "p50": 84.44,
+          "p95": 110.71,
+          "maximum": 113.34
+        },
+        "lab": {
+          "n": 33,
+          "p50": 89.33,
+          "p95": 128.03,
+          "maximum": 156.43
+        },
+        "search": {
+          "n": 20,
+          "p50": 15.73,
+          "p95": 20.67,
+          "maximum": 22.48
+        }
+      }
+    },
+    "chartOpenMs": {
+      "n": 20,
+      "p50": 32.74,
+      "p95": 46.78,
+      "maximum": 372.47
+    },
+    "diaryColdJsEncodedBytes": 136342
+  },
+  "final-run": {
+    "ui": {
+      "mobile-cpu / initial": {
+        "usable": {
+          "n": 20,
+          "p50": 874.5,
+          "p95": 966.9,
+          "maximum": 1094.1
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 168.5,
+          "p95": 212,
+          "maximum": 244
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 116.5,
+          "p95": 140,
+          "maximum": 141
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 145565.0,
+          "p95": 145565,
+          "maximum": 145565
+        }
+      },
+      "mobile-cpu / first-interaction": {
+        "usable": {
+          "n": 20,
+          "p50": 224.63,
+          "p95": 262.73,
+          "maximum": 267.14
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 23.0,
+          "p95": 33,
+          "maximum": 36
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 73.0,
+          "p95": 83,
+          "maximum": 86
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 145565.0,
+          "p95": 145565,
+          "maximum": 145565
+        }
+      },
+      "mobile-cpu / nutrition-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 371.04,
+          "p95": 386.03,
+          "maximum": 413.36
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 177.5,
+          "p95": 195,
+          "maximum": 195
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 166.0,
+          "p95": 180,
+          "maximum": 183
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "mobile-cpu / overview-nutrition": {
+        "usable": {
+          "n": 20,
+          "p50": 45.96,
+          "p95": 52.9,
+          "maximum": 57.81
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "mobile-cpu / return-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 38.08,
+          "p95": 44.26,
+          "maximum": 45.12
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "mobile-cpu / overview-training": {
+        "usable": {
+          "n": 20,
+          "p50": 177.93,
+          "p95": 197.0,
+          "maximum": 197.88
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 77.0,
+          "p95": 88,
+          "maximum": 89
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 127.0,
+          "p95": 138,
+          "maximum": 139
+        },
+        "requests": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 216071.0,
+          "p95": 216071,
+          "maximum": 216071
+        }
+      },
+      "mobile-cpu / training-lab": {
+        "usable": {
+          "n": 20,
+          "p50": 585.52,
+          "p95": 729.99,
+          "maximum": 921.16
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 401.0,
+          "p95": 555,
+          "maximum": 699
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 250.0,
+          "p95": 327,
+          "maximum": 328
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 430519.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "mobile-cpu / rapid-tabs": {
+        "usable": {
+          "n": 20,
+          "p50": 312.17,
+          "p95": 369.3,
+          "maximum": 375.87
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 84.5,
+          "p95": 123,
+          "maximum": 128
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 126.5,
+          "p95": 157,
+          "maximum": 160
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 430519.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "mobile-cpu / cold-date": {
+        "usable": {
+          "n": 20,
+          "p50": 244.51,
+          "p95": 254.03,
+          "maximum": 257.18
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 430519.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "mobile-cpu / date-then-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 246.64,
+          "p95": 254.92,
+          "maximum": 258.64
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 48.5,
+          "p95": 84,
+          "maximum": 90
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 97.0,
+          "p95": 124,
+          "maximum": 129
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 430519.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "mobile-cpu / rapid-dates": {
+        "usable": {
+          "n": 20,
+          "p50": 249.66,
+          "p95": 255.33,
+          "maximum": 264.64
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 4.0,
+          "p95": 4,
+          "maximum": 4
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 430519.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "mobile-cpu / warm-date": {
+        "usable": {
+          "n": 20,
+          "p50": 26.84,
+          "p95": 30.34,
+          "maximum": 33.89
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 430519.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "desktop / initial": {
+        "usable": {
+          "n": 20,
+          "p50": 364.52,
+          "p95": 383.08,
+          "maximum": 463.12
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 145565.0,
+          "p95": 145565,
+          "maximum": 145565
+        }
+      },
+      "desktop / first-interaction": {
+        "usable": {
+          "n": 20,
+          "p50": 55.13,
+          "p95": 92.72,
+          "maximum": 95.23
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 145565.0,
+          "p95": 145565,
+          "maximum": 145565
+        }
+      },
+      "desktop / nutrition-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 213.85,
+          "p95": 223.86,
+          "maximum": 313.31
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "desktop / overview-nutrition": {
+        "usable": {
+          "n": 20,
+          "p50": 11.11,
+          "p95": 13.29,
+          "maximum": 15.27
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "desktop / return-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 9.46,
+          "p95": 13.93,
+          "maximum": 28.17
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "desktop / overview-training": {
+        "usable": {
+          "n": 20,
+          "p50": 37.93,
+          "p95": 45.31,
+          "maximum": 49.98
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "desktop / training-lab": {
+        "usable": {
+          "n": 20,
+          "p50": 11.91,
+          "p95": 33.82,
+          "maximum": 34.74
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "desktop / rapid-tabs": {
+        "usable": {
+          "n": 20,
+          "p50": 34.18,
+          "p95": 40.99,
+          "maximum": 139.29
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 11
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 61
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "desktop / cold-date": {
+        "usable": {
+          "n": 20,
+          "p50": 226.76,
+          "p95": 237.03,
+          "maximum": 240.72
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "desktop / date-then-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 190.5,
+          "p95": 203.46,
+          "maximum": 203.65
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "desktop / rapid-dates": {
+        "usable": {
+          "n": 20,
+          "p50": 222.74,
+          "p95": 237.98,
+          "maximum": 239.15
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 4.0,
+          "p95": 4,
+          "maximum": 4
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "desktop / warm-date": {
+        "usable": {
+          "n": 20,
+          "p50": 7.13,
+          "p95": 8.5,
+          "maximum": 9.74
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 430519,
+          "maximum": 430519
+        }
+      },
+      "slow-network / initial": {
+        "usable": {
+          "n": 20,
+          "p50": 941.08,
+          "p95": 958.87,
+          "maximum": 970.92
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 145565.0,
+          "p95": 145565,
+          "maximum": 145565
+        }
+      },
+      "slow-network / first-interaction": {
+        "usable": {
+          "n": 20,
+          "p50": 81.61,
+          "p95": 86.09,
+          "maximum": 92.08
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 145565.0,
+          "p95": 145565,
+          "maximum": 145565
+        }
+      },
+      "slow-network / nutrition-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 253.23,
+          "p95": 257.88,
+          "maximum": 276.75
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 3.0,
+          "p95": 3,
+          "maximum": 3
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "slow-network / overview-nutrition": {
+        "usable": {
+          "n": 20,
+          "p50": 10.49,
+          "p95": 13.04,
+          "maximum": 13.2
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "slow-network / return-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 7.96,
+          "p95": 10.32,
+          "maximum": 12.52
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "slow-network / overview-training": {
+        "usable": {
+          "n": 20,
+          "p50": 13.78,
+          "p95": 39.53,
+          "maximum": 40.82
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "slow-network / training-lab": {
+        "usable": {
+          "n": 20,
+          "p50": 34.87,
+          "p95": 36.35,
+          "maximum": 41.0
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "slow-network / rapid-tabs": {
+        "usable": {
+          "n": 20,
+          "p50": 30.17,
+          "p95": 33.68,
+          "maximum": 34.36
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "slow-network / cold-date": {
+        "usable": {
+          "n": 20,
+          "p50": 231.24,
+          "p95": 232.07,
+          "maximum": 232.28
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "slow-network / date-then-overview": {
+        "usable": {
+          "n": 20,
+          "p50": 184.52,
+          "p95": 199.61,
+          "maximum": 201.34
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 2.0,
+          "p95": 2,
+          "maximum": 2
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "slow-network / rapid-dates": {
+        "usable": {
+          "n": 20,
+          "p50": 223.59,
+          "p95": 225.15,
+          "maximum": 238.3
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 4.0,
+          "p95": 4,
+          "maximum": 4
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      },
+      "slow-network / warm-date": {
+        "usable": {
+          "n": 20,
+          "p50": 6.95,
+          "p95": 8.03,
+          "maximum": 8.32
+        },
+        "tbt": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "maxTask": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "requests": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "assetBytes": {
+          "n": 20,
+          "p50": 204293.0,
+          "p95": 204293,
+          "maximum": 204293
+        }
+      }
+    },
+    "fixedSnapshot": {
+      "backendMs": {
+        "n": 20,
+        "p50": 593.57,
+        "p95": 739.6,
+        "maximum": 778.43
+      },
+      "archiveMs": {
+        "n": 20,
+        "p50": 7.3,
+        "p95": 15.67,
+        "maximum": 69.31
+      },
+      "connections": {
+        "n": 20,
+        "p50": 5.0,
+        "p95": 5,
+        "maximum": 5
+      },
+      "workers": 12,
+      "queueCapacity": 48
+    },
+    "replayWithInjectedDelays": {
+      "backendMs": {
+        "n": 20,
+        "p50": 795.68,
+        "p95": 928.04,
+        "maximum": 1116.48
+      },
+      "archiveMs": {
+        "n": 20,
+        "p50": 7.08,
+        "p95": 9.43,
+        "maximum": 10.84
+      },
+      "connections": {
+        "n": 20,
+        "p50": 5.0,
+        "p95": 5,
+        "maximum": 5
+      },
+      "workers": 12,
+      "queueCapacity": 48
+    },
+    "traceEventMaxima": [
+      {
+        "scripting": {
+          "count": 472,
+          "maxMs": 204.24
+        },
+        "style": {
+          "count": 156,
+          "maxMs": 19.61
+        },
+        "layout": {
+          "count": 60,
+          "maxMs": 136.19
+        },
+        "paint": {
+          "count": 209,
+          "maxMs": 14.79
+        },
+        "gc": {
+          "count": 6,
+          "maxMs": 2.63
+        }
+      },
+      {
+        "scripting": {
+          "count": 469,
+          "maxMs": 260.78
+        },
+        "style": {
+          "count": 158,
+          "maxMs": 19.85
+        },
+        "layout": {
+          "count": 63,
+          "maxMs": 139.51
+        },
+        "paint": {
+          "count": 209,
+          "maxMs": 13.8
+        },
+        "gc": {
+          "count": 6,
+          "maxMs": 3.07
+        }
+      },
+      {
+        "scripting": {
+          "count": 463,
+          "maxMs": 197.91
+        },
+        "style": {
+          "count": 151,
+          "maxMs": 20.54
+        },
+        "layout": {
+          "count": 60,
+          "maxMs": 125.79
+        },
+        "paint": {
+          "count": 199,
+          "maxMs": 14.21
+        },
+        "gc": {
+          "count": 6,
+          "maxMs": 2.61
+        }
+      }
+    ],
+    "bundles": {
+      "analyticsApi-whTkjrg9.js": {
+        "raw": 788,
+        "gzip": 551
+      },
+      "CatalogEditor-CXBMfZL1.js": {
+        "raw": 42787,
+        "gzip": 14891
+      },
+      "charts-C-EEvd92.js": {
+        "raw": 36956,
+        "gzip": 11303
+      },
+      "dashboard-Ck3_zkLc.js": {
+        "raw": 155432,
+        "gzip": 47834
+      },
+      "dayLoading-ww-l3lDd.js": {
+        "raw": 342,
+        "gzip": 226
+      },
+      "echarts-Wwt_AlES.js": {
+        "raw": 611504,
+        "gzip": 203919
+      },
+      "esm-_nTTslWT.js": {
+        "raw": 492406,
+        "gzip": 127318
+      },
+      "frontend-BPW3Rkd1.js": {
+        "raw": 9289,
+        "gzip": 3825
+      },
+      "HealthHistory-BKClmmjP.js": {
+        "raw": 7146,
+        "gzip": 3548
+      },
+      "index-CvLDNeM8.js": {
+        "raw": 47,
+        "gzip": 65
+      },
+      "main-CGJX1K0c.js": {
+        "raw": 79085,
+        "gzip": 28009
+      },
+      "MealPhotoEditor-BsLNb77Q.js": {
+        "raw": 17598,
+        "gzip": 7073
+      },
+      "MealTextEditor-CryC5KzM.js": {
+        "raw": 11929,
+        "gzip": 5189
+      },
+      "nutritionApi-Cfxz1FaH.js": {
+        "raw": 3956,
+        "gzip": 2081
+      },
+      "NutritionCharts-CbH_8lRU.js": {
+        "raw": 29511,
+        "gzip": 10264
+      },
+      "NutritionShell-CQA638Ka.js": {
+        "raw": 228072,
+        "gzip": 72317
+      },
+      "nutritionViews-ChG8G7vA.js": {
+        "raw": 1157,
+        "gzip": 523
+      },
+      "RecipeProgress-BD5eZnxu.js": {
+        "raw": 3129,
+        "gzip": 1598
+      },
+      "RecoveryContributions-BGWtupm2.js": {
+        "raw": 3619,
+        "gzip": 1715
+      },
+      "rolldown-runtime-Bi-D_2cA.js": {
+        "raw": 244,
+        "gzip": 208
+      },
+      "RunComparison-BmoUrulE.js": {
+        "raw": 8584,
+        "gzip": 3811
+      },
+      "TrainingResponse-B7fXKlkk.js": {
+        "raw": 6347,
+        "gzip": 3035
+      },
+      "WeatherForecast-Co42QKFU.js": {
+        "raw": 12622,
+        "gzip": 5272
+      }
+    },
+    "quota": {
+      "normal": {
+        "external": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "reads": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "usable": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "complete": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "limited": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "hits": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "stale": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "elapsedMs": {
+          "n": 20,
+          "p50": 0.06,
+          "p95": 0.36,
+          "maximum": 0.57
+        }
+      },
+      "burst": {
+        "external": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "reads": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "usable": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "complete": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "limited": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "hits": {
+          "n": 20,
+          "p50": 79.0,
+          "p95": 79,
+          "maximum": 79
+        },
+        "stale": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "elapsedMs": {
+          "n": 20,
+          "p50": 5.54,
+          "p95": 9.71,
+          "maximum": 12.04
+        }
+      },
+      "429": {
+        "external": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "reads": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "usable": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "complete": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "limited": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "hits": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "stale": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "elapsedMs": {
+          "n": 20,
+          "p50": 6.42,
+          "p95": 15.3,
+          "maximum": 42.97
+        }
+      },
+      "timeout": {
+        "external": {
+          "n": 20,
+          "p50": 1.0,
+          "p95": 1,
+          "maximum": 1
+        },
+        "reads": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "usable": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "complete": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "limited": {
+          "n": 20,
+          "p50": 0.0,
+          "p95": 0,
+          "maximum": 0
+        },
+        "hits": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "stale": {
+          "n": 20,
+          "p50": 80.0,
+          "p95": 80,
+          "maximum": 80
+        },
+        "elapsedMs": {
+          "n": 20,
+          "p50": 4.31,
+          "p95": 6.65,
+          "maximum": 7.83
+        }
+      }
+    },
+    "interleavedFrozen": {
+      "backendMs": {
+        "n": 20,
+        "p50": 225.26,
+        "p95": 239.99,
+        "maximum": 346.93
+      },
+      "archiveMs": {
+        "n": 20,
+        "p50": 4.5,
+        "p95": 5.11,
+        "maximum": 10.58
+      },
+      "sqliteConnections": {
+        "n": 20,
+        "p50": 5.0,
+        "p95": 5,
+        "maximum": 5
+      }
+    },
+    "soak": {
+      "checkpoints": [
+        {
+          "n": 20,
+          "documents": 3,
+          "nodes": 4557,
+          "jsEventListeners": 265,
+          "heap": 11193996,
+          "charts": 5,
+          "attached": 1916,
+          "timers": [
+            1,
+            0
+          ],
+          "pending": 0
+        },
+        {
+          "n": 40,
+          "documents": 3,
+          "nodes": 4563,
+          "jsEventListeners": 266,
+          "heap": 12176856,
+          "charts": 5,
+          "attached": 1916,
+          "timers": [
+            1,
+            0
+          ],
+          "pending": 0
+        },
+        {
+          "n": 60,
+          "documents": 3,
+          "nodes": 4594,
+          "jsEventListeners": 283,
+          "heap": 13059052,
+          "charts": 5,
+          "attached": 1931,
+          "timers": [
+            1,
+            0
+          ],
+          "pending": 0
+        },
+        {
+          "n": 80,
+          "documents": 3,
+          "nodes": 4569,
+          "jsEventListeners": 265,
+          "heap": 13409852,
+          "charts": 5,
+          "attached": 1916,
+          "timers": [
+            1,
+            0
+          ],
+          "pending": 0
+        },
+        {
+          "n": 100,
+          "documents": 3,
+          "nodes": 4575,
+          "jsEventListeners": 266,
+          "heap": 13619420,
+          "charts": 5,
+          "attached": 1916,
+          "timers": [
+            1,
+            0
+          ],
+          "pending": 0
+        }
+      ],
+      "interactionsMs": {
+        "overview": {
+          "n": 34,
+          "p50": 63.8,
+          "p95": 85.41,
+          "maximum": 99.77
+        },
+        "date": {
+          "n": 100,
+          "p50": 27.17,
+          "p95": 61.71,
+          "maximum": 65.55
+        },
+        "menu": {
+          "n": 20,
+          "p50": 244.59,
+          "p95": 274.45,
+          "maximum": 276.62
+        },
+        "performance": {
+          "n": 33,
+          "p50": 77.13,
+          "p95": 99.58,
+          "maximum": 100.99
+        },
+        "lab": {
+          "n": 33,
+          "p50": 86.19,
+          "p95": 107.04,
+          "maximum": 122.13
+        },
+        "search": {
+          "n": 20,
+          "p50": 15.97,
+          "p95": 20.17,
+          "maximum": 22.2
+        }
+      }
+    },
+    "chartOpenMs": {
+      "n": 20,
+      "p50": 32.83,
+      "p95": 46.14,
+      "maximum": 365.07
+    },
+    "diaryColdJsEncodedBytes": 114968
+  },
+  "archiveParity": {
+    "health_observations": 1013,
+    "health_fetches": 528,
+    "analytics_activity_snapshots": 798,
+    "analytics_activity_coverage": 389
+  },
+  "extendedSoak": [
+    {
+      "n": 20,
+      "documents": 3,
+      "nodes": 4557,
+      "jsEventListeners": 265,
+      "heap": 11180620,
+      "charts": 5,
+      "attached": 1916,
+      "timers": [
+        1,
+        0
+      ],
+      "pending": 0
+    },
+    {
+      "n": 40,
+      "documents": 3,
+      "nodes": 4563,
+      "jsEventListeners": 266,
+      "heap": 12070236,
+      "charts": 5,
+      "attached": 1916,
+      "timers": [
+        1,
+        0
+      ],
+      "pending": 0
+    },
+    {
+      "n": 60,
+      "documents": 3,
+      "nodes": 4594,
+      "jsEventListeners": 283,
+      "heap": 13047064,
+      "charts": 5,
+      "attached": 1931,
+      "timers": [
+        1,
+        0
+      ],
+      "pending": 0
+    },
+    {
+      "n": 80,
+      "documents": 3,
+      "nodes": 4569,
+      "jsEventListeners": 265,
+      "heap": 13402496,
+      "charts": 5,
+      "attached": 1916,
+      "timers": [
+        1,
+        0
+      ],
+      "pending": 0
+    },
+    {
+      "n": 100,
+      "documents": 3,
+      "nodes": 4575,
+      "jsEventListeners": 266,
+      "heap": 13499476,
+      "charts": 5,
+      "attached": 1916,
+      "timers": [
+        1,
+        0
+      ],
+      "pending": 0
+    },
+    {
+      "n": 120,
+      "documents": 3,
+      "nodes": 4606,
+      "jsEventListeners": 283,
+      "heap": 13834332,
+      "charts": 5,
+      "attached": 1931,
+      "timers": [
+        1,
+        0
+      ],
+      "pending": 0
+    },
+    {
+      "n": 140,
+      "documents": 3,
+      "nodes": 4581,
+      "jsEventListeners": 265,
+      "heap": 13831776,
+      "charts": 5,
+      "attached": 1916,
+      "timers": [
+        1,
+        0
+      ],
+      "pending": 0
+    },
+    {
+      "n": 160,
+      "documents": 3,
+      "nodes": 4587,
+      "jsEventListeners": 266,
+      "heap": 13854880,
+      "charts": 5,
+      "attached": 1916,
+      "timers": [
+        1,
+        0
+      ],
+      "pending": 0
+    },
+    {
+      "n": 180,
+      "documents": 3,
+      "nodes": 4618,
+      "jsEventListeners": 283,
+      "heap": 13960808,
+      "charts": 5,
+      "attached": 1931,
+      "timers": [
+        1,
+        0
+      ],
+      "pending": 0
+    },
+    {
+      "n": 200,
+      "documents": 3,
+      "nodes": 4593,
+      "jsEventListeners": 265,
+      "heap": 13963860,
+      "charts": 5,
+      "attached": 1916,
+      "timers": [
+        1,
+        0
+      ],
+      "pending": 0
+    }
+  ],
+  "serverSoak": {
+    "completed": 1200,
+    "workerCap": 12,
+    "queueCap": 48,
+    "maxObservedPending": 33,
+    "pendingEnd": 0,
+    "sourcesEnd": 0,
+    "cacheEntries": 512,
+    "cacheCap": 512
+  },
+  "realHttpBodyBytes": {
+    "http://127.0.0.1:8787": {
+      "assets/echarts-Wwt_AlES.js": {
+        "encoding": "gzip",
+        "bytes": 214448
+      },
+      "assets/NutritionShell-CQA638Ka.js": {
+        "encoding": "gzip",
+        "bytes": 76300
+      },
+      "assets/echarts-Wh576oy4.js": {
+        "encoding": "gzip",
+        "bytes": 216381
+      },
+      "assets/NutritionShell-s86W_D8B.js": {
+        "encoding": "gzip",
+        "bytes": 98610
+      }
+    },
+    "https://tahor.tailaa438a.ts.net": {
+      "assets/echarts-Wwt_AlES.js": {
+        "encoding": "gzip",
+        "bytes": 214448
+      },
+      "assets/NutritionShell-CQA638Ka.js": {
+        "encoding": "gzip",
+        "bytes": 76300
+      }
+    }
+  },
+  "productionReads": [
+    {
+      "force": false,
+      "ms": 263,
+      "source429": 0,
+      "freshness": {
+        "fresh": 18
+      },
+      "usableCore": 6,
+      "completeCore": 6
+    },
+    {
+      "force": true,
+      "ms": 1963,
+      "source429": 0,
+      "freshness": {
+        "fresh": 16,
+        "stale": 2
+      },
+      "usableCore": 6,
+      "completeCore": 6
+    }
+  ]
+}

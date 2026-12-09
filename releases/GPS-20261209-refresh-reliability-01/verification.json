@@ -1,0 +1,53 @@
+{
+  "releaseId": "GPS-20261209-refresh-reliability-01",
+  "source": "ccd02891d6b5d78b0a362e4c7447824a5ae84162",
+  "typecheck": "0 errors, 0 warnings",
+  "build": "passed",
+  "regression": {
+    "backend": 204,
+    "chromium": 232,
+    "firefox": 232
+  },
+  "archiveParity": {
+    "health_observations": 1013,
+    "health_fetches": 528,
+    "analytics_activity_snapshots": 798,
+    "analytics_activity_coverage": 389
+  },
+  "mobileHardware": "Android tailnet peer offline; no attached ADB device",
+  "production": "DEPLOYED & VERIFIED",
+  "taskStatus": [
+    "PASS",
+    "PASS",
+    "PASS (historical incident not attributable)",
+    "PASS (mixed first-click result)",
+    "PASS",
+    "PASS (bounded test)",
+    "PARTIAL (same-host Tailscale, simulated mobile)",
+    "PASS",
+    "PASS"
+  ],
+  "productionReads": [
+    {
+      "force": false,
+      "ms": 263,
+      "source429": 0,
+      "freshness": {
+        "fresh": 18
+      },
+      "usableCore": 6,
+      "completeCore": 6
+    },
+    {
+      "force": true,
+      "ms": 1963,
+      "source429": 0,
+      "freshness": {
+        "fresh": 16,
+        "stale": 2
+      },
+      "usableCore": 6,
+      "completeCore": 6
+    }
+  ]
+}

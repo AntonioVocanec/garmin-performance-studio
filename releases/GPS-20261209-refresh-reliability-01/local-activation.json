@@ -1,0 +1,150 @@
+{
+  "releaseId": "GPS-20261209-refresh-reliability-01",
+  "sourceCommit": "ccd02891d6b5d78b0a362e4c7447824a5ae84162",
+  "verifiedAt": "2026-12-09T21:45:18+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "83462c7b1e80d14296bb1f4ff50effdf9b74e7a418a933232e03812ac77ac489",
+  "serverRestarted": true,
+  "verifiedFiles": {
+    "loopback": 61,
+    "tailscale": 61
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 17,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "unchangedNutritionTables": 30
+  },
+  "smoke": [
+    {
+      "galleryPhotosOpened": 1,
+      "browser": "chromium",
+      "width": 390,
+      "access": "tailscale",
+      "visits": {
+        "overview": {
+          "ms": 1960,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 80,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 326,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 215,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 61,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "galleryPhotosOpened": 1,
+      "browser": "chromium",
+      "width": 1440,
+      "access": "loopback",
+      "visits": {
+        "overview": {
+          "ms": 927,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 86,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 283,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 125,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 57,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "galleryPhotosOpened": 1,
+      "browser": "firefox",
+      "width": 390,
+      "access": "tailscale",
+      "visits": {
+        "overview": {
+          "ms": 964,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 108,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 365,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 138,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 95,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "galleryPhotosOpened": 1,
+      "browser": "firefox",
+      "width": 1440,
+      "access": "loopback",
+      "visits": {
+        "overview": {
+          "ms": 452,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 71,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 174,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 281,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 138,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    }
+  ],
+  "backendErrorsSinceRestart": 0
+}
