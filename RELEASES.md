@@ -6,6 +6,7 @@
 | GPS-observed-DGAPXk-y | 2026-11-14, provjera postojeće produkcije | PRODUCTION_ACTIVE | 1.0.0 | UNKNOWN | 11 |
 | GPS-20261114-git-normalization-01 | 2026-11-14, priprema; 2026-11-15, audit | READY_FOR_DEPLOYMENT | 1.0.0 | `7b95de3` (naknadni audit) | 11 |
 | GPS-20261209-diary-performance-01 | 2026-12-09 | DEPLOYED & VERIFIED | Dnevnik prehrane | `d36fcc7` | 17 |
+| GPS-20261209-loading-experience-01 | 2026-12-09 | DEPLOYED & VERIFIED | Učitavanje dana | `702eda46` | 17 |
 
 ## GPS-20261114-date-consistency-01
 
@@ -187,3 +188,9 @@ Kartica Energija i sklopive kartice obroka u prikazu Moj dan. Na portu 8787 pro�
 ## GPS-20261209-diary-performance-01
 
 Dnevnik koristi zajedničku predmemoriju i ograničava čekanje Garminovih podataka. Provjeren je brži početni raspored pri izravnom otvaranju prehrane, ponovni prikaz datuma i rad pri prekidu veze. [Mjerenja i preostala ograničenja](releases/GPS-20261209-diary-performance-01/performance.md) · [Manifest](releases/GPS-20261209-diary-performance-01/release-manifest.json) · [Zapis aktivacije](releases/GPS-20261209-diary-performance-01/local-activation.json).
+
+## GPS-20261209-loading-experience-01
+
+Početni prikaz koristi tri prstena i odabrani datum. Dnevnik pri promjeni datuma čuva položaj kalendara i visinu kartica. Ako dohvat potraje, korisnik vidi kratku poruku. Nakon greške može odmah ponovno pokušati. Prikaz poštuje postavku smanjenog kretanja.
+
+Usporedba prethodnog i novog izdanja obuhvatila je 320 mjerenja nad istim probnim podacima, naizmjenično u oba izdanja. Produkcijski pregled prošao je u Chromiumu i Firefoxu na širinama 390 i 1440 px. [Mjerenja](releases/GPS-20261209-loading-experience-01/benchmark.csv) · [Manifest](releases/GPS-20261209-loading-experience-01/release-manifest.json) · [Provjera aktivacije](releases/GPS-20261209-loading-experience-01/local-activation.json)
