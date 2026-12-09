@@ -122,9 +122,11 @@ export function recipeIngredientName(english:string|null|undefined,croatian:stri
 }
 export interface Recipe extends NutritionComparison {aiReviewNotes?:string|null;author?:string|null;website?:string|null;iconId?:string|null;perPortionComparable?:Nutrients;id:string;versionId:string;version:number;name:string;portions:string;minutes:number|null;method:string;category:string;ingredients:{foodId:string;quantity:string;optional:boolean;nameEn?:string|null;nameHr?:string|null}[];steps:string[];stepIngredients?:number[][]|null;stepMinutes?:(number|null)[]|null;tags:string[];nutrients:Nutrients;perPortion:Nutrients;nutritionPerPortion?:RecipeNutrition; cookingIngredients?:CookingIngredient[];cost:string|null;costPerPortion:string|null;nutritionComplete:boolean;priceSources?:{foodId:string;name:string;date:string}[]}
 export interface Lot {availableQuantity?:string;receivedOn?:string|null;dateKnown?:boolean;id:string;food_id:string|null;batch_id:string|null;name:string;quantity:string;unit:string;location:string;version:number}
-export interface Entry {id:string;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string}
+export interface DiaryPlan {version:number;recipeVersionId:string;status:'planned'|'prepared'|'consumed'|'skipped';linkedToShopping:boolean}
+export interface PlanHistoryItem {id:string;name:string;meal:string;quantity:string;plan:DiaryPlan}
+export interface Entry {id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
-export interface Diary extends NutritionComparison {mealPhotos?:Record<string,string>;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
+export interface Diary extends NutritionComparison {planHistory?:PlanHistoryItem[];mealPhotos?:Record<string,string>;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
 export interface MealSetting {name:string;enabled:boolean}
 export interface WeightGoal {
   id:string;startedOn:string;startMeasurementOn:string;startKg:string;targetKg:string;
@@ -186,6 +188,9 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
     else if (/^\/diary\/(entries|ai-meal-entries|photo-entries|repeat-meal|days)(\/|$)/.test(path) || path.startsWith('/operations/')) {
       const full = revision === dailyRevision() && path.startsWith('/diary/days/') && Array.isArray(saved?.entries) && saved?.targets && saved?.nutrients;
       changedNutrition('diary:' + (day || '*'), full ? saved : undefined);
+    } else if (path.startsWith('/plan/entries')) {
+      // An existing plan can also move to another date.
+      changedNutrition(method==='POST' && day ? 'diary:'+day : 'diary:*');
     } else if (path.startsWith('/meal-photos/')) changedNutrition('diary:' + path.split('/')[2]);
   }
   pending.delete(fingerprint);

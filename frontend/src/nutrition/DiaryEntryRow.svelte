@@ -25,7 +25,7 @@
     if(!event.isPrimary||event.button!==0)return;
     clearPress();
     suppressClick=false;
-    if(disabled||!entry.operation_id)return;
+    if(disabled||(!entry.operation_id&&!entry.plan))return;
     const trigger=event.currentTarget as HTMLButtonElement;
     press={id:event.pointerId,x:event.clientX,y:event.clientY,touch:event.pointerType==='touch'};
     timer=setTimeout(()=>{
@@ -70,6 +70,7 @@
     oncontextmenu={contextMenu}>
     <span class="item-icon" aria-hidden="true">{icons[entry.nutrients.sourceKind??'']??'🍽️'}</span>
     <span class="item"><strong>{entry.name}</strong><small>{fmt(entry.quantity,3)} {units[entry.unit]??entry.unit}</small>
+      {#if entry.plan}<small>{entry.plan.status==='prepared'?'Pripremljeno':'Planirano'}</small>{/if}
       {#if entry.nutrients.photoEstimate}<small>{entry.nutrients.sourceKind==='estimate'?'Procjena sa slike':'Količina procijenjena sa slike'}</small>{/if}
       {#if entry.nutrients.stockShortages?.length}<small>Zalihe su bile preniske</small>{/if}
     </span>

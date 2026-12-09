@@ -660,6 +660,97 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual([(m['value'],m['partial']) for m in self.service.diary(db, day)['micronutrients']],
                              [('60',True)])
 
+    def test_future_diary_merges_frozen_plans_once_and_consumes_only_on_confirmation(self):
+        day = self.service.today() + timedelta(days=1)
+        self.receipt('stock', '200', str(self.service.today()))
+        berries = self.service.save_food(Food(name='Berries', source='Label', nutrients={'kcal':100,'fiber':4},
+            micronutrients={'Vitamin C':{'value':20,'unit':'mg'}}).model_dump())
+        recipe = self.service.save_recipe(Recipe(name='Berries recipe', portions=2,
+            ingredients=[{'foodId':berries['id'],'quantity':100}]).model_dump())
+        plan = dict(date=day,meal='lunch',recipeVersionId=recipe['versionId'],portions='1')
+        first = self.service.save_plan(plan, key='create')
+        self.assertEqual(self.service.save_plan(plan, key='create'), first)
+        self.service.save_food(Food(name='Changed label', source='New', nutrients={'kcal':900},
+            expectedVersion=berries['version']).model_dump(), berries['id'])
+        ordinary = self.service.log('food', Log(date=day,meal='lunch',kind='food',
+            sourceId=self.food['id'],quantity=25).model_dump())
+        with self.connection() as db:
+            report = self.service.diary(db,day)
+            self.assertEqual(report['nutrients']['kcal'], '150')
+            self.assertEqual(report['micronutrients'][0]['value'], '10')
+            self.assertEqual(len(report['entries']), 2)
+            self.assertEqual(self.service.trend_days(db,day,day)[0]['nutrients'], report['nutrients'])
+            self.assertEqual(db.execute('SELECT quantity FROM nutrition_inventory_lots').fetchone()[0],200000)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_food_log_entries').fetchone()[0],1)
+        self.service.save_plan({**plan,'portions':'2','expectedVersion':1},first['id'])
+        options = {'expectedVersion':2,'allowShortage':False}
+        with self.assertRaises(DomainError):
+            self.service.consume_plan('eat', first['id'], options)
+        self.service.today = lambda: day
+        with self.assertRaises(DomainError) as shortage:
+            self.service.consume_plan('eat', first['id'], options)
+        self.assertEqual(shortage.exception.details['code'], 'diary_stock_shortage')
+        with self.connection() as db:
+            self.assertEqual(self.service.diary(db,day)['nutrients']['kcal'],'200')
+            self.assertEqual(db.execute('SELECT status FROM nutrition_meal_plan_entries').fetchone()[0], 'planned')
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_food_log_entries').fetchone()[0],1)
+        received = self.service.repo.operation('receipt','berries',{},lambda db,op:self.service.receive(db,op,
+            {'foodId':berries['id'],'quantity':150,'location':'fridge','receivedOn':str(day),'cost':None}))
+        result = self.service.consume_plan('eat',first['id'],options)
+        self.assertEqual(self.service.consume_plan('eat',first['id'],options),result)
+        with self.assertRaises(DomainError):
+            self.service.save_plan({**plan,'expectedVersion':3,'status':'planned'},first['id'])
+        with self.assertRaises(DomainError):
+            self.service.consume_plan('another-request',first['id'],options)
+        with self.connection() as db:
+            report = self.service.diary(db,day)
+            self.assertEqual(len(report['entries']),2)
+            self.assertNotIn('planHistory',report)
+            self.assertEqual(report['nutrients']['kcal'],'200')
+            self.assertEqual(report['micronutrients'][0]['value'],'20')
+            self.assertEqual(self.service.trend_days(db,day,day)[0]['nutrients'],report['nutrients'])
+            self.assertEqual(db.execute('SELECT quantity FROM nutrition_inventory_lots WHERE id=?',(received['lotId'],)).fetchone()[0],50000)
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(),[])
+        self.service.reverse('remove-food', ordinary['operationId'])
+
+    def test_future_recipe_can_be_repeated_from_the_diary_for_the_same_meal(self):
+        day = date(2026, 11, 16)
+        later = day + timedelta(days=1)
+        plan = dict(date=day,meal='lunch',recipeVersionId=self.recipe['versionId'],portions='1')
+        entry = self.service.save_plan(plan)['id']
+        with self.connection() as db:
+            previous = self.service.previous_meals(db,later,'lunch')
+            self.assertEqual(previous[0]['entries'][0]['id'],entry)
+            self.assertEqual(self.service.previous_meals(db,later,'dinner'),[])
+        body = {'date':later,'meal':'lunch','sourceDate':day,'entries':[{'entryId':entry,'quantity':2}],'allowShortage':False}
+        self.assertEqual(self.service.repeat_meal('repeat',body),self.service.repeat_meal('repeat',body))
+        with self.connection() as db:
+            self.assertEqual(self.service.diary(db,later)['nutrients']['kcal'],'400')
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_inventory_transactions').fetchone()[0],0)
+
+    def test_prepared_plan_uses_cooked_stock_and_closed_history_never_adds_nutrients(self):
+        day = self.service.today()
+        raw = self.receipt('oats', '200', str(day))
+        batch = self.service.cook('prepare', Cook(recipeVersionId=self.recipe['versionId'],portions=2,
+            location='fridge',asOf=day).model_dump())
+        plan = dict(date=day,meal='dinner',recipeVersionId=self.recipe['versionId'],portions='3')
+        prepared = self.service.save_plan({**plan,'status':'prepared'})['id']
+        skipped = self.service.save_plan({**plan,'status':'skipped'})['id']
+        self.service.save_plan({**plan,'status':'consumed'})
+        with self.assertRaises(DomainError):
+            self.service.consume_plan('eat', prepared, {'expectedVersion':1,'allowShortage':False})
+        with self.connection() as db:
+            self.assertEqual(self.service.diary(db,day)['nutrients']['kcal'],'600')
+        self.service.consume_plan('eat', prepared, {'expectedVersion':1,'allowShortage':True})
+        with self.connection() as db:
+            report = self.service.diary(db,day)
+            self.assertEqual(report['nutrients']['kcal'],'600')
+            self.assertEqual({i['plan']['status'] for i in report['planHistory']},{'skipped','consumed'})
+            self.assertIn(skipped,[i['id'] for i in report['planHistory']])
+            lots = dict(db.execute('SELECT id,quantity FROM nutrition_inventory_lots'))
+            self.assertEqual((lots[raw['lotId']],lots[batch['lotId']]),(100000,0))
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchone(),('ok',))
+
     def test_delete_plan_preserves_shopping_source_and_checks_version(self):
         from nutrition.routes import create_router
         from nutrition.models import ShoppingCreate

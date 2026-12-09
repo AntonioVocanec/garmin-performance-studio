@@ -1,9 +1,9 @@
 <script lang="ts">
   import DiaryEntryRow from './DiaryEntryRow.svelte';
-  import {fmt, type Entry, type Nutrients} from '../lib/nutritionApi';
+  import {fmt, type Entry, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
 
   let {meal, busy, loading, photoId, onphoto, onadd, onentry, onremove}: {
-    meal: {key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]};
+    meal: {key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
     busy:boolean; loading:boolean; photoId?:string; onphoto:()=>void;
     onadd:(trigger:HTMLButtonElement)=>void; onentry:(entry:Entry,trigger:HTMLButtonElement)=>void; onremove:(entry:Entry,trigger:HTMLButtonElement)=>void;
   } = $props();
@@ -70,6 +70,9 @@
         {/each}
       </ul>
     {/if}
+    {#each meal.history as item (item.id)}
+      <p class="quiet">{item.name} · {fmt(item.quantity,3)} porc. · {item.plan.status==='skipped'?'Preskočeno':'Realizirano'}</p>
+    {/each}
     <div class="actions">
       {#if !meal.entries.length}<span class="empty">Nema unosa</span>{/if}
       {#if meal.enabled}

@@ -359,6 +359,11 @@ class PhotoLog(Input):
     allowShortage: bool = False
 
 
+class PlanConsumption(Input):
+    expectedVersion: int = Field(ge=1)
+    allowShortage: bool = False
+
+
 class Day(Input):
     complete: bool
 

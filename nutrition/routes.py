@@ -299,7 +299,12 @@ def create_router(core):
     def plan_summary(week:date):return read(lambda db:service.plan_summary(db,week,week+timedelta(days=6)))
 
     @router.post('/plan/entries', response_model=Response)
-    def create_plan(body:m.Plan):return run(lambda:service.save_plan(body.model_dump()))
+    def create_plan(body:m.Plan, idempotency_key:Annotated[str | None, Header(alias='Idempotency-Key', min_length=1, max_length=150)]=None):
+        return run(lambda:service.save_plan(body.model_dump(), key=idempotency_key))
+
+    @router.post('/plan/entries/{plan_id}/consume', response_model=Response)
+    def consume_plan(plan_id:str, body:m.PlanConsumption, idempotency_key:Key):
+        return run(lambda:service.consume_plan(idempotency_key, plan_id, body.model_dump()))
 
     @router.patch('/plan/entries/{plan_id}', response_model=Response)
     def update_plan(plan_id:str,body:m.Plan):return run(lambda:service.save_plan(body.model_dump(),plan_id))

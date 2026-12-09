@@ -241,7 +241,7 @@ class NutritionService:
         prices = rows(db, 'SELECT p.* FROM nutrition_price_history p LEFT JOIN nutrition_operations o ON o.id=p.operation_id WHERE p.food_id=? AND p.unit=? AND o.reversed_by IS NULL ORDER BY p.purchased_on DESC,p.rowid DESC LIMIT 1', (food['id'], food['unit']))
         return prices[0] if prices else None
 
-    def recipe(self, db, recipe_id=None, version_id=None):
+    def recipe(self, db, recipe_id=None, version_id=None, *, include_prices=True):
         v = one(db, 'SELECT v.*,r.name FROM nutrition_recipe_versions v JOIN nutrition_recipes r ON r.id=v.recipe_id WHERE '+('v.id=?' if version_id else 'r.id=?')+' ORDER BY v.version_number DESC LIMIT 1', (version_id or recipe_id,))
         data = json.loads(v['data_json'])
         parts, comparable_parts, micro_parts, detail_parts, statuses = [], [], [], [], []
@@ -258,7 +258,7 @@ class NutritionService:
             detail_parts.append(recipe_detail_nutrients(food, factor, micros))
             comparable_parts.append(scaled(comparable_snapshot(food), factor) if factor is not None else {k:None for k in KEYS})
             statuses.append(food.get('carbComparison', 'unavailable') if factor is not None else 'unavailable')
-            price = self.recipe_ingredient_price(db, food)
+            price = self.recipe_ingredient_price(db, food) if include_prices else None
             if price:
                 price_sources.append({'foodId':food['id'],'name':food['name'],'date':price['purchased_on']})
                 cost += decimal(price['cost'],10000)*Decimal(ingredient['quantity'])/decimal(price['quantity'])
@@ -566,11 +566,18 @@ class NutritionService:
 
     def _previous_meal_entries(self, db, day, meal):
         monday = day - timedelta(days=day.weekday())
-        return rows(db, """
+        entries = rows(db, """
             SELECT * FROM nutrition_food_log_entries
             WHERE entry_date >= ? AND entry_date < ? AND meal = ? AND voided = 0
             ORDER BY entry_date DESC, rowid
         """, (monday.isoformat(), day.isoformat(), meal))
+        if day > self.today() and monday < day:
+            for plan in self._diary_plans(db, max(monday,self.today()), day-timedelta(days=1), active_only=True, meal=meal):
+                snapshot = {**plan['nutrients'], 'micronutrients':plan['micronutrients'],
+                            'provenance':{'recipeVersionId':plan['plan']['recipeVersionId']}}
+                entries.append({**plan, 'quantity':fixed(plan['quantity']), 'snapshot_json':dumps(snapshot)})
+            entries.sort(key=lambda entry:entry['entry_date'], reverse=True)
+        return entries
 
     def previous_meals(self, db, day, meal):
         groups = {}
@@ -640,11 +647,11 @@ class NutritionService:
             return self._write_log(db, op, {
                 **data, 'date':entry['entry_date'], 'meal':entry['meal'], 'kind':kind,
                 'sourceId':source_id, 'consumeInventory':consume_inventory,
-            }, previous=entry)
+            }, previous=entry, plan_id=snapshot.get('planId'))
         return self.repo.operation('log', key, {**data, 'replaces':entry_id}, edit)
 
-    def _write_log(self, db, op, data, previous=None):
-        if previous is None:
+    def _write_log(self, db, op, data, previous=None, *, plan_id=None):
+        if previous is None and plan_id is None:
             self._require_enabled_meal(db, data['meal'])
         if str(data['date'])>str(self.today()):
             if data['kind']=='portion':
@@ -728,6 +735,10 @@ class NutritionService:
         snapshot={**nutrients,'sourceKind':data['kind'],'sourceId':data['sourceId'],'recordedAt':now(),'provenance':provenance,
                   'comparableNutrients':comparable, 'carbComparison':status, 'stockShortages':shortages,
                   'consumeInventory':data.get('consumeInventory', True), 'micronutrients':micros}
+        if plan_id:
+            snapshot['planId'] = plan_id
+            if data.get('preparedShortage'):
+                snapshot['stockShortages'].append(data['preparedShortage'])
         if data.get('photoEstimate') or (previous is not None and original.get('photoEstimate')):
             snapshot['photoEstimate'] = True
         db.execute('INSERT INTO nutrition_food_log_entries VALUES (?,?,?,?,?,?,?,?,0,?)',(entry,str(data['date']),data['meal'],name,fixed(quantity),unit,dumps(snapshot),op,now()))
@@ -861,6 +872,14 @@ class NutritionService:
             key = record['entry_date']
             calories_by_day.setdefault(key, []).append(json.loads(record['snapshot_json']).get('kcal'))
             targets[key] = json.loads(record['target']) if record['target'] else {}
+        for plan in self._diary_plans(db, start, day, active_only=True):
+            key = plan['entry_date']
+            if key in completed:
+                calories_by_day.setdefault(key, []).append(plan['nutrients']['kcal'])
+                if key not in targets:
+                    period = db.execute('SELECT data_json FROM nutrition_target_periods WHERE effective_date<=? '
+                                        'ORDER BY effective_date DESC LIMIT 1', (key,)).fetchone()
+                    targets[key] = json.loads(period[0]) if period else {}
         deviations = []
         resolved = self.resolve_targets(db, targets, garmin)
         for key, calories in calories_by_day.items():
@@ -871,12 +890,47 @@ class NutritionService:
         return {'date':day.isoformat(), 'streak':streak, 'week':week,
                 'calories':{'averageDelta':average, 'days':len(deviations), 'windowDays':28}}
 
+    def _diary_plans(self, db, start, end, *, active_only=False, meal=None):
+        # A plan keeps its original identity for shopping and versioned updates.
+        # Only pending portions contribute nutrients. Closed plans are history.
+        condition = " AND p.status IN ('planned','prepared')" if active_only else ''
+        parameters = [str(start), str(end)]
+        if meal is not None:
+            condition += ' AND p.meal=?'
+            parameters.append(meal)
+        plans = rows(db, '''
+            SELECT p.*, json_extract(v.data_json, '$.name') AS name,
+                   EXISTS(SELECT 1 FROM nutrition_shopping_sources s WHERE s.plan_id=p.id) AS linked
+            FROM nutrition_meal_plan_entries p JOIN nutrition_recipe_versions v ON v.id=p.recipe_version_id
+            WHERE p.entry_date BETWEEN ? AND ?''' + condition + ' ORDER BY p.entry_date,p.rowid', parameters)
+        recipes = {}
+        for plan in plans:
+            quantity = decimal(plan['portions'])
+            version = plan['recipe_version_id']
+            entry = {'id':plan['id'], 'entry_date':plan['entry_date'], 'meal':plan['meal'], 'name':plan['name'],
+                     'quantity':text(quantity), 'unit':'portion', 'operation_id':None,
+                     'plan':{'version':plan['version'], 'recipeVersionId':version,
+                             'status':plan['status'], 'linkedToShopping':bool(plan['linked'])}}
+            if plan['status'] in ('planned', 'prepared'):
+                if version not in recipes:
+                    recipes[version] = self.recipe(db, version_id=version, include_prices=False)
+                recipe = recipes[version]
+                entry.update(quantityEditable=True, nutrients={
+                    **scaled(recipe['perPortion'], quantity), 'sourceKind':'recipe', 'sourceId':version,
+                    'comparableNutrients':scaled(recipe['perPortionComparable'], quantity),
+                    'carbComparison':recipe['carbComparison']},
+                    micronutrients=identified_micros(scale_micros(
+                        recipe['nutritionPerPortion']['micronutrients'], quantity, Decimal(1))))
+            yield entry
+
     def trend_days(self, db, start, end, garmin=None):
         bounds = (str(start), str(end))
         snapshots = {}
         for row in rows(db, '''SELECT entry_date, snapshot_json FROM nutrition_food_log_entries
                                WHERE entry_date BETWEEN ? AND ? AND voided=0''', bounds):
             snapshots.setdefault(row['entry_date'], []).append(json.loads(row['snapshot_json']))
+        for plan in self._diary_plans(db, start, end, active_only=True):
+            snapshots.setdefault(plan['entry_date'], []).append(plan['nutrients'])
         completed = {row['entry_date'] for row in rows(db, '''SELECT entry_date FROM nutrition_diary_days
                      WHERE entry_date BETWEEN ? AND ? AND complete=1''', bounds)}
         resolved = self.resolve_targets(db, dict(self.target_periods(db, start, end)), garmin)
@@ -909,6 +963,8 @@ class NutritionService:
                 'comparableNutrients': comparable, 'carbComparison': status, 'targetCarbDefinition': 'eu_available'}
 
     def diary(self,db,day,resolved_targets=None,garmin=None):
+        if not db.in_transaction:
+            db.execute('BEGIN')
         entries=rows(db,'SELECT * FROM nutrition_food_log_entries WHERE entry_date=? AND voided=0 ORDER BY created_at',(str(day),))
         micro_parts = []
         for e in entries:
@@ -923,6 +979,14 @@ class NutritionService:
             if provenance.get('recipeVersionId') and 'ingredientSources' not in provenance:
                 foods = frozen_foods(db, provenance['recipeVersionId'])
                 provenance['ingredientSources'] = [ingredient_source(food) for food in foods]
+        realized_plans = {e['nutrients']['planId'] for e in entries if 'planId' in e['nutrients']}
+        plan_history = []
+        for plan in self._diary_plans(db, day, day):
+            if 'nutrients' in plan:
+                entries.append(plan)
+                micro_parts.append(plan['micronutrients'])
+            elif plan['id'] not in realized_plans:
+                plan_history.append(plan)
         complete=rows(db,'SELECT complete FROM nutrition_diary_days WHERE entry_date=?',(str(day),))
         if resolved_targets is None:
             targets=rows(db,'SELECT data_json FROM nutrition_target_periods WHERE effective_date<=? ORDER BY effective_date DESC LIMIT 1',(str(day),))
@@ -931,7 +995,8 @@ class NutritionService:
                                     bool(complete and complete[0]['complete']), resolved_targets)
         photos = rows(db, 'SELECT meal, photo_id FROM nutrition_meal_photos WHERE entry_date=?', (str(day),))
         return {**totals, 'entries': entries, 'micronutrients': identified_micros(combine_micros(micro_parts)),
-                'mealPhotos': {row['meal']: row['photo_id'] for row in photos}}
+                'mealPhotos': {row['meal']: row['photo_id'] for row in photos},
+                **({'planHistory': plan_history} if plan_history else {})}
 
     def reverse(self,key,operation_id):
         return self.repo.operation('reverse', key, {'id':operation_id},
@@ -939,6 +1004,8 @@ class NutritionService:
 
     def _reverse_operation(self, db, op, operation_id):
         old=one(db,'SELECT * FROM nutrition_operations WHERE id=?',(operation_id,))
+        if old['operation_type'] in ('create-plan', 'consume-plan'):
+            raise DomainError('Plan ili evidentirane porcije izmijeni u dnevniku.')
         if old['operation_type'] == 'meal_text_log':
             raise DomainError('Poništi pojedine stavke obroka u dnevniku.')
         if old['operation_type'] in ('photo_log', 'usda_food_create'):
@@ -1002,22 +1069,72 @@ class NutritionService:
             db.execute('BEGIN IMMEDIATE')
             version = db.execute('SELECT version FROM nutrition_meal_plan_entries WHERE id=?', (plan_id,)).fetchone()
             if not version or version[0] != expected_version:
-                raise DomainError('Plan je promijenjen ili uklonjen. Osvježi planer.')
+                raise DomainError('Plan je promijenjen ili uklonjen. Osvježi dnevnik.')
             if db.execute('SELECT 1 FROM nutrition_shopping_sources WHERE plan_id=? LIMIT 1', (plan_id,)).fetchone():
                 raise DomainError('Plan je povezan s kupovinom. Za otkazivanje odaberi status Preskočeno.')
             db.execute('DELETE FROM nutrition_meal_plan_entries WHERE id=?', (plan_id,))
             return {'id':plan_id}
 
-    def save_plan(self,data,plan_id=None):
-        with self.connection() as db:
-            self.recipe(db,version_id=data['recipeVersionId'])
+    def save_plan(self,data,plan_id=None, *, key=None):
+        def write(db, operation=None):
+            one(db, 'SELECT id FROM nutrition_recipe_versions WHERE id=?', (data['recipeVersionId'],))
             if plan_id:
+                recorded = db.execute("""
+                    SELECT 1 FROM nutrition_meal_plan_entries p JOIN nutrition_food_log_entries e
+                      ON e.entry_date=p.entry_date AND e.voided=0
+                    WHERE p.id=? AND p.status='consumed' AND json_extract(e.snapshot_json,'$.planId')=p.id LIMIT 1
+                """, (plan_id,)).fetchone()
+                if recorded:
+                    raise DomainError('Obrok je već realiziran. Količinu možeš izmijeniti u dnevniku.')
                 cur=db.execute('UPDATE nutrition_meal_plan_entries SET entry_date=?,meal=?,recipe_version_id=?,portions=?,status=?,version=version+1 WHERE id=? AND version=?',(str(data['date']),data['meal'],data['recipeVersionId'],fixed(data['portions']),data.get('status','planned'),plan_id,data['expectedVersion']))
                 if cur.rowcount!=1:raise DomainError('Plana nema ili je promijenjen.')
             else:
-                plan_id=uid()
-                db.execute('INSERT INTO nutrition_meal_plan_entries (id,entry_date,meal,recipe_version_id,portions,status) VALUES (?,?,?,?,?,?)',(plan_id,str(data['date']),data['meal'],data['recipeVersionId'],fixed(data['portions']),data.get('status','planned')))
-            return {'id':plan_id}
+                new_id=uid()
+                db.execute('INSERT INTO nutrition_meal_plan_entries (id,entry_date,meal,recipe_version_id,portions,status) VALUES (?,?,?,?,?,?)',(new_id,str(data['date']),data['meal'],data['recipeVersionId'],fixed(data['portions']),data.get('status','planned')))
+                return {'id':new_id, 'date':str(data['date'])}
+            return {'id':plan_id, 'date':str(data['date'])}
+        if key is not None:
+            return self.repo.operation('create-plan', key, data, write)
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            return write(db)
+
+    def consume_plan(self, key, plan_id, data):
+        def consume(db, operation):
+            plan = one(db, 'SELECT * FROM nutrition_meal_plan_entries WHERE id=?', (plan_id,))
+            if plan['entry_date'] > str(self.today()):
+                raise DomainError('Obrok možeš evidentirati kao pojeden od dana koji si odabrao.', 422)
+            if plan['version'] != data['expectedVersion'] or plan['status'] not in ('planned','prepared'):
+                raise DomainError('Plan je u međuvremenu izmijenjen. Osvježi dnevnik.')
+            quantity = decimal(plan['portions'])
+            record = {'date':plan['entry_date'], 'meal':plan['meal'], 'sourceId':plan['recipe_version_id'],
+                      'kind':'recipe', 'quantity':quantity, 'allowShortage':data['allowShortage']}
+            records = []
+            if plan['status'] == 'planned':
+                records.append(record)
+            else:
+                remaining = plan['portions']
+                for lot in available_lots(db, plan['entry_date'], recipe_version_id=plan['recipe_version_id']):
+                    take = min(remaining, lot['quantity'])
+                    records.append({**record, 'sourceId':lot['id'], 'kind':'portion', 'quantity':decimal(take)})
+                    remaining -= take
+                    if not remaining:
+                        break
+                if remaining:
+                    name = one(db, "SELECT json_extract(data_json,'$.name') AS name FROM nutrition_recipe_versions WHERE id=?",
+                               (plan['recipe_version_id'],))['name']
+                    shortage = {'name':name, 'unit':'portion', 'quantity':text(decimal(remaining))}
+                    if not data['allowShortage']:
+                        raise DomainError('Zalihe su preniske.', details={'code':'diary_stock_shortage','shortages':[shortage]})
+                    # Prepared ingredients have already been used. Only debit available cooked portions.
+                    records.append({**record, 'quantity':decimal(remaining), 'consumeInventory':False,
+                                    'preparedShortage':shortage})
+            for index, item in enumerate(records):
+                self.repo.record_operation(db, 'log', f'plan:{operation}:{index}', item,
+                    lambda connection, op: self._write_log(connection, op, item, plan_id=plan_id))
+            db.execute("UPDATE nutrition_meal_plan_entries SET status='consumed',version=version+1 WHERE id=?", (plan_id,))
+            return {'date':plan['entry_date'], 'id':plan_id}
+        return self.repo.operation('consume-plan', key, {'planId':plan_id, **data}, consume)
 
     def consumption(self, db, end):
         start = end - timedelta(days=29)

@@ -12,7 +12,6 @@
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
  import {readPhotoDraft,savePhotoDraft} from '../lib/mealPhotoDraft';
- import FutureMealPlan from './FutureMealPlan.svelte';
  import DailyMicronutrients from './DailyMicronutrients.svelte';
  import {dailyCalories,mealCalories} from '../lib/mealTargets';
  import MealSettingsDialog from './MealSettingsDialog.svelte';
@@ -185,7 +184,8 @@
  });
  const dayMeals=$derived(mealChoices.map(meal=>({
    ...meal, targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
- })).filter(meal=>meal.enabled||meal.entries.length));
+   history:diary?.planHistory?.filter(entry=>entry.meal===meal.key)??[],
+ })).filter(meal=>meal.enabled||meal.entries.length||meal.history.length));
  const selectedPortion=$derived(logKind==='portion'?mealPortions.find(l=>l.id===logSource):undefined);
  const portionQuantity=$derived(Number(logQuantity.replace(',','.')));
  const nutritionSection=$derived('nutrition-'+view);
@@ -806,12 +806,16 @@
    void tick().then(()=>entryDeleteTrigger?.focus({preventScroll:true}));
  }
  async function deleteDiaryEntry(){
-   const operation=editingEntry?.operation_id;
-   if(!operation||busy||!confirmEntryDelete)return;
+   const entry=editingEntry;
+   if(!entry||(!entry.operation_id&&!entry.plan)||busy||!confirmEntryDelete)return;
    logError='';
    const revision=contextRevision;
    let removed=false;
-   await action(()=>api(`/operations/${encodeURIComponent(operation)}/reverse`,'POST'), {
+   await action(()=>{
+     if(!entry.plan)return api(`/operations/${encodeURIComponent(entry.operation_id!)}/reverse`,'POST');
+     if(entry.plan.linkedToShopping)return updatePlannedEntry(entry,entry.quantity,'skipped');
+     return api(`/plan/entries/${entry.id}?expectedVersion=${entry.plan.version}`,'DELETE');
+   }, {
      apply:()=>{removed=true},showError:false,
      onError:error=>{logError=error instanceof Error?error.message:String(error)},
    });
@@ -908,6 +912,22 @@
      void loadMealSource();
    }
  }
+ function updatePlannedEntry(entry:Entry,portions:string,status=entry.plan!.status){
+   return api('/plan/entries/'+entry.id,'PATCH',{date,meal:entry.meal,recipeVersionId:entry.plan!.recipeVersionId,
+     portions,status,expectedVersion:entry.plan!.version});
+ }
+ function saveMeal(realizePlan:boolean){
+   if(editingEntry?.plan && realizePlan){
+     return api('/plan/entries/'+editingEntry.id+'/consume','POST',{expectedVersion:editingEntry.plan.version,allowShortage:confirmShortage});
+   }
+   if(editingEntry?.plan)return updatePlannedEntry(editingEntry,logQuantity);
+   if(editingEntry)return api(`/diary/entries/${editingEntry.id}/quantity`,'POST',{quantity:logQuantity,allowShortage:confirmShortage});
+   if(logKind==='recipe' && date>receiptToday()){
+     // Planned recipes also supply the shopping list. Store the recipe only once.
+     return api('/plan/entries','POST',{date,meal:logMeal,recipeVersionId:logSource,portions:logQuantity});
+   }
+   return api('/diary/entries','POST',{...logBody,allowShortage:confirmShortage});
+ }
  async function log(e:SubmitEvent){
    e.preventDefault();
    const form=e.currentTarget as HTMLFormElement;
@@ -923,12 +943,11 @@
    if (!form.reportValidity()) return;
    const fingerprint=logFingerprint;
    const revision=contextRevision;
+   const realizePlan=editingEntry?.plan!=null && e.submitter?.getAttribute('value')==='consume-plan';
    const addAnother=!editingEntry&&(confirmShortage?continueAfterShortage:e.submitter?.getAttribute('value')==='another');
    let saved=false;
    await action(
-     ()=>editingEntry
-       ? api(`/diary/entries/${editingEntry.id}/quantity`,'POST',{quantity:logQuantity,allowShortage:confirmShortage})
-       : api('/diary/entries','POST',{...logBody,allowShortage:confirmShortage}),
+     ()=>saveMeal(realizePlan),
      {apply:()=>{saved=true},showError:false,
       onError:e=>{
         const details=e instanceof DashboardApiError
@@ -1131,15 +1150,12 @@
        </div>
      </div>
    </section>
-   {#if date>receiptToday() && diary}
-     {#key date}<FutureMealPlan {date} meals={enabledMeals}/>{/key}
-     <p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>
-   {/if}
    {#if diary}<article class="panel nutrition-day-meals" bind:this={mealsPanel} id="nutrition-diary">
      <div class="nutrition-diary-heading">
        <h3 id="nutrition-diary-heading" tabindex="-1">Dnevnik prehrane</h3>
        {#key date}<MealSettingsDialog {profile} goal={calorieGoal} disabled={busy||!profileReady} onsaved={updated=>profile=updated}/>{/key}
      </div>
+     {#if date>receiptToday()}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>{/if}
      {#each dayMeals as meal (date+meal.key)}
        <DiaryMealCard {meal} {busy} {loading} photoId={diary.mealPhotos?.[meal.key]}
          onphoto={()=>photoMeal=meal.key}
@@ -1616,6 +1632,7 @@
      aria-labelledby={showMealTabs?'meal-entry-tab-'+mealTab:undefined}>
    {#if editingEntry && confirmEntryDelete}
      <p>Obrisati unos <strong>{editingEntry.name}</strong> ({fmt(editingEntry.quantity,3)} {editingEntry.unit==='piece'?'kom':editingEntry.unit==='portion'?'porcija':editingEntry.unit})?</p>
+     {#if editingEntry.plan?.linkedToShopping}<p class="quiet">Ovaj je obrok povezan s listom kupovine. Brisanjem se označava kao preskočen.</p>{/if}
      {#if logError}<p class="error" role="alert">{logError}</p>{/if}
      <div class="nutrition-actions">
        <button class="btn" type="button" bind:this={cancelEntryDeleteButton} disabled={busy} onclick={cancelEntryDelete}>Otkaži</button>
@@ -1807,9 +1824,14 @@
  {#if logError}<p class="error" role="alert">{logError}</p>{/if}
  <div class="nutrition-actions">
    {#if editingEntry?.quantityEditable}
-   <button class="btn nutrition-primary" disabled={busy}>{confirmShortage?'Spremi unatoč manjku':'Spremi količinu'}</button>
+   <button class="btn nutrition-primary" disabled={busy}>{confirmShortage&&!editingEntry.plan?'Spremi unatoč manjku':'Spremi količinu'}</button>
+   {#if editingEntry.plan && date<=receiptToday()}
+     <button class="btn" type="submit" value="consume-plan" disabled={busy||Number(logQuantity.replace(',','.'))!==Number(editingEntry.quantity)}>
+       {confirmShortage?'Evidentiraj unatoč manjku':'Evidentiraj kao pojedeno'}
+     </button>
    {/if}
-   {#if editingEntry?.operation_id}
+   {/if}
+   {#if editingEntry?.operation_id || editingEntry?.plan}
      <button class="btn nutrition-delete-entry" type="button" bind:this={entryDeleteTrigger} disabled={busy} onclick={askToDeleteEntry}>Obriši unos</button>
    {/if}
    {#if !editingEntry && !confirmShortage}
