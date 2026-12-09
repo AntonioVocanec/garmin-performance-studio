@@ -5,6 +5,7 @@
 | GPS-20261114-date-consistency-01 | 2026-11-14, priprema | READY_FOR_DEPLOYMENT | 1.0.0 | UNKNOWN | 11 |
 | GPS-observed-DGAPXk-y | 2026-11-14, provjera postojeće produkcije | PRODUCTION_ACTIVE | 1.0.0 | UNKNOWN | 11 |
 | GPS-20261114-git-normalization-01 | 2026-11-14, priprema; 2026-11-15, audit | READY_FOR_DEPLOYMENT | 1.0.0 | `7b95de3` (naknadni audit) | 11 |
+| GPS-20261209-diary-performance-01 | 2026-12-09 | DEPLOYED & VERIFIED | Dnevnik prehrane | `d36fcc7` | 17 |
 
 ## GPS-20261114-date-consistency-01
 
@@ -182,3 +183,7 @@ Prehrana spaja pregled i dnevnik u Moj dan. Doručak, ručak, međuobrok i veče
 ## GPS-20261121-daily-energy-01
 
 Kartica Energija i sklopive kartice obroka u prikazu Moj dan. Na portu 8787 prošlo je osam provjera posluženog prikaza sa simuliranim podacima. [Manifest](releases/GPS-20261121-daily-energy-01/release-manifest.json) · [Zapis aktivacije](releases/GPS-20261121-daily-energy-01/local-activation.json).
+
+## GPS-20261209-diary-performance-01
+
+Dnevnik koristi zajedničku predmemoriju i ograničava čekanje Garminovih podataka. Provjeren je brži početni raspored pri izravnom otvaranju prehrane, ponovni prikaz datuma i rad pri prekidu veze. [Mjerenja i preostala ograničenja](releases/GPS-20261209-diary-performance-01/performance.md) · [Manifest](releases/GPS-20261209-diary-performance-01/release-manifest.json) · [Zapis aktivacije](releases/GPS-20261209-diary-performance-01/local-activation.json).

@@ -1,0 +1,80 @@
+{
+  "releaseId": "GPS-20261209-diary-performance-01",
+  "sourceCommit": "d36fcc712b0a1a7bd0926ef397bbaf0c1d567c08",
+  "verifiedAt": "2026-12-09T16:44:16+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "050853edee885aeffebf0c8bcaccd5753cd181e485c181daa6d605035f191022",
+  "sourceFilesCompared": 132,
+  "verifiedFrontendAssets": {
+    "loopback": 56,
+    "tailscale": 56
+  },
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "database": {
+    "schema": 17,
+    "backupIntegrity": "ok",
+    "liveIntegrity": "ok",
+    "foreignKeyViolations": 0,
+    "migration": false
+  },
+  "productionSmoke": [
+    {
+      "name": "chromium",
+      "width": 1440,
+      "openMs": 3042,
+      "today": "2026-12-09",
+      "warm": [],
+      "errors": [],
+      "bad": []
+    },
+    {
+      "name": "chromium",
+      "width": 390,
+      "openMs": 284,
+      "today": "2026-12-09",
+      "warm": [],
+      "errors": [],
+      "bad": []
+    },
+    {
+      "name": "firefox",
+      "width": 1440,
+      "openMs": 734,
+      "today": "2026-12-09",
+      "warm": [],
+      "errors": [],
+      "bad": []
+    },
+    {
+      "name": "firefox",
+      "width": 390,
+      "openMs": 456,
+      "today": "2026-12-09",
+      "warm": [],
+      "errors": [],
+      "bad": []
+    }
+  ],
+  "garminEnergyEndpoint": [
+    {
+      "force": true,
+      "elapsedMs": 522.7,
+      "status": "available",
+      "workoutStatus": "available"
+    },
+    {
+      "force": false,
+      "elapsedMs": 29.6,
+      "status": "available",
+      "workoutStatus": "available"
+    }
+  ],
+  "backendLog": {
+    "linesInspected": 284,
+    "errors": 0
+  },
+  "backupDirectoryRelative": "backups/GPS-20261209-diary-performance-01"
+}
