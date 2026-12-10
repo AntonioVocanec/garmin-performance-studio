@@ -1,0 +1,31 @@
+{
+  "releaseId": "GPS-20261210-reference-window-01",
+  "sourceCommit": "aefad85daf2381ed44dcab3e9555160bb6f48715",
+  "typecheck": "0 errors, 0 warnings",
+  "productionBuild": "passed; existing Vite chunk size warning",
+  "backendTests": 226,
+  "chromiumTests": 40,
+  "firefoxTests": 40,
+  "viewports": [
+    320,
+    360,
+    390,
+    1440
+  ],
+  "syntheticSQLiteIntegrity": "ok",
+  "foreignKeyViolations": 0,
+  "sevenDayParityTargets": 353,
+  "sourceValidation": {
+    "pairedActivities": 8,
+    "sourceReads": 24,
+    "matchedSessions": 7,
+    "independentChartSessions": 6,
+    "manualPause": true,
+    "confirmedAutoPause": false,
+    "method": "fit-chart-paired-v1",
+    "privateInputs": "local only"
+  },
+  "physicalAndroid": "not tested",
+  "freshnessAndBackups": "existing infrastructure",
+  "smoke": "4 read-only runs, 62 matching assets per origin"
+}

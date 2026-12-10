@@ -1,0 +1,7 @@
+# Reference window and offline source verification
+
+Against the same archived targets both reference groups, numerical results and dynamics were identical for all 353 seven-day comparisons. Local arithmetic and Python/SQLite route timings are in benchmark.json. The route benchmark alternated old/new routes on the same input after a warm-up. It excludes network and browser time. The previous-route comparison uses the numerically equivalent current arithmetic. Offline common-support math was also timed on 300, 1,200 and 4,800 synthetic samples, with 20 iterations per size. Dashboard and reference-window navigation do not read FIT files.
+
+Eight privately held session pairs were reconciled using the official Garmin FIT SDK 21.223.0. Six standalone whole-session chart calculations passed the predefined engineering limits. One session required FIT pause boundaries. One had contradictory timer events and an 802-second gap in both sources. Common-support speed/HR results passed for 129 of 148 performed laps with FIT boundaries. Trimming two seconds from the ends of a lap changed the source disagreement by up to 2.50 percentage points. Short intervals require particular care. See DRIFT_SOURCE_VALIDATION.md for formulas and criteria. No physiological classification is shipped. Individual recordings and per-segment results remain private.
+
+Mobile checks were browser viewport tests. Tailscale was tested from the computer. Production smoke runs are functional evidence only.
