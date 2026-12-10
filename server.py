@@ -358,7 +358,7 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
         delay = _cooldown(scope)
         if delay:
             diag.observe("source cooldown hit")
-            return _cached_snapshot(cache_key, {"ok": False, "freshness": "unavailable", "status": 429,
+            return _cached_snapshot(cache_key, {"ok": False, "_noSourceRead": True, "freshness": "unavailable", "status": 429,
                 "retryAfter": delay, "message": "Garmin je privremeno ograničio ovaj izvor."})
         if cached and force_refresh and scope not in _source_limits and now - cached[2] < _FORCE_INTERVAL:
             diag.observe("source cache hit")
@@ -368,7 +368,7 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
         probing = owner and scope in _source_limits
         if probing:
             if scope in _quota_probes:
-                return _cached_snapshot(cache_key, {"ok": False, "status": 429, "freshness": "unavailable",
+                return _cached_snapshot(cache_key, {"ok": False, "_noSourceRead": True, "status": 429, "freshness": "unavailable",
                     "message": "Provjeravamo dostupnost Garminova izvora."})
             _quota_probes.add(scope)
         if owner:
@@ -378,7 +378,7 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
         try:
             return copy.deepcopy(pending.result(timeout=45))
         except TimeoutError:
-            return _cached_snapshot(cache_key, {"ok": False, "status": 504, "message": "Izvor još nije odgovorio."})
+            return _cached_snapshot(cache_key, {"ok": False, "_noSourceRead": True, "status": 504, "message": "Izvor još nije odgovorio."})
     try:
         try:
             fetch_started = time.monotonic()
@@ -411,6 +411,10 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
             result = {**payload, "freshness": "unavailable"}
             if payload.get("status") not in (400, 401, 403, 404) and not cache_key.startswith("runna:"):
                 result = _cached_snapshot(cache_key, result)
+        if not payload.get("ok") or payload.get("partial"):
+            # Timestamp the actual read separately from any retained observation.
+            result["_attemptedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            result["_attemptStatus"] = "partial" if payload.get("ok") else "failed"
         if result.get("freshness") == "stale" and cached:
             with _data_cache_lock:
                 if cache_key in _data_cache:

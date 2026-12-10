@@ -1,4 +1,5 @@
 <script lang="ts">
+ import RecoveryContext from "./RecoveryContext.svelte";
  import {onVisibleDate,viewIsActive} from '../lib/dashboardViews';
  import {onMount,onDestroy} from 'svelte';
  import {analytics,healthHistory,shift,selectedDate,type Range,type HealthHistory} from '../lib/analyticsApi';
@@ -51,3 +52,5 @@
  <AnalyticsSeries id="health-history-chart" title={coverage.label} rows={metric==='sleepSeconds'?data.rows.map(r=>({...r,sleepSeconds:r.sleepSeconds==null?null:Number(r.sleepSeconds)/3600})):data.rows} series={[{key:metric,label:coverage.label,color:'#69d7ef'}]} unit={metric==='sleepSeconds'?'h':coverage.unit}/>
  <details><summary>Izvor i vrijeme dohvata</summary><div class="analytics-table"><table><thead><tr><th>Datum</th><th>Vrijednost · {metric==='sleepSeconds'?'HH:MM:SS':coverage.unit}</th><th>Izvor / dohvat</th></tr></thead><tbody>{#each data.rows as row}{@const observation=(row.observations as Record<string,{source:string;fetchedAt:string}>)?.[metric]}<tr><td>{String(row.date)}</td><td>{valueText(row[metric])}</td><td>{observation?.source??'Nema zapisa'}<br/>{observation?.fetchedAt?new Date(observation.fetchedAt).toLocaleString('hr-HR',{timeZone:'Europe/Zagreb'}):'—'}</td></tr>{/each}</tbody></table></div></details>{/if}
 </details>
+
+<RecoveryContext view="lab"/>

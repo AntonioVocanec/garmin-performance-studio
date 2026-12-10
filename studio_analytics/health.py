@@ -71,18 +71,18 @@ def store_results(core, results, start, end, sleep=None, *, rows=None, intervals
     sources = [(source, result, start, end) for source, result in results.items()]
     for source, result, first, last in [*sources, *intervals]:
         relevant = [k for k, definition in METRICS.items() if definition[0] == source]
-        if not relevant or result.get("freshness") == "stale":
+        if not relevant or result.get("_noSourceRead") or (result.get("freshness") == "stale" and not result.get("_attemptedAt")):
             continue
         calendar = days(first, last)
         fetched = result.get('_fetchedAt') or datetime.now(timezone.utc).isoformat(timespec='seconds')
-        if result.get('ok'):
+        if result.get('ok') and result.get('freshness') != 'stale':
             for row in rows:
                 day = str(row.get('date', ''))[:10]
                 if calendar and calendar[0] <= day <= calendar[-1]:
                     observations.extend(_observation_rows(day, {k: row.get(k) for k in relevant}, source, fetched))
-        status = 'available' if result.get('ok') and not result.get('partial') else 'failed'
+        status = 'partial' if result.get('partial') else 'available' if result.get('ok') else 'failed'
         message = str(result.get('message') or '')[:200] or None
-        coverage.extend((day, source, status, fetched, message) for day in calendar)
+        coverage.extend((day, source, result.get('_attemptStatus') or status, result.get('_attemptedAt') or fetched, message) for day in calendar)
     if not coverage and not observations:
         return
     with core.archive_connection() as db:
@@ -105,13 +105,19 @@ def store_results(core, results, start, end, sleep=None, *, rows=None, intervals
         changed, 1000*(committed-started))
 
 
+def archived_rows(db, start, end):
+    bounds = (str(start), str(end))
+    observations = db.execute('SELECT * FROM health_observations WHERE observation_date BETWEEN ? AND ?', bounds).fetchall()
+    attempts = db.execute('SELECT * FROM health_fetches WHERE observation_date BETWEEN ? AND ?', bounds).fetchall()
+    return observations, attempts
+
+
 def read_history(core, start, end, metrics):
     validate_range(start,end,metrics)
     calendar = days(start,end)
     indexed = {day:{'date':day, **{m:None for m in metrics}, 'observations':{}} for day in calendar}
     with core.archive_connection() as db:
-        observations = db.execute('SELECT * FROM health_observations WHERE observation_date BETWEEN ? AND ?', (str(start),str(end))).fetchall()
-        fetches = db.execute('SELECT * FROM health_fetches WHERE observation_date BETWEEN ? AND ?', (str(start),str(end))).fetchall()
+        observations, fetches = archived_rows(db, start, end)
     fetched = {(r[0],r[1]):r for r in fetches}
     for day,metric,value,source,stamp in observations:
         if metric in metrics:

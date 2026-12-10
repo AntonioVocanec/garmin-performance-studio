@@ -26,8 +26,9 @@ def read_activities(db,start,end):
     return result
 
 
-def daily_loads(db,start,end):
-    items=read_activities(db,start,end)
+def daily_loads(db,start,end,*,items=None):
+    if items is None:
+        items=read_activities(db,start,end)
     coverage={r[0]:{'complete':bool(r[1]),'fetchedAt':r[2]} for r in db.execute('SELECT * FROM analytics_activity_coverage WHERE activity_date BETWEEN ? AND ?',(str(start),str(end)))}
     result={}
     for day in days(start,end):

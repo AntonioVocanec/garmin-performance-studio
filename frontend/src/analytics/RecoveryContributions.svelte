@@ -1,4 +1,5 @@
 <script lang="ts">
+ import RecoveryContext from "./RecoveryContext.svelte";
  import {viewIsActive} from '../lib/dashboardViews';
  import {onMount} from 'svelte';
  import {dashboardSnapshot,referenceNote,numberText,selectedDate,type Contribution,type RecoveryContributions} from '../lib/analyticsApi';
@@ -56,3 +57,5 @@
  </div>
  <p class="quiet">Svaki signal daje zaseban kontekst. Prikaz ne dodjeljuje novi rezultat spremnosti niti određuje intenzitet treninga.</p>
 </section>
+
+<RecoveryContext view="overview"/>

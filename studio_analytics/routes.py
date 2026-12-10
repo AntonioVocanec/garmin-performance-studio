@@ -42,6 +42,16 @@ def create_router(core,detail_loader=None):
         from .training import nutrition_context
         return nutrition_context(core,start,end)
 
+    @router.get('/recovery-context')
+    def recovery_context(end:date,days:int=14):
+        check(end)
+        if days not in (14,28) or end.year < 2:
+            raise HTTPException(422,'Odaberi 14 ili 28 dana i valjani završni datum.')
+        from .recovery_context import recovery_history
+        with core.archive_connection() as db:
+            if not db.in_transaction: db.execute('BEGIN')
+            return recovery_history(db,end,days,core.iso_today())
+
     @router.get('/nutrition-recovery')
     def nutrition_recovery_history(start: date, end: date):
         check(end)
