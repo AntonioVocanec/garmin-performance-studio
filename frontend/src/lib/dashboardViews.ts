@@ -631,8 +631,16 @@ export function initializeDashboardViews(): void {
   const noteUserScroll = () => { userScrollIntent = true; stopFollowingAnchor(); };
   window.addEventListener("dashboard:restore-scroll", noteUserScroll);
   scrollRoot.addEventListener("pointerdown", event => { if (event.target === scrollRoot) noteUserScroll(); }, {passive:true});
-  scrollRoot.addEventListener("wheel", noteUserScroll, { passive: true });
-  scrollRoot.addEventListener("touchmove", noteUserScroll, { passive: true });
+  scrollRoot.addEventListener("wheel", event => {
+    noteUserScroll();
+    // Inside-zoom charts consume wheel events even with wheel zoom disabled.
+    // Leave vertical scrolling to the browser. Chart drags and sliders still receive input.
+    if (activeView === "performance" && !event.ctrlKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)
+      && event.target instanceof HTMLCanvasElement && event.target.closest("[_echarts_instance_]")) {
+      event.stopPropagation();
+    }
+  }, { capture: true, passive: true });
+  scrollRoot.addEventListener("touchmove", noteUserScroll, { capture: true, passive: true });
   window.addEventListener("keydown", (event) => {
     if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) noteUserScroll();
   });
@@ -643,14 +651,20 @@ export function initializeDashboardViews(): void {
       if (!userScrollIntent) return;
       const panel = panels.get(activeView);
       if (!panel) return;
-      const stickyBottom = scrollRoot.getBoundingClientRect().top + 8;
+      const remaining = scrollRoot.scrollHeight - scrollRoot.clientHeight - scrollRoot.scrollTop;
+      // Near the end, short collapsed groups cannot all reach the top of the viewport.
+      // Advance the reading line through that final viewport as the user scrolls.
+      const offset = activeView === "performance"
+        ? Math.max(32, scrollRoot.clientHeight - remaining)
+        : 32;
+      const readingLine = scrollRoot.getBoundingClientRect().top + offset;
       const visibleTargets = (sectionTargets.get(activeView) ?? [])
         .map(id => panel.querySelector<HTMLElement>('[data-nav-group="' + id + '"]'))
         .filter((target): target is HTMLElement => Boolean(target && panel.contains(target) && target.getClientRects().length && (!target.closest("details") || target.closest<HTMLDetailsElement>("details")?.open)));
       if (!visibleTargets.length) return;
-      const atEnd = scrollRoot.scrollHeight - scrollRoot.clientHeight - scrollRoot.scrollTop < 2;
-      const current = (atEnd ? visibleTargets.at(-1) : undefined) ?? visibleTargets.filter(target => target.getBoundingClientRect().top <= stickyBottom + 24).at(-1)
-        ?? visibleTargets.reduce((nearest, target) => Math.abs(target.getBoundingClientRect().top - stickyBottom) < Math.abs(nearest.getBoundingClientRect().top - stickyBottom) ? target : nearest);
+      const atEnd = remaining < 2;
+      const current = (atEnd ? visibleTargets.at(-1) : undefined) ?? visibleTargets.filter(target => target.getBoundingClientRect().top <= readingLine).at(-1)
+        ?? visibleTargets.reduce((nearest, target) => Math.abs(target.getBoundingClientRect().top - readingLine) < Math.abs(nearest.getBoundingClientRect().top - readingLine) ? target : nearest);
       const section = current.dataset.navGroup ?? current.id;
       lastSection.set(activeView, '#' + section);
       setCurrentSection(section);
