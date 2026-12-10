@@ -190,7 +190,7 @@
     {/each}
    </dl>
    {#each selected.groups as group (group.metric)}
-    <RunInterpretation {group}/>
+    <RunInterpretation {group} carbTarget={report.food.targets?.carbs}/>
    {/each}
   {:else}
    <p>{report.coverage.selectedDayComplete?'Nema evidentiranog trčanja za taj dan.':'Arhiva za odabrani dan nije potvrđena kao potpuna. Nema dostupnog trčanja.'}</p>

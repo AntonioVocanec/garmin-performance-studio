@@ -8,9 +8,10 @@
  type Group = {
    delta:number|null; current:number|null; reference:number|null; threshold:number;
    metric?:string; mad:number|null; distinctDates:number|null; notable:boolean; count:number;
+   references?:{run:{date:string};food:{date:string;complete:boolean;entryCount:number;metrics:Record<string,{recorded?:{value:string|null}}>}}[];
    nutrition?:{carbs:CarbComparison};
  };
- let {group}:{group:Group}=$props();
+ let {group,carbTarget}:{group:Group;carbTarget?:string|number|null}=$props();
  const isPace=$derived(group.metric==='paceSecondsPerKm');
  const outcome=$derived(isPace?'tempo':'puls');
  function pace(seconds:number|null) {
@@ -18,6 +19,8 @@
    const rounded=Math.round(seconds);
    return Math.floor(rounded/60)+':'+String(rounded%60).padStart(2,'0')+' min/km';
  }
+ const dateLabel=(date:string)=>new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+ const onlyReference=$derived(group.references?.length===1?group.references[0]:null);
  const carbs=$derived(group.nutrition?.carbs);
 </script>
 
@@ -58,10 +61,17 @@
   {/if}
   <h5>Jesu li ugljikohidrati imali ulogu?</h5>
   {#if carbs?.basis==='recorded' && carbs.current.recorded?.value!=null}
-   <p>U dnevniku prethodnog dana evidentirano je <b>{fmt(carbs.current.recorded.value)} g</b> ({carbs.current.recorded.covered}/{carbs.current.total} unosa).</p>
+   <p>U dnevniku prethodnog dana evidentirano je <b>{fmt(carbs.current.recorded.value)} g</b> ({carbs.current.recorded.covered}/{carbs.current.total} unosa). {#if Number(carbTarget)>0}To je {fmt(Number(carbs.current.recorded.value)/Number(carbTarget)*100,0)} % dnevnog cilja od {fmt(carbTarget)} g.{/if}</p>
   {/if}
   {#if carbs && carbs.delta!==null}
    <p>{carbs.delta===0?'Dan prije treninga unos je bio jednak referentnom medijanu.':'Dan prije treninga unos je bio '+fmt(Math.abs(carbs.delta))+' g '+(carbs.delta>0?'veći':'manji')+' od referentnog medijana ('+fmt(carbs.reference)+' g).'} {carbs.basis==='recorded'?'Potvrđeni dnevnici s evidentiranim zbrojem':'Usporedivi dnevnici'}: {carbs.availableDays} od {carbs.referenceDays}.{(carbs.basis==='recorded'?carbs.current.recorded?.estimated:carbs.current.estimated)||carbs.estimatedDays?' Usporedba uključuje procjenu.':''} {#if carbs.basis==='recorded'}Izvori mogu različito računati vlakna. {/if}Jedan trening ne može pokazati je li unos utjecao na {outcome}.</p>
+  {:else if carbs?.reason==='no_usable_reference_diaries' && onlyReference && !onlyReference.food.complete}
+   <p><b>Utjecaj ugljikohidrata na {outcome} ovdje se ne može procijeniti.</b>
+    Usporedivo je samo trčanje od {dateLabel(onlyReference.run.date)}.
+    {#if onlyReference.food.metrics.carbs.recorded?.value!=null}
+     U dnevniku od {dateLabel(onlyReference.food.date)} zabilježeno je {fmt(onlyReference.food.metrics.carbs.recorded.value)} g.
+    {/if}
+    Dnevnik za taj dan nije potvrđen kao potpun pa ne znamo ukupan unos prije tog trčanja.</p>
   {:else}
    <p>{#if carbs?.reason==='empty_current_diary'}Dnevnik dana prije treninga je prazan. {:else if carbs?.reason==='unconfirmed_current_diary'}Dnevnik dana prije treninga još nije potvrđen. {:else if carbs?.reason==='incomplete_current_nutrient'}Dio unosa prethodnog dana nema evidentiranu količinu ugljikohidrata. {/if}{#if carbs}{carbs.basis==='recorded'?'Potvrđeni referentni dnevnici s evidentiranim zbrojem':'Usporedivi referentni dnevnici'}: {carbs.availableDays} od {carbs.referenceDays}. {/if}Nema dovoljno podataka za zaključak o vezi unosa i {isPace?'tempa':'pulsa'}.</p>
   {/if}
