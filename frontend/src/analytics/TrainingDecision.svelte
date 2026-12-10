@@ -161,7 +161,7 @@
        <dt>{labels[k]}</dt>
        <dd class="metric-value">{metricValue(m.reference.current,m.reference.unit)}</dd>
        <dd class="metric-baseline">Medijan {metricValue(m.reference.median28d,m.reference.unit)}</dd>
-       {#if m.reference.position}<dd class="metric-position">{positions[m.reference.position]}</dd>{/if}
+       {#if m.reference.position}<dd class="metric-position"><strong>{positions[m.reference.position]} (IQR)</strong></dd>{/if}
        {#if m.reference.typical}<dd class="metric-range">Osobni raspon: {metricValue(m.reference.typical[0],m.reference.unit)} – {metricValue(m.reference.typical[1],m.reference.unit)}</dd>{/if}
       </div>
      {/each}

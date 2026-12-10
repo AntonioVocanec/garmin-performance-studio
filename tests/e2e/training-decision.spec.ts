@@ -34,7 +34,7 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  const sleep=box.locator('.metric-item').filter({hasText:'Trajanje sna'});
  await expect(sleep.locator('.metric-value')).toHaveText('7 h 1 min');
  await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
- await expect(sleep.locator('.metric-position')).toHaveText('Iznad tvog uobičajenog raspona');
+ await expect(sleep.locator('.metric-position')).toHaveText('Iznad tvog uobičajenog raspona (IQR)');
  await expect(feel).toHaveCount(0);
  await date.fill(today);await date.dispatchEvent('change');
  await expect(box).toContainText('Planirani odmor.');
@@ -99,7 +99,7 @@ test('decision groups its plan, recovery measurements and source details', async
  await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
  await expect(box.getByText('110,4', {exact: true})).toBeVisible();
  const pulse = box.locator('.metric-item').filter({hasText: 'Puls u mirovanju'});
- await expect(pulse).toContainText('U tvom uobičajenom rasponu');
+ await expect(pulse).toContainText('U tvom uobičajenom rasponu (IQR)');
  await expect(pulse).toContainText('41 bpm – 44 bpm');
  const help = box.locator('.range-help');
  await help.locator('summary').focus();
