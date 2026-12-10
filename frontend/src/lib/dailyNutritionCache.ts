@@ -1,6 +1,6 @@
 // Snapshots are keyed by resource and local date. Only invalidation keys cross tabs.
 type Flight = { controller: AbortController; result: Promise<unknown>; readers: number };
-type Slot = { value?: unknown; expires: number; flight?: Flight; invalidated?: boolean };
+type Slot = { value?: unknown; expires: number; flights?: Map<string, Flight>; latest?: Flight; invalidated?: boolean };
 const entries = new Map<string, Slot>();
 const notification = 'nutrition-daily-change-v1';
 const capacity = 72;
@@ -16,7 +16,7 @@ function put(key: string, slot: Slot) {
 function trim() {
   if (entries.size <= capacity) return;
   for (const [key, entry] of entries) {
-    if (!entry.flight) entries.delete(key);
+    if (!entry.flights?.size) entries.delete(key);
     if (entries.size <= capacity) break;
   }
 }
@@ -46,38 +46,44 @@ function subscribe<T>(flight: Flight, signal: AbortSignal): Promise<T> {
 }
 
 export async function dailyRead<T>(key: string, signal: AbortSignal, read: (shared: AbortSignal) => Promise<T>,
-  valid: (value: T) => boolean, ttl: number | ((value: T) => number) = 60_000, force = false): Promise<T> {
+  valid: (value: T) => boolean, ttl: number | ((value: T) => number) = 60_000, force = false,
+  channel = force ? 'force' : 'normal'): Promise<T> {
   signal.throwIfAborted();
-  const prior = entries.get(key);
-  if (!force && prior && prior.expires > Date.now()) return prior.value as T;
-  let slot = prior;
-  if (!slot?.flight || slot.flight.controller.signal.aborted) {
+  const slot = entries.get(key) ?? {expires: 0};
+  if (!force && slot.expires > Date.now()) return slot.value as T;
+  const flights = slot.flights ??= new Map();
+  let flight = flights.get(channel);
+  if (!flight || flight.controller.signal.aborted) {
     const controller = new AbortController();
-    const current: Slot = {value: prior?.value, expires: prior?.expires ?? 0};
-    const result = Promise.resolve().then(() => read(controller.signal)).then(value => {
-      controller.signal.throwIfAborted();
-      if (!current.invalidated && entries.get(key) === current && valid(value)) {
-        current.value = value;
-        current.expires = Date.now() + (typeof ttl === 'number' ? ttl : ttl(value));
-      }
-      return value;
-    }).finally(() => {
-      delete current.flight;
-      trim();
-      if (entries.get(key) === current && current.value === undefined) entries.delete(key);
-    });
-    current.flight = {controller, result, readers: 0};
-    put(key, current);
-    slot = current;
+    const current: Flight = {
+      controller, readers: 0,
+      result: Promise.resolve().then(() => read(controller.signal)).then(value => {
+        controller.signal.throwIfAborted();
+        if (!slot.invalidated && entries.get(key) === slot && slot.latest === current && valid(value)) {
+          slot.value = value;
+          slot.expires = Date.now() + (typeof ttl === 'number' ? ttl : ttl(value));
+        }
+        return value;
+      }).finally(() => {
+        if (slot.latest === current) delete slot.latest;
+        if (flights.get(channel) === current) flights.delete(channel);
+        if (!flights.size && entries.get(key) === slot && slot.value === undefined) entries.delete(key);
+        trim();
+      }),
+    };
+    flight = current;
+    slot.latest = current;
+    flights.set(channel, current);
+    put(key, slot);
   }
   try {
-    const value = await subscribe<T>(slot.flight!, signal);
+    const value = await subscribe<T>(flight, signal);
     signal.throwIfAborted();
     if (!slot.invalidated) return value;
   } catch (error) {
     if (!slot.invalidated || signal.aborted) throw error;
   }
-  return dailyRead(key, signal, read, valid, ttl);
+  return dailyRead(key, signal, read, valid, ttl, force, channel);
 }
 
 function clear(key: string) {
