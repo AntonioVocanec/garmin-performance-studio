@@ -1,0 +1,18 @@
+{
+  "backendTests": 255,
+  "chromiumFull": 245,
+  "firefoxTargeted": 44,
+  "typecheck": "0 errors, 0 warnings",
+  "productionBuild": "passed",
+  "widths": [
+    320,
+    360,
+    390,
+    1440
+  ],
+  "physicalAndroid": "unverified",
+  "readOnlyArchiveAnchors": 353,
+  "previousHistoryContractExactMatches": 353,
+  "garminRequestsAdded": 0,
+  "fitDownloadsAdded": 0
+}

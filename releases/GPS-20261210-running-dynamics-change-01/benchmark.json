@@ -1,0 +1,325 @@
+{
+  "total": 353,
+  "inventory": {
+    "treadmill_running": {
+      "averageCadence": {
+        "valid": 85,
+        "dates": 82,
+        "missing": 7,
+        "invalid": 0
+      },
+      "groundContactTime": {
+        "valid": 85,
+        "dates": 82,
+        "missing": 7,
+        "invalid": 0
+      },
+      "verticalOscillation": {
+        "valid": 85,
+        "dates": 82,
+        "missing": 7,
+        "invalid": 0
+      },
+      "verticalRatio": {
+        "valid": 85,
+        "dates": 82,
+        "missing": 7,
+        "invalid": 0
+      },
+      "strideLength": {
+        "valid": 85,
+        "dates": 82,
+        "missing": 7,
+        "invalid": 0
+      },
+      "averagePower": {
+        "valid": 85,
+        "dates": 82,
+        "missing": 7,
+        "invalid": 0
+      }
+    },
+    "running": {
+      "averageCadence": {
+        "valid": 256,
+        "dates": 252,
+        "missing": 5,
+        "invalid": 0
+      },
+      "groundContactTime": {
+        "valid": 256,
+        "dates": 252,
+        "missing": 5,
+        "invalid": 0
+      },
+      "verticalOscillation": {
+        "valid": 256,
+        "dates": 252,
+        "missing": 5,
+        "invalid": 0
+      },
+      "verticalRatio": {
+        "valid": 256,
+        "dates": 252,
+        "missing": 5,
+        "invalid": 0
+      },
+      "strideLength": {
+        "valid": 256,
+        "dates": 252,
+        "missing": 5,
+        "invalid": 0
+      },
+      "averagePower": {
+        "valid": 256,
+        "dates": 252,
+        "missing": 5,
+        "invalid": 0
+      }
+    }
+  },
+  "metrics": {
+    "treadmill_running": {
+      "averageCadence": {
+        "base": 0,
+        "both": 0,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 0,
+        "higher": 0,
+        "lower": 0,
+        "betterAvailableMatch": 0,
+        "onePlus": 0,
+        "threePlus": 0,
+        "fivePlus": 0,
+        "median": 0.0
+      },
+      "groundContactTime": {
+        "base": 0,
+        "both": 0,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 0,
+        "higher": 0,
+        "lower": 0,
+        "betterAvailableMatch": 0,
+        "onePlus": 0,
+        "threePlus": 0,
+        "fivePlus": 0,
+        "median": 0.0
+      },
+      "verticalOscillation": {
+        "base": 0,
+        "both": 0,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 0,
+        "higher": 0,
+        "lower": 0,
+        "betterAvailableMatch": 0,
+        "onePlus": 0,
+        "threePlus": 0,
+        "fivePlus": 0,
+        "median": 0.0
+      },
+      "verticalRatio": {
+        "base": 0,
+        "both": 0,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 0,
+        "higher": 0,
+        "lower": 0,
+        "betterAvailableMatch": 0,
+        "onePlus": 0,
+        "threePlus": 0,
+        "fivePlus": 0,
+        "median": 0.0
+      },
+      "strideLength": {
+        "base": 0,
+        "both": 0,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 0,
+        "higher": 0,
+        "lower": 0,
+        "betterAvailableMatch": 0,
+        "onePlus": 0,
+        "threePlus": 0,
+        "fivePlus": 0,
+        "median": 0.0
+      },
+      "averagePower": {
+        "base": 0,
+        "both": 0,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 0,
+        "higher": 0,
+        "lower": 0,
+        "betterAvailableMatch": 0,
+        "onePlus": 0,
+        "threePlus": 0,
+        "fivePlus": 0,
+        "median": 0.0
+      }
+    },
+    "running": {
+      "averageCadence": {
+        "base": 217,
+        "both": 217,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 11,
+        "higher": 0,
+        "lower": 6,
+        "betterAvailableMatch": 5,
+        "onePlus": 74,
+        "threePlus": 27,
+        "fivePlus": 19,
+        "median": 0
+      },
+      "groundContactTime": {
+        "base": 217,
+        "both": 217,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 14,
+        "higher": 1,
+        "lower": 6,
+        "betterAvailableMatch": 5,
+        "onePlus": 74,
+        "threePlus": 27,
+        "fivePlus": 19,
+        "median": 0
+      },
+      "verticalOscillation": {
+        "base": 217,
+        "both": 217,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 5,
+        "higher": 12,
+        "lower": 0,
+        "betterAvailableMatch": 5,
+        "onePlus": 74,
+        "threePlus": 27,
+        "fivePlus": 19,
+        "median": 0
+      },
+      "verticalRatio": {
+        "base": 217,
+        "both": 217,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 6,
+        "higher": 10,
+        "lower": 0,
+        "betterAvailableMatch": 5,
+        "onePlus": 74,
+        "threePlus": 27,
+        "fivePlus": 19,
+        "median": 0
+      },
+      "strideLength": {
+        "base": 217,
+        "both": 217,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 11,
+        "higher": 3,
+        "lower": 0,
+        "betterAvailableMatch": 5,
+        "onePlus": 74,
+        "threePlus": 27,
+        "fivePlus": 19,
+        "median": 0
+      },
+      "averagePower": {
+        "base": 217,
+        "both": 217,
+        "onlyOld": 0,
+        "onlyNew": 0,
+        "neither": 0,
+        "contextLimited": 0,
+        "sensitive": 11,
+        "higher": 0,
+        "lower": 10,
+        "betterAvailableMatch": 5,
+        "onePlus": 74,
+        "threePlus": 27,
+        "fivePlus": 19,
+        "median": 0
+      }
+    }
+  },
+  "matching": {
+    "treadmill_running": {
+      "anchors": 92,
+      "actual": 0,
+      "maximum": 0,
+      "suboptimal": 0,
+      "baseAvailable": 0,
+      "complete": 41
+    },
+    "running": {
+      "anchors": 261,
+      "actual": 217,
+      "maximum": 222,
+      "suboptimal": 5,
+      "baseAvailable": 74,
+      "complete": 210
+    }
+  },
+  "costMs": {
+    "prior": {
+      "median": 4.47000001440756,
+      "maximum": 15.739900001790375
+    },
+    "current": {
+      "median": 4.4804000062868,
+      "maximum": 17.39990001078695
+    },
+    "math": {
+      "median": 0.07609999738633633,
+      "maximum": 1.0835000139195472
+    }
+  },
+  "apiLoopback": {
+    "repetitions": 20,
+    "medianMs": 19.93890000449028,
+    "maxMs": 205.9953999996651
+  },
+  "sensorInventory": {
+    "confirmedSourceActivities": 0,
+    "confirmedEquipmentActivities": 0
+  },
+  "commonMetricChecks": {
+    "activities": 341,
+    "medianAbsoluteSpeedResidualMps": 0.005967,
+    "medianAbsoluteVerticalRatioResidualPP": 0.194136
+  }
+}
