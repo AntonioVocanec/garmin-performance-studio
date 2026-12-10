@@ -8,7 +8,7 @@ export interface SessionPacePulse {
   channelCoverage?:{heartRate:number;speed:number}[]; durationSeconds?:number; boundarySensitivityPP?:number|null;
   halves:Half[]; changePercent:number|null; limitations:string[]; sourceState:{summary:string;chart:string};
 }
-const labels:Record<string,string>={
+export const reasonLabels:Record<string,string>={
   range_too_short:'Odabrani dio traje kraće od dvije minute.',
   summary_unavailable:'Garminov sažetak nije dostupan.',chart_unavailable:'Graf aktivnosti nije dostupan.',
   identity_unconfirmed:'Nije potvrđeno da oba izvora pripadaju odabranoj aktivnosti.',
@@ -46,7 +46,7 @@ export function renderSessionComparison(host:HTMLDetailsElement,run:boolean,repo
   const selected=report.scope==='selected_range';
   paragraph(body,selected?'Odabrani dio · '+elapsedLabel(report.startSeconds!)+'–'+elapsedLabel(report.endSeconds!)+' · '+(report.durationSeconds!%60===0 ? report.durationSeconds!/60+' min' : elapsedLabel(report.durationSeconds!)+' trajanja'):'Cijeli trening');
   const explanation=(reason:string)=>{
-    const text=labels[reason]??'Podaci su nepotpuni.';
+    const text=reasonLabels[reason]??'Podaci su nepotpuni.';
     return selected && reason.startsWith('insufficient_half_')?text.replace('polovici.','polovici odabranog dijela.'):text;
   };
   const available=report.status==='available' && report.changePercent!=null;

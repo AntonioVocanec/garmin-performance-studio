@@ -115,7 +115,7 @@ MIN_PAIRED_POINTS = 6
 RANGE_METHOD = 'selected-range-speed-hr-v1'
 
 
-def compare_session(activity, detail, chart, summary_state='available', chart_state='available',
+def prepare_session(activity, detail, chart, summary_state='available', chart_state='available',
                     *, bounds=None, trace_out=None):
     """Only activity-service summaryDTO.duration has the validated timer mapping."""
     identifier=str(activity.get('id'))
@@ -144,7 +144,7 @@ def compare_session(activity, detail, chart, summary_state='available', chart_st
         reasons.append('identity_unconfirmed')
     if 'stale' in (summary_state,chart_state) and summary_state!=chart_state:
         reasons.append('source_revision_unconfirmed')
-    if reasons:return result
+    if reasons:return result,None
 
     start=summary.get('startTimeGMT')
     try:
@@ -153,14 +153,14 @@ def compare_session(activity, detail, chart, summary_state='available', chart_st
         origin=(dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).timestamp()
     except (TypeError,ValueError,OverflowError,OSError):
         reasons.append('unknown_clock')
-        return result
+        return result,None
     elapsed=summary.get('elapsedDuration')
     timer=summary.get('duration')
     result.update(startUTC=datetime.fromtimestamp(origin,timezone.utc).isoformat(),
                   elapsedSeconds=elapsed if number(elapsed) else None,timerSeconds=timer if number(timer) else None)
     if not all(number(v) and v>0 for v in (elapsed,timer)):
         reasons.append('unknown_duration')
-        return result
+        return result,None
     lo,hi=bounds if bounds is not None else (0,elapsed)
     if hi>elapsed:raise ValueError('Odabir završava nakon kraja aktivnosti.')
     if timer>elapsed+2:reasons.append('clock_mismatch')
@@ -200,14 +200,24 @@ def compare_session(activity, detail, chart, summary_state='available', chart_st
     # Unsupported clocks and pause boundaries cannot define meaningful active halves.
     if any(r in reasons for r in ('pause_boundaries_unknown','unknown_clock','clock_mismatch','source_revision_unconfirmed')):
         result['reasons']=list(dict.fromkeys(reasons))
-        return result
+        return result,None
     if trace_out is not None and points and 'graph_extent_mismatch' not in reasons:
         for t,values in points:
             speed=values.get('speed')
             trace_out.append(dict(elapsedSeconds=t,heartRate=values.get('heartRate'),powerWatts=values.get('power'),
                                   speedMetersPerSecond=speed,paceSecondsPerKm=1000/speed if speed and speed>0 else None))
     if bounds and any(r in reasons for r in ('range_too_short','graph_extent_mismatch','no_timed_samples','unknown_unit_heartRate','unknown_unit_speed','missing_speed','missing_heartRate')):
-        return result
+        return result,None
+    return result,src
+
+
+def compare_session(activity, detail, chart, summary_state='available', chart_state='available',
+                    *, bounds=None, trace_out=None):
+    result,src=prepare_session(activity,detail,chart,summary_state,chart_state,bounds=bounds,trace_out=trace_out)
+    if src is None:return result
+    reasons=result['reasons']
+    points,limit,_=src
+    lo,hi=bounds if bounds is not None else (0,result['elapsedSeconds'])
     support=supports(src,'speed')
     result['halves'],local=range_halves(support,lo,hi)
     if bounds:

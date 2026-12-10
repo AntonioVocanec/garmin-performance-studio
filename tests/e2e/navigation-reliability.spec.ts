@@ -73,7 +73,8 @@ test('closed reports download only when opened and mount just once',async ({page
   await expect(page.locator('#performance-trends-disclosure > summary')).toBeVisible();
   expect(assets.filter(a=>a.includes('/RunComparison-'))).toHaveLength(0);
   await page.locator('#performance-trends-disclosure > summary').click();
-  await expect.poll(()=>assets.filter(a=>a.includes('/RunComparison-')).length).toBe(1);
+  const comparisonAssets=()=>assets.filter(a=>a.includes('/RunComparison-'));
+  await expect.poll(()=>comparisonAssets().filter(a=>a.endsWith('.js')).length).toBe(1);
   await page.locator('#dashboard-tab-lab').click();
   expect(assets.filter(a=>a.includes('/HealthHistory-'))).toHaveLength(0);
   await page.locator('#lab-recovery-tab-baseline').click();
@@ -82,6 +83,7 @@ test('closed reports download only when opened and mount just once',async ({page
   await page.locator('#dashboard-tab-lab').click();
   await expect(page.locator('#health-history-panel')).toHaveCount(1);
   expect(assets.filter(a=>a.includes('/HealthHistory-'))).toHaveLength(1);
+  expect(comparisonAssets()).toHaveLength(new Set(comparisonAssets()).size);
   expect(await page.evaluate(()=>(window as Window & {reportSignals:AbortSignal[]}).reportSignals.map(s=>s.aborted))).toEqual([true]);
 });
 

@@ -1,0 +1,12 @@
+# Prijedlog dijela ujednačenog tempa
+
+## Zamrznuta pravila steady-speed-window-v1
+
+Prijedlozi koriste graf i sažetak iste snimke. Globalne provjere izvora i lokalni uvjeti polovica preuzeti su iz metode selected-range-speed-hr-v1. Račun se pokreće korisnikovim zahtjevom. Ručni minimum ostaje 120 s.
+
+* Granice prijedloga su cijele sekunde prema početku aktivnosti. Najmanji raspon je 600 s. Kontinuirana brzina mora biti dostupna na susjednim mjerenjima prema pravilu min(10 s, 3 × medijan razmaka). Interval s bilo kojim krajem ispod 0,8 m/s prekida niz. To je operativno pravilo za kretanje. Brzina sama ne potvrđuje vrstu kretanja. Nepodržani interval brzine ili više od 30 s bez uparenog signala dijeli kandidat. Kraće rupe pulsa zadržavaju svu izmjerenu brzinu.
+* Brzinu linearno integriramo po proteklom vremenu. Koeficijent varijacije je vremenski ponderirana standardna devijacija podijeljena srednjom brzinom (najviše 8 %). Sustavnu promjenu opisuje nagib vremenski ponderiranog pravca brzine kroz vrijeme, pomnožen trajanjem i podijeljen srednjom brzinom (apsolutno najviše 8 %). Račun uključuje ekstreme i usporavanja. Umjerene kratke promjene mogu ostati unutar oba praga.
+* Na svakom neprekinutom dijelu razmatramo početak, kraj i međugranice svakih 30 s ili, za dulje dijelove, umnožak od 30 s koji daje najviše 96 koraka. Ispitujemo kombinacije uzastopnih blokova. Krajevi se zaokružuju prema unutra. Pretražujemo tu mrežu kandidata, stoga kraće lokalne promjene granica mogu dati drukčiji rezultat pri ručnom unosu.
+* Svaka polovica mora imati barem 90 % uparenog podržanog vremena i šest stvarno izmjerenih uparenih točaka. Trajanje, raspodjela brzine i valjanost mjerenja upravljaju odabirom. Pozitivne konačne vrijednosti pulsa služe samo kao prisutnost senzora. Odabir ne izračunava D.
+* Prihvaćene kandidate poredamo po duljem trajanju, manjem koeficijentu varijacije i ranijem početku. CV za razrješenje numeričkog izjednačenja zaokružujemo na deset decimala kao omjer. Odbacujemo raspon ako preklapanje doseže 50 % kraćeg od dva raspona. Najviše tri preostala prijedloga. Duljina, CV i kronološki redoslijed objašnjavaju rang. Svaka izmjena granica ostaje korisnički odabir.
+* Izdvojeni skup prije evaluacije čine primjeri 05, 07, 08, 02 i 04. Razvojni skup čine 01, 03 i 06. Pragovi su inženjerske postavke za izbor duljeg vremenskog odsječka. Njihova uspješnost na ovim zapisima ne određuje fiziološku formu korisnika.

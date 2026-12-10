@@ -538,3 +538,7 @@ html{scroll-padding-top:116px}
 .session-range-controls input { width:7rem; max-width:100%; }
 .session-range-controls small, .session-range-controls output { flex-basis:100%; }
 .session-range-controls form { margin-block:.75rem; }
+
+.steady-suggestions { flex-basis:100%; min-width:0; }
+.steady-suggestions [data-options] { display:grid; gap:.3rem; }
+.steady-suggestions [data-options] button { justify-self:start; white-space:normal; text-align:start; }

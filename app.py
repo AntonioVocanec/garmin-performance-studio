@@ -595,16 +595,27 @@ def _comparison_snapshot(activity,sources):
     return sha256(repr(parts).encode()).hexdigest()
 
 
-@app.get('/api/activities/{activity_id}/pace-pulse',tags=['activities'])
-def get_selected_pace_pulse(activity_id:str,snapshot:str,start:float,end:float):
-    from studio_analytics.pace_pulse import compare_session
+def _pace_pulse_inputs(activity_id,snapshot):
     activity=_catalog_activity(activity_id)
     sources=core.cached_activity_sources(_detail_paths(activity_id))
     if not sources or not snapshot or snapshot!=_comparison_snapshot(activity,sources):
         raise HTTPException(409,'Snimka aktivnosti se promijenila ili je istekla. Ponovno učitaj detalje.')
     summary,chart=sources['summary'],sources['chart']
+    return activity,summary['data'],chart['data'],_source_state(summary),_source_state(chart)
+
+
+@app.get('/api/activities/{activity_id}/pace-pulse/suggestions',tags=['activities'])
+def get_pace_suggestions(activity_id:str,snapshot:str):
+    from studio_analytics.steady_pace import suggest
+    return {'ok':True,**suggest(*_pace_pulse_inputs(activity_id,snapshot),snapshot=snapshot)}
+
+
+@app.get('/api/activities/{activity_id}/pace-pulse',tags=['activities'])
+def get_selected_pace_pulse(activity_id:str,snapshot:str,start:float,end:float):
+    from studio_analytics.pace_pulse import compare_session
+    inputs=_pace_pulse_inputs(activity_id,snapshot)
     try:
-        report=compare_session(activity,summary['data'],chart['data'],_source_state(summary),_source_state(chart),bounds=(start,end))
+        report=compare_session(*inputs,bounds=(start,end))
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from exc
     return {**report,'ok':True,'snapshotId':snapshot}

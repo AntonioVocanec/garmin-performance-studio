@@ -1059,3 +1059,47 @@ test('manual pace and pulse range uses applied snapshot, handles races and expir
   await open.click();hold=true;const last=page.waitForRequest(r=>r.url().includes('pace-pulse?'));await b.press('Enter');await last;
   await choose('1003');release?.();await expect(body).toContainText('Granice pauze');await expect(body).not.toContainText('Odabrani dio ·');
 });
+
+test('steady pace suggestions edit the draft only, with snapshot and request isolation',async ({page})=>{
+  await mockDashboardApi(page);
+  let hold=false, expired=false, release: (()=>void)|undefined;
+  const requests:string[]=[];
+  await page.route('**/pace-pulse/suggestions?**',async route=>{
+    requests.push(route.request().url());
+    const query=new URL(route.request().url()),id=query.pathname.split('/')[3];
+    if(hold){hold=false;await new Promise<void>(r=>{release=r});}
+    if(expired){expired=false;await route.fulfill({status:409,json:{ok:false}});return;}
+    await route.fulfill({json:{ok:true,activityId:id,snapshotId:query.searchParams.get('snapshot'),method:'steady-speed-window-v1',
+      status:id==='1001'?'available':'unreliable_source',reasons:id==='1001'?[]:['pause_boundaries_unknown'],
+      suggestions:id==='1001'?[{startSeconds:60,endSeconds:1260,durationSeconds:1200,paceSecondsPerKm:321,rank:1}]:[]}});
+  });
+  await page.route('**/pace-pulse?**',route=>{
+    const query=new URL(route.request().url()).searchParams;
+    return route.fulfill({json:{ok:true,activityId:'1001',snapshotId:query.get('snapshot'),method:'selected-range-speed-hr-v1',
+      scope:'selected_range',status:'available',startSeconds:Number(query.get('start')),endSeconds:Number(query.get('end')),
+      durationSeconds:Number(query.get('end'))-Number(query.get('start')),changePercent:1.5,halves:[],limitations:[],reasons:[],sourceState:{summary:'available',chart:'available'}}});
+  });
+  await page.goto('/');await showView(page,'Trening & Load');await openDisclosure(page,'gear-activity-disclosure');
+  const box=page.locator('#session-pace-pulse'),body=box.locator('.session-comparison-body');
+  const choose=(id:string)=>page.locator('.activity-select[data-activity-id="'+id+'"]').click();
+  await choose('1001');await openDisclosure(page,'session-pace-pulse');
+  const edit=box.getByRole('button',{name:'Odabrani dio'}),whole=box.getByRole('button',{name:'Cijeli trening'});
+  const suggest=box.getByRole('button',{name:'Predloži dio ujednačenog tempa'}),first=box.getByRole('button',{name:/Glavni prijedlog/});
+  const a=box.getByLabel('Od',{exact:true}),b=box.getByLabel('Do',{exact:true});
+  await edit.click();expect(requests).toHaveLength(0);
+  const pending=async()=>{hold=true;const started=page.waitForRequest(r=>r.url().includes('/pace-pulse/suggestions?'));await suggest.click();await started;};
+  await pending();await a.fill('3:00');release?.();await expect(first).toHaveCount(0);await expect(a).toHaveValue('3:00');
+  await pending();await suggest.click();await expect(first).toBeVisible();release?.();
+  for(const width of [320,360,390,1440]){
+    await page.setViewportSize({width,height:720});expect(await box.evaluate(e=>e.scrollWidth<=e.clientWidth+1)).toBe(true);
+  }
+  await first.focus();await first.press('Enter');await expect(a).toBeFocused();await expect(a).toHaveValue('1:00');await expect(b).toHaveValue('21:00');
+  await expect(body).toContainText('Cijeli trening');await expect(box.locator('[data-options]')).not.toContainText('1,5 %');
+  await b.fill('22:00');await b.press('Enter');await expect(body).toContainText('Odabrani dio · 1:00–22:00');
+  await expect(page.locator('#activity-hr-chart')).toHaveAttribute('aria-description',/60–1320/);
+  await pending();await whole.click();release?.();await expect(body).toContainText('Cijeli trening');await expect(first).toHaveCount(0);
+  await edit.click();await pending();await choose('1003');release?.();await edit.click();await suggest.click();
+  await expect(box.locator('[role=status]')).toContainText('Granice pauze');await expect(first).toHaveCount(0);
+  expired=true;await suggest.click();await expect(box.getByRole('button',{name:'Ponovno učitaj detalje'})).toBeVisible();
+  await box.getByRole('button',{name:'Ponovno učitaj detalje'}).click();await expect(body).toContainText('Cijeli trening');
+});
