@@ -27,7 +27,7 @@ test('patterns only load on disclosure and keep the latest period and date',asyn
  const prev=new Date(day+'T12:00:00Z');prev.setUTCDate(prev.getUTCDate()-1);
  await panel.getByRole('link',{name:/Otvori dnevnik za/}).click();
  await expect(page.locator('#date')).toHaveValue(prev.toISOString().slice(0,10));
- await page.locator('.nutrition-subnav a[href="#nutrition-trends"]').click();
+ await page.locator('.navigation-dock a[href="#nutrition-trends"]').click();
  if(!await panel.getByLabel('Razdoblje evidencije').isVisible())await summary.click();
  await expect(panel.getByLabel('Razdoblje evidencije')).toHaveValue('90');
  await expect(panel.getByLabel('Datum oporavka i izvedbe').locator('option')).toHaveCount(90);

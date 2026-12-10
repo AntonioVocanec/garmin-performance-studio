@@ -132,7 +132,7 @@
   .balance {display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.8fr) minmax(0,1fr); align-items:center; text-align:center; margin-block:8px}
   .side,.reading {display:grid; justify-items:center; gap:2px; min-width:0}
   .side strong,.reading strong,.macro strong {font-variant-numeric:tabular-nums}
-  .side strong {font-size:1.25rem}
+  .side strong {font-size:1.25rem;line-height:1.2}
   .gauge {position:relative; width:100%; max-width:184px; justify-self:center}
   .gauge > svg {display:block; width:100%}
   .gauge path {stroke:var(--line); stroke-width:10; fill:none; stroke-linecap:round}
@@ -146,7 +146,7 @@
   .goal-progress span {color:var(--rose)}
   .workouts {margin:12px 0 16px;padding:12px 0;border-block:1px solid var(--line)}
   .workouts ul {margin:4px 0 0;padding:0;list-style:none}
-  .workouts li {display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:start;gap:12px;padding:8px 0}
+  .workouts li {display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:start;gap:10px;padding:7px 0}
   .workouts li+li {border-top:1px solid var(--line)}
   .workouts li>span {min-width:0;overflow-wrap:anywhere}
   .workouts small {display:block}
@@ -164,7 +164,12 @@
   progress::-webkit-progress-bar {background:var(--line)}
   progress::-webkit-progress-value {background:var(--accent)}
   progress::-moz-progress-bar {background:var(--accent)}
-  .macro strong {font-size:var(--text-detail)}
+  .macro strong {font-size:var(--text-detail);line-height:1.3}
+  @media (max-width:760px) {
+    .balance {margin-block:5px}
+    .workouts {margin:9px 0 11px;padding:9px 0}
+    .macros {gap:11px 16px;margin-block:9px 3px}
+  }
   details {margin-top:8px}
   .completion {width:100%; padding:12px 0 0; border-top:1px solid var(--line); font:inherit; text-align:start}
   .switch {width:40px; height:24px; border:1px solid var(--muted); border-radius:14px; padding:3px}

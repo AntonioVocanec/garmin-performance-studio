@@ -2,9 +2,12 @@ export const nutritionGroups = [
   {
     label: "Moj dan",
     primary: { id: "nutrition-overview", label: "Moj dan" },
-    secondary: [
-      { id: "nutrition-trends", label: "Trendovi" },
-    ],
+    secondary: [],
+  },
+  {
+    label: "Trendovi",
+    primary: { id: "nutrition-trends", label: "Trendovi" },
+    secondary: [],
   },
   {
     label: "Potrošnja",

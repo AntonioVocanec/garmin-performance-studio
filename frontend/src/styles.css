@@ -583,7 +583,11 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
 .navigation-dock [data-more-right]::after { content:''; right:0; }
 .navigation-dock :is(button,a):focus-visible { outline:2px solid var(--cyan); outline-offset:-3px; }
 @media(max-width:480px) {
+  .navigation-dock .quick-nav a[data-dashboard-view="nutrition"] { padding-inline:6px; }
   .navigation-dock .dashboard-tab { font-size:var(--text-caption); }
   .navigation-dock .dashboard-tab span { min-height:2.32em; }
+}
+@media(max-width:360px) {
+  .navigation-dock .quick-nav a[data-dashboard-view="nutrition"] { padding-inline:2px; }
 }
 @media(prefers-reduced-motion:reduce) { .navigation-dock * { transition:none; } }

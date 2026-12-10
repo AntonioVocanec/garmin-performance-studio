@@ -2002,6 +2002,11 @@
  .daily-toolbar {justify-content:center}
  .daily-toolbar .nutrition-heading {flex-basis:100%;text-align:center}
  .daily-calendar {margin-top:.35rem}
+ @media (max-width:760px) {
+   .daily-layout {gap:10px}
+   .daily-toolbar .nutrition-heading h2 {margin-bottom:6px}
+   .daily-layout .nutrition-nutrient-tabs {margin-bottom:10px}
+ }
  .nutrition-toolbar-actions {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem}
  .btn.refresh-icon {width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:1.55rem;line-height:1}
  .nutrition-dialog.entry-details-dialog {width:min(460px, calc(100% - 38px))}

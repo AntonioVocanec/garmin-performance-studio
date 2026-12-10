@@ -66,7 +66,7 @@ test('energy and diary follow the date selected outside Nutrition without flashi
   state.holds.set(B, paused);
   try {
     await page.getByRole('tab', {name:'Prehrana', exact:true}).click();
-    await page.locator('.nutrition-subnav a[href="#nutrition-trends"]').click();
+    await page.locator('.navigation-dock a[href="#nutrition-trends"]').click();
     await expect(balance(page)).toHaveText(/— kcal/);
     await expect(card(page).locator('strong')).toHaveText(/— kcal/);
   } finally { paused.open(); }
@@ -115,7 +115,7 @@ test('rapid date changes ignore late responses and preserve a real zero', async 
   await expect(card(page)).toContainText(C);
   await page.getByRole('tab',{name:'Pregled',exact:true}).click();
   await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
-  await page.locator('.nutrition-subnav a[href="#nutrition-trends"]').click();
+  await page.locator('.navigation-dock a[href="#nutrition-trends"]').click();
   await expect(balance(page)).toHaveText(/: 2\.000 kcal$/);
 });
 

@@ -96,7 +96,7 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
   const expected = [
     ['overview','Moj dan','Moj dan'],
     ['diary','Moj dan','Moj dan'],
-    ['trends','Moj dan','Trendovi prehrane'],
+    ['trends','Trendovi','Trendovi prehrane'],
     ['consumption','Potrošnja','Potrošnja zaliha'],
     ['planner','Potrošnja','Potrošnja zaliha'],
     ['recipes','Kuhinja','Recepti'],
@@ -113,21 +113,25 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
     await expect(toolbar).toHaveText(title);
     if(section==='diary'||section==='overview'){
       await expect(page.getByRole('heading',{name:'Dnevnik prehrane'})).toBeVisible();
-      const dayNav=page.getByRole('navigation',{name:'Odjeljci · Moj dan'});
-      await expect(dayNav.getByRole('link')).toHaveText(['Moj dan','Trendovi']);
-      await expect(dayNav.getByRole('link',{name:'Moj dan',exact:true})).toHaveAttribute('aria-current','page');
+      await expect(page.locator('.nutrition-subnav')).toHaveCount(0);
     }
-    await expect(navigation.getByRole('link')).toHaveText(['Moj dan','Potrošnja','Kuhinja','Zalihe']);
+    if(section==='trends')await expect(page.locator('.nutrition-subnav')).toHaveCount(0);
+    await expect(navigation.getByRole('link')).toHaveText(['Moj dan','Trendovi','Potrošnja','Kuhinja','Zalihe']);
     await expect(navigation.getByRole('link', { name: group })).toHaveAttribute('aria-current','location');
   }
 
   await page.goto('/#nutrition-diary');
-  await page.locator('.nutrition-subnav').getByRole('link',{name:'Trendovi',exact:true}).click();
+  const trends=navigation.getByRole('link',{name:'Trendovi',exact:true});
+  await trends.focus();
+  await page.keyboard.press('Enter');
   await expect(toolbar).toHaveText('Trendovi prehrane');
   await page.goBack();
   await expect(page).toHaveURL(/#nutrition-diary$/);
   await expect(toolbar).toHaveText('Moj dan');
   await expect(page.locator('#nutrition-diary')).toBeInViewport();
+  await page.goForward();
+  await expect(trends).toHaveAttribute('aria-current','location');
+  await expect(toolbar).toHaveText('Trendovi prehrane');
   await page.goto('/#nutrition-shopping');
   await page.reload();
   await expect(toolbar).toHaveText('Kupovina');
