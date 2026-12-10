@@ -1,6 +1,14 @@
+importScripts('/training-outbox.js');
+
+self.addEventListener('sync', event => {
+  if (event.tag === self.trainingOutbox.tag) event.waitUntil(self.trainingOutbox.flush());
+});
+
 const CACHE_NAME = "garmin-performance-shell-v5";
 const APP_SHELL = [
   "/",
+  "/training-outbox.js",
+  "/training-offline.html",
   "/manifest.webmanifest",
   "/icons/icon-180.png?v=5",
   "/icons/icon-192.png?v=5",
@@ -31,17 +39,17 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).then((response) => {
-        if (response.ok) {
+        if (response.ok && url.pathname !== "/training-offline.html") {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put("/", copy));
         }
         return response;
-      }).catch(async () => (await caches.match("/")) || Response.error()),
+      }).catch(async () => (await caches.match(url.pathname === "/training-offline.html" ? url.pathname : "/")) || Response.error()),
     );
     return;
   }
 
-  if (url.pathname === "/manifest.webmanifest") {
+  if (url.pathname === "/manifest.webmanifest" || url.pathname === "/training-outbox.js") {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       try {

@@ -68,6 +68,32 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  await expect(restored).toContainText('Prijavio/la si novu bol.');
  const updated=await box.locator('.feeling-status time').getAttribute('datetime');
  await expect(restored.locator('.feeling-status time')).toHaveAttribute('datetime',updated!);
+ // Queue an offline edit in the regular form. A desktop edit to the other field survives replay.
+ await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>undefined));
+ await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+ await page.context().setOffline(true);
+ await feel.selectOption('usual');
+ await expect(box).toContainText('Čeka slanje na poslužitelj.');
+ const offlineStamp=await box.locator('.feeling-status time').getAttribute('datetime');
+ await restored.getByLabel('Namjera treninga').selectOption('long');
+ await page.goto('/training-offline.html');
+ await expect(page.getByLabel('Kako se danas osjećaš?')).toHaveValue('usual');
+ await page.context().setOffline(false);
+ await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('usual');
+ await expect(restored.getByLabel('Namjera treninga')).toHaveValue('long');
+ expect(Date.parse((await restored.locator('.feeling-status time').getAttribute('datetime'))!)).toBe(Date.parse(offlineStamp!));
+ // Both fields survive closing the mobile tab and sync when the app is opened again.
+ await page.context().setOffline(true);
+ await page.getByLabel('Namjera treninga').selectOption('recovery');
+ await page.getByLabel('Kako se danas osjećaš?').selectOption('fatigued');
+ await expect.poll(()=>page.evaluate(()=>window.trainingOutbox.pending((document.querySelector('#day') as HTMLInputElement).value))).toMatchObject({intent:'recovery',feeling:'fatigued'});
+ const mobile=page.context();
+ await page.close();
+ await mobile.setOffline(false);
+ const next=await mobile.newPage();
+ await next.goto('/training-offline.html');
+ await expect(restored.getByLabel('Namjera treninga')).toHaveValue('recovery');
+ await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('fatigued');
  await reopened.close();
 });
 
@@ -189,4 +215,28 @@ test('dated database updates merge fields and only import missing values',async(
  await request.post(endpoint,{data:{feeling:'unknown',reportedAt:null}});
  const saved=await request.get(endpoint);
  expect(await saved.json()).toMatchObject({intent:'intervals',feeling:'unknown',reportedAt:null});
+});
+
+
+test('background sync delivers a persisted edit with the training page closed',async({page,context,request,baseURL})=>{
+ await mockDashboardApi(page);
+ await page.goto('/');
+ await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>undefined));
+ const control=await context.newPage();
+ const cdp=await context.newCDPSession(control);
+ let registrationId='';
+ cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations})=>{
+   for(const registration of registrations)if(registration.scopeURL===baseURL+'/')registrationId=registration.registrationId;
+ });
+ await cdp.send('ServiceWorker.enable');
+ await expect.poll(()=>registrationId).not.toBe('');
+ const date='2001-02-04', endpoint='/api/analytics/training-selection/'+date;
+ await request.post(endpoint,{data:{intent:'rest'}});
+ await context.setOffline(true);
+ await page.evaluate(date=>window.trainingOutbox.save(date,{intent:'tempo'}),date);
+ expect((await (await request.get(endpoint)).json()).intent).toBe('rest');
+ await page.close();
+ await context.setOffline(false);
+ await cdp.send('ServiceWorker.dispatchSyncEvent',{origin:baseURL!,registrationId,tag:'gps-training-selections',lastChance:false});
+ await expect.poll(async()=>(await (await request.get(endpoint)).json()).intent).toBe('tempo');
 });

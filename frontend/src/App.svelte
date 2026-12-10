@@ -22,7 +22,7 @@
 
 {#if offline}
   <div class="connectivity" role="status" aria-live="polite">
-    Nema mrežne veze. Ponovno se poveži za osvježavanje podataka i spremanje unosa.
+    Nema mrežne veze. Namjeru treninga i osjećaj možeš spremiti na ovom uređaju.
   </div>
 {/if}
 

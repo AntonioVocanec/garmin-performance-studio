@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {zagrebToday} from '../lib/api';
  import {workoutTitle} from '../lib/workoutTitle';
  import {takeCheckpoint} from '../lib/tabResume';
  import {onMount,onDestroy} from 'svelte';
@@ -45,7 +46,7 @@
    }
    return selection;
  }
- let saving=$state(false),ready=$state(false);
+ let saving=$state(false),ready=$state(false),waitingForSync=$state(false);
  let failed=$state<{day:string;patch:Partial<Draft>}|null>(null);
  let opened=$state(false),day=$state(''),intent=$state('undecided'),feeling=$state('unknown'),report=$state<Report|null>(null),error=$state('');
  let reportedAt=$state<string|null>(null);
@@ -91,7 +92,7 @@
    const d=selectedDate();
    if(day!==d){
      day=d;intent='undecided';feeling='unknown';reportedAt=null;
-     ready=false;interactive=false;invalidate(true);
+     ready=false;waitingForSync=false;interactive=false;invalidate(true);
    }else queue();
    syncSubscription();
  }
@@ -101,8 +102,13 @@
    if(patch.intent)intent=patch.intent;
    if(patch.feeling){feeling=patch.feeling;reportedAt=patch.reportedAt??null}
    try{
-     const saved=await analytics<Draft>('/training-selection/'+date,AbortSignal.timeout(15000),patch);
-     if(day===date){intent=saved.intent;feeling=saved.feeling;reportedAt=saved.reportedAt}
+     try{
+       await window.trainingOutbox.save(date,patch);
+       if(day===date)waitingForSync=true;
+     }catch{
+       // Browsers that disable local storage can still save directly while connected.
+       await analytics<Draft>('/training-selection/'+date,AbortSignal.timeout(15000),patch);
+     }
    }catch{failed={day:date,patch}}
    finally{saving=false;invalidate(true)}
  }
@@ -116,6 +122,15 @@
    const d=day,a=$decisionAnchor,id=a?.id??null,belt=a?.treadmill??false;
    const started=performance.now();
    try{
+     const local:Partial<Draft>=await window.trainingOutbox.pending(d).catch(()=>({}));
+     if(c.signal.aborted || selectedDate()!==d)return;
+     waitingForSync=Object.keys(local).length>0;
+     if(waitingForSync){
+       if(local.intent!==undefined)intent=local.intent;
+       if(local.feeling!==undefined){feeling=local.feeling;reportedAt=local.reportedAt??null}
+       ready=true;interactive=d===zagrebToday();report=null;
+       return;
+     }
      const saved=await readSelection(d,c.signal);
      if(c.signal.aborted || selectedDate()!==d)return;
      intent=saved.intent;feeling=saved.feeling;reportedAt=saved.reportedAt;ready=true;
@@ -127,7 +142,7 @@
        const delay=Date.parse(r.nextReviewAt)-Date.parse(r.calculatedAt)-(performance.now()-started);
        expiry=setTimeout(()=>invalidate(),Math.max(100,delay+50));
      }
-   }catch{if(!c.signal.aborted){report=null;error='Lokalni pregled nije dostupan.'}}
+   }catch{if(!c.signal.aborted){report=null;ready=true;interactive=d===zagrebToday();error='Procjena treninga trenutačno nije dostupna.'}}
    finally{if(!c.signal.aborted)pending=false}
  }
  onMount(()=>{
@@ -140,6 +155,8 @@
      if(!payload||payload.date!==selectedDate()||payload===lastSnapshot)return;
      lastSnapshot=payload;invalidate();
    };
+   const synced=(event:Event)=>{if((event as CustomEvent).detail===day)invalidate(true)};
+   window.addEventListener(window.trainingOutbox.tag,synced);
    const anchors=decisionAnchor.subscribe(()=>invalidate(true));
    const resume=()=>{if(document.visibilityState==='visible'){navigate();invalidate()}else syncSubscription()};
    input?.addEventListener('change',navigate);
@@ -147,7 +164,7 @@
    window.addEventListener('analytics:dashboard',snapshot);
    window.addEventListener('analytics:archive-updated',snapshot);
    document.addEventListener('visibilitychange',resume);
-   return ()=>{stream?.close();stream=undefined;anchors();input?.removeEventListener('change',navigate);window.removeEventListener('dashboard:navigation',navigate);
+   return ()=>{window.removeEventListener(window.trainingOutbox.tag,synced);stream?.close();stream=undefined;anchors();input?.removeEventListener('change',navigate);window.removeEventListener('dashboard:navigation',navigate);
      window.removeEventListener('analytics:dashboard',snapshot);window.removeEventListener('analytics:archive-updated',snapshot);document.removeEventListener('visibilitychange',resume)};
  });
  onDestroy(cancel);
@@ -194,10 +211,11 @@
   {#if failed?.day===day}
    <p role="alert">Odabir nije spremljen. <button class="secondary-button" onclick={()=>failed && saveSelection(failed.patch)}>Pokušaj ponovno spremiti</button></p>
   {:else}
-   <small class="session-note" role="status">{saving?'Spremanje…':'Odabir se sprema po datumu i dostupan je na tvojim uređajima.'}</small>
+   <small class="session-note" role="status">{saving?'Spremanje…':waitingForSync?'Spremljeno na uređaju. Čeka slanje na poslužitelj.':'Odabir se sprema po datumu i dostupan je na tvojim uređajima.'}</small>
   {/if}
 
   {#if error}<p role="alert" class="assessment">{error} <button class="secondary-button" onclick={()=>invalidate()}>Pokušaj ponovno</button></p>
+  {:else if waitingForSync}<p class="quiet">Procjena treninga osvježit će se nakon slanja.</p>
   {:else if !report}<p role="status" class="quiet">Učitavanje lokalnih podataka…</p>
   {:else}
    {@const explanation=report.rules.map(r=>reasons[r]).filter(Boolean).join(' ')}

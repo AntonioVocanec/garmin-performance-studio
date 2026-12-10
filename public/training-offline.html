@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="hr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trening bez veze · Performance Studio</title>
+  <script src="/training-outbox.js"></script>
+  <style>
+    :root{color-scheme:dark;font:16px/1.5 system-ui;background:#080e12;color:#edf5f4}
+    main{max-width:28rem;margin:8vh auto;padding:1.25rem}
+    h1{font-size:1.5rem} label{display:grid;gap:.3rem;margin:1rem 0}
+    select,input{font:inherit;min-height:44px;background:#152128;color:inherit;border:1px solid #53656c;border-radius:6px;padding:.4rem}
+    a{color:#69d7ef}
+  </style>
+</head>
+<body><main>
+  <h1>Trening bez veze</h1>
+  <label>Datum treninga<input type="date" id="day"></label>
+  <label>Namjera treninga<select id="intent">
+    <option value="undecided">Još nije odlučeno</option><option value="easy">Lagano trčanje</option>
+    <option value="recovery">Regeneracijsko trčanje</option><option value="tempo">Tempo trening</option>
+    <option value="intervals">Intervali</option><option value="long">Dužina</option><option value="rest">Odmor</option><option value="other">Druga aktivnost</option>
+  </select></label>
+  <label id="feeling-label">Kako se danas osjećaš?<select id="feeling">
+    <option value="unknown">Nije evidentirano</option><option value="well">Osjećam se dobro</option><option value="usual">Uobičajen umor</option>
+    <option value="fatigued">Izražen umor</option><option value="pain">Nova bol</option><option value="ill">Simptomi bolesti</option>
+  </select></label>
+  <p role="status" id="notice"></p>
+  <a href="/">Povratak na pregled</a>
+</main><script>
+  const day=document.querySelector('#day'), intent=document.querySelector('#intent'), feeling=document.querySelector('#feeling');
+  const notice=document.querySelector('#notice');
+  const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Zagreb'}).format(new Date());
+  day.value=today();
+  let revision=0;
+  async function restore(){
+    const token=++revision, date=day.value;
+    document.querySelector('#feeling-label').style.display=date===today()?'grid':'none';
+    intent.disabled=feeling.disabled=!date;
+    const pending=await trainingOutbox.pending(date);
+    if(token!==revision)return;
+    intent.value=pending.intent??'undecided';feeling.value=pending.feeling??'unknown';
+    notice.textContent=Object.keys(pending).length?'Spremljeno na uređaju. Čeka slanje na poslužitelj.':'Ovdje možeš unijeti odabir koji želiš poslati.';
+  }
+  async function save(patch){
+    const date=day.value;revision++;
+    try{
+      await trainingOutbox.save(date,patch);
+      if(date===day.value)notice.textContent='Spremljeno na uređaju. Čeka slanje na poslužitelj.';
+    }catch{notice.textContent='Spremanje na uređaj nije uspjelo. Pokušaj ponovno.'}
+  }
+  intent.onchange=()=>save({intent:intent.value});
+  feeling.onchange=()=>save({feeling:feeling.value,reportedAt:feeling.value==='unknown'?null:new Date().toISOString()});
+  day.onchange=restore;
+  window.addEventListener(trainingOutbox.tag,async e=>{
+    if(e.detail===day.value && !Object.keys(await trainingOutbox.pending(day.value)).length)
+      notice.textContent='Odabir je spremljen i dostupan na drugim uređajima.';
+  });
+  restore().catch(()=>notice.textContent='Lokalna pohrana nije dostupna.');
+</script></body></html>
