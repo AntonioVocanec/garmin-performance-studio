@@ -1,0 +1,57 @@
+{
+  "releaseId": "GPS-20261210-overview-start-01",
+  "sourceCommit": "e857b026dfeb613fde8dfefdb7239d9e7c015450",
+  "verifiedAt": "2026-12-10T17:18:40+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "69bfcb54e7f89b2c3e80393d26c976924f3e2c42f0e3505ebf8a54e6fb781f9e",
+  "serverRestarted": false,
+  "verifiedFiles": {
+    "loopback": 104,
+    "tailscale": 104
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 26,
+    "tailscale": 26
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 26,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousKeysPreserved": true
+  },
+  "smoke": [
+    {
+      "origin": "http://127.0.0.1:8787",
+      "width": 1366,
+      "secondaryBundlesAfterDailyData": true,
+      "matchingDecisionDate": true,
+      "decisionReads": 1,
+      "dashboardSourceUpdates": 1,
+      "fourModules": true,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "origin": "https://tahor.tailaa438a.ts.net",
+      "width": 390,
+      "secondaryBundlesAfterDailyData": true,
+      "matchingDecisionDate": true,
+      "decisionReads": 1,
+      "dashboardSourceUpdates": 1,
+      "fourModules": true,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "httpErrors": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0
+}
