@@ -1,0 +1,53 @@
+{
+  "releaseId": "GPS-20261210-session-resume-01",
+  "sourceCommit": "30e52d40de556934104b1882ee39cdc6c1f48629",
+  "verifiedAt": "2026-12-10T15:18:59+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "c2059eab7eee93d7267156f19dedcfbd9cc907a9ef0a51012ff212c09f09349c",
+  "serverRestarted": false,
+  "verifiedFiles": {
+    "loopback": 92,
+    "tailscale": 92
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 20,
+    "tailscale": 20
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 20,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousKeysPreserved": true
+  },
+  "smoke": [
+    {
+      "origin": "loopback",
+      "width": 1366,
+      "height": 768,
+      "recipeDraftRestored": true,
+      "profileRestored": true,
+      "modules": 4,
+      "apiWrites": 0,
+      "pageErrors": 0
+    },
+    {
+      "origin": "tailscale",
+      "width": 390,
+      "height": 844,
+      "recipeDraftRestored": true,
+      "profileRestored": true,
+      "modules": 4,
+      "apiWrites": 0,
+      "pageErrors": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0
+}
