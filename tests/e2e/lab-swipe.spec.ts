@@ -14,6 +14,7 @@ async function openSleepChart(page: Page) {
     await route.fulfill({ json: payload });
   });
   await page.goto('/#lab-recovery-panel-sleep');
+  await page.locator('#sleep-chart').scrollIntoViewIfNeeded();
   const label = page.locator('[data-chart-context-for="sleep-chart"] span').filter({ hasText: 'Medijan' });
   await expect(label).toBeVisible();
   await label.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));

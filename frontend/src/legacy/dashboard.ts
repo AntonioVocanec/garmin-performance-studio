@@ -24,11 +24,59 @@ const chartModule=()=>chartModulePromise??=(import("../lib/charts").then(module 
   return module;
 }).catch(error=>{chartModulePromise=null;throw error}));
 const pendingCharts=new Map();
+// Leave the first sleep summary chart eager. Prepare longer graphs near the reading area.
+const viewportChartIds=new Set([
+  "sleep-chart", "skin-temperature-chart", "body-battery-day-chart",
+  "recovery-sleep-chart", "recovery-hrv-chart", "recovery-battery-chart", "recovery-rhr-chart",
+]);
+const observedCharts=new Map();
+const nearCharts=new WeakSet();
+let chartObserver;
+function unobserveChart(id) {
+  const target=observedCharts.get(id);
+  if (!target) return;
+  chartObserver.unobserve(target);
+  observedCharts.delete(id);
+  nearCharts.delete(target);
+}
+function observeChart(target, options) {
+  chartObserver ??= new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (observedCharts.get(target.id)!==target) continue;
+      if (isIntersecting) {
+        nearCharts.add(target);
+        flushChart(target.id);
+      } else {
+        nearCharts.delete(target);
+      }
+    }
+  }, {root:document.getElementById("app-content"), rootMargin:"160px 0px"});
+  if (observedCharts.get(target.id)===target) return;
+  unobserveChart(target.id);
+  observedCharts.set(target.id,target);
+  chartObserver.observe(target);
+  if (!target.querySelector("canvas")) {
+    target.style.minHeight=options.height+"px";
+    target.tabIndex=0;
+    target.setAttribute("aria-label",options.ariaLabel);
+  }
+}
+function chartCanRender(id,target) {
+  return !target.closest("[hidden],details:not([open])") &&
+    (!observedCharts.has(id) || nearCharts.has(target) || document.activeElement===target);
+}
+function finishChart(id,target) {
+  if (observedCharts.get(id)===target) {
+    unobserveChart(id);
+    target.style.removeProperty("min-height");
+  }
+  pendingCharts.delete(id);
+}
 // Wait for a brief tab visit to settle before the first chart download.
 let firstChartTimer;
 function flushChart(id, settled = false) {
   const request = pendingCharts.get(id), target = document.getElementById(id);
-  if (!request || !target || target.closest("[hidden],details:not([open])")) return;
+  if (!request || !target || !chartCanRender(id,target)) return;
   if (!chartModulePromise && !settled) {
     if (firstChartTimer === undefined) {
       firstChartTimer = setTimeout(() => {
@@ -39,12 +87,12 @@ function flushChart(id, settled = false) {
     return;
   }
   void chartModule().then(module => {
-    if (pendingCharts.get(id) !== request || target !== document.getElementById(id) || target.closest("[hidden],details:not([open])")) return;
-    pendingCharts.delete(id);
+    if (pendingCharts.get(id) !== request || target !== document.getElementById(id) || !chartCanRender(id,target)) return;
+    finishChart(id,target);
     module[request.method](...request.args);
   }).catch(() => {
     if (pendingCharts.get(id) !== request || target !== document.getElementById(id)) return;
-    pendingCharts.delete(id);
+    finishChart(id,target);
     const retry = document.createElement('button');
     retry.type = 'button';
     retry.className = 'btn';
@@ -60,13 +108,20 @@ function chartRenderer(method) {
   return (...args)=>{
     const id=args[0];
     pendingCharts.set(id,{method,args});
+    const target=document.getElementById(id);
+    if (target && viewportChartIds.has(id) && typeof IntersectionObserver!=="undefined") {
+      observeChart(target,args[3]);
+    }
     flushChart(id);
   };
 }
 const disposeChartsInside=container=>{
   for(const id of pendingCharts.keys()){
     const target=document.getElementById(id);
-    if(!target || container?.contains(target))pendingCharts.delete(id);
+    if(!target || container?.contains(target)){
+      unobserveChart(id);
+      pendingCharts.delete(id);
+    }
   }
   if(chartModulePromise)void chartModulePromise.then(module=>module.disposeChartsInside(container));
 };
@@ -330,7 +385,6 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       }
       const data=result.data||{},history=data.history||[],available=Number(data.nightsAvailable)||0,current=data.currentDeviationC;
       latestSkinTemperature=data;
-      renderCorrelationEngine();
       $("skin-temperature-period").textContent=`${fmtDate(data.periodStart)} – ${fmtDate(data.periodEnd)}`;
       $("skin-temperature-current").textContent=skinDeviation(current);
       $("skin-temperature-current-note").textContent=current==null?"Nema noćnog mjerenja za odabrani datum.":`${fmtIsoDay(target)} · noćni zapis`;
@@ -1374,7 +1428,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   ];
   let selectedCorrelationX="sleepHours",selectedCorrelationY="hrv";
   const renderCorrelationEngine=()=>{
-    if(document.querySelector("main.shell")?.getAttribute("data-active-view")!=="lab")return;
+    if($("correlation-lab").closest("[hidden],details:not([open])"))return;
     const payload=lastDashboardPayload;if(!payload||payload.date!==dateInput.value)return;
     const n=payload.normalized||{},byDate=new Map();
     const assign=(date,key,raw)=>{const day=String(date||"").slice(0,10),value=raw==null?NaN:Number(raw);if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(value))return;const row=byDate.get(day)||{date:day};row[key]=value;byDate.set(day,row)};
@@ -2008,7 +2062,19 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       await loadBloodLabReports();
     }catch(error){button.disabled=false;button.textContent="Spremi ispravak";bloodLabStatus.className="journal-status error";bloodLabStatus.textContent=error.message}
   });
-  whenDashboardView("lab", () => void loadBloodLabReports());
+  whenDashboardView("lab", () => {
+    const section=$("blood-labs");
+    if (typeof IntersectionObserver==="undefined") {
+      void loadBloodLabReports();
+      return;
+    }
+    const observer=new IntersectionObserver(entries=>{
+      if (!entries.some(entry=>entry.isIntersecting)) return;
+      observer.disconnect();
+      void loadBloodLabReports();
+    }, {root:$("app-content"), rootMargin:"160px 0px"});
+    observer.observe(section);
+  });
   const trainingCalendar=$("training-calendar");
   trainingCalendar.addEventListener("click",event=>{
     const button=event.target.closest(".calendar-day");if(!button||button.disabled)return;
@@ -2096,9 +2162,18 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(shell.dataset.activeView!=="nutrition")void load(false);
   });
   function flushVisibleCharts(){for(const id of pendingCharts.keys())flushChart(id)}
-  document.addEventListener("toggle", flushVisibleCharts, true);
+  document.addEventListener("toggle",event=>{
+    if(event.target.id==="advanced-analytics-disclosure" && event.target.open)renderCorrelationEngine();
+    flushVisibleCharts();
+  }, true);
   window.addEventListener("resize", flushVisibleCharts);
-  window.addEventListener("dashboard:navigation", flushVisibleCharts);
+  window.addEventListener("dashboard:navigation", ()=>{
+    renderCorrelationEngine();
+    flushVisibleCharts();
+  });
+  document.getElementById("app-content").addEventListener("focusin",event=>{
+    if(observedCharts.get(event.target.id)===event.target)flushChart(event.target.id);
+  });
   syncHistoryWindowControls();
   void load(false,initial);
 }

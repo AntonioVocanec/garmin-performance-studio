@@ -83,6 +83,7 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#skin-temperature-median")).toHaveText("+0,2 °C");
   await expect(page.locator("#skin-temperature-coverage")).toHaveText("22/28");
   await expect(page.locator("#skin-temperature-calibration")).toContainText("19 dana");
+  await page.locator("#skin-temperature-chart").scrollIntoViewIfNeeded();
   await expect(page.locator("#skin-temperature-chart canvas")).toBeVisible();
   await showView(page, "Trening & Load");
   await expect(page.locator("#garmin-acwr")).toHaveText("0,9 · Optimalno");
@@ -123,6 +124,7 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#body-battery-latest")).toHaveText("70");
   await expect(page.locator("#body-battery-min")).toHaveText("34");
   await expect(page.locator("#body-battery-max")).toHaveText("70");
+  await page.locator("#body-battery-day-chart").scrollIntoViewIfNeeded();
   await expect(page.locator("#body-battery-day-chart canvas")).toBeVisible();
   await expect(page.locator("#body-battery-day-note")).toContainText("06:15–21:45 · 3 zapisa");
   await showView(page, "Trening & Load");
@@ -181,10 +183,13 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#hr-zone-comparison-coverage")).toContainText("9/12 · 8/11");
   await expect(page.locator("#hr-zone-comparison-note")).toContainText("dostupnim Garminovim zonama");
   await page.locator("#sleep-recovery").getByRole("tab", { name: "Oporavak" }).click();
+  await page.locator("#recovery-rhr-chart").scrollIntoViewIfNeeded();
   await expect(page.locator("#recovery-rhr-chart canvas")).toBeVisible();
   await expect(page.locator("#recovery-chart")).toContainText("Crta · medijan prethodnih 28 dana");
   await page.locator("#sleep-recovery").getByRole("tab", { name: "Stres" }).click();
   await expect(page.locator("#stress-trend-chart canvas")).toBeVisible();
+  await page.locator("#sleep-recovery").getByRole("tab", { name: "San" }).click();
+  await page.locator("#sleep-chart").scrollIntoViewIfNeeded();
   await expect(page.locator("#sleep-chart").locator("xpath=preceding-sibling::div[1]")).toContainText("Crta · medijan prethodnih 28 dana");
   await expect(page.locator("#journal-status")).toContainText("nema unosa");
   expect(browserErrors).toEqual([]);
@@ -206,6 +211,7 @@ test("opens a chart data table with event context and exports the visible range 
   await mockDashboardApi(page);
   await page.goto("/");
   await showView(page, "Laboratorij");
+  await page.locator("#sleep-chart").scrollIntoViewIfNeeded();
   const inspector = page.locator('details.chart-data-inspector[data-chart-inspector-for="sleep-chart"]');
   await expect(inspector.locator("summary")).toHaveText("San · 2 zapisa");
   await inspector.locator("summary").click();
@@ -227,6 +233,7 @@ test("shows hover details only on the chart under the pointer", async ({ page })
   const visibleTips = page.locator(".dashboard-chart-tooltip:visible");
   for (const id of ["recovery-hrv-chart", "recovery-rhr-chart"]) {
     const chart = page.locator(`#${id}`);
+    await chart.scrollIntoViewIfNeeded();
     await chart.locator("canvas").first().hover({ position: { x: 90, y: 65 } });
     await expect(chart.locator(".dashboard-chart-tooltip")).toBeVisible();
     await expect(visibleTips).toHaveCount(1);
@@ -243,6 +250,7 @@ test("navigates chart dates with the keyboard and opens the selected day", async
   const chart = page.locator("#sleep-chart");
   await expect(chart).toHaveAttribute("tabindex", "0");
   await chart.focus();
+  await expect(chart.locator("canvas").first()).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(chart).toHaveAttribute("aria-label", /Odabrano:.*30\. listopada 2026/);
   await page.keyboard.press("Enter");
@@ -488,6 +496,7 @@ test("switches the sleep and recovery subtabs accessibly and resizes their chart
   const stress = tabs.getByRole("tab", { name: "Stres" });
   const baseline = tabs.getByRole("tab", { name: "Osobna baza" });
   await expect(sleep).toHaveAttribute("aria-selected", "true");
+  await page.locator("#sleep-chart").scrollIntoViewIfNeeded();
   await expect(page.locator("#sleep-chart canvas")).toBeVisible();
   await expect(page.locator("#body-battery-day-chart canvas")).toBeHidden();
 
@@ -495,7 +504,9 @@ test("switches the sleep and recovery subtabs accessibly and resizes their chart
   await page.keyboard.press("ArrowRight");
   await expect(recovery).toHaveAttribute("aria-selected", "true");
   await expectActiveViewCentered(page);
+  await page.locator("#body-battery-day-chart").scrollIntoViewIfNeeded();
   await expect(page.locator("#body-battery-day-chart canvas")).toBeVisible();
+  await page.locator("#recovery-sleep-chart").scrollIntoViewIfNeeded();
   await expect(page.locator("#recovery-chart canvas").first()).toBeVisible();
   await stress.click();
   await expect(page.locator("#stress-trend-chart canvas")).toBeVisible();

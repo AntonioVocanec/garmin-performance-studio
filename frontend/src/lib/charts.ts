@@ -709,6 +709,7 @@ export function disposeChartsInside(container: HTMLElement): void {
 function prepareTarget(id: string, points: Point[], ariaLabel: string, height: number, valueCount = points.length, minimumValues = 2): HTMLElement | null {
   const target = targetFor(id);
   if (!target) return null;
+  const focused = document.activeElement === target;
   disposeTarget(target);
   if (valueCount < minimumValues) {
     target.innerHTML = `<div class="empty-chart">${insufficientDataMessage(valueCount)}</div>`;
@@ -722,6 +723,7 @@ function prepareTarget(id: string, points: Point[], ariaLabel: string, height: n
   target.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Home End Enter Escape");
   target.setAttribute("aria-live", "polite");
   target.tabIndex = 0;
+  if (focused && document.activeElement !== target) target.focus({preventScroll:true});
   target.style.height = `${height}px`;
   target.replaceChildren();
   // ECharts 6.1.0 can leave line-series pixels corrupted while an axis tooltip
