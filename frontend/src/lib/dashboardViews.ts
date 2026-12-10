@@ -153,7 +153,7 @@ export function initializeDashboardViews(): void {
   const hero = main?.querySelector<HTMLElement>(":scope > .hero");
   const historyControl = main?.querySelector<HTMLElement>(":scope > #history-window-control");
   const skinTemperaturePanel = main?.querySelector<HTMLElement>("#skin-temperature");
-  if (!main || !quickNav || !quickNavLinks || !topbar || !hero || main.querySelector(":scope > .dashboard-tabs")) return;
+  if (!main || !quickNav || !quickNavLinks || !topbar || !hero || main.querySelector(":scope > .navigation-dock")) return;
 
   const tabs = document.createElement("div");
   tabs.className = "dashboard-tabs";
@@ -162,6 +162,12 @@ export function initializeDashboardViews(): void {
 
   const panels = new Map<ViewId, HTMLElement>();
   const tabButtons = new Map<ViewId, HTMLButtonElement>();
+  const glyphs: Record<ViewId, string> = {
+      overview: 'M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z',
+      performance: 'M2 12h5l3-9 4 18 3-9h5',
+      nutrition: 'M4 3v5a3 3 0 0 0 6 0V3 M7 3v18 M20 21V3c-3 1-5 5-5 10h5',
+      lab: 'M9 3h6 M10 3v6L3.8 19a1.4 1.4 0 0 0 1.2 2h14a1.4 1.4 0 0 0 1.2-2L14 9V3 M7 15h10',
+    };
   for (const [index, view] of views.entries()) {
     const tab = document.createElement("button");
     tab.type = "button";
@@ -171,7 +177,8 @@ export function initializeDashboardViews(): void {
     tab.setAttribute("aria-controls", `dashboard-view-${view.id}`);
     tab.setAttribute("aria-selected", String(index === 0));
     tab.tabIndex = index === 0 ? 0 : -1;
-    tab.textContent = view.label;
+    tab.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${glyphs[view.id]}"/></svg>`;
+    tab.append(document.createTextNode(view.label));
     tabs.append(tab);
     tabButtons.set(view.id, tab);
 
@@ -193,7 +200,23 @@ export function initializeDashboardViews(): void {
   }
 
   const footer = main.querySelector<HTMLElement>(":scope > .footer");
-  topbar.insertAdjacentElement("afterend", tabs);
+  const dock = document.createElement("div");
+  dock.className = "navigation-dock";
+  main.append(dock);
+  dock.append(tabs, quickNav);
+  new ResizeObserver(() => {
+    document.documentElement.style.setProperty("--dock-height", dock.offsetHeight + "px");
+  }).observe(dock);
+  // Make room for editing when a mobile keyboard reduces the visual viewport.
+  const adaptKeyboard = () => {
+    const viewport = window.visualViewport;
+    const editing = document.activeElement?.matches("textarea,input:not([type=button]),[contenteditable=true]");
+    dock.hidden = Boolean(editing && viewport && viewport.scale === 1 &&
+      document.documentElement.clientHeight - viewport.height > 100);
+  };
+  window.visualViewport?.addEventListener("resize", adaptKeyboard);
+  document.addEventListener("focusin", adaptKeyboard);
+  document.addEventListener("focusout", () => requestAnimationFrame(adaptKeyboard));
   const initialSections = Array.from(main.children).filter((element): element is HTMLElement =>
     element instanceof HTMLElement && element.matches(".section"),
   );
@@ -485,8 +508,6 @@ export function initializeDashboardViews(): void {
     });
   }
 
-  quickNav.querySelector(".quick-nav-intro b")!.textContent = "Sekcije";
-  quickNav.querySelector(".quick-nav-intro small")!.textContent = "Skok na odjeljak";
 
   const revealCollapsedTarget = (targetId: string) => {
     const target = document.getElementById(targetId);
@@ -527,7 +548,9 @@ export function initializeDashboardViews(): void {
   };
   const setCurrentSection = (targetId: string | null) => {
     const nutritionActive = targetId ? sectionViews[targetId] === "nutrition" : location.hash === "#view-nutrition";
-    const currentId = nutritionActive ? nutritionGroupFor(targetId ?? "").primary.id : targetId;
+    const view = viewFromHash(location.hash) ?? activeView;
+    const first = quickNavLinks.querySelector<HTMLAnchorElement>(`a[data-dashboard-view="${view}"]`);
+    const currentId = nutritionActive ? nutritionGroupFor(targetId ?? "").primary.id : targetId ?? first?.hash.slice(1);
     for (const anchor of quickNavLinks.querySelectorAll<HTMLAnchorElement>("a[data-dashboard-view]")) {
       if (currentId && anchor.hash === `#${encodeURIComponent(currentId)}`) anchor.setAttribute("aria-current", "location");
       else anchor.removeAttribute("aria-current");
@@ -551,7 +574,7 @@ export function initializeDashboardViews(): void {
     stopFollowingAnchor();
     if (!target) return;
     const destination = () => {
-      const offset = Math.ceil(tabs.getBoundingClientRect().height + quickNav.getBoundingClientRect().height + 12);
+      const offset = 12;
       return Math.max(0, target.getBoundingClientRect().top + window.scrollY - offset);
     };
     let top = destination();
@@ -597,7 +620,7 @@ export function initializeDashboardViews(): void {
       scrollFrame = 0;
       const panel = panels.get(activeView);
       if (!panel) return;
-      const stickyBottom = Math.max(tabs.getBoundingClientRect().bottom, quickNav.getBoundingClientRect().bottom) + 8;
+      const stickyBottom = 8;
       const visibleTargets = (sectionTargets.get(activeView) ?? [])
         .map(id => document.getElementById(id))
         .filter((target): target is HTMLElement => Boolean(target && panel.contains(target) && target.getClientRects().length && (!target.closest("details") || target.closest<HTMLDetailsElement>("details")?.open)));

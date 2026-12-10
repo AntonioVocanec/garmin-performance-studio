@@ -542,3 +542,21 @@ html{scroll-padding-top:116px}
 .steady-suggestions { flex-basis:100%; min-width:0; }
 .steady-suggestions [data-options] { display:grid; gap:.3rem; }
 .steady-suggestions [data-options] button { justify-self:start; white-space:normal; text-align:start; }
+
+/* Both levels share the dashboard router and the same safe-area reservation. */
+:root{--dock-gap:10px;--dock-height:112px;--dock-inset:calc(var(--dock-gap) + env(safe-area-inset-bottom,0px))}
+html{scroll-padding-bottom:calc(var(--dock-height) + var(--dock-inset));scroll-padding-top:12px}
+main.shell{padding-bottom:calc(var(--dock-height) + var(--dock-inset) + 16px)}
+.navigation-dock{position:fixed;z-index:40;bottom:var(--dock-inset);left:max(var(--dock-gap),env(safe-area-inset-left));right:max(var(--dock-gap),env(safe-area-inset-right));width:fit-content;max-width:min(740px,calc(100% - 2 * var(--dock-gap)));margin-inline:auto;display:flex;flex-direction:column-reverse;border:1px solid var(--line);border-radius:18px;background:var(--bg);box-shadow:0 3px 14px #0002}
+@supports(backdrop-filter:blur(16px)){.navigation-dock{background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px)}}
+main.shell > .quick-nav,.navigation-dock[hidden],.navigation-dock .quick-nav:not(:has(a:not([hidden]))){display:none}
+.navigation-dock .dashboard-tabs,.navigation-dock .quick-nav{position:static;width:100%;margin:0;border:0;background:none;box-shadow:none;backdrop-filter:none}
+.navigation-dock .dashboard-tabs{display:flex;padding:4px;gap:2px;min-height:64px}
+.navigation-dock .dashboard-tab{flex:1 0 auto;min-width:44px;min-height:44px;display:grid;align-content:center;justify-items:center;gap:3px;padding:3px;color:var(--muted);white-space:nowrap}
+.navigation-dock .dashboard-tab svg{width:21px;height:21px}
+.navigation-dock .dashboard-tab[aria-selected=true]{color:var(--cyan)}
+.navigation-dock .quick-nav{min-width:0;padding:0 6px;border-bottom:1px solid var(--line);border-radius:0}
+.navigation-dock .quick-nav-links{width:100%;flex-wrap:nowrap}
+.shell .navigation-dock .quick-nav a{min-width:44px;min-height:44px;white-space:nowrap;flex-shrink:0;justify-content:center}
+.navigation-dock :is(button,a):focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
+@media(max-width:768px){.navigation-dock{width:auto}.navigation-dock .dashboard-tab{font-size:var(--text-caption)}}

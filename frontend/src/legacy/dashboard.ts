@@ -1952,22 +1952,6 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   });
   whenDashboardView("lab", () => void loadBloodLabReports());
   const trainingCalendar=$("training-calendar");
-  const quickNav=document.querySelector(".quick-nav"),quickNavLinks=[...document.querySelectorAll(".quick-nav a[href^='#']")];
-  const revealQuickNavLink=link=>{
-    const linksHost=quickNav?.querySelector(".quick-nav-links");if(!linksHost||!link)return;
-    const hostRect=linksHost.getBoundingClientRect(),linkRect=link.getBoundingClientRect();
-    if(linkRect.left>=hostRect.left+4&&linkRect.right<=hostRect.right-4)return;
-    linksHost.scrollTo({left:Math.max(0,link.offsetLeft-(linksHost.clientWidth-link.offsetWidth)/2),behavior:activityScrollBehavior()});
-  };
-  const markActiveSection=targetId=>{
-    let activeLink=null;
-    quickNavLinks.forEach(link=>{if(link.hash===`#${targetId}`){link.setAttribute("aria-current","location");activeLink=link}else link.removeAttribute("aria-current")});
-    revealQuickNavLink(activeLink);
-  };
-  quickNav?.addEventListener("click",event=>{
-    const link=event.target.closest("a[href^='#']");if(!link)return;
-    markActiveSection(link.hash.slice(1));
-  });
   trainingCalendar.addEventListener("click",event=>{
     const button=event.target.closest(".calendar-day");if(!button||button.disabled)return;
     selectedCalendarDate=button.dataset.date;

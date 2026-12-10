@@ -1,0 +1,72 @@
+import {test, expect} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+
+for (const [width,height] of [[360,800],[390,844],[430,932],[768,1024],[1366,768],[1920,1080]]) {
+ test(`bottom navigation at ${width}x${height}`,async({page},info)=>{
+  await page.setViewportSize({width,height});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await mockDashboardApi(page);
+  await page.goto('/?navigation=test');
+  const dock=page.locator('.navigation-dock'),tabs=dock.getByRole('tab');
+  await expect(tabs).toHaveCount(4);
+  for(const tab of await tabs.all()){
+   expect(await tab.evaluate(el=>{
+    const text=document.createRange();text.selectNodeContents(el.lastChild!);
+    const label=text.getBoundingClientRect(),target=el.getBoundingClientRect();
+    return label.left>=target.left && label.right<=target.right;
+   })).toBe(true);
+   await tab.click();
+   await expect(tab).toHaveAttribute('aria-selected','true');
+   for(const link of await dock.getByRole('link').all()){
+    await link.click();
+    await expect(link).toHaveAttribute('aria-current','location');
+    const box=await link.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+   }
+  }
+  await tabs.nth(0).click();await tabs.nth(0).press('ArrowRight');
+  await expect(tabs.nth(1)).toBeFocused();
+  await tabs.nth(0).click();
+  const links=dock.getByRole('link');
+  await links.first().click();await links.nth(1).click();
+  const hash=await page.evaluate(()=>location.hash);
+  await page.goBack();await expect(links.first()).toHaveAttribute('aria-current','location');
+  await page.goForward();await page.reload();
+  await expect(page).toHaveURL(new RegExp(hash+'$'));
+  await expect(links.nth(1)).toHaveAttribute('aria-current','location');
+  expect(new URL(page.url()).searchParams.get('navigation')).toBe('test');
+  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+  const rect=await dock.boundingBox();
+  expect(rect!.y+rect!.height).toBeLessThanOrEqual(height);
+  expect(rect!.y+rect!.height).toBeGreaterThan(height-25);
+  expect(await page.locator('.footer').evaluate(e=>e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(rect!.y);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  await links.first().click();await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:info.outputPath('navigation.png'),animations:'disabled'});
+ });
+}
+
+test('keyboard viewport, safe inset and modal layering',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await mockDashboardApi(page);await page.goto('/#nutrition-overview');
+ const dock=page.locator('.navigation-dock');
+ await expect(dock).toBeVisible();
+ await page.evaluate(()=>document.documentElement.style.setProperty('--dock-inset','44px'));
+ expect(await dock.evaluate(e=>innerHeight-e.getBoundingClientRect().bottom)).toBeCloseTo(44,0);
+ await page.getByRole('button',{name:/^Dodaj unos · /}).first().click();
+ const dialog=page.getByRole('dialog',{name:'Dodaj obrok',exact:true});
+ await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole('button',{name:'Potvrdi unos'})).toBeInViewport();
+ await dialog.press('Escape');
+ await page.locator('#date').focus();
+ await page.evaluate(()=>{
+  Object.defineProperty(visualViewport!,'height',{configurable:true,value:440});
+  visualViewport!.dispatchEvent(new Event('resize'));
+ });
+ await expect(dock).toBeHidden();
+ await page.evaluate(()=>{
+  Reflect.deleteProperty(visualViewport!,'height');
+  visualViewport!.dispatchEvent(new Event('resize'));
+ });
+ await expect(dock).toBeVisible();
+});

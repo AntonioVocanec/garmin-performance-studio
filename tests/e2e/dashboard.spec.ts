@@ -512,7 +512,8 @@ test("opens and positions a direct link to a collapsed section on mobile", async
   await expect(page.locator("#gear-activity-disclosure")).toHaveAttribute("open", "");
   await expect(page.locator('.quick-nav-links a[href="#gear-overview"]')).toHaveAttribute("aria-current", "location");
   const targetTop = await page.locator("#gear-overview").evaluate((section) => section.getBoundingClientRect().top);
-  expect(targetTop).toBeGreaterThanOrEqual(105);
+  expect(targetTop).toBeGreaterThanOrEqual(0);
+  expect(targetTop).toBeLessThan(32);
   expect(targetTop).toBeLessThan(844);
 });
 
