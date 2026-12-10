@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from .health import METRICS, read_history, fetch_chunk
@@ -55,12 +55,25 @@ def create_router(core,detail_loader=None):
         check(end)
         if end<start or (end-start).days>=365:raise HTTPException(422,'Odaberi do 365 dana.')
         from .training import read_activities
-        from .running import suggestions
-        with core.archive_connection() as db:items=[i for i in read_activities(db,start,end) if i.get('isRun') and not i.get('isSauna')]
-        ref=next((i for i in items if str(i['id'])==reference),None)
+        from .running import explain, suggestions
+        with core.archive_connection() as db:
+            items = [i for i in read_activities(db,start,end) if i.get('isRun') and not i.get('isSauna')]
+            ref = next((i for i in items if str(i['id']) == reference), None)
+            report = None
+            if ref:
+                day = date.fromisoformat(ref['date'])
+                first = day - timedelta(days=7)
+                candidates = [i for i in items if str(first) <= i['date'] <= ref['date']]
+                if first < start:
+                    candidates.extend(i for i in read_activities(db,first,start-timedelta(days=1))
+                                      if i.get('isRun') and not i.get('isSauna'))
+                report = explain(ref, candidates)
+                coverage = db.execute("SELECT COUNT(*), MIN(fetched_at), MAX(fetched_at) FROM analytics_activity_coverage WHERE complete=1 AND activity_date BETWEEN ? AND ?", (str(first),str(day))).fetchone()
+                report['archiveCoverage'] = dict(completeDates=coverage[0], expectedDates=8,
+                                                 oldestFetch=coverage[1], newestFetch=coverage[2])
         proposed=suggestions(ref,items)[:10] if ref else []
         items=[i for i in reversed(items) if q.casefold() in str(i.get('name','')).casefold()]
-        return {'ok':True,'items':items[offset:offset+limit],'total':len(items),'suggestions':proposed,'offset':offset}
+        return {'ok':True,'items':items[offset:offset+limit],'total':len(items),'suggestions':proposed,'comparison':report,'offset':offset}
 
     @router.get('/training-response')
     def response(start:date,end:date,sport:str|None=Query(default=None,max_length=60)):

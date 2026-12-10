@@ -1,0 +1,65 @@
+<script module lang="ts">
+ interface Member {id:string;date:string;name:string;type:string;distanceMeters:number;avgHeartRate:number;paceSecondsPerKm:number;elevationGain:number}
+ interface Stat {current:number|null;reference:number|null;median:number|null;minimum:number|null;maximum:number|null;delta:number|null;count:number;unit:string}
+ interface Group extends Stat {metric:string;accepted:Member[];considered:number;excluded:number;reasons:Record<string,number>}
+ export interface RunReference {activityId:string;date:string;name:string;subtype:string;start:string;end:string;archivedAt:string|null;groups:Group[];dynamics:Record<string,Stat>;
+   criteria:{distancePercent:number;ascentMeters:number;pulseBpm:number;paceSecondsPerKm:number}; archiveCoverage?:{completeDates:number;expectedDates:number}}
+</script>
+<script lang="ts">
+ import {numberText as fmt,strideMeters} from '../lib/analyticsApi';
+ let {report}:{report:RunReference}=$props();
+ const labels:Record<string,string>={averageCadence:'Kadenca',groundContactTime:'Kontakt s tlom',verticalOscillation:'Vertikalna oscilacija',verticalRatio:'Vertikalni omjer',strideLength:'Duljina koraka',averagePower:'Snaga'};
+ const reasons:Record<string,string>={invalidId:'Nevaljan identifikator',invalidDate:'Nevaljan datum',duplicate:'Duplikat',chronology:'Izvan razdoblja ili redoslijed početka nije potvrđen',subtype:'Različit ili nepoznat podtip',missingMeasurement:'Nedostaje obavezno mjerenje',distance:'Razlika udaljenosti',ascent:'Razlika uspona',pulse:'Razlika pulsa',pace:'Razlika tempa'};
+ function value(v:number|null,unit:string){
+   if(v==null)return '—';
+   if(unit==='s/km'){const s=Math.round(v);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min/km'}
+   return (unit==='m'?strideMeters(v):fmt(v))+' '+unit;
+ }
+ function difference(g:Group){
+   if(g.delta==null)return '';
+   if(!g.delta)return 'Jednako referenci';
+   const faster=g.metric==='paceSecondsPerKm';
+   return fmt(Math.abs(g.delta))+' '+g.unit+' '+(faster?(g.delta<0?'brži':'sporiji'):(g.delta<0?'niži':'viši'));
+ }
+</script>
+<section class="run-reference" aria-label="Usporedba s prethodnim trčanjima">
+ <h3>{report.name} · {report.date}</h3>
+ {#each report.groups as g}
+  <section>
+   <h4>{g.metric==='paceSecondsPerKm'?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu'}</h4>
+   <p><strong>{value(g.current,g.unit)}</strong>
+   {#if g.count} · {g.metric==='paceSecondsPerKm'?'Medijan':'Prosjek'} {value(g.reference,g.unit)} · {difference(g)}<br/>
+    {g.count===1?'Pojedinačna usporedba':'Usporediva trčanja: '+g.count}
+   {:else} · Nema usporedivih trčanja s potrebnim mjerenjima.{/if}</p>
+   <details><summary>Kako su odabrana trčanja?</summary>
+    <p>{report.start} – {report.end}, do početka odabranog treninga. Isti Garminov podtip ({report.subtype}), udaljenost ±{fmt(report.criteria.distancePercent)} %, uspon ±{report.criteria.ascentMeters} m,
+    {g.metric==='paceSecondsPerKm'?'puls ±'+report.criteria.pulseBpm+' bpm':'tempo ±'+report.criteria.paceSecondsPerKm+' s/km'}.</p>
+    <p>Razmotreno {g.considered} · Prihvaćeno {g.count} · Isključeno {g.excluded}</p>
+    {#each Object.entries(g.reasons) as [reason,n]}<div>{reasons[reason]??reason} · {n}</div>{/each}
+    {#if g.count>1}<p>Raspon {value(g.minimum,g.unit)} – {value(g.maximum,g.unit)}</p>{/if}
+    {#each g.accepted as run (run.id)}
+     <p><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}))}>{run.date} · {run.name}</a><br/>
+     {fmt(run.distanceMeters/1000,2)} km · {value(run.paceSecondsPerKm,'s/km')} · {run.avgHeartRate} bpm · uspon {fmt(run.elevationGain)} m</p>
+    {/each}
+    <p class="quiet">Tempo je trajanje aktivnosti po kilometru. Ruta, podloga, vremenski uvjeti i raspored intervala mogu se razlikovati.</p>
+    {#if report.archiveCoverage}<p class="quiet">Potpuno dohvaćeni datumi u arhivi: {report.archiveCoverage.completeDates}/{report.archiveCoverage.expectedDates} (uključujući odabrani dan).</p>{/if}
+    {#if report.archivedAt}<p class="quiet">Arhivirani sažetak aktivnosti · {report.archivedAt}</p>{/if}
+   </details>
+  </section>
+ {/each}
+ <details><summary>Dinamika trčanja pri sličnom tempu</summary>
+  <p class="quiet">Za svaku metriku medijan obuhvaća trčanja s dostupnim mjerenjem.</p>
+  {#each Object.entries(report.dynamics) as [k,g]}
+   <p><b>{labels[k]}</b> · {value(g.current,g.unit)}<br/>
+    Medijan {value(g.reference,g.unit)} · Broj mjerenja {g.count}
+    {#if g.delta!=null} · Razlika {g.delta>0?'+':''}{value(g.delta,g.unit)}{/if}
+    {#if g.count>1}<br/>Raspon {value(g.minimum,g.unit)} – {value(g.maximum,g.unit)}{/if}</p>
+  {/each}
+ </details>
+</section>
+<style>
+ .run-reference{min-width:0;overflow-wrap:anywhere;margin-block:1rem}
+ .run-reference section{margin-block:1rem}
+ .run-reference h4,.run-reference p{margin-block:.45rem}
+ .run-reference summary{cursor:pointer}
+</style>

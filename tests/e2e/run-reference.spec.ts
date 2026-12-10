@@ -1,0 +1,66 @@
+import {test,expect} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+
+for(const width of [320,360,390,1440]){
+ test('Archived running references, detail navigation and selection at '+width,async({page})=>{
+  page.setDefaultTimeout(7500);
+  await page.setViewportSize({width,height:820});
+  await mockDashboardApi(page);
+  const runs=[{id:'102',name:'Odabrano trčanje',date:'2026-10-31'},
+              {id:'101',name:'Ranije trčanje',date:'2026-10-30'}].map(r=>({...r,type:'running',isRun:true,distanceMeters:5000,paceSecondsPerKm:312,avgHeartRate:132,elevationGain:10}));
+  const calls:string[]=[];
+  await page.route('**/api/analytics/activities?**',async route=>{
+   const id=new URL(route.request().url()).searchParams.get('reference')||'';
+   calls.push(id);
+   const r=runs.find(x=>x.id===id);
+   const count=id==='102'?1:0;
+   const groups=['paceSecondsPerKm','avgHeartRate'].map((metric,i)=>({
+    metric,current:i?132:312,count,reference:count?(i?138:322):null,delta:count?(i?-6:-10):null,
+    accepted:count?[runs[1]]:[],considered:count,excluded:0,reasons:{},unit:i?'bpm':'s/km'
+   }));
+   await route.fulfill({json:{ok:true,items:runs,total:2,suggestions:[],comparison:r?{activityId:id,...r,
+    start:'2026-10-24',end:r.date,subtype:'running',archivedAt:'2026-10-31T12:00:00Z',archiveCoverage:{completeDates:6,expectedDates:8},
+    criteria:{distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},groups,
+    dynamics:{strideLength:{current:1.2,reference:1.19,delta:.01,count:1,unit:'m'}}}:null}});
+  });
+  await page.goto('/');await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
+  await page.locator('#performance-trends-disclosure > summary').click();
+  await page.locator('#running-comparison > summary').click();
+  const current=page.locator('#compare-run-102');
+  await current.scrollIntoViewIfNeeded();
+  const priorY=await page.evaluate(()=>scrollY);
+  await current.check();
+  const panel=page.getByRole('region',{name:'Usporedba s prethodnim trčanjima'});
+  await expect(panel).toContainText('6 bpm niži');
+  expect(Math.abs(await page.evaluate(()=>scrollY)-priorY)).toBeLessThan(80);
+  await expect(panel).toContainText('10 s/km brži');
+  await expect(panel.getByText('Pojedinačna usporedba')).toHaveCount(2);
+  await panel.getByText('Kako su odabrana trčanja?').first().click();
+  await expect(panel).toContainText('6/8');
+  await panel.getByText('Dinamika trčanja pri sličnom tempu').click();
+  await expect(panel).toContainText('1,20 m');
+  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await panel.getByRole('link',{name:/Ranije trčanje/}).first().click();
+  await expect(page.locator('#activity-details')).toBeVisible();
+  expect(calls.filter(id=>id==='102')).toHaveLength(1);
+  await page.locator('#compare-run-102').uncheck();
+  await page.locator('#compare-run-101').check();
+  await expect(panel).toContainText('Nema usporedivih trčanja');
+  await expect(panel).not.toContainText('6 bpm niži');
+  let release!:()=>void;
+  const delayed=new Promise<void>(resolve=>{release=resolve});
+  await page.route('**/api/analytics/activities?**',async route=>{
+   if(new URL(route.request().url()).searchParams.get('reference')==='101'){
+    await delayed;
+   }
+   await route.fallback();
+  });
+  const pending=page.waitForRequest(req=>req.url().includes('reference=101'));
+  await page.getByRole('button',{name:'Pretraži',exact:true}).click();
+  await pending;
+  await page.locator('#date').fill('2026-10-29');
+  release();
+  await expect(page.locator('#compare-run-101')).not.toBeChecked();
+  await expect(panel).toHaveCount(0);
+ });
+}

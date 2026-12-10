@@ -6,7 +6,7 @@ from nutrition.service import NutritionService
 
 from .baseline import reference as personal_reference
 from .health import finite
-from .running import suggestions
+from .running import matched_groups
 from .training import daily_loads, quantile, read_activities
 
 WEEK = timedelta(days=7)
@@ -18,29 +18,6 @@ METRICS = ('restingHeartRate', 'hrv', 'sleepSeconds')
 def positive(value):
     value = finite(value)
     return value if value is not None and value > 0 else None
-
-
-def comparable_runs(reference, candidates, *, match_pace=False):
-    """Match pace for pulse comparisons, or pulse for pace comparisons."""
-    pace = positive(reference['paceSecondsPerKm'])
-    pulse = positive(reference['avgHeartRate'])
-    gain = finite(reference['elevationGain'])
-    if not reference['isRun'] or pace is None or pulse is None or gain is None:
-        return []
-    matches = []
-    for candidate in suggestions(reference, candidates):
-        candidate_pace = positive(candidate['paceSecondsPerKm'])
-        candidate_pulse = positive(candidate['avgHeartRate'])
-        candidate_gain = finite(candidate['elevationGain'])
-        if candidate_pace is None or candidate_pulse is None or candidate_gain is None:
-            continue
-        if abs(candidate_gain - gain) > 20:
-            continue
-        if match_pace and abs(candidate_pace - pace) <= 10:
-            matches.append(candidate)
-        elif not match_pace and abs(candidate_pulse - pulse) <= 5:
-            matches.append(candidate)
-    return matches
 
 
 def nutrition_recovery(core, start, end):
@@ -87,11 +64,12 @@ def nutrition_recovery(core, start, end):
         ]
         workouts = []
         for activity in activities.get(key, []):
-            matches = comparable_runs(activity, previous)
+            matches, pulse_matches = matched_groups(activity, previous)
             pace = positive(activity['paceSecondsPerKm'])
             reference = median(item['paceSecondsPerKm'] for item in matches) if matches else None
             pulse = positive(activity['avgHeartRate'])
-            pulse_matches = comparable_runs(activity, previous, match_pace=True) if day == end else []
+            if day != end:
+                pulse_matches = []
             pulse_reference = mean(item['avgHeartRate'] for item in pulse_matches) if pulse_matches else None
             workouts.append({
                 'id': str(activity['id']), 'name': activity['name'], 'type': activity['type'],

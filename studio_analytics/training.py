@@ -8,10 +8,15 @@ from .health import days,finite
 def read_activities(db,start,end):
     db.row_factory=__import__('sqlite3').Row
     result=[]
-    for record in db.execute('''SELECT a.*,s.data_json FROM activities a LEFT JOIN analytics_activity_snapshots s
+    for record in db.execute('''SELECT a.*,s.data_json,s.fetched_at AS snapshot_fetched_at FROM activities a LEFT JOIN analytics_activity_snapshots s
         ON s.activity_id=a.activity_id WHERE activity_date BETWEEN ? AND ? ORDER BY activity_date,activity_id''',(str(start),str(end))):
         row=dict(record)
         item=json.loads(row['data_json']) if row.get('data_json') else {}
+        # A corrected activity date can precede a fresh detail snapshot.
+        if item.get('date') and str(item['date'])[:10] != row['activity_date']:
+            item = {}
+        item['startedAt'] = item.get('date')
+        item['archivedAt'] = row.get('snapshot_fetched_at') if item.get('startedAt') else None
         item.update({'id':row['activity_id'],'date':row['activity_date'],'name':row['name'],'type':row['sport'],
             'isRun':bool(row['is_run']),'distanceMeters':row['distance_meters'],'durationSeconds':row['duration_seconds'],
             'paceSecondsPerKm':row['pace_seconds_per_km'],'avgHeartRate':row['average_heart_rate'],

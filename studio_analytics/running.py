@@ -1,4 +1,9 @@
+from collections import Counter
+from datetime import date, datetime, timedelta
+from statistics import mean, median
+
 from .health import finite
+from .training import quantile
 
 
 def suggestions(reference,items):
@@ -8,7 +13,7 @@ def suggestions(reference,items):
     for item in items:
         d=finite(item.get('distanceMeters'))
         if str(item['id'])==str(reference['id']) or not item.get('isRun') or item.get('type')!=reference.get('type') or d is None:continue
-        if abs(d-distance)/distance<=0.1+1e-12:
+        if abs(d-distance)/distance<=DISTANCE_FRACTION+1e-12:
             r=finite(reference.get('avgHeartRate'));h=finite(item.get('avgHeartRate'))
             result.append({**item,'distanceDifferencePercent':(d/distance-1)*100,'heartRateDifference':h-r if h is not None and r is not None else None,
                 'reason':'Isti podtip i udaljenost unutar ±10 %. Ruta nije provjerena.'})
@@ -27,3 +32,140 @@ def comparison(items,same_route=False):
         item['conditions']={'weather':'unknown','surface':'unknown','route':'user_confirmed' if same_route else 'unverified'}
     return {'ok':True,'referenceId':str(reference['id']),'runs':items,'routeStatus':'Korisnik potvrdio istu poznatu rutu' if same_route else 'Ruta nije provjerena',
         'warnings':warnings,'source':'Garmin aktivnosti; usporedivost rute potvrđuje korisnik.'}
+
+DISTANCE_FRACTION = 0.1
+ASCENT_METERS = 20
+PULSE_BPM = 5
+PACE_SECONDS = 10
+REQUIRED = ('distanceMeters', 'avgHeartRate', 'paceSecondsPerKm', 'elevationGain')
+DYNAMICS = {'averageCadence': 'spm', 'groundContactTime': 'ms', 'verticalOscillation': 'cm',
+            'verticalRatio': '%', 'strideLength': 'm', 'averagePower': 'W'}
+
+
+def measured(run, key):
+    value = finite(run.get(key))
+    if value is None or value < 0 or (value == 0 and key not in ('elevationGain', 'averagePower')):
+        return None
+    return value
+
+
+def valid_day(day):
+    try:
+        return len(day) == 10 and date.fromisoformat(day).isoformat() == day
+    except ValueError:
+        return False
+
+
+def earlier_today(run, current):
+    def start(record):
+        raw = record.get('startedAt')
+        if not isinstance(raw, str) or len(raw) < 16 or raw[:10] != record['date']:
+            return None
+        try:
+            return datetime.fromisoformat(raw)
+        except ValueError:
+            return None
+    a, b = start(run), start(current)
+    return a is not None and b is not None and (a.tzinfo is None) == (b.tzinfo is None) and a < b
+
+
+def classify(reference, candidates, window=7):
+    """One reason per rejected row, independently for each matching rule."""
+    if not reference.get('isRun') or reference.get('isSauna'):
+        return
+    first = str(date.fromisoformat(reference['date']) - timedelta(days=window))
+    values = [measured(reference, k) for k in REQUIRED]
+    ids = Counter(str(r.get('id')) for r in candidates)
+    for row in candidates:
+        key = str(row.get('id', ''))
+        day = row.get('date') or ''
+        # The selected row is the subject, never a candidate.
+        if key == str(reference['id']):
+            continue
+        reason = None
+        if not key.isascii() or not key.isdigit() or len(key) > 20:
+            reason = 'invalidId'
+        elif ids[key] > 1:
+            reason = 'duplicate'
+        elif not isinstance(day, str) or not valid_day(day):
+            reason = 'invalidDate'
+        elif not first <= day <= reference['date'] or day == reference['date'] and not earlier_today(row, reference):
+            reason = 'chronology'
+        elif not row.get('isRun') or row.get('isSauna') or not reference.get('isRun') or not reference.get('type') or row.get('type') != reference['type']:
+            reason = 'subtype'
+        else:
+            other = [measured(row, k) for k in REQUIRED]
+            if None in values or None in other:
+                reason = 'missingMeasurement'
+            else:
+                distance, pulse, pace, gain = [v - base for v, base in zip(other, values)]
+                if abs(distance) > values[0] * DISTANCE_FRACTION + 1e-8:
+                    reason = 'distance'
+                elif abs(gain) > ASCENT_METERS:
+                    reason = 'ascent'
+                else:
+                    yield row, None if abs(pulse) <= PULSE_BPM else 'pulse', None if abs(pace) <= PACE_SECONDS else 'pace'
+                    continue
+        yield row, reason, reason
+
+
+def matched_groups(reference, candidates):
+    pace, pulse = [], []
+    for row, pulse_reason, pace_reason in classify(reference, candidates):
+        if pulse_reason is None:
+            pace.append(row)
+        if pace_reason is None:
+            pulse.append(row)
+    return pace, pulse
+
+
+def summary(current, values, unit, aggregation='median'):
+    n = len(values)
+    middle = median(values) if n else None
+    ref = mean(values) if n and aggregation == 'mean' else middle
+    delta = current - ref if current is not None and ref is not None else None
+    return dict(unit=unit, count=n, current=current, median=middle, reference=ref, aggregation=aggregation,
+                minimum=min(values, default=None), maximum=max(values, default=None),
+                quartiles=[quantile(values, p) for p in (0.25, 0.75)] if n >= 4 else None,
+                delta=delta, absoluteDelta=abs(delta) if delta is not None else None,
+                relativePercent=delta / ref * 100 if delta is not None and ref else None,
+                status='missingCurrent' if current is None else 'noReference' if not n else 'available')
+
+
+def explain(reference, candidates, window=7):
+    groups = []
+    observed = {key: 0 for key in REQUIRED}
+    accepted = [[], []]
+    rejected = [Counter(), Counter()]
+    for row, pulse_reason, pace_reason in classify(reference, candidates, window):
+        for key in observed:
+            observed[key] += measured(row, key) is not None
+        for i, reason in enumerate((pulse_reason, pace_reason)):
+            if reason:
+                rejected[i][reason] += 1
+            else:
+                accepted[i].append(row)
+    for i, (metric, unit, aggregation) in enumerate((('paceSecondsPerKm','s/km','median'), ('avgHeartRate','bpm','mean'))):
+        rows = sorted(accepted[i], key=lambda r: (r['date'], str(r['id'])), reverse=True)
+        members = []
+        for row in rows:
+            member = {k: row.get(k) for k in ('id', 'name', 'type', 'date', 'startedAt', 'archivedAt', *REQUIRED)}
+            member['isRun'] = True
+            member['differences'] = {k: measured(row, k) - measured(reference, k) for k in REQUIRED}
+            members.append(member)
+        excluded = sum(rejected[i].values())
+        groups.append(dict(metric=metric, accepted=members, acceptedIds=[str(r['id']) for r in rows],
+                           considered=len(rows)+excluded, excluded=excluded, reasons=dict(rejected[i]),
+                           **summary(measured(reference, metric), [measured(r, metric) for r in rows], unit, aggregation)))
+    dynamics = {}
+    for key, unit in DYNAMICS.items():
+        values = [v for row in accepted[1] if (v := measured(row, key)) is not None]
+        dynamics[key] = summary(measured(reference, key), values, unit)
+    return dict(activityId=str(reference['id']), date=reference['date'], name=reference.get('name'),
+                sport='running', subtype=reference.get('type'), archivedAt=reference.get('archivedAt'),
+                start=str(date.fromisoformat(reference['date'])-timedelta(days=window)), end=reference['date'],
+                method='prior7-run-match-v1', criteria=dict(days=window,distancePercent=DISTANCE_FRACTION*100,
+                ascentMeters=ASCENT_METERS, pulseBpm=PULSE_BPM, paceSecondsPerKm=PACE_SECONDS),
+                measurementCoverage={key: dict(current=measured(reference,key) is not None, observedRows=n)
+                                     for key,n in observed.items()},
+                groups=groups, dynamics=dynamics, dynamicsGroup='avgHeartRate')

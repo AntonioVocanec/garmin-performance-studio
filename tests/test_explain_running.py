@@ -1,0 +1,99 @@
+from datetime import date
+from types import SimpleNamespace
+import sqlite3
+import json
+import math
+import unittest
+
+from studio_analytics.running import explain, summary
+
+
+class ExplainRunningTests(unittest.TestCase):
+    def setUp(self):
+        self.target = dict(id='100', date='2026-12-10', startedAt='2026-12-10T12:00:00',
+                        type='running', isRun=True, distanceMeters=10000, elevationGain=30,
+                        avgHeartRate=140, paceSecondsPerKm=330, strideLength=1.2, averagePower=300)
+
+    def prior(self, identifier, **fields):
+        return {**self.target, 'id': str(identifier), 'date': '2026-12-03', **fields}
+
+    def test_inclusive_boundaries_and_disjoint_groups(self):
+        rows = [self.prior(1, distanceMeters=9000, elevationGain=10, avgHeartRate=145, paceSecondsPerKm=350),
+                self.prior(2, distanceMeters=11000, elevationGain=50, avgHeartRate=160, paceSecondsPerKm=320),
+                self.prior(3, distanceMeters=11000.01), self.prior(4, elevationGain=50.01),
+                self.prior(5, avgHeartRate=145.01, paceSecondsPerKm=340.01)]
+        pace, pulse = explain(self.target, rows)['groups']
+        self.assertEqual(pace['acceptedIds'], ['1'])
+        self.assertEqual(pulse['acceptedIds'], ['2'])
+        self.assertEqual(pace['reasons'], dict(distance=1, ascent=1, pulse=2))
+        self.assertEqual(pulse['reasons'], dict(distance=1, ascent=1, pace=2))
+        self.assertEqual((pace['delta'], pulse['delta']), (-20, -20))
+        self.assertEqual(pulse['accepted'][0]['differences']['distanceMeters'], 1000)
+        self.assertEqual(pace['considered'], pace['excluded'] + pace['count'])
+
+    def test_chronology_duplicates_invalid_and_treadmill(self):
+        rows = [self.target, self.prior(1, date='2026-12-02'), self.prior(2, date='2026-12-11'),
+                self.prior(3, date=self.target['date'], startedAt='2026-12-10T08:00:00'),
+                self.prior(4, date=self.target['date'], startedAt='2026-12-10T13:00:00'),
+                self.prior(5, date=self.target['date'], startedAt=None),
+                self.prior(6, date=self.target['date'], startedAt='2026-12-10T08:00:00Z'),
+                self.prior(7), self.prior(7), self.prior('invalid'), self.prior(8, type='treadmill_running'),
+                self.prior(9, avgHeartRate=math.nan), self.prior(10, elevationGain=None), self.prior(11,date='2026-12-0?')]
+        for g in explain(self.target, rows)['groups']:
+            self.assertEqual(g['acceptedIds'], ['3'])
+            self.assertEqual(g['reasons'], dict(chronology=5, duplicate=2, invalidId=1, subtype=1,
+                                                missingMeasurement=2, invalidDate=1))
+        empty = explain(self.target, [])['groups'][0]
+        self.assertEqual(empty['current'], 330)
+        self.assertIsNone(empty['reference'])
+        self.assertIsNone(empty['relativePercent'])
+
+    def test_descriptive_stats_and_pace_matched_dynamics(self):
+        rows = [self.prior(i+1, avgHeartRate=hr, paceSecondsPerKm=p, strideLength=s, groundContactTime=240)
+                for i,(hr,p,s) in enumerate([(140,350,2), (142,320,1.1),(160,330,1.2),(190,340,None),(140,335,1.3)])]
+        rep=explain(self.target,rows)
+        a,b=rep['groups']
+        self.assertEqual(a['reference'],335)
+        self.assertEqual(b['reference'],158)
+        self.assertEqual(b['median'],151)
+        self.assertEqual(b['quartiles'],[141.5,167.5])
+        self.assertEqual((b['minimum'],b['maximum']),(140,190))
+        stride=rep['dynamics']['strideLength']
+        self.assertEqual((stride['count'],stride['current'],stride['median'],stride['unit']),(3,1.2,1.2,'m'))
+        self.assertEqual(stride['delta'],0)
+        self.assertEqual(rep['dynamics']['groundContactTime']['status'],'missingCurrent')
+        self.assertEqual(rep['dynamics']['averageCadence']['count'],0)
+        self.assertEqual(rep['dynamics']['averagePower']['delta'],0)
+        self.assertIsNone(summary(0,[0,0],'W')['relativePercent'])
+        self.assertEqual(a['absoluteDelta'],5)
+        self.assertAlmostEqual(a['relativePercent'],-500/335)
+        self.assertIsNone(explain({**self.target,'avgHeartRate':None},rows)['groups'][0]['reference'])
+
+    def test_existing_activity_endpoint_joins_snapshot_and_looks_before_search_boundary(self):
+        from studio_analytics.routes import create_router
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE activities(activity_id TEXT, activity_date TEXT, name TEXT, sport TEXT, is_run INTEGER,
+              distance_meters REAL, duration_seconds REAL, pace_seconds_per_km REAL, average_heart_rate REAL,
+              training_load REAL,elevation_gain REAL);
+            CREATE TABLE analytics_activity_snapshots(activity_id TEXT,data_json TEXT,fetched_at TEXT);
+            CREATE TABLE analytics_activity_coverage(activity_date TEXT,complete INTEGER,fetched_at TEXT);
+        """)
+        for identifier, day, time in [('1','2026-12-03','09:00'),('2','2026-12-10','07:00'),('3','2026-12-10','09:00')]:
+            db.execute("INSERT INTO activities VALUES (?,?,?,'running',1,5000,1500,300,140,20,10)",(identifier,day,identifier))
+            db.execute("INSERT INTO analytics_activity_snapshots VALUES (?,?,?)",(identifier,json.dumps({'date':day+'T'+time,'strideLength':1.2}),day))
+        db.execute("INSERT INTO analytics_activity_coverage VALUES ('2026-12-03',1,'2026-12-04')")
+        core=SimpleNamespace(archive_connection=lambda:db,iso_today=lambda:date(2026,12,10))
+        endpoint=next(r.endpoint for r in create_router(core).routes if r.name=='activities')
+        result=endpoint(core.iso_today(),core.iso_today(),q='3',reference='3',offset=0,limit=1)
+        self.assertEqual(len(result['items']),1)
+        report=result['comparison']
+        self.assertEqual(report['groups'][0]['acceptedIds'],['2','1'])
+        self.assertEqual(report['archiveCoverage']['completeDates'],1)
+        self.assertEqual(report['measurementCoverage']['avgHeartRate']['observedRows'],2)
+        self.assertEqual(report['dynamics']['strideLength']['median'],1.2)
+        db.execute("UPDATE analytics_activity_snapshots SET data_json=? WHERE activity_id='3'", (json.dumps({'date':'2026-12-11','strideLength':9}),))
+        corrected = endpoint(core.iso_today(),core.iso_today(),q='',reference='3',offset=0,limit=1)['comparison']
+        self.assertIsNone(corrected['dynamics']['strideLength']['current'])
+        self.assertEqual(corrected['groups'][0]['acceptedIds'],['1'])
