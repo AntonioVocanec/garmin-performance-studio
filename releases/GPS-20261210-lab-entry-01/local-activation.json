@@ -1,0 +1,63 @@
+{
+  "releaseId": "GPS-20261210-lab-entry-01",
+  "sourceCommit": "96a14e10b12dbe66e0365743c32e1067ef678d87",
+  "verifiedAt": "2026-12-10T17:25:31+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "121cfeec638660cdcde028f509e7f544100ba901de6ce173b17f4e51fb1d0671",
+  "serverRestarted": false,
+  "verifiedFiles": {
+    "loopback": 104,
+    "tailscale": 104
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 26,
+    "tailscale": 26
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 26,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousKeysPreserved": true
+  },
+  "smoke": [
+    {
+      "origin": "http://127.0.0.1:8787",
+      "width": 1366,
+      "matchingLabDate": true,
+      "skinGraph": true,
+      "chartInViewport": true,
+      "dayReads": 1,
+      "journalReads": 1,
+      "profileReads": 1,
+      "skinReads": 1,
+      "fourModules": true,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "origin": "https://tahor.tailaa438a.ts.net",
+      "width": 390,
+      "matchingLabDate": true,
+      "skinGraph": true,
+      "chartInViewport": true,
+      "dayReads": 1,
+      "journalReads": 1,
+      "profileReads": 1,
+      "skinReads": 1,
+      "fourModules": true,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "httpErrors": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0
+}
