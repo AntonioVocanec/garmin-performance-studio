@@ -1,0 +1,149 @@
+{
+  "ranges": [
+    {
+      "case": "case-01",
+      "bounds": [
+        900,
+        2700
+      ],
+      "status": "available",
+      "reasons": [],
+      "D": 6.628226952002924,
+      "shiftGraph": 0.0022857579912054504,
+      "delta": -0.030582654013400656,
+      "shiftDelta": -2.5724327635145983e-05,
+      "within": true,
+      "shiftWithin": true
+    },
+    {
+      "case": "case-01",
+      "bounds": [
+        91,
+        211
+      ],
+      "status": "available",
+      "reasons": [],
+      "D": -8.392511877776432,
+      "shiftGraph": -0.1629526168589468,
+      "delta": 0.03754463642298056,
+      "shiftDelta": -0.038826979577621046,
+      "within": true,
+      "shiftWithin": true
+    },
+    {
+      "case": "case-01",
+      "bounds": [
+        717.0,
+        897.0
+      ],
+      "status": "available",
+      "reasons": [],
+      "D": -4.466957141411609,
+      "shiftGraph": 0.07250995800238691,
+      "delta": -0.08971823494643427,
+      "shiftDelta": 0.0003975472715245232,
+      "within": true,
+      "shiftWithin": true
+    },
+    {
+      "case": "case-03",
+      "scenario": "missing_hr",
+      "status": "unverified"
+    },
+    {
+      "case": "case-03",
+      "bounds": [
+        600,
+        2400
+      ],
+      "status": "available",
+      "reasons": [],
+      "D": -0.2348909662224674,
+      "shiftGraph": 0.006193108171825834,
+      "delta": 0.004193718059974927,
+      "shiftDelta": -0.003351915141758255,
+      "within": true,
+      "shiftWithin": true
+    },
+    {
+      "case": "case-06",
+      "bounds": [
+        301,
+        1201
+      ],
+      "status": "available",
+      "reasons": [],
+      "D": 0.9218016476630231,
+      "shiftGraph": -0.034751094122986714,
+      "delta": -0.02475804758951261,
+      "shiftDelta": -0.0018743192852443968,
+      "within": true,
+      "shiftWithin": true
+    },
+    {
+      "case": "case-02",
+      "bounds": [
+        120,
+        420
+      ],
+      "status": "unavailable",
+      "reasons": [
+        "graph_extent_mismatch"
+      ],
+      "D": null,
+      "shiftGraph": null
+    }
+  ],
+  "rangeMathMedianMs": 9.176849998766556,
+  "rangeMathMaxMs": 14.475700008915737,
+  "n": 60,
+  "wholeSessionDetailBefore": {
+    "n": 40,
+    "medianMs": 29.560150003817398,
+    "maxMs": 57.90439998963848
+  },
+  "wholeSessionDetailAfter": {
+    "n": 40,
+    "medianMs": 30.383999983314425,
+    "maxMs": 56.827599997632205
+  },
+  "phase5WholeCasesExactlyPreserved": 8,
+  "network": {
+    "incrementalGarminCallsPerRange": 0,
+    "incrementalFitDownloadsPerRange": 0
+  },
+  "productionBrowserSamples": [
+    {
+      "width": 390,
+      "access": "tailscale",
+      "rangeChecks": [
+        {
+          "available": true,
+          "applyToDisplayMs": 86,
+          "rangeCalls": 1
+        },
+        {
+          "available": false,
+          "applyToDisplayMs": 81,
+          "rangeCalls": 1
+        }
+      ]
+    },
+    {
+      "width": 1440,
+      "access": "loopback",
+      "rangeChecks": [
+        {
+          "available": true,
+          "applyToDisplayMs": 87,
+          "rangeCalls": 1
+        },
+        {
+          "available": false,
+          "applyToDisplayMs": 82,
+          "rangeCalls": 1
+        }
+      ]
+    }
+  ]
+}

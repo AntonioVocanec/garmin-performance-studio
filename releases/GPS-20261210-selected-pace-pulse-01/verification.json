@@ -1,0 +1,15 @@
+{
+  "releaseId": "GPS-20261210-selected-pace-pulse-01",
+  "sourceCommit": "9d5265eef5c1d6e8619a617ab3c0475c041eeb37",
+  "typecheck": "0 errors, 0 warnings",
+  "productionBuild": "passed, existing Vite chunk size warning",
+  "backendTests": 237,
+  "chromiumTests": 42,
+  "firefoxTests": 42,
+  "qaDatabases": "integrity ok, foreign key check empty",
+  "phase5WholeSessionComparisons": 8,
+  "physicalAndroid": "unverified",
+  "sourceProbe": "existing local archive only; no external calls",
+  "snapshot": "10 cached range reads: zero extra MCP, HTTP or FIT calls; evicted and revised snapshots rejected",
+  "rollback": "Pre-activation SQLite backup verified. Previous live assets and affected source files retained. Backend rollback and index publication preserve current user entries."
+}
