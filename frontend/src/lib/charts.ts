@@ -6,13 +6,14 @@ import {
   DataZoomComponent,
   GridComponent,
   LegendPlainComponent,
+  MarkAreaComponent,
   MarkLineComponent,
   MarkPointComponent,
   TooltipComponent,
 } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 
-echarts.use([AriaComponent, BarChart, CanvasRenderer, DataZoomComponent, GridComponent, LegendPlainComponent, LineChart, MarkLineComponent, MarkPointComponent, ScatterChart, TooltipComponent]);
+echarts.use([AriaComponent, BarChart, CanvasRenderer, DataZoomComponent, GridComponent, LegendPlainComponent, LineChart, MarkAreaComponent, MarkLineComponent, MarkPointComponent, ScatterChart, TooltipComponent]);
 
 const chartReferenceColor = "#82979f";
 
@@ -1047,6 +1048,7 @@ export function renderActivityMetric(
   unit: string,
   formatValue: ValueFormatter,
   ariaLabel: string,
+  axis?: {duration:number; selection:[number,number] | null} | null,
 ): void {
   const usable = points.filter((point) => valueOf(point, key) != null && valueOf(point, "elapsedSeconds") != null);
   const target = targetFor(id);
@@ -1060,6 +1062,7 @@ export function renderActivityMetric(
   const chartTarget = prepareTarget(id, usable, ariaLabel, 200, usable.length);
   if (!chartTarget) return;
   chartTarget.setAttribute("aria-description", `Vodoravna os prikazuje proteklo vrijeme, okomita os prikazuje ${unit}. Točke su dostupne samo ako ih Garmin zabilježi.`);
+  if(axis?.selection)chartTarget.setAttribute("aria-description",chartTarget.getAttribute("aria-description")+" Odabrani raspon: "+axis.selection.join("–")+" s od početka.");
   chartTarget.removeAttribute("aria-keyshortcuts");
   const chart = echarts.getInstanceByDom(chartTarget);
   const series = usable.map((point) => [valueOf(point, "elapsedSeconds"), valueOf(point, key)]);
@@ -1084,6 +1087,7 @@ export function renderActivityMetric(
     },
     xAxis: {
       type: "value",
+      ...(axis ? {min:0,max:axis.duration} : {}),
       axisTick: { show: false },
       axisLine: { lineStyle: { color: gridColor } },
       axisLabel: { color: textColor, fontSize: axisFont, hideOverlap: true, formatter: (rawSeconds: number) => { const seconds=Math.max(0,Math.round(Number(rawSeconds)));return `${Math.floor(seconds/60)}:${String(seconds%60).padStart(2,"0")}`; } },
@@ -1104,6 +1108,7 @@ export function renderActivityMetric(
       name: ariaLabel,
       type: "line",
       data: series,
+      markArea: axis?.selection ? {silent:true,itemStyle:{color:'rgba(166,187,198,0.2)'},data:[[{xAxis:axis.selection[0]},{xAxis:axis.selection[1]}]]} : undefined,
       showSymbol: usable.length <= 24,
       symbolSize: 4,
       connectNulls: false,

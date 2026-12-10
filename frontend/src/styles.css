@@ -530,3 +530,11 @@ html{scroll-padding-top:116px}
 }
 #daily-check-in[aria-busy="true"] > .layout-2,
 #journal-load-error:not([hidden]) + .layout-2 { visibility:hidden; }
+
+.session-range-controls { margin-block: .75rem; }
+.session-range-controls [role=group], .session-range-controls form:not([hidden]) { display:flex; flex-wrap:wrap; align-items:end; gap:.5rem; }
+.session-range-controls [aria-pressed=true] { border-color:currentColor; }
+.session-range-controls label { display:grid; gap:.25rem; }
+.session-range-controls input { width:7rem; max-width:100%; }
+.session-range-controls small, .session-range-controls output { flex-basis:100%; }
+.session-range-controls form { margin-block:.75rem; }

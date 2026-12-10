@@ -1016,3 +1016,46 @@ test("rejects too many PDF files without sending them for analysis", async ({ pa
   await expect(page.locator("#blood-lab-analyze")).toBeDisabled();
   expect(bloodLabUploads).toHaveLength(0);
 });
+
+test('manual pace and pulse range uses applied snapshot, handles races and expiry',async ({page})=>{
+  await mockDashboardApi(page);
+  let hold=false, release: (()=>void)|undefined, expired=false;
+  await page.route('**/api/activities/*/pace-pulse?**',async route=>{
+    const url=new URL(route.request().url()),id=url.pathname.split('/')[3];
+    if(hold){hold=false;await new Promise<void>(r=>{release=r});}
+    if(expired){expired=false;await route.fulfill({status:409,json:{ok:false}});return;}
+    const start=Number(url.searchParams.get('start')),end=Number(url.searchParams.get('end'));
+    await route.fulfill({json:{ok:true,activityId:id,snapshotId:'fixture-'+id,scope:'selected_range',method:'selected-range-speed-hr-v1',
+      status:'available',startSeconds:start,endSeconds:end,durationSeconds:end-start,changePercent:2,limitations:[],reasons:[],sourceState:{summary:'available',chart:'available'},
+      halves:[0,1].map(i=>({startSeconds:start+i*(end-start)/2,endSeconds:start+(i+1)*(end-start)/2,coverage:1,meanHR:140,meanSignal:3,
+        activeSeconds:(end-start)/2,supportedSeconds:(end-start)/2,longestGap:0,pairedPoints:12,paceSecondsPerKm:333}))}});
+  });
+  await page.goto('/');await showView(page,'Trening & Load');await openDisclosure(page,'gear-activity-disclosure');
+  const box=page.locator('#session-pace-pulse'),body=box.locator('.session-comparison-body');
+  const choose=(id:string)=>page.locator('.activity-select[data-activity-id="'+id+'"]').click();
+  await choose('1001');await openDisclosure(page,'session-pace-pulse');
+  const open=box.getByRole('button',{name:'Odabrani dio'}),whole=box.getByRole('button',{name:'Cijeli trening'});
+  const a=box.getByLabel('Od',{exact:true}),b=box.getByLabel('Do',{exact:true});
+  await open.focus();await open.press('Enter');await expect(a).toBeFocused();
+  for(const width of [320,360,390,1440]){
+    await page.setViewportSize({width,height:720});
+    expect(await box.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
+  await a.fill('1:00');await b.fill('8:00');await b.press('Tab');await page.keyboard.press('Enter');
+  await expect(body).toContainText('Odabrani dio · 1:00–8:00');
+  const graph=page.locator('#activity-hr-chart');
+  await expect(graph).toHaveAttribute('aria-description',/60–480/);
+  await a.fill('2:00');await expect(body).toContainText('1:00–8:00');
+  hold=true;
+  const started=page.waitForRequest(r=>r.url().includes('start=120'));
+  await b.press('Enter');await started;
+  await a.fill('3:00');await b.press('Enter');await expect(body).toContainText('3:00–8:00');release?.();
+  await choose('1003');await expect(body).not.toContainText('3:00–8:00');
+  await choose('1001');await expect(body).toContainText('3:00–8:00');
+  expired=true;await b.fill('9:00');await b.press('Enter');await expect(box.getByRole('button',{name:'Ponovno učitaj detalje'})).toBeVisible();
+  await box.getByRole('button',{name:'Ponovno učitaj detalje'}).click();await expect(body).toContainText('3:00–9:00');
+  hold=true;const inflight=page.waitForRequest(r=>r.url().includes('end=600'));await b.fill('10:00');await b.press('Enter');await inflight;
+  await whole.click();release?.();await expect(body).toContainText('Cijeli trening');await expect(graph).not.toHaveAttribute('aria-description',/Odabrani raspon/);
+  await open.click();hold=true;const last=page.waitForRequest(r=>r.url().includes('pace-pulse?'));await b.press('Enter');await last;
+  await choose('1003');release?.();await expect(body).toContainText('Granice pauze');await expect(body).not.toContainText('Odabrani dio ·');
+});

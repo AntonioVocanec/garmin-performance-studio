@@ -431,6 +431,22 @@ def source_cache_key(path, params):
     return "garmin:" + path + "?" + json.dumps(params or {}, sort_keys=True, separators=(",", ":"))
 
 
+def cached_activity_sources(paths):
+    # Entries are replaced on refresh. Readers retain immutable payloads for this calculation.
+    with _data_cache_lock:
+        now = time.monotonic()
+        result = {}
+        for name in ('summary', 'chart'):
+            key = source_cache_key(*paths[name])
+            entry = _data_cache.get(key)
+            if not entry or now-entry[0] >= _LKG_TTL:
+                return None
+            cached = entry[1]
+            # A detail read during a quota cooldown serves the same payload as stale.
+            result[name] = {**cached, 'freshness':'stale'} if _cooldown(_source_scope(key)) else cached
+        return result
+
+
 def safe_call(
     path: str,
     params: dict[str, object] | None = None,
@@ -452,7 +468,10 @@ def safe_call(
                 raise GarminError("Garmin je privremeno ograničio ovaj izvor.", 429) from exc
             if data is None:
                 data = garmin_get(path, params)
-            return {"ok": True, "data": data}
+            result = {"ok": True, "data": data}
+            if path.startswith("activity-service/activity/"):
+                result["_activityVersion"] = uuid.uuid4().hex
+            return result
         except GarminError as exc:
             if exc.status == 429:
                 _limit(scope, exc.retry_after)

@@ -537,8 +537,7 @@ def get_ecg_detail(ecg_id: str, force: bool = False) -> dict[str, object]:
     return core.safe_garmin_ecg_detail_call(ecg_id, force_refresh=force)
 
 
-@app.get("/api/activities/{activity_id}", tags=["activities"])
-def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, object]:
+def _catalog_activity(activity_id: str):
     if not activity_id.isascii() or not activity_id.isdigit() or len(activity_id) > 20:
         raise HTTPException(status_code=400, detail="ID aktivnosti nije valjan.")
     try:
@@ -555,7 +554,7 @@ def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, obje
     if row is None:
         raise HTTPException(status_code=404, detail="Aktivnost nije pronađena u dostupnoj povijesti.")
 
-    activity = core.normalize_activity_item({
+    return core.normalize_activity_item({
         "activityId": row[0],
         "startTimeLocal": row[1],
         "activityName": row[2],
@@ -566,7 +565,10 @@ def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, obje
         "activityTrainingLoad": row[9],
         "elevationGain": row[10],
     })
-    paths = {
+
+
+def _detail_paths(activity_id):
+    return {
         "summary": (f"activity-service/activity/{activity_id}", None),
         "chart": (
             f"activity-service/activity/{activity_id}/details",
@@ -574,6 +576,44 @@ def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, obje
         ),
         "workouts": (f"activity-service/activity/{activity_id}/workouts", None),
     }
+
+def _source_state(source):
+    if not source.get('ok'):return 'unavailable'
+    if source.get('freshness')=='stale':return 'stale'
+    return 'partial' if source.get('partial') else 'available'
+
+
+def _comparison_snapshot(activity,sources):
+    from hashlib import sha256
+    from studio_analytics.pace_pulse import METHOD,RANGE_METHOD
+    parts=[METHOD,RANGE_METHOD]
+    for key in ('summary','chart'):
+        revision=sources[key].get('_activityVersion')
+        if not revision:return None
+        parts.extend([revision,_source_state(sources[key])])
+    parts.extend(activity.get(k) for k in ('id','date','type','isRun','isSauna','durationSeconds','distanceMeters'))
+    return sha256(repr(parts).encode()).hexdigest()
+
+
+@app.get('/api/activities/{activity_id}/pace-pulse',tags=['activities'])
+def get_selected_pace_pulse(activity_id:str,snapshot:str,start:float,end:float):
+    from studio_analytics.pace_pulse import compare_session
+    activity=_catalog_activity(activity_id)
+    sources=core.cached_activity_sources(_detail_paths(activity_id))
+    if not sources or not snapshot or snapshot!=_comparison_snapshot(activity,sources):
+        raise HTTPException(409,'Snimka aktivnosti se promijenila ili je istekla. Ponovno učitaj detalje.')
+    summary,chart=sources['summary'],sources['chart']
+    try:
+        report=compare_session(activity,summary['data'],chart['data'],_source_state(summary),_source_state(chart),bounds=(start,end))
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
+    return {**report,'ok':True,'snapshotId':snapshot}
+
+
+@app.get("/api/activities/{activity_id}", tags=["activities"])
+def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, object]:
+    activity=_catalog_activity(activity_id)
+    paths=_detail_paths(activity_id)
     with core.ThreadPoolExecutor(max_workers=3) as pool:
         futures = {
             name: pool.submit(core.safe_call, path, params, force)
@@ -594,11 +634,15 @@ def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, obje
                                     summary if isinstance(summary, dict) else {}, activity, chart_status)
     if activity.get('isRun') and not activity.get('isSauna'):
         from studio_analytics.pace_pulse import compare_session
-        summary_result = results['summary']
-        summary_status = ('unavailable' if not summary_result.get('ok') else
-                          'stale' if summary_result.get('freshness') == 'stale' else
-                          'partial' if summary_result.get('partial') else 'available')
-        detail['sessionPacePulse'] = compare_session(activity, summary_data, chart_data, summary_status, chart_status)
+        aligned_trace=[]
+        report=compare_session(activity,summary_data,chart_data,_source_state(results['summary']),chart_status,
+                               trace_out=aligned_trace)
+        report['snapshotId']=_comparison_snapshot(activity,results)
+        report['traceAligned']=bool(aligned_trace)
+        if aligned_trace:
+            detail['trace']=aligned_trace
+            detail['traceAvailable']=bool(chart_data.get('detailsAvailable',True))
+        detail['sessionPacePulse']=report
     detail["dataQuality"]["structure"] = {"plannedSteps": sum(len(w["steps"]) for w in detail["workouts"]),
                                           "splitSummaries": len(detail["splits"]), "executedStepBoundaries": "unknown"}
     detail["gear"] = gear_result.get("data") if gear_result.get("ok") else {

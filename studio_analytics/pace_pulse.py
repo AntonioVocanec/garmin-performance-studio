@@ -112,7 +112,11 @@ MIN_SECONDS = 120
 MIN_PAIRED_POINTS = 6
 
 
-def compare_session(activity, detail, chart, summary_state='available', chart_state='available'):
+RANGE_METHOD = 'selected-range-speed-hr-v1'
+
+
+def compare_session(activity, detail, chart, summary_state='available', chart_state='available',
+                    *, bounds=None, trace_out=None):
     """Only activity-service summaryDTO.duration has the validated timer mapping."""
     identifier=str(activity.get('id'))
     reasons=[]
@@ -122,6 +126,12 @@ def compare_session(activity, detail, chart, summary_state='available', chart_st
                 timeBasis=None,startUTC=None,elapsedSeconds=None,timerSeconds=None,halves=[],
                 firstPointSeconds=None,lastPointSeconds=None,sampling=None,changePercent=None,
                 limitations=['whole_session','sampled_chart'])
+    if bounds is not None:
+        lo,hi=bounds
+        if not number(lo) or not number(hi) or not 0<=lo<hi:
+            raise ValueError('Nevaljane vremenske granice odabira.')
+        result.update(method=RANGE_METHOD,scope='selected_range',startSeconds=lo,endSeconds=hi,
+                      durationSeconds=hi-lo,limitations=['user_selected','sampled_chart'],boundarySensitivityPP=None)
     if 'treadmill' in str(activity.get('type','')):
         result['limitations'].append('treadmill_context_unknown')
     if not isinstance(detail,dict):detail={}
@@ -151,9 +161,11 @@ def compare_session(activity, detail, chart, summary_state='available', chart_st
     if not all(number(v) and v>0 for v in (elapsed,timer)):
         reasons.append('unknown_duration')
         return result
+    lo,hi=bounds if bounds is not None else (0,elapsed)
+    if hi>elapsed:raise ValueError('Odabir završava nakon kraja aktivnosti.')
     if timer>elapsed+2:reasons.append('clock_mismatch')
     elif elapsed-timer>2:reasons.append('pause_boundaries_unknown')
-    if elapsed<MIN_SECONDS:reasons.append('too_short')
+    if hi-lo<MIN_SECONDS:reasons.append('range_too_short' if bounds else 'too_short')
     local_date=str(activity.get('date') or '')[:10]
     summary_date=str(summary.get('startTimeLocal') or '')[:10]
     if local_date and summary_date and local_date!=summary_date:reasons.append('source_revision_unconfirmed')
@@ -189,8 +201,35 @@ def compare_session(activity, detail, chart, summary_state='available', chart_st
     if any(r in reasons for r in ('pause_boundaries_unknown','unknown_clock','clock_mismatch','source_revision_unconfirmed')):
         result['reasons']=list(dict.fromkeys(reasons))
         return result
+    if trace_out is not None and points and 'graph_extent_mismatch' not in reasons:
+        for t,values in points:
+            speed=values.get('speed')
+            trace_out.append(dict(elapsedSeconds=t,heartRate=values.get('heartRate'),powerWatts=values.get('power'),
+                                  speedMetersPerSecond=speed,paceSecondsPerKm=1000/speed if speed and speed>0 else None))
+    if bounds and any(r in reasons for r in ('range_too_short','graph_extent_mismatch','no_timed_samples','unknown_unit_heartRate','unknown_unit_speed','missing_speed','missing_heartRate')):
+        return result
     support=supports(src,'speed')
-    for i,window in enumerate(halves([(0,elapsed)],0,elapsed),1):
+    result['halves'],local=range_halves(support,lo,hi)
+    if bounds:
+        result['channelCoverage'] = channel_coverage(points,limit,result['halves'])
+    reasons.extend(local)
+    change=drift(result['halves'])
+    if change is None and not reasons:reasons.append('undefined_ratio')
+    if not reasons:
+        result.update(status='available',changePercent=change)
+        if bounds:
+            trimmed,issues=range_halves(support,lo+2,hi-2)
+            probe=drift(trimmed)
+            if not issues and probe is not None:
+                result['boundarySensitivityPP']=probe-change
+                if abs(probe-change)>1:result['limitations'].append('boundary_sensitive')
+    result['reasons']=list(dict.fromkeys(reasons))
+    return result
+
+
+def range_halves(support,start,end):
+    parts=[];reasons=[]
+    for i,window in enumerate(halves([(start,end)],start,end),1):
         a,b=window[0]
         part=integrate(support,window)
         times={t for lo,hi,*_ in support if lo<b and hi>a for t in (lo,hi) if a<=t<=b}
@@ -204,9 +243,24 @@ def compare_session(activity, detail, chart, summary_state='available', chart_st
         if any(v is not None and not number(v) for v in part.values()):
             reasons.append('nonfinite_result')
             part={k:v if number(v) else None for k,v in part.items()}
-        result['halves'].append(part)
-    change=drift(result['halves'])
-    if change is None and not reasons:reasons.append('undefined_ratio')
-    if not reasons:result.update(status='available',changePercent=change)
-    result['reasons']=list(dict.fromkeys(reasons))
-    return result
+        parts.append(part)
+    return parts,reasons
+
+
+def channel_coverage(points, limit, halves):
+    coverage = []
+    for half in halves:
+        start, end = half['startSeconds'], half['endSeconds']
+        seconds = dict(heartRate=0.,speed=0.)
+        for (a, first), (b, last) in zip(points,points[1:]):
+            if a >= end:
+                break
+            overlap = min(b,end) - max(a,start)
+            if overlap <= 0 or b-a > limit:
+                continue
+            for key in seconds:
+                x,y = first.get(key),last.get(key)
+                if number(x) and number(y) and min(x,y)>=0 and (key!='heartRate' or min(x,y)>0):
+                    seconds[key] += overlap
+        coverage.append({key:value/(end-start) for key,value in seconds.items()})
+    return coverage

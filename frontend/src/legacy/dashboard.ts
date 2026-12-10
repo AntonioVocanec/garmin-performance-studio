@@ -1,6 +1,7 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
 import {strideMeters,referenceNote} from '../lib/analyticsApi';
 import { freshDaily, previousDaily, onRemoteNutritionChange } from '../lib/dailyNutritionCache';
+import {activityRange} from '../lib/activityRange';
 import {renderSessionComparison} from '../lib/sessionPacePulse';
 import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, hasGarminSources, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
 import { delayedDayFeedback } from "../lib/dayLoading";
@@ -1196,6 +1197,14 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   };
   let activityController=null,visibleActivities=[],selectedActivityId=null,selectedTraceMetric="heartRate";
   const activityDetailCache=new Map();
+  let activityRender=0;
+  const range=activityRange($("session-pace-pulse"),()=>{
+    const row=activityDetailCache.get(selectedActivityId);
+    if(row)renderActivityCard(row.activity,row.detail,row.message);
+  },()=>{
+    const row=activityDetailCache.get(selectedActivityId);
+    if(row){activityDetailCache.delete(selectedActivityId);void selectActivity(selectedActivityId,false,row.activity)}
+  });
   const activityMetric=(label,value)=>`<div class="activity-stat"><b>${value}</b><span>${label}</span></div>`;
   const activityTraceMetrics=[
     {key:"heartRate",label:"Puls",unit:"bpm",color:chartColors.sky,title:"Puls tijekom aktivnosti",format:value=>num(value,0)},
@@ -1207,7 +1216,11 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const kind=isSauna?`<span class="activity-kind sauna">🧖 SAUNA</span>`:isRun?`<span class="activity-kind run">🏃 TRČANJE</span>`:`<span class="activity-kind">${escapeHtml(humanType(activity.type))}</span>`;
     const aerobicEffect=detail.aerobicTrainingEffect??activity.trainingEffect;
     const extras=[trainingLoad!=null?`Load ${num(trainingLoad,0)}`:"",aerobicEffect!=null?`Aerobic TE ${num(aerobicEffect,1)}`:"",detail.anaerobicTrainingEffect!=null?`Anaerobic TE ${num(detail.anaerobicTrainingEffect,1)}`:""].filter(Boolean);
-    renderSessionComparison($("session-pace-pulse"),isRun,detail.sessionPacePulse,String(activity.id),loading);
+    const renderId=++activityRender;
+    const displayed=range(isRun&&!loading?detail.sessionPacePulse:undefined);
+    const axis=detail.sessionPacePulse?.traceAligned?{duration:detail.sessionPacePulse.elapsedSeconds,
+      selection:displayed?.scope==='selected_range'?[displayed.startSeconds,displayed.endSeconds]:null}:null;
+    renderSessionComparison($("session-pace-pulse"),isRun,displayed,String(activity.id),loading);
     const quality = !loading && detail.dataQuality;
     $("activity-data-quality").hidden = !quality;
     if (quality) {
@@ -1267,7 +1280,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("activity-chart-title").textContent=selectedMetric?.title||"Tijek aktivnosti";
     $("activity-chart-unit").textContent=selectedMetric?.unit||"proteklo vrijeme";
     if(loading){disposeChartsInside($("activity-hr-chart"));$("activity-hr-chart").innerHTML=`<div class="empty-chart">Učitavam detalje i vremenske uzorke aktivnosti…</div>`;$("activity-chart-note").textContent="Dohvaćam Garminove detaljne podatke."}
-    else if(selectedMetric){const metricCount=trace.filter(point=>point[selectedMetric.key]!=null&&point.elapsedSeconds!=null).length,activityId=String(activity.id??selectedActivityId);void chartModule().then(module=>{if(selectedActivityId===activityId)module.renderActivityMetric("activity-hr-chart",trace,selectedMetric.key,selectedMetric.color,selectedMetric.unit,selectedMetric.format,`${selectedMetric.title} · ${activity.name||humanType(activity.type)}`)});$("activity-chart-note").textContent=`${num(metricCount)} uzoraka · proteklo vrijeme · dostupni Garminovi zapisi.`}
+    else if(selectedMetric){const metricCount=trace.filter(point=>point[selectedMetric.key]!=null&&point.elapsedSeconds!=null).length,activityId=String(activity.id??selectedActivityId);void chartModule().then(module=>{if(renderId===activityRender&&selectedActivityId===activityId)module.renderActivityMetric("activity-hr-chart",trace,selectedMetric.key,selectedMetric.color,selectedMetric.unit,selectedMetric.format,`${selectedMetric.title} · ${activity.name||humanType(activity.type)}`,axis)});$("activity-chart-note").textContent=`${num(metricCount)} uzoraka · proteklo vrijeme · dostupni Garminovi zapisi.`+(displayed?.scope==='selected_range'&&!axis?' Vremenska os nije potvrđena za označavanje odabira.':'')}
     else{disposeChartsInside($("activity-hr-chart"));$("activity-hr-chart").innerHTML=`<div class="empty-chart">${escapeHtml(message||"Garmin nije vratio dovoljno vremenskih uzoraka za graf ove aktivnosti.")}</div>`;$("activity-chart-note").textContent=averageHeartRate!=null?`Sažetak sadrži prosječni puls (${num(averageHeartRate)} bpm), ali nema vremenskih uzoraka za graf.`:"Nema dostupnih vremenskih uzoraka za graf."}
   };
   const renderActivityList=(activities,selectedId,activitySource=lastDashboardPayload?.sources?.activities)=>{

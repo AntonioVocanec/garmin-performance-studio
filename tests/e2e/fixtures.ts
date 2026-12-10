@@ -482,8 +482,8 @@ export async function mockDashboardApi(page: import("@playwright/test").Page, op
           distanceMeters: sauna ? null : 5_000,
           durationSeconds: sauna ? 2_300 : 1_800,
           traceAvailable: true,
-          sessionPacePulse: sauna?undefined:{activityId:id,method:'whole-session-speed-hr-v1',status:id==='1001'?'available':'unavailable',reasons:id==='1001'?[]:['pause_boundaries_unknown'],changePercent:id==='1001'?-0.001:null,
-            sourceState:{summary:'available',chart:'available'},limitations:[],halves:id==='1001'?[0,1].map(i=>({startSeconds:900*i,endSeconds:900*(i+1),activeSeconds:900,supportedSeconds:899,longestGap:1,coverage:899/900,meanHR:145,meanSignal:3,paceSecondsPerKm:333.33})):[]},
+          sessionPacePulse: sauna?undefined:{activityId:id,elapsedSeconds:1800,traceAligned:true,snapshotId:'fixture-'+id,scope:'whole_session',method:'whole-session-speed-hr-v1',status:id==='1001'?'available':'unavailable',reasons:id==='1001'?[]:['pause_boundaries_unknown'],changePercent:id==='1001'?-0.001:null,
+            sourceState:{summary:'available',chart:'available'},limitations:[],halves:id==='1001'?[0,1].map(i=>({startSeconds:900*i,endSeconds:900*(i+1),pairedPoints:90,activeSeconds:900,supportedSeconds:899,longestGap:1,coverage:899/900,meanHR:145,meanSignal:3,paceSecondsPerKm:333.33})):[]},
           dataQuality: {status:"sampled",timing:{rows:3,gaps:0},pairs:{"heartRate+speed":{valid:sauna?0:3}}},
           trace: [
             { elapsedSeconds: 0, heartRate: sauna ? 100 : 120, ...(!sauna ? { paceSecondsPerKm: 380, powerWatts: 235 } : {}) },
