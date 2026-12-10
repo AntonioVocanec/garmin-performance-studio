@@ -2010,6 +2010,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   $("blood-lab-consent").addEventListener("change",syncBloodLabControls);
   $("blood-lab-form").addEventListener("submit",async event=>{
     event.preventDefault();if(!bloodLabFiles.length||!$("blood-lab-consent").checked||bloodLabBusy||bloodLabAnalysis||!bloodLabAiConfigured)return;
+    bloodLabAvailability.textContent="";
     bloodLabBusy=true;syncBloodLabControls();bloodLabAnalyzeButton.textContent="Čitam nalaze…";bloodLabStatus.className="journal-status";bloodLabStatus.textContent=`Šaljem PDF nalaze (${num(bloodLabFiles.length)}) na zajedničku analizu. Izvorne datoteke se ne spremaju.`;
     try{
       const response=await analyzeBloodLabPdfs(bloodLabFiles);bloodLabAnalysis=response.analysis;bloodLabReview.innerHTML=renderBloodLabAnalysis(bloodLabAnalysis,true);bloodLabReview.hidden=false;bloodLabStatus.textContent=`Očitanje je spremno. Prije spremanja usporedi vrijednosti s PDF nalazima.`;

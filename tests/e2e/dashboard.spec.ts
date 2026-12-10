@@ -945,6 +945,10 @@ test("shows unavailable hydration instead of an unrecorded or zero value", async
 
 test("uploads, reviews, saves and deletes a blood report with explicit AI consent", async ({ page }) => {
   const { bloodLabWrites, bloodLabUploads, bloodLabReports } = await mockDashboardApi(page);
+  await page.route("**/api/lab-reports", async route => {
+    if(route.request().method()!=="GET")return route.fallback();
+    await route.fulfill({ json:{ ok:true, aiConfigured:true, aiStatus:{state:"request_error"}, reports:bloodLabReports } });
+  });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#blood-labs");
   await expect(page.getByRole("tab", { name: "Laboratorij" })).toHaveAttribute("aria-selected", "true");
@@ -958,6 +962,7 @@ test("uploads, reviews, saves and deletes a blood report with explicit AI consen
   await page.locator("#blood-lab-analyze").click();
 
   await expect(page.locator("#blood-lab-review")).toBeVisible();
+  await expect(page.locator("#blood-lab-availability")).toBeEmpty();
   await expect(page.getByRole("textbox", { name: "Naziv analize 1" })).toHaveValue("Hemoglobin");
   await expect(page.locator("#blood-lab-review")).toContainText("traži provjeru");
   await page.locator('#blood-lab-review [data-blood-field="valueText"]').fill("143");
