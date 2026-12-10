@@ -449,7 +449,7 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
       id:'test-vitamin-a',name:'Testna namirnica',meal:'lunch',quantity:'100',unit:'g',
       nutrients:{},micronutrients:vitaminAForms,
     }] : [];
-    return route.fulfill({json:{ok:true,data:{date,complete:false,entries:diaryEntries,targets:{},
+    return route.fulfill({json:{ok:true,data:{date,complete:false,entries:diaryEntries,targets:{},micronutrientGoals:date===boundaries?{"vitamin-b12":2.499}:{},
       nutrients:{},micronutrients}}});
   });
   await page.route('**/api/nutrition/energy?*',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
@@ -458,11 +458,20 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
   const panel=page.getByRole('article',{name:'Vitamini i minerali'});
   await expect(panel.getByText('0 mg',{exact:true})).toBeVisible();
-  await expect(panel.getByText('Najmanje 22 mg',{exact:true})).toBeVisible();
+  await expect(panel.getByText('Najmanje 21,5 mg',{exact:true})).toBeVisible();
   await expect(panel.getByText('0 %',{exact:true})).toBeVisible();
   await expect(panel.getByText('najmanje 26 %',{exact:true})).toBeVisible();
   const b12 = panel.getByRole('listitem').filter({hasText:'Vitamin B12'});
+  await expect(b12.locator('summary')).toContainText('3,125 µg / 2,5 µg');
   await expect(b12.getByText('125 %',{exact:true})).toBeVisible();
+  for(const width of [390,320]){
+    await page.setViewportSize({width,height:844});
+    const row=b12.locator('summary');
+    await row.scrollIntoViewIfNeeded();
+    expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await panel.evaluate(el=>el.scrollIntoView({block:'start'}));
+    await page.screenshot({path:test.info().outputPath('micro-'+width+'.png')});
+  }
   await expect(b12.locator('.reference-fill')).toHaveAttribute('style','width: 100%;');
   const vitaminA = panel.locator('summary').filter({has:page.getByText('Vitamin A',{exact:true})});
   await expect(vitaminA.getByText('800 µg',{exact:true})).toBeVisible();
@@ -483,6 +492,7 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await expect(panel.getByText('najmanje 7 %',{exact:true})).toBeVisible();
   const showAll = panel.getByRole('button',{name:'Prikaži sve',exact:true});
   if (await showAll.isVisible()) await showAll.click();
+  await expect(b12.locator('summary')).toContainText('2,501 µg / 2,499 µg');
   await expect(b12.getByText('> 100 %',{exact:true})).toBeVisible();
   await expect(panel.getByRole('listitem').filter({hasText:'Kalcij'}).getByText('100 %',{exact:true})).toBeVisible();
   const iodine = panel.getByRole('listitem').filter({hasText:'Jod'});
@@ -612,11 +622,11 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
     }
   }
   const dayTotals:[string,string|null,string|null][][]=[
-    [['Vitamin C','75 mg','75'],['Željezo','1 mg','0.5'],['Vitamin B12',null,null]],
-    [['Vitamin C','72 mg','72'],['Željezo','2 mg','2.24'],['Vitamin B12','Najmanje 1 µg','0.6']],
-    [['Vitamin C','75 mg','75'],['Željezo','1 mg','0.7'],['Vitamin B12',null,null]],
-    [['Vitamin C','Najmanje 0 mg','0'],['Željezo','4 mg','3.85'],['Vitamin B12','Najmanje 3 µg','3']],
-    [['Vitamin C','23 mg','22.5'],['Željezo','1 mg','0.55'],['Vitamin B12','Najmanje < 1 µg','0.125']],
+    [['Vitamin C','75 mg','75'],['Željezo','0,5 mg','0.5'],['Vitamin B12',null,null]],
+    [['Vitamin C','72 mg','72'],['Željezo','2,24 mg','2.24'],['Vitamin B12','Najmanje 0,6 µg','0.6']],
+    [['Vitamin C','75 mg','75'],['Željezo','0,7 mg','0.7'],['Vitamin B12',null,null]],
+    [['Vitamin C','Najmanje 0 mg','0'],['Željezo','3,85 mg','3.85'],['Vitamin B12','Najmanje 3 µg','3']],
+    [['Vitamin C','22,5 mg','22.5'],['Željezo','0,55 mg','0.55'],['Vitamin B12','Najmanje 0,125 µg','0.125']],
   ];
   const meals:[string,string,string][][]=[
     [['food',berries.id,'125']],
@@ -643,14 +653,14 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
       await expect(sources).toBeHidden();
       const b12=panel.getByRole('group',{name:'Izvori · Vitamin B12'});
       await expect(b12.getByRole('list',{name:'Ručak'})).toContainText('Nema podatka');
-      await expect(b12.getByRole('list',{name:'Večera'})).toContainText('1 µg');
+      await expect(b12.getByRole('list',{name:'Večera'})).toContainText('0,6 µg');
     }
     if(i===4){
       await expect(panel.getByRole('group',{name:'Izvori · Vitamin B12'})).toBeHidden();
       await panel.getByText('Vitamin B12',{exact:true}).click();
       const source=panel.getByRole('group',{name:'Izvori · Vitamin B12'});
       await expect(source.getByRole('listitem')).toContainText(meatAndVeg.name);
-      await expect(source.getByRole('listitem')).toContainText('Najmanje < 1 µg');
+      await expect(source.getByRole('listitem')).toContainText('Najmanje 0,125 µg');
     }
   }
 
@@ -661,7 +671,7 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
   await editor.getByLabel(/Količina ·/).fill('100');
   await editor.getByRole('button',{name:'Spremi količinu'}).click();
   await expect(editor).toBeHidden();
-  await check(days[0],1,[['Vitamin C','60 mg','60'],['Željezo','< 1 mg','0.4'],['Vitamin B12',null,null]]);
+  await check(days[0],1,[['Vitamin C','60 mg','60'],['Željezo','0,4 mg','0.4'],['Vitamin B12',null,null]]);
   await page.getByRole('tab',{name:'Energija',exact:true}).click();
   await expect(complete).not.toBeChecked();
   await selectDay(days[4]);

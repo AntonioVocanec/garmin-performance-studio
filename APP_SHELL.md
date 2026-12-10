@@ -84,3 +84,5 @@ Isti sintetički podaci, lokalni poslužitelj i Chromium. Za svaki prolaz koriš
 | API zahtjevi kroz cijeli tok | 19 | 19 |
 
 U cijelom toku do otvorenog izbornika preglednik je učitao 20 odnosno 44 različita SVG-a. Novi katalog dodaje 310.178 bajtova izvornih lokalnih ilustracija. Tijekom oba mjerenja bilo je nula zahtjeva prema vanjskim domenama. Analitički API i operacije Garmin, FIT i AI zadržavaju prethodni opseg. Usporedba opisuje lokalni sintetički tok, s malim brojem ponavljanja.
+
+Mjerenja u tablici odnose se na pregledani kandidat 911a987. Vrijeme izbornika počinje neposredno prije Playwright klika na okidač i završava nakon potvrde vidljivosti dijaloga. Spremnost tražilice i dekodiranje ilustracija nisu uvjeti završetka. Uzrok razlike u izmjerenim vremenima izbornika i Laboratorija nije utvrđen.

@@ -167,7 +167,7 @@ test('recalculates the recipe and one portion independently while editing',async
   await expect(amount('Proteini')).toHaveText('Najmanje 1 g');
   await expect(amount('Masti')).toHaveText('0 g');
   await expect(amount('Vlakna')).toHaveText('Nema podatka');
-  await expect(amount('Vitamin C')).toHaveText('Najmanje 3 mg');
+  await expect(amount('Vitamin C')).toHaveText('Najmanje 2,5 mg');
   await portions.fill('0');
   await expect(preview.getByRole('status')).toContainText('Provjeri količine');
   await expect(preview.locator('dl')).toHaveCount(0);
@@ -182,7 +182,7 @@ test('recalculates the recipe and one portion independently while editing',async
   await expect(page.getByText('120 kcal ukupno · 20 kcal po porciji')).toBeVisible();
   await page.getByRole('button',{name:'Broj porcija · 6',exact:true}).click();
   await expect(amount('Energija')).toHaveText('20 kcal');
-  await expect(amount('Vitamin C')).toHaveText('Najmanje 3 mg');
+  await expect(amount('Vitamin C')).toHaveText('Najmanje 2,5 mg');
 });
 
 test('twelve-portion recipe separates scaling from confirmed intake and preserves its declaration', async({page,request})=>{

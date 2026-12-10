@@ -251,7 +251,7 @@ test('previews two declared foods from a photo before confirming the meal', asyn
   await blueberries.getByLabel('Količina · g').fill('75');
   await expect(photo.getByText('Ukupna energija obroka · 125 kcal')).toBeVisible();
   await blueberries.getByText('Vitamini i minerali',{exact:true}).click();
-  await expect(blueberries.getByText('Magnezij · 8 mg',{exact:true})).toBeVisible();
+  await expect(blueberries.getByText('Magnezij · 7,5 mg',{exact:true})).toBeVisible();
   await photo.getByRole('button',{name:'Spremi obrok',exact:true}).click();
   await expect(photo).toBeHidden();
   const saved=(await diary()).entries;

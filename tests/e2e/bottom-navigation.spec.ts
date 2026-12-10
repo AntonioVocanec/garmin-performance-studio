@@ -30,6 +30,13 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   await tabs.nth(0).click();
   const links=dock.getByRole('link');
   await links.first().click();await links.nth(1).click();
+  const heading=page.locator('#training-plan h2').first();
+  await expect(heading).toHaveText('Trening');
+  await expect(page.locator('#training-decision > summary')).toContainText('Današnji trening');
+  if(width===390 || width===1366){
+   await heading.scrollIntoViewIfNeeded();
+   await page.screenshot({path:info.outputPath('trening-'+width+'.png'),animations:'disabled'});
+  }
   const hash=await page.evaluate(()=>location.hash);
   await page.goBack();await expect(links.first()).toHaveAttribute('aria-current','location');
   await page.goForward();await page.reload();

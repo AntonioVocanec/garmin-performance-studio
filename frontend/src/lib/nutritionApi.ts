@@ -216,7 +216,7 @@ export function fmt(value: unknown, digits = 0): string {
   }
   return format.format(Number(value));
 }
-export const fmtMicronutrient=(value:unknown):string=>Number(value)>0&&Number(value)<0.5?'< 1':fmt(value);
+export const fmtMicronutrient=(value:unknown):string=>Number(value)>0&&Number(value)<0.001?'< 0,001':fmt(value,3);
 export const mealLabels:Record<string,string>={
   breakfast:'Doručak',morning_snack:'Prijepodnevni međuobrok',lunch:'Ručak',
   snack:'Međuobrok',dinner:'Večera',evening_snack:'Večernji snack',
