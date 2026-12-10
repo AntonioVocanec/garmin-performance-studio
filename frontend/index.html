@@ -112,12 +112,12 @@
       }, {capture:true, signal:events.signal});
     })();
   </script>
-  <div id="connectivity-root"></div>
 <div class="app-frame">
 <div id="app-content" tabindex="-1" aria-label="Sadržaj aplikacije">
+  <div id="connectivity-root"></div>
 <main class="shell" aria-busy="true">
   <header class="topbar">
-    <div class="brand-lockup"><div class="brand-mark">↗</div><div><div class="brand">Performance Studio</div><small class="quiet">Trening, oporavak i prehrana</small></div></div>
+    <div class="brand-lockup"><div class="brand-mark" aria-hidden="true">↗</div><div class="brand">Performance Studio</div></div>
     <div class="toolbar"><input id="date" type="date" aria-label="Datum pregleda"/><button class="btn" id="refresh">Osvježi podatke</button></div>
   </header>
 
@@ -416,7 +416,7 @@
   <div class="dashboard-day-feedback" hidden>
     <div><span role="status" aria-atomic="true"></span><button class="btn" type="button" hidden>Pokušaj ponovno</button></div>
   </div>
-  <footer class="footer">Garmin podaci ostaju read-only · check-in se sprema lokalno · trendovi nisu medicinska procjena.</footer>
+  <footer class="footer">Garminovi podaci dostupni su za čitanje. Dnevnik se sprema lokalno.</footer>
 </main>
 </div>
 </div>

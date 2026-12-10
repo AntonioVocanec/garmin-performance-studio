@@ -1,7 +1,6 @@
 <script lang="ts">
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {onMount,tick} from 'svelte';
- import NutritionConsumption from './NutritionConsumption.svelte';
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
  import DaySkeleton from './DaySkeleton.svelte';
  import {delayedDayFeedback} from '../lib/dayLoading';
@@ -21,13 +20,8 @@
  import MealPhotoDialog from './MealPhotoDialog.svelte';
  import NutritionProfile from './NutritionProfile.svelte';
  import PreviousMeals from './PreviousMeals.svelte';
- import RecipeScalePreview from './RecipeScalePreview.svelte';
- import RecipeCookingGuide from './RecipeCookingGuide.svelte';
- import SavedRecipeNutrition from './SavedRecipeNutrition.svelte';
  import {recipeIngredientName} from '../lib/nutritionApi';
  import RecipeProgress from './RecipeProgress.svelte';
- import AiIngredientSubstitution from './AiIngredientSubstitution.svelte';
- import AiRecipePreferences from './AiRecipePreferences.svelte';
  import aiPreferenceCatalog from '../../../nutrition/ai-recipe-preferences.json';
  import UsdaFoodPicker from './UsdaFoodPicker.svelte';
  import CatalogEditor from './LazyCatalogEditor.svelte';
@@ -1325,9 +1319,12 @@
        <label>Obrok<select bind:value={aiMeal}>
          {#each Object.entries(recipeCategories) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
      </div>
-     <AiRecipePreferences selected={aiPreferences} minutes={aiMinutes} stockOnly={aiStockOnly}
+     {#await import('./AiRecipePreferences.svelte')}
+     <p class="quiet" role="status">Učitavam…</p>
+     {:then tool}<tool.default selected={aiPreferences} minutes={aiMinutes} stockOnly={aiStockOnly}
        onselect={values=>{aiPreferences=values;resetAi()}} ontime={value=>{aiMinutes=value;resetAi()}}
        onstock={value=>{aiStockOnly=value;resetAi()}}/>
+     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}
      {#if aiPreferenceConflict}
        <p class="error" role="alert">Odaberi jedan naputak · {aiPreferenceConflict.map(aiPreferenceLabel).join(' ili ')}.</p>
      {:else if aiHeatingConflict}
@@ -1407,7 +1404,10 @@
          </li>
        {/each}</ul>
        {#if !adoptedDrafts[draft.id]}
-         <AiIngredientSubstitution draftId={draft.id} recipe={draft.recipe} onapply={(index,option)=>applyDraftSubstitution(draft,index,option)}/>
+         {#await import('./AiIngredientSubstitution.svelte')}
+     <p class="quiet" role="status">Učitavam…</p>
+     {:then tool}<tool.default draftId={draft.id} recipe={draft.recipe} onapply={(index,option)=>applyDraftSubstitution(draft,index,option)}/>
+     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}
        {/if}
        {#if aiUndo?.id===draft.id&&!adoptedDrafts[draft.id]}
          <button type="button" class="btn" onclick={()=>undoDraftSubstitution(draft)}>Poništi zamjenu</button>
@@ -1461,7 +1461,10 @@
    {/if}
    {#if !r.nutritionComplete}<p class="quiet">Nutritivni podaci nepotpuni</p>{/if}
    <details><summary>Sastojci, izvori cijena i priprema</summary>
-   {#if r.nutritionPerPortion}<SavedRecipeNutrition name={r.name} nutrition={r.nutritionPerPortion}/>{/if}
+   {#if r.nutritionPerPortion}{#await import('./SavedRecipeNutrition.svelte')}
+     <p class="quiet" role="status">Učitavam…</p>
+     {:then tool}<tool.default name={r.name} nutrition={r.nutritionPerPortion}/>
+     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}{/if}
    <h4>Sastojci</h4>
    {#if r.cookingIngredients}
      {#each r.cookingIngredients as i}<p>{recipeIngredientName(i.nameEn,i.nameHr)||i.name} · {fmt(i.quantity,3)} {i.unit==='piece'?'kom':i.unit}</p>{/each}
@@ -1471,11 +1474,17 @@
    {#each r.priceSources??[] as source}<p class="quiet">Nabavna cijena: {source.name} · {source.date}</p>{/each}
    {#if r.steps.length}
      <h4>Priprema</h4>
-     <RecipeCookingGuide recipe={r}/>
+     {#await import('./RecipeCookingGuide.svelte')}
+     <p class="quiet" role="status">Učitavam…</p>
+     {:then tool}<tool.default recipe={r}/>
+     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}
      <ol>{#each r.steps as instruction,index}<li>{instruction}{#if r.stepMinutes?.[index]} <small class="quiet">· {r.stepMinutes[index]} min</small>{/if}</li>{/each}</ol>
    {/if}
  </details><div class="nutrition-actions"><a class="btn nutrition-primary" href="#nutrition-diary" onclick={()=>openLinkedMeal({recipe:r})}>Evidentiraj porciju</a><button type="button" class="btn" aria-haspopup="dialog" disabled={savingRecipe} onclick={event=>void openRecipeEditor(r,event.currentTarget)}>Uredi</button><button class="btn" disabled={busy} onclick={()=>action(()=>api(`/recipes/${r.id}/duplicate`,'POST'))}>Dupliciraj</button></div>
- {#key r.versionId + ':' + date}<RecipeScalePreview recipe={r} {date}/>{/key}</article>{:else}<article class="panel">Nema recepata za ovaj filtar.</article>{/each}</div>
+ {#key r.versionId + ':' + date}{#await import('./RecipeScalePreview.svelte')}
+     <p class="quiet" role="status">Učitavam…</p>
+     {:then tool}<tool.default recipe={r} {date}/>
+     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}{/key}</article>{:else}<article class="panel">Nema recepata za ovaj filtar.</article>{/each}</div>
  {:else if view==='prep'}
  <article class="panel">
    <h3 id="nutrition-prep-heading" tabindex="-1">Priprema unaprijed</h3>
@@ -1594,7 +1603,10 @@
  {#if loading}
    <p class="quiet" role="status">Učitavam potrošnju zaliha…</p>
  {:else if consumption}
-   <NutritionConsumption report={consumption} {busy} saved={consumptionListSaved} oncreate={saveConsumptionShopping}/>
+   {#await import('./NutritionConsumption.svelte')}
+     <p class="quiet" role="status">Učitavam…</p>
+     {:then tool}<tool.default report={consumption} {busy} saved={consumptionListSaved} oncreate={saveConsumptionShopping}/>
+     {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}
  {/if}
  {:else if view==='shopping'}
  <div class="nutrition-actions">

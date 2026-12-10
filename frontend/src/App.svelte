@@ -22,14 +22,14 @@
 
 {#if offline}
   <div class="connectivity" role="status" aria-live="polite">
-    Izvan mreže · dostupno je samo sučelje; Garmin podaci i dnevnik ne spremaju se za izvanmrežni rad.
+    Nema mrežne veze. Ponovno se poveži za osvježavanje podataka i spremanje unosa.
   </div>
 {/if}
 
 <style>
   .connectivity {
-    max-width: 1500px;
-    margin: 0 auto 12px;
+    max-width: min(1444px, calc(100% - 28px));
+    margin: 12px auto 0;
     padding: 10px 14px;
     border: 1px solid #7d6130;
     border-radius: 10px;
