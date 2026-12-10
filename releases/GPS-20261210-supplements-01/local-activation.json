@@ -1,0 +1,88 @@
+{
+  "releaseId": "GPS-20261210-supplements-01",
+  "sourceCommit": "4779d821a120e66df695bdbd1a7d07e4fa8a7407",
+  "origins": {
+    "loopback": {
+      "files": 106,
+      "retainedPreviousAssets": 27,
+      "supplementCatalogue": "ok"
+    },
+    "tailscale": {
+      "files": 106,
+      "retainedPreviousAssets": 27,
+      "supplementCatalogue": "ok"
+    }
+  },
+  "database": {
+    "version": 19,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 40,
+    "unchangedTables": 35,
+    "differences": {
+      "runna_plan": {
+        "before": 188,
+        "after": 188,
+        "priorMissingKeys": 0
+      },
+      "health_observations": {
+        "before": 1385,
+        "after": 1385,
+        "priorMissingKeys": 0
+      },
+      "health_fetches": {
+        "before": 715,
+        "after": 715,
+        "priorMissingKeys": 0
+      },
+      "analytics_activity_snapshots": {
+        "before": 801,
+        "after": 801,
+        "priorMissingKeys": 0
+      },
+      "analytics_activity_coverage": {
+        "before": 390,
+        "after": 390,
+        "priorMissingKeys": 0
+      }
+    }
+  },
+  "retainedHistoricalAssetsOnDisk": 1391,
+  "verifiedAt": "2026-12-10T20:46:43.116644+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "backend": 304,
+    "finalChromium": 8,
+    "finalFirefox": 8,
+    "previousIntegratedReleaseChromium": 42,
+    "previousIntegratedReleaseFirefox": 17
+  },
+  "rehearsal": {
+    "cycle": "18 → 19 → 18 → 19",
+    "version": 19,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 40,
+    "unchangedTables": 40,
+    "differences": {}
+  },
+  "browser": {
+    "chromiumPasses": 2,
+    "origins": [
+      "loopback",
+      "tailscale"
+    ],
+    "viewports": [
+      1366,
+      390
+    ],
+    "actualSupplementCatalogue": true,
+    "dashboardAndEnergyFixtures": true,
+    "previousIndexWithCurrentBackend": true,
+    "userWrites": 0,
+    "physicalDevices": "OPEN",
+    "liveAI": "OPEN"
+  }
+}
