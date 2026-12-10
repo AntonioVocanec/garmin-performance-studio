@@ -1,4 +1,4 @@
-import {test, expect} from '@playwright/test';
+import {test, expect, chromium} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
 test('daily decision is local, voluntary, scoped to the date and ignores older responses',async({page,browser})=>{
@@ -73,7 +73,7 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  await page.context().setOffline(true);
  await feel.selectOption('usual');
- await expect(box).toContainText('Čeka slanje na poslužitelj.');
+ await expect(box).toContainText('Spremljeno na uređaju.');
  const offlineStamp=await box.locator('.feeling-status time').getAttribute('datetime');
  await restored.getByLabel('Namjera treninga').selectOption('long');
  await page.goto('/training-offline.html');
@@ -218,25 +218,32 @@ test('dated database updates merge fields and only import missing values',async(
 });
 
 
-test('background sync delivers a persisted edit with the training page closed',async({page,context,request,baseURL})=>{
- await mockDashboardApi(page);
- await page.goto('/');
- await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>undefined));
- const control=await context.newPage();
- const cdp=await context.newCDPSession(control);
- let registrationId='';
- cdp.on('ServiceWorker.workerRegistrationUpdated',({registrations})=>{
-   for(const registration of registrations)if(registration.scopeURL===baseURL+'/')registrationId=registration.registrationId;
- });
- await cdp.send('ServiceWorker.enable');
- await expect.poll(()=>registrationId).not.toBe('');
- const date='2001-02-04', endpoint='/api/analytics/training-selection/'+date;
- await request.post(endpoint,{data:{intent:'rest'}});
- await context.setOffline(true);
- await page.evaluate(date=>window.trainingOutbox.save(date,{intent:'tempo'}),date);
- expect((await (await request.get(endpoint)).json()).intent).toBe('rest');
- await page.close();
- await context.setOffline(false);
- await cdp.send('ServiceWorker.dispatchSyncEvent',{origin:baseURL!,registrationId,tag:'gps-training-selections',lastChance:false});
- await expect.poll(async()=>(await (await request.get(endpoint)).json()).intent).toBe('tempo');
+test('Chrome schedules both edits before close and sends on reconnect without reopening the app',async({request,baseURL})=>{
+ // Use a normal browser profile with background networking enabled so Chromium schedules the event itself.
+ const context=await chromium.launchPersistentContext('',{baseURL,channel:'chromium',ignoreDefaultArgs:['--disable-background-networking']});
+ try{
+   const page=context.pages()[0];
+   const date='2001-02-04', endpoint='/api/analytics/training-selection/'+date;
+   await request.post(endpoint,{data:{intent:'rest',feeling:'unknown',reportedAt:null}});
+   await page.goto('/training-offline.html');
+   await page.evaluate(async()=>{await navigator.serviceWorker.register('/service-worker.js');await navigator.serviceWorker.ready});
+   // Leave the browser process running, with no dashboard document available to do the replay.
+   await context.newPage();
+   await context.setOffline(true);
+   await page.evaluate(()=>Object.defineProperty(navigator,'onLine',{value:true,configurable:true}));
+   const stamp='2001-02-04T08:30:00+01:00';
+   const result=await page.evaluate(async({date,stamp})=>{
+     const first=await window.trainingOutbox.save(date,{intent:'tempo'});
+     const second=await window.trainingOutbox.save(date,{feeling:'usual',reportedAt:stamp});
+     const registration=await navigator.serviceWorker.ready;
+     const sync=(registration as ServiceWorkerRegistration & {sync:{getTags():Promise<string[]>}}).sync;
+     return {first,second,tags:await sync.getTags()};
+   },{date,stamp});
+   expect(result).toEqual({first:true,second:true,tags:['gps-training-selections']});
+   expect((await (await request.get(endpoint)).json()).intent).toBe('rest');
+   await page.close();
+   await context.setOffline(false);
+   await expect.poll(async()=>(await (await request.get(endpoint)).json()),{timeout:15000})
+     .toMatchObject({intent:'tempo',feeling:'usual',reportedAt:stamp});
+ }finally{await context.close()}
 });

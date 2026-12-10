@@ -4,7 +4,7 @@ declare global {
     trainingOutbox: {
       tag:string;
       pending(day:string):Promise<TrainingPatch>;
-      save(day:string,patch:TrainingPatch):Promise<void>;
+      save(day:string,patch:TrainingPatch):Promise<boolean>;
       wake():Promise<void>;
     };
   }

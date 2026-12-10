@@ -31,8 +31,10 @@
     const field = patch.intent !== undefined ? 'intent' : 'feeling';
     const token = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
     await transaction('readwrite', store => store.put({key:day+'/'+field, day, token, patch}));
-    if (!navigator.onLine) await registerSync();
-    void wake();
+    // The device can have Wi-Fi while the dashboard is unreachable. Schedule every
+    // committed edit before reporting success, even if a foreground send has started.
+    if (navigator.onLine) void wake();
+    return registerSync();
   }
 
   async function deliver() {
@@ -66,8 +68,18 @@
   const flush = () => navigator.locks ? navigator.locks.request(tag, deliver) : deliver();
   let timer, delay = 1000, running = false, again = false;
   async function registerSync() {
-    try { await (await navigator.serviceWorker?.getRegistration())?.sync?.register(tag); }
-    catch { /* The page retries on browsers without Background Sync. */ }
+    try {
+      if (!('SyncManager' in self) || !navigator.serviceWorker) return false;
+      const workers = navigator.serviceWorker;
+      const registration = await workers.getRegistration() ?? await workers.register('/service-worker.js');
+      // The standalone offline form can be the first page to install the worker.
+      if (!registration.active && !await Promise.race([
+        workers.ready,
+        new Promise(resolve => setTimeout(() => resolve(false), 5000))
+      ])) return false;
+      await registration.sync.register(tag);
+      return true;
+    } catch { return false; }
   }
   async function wake() {
     clearTimeout(timer);

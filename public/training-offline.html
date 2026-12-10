@@ -45,8 +45,9 @@
   async function save(patch){
     const date=day.value;revision++;
     try{
-      await trainingOutbox.save(date,patch);
-      if(date===day.value)notice.textContent='Spremljeno na uređaju. Čeka slanje na poslužitelj.';
+      const scheduled=await trainingOutbox.save(date,patch);
+      if(date===day.value && Object.keys(await trainingOutbox.pending(date)).length)
+        notice.textContent=scheduled?'Spremljeno na uređaju. Čeka slanje na poslužitelj. Možeš zatvoriti aplikaciju.':'Spremljeno na uređaju. Za slanje ponovno otvori aplikaciju kad imaš vezu.';
     }catch{notice.textContent='Spremanje na uređaj nije uspjelo. Pokušaj ponovno.'}
   }
   intent.onchange=()=>save({intent:intent.value});

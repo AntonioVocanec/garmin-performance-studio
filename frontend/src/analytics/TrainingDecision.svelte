@@ -47,6 +47,7 @@
    return selection;
  }
  let saving=$state(false),ready=$state(false),waitingForSync=$state(false);
+ let backgroundScheduled=$state(false);
  let failed=$state<{day:string;patch:Partial<Draft>}|null>(null);
  let opened=$state(false),day=$state(''),intent=$state('undecided'),feeling=$state('unknown'),report=$state<Report|null>(null),error=$state('');
  let reportedAt=$state<string|null>(null);
@@ -92,7 +93,7 @@
    const d=selectedDate();
    if(day!==d){
      day=d;intent='undecided';feeling='unknown';reportedAt=null;
-     ready=false;waitingForSync=false;interactive=false;invalidate(true);
+     ready=false;waitingForSync=false;backgroundScheduled=false;interactive=false;invalidate(true);
    }else queue();
    syncSubscription();
  }
@@ -103,8 +104,8 @@
    if(patch.feeling){feeling=patch.feeling;reportedAt=patch.reportedAt??null}
    try{
      try{
-       await window.trainingOutbox.save(date,patch);
-       if(day===date)waitingForSync=true;
+       const scheduled=await window.trainingOutbox.save(date,patch);
+       if(day===date){waitingForSync=true;backgroundScheduled=scheduled}
      }catch{
        // Browsers that disable local storage can still save directly while connected.
        await analytics<Draft>('/training-selection/'+date,AbortSignal.timeout(15000),patch);
@@ -211,7 +212,7 @@
   {#if failed?.day===day}
    <p role="alert">Odabir nije spremljen. <button class="secondary-button" onclick={()=>failed && saveSelection(failed.patch)}>Pokušaj ponovno spremiti</button></p>
   {:else}
-   <small class="session-note" role="status">{saving?'Spremanje…':waitingForSync?'Spremljeno na uređaju. Čeka slanje na poslužitelj.':'Odabir se sprema po datumu i dostupan je na tvojim uređajima.'}</small>
+   <small class="session-note" role="status">{saving?'Spremanje…':waitingForSync?(backgroundScheduled?'Spremljeno na uređaju. Čeka slanje na poslužitelj. Možeš zatvoriti aplikaciju.':'Spremljeno na uređaju. Za slanje ostavi aplikaciju otvorenu ili je ponovno otvori kad imaš vezu.'):'Odabir se sprema po datumu i dostupan je na tvojim uređajima.'}</small>
   {/if}
 
   {#if error}<p role="alert" class="assessment">{error} <button class="secondary-button" onclick={()=>invalidate()}>Pokušaj ponovno</button></p>
