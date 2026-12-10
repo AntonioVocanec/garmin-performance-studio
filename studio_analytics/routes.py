@@ -1,7 +1,17 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from .health import METRICS, read_history, fetch_chunk
+
+
+class TrainingDecisionRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    day: date
+    intent: str = Field(default='undecided', max_length=16)
+    feeling: str = Field(default='unknown', max_length=16)
+    reportedAt: datetime | None = None
+    anchor: str | None = Field(default=None, max_length=64)
+    treadmill: bool = False
 
 
 class HealthFetch(BaseModel):
@@ -41,6 +51,15 @@ def create_router(core,detail_loader=None):
         if end<start or (end-start).days>=90:raise HTTPException(422,'Odaberi do 90 dana.')
         from .training import nutrition_context
         return nutrition_context(core,start,end)
+
+    @router.post('/training-decision')
+    def training_decision(body:TrainingDecisionRequest):
+        from .training_decision import decision, INTENTS, FEELINGS
+        if body.day.year < 2 or body.intent not in INTENTS or body.feeling not in FEELINGS:
+            raise HTTPException(422,'Provjeri datum, namjeru i subjektivni osjećaj.')
+        with core.archive_connection() as db:
+            if not db.in_transaction: db.execute('BEGIN')
+            return decision(db,body.day,core.iso_today(),body.intent,body.feeling,body.anchor,body.treadmill,reported_at=body.reportedAt)
 
     @router.get('/recovery-context')
     def recovery_context(end:date,days:int=14):
