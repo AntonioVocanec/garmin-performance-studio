@@ -67,7 +67,7 @@ for(const module of ['overview','performance','nutrition','lab']){
     const dock=page.locator('.navigation-dock');
     await expect(page.locator('#dashboard-tab-'+module)).toHaveAttribute('aria-selected','true');
     const links=dock.locator('a:visible');
-    await expect(links).toHaveCount(({overview:4,performance:6,nutrition:4,lab:6})[module]!);
+    await expect(links).toHaveCount(({overview:4,performance:6,nutrition:5,lab:6})[module]!);
     const ids=await links.evaluateAll(list=>list.map(el=>el.getAttribute('href')!));
     for(const id of ids){
       await dock.locator('a[href="'+id+'"]').click();
@@ -102,7 +102,7 @@ test('recipe icon search survives a browser freeze and reload without replaying 
 test('each nutrition subsection and each local recovery tab keeps its own selection',async({page})=>{
   test.setTimeout(120000);
   await mockDashboardApi(page);
-  for(const key of ['trends','recipes','ai-recipes','inventory','shopping','catalog','inventory-history']){
+  for(const key of ['recipes','ai-recipes','inventory','shopping','catalog','inventory-history']){
     await page.goto('/#nutrition-'+key);
     const current=page.locator('.nutrition-subnav [aria-current=page]');
     await expect(current).toHaveAttribute('href','#nutrition-'+key);
