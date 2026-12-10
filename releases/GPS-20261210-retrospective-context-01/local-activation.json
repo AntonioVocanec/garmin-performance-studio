@@ -1,0 +1,11 @@
+{
+  "releaseId": "GPS-20261210-retrospective-context-01",
+  "status": "DEPLOYED & VERIFIED",
+  "verifiedResourcesPerOrigin": 105,
+  "origins": [
+    "loopback",
+    "tailscale"
+  ],
+  "health": "ok",
+  "rollback": "Restore backups/GPS-20261210-retrospective-context-01/index.html to dist/index.html. Prior assets retained."
+}
