@@ -1,0 +1,884 @@
+{
+  "28": {
+    "days": {
+      "confirmed": 5,
+      "recorded": 12,
+      "incompleteRecorded": 7,
+      "noEntries": 16,
+      "confirmedEmpty": 0,
+      "unconfirmed": 23,
+      "pending": 0,
+      "confirmedPending": 0,
+      "estimates": 1,
+      "finalGarmin": 4,
+      "knownCalorieGoal": 26,
+      "knownCarbGoal": 26,
+      "knownProteinGoal": 26,
+      "microGoal": 0,
+      "plannerDifferent": 0,
+      "confirmedDifferent": 0,
+      "comparableRun": 5
+    },
+    "coverage": {
+      "kcal": 5,
+      "carbs": 0,
+      "protein": 5,
+      "fat": 5,
+      "fiber": 1,
+      "confirmed": 5,
+      "knownLoad": 28,
+      "hrv": 25,
+      "confirmedCurrent_hrv": 3,
+      "confirmedReference_hrv": 3,
+      "restingHeartRate": 28,
+      "confirmedCurrent_restingHeartRate": 5,
+      "confirmedReference_restingHeartRate": 5,
+      "sleepSeconds": 25,
+      "confirmedCurrent_sleepSeconds": 3,
+      "confirmedReference_sleepSeconds": 3,
+      "confirmedAllHealth": 3,
+      "confirmedAllHealthLoad": 3,
+      "allRequired": 0,
+      "withComparableRun": 0
+    },
+    "pairwise": {
+      "kcal+carbs": 0,
+      "kcal+protein": 5,
+      "kcal+fat": 5,
+      "kcal+fiber": 1,
+      "kcal+hrv": 3,
+      "kcal+restingHeartRate": 5,
+      "kcal+sleepSeconds": 3,
+      "kcal+load": 5,
+      "kcal+runReference": 5,
+      "carbs+protein": 0,
+      "carbs+fat": 0,
+      "carbs+fiber": 0,
+      "carbs+hrv": 0,
+      "carbs+restingHeartRate": 0,
+      "carbs+sleepSeconds": 0,
+      "carbs+load": 0,
+      "carbs+runReference": 0,
+      "protein+fat": 5,
+      "protein+fiber": 1,
+      "protein+hrv": 3,
+      "protein+restingHeartRate": 5,
+      "protein+sleepSeconds": 3,
+      "protein+load": 5,
+      "protein+runReference": 5,
+      "fat+fiber": 1,
+      "fat+hrv": 3,
+      "fat+restingHeartRate": 5,
+      "fat+sleepSeconds": 3,
+      "fat+load": 5,
+      "fat+runReference": 5,
+      "fiber+hrv": 0,
+      "fiber+restingHeartRate": 1,
+      "fiber+sleepSeconds": 0,
+      "fiber+load": 1,
+      "fiber+runReference": 1,
+      "hrv+restingHeartRate": 25,
+      "hrv+sleepSeconds": 25,
+      "hrv+load": 25,
+      "hrv+runReference": 16,
+      "restingHeartRate+sleepSeconds": 25,
+      "restingHeartRate+load": 28,
+      "restingHeartRate+runReference": 18,
+      "sleepSeconds+load": 25,
+      "sleepSeconds+runReference": 16,
+      "load+runReference": 18
+    },
+    "pairs": {
+      "kcal": {
+        "hrv": 3,
+        "restingHeartRate": 5,
+        "sleepSeconds": 3
+      },
+      "carbs": {
+        "hrv": 0,
+        "restingHeartRate": 0,
+        "sleepSeconds": 0
+      },
+      "protein": {
+        "hrv": 3,
+        "restingHeartRate": 5,
+        "sleepSeconds": 3
+      },
+      "fat": {
+        "hrv": 3,
+        "restingHeartRate": 5,
+        "sleepSeconds": 3
+      },
+      "fiber": {
+        "hrv": 0,
+        "restingHeartRate": 1,
+        "sleepSeconds": 0
+      }
+    },
+    "macros": {
+      "kcal": {
+        "full": 12,
+        "partial": 0,
+        "estimated": 1,
+        "unknown": 16
+      },
+      "carbs": {
+        "full": 0,
+        "partial": 5,
+        "estimated": 5,
+        "unknown": 23
+      },
+      "protein": {
+        "full": 12,
+        "partial": 0,
+        "estimated": 1,
+        "unknown": 16
+      },
+      "fat": {
+        "full": 12,
+        "partial": 0,
+        "estimated": 1,
+        "unknown": 16
+      },
+      "fiber": {
+        "full": 7,
+        "partial": 5,
+        "estimated": 1,
+        "unknown": 16
+      }
+    },
+    "micros": {
+      "željezo:mg": {
+        "partial": 5,
+        "complete": 7
+      },
+      "kalcij:mg": {
+        "partial": 5,
+        "complete": 6
+      },
+      "magnezij:mg": {
+        "partial": 9,
+        "complete": 1
+      },
+      "kalij:mg": {
+        "partial": 7,
+        "complete": 2
+      },
+      "vitamin c:mg": {
+        "partial": 6,
+        "complete": 5
+      },
+      "vitamin b12:ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "folat (ukupno):ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin a (rae):ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "bakar:mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "cink:mg": {
+        "partial": 9,
+        "complete": 1
+      },
+      "fosfor:mg": {
+        "partial": 8,
+        "complete": 3
+      },
+      "mangan:mg": {
+        "partial": 7
+      },
+      "natrij:mg": {
+        "partial": 1,
+        "complete": 10
+      },
+      "selen:ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b1 (tiamin):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b2 (riboflavin):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b3 (niacin):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b6:mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin d (d2 + d3):ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin e (alfa-tokoferol):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin k1 (filokinon):ug": {
+        "partial": 8,
+        "complete": 1
+      }
+    },
+    "phase12": {
+      "current": [
+        0,
+        3,
+        0,
+        25
+      ],
+      "reference": [
+        0,
+        0,
+        0,
+        28
+      ],
+      "comparable": [
+        0,
+        3,
+        0,
+        25
+      ]
+    },
+    "jointPatterns": {
+      "pairEligible": 25,
+      "tripleEligible": 25,
+      "pair": 2,
+      "triple": 1
+    },
+    "groupSizes": [
+      [
+        3,
+        [
+          1,
+          1
+        ],
+        1
+      ],
+      [
+        0,
+        [
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        5,
+        [
+          2,
+          2
+        ],
+        1
+      ]
+    ],
+    "timing": {
+      "medianMs": 34.94925000995863,
+      "maximumMs": 41.676699998788536,
+      "selects": 15,
+      "n": 20
+    }
+  },
+  "90": {
+    "days": {
+      "confirmed": 5,
+      "recorded": 12,
+      "incompleteRecorded": 7,
+      "noEntries": 78,
+      "confirmedEmpty": 0,
+      "unconfirmed": 85,
+      "pending": 0,
+      "confirmedPending": 0,
+      "estimates": 1,
+      "finalGarmin": 4,
+      "knownCalorieGoal": 26,
+      "knownCarbGoal": 26,
+      "knownProteinGoal": 26,
+      "microGoal": 0,
+      "plannerDifferent": 0,
+      "confirmedDifferent": 0,
+      "comparableRun": 5
+    },
+    "coverage": {
+      "kcal": 5,
+      "carbs": 0,
+      "protein": 5,
+      "fat": 5,
+      "fiber": 1,
+      "confirmed": 5,
+      "knownLoad": 88,
+      "hrv": 71,
+      "confirmedCurrent_hrv": 3,
+      "confirmedReference_hrv": 3,
+      "restingHeartRate": 74,
+      "confirmedCurrent_restingHeartRate": 5,
+      "confirmedReference_restingHeartRate": 5,
+      "sleepSeconds": 87,
+      "confirmedCurrent_sleepSeconds": 3,
+      "confirmedReference_sleepSeconds": 3,
+      "confirmedAllHealth": 3,
+      "confirmedAllHealthLoad": 3,
+      "allRequired": 0,
+      "withComparableRun": 0
+    },
+    "pairwise": {
+      "kcal+carbs": 0,
+      "kcal+protein": 5,
+      "kcal+fat": 5,
+      "kcal+fiber": 1,
+      "kcal+hrv": 3,
+      "kcal+restingHeartRate": 5,
+      "kcal+sleepSeconds": 3,
+      "kcal+load": 5,
+      "kcal+runReference": 5,
+      "carbs+protein": 0,
+      "carbs+fat": 0,
+      "carbs+fiber": 0,
+      "carbs+hrv": 0,
+      "carbs+restingHeartRate": 0,
+      "carbs+sleepSeconds": 0,
+      "carbs+load": 0,
+      "carbs+runReference": 0,
+      "protein+fat": 5,
+      "protein+fiber": 1,
+      "protein+hrv": 3,
+      "protein+restingHeartRate": 5,
+      "protein+sleepSeconds": 3,
+      "protein+load": 5,
+      "protein+runReference": 5,
+      "fat+fiber": 1,
+      "fat+hrv": 3,
+      "fat+restingHeartRate": 5,
+      "fat+sleepSeconds": 3,
+      "fat+load": 5,
+      "fat+runReference": 5,
+      "fiber+hrv": 0,
+      "fiber+restingHeartRate": 1,
+      "fiber+sleepSeconds": 0,
+      "fiber+load": 1,
+      "fiber+runReference": 1,
+      "hrv+restingHeartRate": 71,
+      "hrv+sleepSeconds": 71,
+      "hrv+load": 69,
+      "hrv+runReference": 47,
+      "restingHeartRate+sleepSeconds": 71,
+      "restingHeartRate+load": 72,
+      "restingHeartRate+runReference": 49,
+      "sleepSeconds+load": 85,
+      "sleepSeconds+runReference": 58,
+      "load+runReference": 58
+    },
+    "pairs": {
+      "kcal": {
+        "hrv": 3,
+        "restingHeartRate": 5,
+        "sleepSeconds": 3
+      },
+      "carbs": {
+        "hrv": 0,
+        "restingHeartRate": 0,
+        "sleepSeconds": 0
+      },
+      "protein": {
+        "hrv": 3,
+        "restingHeartRate": 5,
+        "sleepSeconds": 3
+      },
+      "fat": {
+        "hrv": 3,
+        "restingHeartRate": 5,
+        "sleepSeconds": 3
+      },
+      "fiber": {
+        "hrv": 0,
+        "restingHeartRate": 1,
+        "sleepSeconds": 0
+      }
+    },
+    "macros": {
+      "kcal": {
+        "full": 12,
+        "partial": 0,
+        "estimated": 1,
+        "unknown": 78
+      },
+      "carbs": {
+        "full": 0,
+        "partial": 5,
+        "estimated": 5,
+        "unknown": 85
+      },
+      "protein": {
+        "full": 12,
+        "partial": 0,
+        "estimated": 1,
+        "unknown": 78
+      },
+      "fat": {
+        "full": 12,
+        "partial": 0,
+        "estimated": 1,
+        "unknown": 78
+      },
+      "fiber": {
+        "full": 7,
+        "partial": 5,
+        "estimated": 1,
+        "unknown": 78
+      }
+    },
+    "micros": {
+      "željezo:mg": {
+        "partial": 5,
+        "complete": 7
+      },
+      "kalcij:mg": {
+        "partial": 5,
+        "complete": 6
+      },
+      "magnezij:mg": {
+        "partial": 9,
+        "complete": 1
+      },
+      "kalij:mg": {
+        "partial": 7,
+        "complete": 2
+      },
+      "vitamin c:mg": {
+        "partial": 6,
+        "complete": 5
+      },
+      "vitamin b12:ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "folat (ukupno):ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin a (rae):ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "bakar:mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "cink:mg": {
+        "partial": 9,
+        "complete": 1
+      },
+      "fosfor:mg": {
+        "partial": 8,
+        "complete": 3
+      },
+      "mangan:mg": {
+        "partial": 7
+      },
+      "natrij:mg": {
+        "partial": 1,
+        "complete": 10
+      },
+      "selen:ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b1 (tiamin):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b2 (riboflavin):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b3 (niacin):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b6:mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin d (d2 + d3):ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin e (alfa-tokoferol):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin k1 (filokinon):ug": {
+        "partial": 8,
+        "complete": 1
+      }
+    },
+    "phase12": {
+      "current": [
+        0,
+        12,
+        0,
+        78
+      ],
+      "reference": [
+        0,
+        16,
+        0,
+        74
+      ],
+      "comparable": [
+        0,
+        19,
+        0,
+        71
+      ]
+    },
+    "jointPatterns": {
+      "pairEligible": 71,
+      "tripleEligible": 71,
+      "pair": 2,
+      "triple": 1
+    },
+    "groupSizes": [
+      [
+        3,
+        [
+          1,
+          1
+        ],
+        1
+      ],
+      [
+        0,
+        [
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        5,
+        [
+          2,
+          2
+        ],
+        1
+      ]
+    ],
+    "timing": {
+      "medianMs": 63.908249998348765,
+      "maximumMs": 70.15509999473579,
+      "selects": 15,
+      "n": 20
+    }
+  },
+  "365": {
+    "days": {
+      "confirmed": 5,
+      "recorded": 12,
+      "incompleteRecorded": 7,
+      "noEntries": 353,
+      "confirmedEmpty": 0,
+      "unconfirmed": 360,
+      "pending": 0,
+      "confirmedPending": 0,
+      "estimates": 1,
+      "finalGarmin": 4,
+      "knownCalorieGoal": 26,
+      "knownCarbGoal": 26,
+      "knownProteinGoal": 26,
+      "microGoal": 0,
+      "plannerDifferent": 0,
+      "confirmedDifferent": 0,
+      "comparableRun": 5
+    },
+    "coverage": {
+      "kcal": 5,
+      "carbs": 0,
+      "protein": 5,
+      "fat": 5,
+      "fiber": 1,
+      "confirmed": 5,
+      "knownLoad": 363,
+      "hrv": 118,
+      "confirmedCurrent_hrv": 3,
+      "confirmedReference_hrv": 3,
+      "restingHeartRate": 123,
+      "confirmedCurrent_restingHeartRate": 5,
+      "confirmedReference_restingHeartRate": 5,
+      "sleepSeconds": 235,
+      "confirmedCurrent_sleepSeconds": 3,
+      "confirmedReference_sleepSeconds": 3,
+      "confirmedAllHealth": 3,
+      "confirmedAllHealthLoad": 3,
+      "allRequired": 0,
+      "withComparableRun": 0
+    },
+    "pairwise": {
+      "kcal+carbs": 0,
+      "kcal+protein": 5,
+      "kcal+fat": 5,
+      "kcal+fiber": 1,
+      "kcal+hrv": 3,
+      "kcal+restingHeartRate": 5,
+      "kcal+sleepSeconds": 3,
+      "kcal+load": 5,
+      "kcal+runReference": 5,
+      "carbs+protein": 0,
+      "carbs+fat": 0,
+      "carbs+fiber": 0,
+      "carbs+hrv": 0,
+      "carbs+restingHeartRate": 0,
+      "carbs+sleepSeconds": 0,
+      "carbs+load": 0,
+      "carbs+runReference": 0,
+      "protein+fat": 5,
+      "protein+fiber": 1,
+      "protein+hrv": 3,
+      "protein+restingHeartRate": 5,
+      "protein+sleepSeconds": 3,
+      "protein+load": 5,
+      "protein+runReference": 5,
+      "fat+fiber": 1,
+      "fat+hrv": 3,
+      "fat+restingHeartRate": 5,
+      "fat+sleepSeconds": 3,
+      "fat+load": 5,
+      "fat+runReference": 5,
+      "fiber+hrv": 0,
+      "fiber+restingHeartRate": 1,
+      "fiber+sleepSeconds": 0,
+      "fiber+load": 1,
+      "fiber+runReference": 1,
+      "hrv+restingHeartRate": 118,
+      "hrv+sleepSeconds": 118,
+      "hrv+load": 116,
+      "hrv+runReference": 50,
+      "restingHeartRate+sleepSeconds": 120,
+      "restingHeartRate+load": 121,
+      "restingHeartRate+runReference": 52,
+      "sleepSeconds+load": 233,
+      "sleepSeconds+runReference": 82,
+      "load+runReference": 126
+    },
+    "pairs": {
+      "kcal": {
+        "hrv": 3,
+        "restingHeartRate": 5,
+        "sleepSeconds": 3
+      },
+      "carbs": {
+        "hrv": 0,
+        "restingHeartRate": 0,
+        "sleepSeconds": 0
+      },
+      "protein": {
+        "hrv": 3,
+        "restingHeartRate": 5,
+        "sleepSeconds": 3
+      },
+      "fat": {
+        "hrv": 3,
+        "restingHeartRate": 5,
+        "sleepSeconds": 3
+      },
+      "fiber": {
+        "hrv": 0,
+        "restingHeartRate": 1,
+        "sleepSeconds": 0
+      }
+    },
+    "macros": {
+      "kcal": {
+        "full": 12,
+        "partial": 0,
+        "estimated": 1,
+        "unknown": 353
+      },
+      "carbs": {
+        "full": 0,
+        "partial": 5,
+        "estimated": 5,
+        "unknown": 360
+      },
+      "protein": {
+        "full": 12,
+        "partial": 0,
+        "estimated": 1,
+        "unknown": 353
+      },
+      "fat": {
+        "full": 12,
+        "partial": 0,
+        "estimated": 1,
+        "unknown": 353
+      },
+      "fiber": {
+        "full": 7,
+        "partial": 5,
+        "estimated": 1,
+        "unknown": 353
+      }
+    },
+    "micros": {
+      "željezo:mg": {
+        "partial": 5,
+        "complete": 7
+      },
+      "kalcij:mg": {
+        "partial": 5,
+        "complete": 6
+      },
+      "magnezij:mg": {
+        "partial": 9,
+        "complete": 1
+      },
+      "kalij:mg": {
+        "partial": 7,
+        "complete": 2
+      },
+      "vitamin c:mg": {
+        "partial": 6,
+        "complete": 5
+      },
+      "vitamin b12:ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "folat (ukupno):ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin a (rae):ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "bakar:mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "cink:mg": {
+        "partial": 9,
+        "complete": 1
+      },
+      "fosfor:mg": {
+        "partial": 8,
+        "complete": 3
+      },
+      "mangan:mg": {
+        "partial": 7
+      },
+      "natrij:mg": {
+        "partial": 1,
+        "complete": 10
+      },
+      "selen:ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b1 (tiamin):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b2 (riboflavin):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b3 (niacin):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin b6:mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin d (d2 + d3):ug": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin e (alfa-tokoferol):mg": {
+        "partial": 8,
+        "complete": 1
+      },
+      "vitamin k1 (filokinon):ug": {
+        "partial": 8,
+        "complete": 1
+      }
+    },
+    "phase12": {
+      "current": [
+        120,
+        111,
+        2,
+        132
+      ],
+      "reference": [
+        105,
+        115,
+        1,
+        144
+      ],
+      "comparable": [
+        127,
+        118,
+        2,
+        118
+      ]
+    },
+    "jointPatterns": {
+      "pairEligible": 118,
+      "tripleEligible": 118,
+      "pair": 13,
+      "triple": 6
+    },
+    "groupSizes": [
+      [
+        3,
+        [
+          1,
+          1
+        ],
+        1
+      ],
+      [
+        0,
+        [
+          0,
+          0
+        ],
+        0
+      ],
+      [
+        5,
+        [
+          2,
+          2
+        ],
+        1
+      ]
+    ]
+  },
+  "localApi": {
+    "28": {
+      "n": 20,
+      "medianMs": 83.94700002099853,
+      "maxMs": 301.2363000016194
+    },
+    "90": {
+      "n": 20,
+      "medianMs": 133.44239999423735,
+      "maxMs": 241.00139999063686
+    }
+  }
+}

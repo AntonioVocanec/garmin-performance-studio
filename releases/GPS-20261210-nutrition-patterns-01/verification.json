@@ -1,0 +1,23 @@
+{
+  "backendTests": 264,
+  "chromiumFull": 247,
+  "firefoxTargeted": 12,
+  "finalChangedFlow": [
+    "chromium",
+    "firefox"
+  ],
+  "typecheckErrors": 0,
+  "typecheckWarnings": 0,
+  "productionBuild": "passed",
+  "isolatedQa": true,
+  "physicalAndroid": "unverified",
+  "tablesWithAllPreviousKeys": 40,
+  "additionalGarminReads": 0,
+  "additionalFitDownloads": 0,
+  "additionalAIRequests": 0,
+  "legacyMicronutrientMatch": "12/12 recorded dates",
+  "testHarnessCorrections": [
+    "QA estimate fixture used the supported photo log path.",
+    "Firefox request interception drained before test teardown."
+  ]
+}
