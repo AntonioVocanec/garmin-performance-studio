@@ -1773,13 +1773,19 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const key="dashboard:"+target;
     const cached=freshDaily(key);
     const snapshot=cached ?? previousDaily(key, 5*60_000) ?? (lastDashboardPayload?.date===target ? lastDashboardPayload : null);
-    if(activeTarget===target && !startup)return;
-    loadSecondary(view,target,forceRefresh);
+    // A pending day read is shared, but each newly visible view needs its own sources.
+    const sharingDayRead=activeTarget===target && !startup;
+    loadSecondary(view,target,forceRefresh && !sharingDayRead);
     if(snapshot) {
       present(snapshot);
+      if(sharingDayRead){
+        showDayState(shell.dataset.dayLoad ?? null,dayMessage.textContent);
+        return;
+      }
       showDayState(null);
       if(cached && !cached.continuation && !forceRefresh && !startup)return;
     }
+    if(sharingDayRead)return;
     activeController?.abort();
     const controller=startup?.controller ?? new AbortController();
     activeController=controller;

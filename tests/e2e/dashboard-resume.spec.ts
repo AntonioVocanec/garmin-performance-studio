@@ -74,3 +74,42 @@ test('nutrition refreshes only visible energy after resume and forwards an expli
   await expect(page.locator('#refresh')).toBeEnabled();
   expect(energyReads).toHaveLength(3);
 });
+
+test('switching to Lab during a slow continuation reuses the day and loads its own sources',async({page})=>{
+  await mockDashboardApi(page);
+  let release!:()=>void;
+  const pending=new Promise<void>(resolve=>{release=resolve});
+  const requests={dashboard:0, journal:0, profile:0, skin:0};
+  page.on('request',req=>{
+    switch(new URL(req.url()).pathname){
+      case '/api/dashboard': requests.dashboard++; break;
+      case '/api/journal': requests.journal++; break;
+      case '/api/garmin-profile': requests.profile++; break;
+      case '/api/skin-temperature': requests.skin++; break;
+    }
+  });
+  await page.route('**/api/dashboard?**',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const final=params.has('continuation');
+    if(final)await pending;
+    await route.fulfill({json:{...dashboardPayload(params.get('date')!),continuation:final?null:'a'.repeat(32)}});
+  });
+  try{
+    await page.goto('/');
+    await expect(page.locator('#startup-status')).toHaveCount(0);
+    const date=await page.locator('#date').inputValue();
+    await expect.poll(()=>requests.dashboard).toBe(2);
+
+    await page.locator('#dashboard-tab-lab').click();
+    await expect(page.locator('#dashboard-view-lab')).toHaveAttribute('data-rendered-date',date,{timeout:3500});
+    await expect.poll(()=>[requests.journal,requests.profile]).toEqual([1,1]);
+    expect(requests).toEqual({dashboard:2,journal:1,profile:1,skin:1});
+
+    await page.locator('#dashboard-tab-performance').click();
+    await expect(page.locator('#dashboard-view-performance')).toHaveAttribute('data-rendered-date',date);
+    await page.locator('#dashboard-tab-lab').click();
+    expect(requests).toEqual({dashboard:2,journal:1,profile:1,skin:1});
+  }finally{release()}
+  await expect(page.locator('#refresh')).toBeEnabled();
+  expect(requests).toEqual({dashboard:2,journal:1,profile:1,skin:1});
+});
