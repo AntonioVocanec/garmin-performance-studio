@@ -1,0 +1,22 @@
+{
+  "backendTests": 259,
+  "chromiumDistinctScenariosPassed": 246,
+  "firefoxTargetedDistinctPassed": 45,
+  "typecheckErrors": 0,
+  "typecheckWarnings": 0,
+  "productionBuild": "passed",
+  "isolatedDatabase": true,
+  "physicalAndroid": "unverified",
+  "archiveSchema": 18,
+  "oldKeysMissing": {
+    "observations": 0,
+    "activities": 0,
+    "journal": 0,
+    "rpe": 0
+  },
+  "testRetries": [
+    "Keyboard test targeted a nonfocusable text child; corrected to focus the native summary and rechecked Chromium and Firefox.",
+    "One nutrition navigation attempt hit Chromium ERR_NO_BUFFER_SPACE; complete nutrition async suite passed on an isolated rerun."
+  ],
+  "qaStartup": "Corrected temporary build path during QA startup before browser suites ran."
+}

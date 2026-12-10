@@ -1,0 +1,198 @@
+{
+  "end": "2026-12-10",
+  "inventory": {
+    "hrv": {
+      "first": "2026-02-23",
+      "last": "2026-12-10",
+      "span": 291,
+      "valid": 132,
+      "invalid": 0,
+      "missing": 159,
+      "sources": {
+        "hrv": 132
+      },
+      "sourceTransitions": 0,
+      "latestFetch": "2026-12-10T10:08:57+00:00"
+    },
+    "restingHeartRate": {
+      "first": "2026-02-23",
+      "last": "2026-12-10",
+      "span": 291,
+      "valid": 137,
+      "invalid": 0,
+      "missing": 154,
+      "sources": {
+        "dailySummaries": 137
+      },
+      "sourceTransitions": 0,
+      "latestFetch": "2026-12-10T10:08:58+00:00"
+    },
+    "sleepSeconds": {
+      "first": "2025-11-16",
+      "last": "2026-12-10",
+      "span": 390,
+      "valid": 267,
+      "invalid": 0,
+      "missing": 123,
+      "sources": {
+        "sleepHistory": 267
+      },
+      "sourceTransitions": 0,
+      "latestFetch": "2026-12-10T10:08:58+00:00"
+    }
+  },
+  "windows": {
+    "28": {
+      "start": "2026-11-13",
+      "joint": {
+        "hrv": 25,
+        "restingHeartRate": 28,
+        "sleepSeconds": 25,
+        "hrv+restingHeartRate": 25,
+        "hrv+sleepSeconds": 25,
+        "restingHeartRate+sleepSeconds": 25,
+        "hrv+restingHeartRate+sleepSeconds": 25
+      },
+      "refs": {
+        "hrv": 28,
+        "restingHeartRate": 28,
+        "sleepSeconds": 28
+      },
+      "allReferences": 28,
+      "complete": 25,
+      "partial": 3,
+      "noReference": 0,
+      "patterns": {
+        "lowHrvHighRhr": {
+          "documented": 25,
+          "days": 2,
+          "consecutive": 0,
+          "longest": 2
+        },
+        "withShortSleep": {
+          "documented": 25,
+          "days": 1,
+          "consecutive": 0,
+          "longest": 1
+        }
+      },
+      "load": 28,
+      "fatigue": 0,
+      "rpeDays": 0,
+      "retainedDays": 0,
+      "staleDays": 1
+    },
+    "90": {
+      "start": "2026-09-12",
+      "joint": {
+        "hrv": 78,
+        "restingHeartRate": 81,
+        "sleepSeconds": 87,
+        "hrv+restingHeartRate": 78,
+        "hrv+sleepSeconds": 78,
+        "restingHeartRate+sleepSeconds": 78,
+        "hrv+restingHeartRate+sleepSeconds": 78
+      },
+      "refs": {
+        "hrv": 74,
+        "restingHeartRate": 74,
+        "sleepSeconds": 90
+      },
+      "allReferences": 74,
+      "complete": 71,
+      "partial": 19,
+      "noReference": 0,
+      "patterns": {
+        "lowHrvHighRhr": {
+          "documented": 71,
+          "days": 2,
+          "consecutive": 0,
+          "longest": 2
+        },
+        "withShortSleep": {
+          "documented": 71,
+          "days": 1,
+          "consecutive": 0,
+          "longest": 1
+        }
+      },
+      "load": 88,
+      "fatigue": 0,
+      "rpeDays": 1,
+      "retainedDays": 9,
+      "staleDays": 34
+    },
+    "365": {
+      "start": "2025-12-11",
+      "joint": {
+        "hrv": 132,
+        "restingHeartRate": 137,
+        "sleepSeconds": 242,
+        "hrv+restingHeartRate": 132,
+        "hrv+sleepSeconds": 132,
+        "restingHeartRate+sleepSeconds": 134,
+        "hrv+restingHeartRate+sleepSeconds": 132
+      },
+      "refs": {
+        "hrv": 144,
+        "restingHeartRate": 145,
+        "sleepSeconds": 260
+      },
+      "allReferences": 144,
+      "complete": 118,
+      "partial": 120,
+      "noReference": 105,
+      "patterns": {
+        "lowHrvHighRhr": {
+          "documented": 118,
+          "days": 13,
+          "consecutive": 0,
+          "longest": 7
+        },
+        "withShortSleep": {
+          "documented": 118,
+          "days": 6,
+          "consecutive": 0,
+          "longest": 3
+        }
+      },
+      "load": 363,
+      "fatigue": 0,
+      "rpeDays": 1,
+      "retainedDays": 9,
+      "staleDays": 133
+    }
+  },
+  "timing": {
+    "1": {
+      "medianMs": 2.0009499858133495,
+      "maxMs": 3.4167999983765185,
+      "selects": 6,
+      "iterations": 20
+    },
+    "14": {
+      "medianMs": 8.39774998894427,
+      "maxMs": 18.46839999780059,
+      "selects": 6,
+      "iterations": 20
+    },
+    "28": {
+      "medianMs": 12.794149995897897,
+      "maxMs": 20.59110000845976,
+      "selects": 6,
+      "iterations": 20
+    }
+  },
+  "localApi": {
+    "14": {
+      "n": 20,
+      "medianMs": 13.391799991950393,
+      "maxMs": 32.566600013524294
+    },
+    "28": {
+      "n": 20,
+      "medianMs": 25.104750005993992,
+      "maxMs": 47.51229999237694
+    }
+  }
+}
