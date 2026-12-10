@@ -1,0 +1,24 @@
+{
+  "releaseId": "GPS-20261210-nutrition-subtabs-01",
+  "verifiedAt": "2026-12-10T21:25:15.323694+01:00",
+  "resources": {
+    "loopback": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 1721,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 1721,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 20,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 48,
+    "unchangedTables": 48,
+    "concurrentDifferences": []
+  }
+}
