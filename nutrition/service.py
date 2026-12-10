@@ -44,7 +44,7 @@ class NutritionService:
             validate_grams = 'macroShares' in data and data['macroShares'] is None
             data = {**{field: profile[field] for field in (*LABEL_KEYS, 'calorieGoalMode', 'macroShares', 'micronutrientGoals') if field in profile}, **data}
             version = profile['version'] + 1
-            for field in ('mealSettings', 'mealTargets'):
+            for field in ('mealSettings', 'mealTargets', 'ignoreDiaryStockShortages'):
                 if field in profile:
                     data = {**data, field: profile[field]}
             db.execute('INSERT INTO nutrition_profiles VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json,version=excluded.version', (dumps(data), version))
@@ -65,15 +65,22 @@ class NutritionService:
             return {**data, 'version': version}
 
     def save_meal_settings(self, data):
+        return self._update_profile_settings(data['expectedVersion'], mealSettings=data['meals'], mealTargets=data['targets'])
+
+    def save_diary_stock_preference(self, data):
+        return self._update_profile_settings(data['expectedVersion'], ignoreDiaryStockShortages=data['ignoreDiaryStockShortages'])
+
+    def _update_profile_settings(self, expected_version, **settings):
         with self.connection() as db:
             db.execute('BEGIN IMMEDIATE')
             profile = self.profile(db)
             version = profile.pop('version')
-            if version != data['expectedVersion']:
+            if version != expected_version:
                 raise DomainError('Profil je u međuvremenu izmijenjen. Osvježi prehranu i pokušaj ponovno.')
-            if not OPTIONAL_MEALS <= data['meals'].keys() and OPTIONAL_MEALS & profile.get('mealSettings', {}).keys():
+            if ('mealSettings' in settings and not OPTIONAL_MEALS <= settings['mealSettings'].keys()
+                    and OPTIONAL_MEALS & profile.get('mealSettings', {}).keys()):
                 raise DomainError('Osvježi aplikaciju prije spremanja postavki dodatnih obroka.')
-            profile.update(mealSettings=data['meals'], mealTargets=data['targets'])
+            profile.update(settings)
             db.execute('INSERT INTO nutrition_profiles VALUES (1,?,?) ON CONFLICT(id) DO UPDATE '
                        'SET data_json=excluded.data_json,version=excluded.version', (dumps(profile), version + 1))
             return {**profile, 'version': version + 1}
@@ -541,6 +548,10 @@ class NutritionService:
                              'micronutrients': identified_micros(micros)})
         return previews
 
+    def _check_diary_shortages(self, db, shortages, data):
+        if shortages and not data.get('allowShortage') and not self.profile(db).get('ignoreDiaryStockShortages', False):
+            raise DomainError('Zalihe su preniske.', details={'code': 'diary_stock_shortage', 'shortages': shortages})
+
     def log_photo(self, key, data):
         def save(db, operation):
             results, shortages = [], []
@@ -559,8 +570,7 @@ class NutritionService:
                                                     lambda connection, op:self._write_log(connection, op, record))
                 results.append(result)
                 shortages.extend(result['shortages'])
-            if shortages and not data['allowShortage']:
-                raise DomainError('Zalihe su preniske.', details={'code':'diary_stock_shortage', 'shortages':shortages})
+            self._check_diary_shortages(db, shortages, data)
             return {'entries':results}
         return self.repo.operation('photo_log', key, data, save)
 
@@ -621,8 +631,7 @@ class NutritionService:
                     lambda connection, op: self._write_log(connection, op, record, previous=entry))
                 results.append(result)
                 shortages.extend(result['shortages'])
-            if shortages and not data['allowShortage']:
-                raise DomainError('Zalihe su preniske.', details={'code': 'diary_stock_shortage', 'shortages': shortages})
+            self._check_diary_shortages(db, shortages, data)
             return {'entries': results}
         return self.repo.operation('repeat_meal', key, data, save)
 
@@ -720,8 +729,7 @@ class NutritionService:
                     self.change(db, op, allocation['lotId'], -allocation['quantity'], 'consumption', data['date'])
                 if missing:
                     shortages.append({'name': food_name, 'unit': food_unit, 'quantity': text(decimal(missing))})
-        if shortages and not data.get('allowShortage', False):
-            raise DomainError('Zalihe su preniske.', details={'code': 'diary_stock_shortage', 'shortages': shortages})
+        self._check_diary_shortages(db, shortages, data)
         if previous is not None:
             original = json.loads(previous['snapshot_json'])
             old_quantity = decimal(previous['quantity'])
@@ -1209,8 +1217,7 @@ class NutritionService:
                     name = one(db, "SELECT json_extract(data_json,'$.name') AS name FROM nutrition_recipe_versions WHERE id=?",
                                (plan['recipe_version_id'],))['name']
                     shortage = {'name':name, 'unit':'portion', 'quantity':text(decimal(remaining))}
-                    if not data['allowShortage']:
-                        raise DomainError('Zalihe su preniske.', details={'code':'diary_stock_shortage','shortages':[shortage]})
+                    self._check_diary_shortages(db, [shortage], data)
                     # Prepared ingredients have already been used. Only debit available cooked portions.
                     records.append({**record, 'quantity':decimal(remaining), 'consumeInventory':False,
                                     'preparedShortage':shortage})

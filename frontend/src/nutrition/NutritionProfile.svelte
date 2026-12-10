@@ -4,8 +4,8 @@
  import { fmt, nutritionApi, type CalorieGoalMode, type GarminCalorieGoal, type MacroKey, type Profile } from '../lib/nutritionApi';
  import {micronutrientReferences} from './micronutrientReferences';
  import type {CalendarPreference} from './NutritionCalendar.svelte';
- let {profile,date,onchange,ready=true,compact=false,calendarPreference,oncalendarpreference}:{
-   ready?:boolean;compact?:boolean;profile:Profile;date:string;onchange:()=>Promise<void>;
+ let {profile,date,onchange,onprofilesaved,ready=true,compact=false,calendarPreference,oncalendarpreference}:{
+   ready?:boolean;compact?:boolean;profile:Profile;date:string;onchange:()=>Promise<void>;onprofilesaved:(value:Profile)=>void;
    calendarPreference:CalendarPreference;oncalendarpreference:(preference:CalendarPreference)=>void;
  }=$props();
  let calendarMode=$state<CalendarPreference['mode']>('garmin');
@@ -73,6 +73,19 @@
  let opener:HTMLElement|undefined;
  let preferFrozen=$state(false);
  let expectedVersion=0;
+ let stockError=$state('');
+ async function toggleStockPreference(){
+   if(busy)return;
+   busy=true;stockError='';
+   try{
+     const updated=await nutritionApi<Profile>('/profile/diary-stock','PUT',{
+       expectedVersion,ignoreDiaryStockShortages:!profile.ignoreDiaryStockShortages
+     });
+     expectedVersion=updated.version;
+     onprofilesaved(updated);
+   }catch(cause){stockError=cause instanceof Error?cause.message:'Postavka zaliha nije spremljena.'}
+   finally{busy=false}
+ }
  let profileTrigger:HTMLButtonElement;
  const captureProfile=()=>open && !busy ? ({expectedVersion,form,calorieGoalMode,macroMode,shares,
    optional,microGoals,newMicro,adjustPreview,preferFrozen,calendarMode,calendarBudget}) : null;
@@ -94,6 +107,7 @@
  async function openSettings(trigger:HTMLElement){
    if(!ready||dialog.open)return;
    opener=trigger;
+   stockError='';
    expectedVersion=profile.version;
    calorieGoalMode=profile.calorieGoalMode??'manual';
    macroMode=profile.macroShares?'shares':'grams';
@@ -174,6 +188,15 @@
    <h3 id="nutrition-profile-title" bind:this={heading} tabindex="-1">Profil i ciljevi prehrane</h3>
    <button type="button" class="btn" disabled={busy} onclick={closeSettings}>Zatvori</button>
  </header>
+ <fieldset class="calorie-goal">
+   <legend>Dnevnik prehrane</legend>
+   <button type="button" class="btn automatic-goal-switch" role="switch" aria-checked={profile.ignoreDiaryStockShortages??false}
+     aria-describedby="diary-stock-help" disabled={busy} onclick={toggleStockPreference}>
+     <span>Zanemari upozorenje o preniskim zalihama</span><span class="automatic-goal-track" aria-hidden="true"></span>
+   </button>
+   <small id="diary-stock-help">Postavka se sprema odmah. Kad je uključena, unos se sprema bez dodatne potvrde. Sa zalihe se skida samo raspoloživa količina.</small>
+   {#if stockError}<p role="alert" class="error">{stockError}</p>{/if}
+ </fieldset>
  <form class="nutrition-form" onsubmit={save}>
  <p class="quiet">Ove postavke ciljeva vrijede od {date}. Ugljikohidrati i vlakna računaju se odvojeno.</p>
  <fieldset class="calorie-goal">

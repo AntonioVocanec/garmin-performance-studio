@@ -2,8 +2,8 @@
   import {onDestroy} from 'svelte';
   import {fmt, type Entry} from '../lib/nutritionApi';
 
-  let {entry, disabled, onopen, onremove}: {
-    entry:Entry; disabled:boolean;
+  let {entry, disabled, showStockShortages, onopen, onremove}: {
+    entry:Entry; disabled:boolean; showStockShortages:boolean;
     onopen:(trigger:HTMLButtonElement)=>void; onremove:(trigger:HTMLButtonElement)=>void;
   }=$props();
 
@@ -72,7 +72,7 @@
     <span class="item"><strong>{entry.name}</strong><small>{fmt(entry.quantity,3)} {units[entry.unit]??entry.unit}</small>
       {#if entry.plan}<small>{entry.plan.status==='prepared'?'Pripremljeno':'Planirano'}</small>{/if}
       {#if entry.nutrients.photoEstimate}<small>{entry.nutrients.sourceKind==='estimate'?'Procjena sa slike':'Količina procijenjena sa slike'}</small>{/if}
-      {#if entry.nutrients.stockShortages?.length}<small>Zalihe su bile preniske</small>{/if}
+      {#if showStockShortages && entry.nutrients.stockShortages?.length}<small>Zalihe su bile preniske</small>{/if}
     </span>
     <span class="energy">{fmt(entry.nutrients.kcal,0)} <small>kcal</small></span>
   </button>

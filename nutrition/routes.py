@@ -100,6 +100,10 @@ def create_router(core):
         data = body.model_dump(exclude=(set(LABEL_KEYS) | {'calorieGoalMode', 'macroShares', 'micronutrientGoals'}) - body.model_fields_set)
         return run(lambda: service.save_profile(data))
 
+    @router.put('/profile/diary-stock', response_model=Response)
+    def save_diary_stock_preference(body: m.DiaryStockPreference):
+        return run(lambda: service.save_diary_stock_preference(body.model_dump()))
+
     @router.put('/profile/meal-settings', response_model=Response)
     def save_meal_settings(body: m.MealSettingsUpdate):
         return run(lambda: service.save_meal_settings(body.model_dump()))

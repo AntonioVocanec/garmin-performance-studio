@@ -3,9 +3,9 @@
   import DiaryEntryRow from './DiaryEntryRow.svelte';
   import {fmt, type Entry, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
 
-  let {meal, busy, loading, photos, limit, onquick, onclear, onphoto, onadd, onentry, onremove}: {
+  let {meal, busy, loading, showStockShortages, photos, limit, onquick, onclear, onphoto, onadd, onentry, onremove}: {
     meal: {key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
-    busy:boolean; loading:boolean; photos:string[]; limit:number; onphoto:(id:string|null)=>void;
+    busy:boolean; loading:boolean; showStockShortages:boolean; photos:string[]; limit:number; onphoto:(id:string|null)=>void;
     onquick:(action:'barcode'|'ai',trigger:HTMLButtonElement)=>void; onclear:(entries:Entry[])=>Promise<void>;
     onadd:(trigger:HTMLButtonElement)=>void; onentry:(entry:Entry,trigger:HTMLButtonElement)=>void; onremove:(entry:Entry,trigger:HTMLButtonElement)=>void;
   } = $props();
@@ -98,7 +98,7 @@
     {#if meal.entries.length}
       <ul aria-label="Evidentirano">
         {#each meal.entries as entry (entry.id)}
-          <DiaryEntryRow {entry} disabled={busy||loading} onopen={trigger=>onentry(entry,trigger)}
+          <DiaryEntryRow {entry} {showStockShortages} disabled={busy||loading} onopen={trigger=>onentry(entry,trigger)}
             onremove={trigger=>onremove(entry,trigger)}/>
         {/each}
       </ul>

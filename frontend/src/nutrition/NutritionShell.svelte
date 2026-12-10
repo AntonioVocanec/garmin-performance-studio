@@ -1189,7 +1189,7 @@
 
 {#snippet nutritionActions(compact:boolean)}
  <div class="nutrition-toolbar-actions" role="group" aria-label="Postavke i osvježavanje prehrane">
-   {#if active && view!=='consumption'}<NutritionProfile ready={(!isDailyView&&view!=='trends')||profileReady} {compact} {profile} {date} onchange={load} bind:this={profileEditor}
+   {#if active && view!=='consumption'}<NutritionProfile ready={(!isDailyView&&view!=='trends')||profileReady} {compact} {profile} {date} onchange={load} onprofilesaved={updated=>profile=updated} bind:this={profileEditor}
      {calendarPreference} oncalendarpreference={saveCalendarPreference}/>{/if}
    <button class="btn" class:refresh-icon={compact} type="button" onclick={refreshDashboard} disabled={loading}
      aria-label="Osvježi prehranu" title={compact?'Osvježi prehranu':undefined}>
@@ -1269,7 +1269,7 @@
      </div>
      {#if date>receiptToday()}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>{/if}
      {#each dayMeals as meal (date+meal.key)}
-       <DiaryMealCard {meal} {busy} {loading} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
+       <DiaryMealCard {meal} {busy} {loading} showStockShortages={!profile.ignoreDiaryStockShortages} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
          onphoto={id=>{selectedPhoto=id;photoMeal=meal.key}} onquick={(kind,trigger)=>quickMeal(kind,meal.key,trigger)} onclear={entries=>clearMeal(meal.key,entries)}
          onadd={trigger=>openMeal({meal:meal.key,trigger})}
          onentry={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger})}

@@ -81,6 +81,11 @@ class MealTargets(Input):
     amounts: dict[Meal, Annotated[int, Field(strict=True, ge=0, le=999999999)]]
 
 
+class DiaryStockPreference(Input):
+    ignoreDiaryStockShortages: bool = Field(strict=True)
+    expectedVersion: int = Field(ge=0)
+
+
 class MealSettingsUpdate(Input):
     meals: dict[Meal, MealSetting]
     targets: MealTargets | None = None

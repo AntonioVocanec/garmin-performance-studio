@@ -691,6 +691,60 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual([(m['value'],m['partial']) for m in self.service.diary(db, day)['micronutrients']],
                              [('60',True)])
 
+    def test_diary_stock_preference_is_versioned_and_independent_of_targets(self):
+        day = self.service.today()
+        saved = self.service.save_diary_stock_preference({'expectedVersion':0, 'ignoreDiaryStockShortages':True})
+        self.assertTrue(saved['ignoreDiaryStockShortages'])
+        with self.assertRaises(DomainError):
+            self.service.save_diary_stock_preference({'expectedVersion':0, 'ignoreDiaryStockShortages':False})
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM nutrition_target_periods').fetchone()[0], 0)
+        legacy = self.service.save_profile(Profile(effectiveDate=day, expectedVersion=saved['version'], calories=2000).model_dump())
+        self.assertTrue(legacy['ignoreDiaryStockShortages'])
+        updated = self.service.save_diary_stock_preference({'expectedVersion':legacy['version'], 'ignoreDiaryStockShortages':False})
+        self.assertFalse(updated['ignoreDiaryStockShortages'])
+        self.assertEqual(Decimal(updated['calories']), legacy['calories'])
+
+    def test_diary_shortage_preference_records_full_meals_and_debits_only_available_stock(self):
+        day = self.service.today()
+        yesterday = day - timedelta(days=1)
+        self.receipt('some-stock', 15, str(yesterday))
+        body = Log(date=yesterday, meal='breakfast', kind='food', sourceId=self.food['id'], quantity=50).model_dump()
+        with self.assertRaises(DomainError) as blocked:
+            self.service.log('food', body)
+        self.assertEqual(blocked.exception.details['code'], 'diary_stock_shortage')
+        self.service.save_diary_stock_preference({'expectedVersion':0, 'ignoreDiaryStockShortages':True})
+        food = self.service.log('food', body)
+        self.assertEqual(food['shortages'][0]['quantity'], '35')
+        repeat = {'sourceDate':yesterday, 'date':day, 'meal':'breakfast', 'allowShortage':False,
+                  'entries':[{'entryId':food['entryId'], 'quantity':50}]}
+        repeated = self.service.repeat_meal('repeat', repeat)
+        self.assertEqual(repeated['entries'][0]['shortages'][0]['quantity'], '50')
+        self.assertEqual(self.service.repeat_meal('repeat', repeat), repeated)
+        recipe = self.service.log('recipe', Log(date=day, meal='lunch', kind='recipe',
+                                  sourceId=self.recipe['versionId'], quantity=1).model_dump())
+        self.service.edit_log_quantity('double', recipe['entryId'], {'quantity':2, 'allowShortage':False})
+        photo = {'date':day, 'meal':'snack', 'allowShortage':False, 'entries':[{'foodId':self.food['id'],
+                 'unit':'g', 'expectedVersion':self.food['version'], 'kind':'food', 'quantity':10, 'consumeInventory':True}]}
+        self.service.log_photo('photo', photo)
+        plan = self.service.save_plan(dict(date=day, meal='dinner', recipeVersionId=self.recipe['versionId'],
+                                           portions=1, status='prepared'))
+        self.service.consume_plan('prepared', plan['id'], {'expectedVersion':1, 'allowShortage':False})
+        with self.connection() as db:
+            diary = self.service.diary(db, day)
+            self.assertEqual(diary['nutrients']['kcal'], '840')  # 50 + 100 + 10 + 50 g at 4 kcal/g
+            self.assertEqual(len(diary['entries']), 4)
+            self.assertTrue(all(entry['nutrients']['stockShortages'] for entry in diary['entries']))
+            self.assertEqual(db.execute('SELECT quantity FROM nutrition_inventory_lots').fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT SUM(delta) FROM nutrition_inventory_transactions WHERE delta<0").fetchone()[0], -15000)
+        self.service.save_diary_stock_preference({'expectedVersion':1, 'ignoreDiaryStockShortages':False})
+        with self.assertRaises(DomainError):
+            self.service.log_photo('photo-again', photo)
+        with self.assertRaises(DomainError):
+            self.service.repeat_meal('repeat-again', repeat)
+        with self.connection() as db:
+            self.assertEqual(len(self.service.diary(db, day)['entries']), 4)
+
     def test_future_diary_merges_frozen_plans_once_and_consumes_only_on_confirmation(self):
         day = self.service.today() + timedelta(days=1)
         self.receipt('stock', '200', str(self.service.today()))

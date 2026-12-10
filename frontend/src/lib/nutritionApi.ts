@@ -145,7 +145,7 @@ export interface GarminCalorieGoal {
   provisional:boolean;
 }
 export type MacroKey='carbs'|'protein'|'fat';
-export interface Profile extends Partial<Record<LabelNutrient,string|null>> {version:number;mealSettings?:Record<string,MealSetting>;mealTargets?:MealTargets|null;calorieGoalMode?:CalorieGoalMode;macroShares?:Record<MacroKey,string>|null;micronutrientGoals?:Record<string,string>;calories?:string|null;protein?:string|null;carbs?:string|null;fat?:string|null;fiber?:string|null;restrictions?:string[];allergens?:string[];excludedFoods?:string[];methods?:string[];preferFrozen?:boolean;mealsPerDay?:number|null;prepDays?:number|null;prepPortions?:number|null;sportsRules?:{trainingLabel:string;durationMinutes:number;extraCalories:string;extraCarbs:string}[];aiDailyRequests?:number;aiDailyTokens?:number}
+export interface Profile extends Partial<Record<LabelNutrient,string|null>> {version:number;mealSettings?:Record<string,MealSetting>;mealTargets?:MealTargets|null;calorieGoalMode?:CalorieGoalMode;macroShares?:Record<MacroKey,string>|null;micronutrientGoals?:Record<string,string>;calories?:string|null;protein?:string|null;carbs?:string|null;fat?:string|null;fiber?:string|null;restrictions?:string[];allergens?:string[];excludedFoods?:string[];methods?:string[];preferFrozen?:boolean;ignoreDiaryStockShortages?:boolean;mealsPerDay?:number|null;prepDays?:number|null;prepPortions?:number|null;sportsRules?:{trainingLabel:string;durationMinutes:number;extraCalories:string;extraCarbs:string}[];aiDailyRequests?:number;aiDailyTokens?:number}
 export interface PlanEntry {linkedToShopping?:boolean;id:string;entry_date:string;meal:string;name:string;recipe_version_id:string;portions:string;status:string;version:number;nutrients:Nutrients}
 export interface ShoppingItem {id:string;food_id:string;name:string;unit:string;quantity:string;required:string;packageSize:string|null;checked:boolean;received:boolean;version:number;archived?:boolean}
 export interface Shopping {id:string;name:string;items:ShoppingItem[]}
@@ -194,7 +194,7 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
   if (method !== 'GET') {
     const saved = result.data as Partial<Diary> | null;
     const day = saved?.date ?? (body as {date?:string}|undefined)?.date;
-    if (path === '/profile' || path === '/profile/meal-settings' || path === '/adaptive/apply') changedNutrition('profile');
+    if (path === '/profile' || path === '/profile/meal-settings' || path === '/profile/diary-stock' || path === '/adaptive/apply') changedNutrition('profile');
     else if (/^\/diary\/(entries|ai-meal-entries|photo-entries|repeat-meal|days)(\/|$)/.test(path) || path.startsWith('/operations/')) {
       const full = revision === dailyRevision() && path.startsWith('/diary/days/') && Array.isArray(saved?.entries) && saved?.targets && saved?.nutrients;
       changedNutrition('diary:' + (day || '*'), full ? saved : undefined);
