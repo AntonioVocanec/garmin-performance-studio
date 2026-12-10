@@ -1,7 +1,9 @@
 <script lang="ts">
+  import {onMount} from 'svelte';
+  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
   import { recipeIcon, recipeIconGroups } from './recipeIcons';
 
-  let { iconId = $bindable(null) }: { iconId?: string | null } = $props();
+  let { resumeKey, iconId = $bindable(null) }: { resumeKey:string; iconId?: string | null } = $props();
   const id = $props.id();
   let dialog: HTMLDialogElement;
   let trigger: HTMLButtonElement;
@@ -19,6 +21,16 @@
         return words.every(word => searchable.includes(word));
       }),
     })).filter(group => group.icons.length > 0);
+  });
+
+  onMount(()=>{
+    const key=resumeKey+'-icons';
+    const saved=takeCheckpoint<{query:string}>(key);
+    if(saved){
+      query=saved.query;open=true;
+      requestAnimationFrame(()=>{if(dialog?.isConnected && !dialog.open)dialog.showModal()});
+    }
+    return captureOnBackground(key,()=>open ? {query} : null);
   });
 
   function handleSearchKey(event: KeyboardEvent) {

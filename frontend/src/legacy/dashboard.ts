@@ -1,4 +1,5 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
+import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
 import {strideMeters,referenceNote} from '../lib/analyticsApi';
 import { freshDaily, previousDaily, onRemoteNutritionChange } from '../lib/dailyNutritionCache';
 import {activityRange} from '../lib/activityRange';
@@ -1196,6 +1197,15 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     renderBaseline(lastDashboardPayload.normalized||{},lastDashboardPayload.normalized?.recovery||{},lastDashboardPayload.normalized?.sleep||{});
   };
   let activityController=null,visibleActivities=[],selectedActivityId=null,selectedTraceMetric="heartRate";
+  let activityDay=null, selectedRow=null;
+  let activityResume=takeCheckpoint('training-activity');
+  let rpeDraft=activityResume?.rpeDraft;
+  captureOnBackground('training-activity',()=>activityDay===dateInput.value ? {
+    id:selectedActivityId, trace:selectedTraceMetric, rpeDraft
+  } : null);
+  $("activity-rpe-form").addEventListener("input",()=>{
+    if(selectedActivityId)rpeDraft={id:selectedActivityId,rpe:$("activity-rpe").value,note:$("activity-rpe-note").value};
+  });
   const activityDetailCache=new Map();
   let activityRender=0;
   const range=activityRange($("session-pace-pulse"),()=>{
@@ -1234,7 +1244,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("activity-type").innerHTML=kind+(extras.length?` · ${extras.map(escapeHtml).join(" · ")}`:"");
     $("activity-date").textContent=fmtIsoDay(String(activity.date||"").slice(0,10));
     const localRpe=detail.localRpe||null;
-    $("activity-rpe").value=localRpe?.rpe??"";$("activity-rpe-note").value=localRpe?.note??"";
+    const draft=rpeDraft && String(activity.id)===rpeDraft.id ? rpeDraft : null;
+    $("activity-rpe").value=draft?.rpe??localRpe?.rpe??"";$("activity-rpe-note").value=draft?.note??localRpe?.note??"";
     $("activity-rpe-save").disabled=!activity.id;
     $("activity-rpe-status").textContent=activity.id?(localRpe?.updatedAt?`Spremljeno · ${fmtDateTime(localRpe.updatedAt)}`:"Procjena se sprema lokalno uz ovu aktivnost."):
       "Odaberi aktivnost za unos procjene.";
@@ -1272,7 +1283,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("activity-steps").innerHTML=splitTable+workoutHtml||`<div class="note">Garmin nije vratio splitove ni strukturirane korake za ovu aktivnost.</div>`;
     $("activity-steps").closest("details").hidden=isSauna||(!splits.length&&!workouts.length);
     const trace=Array.isArray(detail.trace)?detail.trace:[],traceMetrics=activityTraceMetrics.filter(metric=>(isRun||metric.key!=="paceSecondsPerKm")&&trace.filter(point=>point[metric.key]!=null&&point.elapsedSeconds!=null).length>=2),traceControl=$("activity-trace-metrics");
-    if(!traceMetrics.some(metric=>metric.key===selectedTraceMetric))selectedTraceMetric=traceMetrics.find(metric=>metric.key==="heartRate")?.key||traceMetrics[0]?.key||"heartRate";
+    if(!loading && traceMetrics.length && !traceMetrics.some(metric=>metric.key===selectedTraceMetric))selectedTraceMetric=traceMetrics.find(metric=>metric.key==="heartRate")?.key||traceMetrics[0]?.key||"heartRate";
     traceControl.hidden=traceMetrics.length<2;
     traceControl.innerHTML=traceMetrics.length>1?traceMetrics.map(metric=>`<button type="button" data-activity-trace-metric="${metric.key}" aria-pressed="${metric.key===selectedTraceMetric}">${metric.label}</button>`).join(""):"";
     traceControl.querySelectorAll("[data-activity-trace-metric]").forEach(button=>button.addEventListener("click",()=>{selectedTraceMetric=button.dataset.activityTraceMetric;renderActivityCard(activity,detail,message,loading)}));
@@ -1299,7 +1310,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       activityDisclosure.open=true;
       deferredSections.get(activityDisclosure.id)?.();
     }
-    activityController?.abort();const request=new AbortController();activityController=request;selectedActivityId=id;renderActivityList(visibleActivities,id);
+    activityController?.abort();const request=new AbortController();activityController=request;selectedActivityId=id;selectedRow=activity;renderActivityList(visibleActivities,id);
     const cached=activityDetailCache.get(id);
     if(cached){renderActivityCard(cached.activity,cached.detail,cached.message);if(scrollIntoView)scrollToActivityDetails();return;}
     renderActivityCard(activity,{},null,true);
@@ -1389,6 +1400,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   $("correlation-x").addEventListener("change",()=>{selectedCorrelationX=$("correlation-x").value;if(selectedCorrelationX===selectedCorrelationY)selectedCorrelationY=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationX)?.key||selectedCorrelationY;renderCorrelationEngine()});
   $("correlation-y").addEventListener("change",()=>{selectedCorrelationY=$("correlation-y").value;if(selectedCorrelationY===selectedCorrelationX)selectedCorrelationX=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationY)?.key||selectedCorrelationX;renderCorrelationEngine()});
   const journalSection=$("daily-check-in");
+  let journalDraft=takeCheckpoint('journal-form');
+  const journalFields=['rpe','fatigue','soreness','mood','notes'];
+  $("journal-form").addEventListener("input",()=>{
+    journalDraft={date:dateInput.value,fields:Object.fromEntries(journalFields.map(key=>[key,$("journal-"+key).value]))};
+  });
+  captureOnBackground('journal-form',()=>journalDraft?.date===dateInput.value ? journalDraft : null);
   const renderJournal=data=>{
     if(data?.date!==dateInput.value)return;
     journalSection.dataset.date=data.date;
@@ -1397,7 +1414,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const entry=data?.entry||{},history=data?.history||[],events=data?.events||[];
     latestJournalHistory=history;renderCorrelationEngine();
     $("journal-date-label").textContent=fmtIsoDay(data?.date||dateInput.value);
-    $("journal-rpe").value=entry.rpe??"";$("journal-fatigue").value=entry.fatigue??"";$("journal-soreness").value=entry.soreness??"";$("journal-mood").value=entry.mood??"";$("journal-notes").value=entry.notes??"";
+    const fields=journalDraft?.date===data.date ? journalDraft.fields : entry;
+    for(const key of journalFields)$("journal-"+key).value=fields[key]??"";
     const status=$("journal-status");status.className="journal-status";status.textContent=entry.updatedAt?"Spremljeno lokalno · "+fmtDateTime(entry.updatedAt):"Za ovaj datum nema unosa. Prazno spremanje briše zapis.";
     renderPairLineChart("journal-fatigue-chart",history,"fatigue","soreness",chartColors.blue,chartColors.plum,"Umor","Bolnost","Dnevnička ocjena umora i bolnosti",{sourceLabel:"Dnevnik",unit:"ocjena"});
     renderLineChart("journal-mood-chart",history,"mood",{color:chartColors.teal,height:115,formatValue:x=>num(x,1),ariaLabel:"Dnevnički trend raspoloženja",sourceLabel:"Dnevnik"},"Raspoloženje");
@@ -1480,9 +1498,21 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const zones=t.heartRateZones7d||[],zoneColors=["#58c7bb","#70c9a1","#aedb7c","#efc66f","#ef9185"];$("zone-bars").innerHTML=zones.some(z=>z.seconds>0)?zones.map((z,i)=>`<div class="zone-row"><span>Z${z.zone}</span><div class="zone-track"><i style="width:${Math.max(0,Math.min(100,Number(z.percentage)||0))}%;--zone-color:${zoneColors[i]}"></i></div><span class="zone-time">${duration(z.seconds)}</span></div>`).join(""):'<div class="quiet">Podaci o vremenu u zonama nisu dostupni u sažetku ovih aktivnosti.</div>';
     prepareSection("gear-activity-disclosure",payload,()=>{
       const activities=n.activities||[],activityRows=sources.activities?.ok===false?[]:(activities.length?activities:(a.id?[a]:[])).slice(0,12);
-      activityController?.abort();activityDetailCache.clear();visibleActivities=activityRows;selectedActivityId=activityRows[0]?.id==null?null:String(activityRows[0].id);
-      renderActivityList(activityRows,selectedActivityId,sources.activities);renderActivityCard(activityRows[0]||{},detail,sources.activities?.ok===false?"Garminova povijest aktivnosti nije dostupna.":null);
-      if(selectedActivityId)void selectActivity(selectedActivityId);
+      const priorId=activityDay===payload.date ? selectedActivityId : activityResume?.id;
+      const choice=activityRows.find(row=>String(row.id)===priorId)
+        ?? (activityDay===payload.date && selectedRow && !visibleActivities.some(row=>String(row.id)===priorId) ? selectedRow : null)
+        ?? activityRows[0];
+      if(activityResume?.trace)selectedTraceMetric=activityResume.trace;
+      if(activityDay && activityDay!==payload.date)rpeDraft=null;
+      activityResume=null;
+      activityDay=payload.date;
+      activityController?.abort();activityDetailCache.clear();visibleActivities=activityRows;
+      if(choice?.id)void selectActivity(choice.id,false,choice);
+      else {
+        selectedActivityId=null;selectedRow=null;
+        renderActivityList(activityRows,null,sources.activities);
+        renderActivityCard({},detail,sources.activities?.ok===false?"Garminova povijest aktivnosti nije dostupna.":null);
+      }
     });
       const f=n.fitnessAge||{};$("fitness-age").textContent=f.fitnessAge==null?"—":num(f.fitnessAge,1);$("fitness-achievable").textContent=f.achievableFitnessAge==null?"—":`${num(f.achievableFitnessAge,1)} god.`;$("fitness-updated").textContent=fmtIsoDay(String((sources.fitnessAge?.date)||payload.date));$("fitness-delta").textContent=f.fitnessAge!=null&&f.chronologicalAge!=null?`${Number(f.chronologicalAge)-Number(f.fitnessAge)>0?"−":"+"}${num(Math.abs(f.chronologicalAge-f.fitnessAge),1)} god. u odnosu na kronološku`:"";const components=f.components||{};$("fitness-components").innerHTML=Object.entries(components).filter(([,v])=>!v.stale).map(([k,v])=>`<div class="kv"><span>${escapeHtml(componentLabels[k]||k)}</span><b>${v.value==null?"—":num(v.value,1)}${v.targetValue!=null?` / cilj ${num(v.targetValue,1)}`:""}</b></div>`).join("")||'<div class="note">Garmin nije vratio komponente fitness age procjene.</div>';
 
@@ -1578,7 +1608,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     button.disabled=true;$("journal-status").className="journal-status";$("journal-status").textContent="Spremam lokalno…";
     if(journalController)journalController.abort();
     try{
+      const submitted=journalDraft;
       const data=await saveJournal(payload);
+      if(journalDraft===submitted)journalDraft=null;
       if(dateInput.value===target)renderJournal(data);else await loadJournal(dateInput.value);
     }catch(error){$("journal-status").className="journal-status error";$("journal-status").textContent=error.message}
     finally{button.disabled=false}
@@ -1603,8 +1635,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     event.preventDefault();const id=selectedActivityId,button=$("activity-rpe-save");if(!id)return;
     button.disabled=true;$("activity-rpe-status").className="journal-status";$("activity-rpe-status").textContent="Spremam procjenu…";
     try{
+      const submitted=rpeDraft;
       const result=await saveActivityRpe(id,{rpe:$("activity-rpe").value===""?null:Number($("activity-rpe").value),note:$("activity-rpe-note").value});
-      const cached=activityDetailCache.get(id);if(cached){cached.detail={...cached.detail,localRpe:result.entry};renderActivityCard(cached.activity,cached.detail,cached.message)}
+      if(rpeDraft===submitted)rpeDraft=null;
+      const cached=activityDetailCache.get(id);if(cached){cached.detail={...cached.detail,localRpe:result.entry};if(selectedActivityId===id)renderActivityCard(cached.activity,cached.detail,cached.message)}
       else{$("activity-rpe-status").textContent=result.entry?.updatedAt?`Spremljeno · ${fmtDateTime(result.entry.updatedAt)}`:"Procjena je uklonjena."}
     }catch(error){$("activity-rpe-status").className="journal-status error";$("activity-rpe-status").textContent=error.message}
     finally{button.disabled=false}
@@ -1671,7 +1705,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(view==="nutrition")return;
     const key="dashboard:"+target;
     const cached=freshDaily(key);
-    const snapshot=cached ?? previousDaily(key, 5*60_000);
+    const snapshot=cached ?? previousDaily(key, 5*60_000) ?? (lastDashboardPayload?.date===target ? lastDashboardPayload : null);
     if(activeTarget===target && !startup)return;
     loadSecondary(view,target,forceRefresh);
     if(snapshot) {

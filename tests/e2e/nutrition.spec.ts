@@ -680,6 +680,8 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
   await check(days[4],1,dayTotals[4]);
   await page.reload();
   await page.setViewportSize({width:1440,height:900});
+  await expect(page.getByRole('tab',{name:'Vitamini i minerali'})).toHaveAttribute('aria-selected','true');
+  await page.getByRole('tab',{name:'Energija',exact:true}).click();
   await selectDay(days[4]);
   await expect(complete).toBeChecked();
   await page.getByRole('tab',{name:'Vitamini i minerali'}).click();

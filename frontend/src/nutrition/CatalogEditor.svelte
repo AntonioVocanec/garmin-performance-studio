@@ -1,5 +1,6 @@
 <script lang="ts">
- import { onDestroy, tick, untrack } from 'svelte';
+ import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
+ import { onMount, onDestroy, tick, untrack } from 'svelte';
  import {foodEnergyForQuantity, foodStockLabel, matchingFoods} from '../lib/foodSearch';
  import NutritionLabelScanner from './NutritionLabelScanner.svelte';
  import RecipeProgress from './RecipeProgress.svelte';
@@ -199,6 +200,23 @@
    steps=proposal.steps.join('\n');tags=proposal.tags.join(', ');
    ingredients=proposal.ingredients.map(item=>({foodId:item.foodId??'',quantity:item.quantity,optional:false,proposal:item}));
  }else if(food){name=food.name;source=food.source;foodState=food.state;unit=food.unit;grams=food.gramsPerUnit??'';minimum=food.minimumQuantity;allergens=food.allergens.join(', ');tags=food.dietaryTags.join(', ');known=food.allergensKnown;micros=Object.entries(food.micronutrients??{}).map(([name,m])=>({name,value:m.value,unit:m.unit}));nutrients=labelFields(food.nutrients)}else if(mode==='food'&&!barcode){name=initialDraft?'':initialName;if(initialDraft){const seed=initialDraft;untrack(()=>applyDraft(seed))}}});
+ const editorKey=$derived(recipe ? 'recipe-edit-'+recipe.id : recipeDraft ? 'recipe-draft-'+recipeDraft.id : 'recipe-new');
+ onMount(()=>{
+   if(mode!=='recipe')return;
+   const key=editorKey;
+   const capture=()=>saving ? null : ({name,author,website,iconId,aiReviewNotes,portions,minutes,method,category,
+     steps,tags,ingredients,replacementTiming,substitutionUndo,portionDialogOpen,draftPortions});
+   const saved=takeCheckpoint<ReturnType<typeof capture>>(key);
+   if(saved){
+     ({name,author,website,iconId,aiReviewNotes,portions,minutes,method,category,steps,tags,ingredients,
+       replacementTiming,substitutionUndo,draftPortions}=saved);
+     if(saved.portionDialogOpen){
+       portionDialogOpen=true;
+       void tick().then(()=>{if(portionDialog?.isConnected && !portionDialog.open)portionDialog.showModal()});
+     }
+   }
+   return captureOnBackground(key,capture);
+ });
  async function save(e:SubmitEvent){e.preventDefault();if(saving || selectingUsda || (matches.length && !allowDuplicate))return;
  if(mode==='recipe'&&(!ingredients.length||unresolved)){
    error=unresolved?'Poveži deklaracije za sve sastojke ili ukloni sastojke koje ne želiš.':'Dodaj barem jedan sastojak.';
@@ -297,7 +315,7 @@
      <label><span id={editorId+'-meal'}>Obrok</span><select aria-labelledby={editorId+'-meal'} bind:value={category}>{#each Object.entries(categories) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
      <label>Autor <input maxlength="150" bind:value={author}/></label>
      <label>Poveznica na recept <input type="url" maxlength="2083" bind:value={website} placeholder="https://…"/></label>
-     <RecipeIconPicker bind:iconId/>
+     <RecipeIconPicker resumeKey={editorKey} bind:iconId/>
      <div class="recipe-portion-field">
        <span>Broj porcija</span>
        <button type="button" class="btn" aria-haspopup="dialog" aria-label={`Broj porcija · ${fmt(numericQuantity(portions),3)}`} onclick={openPortions}>
@@ -338,13 +356,13 @@
          <strong class="recipe-ingredient-name">{recipeIngredientName(item.proposal.searchName,item.proposal.name)}
            <small>{fmt(item.quantity,3)} {item.proposal.unit==='piece'?'kom':item.proposal.unit} · Potrebna deklaracija</small>
          </strong>
-         <RecipeIngredientPicker {foods} {stock} date={recipeLogDate} disabled={saving} proposal={item.proposal}
+         <RecipeIngredientPicker resumeKey={editorKey+'-ingredient-'+i} {foods} {stock} date={recipeLogDate} disabled={saving} proposal={item.proposal}
            onadd={(food,amount)=>resolveIngredient(i,food,amount)} onpick={onIngredientPicker}/>
        {:else}
          <strong class="recipe-ingredient-name">{recipeIngredientName(item.proposal?.searchName??item.nameEn,item.proposal?.name??item.nameHr)||ingredient?.name||'Spremljeni sastojak'} <small>{fmt(ingredientEnergy[i])} kcal</small></strong>
          {#if item.proposal?.match==='automatic'}
            <p class="quiet">Automatski odabrana USDA deklaracija</p>
-           <RecipeIngredientPicker {foods} {stock} date={recipeLogDate} disabled={saving} proposal={item.proposal}
+           <RecipeIngredientPicker resumeKey={editorKey+'-ingredient-'+i} {foods} {stock} date={recipeLogDate} disabled={saving} proposal={item.proposal}
              onadd={(food,amount)=>resolveIngredient(i,food,amount)} onpick={onIngredientPicker}/>
          {/if}
          <label>Količina · {(ingredient?.unit??item.proposal?.unit)==='piece'?'kom':ingredient?.unit??item.proposal?.unit??'—'}<input required inputmode="decimal" bind:value={item.quantity}/></label>
@@ -361,7 +379,7 @@
      {#if substitutionUndo?.after===substitutionFingerprint}
        <button type="button" class="btn" disabled={saving} onclick={undoSubstitution}>Poništi zamjenu</button>
      {/if}
-     <RecipeIngredientPicker {foods} {stock} date={recipeLogDate} disabled={saving}
+     <RecipeIngredientPicker resumeKey={editorKey+'-add'} {foods} {stock} date={recipeLogDate} disabled={saving}
        onadd={addIngredient} onpick={onIngredientPicker} onreceipt={onIngredientReceipt}/>
    </div>
    {#if ingredients.length}

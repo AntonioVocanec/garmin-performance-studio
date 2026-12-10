@@ -1,10 +1,12 @@
 <script lang="ts">
- import { tick } from 'svelte';
+ import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
+ import { onMount, tick } from 'svelte';
  import { foodEnergyForQuantity, foodStateLabels, foodStockLabel, matchingFoods } from '../lib/foodSearch';
  import { fmt, nutritionApi, type Food, type RecentFood, type UsdaDraft, type AiRecipeIngredient } from '../lib/nutritionApi';
  import UsdaFoodPicker from './UsdaFoodPicker.svelte';
 
- let { foods, stock, date, disabled, onadd, onpick, onreceipt, proposal }:{
+ let { resumeKey, foods, stock, date, disabled, onadd, onpick, onreceipt, proposal }:{
+   resumeKey:string;
    foods:Food[];
    stock:Map<string,number>|null;
    date?:string;
@@ -45,6 +47,18 @@
      .then(result=>{if(!controller.signal.aborted)recent=result})
      .catch(()=>{ /* The food search stays available if diary history fails. */ });
    return ()=>controller.abort();
+ });
+
+ onMount(()=>{
+   const key=resumeKey+'-picker';
+   const capture=()=>open ? {query,amount,selected,substitutionConfirmed} : null;
+   const saved=takeCheckpoint<ReturnType<typeof capture>>(key);
+   if(saved){
+     ({query,amount,selected,substitutionConfirmed}=saved);
+     open=true;
+     requestAnimationFrame(()=>{if(dialog?.isConnected && !dialog.open)dialog.showModal()});
+   }
+   return captureOnBackground(key,capture);
  });
 
  async function show(){

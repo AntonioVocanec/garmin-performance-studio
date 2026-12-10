@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {onMount,onDestroy} from 'svelte';
  import {analytics,selectedDate,numberText,type PersonalReference} from '../lib/analyticsApi';
  import {viewIsActive} from '../lib/dashboardViews';
@@ -68,6 +69,9 @@
    finally{if(!c.signal.aborted)pending=false}
  }
  onMount(()=>{
+   const saved=takeCheckpoint<{intent:string;feeling:string;reportedAt:string|null}>('training-intent');
+   if(saved)drafts.set(selectedDate(),saved);
+   const stopCapture=captureOnBackground('training-intent',()=>drafts.get(selectedDate())??null);
    const input=document.getElementById('date');
    let lastSnapshot:unknown=null;
    const snapshot=(e:Event)=>{
@@ -82,7 +86,7 @@
    window.addEventListener('analytics:dashboard',snapshot);
    window.addEventListener('analytics:archive-updated',snapshot);
    document.addEventListener('visibilitychange',resume);
-   return ()=>{anchors();input?.removeEventListener('change',navigate);window.removeEventListener('dashboard:navigation',navigate);
+   return ()=>{stopCapture();anchors();input?.removeEventListener('change',navigate);window.removeEventListener('dashboard:navigation',navigate);
      window.removeEventListener('analytics:dashboard',snapshot);window.removeEventListener('analytics:archive-updated',snapshot);document.removeEventListener('visibilitychange',resume)};
  });
  onDestroy(cancel);

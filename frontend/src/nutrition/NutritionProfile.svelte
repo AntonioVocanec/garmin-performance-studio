@@ -1,5 +1,6 @@
 <script lang="ts">
- import {tick} from 'svelte';
+ import {onMount,tick,untrack} from 'svelte';
+ import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import { fmt, nutritionApi, type CalorieGoalMode, type GarminCalorieGoal, type MacroKey, type Profile } from '../lib/nutritionApi';
  import {micronutrientReferences} from './micronutrientReferences';
  import type {CalendarPreference} from './NutritionCalendar.svelte';
@@ -72,6 +73,24 @@
  let opener:HTMLElement|undefined;
  let preferFrozen=$state(false);
  let expectedVersion=0;
+ let profileTrigger:HTMLButtonElement;
+ const captureProfile=()=>open && !busy ? ({expectedVersion,form,calorieGoalMode,macroMode,shares,
+   optional,microGoals,newMicro,adjustPreview,preferFrozen,calendarMode,calendarBudget}) : null;
+ let pendingProfile=$state<ReturnType<typeof captureProfile>>(null);
+ onMount(()=>{
+   pendingProfile=takeCheckpoint<ReturnType<typeof captureProfile>>('profile') ?? null;
+   return captureOnBackground('profile',()=>pendingProfile ?? captureProfile());
+ });
+ $effect(()=>{
+   if(!pendingProfile || !ready || !dialog)return;
+   untrack(()=>{
+     const saved=pendingProfile!;
+     pendingProfile=null;
+     ({expectedVersion,form,calorieGoalMode,macroMode,shares,optional,microGoals,newMicro,adjustPreview,
+       preferFrozen,calendarMode,calendarBudget}=saved);
+     opener=profileTrigger;open=true;dialog.showModal();
+   });
+ });
  async function openSettings(trigger:HTMLElement){
    if(!ready||dialog.open)return;
    opener=trigger;
@@ -142,7 +161,7 @@
  }
 
 </script>
-<button type="button" class="btn" class:compact aria-haspopup="dialog" disabled={!ready}
+<button type="button" class="btn" class:compact aria-haspopup="dialog" bind:this={profileTrigger} disabled={!ready}
  aria-label={compact?'Profil i ciljevi prehrane':undefined}
  title={compact?'Profil i ciljevi prehrane':undefined}
  onclick={event=>void openSettings(event.currentTarget)}>

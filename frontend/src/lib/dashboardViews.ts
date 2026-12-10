@@ -1,3 +1,4 @@
+import {captureOnBackground, takeCheckpoint} from './tabResume';
 import { nutritionGroups, nutritionGroupFor, nutritionSectionIds } from "./nutritionViews";
 
 type ViewId = "overview" | "performance" | "nutrition" | "lab";
@@ -588,6 +589,7 @@ export function initializeDashboardViews(): void {
     history[replace ? "replaceState" : "pushState"]({ dashboardView: viewId }, "", hash);
   };
   let anchorObserver: ResizeObserver | undefined;
+  let restoredViewport = false;
   const stopFollowingAnchor = () => { anchorObserver?.disconnect(); anchorObserver = undefined; };
   const scrollToDashboardTarget = (target: HTMLElement | null, followSection = false) => {
     stopFollowingAnchor();
@@ -615,7 +617,7 @@ export function initializeDashboardViews(): void {
   window.addEventListener("dashboard:content-updated", () => {
     let targetId = "";
     try { targetId = decodeURIComponent(location.hash.slice(1)); } catch { targetId = location.hash.slice(1); }
-    if (!sectionViews[targetId] || userScrollIntent) return;
+    if (!sectionViews[targetId] || userScrollIntent || restoredViewport) return;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (userScrollIntent || location.hash !== "#" + targetId) return;
       revealCollapsedTarget(targetId);
@@ -686,6 +688,7 @@ export function initializeDashboardViews(): void {
     });
   }, { passive: true });
   const activateView = (viewId: ViewId, scrollToPanel = false) => {
+    restoredViewport = false;
     stopFollowingAnchor();
     if (activeView !== viewId && main.dataset.activeView) positions.set(activeView, scrollRoot.scrollTop);
     userScrollIntent = false;
@@ -786,5 +789,46 @@ export function initializeDashboardViews(): void {
     setCurrentSection(null);
   };
   window.addEventListener("popstate", restoreLocation);
-  restoreLocation();
+  const captureView = () => ({
+    view:activeView, top:scrollRoot.scrollTop, section:lastSection.get(activeView),
+    details:Array.from(panels.get(activeView)!.querySelectorAll<HTMLDetailsElement>('details[id]'), el=>({id:el.id,open:el.open})),
+    labTab:activeView === 'lab' ? labPanel?.querySelector<HTMLElement>('.lab-recovery-tab[aria-selected="true"]')?.id : undefined,
+  });
+  const saved = takeCheckpoint<ReturnType<typeof captureView>>('navigation');
+  if (saved && views.some(v=>v.id===saved.view)) {
+    activateView(saved.view);
+    const panel = panels.get(saved.view)!;
+    const remaining = new Map(saved.details.map(({id,open})=>[id,open]));
+    const lifecycle = new AbortController();
+    const observer = new MutationObserver(restoreDisclosures);
+    function restoreDisclosures() {
+      for (const [id,open] of remaining) {
+        const el = document.getElementById(id);
+        if (el instanceof HTMLDetailsElement && panel.contains(el)) {
+          remaining.delete(id);
+          el.open = open;
+        }
+      }
+      if (!remaining.size) lifecycle.abort();
+    }
+    lifecycle.signal.addEventListener('abort',()=>observer.disconnect(),{once:true});
+    observer.observe(panel,{childList:true,subtree:true});
+    for(const event of ['pointerdown','keydown','dashboard:navigation']){
+      window.addEventListener(event,()=>lifecycle.abort(),{once:true,signal:lifecycle.signal});
+    }
+    restoreDisclosures();
+    if (saved.labTab) panel.querySelector<HTMLButtonElement>('.lab-recovery-tab#'+CSS.escape(saved.labTab))?.click();
+    if (saved.section) lastSection.set(saved.view,saved.section);
+    setCurrentSection((saved.section ?? (viewFromHash(location.hash) ? '' : location.hash)).slice(1) || null);
+    // Lazy modules may grow after startup. Stop following as soon as the user takes over.
+    restoredViewport = true;
+    const restoreTop = () => {
+      scrollRoot.scrollTo({top:saved.top,behavior:'instant'});
+      if (Math.abs(scrollRoot.scrollTop-saved.top) <= 1) stopFollowingAnchor();
+    };
+    anchorObserver = new ResizeObserver(restoreTop);
+    anchorObserver.observe(panel);
+    restoreTop();
+  } else restoreLocation();
+  captureOnBackground('navigation',captureView);
 }

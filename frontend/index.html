@@ -69,7 +69,7 @@
       const clock = gate.querySelector('time');
       const daily = document.documentElement.hasAttribute('data-daily-entry');
       // History state belongs to this entry and is available before navigation timing is finalized.
-      const saved = history.state?.moduleRetryDate ?? (daily ? history.state?.nutritionDate : null);
+      const saved = history.state?.moduleRetryDate ?? (history.state?.gpsResumeUrl === location.href ? history.state.gpsResumeDate : null) ?? (daily ? history.state?.nutritionDate : null);
       if (history.state?.moduleRetryDate) {
         const {moduleRetryDate, ...state} = history.state;
         history.replaceState(state, '');

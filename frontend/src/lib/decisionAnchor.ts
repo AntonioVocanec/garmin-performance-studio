@@ -1,4 +1,7 @@
-import {writable} from 'svelte/store';
+import {captureOnBackground,takeCheckpoint} from './tabResume';
+import {get,writable} from 'svelte/store';
 
 // Explicit selection, scoped to this page session.
-export const decisionAnchor = writable<{id:string;treadmill:boolean;name:string}|null>(null);
+type Anchor = {id:string;treadmill:boolean;name:string};
+export const decisionAnchor = writable<Anchor|null>(takeCheckpoint<Anchor>('decision-anchor')??null);
+captureOnBackground('decision-anchor',()=>get(decisionAnchor));

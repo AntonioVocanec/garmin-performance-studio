@@ -107,6 +107,7 @@ test('open decision rechecks freshness and midnight without advancing the select
    await route.fulfill({json});
  });
  await page.goto('/');const box=page.locator('#training-decision'),date=page.locator('#date');
+ await expect(date).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
  const day=await date.inputValue();await box.locator(':scope > summary').click();
  await expect(box).toContainText('Dostupan je kontekst');
  await expect(box).toContainText('Nedovoljno aktualnih podataka');

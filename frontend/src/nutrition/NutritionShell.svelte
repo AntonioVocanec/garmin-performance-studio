@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {onMount,tick} from 'svelte';
  import NutritionConsumption from './NutritionConsumption.svelte';
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
@@ -83,6 +84,7 @@
  let savingRecipe=$state(false);
  let recipeDialog=$state<HTMLDialogElement>(), recipeDialogTitle=$state<HTMLHeadingElement>();
  let recipeEditTrigger:HTMLButtonElement|undefined;
+ let newRecipeSection=$state<HTMLDetailsElement>();
  let recipeDraft=$state<AiRecipeDraft|null>(null);
  let adoptedDrafts=$state<Record<string,boolean>>({});
  let ingredientDialog:HTMLDialogElement;
@@ -368,7 +370,8 @@
    const reveal=!diary && location.hash==='#nutrition-diary';
    dayLoadFailed=isDailyView && (!value || !profileReady);
    dayArrived=dayFeedback!=='quiet' && !dayLoadFailed;
-   diary=dayLoadFailed ? null : value;
+   // Keep same-date controls and their open editors mounted during a failed refresh.
+   diary=dayLoadFailed ? (diary?.date===requestedDate ? diary : null) : value;
    loading=false;
    dayFeedback='quiet';
    await tick();
@@ -602,6 +605,35 @@
    date=input.value;
    resetDateInputs();
    navigate();
+   const captureNutrition = () => active ? {
+     view, nutrientTab, search, recipeFilter, recipeOpen:!!newRecipeSection?.open,
+     recipeDraft:view==='recipes' && !savingRecipe ? recipeDraft : null,
+     ai:view==='ai-recipes' ? {aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo} : null,
+     meal:isDailyView && mealDialog?.open && !mealDialogBusy && !photoOpen ? {
+       logMeal,logKind,logSource,logQuantity,logQuery,logRecipe,editingEntry,mealDescription,previousMealsOpen,
+     } : null,
+     edit:view==='recipes' && recipeDialog?.open && !savingRecipe ? recipeEdit : null,
+   } : null;
+   const saved = takeCheckpoint<ReturnType<typeof captureNutrition>>('nutrition');
+   if (saved && saved.view===view) {
+     nutrientTab=saved.nutrientTab;
+     if(saved.ai){
+       ({aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo}=saved.ai);
+     }
+     if(view==='recipes'){
+       search=saved.search;recipeFilter=saved.recipeFilter;recipeDraft=saved.recipeDraft;
+       void tick().then(async()=>{
+         if(!active || view!=='recipes' || date!==input.value)return;
+         if(newRecipeSection)newRecipeSection.open=saved.recipeOpen;
+         if(saved.edit){
+           recipeEdit=saved.edit;
+           await tick();
+           if(active && view==='recipes' && recipeEdit && recipeDialog && !recipeDialog.open)recipeDialog.showModal();
+         }
+       });
+     }
+   }
+   const stopCapture=captureOnBackground('nutrition',captureNutrition);
    const photoDraft=readPhotoDraft();
    if(active&&isDailyView&&photoDraft?.date===date){
      void openMeal({meal:photoDraft.meal}).then(()=>{
@@ -612,6 +644,14 @@
        logQuery=photoDraft.query;
        mealDescription=photoDraft.description??'';
        void openMealPhoto(true);
+     });
+    }else if(active && isDailyView && saved?.meal){
+     const meal=saved.meal, day=date;
+     void openMeal({meal:meal.logMeal,entry:meal.editingEntry??undefined,source:meal.logRecipe?{recipe:meal.logRecipe}:undefined}).then(()=>{
+       if(!active || date!==day || !mealDialog.open)return;
+       const changeSource=logKind!==meal.logKind;
+       ({logKind,logSource,logQuantity,logQuery,mealDescription,previousMealsOpen}=meal);
+       if(changeSource && !editingEntry)void loadMealSource();
      });
    }
    const stopCacheListener=onRemoteNutritionChange(key=>{
@@ -651,6 +691,7 @@
    input.addEventListener('change',changed);
    document.getElementById('refresh')?.addEventListener('click',refreshDashboard);
    return()=>{
+     stopCapture();
      stopCacheListener();
      viewport?.removeEventListener('resize',updateMealViewport);
      viewport?.removeEventListener('scroll',updateMealViewport);
@@ -1360,7 +1401,7 @@
  <article class="panel"><h3>Promjene zaliha</h3>{#each history as h}<div class="nutrition-row"><span>{h.created_at} · {h.reason} · {fmt(h.delta/1000,3)}</span><button class="btn" disabled={busy||Boolean(h.reversed_by)} onclick={()=>action(()=>api(`/operations/${h.operation_id}/reverse`,'POST'))}>Poništi operaciju</button></div>{:else}<p class="quiet">Nema zaprimanja ni promjena zaliha.</p>{/each}</article>
  {:else if view==='recipes'}
  <div class="nutrition-fields"><label>Pretraži recepte<input type="search" bind:value={search}/></label><label>Prehrambena oznaka<input bind:value={recipeFilter} placeholder="Prazno za sve"/></label></div>
- <details class="panel nutrition-details" open={Boolean(recipeDraft)}>
+ <details class="panel nutrition-details" bind:this={newRecipeSection} open={Boolean(recipeDraft)}>
    <summary>Novi recept</summary>
    {#key recipeDraft?.id}
      {@render recipeEditor(null,recipeDraft)}
