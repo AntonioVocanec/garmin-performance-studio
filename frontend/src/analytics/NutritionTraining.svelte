@@ -12,7 +12,7 @@
  type Amount={value:string|null;knownSum:string|null;covered:number;estimated:boolean};
  type Metric=Amount & {unit:string;total:number;recorded?:Amount};
  type Contribution={name:string;meal:string;kcal:string|null;carbs:string|null;estimated:boolean;carbsEstimated:boolean};
- type Food={date:string;complete:boolean;entryCount:number;metrics:Record<string,Metric>;pending?:Record<string,number>;contributions?:Record<'kcal'|'carbs',Contribution[]>};
+ type Food={targets:{carbs?:number|string|null};date:string;complete:boolean;entryCount:number;metrics:Record<string,Metric>;pending?:Record<string,number>;contributions?:Record<'kcal'|'carbs',Contribution[]>};
  type Run={id:string;name:string;date:string;type:string;isRun:boolean;paceSecondsPerKm:number|null;avgHeartRate:number|null;rpe:number|null};
  type Context={metrics:Record<string,{reference:PersonalReference}>;previousTraining:{date:string;load:number|null;activityCoverage:boolean;activityCount:number}};
  type Contrast={basis?:'recorded';current:Metric;reference:number|null;delta:number|null;availableDays:number;referenceDays:number;estimatedDays:number;reason?:string|null};
@@ -100,7 +100,8 @@
  {#if metric.recorded}
   {@const recorded=metric.recorded}
   {#if recorded.value!==null}
-   {metricValue(recorded.value,metric.unit)} evidentirano prema zapisima
+   <strong>{metricValue(recorded.value,metric.unit)}</strong>
+   <small>Ugljikohidrati upisani u {recorded.covered} od {metric.total} unosa.</small>
   {:else if recorded.knownSum!==null}
    Najmanje {metricValue(recorded.knownSum,metric.unit)} prema zapisima
    <small>Poznato za {recorded.covered} od {metric.total} unosa.</small>
@@ -108,9 +109,7 @@
    —
   {/if}
   {#if recorded.estimated}<small>Evidentirani zbroj uključuje procjenu.</small>{/if}
-  {#if metric.value===null && metric.total>0}
-   <small>Preračun prema EU definiciji moguć je za {metric.covered} od {metric.total} unosa.</small>
-  {:else if metric.value!==null && (metric.estimated || Number(metric.value)!==Number(recorded.value))}
+  {#if metric.value!==null && (metric.estimated || Number(metric.value)!==Number(recorded.value))}
    <small>Usporedivi zbroj {metricValue(metric.value,metric.unit)}{metric.estimated?' · uključuje preračun ili procjenu':''}.</small>
   {/if}
  {:else}
@@ -127,10 +126,24 @@
  {#each nutrients as [key,label]}
   {@const item=group.nutrition[key]}
   <div><dt>{label}</dt><dd>{@render foodMetric(item.current)}
+   {#if key==='carbs' && report}
+    {@const logged=item.current.recorded?.value}
+    {@const target=Number(report.food.targets?.carbs)}
+    {#if logged!=null && target>0}
+     <small>Dnevni cilj {fmt(target)} g · prema dnevniku {fmt(Number(logged)/target*100,0)} % cilja.</small>
+    {/if}
+   {/if}
+   {#if item.reference!==null}
    <small>{item.basis==='recorded'?'Medijan prema dnevnicima':key==='carbs'?'Referenca prema EU definiciji':'Referenca'} {metricValue(item.reference,item.current.unit)} · {item.availableDays} od {item.referenceDays} dnevnika{item.estimatedDays?(key==='carbs' && item.basis!=='recorded'?' · s preračunom ili procjenama':' · s procjenama'):''}</small>
+   {/if}
    {#if item.delta!==null}
     <small>{item.delta===0?'Jednako referentnom medijanu':metricValue(Math.abs(item.delta),item.current.unit)+' '+(item.delta>0?'više':'manje')+' od medijana'}</small>
 
+   {:else if item.reason==='no_usable_reference_diaries' && group.references.length===1}
+    {@const ref=group.references[0]}
+    <small>Za trčanje {ref.run.date} dnevnik od {ref.food.date} {ref.food.complete?'nema potpun unos za ovu usporedbu.':'još nije potvrđen.'}</small>
+   {:else if item.reason==='no_usable_reference_diaries' && !item.referenceDays}
+    <small>U ovom razdoblju nema referentnih trčanja.</small>
    {:else if item.reason}<small>{dietReasons[item.reason]}</small>{/if}
    {#if item.basis==='recorded' && item.availableDays>0}<small>Usporedba koristi grame kako su upisani. Izvori mogu različito računati vlakna.</small>{/if}
   </dd></div>

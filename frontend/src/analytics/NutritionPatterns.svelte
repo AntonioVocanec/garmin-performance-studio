@@ -53,8 +53,9 @@
  {#if k==='carbs' && m.recorded}
  <div>Ugljikohidrati prema dnevniku · {m.recorded.value!=null?fmt(m.recorded.value)+' g':m.recorded.knownSum!=null?'najmanje '+fmt(m.recorded.knownSum)+' g':'—'} · {m.recorded.covered}/{m.total} zapisa{m.recorded.estimated?' · s procjenom':''}</div>
  {/if}
+ {#if k!=='carbs' || !m.recorded || m.value!=null || m.covered>0}
  <div>{names[k]} · {fmt(m.value??m.knownSum)} {m.unit}
- {m.value==null?(m.knownSum==null?' · nepoznato':' · djelomični zbroj') : ''}{m.estimated?' · s procjenom':''} · {m.covered}/{m.total} zapisa</div>{/each}
+ {m.value==null?(m.knownSum==null?' · nepoznato':' · djelomični zbroj') : ''}{m.estimated?' · s procjenom':''} · {m.covered}/{m.total} zapisa</div>{/if}{/each}
  <p>Datirani ciljevi · {fmt(row.food.targets.calories)} kcal · ugljikohidrati {fmt(row.food.targets.carbs)} g · proteini {fmt(row.food.targets.protein)} g · masti {fmt(row.food.targets.fat)} g.
  Cilj za ugljikohidrate koristi EU definiciju raspoloživih ugljikohidrata. Preostale planirane porcije · {fmt(row.food.pending.planned?.portions??0)}; pripremljene · {fmt(row.food.pending.prepared?.portions??0)}.</p>
  <a href="#nutrition-overview" onclick={()=>diary(row!.food.date)}>Otvori dnevnik za {row.food.date}</a>
