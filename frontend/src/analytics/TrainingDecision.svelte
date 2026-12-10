@@ -21,7 +21,23 @@
  const options:Record<string,string>={assess_symptoms:'Procijeni simptome prije razmatranja treninga. Za novu bol ili simptome bolesti potraži stručni savjet. Kod ozbiljnih simptoma, primjerice iznenadne jake boli u prsima ili naglih teškoća s disanjem, u Hrvatskoj nazovi 194 ili 112.',keep_rest:'Zadrži planirani odmor.',lighter:'Razmotri lakši intenzitet.',shorter:'Razmotri kraće trajanje.',rest:'Razmotri odmor.',check_feeling:'Provjeri kako se trenutačno osjećaš.',review_records:'Provjeri dostupne zapise i njihovu svježinu.',choose_intent:'Odaberi što planiraš.',user_choice:'Trajanje i intenzitet odaberi prema planu i stvarnom osjećaju.'};
  const labels:Record<string,string>={hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna',feeling:'Osjećaj',intent:'Namjera',previous_training:'Prethodno opterećenje',paceSecondsPerKm:'Tempo',avgHeartRate:'Puls',averageCadence:'Kadenca',groundContactTime:'Kontakt s podlogom',verticalOscillation:'Vertikalna oscilacija',verticalRatio:'Vertikalni omjer',strideLength:'Duljina koraka',averagePower:'Snaga'};
  const positions:Record<string,string>={below:'Ispod tvog uobičajenog raspona',above:'Iznad tvog uobičajenog raspona',within:'U tvom uobičajenom rasponu'};
- const drafts=new Map<string,{intent:string;feeling:string;reportedAt:string|null}>();
+ type Draft={intent:string;feeling:string;reportedAt:string|null};
+ const drafts=new Map<string,Draft>();
+ const storageKey=(date:string)=>'gps-training-decision-v1:'+date;
+ let sessionOnly=$state(false);
+ function readDraft(date:string):Draft|undefined{
+   try{
+     const saved=JSON.parse(localStorage.getItem(storageKey(date))??'null');
+     if(saved && Object.hasOwn(intents,saved.intent) && Object.hasOwn(feelings,saved.feeling)
+       && (saved.reportedAt===null || (typeof saved.reportedAt==='string' && Number.isFinite(Date.parse(saved.reportedAt)))))return saved;
+   }catch{/* Storage may be unavailable. */}
+   return drafts.get(date);
+ }
+ function saveDraft(date:string,draft:Draft){
+   drafts.set(date,draft);
+   try{localStorage.setItem(storageKey(date),JSON.stringify(draft));sessionOnly=false}
+   catch{sessionOnly=true}
+ }
  let opened=$state(false),day=$state(''),intent=$state('undecided'),feeling=$state('unknown'),report=$state<Report|null>(null),error=$state('');
  let reportedAt=$state<string|null>(null);
  let ctrl:AbortController|undefined;
@@ -52,12 +68,21 @@
  function navigate(){
    const d=selectedDate();
    if(day!==d){
-     day=d;intent=drafts.get(d)?.intent??'undecided';feeling=drafts.get(d)?.feeling??'unknown';
-     reportedAt=drafts.get(d)?.reportedAt??null;interactive=false;invalidate(true);
+     const draft=readDraft(d);
+     day=d;intent=draft?.intent??'undecided';feeling=draft?.feeling??'unknown';
+     reportedAt=draft?.reportedAt??null;interactive=false;invalidate(true);
    }else queue();
  }
- function edited(){drafts.set(day,{intent,feeling,reportedAt});invalidate(true)}
- function confirmFeeling(){reportedAt=new Date().toISOString();edited()}
+ function editIntent(value:string){
+   const previous=readDraft(day);
+   intent=value;feeling=previous?.feeling??'unknown';reportedAt=previous?.reportedAt??null;
+   saveDraft(day,{intent,feeling,reportedAt});invalidate(true);
+ }
+ function confirmFeeling(value:string){
+   intent=readDraft(day)?.intent??'undecided';feeling=value;
+   reportedAt=value==='unknown'?null:new Date().toISOString();
+   saveDraft(day,{intent,feeling,reportedAt});invalidate(true);
+ }
  async function load(){
    if(!visible()||!dirty)return;
    dirty=false;
@@ -78,8 +103,8 @@
  }
  onMount(()=>{
    const saved=takeCheckpoint<{intent:string;feeling:string;reportedAt:string|null}>('training-intent');
-   if(saved)drafts.set(selectedDate(),saved);
-   const stopCapture=captureOnBackground('training-intent',()=>drafts.get(selectedDate())??null);
+   if(saved && !readDraft(selectedDate()))saveDraft(selectedDate(),saved);
+   const stopCapture=captureOnBackground('training-intent',()=>readDraft(selectedDate())??null);
    const input=document.getElementById('date');
    let lastSnapshot:unknown=null;
    const snapshot=(e:Event)=>{
@@ -122,20 +147,20 @@
   {/if}
   <div class="inputs">
    <label>Namjera treninga
-    <select bind:value={intent} onchange={edited}>{#each Object.entries(intents) as [key,title]}<option value={key}>{title}</option>{/each}</select>
+    <select value={intent} onchange={(e)=>editIntent(e.currentTarget.value)}>{#each Object.entries(intents) as [key,title]}<option value={key}>{title}</option>{/each}</select>
    </label>
    {#if interactive}<label>Kako se danas osjećaš?
-    <select bind:value={feeling} onchange={confirmFeeling}>{#each Object.entries(feelings) as [key,title]}<option value={key}>{title}</option>{/each}</select>
+    <select value={feeling} onchange={(e)=>confirmFeeling(e.currentTarget.value)}>{#each Object.entries(feelings) as [key,title]}<option value={key}>{title}</option>{/each}</select>
    </label>{/if}
   </div>
   {#if interactive&&feeling!=='unknown'&&reportedAt}
    <div class="feeling-status">
     <p>Potvrda osjećaja · <time datetime={reportedAt}>{timestamp(reportedAt)}</time>.
     {#if report?.subjective.confirmation==='expired'||report?.subjective.confirmation==='invalid_time'}Provjeri vrijedi li još posljednji unos.{/if}</p>
-    <button class="secondary-button" onclick={confirmFeeling}>Ponovno potvrdi osjećaj</button>
+    <button class="secondary-button" onclick={()=>confirmFeeling(feeling)}>Ponovno potvrdi osjećaj</button>
    </div>
   {/if}
-  <small class="session-note">Odabir vrijedi za ovu sesiju. Trajni zapis umora možeš voditi u dnevniku.</small>
+  <small class="session-note">{sessionOnly?'Preglednik nije mogao spremiti odabir. Dostupan je u ovoj sesiji.':'Odabir se automatski sprema za odabrani datum u ovom pregledniku.'} Trajni zapis umora možeš voditi u dnevniku.</small>
 
   {#if error}<p role="alert" class="assessment">{error} <button class="secondary-button" onclick={()=>invalidate()}>Pokušaj ponovno</button></p>
   {:else if !report}<p role="status" class="quiet">Učitavanje lokalnih podataka…</p>

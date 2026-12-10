@@ -39,6 +39,16 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  await date.fill(today);await date.dispatchEvent('change');
  await expect(box).toContainText('Planirani odmor.');
  await expect(feel).toHaveValue('well');
+ const confirmed=await box.locator('.feeling-status time').getAttribute('datetime');
+ const reopened=await page.context().newPage();
+ await mockDashboardApi(reopened);
+ await page.close();
+ await reopened.goto('/');
+ const restored=reopened.locator('#training-decision');
+ await restored.locator(':scope > summary').click();
+ await expect(restored.getByLabel('Namjera treninga')).toHaveValue('rest');
+ await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('well');
+ await expect(restored.locator('.feeling-status time')).toHaveAttribute('datetime',confirmed!);
 });
 
 test('a late response for another day cannot replace today on a narrow screen',async({page})=>{
