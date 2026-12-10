@@ -236,9 +236,12 @@ def archived_history(db, activity_id, treadmill=False):
     for group in report['groups']:
         groups.append({k:group[k] for k in ('metric','accepted','acceptedIds','count','reasons','status','current','considered')} |
                       {'distinctDates':len({r['date'] for r in group['accepted']})})
-    return dict(**({'treadmillContext':report['treadmillContext']} if on_belt else {}),method='anchored84-treadmill-recorded-v1' if on_belt else 'anchored-run-history-v1',anchor={k:anchor.get(k) for k in ('id','date','startedAt','type','name','isRun',*REQUIRED)},
+    history = dict(**({'treadmillContext':report['treadmillContext']} if on_belt else {}),method='anchored84-treadmill-recorded-v1' if on_belt else 'anchored-run-history-v1',anchor={k:anchor.get(k) for k in ('id','date','startedAt','type','name','isRun',*REQUIRED)},
                 start=str(start),end=str(day),sameDayRule='known_earlier_start',criteria=report['criteria'],groups=groups,
                 recordsRead=len(records),missingAnchorFields=[k for k in report["measurementCoverage"] if measured(anchor,k) is None],
                 coverage=dict(completeDays=complete,expectedDays=84,endDateArchivedComplete=any(r[0]==str(day) and r[1] for r in dates),
                               oldestFetch=min(times,default=None),newestFetch=max(times,default=None)),
                 limitations=['unconfirmed_route_surface_weather','unconfirmed_structure_pauses'])
+    from .performance_change import change_report
+    history['performanceChange'] = change_report(history, {r[0] for r in dates if r[1]})
+    return history

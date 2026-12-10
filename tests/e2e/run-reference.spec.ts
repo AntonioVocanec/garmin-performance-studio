@@ -23,10 +23,14 @@ for(const width of [320,360,390,1440]){
     criteria:{days:Number(new URL(route.request().url()).searchParams.get('windowDays')),distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},groups,
     dynamics:{strideLength:{current:1.2,reference:1.19,delta:.01,count:1,unit:'m'}}}:null}});
   });
+  const periodStats = {start:'2026-09-01',end:'2026-10-12',dates:1,activities:1,spanDays:0,expected:42,covered:24,stats:null,context:{}};
+  const changes = {anchorId:'102',limits:{minDates:5,minSpanDays:14,minPairs:3,agreement:.75},groups:['paceSecondsPerKm','avgHeartRate'].map(metric=>({
+   metric,older:periodStats,newer:periodStats,delta:null,absolute:null,percent:null,threshold:metric==='avgHeartRate'?3:5,agreement:null,status:'insufficient_data',
+   reasons:['missing_period'],sensitivity:{stable:null,minimum:null,maximum:null},matching:{pairs:[],medianDelta:null,companionDelta:null}}))};
   let historyCalls=0;
   await page.route('**/api/analytics/running-history/*',route=>{
     historyCalls++;
-    return route.fulfill({json:{ok:true,anchor:runs[0],start:'2026-08-08',end:runs[0].date,criteria:{distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},missingAnchorFields:[],coverage:{completeDays:24,expectedDays:84},
+    return route.fulfill({json:{ok:true,performanceChange:changes,anchor:runs[0],start:'2026-08-08',end:runs[0].date,criteria:{distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},missingAnchorFields:[],coverage:{completeDays:24,expectedDays:84},
       groups:['paceSecondsPerKm','avgHeartRate'].map(metric=>({metric,count:1,distinctDates:1,reasons:{},accepted:[runs[1]]}))}});
   });
   await page.goto('/');await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
@@ -52,7 +56,12 @@ for(const width of [320,360,390,1440]){
   await summary.focus();await summary.press('Enter');
   const history=summary.locator('..');
   await expect(history).toContainText('24/84');
+  await history.getByText('Promjene izvedbe',{exact:true}).click();
+  await expect(history.getByText('Rasipanje, kontekst i provjere')).toBeVisible();
+  await history.getByText('Rasipanje, kontekst i provjere').click();
+  await expect(history).toContainText('Promjena mora dosegnuti 5 s/km');
   await history.getByRole('combobox').selectOption('avgHeartRate');
+  await expect(history).toContainText('Promjena mora dosegnuti 3 bpm');
   await history.getByText('Aktivnosti i uvjeti odabira').click();
   await history.getByRole('link',{name:/Ranije trčanje/}).last().click();
   await page.getByRole('button',{name:'Natrag na povijest trčanja'}).click();
