@@ -1,0 +1,125 @@
+/* Nutrition trends use the same colours and type scale as the daily dashboard. */
+#nutrition-training-context {
+  --trend-space: clamp(.9rem, 2vw, 1.5rem);
+  padding: var(--trend-space);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#nutrition-training-context > summary {
+  font-size: clamp(1.15rem, 2vw, 1.45rem);
+  letter-spacing: -.025em;
+}
+#nutrition-training-context summary::marker {
+  color: var(--mint);
+}
+#nutrition-training-context > h4 {
+  margin: 1.5rem 0 .25rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--line);
+  font-size: clamp(1.05rem, 2vw, 1.35rem);
+  line-height: 1.3;
+}
+#nutrition-training-context .evidence {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: .75rem;
+  margin: .75rem 0 1rem;
+}
+#nutrition-training-context .evidence > div {
+  padding: .9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  background: var(--surface-hi);
+}
+#nutrition-training-context .performance > div {
+  border-inline-start: 3px solid var(--cyan);
+}
+#nutrition-training-context .performance > div + div {
+  border-inline-start-color: var(--violet);
+}
+#nutrition-training-context dt {
+  color: var(--muted);
+  font-weight: 600;
+}
+#nutrition-training-context dd {
+  margin: .3rem 0 0;
+  color: var(--text);
+  line-height: 1.45;
+}
+#nutrition-training-context dd strong {
+  display: block;
+  font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+  letter-spacing: -.03em;
+}
+#nutrition-training-context dd small {
+  display: block;
+  margin-top: .35rem;
+  color: var(--muted);
+  line-height: 1.5;
+}
+#nutrition-training-context a {
+  color: var(--cyan);
+  text-underline-offset: .2em;
+}
+#nutrition-training-context > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
+#nutrition-training-context details {
+  margin-top: .85rem;
+  padding: 0 var(--trend-space);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+}
+#nutrition-training-context details[open] {
+  padding-bottom: var(--trend-space);
+}
+#nutrition-training-context details > summary {
+  display: list-item;
+  min-height: 44px;
+  padding: .8rem 0;
+  cursor: pointer;
+  font-weight: 650;
+}
+#nutrition-training-context details[open] > summary {
+  margin-bottom: .75rem;
+  border-bottom: 1px solid var(--line);
+}
+#nutrition-training-context .reference-list {
+  list-style: none;
+  padding: 0;
+}
+#nutrition-training-context .reference-list > li,
+#nutrition-training-context .nutrition-details > div {
+  padding: .65rem 0;
+  border-bottom: 1px solid var(--line);
+}
+#nutrition-training-context .nutrition-details h4,
+#nutrition-training-context .reference-list ~ h4 {
+  margin: 1.35rem 0 .4rem;
+  color: var(--mint);
+}
+#nutrition-training-context .nutrition-details label {
+  display: grid;
+  width: fit-content;
+  max-width: 100%;
+  gap: .3rem;
+  margin: .75rem 0;
+}
+#nutrition-training-context .nutrition-details details > p:has(b) {
+  padding: .75rem .9rem;
+  background: var(--surface-hi);
+  border-radius: .55rem;
+}
+#nutrition-training-context .nutrition-details details > p > b {
+  color: var(--text);
+}
+@media (max-width: 520px) {
+  #nutrition-training-context { --trend-space: .8rem; }
+  #nutrition-training-context .nutrition-details label { width: 100%; }
+  #nutrition-training-context .evidence { grid-template-columns: 1fr; }
+}
