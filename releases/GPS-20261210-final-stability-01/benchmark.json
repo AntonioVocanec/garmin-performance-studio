@@ -1,0 +1,12 @@
+{
+  "periodic": 16,
+  "releaseDirectories": 73,
+  "caseBytes": 7032832,
+  "backupBytes": 725302601,
+  "candidateBytes": 83152896,
+  "disk": 0,
+  "localVolume": "C",
+  "historyBytes": 397,
+  "observedMinutes": 1,
+  "observedFiles": 1
+}

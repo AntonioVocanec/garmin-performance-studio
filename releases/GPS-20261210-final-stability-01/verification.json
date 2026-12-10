@@ -1,0 +1,22 @@
+{
+  "backendTests": 207,
+  "typeErrors": 0,
+  "typeWarnings": 0,
+  "build": "pass",
+  "isolatedBrowserTests": [
+    "Chromium dashboard resume",
+    "Firefox network recovery"
+  ],
+  "isolatedRestoreSeconds": 1.844,
+  "restoreChecks": [
+    "integrity",
+    "foreign keys",
+    "schema 18",
+    "root",
+    "health"
+  ],
+  "physicalAndroid": "blocked",
+  "offsiteCopy": "unverified",
+  "fullHostRTO": "unknown",
+  "automatedDeletion": false
+}
