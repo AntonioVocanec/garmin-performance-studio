@@ -1,0 +1,65 @@
+{
+  "releaseId": "GPS-20261210-ui-polish-01",
+  "sourceCommit": "7175c43fafe8224b7b3b2f76903019110b92fb39",
+  "verifiedAt": "2026-12-10T16:27:02+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "715a8ba226b5dc17f28674a46a7df575bc97cc42105c7df205459b9ece719435",
+  "serverRestarted": false,
+  "verifiedFiles": {
+    "loopback": 104,
+    "tailscale": 104
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 23,
+    "tailscale": 23
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 23,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousKeysPreserved": true
+  },
+  "smoke": [
+    {
+      "origin": "http://127.0.0.1:8787",
+      "width": 1366,
+      "offlineDockVisible": true,
+      "recipeToolsDeferred": true,
+      "registeredPreferenceRoute": true,
+      "settingMatchesSavedProfile": true,
+      "dayDiary": true,
+      "foodSelector": true,
+      "recipeSelector": true,
+      "previousMeals": true,
+      "fourModules": true,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "origin": "https://tahor.tailaa438a.ts.net",
+      "width": 390,
+      "offlineDockVisible": true,
+      "recipeToolsDeferred": true,
+      "registeredPreferenceRoute": true,
+      "settingMatchesSavedProfile": true,
+      "dayDiary": true,
+      "foodSelector": true,
+      "recipeSelector": true,
+      "previousMeals": true,
+      "fourModules": true,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "httpErrors": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0
+}
