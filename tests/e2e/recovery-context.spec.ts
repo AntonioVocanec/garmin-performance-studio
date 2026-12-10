@@ -33,7 +33,7 @@ test('local recovery history follows the selected date and only loads on demand'
  await cards.first().getByText('Referenca i izvor').click();
  await expect(cards.first().getByText(/Osobni medijan/)).toBeVisible();
  await page.setViewportSize({width:1280,height:800});
- await panel.getByText('Obrasci tijekom 28 dana').click();
+ await panel.getByText('Statistika svih dana u razdoblju').click();
  await expect(panel).toContainText('dokumentiranih dana');expect(reads).toHaveLength(2);
  await page.route('**/api/analytics/recovery-context?**',async route=>{
   const response=await route.fetch();
@@ -54,4 +54,33 @@ test('local recovery history follows the selected date and only loads on demand'
  const lab=page.locator('#dashboard-view-lab');
  await lab.getByText('Zajednički pregled oporavka',{exact:true}).click();
  await expect(lab.getByLabel('Datum mjerenja').locator('option')).toHaveCount(14);
+});
+
+test('post-training patterns count comparable mornings and exclude rest days',async({page})=>{
+ await mockDashboardApi(page);
+ await page.route('**/api/analytics/recovery-context?**',async route=>{
+  const response=await route.fetch();
+  const data=await response.json();
+  data.rows.forEach((day:any,i:number)=>{
+   day.previousTraining.activityCount=i<3?2:0;
+   day.withShortSleep=i===2?null:true;
+   for(const [key,direction] of Object.entries({hrv:'below',restingHeartRate:'above',sleepSeconds:'below'})){
+    day.metrics[key].reference.position=i===2&&key==='sleepSeconds'?null:direction;
+   }
+  });
+  await route.fulfill({response,json:data});
+ });
+ await page.goto('/');
+ const panel=page.locator('#dashboard-view-overview .recovery');
+ await panel.locator('.cover').click();
+ const patterns=panel.getByRole('region',{name:'Obrasci nakon treninga'});
+ for(const width of [1280,390]){
+  await page.setViewportSize({width,height:844});
+  await expect(patterns.getByText('Sva tri odstupanja zajedno su se ponovila')).toBeVisible();
+  await expect(patterns).toContainText('2 od 2 usporedivih jutara');
+  await expect(patterns.locator('.signals b')).toHaveText(['3 / 3','3 / 3','2 / 2']);
+  const boxes=await patterns.locator('.signals>div').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+  expect(width===390?boxes[1]>boxes[0]:boxes[1]===boxes[0]).toBe(true);
+  expect(await patterns.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+ }
 });

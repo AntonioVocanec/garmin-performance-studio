@@ -6,7 +6,7 @@
  type Key=PersonalReference['metric'];
  type Metric={reference:PersonalReference;source:string;fetchedAt:string|null;attemptStatus:string;attemptedAt:string|null;retained:boolean};
  type Training={date:string;activityCount:number;activityCoverage:boolean;load:number|null;durationSeconds:number|null;runningMeters:number|null;fatigue:number|null;activities:{type:string;rpe:number|null}[]};
- type Day={date:string;metrics:Record<Key,Metric>;currentCount:number;referenceCount:number;comparable:number;outside:number;previousTraining:Training};
+ type Day={date:string;withShortSleep:boolean|null;lowHrvHighRhr:boolean|null;metrics:Record<Key,Metric>;currentCount:number;referenceCount:number;comparable:number;outside:number;previousTraining:Training};
  type Stats={current:number;references:number;unavailable:number;below:number;within:number;above:number;consecutive:number;finalPosition:string|null};
  type Pattern={documented:number;days:number;consecutive:number};
  type Report={end:string;rows:Day[];summary:Record<Key,Stats>;completeDays:number;patterns:{lowHrvHighRhr:Pattern;withShortSleep:Pattern}};
@@ -44,6 +44,21 @@
  let opened=$state(false),span=$state(14),report=$state<Report|null>(null),focus=$state(''),error=$state(''),busy=$state(false);
  let controller:AbortController|undefined;
  let row=$derived(report?.rows.find(r=>r.date===focus));
+ const signals:Record<Key,{label:string;direction:string}>={
+   hrv:{label:'Niži HRV',direction:'below'},
+   restingHeartRate:{label:'Viši puls u mirovanju',direction:'above'},
+   sleepSeconds:{label:'Kraći san',direction:'below'}
+ };
+ let mornings=$derived(report?.rows.filter(d=>d.previousTraining.activityCount>0)??[]);
+ let comparableMornings=$derived(mornings.filter(d=>typeof d.withShortSleep==='boolean'));
+ let matches=$derived(comparableMornings.filter(d=>d.withShortSleep));
+ function patternHeadline(count:number,total:number){
+   if(!mornings.length)return 'Nema evidentiranih treninga za usporedbu';
+   if(!total)return 'Nema jutra sa sva tri usporediva mjerenja';
+   if(!count)return 'Sva tri odstupanja nisu se pojavila zajedno';
+   if(count===1)return 'Sva tri odstupanja pojavila su se zajedno jednom';
+   return 'Sva tri odstupanja zajedno su se ponovila';
+ }
  async function load(){
    controller?.abort();report=null;error='';busy=false;
    if(!opened||!viewIsActive(view))return;
@@ -94,6 +109,23 @@
  </article>
  {/each}
  </div>
+ <section class="training-patterns" aria-label="Obrasci nakon treninga">
+   <h4>Obrasci tijekom {span} dana</h4>
+   <small>Jutro nakon evidentiranog treninga</small>
+   <div class="pattern-result">
+     <strong>{patternHeadline(matches.length,comparableMornings.length)}</strong>
+     <p>Niži HRV, viši puls i kraći san zajedno · {matches.length} od {comparableMornings.length} usporedivih jutara.</p>
+   </div>
+   <div class="signals">
+     {#each keys as k}
+       {@const available=mornings.filter(d=>d.metrics[k].reference.position!=null)}
+       {@const hits=available.filter(d=>d.metrics[k].reference.position===signals[k].direction)}
+       <div><span>{signals[k].label}</span><b>{available.length?hits.length+' / '+available.length:'—'}</b><small>{available.length?'usporedivih jutara':'Bez usporedivih jutara'}</small></div>
+     {/each}
+   </div>
+   {#if matches.length}<small class="match-dates">Jutra sa sva tri odstupanja · {matches.map(d=>dateLabel(d.date)).join(' · ')}</small>{/if}
+   <small>Svaki dan s evidentiranim treningom računa se jednom. U usporedbu ulaze jutra s dostupnim mjerenjima i osobnim rasponom.</small>
+ </section>
  <div class="history">
    <div class="history-heading"><h4>Oporavak kroz {span} dana</h4><small>Odabrano · {dateLabel(focus)}</small></div>
    <div class="days" style:--count={span}>
@@ -114,7 +146,7 @@
  <p>{t.activityCoverage?'Potpuna arhiva aktivnosti':'Nepotpuna arhiva aktivnosti'} · evidentirano {t.activityCount}. Dnevni zbroj opterećenja {numberText(t.load)} · trčanje {t.runningMeters===null?'—':value(t.runningMeters/1000,'km')} · trajanje {value(t.durationSeconds,'s')}.</p>
  {#each t.activities as a}<div>{activityNames[a.type]??a.type.replaceAll('_',' ')} · RPE {numberText(a.rpe)}</div>{/each}
  <p>Dnevni umor {numberText(t.fatigue)}. Vrijeme osjećaja nije potvrđeno.</p></details>
- <details><summary>Obrasci tijekom {span} dana</summary>
+ <details><summary>Statistika svih dana u razdoblju</summary>
  <p>Sva tri mjerenja s referencama · {report.completeDays}/{span} dana.</p>
  {#each keys as k}{@const s=report.summary[k]}<p><b>{names[k]}</b> · mjerenje {s.current}, referenca {s.references}. Ispod / unutar / iznad IQR-a · {s.below} / {s.within} / {s.above}. Bez usporedbe {s.unavailable}. Završni niz · {s.consecutive} dana {positions[s.finalPosition??'']??''}.</p>{/each}
  {#each [[report.patterns.lowHrvHighRhr,'HRV ispod i puls iznad osobnog IQR-a'],[report.patterns.withShortSleep,'Isti obrazac uz trajanje sna ispod IQR-a']] as entry}
@@ -151,6 +183,17 @@
  .technical{margin-top:.7rem;border-top:1px solid var(--line)}
  .recovery .technical summary,.content>details summary{display:list-item;padding:.65rem 0;list-style:disclosure-closed;color:var(--text);font-size:var(--text-detail);cursor:pointer}
  .recovery details[open]>summary{list-style:disclosure-open}
+ .training-patterns{margin:1rem 0;padding:clamp(.85rem,2cqw,1.3rem);border:1px solid var(--line);border-radius:14px;background:linear-gradient(125deg,#183036,var(--surface) 72%)}
+ .training-patterns h4{font-size:1.05rem}
+ .pattern-result{margin:1rem 0}
+ .pattern-result strong{font-size:clamp(1.05rem,2.4cqw,1.4rem);line-height:1.25}
+ .pattern-result p{margin:.25rem 0}
+ .signals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin-bottom:.75rem}
+ .signals>div{display:grid;padding:.65rem .8rem;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+ .signals span{font-size:var(--text-detail)}
+ .signals b{font-size:1.3rem;font-variant-numeric:tabular-nums;color:var(--cyan)}
+ .match-dates{margin-bottom:.5rem;color:var(--text)}
+ @container(max-width:620px){.signals{grid-template-columns:1fr}.signals>div{grid-template-columns:1fr auto;align-items:center}.signals small{grid-column:1/-1}}
  .history{margin:1rem 0}
  .days{display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));margin:.65rem 0 .25rem}
  .day{display:grid;gap:3px;padding:5px 2px;color:var(--muted);font:inherit;font-size:.75rem;border:0;border-radius:4px;background:transparent;min-width:0}
