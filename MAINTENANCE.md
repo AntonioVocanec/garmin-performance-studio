@@ -1,0 +1,44 @@
+# Lokalna dijagnostika i oporavak
+
+## Pregled nakon sedam dana normalnog korištenja
+
+Iz korijena aktivne instalacije pokrenuti ove naredbe u PowerShellu. Ako je baza premještena, koristiti odgovarajući direktorij uz bazu.
+
+```powershell
+py -3.14 studio_history.py garmin-dashboard.diagnostics.history --hours 24
+py -3.14 studio_history.py garmin-dashboard.diagnostics.history --hours 168
+py -3.14 scripts/storage_review.py .
+(Get-ChildItem garmin-dashboard.diagnostics.history -File | Measure-Object Length -Sum).Sum
+```
+
+Prvi i posljednji sat vezani su za UTC. Razdoblje uključuje tekući nepotpuni sat. Usporediti sampledMinutes s očekivanim brojem minuta rada. Praznine znače da nema uzorka. Kontrolirati zadnjih 24 sata i tjedan odvojeno. Za arhiviranje izvještaja koristiti lokalni privatni direktorij. Usporediti broj i veličinu kopija s početnim inventarom.
+
+- API p50 i p95 su gornje granice histogramnih razreda, maksimum je izmjeren. Broj slow za API predstavlja zahtjeve od najmanje jedne sekunde. errors broji HTTP 5xx i prekinute zahtjeve bez poslanih zaglavlja. Provjeriti i lokalni background-server.log za iznimke izvan HTTP zahtjeva.
+- Za zastoje usporediti vremenske oznake i predloške ruta u recentSlow s mjerenjima sqlite lock (čekanje aplikacijskog zaključavanja), sqlite commit, health write lock i health archive. Blizina događaja sama po sebi ne utvrđuje uzrok. Po satu ostaju posljednja 32 događaja, brojači obuhvaćaju sve događaje.
+- source429PerFetch mjeri odbijene dohvaćene izvore, completeShare potpunost šest osnovnih grupa u pregledu, source stale fallback broj vraćanja spremljenog izvora nakon problema. To su različiti nazivnici. cacheHitRate vrijedi za izvorni cache. Vrijednost null znači da uzorak nema nazivnik.
+- workerPeak je najveći uzorkovani broj aktivnih i neriješenih poslova pri minutnom očitanju. Kratki vrhovi mogu proći između očitanja.
+- Agregati se zamjenjuju atomarno u najviše 169 satnih datoteka uz privremenu datoteku tijekom upisa. Nagli prekid može izgubiti događaje nakon zadnjeg uspješnog spremanja. Ako izvještaj nema pokriće, pregledati log za pogreške pisanja ili nedostatak prostora. Povijest je lokalna uz bazu, izvan web direktorija. Ne uključuje stvarne URL-ove, sadržaj upita, identitete ni zdravstvene vrijednosti.
+
+## Kopije i povrat na prethodno izdanje
+
+storage_review.py je isključivo dry-run. Predlaže dnevne kopije za 14 dana, tjedne za 12 tjedana i mjesečne za godinu dana. Ista kopija može pokrivati više razdoblja. Čuvati najnoviju kopiju i direktorije izdanja za rollback. Svako brisanje zahtijeva zasebno odobrenje. Za procjenu prostora koristiti oko 38 veličina pune baze uz zasebni prostor za izdanja, ručne kopije i budući rast fotografija.
+
+Za rollback zaustaviti zakazani zadatak i provjeriti je li pripadajući proces oslobodio port. Vratiti prethodne verzije promijenjenih poslužiteljskih datoteka i provjereni dist iz backups/<izdanje>. Ponovno pokrenuti zadatak i provjeriti zdravlje i učitavanje modula. Ova izmjena koristi shemu 18. Povrat izvornog koda čuva korisničke zapise nastale nakon aktivacije.
+
+## Oporavak na zamjenskom računalu
+
+1. Dohvatiti provjereni izvorni commit iz manifesta izdanja. Instalirati Python 3.14 i ovisnosti iz requirements.txt te Node i pnpm prema projektu. Pokrenuti pnpm install --frozen-lockfile i pnpm build ili koristiti paket izdanja uz provjeru SHA-256 po manifestu.
+2. Vratiti posljednju valjanu SQLite backup kopiju u zaseban direktorij. Na njoj provjeriti PRAGMA integrity_check, PRAGMA foreign_key_check i user_version. Za kopiranje otvorene baze koristiti SQLite backup API. Baza uključuje zdravstvenu arhivu, prehranu i fotografije.
+3. Postaviti put baze i kopija, host i port prema .env.example. Privatne .env i .env.local, Garmin autentifikaciju, ključeve za integracije i konfiguraciju Tailscalea vratiti iz ovlaštenog sigurnog spremišta ili ponoviti autorizaciju. Provjeriti dozvole nad kopijama i konfiguracijom. Git sadrži aplikacijski kod.
+4. Najprije otvoriti lokalnu instancu na zasebnom portu. Provjeriti /api/health, učitavanje glavnih modula i zadnjih očekivanih unosa. Zatim ponovno postaviti Windows zadatak za start i Tailscale pristup te ponoviti provjeru iz korisničke mreže. Izmjeriti vrijeme od početka oporavka do ove provjere.
+5. Periodična kopija nastaje pri pokretanju i nakon 24 sata rada. Provjeriti starost zadnje uspješne kopije. Procijenjeni RPO pri redovnim uspješnim kopijama je do oko 24 sata za kvar lokalne baze. Za gubitak računala RPO i RTO ovise o provjerenoj kopiji i konfiguraciji izvan njega.
+
+## Fizički Android
+
+Proći korake na testnom dnevniku. Zabilježiti uređaj, verziju sustava i preglednika, datum, mrežu te rezultat svakog koraka.
+
+1. Na Wi-Fi otvoriti aplikaciju, otvoriti Dodaj unos, upisati količinu stvarnom tipkovnicom te provjeriti dostupnost potvrde. Otići u pozadinu i vratiti se uz očuvanje unosa.
+2. Otkazati fotografiranje, zatim snimiti fotografiju, vratiti se iz kamere i spremiti. Provjeriti automatsko zatvaranje, minijaturu uz kalorije i otvaranje pune slike.
+3. Dodati još dvije fotografije istom obroku, zamijeniti jednu i ukloniti jednu. Potvrditi stanje nakon osvježenja.
+4. Uz otvoren nacrt prijeći s Wi-Fi na mobilnu mrežu preko Tailscalea. Prekinuti vezu, vratiti mrežu i ponoviti radnju. Provjeriti datum, očuvanje nacrta i broj spremljenih unosa.
+5. Ostaviti aplikaciju u pozadini preko ponoći. Provjeriti odabrani dan i nastavak rada nakon povratka.

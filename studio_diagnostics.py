@@ -6,6 +6,9 @@ from threading import Lock
 from time import monotonic
 from uuid import uuid4
 
+from studio_history import HourlyHistory
+
+history = HourlyHistory()
 request_id = ContextVar('studio_request_id', default=None)
 _started = monotonic()
 _lock = Lock()
@@ -15,6 +18,7 @@ _recent = deque(maxlen=64)
 
 def observe(label, elapsed=0., *, error=False, threshold=.25):
     ms = round(1000 * elapsed, 2)
+    history.observe(label, ms, error, elapsed >= threshold)
     with _lock:
         item = _metrics.setdefault(label, [0, 0., 0.])
         item[0] += 1

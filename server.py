@@ -341,6 +341,7 @@ def _cached_snapshot(key, failure=None):
             return failure
         snapshot = {**copy.deepcopy(entry[1]), "_cacheHit": True, "_cacheAgeSeconds": int(age)}
     if failure:
+        diag.observe("source stale fallback")
         snapshot.update(partial=True, freshness="stale", status=failure.get("status"),
                         message=failure.get("message"), retryAfter=failure.get("retryAfter"))
     return snapshot

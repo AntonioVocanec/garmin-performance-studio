@@ -47,3 +47,5 @@ storageState.json
 /releases/*/*.zip
 *.diagnostics.json
 *.diagnostics.tmp
+
+*.diagnostics.history/

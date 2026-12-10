@@ -62,13 +62,14 @@ def _write_diagnostics():
     temporary = path.with_suffix('.tmp')
     temporary.write_text(json.dumps(report), encoding='utf-8')
     temporary.replace(path)
+    core.diag.history.flush(path.with_suffix(".history"), report["workerPool"])
 
 
 async def _report_diagnostics():
     while True:
         try:
             await asyncio.to_thread(_write_diagnostics)
-        except OSError:
+        except (OSError, ValueError):
             logger.warning("Local diagnostics snapshot unavailable")
         await asyncio.sleep(60)
 
@@ -94,6 +95,10 @@ async def lifespan(_app: FastAPI):
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        try:
+            await asyncio.to_thread(core.diag.history.flush, core.ARCHIVE_PATH.with_suffix(".diagnostics.history"), {})
+        except (OSError, ValueError):
+            logger.warning("Final diagnostics write unavailable")
 
 
 app = FastAPI(
