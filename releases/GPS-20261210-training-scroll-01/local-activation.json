@@ -1,0 +1,79 @@
+{
+  "releaseId": "GPS-20261210-training-scroll-01",
+  "sourceCommit": "a8560a235b796626f1062c6eab2e6628bb1a8456",
+  "verifiedAt": "2026-12-10T14:55:42+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "97659b43575617abf437cb6868971410285a465ef4d9cd45cccc425a1680ec14",
+  "serverRestarted": false,
+  "verifiedFiles": {
+    "loopback": 91,
+    "tailscale": 91
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 20,
+    "tailscale": 20
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 20,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousKeysPreserved": true
+  },
+  "smoke": [
+    {
+      "host": "http://127.0.0.1:8787",
+      "width": 1366,
+      "height": 768,
+      "chartWheel": true,
+      "down": [
+        "Plan",
+        "Aktivnosti",
+        "Opterećenje",
+        "Usporedbe",
+        "Trendovi",
+        "Oprema"
+      ],
+      "up": [
+        "Oprema",
+        "Trendovi",
+        "Usporedbe",
+        "Opterećenje",
+        "Aktivnosti",
+        "Plan"
+      ],
+      "pageErrors": 0
+    },
+    {
+      "host": "https://tahor.tailaa438a.ts.net",
+      "width": 390,
+      "height": 844,
+      "chartWheel": true,
+      "down": [
+        "Plan",
+        "Aktivnosti",
+        "Opterećenje",
+        "Usporedbe",
+        "Trendovi",
+        "Oprema"
+      ],
+      "up": [
+        "Oprema",
+        "Trendovi",
+        "Usporedbe",
+        "Opterećenje",
+        "Aktivnosti",
+        "Plan"
+      ],
+      "pageErrors": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0
+}
