@@ -1,0 +1,26 @@
+{
+  "releaseId": "GPS-20261210-running-comparison-01",
+  "sourceCommit": "bf961d0ea8bebb35cc4da0c472eca2809d2de349",
+  "backendTests": 214,
+  "chromiumTests": 14,
+  "firefoxTests": 14,
+  "viewportWidths": [
+    320,
+    360,
+    390,
+    1440
+  ],
+  "typecheck": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "build": "passed (existing chunk size advisory)",
+  "isolatedDatabases": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0
+  },
+  "production": "DEPLOYED & VERIFIED",
+  "physicalAndroid": "not tested",
+  "realPopulationCoverage": "not measured",
+  "initialTestCorrection": "The new UI fixture initially omitted ok:true required by requestJson. Both complete suites passed with the corrected fixture."
+}

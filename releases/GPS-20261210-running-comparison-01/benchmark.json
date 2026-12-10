@@ -1,0 +1,922 @@
+{
+  "before": {
+    "selection": {
+      "unit": "microseconds",
+      "p50": 34.66,
+      "p95": 43.26,
+      "maximum": 53.135
+    }
+  },
+  "after": {
+    "selection": {
+      "unit": "microseconds",
+      "p50": 30.845,
+      "p95": 38.525,
+      "maximum": 42.02
+    },
+    "report": {
+      "unit": "microseconds",
+      "p50": 166.53,
+      "p95": 182.915,
+      "maximum": 199.18
+    },
+    "windows": {
+      "7": [
+        {
+          "metric": "paceSecondsPerKm",
+          "considered": 7,
+          "excluded": 1,
+          "reasons": {
+            "subtype": 1
+          },
+          "unit": "s/km",
+          "count": 6,
+          "current": 330.0,
+          "median": 322.5,
+          "reference": 322.5,
+          "aggregation": "median",
+          "minimum": 320.0,
+          "maximum": 325.0,
+          "quartiles": [
+            321.25,
+            323.75
+          ],
+          "delta": 7.5,
+          "absoluteDelta": 7.5,
+          "relativePercent": 2.3255813953488373,
+          "status": "available"
+        },
+        {
+          "metric": "avgHeartRate",
+          "considered": 7,
+          "excluded": 1,
+          "reasons": {
+            "subtype": 1
+          },
+          "unit": "bpm",
+          "count": 6,
+          "current": 140.0,
+          "median": 137.5,
+          "reference": 137.5,
+          "aggregation": "mean",
+          "minimum": 135.0,
+          "maximum": 140.0,
+          "quartiles": [
+            136.25,
+            138.75
+          ],
+          "delta": 2.5,
+          "absoluteDelta": 2.5,
+          "relativePercent": 1.8181818181818181,
+          "status": "available"
+        }
+      ],
+      "14": [
+        {
+          "metric": "paceSecondsPerKm",
+          "considered": 14,
+          "excluded": 5,
+          "reasons": {
+            "subtype": 2,
+            "ascent": 1,
+            "pulse": 2
+          },
+          "unit": "s/km",
+          "count": 9,
+          "current": 330.0,
+          "median": 324.0,
+          "reference": 324.0,
+          "aggregation": "median",
+          "minimum": 320.0,
+          "maximum": 330.0,
+          "quartiles": [
+            322.0,
+            327.0
+          ],
+          "delta": 6.0,
+          "absoluteDelta": 6.0,
+          "relativePercent": 1.8518518518518516,
+          "status": "available"
+        },
+        {
+          "metric": "avgHeartRate",
+          "considered": 14,
+          "excluded": 3,
+          "reasons": {
+            "subtype": 2,
+            "ascent": 1
+          },
+          "unit": "bpm",
+          "count": 11,
+          "current": 140.0,
+          "median": 139.0,
+          "reference": 139.63636363636363,
+          "aggregation": "mean",
+          "minimum": 134.0,
+          "maximum": 146.0,
+          "quartiles": [
+            136.5,
+            143.0
+          ],
+          "delta": 0.36363636363637397,
+          "absoluteDelta": 0.36363636363637397,
+          "relativePercent": 0.26041666666667407,
+          "status": "available"
+        }
+      ],
+      "28": [
+        {
+          "metric": "paceSecondsPerKm",
+          "considered": 28,
+          "excluded": 11,
+          "reasons": {
+            "subtype": 4,
+            "ascent": 3,
+            "pulse": 4
+          },
+          "unit": "s/km",
+          "count": 17,
+          "current": 330.0,
+          "median": 327.0,
+          "reference": 327.0,
+          "aggregation": "median",
+          "minimum": 319.0,
+          "maximum": 341.0,
+          "quartiles": [
+            322.0,
+            335.0
+          ],
+          "delta": 3.0,
+          "absoluteDelta": 3.0,
+          "relativePercent": 0.9174311926605505,
+          "status": "available"
+        },
+        {
+          "metric": "avgHeartRate",
+          "considered": 28,
+          "excluded": 9,
+          "reasons": {
+            "subtype": 4,
+            "ascent": 3,
+            "pace": 2
+          },
+          "unit": "bpm",
+          "count": 19,
+          "current": 140.0,
+          "median": 139.0,
+          "reference": 139.6315789473684,
+          "aggregation": "mean",
+          "minimum": 134.0,
+          "maximum": 146.0,
+          "quartiles": [
+            136.5,
+            143.0
+          ],
+          "delta": 0.3684210526315894,
+          "absoluteDelta": 0.3684210526315894,
+          "relativePercent": 0.2638522427440709,
+          "status": "available"
+        }
+      ],
+      "56": [
+        {
+          "metric": "paceSecondsPerKm",
+          "considered": 56,
+          "excluded": 22,
+          "reasons": {
+            "subtype": 8,
+            "ascent": 6,
+            "pulse": 8
+          },
+          "unit": "s/km",
+          "count": 34,
+          "current": 330.0,
+          "median": 327.5,
+          "reference": 327.5,
+          "aggregation": "median",
+          "minimum": 319.0,
+          "maximum": 341.0,
+          "quartiles": [
+            323.0,
+            334.75
+          ],
+          "delta": 2.5,
+          "absoluteDelta": 2.5,
+          "relativePercent": 0.7633587786259541,
+          "status": "available"
+        },
+        {
+          "metric": "avgHeartRate",
+          "considered": 56,
+          "excluded": 17,
+          "reasons": {
+            "subtype": 8,
+            "ascent": 6,
+            "pace": 3
+          },
+          "unit": "bpm",
+          "count": 39,
+          "current": 140.0,
+          "median": 139.0,
+          "reference": 139.6153846153846,
+          "aggregation": "mean",
+          "minimum": 134.0,
+          "maximum": 146.0,
+          "quartiles": [
+            136.5,
+            142.5
+          ],
+          "delta": 0.3846153846153868,
+          "absoluteDelta": 0.3846153846153868,
+          "relativePercent": 0.2754820936639134,
+          "status": "available"
+        }
+      ]
+    },
+    "example": {
+      "activityId": "999",
+      "date": "2026-12-10",
+      "name": null,
+      "sport": "running",
+      "subtype": "running",
+      "archivedAt": null,
+      "start": "2026-12-03",
+      "end": "2026-12-10",
+      "method": "prior7-run-match-v1",
+      "criteria": {
+        "days": 7,
+        "distancePercent": 10.0,
+        "ascentMeters": 20,
+        "pulseBpm": 5,
+        "paceSecondsPerKm": 10
+      },
+      "measurementCoverage": {
+        "distanceMeters": {
+          "current": true,
+          "observedRows": 7
+        },
+        "avgHeartRate": {
+          "current": true,
+          "observedRows": 7
+        },
+        "paceSecondsPerKm": {
+          "current": true,
+          "observedRows": 7
+        },
+        "elevationGain": {
+          "current": true,
+          "observedRows": 7
+        }
+      },
+      "groups": [
+        {
+          "metric": "paceSecondsPerKm",
+          "accepted": [
+            {
+              "id": "1",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-09",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 135,
+              "paceSecondsPerKm": 320,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": -5.0,
+                "paceSecondsPerKm": -10.0,
+                "elevationGain": 0.0
+              }
+            },
+            {
+              "id": "2",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-08",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 136,
+              "paceSecondsPerKm": 321,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": -4.0,
+                "paceSecondsPerKm": -9.0,
+                "elevationGain": 0.0
+              }
+            },
+            {
+              "id": "3",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-07",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 137,
+              "paceSecondsPerKm": 322,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": -3.0,
+                "paceSecondsPerKm": -8.0,
+                "elevationGain": 0.0
+              }
+            },
+            {
+              "id": "4",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-06",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 138,
+              "paceSecondsPerKm": 323,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": -2.0,
+                "paceSecondsPerKm": -7.0,
+                "elevationGain": 0.0
+              }
+            },
+            {
+              "id": "5",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-05",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 139,
+              "paceSecondsPerKm": 324,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": -1.0,
+                "paceSecondsPerKm": -6.0,
+                "elevationGain": 0.0
+              }
+            },
+            {
+              "id": "6",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-04",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 140,
+              "paceSecondsPerKm": 325,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": 0.0,
+                "paceSecondsPerKm": -5.0,
+                "elevationGain": 0.0
+              }
+            }
+          ],
+          "acceptedIds": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6"
+          ],
+          "considered": 7,
+          "excluded": 1,
+          "reasons": {
+            "subtype": 1
+          },
+          "unit": "s/km",
+          "count": 6,
+          "current": 330.0,
+          "median": 322.5,
+          "reference": 322.5,
+          "aggregation": "median",
+          "minimum": 320.0,
+          "maximum": 325.0,
+          "quartiles": [
+            321.25,
+            323.75
+          ],
+          "delta": 7.5,
+          "absoluteDelta": 7.5,
+          "relativePercent": 2.3255813953488373,
+          "status": "available"
+        },
+        {
+          "metric": "avgHeartRate",
+          "accepted": [
+            {
+              "id": "1",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-09",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 135,
+              "paceSecondsPerKm": 320,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": -5.0,
+                "paceSecondsPerKm": -10.0,
+                "elevationGain": 0.0
+              }
+            },
+            {
+              "id": "2",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-08",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 136,
+              "paceSecondsPerKm": 321,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": -4.0,
+                "paceSecondsPerKm": -9.0,
+                "elevationGain": 0.0
+              }
+            },
+            {
+              "id": "3",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-07",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 137,
+              "paceSecondsPerKm": 322,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": -3.0,
+                "paceSecondsPerKm": -8.0,
+                "elevationGain": 0.0
+              }
+            },
+            {
+              "id": "4",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-06",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 138,
+              "paceSecondsPerKm": 323,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": -2.0,
+                "paceSecondsPerKm": -7.0,
+                "elevationGain": 0.0
+              }
+            },
+            {
+              "id": "5",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-05",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 139,
+              "paceSecondsPerKm": 324,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": -1.0,
+                "paceSecondsPerKm": -6.0,
+                "elevationGain": 0.0
+              }
+            },
+            {
+              "id": "6",
+              "name": null,
+              "type": "running",
+              "date": "2026-12-04",
+              "startedAt": null,
+              "archivedAt": null,
+              "distanceMeters": 10000,
+              "avgHeartRate": 140,
+              "paceSecondsPerKm": 325,
+              "elevationGain": 80,
+              "isRun": true,
+              "differences": {
+                "distanceMeters": 0.0,
+                "avgHeartRate": 0.0,
+                "paceSecondsPerKm": -5.0,
+                "elevationGain": 0.0
+              }
+            }
+          ],
+          "acceptedIds": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6"
+          ],
+          "considered": 7,
+          "excluded": 1,
+          "reasons": {
+            "subtype": 1
+          },
+          "unit": "bpm",
+          "count": 6,
+          "current": 140.0,
+          "median": 137.5,
+          "reference": 137.5,
+          "aggregation": "mean",
+          "minimum": 135.0,
+          "maximum": 140.0,
+          "quartiles": [
+            136.25,
+            138.75
+          ],
+          "delta": 2.5,
+          "absoluteDelta": 2.5,
+          "relativePercent": 1.8181818181818181,
+          "status": "available"
+        }
+      ],
+      "dynamics": {
+        "averageCadence": {
+          "unit": "spm",
+          "count": 4,
+          "current": 168.0,
+          "median": 163.0,
+          "reference": 163.0,
+          "aggregation": "median",
+          "minimum": 161.0,
+          "maximum": 165.0,
+          "quartiles": [
+            161.75,
+            164.25
+          ],
+          "delta": 5.0,
+          "absoluteDelta": 5.0,
+          "relativePercent": 3.067484662576687,
+          "status": "available"
+        },
+        "groundContactTime": {
+          "unit": "ms",
+          "count": 0,
+          "current": null,
+          "median": null,
+          "reference": null,
+          "aggregation": "median",
+          "minimum": null,
+          "maximum": null,
+          "quartiles": null,
+          "delta": null,
+          "absoluteDelta": null,
+          "relativePercent": null,
+          "status": "missingCurrent"
+        },
+        "verticalOscillation": {
+          "unit": "cm",
+          "count": 0,
+          "current": null,
+          "median": null,
+          "reference": null,
+          "aggregation": "median",
+          "minimum": null,
+          "maximum": null,
+          "quartiles": null,
+          "delta": null,
+          "absoluteDelta": null,
+          "relativePercent": null,
+          "status": "missingCurrent"
+        },
+        "verticalRatio": {
+          "unit": "%",
+          "count": 0,
+          "current": null,
+          "median": null,
+          "reference": null,
+          "aggregation": "median",
+          "minimum": null,
+          "maximum": null,
+          "quartiles": null,
+          "delta": null,
+          "absoluteDelta": null,
+          "relativePercent": null,
+          "status": "missingCurrent"
+        },
+        "strideLength": {
+          "unit": "m",
+          "count": 3,
+          "current": 1.2,
+          "median": 1.17,
+          "reference": 1.17,
+          "aggregation": "median",
+          "minimum": 1.17,
+          "maximum": 1.17,
+          "quartiles": null,
+          "delta": 0.030000000000000027,
+          "absoluteDelta": 0.030000000000000027,
+          "relativePercent": 2.5641025641025665,
+          "status": "available"
+        },
+        "averagePower": {
+          "unit": "W",
+          "count": 0,
+          "current": null,
+          "median": null,
+          "reference": null,
+          "aggregation": "median",
+          "minimum": null,
+          "maximum": null,
+          "quartiles": null,
+          "delta": null,
+          "absoluteDelta": null,
+          "relativePercent": null,
+          "status": "missingCurrent"
+        }
+      },
+      "dynamicsGroup": "avgHeartRate"
+    }
+  },
+  "productionSmokeBefore": [
+    {
+      "galleryPhotosOpened": 0,
+      "browser": "chromium",
+      "width": 390,
+      "access": "tailscale",
+      "visits": {
+        "overview": {
+          "ms": 914,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 62,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 374,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 141,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 67,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "galleryPhotosOpened": 0,
+      "browser": "chromium",
+      "width": 1440,
+      "access": "loopback",
+      "visits": {
+        "overview": {
+          "ms": 431,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 76,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 350,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 166,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 62,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "galleryPhotosOpened": 0,
+      "browser": "firefox",
+      "width": 390,
+      "access": "tailscale",
+      "visits": {
+        "overview": {
+          "ms": 427,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 86,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 129,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 199,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 98,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "galleryPhotosOpened": 0,
+      "browser": "firefox",
+      "width": 1440,
+      "access": "loopback",
+      "visits": {
+        "overview": {
+          "ms": 457,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 87,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 288,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 171,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 118,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    }
+  ],
+  "productionSmokeAfter": [
+    {
+      "galleryPhotosOpened": 0,
+      "browser": "chromium",
+      "width": 390,
+      "access": "tailscale",
+      "visits": {
+        "overview": {
+          "ms": 1956,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 81,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 116,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 112,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 67,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "galleryPhotosOpened": 0,
+      "browser": "chromium",
+      "width": 1440,
+      "access": "loopback",
+      "visits": {
+        "overview": {
+          "ms": 929,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 74,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 117,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 86,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 74,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "galleryPhotosOpened": 0,
+      "browser": "firefox",
+      "width": 390,
+      "access": "tailscale",
+      "visits": {
+        "overview": {
+          "ms": 955,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 110,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 155,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 111,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 101,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "galleryPhotosOpened": 0,
+      "browser": "firefox",
+      "width": 1440,
+      "access": "loopback",
+      "visits": {
+        "overview": {
+          "ms": 346,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 136,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 206,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 232,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 222,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    }
+  ],
+  "synthetic": true,
+  "selectionUnit": "microseconds per pair of selections; 100 batches of 20",
+  "windowsUnit": "one generated activity per day; no real user observations"
+}
