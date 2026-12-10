@@ -1,0 +1,62 @@
+{
+  "releaseId": "GPS-20261210-training-decision-sources-01",
+  "verifiedAt": "2026-12-10T20:00:32.975024+01:00",
+  "resources": {
+    "loopback": {
+      "files": 104,
+      "previousHashedAssets": 28,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 104,
+      "previousHashedAssets": 28,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 40,
+    "unchangedTables": 40,
+    "concurrentDifferences": []
+  },
+  "status": "DEPLOYED & VERIFIED",
+  "sourceCommit": "13e354e30a1a42b48ef9f01ff230f7a4c1072f07",
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "chromium": 7,
+    "firefox": 7,
+    "viewports": [
+      320,
+      390,
+      1366
+    ]
+  },
+  "browser": {
+    "chromiumPasses": 2,
+    "date": "2026-12-09",
+    "sleep": "7 h 1 min",
+    "median": "6 h 29 min",
+    "checks": [
+      "measurement fetch versus last source attempt",
+      "three training load windows",
+      "localized energy at most one decimal",
+      "related links reachable",
+      "no horizontal overflow"
+    ],
+    "viewports": [
+      1366,
+      390
+    ],
+    "origins": [
+      "loopback",
+      "tailscale"
+    ],
+    "actualDecisionApi": true,
+    "dashboardFixture": true,
+    "userWrites": 0,
+    "physicalDevices": "OPEN"
+  }
+}
