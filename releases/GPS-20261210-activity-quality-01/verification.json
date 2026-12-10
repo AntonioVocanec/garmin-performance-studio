@@ -1,0 +1,14 @@
+{
+  "releaseId": "GPS-20261210-activity-quality-01",
+  "sourceCommit": "258b7d408fa94464b9884c8c480376370b951c83",
+  "backendTests": 222,
+  "chromiumTests": 15,
+  "firefoxTests": 15,
+  "typecheck": "0 errors, 0 warnings",
+  "build": "passed; existing Vite chunk size warning",
+  "qaSQLiteIntegrity": "ok on both isolated browser databases; foreign_key_check empty",
+  "production": "DEPLOYED & VERIFIED",
+  "traceFixtures": "continuous, synthetic timer stop, gap, structure unknown, duplicates, timezone, missing, treadmill, units and pairing",
+  "coverage": "Read-only archive aggregate kept outside repository",
+  "detailAudit": "Limited live read-only sample; aggregate kept outside repository. Native recordings and executed lap/timer events not verified."
+}
