@@ -1,0 +1,57 @@
+{
+  "releaseId": "GPS-20261210-nutrition-labels-01",
+  "sourceCommit": "9bca384f3f17f3435f7fbc3f27dff65efd98e88d",
+  "verifiedAt": "2026-12-10T15:53:54+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "2a4189ba68a252b8161f0cefda96fe59aa4200d46bad097d389ccb18f091c024",
+  "serverRestarted": false,
+  "verifiedFiles": {
+    "loopback": 92,
+    "tailscale": 92
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 21,
+    "tailscale": 21
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 21,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousKeysPreserved": true
+  },
+  "smoke": [
+    {
+      "origin": "http://127.0.0.1:8787",
+      "width": 1366,
+      "activityNamesOnce": true,
+      "bikeAndRunIcons": true,
+      "ironReferenceExpanded": true,
+      "fourModules": true,
+      "pageErrors": 0,
+      "apiWrites": 0
+    },
+    {
+      "origin": "https://tahor.tailaa438a.ts.net",
+      "width": 390,
+      "activityNamesOnce": true,
+      "bikeAndRunIcons": true,
+      "ironReferenceExpanded": true,
+      "fourModules": true,
+      "pageErrors": 0,
+      "apiWrites": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0,
+  "previouslyOpenTab": {
+    "unsavedSearch": true,
+    "lazyComparison": true
+  }
+}
