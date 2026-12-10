@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {mockDashboardApi,dashboardPayload} from './fixtures';
+import {mockDashboardApi} from './fixtures';
 
 test('health history loads a real selected range and exposes gaps and coverage on mobile',async({page})=>{
  await page.setViewportSize({width:390,height:844});await mockDashboardApi(page);
@@ -17,38 +17,18 @@ test('health history loads a real selected range and exposes gaps and coverage o
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
 });
 
-test('recovery cards show values and relevant coverage without technical metadata',async({page})=>{
- const fetchedAt='2026-06-02T10:42:15+00:00';
- await mockDashboardApi(page);await page.route('**/api/dashboard**',async route=>{
-  const payload=dashboardPayload(new URL(route.request().url()).searchParams.get('date')!) as unknown as {date:string;normalized:Record<string,unknown>};
-  const shared={date:payload.date,source:'technicalRecoverySource',fetchedAt,baseline:null,delta:null,partial:false};
-  payload.normalized.recoveryContributions={date:payload.date,summary:'2/6 doprinosa ima zapis.',signals:[
-   {...shared,key:'hrv',label:'HRV',value:60,unit:'ms',sampleDays:1,expectedDays:1,baselineDays:6,note:'Noćni prosjek.'},
-   {...shared,key:'debt',label:'Sleep Debt',value:0,unit:'s',sampleDays:13,expectedDays:14,baselineDays:0,note:'Manjak sna.'},
-   {...shared,key:'sleep',label:'San',value:null,unit:'s',sampleDays:0,expectedDays:1,baselineDays:28,baseline:25200,note:'Posljednja noć.'},
-  ]};
-  await route.fulfill({json:payload});
- });
+test('overview presents daily signals once and opens reference details on demand',async({page})=>{
+ await mockDashboardApi(page);
  await page.goto('/');
-
- const panel=page.locator('#recovery-contributions');
- const cards=panel.locator('.recovery-contribution');
- await expect(cards.nth(0).locator('summary')).toContainText('Bez osobne usporedbe');
- await expect(cards.nth(1).locator('summary')).toContainText('13/14 dana');
- await expect(cards.nth(0).locator('summary')).toContainText('60 ms');
- await expect(cards.nth(1).locator('summary')).toContainText('0 h 0 min');
- await expect(cards.nth(2).locator('summary')).toContainText('Nema zapisa');
- await expect(cards.nth(0).locator('.contribution-detail')).toBeHidden();
- for (const card of await cards.all()) await card.locator('summary').click();
- await expect(cards.nth(0)).toContainText('60 ms');
- await expect(cards.nth(0)).toContainText('6/28 dana');
- await expect(cards.nth(1)).toContainText('0 h 0 min');
- await expect(cards.nth(1)).toContainText('13/14 dana s podacima');
- await expect(cards.nth(2)).toContainText('Nema zapisa za odabrani dan.');
- await expect(cards.nth(2)).toContainText('Osobni medijan 7 h 0 min · 28/28 dana.');
- await expect(panel).not.toContainText('technicalRecoverySource');
- await expect(panel).not.toContainText(fetchedAt);
- await expect(panel).not.toContainText('Dohvat');
+ const overview=page.locator('#dashboard-view-overview');
+ await expect(overview.locator('#daily-signals article')).toHaveCount(4);
+ await expect(overview.locator('#recovery-contributions')).toHaveCount(0);
+ await overview.locator('.recovery > summary').click();
+ await expect(overview.locator('.training-patterns')).toBeVisible();
+ await expect(overview.locator('.recovery .cards')).toBeHidden();
+ await overview.getByText('Osobni rasponi i izvori mjerenja').click();
+ await expect(overview.locator('.recovery .cards article')).toHaveCount(3);
+ await expect(overview.locator('.recovery .cards')).toBeVisible();
 });
 
 test('nutrition performance shows the prior diary and pulse at a similar pace on mobile and desktop',async({page})=>{

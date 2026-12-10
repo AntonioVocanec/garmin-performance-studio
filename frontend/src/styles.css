@@ -473,76 +473,16 @@ html{scroll-padding-top:116px}
 .training-weather[hidden] { display: none; }
 .health-skin-context { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .4rem; margin: .85rem 1rem; color: var(--muted); font-size: var(--text-detail); }
 .health-skin-context a { color: var(--cyan); }
-.recovery-contribution-panel {
-  container-type: inline-size;
-  margin-bottom: .75rem;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-}
-.recovery-heading {
-  padding: 1rem clamp(1rem, 3cqw, 1.5rem);
-  background: linear-gradient(115deg, #183035, transparent 70%);
-  border-radius: 16px 16px 0 0;
-}
-.recovery-heading h3 { margin: 0; font-size: clamp(1.05rem, 3cqw, 1.45rem); letter-spacing: -.035em; }
-.recovery-heading span, .recovery-contribution summary small { color: var(--muted); font-size: var(--text-caption); }
-.recovery-contribution-panel > .quiet { margin: 1rem; }
-.recovery-contributions-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
-  gap: .65rem;
-  padding: clamp(.75rem, 3cqw, 1.5rem);
-}
-.recovery-contribution.analytics-card {
-  min-width: 0;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-}
-.recovery-contribution > summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: .35rem .65rem;
-  border-radius: inherit;
-  padding: 1rem;
-  cursor: pointer;
-}
-.recovery-contribution > summary > * { grid-column: 1; }
-.recovery-contribution > summary::after {
-  content: "⌄";
-  display: grid;
-  place-items: center;
-  grid-area: 1 / 2;
-  width: 1.75rem;
-  height: 1.75rem;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  color: var(--cyan);
-}
-.recovery-contribution[open] > summary::after { transform: rotate(180deg); }
-.recovery-contribution > summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-.contribution-label { font-weight: 700; font-size: .95rem; line-height: 1.3; }
-.contribution-value { font-size: clamp(1.5rem, 4cqw, 2.1rem); letter-spacing: -.045em; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.recovery-contribution summary small.available { color: var(--cyan); font-weight: 650; }
-.contribution-detail { margin-inline: 1rem; padding-block: .4rem .75rem; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.contribution-detail p { margin: .4rem 0; color: var(--muted); font-size: var(--text-detail); }
-@container (max-width: 620px) {
-  .recovery-contributions-grid { grid-template-columns: 1fr; }
-  .recovery-contribution > summary { padding: .8rem 1rem; }
-}
+#training-week-summary { margin-top: .65rem; }
+#training-week-summary a { display: inline-flex; min-height: 44px; align-items: center; }
 #activity-goals .goal-ring-layout { min-height: 7.25rem; gap: clamp(.75rem, 2vw, 1.25rem); padding-block: .45rem; }
 #activity-goals .activity-goal-panel .goal-ring-copy { display: grid; gap: .5rem; line-height: 1.45; }
-#daily-summary #overview { grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); }
 #activity-goals .activity-goal-panel .goal-ring-center b { font-size: clamp(1rem, 1.8vw, 1.35rem); }
 @media (max-width: 64em) {
   #daily-signals { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 46em) {
-  .overview-training-grid, #daily-summary #overview { grid-template-columns: minmax(0,1fr); }
+  .overview-training-grid { grid-template-columns: minmax(0,1fr); }
 }
 @media (max-width: 22em) {
   #daily-signals { grid-template-columns: minmax(0,1fr); }
@@ -665,8 +605,6 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
 #activity-goals .panel-title { padding-bottom: .55rem; border-bottom: 1px solid var(--line); }
 
 #activity-goals .goal-ring-copy strong { color:var(--text); font-size:var(--text-detail); }
-#daily-summary .disclosure-indicator::after { content:"＋"; color:var(--cyan); }
-#daily-summary details[open] .disclosure-indicator::after { content:"−"; }
 
 #activity-calories-context > div { display:flex; justify-content:space-between; align-items:baseline; gap:.75rem; border-top:1px solid var(--line); padding-block:.45rem; }
 #activity-calories-context b { white-space:nowrap; color:var(--text); }

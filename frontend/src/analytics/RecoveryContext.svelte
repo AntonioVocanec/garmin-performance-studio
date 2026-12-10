@@ -88,6 +88,7 @@
    <h3>{headline(row)}</h3>
    <small>Mjerenja {row.currentCount}/3 · Osobne reference {row.referenceCount}/3 · Usporedive metrike {row.comparable}/3</small>
  </div>
+ {#snippet measurementCards()}
  <div class="cards">
  {#each keys as k}
  {@const m=row.metrics[k]} {@const r=m.reference} {@const scale=rangeScale(r)}
@@ -109,6 +110,12 @@
  </article>
  {/each}
  </div>
+ {/snippet}
+ {#if view==='overview'&&focus===report.end}
+   <details class="measurement-detail"><summary>Osobni rasponi i izvori mjerenja</summary>{@render measurementCards()}</details>
+ {:else}
+   {@render measurementCards()}
+ {/if}
  <section class="training-patterns" aria-label="Obrasci nakon treninga">
    <h4>Obrasci tijekom {span} dana</h4>
    <small>Jutro nakon evidentiranog treninga</small>

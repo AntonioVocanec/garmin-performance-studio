@@ -241,7 +241,7 @@ test('cold overview paints the selected day before loading secondary analytics',
   } finally { day.release(); }
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date', today);
   await expect(page.locator('#training-decision > summary')).toBeInViewport();
-  await expect(page.locator('#recovery-contributions')).toBeAttached();
+  await expect(page.locator('#recovery-root .recovery')).toBeAttached();
   expect(analyticsBeforeDay).toBe(false);
   // A direct link opens the disclosure and makes one local read.
   await expect(page.locator('#training-decision')).toHaveJSProperty('open', true);
@@ -252,7 +252,7 @@ test('opening nutrition defers dashboard analytics until its first visit', async
   await setup(page);
   await page.goto('/#nutrition-overview');
   await expectReady(page,today);
-  const contributions=page.locator('#recovery-contributions');
+  const contributions=page.locator('#recovery-root .recovery');
   await expect(contributions).toHaveCount(0);
   await page.getByRole('tab',{name:'Laboratorij',exact:true}).click();
   await expect(contributions).toHaveCount(0);

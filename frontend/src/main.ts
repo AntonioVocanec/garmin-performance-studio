@@ -134,8 +134,8 @@ export function mountDashboard(initial: InitialDashboard) {
     return target => mount(component, {target});
   }, true);
   mountOnOpen('overview', 'recovery-root', async () => {
-    const {default: component} = await import('./analytics/RecoveryContributions.svelte');
-    return target => mount(component, {target});
+    const {default: component} = await import('./analytics/RecoveryContext.svelte');
+    return target => mount(component, {target, props:{view:"overview"}});
   }, true);
   mountOnOpen('lab', 'lab-recovery-panel-baseline', async () => {
     const {default: component} = await import('./analytics/HealthHistory.svelte');

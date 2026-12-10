@@ -53,7 +53,7 @@ const views: Array<{
     links: [
       { id: "overview-today", label: "Danas", items: ["overview-hero"] },
       { id: "training-plan", label: "Trening" },
-      { id: "health-overview", label: "Oporavak", items: ["health-overview", "daily-summary"] },
+      { id: "health-overview", label: "Oporavak", items: ["health-overview"] },
       { id: "activity-goals", label: "Aktivnost" },
     ],
   },

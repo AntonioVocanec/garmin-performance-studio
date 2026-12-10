@@ -45,16 +45,10 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#today-sleep-baseline")).toContainText("−30 min prema medijanu 7 h 00 min · 28/28 noći");
   await expect(page.locator("#today-hrv")).toHaveText("64 ms");
   await expect(page.locator("#today-hrv-context")).toContainText("−2 ms prema medijanu 66 ms · 28/28 noći");
-  await expect(page.locator("#daily-summary details")).not.toHaveAttribute("open", "");
+  await expect(page.getByText("Ostale dnevne metrike",{exact:true})).toHaveCount(0);
   await expect(page.locator("#activity-goals .layout-3")).toBeVisible();
   await expect(page.locator("#health-overview .health-deep-dive")).not.toHaveAttribute("open", "");
-  const dailyCards = page.locator("#overview .snapshot-card");
-  await expect(dailyCards).toHaveCount(2);
-  await expect(dailyCards.first()).toContainText("Sleep Debt");
-  await expect(dailyCards.first()).toContainText("1 h 30 min");
-  await expect(dailyCards.nth(1)).toContainText("Opterećenje aktivnosti");
-  await expect(dailyCards.nth(1)).toHaveAttribute("href", "#training-load");
-  await expect(page.locator("#overview")).not.toContainText(/64 ms|43 bpm|6 h 30 min|Easy run/);
+  await expect(page.locator("#training-week-summary a")).toHaveAttribute("href","#training-load");
   const linkBottoms = await page.locator("#daily-signals .today-hero-link").evaluateAll(links =>
     links.map(link => link.getBoundingClientRect().bottom));
   expect(Math.max(...linkBottoms) - Math.min(...linkBottoms)).toBeLessThanOrEqual(1);
@@ -453,7 +447,7 @@ test("quick navigation jumps to a section without covering its heading", async (
   })).toBe(true);
 });
 
-test("shows daily activity from quick navigation and opens remaining metrics by direct URL", async ({ page }) => {
+test("shows daily activity from quick navigation and resolves the former daily summary link to daily signals", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/");
   await page.locator('.quick-nav-links a[href="#activity-goals"]').click();
@@ -461,8 +455,7 @@ test("shows daily activity from quick navigation and opens remaining metrics by 
   await expect(page.locator("#activity-goals .layout-3")).toBeVisible();
   await page.goto("/#daily-summary");
   await expect(page.getByRole("tab", { name: "Pregled" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#daily-summary > details")).toHaveAttribute("open", "");
-  await expect(page.locator("#overview .snapshot-card").first()).toBeVisible();
+  await expect(page.locator("#daily-signals")).toBeInViewport();
 });
 
 test("keeps main dashboard tabs synchronized with browser history", async ({ page }) => {
