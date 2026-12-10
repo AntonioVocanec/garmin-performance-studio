@@ -1,0 +1,71 @@
+{
+  "releaseId": "GPS-20261210-ui-messages-01",
+  "sourceCommit": "e60c5810211aa4e0630799ea778470e596290099",
+  "verifiedAt": "2026-12-10T17:01:17+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "0ec4b36cf100051f10daac5fa14c9abc785721a28baf30ad00dc0e9ef848ba31",
+  "serverRestarted": false,
+  "verifiedFiles": {
+    "loopback": 104,
+    "tailscale": 104
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 27,
+    "tailscale": 27
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 27,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousKeysPreserved": true
+  },
+  "smoke": [
+    {
+      "origin": "http://127.0.0.1:8787",
+      "width": 1366,
+      "sourceMessages": true,
+      "hiddenGraphRetained": true,
+      "labMeasurementsAndReports": true,
+      "offlineDockVisible": true,
+      "recipeToolsDeferred": true,
+      "registeredPreferenceRoute": true,
+      "settingMatchesSavedProfile": true,
+      "dayDiary": true,
+      "foodSelector": true,
+      "recipeSelector": true,
+      "previousMeals": true,
+      "fourModules": true,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "origin": "https://tahor.tailaa438a.ts.net",
+      "width": 390,
+      "sourceMessages": true,
+      "hiddenGraphRetained": true,
+      "labMeasurementsAndReports": true,
+      "offlineDockVisible": true,
+      "recipeToolsDeferred": true,
+      "registeredPreferenceRoute": true,
+      "settingMatchesSavedProfile": true,
+      "dayDiary": true,
+      "foodSelector": true,
+      "recipeSelector": true,
+      "previousMeals": true,
+      "fourModules": true,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "httpErrors": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0
+}
