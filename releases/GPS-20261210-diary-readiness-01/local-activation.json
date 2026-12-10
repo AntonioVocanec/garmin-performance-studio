@@ -1,0 +1,66 @@
+{
+  "releaseId": "GPS-20261210-diary-readiness-01",
+  "sourceCommit": "82418462ad73f0c524387c86672c2e27e0811688",
+  "verifiedAt": "2026-12-10T17:40:33+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "2db9d0dbe16356da9d17e37d854c83566e2cfa0806a0e0bfd123528edf681ee1",
+  "serverRestarted": false,
+  "verifiedFiles": {
+    "loopback": 104,
+    "tailscale": 104
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 26,
+    "tailscale": 26
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 26,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 29,
+    "concurrentChanges": {
+      "nutrition_diary_days": {
+        "statusEdits": 1,
+        "addedRows": 0,
+        "removedRows": 0,
+        "matchingSuccessfulUserRequest": true
+      }
+    },
+    "allPreviousKeysPreserved": true
+  },
+  "smoke": [
+    {
+      "origin": "http://127.0.0.1:8787",
+      "width": 1366,
+      "diaryBeforeGarmin": true,
+      "searchPreserved": true,
+      "energyInitialReads": 1,
+      "energyContinuations": 0,
+      "stockPreferenceAvailable": true,
+      "fourModules": true,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "origin": "https://tahor.tailaa438a.ts.net",
+      "width": 390,
+      "diaryBeforeGarmin": true,
+      "searchPreserved": true,
+      "energyInitialReads": 1,
+      "energyContinuations": 0,
+      "stockPreferenceAvailable": true,
+      "fourModules": true,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "httpErrors": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0
+}
