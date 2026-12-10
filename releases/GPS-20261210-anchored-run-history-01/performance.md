@@ -1,0 +1,10 @@
+# Anchored running history release
+The read-only release snapshot contains 353 runs on 333 dates. Of the 84-day windows, 251 have complete prior-date archive coverage and 102 are incomplete. Benchmark JSON contains separate member and date counts by subtype. No private activity IDs are included.
+
+One history request reads the local catalog and coverage in a shared transaction. Opening Overview issues zero history requests. Metric switching reuses both groups. The release snapshot audit read 53,797 catalog rows in 353 computations. Median backend cost was 3.28 ms and maximum was 9.61 ms. Each browser smoke run opened two histories, with interactive measurements between 176 and 496 ms across eight opens. This small sample does not estimate a production percentile.
+
+Twenty paired Chromium startups alternated order on identical mocked data, with fresh contexts and the previous and current verified assets. Median time to ready was 281.8 ms before and 283.1 ms after. For the existing comparison route the CPU-only portion was measured on one fixed anchor over 40 repetitions per window and version. The outputs were exactly equal.
+
+All 244 backend tests, 245 Chromium regressions and 44 targeted Firefox tests passed. The final change to display thresholds from the API and the delayed-anchor regression were checked at four widths in both browsers. Replaying all eight Phase 7 fixtures reproduced the prior status, boundaries, rank and speed statistics. Production smoke covered all four main modules, history selection and navigation, an empty treadmill history and Phase 7 explanations. Loopback and Tailscale resource hashes matched. Tailscale was accessed from the production computer. Physical Android remains unverified.
+
+Rollback uses the verified pre-activation database backup and previous-live-dist in the release backup directory. Restore previous backend source and index under the established service restart procedure described in RUNNING_COMPARISONS.md. Database schema remains 18.

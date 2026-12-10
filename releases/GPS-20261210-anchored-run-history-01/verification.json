@@ -1,0 +1,53 @@
+{
+  "release": "GPS-20261210-anchored-run-history-01",
+  "source": "7ff6d7fd486e525640049a1d03e0c1ff09937295",
+  "typecheck": "0 errors, 0 warnings",
+  "productionBuild": "passed",
+  "backend": 244,
+  "chromiumFull": 245,
+  "firefoxTargeted": 44,
+  "finalChangedFlow": {
+    "chromium": 4,
+    "firefox": 4,
+    "widths": [
+      320,
+      360,
+      390,
+      1440
+    ]
+  },
+  "phase7Replay": {
+    "development": 3,
+    "held": 5,
+    "identicalSuggestions": true
+  },
+  "production": {
+    "historyMulti": [
+      4,
+      1
+    ],
+    "historyTreadmillMissingAscent": [
+      0,
+      0
+    ],
+    "incompleteExampleCompleteDays": 83,
+    "returnedIdsMatchSnapshot": true,
+    "latestCoverageFetchAdvanced": true,
+    "localRequestsPerOpen": 1,
+    "additionalGarmin": 0,
+    "additionalFIT": 0
+  },
+  "physicalAndroid": "unverified",
+  "tasks": {
+    "1": "PASS",
+    "2": "PASS",
+    "3": "PASS",
+    "4": "PASS",
+    "5": "PASS",
+    "6": "PASS",
+    "7": "PASS",
+    "8": "PASS",
+    "9": "PASS",
+    "10": "PASS"
+  }
+}

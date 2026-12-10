@@ -1,0 +1,196 @@
+{
+  "archive": {
+    "anchors": 353,
+    "dates": 333,
+    "memberUniqueDates": [
+      192,
+      197
+    ],
+    "stats": {
+      "all": {
+        "paceSecondsPerKm": {
+          "bins": [
+            167,
+            28,
+            32,
+            126
+          ],
+          "complete": 251,
+          "incomplete": 102,
+          "membershipDates": 849,
+          "accepted": 849,
+          "reasons": {
+            "distance": 11732,
+            "pulse": 1531,
+            "ascent": 110,
+            "chronology": 22,
+            "subtype": 6239,
+            "missingMeasurement": 2277
+          }
+        },
+        "avgHeartRate": {
+          "bins": [
+            166,
+            34,
+            24,
+            129
+          ],
+          "complete": 251,
+          "incomplete": 102,
+          "membershipDates": 1277,
+          "accepted": 1277,
+          "reasons": {
+            "pace": 1103,
+            "distance": 11732,
+            "ascent": 110,
+            "chronology": 22,
+            "subtype": 6239,
+            "missingMeasurement": 2277
+          }
+        }
+      },
+      "running": {
+        "paceSecondsPerKm": {
+          "bins": [
+            75,
+            28,
+            32,
+            126
+          ],
+          "complete": 210,
+          "incomplete": 51,
+          "membershipDates": 849,
+          "accepted": 849,
+          "reasons": {
+            "distance": 11732,
+            "pulse": 1531,
+            "ascent": 110,
+            "chronology": 19,
+            "subtype": 3857
+          }
+        },
+        "avgHeartRate": {
+          "bins": [
+            74,
+            34,
+            24,
+            129
+          ],
+          "complete": 210,
+          "incomplete": 51,
+          "membershipDates": 1277,
+          "accepted": 1277,
+          "reasons": {
+            "pace": 1103,
+            "distance": 11732,
+            "ascent": 110,
+            "chronology": 19,
+            "subtype": 3857
+          }
+        }
+      },
+      "treadmill_running": {
+        "paceSecondsPerKm": {
+          "bins": [
+            92,
+            0,
+            0,
+            0
+          ],
+          "complete": 41,
+          "incomplete": 51,
+          "membershipDates": 0,
+          "accepted": 0,
+          "reasons": {
+            "subtype": 2382,
+            "missingMeasurement": 2277,
+            "chronology": 3
+          }
+        },
+        "avgHeartRate": {
+          "bins": [
+            92,
+            0,
+            0,
+            0
+          ],
+          "complete": 41,
+          "incomplete": 51,
+          "membershipDates": 0,
+          "accepted": 0,
+          "reasons": {
+            "subtype": 2382,
+            "missingMeasurement": 2277,
+            "chronology": 3
+          }
+        }
+      }
+    },
+    "medianMs": 3.2820999913383275,
+    "maxMs": 9.60530000156723,
+    "rowsRead": 53797
+  },
+  "overviewSameFixtureMs": {
+    "before": [
+      280.2995000000001,
+      285.5127,
+      281.6986999999999,
+      296.2273,
+      281.9499999999998,
+      293.21350000000075,
+      279.26760000000013,
+      277.2425000000003,
+      279.9527999999991,
+      289.6391000000003,
+      279.16589999999997,
+      280.4194000000007,
+      279.6293999999998,
+      279.01910000000134,
+      286.3176000000003,
+      279.1394999999993,
+      283.86409999999887,
+      283.0660000000007,
+      291.6662000000015,
+      298.14689999999973
+    ],
+    "after": [
+      329.4371,
+      285.1254000000001,
+      279.23810000000003,
+      289.57609999999977,
+      285.4215000000004,
+      276.3045000000002,
+      282.22059999999965,
+      284.6439999999993,
+      275.2331000000004,
+      275.16140000000087,
+      286.3093000000008,
+      277.21759999999995,
+      277.2008999999998,
+      295.4544999999998,
+      279.29299999999967,
+      283.9428000000007,
+      284.5730000000003,
+      283.9214000000011,
+      282.3747999999996,
+      281.29049999999916
+    ]
+  },
+  "comparisonCpu": {
+    "before7MedianMs": 0.7258499972522259,
+    "after7MedianMs": 0.48689999675843865,
+    "before28MedianMs": 0.8321500063175336,
+    "after28MedianMs": 0.9809999901335686,
+    "repetitions": 40
+  },
+  "productionOpenMs": [
+    197,
+    176,
+    226,
+    210,
+    381,
+    345,
+    430,
+    496
+  ]
+}
