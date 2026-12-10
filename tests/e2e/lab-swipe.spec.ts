@@ -1,0 +1,68 @@
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { dashboardPayload, mockDashboardApi } from './fixtures';
+
+async function openSleepChart(page: Page) {
+  await mockDashboardApi(page);
+  await page.route('**/api/dashboard**', async route => {
+    const date = new URL(route.request().url()).searchParams.get('date')!;
+    const payload = dashboardPayload(date);
+    const baseline = payload.normalized.personalRecoveryBaseline;
+    Object.assign(baseline.sleep, {
+      method: 'prior28-median-q7-v1', minimumDays: 7, expectedDays: 28,
+      windowStart: baseline.windowStart, windowEnd: baseline.windowEnd,
+    });
+    await route.fulfill({ json: payload });
+  });
+  await page.goto('/#lab-recovery-panel-sleep');
+  const label = page.locator('[data-chart-context-for="sleep-chart"] span').filter({ hasText: 'Medijan' });
+  await expect(label).toBeVisible();
+  await label.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  return label;
+}
+
+async function swipe(session: CDPSession, x: number, y: number, dx: number, dy: number) {
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let step = 1; step <= 8; step++) {
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove', touchPoints: [{ x: x + dx * step / 8, y: y + dy * step / 8 }],
+    });
+  }
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
+
+test('the full sleep reference fits its chart card on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const label = await openSleepChart(page);
+  for (const width of [320, 360, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await label.evaluate(el => {
+      const card = el.closest('article')!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return Array.from(range.getClientRects()).every(line => line.left >= card.left && line.right <= card.right);
+    })).toBe(true);
+    expect(await page.locator('#app-content').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+  }
+});
+
+test('swiping the sleep panel keeps it aligned while content and subnavigation still scroll', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Touch input uses the Chromium DevTools protocol.');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const label = await openSleepChart(page);
+  const root = page.locator('#app-content');
+  const touch = await page.context().newCDPSession(page);
+  const box = (await label.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await swipe(touch, 300, y, -230, 0);
+  expect(await root.evaluate(el => el.scrollLeft)).toBe(0);
+  const top = await root.evaluate(el => el.scrollTop);
+  await swipe(touch, 220, y, -15, -140);
+  await expect.poll(() => root.evaluate(el => el.scrollTop)).toBeGreaterThan(top);
+  const strip = page.locator('.navigation-dock .quick-nav-links');
+  const nav = (await strip.boundingBox())!;
+  await swipe(touch, 300, nav.y + nav.height / 2, -230, 0);
+  await expect.poll(() => strip.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  await expect(page.locator('#lab-recovery-tab-sleep')).toHaveAttribute('aria-selected', 'true');
+  expect(await root.evaluate(el => el.scrollLeft)).toBe(0);
+});
