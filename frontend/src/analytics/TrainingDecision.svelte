@@ -1,7 +1,7 @@
 <script lang="ts">
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {onMount,onDestroy} from 'svelte';
- import {analytics,selectedDate,numberText,type PersonalReference} from '../lib/analyticsApi';
+ import {analytics,hoursMinutes,selectedDate,numberText,type PersonalReference} from '../lib/analyticsApi';
  import {viewIsActive} from '../lib/dashboardViews';
  import {decisionAnchor} from '../lib/decisionAnchor';
 
@@ -24,9 +24,15 @@
  let opened=$state(false),day=$state(''),intent=$state('undecided'),feeling=$state('unknown'),report=$state<Report|null>(null),error=$state('');
  let reportedAt=$state<string|null>(null);
  let ctrl:AbortController|undefined;
- function metricValue(v:number|null,u:string){return v===null?'—':u==='s'?numberText(v/60)+' min':numberText(v)+' '+u}
+ function metricValue(v:number|null,u:string){return u==='s'?hoursMinutes(v):v===null?'—':numberText(v)+' '+u}
  const attemptLabels:Record<string,string>={available:"uspješan",partial:"djelomičan",failed:"neuspješan",unknown:"nepoznat"};
  const timestamp=(v:string)=>!Number.isFinite(Date.parse(v))?"nepoznato":new Intl.DateTimeFormat('hr-HR',{timeZone:'Europe/Zagreb',dateStyle:'short',timeStyle:'medium'}).format(new Date(v));
+ const dateLabel=(v:string)=>new Intl.DateTimeFormat('hr-HR',{timeZone:'Europe/Zagreb',dateStyle:'long'}).format(new Date(v+'T12:00:00Z'));
+ function planDuration(min:number,max:number|null){
+   if(max!==null && max!==min && max<=3600) return Math.round(min/60)+'–'+Math.round(max/60)+' min';
+   const start=hoursMinutes(min).replace(/^0 h /,'');
+   return max!==null && max!==min ? start+'–'+hoursMinutes(max) : start;
+ }
  let dirty=true, pending=$state(false), interactive=$state(false), detailsOpen=$state(false);
  let queued:ReturnType<typeof setTimeout>|undefined, expiry:ReturnType<typeof setTimeout>|undefined;
  const visible=()=>opened&&viewIsActive('overview')&&document.visibilityState==='visible';
@@ -91,48 +97,130 @@
  });
  onDestroy(cancel);
 </script>
-<details class="panel analytics-panel" id="training-decision" ontoggle={(e)=>{opened=e.currentTarget.open;if(opened)navigate();else invalidate()}}>
+<details class="panel analytics-panel decision" id="training-decision" ontoggle={(e)=>{opened=e.currentTarget.open;if(opened)navigate();else invalidate()}}>
  <summary><strong>Današnji trening</strong></summary>
  {#if opened}
- <p>{day} · Europe/Zagreb</p>
- <div class="inputs">
- <label>Namjera treninga <select bind:value={intent} onchange={edited}>{#each Object.entries(intents) as [key,title]}<option value={key}>{title}</option>{/each}</select></label>
- {#if interactive}<label>Kako se danas osjećaš? <select bind:value={feeling} onchange={confirmFeeling}>{#each Object.entries(feelings) as [key,title]}<option value={key}>{title}</option>{/each}</select></label>{/if}
+ <div class="decision-body">
+  {#if day}<time class="decision-date" datetime={day}>{dateLabel(day)}</time>{/if}
+  {#if report?.plans.length}
+   <div class="plans" aria-label="Runna plan">
+    {#each report.plans as p}
+     <div class="plan">
+      <small>Runna</small>
+      <strong>{p.title}</strong>
+      {#if p.distanceKm!==null||p.durationMinSeconds!==null}
+       <div class="plan-facts">
+        {#if p.distanceKm!==null}<span>{numberText(p.distanceKm)} km</span>{/if}
+        {#if p.durationMinSeconds!==null}<span>{planDuration(p.durationMinSeconds,p.durationMaxSeconds)}</span>{/if}
+       </div>
+      {/if}
+     </div>
+    {/each}
+   </div>
+  {/if}
+  <div class="inputs">
+   <label>Namjera treninga
+    <select bind:value={intent} onchange={edited}>{#each Object.entries(intents) as [key,title]}<option value={key}>{title}</option>{/each}</select>
+   </label>
+   {#if interactive}<label>Kako se danas osjećaš?
+    <select bind:value={feeling} onchange={confirmFeeling}>{#each Object.entries(feelings) as [key,title]}<option value={key}>{title}</option>{/each}</select>
+   </label>{/if}
+  </div>
+  {#if interactive&&feeling!=='unknown'&&reportedAt}
+   <div class="feeling-status">
+    <p>Potvrda osjećaja · <time datetime={reportedAt}>{timestamp(reportedAt)}</time>.
+    {#if report?.subjective.confirmation==='expired'||report?.subjective.confirmation==='invalid_time'}Provjeri vrijedi li još posljednji unos.{/if}</p>
+    <button class="secondary-button" onclick={confirmFeeling}>Ponovno potvrdi osjećaj</button>
+   </div>
+  {/if}
+  <small class="session-note">Odabir vrijedi za ovu sesiju. Trajni zapis umora možeš voditi u dnevniku.</small>
+
+  {#if error}<p role="alert" class="assessment">{error} <button class="secondary-button" onclick={()=>invalidate()}>Pokušaj ponovno</button></p>
+  {:else if !report}<p role="status" class="quiet">Učitavanje lokalnih podataka…</p>
+  {:else}
+   {@const explanation=report.rules.map(r=>reasons[r]).filter(Boolean).join(' ')}
+   <div class="assessment" data-outcome={report.status} aria-live="polite">
+    <strong>{outcomes[report.status]}</strong>
+    {#if explanation}<p>{explanation}</p>{/if}
+    {#each report.alternatives as a}<p>{options[a]}</p>{/each}
+    {#if report.missing.length}<p class="quiet">Ograničenja · {report.missing.map(m=>(labels[m.source]??m.source)+' – '+reasons[m.reason]).join(' · ')}</p>{/if}
+   </div>
+
+   {#if Object.keys(report.metrics).length}
+    <dl class="metrics" aria-label="Zdravstvena mjerenja">
+     {#each Object.entries(report.metrics) as [k,m]}
+      <div class="metric-item">
+       <dt>{labels[k]}</dt>
+       <dd class="metric-value">{metricValue(m.reference.current,m.reference.unit)}</dd>
+       <dd class="metric-baseline">Medijan {metricValue(m.reference.median28d,m.reference.unit)}</dd>
+       {#if m.reference.position}<dd class="metric-position">{positions[m.reference.position]}</dd>{/if}
+      </div>
+     {/each}
+    </dl>
+   {/if}
+   {#if report.loads.length}<p class="previous-load">Prethodni dan · opterećenje <strong>{report.loads[0].load===null?'nedostupno':numberText(report.loads[0].load)}</strong> · {report.loads[0].recordedActivities} evidentiranih aktivnosti</p>{/if}
+
+   <details class="sources" bind:open={detailsOpen}><summary>Izvori i prethodni dani</summary>
+    {#each report.plans as p}<p>Runna · {p.title} · posljednje viđen {timestamp(p.lastSeen)}. Provjeri vrijedi li plan i dalje.</p>{/each}
+    {#each Object.entries(report.metrics) as [k,m]}<p>{labels[k]} · {m.source} · mjerenje dohvaćeno {m.fetchedAt?timestamp(m.fetchedAt):'nepoznato'} · posljednji pokušaj {m.attemptedAt?timestamp(m.attemptedAt):'nepoznato'} ({attemptLabels[m.attemptStatus]??'nepoznat'}) · {m.reference.sampleDays}/28 referentnih dana{m.retained?' · sačuvano prethodno mjerenje':''} · {m.reference.freshness==='fresh'?'svježe':m.reference.freshness==='stale'?'zastarjeli dohvat':'nepoznata svježina'}</p>{/each}
+    {#if report.patterns.lowHrvHighRhr}<p>HRV ispod Q1 i RHR iznad Q3 · {report.patterns.lowHrvHighRhr.consecutive} uzastopnih dokumentiranih dana do odabranog datuma. Uz san ispod Q1 · {report.patterns.withShortSleep.consecutive}.</p>{/if}
+    {#each report.loads as w}<p><b>{w.start} – {w.end}</b> · ukupno opterećenje {w.load===null?'nedostupno':numberText(w.load)} · {w.loadDays}/{w.days} dana s potpunim opterećenjem · {w.restDays} potvrđenih dana bez aktivnosti · {w.distance===null?'—':numberText(w.distance/1000)} km trčanja · {metricValue(w.duration,'s')} aktivnosti · RPE u {w.rated}/{w.recordedActivities} evidentiranih aktivnosti.</p>{/each}
+    {#if report.journal}<p>Dnevnički umor {report.journal.fatigue}/10 · zapis uređen {report.journal.updatedAt}. Vrijeme nastanka osjećaja je nepoznato.</p>{/if}
+    {#if report.nutrition}<p>Prehrana {report.nutrition.date} · {report.nutrition.entries} evidentiranih unosa · {report.nutrition.complete?'potvrđen dnevnik':'nepotvrđen dnevnik'} · {report.nutrition.metrics.kcal.value??'—'} kcal. Prehrana služi kao kontekst.</p>{/if}
+    {#if $decisionAnchor}<p>Polazno trčanje · {$decisionAnchor.name} <button class="secondary-button" onclick={()=>decisionAnchor.set(null)}>Ukloni odabir</button></p>
+    {#if report.longitudinal?.findings.length}{#each report.longitudinal.findings as f}<p>{labels[f.metric]??f.metric} · {numberText(f.delta)} {f.unit} · {report.longitudinal.date}</p>{/each}
+    {:else}<p>Za odabrano polazište i datum nema dostupnog dosljednog smjera.</p>{/if}
+    {:else}<p>Za dugoročan kontekst odaberi polazno trčanje u povijesti usporedivih trčanja.</p>{/if}
+    <nav aria-label="Povezani prikazi"><a href="#training-load">Trening i opterećenje</a><a href="#sleep-recovery">Oporavak</a><a href="#nutrition-trends">Prehrambeni obrasci</a></nav>
+    <p>Dnevni puls u mirovanju može se naknadno promijeniti. Opterećenje je lokalni zbroj evidentiranih aktivnosti. Konačna odluka o treningu pripada tebi.</p>
+   </details>
+   {#if report.missing.some(m=>m.reason==='source_unconfirmed')}<p class="quiet">Za novi Garminov dohvat odaberi „Osvježi podatke” uz datum na vrhu Pregleda.</p>{/if}
+  {/if}
+
+  <div class="decision-footer">
+   {#if report}<p role="status" class="quiet">{pending?'Ponovno čitanje · prethodni rezultat od':'Izračunato'} <time datetime={report.calculatedAt}>{timestamp(report.calculatedAt)}</time>.</p>{/if}
+   <button class="secondary-button" onclick={()=>invalidate()}>Ponovno pročitaj lokalne zapise</button>
+  </div>
  </div>
- {#if interactive&&feeling!=='unknown'&&reportedAt}
- <p>Potvrda osjećaja · {timestamp(reportedAt)}.
- {#if report?.subjective.confirmation==='expired'||report?.subjective.confirmation==='invalid_time'}Provjeri vrijedi li još posljednji unos.{/if}
- <button onclick={confirmFeeling}>Ponovno potvrdi osjećaj</button></p>
- {/if}
- <small>Odabir vrijedi za ovaj datum u otvorenoj sesiji. Trajni zapis umora možeš voditi u dnevniku.</small>
- {#if error}<p role="alert">{error} <button onclick={()=>invalidate()}>Pokušaj ponovno</button></p>
- {:else if !report}<p role="status">Učitavanje lokalnih podataka…</p>
- {:else}
- <p class="quiet" role="status">{pending?'Ponovno čitanje · prethodni rezultat od':'Izračunato'} {timestamp(report.calculatedAt)}.</p>
- {#each report.plans as p}<p><b>Runna · {p.title}</b>{#if p.distanceKm!==null} · {numberText(p.distanceKm)} km{/if}{#if p.durationMinSeconds!==null} · {numberText(p.durationMinSeconds/60)}{p.durationMaxSeconds!==null?'–'+numberText(p.durationMaxSeconds/60):''} min{/if}<br/><small>Posljednje viđen {p.lastSeen}. Provjeri vrijedi li plan i dalje.</small></p>{/each}
- <p aria-live="polite"><strong>{outcomes[report.status]}</strong> {report.rules.map(r=>reasons[r]??'').join(' ')}</p>
- {#each report.alternatives as a}<p>{options[a]}</p>{/each}
- {#if report.missing.length}<p>Ograničenja · {report.missing.map(m=>(labels[m.source]??m.source)+' – '+reasons[m.reason]).join(' · ')}</p>{/if}
- {#each Object.entries(report.metrics) as [k,m]}<p><b>{labels[k]}</b> {metricValue(m.reference.current,m.reference.unit)} · medijan {metricValue(m.reference.median28d,m.reference.unit)}{m.reference.position?' · '+positions[m.reference.position]:''}</p>{/each}
- {#if report.loads.length}<p>Prethodni dan · opterećenje {report.loads[0].load??'nedostupno'} · {report.loads[0].recordedActivities} evidentiranih aktivnosti.</p>{/if}
- <details bind:open={detailsOpen}><summary>Izvori i prethodni dani</summary>
- {#each Object.entries(report.metrics) as [k,m]}<p>{labels[k]} · {m.source} · mjerenje dohvaćeno {m.fetchedAt?timestamp(m.fetchedAt):'nepoznato'} · posljednji pokušaj {m.attemptedAt?timestamp(m.attemptedAt):'nepoznato'} ({attemptLabels[m.attemptStatus]??'nepoznat'}) · {m.reference.sampleDays}/28 referentnih dana{m.retained?' · sačuvano prethodno mjerenje':''} · {m.reference.freshness==='fresh'?'svježe':m.reference.freshness==='stale'?'zastarjeli dohvat':'nepoznata svježina'}</p>{/each}
- {#if report.patterns.lowHrvHighRhr}<p>HRV ispod Q1 i RHR iznad Q3 · {report.patterns.lowHrvHighRhr.consecutive} uzastopnih dokumentiranih dana do odabranog datuma. Uz san ispod Q1 · {report.patterns.withShortSleep.consecutive}.</p>{/if}
- {#each report.loads as w}<p><b>{w.start} – {w.end}</b> · ukupni load {w.load??'nedostupan'} · {w.loadDays}/{w.days} dana s potpunim opterećenjem · {w.restDays} potvrđenih dana bez aktivnosti · {w.distance===null?'—':numberText(w.distance/1000)} km trčanja · {w.duration===null?'—':numberText(w.duration/60)} min aktivnosti · RPE u {w.rated}/{w.recordedActivities} evidentiranih aktivnosti.</p>{/each}
- {#if report.journal}<p>Dnevnički umor {report.journal.fatigue}/10 · zapis uređen {report.journal.updatedAt}. Vrijeme nastanka osjećaja je nepoznato.</p>{/if}
- {#if report.nutrition}<p>Prehrana {report.nutrition.date} · {report.nutrition.entries} evidentiranih unosa · {report.nutrition.complete?'potvrđen dnevnik':'nepotvrđen dnevnik'} · {report.nutrition.metrics.kcal.value??'—'} kcal. Prehrana služi kao kontekst.</p>{/if}
- {#if $decisionAnchor}<p>Polazno trčanje · {$decisionAnchor.name} <button onclick={()=>decisionAnchor.set(null)}>Ukloni odabir</button></p>
- {#if report.longitudinal?.findings.length}{#each report.longitudinal.findings as f}<p>{labels[f.metric]??f.metric} · {numberText(f.delta)} {f.unit} · {report.longitudinal.date}</p>{/each}
- {:else}<p>Za odabrano polazište i datum nema dostupnog dosljednog smjera.</p>{/if}
- {:else}<p>Za dugoročan kontekst odaberi polazno trčanje u povijesti usporedivih trčanja.</p>{/if}
- <p><a href="#training-load">Trening i opterećenje</a> · <a href="#sleep-recovery">Oporavak</a> · <a href="#nutrition-trends">Prehrambeni obrasci</a></p>
- <p>Dnevni puls u mirovanju može se naknadno promijeniti. Opterećenje je lokalni zbroj evidentiranih aktivnosti. Konačna odluka o treningu pripada tebi.</p>
- </details>
- {#if report.missing.some(m=>m.reason==='source_unconfirmed')}<p>Za novi Garminov dohvat odaberi „Osvježi podatke” uz datum na vrhu Pregleda.</p>{/if}
- {/if}
- <button onclick={()=>invalidate()}>Ponovno pročitaj lokalne zapise</button>
  {/if}
 </details>
 <style>
- .inputs{display:flex;flex-wrap:wrap;gap:.65rem}.inputs label{display:grid;gap:.25rem;max-width:100%}select{max-width:100%}p{overflow-wrap:anywhere}
+ .decision>summary{min-height:44px;align-content:center}
+ .decision-body{display:grid;gap:14px;padding:12px clamp(12px,2vw,20px) 14px;min-width:0}
+ .decision-body p,.metrics,.metrics dd{margin:0}
+ .decision-date,.plan small,.session-note,.metric-baseline,.metric-position{color:var(--muted);font-size:var(--text-detail)}
+ .decision-date,.plan-facts,.metric-value,.metric-baseline,.previous-load{font-variant-numeric:tabular-nums}
+ .plans{display:grid;gap:8px}
+ .plan,.assessment{padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:var(--surface-hi)}
+ .plan{display:grid;gap:4px;overflow-wrap:anywhere}
+ .plan strong,.assessment strong{font-size:1rem}
+ .plan-facts{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:var(--text-detail)}
+ .inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:10px}
+ .inputs label{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:var(--text-detail)}
+ .inputs select{width:100%;min-height:44px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
+ .inputs select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+ .feeling-status,.decision-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;justify-content:space-between}
+ .feeling-status{font-size:var(--text-detail);color:var(--muted)}
+ .assessment{display:grid;gap:4px;border-inline-start:3px solid var(--cyan)}
+ .assessment[data-outcome="assessment"]{border-inline-start-color:var(--amber)}
+ .assessment p{font-size:var(--text-detail)}
+ .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:8px}
+ .metric-item{min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+ .metric-item dt{font-size:var(--text-detail);font-weight:600}
+ .metric-value{font-size:1.2rem;font-weight:700}
+ .metric-position{font-size:var(--text-caption)}
+ .previous-load{font-size:var(--text-detail);color:var(--muted)}
+ .previous-load strong{color:var(--text)}
+ .decision-footer{border-top:1px solid var(--line);padding-top:8px}
+ .sources summary{color:var(--cyan);cursor:pointer;min-height:44px;align-content:center}
+ .sources p{font-size:var(--text-detail);color:var(--muted);margin:7px 0}
+ .sources nav{display:flex;flex-wrap:wrap;gap:8px 14px;font-size:var(--text-detail)}
+ .secondary-button{padding:6px 10px;min-height:44px;max-width:100%;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font-size:var(--text-detail)}
+ .secondary-button:hover{background:var(--surface-hi)}
+ @media(max-width:540px){
+  .decision-body{gap:12px}
+  .metrics{grid-template-columns:1fr}
+  .metric-item{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:baseline}
+  .metric-value,.metric-position{text-align:right}
+ }
 </style>

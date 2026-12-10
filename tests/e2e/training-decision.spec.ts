@@ -8,7 +8,9 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
    const body=route.request().postDataJSON();calls.push(body.day);
    const res=await route.fetch();
    if(body.feeling==='usual')await new Promise(r=>setTimeout(r,350));
-   await route.fulfill({response:res}).catch(()=>{});
+   const payload=await res.json();
+   Object.assign(payload.metrics.sleepSeconds.reference,{current:25260,median28d:23340,position:'above'});
+   await route.fulfill({response:res,json:payload}).catch(()=>{});
  });
  await page.goto('/');
  const box=page.locator('#training-decision');
@@ -27,6 +29,10 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  const earlier=new Date(today+'T12:00:00Z');earlier.setUTCDate(earlier.getUTCDate()-1);
  await date.fill(earlier.toISOString().slice(0,10));await date.dispatchEvent('change');
  await expect(box).toContainText('Retrospektivni kontekst');
+ const sleep=box.locator('.metric-item').filter({hasText:'Trajanje sna'});
+ await expect(sleep.locator('.metric-value')).toHaveText('7 h 1 min');
+ await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
+ await expect(sleep.locator('.metric-position')).toHaveText('iznad IQR-a');
  await expect(feel).toHaveCount(0);
  await date.fill(today);await date.dispatchEvent('change');
  await expect(box).toContainText('Planirani odmor.');
@@ -60,4 +66,47 @@ test('a late response for another day cannot replace today on a narrow screen',a
    await page.setViewportSize({width,height:740});
    expect(await box.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
  }
+});
+
+test('decision groups its plan, recovery measurements and source details', async ({page}, testInfo) => {
+ await mockDashboardApi(page);
+ await page.route('**/api/analytics/training-decision', async route => {
+   const response = await route.fetch();
+   const payload = await response.json();
+   Object.assign(payload, {
+     status: 'context_available', rules: ['documented_context'], alternatives: ['user_choice'], missing: [],
+     plans: [{title: 'Rolling 400s', distanceKm: 10.9, durationMinSeconds: 3000, durationMaxSeconds: 3600, lastSeen: '2026-12-10T04:50:01+01:00'}],
+   });
+   Object.assign(payload.metrics.hrv.reference, {current: 85, median28d: 86, position: 'within'});
+   Object.assign(payload.metrics.restingHeartRate.reference, {current: 44, median28d: 43, position: 'within'});
+   Object.assign(payload.metrics.sleepSeconds.reference, {current: 23340, median28d: 23340, position: 'within'});
+   Object.assign(payload.loads[0], {load: 110.35958862304688, recordedActivities: 2});
+   await route.fulfill({response, json: payload});
+ });
+ await page.goto('/#training-plan');
+ const box = page.locator('#training-decision');
+ await box.locator(':scope > summary').click();
+ await expect(box.getByText('Rolling 400s', {exact: true})).toBeVisible();
+ const sleep = box.locator('.metric-item').filter({hasText: 'Trajanje sna'});
+ await expect(sleep.locator('.metric-value')).toHaveText('6 h 29 min');
+ await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
+ await expect(box.getByText('110,4', {exact: true})).toBeVisible();
+ const source = box.locator('.sources');
+ const lastSeen = source.getByText(/posljednje viđen 10\. 12\. 2026\./);
+ await expect(lastSeen).toBeHidden();
+ for (const width of [320, 390, 1366]) {
+   await page.setViewportSize({width, height: 920});
+   expect(await box.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+   if (width > 320 && testInfo.project.name === 'chromium') {
+     await box.screenshot({path: testInfo.outputPath('danasnji-trening-' + width + '.png')});
+     if (width === 390) {
+       const reread = box.getByRole('button', {name: 'Ponovno pročitaj lokalne zapise'});
+       await reread.scrollIntoViewIfNeeded();
+       await expect(reread).toBeInViewport({ratio: 1});
+       await page.screenshot({path: testInfo.outputPath('danasnji-trening-390-mjerenja.png')});
+     }
+   }
+ }
+ await source.getByText('Izvori i prethodni dani', {exact: true}).click();
+ await expect(lastSeen).toBeVisible();
 });
