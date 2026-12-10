@@ -1,0 +1,38 @@
+<script lang="ts">
+ let {start,end,expected,coverage,pairs,names}: {
+   start:string; end:string; expected:number; coverage:Record<string,number>;
+   pairs:Record<string,Record<string,number>>; names:Record<string,string>;
+ } = $props();
+ const columns = [['hrv','HRV'],['restingHeartRate','Puls u mirovanju'],['sleepSeconds','San']];
+</script>
+
+<section aria-label="Pokrivenost evidencije" class="coverage">
+ <div class="total"><p>Potvrđeni prethodni dnevnici</p><strong>{coverage.confirmed}<small> / {expected}</small></strong></div>
+ <progress value={coverage.confirmed} max={expected} aria-label="Potvrđeni prethodni dnevnici"></progress>
+ <p>{start} – {end}</p>
+ <p>Dani s potvrđenim dnevnikom, sva tri mjerenja oporavka i poznatim opterećenjem <b>· {coverage.confirmedAllHealthLoad}</b></p>
+</section>
+<details>
+ <summary>Pokrivenost pojedinih mjerenja</summary>
+ <table>
+  <caption>Broj dana s potpunim unosom. Za HRV, puls i san potrebni su i mjerenje i osobna referenca.</caption>
+  <thead><tr><th scope="col">Unos</th><th scope="col">Dani</th>{#each columns as [,label]}<th scope="col">{label}</th>{/each}</tr></thead>
+  <tbody>{#each Object.entries(pairs) as [key,counts]}
+   <tr><th scope="row">{names[key]}</th><td>{coverage[key]}</td>{#each columns as [metric]}<td>{counts[metric] ?? '—'}</td>{/each}</tr>
+  {/each}</tbody>
+ </table>
+ <p>Svi praćeni makronutrijenti i vlakna, tri zdravstvene usporedbe i opterećenje · {coverage.allRequired}/{expected}.</p>
+</details>
+<style>
+ .coverage {padding:1rem;border-radius:.75rem;background:var(--surface-hi)}
+ .coverage p {margin:.3rem 0;color:var(--muted);font-size:.875rem}
+ .total {display:flex;align-items:baseline;justify-content:space-between;gap:.6rem}
+ .total p,.total strong {color:var(--text);font-weight:650}
+ .total strong {font-size:1.5rem;white-space:nowrap}.total small {font-size:.95rem;color:var(--muted)}
+ .coverage progress {display:block;width:100%;margin:.6rem 0;accent-color:var(--mint)}
+ table {min-width:0;width:100%;border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}
+ caption {text-align:start;margin:.45rem 0 .75rem;color:var(--muted)}
+ th,td {padding:.6rem .3rem;text-align:center;border-bottom:1px solid var(--line);line-height:1.35}
+ th {text-transform:none;letter-spacing:normal} th:first-child {text-align:start;width:40%} thead th {color:var(--muted)}
+ @media(max-width:480px){th,td {padding:.55rem .15rem} th:first-child {width:33%}}
+</style>

@@ -1,5 +1,6 @@
 <script module lang="ts">let lastSpan=28;</script>
 <script lang="ts">
+ import DiaryCoverage from "./DiaryCoverage.svelte";
  import {analytics,numberText as fmt,type PersonalReference} from '../lib/analyticsApi';
  let {date,revision,sourceRefresh}:{date:string;revision:number;sourceRefresh:number}=$props();
  type M={value:string|null;knownSum:string|null;unit:string;covered:number;total:number;estimated:boolean};
@@ -33,12 +34,8 @@
  {#if open}
  <label>Razdoblje evidencije <select bind:value={span}><option value={28}>28 dana</option><option value={90}>90 dana</option></select></label>
  {#if error}<p role="alert">{error} <button onclick={()=>retry++}>Pokušaj ponovno</button></p>{:else if !report||!row}<p role="status">Učitavanje lokalne evidencije…</p>{:else}
- <p>{report.start} – {report.end} · {report.coverage.confirmed}/{report.expected} potvrđenih prethodnih dnevnika.
- Potvrđen dnevnik, tri zdravstvene usporedbe i poznato prethodno opterećenje · {report.coverage.confirmedAllHealthLoad} dana.</p>
- <details><summary>Pokrivenost pojedinih mjerenja</summary>
- <p>Potvrđen dnevnik s potpunom vrijednošću nutrijenta · broj zajedničkih dana s mjerenjem i osobnom referencom.</p>
- {#each Object.entries(report.pairs) as [k,p]}<p><b>{names[k]} · {report.coverage[k]} dana</b><br/>{Object.entries(p).map(([m,n])=>names[m]+' '+n).join(' · ')}</p>{/each}
- <p>Svi praćeni makronutrijenti i vlakna, tri zdravstvene usporedbe i opterećenje · {report.coverage.allRequired}/{report.expected}.</p></details>
+ <DiaryCoverage start={report.start} end={report.end} expected={report.expected}
+   coverage={report.coverage} pairs={report.pairs} {names}/>
  <label>Datum oporavka i izvedbe <select bind:value={focus}>{#each [...report.rows].reverse() as d}<option value={d.date}>{d.date}</option>{/each}</select></label>
  <h4>Prehrana · {row.food.date}</h4>
  <p>{row.food.complete?'Potvrđen dnevnik':'Nepotvrđen dnevnik'} · {row.food.entryCount} evidentiranih unosa, uključujući {row.food.realized} realiziranih planova.

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import WorkoutSummary from './WorkoutSummary.svelte';
  import NutritionPatterns from "./NutritionPatterns.svelte";
  import {analytics, shift, numberText as fmt} from '../lib/analyticsApi';
  import {fmtMicronutrient,nutritionApi, type Energy, type MicronutrientTotal} from '../lib/nutritionApi';
@@ -106,11 +107,11 @@
          </select></label>
        {/if}
        {#if workout}
-         <p><strong>{workout.name||'Trening'}</strong></p>
+         <WorkoutSummary name={workout.name||'Trening'} date={selected.date}
+           tempo={workout.isRun && workout.pace!==null?pace(workout.pace):null}
+           pulse={workout.pulse===null?null:fmt(workout.pulse)+' otk./min'}
+           effort={workout.rpe===null?null:fmt(workout.rpe,1)}/>
          <dl>
-           {#if workout.isRun&&workout.pace!==null}<div><dt>Prosječni tempo</dt><dd>{pace(workout.pace)}</dd></div>{/if}
-           {#if workout.pulse!==null}<div><dt>Prosječni puls</dt><dd>{fmt(workout.pulse)} otk./min</dd></div>{/if}
-           {#if workout.rpe!==null}<div><dt>Zabilježeni napor</dt><dd>{fmt(workout.rpe,1)} / 10</dd></div>{/if}
            <div><dt>Zbroj opterećenja</dt><dd>{fmt(selected.load,1)}{selected.workouts.length>1?' · više aktivnosti':''}</dd></div>
          </dl>
          {#if workout.isRun}
