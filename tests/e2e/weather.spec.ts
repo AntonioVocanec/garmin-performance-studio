@@ -25,7 +25,7 @@ for (const width of [320, 390, 836, 1440]) {
     const order = await overview.locator(':scope > [data-nav-group]').evaluateAll(
       items => items.map(item => item.getAttribute("data-nav-group")),
     );
-    expect(order).toEqual(['overview-today', 'training-plan', 'health-overview', 'activity-goals']);
+    expect(order).toEqual(['overview-today', 'activity-goals', 'training-plan', 'health-overview']);
     const cards = overview.locator('#daily-signals .today-hero-kicker');
     await expect(cards).toHaveText(['San', 'Body Battery', 'Noćni HRV', 'Puls u mirovanju']);
     const signalColumns = await page.locator('#daily-signals').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);

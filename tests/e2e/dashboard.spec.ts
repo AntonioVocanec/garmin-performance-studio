@@ -447,6 +447,37 @@ test("quick navigation jumps to a section without covering its heading", async (
   })).toBe(true);
 });
 
+for (const width of [390, 1440]) {
+  test("overview subtabs follow the whole page in both directions at " + width, async ({ page }) => {
+    await mockDashboardApi(page);
+    await page.setViewportSize({width, height: 900});
+    await page.goto("/");
+    await expect(page.locator("#today-hrv")).toHaveText("64 ms");
+    const nav = page.locator('.quick-nav-links a[data-dashboard-view="overview"]');
+    const order = ["Danas", "Aktivnost", "Trening", "Oporavak"];
+    await expect(nav).toHaveText(order);
+    const root = page.locator("#app-content");
+    await page.mouse.move(100, 200);
+    await page.mouse.wheel(0, 1);
+    for (const reverse of [false, true]) {
+      const visited = await root.evaluate(async (el, backwards) => {
+        const last = el.scrollHeight - el.clientHeight;
+        const steps = Math.ceil(last / 75);
+        const labels: string[] = [];
+        for (let i = 0; i <= steps; i++) {
+          const y = Math.min(last, i * 75);
+          el.scrollTo({top: backwards ? last - y : y, behavior: "instant"});
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const label = document.querySelector('.quick-nav-links a[aria-current="location"]')?.textContent ?? "";
+          if (labels.at(-1) !== label) labels.push(label);
+        }
+        return labels;
+      }, reverse);
+      expect(visited).toEqual(reverse ? [...order].reverse() : order);
+    }
+  });
+}
+
 test("shows daily activity from quick navigation and resolves the former daily summary link to daily signals", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/");

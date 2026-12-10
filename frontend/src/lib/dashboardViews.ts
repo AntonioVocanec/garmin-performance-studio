@@ -52,9 +52,9 @@ const views: Array<{
     description: "Oporavak, san i današnji plan na jednom mjestu.",
     links: [
       { id: "overview-today", label: "Danas", items: ["overview-hero"] },
+      { id: "activity-goals", label: "Aktivnost" },
       { id: "training-plan", label: "Trening" },
       { id: "health-overview", label: "Oporavak", items: ["health-overview"] },
-      { id: "activity-goals", label: "Aktivnost" },
     ],
   },
   {
@@ -671,7 +671,7 @@ export function initializeDashboardViews(): void {
       const remaining = scrollRoot.scrollHeight - scrollRoot.clientHeight - scrollRoot.scrollTop;
       // Near the end, short collapsed groups cannot all reach the top of the viewport.
       // Advance the reading line through that final viewport as the user scrolls.
-      const offset = activeView === "performance"
+      const offset = activeView === "performance" || activeView === "overview"
         ? Math.max(32, scrollRoot.clientHeight - remaining)
         : 32;
       const readingLine = scrollRoot.getBoundingClientRect().top + offset;
