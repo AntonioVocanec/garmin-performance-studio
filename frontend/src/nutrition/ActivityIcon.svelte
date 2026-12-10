@@ -1,12 +1,12 @@
 <script lang="ts">
   import type {EnergyWorkout} from '../lib/nutritionApi';
-  let {workout}: {workout:EnergyWorkout} = $props();
+  let {workout,label}: {workout:EnergyWorkout;label?:string} = $props();
   const running = new Set(['running','treadmill_running','trail_running','track_running','indoor_running','ultra_run']);
   const cycling = new Set(['cycling','indoor_cycling','road_biking','mountain_biking','gravel_cycling','virtual_ride']);
   const kind = $derived(workout.isSauna ? 'sauna' : running.has(workout.type ?? '') ? 'running' : cycling.has(workout.type ?? '') ? 'cycling' : 'activity');
 </script>
 
-<svg aria-hidden="true" data-activity-icon={kind} width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+<svg role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} data-activity-icon={kind} width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
   {#if kind === 'sauna'}
     <path d="M5 11c-2-3 2-4 0-7m6 7c-2-3 2-4 0-7m6 7c-2-3 2-4 0-7M3 15h18v3H3zM5 18v3m14-3v3"/>
   {:else if kind === 'running'}

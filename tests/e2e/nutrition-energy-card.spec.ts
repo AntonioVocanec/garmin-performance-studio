@@ -26,6 +26,8 @@ for (const [width,kcal,target,remaining,caption] of [
       date:width===320?'1999-01-01':new URL(route.request().url()).searchParams.get('date'),
       status:'available',activeCalories:width===1440?0:701,provisional:true,
       workoutStatus:width===1440?'available':'partial',workouts:width===1440?[]:[
+        {name:'Road Cycling',type:'road_biking',activeCalories:null,calories:258},
+        {name:'Jutarnje trčanje',type:'running',activeCalories:0,calories:220},
         {name:null,type:'running',activeCalories:403,calories:440},
         {name:null,type:'indoor_cycling',activeCalories:null,calories:280},
         {name:'Dugačak naziv aktivnosti u kabini nakon završetka treninga',type:'other',isSauna:true,activeCalories:0,calories:null},
@@ -76,10 +78,12 @@ for (const [width,kcal,target,remaining,caption] of [
       await expect(workouts).toContainText('nema zabilježenih treninga');
     }else{
       await expect(workouts.getByRole('listitem')).toHaveText([
+        /^\s*Road Cycling\s*258 kcal\s*Ukupno za trening\s*$/, /^\s*Jutarnje trčanje\s*0 aktivnih kcal\s*$/,
         /Trčanje.*403 aktivnih kcal/, /Sobni bicikl.*280 kcal.*Ukupno za trening/, /Dugačak.*0 aktivnih kcal/, /Indoor cardio.*Kalorije nisu dostupne/,
       ]);
-      expect(await workouts.locator('svg').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-activity-icon')))).toEqual(['running','cycling','sauna','activity']);
-      const row=workouts.getByRole('listitem').nth(2);
+      expect(await workouts.locator('svg').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-activity-icon')))).toEqual(['cycling','running','running','cycling','sauna','activity']);
+      await expect(workouts.getByRole('img',{name:'Cestovni biciklizam'})).toBeVisible();
+      const row=workouts.getByRole('listitem').nth(4);
       expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth && el.querySelector('strong')!.getBoundingClientRect().right<=el.getBoundingClientRect().right+1)).toBe(true);
       await workouts.screenshot({path:info.outputPath('aktivnosti.png')});
       await expect(workouts).toContainText('Popis treninga može biti nepotpun.');

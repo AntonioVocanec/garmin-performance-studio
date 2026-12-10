@@ -20,7 +20,7 @@
   const workoutEnergy = $derived(energy?.date === diary.date ? energy : null);
   const workoutTypes:Record<string,string> = {
     running:'Trčanje', trail_running:'Trail trčanje', treadmill_running:'Trčanje na traci',
-    cycling:'Biciklizam', indoor_cycling:'Sobni bicikl', indoor_cardio:'Indoor cardio',
+    cycling:'Biciklizam', road_biking:'Cestovni biciklizam', indoor_cycling:'Sobni bicikl', indoor_cardio:'Indoor cardio',
     walking:'Hodanje', hiking:'Planinarenje', strength_training:'Trening snage',
   };
   const workoutType = (type:string|null)=>type ? (workoutTypes[type]??type.replaceAll('_',' ')) : 'Trening';
@@ -68,9 +68,10 @@
         <ul>
           {#each workoutEnergy.workouts as workout}
             {@const sport=workout.isSauna ? 'Sauna' : workoutType(workout.type)}
+            {@const name=workout.name?.trim() || sport}
             <li>
-              <ActivityIcon {workout}/>
-              <span>{workout.name||sport}{#if workout.name&&workout.type&&workout.name!==sport}<small>{sport}</small>{/if}</span>
+              <ActivityIcon {workout} label={name !== sport ? sport : undefined}/>
+              <span>{name}</span>
               <span class="workout-reading">
                 {#if workout.activeCalories!=null}<strong>{fmt(workout.activeCalories)} aktivnih kcal</strong>
                 {:else if workout.calories!=null}<strong>{fmt(workout.calories)} kcal</strong><small>Ukupno za trening</small>

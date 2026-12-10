@@ -76,9 +76,9 @@
   }
 </script>
 
-{#snippet referenceIntake(reference: MicronutrientReference)}
+{#snippet referenceIntake(reference: MicronutrientReference, name: string)}
   <p class="reference-info">
-    <strong>Preporučeni dnevni unos</strong>
+    <strong>Preporučeni dnevni unos · {name}</strong>
     <a href={euMicronutrientReference.url}>{amount({value: String(reference.dailyValue), unit: reference.unit})} · EU referenca za deklariranje hrane</a>
   </p>
 {/snippet}
@@ -98,10 +98,15 @@
       {@const customGoal = goalKey ? Number(goals[goalKey]) : 0}
       {@const goal = customGoal>0 ? customGoal : match?.reference.dailyValue??0}
       {@const progress = match && !overlap ? referenceProgress(match.amount, goal, item.partial) : null}
+      {@const symbol = nutrientSymbol(reference, item.name)}
       <li class="reading">
         <details name="nutrition-micro-source">
           <summary>
-            <span class="reading-name"><span aria-hidden="true" class="chevron"></span><span class="nutrient-symbol" aria-hidden="true">{nutrientSymbol(reference, item.name)}</span><span>{name}</span></span>
+            <span class="reading-name" title={name}>
+              <span aria-hidden="true" class="chevron"></span>
+              <span class="nutrient-symbol" aria-hidden="true">{symbol}</span>
+              <span class:sr-only={symbol !== '·' && !overlap}>{name}</span>
+            </span>
             <span class="reading-amount">
               <strong>{item.partial ? 'Najmanje ' : ''}{amount(progress && match ? {value: String(match.amount), unit: match.reference.unit} : item)}</strong>
               {#if item.estimated}<small class="quiet"> · procjena</small>{/if}
@@ -120,7 +125,11 @@
           </summary>
           <div class="contributions" role="group" aria-label={'Izvori · '+name}>
             {#if customGoal>0&&match}<p>Osobni dnevni cilj · {amount({value:String(customGoal),unit:match.reference.unit})}</p>{/if}
-            {#if reference}{@render referenceIntake(reference)}{/if}
+            {#if reference}
+              {@render referenceIntake(reference, name)}
+            {:else}
+              <p>{name} · referentni dnevni unos nije dostupan.</p>
+            {/if}
             {#if reference === vitaminAReference}
               <div class="diary-sources">
                 <strong>Zabilježeni oblici</strong>
@@ -244,6 +253,7 @@
   .reference-fill { display: block; height: 100%; background: var(--cyan); }
   summary::-webkit-details-marker { display: none; }
   .reading-name { display: inline-flex; align-items: center; gap: .55rem; }
+  .sr-only { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap; }
   .nutrient-symbol { display:inline-grid; place-items:center; flex:none; min-width:2rem; height:1.75rem; border:1px solid var(--line); border-radius:6px; color:var(--muted); font-size:.75rem; font-weight:650; }
   .reading-amount {font-variant-numeric:tabular-nums}
   .chevron {

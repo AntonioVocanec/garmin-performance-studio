@@ -380,7 +380,7 @@ test('editing food quantity updates stock, micronutrient progress and meal contr
   await expect(magnesium.getByText('< 1 %',{exact:true})).toBeVisible();
   await expect(mealSource).toContainText('1 mg');
   await expect(sources.locator(':scope > * > strong')).toHaveText([
-    'Preporučeni dnevni unos','Iz tvojeg dnevnika','Glavni prehrambeni izvori',
+    'Preporučeni dnevni unos · Magnezij','Iz tvojeg dnevnika','Glavni prehrambeni izvori',
   ]);
   await expect(sources.getByRole('link',{name:/375 mg · EU referenca/})).toBeVisible();
   await expect(sources.getByRole('link',{name:'Izvor',exact:true})).toHaveAttribute('href',/Magnesium-HealthProfessional/);
@@ -457,6 +457,14 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await page.goto('/#nutrition-overview');
   await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
   const panel=page.getByRole('article',{name:'Vitamini i minerali'});
+  const iron=panel.locator('summary').filter({hasText:'Željezo'});
+  await expect(iron.getByText('Fe',{exact:true})).toBeVisible();
+  await expect(iron).toHaveAccessibleName(/Željezo/);
+  await iron.press('Enter');
+  const ironDetails=panel.getByRole('group',{name:'Izvori · Željezo'});
+  await expect(ironDetails.getByText('Preporučeni dnevni unos · Željezo',{exact:true})).toBeVisible();
+  await expect(ironDetails.getByRole('link',{name:/14 mg · EU referenca/})).toBeVisible();
+  await iron.press('Enter');
   await expect(panel.getByText('0 mg',{exact:true})).toBeVisible();
   await expect(panel.getByText('Najmanje 21,5 mg',{exact:true})).toBeVisible();
   await expect(panel.getByText('0 %',{exact:true})).toBeVisible();
@@ -645,11 +653,11 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
     await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
     await check(day,meals[i].length,dayTotals[i]);
     if(i===1){
-      await panel.getByText('Vitamin C',{exact:true}).click();
+      await panel.locator('summary').filter({hasText:'Vitamin C'}).click();
       const sources=panel.getByRole('group',{name:'Izvori · Vitamin C'});
       await expect(sources.getByRole('list',{name:'Ručak'})).toContainText('72 mg');
       await expect(sources.getByRole('list',{name:'Večera'})).toContainText('0 mg');
-      await panel.getByText('Vitamin B12',{exact:true}).click();
+      await panel.locator('summary').filter({hasText:'Vitamin B12'}).click();
       await expect(sources).toBeHidden();
       const b12=panel.getByRole('group',{name:'Izvori · Vitamin B12'});
       await expect(b12.getByRole('list',{name:'Ručak'})).toContainText('Nema podatka');
@@ -657,7 +665,7 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
     }
     if(i===4){
       await expect(panel.getByRole('group',{name:'Izvori · Vitamin B12'})).toBeHidden();
-      await panel.getByText('Vitamin B12',{exact:true}).click();
+      await panel.locator('summary').filter({hasText:'Vitamin B12'}).click();
       const source=panel.getByRole('group',{name:'Izvori · Vitamin B12'});
       await expect(source.getByRole('listitem')).toContainText(meatAndVeg.name);
       await expect(source.getByRole('listitem')).toContainText('Najmanje 0,125 µg');
