@@ -9,6 +9,13 @@ import { delayedDayFeedback } from "../lib/dayLoading";
 import { whenDashboardView } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
 
+function batteryFetchNote(history) {
+  const value = Date.parse(history.fetchedAt);
+  if (!Number.isFinite(value)) return "";
+  const time = new Intl.DateTimeFormat("hr-HR", {timeZone:"Europe/Zagreb",hour:"2-digit",minute:"2-digit"}).format(value);
+  return ` · Dohvat ${time}${history.freshness === "stale" ? " (spremljeni zapis)" : ""}`;
+}
+
 let chartModulePromise;
 let chartRange = null, chartAnnotations = [];
 const chartModule=()=>chartModulePromise??=(import("../lib/charts").then(module => {
@@ -161,7 +168,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("today-energy").textContent=battery==null||!Number.isFinite(battery)?"—":num(battery,0);
     batteryRing.style.setProperty("--battery-angle",`${battery==null||!Number.isFinite(battery)?0:Math.max(0,Math.min(100,battery))*3.6}deg`);
     batteryRing.setAttribute("aria-label",battery==null||!Number.isFinite(battery)?"Body Battery nije dostupna":`Garmin Body Battery ${num(battery,0)} od 100`);
-    $("today-energy-note").textContent=battery==null?"Garmin nije vratio Body Battery za ovaj dan.":batteryHistory.date===end&&batteryHistory.latestTime?`Zadnji uzorak · ${batteryHistory.latestTime}`:"Garmin · zadnji dostupni zapis";
+    $("today-energy-note").textContent=battery==null?"Garmin nije vratio Body Battery za ovaj dan.":batteryHistory.date===end&&batteryHistory.latestTime?`Zadnji uzorak · ${batteryHistory.latestTime}${batteryFetchNote(batteryHistory)}`:"Garmin · zadnji dostupni zapis";
     const training=n.garminTraining||{},trainingStatus=training.trainingStatus||null,trainingFeedback=String(trainingStatus?.feedback||"").split("_")[0].toUpperCase(),trainingLabel=trainingStatus?garminTrainingStatusLabels[trainingFeedback]||trainingFeedback.replaceAll("_"," "):"Nije dostupan",trainingFocus=training.loadFocus||null,focusCode=String(trainingFocus?.feedback||"").toUpperCase(),acwrCode=String(trainingStatus?.acwrStatus||"").toUpperCase();
     $("today-training-status").textContent=trainingLabel;
     $("today-training-status").dataset.tone=/PRODUCTIVE|PEAKING/.test(trainingFeedback)?"good":/STRAINED|UNPRODUCTIVE|DETRAINING|OVERREACHING/.test(trainingFeedback)?"watch":"neutral";
@@ -508,7 +515,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const trainingBody=`<span class="snapshot-values"><span class="snapshot-value"><strong>${trainingLoad==null?"—":num(trainingLoad,0)}</strong><span>Opterećenje aktivnosti · 7 dana</span></span><span class="snapshot-value"><strong class="cyan">${runDistance==null?"—":`${num(runDistance,1)} km`}</strong><span>${activityUnavailable?"Povijest aktivnosti nije dostupna":activitySource?.partial?`Najmanje ${num(observedCount)} zabilježenih trčanja · 7 dana`:`${num(observedCount)} trčanja · 7 dana`}</span></span></span>`;
     $("overview").innerHTML=[snapshotCard("sleep-recovery","sleep","Sleep Debt",sleepBody),snapshotCard("training-load","training","Trening · 7 dana",trainingBody)].join("");
   };
-  const sourceNames={profile:"Garmin profil",dailySummaries:"Dnevni sažeci",sleep:"San · danas",sleepHistory:"Povijest sna",bodyBattery:"Body Battery",heartRate:"Puls",hrv:"HRV",stress:"Stres",steps:"Koraci",hydration:"Hidratacija",spo2:"SpO₂",activities:"Aktivnosti",fitnessAge:"Dob kondicije",heartRateZones:"Pulsne zone",wellnessActivity:"Zdravstveni sažeci",activityDetail:"Detalji zadnje aktivnosti",activityWorkout:"Strukturirani Garmin trening",garminTraining:"Garminove napredne metrike",runnaCalendar:"Runna kalendar",runnaArchive:"Lokalna arhiva plana"};
+  const sourceNames={profile:"Garmin profil",dailySummaries:"Dnevni sažeci",sleep:"San · danas",sleepHistory:"Povijest sna",bodyBattery:"Body Battery · dnevni izvještaji",bodyBatteryIntraday:"Body Battery · mjerenja tijekom dana",heartRate:"Puls",hrv:"HRV",stress:"Stres",steps:"Koraci",hydration:"Hidratacija",spo2:"SpO₂",activities:"Aktivnosti",fitnessAge:"Dob kondicije",heartRateZones:"Pulsne zone",wellnessActivity:"Zdravstveni sažeci",activityDetail:"Detalji zadnje aktivnosti",activityWorkout:"Strukturirani Garmin trening",garminTraining:"Garminove napredne metrike",runnaCalendar:"Runna kalendar",runnaArchive:"Lokalna arhiva plana"};
   const renderSourceAvailability=sources=>{
     const status=$("api-status"),heroMeta=status?.parentElement;
     if(!status||!heroMeta)return;
@@ -1563,6 +1570,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       batteryChart.innerHTML='<div class="empty-chart">'+(batteryPoints.length===1?"Dostupan je jedan uzorak; za krivulju su potrebna barem dva.":"Garminovi vremenski uzorci nisu dostupni za ovaj dan.")+'</div>';
       $("body-battery-day-note").textContent=batteryPoints.length===1?`Dostupan je 1 uzorak u ${batteryHistory.startTime}.`:`Prikazuje se samo kada Garmin vrati vremenske uzorke za odabrani dan.`;
     }
+    if(batteryPoints.length)$("body-battery-day-note").textContent+=batteryFetchNote(batteryHistory);
     const trend=(n.recoveryTrends||[]).slice(-56),sleepTrend=(s.history||[]).map(x=>({date:x.date,hours:x.totalSeconds==null?null:Number(x.totalSeconds)/3600})),baseline=n.personalRecoveryBaseline||{};
     const sleepTrendReference=baselineReference(baseline.sleep,3600,1," h"),hrvReference=baselineReference(baseline.hrv,1,0," ms"),rhrReference=baselineReference(baseline.restingHeartRate,1,0," bpm");
     const recoveryChart=$("recovery-chart");disposeChartsInside(recoveryChart);
@@ -1651,6 +1659,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   const renderers={overview:renderOverview,performance:renderTraining,lab:renderLab};
   const presented=new Map();
   const secondaryDates=new Map();
+  const secondaryReadAt=new Map();
   let activeTarget=null;
   function loadSecondary(view, target, force=false) {
     const jobs=[];
@@ -1658,7 +1667,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(view==="performance" || view==="lab")jobs.push(["profile",loadGarminProfile]);
     if(view==="lab")jobs.push(["journal",loadJournal]);
     for(const [key,read] of jobs) {
-      if(!force && secondaryDates.get(key)===target)continue;
+      const ttl=key==="skin"?300_000:key==="profile"?3_600_000:Infinity;
+      if(!force && secondaryDates.get(key)===target && Date.now()-secondaryReadAt.get(key)<ttl)continue;
+      secondaryReadAt.set(key,Date.now());
       secondaryDates.set(key,target);
       void read(target,force);
     }
@@ -1711,7 +1722,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(snapshot) {
       present(snapshot);
       showDayState(null);
-      if(cached && !forceRefresh && !startup)return;
+      if(cached && !cached.continuation && !forceRefresh && !startup)return;
     }
     activeController?.abort();
     const controller=startup?.controller ?? new AbortController();
@@ -1739,25 +1750,32 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       $("api-status").className="status";
     }
     try{
-      const payload = await (startup?.response ?? getDashboard(target, forceRefresh, controller.signal));
-      if (controller.signal.aborted || target !== dateInput.value) return;
-      if (payload.date !== target) throw new Error("Datum odgovora ne odgovara odabranom danu.");
-      const retainDashboard = snapshot && !hasGarminSources(payload);
-      if (shell.dataset.activeView === "nutrition" || retainDashboard) {
-        // The archive may contain a newer sync attempt even when the displayed dashboard is retained.
-        window.dispatchEvent(new CustomEvent("analytics:archive-updated", {detail: payload}));
+      let payload = await (startup?.response ?? getDashboard(target, forceRefresh, controller.signal));
+      for(let pass=0; ; pass++){
+        if(controller.signal.aborted || target!==dateInput.value)return;
+        if(payload.date!==target)throw new Error("Datum odgovora ne odgovara odabranom danu.");
+        const retained=(snapshot || pass>0) && !hasGarminSources(payload);
+        if(shell.dataset.activeView==="nutrition" || retained){
+          window.dispatchEvent(new CustomEvent("analytics:archive-updated",{detail:payload}));
+        }
+        if(shell.dataset.activeView==="nutrition")return;
+        if(retained){
+          showDayState("stale","Garmin trenutačno nije dostupan. Prikazani su posljednji podaci za odabrani dan.");
+        }else{
+          present(payload);
+          stopFeedback?.();
+          showDayState(showedSkeleton?"arrived":null);
+          window.dispatchEvent(new Event("dashboard:content-updated"));
+        }
+        if(pass===0 && startup && initialGate)window.dispatchEvent(new Event("dashboard:initial-ready"));
+        if(!payload.continuation || pass>=3)break;
+        try{
+          payload=await getDashboard(target,false,controller.signal,payload.continuation);
+        }catch{
+          // Keep the already presented snapshot and its per-source availability.
+          break;
+        }
       }
-      if(shell.dataset.activeView==="nutrition")return;
-      if(retainDashboard){
-        showDayState("stale","Garmin trenutačno nije dostupan. Prikazani su posljednji podaci za odabrani dan.");
-        if(startup && initialGate)window.dispatchEvent(new Event("dashboard:initial-ready"));
-        return;
-      }
-      present(payload);
-      stopFeedback?.();
-      showDayState(showedSkeleton?"arrived":null);
-      if(startup && initialGate)window.dispatchEvent(new Event("dashboard:initial-ready"));
-      window.dispatchEvent(new Event("dashboard:content-updated"));
     }catch(error){
       if(controller.signal.aborted || target!==dateInput.value)return;
       if(shell.dataset.activeView==="nutrition")return;
@@ -2045,11 +2063,15 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   onRemoteNutritionChange(key=>{
     if(key.startsWith("dashboard:") && shell.dataset.activeView!=="nutrition")void load(false);
   });
+  let resumeAfterDialog=false;
   const refreshVisibleDay = () => {
     if (document.visibilityState !== "visible" || !navigator.onLine || shell.dataset.activeView === "nutrition"
-        || !dateInput.value || activeTarget || document.querySelector("dialog[open]")) return;
+        || !dateInput.value || activeTarget) return;
+    if(document.querySelector("dialog[open]")){resumeAfterDialog=true;return;}
+    resumeAfterDialog=false;
     if (!freshDaily("dashboard:" + dateInput.value)) void load(false);
   };
+  document.addEventListener("close",()=>{if(resumeAfterDialog)refreshVisibleDay()},true);
   document.addEventListener("visibilitychange", refreshVisibleDay);
   window.addEventListener("online", refreshVisibleDay);
   window.addEventListener("pageshow", event => { if (event.persisted) refreshVisibleDay(); });

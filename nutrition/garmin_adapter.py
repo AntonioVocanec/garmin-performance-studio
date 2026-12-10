@@ -227,19 +227,28 @@ def attach_energy_routes(router,core,service,run):
         return run(work)
 
     @router.get('/energy')
-    def energy(date:date,force:bool=False,daily:bool=False):
+    def energy(date:date,force:bool=False,daily:bool=False,continuation:str|None=None):
         def work():
             try:
                 if daily:
                     params = {'startDate': str(date - timedelta(days=1)), 'endDate': str(date)}
                     source = 'usersummary-service/v2/dailysummaries'
-                    jobs = {
-                        'activities': dashboard_reads.submit(('day-activities', date),
-                            partial(core.fetch_activity_history, date, force, since=date)),
-                        'summary': dashboard_reads.submit((source, json.dumps(params, sort_keys=True)),
-                            partial(core.safe_call, source, params, force))
-                    }
-                    values = dashboard_reads.collect(jobs, 0.9)
+                    if continuation:
+                        jobs = dashboard_reads.resume(('energy', date), continuation)
+                        if jobs is None:
+                            from fastapi import HTTPException
+                            raise HTTPException(410, "Isteklo je čekanje na prethodno osvježavanje.")
+                    else:
+                        jobs = {
+                            'activities': dashboard_reads.submit(('day-activities', date),
+                                partial(core.fetch_activity_history, date, force, since=date)),
+                            'summary': dashboard_reads.submit((source, json.dumps(params, sort_keys=True)),
+                                partial(core.safe_call, source, params, force))
+                        }
+                    values = dashboard_reads.collect(jobs, 18 if continuation else 0.9)
+                    token = None
+                    if not continuation and any(result.get('_pending') for result in values.values()):
+                        token = dashboard_reads.retain(('energy', date), jobs)
                     activity, summary = values['activities'], values['summary']
                     if activity.get('status') == 504 and not activity.get('ok'):
                         activity = core.cached_activity_history(date, activity, since=date)
@@ -250,8 +259,9 @@ def attach_energy_routes(router,core,service,run):
                         'sources': {'activities': activity, 'dailySummaries': {**summary, 'fetchedAt': summary.get('_fetchedAt')}},
                         'normalized': {'dailySummary': core.normalize_daily_summary(summary.get('data'), date),
                                        'activitiesOnDate': core.normalize_activities(activity.get('data'), date)},
-                    }, core.iso_today())
-                return energy_context(core.build_dashboard(date,force_refresh=force),core.iso_today())
+                    }, core.iso_today()) | {'continuation':token}
+                payload = core.build_dashboard(date, continuation=continuation) if continuation else core.build_dashboard(date,force_refresh=force)
+                return energy_context(payload,core.iso_today()) | {'continuation':payload.get('continuation')}
             except core.GarminError:
                 return {'date':str(date),'status':'unavailable','totalCalories':None,'activeCalories':None,'restingCalories':None,'localEstimate':None,'source':'Garmin dailySummaries','fetchedAt':None,'provisional':date==core.iso_today(),'workouts':[],'workoutStatus':'unavailable'}
         return run(work)

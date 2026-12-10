@@ -492,18 +492,19 @@ def post_activity_rpe(activity_id: str, payload: ActivityRpeInput) -> dict[str, 
 def get_dashboard(
     date_query: Annotated[str | None, Query(alias="date")] = None,
     force: bool = False,
+    continuation: Annotated[str | None, Query(pattern="^[0-9a-f]{32}$")] = None,
 ) -> dict[str, object]:
     try:
         target = core.parse_requested_date({"date": [date_query or ""]})
-        core.diag.observe("dashboard forced" if force else "dashboard normal")
-        result = core.build_dashboard(target, force_refresh=force)
+        core.diag.observe("dashboard continuation" if continuation else "dashboard forced" if force else "dashboard normal")
+        result = core.build_dashboard(target, continuation=continuation) if continuation else core.build_dashboard(target, force_refresh=force)
         sources = result.get("sources") or {}
         primary = ('dailySummaries', 'sleep', 'hrv', 'heartRate', 'sleepHistory', 'bodyBattery')
         complete = all(sources.get(k, {}).get('ok') and not sources[k].get('partial') for k in primary)
         core.diag.observe("dashboard six sources complete" if complete else "dashboard incomplete")
         return result
     except core.GarminError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=exc.status or 400, detail=str(exc)) from exc
 
 
 @app.get("/api/skin-temperature", tags=["health"])

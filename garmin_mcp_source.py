@@ -29,7 +29,7 @@ class GarminMcp:
         self.loop = asyncio.get_running_loop()
         params = StdioServerParameters(command=executable, env={
             "GARMINTOKENS": tokens,
-            "GARMIN_ENABLED_TOOLS": "get_sleep_data,get_heart_rates,get_daily_steps",
+            "GARMIN_ENABLED_TOOLS": "get_sleep_data,get_heart_rates,get_daily_steps,get_stress_data",
         })
         while True:
             try:
@@ -58,7 +58,8 @@ class GarminMcp:
         request = asyncio.run_coroutine_threadsafe(session.call_tool(tool, arguments), self.loop)
         try:
             result = request.result(timeout=4)
-            if result.isError and any(re.search(r"\b429\b|too many requests", getattr(item, "text", ""), re.I) for item in result.content):
+            if any((result.isError or getattr(item, "text", "").startswith("Error"))
+                   and re.search(r"\b429\b|too many requests", getattr(item, "text", ""), re.I) for item in result.content):
                 raise SourceLimited
             if result.isError or len(result.content) != 1:
                 return None
@@ -89,6 +90,11 @@ def read_compatible(path, params):
     elif day and path == "wellness-service/wellness/dailyHeartRate":
         data = client.read("get_heart_rates", {"date": day})
         if isinstance(data, dict) and data.get("calendarDate") == day and data.get("restingHeartRate") is not None:
+            return data
+    elif re.fullmatch(r"wellness-service/wellness/dailyStress/\d{4}-\d{2}-\d{2}", path):
+        day = path.rsplit("/", 1)[1]
+        data = client.read("get_stress_data", {"date": day})
+        if isinstance(data, dict) and data.get("calendarDate") == day and isinstance(data.get("bodyBatteryValuesArray"), list):
             return data
     elif path.startswith("usersummary-service/stats/steps/daily/"):
         start, end = path.rsplit("/", 2)[1:]

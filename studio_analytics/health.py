@@ -193,7 +193,7 @@ def fetch_chunk(core,start,end,metrics):
 
 
 def store_activities(core,activities,source,start,end):
-    if source.get('freshness') == 'stale':
+    if source.get('freshness') == 'stale' or source.get('_noSourceRead'):
         return
     stamp=source.get('_fetchedAt') or datetime.now(timezone.utc).isoformat(timespec='seconds')
     with core.archive_connection() as db:

@@ -20,6 +20,7 @@ export interface DashboardPayload {
   ok: true;
   date: string;
   generatedAt: string;
+  continuation?: string | null;
   range?: { start?: string; end?: string; activityStart?: string };
   sources?: Record<string, DashboardSource>;
   normalized: Record<string, unknown>;
@@ -158,16 +159,17 @@ export function hasGarminSources(data: DashboardPayload) {
     !name.startsWith('runna') && source.configured !== false && source.ok);
 }
 
-export function getDashboard(date: string, force = false, signal?: AbortSignal): Promise<DashboardPayload> {
+export function getDashboard(date: string, force = false, signal?: AbortSignal, continuation?: string): Promise<DashboardPayload> {
   const query = new URLSearchParams({ date });
-  if (force) query.set("force", "1");
+  if (continuation) query.set("continuation", continuation);
+  else if (force) query.set("force", "1");
   const key = 'dashboard:' + date;
   return dailyRead(key, signal ?? new AbortController().signal, async shared => {
     const data = await requestJson<DashboardPayload>(`/api/dashboard?${query}`, {signal: shared});
     if (data.date !== date) throw new DashboardApiError('Datum odgovora ne odgovara odabranom danu.');
     return data;
   }, hasGarminSources,
-    data => Object.values(data.sources ?? {}).some(source => source.status === 429 || (source.status ?? 0) >= 500) ? 5_000 : 60_000, force);
+    data => Object.values(data.sources ?? {}).some(source => source.status === 429 || (source.status ?? 0) >= 500) ? 5_000 : 60_000, force || !!continuation);
 }
 
 export function getSkinTemperature(date: string, force = false, signal?: AbortSignal): Promise<{

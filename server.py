@@ -1524,42 +1524,63 @@ def record_for_date(value: object, target: str) -> object:
     return first_record(value)
 
 
-def body_battery_day_series(record: object, target: str) -> dict[str, object]:
-    record_date = str(find_value(record, {"calendardate", "date"}) or "")[:10]
-    raw_points = find_value(record, {"bodybatteryvaluesarray"})
-    by_timestamp: dict[int, dict[str, object]] = {}
-    if record_date == target and isinstance(raw_points, list):
-        for point in raw_points:
-            if isinstance(point, (list, tuple)) and len(point) > 1:
-                raw_timestamp, raw_level = point[0], point[1]
-            elif isinstance(point, dict):
-                raw_timestamp = find_value(point, {"timestamp", "starttimestamp", "time"})
-                raw_level = find_value(point, {"level", "bodybattery", "value"})
-            else:
+def _battery_points(record, target, detailed):
+    if not isinstance(record, dict) or (record.get("calendarDate") or record.get("date")) != target:
+        return {}
+    raw = record.get("bodyBatteryValuesArray")
+    if not isinstance(raw, list):
+        return {}
+    descriptors = record.get("bodyBatteryValueDescriptorsDTOList", record.get("bodyBatteryValueDescriptorDTOList"))
+    columns = {"timestamp": 0, "bodyBatteryLevel": 1}
+    if descriptors is not None or detailed:
+        if not isinstance(descriptors, list):
+            return {}
+        columns = {}
+        for descriptor in descriptors:
+            if not isinstance(descriptor, dict):
                 continue
-            timestamp = as_number(raw_timestamp)
-            level = as_number(raw_level)
-            if timestamp is None or level is None or not 0 <= level <= 100:
+            key, index = descriptor.get("bodyBatteryValueDescriptorKey"), descriptor.get("bodyBatteryValueDescriptorIndex")
+            if key in ("timestamp", "bodyBatteryLevel", "bodyBatteryStatus"):
+                if key in columns or type(index) is not int or index < 0 or index in columns.values():
+                    return {}
+                columns[key] = index
+        if not {"timestamp", "bodyBatteryLevel"} <= columns.keys() or detailed and "bodyBatteryStatus" not in columns:
+            return {}
+    points = {}
+    for point in raw:
+        if isinstance(point, (list, tuple)) and len(point) > max(columns.values()):
+            if "bodyBatteryStatus" in columns and point[columns["bodyBatteryStatus"]] != "MEASURED":
                 continue
-            timestamp_ms = int(timestamp if timestamp >= 100_000_000_000 else timestamp * 1000) if timestamp >= 1_000_000_000 else None
-            if timestamp_ms is None:
-                continue
-            try:
-                local_time = datetime.fromtimestamp(timestamp_ms / 1000, LOCAL_TZ)
-            except (OSError, OverflowError, ValueError):
-                continue
-            if local_time.date().isoformat() != target:
-                continue
-            by_timestamp[timestamp_ms] = {
-                "timestamp": timestamp_ms,
-                "time": local_time.strftime("%H:%M"),
-                "level": level,
-            }
+            timestamp = as_number(point[columns["timestamp"]])
+            level = as_number(point[columns["bodyBatteryLevel"]])
+        elif isinstance(point, dict) and not detailed:
+            timestamp = as_number(find_value(point, {"timestamp", "starttimestamp", "time"}))
+            level = as_number(find_value(point, {"level", "bodybattery", "value"}))
+        else:
+            continue
+        if timestamp is None or not math.isfinite(timestamp) or timestamp < 1_000_000_000:
+            continue
+        if level is None or not 0 <= level <= 100:
+            continue
+        ms = int(timestamp if timestamp >= 100_000_000_000 else timestamp * 1000)
+        try:
+            local = datetime.fromtimestamp(ms / 1000, LOCAL_TZ)
+        except (ValueError, OverflowError, OSError):
+            continue
+        if local.date().isoformat() == target:
+            points[ms] = {"timestamp": ms, "time": local.strftime("%H:%M"), "level": level}
+    return points
 
+
+def body_battery_day_series(record: object, target: str, intraday=None) -> dict[str, object]:
+    by_timestamp = _battery_points(record, target, detailed=False)
+    measured = _battery_points(intraday, target, detailed=True)
+    by_timestamp.update(measured)
     points = [by_timestamp[key] for key in sorted(by_timestamp)]
     levels = [float(point["level"]) for point in points]
     return {
-        "date": target if record_date == target else None,
+        "date": target if points or isinstance(record, dict) and target in (record.get("date"), record.get("calendarDate")) else None,
+        "latestSource": ("bodyBatteryIntraday" if points[-1]["timestamp"] in measured else "bodyBattery") if points else None,
         "points": points,
         "sampleCount": len(points),
         "startTime": points[0]["time"] if points else None,
@@ -1578,17 +1599,15 @@ def normalize_recovery(results: dict[str, dict[str, object]], target: str) -> di
     stress_record = record_for_date(results.get("stress", {}).get("data", {}), target)
     steps_record = record_for_date(results.get("steps", {}).get("data", {}), target)
 
-    body_values = find_value(body_record, {"bodybatteryvaluesarray"})
-    body_battery_history = body_battery_day_series(body_record, target)
-    body_level = None
-    if isinstance(body_values, list):
-        for point in reversed(body_values):
-            if isinstance(point, list) and len(point) > 1:
-                body_level = as_number(point[1])
-                if body_level is not None:
-                    break
-    if body_battery_history["latestLevel"] is not None:
-        body_level = as_number(body_battery_history["latestLevel"])
+    if not isinstance(body_record, dict) or target not in (body_record.get("date"), body_record.get("calendarDate")):
+        body_record = {}
+    detail = results.get("bodyBatteryIntraday", {})
+    body_battery_history = body_battery_day_series(body_record, target, detail.get("data"))
+    origin = body_battery_history["latestSource"]
+    evidence = detail if origin == "bodyBatteryIntraday" else results.get("bodyBattery", {}).get("_selectedDay", results.get("bodyBattery", {}))
+    body_battery_history["fetchedAt"] = evidence.get("_fetchedAt") if origin else None
+    body_battery_history["freshness"] = evidence.get("freshness") if origin else None
+    body_level = body_battery_history["latestLevel"]
 
     return {
         "bodyBattery": body_level,
@@ -3880,7 +3899,7 @@ def summarize_training(activities: list[dict[str, object]], target: date) -> dic
 DASHBOARD_SOURCE_BUDGET = 5.0
 
 
-def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, object]:
+def build_dashboard(target: date, force_refresh: bool = False, *, continuation: str | None = None) -> dict[str, object]:
     archive_ready = True
     archive_write_ok = True
     archive_message = None
@@ -3899,6 +3918,7 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
             {"startDate": start56.isoformat(), "endDate": target.isoformat()},
         ),
         "sleep": ("sleep-service/sleep/dailySleep", {"date": target.isoformat()}),
+        "bodyBatteryIntraday": ("wellness-service/wellness/dailyStress/" + target.isoformat(), None),
         "heartRate": ("wellness-service/wellness/dailyHeartRate", {"date": target.isoformat()}),
         "hrv": ("hrv-service/hrv/daily/" + start56.isoformat() + "/" + target.isoformat(), None),
         "hydration": (
@@ -3951,11 +3971,22 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
     # First-view sources for the selected date precede history in the same bounded pool.
     latest = len(chunks) - 1
     first_view = [("dailySummaries", None), ("sleep", None), ("hrv", None), ("heartRate", None),
-                  ("sleepHistory", latest), ("bodyBattery", latest)]
+                  ("sleepHistory", latest), ("bodyBatteryIntraday", None), ("bodyBattery", latest)]
     order = dict.fromkeys([*first_view, *reads])
-    jobs = {name: dashboard_reads.submit(*reads[name]) for name in order}
-    critical = {jobs[name] for name in first_view}
-    collected = dashboard_reads.collect_dashboard(jobs, deadline - time.monotonic(), critical=critical)
+    token = None
+    if continuation:
+        batch = dashboard_reads.resume(target, continuation)
+        if batch is None:
+            raise GarminError("Isteklo je čekanje na prethodno osvježavanje.", 410)
+        jobs = batch["main"]
+        deadline = time.monotonic() + 18
+        collected = dashboard_reads.collect(jobs, deadline - time.monotonic())
+    else:
+        jobs = {name: dashboard_reads.submit(*reads[name]) for name in order}
+        critical = {jobs[name] for name in first_view}
+        collected = dashboard_reads.collect_dashboard(jobs, deadline - time.monotonic(), critical=critical)
+        batch = {"main": jobs, "details": {}}
+    pending = any(result.get("_pending") for result in collected.values())
     for (name, index), result in collected.items():
         key, _ = reads[(name, index)]
         if result.get("status") == 504:
@@ -3965,6 +3996,8 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
                 result = _cached_snapshot(f"garmin-connect-training:{target}", result)
             elif isinstance(key, tuple) and isinstance(key[1], str):
                 result = _cached_snapshot(source_cache_key(key[0], json.loads(key[1])), result)
+        if collected[(name, index)].get("_pending"):
+            result = {**result, "_noSourceRead": True}
         if index is None:
             results[name] = result
         else:
@@ -4005,6 +4038,7 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
                 default=0,
             ),
         }
+    results["bodyBattery"]["_selectedDay"] = dict(ranged_results["bodyBattery"])[latest]
     sleep = normalize_sleep(
         results.get("sleep", {}).get("data", {}),
         results.get("sleepHistory", {}).get("data", {}),
@@ -4044,13 +4078,18 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
             "activityWorkout": f"activity-service/activity/{last_activity_id}/workouts",
         }
         remaining = deadline - time.monotonic()
-        if remaining > 0:
-            details = {name: dashboard_reads.submit((path, "null"),
-                       partial(safe_call, path, force_refresh=force_refresh)) for name, path in paths.items()}
-            results.update(dashboard_reads.collect(details, min(remaining, .35)))
+        if not batch["details"]:
+            batch["details"] = {name: dashboard_reads.submit((path, "null"),
+                                partial(safe_call, path, force_refresh=force_refresh)) for name, path in paths.items()}
+        if batch["details"]:
+            detail_results = dashboard_reads.collect(batch["details"], remaining if continuation else min(remaining, .35))
+            pending |= any(item.get("_pending") for item in detail_results.values())
+            results.update(detail_results)
             detail = results["activityDetail"].get("data")
             if isinstance(detail, dict):
                 activity_detail = normalize_activity_details(detail, workouts_data=results["activityWorkout"].get("data") or [])
+    if pending:
+        token = continuation or dashboard_reads.retain(target, batch)
     source_status: dict[str, dict[str, object]] = {}
     for name, result in results.items():
         data = result.get("data")
@@ -4172,6 +4211,7 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
         "ok": True,
         "date": target.isoformat(),
         "generatedAt": datetime.now(LOCAL_TZ).isoformat(timespec="seconds"),
+        "continuation": token,
         "range": {"start": start56.isoformat(), "end": target.isoformat(), "activityStart": activity_start.isoformat()},
         "sources": source_status,
         "normalized": {

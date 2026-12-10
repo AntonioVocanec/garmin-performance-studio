@@ -75,7 +75,9 @@ class GarminReadTests(unittest.TestCase):
         day = date(2026, 12, 3)
         blocked = Event()
         started = Event()
+        calls = []
         def source(path, params, force_refresh=False):
+            calls.append(path)
             if 'dailyHeartRate' in path:
                 started.set()
                 blocked.wait(2)
@@ -103,7 +105,12 @@ class GarminReadTests(unittest.TestCase):
                 self.assertTrue(partial['sources']['dailySummaries']['ok'])
                 self.assertEqual(partial['sources']['activities']['count'], 0)
                 blocked.set()
-                healthy = server.build_dashboard(day)
+                count = len(calls)
+                healthy = server.build_dashboard(day, continuation=partial["continuation"])
+                self.assertEqual(len(calls), count)
+                self.assertIsNone(healthy["continuation"])
+                with self.assertRaises(server.GarminError):
+                    server.build_dashboard(date(2026, 12, 4), continuation=partial["continuation"])
                 self.assertTrue(healthy['sources']['heartRate']['ok'])
         finally:
             blocked.set()
@@ -131,7 +138,8 @@ class GarminReadTests(unittest.TestCase):
                 self.assertEqual((result['date'],result['activeCalories'],result['totalCalories']), (str(day),0,2125))
                 self.assertEqual((result['workoutStatus'],result['availabilityReason']),('unavailable','timeout'))
                 slow.set()
-                refreshed = energy(day, daily=True)
+                refreshed = energy(day, daily=True,continuation=result["continuation"])
+                self.assertIsNone(refreshed["continuation"])
                 self.assertEqual((refreshed['workoutStatus'],refreshed['workouts']),('available',[]))
                 self.assertIsNone(refreshed['availabilityReason'])
         finally:

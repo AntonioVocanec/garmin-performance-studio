@@ -1,6 +1,7 @@
 """Bound the wait and concurrency of independent dashboard source reads."""
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from time import monotonic
+from uuid import uuid4
 from threading import RLock
 from contextvars import copy_context
 
@@ -11,6 +12,25 @@ class GarminReadPool:
         self.capacity = capacity
         self.lock = RLock()
         self.pending = {}
+        self.batches = {}
+
+    def retain(self, day, batch):
+        # Only the existing futures are joined. A continuation cannot launch a new refresh.
+        now = monotonic()
+        with self.lock:
+            self.batches = {k: v for k, v in self.batches.items() if v[0] > now}
+            if len(self.batches) >= 8:
+                self.batches.pop(next(iter(self.batches)))
+            token = uuid4().hex
+            self.batches[token] = (now + 60, day, batch)
+            return token
+
+    def resume(self, day, token):
+        with self.lock:
+            batch = self.batches.get(token)
+            if not batch or batch[1] != day or batch[0] <= monotonic():
+                return None
+            return batch[2]
 
     def submit(self, key, read):
         with self.lock:
@@ -56,7 +76,7 @@ class GarminReadPool:
         results = {}
         for name, future in jobs.items():
             if future not in done:
-                results[name] = {'ok': False, 'status': 504, 'message': 'Izvor nije odgovorio na vrijeme.'}
+                results[name] = {'ok': False, 'status': 504, '_pending': True, 'message': 'Izvor nije odgovorio na vrijeme.'}
             else:
                 try:
                     results[name] = future.result()

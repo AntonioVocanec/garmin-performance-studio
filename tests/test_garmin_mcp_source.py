@@ -73,6 +73,21 @@ class GarminSourceTests(unittest.TestCase):
                 self.assertEqual(server.safe_call(self.path, force_refresh=True)["data"], ["direct"])
                 direct.assert_called_once()
 
+    def test_intraday_battery_uses_one_cached_mcp_read_and_preserves_a_quota_response(self):
+        path = "wellness-service/wellness/dailyStress/"+self.day
+        payload = {"calendarDate": self.day, "bodyBatteryValuesArray":[]}
+        with patch.object(mcp.client,"read",return_value=payload) as read, patch.object(server,"garmin_get") as direct:
+            self.assertEqual(server.safe_call(path)["data"],payload)
+            server.safe_call(path)
+            read.assert_called_once_with("get_stress_data",{"date":self.day})
+            direct.assert_not_called()
+        server._data_cache.clear()
+        scope = server._source_scope(server.source_cache_key(path,None))
+        self.addCleanup(server._source_limits.pop,scope,None)
+        with patch.object(mcp.client,"read",side_effect=mcp.SourceLimited), patch.object(server,"garmin_get") as direct:
+            self.assertEqual(server.safe_call(path)["status"],429)
+            direct.assert_not_called()
+
     def test_unmapped_routes_go_directly_to_garmin(self):
         with patch.object(mcp.client, "read") as read, patch.object(server, "garmin_get", return_value=[]):
             server.safe_call("biometric-service/heartRateZones/v2", force_refresh=True)

@@ -37,7 +37,7 @@ def contributions(target,sleep,debt,recovery,baseline,training,sources):
     add('hrv','HRV',recovery.get('hrvLastNight'),'ms','hrv','Noćni prosjek; odstupanje samo prema osobnoj bazi.',comparison=baseline.get('hrv'))
     add('rhr','Puls u mirovanju',recovery.get('restingHeartRate'),'bpm',recovery.get('_rhrSource','heartRate'),'Dnevni Garmin podatak; prethodnih 28 dana za kontekst.',comparison=baseline.get('restingHeartRate'))
     day=recovery.get('bodyBatteryHistory') or {}
-    add('battery','Body Battery',recovery.get('bodyBattery'),'/100','bodyBattery' if day.get('latestTime') else 'dailySummaries',
+    add('battery','Body Battery',recovery.get('bodyBattery'),'/100',(day.get('latestSource') or 'bodyBattery') if day.get('latestTime') else 'dailySummaries',
         'Posljednje stanje'+(f" u {day['latestTime']}" if day.get('latestTime') else '; vrijeme uzorka nije dostupno')+'. Nije usporedba s jutarnjim maksimumom.')
     status=training.get('trainingStatus') or {}
     add('load','Nedavno opterećenje',status.get('acuteLoad'),'load','garminTraining','Garminov akutni load; ne pretvara se u bodove spremnosti.')

@@ -5,7 +5,7 @@
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
  import DaySkeleton from './DaySkeleton.svelte';
  import {delayedDayFeedback} from '../lib/dayLoading';
- import {dailyRevision,changedNutrition,dailyRead,freshDaily,forgetDailyReads,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
+ import {dailyRevision,changedNutrition,dailyRead,freshDaily,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {DashboardApiError, zagrebToday as receiptToday} from '../lib/api';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
@@ -323,7 +323,7 @@
    diary?.date===date && energy?.date===date && diary.nutrients.kcal!=null && energy.totalCalories!=null
      ? Number(diary.nutrients.kcal)-energy.totalCalories : null
  );
- async function load(){if(!active||!date)return;const requestedDate=date,overviewDate=view==='inventory'?receiptToday():date,revision=contextRevision;controller?.abort();controller=new AbortController();const signal=controller.signal;loading=true;error='';
+ async function load(forceEnergy=false){if(!active||!date)return;const requestedDate=date,overviewDate=view==='inventory'?receiptToday():date,revision=contextRevision;controller?.abort();controller=new AbortController();const signal=controller.signal;loading=true;error='';
  if(view==='consumption'){
    consumption=null;
    consumptionListSaved=false;
@@ -354,17 +354,19 @@
    const stopFeedback=isDailyView && !diary && !startup
      ? delayedDayFeedback(signal, phase=>{if(current())dayFeedback=phase})
      : undefined;
-   const dayEnergy=isDailyView?loadEnergy():Promise.resolve();
-   const dayProfile=dailyRead('profile',signal,shared=>api<Profile>('/profile','GET',undefined,shared),value=>typeof value?.version==='number',300_000).then(value=>{
+   const dayEnergy=isDailyView?loadEnergy(forceEnergy):Promise.resolve();
+   const dayProfile=dailyRead('profile',signal,shared=>api<Profile>('/profile','GET',undefined,shared),value=>typeof value?.version==='number',300_000,forceEnergy).then(value=>{
      if(current()){profile=value;profileReady=true}
    }).catch(e=>report('Profil prehrane',e));
    const dayDiary=dailyRead('diary:'+requestedDate,signal,shared=>api<Diary>(`/diary?date=${requestedDate}`,'GET',undefined,shared),
-     value=>value.date===requestedDate && !(value.targets?.calorieGoalMode==='garmin' && value.targets.calories==null))
+     value=>value.date===requestedDate && !(value.targets?.calorieGoalMode==='garmin' && value.targets.calories==null),60_000,forceEnergy)
      .then(value=>{
        if(value.date!==requestedDate)throw new Error('Datum primljenog dnevnika ne odgovara odabranom danu.');
        return value;
      }).catch(e=>{report('Dnevnik',e);return null});
-   const [value]=await Promise.all([dayDiary,dayProfile,dayEnergy]);
+   // Energy may still be syncing when the editable diary is ready.
+   const energyBudget=Promise.race([dayEnergy,new Promise(resolve=>setTimeout(resolve,1200))]);
+   const [value]=await Promise.all([dayDiary,dayProfile,energyBudget]);
    stopFeedback?.();
    if(!current())return;
    const reveal=!diary && location.hash==='#nutrition-diary';
@@ -389,7 +391,7 @@
    if(revision===contextRevision&&location.hash==='#nutrition-diary')window.dispatchEvent(new Event('dashboard:content-updated'));
  }}
  catch(e){if(!signal.aborted&&revision===contextRevision)error=e instanceof Error?e.message:String(e)}finally{if(!signal.aborted)loading=false}}
- async function loadEnergy(){
+ async function loadEnergy(force=false){
    energyController?.abort();
    if(energy?.date!==date)energy=null;
    if(!active||!date||!(isDailyView||view==='trends')||isDailyView&&date>receiptToday())return;
@@ -400,23 +402,38 @@
      totalCalories:null,activeCalories:null,restingCalories:null,localEstimate:null,provisional:false,workoutStatus:'unavailable',workouts:[]};
    try{
      const daily=isDailyView;
-     const read=(shared:AbortSignal)=>api<Energy>(`/energy?date=${requestedDate}${daily?'&daily=true':''}`,'GET',undefined,
-       AbortSignal.any([shared,AbortSignal.timeout(daily?1200:12000)]));
-     const result=daily?await dailyRead('energy:'+requestedDate,signal,read,
-       value=>value.date===requestedDate && value.status==='available' && value.workoutStatus!=='unavailable'):await read(signal);
-     if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
+     const key=(daily?'energy:':'energy-trends:')+requestedDate;
+     const current=()=>!signal.aborted&&date===requestedDate&&revision===contextRevision&&active;
+     const read=(continuation?:string)=>dailyRead(key,signal,shared=>{
+       const query=new URLSearchParams({date:requestedDate});
+       if(daily)query.set('daily','true');
+       if(continuation)query.set('continuation',continuation);
+       else if(force)query.set('force','1');
+       return api<Energy>(`/energy?${query}`,'GET',undefined,AbortSignal.any([shared,AbortSignal.timeout(continuation?23000:12000)]));
+     },value=>value.date===requestedDate && !value.continuation && value.status==='available' && value.workoutStatus==='available',60_000,force||!!continuation);
+     const result=await read();
+     if(!current())return;
      energy=result.date===requestedDate ? result : unavailable;
+     if(result.date===requestedDate && result.continuation){
+       void read(result.continuation).then(settled=>{
+         if(current()&&settled.date===requestedDate)energy=settled;
+       }).catch(()=>{/* The initial result describes its partial coverage. */})
+         .finally(()=>{if(energyController?.signal===signal)energyController=undefined});
+       return;
+     }
    }catch{
      if(!signal.aborted&&date===requestedDate&&revision===contextRevision&&active)energy=unavailable;
    }
+   if(energyController?.signal===signal)energyController=undefined;
  }
  function refresh(){
    if(active){invalidateShopping();void load();if(view==='trends')void loadEnergy()}
  }
  function refreshDashboard(){
-   forgetDailyReads();
-   if(active&&view==='trends')sourceRefresh++;
-   refresh();
+   if(!active)return;
+   invalidateShopping();
+   if(view==='trends'){sourceRefresh++;void loadEnergy(true)}
+   void load(true);
  }
  let contextRevision=0;
  function clearNotices(){
@@ -688,6 +705,19 @@
    };
    window.addEventListener('dashboard:navigation',navigate);
    window.addEventListener('popstate',navigate);
+   let deferredEnergy=false;
+   const resumeEnergy=()=>{
+     if(document.hidden||!navigator.onLine||!active||!date||!(isDailyView||view==='trends'))return;
+     if(document.querySelector('dialog[open]')){deferredEnergy=true;return}
+     deferredEnergy=false;
+     if(!loading && (!energyController||energyController.signal.aborted) && !freshDaily((isDailyView?'energy:':'energy-trends:')+date))void loadEnergy();
+   };
+   const afterClose=()=>{if(deferredEnergy)resumeEnergy()};
+   const persisted=(event:PageTransitionEvent)=>{if(event.persisted)resumeEnergy()};
+   window.addEventListener('pageshow',persisted);
+   window.addEventListener('online',resumeEnergy);
+   document.addEventListener('visibilitychange',resumeEnergy);
+   document.addEventListener('close',afterClose,true);
    input.addEventListener('change',changed);
    document.getElementById('refresh')?.addEventListener('click',refreshDashboard);
    return()=>{
@@ -699,6 +729,10 @@
      energyController?.abort();
      window.removeEventListener('dashboard:navigation',navigate);
      window.removeEventListener('popstate',navigate);
+     window.removeEventListener('pageshow',persisted);
+     window.removeEventListener('online',resumeEnergy);
+     document.removeEventListener('visibilitychange',resumeEnergy);
+     document.removeEventListener('close',afterClose,true);
      input.removeEventListener('change',changed);
      document.getElementById('refresh')?.removeEventListener('click',refreshDashboard);
    };
