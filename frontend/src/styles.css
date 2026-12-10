@@ -324,6 +324,20 @@ html{scroll-padding-top:116px}
 .lab-recovery-grid>.lab-recovery-wide{grid-column:1/-1}
 .dashboard-view,.section,.lab-recovery-content,.lab-recovery-panel,.lab-recovery-grid{min-width:0;max-width:100%}
 @media(max-width:760px){.lab-recovery-grid{grid-template-columns:minmax(0,1fr);gap:9px}.lab-recovery-grid>.lab-recovery-wide{grid-column:auto}.lab-recovery-tabs{gap:3px;padding:4px}.lab-recovery-tab{min-height:38px;padding:6px 4px;font-size:var(--text-detail)}}
+/* Keep chart summaries readable and the record toggles easy to tap. */
+#recovery-chart .recovery-trend-grid {align-items: stretch}
+.recovery-trend-card {display: flex; flex-direction: column}
+.recovery-trend-card > .chart-context {margin: .15rem 0 .45rem}
+.recovery-trend-card > details {margin-top: auto}
+.recovery-trend-card > details > summary {min-height: 44px; align-content: center}
+#lab-recovery-panel-recovery .kv b,
+#body-battery-day .stat-box b {font-variant-numeric: tabular-nums}
+@media (max-width: 420px) {
+  #lab-recovery-panel-recovery .kv {align-items: baseline; gap: .6rem}
+  #lab-recovery-panel-recovery .kv > span {min-width: 0; text-wrap: pretty}
+  #lab-recovery-panel-recovery .kv > b {max-width: 54%; text-wrap: balance}
+  .recovery-trend-card .chart-context {row-gap: .2rem}
+}
 /* Pair the recovery summary and intraday graph when both have room. */
 @media (min-width: 960px) {
   #lab-recovery-panel-recovery > .lab-recovery-grid {
