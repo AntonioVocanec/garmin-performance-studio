@@ -1634,7 +1634,18 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const sleepTrendReference=baselineReference(baseline.sleep,3600,1," h"),hrvReference=baselineReference(baseline.hrv,1,0," ms"),rhrReference=baselineReference(baseline.restingHeartRate,1,0," bpm");
     const recoveryChart=$("recovery-chart");disposeChartsInside(recoveryChart);
     if(trend.length>1){
-      recoveryChart.innerHTML='<div class="chart-labels"><span style="color:var(--violet)">— San · h</span><span style="color:var(--mint)">— HRV · ms</span><span style="color:var(--cyan)">— Body Battery</span><span style="color:var(--amber)">— Puls u mirovanju · bpm</span></div><p class="recovery-baseline-note">Isprekidana crta označava osobni medijan prethodnih 28 dana kada postoji barem 7 mjerenja; to je kontekst, ne Garminov prag.</p><div class="layout-2"><div id="recovery-sleep-chart" class="chart-wrap"></div><div id="recovery-hrv-chart" class="chart-wrap"></div><div id="recovery-battery-chart" class="chart-wrap"></div><div id="recovery-rhr-chart" class="chart-wrap"></div></div>';
+      const metrics = [
+        ["recovery-sleep-chart", "San", "h"],
+        ["recovery-hrv-chart", "HRV", "ms"],
+        ["recovery-battery-chart", "Body Battery", ""],
+        ["recovery-rhr-chart", "Puls u mirovanju", "bpm"],
+      ];
+      recoveryChart.innerHTML = `<p class="recovery-baseline-note">Isprekidana vodoravna crta označava osobni medijan prethodnih 28 dana kada postoji barem 7 mjerenja.</p>
+        <div class="recovery-trend-grid">${metrics.map(([id, title, unit]) =>
+          `<section class="recovery-trend-card" aria-labelledby="${id}-title">
+             <h4 id="${id}-title">${title}${unit ? ` <small>· ${unit}</small>` : ""}</h4>
+             <div id="${id}" class="chart-wrap"></div>
+           </section>`).join("")}</div>`;
       renderLineChart("recovery-sleep-chart",sleepTrend,"hours",{color:"#b9a2fa",height:145,unit:" h",formatValue:x=>num(x,1),referenceLine:sleepTrendReference||undefined,ariaLabel:"Trajanje sna i osobni medijan prethodnih 28 dana kada ima dovoljno mjerenja",sourceLabel:"Garmin"},"San");
       renderLineChart("recovery-hrv-chart",trend,"hrv",{color:chartColors.cyan,height:145,unit:" ms",formatValue:x=>num(x,0),referenceLine:hrvReference||undefined,ariaLabel:"HRV i osobni medijan prethodnih 28 dana kada ima dovoljno mjerenja",sourceLabel:"Garmin"},"HRV");
       renderLineChart("recovery-battery-chart",trend,"bodyBattery",{color:"#69d7ef",height:145,formatValue:x=>num(x,0),ariaLabel:"Body Battery tijekom oporavka",sourceLabel:"Garmin"},"Body Battery");
