@@ -33,6 +33,6 @@
  table {min-width:0;width:100%;border-collapse:collapse;font-size:.875rem;font-variant-numeric:tabular-nums}
  caption {text-align:start;margin:.45rem 0 .75rem;color:var(--muted)}
  th,td {padding:.6rem .3rem;text-align:center;border-bottom:1px solid var(--line);line-height:1.35}
- th {text-transform:none;letter-spacing:normal} th:first-child {text-align:start;width:40%} thead th {color:var(--muted)}
+ th {text-transform:none;letter-spacing:normal} th:first-child {text-align:start;width:40%} thead th {color:var(--muted);overflow-wrap:normal} thead th:not(:nth-child(4)) {white-space:nowrap}
  @media(max-width:480px){th,td {padding:.55rem .15rem} th:first-child {width:33%}}
 </style>
