@@ -82,10 +82,16 @@ def clean_jpeg(raw):
 
 
 def request_image(key, model, jpeg, instructions, schema, schema_name, *, detail, max_tokens):
+    images = [('', jpeg)] if isinstance(jpeg, bytes) else jpeg
+    content = []
+    for label, image in images:
+        if label:
+            content.append({'type':'input_text', 'text':label})
+        content.append({'type':'input_image', 'detail':detail,
+                        'image_url':'data:image/jpeg;base64,'+base64.b64encode(image).decode('ascii')})
     body = {
         'model': model, 'store': False, 'max_output_tokens': max_tokens, 'instructions': instructions,
-        'input': [{'role':'user', 'content':[{'type':'input_image', 'detail':detail,
-                    'image_url':'data:image/jpeg;base64,'+base64.b64encode(jpeg).decode('ascii')}]}],
+        'input': [{'role':'user', 'content':content}],
         'text': {'format': {'type':'json_schema','name':schema_name,'strict':True,
                             'schema':schema.model_json_schema()}},
     }
@@ -134,6 +140,13 @@ def analyze_image(core, service, raw, key, *, kind, reserve, model, analyze, con
     fingerprint = kind + ':' + hashlib.sha256(raw).hexdigest()
     if context:
         fingerprint += ':' + hashlib.sha256(context.encode()).hexdigest()
+    return budgeted_analysis(core, service, key, fingerprint, kind, reserve,
+                             lambda: analyze(core.OPENAI_API_KEY, model, jpeg))
+
+
+def budgeted_analysis(core, service, key, fingerprint, kind, reserve, action):
+    if not core.OPENAI_API_KEY:
+        raise DomainError('OpenAI nije konfiguriran. Možeš nastaviti ručnim unosom.', 503)
     success = kind + '_success'
     with core.archive_connection() as db:
         db.execute('BEGIN IMMEDIATE')
@@ -152,7 +165,7 @@ def analyze_image(core, service, raw, key, *, kind, reserve, model, analyze, con
         db.execute('INSERT INTO nutrition_ai_requests VALUES (?,?,?,?,?,?,NULL,NULL)',
                    (request_id, key, fingerprint, 'running', now(), reserve))
     try:
-        result = analyze(core.OPENAI_API_KEY, model, jpeg)
+        result = action()
     except DomainError as error:
         with core.archive_connection() as db:
             db.execute("UPDATE nutrition_ai_requests SET state='failed',error=? WHERE id=?", (str(error), request_id))

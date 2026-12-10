@@ -1,16 +1,17 @@
 <script lang="ts">
+  import type {SupplementalMicronutrient} from '../lib/supplements';
   import {fmt, fmtMicronutrient, mealLabels, type Entry, type MicronutrientTotal} from '../lib/nutritionApi';
 
   import {
     euMicronutrientReference, matchMicronutrientReference, micronutrientCatalogEntry, micronutrientReferences, type MicronutrientReference,
   } from './micronutrientReferences';
 
-  let {items = [], entries, labels=mealLabels,goals={}}: {goals?:Record<string,string>;items?: MicronutrientTotal[]; entries:Entry[];labels?:Record<string,string>} = $props();
+  let {items = [], entries, labels=mealLabels,goals={}}: {goals?:Record<string,string>;items?: SupplementalMicronutrient[]; entries:Entry[];labels?:Record<string,string>} = $props();
   let expanded = $state(false);
   const groups = [['vitamins','Vitamini'], ['minerals','Minerali'], ['other','Ostali mikronutrijenti']] as const;
   const vitaminAReference = micronutrientReferences['vitamin-a'];
   const readingsWithReferences = $derived(items.map(item => {
-    const match = matchMicronutrientReference(item.name, item.value, item.unit);
+    const match = item.unknownAmount ? null : matchMicronutrientReference(item.name, item.value, item.unit);
     return {item, match, reference: match?.reference ?? micronutrientCatalogEntry(item.name)};
   }));
   const recorded = $derived.by(() => {
@@ -105,13 +106,20 @@
             <span class="reading-name" title={name}>
               <span aria-hidden="true" class="chevron"></span>
               <span class="nutrient-symbol" aria-hidden="true">{symbol}</span>
-              <span class:sr-only={symbol !== '·' && !overlap}>{name}</span>
+              <span class:sr-only={symbol !== '·' && !overlap && !item.sources}>{name}</span>
             </span>
             <span class="reading-amount">
-              <strong>{item.partial ? 'Najmanje ' : ''}{amount(progress && match ? {value: String(match.amount), unit: match.reference.unit} : item)}</strong>
+              <strong>{item.unknownAmount ? 'Količina nepoznata' : (item.partial ? 'Najmanje ' : '') + amount(progress && match ? {value: String(match.amount), unit: match.reference.unit} : item)}</strong>
               {#if item.estimated}<small class="quiet"> · procjena</small>{/if}
               {#if progress && match}<span class="quiet"> / {amount({value: String(goal), unit: match.reference.unit})}</span>{/if}
             </span>
+            {#if item.sources}
+              <small class="reading-sources">
+                Hrana {item.sources.food===null?'—':amount({value:item.sources.food,unit:item.unit})}
+                · Dodaci {item.sources.supplements===null?(item.sources.supplementUnknown?'količina nepoznata':'—'):amount({value:item.sources.supplements,unit:item.unit})}
+                {#if item.sources.supplements!==null && item.sources.supplementUnknown} + nepoznata količina{/if}
+              </small>
+            {/if}
             {#if progress}
               <span class="reference-progress">
                 <span class="reference-track" aria-hidden="true">
@@ -120,10 +128,25 @@
                 <span>{progress.label}</span>
               </span>
             {:else}
-              <span class="reference-progress">{overlap ? 'Više zapisa za istu referencu' : 'Nema usporedive reference'}</span>
+              <span class="reference-progress">{item.unknownAmount ? 'Količina za usporedbu nije dostupna' : overlap ? 'Više zapisa za istu referencu' : 'Nema usporedive reference'}</span>
             {/if}
           </summary>
           <div class="contributions" role="group" aria-label={'Izvori · '+name}>
+            {#if forms.some(form=>form.sources?.products.length)}
+              <div class="diary-sources">
+                <strong>Dodaci prehrani</strong>
+                <ul>
+                  {#each forms as form}
+                    {#each form.sources?.products ?? [] as product}
+                      <li class="contribution">
+                        <span>{product.name}<small>{labels[product.meal]??product.meal}</small></span>
+                        <span>{product.value===null?'Količina nepoznata':amount({value:product.value,unit:form.unit})}</span>
+                      </li>
+                    {/each}
+                  {/each}
+                </ul>
+              </div>
+            {/if}
             {#if customGoal>0&&match}<p>Osobni dnevni cilj · {amount({value:String(customGoal),unit:match.reference.unit})}</p>{/if}
             {#if reference}
               {@render referenceIntake(reference, name)}
@@ -135,7 +158,7 @@
                 <strong>Zabilježeni oblici</strong>
                 <ul>
                   {#each forms as form (nutrientKey(form))}
-                    <li>{form.name} · {form.partial ? 'najmanje ' : ''}{amount(form)}</li>
+                    <li>{form.name} · {form.unknownAmount?'količina nepoznata':(form.partial?'najmanje ':'')+amount(form)}</li>
                   {/each}
                 </ul>
                 {#if !progress && !overlap}
@@ -234,6 +257,7 @@
     cursor: pointer;
     list-style: none;
   }
+  .reading-sources { flex: 0 0 100%; color: var(--muted); }
   .reference-progress {
     flex: 0 0 100%;
     display: flex;

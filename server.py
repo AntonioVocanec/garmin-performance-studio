@@ -122,7 +122,7 @@ _garmin_skin_temp_cache: dict[str, tuple[float, str, dict[str, object]]] = {}
 _archive_lock = threading.RLock()
 ARCHIVE_PATH = Path(os.getenv("GARMIN_DASHBOARD_DB_PATH", str(ROOT / "garmin-dashboard.sqlite3"))).expanduser().resolve()
 BACKUP_DIR = Path(os.getenv("GARMIN_DASHBOARD_BACKUP_DIR", str(ROOT / "backups"))).expanduser().resolve()
-_ARCHIVE_SCHEMA_VERSION = 18
+_ARCHIVE_SCHEMA_VERSION = 19
 _archive_schema_ready = False
 
 
@@ -3978,18 +3978,18 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         batch = dashboard_reads.resume(target, continuation)
         if batch is None:
             raise GarminError("Isteklo je čekanje na prethodno osvježavanje.", 410)
-        jobs = batch["main"]
+        jobs = dashboard_reads.deferred_jobs(batch["main"], batch["reads"])
         deadline = time.monotonic() + 18
         collected = dashboard_reads.collect(jobs, deadline - time.monotonic())
     else:
         jobs = {name: dashboard_reads.submit(*reads[name]) for name in order}
         critical = {jobs[name] for name in first_view}
         collected = dashboard_reads.collect_dashboard(jobs, deadline - time.monotonic(), critical=critical)
-        batch = {"main": jobs, "details": {}}
+        batch = {"main": jobs, "details": {}, "reads": reads, "force": force_refresh}
     pending = any(result.get("_pending") for result in collected.values())
     for (name, index), result in collected.items():
         key, _ = reads[(name, index)]
-        if result.get("status") == 504:
+        if result.get("_pending") or result.get("status") == 504:
             if name == "activities":
                 result = cached_activity_history(target, result)
             elif name == "garminTraining":
@@ -4071,25 +4071,27 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
     )
     last_activity_id = activities[0].get("id") if activities else None
     activity_detail: dict[str, object] = {}
-    if last_activity_id:
+    if last_activity_id and not collected[("activities", None)].get("_pending"):
         # The activity details panel can retry independently when the summary's budget expires.
         paths = {
             "activityDetail": f"activity-service/activity/{last_activity_id}",
             "activityWorkout": f"activity-service/activity/{last_activity_id}/workouts",
         }
         remaining = deadline - time.monotonic()
-        if not batch["details"]:
-            batch["details"] = {name: dashboard_reads.submit((path, "null"),
-                                partial(safe_call, path, force_refresh=force_refresh)) for name, path in paths.items()}
-        if batch["details"]:
-            detail_results = dashboard_reads.collect(batch["details"], remaining if continuation else min(remaining, .35))
+        detail_reads = {name: ((path, "null"), partial(safe_call, path, force_refresh=batch["force"]))
+                        for name, path in paths.items()}
+        details = dashboard_reads.detail_jobs(batch, detail_reads, retry=bool(continuation))
+        if details:
+            detail_results = dashboard_reads.collect(details, remaining if continuation else min(remaining, .35))
             pending |= any(item.get("_pending") for item in detail_results.values())
             results.update(detail_results)
             detail = results["activityDetail"].get("data")
             if isinstance(detail, dict):
                 activity_detail = normalize_activity_details(detail, workouts_data=results["activityWorkout"].get("data") or [])
     if pending:
-        token = continuation or dashboard_reads.retain(target, batch)
+        token = continuation or dashboard_reads.retain(target, batch, jobs=batch["main"])
+    elif continuation:
+        dashboard_reads.finish(target, continuation)
     source_status: dict[str, dict[str, object]] = {}
     for name, result in results.items():
         data = result.get("data")
@@ -4212,6 +4214,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         "date": target.isoformat(),
         "generatedAt": datetime.now(LOCAL_TZ).isoformat(timespec="seconds"),
         "continuation": token,
+        "continuationDeferred": pending and token is None,
         "range": {"start": start56.isoformat(), "end": target.isoformat(), "activityStart": activity_start.isoformat()},
         "sources": source_status,
         "normalized": {

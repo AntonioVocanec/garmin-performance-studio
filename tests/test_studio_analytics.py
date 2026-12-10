@@ -187,6 +187,9 @@ class AnalyticsTests(unittest.TestCase):
     def legacy_snapshot(self):
         snapshot='{"kcal":"123.456","sourceId":"synthetic-source","versionId":"frozen-v1"}'
         with core.archive_connection() as db:
+            for table in ('supplement_doses', 'supplement_slot_overrides', 'supplement_slot_versions',
+                          'supplement_slots', 'supplement_bottles', 'supplement_declarations', 'supplement_products'):
+                db.execute('DROP TABLE ' + table)
             for table in ['health_observations','health_fetches','analytics_activity_snapshots','analytics_activity_coverage','nutrition_food_barcodes','nutrition_weight_goals','nutrition_final_garmin_targets','nutrition_meal_photos']:
                 db.execute('DROP TABLE '+table)
             db.execute('DROP INDEX nutrition_lot_received')

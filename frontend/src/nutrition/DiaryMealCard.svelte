@@ -1,11 +1,11 @@
 <script lang="ts">
-  import {tick} from 'svelte';
+  import {tick, type Snippet} from 'svelte';
   import DiaryEntryRow from './DiaryEntryRow.svelte';
   import {fmt, type Entry, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
 
-  let {meal, busy, loading, showStockShortages, photos, limit, onquick, onclear, onphoto, onadd, onentry, onremove}: {
+  let {meal, busy, loading, showStockShortages, photos, limit, onquick, onclear, onphoto, onadd, onentry, onremove, supplements, hasSupplements=false}: {
     meal: {key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
-    busy:boolean; loading:boolean; showStockShortages:boolean; photos:string[]; limit:number; onphoto:(id:string|null)=>void;
+    supplements?:Snippet; hasSupplements?:boolean; busy:boolean; loading:boolean; showStockShortages:boolean; photos:string[]; limit:number; onphoto:(id:string|null)=>void;
     onquick:(action:'barcode'|'ai',trigger:HTMLButtonElement)=>void; onclear:(entries:Entry[])=>Promise<void>;
     onadd:(trigger:HTMLButtonElement)=>void; onentry:(entry:Entry,trigger:HTMLButtonElement)=>void; onremove:(entry:Entry,trigger:HTMLButtonElement)=>void;
   } = $props();
@@ -103,11 +103,12 @@
         {/each}
       </ul>
     {/if}
+    {@render supplements?.()}
     {#each meal.history as item (item.id)}
       <p class="quiet">{item.name} · {fmt(item.quantity,3)} porc. · {item.plan.status==='skipped'?'Preskočeno':'Realizirano'}</p>
     {/each}
     <div class="actions">
-      {#if !meal.entries.length}<span class="empty">Nema unosa</span>{/if}
+      {#if !meal.entries.length&&!hasSupplements}<span class="empty">Nema unosa</span>{/if}
       {#if meal.enabled}
         <button class="add" aria-label={'Dodaj unos · '+meal.label} disabled={loading||busy}
           onclick={event=>onadd(event.currentTarget)}><span aria-hidden="true">+</span> Dodaj unos</button>
@@ -121,6 +122,7 @@
       {#each macros as [key,label]}<p>{fmt(key==='carbs'?(comparableCarbs??reportedCarbs):total(key))} g {label}</p>{/each}
     {:else}
       <p>Obrisati sve prikazane unose za ovaj obrok? Iskorištene zalihe vratit će se na stanje.</p>
+      {#if hasSupplements}<p>Dodatke možeš poništiti uz pojedinu dozu.</p>{/if}
       <button class="btn" disabled={deleting} onclick={clear}>Potvrdi brisanje</button>
     {/if}
     {#if error}<p role="alert">{error}</p>{/if}

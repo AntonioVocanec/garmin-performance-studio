@@ -5,6 +5,7 @@
  import DaySkeleton from './DaySkeleton.svelte';
  import {delayedDayFeedback} from '../lib/dayLoading';
  import {dailyRevision,changedNutrition,dailyRead,freshDaily,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
+ import {finishSourceRefresh} from '../lib/sourceRefresh';
  import {DashboardApiError, zagrebToday as receiptToday} from '../lib/api';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
@@ -17,6 +18,7 @@
  import MealSettingsDialog from './MealSettingsDialog.svelte';
  import DiaryEntryNutrients from './DiaryEntryNutrients.svelte';
  import DiaryMealCard from './DiaryMealCard.svelte';
+ import SupplementMeal from './SupplementMeal.svelte';
  import MealPhotoDialog from './MealPhotoDialog.svelte';
  import NutritionProfile from './NutritionProfile.svelte';
  import PreviousMeals from './PreviousMeals.svelte';
@@ -182,7 +184,7 @@
  const dayMeals=$derived(mealChoices.map(meal=>({
    ...meal, targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
    history:diary?.planHistory?.filter(entry=>entry.meal===meal.key)??[],
- })).filter(meal=>meal.enabled||meal.entries.length||meal.history.length||diary?.mealPhotos?.[meal.key]));
+ })).filter(meal=>meal.enabled||meal.entries.length||meal.history.length||diary?.mealPhotos?.[meal.key]||diary?.supplements?.some(item=>item.meal===meal.key)));
  const selectedPortion=$derived(logKind==='portion'?mealPortions.find(l=>l.id===logSource):undefined);
  const portionQuantity=$derived(Number(logQuantity.replace(',','.')));
  const nutritionSection=$derived('nutrition-'+view);
@@ -383,7 +385,7 @@
    if(revision===contextRevision&&location.hash==='#nutrition-diary')window.dispatchEvent(new Event('dashboard:content-updated'));
  }}
  catch(e){if(!signal.aborted&&revision===contextRevision)error=e instanceof Error?e.message:String(e)}finally{if(!signal.aborted)loading=false}}
- async function loadEnergy(force=false){
+ async function loadEnergy(force=false,resume=false){
    energyController?.abort();
    if(energy?.date!==date)energy=null;
    if(!active||!date||!(isDailyView||view==='trends')||isDailyView&&date>receiptToday())return;
@@ -396,25 +398,28 @@
      const daily=isDailyView;
      const key=(daily?'energy:':'energy-trends:')+requestedDate;
      const current=()=>!signal.aborted&&date===requestedDate&&revision===contextRevision&&active;
-     const read=(continuation?:string)=>dailyRead(key,signal,shared=>{
+     const read=(continuation?:string,recover=false)=>dailyRead(key,signal,shared=>{
        const query=new URLSearchParams({date:requestedDate});
        if(daily)query.set('daily','true');
        if(continuation)query.set('continuation',continuation);
-       else if(force)query.set('force','1');
+       else if(force&&!recover)query.set('force','1');
        return api<Energy>(`/energy?${query}`,'GET',undefined,AbortSignal.any([shared,AbortSignal.timeout(continuation?23000:12000)]));
-     },value=>value.date===requestedDate && !value.continuation && value.status==='available' && value.workoutStatus==='available',60_000,force||!!continuation);
-     const result=await read();
+     },value=>value.date===requestedDate && !value.continuation && !value.continuationDeferred &&
+       value.status==='available' && value.workoutStatus==='available',60_000,
+       force||!!continuation||recover,continuation?'continuation:'+continuation:force&&!recover?'force':'normal');
+     const result=resume && energy && (energy.continuation || energy.continuationDeferred)
+       ? energy : await read();
      if(!current())return;
      energy=result.date===requestedDate ? result : unavailable;
-     if(result.date===requestedDate && result.continuation){
-       void read(result.continuation).then(settled=>{
-         if(current()&&settled.date===requestedDate)energy=settled;
-       }).catch(()=>{/* The initial result describes its partial coverage. */})
-         .finally(()=>{if(energyController?.signal===signal)energyController=undefined});
-       return;
+     if(result.date===requestedDate){
+       await finishSourceRefresh(result,signal,token=>read(token,true),settled=>{
+         if(!current()||settled.date!==requestedDate)return false;
+         energy=settled;
+         return true;
+       });
      }
    }catch{
-     if(!signal.aborted&&date===requestedDate&&revision===contextRevision&&active)energy=unavailable;
+     if(!signal.aborted&&date===requestedDate&&revision===contextRevision&&active&&!energy)energy=unavailable;
    }
    if(energyController?.signal===signal)energyController=undefined;
  }
@@ -702,7 +707,7 @@
      if(document.hidden||!navigator.onLine||!active||!date||!(isDailyView||view==='trends'))return;
      if(document.querySelector('dialog[open]')){deferredEnergy=true;return}
      deferredEnergy=false;
-     if(!loading && (!energyController||energyController.signal.aborted) && !freshDaily((isDailyView?'energy:':'energy-trends:')+date))void loadEnergy();
+     if(!loading && (!energyController||energyController.signal.aborted) && (energy?.continuation || energy?.continuationDeferred || !freshDaily((isDailyView?'energy:':'energy-trends:')+date)))void loadEnergy(false,true);
    };
    const afterClose=()=>{if(deferredEnergy)resumeEnergy()};
    const persisted=(event:PageTransitionEvent)=>{if(event.persisted)resumeEnergy()};
@@ -1261,11 +1266,16 @@
      </div>
      {#if date>receiptToday()}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>{/if}
      {#each dayMeals as meal (date+meal.key)}
-       <DiaryMealCard {meal} {busy} {loading} showStockShortages={!profile.ignoreDiaryStockShortages} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
+       <DiaryMealCard {meal} {busy} {loading} hasSupplements={diary.supplements?.some(item=>item.meal===meal.key)} showStockShortages={!profile.ignoreDiaryStockShortages} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
          onphoto={id=>{selectedPhoto=id;photoMeal=meal.key}} onquick={(kind,trigger)=>quickMeal(kind,meal.key,trigger)} onclear={entries=>clearMeal(meal.key,entries)}
          onadd={trigger=>openMeal({meal:meal.key,trigger})}
          onentry={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger})}
-         onremove={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger,deleteEntry:true})}/>
+         onremove={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger,deleteEntry:true})}>
+         {#snippet supplements()}
+           <SupplementMeal day={date} today={receiptToday()} meal={meal.key} enabled={meal.enabled} meals={enabledMeals}
+             items={(diary?.supplements??[]).filter(item=>item.meal===meal.key)} onsaved={()=>load()}/>
+         {/snippet}
+       </DiaryMealCard>
      {/each}
    </article>{:else if loading}
      <DaySkeleton kind="meals" height={mealsHeight} meals={enabledMeals.length} visible={dayFeedback!=='quiet'}/>
@@ -1292,6 +1302,13 @@
  {/await}
 
  {:else if view==='inventory'}
+ {#await import('./SupplementStock.svelte')}
+   <p role="status">Učitavam dodatke…</p>
+ {:then supplements}
+   <supplements.default/>
+ {:catch}
+   <p role="alert">Dodatke prehrani trenutačno nije moguće učitati.</p>
+ {/await}
  {#if stockOverview && stockOverview.lowStock.length}
    <article class="panel">
      <h3>Upozorenja zaliha</h3>

@@ -1,0 +1,304 @@
+"""Local supplement ledger. A dose freezes its bottle and declaration on confirmation."""
+import json
+from decimal import Decimal
+
+from .engine import decimal, fixed, text
+from .repository import DomainError, dumps, now, one, rows, uid
+
+BOTTLE_COLUMNS = """b.id AS bottle_id,b.product_id,b.quantity AS stock,b.tracking,
+                    d.id AS declaration_id,d.data_json,d.front_thumbnail IS NOT NULL AS has_front,
+                    d.label_image IS NOT NULL AS has_label"""
+BOTTLE_JOIN = """JOIN supplement_declarations d ON d.id=b.declaration_id"""
+PLAN_SQL = """
+    SELECT s.id,v.meal, v.bottle_id,v.quantity, o.meal AS override_meal,
+           o.bottle_id AS override_bottle,o.quantity AS override_quantity
+    FROM supplement_slots s
+    JOIN supplement_slot_versions v ON v.slot_id=s.id AND v.effective_date=(
+        SELECT MAX(effective_date) FROM supplement_slot_versions
+        WHERE slot_id=s.id AND effective_date<=:day)
+    LEFT JOIN supplement_slot_overrides o ON o.slot_id=s.id AND o.entry_date=:day
+    WHERE s.start_date<=:day AND (s.end_date IS NULL OR :day<s.end_date)
+      AND s.weekdays & :weekday
+"""
+
+
+def _public_bottle(item):
+    return {'id': item['bottle_id'], 'productId': item['product_id'],
+            'declarationId': item['declaration_id'], 'declaration': json.loads(item['data_json']),
+            'stock': text(decimal(item['stock'])) if item['tracking'] else None,
+            'hasFront': bool(item['has_front']), 'hasLabel': bool(item['has_label'])}
+
+
+def _bottle(db, bottle_id, declaration_id=None):
+    if declaration_id is None:
+        return one(db, f'SELECT {BOTTLE_COLUMNS} FROM supplement_bottles b {BOTTLE_JOIN} WHERE b.id=?', (bottle_id,))
+    return one(db, f'''SELECT {BOTTLE_COLUMNS} FROM supplement_bottles b
+        JOIN supplement_declarations d ON b.product_id=d.product_id AND d.id=? WHERE b.id=?''',
+        (declaration_id, bottle_id))
+
+
+def _plan_rows(db, day, slot_id=None):
+    filters = {'day': str(day), 'weekday': 1 << day.weekday(), 'slot': slot_id}
+    sql = PLAN_SQL + (' AND s.id=:slot' if slot_id else '') + ' ORDER BY s.rowid'
+    for row in rows(db, sql, filters):
+        yield {'id': row['id'], 'meal': row['override_meal'] or row['meal'],
+               'bottle_id': row['override_bottle'] or row['bottle_id'],
+               'quantity': row['override_quantity'] or row['quantity'],
+               'base': {k: row[k] for k in ('meal', 'bottle_id', 'quantity')}}
+
+
+def _plan(db, day, slot_id):
+    return next(iter(_plan_rows(db, day, slot_id)), None)
+
+
+def _components(declaration, quantity):
+    basis = declaration['basis']
+    divisor = (Decimal(declaration['servingSize']) if basis == 'serving'
+               else Decimal(1) if basis == 'unit' else Decimal(100))
+    factor = decimal(quantity) / divisor
+    return [{**i, 'amount': None if i['amount'] is None else text(Decimal(i['amount']) * factor)}
+            for i in declaration['ingredients']]
+
+
+def _public_item(item, bottle):
+    from .supplement_ai import ingredient_info
+    public = _public_bottle(bottle)
+    return {'id': item['id'], 'slotId': item['slot_id'], 'meal': item['meal'], 'status': item['status'],
+            'quantity': text(decimal(item['quantity'])), 'revision': item.get('revision'),
+            'bottle': public, 'ingredients': [{**i, 'info': ingredient_info(i['name'])}
+                                               for i in _components(public['declaration'], item['quantity'])]}
+
+
+def daily_supplements(db, day):
+    saved = rows(db, "SELECT * FROM supplement_doses WHERE entry_date=? AND status IN ('taken','skipped') ORDER BY rowid",
+                 (str(day),))
+    planned = {plan['id']: plan for plan in _plan_rows(db, day)}
+    result = []
+    for item in saved:
+        plan = planned.pop(item['slot_id'], None)
+        if item['status'] == 'taken':
+            result.append(_public_item(item, _bottle(db, item['bottle_id'], item['declaration_id'])))
+        elif plan:
+            # A skipped occurrence retains its status. Its live plan remains editable.
+            result.append(_public_item({**item, 'meal': plan['meal'], 'quantity': plan['quantity']},
+                                       _bottle(db, plan['bottle_id'])))
+    for slot_id, plan in planned.items():
+        result.append(_public_item({**plan, 'slot_id': slot_id, 'status': 'planned'}, _bottle(db, plan['bottle_id'])))
+    return result
+
+
+class SupplementService:
+    def __init__(self, nutrition):
+        self.nutrition = nutrition
+        self.repo = nutrition.repo
+        self.today = nutrition.today
+
+    def catalogue(self, db):
+        return [_public_bottle(item) for item in rows(db, f'''
+            SELECT {BOTTLE_COLUMNS} FROM supplement_bottles b {BOTTLE_JOIN} ORDER BY b.created_at,b.rowid''')]
+
+    def _operation(self, kind, key, payload, action):
+        return self.repo.operation('supplement_' + kind, key, payload, action)
+
+    def save_package(self, key, data, images, bottle_id=None):
+        def save(db, _operation):
+            active = _bottle(db, bottle_id) if bottle_id else None
+            if active and active['declaration_id'] != data['expectedDeclarationId']:
+                raise DomainError('Deklaracija je u međuvremenu izmijenjena. Ponovno otvori proizvod.')
+            separate = not active or data.get('addBottle')
+            declaration = data['declaration']
+            if active and not separate and json.loads(active['data_json'])['unit'] != declaration['unit']:
+                raise DomainError('Za drugu jedinicu proizvoda dodaj zasebnu bočicu.', 422)
+
+            product_id = active['product_id'] if active else uid()
+            declaration_id = uid()
+            if not active:
+                db.execute('INSERT INTO supplement_products VALUES (?,?)', (product_id, now()))
+            origin = active['declaration_id'] if active else None
+            previous = json.loads(active['data_json']) if active else None
+            label_origin = origin if previous and all(
+                dumps(previous[field]) == dumps(declaration[field])
+                for field in ('unit', 'servingSize', 'basis', 'ingredients')) else None
+            db.execute('''INSERT INTO supplement_declarations VALUES (?,?,?,
+                COALESCE(?,(SELECT front_image FROM supplement_declarations WHERE id=?)),
+                COALESCE(?,(SELECT front_thumbnail FROM supplement_declarations WHERE id=?)),
+                COALESCE(?,(SELECT label_image FROM supplement_declarations WHERE id=?)),?)''',
+                (declaration_id, product_id, dumps(declaration), images.get('front'), origin,
+                 images.get('thumbnail'), origin, images.get('label'), label_origin, now()))
+            if separate:
+                selected = uid()
+                db.execute('INSERT INTO supplement_bottles VALUES (?,?,?,?,?,?)',
+                           (selected, product_id, declaration_id, data['tracking'],
+                            fixed(data['quantity']) if data['tracking'] else 0, now()))
+            else:
+                selected = bottle_id
+                db.execute('UPDATE supplement_bottles SET declaration_id=? WHERE id=?',
+                           (declaration_id, selected))
+            return {'bottle': _public_bottle(_bottle(db, selected))}
+
+        # The operation fingerprint includes the exact confirmed image payload.
+        return self._operation('package', key, {'bottle': bottle_id, **data}, save)
+
+    def stock(self, key, bottle_id, data):
+        def change(db, _operation):
+            b = _bottle(db, bottle_id)
+            mode = data['mode']
+            if not b['tracking'] and mode in ('add', 'set'):
+                raise DomainError('Prvo uključi praćenje zalihe.')
+            quantity = fixed(data['quantity'])
+            if mode == 'add':
+                quantity += b['stock']
+            elif mode == 'disable':
+                quantity = b['stock']
+            db.execute('UPDATE supplement_bottles SET quantity=?, tracking=? WHERE id=?',
+                       (quantity, int(mode != 'disable'), bottle_id))
+            return {'bottle': _public_bottle(_bottle(db, bottle_id))}
+        return self._operation('stock', key, {'bottle': bottle_id, **data}, change)
+
+    def create_slot(self, key, data):
+        def create(db, _operation):
+            self.nutrition._require_enabled_meal(db, data['meal'])
+            _bottle(db, data['bottleId'])
+            slot_id = uid()
+            db.execute('INSERT INTO supplement_slots VALUES (?,?,?,NULL)',
+                       (slot_id, sum(1 << d for d in data['weekdays']), str(data['start'])))
+            db.execute('INSERT INTO supplement_slot_versions VALUES (?,?,?,?,?)',
+                       (slot_id, str(data['start']), data['bottleId'], data['meal'], fixed(data['quantity'])))
+            return {'slotId': slot_id}
+        return self._operation('slot', key, {**data, 'weekdays': sorted(data['weekdays'])}, create)
+
+    def amend_slot(self, key, slot_id, data):
+        def amend(db, _operation):
+            day = data['day']
+            plan = _plan(db, day, slot_id)
+            if plan is None:
+                raise DomainError('Odabrani dan nema planiranu dozu.', 404)
+            if db.execute("SELECT 1 FROM supplement_doses WHERE slot_id=? AND entry_date=? AND status='taken'",
+                          (slot_id, str(day))).fetchone():
+                raise DomainError('Za ovaj datum doza je već evidentirana.')
+            if data['meal']:
+                self.nutrition._require_enabled_meal(db, data['meal'])
+            if data['bottleId']:
+                _bottle(db, data['bottleId'])
+            quantity = fixed(data['quantity']) if data['quantity'] is not None else None
+            if data['scope'] == 'today':
+                db.execute('''INSERT INTO supplement_slot_overrides VALUES (?,?,?,?,?)
+                    ON CONFLICT(slot_id,entry_date) DO UPDATE SET
+                    bottle_id=COALESCE(excluded.bottle_id,bottle_id),
+                    meal=COALESCE(excluded.meal,meal),quantity=COALESCE(excluded.quantity,quantity)''',
+                    (slot_id, str(day), data['bottleId'], data['meal'], quantity))
+            else:
+                base = plan['base']
+                db.execute('''INSERT INTO supplement_slot_versions VALUES (?,?,?,?,?)
+                    ON CONFLICT(slot_id,effective_date) DO UPDATE SET bottle_id=excluded.bottle_id,
+                    meal=excluded.meal,quantity=excluded.quantity''',
+                    (slot_id, str(day), data['bottleId'] or base['bottle_id'], data['meal'] or base['meal'],
+                     quantity or base['quantity']))
+                # An explicit future change replaces the selected property on later revisions
+                # and exceptions. Other properties stay as individually configured.
+                if data['bottleId']:
+                    db.execute('UPDATE supplement_slot_versions SET bottle_id=?,quantity=? WHERE slot_id=? AND effective_date>?',
+                               (data['bottleId'], quantity, slot_id, str(day)))
+                    db.execute('UPDATE supplement_slot_overrides SET bottle_id=NULL,quantity=NULL WHERE slot_id=? AND entry_date>=?',
+                               (slot_id, str(day)))
+                if data['meal']:
+                    db.execute('UPDATE supplement_slot_versions SET meal=? WHERE slot_id=? AND effective_date>?',
+                               (data['meal'], slot_id, str(day)))
+                    db.execute('UPDATE supplement_slot_overrides SET meal=NULL WHERE slot_id=? AND entry_date>=?',
+                               (slot_id, str(day)))
+            return {'slotId': slot_id}
+        return self._operation('slot_change', key, {'slot': slot_id, **data}, amend)
+
+    def end_slot(self, key, slot_id, first_day):
+        def end(db, _operation):
+            slot = one(db, 'SELECT * FROM supplement_slots WHERE id=?', (slot_id,))
+            if str(first_day) < slot['start_date']:
+                raise DomainError('Datum završetka ne može prethoditi početku rasporeda.', 422)
+            db.execute('UPDATE supplement_slots SET end_date=? WHERE id=?',
+                       (min(str(first_day), slot['end_date'] or str(first_day)), slot_id))
+            return {'slotId': slot_id}
+        return self._operation('slot_end', key, {'slot': slot_id, 'day': first_day}, end)
+
+    def _require_day(self, day):
+        if day > self.today():
+            raise DomainError('Uzimanje možeš evidentirati za danas ili raniji datum.', 422)
+
+    @staticmethod
+    def _consume(db, bottle, quantity):
+        if not bottle['tracking']:
+            return 0
+        used = min(quantity, bottle['stock'])
+        db.execute('UPDATE supplement_bottles SET quantity=quantity-? WHERE id=?', (used, bottle['bottle_id']))
+        return used
+
+    def _result(self, db, item, shortage=False):
+        bottle = _bottle(db, item['bottle_id'], item['declaration_id'])
+        warn = shortage and not self.nutrition.profile(db).get('ignoreSupplementStockShortages', False)
+        return {'dose': _public_item(item, bottle), 'stockShortage': warn}
+
+    def log(self, key, data, slot_id=None):
+        def log(db, _operation):
+            day = data['day']
+            self._require_day(day)
+            prior = (rows(db, 'SELECT * FROM supplement_doses WHERE slot_id=? AND entry_date=?',
+                          (slot_id, str(day))) if slot_id else [])
+            status = data.get('status', 'taken')
+            if prior and prior[0]['status'] == 'taken':
+                if status != 'taken':
+                    raise DomainError('Doza je već uzeta. Prvo poništi unos.')
+                return self._result(db, prior[0])
+            if slot_id:
+                plan = _plan(db, day, slot_id)
+                if not plan:
+                    raise DomainError('Odabrani dan nema planiranu dozu.', 404)
+                bottle_id, meal, quantity = plan['bottle_id'], plan['meal'], plan['quantity']
+                if (bottle_id != data['expectedBottleId'] or meal != data['expectedMeal']
+                        or quantity != fixed(data['expectedQuantity'])):
+                    raise DomainError('Planirana bočica, obrok ili količina promijenjeni su. Ponovno otvori dan.')
+            else:
+                bottle_id, meal, quantity = data['bottleId'], data['meal'], fixed(data['quantity'])
+            self.nutrition._require_enabled_meal(db, meal)
+            bottle = _bottle(db, bottle_id)
+            if bottle['declaration_id'] != data['expectedDeclarationId']:
+                raise DomainError('Deklaracija je promijenjena. Provjeri dozu prije spremanja.')
+            deducted = self._consume(db, bottle, quantity) if status == 'taken' else 0
+            dose_id = prior[0]['id'] if prior else uid()
+            revision = prior[0]['revision'] + 1 if prior else 1
+            db.execute('''INSERT INTO supplement_doses VALUES (?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(id) DO UPDATE SET meal=excluded.meal,bottle_id=excluded.bottle_id,
+                declaration_id=excluded.declaration_id,status=excluded.status,quantity=excluded.quantity,
+                deducted=excluded.deducted,revision=excluded.revision''',
+                (dose_id, slot_id, str(day), meal, bottle_id, bottle['declaration_id'], status, quantity, deducted, revision))
+            return self._result(db, one(db, 'SELECT * FROM supplement_doses WHERE id=?', (dose_id,)),
+                                status=='taken' and bottle['tracking'] and deducted<quantity)
+        return self._operation('log', key, {'slot': slot_id, **data}, log)
+
+    def change_dose(self, key, dose_id, data):
+        def change(db, _operation):
+            item = one(db, 'SELECT * FROM supplement_doses WHERE id=?', (dose_id,))
+            quantity = fixed(data['quantity']) if 'quantity' in data else None
+            if item['status'] == 'voided' and quantity is None:
+                return {'doseId': dose_id}
+            if item['status'] != 'taken':
+                raise DomainError('Doza trenutno nije evidentirana kao uzeta.')
+            if quantity is not None and item['quantity'] == quantity:
+                return self._result(db, item)
+            if item['revision'] != data['expectedRevision']:
+                raise DomainError('Doza je u međuvremenu izmijenjena. Ponovno otvori dan.')
+            old_deduction = item['deducted']
+            bottle = _bottle(db, item['bottle_id'])
+            shortage = False
+            if quantity is not None and quantity > item['quantity']:
+                increase = quantity - item['quantity']
+                extra = self._consume(db, bottle, increase)
+                deduction = old_deduction + extra
+                shortage = bool(bottle['tracking'] and extra < increase)
+            else:
+                deduction = min(old_deduction, quantity or 0)
+                db.execute('UPDATE supplement_bottles SET quantity=quantity+? WHERE id=?',
+                           (old_deduction-deduction, item['bottle_id']))
+            db.execute('''UPDATE supplement_doses SET quantity=?, deducted=?, status=?, revision=revision+1
+                WHERE id=?''', (quantity or item['quantity'], deduction, 'voided' if quantity is None else 'taken', dose_id))
+            return ({'doseId': dose_id} if quantity is None else
+                    self._result(db, one(db, 'SELECT * FROM supplement_doses WHERE id=?', (dose_id,)), shortage))
+        return self._operation('edit_dose', key, {'dose': dose_id, **data}, change)

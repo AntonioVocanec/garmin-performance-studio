@@ -44,7 +44,7 @@ class NutritionService:
             validate_grams = 'macroShares' in data and data['macroShares'] is None
             data = {**{field: profile[field] for field in (*LABEL_KEYS, 'calorieGoalMode', 'macroShares', 'micronutrientGoals') if field in profile}, **data}
             version = profile['version'] + 1
-            for field in ('mealSettings', 'mealTargets', 'ignoreDiaryStockShortages'):
+            for field in ('mealSettings', 'mealTargets', 'ignoreDiaryStockShortages', 'ignoreSupplementStockShortages'):
                 if field in profile:
                     data = {**data, field: profile[field]}
             db.execute('INSERT INTO nutrition_profiles VALUES (1,?,?) ON CONFLICT(id) DO UPDATE SET data_json=excluded.data_json,version=excluded.version', (dumps(data), version))
@@ -1085,7 +1085,11 @@ class NutritionService:
         photos = {}
         for meal, photo_id in db.execute('SELECT meal, photo_id FROM nutrition_meal_photos WHERE entry_date=? ORDER BY meal,position', (str(day),)):
             photos.setdefault(meal, []).append(photo_id)
-        return {**totals, 'entries': entries, 'micronutrients': identified_micros(combine_micros(micro_parts)),
+        from .supplements import daily_supplements
+        from .supplement_micros import diary_micros
+        supplements = daily_supplements(db, day)
+        return {**totals, 'entries': entries, 'micronutrients': diary_micros(micro_parts, supplements),
+                **({'supplements': supplements} if supplements else {}),
                 'mealPhotos': {meal: ids[0] for meal, ids in photos.items()}, 'mealPhotoGallery': photos, 'mealPhotoLimit': PHOTO_LIMIT,
                 **({'planHistory': plan_history} if plan_history else {})}
 

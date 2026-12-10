@@ -133,4 +133,54 @@ def migration_18(db: sqlite3.Connection) -> None:
     db.execute('DROP TABLE nutrition_meal_photos_old')
 
 
-MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15, 16:migration_16, 17:migration_17, 18:migration_18}
+def migration_19(db: sqlite3.Connection) -> None:
+    statements = [
+        """CREATE TABLE supplement_products (
+            id TEXT PRIMARY KEY NOT NULL, created_at TEXT NOT NULL)""",
+        """CREATE TABLE supplement_declarations (
+            id TEXT PRIMARY KEY NOT NULL, product_id TEXT NOT NULL REFERENCES supplement_products(id),
+            data_json TEXT NOT NULL, front_image BLOB, front_thumbnail BLOB, label_image BLOB,
+            created_at TEXT NOT NULL, UNIQUE(product_id,id))""",
+        """CREATE TABLE supplement_bottles (
+            id TEXT PRIMARY KEY NOT NULL, product_id TEXT NOT NULL REFERENCES supplement_products(id),
+            declaration_id TEXT NOT NULL, tracking INTEGER NOT NULL CHECK(tracking IN (0,1)),
+            quantity INTEGER NOT NULL CHECK(quantity>=0), created_at TEXT NOT NULL,
+            FOREIGN KEY(product_id,declaration_id) REFERENCES supplement_declarations(product_id,id))""",
+        """CREATE TABLE supplement_slots (
+            id TEXT PRIMARY KEY NOT NULL, weekdays INTEGER NOT NULL CHECK(weekdays BETWEEN 1 AND 127),
+            start_date TEXT NOT NULL, end_date TEXT, CHECK(end_date IS NULL OR end_date>=start_date))""",
+        """CREATE TABLE supplement_slot_versions (
+            slot_id TEXT NOT NULL REFERENCES supplement_slots(id), effective_date TEXT NOT NULL,
+            bottle_id TEXT NOT NULL REFERENCES supplement_bottles(id), meal TEXT NOT NULL,
+            quantity INTEGER NOT NULL CHECK(quantity>0), PRIMARY KEY(slot_id,effective_date))""",
+        """CREATE TABLE supplement_slot_overrides (
+            slot_id TEXT NOT NULL REFERENCES supplement_slots(id), entry_date TEXT NOT NULL,
+            bottle_id TEXT REFERENCES supplement_bottles(id), meal TEXT,
+            quantity INTEGER CHECK(quantity>0), PRIMARY KEY(slot_id,entry_date))""",
+        """CREATE TABLE supplement_doses (
+            id TEXT PRIMARY KEY NOT NULL, slot_id TEXT REFERENCES supplement_slots(id), entry_date TEXT NOT NULL,
+            meal TEXT NOT NULL, bottle_id TEXT NOT NULL REFERENCES supplement_bottles(id),
+            declaration_id TEXT NOT NULL REFERENCES supplement_declarations(id),
+            status TEXT NOT NULL CHECK(status IN ('taken','skipped','voided')),
+            quantity INTEGER NOT NULL CHECK(quantity>0), deducted INTEGER NOT NULL CHECK(deducted BETWEEN 0 AND quantity),
+            revision INTEGER NOT NULL CHECK(revision>0), UNIQUE(slot_id,entry_date))""",
+        "CREATE INDEX supplement_doses_day ON supplement_doses(entry_date,status)",
+    ]
+    existing = db.execute("SELECT name, type, sql FROM sqlite_master WHERE name GLOB 'supplement_*' ORDER BY name").fetchall()
+    if not existing:
+        create(db, statements)
+        return
+    # Rollback to v18 retains this additive schema and its rows. Validate
+    # exactly what the current migration would create before reusing it.
+    from contextlib import closing
+    with closing(sqlite3.connect(':memory:')) as reference:
+        create(reference, statements)
+        expected = reference.execute(
+            "SELECT name, type, sql FROM sqlite_master WHERE name GLOB 'supplement_*' ORDER BY name"
+        ).fetchall()
+    if [tuple(row) for row in existing] != expected:
+        raise sqlite3.DatabaseError('Nespojiva postojeća shema dodataka prehrani.')
+
+
+
+MIGRATIONS = {4: migration_4, 5: migration_5, 6: migration_6, 7: migration_7, 8: migration_8, 9:migration_9, 10:migration_10, 11:migration_11, 13:migration_13, 14:migration_14, 15:migration_15, 16:migration_16, 17:migration_17, 18:migration_18, 19:migration_19}

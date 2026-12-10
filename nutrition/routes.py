@@ -522,4 +522,6 @@ def create_router(core):
 
     from .providers.usda import attach_food_routes
     attach_food_routes(router,core,service,run)
+    from .supplement_routes import attach_supplement_routes
+    attach_supplement_routes(router, core, service, run, read)
     return router

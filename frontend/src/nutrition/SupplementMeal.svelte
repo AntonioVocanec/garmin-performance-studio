@@ -1,0 +1,259 @@
+<script lang="ts">
+ import {fmt, nutritionApi} from '../lib/nutritionApi';
+ import {bottlePhoto, supplementStrength, supplementUnits, type Bottle, type DoseResult, type SupplementItem} from '../lib/supplements';
+ import SupplementBottlePicker from './SupplementBottlePicker.svelte';
+ import SupplementDialog from './SupplementDialog.svelte';
+
+ type Mode='once'|'schedule'|'switch'|'move'|'edit'|'end'|'explain'|'shortage';
+ let {day,today,meal,enabled,meals,items,onsaved}: {day:string;today:string;meal:string;enabled:boolean;meals:{key:string;label:string}[];items:SupplementItem[];onsaved:()=>Promise<void>}=$props();
+ let mode=$state<Mode|null>(null), active=$state<SupplementItem|null>(null);
+ let options=$state<Bottle[]>([]), bottle=$state<Bottle|null>(null), quantity=$state('');
+ let scope=$state<'today'|'future'>('today'), destination=$state('');
+ let start=$state(''), weekdays=$state<number[]>([]);
+ let busy=$state(false), loading=$state(false), error=$state('');
+ let explanations=$state<Record<string,{explanation:string|null;sources:string[];error?:string}|undefined>>({});
+ let explaining=$state('');
+ const dayNames=['Pon','Uto','Sri','Čet','Pet','Sub','Ned'];
+ const titles:Record<Mode,string>={once:'Dodaj suplement',schedule:'Raspored dodatka',switch:'Promijeni proizvod ili bočicu',
+  move:'Premjesti u drugi obrok',edit:'Uredi uzetu dozu',end:'Završi raspored',explain:'Čemu služi',shortage:'Ispravi stanje'};
+ const canLog=$derived(day<=today);
+ const simpleAmount=(v:string,unit:string|null)=>fmt(v,6)+' '+(unit==='ug'?'µg':unit??'');
+ const stockLabel=(b:Bottle)=>b.stock===null?'Zaliha se ne prati':'Na zalihi '+fmt(b.stock,3)+' '+supplementUnits[b.declaration.unit];
+ const itemName=(b:Bottle)=>[b.declaration.brand,b.declaration.name].filter(Boolean).join(' · ');
+ function scheduleDefault(date:string){
+  return (new Date(date+'T12:00:00Z').getUTCDay()+6)%7;
+ }
+ async function open(next:Mode,item:SupplementItem|null=null){
+  if(busy)return;
+  mode=next;active=item;bottle=item?.bottle??null;quantity=item?.quantity??'';
+  scope='today';destination=item?.meal??meal;start=day;weekdays=[scheduleDefault(day)];error='';
+  explanations={};explaining='';
+  if(next==='once'||next==='schedule'||next==='switch')await loadCatalogue();
+ }
+ async function loadCatalogue(){
+  loading=true;
+  const currentMode=mode;
+  try{
+   const result=await nutritionApi<Bottle[]>('/supplements/catalogue');
+   if(mode===currentMode)options=result;
+  }catch(e){if(mode===currentMode)error=e instanceof Error?e.message:'Katalog nije dostupan.'}
+  finally{loading=false}
+ }
+ function choose(next:Bottle){
+  if(bottle?.id===next.id)return;
+  if(mode==='switch'){
+   if(bottle?.declaration.unit!==next.declaration.unit)quantity='';
+  }else if(!bottle||bottle.declaration.unit!==next.declaration.unit)quantity=next.declaration.servingSize;
+  bottle=next;
+ }
+ function close(){
+  mode=null;active=null;bottle=null;options=[];error='';
+ }
+ function fail(e:unknown){error=e instanceof Error?e.message:'Promjena nije spremljena.'}
+ function afterDose(result:DoseResult){
+  if(result.stockShortage){
+   active=result.dose;bottle=result.dose.bottle;quantity='';mode='shortage';
+  }else close();
+ }
+ async function planned(item:SupplementItem,status:'taken'|'skipped'){
+  if(!canLog||busy)return;
+  busy=true;error='';
+  try{
+   const result=await nutritionApi<DoseResult>('/supplements/schedules/'+item.slotId+'/dose','POST',{
+    day,status,expectedBottleId:item.bottle.id,expectedDeclarationId:item.bottle.declarationId,
+    expectedMeal:item.meal,expectedQuantity:item.quantity});
+   afterDose(result);
+   await onsaved();
+  }catch(e){fail(e)}
+  finally{busy=false}
+ }
+ async function save(event:SubmitEvent){
+  event.preventDefault();
+  if(!mode||busy)return;
+  busy=true;error='';
+  try{
+   if(mode==='once'&&bottle){
+    afterDose(await nutritionApi<DoseResult>('/supplements/doses','POST',{
+     day,meal,quantity,bottleId:bottle.id,expectedDeclarationId:bottle.declarationId}));
+   }else if(mode==='schedule'&&bottle){
+    await nutritionApi('/supplements/schedules','POST',{start,weekdays,bottleId:bottle.id,meal:destination,quantity});
+    close();
+   }else if(mode==='switch'&&active&&bottle){
+    await nutritionApi('/supplements/schedules/'+active.slotId,'PUT',{day,scope,bottleId:bottle.id,quantity});
+    close();
+   }else if(mode==='move'&&active){
+    await nutritionApi('/supplements/schedules/'+active.slotId,'PUT',{day,scope,meal:destination});
+    close();
+   }else if(mode==='end'&&active){
+    await nutritionApi('/supplements/schedules/'+active.slotId+'/end','POST',{firstDayWithoutDose:start});
+    close();
+   }else if(mode==='edit'&&active){
+    afterDose(await nutritionApi<DoseResult>('/supplements/doses/'+active.id,'PATCH',{quantity,expectedRevision:active.revision}));
+   }else if(mode==='shortage'&&bottle){
+    await nutritionApi('/supplements/bottles/'+bottle.id+'/stock','POST',{mode:'set',quantity});
+    close();
+   }
+   await onsaved();
+  }catch(e){fail(e)}
+  finally{busy=false}
+ }
+ async function undo(){
+  if(!active||busy)return;
+  busy=true;error='';
+  try{
+   await nutritionApi('/supplements/doses/'+active.id+'/undo','POST',{expectedRevision:active.revision});
+   close();
+   await onsaved();
+  }catch(e){fail(e)}
+  finally{busy=false}
+ }
+ async function explain(name:string){
+  if(explaining)return;
+  const current=active?.id;
+  explaining=name;
+  try{
+   const response=await nutritionApi<{explanation:string|null;sources:string[]}>('/supplements/ai/explanation','POST',{name});
+   if(mode==='explain'&&active?.id===current)explanations[name]=response;
+  }catch(e){
+   if(mode==='explain'&&active?.id===current)explanations[name]={explanation:null,sources:[],error:'Prošireno objašnjenje trenutačno nije dostupno.'};
+  }finally{if(active?.id===current)explaining=''}
+ }
+</script>
+
+<div class="meal-supplements">
+ {#if items.length}
+ <ul aria-label="Dodaci prehrani u obroku">
+  {#each items as item (item.slotId??item.id)}
+   <li>
+    <div class="row-title">
+     {#if item.bottle.hasFront}<img src={bottlePhoto(item.bottle,'thumbnail')} alt="" loading="lazy"/>{/if}
+     <div>
+      {#if item.status==='taken'}<button type="button" class="taken-title" disabled={busy} onclick={()=>open('edit',item)}>{itemName(item.bottle)}</button>
+      {:else}<strong>{itemName(item.bottle)}</strong>{/if}
+      <small>{item.status==='taken'?'Uzeto':item.status==='skipped'?'Preskočeno':'Planirano'} · {fmt(item.quantity,3)} {supplementUnits[item.bottle.declaration.unit]}</small>
+      <small>{stockLabel(item.bottle)} · porcija {fmt(item.bottle.declaration.servingSize,3)} {supplementUnits[item.bottle.declaration.unit]}</small>
+      {#if item.status!=='taken'}<small>{supplementStrength(item.bottle.declaration)}</small>{/if}
+      <small>{item.ingredients.map(ingredient=>ingredient.name+' '+(ingredient.amount===null?'(količina nepoznata)':simpleAmount(ingredient.amount,ingredient.unit))).join(' · ')}</small>
+     </div>
+    </div>
+    <div class="actions">
+     {#if enabled&&canLog&&item.status!=='taken'}
+      <button class="btn" type="button" disabled={busy} onclick={()=>planned(item,'taken')}>{item.status==='skipped'?'Označi kao uzeto':'Uzeto'}</button>
+      {#if item.status==='planned'}<button class="btn" type="button" disabled={busy} onclick={()=>planned(item,'skipped')}>Preskoči</button>{/if}
+     {/if}
+     <button class="btn" type="button" disabled={busy} onclick={()=>open('explain',item)}>Čemu služi</button>
+     {#if item.slotId&&item.status!=='taken'}
+      <details>
+       <summary>Raspored i proizvod</summary>
+       <div class="actions">
+        <button class="btn" type="button" disabled={busy} onclick={()=>open('switch',item)}>Promijeni bočicu</button>
+        <button class="btn" type="button" disabled={busy} onclick={()=>open('move',item)}>Premjesti u drugi obrok</button>
+        <button class="btn" type="button" disabled={busy} onclick={()=>open('end',item)}>Završi raspored</button>
+       </div>
+      </details>
+     {:else if item.slotId}
+      <button class="btn" type="button" disabled={busy} onclick={()=>open('end',item)}>Završi raspored</button>
+     {/if}
+    </div>
+   </li>
+  {/each}
+ </ul>
+ {/if}
+ {#if enabled}
+  <div class="actions">
+   {#if canLog}<button class="btn" type="button" disabled={busy} onclick={()=>open('once')}>Dodaj suplement</button>{/if}
+   <button class="btn" type="button" disabled={busy} onclick={()=>open('schedule')}>Rasporedi dodatak</button>
+  </div>
+ {/if}
+ {#if error&&!mode}<p role="alert">{error}</p>{/if}
+</div>
+
+{#if mode}
+ <SupplementDialog title={titles[mode]} {busy} {close}>
+  {#if mode==='explain'&&active}
+   <p>{itemName(active.bottle)}</p>
+   <ul class="descriptions">
+    {#each active.ingredients as ingredient}
+     <li><strong>{ingredient.name}</strong>
+      {#if ingredient.info}
+       {@const extended=explanations[ingredient.name]}
+       <p>{ingredient.info.description}</p><p class="quiet">{ingredient.info.conditions}</p>
+       <a href={ingredient.info.source} target="_blank" rel="noreferrer">{ingredient.info.sourceName}</a>
+       <button class="btn" type="button" disabled={!!explaining} onclick={()=>explain(ingredient.name)}>Objasni detaljnije</button>
+       {#if explaining===ingredient.name}<p role="status">Učitavam objašnjenje…</p>{/if}
+       {#if extended}<p role="status">{extended.error??extended.explanation??'Nema provjerljivog opisa'}</p>{/if}
+      {:else}<p>Nema provjerljivog opisa</p>{/if}
+     </li>
+    {/each}
+   </ul>
+  {:else}
+   <form class="nutrition-form" onsubmit={save}>
+    {#if mode==='shortage'&&bottle}
+     <p>Doza je evidentirana. Dostupna zaliha nije pokrila cijelu dozu.</p>
+     <label>Koliko je preostalo nakon doze? · {supplementUnits[bottle.declaration.unit]}
+      <input bind:value={quantity} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} required/>
+     </label>
+    {/if}
+    {#if mode==='once'||mode==='schedule'||mode==='switch'}
+     {#if loading}<p role="status">Učitavam spremljene proizvode…</p>
+     {:else}
+      <SupplementBottlePicker bottles={options} selected={bottle?.id??''} onchange={choose}/>
+      {#if !options.length}<a href="#nutrition-inventory" onclick={close}>Otvori Zalihe i dodaj proizvod</a>{/if}
+     {/if}
+    {/if}
+    {#if bottle&&['once','schedule','switch','edit'].includes(mode)}
+     <p>Porcija na deklaraciji · {fmt(bottle.declaration.servingSize,3)} {supplementUnits[bottle.declaration.unit]}</p>
+     <label>{mode==='schedule'?'Planirana količina':'Količina za unos'} · {supplementUnits[bottle.declaration.unit]}
+      <input bind:value={quantity} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} required/>
+     </label>
+    {/if}
+    {#if mode==='schedule'||mode==='move'}
+     <label>Obrok<select bind:value={destination}>{#each meals as target}<option value={target.key}>{target.label}</option>{/each}</select></label>
+    {/if}
+    {#if mode==='schedule'}
+     <label>Od datuma <input type="date" bind:value={start} required/></label>
+     <fieldset><legend>Dani u tjednu</legend>
+      <div class="day-options">
+       {#each dayNames as title,index}<label><input type="checkbox" value={index} bind:group={weekdays}/> {title}</label>{/each}
+      </div>
+     </fieldset>
+    {/if}
+    {#if mode==='switch'||mode==='move'}
+     <fieldset><legend>Primijeni od {day}</legend>
+      <label class="inline"><input type="radio" value="today" bind:group={scope}/> Samo danas</label>
+      <label class="inline"><input type="radio" value="future" bind:group={scope}/> Od danas nadalje</label>
+     </fieldset>
+    {/if}
+    {#if mode==='end'}<label>Prvi datum bez planirane doze<input type="date" bind:value={start} required/></label>{/if}
+    {#if error}<p role="alert">{error}</p>{/if}
+    <div class="actions">
+      <button class="btn" disabled={busy||loading||(['once','schedule','switch'].includes(mode)&&(!bottle||!options.length))||(mode==='schedule'&&!weekdays.length)}>
+       {mode==='edit'?'Spremi količinu':mode==='end'?'Završi raspored':mode==='shortage'?'Ispravi stanje':'Spremi'}
+      </button>
+      {#if mode==='edit'}<button class="btn" type="button" disabled={busy} onclick={undo}>Poništi unos</button>{/if}
+    </div>
+   </form>
+  {/if}
+ </SupplementDialog>
+{/if}
+
+<style>
+ .meal-supplements,form,fieldset,.meal-supplements li{display:grid;gap:8px;min-width:0}
+ .meal-supplements{margin-top:8px}
+ .meal-supplements ul,.descriptions{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+ .meal-supplements li,.descriptions li{border:1px solid var(--line);border-radius:8px;padding:8px;overflow-wrap:anywhere}
+ .row-title{display:flex;align-items:flex-start;gap:8px}
+ .row-title>div{display:grid;gap:3px}
+ .row-title img{width:36px;height:36px;object-fit:contain;border-radius:6px}
+ .actions,.day-options{display:flex;flex-wrap:wrap;gap:6px}
+ .meal-supplements details{width:100%}
+ .meal-supplements summary{min-height:44px;align-content:center;cursor:pointer}
+ .taken-title{padding:0;text-align:left;background:none;border:0;color:var(--text);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+ .descriptions p{margin:5px 0}
+ .descriptions a,.descriptions button{display:inline-flex;align-items:center;margin-right:8px}
+ button,.descriptions a{min-height:44px}
+ small{color:var(--muted)}
+ fieldset{margin:0;border:1px solid var(--line);border-radius:8px;padding:8px}
+ label{display:grid;gap:4px}
+ label.inline,.day-options label{display:flex;align-items:center;gap:5px;min-height:44px}
+</style>

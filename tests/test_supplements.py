@@ -1,0 +1,311 @@
+import sqlite3
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing, contextmanager
+from datetime import date, timedelta
+from pathlib import Path
+
+from nutrition.migrations import MIGRATIONS, migration_19
+from nutrition.repository import DomainError
+from nutrition.service import NutritionService
+from nutrition.supplement_micros import diary_micros, supplement_micros
+from nutrition.supplement_models import Declaration
+from nutrition.supplements import SupplementService, daily_supplements
+
+
+class SupplementTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.db = Path(self.temp.name) / 'supplements.sqlite3'
+        self.today = date(2026, 10, 25)  # Europe/Zagreb returns to standard time.
+        with self.connection() as db:
+            for version, migration in MIGRATIONS.items():
+                if version < 19:
+                    migration(db)
+            db.execute("INSERT INTO nutrition_diary_days VALUES ('2026-10-24',1)")
+            migration_19(db)
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+            self.assertFalse(db.execute('PRAGMA foreign_key_check').fetchall())
+            self.assertEqual(db.execute('SELECT * FROM nutrition_diary_days').fetchall(), [('2026-10-24', 1)])
+        self.nutrition = NutritionService(self.connection, lambda: self.today)
+        self.s = SupplementService(self.nutrition)
+
+    @contextmanager
+    def connection(self):
+        with closing(sqlite3.connect(self.db, timeout=10)) as db, db:
+            db.execute('PRAGMA foreign_keys=ON')
+            yield db
+
+    def package(self, key, stock=60, serving=2, amount='100', unit='capsule', old=None, separate=False):
+        data = dict(declaration=Declaration(name=key, brand='QA', unit=unit, servingSize=serving,
+                   ingredients=[dict(name='Magnezij', amount=amount, unit='mg')]).model_dump(),
+                   tracking=True, quantity=stock)
+        if old:
+            data.update(expectedDeclarationId=old['declarationId'], addBottle=separate)
+        return self.s.save_package(key, data, {}, old['id'] if old else None)['bottle']
+
+    def slot(self, key, bottle, meal='breakfast', quantity=1, start=None):
+        return self.s.create_slot(key, dict(start=start or self.today, weekdays=set(range(7)),
+            bottleId=bottle['id'], meal=meal, quantity=quantity))['slotId']
+
+    def one(self, key, bottle, quantity=1, day=None):
+        return self.s.log(key, dict(day=day or self.today, bottleId=bottle['id'], meal='lunch',
+            expectedDeclarationId=bottle['declarationId'], quantity=quantity))
+
+    def planned(self, key, slot, bottle, status='taken', day=None):
+        item = next(i for i in self.items(day) if i['slotId'] == slot)
+        return self.s.log(key, dict(day=day or self.today, status=status, expectedMeal=item['meal'],
+            expectedQuantity=item['quantity'], expectedBottleId=bottle['id'],
+            expectedDeclarationId=bottle['declarationId']), slot)
+
+    def stock(self, bottle):
+        with self.connection() as db:
+            return next(item['stock'] for item in self.s.catalogue(db) if item['id'] == bottle['id'])
+
+    def items(self, day=None):
+        with self.connection() as db:
+            return daily_supplements(db, day or self.today)
+
+    def test_skip_one_click_and_repeated_confirmation_posted_to_yesterday(self):
+        bottle = self.package('Multi', stock=10, serving=1)
+        yesterday = self.today - timedelta(days=1)
+        slot = self.slot('večera', bottle, 'dinner', start=yesterday)
+        self.planned('skip', slot, bottle, 'skipped', yesterday)
+        self.assertEqual(self.items(yesterday)[0]['status'], 'skipped')
+        self.assertEqual(self.stock(bottle), '10')
+        with ThreadPoolExecutor(4) as pool:
+            result = list(pool.map(lambda i: self.planned(f'confirm{i}', slot, bottle, day=yesterday), range(4)))
+        self.assertEqual(len({r['dose']['id'] for r in result}), 1)
+        self.assertEqual(self.items(yesterday)[0]['meal'], 'dinner')
+        self.assertEqual(self.items()[0]['status'], 'planned')
+        self.assertEqual(self.stock(bottle), '9')
+        with self.connection() as db:
+            diary = self.nutrition.diary(db, yesterday)
+        self.assertEqual(diary['micronutrients'][0]['value'], '100')
+        self.assertEqual(diary['entries'], [])
+
+    def test_one_off_edit_undo_add_and_independent_meals(self):
+        bottle = self.package('Multi')
+        self.slot('breakfast', bottle)
+        item = self.one('log', bottle, 2)['dose']
+        self.assertEqual(item['ingredients'][0]['amount'], '100')
+        self.assertEqual(self.one('log', bottle, 2)['dose']['id'], item['id'])
+        self.assertEqual(self.stock(bottle), '58')
+        changed = self.s.change_dose('edit', item['id'], dict(quantity=1, expectedRevision=1))
+        self.assertEqual(changed['dose']['ingredients'][0]['amount'], '50')
+        self.assertEqual(self.stock(bottle), '59')
+        for key in ('undo', 'undo', 'undo-again'):
+            self.s.change_dose(key, item['id'], dict(expectedRevision=2))
+        self.assertEqual(self.stock(bottle), '60')
+        self.assertEqual([x['meal'] for x in self.items()], ['breakfast'])
+        self.s.stock('receipt', bottle['id'], dict(mode='add', quantity=90))
+        self.assertEqual(self.stock(bottle), '150')
+
+    def test_preference_and_actual_deduction(self):
+        for food in (False, True):
+            for ignore in (False, True):
+                with self.connection() as db:
+                    profile = self.nutrition.profile(db)
+                saved = self.nutrition.save_diary_stock_preference(dict(expectedVersion=profile['version'], ignoreDiaryStockShortages=food))
+                self.nutrition._update_profile_settings(saved['version'], ignoreSupplementStockShortages=ignore)
+                bottle = self.package(f'Min {food} {ignore}', stock=0 if food else 1)
+                result = self.one(f'log {food} {ignore}', bottle, 2)
+                self.assertEqual(result['stockShortage'], not ignore)
+                change = self.s.change_dose(f'edit {food} {ignore}', result['dose']['id'], dict(quantity=1, expectedRevision=1))
+                self.assertEqual(self.stock(bottle), '0')
+                self.s.change_dose(f'undo {food} {ignore}', result['dose']['id'], dict(expectedRevision=change['dose']['revision']))
+                self.assertEqual(self.stock(bottle), '0' if food else '1')
+                with self.connection() as db:
+                    profile = self.nutrition.profile(db)
+                self.assertEqual(profile['ignoreDiaryStockShortages'], food)
+                self.assertEqual(profile['ignoreSupplementStockShortages'], ignore)
+
+    def test_move_and_switch_bottles_without_rewriting_history(self):
+        first = self.package('Stara', stock=5, serving=1)
+        slot = self.slot('breakfast', first)
+        other_slot = self.slot('dinner', first, 'dinner')
+        second = self.package('Nova', serving=1, amount='150', old=first, separate=True)
+        self.assertEqual(self.items()[0]['bottle']['id'], first['id'])
+        self.s.amend_slot('move', slot, dict(day=self.today, scope='today', bottleId=None, meal='lunch', quantity=None))
+        self.s.amend_slot('change', slot, dict(day=self.today, scope='future', bottleId=second['id'], meal=None, quantity=1))
+        tomorrow = self.today + timedelta(days=1)
+        self.assertEqual(self.items()[0]['meal'], 'lunch')
+        self.assertEqual(self.items(tomorrow)[0]['meal'], 'breakfast')
+        self.assertEqual(self.items(tomorrow)[0]['bottle']['id'], second['id'])
+        old_dose = self.planned('old', other_slot, first)['dose']
+        new_dose = self.planned('new', slot, second)['dose']
+        self.assertEqual([self.stock(first), self.stock(second)], ['4', '59'])
+        self.assertEqual([old_dose['ingredients'][0]['amount'], new_dose['ingredients'][0]['amount']], ['100', '150'])
+        self.s.change_dose('undo-old', old_dose['id'], dict(expectedRevision=1))
+        self.assertEqual([self.stock(first), self.stock(second)], ['5', '59'])
+        self.s.end_slot('end', slot, tomorrow)
+        self.assertEqual([item['slotId'] for item in self.items(tomorrow)], [other_slot])
+        later = self.package('Nova deklaracija', amount='200', serving=1, old=second)
+        self.assertEqual(self.stock(later), '59')
+        self.assertEqual(next(i for i in self.items() if i['id'] == new_dose['id'])['ingredients'][0]['amount'], '150')
+        with self.assertRaises(DomainError):
+            self.one('future', later, day=tomorrow)
+
+    def test_unknown_micro_amount_merges_only_equivalent_values(self):
+        source = [[dict(name='Magnezij', unit='mg', value='210', group='minerals', partial=False)]]
+        unknown = self.package('Nepoznata količina', amount=None)
+        known = self.package('Poznata količina')
+        self.one('log1', unknown)
+        self.one('log2', known)
+        row = diary_micros(source, self.items())[0]
+        self.assertEqual(row['value'], '260')
+        self.assertTrue(row['partial'])
+        self.assertTrue(row['sources']['supplementUnknown'])
+        self.assertEqual(row['sources']['food'], '210')
+        self.assertEqual(row['sources']['supplements'], '50')
+        self.assertEqual(self.stock(unknown), '59')
+        micros = supplement_micros([
+            dict(name='Vitamin B12', amount='0.005', unit='mg'),
+            dict(name='Magnezijev citrat', amount='100', unit='mg'),
+            dict(name='Vitamin A', amount='500', unit='ug RAE'),
+            dict(name='Vitamin A (IU)', amount='200', unit='IU'),
+        ])
+        self.assertEqual([(x['name'], x['value'], x['unit']) for x in micros],
+                         [('Vitamin B12','5','ug'), ('Vitamin A (RAE)','500','ug'), ('Vitamin A (IU)','200','IU')])
+
+    def test_exact_package_photos_are_bound_to_declaration_revision(self):
+        import base64
+        from io import BytesIO
+        from PIL import Image
+        from nutrition.supplement_models import Package
+        from nutrition.supplement_routes import package_images
+
+        def jpeg(color):
+            output = BytesIO()
+            Image.new('RGB', (120, 80), color).save(output, 'JPEG')
+            return output.getvalue()
+
+        front, label = jpeg('green'), jpeg('white')
+        data = Package(declaration={'name':'Foto','unit':'capsule','servingSize':2,'ingredients':[
+            {'name':'Magnezij','amount':'100','unit':'mg'}]},
+            front=base64.b64encode(front).decode(),label=base64.b64encode(label).decode())
+        saved = self.s.save_package('photos', data.model_dump(), package_images(data))['bottle']
+        self.assertTrue(saved['hasFront'] and saved['hasLabel'])
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT front_image,label_image FROM supplement_declarations').fetchone(),
+                             (front,label))
+        changed = self.package('Foto potvrđeno ručno', amount='150', old=saved)
+        self.assertTrue(changed['hasFront'])
+        self.assertFalse(changed['hasLabel'])
+        with self.connection() as db:
+            old_label = db.execute('SELECT label_image FROM supplement_declarations WHERE id=?',(saved['declarationId'],)).fetchone()
+        self.assertEqual(old_label[0],label)
+
+    def test_label_second_pass_uses_both_images_and_preserves_partial_draft_on_failure(self):
+        from io import BytesIO
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from PIL import Image
+        from nutrition.supplement_ai import Transcription, review_label, explain
+        default = dict(name='Foto',brand='QA',unit='capsule',servingSize='2',basis='serving',
+                       needsReview=['Cink · količina nečitka'])
+        raw = Transcription(**default, ingredients=[dict(name='Vitamin B12',amount='2,5',unit='mg'),
+                                                    dict(name='Cink',amount=None,unit='mg')])
+        corrected = Transcription(**default, ingredients=[dict(name='Vitamin B12',amount='2.5',unit='ug'),
+                                                          dict(name='Cink',amount=None,unit='mg')])
+        def jpeg(color):
+            output = BytesIO()
+            Image.new('RGB', (120, 80),color).save(output, 'JPEG')
+            return output.getvalue()
+
+        core=SimpleNamespace(OPENAI_API_KEY='synthetic-key',ENV={})
+        front,label=jpeg('green'),jpeg('white')
+        with patch('nutrition.supplement_ai.budgeted_analysis', side_effect=lambda *args: args[-1]()):
+            with patch('nutrition.supplement_ai.request_image', side_effect=[raw,corrected]) as adapter:
+                result=review_label(core,self.nutrition,'two-photo',front,label)
+            self.assertEqual(adapter.call_count,2)
+            self.assertEqual(len(adapter.call_args.args[2]),2)
+            self.assertEqual(result['draft']['basis'],'serving')
+            self.assertEqual(result['draft']['servingSize'],'2')
+            self.assertEqual(result['draft']['ingredients'][0]['unit'],'ug')
+            self.assertIsNone(result['draft']['ingredients'][1]['amount'])
+            self.assertIn({'field':'ingredients.0.unit','original':'mg','corrected':'ug'},result['corrections'])
+            with patch('nutrition.supplement_ai.request_image',side_effect=[raw,DomainError('synthetic unavailable')]):
+                fallback=review_label(core,self.nutrition,'fallback',front,label)
+            self.assertFalse(fallback['verified'])
+            self.assertEqual(fallback['draft']['ingredients'][0]['amount'],'2.5')
+            with patch('nutrition.supplement_ai.request_ai_output') as adapter:
+                self.assertEqual(explain(core,self.nutrition,'unknown','QA tvar bez javnog izvora'),
+                                 {'explanation':None,'sources':[]})
+                adapter.assert_not_called()
+
+    def test_scoped_replacement_preserves_quantity_and_future_weekdays(self):
+        old = self.package('Prva marka', stock=10, serving=1)
+        new = self.package('Druga marka', stock=7, serving=2, amount='150')
+        powder = self.package('Prah', stock=20, serving=5, unit='g')
+        slot = self.slot('morning', old)
+        tomorrow = self.today + timedelta(days=1)
+        self.s.amend_slot('only', slot, dict(day=self.today, scope='today',
+                         bottleId=new['id'], meal=None, quantity=1))
+        self.assertEqual(self.items()[0]['ingredients'][0]['amount'], '75')
+        self.assertEqual(self.items(tomorrow)[0]['bottle']['id'], old['id'])
+        self.assertEqual([self.stock(old),self.stock(new)], ['10','7'])
+        self.s.amend_slot('future-powder', slot, dict(day=self.today, scope='future',
+                         bottleId=powder['id'], meal=None, quantity=4))
+        self.s.amend_slot('future-meal', slot, dict(day=self.today, scope='future',
+                         bottleId=None, meal='lunch', quantity=None))
+        self.assertEqual(self.items(tomorrow)[0]['meal'], 'lunch')
+        self.assertEqual(self.items(tomorrow)[0]['quantity'], '4')
+        self.assertEqual(self.items(tomorrow)[0]['bottle']['id'], powder['id'])
+        dose=self.planned('powder-dose',slot,powder)['dose']
+        self.assertEqual(dose['ingredients'][0]['amount'],'80')
+        self.assertEqual(self.stock(powder),'16')
+        self.s.change_dose('undo-powder',dose['id'],dict(expectedRevision=dose['revision']))
+        self.assertEqual(self.items()[0]['status'],'planned')
+        self.assertEqual(self.stock(powder),'20')
+
+    def test_correct_stock_after_confirming_when_bottle_is_empty(self):
+        bottle=self.package('Correct-stock', stock=7, serving=1)
+        first=self.one('first-stock',bottle)['dose']
+        self.assertEqual(self.stock(bottle),'6')
+        self.s.stock('set-five',bottle['id'],dict(mode='set',quantity=5))
+        second=self.one('second-stock',bottle)['dose']
+        self.assertEqual(self.stock(bottle),'4')
+        self.assertEqual(first['ingredients'],second['ingredients'])
+        self.s.stock('set-zero',bottle['id'],dict(mode='set',quantity=0))
+        result=self.one('zero-stock',bottle)
+        self.assertTrue(result['stockShortage'])
+        self.assertEqual(self.stock(bottle),'0')
+        self.s.stock('known-four-after-dose',bottle['id'],dict(mode='set',quantity=4))
+        zero_dose=result['dose']
+        self.s.change_dose('undo-zero-stock',zero_dose['id'],dict(expectedRevision=1))
+        self.assertEqual(self.stock(bottle),'4')
+        self.assertEqual(len(self.items()),2)
+
+
+    def test_confirm_rejects_outdated_meal_before_changing_stock(self):
+        bottle = self.package('Promijenjeni plan', stock=2)
+        slot = self.slot('move', bottle)
+        self.s.amend_slot('move-lunch',slot,dict(day=self.today,scope='today',bottleId=None,meal='lunch',quantity=None))
+        with self.assertRaises(DomainError):
+            self.s.log('stale-breakfast',dict(day=self.today,status='taken',expectedMeal='breakfast',
+                expectedQuantity='1',expectedBottleId=bottle['id'],expectedDeclarationId=bottle['declarationId']),slot)
+        self.assertEqual(self.stock(bottle),'2')
+        self.assertEqual(self.items()[0]['status'],'planned')
+
+    def test_application_rollback_and_reupgrade_keep_records_entered_on_v19(self):
+        from scripts.rollback_supplements import downgrade
+        bottle = self.package('Bočica tijekom v19', stock=8)
+        self.one('before-rollback', bottle, quantity=2)
+        with self.connection() as db:
+            db.execute('PRAGMA user_version=19')
+        with self.connection() as db:
+            downgrade(db)
+        with self.connection() as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (18,))
+            db.execute("INSERT INTO nutrition_diary_days VALUES ('2026-10-25',1)")
+            migration_19(db)
+            db.execute('PRAGMA user_version=19')
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchall(), [('ok',)])
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+            self.assertEqual(db.execute("SELECT complete FROM nutrition_diary_days WHERE entry_date='2026-10-25'").fetchone(), (1,))
+        self.assertEqual(self.stock(bottle), '6')
+        self.assertEqual(self.items()[0]['ingredients'][0]['amount'], '100')

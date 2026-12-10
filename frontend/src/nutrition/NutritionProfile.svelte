@@ -74,13 +74,14 @@
  let preferFrozen=$state(false);
  let expectedVersion=0;
  let stockError=$state('');
- async function toggleStockPreference(){
+ async function toggleStockPreference(supplements=false){
    if(busy)return;
    busy=true;stockError='';
    try{
-     const updated=await nutritionApi<Profile>('/profile/diary-stock','PUT',{
-       expectedVersion,ignoreDiaryStockShortages:!profile.ignoreDiaryStockShortages
-     });
+     const path=supplements?'/profile/supplement-stock-preference':'/profile/diary-stock';
+     const setting=supplements?{ignoreSupplementStockShortages:!profile.ignoreSupplementStockShortages}
+       :{ignoreDiaryStockShortages:!profile.ignoreDiaryStockShortages};
+     const updated=await nutritionApi<Profile>(path,'PUT',{expectedVersion,...setting});
      expectedVersion=updated.version;
      onprofilesaved(updated);
    }catch(cause){stockError=cause instanceof Error?cause.message:'Postavka zaliha nije spremljena.'}
@@ -191,10 +192,15 @@
  <fieldset class="calorie-goal">
    <legend>Dnevnik prehrane</legend>
    <button type="button" class="btn automatic-goal-switch" role="switch" aria-checked={profile.ignoreDiaryStockShortages??false}
-     aria-describedby="diary-stock-help" disabled={busy} onclick={toggleStockPreference}>
+     aria-describedby="diary-stock-help" disabled={busy} onclick={()=>toggleStockPreference()}>
      <span>Zanemari upozorenje o preniskim zalihama</span><span class="automatic-goal-track" aria-hidden="true"></span>
    </button>
    <small id="diary-stock-help">Postavka se sprema odmah. Kad je uključena, unos se sprema bez dodatne potvrde. Sa zalihe se skida samo raspoloživa količina.</small>
+   <button type="button" class="btn automatic-goal-switch" role="switch" aria-checked={profile.ignoreSupplementStockShortages??false}
+     aria-describedby="supplement-stock-help" disabled={busy} onclick={()=>toggleStockPreference(true)}>
+     <span>Ignoriraj zalihe suplemenata</span><span class="automatic-goal-track" aria-hidden="true"></span>
+   </button>
+   <small id="supplement-stock-help">Sakrij upozorenja o manjku suplemenata pri unosu. Dostupna zaliha i dalje se skida.</small>
    {#if stockError}<p role="alert" class="error">{stockError}</p>{/if}
  </fieldset>
  <form class="nutrition-form" onsubmit={save}>

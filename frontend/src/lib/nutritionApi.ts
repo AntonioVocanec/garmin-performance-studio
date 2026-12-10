@@ -1,3 +1,4 @@
+import type {SupplementItem} from './supplements';
 import { DashboardApiError, requestJson } from './api';
 export type LabelNutrient = 'sugars'|'addedSugars'|'saturatedFat';
 export type Nutrients = Record<'kcal'|'protein'|'carbs'|'fat'|'fiber', string|null> & Partial<Record<LabelNutrient,string|null>>;
@@ -126,7 +127,7 @@ export interface DiaryPlan {version:number;recipeVersionId:string;status:'planne
 export interface PlanHistoryItem {id:string;name:string;meal:string;quantity:string;plan:DiaryPlan}
 export interface Entry {id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
-export interface Diary extends NutritionComparison {planHistory?:PlanHistoryItem[];mealPhotos?:Record<string,string>;mealPhotoGallery?:Record<string,string[]>;mealPhotoLimit?:number;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
+export interface Diary extends NutritionComparison {supplements?:SupplementItem[];planHistory?:PlanHistoryItem[];mealPhotos?:Record<string,string>;mealPhotoGallery?:Record<string,string[]>;mealPhotoLimit?:number;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
 export interface MealSetting {name:string;enabled:boolean}
 export interface WeightGoal {
   id:string;startedOn:string;startMeasurementOn:string;startKg:string;targetKg:string;
@@ -145,7 +146,7 @@ export interface GarminCalorieGoal {
   provisional:boolean;
 }
 export type MacroKey='carbs'|'protein'|'fat';
-export interface Profile extends Partial<Record<LabelNutrient,string|null>> {version:number;mealSettings?:Record<string,MealSetting>;mealTargets?:MealTargets|null;calorieGoalMode?:CalorieGoalMode;macroShares?:Record<MacroKey,string>|null;micronutrientGoals?:Record<string,string>;calories?:string|null;protein?:string|null;carbs?:string|null;fat?:string|null;fiber?:string|null;restrictions?:string[];allergens?:string[];excludedFoods?:string[];methods?:string[];preferFrozen?:boolean;ignoreDiaryStockShortages?:boolean;mealsPerDay?:number|null;prepDays?:number|null;prepPortions?:number|null;sportsRules?:{trainingLabel:string;durationMinutes:number;extraCalories:string;extraCarbs:string}[];aiDailyRequests?:number;aiDailyTokens?:number}
+export interface Profile extends Partial<Record<LabelNutrient,string|null>> {version:number;mealSettings?:Record<string,MealSetting>;mealTargets?:MealTargets|null;calorieGoalMode?:CalorieGoalMode;macroShares?:Record<MacroKey,string>|null;micronutrientGoals?:Record<string,string>;calories?:string|null;protein?:string|null;carbs?:string|null;fat?:string|null;fiber?:string|null;restrictions?:string[];allergens?:string[];excludedFoods?:string[];methods?:string[];preferFrozen?:boolean;ignoreDiaryStockShortages?:boolean;ignoreSupplementStockShortages?:boolean;mealsPerDay?:number|null;prepDays?:number|null;prepPortions?:number|null;sportsRules?:{trainingLabel:string;durationMinutes:number;extraCalories:string;extraCarbs:string}[];aiDailyRequests?:number;aiDailyTokens?:number}
 export interface PlanEntry {linkedToShopping?:boolean;id:string;entry_date:string;meal:string;name:string;recipe_version_id:string;portions:string;status:string;version:number;nutrients:Nutrients}
 export interface ShoppingItem {id:string;food_id:string;name:string;unit:string;quantity:string;required:string;packageSize:string|null;checked:boolean;received:boolean;version:number;archived?:boolean}
 export interface Shopping {id:string;name:string;items:ShoppingItem[]}
@@ -166,16 +167,18 @@ export function validateShoppingPreview(value:unknown):ShoppingPreviewItem[]{
   return value.filter(item=>Number(item.quantity)>0);
 }
 export interface EnergyWorkout {isSauna?:boolean;name:string|null;type:string|null;activeCalories:number|null;calories:number|null}
-export interface Energy {continuation?:string|null;availabilityReason?:'timeout'|'unavailable'|null;status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;workouts?:EnergyWorkout[];workoutStatus?:'available'|'partial'|'unavailable';history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
+export interface Energy {continuation?:string|null;continuationDeferred?:boolean;availabilityReason?:'timeout'|'unavailable'|null;status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;workouts?:EnergyWorkout[];workoutStatus?:'available'|'partial'|'unavailable';history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
 export interface Overview {diary:Diary;profile:Profile;meals:PlanEntry[];portions:Lot[];lowStock:Food[]}
 import {changedNutrition, dailyRevision} from './dailyNutritionCache';
 const pending = new Map<string,string>();
-const decimalKeys=new Set(['quantity','kcal','protein','carbs','fat','fiber','sugars','addedSugars','saturatedFat','calories','portions','gramsPerUnit','minimumQuantity','cost','packageSize','cookedMass','extraCalories','extraCarbs','value','budget']);
+const decimalKeys=new Set(['quantity','servingSize','amount','kcal','protein','carbs','fat','fiber','sugars','addedSugars','saturatedFat','calories','portions','gramsPerUnit','minimumQuantity','cost','packageSize','cookedMass','extraCalories','extraCarbs','value','budget']);
 function normalizeDecimals(value:unknown,key=''):unknown {if(typeof value==='string'&&decimalKeys.has(key)&&/^\d+,\d+$/.test(value.trim()))return value.trim().replace(',','.');if(Array.isArray(value))return value.map(v=>normalizeDecimals(v));if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,normalizeDecimals(v,k)]));return value}
 export async function nutritionApi<T>(path:string,method='GET',body?:unknown,signal?:AbortSignal):Promise<T>{
   const revision = dailyRevision();
   body=normalizeDecimals(body);
-  const fingerprint=method+path+JSON.stringify(body),write=method==='POST'&&path!=='/recipes/nutrition-preview'&&!path.endsWith('/scale-preview');
+  const fingerprint=method+path+JSON.stringify(body);
+  const supplements = path.startsWith('/supplements/');
+  const write = supplements ? method !== 'GET' : method==='POST' && path!=='/recipes/nutrition-preview' && !path.endsWith('/scale-preview');
   let key=pending.get(fingerprint);
   if(write&&!key){
     if(pending.size>=128)throw new Error('Previše je zahtjeva s nepotvrđenim ishodom. Ponovi raniji zahtjev ili provjeri spremljene unose.');
@@ -194,7 +197,8 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
   if (method !== 'GET') {
     const saved = result.data as Partial<Diary> | null;
     const day = saved?.date ?? (body as {date?:string}|undefined)?.date;
-    if (path === '/profile' || path === '/profile/meal-settings' || path === '/profile/diary-stock' || path === '/adaptive/apply') changedNutrition('profile');
+    if (path === '/profile' || path === '/profile/meal-settings' || path === '/profile/diary-stock' || path === '/profile/supplement-stock-preference' || path === '/adaptive/apply') changedNutrition('profile');
+    else if (supplements && !path.includes('/ai/')) changedNutrition('diary:*');
     else if (/^\/diary\/(entries|ai-meal-entries|photo-entries|repeat-meal|days)(\/|$)/.test(path) || path.startsWith('/operations/')) {
       const full = revision === dailyRevision() && path.startsWith('/diary/days/') && Array.isArray(saved?.entries) && saved?.targets && saved?.nutrients;
       changedNutrition('diary:' + (day || '*'), full ? saved : undefined);

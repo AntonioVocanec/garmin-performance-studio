@@ -1,0 +1,241 @@
+import {expect, test} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+
+test('stock, calendar, diary, micronutrient source and undo round-trip', async ({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await mockDashboardApi(page);
+ await page.goto('/#nutrition-inventory');
+ const stock=page.getByRole('region',{name:'Dodaci prehrani'});
+ await stock.getByRole('button',{name:'Unesi ručno'}).click();
+ const edit=page.getByRole('dialog',{name:'Novi dodatak prehrani'});
+ await edit.getByLabel('Naziv proizvoda').fill('QA Multivitamin');
+ await edit.getByLabel('Brend').fill('QA');
+ await edit.getByLabel('Veličina porcije').fill('2');
+ await edit.getByLabel('Naziv sastojka').fill('Magnezij');
+ await edit.getByRole('textbox',{name:'Količina',exact:true}).fill('100');
+ await edit.getByRole('button',{name:'Dodaj sastojak'}).click();
+ await edit.getByLabel('Naziv sastojka').nth(1).fill('Vitamin B12');
+ await edit.getByRole('textbox',{name:'Količina',exact:true}).nth(1).fill('5');
+ await edit.getByRole('combobox',{name:'Jedinica',exact:true}).nth(1).selectOption('ug');
+ await edit.getByLabel('Prati zalihu').check();
+ await edit.getByLabel('Količina na zalihi').fill('60');
+ await edit.getByRole('button',{name:'Spremi proizvod'}).click();
+ await expect(stock.getByText('60 kaps.',{exact:true})).toBeVisible();
+
+ await page.locator('.quick-nav a[href="#nutrition-overview"]').click();
+ const breakfast=page.getByRole('region',{name:'Doručak',exact:true});
+ const lunch=page.getByRole('region',{name:'Ručak',exact:true});
+ await breakfast.getByRole('button',{name:'Rasporedi dodatak'}).click();
+ const plan=page.getByRole('dialog',{name:'Raspored dodatka'});
+ await plan.getByRole('button',{name:/QA Multivitamin/}).click();
+ await plan.getByRole('button',{name:'Spremi',exact:true}).click();
+ const slot=breakfast.getByRole('listitem').filter({hasText:'QA Multivitamin'});
+ await expect(slot).toContainText('Planirano');
+ const explanationCalls:string[]=[];
+ await page.route('**/api/nutrition/supplements/ai/explanation',route=>{
+  explanationCalls.push(route.request().postDataJSON().name);
+  return route.fulfill({status:503,json:{ok:false,error:'Privremeno nedostupno.'}});
+ });
+ await slot.getByRole('button',{name:'Čemu služi'}).click();
+ const info=page.getByRole('dialog',{name:'Čemu služi'});
+ await expect(info.getByRole('link',{name:'NIH Office of Dietary Supplements'})).toBeVisible();
+ await expect(info.getByRole('link',{name:/EUR-Lex/})).toBeVisible();
+ expect(explanationCalls).toEqual([]);
+ await info.getByRole('listitem').filter({hasText:'Magnezij'}).getByRole('button',{name:'Objasni detaljnije'}).click();
+ await expect(info.getByText('Prošireno objašnjenje trenutačno nije dostupno.')).toBeVisible();
+ await expect(info.getByRole('link',{name:'NIH Office of Dietary Supplements'})).toBeVisible();
+ expect(explanationCalls).toEqual(['Magnezij']);
+ await info.getByRole('button',{name:'Zatvori',exact:true}).press('Escape');
+ await expect(slot.getByRole('button',{name:'Čemu služi'})).toBeFocused();
+ await expect(slot).toContainText('Planirano');
+ await expect(slot).toContainText('Na zalihi 60 kaps.');
+ await slot.getByRole('button',{name:'Preskoči'}).click();
+ await expect(slot).toContainText('Preskočeno');
+ await expect(slot).toContainText('Na zalihi 60 kaps.');
+ await slot.getByRole('button',{name:'Označi kao uzeto'}).click();
+ await expect(slot).toContainText('Uzeto');
+ await expect(slot).toContainText('Na zalihi 58 kaps.');
+
+ await lunch.getByRole('button',{name:'Dodaj suplement'}).click();
+ const once=page.getByRole('dialog',{name:'Dodaj suplement'});
+ await once.getByRole('button',{name:/QA Multivitamin/}).click();
+ await once.getByLabel('Količina za unos').fill('1');
+ await once.getByRole('button',{name:'Spremi',exact:true}).click();
+ const added=lunch.getByRole('listitem').filter({hasText:'QA Multivitamin'});
+ await expect(added).toContainText('Uzeto');
+ await expect(added).toContainText('Na zalihi 57 kaps.');
+ await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+ const micro=page.locator('.reading').filter({hasText:'Magnezij'});
+ await expect(micro).toContainText('150 mg');
+ await expect(micro).toContainText('Dodaci 150 mg');
+ await micro.locator('summary').click();
+ await expect(micro.locator('.contribution').filter({hasText:'QA Multivitamin'})).toHaveCount(2);
+ await added.getByRole('button',{name:/QA Multivitamin/}).click();
+ await page.getByRole('dialog',{name:'Uredi uzetu dozu'}).getByRole('button',{name:'Poništi unos'}).click();
+ await expect(added).toHaveCount(0);
+ await expect(micro).toContainText('Dodaci 100 mg');
+ await page.locator('.quick-nav a[href="#nutrition-inventory"]').click();
+ await expect(stock.getByText('58 kaps.',{exact:true})).toBeVisible();
+ await stock.getByRole('button',{name:'Ispravi stanje'}).click();
+ const adjust=page.getByRole('dialog',{name:'Ispravi stanje'});
+ await adjust.getByLabel('Koliko stvarno imaš?').fill('0');
+ await adjust.getByRole('button',{name:'Spremi stanje'}).click();
+ await expect(stock.getByText('0 kaps.',{exact:true})).toBeVisible();
+ expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+});
+
+test('photo review stores both photos and lets the user correct the single draft', async ({page})=>{
+ await page.setViewportSize({width:1366,height:900});
+ await mockDashboardApi(page);
+ await page.route('**/api/nutrition/supplements/ai/label',async route=>{
+  const request=route.request().postDataJSON();
+  expect(request.photoConsent).toBe(true);
+  expect(request.front).not.toBe(request.label);
+  await route.fulfill({json:{ok:true,data:{verified:true,initial:{},corrections:[
+   {field:'ingredients.0.unit',original:'mg',corrected:'ug'}
+  ],draft:{name:'QA foto mineral',brand:'QA foto brend',unit:'capsule',servingSize:'2',basis:'serving',
+   ingredients:[{name:'Vitamin B12',amount:'2.5',unit:'ug'},{name:'Magnezij',amount:null,unit:'mg'}],
+   needsReview:['Magnezij · količina nečitka']}}}});
+ });
+ await page.goto('/#nutrition-inventory');
+ const stock=page.getByRole('region',{name:'Dodaci prehrani'});
+ await stock.getByRole('button',{name:'Fotografiraj deklaraciju'}).click();
+ const editor=page.getByRole('dialog',{name:'Novi dodatak prehrani'});
+ const jpeg=async (color:string,caption:string)=>Buffer.from(await page.evaluate(({color,caption})=>{
+  const c=document.createElement('canvas');c.width=640;c.height=480;const ctx=c.getContext('2d')!;
+  ctx.fillStyle=color;ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#101010';ctx.font='36px serif';ctx.fillText(caption,30,70);
+  return c.toDataURL('image/jpeg').split(',')[1];
+ },{color,caption}),'base64');
+ const front=await jpeg('#84bf99','QA foto brend');
+ const declaration=await jpeg('#ffffff','Vitamin B12 2,5 µg / 2 kapsule');
+ await editor.getByLabel('Prednja strana').setInputFiles({name:'front.jpg',mimeType:'image/jpeg',buffer:front});
+ await editor.getByLabel('Deklaracija',{exact:true}).setInputFiles({name:'label.jpg',mimeType:'image/jpeg',buffer:declaration});
+ await editor.getByLabel('Pošalji obje fotografije').check();
+ await editor.getByRole('button',{name:'Provjeri deklaraciju AI-jem'}).click();
+ await expect(editor.getByText('Jedinica · očitano mg → ispravljeno ug')).toBeVisible();
+ await expect(editor.getByText(/Magnezij · količina nečitka/)).toBeVisible();
+ await editor.getByRole('textbox',{name:'Količina',exact:true}).first().fill('3');
+ await editor.getByLabel('Pregledao/la sam očitanje').check();
+ await editor.getByRole('button',{name:'Spremi proizvod'}).click();
+ const product=stock.getByRole('listitem').filter({hasText:'QA foto mineral'});
+ await expect(product).toHaveCount(1);
+ await expect(product.locator('img')).toBeVisible();
+ await product.getByRole('button',{name:'Pogledaj deklaraciju'}).click();
+ const viewer=page.getByRole('dialog',{name:'Deklaracija · QA foto mineral'});
+ const url=await viewer.locator('img').getAttribute('src');
+ expect(await (await page.request.get(url!)).body()).toEqual(declaration);
+ await viewer.getByRole('slider').focus();
+ await viewer.getByRole('slider').press('End');
+ await expect.poll(()=>viewer.getByRole('region',{name:'Pomicanje deklaracije'}).evaluate(el=>el.scrollWidth-el.clientWidth)).toBeGreaterThan(0);
+ await viewer.getByRole('slider').press('Escape');
+ await expect(product.getByRole('button',{name:'Pogledaj deklaraciju'})).toBeFocused();
+});
+
+
+test('scoped bottle selection, unit change and a shortage use the displayed meal and date', async ({page})=>{
+ await mockDashboardApi(page);
+ await page.setViewportSize({width:390,height:844});
+ const write=async (path:string,data:object)=>{
+  const reply=await page.request.post('/api/nutrition/supplements'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+  expect(reply.ok()).toBe(true);
+  return (await reply.json()).data;
+ };
+ const first=(await write('/catalogue',{declaration:{name:'QA prva bočica',brand:'QA',unit:'capsule',
+  servingSize:1,basis:'unit',ingredients:[{name:'Magnezij',amount:'100',unit:'mg'}]},tracking:true,quantity:5})).bottle;
+ const second=(await write('/catalogue',{declaration:{name:'QA novi brend',brand:'Druga marka',unit:'capsule',
+  servingSize:2,basis:'serving',ingredients:[{name:'Magnezij',amount:'150',unit:'mg'}]},tracking:true,quantity:2})).bottle;
+ const powder=(await write('/catalogue',{declaration:{name:'QA prah',brand:'QA',unit:'g',
+  servingSize:5,basis:'serving',ingredients:[{name:'Kreatin',amount:'5',unit:'g'}]},tracking:true,quantity:0})).bottle;
+ await page.goto('/#nutrition-overview');
+ const date=await page.locator('#date').inputValue();
+ const tomorrow=new Date(date+'T12:00:00Z');tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
+ const next=tomorrow.toISOString().slice(0,10);
+ const slot=(await write('/schedules',{start:date,weekdays:[0,1,2,3,4,5,6],bottleId:first.id,meal:'breakfast',quantity:1})).slotId;
+ await page.reload();
+ const breakfast=page.getByRole('region',{name:'Doručak',exact:true});
+ const lunch=page.getByRole('region',{name:'Ručak',exact:true});
+ await breakfast.getByText('Raspored i proizvod',{exact:true}).click();
+ await breakfast.getByRole('button',{name:'Promijeni bočicu'}).click();
+ const picker=page.getByRole('dialog',{name:'Promijeni proizvod ili bočicu'});
+ await picker.getByRole('button',{name:/QA novi brend/}).click();
+ await expect(picker.getByLabel('Količina za unos')).toHaveValue('1');
+ await expect(picker.getByText(/Porcija na deklaraciji · 2/)).toBeVisible();
+ await picker.getByRole('button',{name:'Spremi',exact:true}).click();
+ await expect(breakfast.getByText(/QA novi brend/)).toBeVisible();
+ let following=await page.request.get('/api/nutrition/supplements/day/'+next);
+ expect((await following.json()).data.find((item:{slotId:string})=>item.slotId===slot).bottle.id).toBe(first.id);
+
+ const breakfastActions=breakfast.getByText('Raspored i proizvod',{exact:true});
+ if(await breakfastActions.locator('..').getAttribute('open')===null) await breakfastActions.click();
+ await breakfast.getByRole('button',{name:'Promijeni bočicu'}).click();
+ await picker.getByRole('button',{name:/QA prah/}).click();
+ await expect(picker.getByLabel('Količina za unos')).toHaveValue('');
+ await picker.getByLabel('Količina za unos').fill('3');
+ await picker.getByLabel('Od danas nadalje').check();
+ await picker.getByRole('button',{name:'Spremi',exact:true}).click();
+ await expect(breakfast.getByText(/QA prah/)).toBeVisible();
+ const action=breakfast.getByText('Raspored i proizvod',{exact:true});
+ if(await action.locator('..').getAttribute('open')===null)await action.click();
+ await breakfast.getByRole('button',{name:'Premjesti u drugi obrok'}).click();
+ const move=page.getByRole('dialog',{name:'Premjesti u drugi obrok'});
+ await move.getByRole('combobox',{name:'Obrok',exact:true}).selectOption('lunch');
+ await move.getByRole('button',{name:'Spremi',exact:true}).click();
+ await expect(breakfast.getByText(/QA prah/)).toHaveCount(0);
+ await expect(lunch.getByText(/QA prah/)).toBeVisible();
+ await lunch.getByRole('button',{name:'Uzeto',exact:true}).click();
+ const correction=page.getByRole('dialog',{name:'Ispravi stanje'});
+ await expect(correction).toContainText('Doza je evidentirana');
+ await correction.getByLabel('Koliko je preostalo nakon doze?').fill('4');
+ await correction.getByRole('button',{name:'Ispravi stanje'}).click();
+ await expect(lunch.getByText('Na zalihi 4 g',{exact:false})).toBeVisible();
+ following=await page.request.get('/api/nutrition/supplements/day/'+next);
+ const future=(await following.json()).data.find((item:{slotId:string})=>item.slotId===slot);
+ expect(future.meal).toBe('breakfast');
+ expect(future.bottle.id).toBe(powder.id);
+ expect(future.status).toBe('planned');
+ const values=await page.request.get('/api/nutrition/supplements/catalogue');
+ const balances=(await values.json()).data as {id:string;stock:string}[];
+ expect(balances.find(b=>b.id===second.id)?.stock).toBe('2');
+ await lunch.getByRole('button',{name:'Čemu služi'}).click();
+ await expect(page.getByRole('dialog',{name:'Čemu služi'}).getByText(/kratkih napora visokog intenziteta/)).toBeVisible();
+ await page.getByRole('dialog',{name:'Čemu služi'}).getByRole('button',{name:'Zatvori',exact:true}).click();
+ await lunch.getByRole('button',{name:'Završi raspored'}).click();
+ const end=page.getByRole('dialog',{name:'Završi raspored'});
+ await end.getByLabel('Prvi datum bez planirane doze').fill(next);
+ await end.getByRole('button',{name:'Završi raspored',exact:true}).click();
+ await expect(end).toBeHidden();
+ const afterEnd=await page.request.get('/api/nutrition/supplements/day/'+next);
+ expect((await afterEnd.json()).data.some((item:{slotId:string})=>item.slotId===slot)).toBe(false);
+ await expect(lunch.getByText(/Uzeto · 3 g/)).toBeVisible();
+});
+
+
+test('failed label review preserves manual entry and a background return preserves the draft', async ({page})=>{
+ await mockDashboardApi(page);
+ await page.route('**/api/nutrition/supplements/ai/label',route=>route.fulfill({status:503,json:{ok:false,error:'AI provjera trenutačno nije dostupna.'}}));
+ await page.goto('/#nutrition-inventory');
+ const stock=page.getByRole('region',{name:'Dodaci prehrani'});
+ await stock.getByRole('button',{name:'Fotografiraj deklaraciju'}).click();
+ const edit=page.getByRole('dialog',{name:'Novi dodatak prehrani'});
+ const data=await page.evaluate(()=>{
+  const canvas=document.createElement('canvas');
+  canvas.width=80;canvas.height=80;
+  return canvas.toDataURL('image/jpeg').split(',')[1];
+ });
+ const image={name:'qa.jpg',mimeType:'image/jpeg',buffer:Buffer.from(data,'base64')};
+ await edit.getByLabel('Prednja strana').setInputFiles(image);
+ await edit.getByLabel('Deklaracija',{exact:true}).setInputFiles(image);
+ await edit.getByLabel('Naziv proizvoda').fill('QA ručni nacrt');
+ await edit.getByLabel('Naziv sastojka').fill('Nepoznata mješavina');
+ await edit.getByLabel('Pošalji obje fotografije').check();
+ await edit.getByRole('button',{name:'Provjeri deklaraciju AI-jem'}).click();
+ await expect(edit.getByRole('alert')).toContainText('AI provjera');
+ await page.evaluate(()=>{
+   document.dispatchEvent(new Event('visibilitychange'));
+   window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+ });
+ await expect(edit.getByLabel('Naziv proizvoda')).toHaveValue('QA ručni nacrt');
+ await expect(edit.getByLabel('Naziv sastojka')).toHaveValue('Nepoznata mješavina');
+ await edit.getByRole('button',{name:'Spremi proizvod'}).click();
+ await expect(stock.getByText('QA ručni nacrt',{exact:true})).toBeVisible();
+});
