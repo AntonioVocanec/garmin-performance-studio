@@ -8,3 +8,8 @@ def migration_12(db):
         data_json TEXT NOT NULL,fetched_at TEXT NOT NULL)''')
     db.execute('''CREATE TABLE analytics_activity_coverage (activity_date TEXT PRIMARY KEY,
         complete INTEGER NOT NULL CHECK(complete IN (0,1)),fetched_at TEXT NOT NULL)''')
+
+
+def migration_20(db):
+    db.execute('''CREATE TABLE training_selections (
+        day TEXT PRIMARY KEY NOT NULL, intent TEXT, feeling TEXT, reported_at TEXT)''')

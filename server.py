@@ -122,7 +122,7 @@ _garmin_skin_temp_cache: dict[str, tuple[float, str, dict[str, object]]] = {}
 _archive_lock = threading.RLock()
 ARCHIVE_PATH = Path(os.getenv("GARMIN_DASHBOARD_DB_PATH", str(ROOT / "garmin-dashboard.sqlite3"))).expanduser().resolve()
 BACKUP_DIR = Path(os.getenv("GARMIN_DASHBOARD_BACKUP_DIR", str(ROOT / "backups"))).expanduser().resolve()
-_ARCHIVE_SCHEMA_VERSION = 19
+_ARCHIVE_SCHEMA_VERSION = 20
 _archive_schema_ready = False
 
 
@@ -2094,8 +2094,8 @@ def initialize_archive() -> None:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=NORMAL")
             from nutrition.migrations import MIGRATIONS
-            from studio_analytics.migrations import migration_12
-            migrations = {1: _migration_1, 2: _migration_2, 3: _migration_3, **MIGRATIONS, 12: migration_12}
+            from studio_analytics.migrations import migration_12, migration_20
+            migrations = {1: _migration_1, 2: _migration_2, 3: _migration_3, **MIGRATIONS, 12: migration_12, 20: migration_20}
             while version < _ARCHIVE_SCHEMA_VERSION:
                 next_version = version + 1
                 migration = migrations.get(next_version)

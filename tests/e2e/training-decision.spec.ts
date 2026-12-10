@@ -1,8 +1,9 @@
 import {test, expect} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
-test('daily decision is local, voluntary, scoped to the date and ignores older responses',async({page})=>{
- await mockDashboardApi(page);
+test('daily decision is local, voluntary, scoped to the date and ignores older responses',async({page,browser})=>{
+ await page.setViewportSize({width:390,height:844});
+ await mockDashboardApi(page,{sharedTrainingDatabase:true});
  const calls:string[]=[];
  await page.route('**/api/analytics/training-decision', async route=>{
    const body=route.request().postDataJSON();calls.push(body.day);
@@ -40,8 +41,8 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  await expect(box).toContainText('Planirani odmor.');
  await expect(feel).toHaveValue('well');
  const confirmed=await box.locator('.feeling-status time').getAttribute('datetime');
- const reopened=await page.context().newPage();
- await mockDashboardApi(reopened);
+ const reopened=await browser.newPage();
+ await mockDashboardApi(reopened,{sharedTrainingDatabase:true});
  await page.close();
  await reopened.goto('/');
  const restored=reopened.locator('#training-decision');
@@ -49,6 +50,7 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  await expect(restored.getByLabel('Namjera treninga')).toHaveValue('rest');
  await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('well');
  await expect(restored.locator('.feeling-status time')).toHaveAttribute('datetime',confirmed!);
+ await reopened.close();
 });
 
 test('a late response for another day cannot replace today on a narrow screen',async({page})=>{
@@ -152,4 +154,21 @@ test('decision groups its plan, recovery measurements and source details', async
      }
    }
  }
+});
+
+
+test('dated database updates merge fields and only import missing values',async({request})=>{
+ const endpoint='/api/analytics/training-selection/2001-02-03';
+ const stamp='2001-02-03T08:30:00+01:00';
+ const updates=await Promise.all([
+   request.post(endpoint,{data:{intent:'intervals'}}),
+   request.post(endpoint,{data:{feeling:'well',reportedAt:stamp}}),
+ ]);
+ for(const response of updates)expect(response.ok()).toBe(true);
+ const imported=await request.post(endpoint,{data:{intent:'rest',feeling:'usual',reportedAt:stamp,importMissing:true}});
+ expect(await imported.json()).toMatchObject({intent:'intervals',feeling:'well',reportedAt:stamp});
+ expect((await request.post(endpoint,{data:{feeling:'pain'}})).status()).toBe(422);
+ await request.post(endpoint,{data:{feeling:'unknown',reportedAt:null}});
+ const saved=await request.get(endpoint);
+ expect(await saved.json()).toMatchObject({intent:'intervals',feeling:'unknown',reportedAt:null});
 });

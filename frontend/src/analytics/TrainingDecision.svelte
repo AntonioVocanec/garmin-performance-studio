@@ -1,6 +1,6 @@
 <script lang="ts">
  import {workoutTitle} from '../lib/workoutTitle';
- import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
+ import {takeCheckpoint} from '../lib/tabResume';
  import {onMount,onDestroy} from 'svelte';
  import {analytics,hoursMinutes,selectedDate,numberText,type PersonalReference} from '../lib/analyticsApi';
  import {viewIsActive} from '../lib/dashboardViews';
@@ -22,22 +22,31 @@
  const labels:Record<string,string>={hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna',feeling:'Osjećaj',intent:'Namjera',previous_training:'Prethodno opterećenje',paceSecondsPerKm:'Tempo',avgHeartRate:'Puls',averageCadence:'Kadenca',groundContactTime:'Kontakt s podlogom',verticalOscillation:'Vertikalna oscilacija',verticalRatio:'Vertikalni omjer',strideLength:'Duljina koraka',averagePower:'Snaga'};
  const positions:Record<string,string>={below:'Ispod tvog uobičajenog raspona',above:'Iznad tvog uobičajenog raspona',within:'U tvom uobičajenom rasponu'};
  type Draft={intent:string;feeling:string;reportedAt:string|null};
- const drafts=new Map<string,Draft>();
  const storageKey=(date:string)=>'gps-training-decision-v1:'+date;
- let sessionOnly=$state(false);
- function readDraft(date:string):Draft|undefined{
-   try{
-     const saved=JSON.parse(localStorage.getItem(storageKey(date))??'null');
-     if(saved && Object.hasOwn(intents,saved.intent) && Object.hasOwn(feelings,saved.feeling)
-       && (saved.reportedAt===null || (typeof saved.reportedAt==='string' && Number.isFinite(Date.parse(saved.reportedAt)))))return saved;
-   }catch{/* Storage may be unavailable. */}
-   return drafts.get(date);
+ let checkpoint: {day:string;draft:Draft}|undefined;
+ function legacyDraft(date:string):Draft|undefined{
+   let saved=checkpoint?.day===date?checkpoint.draft:undefined;
+   try{saved=JSON.parse(localStorage.getItem(storageKey(date))??'null')??saved}
+   catch{/* Tab recovery can still supply an earlier selection. */}
+   if(saved && Object.hasOwn(intents,saved.intent) && Object.hasOwn(feelings,saved.feeling))return saved;
  }
- function saveDraft(date:string,draft:Draft){
-   drafts.set(date,draft);
-   try{localStorage.setItem(storageKey(date),JSON.stringify(draft));sessionOnly=false}
-   catch{sessionOnly=true}
+ async function readSelection(date:string,signal:AbortSignal){
+   const old=legacyDraft(date);
+   const patch:Partial<Draft>={};
+   if(old && old.intent!=='undecided')patch.intent=old.intent;
+   if(old && old.feeling!=='unknown' && old.reportedAt && Number.isFinite(Date.parse(old.reportedAt))){
+     patch.feeling=old.feeling;patch.reportedAt=old.reportedAt;
+   }
+   const selection=await analytics<Draft>('/training-selection/'+date,signal,
+     Object.keys(patch).length?{...patch,importMissing:true}:undefined);
+   if(old){
+     try{localStorage.removeItem(storageKey(date))}catch{/* Import is idempotent. */}
+     if(checkpoint?.day===date)checkpoint=undefined;
+   }
+   return selection;
  }
+ let saving=$state(false),ready=$state(false);
+ let failed=$state<{day:string;patch:Partial<Draft>}|null>(null);
  let opened=$state(false),day=$state(''),intent=$state('undecided'),feeling=$state('unknown'),report=$state<Report|null>(null),error=$state('');
  let reportedAt=$state<string|null>(null);
  let ctrl:AbortController|undefined;
@@ -58,7 +67,7 @@
    ctrl?.abort();ctrl=undefined;clearTimeout(queued);clearTimeout(expiry);queued=expiry=undefined;
  }
  function queue(){
-   if(dirty&&visible()&&queued===undefined)queued=setTimeout(()=>{queued=undefined;void load()},40);
+   if(dirty&&!saving&&visible()&&queued===undefined)queued=setTimeout(()=>{queued=undefined;void load()},40);
  }
  function invalidate(clear=false){
    cancel();dirty=true;pending=true;error='';
@@ -68,20 +77,23 @@
  function navigate(){
    const d=selectedDate();
    if(day!==d){
-     const draft=readDraft(d);
-     day=d;intent=draft?.intent??'undecided';feeling=draft?.feeling??'unknown';
-     reportedAt=draft?.reportedAt??null;interactive=false;invalidate(true);
+     day=d;intent='undecided';feeling='unknown';reportedAt=null;
+     ready=false;interactive=false;invalidate(true);
    }else queue();
  }
- function editIntent(value:string){
-   const previous=readDraft(day);
-   intent=value;feeling=previous?.feeling??'unknown';reportedAt=previous?.reportedAt??null;
-   saveDraft(day,{intent,feeling,reportedAt});invalidate(true);
+ async function saveSelection(patch:Partial<Draft>){
+   const date=day;
+   saving=true;failed=null;cancel();dirty=true;
+   if(patch.intent)intent=patch.intent;
+   if(patch.feeling){feeling=patch.feeling;reportedAt=patch.reportedAt??null}
+   try{
+     const saved=await analytics<Draft>('/training-selection/'+date,AbortSignal.timeout(15000),patch);
+     if(day===date){intent=saved.intent;feeling=saved.feeling;reportedAt=saved.reportedAt}
+   }catch{failed={day:date,patch}}
+   finally{saving=false;invalidate(true)}
  }
  function confirmFeeling(value:string){
-   intent=readDraft(day)?.intent??'undecided';feeling=value;
-   reportedAt=value==='unknown'?null:new Date().toISOString();
-   saveDraft(day,{intent,feeling,reportedAt});invalidate(true);
+   void saveSelection({feeling:value,reportedAt:value==='unknown'?null:new Date().toISOString()});
  }
  async function load(){
    if(!visible()||!dirty)return;
@@ -90,6 +102,9 @@
    const d=day,a=$decisionAnchor,id=a?.id??null,belt=a?.treadmill??false;
    const started=performance.now();
    try{
+     const saved=await readSelection(d,c.signal);
+     if(c.signal.aborted || selectedDate()!==d)return;
+     intent=saved.intent;feeling=saved.feeling;reportedAt=saved.reportedAt;ready=true;
      const r=await analytics<Report>('/training-decision',c.signal,{day:d,feeling,reportedAt,intent,anchor:id,treadmill:belt});
      if(c.signal.aborted||selectedDate()!==d||($decisionAnchor?.id??null)!==id||($decisionAnchor?.treadmill??false)!==belt)return;
      if(r.date!==d||r.anchorId!==id||r.treadmill!==belt)throw Error('Mismatched decision response');
@@ -103,8 +118,7 @@
  }
  onMount(()=>{
    const saved=takeCheckpoint<{intent:string;feeling:string;reportedAt:string|null}>('training-intent');
-   if(saved && !readDraft(selectedDate()))saveDraft(selectedDate(),saved);
-   const stopCapture=captureOnBackground('training-intent',()=>readDraft(selectedDate())??null);
+   if(saved)checkpoint={day:selectedDate(),draft:saved};
    const input=document.getElementById('date');
    let lastSnapshot:unknown=null;
    const snapshot=(e:Event)=>{
@@ -119,12 +133,12 @@
    window.addEventListener('analytics:dashboard',snapshot);
    window.addEventListener('analytics:archive-updated',snapshot);
    document.addEventListener('visibilitychange',resume);
-   return ()=>{stopCapture();anchors();input?.removeEventListener('change',navigate);window.removeEventListener('dashboard:navigation',navigate);
+   return ()=>{anchors();input?.removeEventListener('change',navigate);window.removeEventListener('dashboard:navigation',navigate);
      window.removeEventListener('analytics:dashboard',snapshot);window.removeEventListener('analytics:archive-updated',snapshot);document.removeEventListener('visibilitychange',resume)};
  });
  onDestroy(cancel);
 </script>
-<details class="panel analytics-panel decision" id="training-decision" ontoggle={(e)=>{opened=e.currentTarget.open;if(opened)navigate();else invalidate()}}>
+<details class="panel analytics-panel decision" id="training-decision" ontoggle={(e)=>{opened=e.currentTarget.open;if(opened){navigate();invalidate()}else invalidate()}}>
  <summary><strong>Trening za odabrani dan</strong></summary>
  {#if opened}
  <div class="decision-body">
@@ -147,20 +161,27 @@
   {/if}
   <div class="inputs">
    <label>Namjera treninga
-    <select value={intent} onchange={(e)=>editIntent(e.currentTarget.value)}>{#each Object.entries(intents) as [key,title]}<option value={key}>{title}</option>{/each}</select>
+    <select disabled={!ready||saving} value={intent} onchange={(e)=>saveSelection({intent:e.currentTarget.value})}>{#each Object.entries(intents) as [key,title]}<option value={key}>{title}</option>{/each}</select>
    </label>
    {#if interactive}<label>Kako se danas osjećaš?
-    <select value={feeling} onchange={(e)=>confirmFeeling(e.currentTarget.value)}>{#each Object.entries(feelings) as [key,title]}<option value={key}>{title}</option>{/each}</select>
+    <select disabled={saving||!ready} value={feeling} onchange={(e)=>confirmFeeling(e.currentTarget.value)}>{#each Object.entries(feelings) as [key,title]}<option value={key}>{title}</option>{/each}</select>
    </label>{/if}
   </div>
   {#if interactive&&feeling!=='unknown'&&reportedAt}
    <div class="feeling-status">
     <p>Potvrda osjećaja · <time datetime={reportedAt}>{timestamp(reportedAt)}</time>.
     {#if report?.subjective.confirmation==='expired'||report?.subjective.confirmation==='invalid_time'}Provjeri vrijedi li još posljednji unos.{/if}</p>
-    <button class="secondary-button" onclick={()=>confirmFeeling(feeling)}>Ponovno potvrdi osjećaj</button>
+    <button class="secondary-button" disabled={saving} onclick={()=>confirmFeeling(feeling)}>Ponovno potvrdi osjećaj</button>
    </div>
   {/if}
-  <small class="session-note">{sessionOnly?'Preglednik nije mogao spremiti odabir. Dostupan je u ovoj sesiji.':'Odabir se automatski sprema za odabrani datum u ovom pregledniku.'} Trajni zapis umora možeš voditi u dnevniku.</small>
+  {#if !interactive && report?.mode==='retrospective' && feeling!=='unknown'}
+   <p>Zabilježeni osjećaj · {feelings[feeling]}{#if reportedAt} · {timestamp(reportedAt)}{/if}</p>
+  {/if}
+  {#if failed?.day===day}
+   <p role="alert">Odabir nije spremljen. <button class="secondary-button" onclick={()=>failed && saveSelection(failed.patch)}>Pokušaj ponovno spremiti</button></p>
+  {:else}
+   <small class="session-note" role="status">{saving?'Spremanje…':'Odabir se sprema po datumu i dostupan je na tvojim uređajima.'}</small>
+  {/if}
 
   {#if error}<p role="alert" class="assessment">{error} <button class="secondary-button" onclick={()=>invalidate()}>Pokušaj ponovno</button></p>
   {:else if !report}<p role="status" class="quiet">Učitavanje lokalnih podataka…</p>
@@ -173,7 +194,7 @@
      <p>Uz svako dostupno mjerenje možeš pogledati osobni medijan iz prethodnih 28 dana. Tako možeš usporediti tu noć i jutro sa svojim uobičajenim vrijednostima. Opterećenje prethodnih dana daje dodatni kontekst o aktivnosti koja je prethodila treningu.</p>
     {:else if explanation}<p>{explanation}</p>{/if}
     {#each report.alternatives as a}<p>{options[a]}</p>{/each}
-    {#if report.missing.length}<div class="limitations"><strong>Ograničenja</strong><ul>{#each report.missing as m}<li>{#if report.mode==='retrospective' && m.source==='feeling' && m.reason==='not_reported'}
+    {#if report.missing.length}<div class="limitations"><strong>Ograničenja</strong><ul>{#each report.missing.filter(m=>!(report?.mode==='retrospective' && m.source==='feeling' && feeling!=='unknown')) as m}<li>{#if report.mode==='retrospective' && m.source==='feeling' && m.reason==='not_reported'}
        <b>Osjećaj prije treninga.</b> Za prošli dan ovaj pregled nema potvrdu kako si se osjećao u trenutku odluke. Iz pulsa, HRV-a i trajanja sna ne može se pouzdano zaključiti koliko si tada bio umoran ili koliko ti je trening djelovao zahtjevno.
        {#if report.journal}U dnevniku je za taj dan zabilježen umor {report.journal.fatigue}/10. Vrijeme nastanka tog osjećaja nije poznato.{:else}U dnevniku za taj dan nema zabilježene ocjene umora.{/if}
       {:else}{labels[m.source]??m.source} · {reasons[m.reason]}{/if}</li>{/each}</ul></div>{/if}

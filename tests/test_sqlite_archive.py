@@ -82,10 +82,10 @@ class ArchiveMigrationTests(unittest.TestCase):
         def contents(db):
             names = [name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
             return {name:db.execute(f'SELECT * FROM "{name}"').fetchall()
-                    for name in names if name not in ("nutrition_weight_goals", "nutrition_final_garmin_targets", "nutrition_meal_photos")
+                    for name in names if name not in ("training_selections", "nutrition_weight_goals", "nutrition_final_garmin_targets", "nutrition_meal_photos")
                     and not name.startswith("supplement_")}
         with core.archive_connection() as db:
-            for table in ('supplement_doses', 'supplement_slot_overrides', 'supplement_slot_versions',
+            for table in ('training_selections', 'supplement_doses', 'supplement_slot_overrides', 'supplement_slot_versions',
                           'supplement_slots', 'supplement_bottles', 'supplement_declarations', 'supplement_products'):
                 db.execute('DROP TABLE ' + table)
             db.execute("DROP TABLE nutrition_final_garmin_targets")

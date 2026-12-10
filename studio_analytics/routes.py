@@ -14,6 +14,14 @@ class TrainingDecisionRequest(BaseModel):
     treadmill: bool = False
 
 
+class TrainingSelectionUpdate(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    intent: str | None = None
+    feeling: str | None = None
+    reportedAt: datetime | None = None
+    importMissing: bool = False
+
+
 class HealthFetch(BaseModel):
     model_config = ConfigDict(extra='forbid')
     start: date
@@ -51,6 +59,40 @@ def create_router(core,detail_loader=None):
         if end<start or (end-start).days>=90:raise HTTPException(422,'Odaberi do 90 dana.')
         from .training import nutrition_context
         return nutrition_context(core,start,end)
+
+    def selection(db, day):
+        row = db.execute('SELECT intent, feeling, reported_at FROM training_selections WHERE day=?',
+                         (day.isoformat(),)).fetchone()
+        intent, feeling, stamp = row or (None, None, None)
+        return dict(ok=True, intent=intent or 'undecided', feeling=feeling or 'unknown', reportedAt=stamp)
+
+    @router.get('/training-selection/{day}')
+    def get_training_selection(day: date):
+        with core.archive_connection() as db:
+            return selection(db, day)
+
+    @router.post('/training-selection/{day}')
+    def save_training_selection(day: date, body: TrainingSelectionUpdate):
+        from .training_decision import INTENTS, FEELINGS
+        if ((body.intent is None and body.feeling is None)
+                or (body.intent is not None and body.intent not in INTENTS)
+                or (body.feeling is not None and body.feeling not in FEELINGS)):
+            raise HTTPException(422, 'Provjeri namjeru treninga i osjećaj.')
+        has_feeling = body.feeling not in (None, 'unknown')
+        if has_feeling != (body.reportedAt is not None) or (body.reportedAt and not body.reportedAt.tzinfo):
+            raise HTTPException(422, 'Provjeri vrijeme potvrde osjećaja.')
+        with core.archive_connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            key = day.isoformat()
+            db.execute('INSERT INTO training_selections(day) VALUES (?) ON CONFLICT(day) DO NOTHING', (key,))
+            if body.intent is not None:
+                db.execute('UPDATE training_selections SET intent=? WHERE day=? AND (?=0 OR intent IS NULL)',
+                           (body.intent, key, body.importMissing))
+            if body.feeling is not None:
+                stamp = body.reportedAt.isoformat() if body.reportedAt else None
+                db.execute('UPDATE training_selections SET feeling=?, reported_at=? WHERE day=? AND (?=0 OR feeling IS NULL)',
+                           (body.feeling, stamp, key, body.importMissing))
+            return selection(db, day)
 
     @router.post('/training-decision')
     def training_decision(body:TrainingDecisionRequest):

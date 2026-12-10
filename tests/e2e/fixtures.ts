@@ -336,7 +336,17 @@ export function dashboardPayload(date: string) {
   };
 }
 
-export async function mockDashboardApi(page: import("@playwright/test").Page, options: { eventPatternFixture?: boolean; activitySourceMode?: "failed" | "partial" | "empty"; hydrationMode?: "zero" | "unavailable" } = {}) {
+export async function mockDashboardApi(page: import("@playwright/test").Page, options: { sharedTrainingDatabase?: boolean; eventPatternFixture?: boolean; activitySourceMode?: "failed" | "partial" | "empty"; hydrationMode?: "zero" | "unavailable" } = {}) {
+  if (!options.sharedTrainingDatabase) {
+    const selections = new Map<string,{intent:string;feeling:string;reportedAt:string|null}>();
+    await page.route('**/api/analytics/training-selection/*', route => {
+      const key = route.request().url();
+      const saved = selections.get(key) ?? {intent:'undecided',feeling:'unknown',reportedAt:null};
+      if (route.request().method()==='POST') Object.assign(saved,route.request().postDataJSON());
+      selections.set(key,saved);
+      return route.fulfill({json:{ok:true,...saved}});
+    });
+  }
   await page.route(/\/api\/nutrition\/recipes(?:\/[^/]+)?\/review-and-save$/, async route=>{
     const draft=route.request().postDataJSON();
     const references=draft.ingredients.map((_:unknown,index:number)=>index+1);
