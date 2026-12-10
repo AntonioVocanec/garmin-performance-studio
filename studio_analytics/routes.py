@@ -51,25 +51,30 @@ def create_router(core,detail_loader=None):
         return nutrition_recovery(core, start, end)
 
     @router.get('/activities')
-    def activities(start:date,end:date,q:str=Query(default='',max_length=100),reference:str|None=None,offset:int=Query(default=0,ge=0),limit:int=Query(default=50,ge=1,le=100)):
+    def activities(start:date,end:date,q:str=Query(default='',max_length=100),reference:str|None=None,offset:int=Query(default=0,ge=0),limit:int=Query(default=50,ge=1,le=100),windowDays:int=7):
         check(end)
         if end<start or (end-start).days>=365:raise HTTPException(422,'Odaberi do 365 dana.')
         from .training import read_activities
+        if windowDays not in (7,28):raise HTTPException(422,'Odaberi 7 ili 28 dana.')
         from .running import explain, suggestions
         with core.archive_connection() as db:
             items = [i for i in read_activities(db,start,end) if i.get('isRun') and not i.get('isSauna')]
             ref = next((i for i in items if str(i['id']) == reference), None)
+            if reference and ref is None:
+                saved = db.execute('SELECT activity_date FROM activities WHERE activity_id=? AND activity_date<=?', (reference,str(end))).fetchone()
+                if saved:
+                    ref = next((r for r in read_activities(db,saved[0],saved[0]) if str(r['id'])==reference and r['isRun'] and not r['isSauna']),None)
             report = None
             if ref:
                 day = date.fromisoformat(ref['date'])
-                first = day - timedelta(days=7)
+                first = day - timedelta(days=windowDays)
                 candidates = [i for i in items if str(first) <= i['date'] <= ref['date']]
                 if first < start:
-                    candidates.extend(i for i in read_activities(db,first,start-timedelta(days=1))
+                    candidates.extend(i for i in read_activities(db,first,min(day,start-timedelta(days=1)))
                                       if i.get('isRun') and not i.get('isSauna'))
-                report = explain(ref, candidates)
+                report = explain(ref, candidates, windowDays)
                 coverage = db.execute("SELECT COUNT(*), MIN(fetched_at), MAX(fetched_at) FROM analytics_activity_coverage WHERE complete=1 AND activity_date BETWEEN ? AND ?", (str(first),str(day))).fetchone()
-                report['archiveCoverage'] = dict(completeDates=coverage[0], expectedDates=8,
+                report['archiveCoverage'] = dict(completeDates=coverage[0], expectedDates=windowDays+1,
                                                  oldestFetch=coverage[1], newestFetch=coverage[2])
         proposed=suggestions(ref,items)[:10] if ref else []
         items=[i for i in reversed(items) if q.casefold() in str(i.get('name','')).casefold()]

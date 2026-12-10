@@ -66,7 +66,9 @@ def earlier_today(run, current):
         except ValueError:
             return None
     a, b = start(run), start(current)
-    return a is not None and b is not None and (a.tzinfo is None) == (b.tzinfo is None) and a < b
+    if a is None or b is None or (a.tzinfo is None) != (b.tzinfo is None) or a == b:
+        return None
+    return a < b
 
 
 def classify(reference, candidates, window=7):
@@ -138,6 +140,8 @@ def explain(reference, candidates, window=7):
     accepted = [[], []]
     rejected = [Counter(), Counter()]
     for row, pulse_reason, pace_reason in classify(reference, candidates, window):
+        if pulse_reason == pace_reason == 'chronology' and row.get('date') == reference['date'] and earlier_today(row, reference) is None:
+            pulse_reason = pace_reason = 'unknownStartOrder'
         for key in observed:
             observed[key] += measured(row, key) is not None
         for i, reason in enumerate((pulse_reason, pace_reason)):
@@ -164,7 +168,7 @@ def explain(reference, candidates, window=7):
     return dict(activityId=str(reference['id']), date=reference['date'], name=reference.get('name'),
                 sport='running', subtype=reference.get('type'), archivedAt=reference.get('archivedAt'),
                 start=str(date.fromisoformat(reference['date'])-timedelta(days=window)), end=reference['date'],
-                method='prior7-run-match-v1', criteria=dict(days=window,distancePercent=DISTANCE_FRACTION*100,
+                method=f'prior{window}-run-match-v1', criteria=dict(days=window,distancePercent=DISTANCE_FRACTION*100,
                 ascentMeters=ASCENT_METERS, pulseBpm=PULSE_BPM, paceSecondsPerKm=PACE_SECONDS),
                 measurementCoverage={key: dict(current=measured(reference,key) is not None, observedRows=n)
                                      for key,n in observed.items()},

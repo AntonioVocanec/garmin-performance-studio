@@ -1212,7 +1212,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const timing = quality.timing;
       const source = {stale:"Posljednji poznati dohvat. ",partial:"Djelomičan dohvat. ",unavailable:"Izvor trenutačno nije dostupan. "}[quality.status] || "";
       $("activity-quality-note").textContent = source + (timing.rows
-        ? `Puls i brzina zajedno: ${num(quality.pairs["heartRate+speed"].valid)} od ${num(timing.rows)} uzoraka grafa. Dulje praznine: ${num(timing.gaps)}. `
+        ? `Puls i brzina zajedno: ${num(quality.pairs["heartRate+speed"].valid)} od ${num(timing.rows)} uzoraka grafa. Dulji razmaci među točkama grafa: ${num(timing.gaps)}. `
         : "Nema vremenskih uzoraka za procjenu. ") + "Graf ima ograničenu rezoluciju. Točan položaj pauza nije potvrđen.";
     }
     $("activity-name").textContent=activity.name||humanType(activity.type)||"Aktivnost";

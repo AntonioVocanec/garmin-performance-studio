@@ -41,7 +41,7 @@ class ExplainRunningTests(unittest.TestCase):
                 self.prior(9, avgHeartRate=math.nan), self.prior(10, elevationGain=None), self.prior(11,date='2026-12-0?')]
         for g in explain(self.target, rows)['groups']:
             self.assertEqual(g['acceptedIds'], ['3'])
-            self.assertEqual(g['reasons'], dict(chronology=5, duplicate=2, invalidId=1, subtype=1,
+            self.assertEqual(g['reasons'], dict(chronology=3, unknownStartOrder=2, duplicate=2, invalidId=1, subtype=1,
                                                 missingMeasurement=2, invalidDate=1))
         empty = explain(self.target, [])['groups'][0]
         self.assertEqual(empty['current'], 330)
@@ -93,6 +93,14 @@ class ExplainRunningTests(unittest.TestCase):
         self.assertEqual(report['archiveCoverage']['completeDates'],1)
         self.assertEqual(report['measurementCoverage']['avgHeartRate']['observedRows'],2)
         self.assertEqual(report['dynamics']['strideLength']['median'],1.2)
+        db.execute("INSERT INTO activities VALUES ('4','2026-11-12','older','running',1,5000,1500,300,140,20,10)")
+        db.execute("INSERT INTO activities VALUES ('5','2026-11-11','outside','running',1,5000,1500,300,140,20,10)")
+        wider=endpoint(core.iso_today(),core.iso_today(),q='absent',reference='3',offset=50,limit=1,windowDays=28)
+        self.assertEqual(wider['items'],[])
+        self.assertEqual(wider['comparison']['groups'][0]['acceptedIds'],['2','1','4'])
+        self.assertEqual(wider['comparison']['method'],'prior28-run-match-v1')
+        self.assertEqual(wider['comparison']['archiveCoverage']['expectedDates'],29)
+        self.assertEqual(explain({**self.target,'date':'2027-01-03'},[],28)['start'],'2026-12-06')
         db.execute("UPDATE analytics_activity_snapshots SET data_json=? WHERE activity_id='3'", (json.dumps({'date':'2026-12-11','strideLength':9}),))
         corrected = endpoint(core.iso_today(),core.iso_today(),q='',reference='3',offset=0,limit=1)['comparison']
         self.assertIsNone(corrected['dynamics']['strideLength']['current'])

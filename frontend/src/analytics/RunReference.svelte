@@ -3,13 +3,13 @@
  interface Stat {current:number|null;reference:number|null;median:number|null;minimum:number|null;maximum:number|null;delta:number|null;count:number;unit:string}
  interface Group extends Stat {metric:string;accepted:Member[];considered:number;excluded:number;reasons:Record<string,number>}
  export interface RunReference {activityId:string;date:string;name:string;subtype:string;start:string;end:string;archivedAt:string|null;groups:Group[];dynamics:Record<string,Stat>;
-   criteria:{distancePercent:number;ascentMeters:number;pulseBpm:number;paceSecondsPerKm:number}; archiveCoverage?:{completeDates:number;expectedDates:number}}
+   measurementCoverage?:Record<string,{current:boolean}>; criteria:{days:number;distancePercent:number;ascentMeters:number;pulseBpm:number;paceSecondsPerKm:number}; archiveCoverage?:{completeDates:number;expectedDates:number}}
 </script>
 <script lang="ts">
  import {numberText as fmt,strideMeters} from '../lib/analyticsApi';
  let {report}:{report:RunReference}=$props();
  const labels:Record<string,string>={averageCadence:'Kadenca',groundContactTime:'Kontakt s tlom',verticalOscillation:'Vertikalna oscilacija',verticalRatio:'Vertikalni omjer',strideLength:'Duljina koraka',averagePower:'Snaga'};
- const reasons:Record<string,string>={invalidId:'Nevaljan identifikator',invalidDate:'Nevaljan datum',duplicate:'Duplikat',chronology:'Izvan razdoblja ili redoslijed početka nije potvrđen',subtype:'Različit ili nepoznat podtip',missingMeasurement:'Nedostaje obavezno mjerenje',distance:'Razlika udaljenosti',ascent:'Razlika uspona',pulse:'Razlika pulsa',pace:'Razlika tempa'};
+ const reasons:Record<string,string>={invalidId:'Nevaljan identifikator',invalidDate:'Nevaljan datum',duplicate:'Duplikat',chronology:'Izvan razdoblja ili kasniji početak',unknownStartOrder:'Redoslijed početka istog dana nije poznat',subtype:'Različit ili nepoznat podtip',missingMeasurement:'Nedostaje obavezno mjerenje',distance:'Razlika udaljenosti',ascent:'Razlika uspona',pulse:'Razlika pulsa',pace:'Razlika tempa'};
  function value(v:number|null,unit:string){
    if(v==null)return '—';
    if(unit==='s/km'){const s=Math.round(v);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min/km'}
@@ -23,14 +23,24 @@
  }
 </script>
 <section class="run-reference" aria-label="Usporedba s prethodnim trčanjima">
- <h3>{report.name} · {report.date}</h3>
+ <h3>{report.name} · {report.date} · {report.criteria.days} dana</h3>
  {#each report.groups as g}
   <section>
    <h4>{g.metric==='paceSecondsPerKm'?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu'}</h4>
    <p><strong>{value(g.current,g.unit)}</strong>
    {#if g.count} · {g.metric==='paceSecondsPerKm'?'Medijan':'Prosjek'} {value(g.reference,g.unit)} · {difference(g)}<br/>
-    {g.count===1?'Pojedinačna usporedba':'Usporediva trčanja: '+g.count}
-   {:else} · Nema usporedivih trčanja s potrebnim mjerenjima.{/if}</p>
+    {g.count===1?'Pojedinačna usporedba (1)':'Usporediva trčanja: '+g.count}
+   {:else} · Nema usporedivih trčanja · 0 prihvaćenih.{/if}</p>
+   {#if !g.count}
+    {#if g.current==null}<p>Aktualno mjerenje za ovaj pokazatelj nedostaje.</p>{/if}
+    {#each Object.entries(report.measurementCoverage??{}).filter(([key,v])=>key!==g.metric && !v.current) as [key]}
+     <p>Za odabir je potrebno mjerenje: {({distanceMeters:'udaljenost',avgHeartRate:'puls',paceSecondsPerKm:'tempo',elevationGain:'uspon'} as Record<string,string>)[key]??key}.</p>
+    {/each}
+    {#if report.subtype==='treadmill_running' && report.measurementCoverage?.elevationGain?.current===false}<p>Za usporedbu na traci potreban je zabilježeni uspon. U ovom zapisu nedostaje.</p>{/if}
+    {#if g.reasons.unknownStartOrder}<p>Za dio trčanja istog dana nedostaje pouzdan redoslijed početka.</p>{/if}
+    {#if g.reasons.missingMeasurement}<p>Za dio usporedbi nedostaju obavezna mjerenja.</p>{/if}
+    {#if report.archiveCoverage && report.archiveCoverage.completeDates<report.archiveCoverage.expectedDates}<p>Arhiva djelomično pokriva razdoblje. Dodatne reference možda postoje.</p>{/if}
+   {/if}
    <details><summary>Kako su odabrana trčanja?</summary>
     <p>{report.start} – {report.end}, do početka odabranog treninga. Isti Garminov podtip ({report.subtype}), udaljenost ±{fmt(report.criteria.distancePercent)} %, uspon ±{report.criteria.ascentMeters} m,
     {g.metric==='paceSecondsPerKm'?'puls ±'+report.criteria.pulseBpm+' bpm':'tempo ±'+report.criteria.paceSecondsPerKm+' s/km'}.</p>

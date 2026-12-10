@@ -20,7 +20,7 @@ for(const width of [320,360,390,1440]){
    }));
    await route.fulfill({json:{ok:true,items:runs,total:2,suggestions:[],comparison:r?{activityId:id,...r,
     start:'2026-10-24',end:r.date,subtype:'running',archivedAt:'2026-10-31T12:00:00Z',archiveCoverage:{completeDates:6,expectedDates:8},
-    criteria:{distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},groups,
+    criteria:{days:Number(new URL(route.request().url()).searchParams.get('windowDays')),distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},groups,
     dynamics:{strideLength:{current:1.2,reference:1.19,delta:.01,count:1,unit:'m'}}}:null}});
   });
   await page.goto('/');await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
@@ -41,9 +41,14 @@ for(const width of [320,360,390,1440]){
   await expect(panel).toContainText('1,20 m');
   await expect(panel).toContainText('Mjerenja u 1 od 1 aktivnosti');
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  const period=page.getByLabel('Referentno razdoblje');
+  await period.selectOption('28');
+  await expect(panel.locator('h3')).toContainText('28 dana');
+  await panel.getByText('Kako su odabrana trčanja?').first().click();
   await panel.getByRole('link',{name:/Ranije trčanje/}).first().click();
   await expect(page.locator('#activity-details')).toBeVisible();
-  expect(calls.filter(id=>id==='102')).toHaveLength(1);
+  await expect(period).toHaveValue('28');
+  expect(calls.filter(id=>id==='102')).toHaveLength(2);
   await page.locator('#compare-run-102').uncheck();
   await page.locator('#compare-run-101').check();
   await expect(panel).toContainText('Nema usporedivih trčanja');
@@ -56,11 +61,24 @@ for(const width of [320,360,390,1440]){
    }
    await route.fallback();
   });
+  await period.selectOption('7');
+  await period.selectOption('28');
+  await period.selectOption('7');
+  release();
+  await expect(panel.locator('h3')).toContainText('7 dana');
+  await period.selectOption('28');
+  await expect(panel.locator('h3')).toContainText('28 dana');
+  let releaseDate!:()=>void;
+  const delayedDate=new Promise<void>(resolve=>{releaseDate=resolve});
+  await page.route('**/api/analytics/activities?**',async route=>{
+   if(new URL(route.request().url()).searchParams.get('reference')==='101')await delayedDate;
+   await route.fallback();
+  });
   const pending=page.waitForRequest(req=>req.url().includes('reference=101'));
   await page.getByRole('button',{name:'Pretraži',exact:true}).click();
   await pending;
   await page.locator('#date').fill('2026-10-29');
-  release();
+  releaseDate();
   await expect(page.locator('#compare-run-101')).not.toBeChecked();
   await expect(panel).toHaveCount(0);
  });
