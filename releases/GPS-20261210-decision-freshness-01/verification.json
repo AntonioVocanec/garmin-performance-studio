@@ -1,0 +1,49 @@
+{
+  "finalIndexSha256": "d293a91a0a7472f6876d8bb9b0c1a7678f6598cd5b1b7d72260b2543c6f38c59",
+  "backend": 274,
+  "typecheck": "0 errors, 0 warnings",
+  "productionBuild": "passed",
+  "chromiumFull": 261,
+  "chromiumShards": [
+    87,
+    87,
+    87
+  ],
+  "firefoxTargeted": 15,
+  "additionalFocusScrollReplay": {
+    "chromium": 4,
+    "firefox": 4
+  },
+  "viewportWidths": [
+    320,
+    360,
+    390,
+    430,
+    768,
+    1366,
+    1920
+  ],
+  "physicalAndroid": "OPEN",
+  "synthetic": [
+    "source attempt independent of observation",
+    "partial and failed reads",
+    "invalid timestamps",
+    "expiry at five minutes",
+    "unchanged history",
+    "session confirmation at four hours",
+    "pain/illness priority"
+  ],
+  "browser": [
+    "A to B, empty and removed anchor, treadmill opt-in",
+    "same date, Back/Forward, scroll and focus",
+    "regular refresh and retention",
+    "foreground + later refresh, local read superseded",
+    "deadline and midnight transition (controlled responses)",
+    "meal modal, keyboard and safe-area simulation",
+    "touch-target bounds at 320px"
+  ],
+  "rollbackRelease": "GPS-20261210-bottom-navigation-01",
+  "rollbackPreflight": "verified previous source, index and referenced files",
+  "methodology": "prior28-median-q7-v1",
+  "previousReleasesExcludedFromCounts": true
+}

@@ -1,0 +1,100 @@
+{
+  "releaseId": "GPS-20261210-decision-freshness-01",
+  "sourceCommit": "23047b64f480e3c9879198108411042f104f94c0",
+  "verifiedAt": "2026-12-10T13:13:41+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "d340606424b1ef9437ef3b8b3356c721224698bb1760e74217774a46773d8a05",
+  "serverRestarted": true,
+  "verifiedFiles": {
+    "loopback": 66,
+    "tailscale": 66
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 20,
+    "tailscale": 20
+  },
+  "tabOpenedBeforeActivation": {
+    "previousIndex": true,
+    "modules": 4,
+    "laterAssets": 7,
+    "errors": 0,
+    "oldDecisionContract": true
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 20,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousRowsPreserved": true
+  },
+  "smoke": [
+    {
+      "browser": "chromium",
+      "access": "loopback",
+      "width": 1366,
+      "height": 768,
+      "decisionReadAfterReturn": true,
+      "hiddenReads": 0,
+      "subjectiveConfirmation": true,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 2622,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "chromium",
+      "access": "tailscale",
+      "width": 390,
+      "height": 844,
+      "decisionReadAfterReturn": true,
+      "hiddenReads": 0,
+      "subjectiveConfirmation": true,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 1585,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "firefox",
+      "access": "loopback",
+      "width": 1366,
+      "height": 768,
+      "decisionReadAfterReturn": true,
+      "hiddenReads": 0,
+      "subjectiveConfirmation": true,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 2022,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "firefox",
+      "access": "tailscale",
+      "width": 390,
+      "height": 844,
+      "decisionReadAfterReturn": true,
+      "hiddenReads": 0,
+      "subjectiveConfirmation": true,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 1677,
+      "pageErrors": 0,
+      "httpErrors": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0
+}

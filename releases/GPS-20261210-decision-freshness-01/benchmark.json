@@ -1,0 +1,166 @@
+{
+  "units": "ms except request counts",
+  "statistic": "median",
+  "browser": "Chromium, 390x844",
+  "iterationsPerVersion": 8,
+  "conditions": "Alternating cold pages, same synthetic dashboard and current isolated local API, after browser regression suites finished",
+  "summary": {
+    "nav-release": {
+      "overview": 289.9,
+      "display": 180.3,
+      "apiMs": 11.4,
+      "beforeOpen": 0.0,
+      "requests": 1.0,
+      "firstOpenRequestRange": [
+        1,
+        1
+      ]
+    },
+    "final2": {
+      "overview": 293.2,
+      "display": 204.4,
+      "apiMs": 8.7,
+      "beforeOpen": 0.0,
+      "requests": 1.0,
+      "firstOpenRequestRange": [
+        1,
+        1
+      ]
+    }
+  },
+  "raw": [
+    {
+      "version": "nav-release",
+      "overview": 331.1159,
+      "beforeOpen": 0,
+      "display": 201.5963999999999,
+      "apiMs": 26.837600000000066,
+      "requests": 1
+    },
+    {
+      "version": "final2",
+      "overview": 314.2523000000001,
+      "beforeOpen": 0,
+      "display": 206.09820000000013,
+      "apiMs": 8.79379999999992,
+      "requests": 1
+    },
+    {
+      "version": "final2",
+      "overview": 293.0762000000002,
+      "beforeOpen": 0,
+      "display": 202.5075999999999,
+      "apiMs": 9.040100000000166,
+      "requests": 1
+    },
+    {
+      "version": "nav-release",
+      "overview": 279.9578999999999,
+      "beforeOpen": 0,
+      "display": 172.57429999999977,
+      "apiMs": 9.94230000000016,
+      "requests": 1
+    },
+    {
+      "version": "nav-release",
+      "overview": 289.3400999999999,
+      "beforeOpen": 0,
+      "display": 213.3442,
+      "apiMs": 22.488200000000234,
+      "requests": 1
+    },
+    {
+      "version": "final2",
+      "overview": 293.27760000000035,
+      "beforeOpen": 0,
+      "display": 207.48289999999997,
+      "apiMs": 9.179399999999987,
+      "requests": 1
+    },
+    {
+      "version": "final2",
+      "overview": 284.98049999999967,
+      "beforeOpen": 0,
+      "display": 279.3299999999999,
+      "apiMs": 8.718800000000556,
+      "requests": 1
+    },
+    {
+      "version": "nav-release",
+      "overview": 277.3850000000002,
+      "beforeOpen": 0,
+      "display": 170.6317999999992,
+      "apiMs": 10.34310000000005,
+      "requests": 1
+    },
+    {
+      "version": "nav-release",
+      "overview": 290.40189999999984,
+      "beforeOpen": 0,
+      "display": 217.0613000000003,
+      "apiMs": 23.038700000000063,
+      "requests": 1
+    },
+    {
+      "version": "final2",
+      "overview": 293.8892999999998,
+      "beforeOpen": 0,
+      "display": 217.71230000000014,
+      "apiMs": 8.677200000000084,
+      "requests": 1
+    },
+    {
+      "version": "final2",
+      "overview": 302.53819999999996,
+      "beforeOpen": 0,
+      "display": 197.9395000000004,
+      "apiMs": 8.390900000000329,
+      "requests": 1
+    },
+    {
+      "version": "nav-release",
+      "overview": 297.8630999999996,
+      "beforeOpen": 0,
+      "display": 183.5116999999991,
+      "apiMs": 12.322799999999916,
+      "requests": 1
+    },
+    {
+      "version": "nav-release",
+      "overview": 298.46240000000034,
+      "beforeOpen": 0,
+      "display": 168.27020000000084,
+      "apiMs": 10.189399999999296,
+      "requests": 1
+    },
+    {
+      "version": "final2",
+      "overview": 281.8329999999987,
+      "beforeOpen": 0,
+      "display": 193.5054999999993,
+      "apiMs": 8.446700000000419,
+      "requests": 1
+    },
+    {
+      "version": "final2",
+      "overview": 285.27729999999974,
+      "beforeOpen": 0,
+      "display": 202.74289999999928,
+      "apiMs": 8.36909999999989,
+      "requests": 1
+    },
+    {
+      "version": "nav-release",
+      "overview": 286.47579999999834,
+      "beforeOpen": 0,
+      "display": 177.15250000000015,
+      "apiMs": 10.441200000001118,
+      "requests": 1
+    }
+  ],
+  "decisionReadsClosed": 0,
+  "decisionReadsAfterSameDateAnchorReturn": 1,
+  "fourRelatedDashboardEvents": 1,
+  "hiddenDashboardEvents": 0,
+  "newExternalDecisionRequests": 0
+}
