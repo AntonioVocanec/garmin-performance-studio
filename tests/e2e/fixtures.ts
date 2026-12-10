@@ -338,6 +338,7 @@ export function dashboardPayload(date: string) {
 
 export async function mockDashboardApi(page: import("@playwright/test").Page, options: { sharedTrainingDatabase?: boolean; eventPatternFixture?: boolean; activitySourceMode?: "failed" | "partial" | "empty"; hydrationMode?: "zero" | "unavailable" } = {}) {
   if (!options.sharedTrainingDatabase) {
+    await page.route('**/api/analytics/training-selection/*/events', route => route.fulfill({status:204}));
     const selections = new Map<string,{intent:string;feeling:string;reportedAt:string|null}>();
     await page.route('**/api/analytics/training-selection/*', route => {
       const key = route.request().url();

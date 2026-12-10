@@ -1,5 +1,8 @@
+import asyncio
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 from .health import METRICS, read_history, fetch_chunk
 
@@ -71,8 +74,35 @@ def create_router(core,detail_loader=None):
         with core.archive_connection() as db:
             return selection(db, day)
 
-    @router.post('/training-selection/{day}')
-    def save_training_selection(day: date, body: TrainingSelectionUpdate):
+    # All listeners live on the single dashboard server's event loop.
+    selection_listeners: dict[date, set[asyncio.Event]] = {}
+
+    @router.get('/training-selection/{day}/events')
+    async def training_selection_events(day: date):
+        async def events():
+            changed = asyncio.Event()
+            listeners = selection_listeners.setdefault(day, set())
+            listeners.add(changed)
+            try:
+                # A fresh read on every connection also covers changes missed offline.
+                yield 'data: sync\n\n'
+                while True:
+                    try:
+                        await asyncio.wait_for(changed.wait(), timeout=20)
+                    except TimeoutError:
+                        yield ': keepalive\n\n'
+                        continue
+                    changed.clear()
+                    yield 'data: sync\n\n'
+            finally:
+                listeners.discard(changed)
+                if not listeners:
+                    selection_listeners.pop(day, None)
+
+        return StreamingResponse(events(), media_type='text/event-stream',
+                                 headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})
+
+    def persist_training_selection(day: date, body: TrainingSelectionUpdate):
         from .training_decision import INTENTS, FEELINGS
         if ((body.intent is None and body.feeling is None)
                 or (body.intent is not None and body.intent not in INTENTS)
@@ -93,6 +123,13 @@ def create_router(core,detail_loader=None):
                 db.execute('UPDATE training_selections SET feeling=?, reported_at=? WHERE day=? AND (?=0 OR feeling IS NULL)',
                            (body.feeling, stamp, key, body.importMissing))
             return selection(db, day)
+
+    @router.post('/training-selection/{day}')
+    async def save_training_selection(day: date, body: TrainingSelectionUpdate):
+        saved = await run_in_threadpool(persist_training_selection, day, body)
+        for listener in selection_listeners.get(day, ()):
+            listener.set()
+        return saved
 
     @router.post('/training-decision')
     def training_decision(body:TrainingDecisionRequest):

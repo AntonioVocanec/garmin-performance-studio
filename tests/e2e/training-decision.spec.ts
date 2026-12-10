@@ -43,6 +43,14 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  const confirmed=await box.locator('.feeling-status time').getAttribute('datetime');
  const reopened=await browser.newPage();
  await mockDashboardApi(reopened,{sharedTrainingDatabase:true});
+ // End the first event stream, then hold the reconnect while the mobile device edits.
+ let connections=0, resume!:()=>void;
+ const offlineGap=new Promise<void>(resolve=>resume=resolve);
+ await reopened.route('**/training-selection/*/events',async route=>{
+   if(++connections===1)return route.fulfill({contentType:'text/event-stream',body:'retry: 100\ndata: sync\n\n'});
+   await offlineGap;
+   return route.continue();
+ });
  await reopened.goto('/');
  const restored=reopened.locator('#training-decision');
  await restored.locator(':scope > summary').click();
@@ -50,9 +58,13 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('well');
  await expect(restored.locator('.feeling-status time')).toHaveAttribute('datetime',confirmed!);
  await box.getByLabel('Namjera treninga').selectOption('intervals');
- await expect(restored.getByLabel('Namjera treninga')).toHaveValue('intervals',{timeout:10000});
+ await expect.poll(()=>connections).toBeGreaterThan(1);
+ const streamReady=reopened.waitForResponse(r=>r.url().endsWith('/events') && r.status()===200);
+ resume();
+ await streamReady;
+ await expect(restored.getByLabel('Namjera treninga')).toHaveValue('intervals',{timeout:2000});
  await feel.selectOption('pain');
- await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('pain',{timeout:10000});
+ await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('pain',{timeout:2000});
  await expect(restored).toContainText('Prijavio/la si novu bol.');
  const updated=await box.locator('.feeling-status time').getAttribute('datetime');
  await expect(restored.locator('.feeling-status time')).toHaveAttribute('datetime',updated!);
