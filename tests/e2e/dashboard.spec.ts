@@ -792,6 +792,38 @@ test("selects each recent activity and shows type-appropriate details", async ({
   await expect(page.locator("#activity-gear-items")).toContainText("615,2 km ukupno");
 });
 
+test("whole-session halves, keyboard disclosure and activity switch",async({page})=>{
+  await page.setViewportSize({width:320,height:800});
+  await mockDashboardApi(page);
+  const calls:string[]=[];
+  page.on('request',req=>{if(req.url().includes('/api/activities/'))calls.push(req.url())});
+  await page.goto('/');await showView(page,'Trening & Load');await openDisclosure(page,'gear-activity-disclosure');
+  const box=page.locator('#session-pace-pulse');
+  const choose=(id:string)=>page.locator('.activity-select[data-activity-id="'+id+'"]').click();
+  await choose('1001');
+  const toggle=box.locator(':scope > summary');
+  await toggle.focus();await toggle.press('Enter');
+  await expect(box).toContainText('Prva polovica · 5:33 min/km · 145 bpm');
+  await expect(box).toContainText('jednak na prikazanoj preciznosti');
+  await expect(box).not.toContainText('-0');
+  expect(await box.ariaSnapshot()).toContain('Tempo i puls tijekom treninga');
+  const before=calls.length;
+  await box.getByText('Vrijeme, pokrivenost i metoda').click();
+  await expect(box).toContainText('899 od 900 s');
+  expect(calls.length).toBe(before);
+  expect(await box.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  let release!:()=>void;
+  const pending=new Promise<void>(r=>{release=r});
+  await page.route('**/api/activities/1002*',async r=>{await pending;await r.fallback()});
+  const started=page.waitForRequest(r=>r.url().includes('/api/activities/1002'));
+  await choose('1002');await started;
+  await choose('1001');release();
+  await expect(box).toContainText('Prva polovica · 5:33');
+  await choose('1003');await expect(box).toContainText('Granice pauze');
+  await expect(box).not.toContainText('145 bpm');
+  await choose('1000');await expect(box).toBeHidden();
+});
+
 test("opens calendar activity details and scrolls to the selected activity on desktop and mobile", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/");

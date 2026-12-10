@@ -592,6 +592,13 @@ def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, obje
     summary = summary_data.get("summaryDTO", summary_data) if isinstance(summary_data, dict) else {}
     detail["dataQuality"] = analyze(chart_data if isinstance(chart_data, dict) else {},
                                     summary if isinstance(summary, dict) else {}, activity, chart_status)
+    if activity.get('isRun') and not activity.get('isSauna'):
+        from studio_analytics.pace_pulse import compare_session
+        summary_result = results['summary']
+        summary_status = ('unavailable' if not summary_result.get('ok') else
+                          'stale' if summary_result.get('freshness') == 'stale' else
+                          'partial' if summary_result.get('partial') else 'available')
+        detail['sessionPacePulse'] = compare_session(activity, summary_data, chart_data, summary_status, chart_status)
     detail["dataQuality"]["structure"] = {"plannedSteps": sum(len(w["steps"]) for w in detail["workouts"]),
                                           "splitSummaries": len(detail["splits"]), "executedStepBoundaries": "unknown"}
     detail["gear"] = gear_result.get("data") if gear_result.get("ok") else {

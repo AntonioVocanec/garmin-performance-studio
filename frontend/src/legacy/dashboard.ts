@@ -1,6 +1,7 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
 import {strideMeters,referenceNote} from '../lib/analyticsApi';
 import { freshDaily, previousDaily, onRemoteNutritionChange } from '../lib/dailyNutritionCache';
+import {renderSessionComparison} from '../lib/sessionPacePulse';
 import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, hasGarminSources, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
 import { delayedDayFeedback } from "../lib/dayLoading";
 import { whenDashboardView } from "../lib/dashboardViews";
@@ -1206,6 +1207,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const kind=isSauna?`<span class="activity-kind sauna">🧖 SAUNA</span>`:isRun?`<span class="activity-kind run">🏃 TRČANJE</span>`:`<span class="activity-kind">${escapeHtml(humanType(activity.type))}</span>`;
     const aerobicEffect=detail.aerobicTrainingEffect??activity.trainingEffect;
     const extras=[trainingLoad!=null?`Load ${num(trainingLoad,0)}`:"",aerobicEffect!=null?`Aerobic TE ${num(aerobicEffect,1)}`:"",detail.anaerobicTrainingEffect!=null?`Anaerobic TE ${num(detail.anaerobicTrainingEffect,1)}`:""].filter(Boolean);
+    renderSessionComparison($("session-pace-pulse"),isRun,detail.sessionPacePulse,String(activity.id),loading);
     const quality = !loading && detail.dataQuality;
     $("activity-data-quality").hidden = !quality;
     if (quality) {
@@ -1285,17 +1287,17 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       activityDisclosure.open=true;
       deferredSections.get(activityDisclosure.id)?.();
     }
-    activityController?.abort();activityController=new AbortController();selectedActivityId=id;renderActivityList(visibleActivities,id);
+    activityController?.abort();const request=new AbortController();activityController=request;selectedActivityId=id;renderActivityList(visibleActivities,id);
     const cached=activityDetailCache.get(id);
     if(cached){renderActivityCard(cached.activity,cached.detail,cached.message);if(scrollIntoView)scrollToActivityDetails();return;}
     renderActivityCard(activity,{},null,true);
     if(scrollIntoView)scrollToActivityDetails();
     try{
-      const response=await getActivityDetails(id,false,activityController.signal);if(selectedActivityId!==id)return;
+      const response=await getActivityDetails(id,false,request.signal);if(request.signal.aborted||selectedActivityId!==id)return;
       response.detail={...(response.detail||{}),localRpe:response.localRpe||null};
       activityDetailCache.set(id,response);renderActivityCard(response.activity||activity,response.detail||{},response.message||null);
     }catch(error){
-      if(error.name==="AbortError"||selectedActivityId!==id)return;
+      if(request.signal.aborted||error.name==="AbortError"||selectedActivityId!==id)return;
       renderActivityCard(activity,{},error.message||"Detalje aktivnosti nije moguće učitati.");$("activity-chart-note").textContent=error.message||"Detalje aktivnosti nije moguće učitati.";
     }
     if(scrollIntoView&&selectedActivityId===id)scrollToActivityDetails();
