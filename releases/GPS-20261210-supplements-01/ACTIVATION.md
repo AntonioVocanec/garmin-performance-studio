@@ -13,3 +13,9 @@ SQLite v19 prošao je integrity_check i foreign_key_check. Između sigurnosne ko
 ## Povrat
 
 Konzistentna kopija baze v18, prethodni frontend i izvori te skripte povrata nalaze se u backups/GPS-20261210-supplements-01. Dok je upravo ovo izdanje aktivno, pokrenuti backups/GPS-20261210-supplements-01/restart.ps1 -Rollback. Skripta zaustavlja zakazani dashboard, sprema konzistentnu kopiju aktualne baze, vraća kompatibilnu oznaku sheme v18, zadržava nove zapise dodataka i vraća prethodni kod i frontend. Povrat aplikacije zadržava aktualnu bazu i postojeću Git povijest. Ponovna migracija v19 provjerava i preuzima sačuvane tablice.
+
+## Naknadna provjera posluženog frontenda
+
+Nakon aktivacije poslužen je još jedan frontend s dodatnim lokalnim izmjenama Prehrane oko treninga. Ponovljena su oba produkcijska scenarija za Dodatke prehrani. Na lokalnoj adresi i preko Tailscalea potvrđeno je 56 resursa dosegljivih iz trenutačno posluženog HTML-a. Kontrolni zbrojevi tog frontenda zabilježeni su u active-frontend-recheck.json. Izvorni manifest i dalje opisuje artefakt prve aktivacije.
+
+Skripta povrata provjerava identitet aktivnog frontenda. Za naknadni frontend prvo treba sačuvati njegove resurse i uskladiti točku povrata kako bi se očuvale paralelne izmjene.
