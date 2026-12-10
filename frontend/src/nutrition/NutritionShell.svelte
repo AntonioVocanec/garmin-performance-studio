@@ -1184,9 +1184,16 @@
 
 </script>
 
+{#snippet receiptIcon()}
+ <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+   stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+   <path d="M3 8h18M5 8v12h14V8M3 8l2-4h14l2 4M12 11v6m-3-3h6"/>
+ </svg>
+{/snippet}
+
 {#snippet nutritionActions(compact:boolean)}
- <div class="nutrition-toolbar-actions" role="group" aria-label="Postavke i osvježavanje prehrane">
-   {#if active && view!=='consumption'}<NutritionProfile ready={(!isDailyView&&view!=='trends')||profileReady} {compact} {profile} {date} onchange={load} onprofilesaved={updated=>profile=updated} bind:this={profileEditor}
+ <div class="nutrition-toolbar-actions" role="group" aria-label={isDailyView ? "Postavke i osvježavanje prehrane" : "Osvježavanje prehrane"}>
+   {#if active && isDailyView}<NutritionProfile ready={profileReady} compact {profile} {date} onchange={load} onprofilesaved={updated=>profile=updated} bind:this={profileEditor}
      {calendarPreference} oncalendarpreference={saveCalendarPreference}/>{/if}
    <button class="btn" class:refresh-icon={compact} type="button" onclick={refreshDashboard} disabled={loading}
      aria-label="Osvježi prehranu" title={compact?'Osvježi prehranu':undefined}>
@@ -1209,7 +1216,7 @@
    {/each}
  </nav>
  {/if}
- <div class="nutrition-toolbar" class:daily-toolbar={isDailyView}>
+ <div class="nutrition-toolbar" class:daily-toolbar={isDailyView} class:inventory-toolbar={view==='inventory'}>
    <div class="nutrition-heading">
      <h2>{titles[view]}</h2>
      {#if isDailyView && date}
@@ -1218,10 +1225,17 @@
        <span class="badge"><time datetime={date}>{date}</time></span>
      {/if}
    </div>
-   {#if active && view==='inventory'}
-     <button class="btn nutrition-primary" onclick={()=>openReceipt()} disabled={loading||busy}>Zaprimi namirnicu</button>
+   {#if !isDailyView}
+     <div class="nutrition-section-actions">
+       {#if active && view==='inventory'}
+         <button class="btn nutrition-primary receipt-trigger" type="button" aria-haspopup="dialog"
+           onclick={()=>openReceipt()} disabled={loading||busy}>
+           {@render receiptIcon()} <span>Zaprimi namirnicu</span>
+         </button>
+       {/if}
+       {@render nutritionActions(false)}
+     </div>
    {/if}
-   {#if !isDailyView}{@render nutritionActions(false)}{/if}
  </div>
  {#if error}<div class="nutrition-notice error" role="alert">{error}
    {#if isDailyView && dayLoadFailed}<button type="button" class="btn" onclick={()=>void load()}>Pokušaj ponovno</button>{/if}
@@ -1660,7 +1674,7 @@
    {/key}
  {/if}
  {#if completionSummary}<DiaryCompletionDialog summary={completionSummary} onclose={closeCompletion}/>{/if}
- <dialog class="panel nutrition-dialog" bind:this={receiptDialog}
+ <dialog class="panel nutrition-dialog receipt-dialog" bind:this={receiptDialog}
    onclose={()=>{if(!receiptDialog.open)receiptAddingFood=false}} oncancel={(e)=>{if(busy||savingReceiptFood)e.preventDefault()}} aria-labelledby="nutrition-receipt-title">
    {#if receiptOpened}
    <article>
@@ -1670,7 +1684,10 @@
          onexisting={returnToReceipt} onchange={returnToReceipt} onrefresh={load}/>
        <button class="btn" disabled={savingReceiptFood} onclick={()=>returnToReceipt()}>Natrag na primitak</button>
      {:else}
-       <h3 id="nutrition-receipt-title">Prijem namirnica</h3>
+       <header class="receipt-heading">
+         <span class="receipt-icon">{@render receiptIcon()}</span>
+         <h3 id="nutrition-receipt-title">Prijem namirnica</h3>
+       </header>
        <form class="nutrition-form" onsubmit={saveReceipt}>
          <fieldset disabled={busy} class="nutrition-receipt-fields">
            {#if view==='recipes' && receiptItem}
@@ -1679,7 +1696,7 @@
            {:else}
            <label>Pronađi namirnicu<input bind:this={receiptSearch} type="search" maxlength="150"
              bind:value={receiptQuery} oninput={()=>{receiptFood=''}} placeholder="Npr. zobene pahuljice"/></label>
-           <div class="nutrition-actions">
+           <div class="nutrition-actions receipt-selection">
              <label>Namirnica<select required bind:value={receiptFood}>
                <option value="">Odaberi</option>
                {#each matchingReceiptFoods as food (food.id)}
@@ -1702,7 +1719,7 @@
            </div>
          </fieldset>
          {#if receiptError}<p class="error" role="alert">{receiptError}</p>{/if}
-         <div class="nutrition-actions">
+         <div class="nutrition-actions receipt-footer">
            <button class="btn nutrition-primary" disabled={busy||!receiptItem}>Potvrdi prijem</button>
            <button class="btn" type="button" disabled={busy} onclick={()=>receiptDialog.close()}>Odustani</button>
          </div>
@@ -2010,6 +2027,20 @@
 </div>
 
 <style>
+ .nutrition-section-actions {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+ .inventory-toolbar .nutrition-section-actions {margin-inline-start:auto}
+ .receipt-trigger,.receipt-heading {display:flex;align-items:center;gap:.55rem}
+ .receipt-trigger svg {flex:none}
+ .receipt-dialog {width:min(38rem,calc(100% - 1.5rem))}
+ .receipt-heading {padding-bottom:.65rem;border-bottom:1px solid var(--line)}
+ .receipt-heading h3 {margin:0}
+ .receipt-icon {display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:9px;color:var(--cyan);background:var(--surface-hi)}
+ .receipt-footer {justify-content:flex-end;padding-top:.7rem;border-top:1px solid var(--line)}
+ @media (max-width:480px) {
+   .inventory-toolbar .nutrition-section-actions {margin-inline-start:0}
+   .receipt-selection {display:grid;grid-template-columns:1fr}
+   .receipt-selection .btn {justify-self:start}
+ }
  .refresh-caption {display:inline-grid}
  .refresh-caption > span {grid-area:1 / 1}
  .refresh-caption .concealed {visibility:hidden}

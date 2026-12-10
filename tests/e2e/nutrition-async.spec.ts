@@ -239,7 +239,7 @@ test('AI failure requires a refreshed preview and fresh confirmation', async ({ 
   expect(generations).toBe(2);
 });
 
-test('scaling a recipe preserves an open profile draft without reloading local data', async ({ page }) => {
+test('scaling a recipe stays local and leaves nutrition profile out of Recipes', async ({ page }) => {
   await setup(page, 'recipes');
   let releasePreview!: () => void;
   const waitForDraft = new Promise<void>(resolve => { releasePreview = resolve; });
@@ -253,14 +253,11 @@ test('scaling a recipe preserves an open profile draft without reloading local d
   });
   const card = page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:'Testni recept a',exact:true})});
   await card.getByRole('button',{name:'Prilagodi porcije'}).click();
-  await page.getByRole('button',{name:'Profil i ciljevi prehrane'}).click();
-  const goal = page.getByRole('dialog').getByLabel('Energija · kcal',{exact:true});
-  await goal.fill('2137');
+  await expect(page.getByRole('button',{name:'Profil i ciljevi prehrane'})).toHaveCount(0);
   releasePreview();
   await expect(card).toContainText('3 porcija');
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
   expect(reloads).toEqual([]);
-  await expect(goal).toHaveValue('2137');
 });
 
 test('new recipe form starts blank after leaving an existing recipe', async ({ page }) => {
