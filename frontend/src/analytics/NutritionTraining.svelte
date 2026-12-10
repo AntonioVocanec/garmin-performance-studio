@@ -1,192 +1,254 @@
+<script module lang="ts">
+ let lastSelection:{date:string;id:string;treadmill:boolean}|null=null;
+</script>
+
 <script lang="ts">
  import RunInterpretation from './RunInterpretation.svelte';
  import WorkoutSummary from './WorkoutSummary.svelte';
- import NutritionPatterns from "./NutritionPatterns.svelte";
- import {analytics, shift, numberText as fmt} from '../lib/analyticsApi';
- import {fmtMicronutrient,nutritionApi, type Energy, type MicronutrientTotal} from '../lib/nutritionApi';
- import {dailyEnergy, type TrendDay} from '../lib/nutritionTrends';
- import {comparisonDayNutrients, type RecoveryContext} from '../lib/nutritionRecovery';
+ import NutritionPatterns from './NutritionPatterns.svelte';
+ import {analytics,hoursMinutes,numberText as fmt,type PersonalReference} from '../lib/analyticsApi';
 
- let {date, energy, history, revision, sourceRefresh}: {
-   date:string; energy:Energy|null; history:NonNullable<Energy['history']>;
-   revision:number; sourceRefresh:number;
- }=$props();
- let open=$state(true), data=$state<RecoveryContext|null>(null), error=$state(''), retry=$state(0);
- let extra=$state<NonNullable<Energy['history']>>([]);
- let selectedId=$state('');
- let lastRefresh=0;
- const prior=$derived(shift(date,-1));
- const selected=$derived(data?.rows.find(row=>row.date===date));
- const workout=$derived(selected?.workouts.find(item=>item.id===selectedId)??selected?.workouts[0]);
- const pulseMatches=$derived(workout?.pulseMatches??[]);
- const pulseDelta=$derived(Math.round(Math.abs(workout?.pulseDelta??0)));
- const spending=$derived([...extra,...history].filter(item=>item.totalCalories!==null&&item.totalCalories>0));
- const energyBefore=$derived(selected?dailyEnergy([selected.before],spending,energy)[0]:undefined);
- const dateFormat=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeZone:'UTC'});
- const dayLabel=(day:string)=>dateFormat.format(new Date(day+'T12:00:00Z'));
- const comparisonDates=$derived(dayLabel(shift(date,-7))+' – '+dayLabel(shift(date,-1)));
- const signed=(value:number|null|undefined)=>value==null?'—':(value>0?'+':'')+fmt(value);
- function pace(value:number) {
+ type Amount={value:string|null;knownSum:string|null;covered:number;estimated:boolean};
+ type Metric=Amount & {unit:string;total:number;recorded?:Amount};
+ type Contribution={name:string;meal:string;kcal:string|null;carbs:string|null;estimated:boolean;carbsEstimated:boolean};
+ type Food={date:string;complete:boolean;entryCount:number;metrics:Record<string,Metric>;pending?:Record<string,number>;contributions?:Record<'kcal'|'carbs',Contribution[]>};
+ type Run={id:string;name:string;date:string;type:string;isRun:boolean;paceSecondsPerKm:number|null;avgHeartRate:number|null;rpe:number|null};
+ type Context={metrics:Record<string,{reference:PersonalReference}>;previousTraining:{date:string;load:number|null;activityCoverage:boolean;activityCount:number}};
+ type Contrast={current:Metric;reference:number|null;delta:number|null;availableDays:number;referenceDays:number;estimatedDays:number;reason?:string|null};
+ type ContextContrast={reference:number|null;knownDates:number;totalDates:number;delta:number|null};
+ type Group={metric:string;count:number;distinctDates:number;current:number|null;reference:number|null;delta:number|null;
+   unit:string;status:string;threshold:number;mad:number|null;notable:boolean;direction:string|null;
+   nutrition:Record<'kcal'|'carbs',Contrast>;contextComparison?:Record<'load'|'sleepSeconds',ContextContrast>;references:{run:Run;food:Food;context:Context;conditions?:{status?:string}|null}[]};
+ type Workout={run:Run;groups:Group[];mixed:boolean;method:string};
+ type Report={date:string;start:string;windowDays:number;food:Food;context:Context;workouts:Workout[];
+   coverage:{completeDays:number;expectedDays:number;selectedDayComplete:boolean}};
+
+ let {date,revision,sourceRefresh}:{date:string;revision:number;sourceRefresh:number}=$props();
+ let open=$state(true),report=$state<Report|null>(null), error=$state(false), retry=$state(0);
+ let id=$state(lastSelection?.id??'');
+ let selectionDay=$state(lastSelection?.date??'');
+ let treadmill=$state(lastSelection?.treadmill??false);
+ const requestBelt=$derived(treadmill && selectionDay===date);
+ const selected=$derived(report?.workouts.find(w=>w.run.id===id)??report?.workouts[0]);
+ const primary=$derived(selected?.groups.find(g=>g.notable)??selected?.groups.find(g=>g.delta!==null));
+ const nutrients=[['carbs','Ugljikohidrati'],['kcal','Energija']] as const;
+ const dietReasons:Record<string,string>={
+   empty_current_diary:'Prethodni dnevnik nema evidentiranih unosa.',
+   unconfirmed_current_diary:'Prethodni dnevnik još nije potvrđen.',
+   incomplete_current_nutrient:'Nedostaje potpuni zbroj za ovaj nutrijent.',
+   no_usable_reference_diaries:'Nijedan referentni dnevnik nema potpuni potvrđeni zbroj.'
+ };
+ const mealNames:Record<string,string>={breakfast:'Doručak',lunch:'Ručak',dinner:'Večera',snack:'Međuobrok'};
+ const healthNames:Record<string,string>={hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna'};
+
+ $effect(()=>{
+   revision;sourceRefresh;retry;
+   const day=date, belt=requestBelt;
+   report=null;error=false;
+   if(!open)return;
+   const controller=new AbortController();
+   const query=new URLSearchParams({day});
+   if(belt)query.set('treadmill','true');
+   void analytics<Report>('/training-nutrition?'+query,controller.signal).then(result=>{
+     if(controller.signal.aborted)return;
+     if(result.date!==day){error=true;return;}
+     report=result;
+     if(selectionDay!==day||!result.workouts.some(w=>w.run.id===id)){
+       id=result.workouts[0]?.run.id??'';
+       if(selectionDay!==day)treadmill=false;
+       selectionDay=day;
+     }
+   }).catch(()=>{if(!controller.signal.aborted)error=true});
+   return ()=>controller.abort();
+ });
+
+ $effect(()=>{
+   if(selectionDay===date && id)lastSelection={date,id,treadmill};
+ });
+
+ function openDiary(day:string){
+   const input=document.querySelector<HTMLInputElement>('#date');
+   if(input && input.value!==day){input.value=day;input.dispatchEvent(new Event('change',{bubbles:true}));}
+ }
+ function pace(value:number|null){
+   if(value===null)return '—';
    const seconds=Math.round(value);
    return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' min/km';
  }
-
- function legacyPulseGroup(run:NonNullable<typeof workout>,matches:typeof pulseMatches) {
-   const median=(values:number[])=>{
-     const sorted=[...values].sort((a,b)=>a-b);
-     const mid=Math.floor(sorted.length/2);
-     return sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;
-   };
-   const center=median(matches.map(item=>item.pulse));
-   const mad=median(matches.map(item=>Math.abs(item.pulse-center)));
-   const distinctDates=new Set(matches.map(item=>item.date)).size;
-   const magnitude=Math.abs(run.pulseDelta??0);
-   return {current:run.pulse,reference:run.pulseReference,delta:run.pulseDelta,
-     count:matches.length,distinctDates,mad,threshold:3,notable:distinctDates>=3 && magnitude>=3 && magnitude>mad};
+ function metricValue(value:number|string|null,unit:string){
+   return value===null?'—':fmt(value,1)+' '+unit;
  }
-
- $effect(()=>{
-   revision; sourceRefresh; retry;
-   const query=new URLSearchParams({start:date,end:date});
-   if(!open)return;
-   const request=new AbortController();
-   data=null;
-   error='';
-   selectedId='';
-   void analytics<RecoveryContext>('/nutrition-recovery?'+query,request.signal)
-     .then(result=>{if(!request.signal.aborted)data=result})
-     .catch(()=>{if(!request.signal.aborted)error='Podaci o prehrani i izvedbi trenutačno nisu dostupni.'});
-   return()=>request.abort();
- });
-
- $effect(()=>{
-   const refresh=sourceRefresh;
-   retry;
-   const first=prior;
-   extra=[];
-   if(!open||history.some(item=>item.date===first))return;
-   const request=new AbortController();
-   const query=new URLSearchParams({start:first,end:first});
-   if(refresh!==lastRefresh)query.set('force','true');
-   lastRefresh=refresh;
-   void nutritionApi<{history:NonNullable<Energy['history']>}>('/trends/expenditure?'+query,'GET',undefined,request.signal)
-     .then(result=>{if(!request.signal.aborted)extra=result.history})
-     .catch(()=>{});
-   return()=>request.abort();
- });
+ function position(value:number,paceMetric:boolean){
+   return value<0?(paceMetric?'brži':'niži'):(paceMetric?'sporiji':'viši');
+ }
+ function title(group:Group){
+   const paceMetric=group.metric==='paceSecondsPerKm';
+   return paceMetric?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu';
+ }
+ function contextValue(key:string,value:number|null,unit:string){
+   return key==='sleepSeconds' ? hoursMinutes(value) : metricValue(value,unit);
+ }
 </script>
 
-{#snippet macros(day:TrendDay)}
- {#each comparisonDayNutrients(day) as item}
-   <div><dt>{item.label}</dt><dd>{fmt(item.value)} / {fmt(item.target)} g{item.estimated?' · procjena':''}</dd></div>
- {/each}
+{#snippet foodMetric(metric:Metric)}
+ {#if metric.recorded}
+  {@const recorded=metric.recorded}
+  {#if recorded.value!==null}
+   {metricValue(recorded.value,metric.unit)} evidentirano prema zapisima
+  {:else if recorded.knownSum!==null}
+   Najmanje {metricValue(recorded.knownSum,metric.unit)} prema zapisima
+   <small>Poznato za {recorded.covered} od {metric.total} unosa.</small>
+  {:else}
+   —
+  {/if}
+  {#if recorded.estimated}<small>Evidentirani zbroj uključuje procjenu.</small>{/if}
+  {#if metric.value===null && metric.total>0}
+   <small>Za usporedbu na istoj osnovi: {metric.covered} od {metric.total} unosa.</small>
+  {:else if metric.value!==null && (metric.estimated || Number(metric.value)!==Number(recorded.value))}
+   <small>Usporedivi zbroj {metricValue(metric.value,metric.unit)}{metric.estimated?' · uključuje preračun ili procjenu':''}.</small>
+  {/if}
+ {:else}
+  {#if metric.value!==null}{metricValue(metric.value,metric.unit)}
+  {:else if metric.knownSum!==null}Najmanje {metricValue(metric.knownSum,metric.unit)}
+  {:else}—{/if}
+  {#if metric.value===null && metric.total>0}<small> · poznato za {metric.covered} od {metric.total} unosa</small>{/if}
+  {#if metric.estimated}<small> · uključuje procjenu</small>{/if}
+ {/if}
 {/snippet}
 
-{#snippet micronutrients(items:MicronutrientTotal[])}
- <details><summary>Vitamini i minerali prethodnog dana</summary>
-   {#if items.length}
-     <ul>{#each items as item}
-       <li>{item.name} · {item.partial?'najmanje ':''}{fmtMicronutrient(item.value)} {item.unit==='ug'?'µg':item.unit}{item.estimated?' · procjena':''}</li>
-     {/each}</ul>
-   {:else}<p class="quiet">Nema zapisanih vrijednosti.</p>{/if}
- </details>
+{#snippet nutrition(group:Group)}
+ <dl class="evidence">
+ {#each nutrients as [key,label]}
+  {@const item=group.nutrition[key]}
+  <div><dt>{label}</dt><dd>{@render foodMetric(item.current)}
+   <small>{key==='carbs'?'Usporediva referenca':'Referenca'} {metricValue(item.reference,item.current.unit)} · {item.availableDays} od {item.referenceDays} dnevnika{item.estimatedDays?(key==='carbs'?' · s preračunom ili procjenama':' · s procjenama'):''}</small>
+   {#if item.delta!==null}
+    <small>{item.delta===0?'Jednako referentnom medijanu':metricValue(Math.abs(item.delta),item.current.unit)+' '+(item.delta>0?'više':'manje')+' od medijana'}</small>
+   {:else if key==='carbs' && item.reason==='incomplete_current_nutrient'}
+    <small>Usporedba nije dostupna jer nedostaje potpuni zbroj na istoj osnovi.</small>
+   {:else if item.reason}<small>{dietReasons[item.reason]}</small>{/if}
+  </dd></div>
+ {/each}
+ </dl>
 {/snippet}
 
 <details class="panel analytics-panel nutrition-wide" id="nutrition-training-context" bind:open>
- <summary><strong>Prehrana i izvedba treninga</strong></summary>
+ <summary><strong>Prehrana oko treninga</strong></summary>
  {#if error}
-   <p role="status">{error}</p><button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button>
- {:else if open&&!data}
-   <p role="status">Učitavam prehranu i izvedbu…</p>
- {/if}
- {#if selected}
-   <div class="performance-days">
-     <article>
-       <header><h4>Prehrana prethodnog dana</h4><time datetime={selected.before.date}>{dayLabel(selected.before.date)}</time></header>
-       {#if !selected.before.complete}<p class="quiet">Dnevnik nije potvrđen kao potpun.</p>{/if}
-       <dl>
-         <div><dt>Unos / cilj</dt><dd>{fmt(energyBefore?.intake,0)} / {fmt(selected.before.targets.calories,0)} kcal</dd></div>
-         <div><dt>Odstupanje od cilja</dt><dd>{signed(energyBefore?.budget)} kcal</dd></div>
-         <div><dt>Garminova ukupna potrošnja</dt><dd>{fmt(energyBefore?.expenditure,0)} kcal</dd></div>
-         <div><dt>Procijenjena bilanca</dt><dd>{signed(energyBefore?.balance)} kcal</dd></div>
-         {@render macros(selected.before)}
-       </dl>
-       {@render micronutrients(data?.micronutrientsBefore??[])}
-     </article>
-     <article>
-       <header><h4>Izvedba sljedećeg dana</h4><time datetime={selected.date}>{dayLabel(selected.date)}</time></header>
-       {#if selected.workouts.length>1}
-         <label>Trening <select aria-label="Odaberi trening" value={workout?.id} onchange={event=>selectedId=event.currentTarget.value}>
-           {#each selected.workouts as item (item.id)}<option value={item.id}>{item.name||'Trening'}</option>{/each}
-         </select></label>
-       {/if}
-       {#if workout}
-         <WorkoutSummary name={workout.name||'Trening'} date={selected.date}
-           tempo={workout.isRun && workout.pace!==null?pace(workout.pace):null}
-           pulse={workout.pulse===null?null:fmt(workout.pulse)+' otk./min'}
-           effort={workout.rpe===null?null:fmt(workout.rpe,1)}/>
-         <dl>
-           <div><dt>Zbroj opterećenja</dt><dd>{fmt(selected.load,1)}{selected.workouts.length>1?' · više aktivnosti':''}</dd></div>
-         </dl>
-         {#if workout.isRun}
-           <p class="quiet">Trening {dayLabel(selected.date)} · usporedba s prethodnih 7 dana ({comparisonDates})</p>
-         {/if}
-         {#if pulseMatches.length}
-           <p>Pri sličnom tempu na odabranom treningu puls je bio
-             {pulseDelta===0?'približno isti':fmt(pulseDelta,0)+' otk./min '+((workout.pulseDelta??0)<0?'niži':'viši')}
-             {#if pulseMatches.length===1}{pulseDelta===0?'kao':'nego'} na jednom usporedivom trčanju
-             {:else}{pulseDelta===0?'kao prosjek':'od prosjeka'} usporedivih trčanja{/if}
-             ({fmt(workout.pulseReference,0)} otk./min).
-           </p>
-           <RunInterpretation group={legacyPulseGroup(workout,pulseMatches)}/>
-           {#key workout.id}
-             <details>
-               <summary>Usporediva trčanja ({pulseMatches.length})</summary>
-               <p class="quiet">Isti tip trčanja, tempo unutar 10 s/km, udaljenost unutar 10 % i uspon unutar 20 m.</p>
-               <div class="reference-list">
-                 {#each pulseMatches as match (match.id)}
-                   <div>
-                     <strong>{dayLabel(match.date)}</strong> · {pace(match.pace)} · {fmt(match.pulse)} otk./min
-                     <p>Prehrana {dayLabel(match.before.date)} · {fmt(match.before.nutrients.kcal,0)} kcal</p>
-                     {#if !match.before.complete}<p class="quiet">Dnevnik nije potvrđen kao potpun.</p>{/if}
-                     <dl>{@render macros(match.before)}</dl>
-                   </div>
-                 {/each}
-               </div>
-             </details>
-           {/key}
-         {:else if workout.isRun}<p class="quiet">U tom razdoblju nema usporedivih trčanja za puls pri sličnom tempu.</p>{/if}
-         {#if selected.workouts.length>1}
-           <details><summary>Opterećenje po aktivnosti</summary>
-             <p class="quiet">Zbroj Garminovih ocjena za aktivnosti zabilježene tog dana.</p>
-             <dl>{#each selected.workouts as item (item.id)}
-               <div><dt>{item.name||'Trening'}</dt><dd>{fmt(item.load,1)}</dd></div>
-             {/each}</dl>
-           </details>
-         {/if}
-         {#if workout.isRun}
-           <RunInterpretation group={{metric:'paceSecondsPerKm',current:workout.pace,reference:workout.referencePace,
-             delta:workout.paceDelta,threshold:5,mad:null,distinctDates:null,notable:false,count:workout.referenceCount}}/>
-         {/if}
-       {:else}
-         <p class="quiet">{selected.activityCoverage?'Dan bez zabilježenog treninga.':'Nema potpune Garminove povijesti treninga za taj dan.'}</p>
-       {/if}
-     </article>
-   </div>
+  <p role="alert">Pregled trenutačno nije dostupan. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>
+ {:else if open&&!report}
+  <p role="status">Učitavanje lokalnih podataka…</p>
+ {:else if open&&report}
+  {#if report.workouts.length>1}
+   <label>Trčanje <select aria-label="Odaberi trčanje" value={selected?.run.id} onchange={event=>{id=event.currentTarget.value;treadmill=false}}>
+    {#each report.workouts as workout (workout.run.id)}<option value={workout.run.id}>{workout.run.name||'Trčanje'}</option>{/each}
+   </select></label>
+  {/if}
+  {#if selected}
+   <WorkoutSummary name={selected.run.name || 'Trčanje'} date={report.date}
+     tempo={pace(selected.run.paceSecondsPerKm)} pulse={metricValue(selected.run.avgHeartRate,'bpm')}
+     effort={selected.run.rpe===null?null:fmt(selected.run.rpe)}>
+     {#snippet action()}<a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:selected!.run}))}>Otvori detalje aktivnosti</a>{/snippet}
+   </WorkoutSummary>
+   {#if selected.run.type==='treadmill_running'}
+    <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
+    {#if treadmill}<p class="quiet">Nagib, kalibracija i identitet trake mogu biti nepotvrđeni.</p>{/if}
+   {/if}
+   <p class="quiet">Usporedba s prethodnih {report.windowDays} dana</p>
+   {#if selected.mixed}<p><strong>Mješovit rezultat</strong></p>{/if}
+   <dl class="evidence performance">
+    {#each selected.groups as group (group.metric)}
+     <div><dt>{title(group)}</dt><dd>
+      {#if group.delta===null}
+       <strong>{group.status==='missingCurrent'?'Nedostaje aktualno mjerenje':'Nema prihvaćenih referenci'}</strong>
+      {:else if group.delta===0}
+       <strong>Jednak referenci</strong>
+      {:else}
+       <strong>{group.notable?'Osjetno ':''}{position(group.delta,group.metric==='paceSecondsPerKm')} · {metricValue(Math.abs(group.delta),group.unit)}</strong>
+      {/if}
+      <small>{group.count} trčanja · {group.distinctDates} različitih datuma{group.delta!==null&&group.distinctDates<3?' · malo usporedivih datuma':''}</small>
+     </dd></div>
+    {/each}
+   </dl>
+   {#each selected.groups as group (group.metric)}
+    <RunInterpretation {group}/>
+   {/each}
+  {:else}
+   <p>{report.coverage.selectedDayComplete?'Nema evidentiranog trčanja za taj dan.':'Arhiva za odabrani dan nije potvrđena kao potpuna. Nema dostupnog trčanja.'}</p>
+  {/if}
+
+  <h4>Prehrana prethodnog dana · {report.food.date}</h4>
+  <p class="quiet">{report.food.complete?'Potvrđen dnevnik':'Nepotvrđen dnevnik'} · {report.food.entryCount} evidentiranih unosa</p>
+  {#if primary}
+   <p class="quiet">Usporedba prehrane · {title(primary).toLowerCase()}</p>
+   {@render nutrition(primary)}
+  {:else}
+   <dl class="evidence">{#each nutrients as [key,label]}<div><dt>{label}</dt><dd>{@render foodMetric(report.food.metrics[key])}</dd></div>{/each}</dl>
+  {/if}
+  {#if report.food.pending && Object.keys(report.food.pending).length}
+   <p class="quiet">Zasebno · planirane porcije {fmt(report.food.pending.planned??0)} · pripremljene {fmt(report.food.pending.prepared??0)}</p>
+  {/if}
+  {#if !report.food.complete || !report.food.entryCount || nutrients.some(([key])=>report!.food.metrics[key].value===null)}
+   <a href="#nutrition-diary" onclick={()=>openDiary(report!.food.date)}>Otvori prethodni dnevnik</a>
+  {/if}
+  <p class="quiet">Prethodno opterećenje · {fmt(report.context.previousTraining.load)}{!report.context.previousTraining.activityCoverage?' · arhiva nepotpuna':''}
+   {#if report.context.metrics.sleepSeconds.reference.current!==null} · San {contextValue('sleepSeconds',report.context.metrics.sleepSeconds.reference.current,'s')}{/if}</p>
+  {#if primary?.contextComparison}
+   {#each (['load','sleepSeconds'] as const) as key}
+    {@const item=primary.contextComparison[key]}
+    {#if item.delta!==null}
+     {@const delta=item.delta}
+     <p class="quiet">{key==='load'?'Prethodno opterećenje':'Trajanje sna'} ·
+      {delta===0?'jednako medijanu':(key==='sleepSeconds' ? (Math.abs(delta)<30 ? '< 1 min' : hoursMinutes(Math.abs(delta))) : fmt(Math.abs(delta),2))+' '+(delta>0?'više':'manje')+' od medijana'}
+      ({item.knownDates} od {item.totalDates} datuma).
+     </p>
+    {/if}
+   {/each}
+  {/if}
+  <details>
+   <summary>Referentna trčanja, dnevnik i pokrivenost</summary>
+   <p>Prethodno razdoblje od {report.start} · {report.coverage.completeDays} od {report.coverage.expectedDays} dana s potvrđenom pokrivenošću arhive. Raniji trening istog dana ulazi kad je redoslijed poznat.</p>
+   <p>Trasa, podloga i vrijeme mogu utjecati na ovu usporedbu. Podaci opisuju zabilježene razlike.</p>
+   {#if report.food.contributions}
+    {#each nutrients as [key,label]}
+     {#if report.food.contributions[key].length}
+      <h4>{label} · najveći poznati pojedinačni doprinosi</h4>
+      <ul class="reference-list">{#each report.food.contributions[key] as item}
+       <li>{mealNames[item.meal]??'Obrok'} · {item.name} · {metricValue(item[key],report.food.metrics[key].unit)}
+        {item.estimated||(key==='carbs'&&item.carbsEstimated)?' · uključuje procjenu':''}</li>
+      {/each}</ul>
+     {/if}
+    {/each}
+   {/if}
+   {#each Object.entries(report.context.metrics) as [key,metric]}
+    <div>{healthNames[key]} · {contextValue(key,metric.reference.current,metric.reference.unit)} · osobni medijan {contextValue(key,metric.reference.median28d,metric.reference.unit)}</div>
+   {/each}
+   {#if selected}{#each selected.groups as group (group.metric)}
+    <h4>{title(group)}</h4>
+    <p class="quiet">Referentna vrijednost {metricValue(group.reference,group.unit)} · {group.count} trčanja. Medijan apsolutnih odstupanja {metricValue(group.mad,group.unit)}.</p>
+    {#if group!==primary}{@render nutrition(group)}{/if}
+    {#if group.references.length}<ul class="reference-list">{#each group.references as item (item.run.id)}
+     <li><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:item.run}))}>{item.run.name || 'Trčanje'}</a> · {item.run.date} · {pace(item.run.paceSecondsPerKm)} · {metricValue(item.run.avgHeartRate,'bpm')}
+      <p class="quiet">Dnevnik {item.food.date} · {item.food.complete?'potvrđen':'nepotvrđen'} · energija {@render foodMetric(item.food.metrics.kcal)} · ugljikohidrati {@render foodMetric(item.food.metrics.carbs)}</p>
+      {#if item.conditions?.status}<p class="quiet">Uvjeti na traci · {item.conditions.status==='confirmed'?'potvrđeni':item.conditions.status==='different'?'različiti':'djelomično poznati ili nepoznati'}</p>{/if}
+     </li>
+    {/each}</ul>{/if}
+   {/each}{/if}
+  </details>
+  <NutritionPatterns {date} {revision} {sourceRefresh} subtype={selected?.run.type} treadmill={requestBelt}/>
  {/if}
 </details>
 
 <style>
- .performance-days {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.75rem;margin-top:1rem}
- article {border:1px solid var(--line);border-radius:.7rem;padding:.85rem;min-width:0;overflow-wrap:anywhere}
- h4 {margin:0}
- time {color:var(--muted);font-size:var(--text-detail)}
- dl {margin:.75rem 0}
- dl div {display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding:.32rem 0}
- dd {margin:0;text-align:end;flex-shrink:0;font-variant-numeric:tabular-nums}
- article details, article select {margin-top:.5rem}
- .reference-list>div {border-top:1px solid var(--line);padding:.65rem 0}
- .reference-list p {margin:.3rem 0}
+ h4 {margin:.8rem 0 .25rem}
+ .evidence {margin:.5rem 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.5rem}
+ .evidence > div {border:1px solid var(--line);border-radius:.6rem;padding:.55rem .65rem;min-width:0;overflow-wrap:anywhere}
+ dt,small {color:var(--muted);font-size:var(--text-detail)}
+ dd {margin:.15rem 0 0;font-variant-numeric:tabular-nums}
+ dd small {display:block}
+ label.belt {display:flex;align-items:center;gap:.45rem;margin-top:.5rem;min-height:44px}
+ label.belt input {width:20px;min-height:20px}
+ .reference-list {padding-inline-start:1.2rem}
+ .reference-list p {margin:.2rem 0 .55rem}
+ details details {margin-top:.7rem}
 </style>
-
-<NutritionPatterns {date} {revision} {sourceRefresh}/>

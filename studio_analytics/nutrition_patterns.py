@@ -53,7 +53,7 @@ def pattern(rows, nutrient, outcome):
         groups=[] if reasons else [group_context(g,outcome) for g in groups])
 
 
-def nutrition_patterns(db, end, length, today):
+def nutrition_patterns(db, end, length, today, subtype=None, treadmill=False):
     start = end-(length-1)*DAY
     service = NutritionService(None,lambda:today)
     foods = service.trend_days(db,start-DAY,end-DAY,garmin={},recorded_only=True)
@@ -65,7 +65,8 @@ def nutrition_patterns(db, end, length, today):
         GROUP BY entry_date,status""",bounds):
         plans[day][status] = dict(entries=n,portions=portions/1000)
     by_day = defaultdict(list)
-    for a in read_activities(db,start-7*DAY,end):
+    records = read_activities(db,start-7*DAY,end)
+    for a in records:
         if a['isRun'] and not a['isSauna']: by_day[a['date']].append(a)
     ratings = dict(db.execute('SELECT activity_id,rpe FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',(str(start),str(end))))
     rows = []
@@ -110,6 +111,12 @@ def nutrition_patterns(db, end, length, today):
                 pairwise[left+'+'+right]+=bool(available and measured[right])
         rows.append(dict(date=str(day),food=food,health=health,priorSleep=daily[i]['metrics']['sleepSeconds']['reference']['current'],
                          previousTraining=load,workouts=workouts))
+    performance = []
+    if subtype:
+        from .training_nutrition import observed_nutrition_patterns
+        performance = observed_nutrition_patterns([a for a in records if a['isRun'] and not a['isSauna']],
+                                                 {r['date']:r for r in rows},subtype,treadmill)
     return dict(ok=True,method='nutrition-recovery-performance-v1',intakeMethod='recorded-intake-v1',
         start=str(start),end=str(end),timezone='Europe/Zagreb',expected=length,coverage=dict(coverage),pairs=pairs,
-        pairwise=dict(pairwise),rows=rows,patterns=[pattern(rows,k,m) for k,m in COMPARISONS])
+        pairwise=dict(pairwise),rows=rows,patterns=[pattern(rows,k,m) for k,m in COMPARISONS],
+        **({'performancePatterns':performance} if subtype else {}))

@@ -931,14 +931,21 @@ class NutritionService:
                         recipe['nutritionPerPortion']['micronutrients'], quantity, Decimal(1))))
             yield entry
 
-    def trend_days(self, db, start, end, garmin=None, *, recorded_only=False):
+    def trend_days(self, db, start, end, garmin=None, *, recorded_only=False, contribution_day=None):
         bounds = (str(start), str(end))
         snapshots = {}
         legacy = []
-        for row in rows(db, '''SELECT entry_date, snapshot_json, quantity, unit FROM nutrition_food_log_entries
+        contributions = []
+        for row in rows(db, '''SELECT entry_date, snapshot_json, quantity, unit, name, meal
+                               FROM nutrition_food_log_entries
                                WHERE entry_date BETWEEN ? AND ? AND voided=0''', bounds):
             snapshot = json.loads(row['snapshot_json'])
             snapshots.setdefault(row['entry_date'], []).append(snapshot)
+            if recorded_only and row['entry_date'] == contribution_day:
+                contributions.append(dict(name=row['name'], meal=row['meal'], kcal=snapshot.get('kcal'),
+                    carbs=comparable_snapshot(snapshot).get('carbs'),
+                    estimated=bool(snapshot.get('photoEstimate') or snapshot.get('sourceKind')=='estimate'),
+                    carbsEstimated=snapshot.get('carbComparison')=='estimated'))
             if recorded_only and 'micronutrients' not in snapshot:
                 legacy.append((snapshot,decimal(row['quantity']),row['unit']))
         if legacy:
@@ -963,6 +970,12 @@ class NutritionService:
                 summary['partialNutrients'] = known
             if recorded_only:
                 summary.update(self._recorded_quality(entries, summary))
+                if day == contribution_day:
+                    summary['contributions'] = {
+                        key: sorted((entry for entry in contributions if entry[key] is not None),
+                             key=lambda entry: (-Decimal(str(entry[key])), entry['meal'], entry['name']))[:3]
+                        for key in ('kcal','carbs')
+                    }
             result.append(summary)
         return result
 
@@ -1011,6 +1024,14 @@ class NutritionService:
                 covered=len(values), total=len(parts), unit='kcal' if key=='kcal' else 'g',
                 definition='eu_available' if key=='carbs' else key,
                 estimated=bool(estimates or (key=='carbs' and any(e.get('carbComparison')=='estimated' for e in entries))))
+        # The diary's recorded carbohydrate total is independent of comparison eligibility.
+        recorded_carbs = [e for e in entries if e.get('carbs') is not None]
+        metrics['carbs']['recorded'] = dict(
+            value=summary['nutrients']['carbs'] if recorded_carbs else None,
+            knownSum=text(sum(Decimal(str(e['carbs'])) for e in recorded_carbs)) if recorded_carbs else None,
+            covered=len(recorded_carbs),
+            estimated=any(e.get('photoEstimate') or e.get('sourceKind') == 'estimate' for e in recorded_carbs),
+        )
         return dict(entryCount=len(entries),realized=sum(bool(e.get('planId')) for e in entries),
             sources=sorted({e.get('sourceKind') or 'unknown' for e in entries}),
             nutrientSources=sorted({str(e.get('provenance',{}).get('source') or 'unknown') for e in entries}),

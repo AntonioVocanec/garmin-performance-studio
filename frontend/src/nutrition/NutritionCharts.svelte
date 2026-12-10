@@ -263,7 +263,7 @@
    </details>
    </section>
  </article>
- <NutritionTraining {date} {energy} {revision} {sourceRefresh} history={(periodIndex===0?energy?.history:expenditure?.history)??[]}/>
+ <NutritionTraining {date} {revision} {sourceRefresh}/>
 </div>
 
 <style>

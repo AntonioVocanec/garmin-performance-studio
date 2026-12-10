@@ -71,14 +71,23 @@ def create_router(core,detail_loader=None):
             if not db.in_transaction: db.execute('BEGIN')
             return recovery_history(db,end,days,core.iso_today())
 
+    @router.get('/training-nutrition')
+    def training_nutrition(day:date,treadmill:bool=False):
+        check(day)
+        if day.year<2: raise HTTPException(422,'Odaberi valjani datum.')
+        from .training_nutrition import training_nutrition_day
+        with core.archive_connection() as db:
+            if not db.in_transaction: db.execute('BEGIN')
+            return training_nutrition_day(db,day,core.iso_today(),treadmill)
+
     @router.get('/nutrition-patterns')
-    def nutrition_pattern_history(end:date,days:int=28):
+    def nutrition_pattern_history(end:date,days:int=28,subtype:str|None=Query(default=None,max_length=64),treadmill:bool=False):
         check(end)
         if days not in (28,90) or end.year<2: raise HTTPException(422,'Odaberi 28 ili 90 dana.')
         from .nutrition_patterns import nutrition_patterns
         with core.archive_connection() as db:
             if not db.in_transaction: db.execute('BEGIN')
-            return nutrition_patterns(db,end,days,core.iso_today())
+            return nutrition_patterns(db,end,days,core.iso_today(),subtype,treadmill)
 
     @router.get('/nutrition-recovery')
     def nutrition_recovery_history(start: date, end: date):

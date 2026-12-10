@@ -1,8 +1,8 @@
 <script module lang="ts">let lastSpan=28;</script>
 <script lang="ts">
  import DiaryCoverage from "./DiaryCoverage.svelte";
- import {analytics,numberText as fmt,type PersonalReference} from '../lib/analyticsApi';
- let {date,revision,sourceRefresh}:{date:string;revision:number;sourceRefresh:number}=$props();
+ import {analytics,hoursMinutes,numberText as fmt,type PersonalReference} from '../lib/analyticsApi';
+ let {date,revision,sourceRefresh,subtype,treadmill}:{date:string;revision:number;sourceRefresh:number;subtype?:string;treadmill:boolean}=$props();
  type M={value:string|null;knownSum:string|null;unit:string;covered:number;total:number;estimated:boolean};
  type Food={date:string;complete:boolean;entryCount:number;realized:number;pending:Record<string,{entries:number;portions:number}>;metrics:Record<string,M>;targets:Record<string,unknown>;sources:string[]};
  type Run={id:string;name:string;type:string;distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;avgHeartRate:number|null;trainingLoad:number|null;rpe:number|null;paceReference:number|null;pulseReference:number|null};
@@ -10,7 +10,8 @@
  type Dist={count:number;median:number|null;q1:number|null;q3:number|null};
  type Group={days:number;start:string;end:string;outcome:Dist;load:Dist;restDays:number;energy:Dist;carbs:Dist;duration:Dist;distance:Dist;priorSleep:Dist;calorieTarget:Dist;types:Record<string,number>};
  type Pattern={nutrient:string;outcome:string;eligible:number;counts:number[];spans:number[];ties:number;threshold:number|null;groups:Group[]};
- type Report={start:string;end:string;expected:number;coverage:Record<string,number>;pairs:Record<string,Record<string,number>>;rows:Day[];patterns:Pattern[]};
+ type PerformancePattern={metric:string;nutrient:string;pairs:number;spanDays:number;direction:'lowerAfterHigher'|'higherAfterHigher'|null;counts:Record<string,number>};
+ type Report={performancePatterns?:PerformancePattern[];start:string;end:string;expected:number;coverage:Record<string,number>;pairs:Record<string,Record<string,number>>;rows:Day[];patterns:Pattern[]};
  const names:Record<string,string>={kcal:'Energija',carbs:'Usporedivi ugljikohidrati',protein:'Proteini',fat:'Masti',fiber:'Vlakna',hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna'};
  let open=$state(false),span=$state(lastSpan),report=$state<Report|null>(null),focus=$state(''),error=$state(''),retry=$state(0);
  let row=$derived(report?.rows.find(r=>r.date===focus));
@@ -20,17 +21,20 @@
    report=null;error='';
    if(!open)return;
    const c=new AbortController();
-   void analytics<Report>('/nutrition-patterns?end='+end+'&days='+span,c.signal).then(result=>{
+   const query=new URLSearchParams({end,days:String(span)});
+   if(subtype)query.set('subtype',subtype);
+   if(treadmill)query.set('treadmill','true');
+   void analytics<Report>('/nutrition-patterns?'+query,c.signal).then(result=>{
      if(!c.signal.aborted&&result.end===end){report=result;focus=end}
    }).catch(()=>{if(!c.signal.aborted)error='Razdoblje nije dostupno. Odaberi današnji ili raniji datum i pokušaj ponovno.'});
    return ()=>c.abort();
  });
  function diary(day:string){const input=document.querySelector<HTMLInputElement>('#date');if(input&&input.value!==day){input.value=day;input.dispatchEvent(new Event('change',{bubbles:true}))}}
  function pace(n:number|null){if(n==null)return '—';const s=Math.round(n);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min/km'}
- function dist(d:Dist){return d.count?fmt(d.median)+' (Q1–Q3 '+fmt(d.q1)+' – '+fmt(d.q3)+', n='+d.count+')':'—'}
+ function dist(d:Dist, display:(value:number|null)=>string=fmt){return d.count?display(d.median)+' (Q1–Q3 '+display(d.q1)+' – '+display(d.q3)+', n='+d.count+')':'—'}
 </script>
 <details class="panel nutrition-details" ontoggle={(e)=>open=e.currentTarget.open}>
- <summary><strong>Prehrana, oporavak i izvedba</strong></summary>
+ <summary><strong>Povijest prehrane i oporavka</strong></summary>
  {#if open}
  <label>Razdoblje evidencije <select bind:value={span}><option value={28}>28 dana</option><option value={90}>90 dana</option></select></label>
  {#if error}<p role="alert">{error} <button onclick={()=>retry++}>Pokušaj ponovno</button></p>{:else if !report||!row}<p role="status">Učitavanje lokalne evidencije…</p>{:else}
@@ -48,16 +52,34 @@
  <h4>Prethodno opterećenje · {row.previousTraining.date}</h4>
  <p>{fmt(row.previousTraining.load)} · evidentirane aktivnosti {row.previousTraining.activityCount} · {row.previousTraining.activityCoverage?'potpun popis':'nepotpun popis'}.</p>
  <h4>Oporavak i trčanja · {row.date}</h4>
- {#each Object.entries(row.health) as [k,m]}<div>{names[k]} · {fmt(m.reference.current)} {m.reference.unit} · osobni medijan {fmt(m.reference.median28d)} · odstupanje {fmt(m.reference.delta)}</div>{/each}
+ {#each Object.entries(row.health) as [k,m]}
+   {@const display=k==='sleepSeconds'?hoursMinutes:fmt}
+   <div>{names[k]} · {display(m.reference.current)}{k==='sleepSeconds'?'':' '+m.reference.unit} · osobni medijan {display(m.reference.median28d)} · odstupanje {display(m.reference.delta)}</div>
+ {/each}
  {#each row.workouts as a}<p><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:a}))}>{a.name}</a> · {a.type} · {fmt(a.distanceMeters)} m · {fmt(a.durationSeconds)} s · opterećenje {fmt(a.trainingLoad)} · {pace(a.paceSecondsPerKm)} · {fmt(a.avgHeartRate)} bpm · RPE {fmt(a.rpe)}.
  Referentni tempo {pace(a.paceReference)} · puls {fmt(a.pulseReference)} bpm.</p>{:else}<p>Nema evidentiranog trčanja tog datuma.</p>{/each}
+ {#if report.performancePatterns?.length}
+ <details><summary>Obrasci prehrane i usporedivih trčanja</summary>
+  {#each report.performancePatterns as p}
+   <p><b>{names[p.nutrient]} · {p.metric==='paceSecondsPerKm'?'tempo pri sličnom pulsu':'puls pri sličnom tempu'}</b><br/>
+   {#if p.direction}
+     Zabilježeni obrazac: nakon većeg evidentiranog unosa rezultat je bio
+     {p.direction==='lowerAfterHigher'?(p.metric==='paceSecondsPerKm'?'brži':'niži'):(p.metric==='paceSecondsPerKm'?'sporiji':'viši')}
+     u {p.counts[p.direction]} od {p.pairs} odvojenih parova datuma.
+   {:else}
+     Nema dovoljno dosljednih parova za osobni obrazac. Dostupno: {p.pairs} parova · raspon {p.spanDays} dana.
+   {/if}</p>
+  {/each}
+  <p>Za prikaz obrasca treba najmanje pet parova različitih datuma, raspon od 14 dana i isti smjer u 80 % parova. Parovi imaju potvrđenu prehranu i slično prethodno opterećenje i san. Prikaz opisuje opažene razlike.</p>
+ </details>
+ {/if}
  <details><summary>Opisne usporedbe unosa</summary>
  {#each report.patterns as p}<p><b>{names[p.nutrient]} i {names[p.outcome]}</b> · {p.eligible} dokumentiranih dana. Ispod / iznad medijana unosa · {p.counts.join(' / ')}; na medijanu {p.ties}.
  {#if !p.groups.length}Za prikaz treba po 10 datuma uz raspon od 14 dana u obje skupine. Dostupni rasponi · {p.spans.join(' / ')} dana.{/if}</p>
  {#each p.groups as g,i}<p>{i?'Viši':'Niži'} evidentirani unos · {g.start} – {g.end} · {g.days} dana.
- Odstupanje od osobnog medijana {dist(g.outcome)} {row.health[p.outcome].reference.unit}.
+ Odstupanje od osobnog medijana {p.outcome==='sleepSeconds'?dist(g.outcome,hoursMinutes):dist(g.outcome)+' '+row.health[p.outcome].reference.unit}.
  Opterećenje {dist(g.load)} · dana bez treninga {g.restDays}. Energija {dist(g.energy)} kcal · ugljikohidrati {dist(g.carbs)} g.
- Trčanje {dist(g.distance)} m · aktivnosti {dist(g.duration)} s · prethodni san {dist(g.priorSleep)} s · cilj {dist(g.calorieTarget)} kcal · vrste {Object.keys(g.types).join(', ')||'—'}.</p>{/each}{/each}
+ Trčanje {dist(g.distance)} m · aktivnosti {dist(g.duration)} s · prethodni san {dist(g.priorSleep,hoursMinutes)} · cilj {dist(g.calorieTarget)} kcal · vrste {Object.keys(g.types).join(', ')||'—'}.</p>{/each}{/each}
  <p>Dnevni datumi ne potvrđuju vrijeme obroka u odnosu na san. Razlike među skupinama mogu pratiti i razlike opterećenja ili drugih unosa.</p></details>
  {/if}{/if}
 </details>
