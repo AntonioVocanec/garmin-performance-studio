@@ -237,6 +237,31 @@ class SupplementTests(unittest.TestCase):
                                  {'explanation':None,'sources':[]})
                 adapter.assert_not_called()
 
+    def test_label_serving_normalizes_only_unambiguous_amounts(self):
+        from nutrition.supplement_ai import _clean_numbers
+
+        cases = [
+            ('2 kapsule', 'capsule', '2', 'capsule'),
+            ('2 kapsule', None, '2', 'capsule'),
+            ('2 CAPSULES', None, '2', 'capsule'),
+            ('2 tablete', 'capsule', None, None),
+            ('2 ili 3 kapsule', 'capsule', None, 'capsule'),
+            ('2 kapsule (60 u pakiranju)', 'capsule', None, 'capsule'),
+            ('2,5 ml', None, '2.5', 'ml'),
+            ('0 kapsula', None, None, 'capsule'),
+            (None, 'capsule', None, 'capsule'),
+            ('? kapsule', None, None, None),
+        ]
+        for raw, unit, expected_amount, expected_unit in cases:
+            with self.subTest(raw=raw, unit=unit):
+                draft = _clean_numbers(dict(servingSize=raw, unit=unit, needsReview=[],
+                                            ingredients=[dict(name='Cink', amount=None)]))
+                self.assertEqual(draft['servingSize'], expected_amount)
+                self.assertEqual(draft['unit'], expected_unit)
+                self.assertIsNone(draft['ingredients'][0]['amount'])
+                if raw is not None and expected_amount is None:
+                    self.assertTrue(draft['needsReview'])
+
     def test_scoped_replacement_preserves_quantity_and_future_weekdays(self):
         old = self.package('Prva marka', stock=10, serving=1)
         new = self.package('Druga marka', stock=7, serving=2, amount='150')

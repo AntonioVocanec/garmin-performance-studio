@@ -68,14 +68,40 @@ def model_photo(image):
         return result.getvalue()
 
 
+DECIMAL_TEXT = r'[0-9]{1,12}(?:\.[0-9]{1,6})?'
+SERVING_UNITS = {
+    'capsule': 'capsule', 'capsules': 'capsule', 'kapsula': 'capsule', 'kapsule': 'capsule',
+    'tablet': 'tablet', 'tablets': 'tablet', 'tableta': 'tablet', 'tablete': 'tablet',
+    'g': 'g', 'ml': 'ml',
+}
+SERVING_TEXT = re.compile(rf'({DECIMAL_TEXT})(?:\s*({"|".join(SERVING_UNITS)}))?')
+
+
 def _clean_numbers(value):
-    for obj, field in [(value, 'servingSize'), *((ingredient, 'amount') for ingredient in value['ingredients'])]:
-        raw = obj[field]
+    raw = value['servingSize']
+    if raw is not None:
+        match = SERVING_TEXT.fullmatch(raw.strip().casefold().replace(',', '.'))
+        value['servingSize'] = None
+        if match:
+            amount, suffix = match.groups()
+            read_unit = SERVING_UNITS.get(suffix)
+            if read_unit and value['unit'] not in (None, read_unit):
+                value['unit'] = None
+                value['needsReview'].append('Porcija · proturječne jedinice')
+            else:
+                value['unit'] = read_unit or value['unit']
+                if amount.strip('0.'):
+                    value['servingSize'] = amount
+        if value['servingSize'] is None:
+            value['needsReview'].append('Porcija · nejasna količina')
+
+    for ingredient in value['ingredients']:
+        raw = ingredient['amount']
         if raw is not None:
             clean = raw.strip().replace(',', '.')
-            obj[field] = clean if re.fullmatch(r'\d{1,12}(?:\.\d{1,6})?', clean) else None
-            if obj[field] is None:
-                value['needsReview'].append(f'{obj.get("name") or "Porcija"} · nejasna količina')
+            ingredient['amount'] = clean if re.fullmatch(DECIMAL_TEXT, clean) else None
+            if ingredient['amount'] is None:
+                value['needsReview'].append(f'{ingredient["name"]} · nejasna količina')
     return value
 
 
@@ -91,7 +117,10 @@ def review_label(core, nutrition, key, front, label):
             'Sačuvaj redoslijed i sve čitljive sastojke, uključujući one bez čitljive količine. '
             'Vrati null ako podatak nije čitljiv ili je dvosmislen i navedi ga u needsReview. '
             'Za proturječne slike označi polje za provjeru. Ne popunjavaj vrijednosti prema znanju o proizvodu. '
-            'Količine su decimalni tekst bez jedinice, µg se kodira kao ug. Ne miješaj porciju, kapsulu i 100 g.'
+            'Količine su decimalni tekst bez jedinice, µg se kodira kao ug. Ne miješaj porciju, kapsulu i 100 g. '
+            'Za jasno otisnuto "Porcija: 2 kapsule" vrati servingSize="2", unit="capsule" i basis="serving". '
+            'Ako broj u porciji ne možeš pročitati, servingSize mora biti null. Jedinicu vrati samo ako je čitljiva. '
+            'Ne koristi broj jedinica u pakiranju ili prethodno očitanje kao dokaz veličine porcije.'
         )
         initial = request_image(core.OPENAI_API_KEY, model, images, instructions,
                                 Transcription, 'supplement_transcription', detail='high', max_tokens=3300)
