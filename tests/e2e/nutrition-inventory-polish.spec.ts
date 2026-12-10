@@ -48,3 +48,44 @@ test('nutrition profile belongs to Moj dan and receiving food stays in stock', a
  await page.keyboard.press('Escape');
  await expect(profile).toBeFocused();
 });
+
+test('stock and kitchen subnavigation stays readable and follows the selected page', async ({page}, info)=>{
+ await mockDashboardApi(page);
+ const cases = [
+  {group:'Zalihe', start:'inventory', links:[
+   ['Stanje zaliha','inventory'], ['Kupovina','shopping'], ['Katalog','catalog'], ['Povijest','inventory-history'],
+  ]},
+  {group:'Kuhinja', start:'recipes', links:[['Recepti','recipes'], ['AI recepti','ai-recipes']]},
+ ] as const;
+ for(const width of [320,390,1366]){
+  await page.setViewportSize({width,height:844});
+  for(const {group,start,links} of cases){
+   await page.goto('/#nutrition-'+start);
+   const nav=page.getByRole('navigation',{name:'Odjeljci · '+group,exact:true});
+   const current=nav.locator('[aria-current="page"]');
+   await expect(current).toHaveText(links[0][0]);
+   const bounds=await nav.boundingBox();
+   expect(bounds).not.toBeNull();
+   for(const [label,slug] of links){
+    const link=nav.getByRole('link',{name:label,exact:true});
+    const item=await link.boundingBox();
+    expect(item!.width).toBeGreaterThanOrEqual(44);
+    expect(item!.height).toBeGreaterThanOrEqual(44);
+    expect(item!.x).toBeGreaterThanOrEqual(bounds!.x);
+    expect(item!.x+item!.width).toBeLessThanOrEqual(bounds!.x+bounds!.width+1);
+    await link.press('Enter');
+    await expect(current).toHaveText(label);
+    await expect(page).toHaveURL(new RegExp('#nutrition-'+slug+'$'));
+   }
+   expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+   await page.goBack();
+   await expect(current).toHaveText(links[links.length-2][0]);
+   await page.goForward();
+   await expect(current).toHaveText(links[links.length-1][0]);
+   if(info.project.name==='chromium' && width!==320)
+    await nav.screenshot({path:info.outputPath(group+'-'+width+'.png')});
+  }
+ }
+ await page.goto('/#nutrition-prep');
+ await expect(page.getByRole('navigation',{name:'Odjeljci · Kuhinja'}).locator('[aria-current="page"]')).toHaveText('Recepti');
+});

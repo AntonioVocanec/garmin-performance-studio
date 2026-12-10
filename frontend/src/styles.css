@@ -589,7 +589,7 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
 }
 .navigation-dock .dashboard-tab svg { width:21px; height:21px; }
 .navigation-dock .dashboard-tab span { overflow-wrap:anywhere; display:grid; place-items:center; }
-.navigation-dock .dashboard-tab[aria-selected=true], .navigation-dock .quick-nav a[aria-current=location] {
+.navigation-dock .dashboard-tab[aria-selected=true], .navigation-dock .quick-nav a[aria-current=location], .nutrition-subnav a[aria-current=page] {
   color:var(--cyan); border-color:var(--line); background:var(--surface-hi); box-shadow:inset 0 -2px var(--cyan);
 }
 .navigation-dock .quick-nav { padding:0 4px; border-bottom:1px solid var(--line); }

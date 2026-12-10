@@ -190,6 +190,7 @@
  const nutritionSection=$derived('nutrition-'+view);
  const navigationGroup=$derived(nutritionGroupFor(nutritionSection));
  const navigationLinks=$derived([navigationGroup.primary,...navigationGroup.secondary]);
+ const activeNavigationLink=$derived(navigationLinks.find(link=>link.id===nutritionSection)??navigationGroup.primary);
  function shift(day:string,n:number){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
  function weekStart(day:string){return shift(day,-((new Date(day+'T12:00:00Z').getUTCDay()+6)%7))}
  const inventoryLots=$derived(lots);
@@ -1212,7 +1213,7 @@
  {#if active && navigationGroup.secondary.length}
  <nav class="nutrition-subnav" aria-label={'Odjeljci · '+navigationGroup.label}>
    {#each navigationLinks as link (link.id)}
-     <a href={'#'+link.id} aria-current={link.id===nutritionSection?'page':undefined}>{link.label}</a>
+     <a href={'#'+link.id} aria-current={link.id===activeNavigationLink.id?'page':undefined}>{link.label}</a>
    {/each}
  </nav>
  {/if}

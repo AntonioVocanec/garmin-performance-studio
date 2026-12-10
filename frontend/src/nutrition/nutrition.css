@@ -11,24 +11,53 @@
 
 .nutrition-subnav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
 }
 .nutrition-subnav a {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
   padding: 6px 12px;
   border: 1px solid transparent;
   border-radius: 10px;
   color: var(--muted);
+  font-size: var(--text-detail);
+  font-weight: 620;
+  line-height: 1.25;
+  text-align: center;
   text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: border-color .16s ease, color .16s ease, background .16s ease;
 }
-.nutrition-subnav a:hover,
-.nutrition-subnav a[aria-current="page"] {
-  border-color: var(--line);
-  color: var(--text);
+.nutrition-subnav a:hover {
   background: var(--surface);
+  color: var(--text);
+}
+.nutrition-subnav a:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 600px) {
+  .nutrition-subnav {
+    width: 100%;
+  }
+  .nutrition-subnav a {
+    flex: 1 1 0;
+    padding-inline: 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nutrition-subnav a {
+    transition: none;
+  }
 }
 .nutrition-link {
   display: inline-flex;
