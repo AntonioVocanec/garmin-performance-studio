@@ -3153,7 +3153,9 @@ def normalize_activity_details(
             elapsed = timestamp - first_timestamp
         speed = as_number(metrics[speed_index]) if speed_index is not None and speed_index < len(metrics) else None
         power = as_number(metrics[power_index]) if power_index is not None and power_index < len(metrics) else None
-        trace_point: dict[str, object] = {"elapsedSeconds": max(0.0, elapsed), "heartRate": heart_rate}
+        if elapsed < 0:
+            continue
+        trace_point: dict[str, object] = {"elapsedSeconds": elapsed, "heartRate": heart_rate}
         if speed is not None and speed > 0:
             trace_point["speedMetersPerSecond"] = speed
             trace_point["paceSecondsPerKm"] = 1000 / speed

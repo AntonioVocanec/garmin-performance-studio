@@ -51,7 +51,7 @@
   <p class="quiet">Za svaku metriku medijan obuhvaća trčanja s dostupnim mjerenjem.</p>
   {#each Object.entries(report.dynamics) as [k,g]}
    <p><b>{labels[k]}</b> · {value(g.current,g.unit)}<br/>
-    Medijan {value(g.reference,g.unit)} · Broj mjerenja {g.count}
+    Medijan {value(g.reference,g.unit)} · Mjerenja u {g.count} od {report.groups.find(group=>group.metric==='avgHeartRate')?.count??0} aktivnosti
     {#if g.delta!=null} · Razlika {g.delta>0?'+':''}{value(g.delta,g.unit)}{/if}
     {#if g.count>1}<br/>Raspon {value(g.minimum,g.unit)} – {value(g.maximum,g.unit)}{/if}</p>
   {/each}

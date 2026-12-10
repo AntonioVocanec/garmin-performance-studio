@@ -584,7 +584,16 @@ def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, obje
     chart_data = results["chart"].get("data") if results["chart"].get("ok") else {}
     workouts_data = results["workouts"].get("data") if results["workouts"].get("ok") else []
     gear_result = core.safe_garmin_activity_gear_call(activity_id, force_refresh=force)
+    chart_result = results["chart"]
+    chart_status = ("unavailable" if not chart_result.get("ok") else "stale" if chart_result.get("freshness") == "stale"
+                    else "partial" if chart_result.get("partial") else "available")
+    from studio_analytics.activity_quality import analyze
     detail = core.normalize_activity_details(summary_data, chart_data, workouts_data)
+    summary = summary_data.get("summaryDTO", summary_data) if isinstance(summary_data, dict) else {}
+    detail["dataQuality"] = analyze(chart_data if isinstance(chart_data, dict) else {},
+                                    summary if isinstance(summary, dict) else {}, activity, chart_status)
+    detail["dataQuality"]["structure"] = {"plannedSteps": sum(len(w["steps"]) for w in detail["workouts"]),
+                                          "splitSummaries": len(detail["splits"]), "executedStepBoundaries": "unknown"}
     detail["gear"] = gear_result.get("data") if gear_result.get("ok") else {
         "available": False, "items": [], "linkedCount": 0,
         "message": gear_result.get("message") or "Garmin Connect oprema nije dostupna za ovu aktivnost.",

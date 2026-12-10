@@ -482,6 +482,7 @@ export async function mockDashboardApi(page: import("@playwright/test").Page, op
           distanceMeters: sauna ? null : 5_000,
           durationSeconds: sauna ? 2_300 : 1_800,
           traceAvailable: true,
+          dataQuality: {status:"sampled",timing:{rows:3,gaps:0},pairs:{"heartRate+speed":{valid:sauna?0:3}}},
           trace: [
             { elapsedSeconds: 0, heartRate: sauna ? 100 : 120, ...(!sauna ? { paceSecondsPerKm: 380, powerWatts: 235 } : {}) },
             { elapsedSeconds: 60, heartRate: sauna ? 126 : 145, ...(!sauna ? { paceSecondsPerKm: 365, powerWatts: 248 } : {}) },

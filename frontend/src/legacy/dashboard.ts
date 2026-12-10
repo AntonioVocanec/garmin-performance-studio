@@ -1206,6 +1206,15 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const kind=isSauna?`<span class="activity-kind sauna">🧖 SAUNA</span>`:isRun?`<span class="activity-kind run">🏃 TRČANJE</span>`:`<span class="activity-kind">${escapeHtml(humanType(activity.type))}</span>`;
     const aerobicEffect=detail.aerobicTrainingEffect??activity.trainingEffect;
     const extras=[trainingLoad!=null?`Load ${num(trainingLoad,0)}`:"",aerobicEffect!=null?`Aerobic TE ${num(aerobicEffect,1)}`:"",detail.anaerobicTrainingEffect!=null?`Anaerobic TE ${num(detail.anaerobicTrainingEffect,1)}`:""].filter(Boolean);
+    const quality = !loading && detail.dataQuality;
+    $("activity-data-quality").hidden = !quality;
+    if (quality) {
+      const timing = quality.timing;
+      const source = {stale:"Posljednji poznati dohvat. ",partial:"Djelomičan dohvat. ",unavailable:"Izvor trenutačno nije dostupan. "}[quality.status] || "";
+      $("activity-quality-note").textContent = source + (timing.rows
+        ? `Puls i brzina zajedno: ${num(quality.pairs["heartRate+speed"].valid)} od ${num(timing.rows)} uzoraka grafa. Dulje praznine: ${num(timing.gaps)}. `
+        : "Nema vremenskih uzoraka za procjenu. ") + "Graf ima ograničenu rezoluciju. Točan položaj pauza nije potvrđen.";
+    }
     $("activity-name").textContent=activity.name||humanType(activity.type)||"Aktivnost";
     $("activity-type").innerHTML=kind+(extras.length?` · ${extras.map(escapeHtml).join(" · ")}`:"");
     $("activity-date").textContent=fmtIsoDay(String(activity.date||"").slice(0,10));

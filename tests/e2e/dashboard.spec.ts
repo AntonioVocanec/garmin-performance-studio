@@ -786,6 +786,8 @@ test("selects each recent activity and shows type-appropriate details", async ({
   await page.locator("#activity-trace-metrics").getByRole("button", { name: "Snaga", exact: true }).click();
   await expect(page.locator("#activity-chart-title")).toHaveText("Snaga tijekom aktivnosti");
   await expect(page.locator("#activity-chart-unit")).toHaveText("W");
+  await page.locator("#activity-data-quality > summary").click();
+  await expect(page.locator("#activity-quality-note")).toContainText("3 od 3 uzoraka grafa");
   await expect(page.locator("#activity-gear-items")).toContainText("Daily trainer");
   await expect(page.locator("#activity-gear-items")).toContainText("615,2 km ukupno");
 });

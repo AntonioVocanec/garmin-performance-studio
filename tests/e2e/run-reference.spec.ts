@@ -39,6 +39,7 @@ for(const width of [320,360,390,1440]){
   await expect(panel).toContainText('6/8');
   await panel.getByText('Dinamika trčanja pri sličnom tempu').click();
   await expect(panel).toContainText('1,20 m');
+  await expect(panel).toContainText('Mjerenja u 1 od 1 aktivnosti');
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await panel.getByRole('link',{name:/Ranije trčanje/}).first().click();
   await expect(page.locator('#activity-details')).toBeVisible();
