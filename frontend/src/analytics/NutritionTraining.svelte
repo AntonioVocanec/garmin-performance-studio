@@ -1,4 +1,5 @@
 <script lang="ts">
+ import PulseInterpretation from './PulseInterpretation.svelte';
  import WorkoutSummary from './WorkoutSummary.svelte';
  import NutritionPatterns from "./NutritionPatterns.svelte";
  import {analytics, shift, numberText as fmt} from '../lib/analyticsApi';
@@ -29,6 +30,20 @@
  function pace(value:number) {
    const seconds=Math.round(value);
    return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' min/km';
+ }
+
+ function legacyPulseGroup(run:NonNullable<typeof workout>,matches:typeof pulseMatches) {
+   const median=(values:number[])=>{
+     const sorted=[...values].sort((a,b)=>a-b);
+     const mid=Math.floor(sorted.length/2);
+     return sorted.length%2?sorted[mid]:(sorted[mid-1]+sorted[mid])/2;
+   };
+   const center=median(matches.map(item=>item.pulse));
+   const mad=median(matches.map(item=>Math.abs(item.pulse-center)));
+   const distinctDates=new Set(matches.map(item=>item.date)).size;
+   const magnitude=Math.abs(run.pulseDelta??0);
+   return {current:run.pulse,reference:run.pulseReference,delta:run.pulseDelta,
+     count:matches.length,distinctDates,mad,threshold:3,notable:distinctDates>=3 && magnitude>=3 && magnitude>mad};
  }
 
  $effect(()=>{
@@ -124,6 +139,7 @@
              {:else}{pulseDelta===0?'kao prosjek':'od prosjeka'} usporedivih trčanja{/if}
              ({fmt(workout.pulseReference,0)} otk./min).
            </p>
+           <PulseInterpretation group={legacyPulseGroup(workout,pulseMatches)}/>
            {#key workout.id}
              <details>
                <summary>Usporediva trčanja ({pulseMatches.length})</summary>
