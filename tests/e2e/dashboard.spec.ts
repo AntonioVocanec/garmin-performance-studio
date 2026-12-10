@@ -948,7 +948,7 @@ test("uploads, reviews, saves and deletes a blood report with explicit AI consen
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/#blood-labs");
   await expect(page.getByRole("tab", { name: "Laboratorij" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#blood-lab-status")).toContainText("PDF se šalje samo nakon tvoje potvrde");
+  await expect(page.locator("#blood-lab-consent")).toHaveAccessibleName(/PDF nalazi šalju OpenAI/);
   await expectActiveViewCentered(page);
 
   await page.locator("#blood-lab-file").setInputFiles({ name: "krvna-slika.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.7 synthetic test document") });

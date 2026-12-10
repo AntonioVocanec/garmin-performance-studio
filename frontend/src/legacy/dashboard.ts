@@ -582,12 +582,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     warning.title=affected.map(([key,source])=>`${sourceNames[key]||key}: ${source.freshness==="stale"?"posljednji dostupni podatak":source.partial?"djelomično":source.message||"nije dostupno"}`).join("\n");
   };
   const renderSchedule=s=>{
-    if(!s?.configured){
-      $("schedule").innerHTML='<div><div class="schedule-kicker">Poveži Runna kalendar</div><div class="next-title">Prikaži planirano trčanje ovdje</div><div class="next-desc">Runna nudi privatni iCalendar feed. Zalijepi njegov URL u lokalni <b>.env</b>; taj URL se ne šalje u preglednik.</div><ol class="setup-steps"><li>Runna → Profile → Connected Apps &amp; Devices → Calendars</li><li>Connect Calendar → Other Calendar → kopiraj iCalendar URL</li><li>Dodaj URL u <b>.env</b> i ponovno pokreni dashboard</li></ol><span class="code-pill">RUNNA_ICAL_URL="https://…"</span></div><div class="quiet">Garmin health i activity podaci i dalje rade normalno.</div>';
-      return;
-    }
-    if(!s.ok){
-      $("schedule").innerHTML='<div><div class="schedule-kicker">Runna feed povezan</div><div class="next-title">Kalendar trenutačno nije dostupan</div><div class="next-desc">'+escapeHtml(s.message||"Provjeri iCalendar feed URL u .env.")+'</div></div><div class="quiet">Provjeri da feed nije istekao i da je povezan u Runna aplikaciji.</div>';
+    if(!s?.configured || !s.ok){
+      const summary=s?.configured?"Runna kalendar trenutačno nije dostupan.":"Runna kalendar nije povezan.";
+      $("schedule").innerHTML='<div class="schedule-empty"><p class="next-title">' +summary+'</p><a class="runna-link" href="#data-sources">Izvori podataka</a></div>';
       return;
     }
     const durationText=e=>{
@@ -653,10 +650,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const nextSummary=`${runTypeText(next)} prema Runna planu.`;
       const nextDetails=desc?'<details class="run-info"><summary>Izvorne Runna upute</summary><div>'+escapeHtml(desc)+'</div></details>':"";
       const link=href?'<a class="runna-link" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">Otvori trening u Runni ↗</a>':"";
-      $("schedule").innerHTML='<div class="next-run"><div class="schedule-kicker">Sljedeće planirano trčanje</div><div class="next-title">'+escapeHtml(next.title)+'</div><div class="next-date">'+escapeHtml([fmtIsoDay(next.date),next.allDay?"Termin nije zadan":fmtDateTime(next.start),...facts].filter(Boolean).join(" · "))+'</div>'+'<div class="next-desc">'+escapeHtml(nextSummary)+'</div>'+nextDetails+(link?'<div class="next-actions">'+link+'</div>':"")+'</div><div class="schedule-list">'+stats+(rows||'<div class="quiet">Nema drugih nadolazećih trčanja u feedu.</div>')+'</div>';
+      $("schedule").innerHTML='<div class="next-run"><div class="schedule-kicker">Sljedeće planirano trčanje</div><div class="next-title">'+escapeHtml(next.title)+'</div><div class="next-date">'+escapeHtml([fmtIsoDay(next.date),next.allDay?"Termin nije zadan":fmtDateTime(next.start),...facts].filter(Boolean).join(" · "))+'</div>'+'<div class="next-desc">'+escapeHtml(nextSummary)+'</div>'+nextDetails+(link?'<div class="next-actions">'+link+'</div>':"")+'</div><div class="schedule-list">'+stats+(rows||'<div class="quiet">Nema drugih nadolazećih trčanja.</div>')+'</div>';
       return;
     }
-    $("schedule").innerHTML='<div><div class="schedule-kicker">Runna feed povezan</div><div class="next-title">Nema nadolazećeg trčanja</div><div class="next-date">Provjereno '+escapeHtml(new Date().toLocaleString("hr-HR"))+'</div></div><div class="schedule-list">'+stats+'<div class="quiet">U feedu zasad nema budućih događaja označenih kao trčanje. Ostale nadolazeće Runna sesije: '+num((s.upcomingEvents||[]).length)+'</div></div>';
+    const otherEvents=(s.upcomingEvents||[]).length;
+    $("schedule").innerHTML='<div class="schedule-empty"><p class="next-title">Nema nadolazećih trčanja u Runni.</p>'+
+      (otherEvents?'<p class="quiet">Ostale planirane sesije: '+num(otherEvents)+'</p>':"")+'</div>';
   };
   const renderPlanActual=(summary,activitySource)=>{
     if(!summary){
@@ -1525,7 +1524,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("range").textContent=`Zdravlje ${fmtIsoYearDay(payload.range?.start)} — ${fmtIsoYearDay(payload.date)} · aktivnosti od ${fmtIsoYearDay(payload.range?.activityStart)}`;const timestamps=Object.entries(sources).filter(([name,item])=>!name.startsWith("runna") && item.ok && item.fetchedAt).map(([,item])=>Date.parse(item.fetchedAt)).filter(Number.isFinite);
     $("last-updated").textContent=timestamps.length ? "Zadnji dohvat · "+new Date(Math.max(...timestamps)).toLocaleString("hr-HR",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
     $("api-status").innerHTML='<i class="dot"></i>Garmin povezan';$("api-status").className="status";const sourceVals=Object.values(sources).filter(x=>x.configured!==false),good=sourceVals.filter(x=>x.ok&&!x.partial).length;if(!hasGarminSources(payload)){$("api-status").textContent="Garmin trenutačno nije dostupan";$("api-status").className="status error"}renderSourceAvailability(sources);$("data-quality").textContent=`${good}/${sourceVals.length} izvora`;
-    const scheduleDate=n.runnaSchedule?.referenceDate;$("schedule-context").textContent=payload.date===scheduleDate?"Runna · aktualni raspored":"Runna · aktualni raspored, nije povijesna snimka";renderSchedule(n.runnaSchedule);
+    const schedule=n.runnaSchedule, scheduleContext=$("schedule-context");
+    scheduleContext.hidden=!(schedule?.configured && schedule.ok && schedule.nextRun);
+    scheduleContext.textContent=payload.date===schedule?.referenceDate?"Runna · aktualni raspored":"Runna · aktualni raspored, nije povijesna snimka";
+    renderSchedule(schedule);
     renderActivityGoals(r,n.dailySummary||{},payload.date,sources.dailySummaries?.fetchedAt);
     renderBaseline(n,r,n.sleep||{});
   }
@@ -1839,7 +1841,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       $("source-warning")?.setAttribute("hidden","");const offline=!navigator.onLine,message=offline?"Poveži se s kućnim računalom putem Tailscalea pa osvježi.":error.message;$("api-status").textContent=offline?"Izvan mreže":"Pogreška pri učitavanju";$("api-status").className="status error";$("today-interpretation").textContent="Pregled zdravlja nije dostupan";$("hero-executive-copy").textContent=message;$("hero-weekly-link").hidden=true;$("hero-check-in-link").hidden=true;$("health-overview-title").textContent="Pregled zdravlja nije dostupan";$("health-overview-summary").textContent=message;$("health-overview-coverage").textContent="—";$("health-insight-title").textContent="Čekam novu vezu s Garmin podacima";$("health-insight-copy").textContent="Zdravstveni signali i tjedni trendovi prikazat će se nakon osvježavanja.";$("health-weekly-trends").innerHTML="";$("overview").innerHTML=`<article class="metric error">${escapeHtml(message)}</article>`;$("schedule").innerHTML=`<div class="error">${offline?"Dashboard je izvan mreže.":"Provjeri Garmin ključ i API pristup."}</div>`}
     finally{stopFeedback?.();if(activeController===controller){activeTarget=null;button.disabled=false;button.textContent="Osvježi podatke"}}
   };
-  let bloodLabAnalysis=null,bloodLabAiConfigured=false,bloodLabAiStatus=null,bloodLabBusy=false,bloodLabFiles=[];
+  let bloodLabAnalysis=null,bloodLabAiConfigured=false,bloodLabBusy=false,bloodLabFiles=[];
   const bloodLabHistory=$("blood-lab-history"),bloodLabReview=$("blood-lab-review"),bloodLabStatus=$("blood-lab-status"),bloodLabAnalyzeButton=$("blood-lab-analyze");
   const syncBloodLabControls=()=>{
     const locked=bloodLabBusy||Boolean(bloodLabAnalysis);
@@ -1962,28 +1964,32 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       return `<details class="blood-report" data-report-id="${escapeHtml(report.id)}" ${openReports.has(report.id)?"open":""}><summary><span class="blood-report-title"><b>${escapeHtml(label)} · ${escapeHtml(lab)}</b><small>${num(matched.length)} od ${num(results.length)} rezultata · spremljeno ${escapeHtml(fmtIsoDay(String(report.createdAt||"").slice(0,10)))} · ${escapeHtml(fmtDateTime(report.createdAt))}${analysis.overviewStale?" · sažetak treba provjeriti":""}</small></span><span class="badge">Otvori</span></summary><div class="blood-report-content"><div class="blood-lab-summary"><div class="panel-title"><div><h3>${escapeHtml(label)}</h3><p class="panel-sub">${escapeHtml(lab)} · ${num(documentCount)} izvornih ${documentCount===1?"nalaz":"nalaza"}</p></div><span class="badge">AI procjena</span></div><p>${escapeHtml(analysis.overview||"Sažetak nije dostupan.")}</p>${staleOverview}</div>${sourcesHtml?`<div class="blood-lab-sources" aria-label="Izvorni nalazi">${sourcesHtml}</div>`:""}${analysis.explicitAlerts?.length?`<div class="blood-lab-alerts"><b>Doslovne oznake iz nalaza</b><br>${analysis.explicitAlerts.map(escapeHtml).join(" · ")}</div>`:""}${groupHtml}${analysis.questionsForClinician?.length?`<div class="blood-lab-questions"><b>Pitanja za liječnika</b><ul>${analysis.questionsForClinician.map(value=>`<li>${escapeHtml(value)}</li>`).join("")}</ul></div>`:""}<div class="blood-lab-footnote">${escapeHtml(analysis.limitations||"Provjeri očitanja prema izvornom laboratorijskom nalazu.")}</div><button type="button" class="blood-report-delete" data-delete-blood-report="${escapeHtml(report.id)}">Obriši spremljenu analizu</button></div></details>`;
     }).join("")||'<div class="blood-lab-empty">Nijedan spremljeni rezultat ne odgovara odabranom filtru. Promijeni filtre za prikaz cijele arhive.</div>';
   };
+  const bloodLabAvailability=$("blood-lab-availability"),bloodLabRetry=$("blood-lab-retry");
   const loadBloodLabReports=async()=>{
-    const priorMessage = bloodLabStatus.textContent;
+    bloodLabRetry.disabled=true;
+    bloodLabAvailability.textContent="Učitavam nalaze…";
     try{
-      const payload=await getBloodLabReports();bloodLabAiConfigured=payload.aiConfigured;bloodLabAiStatus=payload.aiStatus||null;renderBloodLabHistory(payload.reports||[]);
-      syncBloodLabControls();
-      if (bloodLabStatus.textContent !== priorMessage) return;
-      const last=bloodLabAiStatus,when=last?.checkedAt?new Date(last.checkedAt).toLocaleString("hr-HR"):null;
-      bloodLabStatus.className="journal-status";
-      if(!bloodLabAiConfigured)bloodLabStatus.textContent="OpenAI API ključ nije konfiguriran. Dodaj OPENAI_API_KEY u .env i ponovno pokreni dashboard.";
-      else if(last?.state==="success")bloodLabStatus.textContent=`OpenAI API ključ konfiguriran · zadnja analiza uspjela ${when}. To ne potvrđuje trenutačnu kvotu. PDF se šalje samo nakon tvoje potvrde.`;
-      else if(last?.state==="checking")bloodLabStatus.textContent="OpenAI analiza je u tijeku. PDF se obrađuje samo za ovaj zahtjev.";
-      else if(last?.message)bloodLabStatus.textContent=`OpenAI ključ je konfiguriran · zadnji pokušaj ${when||"od pokretanja"}: ${last.message}`;
-      else bloodLabStatus.textContent=`OpenAI API ključ konfiguriran · dostupnost i kvota nisu provjerene. To se utvrđuje tek pri analizi (${payload.model||"model nije naveden"}); PDF se šalje samo nakon tvoje potvrde.`;
-    }catch(error){
+      const payload=await getBloodLabReports();
+      bloodLabAiConfigured=payload.aiConfigured;
+      renderBloodLabHistory(payload.reports||[]);
+      bloodLabRetry.hidden=true;
+      const state=payload.aiStatus?.state;
+      bloodLabAvailability.textContent=!bloodLabAiConfigured || state==="access_error"
+        ?"Automatsko očitanje PDF-a trenutačno nije dostupno."
+        :state==="checking"?"Očitanje je u tijeku."
+        :state==="quota"?"Očitanje je privremeno ograničeno. Pokušaj kasnije."
+        :state==="request_error"||state==="invalid_response"?"Posljednje očitanje nije uspjelo. Možeš pokušati ponovno.":"";
+    }catch{
       bloodLabAiConfigured=false;
+      bloodLabAvailability.textContent="Nalaze trenutačno nije moguće učitati.";
+      if(!bloodLabReports.length)bloodLabHistory.replaceChildren();
+      bloodLabRetry.hidden=false;
+    }finally{
+      bloodLabRetry.disabled=false;
       syncBloodLabControls();
-      if (bloodLabStatus.textContent === priorMessage) {
-        bloodLabStatus.className="journal-status error";
-        bloodLabStatus.textContent=error.message;
-      }
-      bloodLabHistory.innerHTML='<div class="blood-lab-empty">Lokalna arhiva nalaza trenutačno nije dostupna.</div>'}
+    }
   };
+  bloodLabRetry.addEventListener("click",()=>void loadBloodLabReports());
   $("blood-lab-file").addEventListener("change",()=>{
     if(bloodLabBusy||bloodLabAnalysis)return;
     const added=[...($("blood-lab-file").files||[])];$("blood-lab-file").value="";
@@ -2006,8 +2012,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     event.preventDefault();if(!bloodLabFiles.length||!$("blood-lab-consent").checked||bloodLabBusy||bloodLabAnalysis||!bloodLabAiConfigured)return;
     bloodLabBusy=true;syncBloodLabControls();bloodLabAnalyzeButton.textContent="Čitam nalaze…";bloodLabStatus.className="journal-status";bloodLabStatus.textContent=`Šaljem PDF nalaze (${num(bloodLabFiles.length)}) na zajedničku analizu. Izvorne datoteke se ne spremaju.`;
     try{
-      const response=await analyzeBloodLabPdfs(bloodLabFiles);bloodLabAnalysis=response.analysis;bloodLabReview.innerHTML=renderBloodLabAnalysis(bloodLabAnalysis,true);bloodLabReview.hidden=false;bloodLabStatus.textContent=`Analiza je spremna · ${response.model}. Provjeri očitane vrijednosti i njihove izvorne nalaze prije spremanja.`;
-    }catch(error){bloodLabStatus.className="journal-status error";bloodLabStatus.textContent=error.message}
+      const response=await analyzeBloodLabPdfs(bloodLabFiles);bloodLabAnalysis=response.analysis;bloodLabReview.innerHTML=renderBloodLabAnalysis(bloodLabAnalysis,true);bloodLabReview.hidden=false;bloodLabStatus.textContent=`Očitanje je spremno. Prije spremanja usporedi vrijednosti s PDF nalazima.`;
+    }catch(error){
+      bloodLabStatus.className="journal-status error";
+      bloodLabStatus.textContent=error.status===503?"Očitanje PDF-a trenutačno nije dostupno."
+        :error.status===413?"Datoteke premašuju dopuštenu veličinu."
+        :"Očitanje nije uspjelo. Nalazi su još odabrani pa možeš pokušati ponovno.";
+    }
     finally{bloodLabBusy=false;bloodLabAnalyzeButton.textContent="Analiziraj nalaze zajedno";syncBloodLabControls()}
   });
   bloodLabReview.addEventListener("click",async event=>{

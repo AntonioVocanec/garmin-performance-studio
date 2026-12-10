@@ -344,6 +344,9 @@ html{scroll-padding-top:116px}
 .blood-lab-file-row button:disabled{opacity:.4;cursor:default}
 .blood-lab-consent{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;gap:9px;color:#aababc;font-size:var(--text-detail);line-height:1.55}
 .blood-lab-consent input{width:16px;height:16px;margin:1px 0 0;accent-color:var(--cyan)}
+.schedule-empty{grid-column:1/-1}
+.schedule-empty p{margin-block:0 .35rem}
+#blood-lab-availability:empty{display:none}
 .blood-lab-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .blood-lab-actions .btn:disabled{opacity:.46;cursor:not-allowed}
 .blood-lab-actions .journal-status{font-size:var(--text-detail)}
