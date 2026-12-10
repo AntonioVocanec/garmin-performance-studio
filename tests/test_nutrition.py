@@ -1167,7 +1167,7 @@ class NutritionTests(unittest.TestCase):
         result = energy_context({
             'date': '2026-11-14',
             'normalized': {'dailySummary': {'activeCalories': 500}, 'activitiesOnDate': [
-                run, run, bike, {**run, 'id': 11, 'date': '2026-11-13'},
+                run, run, bike, {**bike, 'id': 14, 'isSauna': True, 'type': 'indoor_cardio'}, {**run, 'id': 11, 'date': '2026-11-13'},
             ]},
             'sources': {'activities': {'ok': True, 'partial': True}},
         }, date(2026, 11, 14))
@@ -1176,6 +1176,7 @@ class NutritionTests(unittest.TestCase):
         self.assertEqual(result['workouts'], [
             {'name': 'Trčanje', 'type': 'running', 'activeCalories': 403, 'calories': 440},
             {'name': None, 'type': 'indoor_cycling', 'activeCalories': None, 'calories': 300},
+            {'name': None, 'type': 'indoor_cardio', 'activeCalories': None, 'calories': 300, 'isSauna': True},
         ])
 
     def test_plan_does_not_consume_stock_and_shopping_consolidates(self):

@@ -37,7 +37,7 @@ async function setup(page: Page) {
 async function expectReady(page: Page, date: string) {
   await expect(page.locator('#startup-status')).toHaveCount(0);
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
-  await expect(page.getByRole('region',{name:'Kalorije po treningu'})).toContainText('Trening '+date);
+  await expect(page.getByRole('region',{name:'Kalorije po aktivnosti'})).toContainText('Trening '+date);
 }
 
 for (const width of [390,1440]) {
@@ -64,8 +64,8 @@ for (const width of [390,1440]) {
     const height = await panel.evaluate(el => el.getBoundingClientRect().height);
     const calendar = page.locator('.daily-calendar');
     const section = page.locator('.nutrition-day');
-    const sectionTop = await section.evaluate(el => el.getBoundingClientRect().top + scrollY);
-    const top = await calendar.evaluate(el => el.getBoundingClientRect().top + scrollY);
+    const sectionTop = await section.evaluate(el => el.getBoundingClientRect().top + document.getElementById('app-content')!.scrollTop);
+    const top = await calendar.evaluate(el => el.getBoundingClientRect().top + document.getElementById('app-content')!.scrollTop);
     const dateGate = barrier();
     gates.set(first,dateGate.wait);
     await page.evaluate(() => {
@@ -89,8 +89,8 @@ for (const width of [390,1440]) {
       await expect(page.locator('.day-skeleton.visible').first()).toBeVisible();
       expect(await page.evaluate(() => (window as any).dayProbe.firstSkeleton)).toBeGreaterThanOrEqual(145);
       expect(Math.abs((await panel.evaluate(el => el.getBoundingClientRect().height))-height)).toBeLessThan(2);
-      expect(Math.abs((await calendar.evaluate(el => el.getBoundingClientRect().top+scrollY))-top)).toBeLessThan(2);
-      expect(Math.abs((await section.evaluate(el => el.getBoundingClientRect().top+scrollY))-sectionTop)).toBeLessThan(2);
+      expect(Math.abs((await calendar.evaluate(el => el.getBoundingClientRect().top+document.getElementById('app-content')!.scrollTop))-top)).toBeLessThan(2);
+      expect(Math.abs((await section.evaluate(el => el.getBoundingClientRect().top+document.getElementById('app-content')!.scrollTop))-sectionTop)).toBeLessThan(2);
       await page.screenshot({path:info.outputPath('transition.png')});
       await expect(page.locator('.day-skeleton p')).toContainText('Čekamo odgovor poslužitelja',{timeout:6000});
       expect(await page.evaluate(() => (window as any).dayProbe.sawOld)).toBe(false);
@@ -267,14 +267,14 @@ test('returning to a nutrition subsection keeps its date and scroll at a small m
   await expectReady(page,today);
   await page.locator('#date').fill(first);
   await expectReady(page,first);
-  await page.evaluate(()=>window.scrollTo(0,480));
-  const position=await page.evaluate(()=>scrollY);
+  await page.evaluate(()=>document.getElementById('app-content')!.scrollTo(0,480));
+  const position=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
   await page.locator('#dashboard-tab-overview').dispatchEvent('click');
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date',first);
   await page.locator('#dashboard-tab-nutrition').dispatchEvent('click');
   await expectReady(page,first);
   await expect(page).toHaveURL(/#nutrition-diary$/);
-  await expect.poll(()=>page.evaluate(p=>Math.abs(window.scrollY-p),position)).toBeLessThan(3);
+  await expect.poll(()=>page.evaluate(p=>Math.abs(document.getElementById('app-content')!.scrollTop-p),position)).toBeLessThan(3);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   expect(errors).toEqual([]);
 });

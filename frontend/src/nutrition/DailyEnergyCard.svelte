@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ActivityIcon from './ActivityIcon.svelte';
   import type {Snippet} from 'svelte';
   import {fmt, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
   import {energyGoalSegments} from '../lib/nutritionTrends';
@@ -61,13 +62,14 @@
     {/if}
   </div>
   {#if workoutEnergy?.workoutStatus}
-    <section class="workouts" aria-label="Kalorije po treningu">
-      <h4>Kalorije po treningu</h4>
+    <section class="workouts" aria-label="Kalorije po aktivnosti">
+      <h4>Kalorije po aktivnosti</h4>
       {#if workoutEnergy.workouts?.length}
         <ul>
           {#each workoutEnergy.workouts as workout}
-            {@const sport=workoutType(workout.type)}
+            {@const sport=workout.isSauna ? 'Sauna' : workoutType(workout.type)}
             <li>
+              <ActivityIcon {workout}/>
               <span>{workout.name||sport}{#if workout.name&&workout.type&&workout.name!==sport}<small>{sport}</small>{/if}</span>
               <span class="workout-reading">
                 {#if workout.activeCalories!=null}<strong>{fmt(workout.activeCalories)} aktivnih kcal</strong>
@@ -129,11 +131,11 @@
   .side strong,.reading strong,.macro strong {font-variant-numeric:tabular-nums}
   .side strong {font-size:1.25rem}
   .gauge {position:relative; width:100%; max-width:184px; justify-self:center}
-  svg {display:block; width:100%}
-  path {stroke:var(--line); stroke-width:10; fill:none; stroke-linecap:round}
-  .goal-fill,.excess-fill {stroke-linecap:butt}
-  .goal-fill {stroke:var(--mint)}
-  .excess-fill {stroke:var(--rose)}
+  .gauge > svg {display:block; width:100%}
+  .gauge path {stroke:var(--line); stroke-width:10; fill:none; stroke-linecap:round}
+  .gauge .goal-fill,.excess-fill {stroke-linecap:butt}
+  .gauge .goal-fill {stroke:var(--mint)}
+  .gauge .excess-fill {stroke:var(--rose)}
   .reading {position:absolute; inset:22% 0 0; align-content:center}
   .reading strong {font-size:clamp(1.4rem,3vw,2.25rem); line-height:1.1}
   .reading small {font-size:var(--text-caption); color:var(--text)}
@@ -141,11 +143,11 @@
   .goal-progress span {color:var(--rose)}
   .workouts {margin:12px 0 16px;padding:12px 0;border-block:1px solid var(--line)}
   .workouts ul {margin:4px 0 0;padding:0;list-style:none}
-  .workouts li {display:flex;justify-content:space-between;align-items:start;gap:12px;padding:8px 0}
+  .workouts li {display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:start;gap:12px;padding:8px 0}
   .workouts li+li {border-top:1px solid var(--line)}
   .workouts li>span {min-width:0;overflow-wrap:anywhere}
   .workouts small {display:block}
-  .workout-reading {text-align:right}
+  .workout-reading {text-align:right;white-space:nowrap}
   .workout-reading strong {font-variant-numeric:tabular-nums}
   .workouts p {margin:4px 0 0;color:var(--muted);font-size:var(--text-detail)}
   @media (min-width:900px) {

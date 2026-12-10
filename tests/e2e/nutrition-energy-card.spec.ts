@@ -28,6 +28,7 @@ for (const [width,kcal,target,remaining,caption] of [
       workoutStatus:width===1440?'available':'partial',workouts:width===1440?[]:[
         {name:null,type:'running',activeCalories:403,calories:440},
         {name:null,type:'indoor_cycling',activeCalories:null,calories:280},
+        {name:'Dugačak naziv aktivnosti u kabini nakon završetka treninga',type:'other',isSauna:true,activeCalories:0,calories:null},
         {name:null,type:'indoor_cardio',activeCalories:null,calories:null},
       ]}}}));
     await page.goto('/#nutrition-overview');
@@ -68,15 +69,19 @@ for (const [width,kcal,target,remaining,caption] of [
       if(width===1024)await expect(card.getByText('100 % cilja',{exact:true})).toBeVisible();
     }
     await expect(card.locator('.side').last().locator('strong')).toHaveText(width===320?'—':width===1440?'0':'701');
-    const workouts=card.getByRole('region',{name:'Kalorije po treningu'});
+    const workouts=card.getByRole('region',{name:'Kalorije po aktivnosti'});
     if(width===320){
       await expect(workouts).toContainText('Popis Garmin treninga trenutačno nije dostupan.');
     }else if(width===1440){
       await expect(workouts).toContainText('nema zabilježenih treninga');
     }else{
       await expect(workouts.getByRole('listitem')).toHaveText([
-        /Trčanje.*403 aktivnih kcal/, /Sobni bicikl.*280 kcal.*Ukupno za trening/, /Indoor cardio.*Kalorije nisu dostupne/,
+        /Trčanje.*403 aktivnih kcal/, /Sobni bicikl.*280 kcal.*Ukupno za trening/, /Dugačak.*0 aktivnih kcal/, /Indoor cardio.*Kalorije nisu dostupne/,
       ]);
+      expect(await workouts.locator('svg').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-activity-icon')))).toEqual(['running','cycling','sauna','activity']);
+      const row=workouts.getByRole('listitem').nth(2);
+      expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth && el.querySelector('strong')!.getBoundingClientRect().right<=el.getBoundingClientRect().right+1)).toBe(true);
+      await workouts.screenshot({path:info.outputPath('aktivnosti.png')});
       await expect(workouts).toContainText('Popis treninga može biti nepotpun.');
     }
     await expect(card.getByText('70 / 330 g')).toBeVisible();

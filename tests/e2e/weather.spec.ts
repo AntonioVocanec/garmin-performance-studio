@@ -22,10 +22,10 @@ for (const width of [320, 390, 836, 1440]) {
     await expect(page.locator('#dashboard-view-overview > .dashboard-view-heading')).toHaveCount(0);
     await expect(page.locator('.hero-main h1')).toContainText('Sleep Debt');
     const overview = page.locator('#dashboard-view-overview');
-    const order = await overview.locator(':scope > .hero, :scope > #training-plan, :scope > #health-overview').evaluateAll(
-      items => items.map(item => item.id || item.className),
+    const order = await overview.locator(':scope > [data-nav-group]').evaluateAll(
+      items => items.map(item => item.getAttribute("data-nav-group")),
     );
-    expect(order).toEqual(['hero', 'training-plan', 'health-overview']);
+    expect(order).toEqual(['overview-today', 'training-plan', 'health-overview', 'activity-goals']);
     const cards = overview.locator('#daily-signals .today-hero-kicker');
     await expect(cards).toHaveText(['San', 'Body Battery', 'Noćni HRV', 'Puls u mirovanju']);
     const signalColumns = await page.locator('#daily-signals').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);

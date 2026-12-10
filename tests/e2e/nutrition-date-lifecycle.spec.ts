@@ -22,8 +22,8 @@ for(const width of [390,1440])test('date lifecycle '+width,async({page,request})
  for(const date of ['2025-02-02',today,'2030-01-03']){
    await input.fill('2025-02-01');await input.fill(date);
    await expect(page.getByRole('button',{name:'Dodaj unos · Ručak'})).toBeVisible();
-   if(date<=today)await expect(page.getByRole('region',{name:'Kalorije po treningu'})).toContainText('Trening '+date);
-   else await expect(page.getByRole('region',{name:'Kalorije po treningu'})).toHaveCount(0);
+   if(date<=today)await expect(page.getByRole('region',{name:'Kalorije po aktivnosti'})).toContainText('Trening '+date);
+   else await expect(page.getByRole('region',{name:'Kalorije po aktivnosti'})).toHaveCount(0);
    await page.getByRole('button',{name:'Dodaj unos · Ručak'}).click();
    const add=page.getByRole('dialog',{name:'Dodaj obrok'});
    await add.getByRole('searchbox',{name:'Pretraži namirnice'}).fill(name);

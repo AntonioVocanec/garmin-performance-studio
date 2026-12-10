@@ -100,7 +100,7 @@ test.describe('touch meal menu',()=>{
     await mockDashboardApi(page);await page.goto('/#nutrition-overview');
     const trigger=page.getByRole('button',{name:'Radnje obroka · Večera'});
     await trigger.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-    await trigger.focus();const start=await page.evaluate(()=>scrollY);
+    await trigger.focus();const start=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
     await trigger.click();
     await page.mouse.click(2,2);
     await expect(trigger).toHaveAttribute('aria-expanded','false');
@@ -111,6 +111,6 @@ test.describe('touch meal menu',()=>{
     await d.locator('input[capture]').dispatchEvent('cancel');
     await expect(d.getByRole('alert')).toHaveCount(0);await d.press('Escape');
     await expect(d).toBeHidden();await expect(trigger).toBeFocused();
-    expect(Math.abs((await page.evaluate(()=>scrollY))-start)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await page.evaluate(()=>document.getElementById('app-content')!.scrollTop))-start)).toBeLessThanOrEqual(2);
   });
 });

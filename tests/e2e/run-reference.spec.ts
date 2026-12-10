@@ -42,11 +42,11 @@ for(const width of [320,360,390,1440]){
   await page.locator('#running-comparison > summary').click();
   const current=page.locator('#compare-run-102');
   await current.scrollIntoViewIfNeeded();
-  const priorY=await page.evaluate(()=>scrollY);
+  const priorY=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
   await current.check();
   const panel=page.getByRole('region',{name:'Usporedba s prethodnim trčanjima'});
   await expect(panel).toContainText('6 bpm niži');
-  expect(Math.abs(await page.evaluate(()=>scrollY)-priorY)).toBeLessThan(80);
+  expect(Math.abs(await page.evaluate(()=>document.getElementById('app-content')!.scrollTop)-priorY)).toBeLessThan(80);
   await expect(panel).toContainText('10 s/km brži');
   await expect(panel.getByText('Pojedinačna usporedba')).toHaveCount(2);
   await panel.getByText('Kako su odabrana trčanja?').first().click();

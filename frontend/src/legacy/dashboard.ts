@@ -1292,7 +1292,6 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       return`<button type="button" class="activity-select" data-activity-id="${escapeHtml(id)}" aria-pressed="${id===String(selectedId)}" aria-label="Odaberi ${escapeHtml(name)} · ${escapeHtml(dateText)}"${id?"":" disabled"}><span class="activity-select-date">${escapeHtml(dateText)}</span><span class="activity-select-copy"><span class="activity-select-title">${kind}${escapeHtml(name)}</span><span class="activity-select-meta">${escapeHtml(meta||humanType(activity.type))}</span></span><span class="activity-select-arrow" aria-hidden="true">›</span></button>`;
     }).join(""):`${activityNote}<div class="quiet">${activitySource?.partial?"Nema aktivnosti među dostupnim zapisima; povijest je djelomična.":"Nema zabilježenih aktivnosti u dostupnoj povijesti."}</div>`;
   };
-  const activityScrollBehavior=()=>window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
   const scrollToActivityDetails=()=>window.dispatchEvent(new Event('dashboard:scroll-activity'));
   const selectActivity=async(id,scrollIntoView=false,providedActivity=null)=>{
     id=String(id||"");const activity=providedActivity||visibleActivities.find(item=>String(item.id)===id);if(!activity||!id)return;
@@ -1313,7 +1312,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       if(request.signal.aborted||error.name==="AbortError"||selectedActivityId!==id)return;
       renderActivityCard(activity,{},error.message||"Detalje aktivnosti nije moguće učitati.");$("activity-chart-note").textContent=error.message||"Detalje aktivnosti nije moguće učitati.";
     }
-    if(scrollIntoView&&selectedActivityId===id)scrollToActivityDetails();
+    // The chosen anchor follows layout changes until the user scrolls.
   };
   const renderLifeEventPatterns=(eventHistory,payload)=>{
     const host=$("life-event-pattern-results"),target=String(payload?.date||dateInput.value||"").slice(0,10);
@@ -1469,8 +1468,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const load=t.trainingLoad7d;
     prepareSection("weekly-plan-disclosure",payload,()=>{
       renderWeeklyReview(n,payload);
-      renderPlanActual(n.planVsActual,sources.activities);
+
     });
+    renderPlanActual(n.planVsActual,sources.activities);
     renderTrainingPatterns(t,sources.activities,payload.date);
     prepareSection("performance-trends-disclosure",payload,()=>renderRunningTrends(t,sources.activities));
     renderPerformance(t,payload.range,sources.activities);
@@ -1483,8 +1483,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       activityController?.abort();activityDetailCache.clear();visibleActivities=activityRows;selectedActivityId=activityRows[0]?.id==null?null:String(activityRows[0].id);
       renderActivityList(activityRows,selectedActivityId,sources.activities);renderActivityCard(activityRows[0]||{},detail,sources.activities?.ok===false?"Garminova povijest aktivnosti nije dostupna.":null);
       if(selectedActivityId)void selectActivity(selectedActivityId);
-      const f=n.fitnessAge||{};$("fitness-age").textContent=f.fitnessAge==null?"—":num(f.fitnessAge,1);$("fitness-achievable").textContent=f.achievableFitnessAge==null?"—":`${num(f.achievableFitnessAge,1)} god.`;$("fitness-updated").textContent=fmtIsoDay(String((sources.fitnessAge?.date)||payload.date));$("fitness-delta").textContent=f.fitnessAge!=null&&f.chronologicalAge!=null?`${Number(f.chronologicalAge)-Number(f.fitnessAge)>0?"−":"+"}${num(Math.abs(f.chronologicalAge-f.fitnessAge),1)} god. u odnosu na kronološku`:"";const components=f.components||{};$("fitness-components").innerHTML=Object.entries(components).filter(([,v])=>!v.stale).map(([k,v])=>`<div class="kv"><span>${escapeHtml(componentLabels[k]||k)}</span><b>${v.value==null?"—":num(v.value,1)}${v.targetValue!=null?` / cilj ${num(v.targetValue,1)}`:""}</b></div>`).join("")||'<div class="note">Garmin nije vratio komponente fitness age procjene.</div>';
     });
+      const f=n.fitnessAge||{};$("fitness-age").textContent=f.fitnessAge==null?"—":num(f.fitnessAge,1);$("fitness-achievable").textContent=f.achievableFitnessAge==null?"—":`${num(f.achievableFitnessAge,1)} god.`;$("fitness-updated").textContent=fmtIsoDay(String((sources.fitnessAge?.date)||payload.date));$("fitness-delta").textContent=f.fitnessAge!=null&&f.chronologicalAge!=null?`${Number(f.chronologicalAge)-Number(f.fitnessAge)>0?"−":"+"}${num(Math.abs(f.chronologicalAge-f.fitnessAge),1)} god. u odnosu na kronološku`:"";const components=f.components||{};$("fitness-components").innerHTML=Object.entries(components).filter(([,v])=>!v.stale).map(([k,v])=>`<div class="kv"><span>${escapeHtml(componentLabels[k]||k)}</span><b>${v.value==null?"—":num(v.value,1)}${v.targetValue!=null?` / cilj ${num(v.targetValue,1)}`:""}</b></div>`).join("")||'<div class="note">Garmin nije vratio komponente fitness age procjene.</div>';
+
 
   }
   function renderLab(payload) {

@@ -1,5 +1,4 @@
 <script lang="ts">
- import TrainingDecision from "./TrainingDecision.svelte";
  import RecoveryContext from "./RecoveryContext.svelte";
  import {viewIsActive} from '../lib/dashboardViews';
  import {onMount} from 'svelte';
@@ -23,7 +22,6 @@
   return()=>{window.removeEventListener('dashboard:navigation',sync);window.removeEventListener('analytics:dashboard',receive);document.getElementById('date')?.removeEventListener('change',change)};
  });
 </script>
-<TrainingDecision/>
 <section id="recovery-contributions" class="recovery-contribution-panel" aria-labelledby="recovery-contribution-title">
  <h3 id="recovery-contribution-title">Što doprinosi današnjem oporavku?</h3>
  <p class="quiet">{data?.summary??'Doprinosi će se prikazati nakon učitavanja Garmin podataka.'}</p>

@@ -36,13 +36,21 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   await expect(page).toHaveURL(new RegExp(hash+'$'));
   await expect(links.nth(1)).toHaveAttribute('aria-current','location');
   expect(new URL(page.url()).searchParams.get('navigation')).toBe('test');
-  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+  await page.locator('#app-content').focus();
+  await page.keyboard.press('Control+End');
+  await expect.poll(()=>page.locator('#app-content').evaluate(e=>e.scrollHeight-e.scrollTop-e.clientHeight)).toBeLessThan(2);
+  expect(await page.evaluate(()=>window.scrollY)).toBe(0);
+  await expect(links.last()).toHaveAttribute('aria-current','location');
+  await tabs.nth(1).click();await tabs.nth(0).click();
+  await expect(dock.getByRole('link',{name:'Aktivnost',exact:true})).toHaveAttribute('aria-current','location');
+  await expect.poll(()=>page.locator('#app-content').evaluate(e=>e.scrollHeight-e.scrollTop-e.clientHeight)).toBeLessThan(2);
   const rect=await dock.boundingBox();
   expect(rect!.y+rect!.height).toBeLessThanOrEqual(height);
-  expect(rect!.y+rect!.height).toBeGreaterThan(height-25);
+  expect(rect!.y+rect!.height).toBeCloseTo(height,0);
+  expect(rect!.x).toBe(0);expect(rect!.width).toBe(width);
   expect(await page.locator('.footer').evaluate(e=>e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(rect!.y);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-  await links.first().click();await page.evaluate(()=>window.scrollTo(0,0));
+  await links.first().click();await page.evaluate(()=>document.getElementById('app-content')!.scrollTo(0,0));
   await page.screenshot({path:info.outputPath('navigation.png'),animations:'disabled'});
  });
 }
@@ -52,11 +60,15 @@ test('keyboard viewport, safe inset and modal layering',async({page})=>{
  await mockDashboardApi(page);await page.goto('/#nutrition-overview');
  const dock=page.locator('.navigation-dock');
  await expect(dock).toBeVisible();
- await page.evaluate(()=>document.documentElement.style.setProperty('--dock-inset','44px'));
- expect(await dock.evaluate(e=>innerHeight-e.getBoundingClientRect().bottom)).toBeCloseTo(44,0);
+ await page.evaluate(()=>document.querySelector<HTMLElement>('.navigation-dock')!.style.setProperty('--dock-inset','44px'));
+ expect(await dock.evaluate(e=>innerHeight-e.querySelector('.dashboard-tabs')!.getBoundingClientRect().bottom)).toBeCloseTo(44,0);
  await page.getByRole('button',{name:/^Dodaj unos · /}).first().click();
  const dialog=page.getByRole('dialog',{name:'Dodaj obrok',exact:true});
  await expect(dialog).toBeVisible();
+ const root=page.locator('#app-content');
+ const position=await root.evaluate(el=>el.scrollTop);
+ await page.mouse.move(2,2);await page.mouse.wheel(0,600);
+ expect(await root.evaluate(el=>el.scrollTop)).toBe(position);
  await expect(dialog.getByRole('button',{name:'Potvrdi unos'})).toBeInViewport();
  await dialog.press('Escape');
  await page.locator('#date').focus();
@@ -70,4 +82,23 @@ test('keyboard viewport, safe inset and modal layering',async({page})=>{
   visualViewport!.dispatchEvent(new Event('resize'));
  });
  await expect(dock).toBeVisible();
+});
+
+test('enlarged labels and rotating the viewport keep navigation reachable',async({page})=>{
+ await mockDashboardApi(page);
+ await page.goto('/?mode=qa#lab-recovery-panel-baseline');
+ const root=page.locator('#app-content'),dock=page.locator('.navigation-dock');
+ await expect(page.locator('#lab-recovery-tab-baseline')).toHaveAttribute('aria-selected','true');
+ await page.addStyleTag({content:'.navigation-dock :is(button,a){font-size:1.55rem!important}'});
+ for(const viewport of [{width:320,height:740},{width:740,height:320}]){
+  await page.setViewportSize(viewport);
+  const bar=await dock.boundingBox(),content=await root.boundingBox();
+  expect(Math.abs(content!.y+content!.height-bar!.y)).toBeLessThan(1);
+  expect(await root.evaluate(el=>el.clientHeight)).toBeGreaterThan(60);
+  for(const tab of await dock.getByRole('tab').all()) {
+   expect(await tab.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
+  await dock.getByRole('link',{name:'Zone i izvori'}).click();
+  await expect(dock.getByRole('link',{name:'Zone i izvori'})).toBeInViewport({ratio:.98});
+ }
 });

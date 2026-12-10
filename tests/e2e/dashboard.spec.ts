@@ -91,9 +91,8 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#training-load .load-priority-grid .panel-title h3")).toHaveText(["Training Status", "Training load", "Running Tolerance"]);
   const performanceSectionOrder = await page.locator("#dashboard-view-performance .section").evaluateAll(nodes => nodes.map(node => node.id));
   expect(performanceSectionOrder).toEqual(expect.arrayContaining(["training-load", "garmin-performance-profile", "training-patterns", "performance-trends", "weekly-review", "plan-and-execution", "gear-overview", "activity-details"]));
-  expect(performanceSectionOrder.indexOf("training-load")).toBeLessThan(performanceSectionOrder.indexOf("training-patterns"));
-  expect(performanceSectionOrder.indexOf("training-patterns")).toBeLessThan(performanceSectionOrder.indexOf("performance-trends"));
-  expect(performanceSectionOrder.indexOf("performance-trends")).toBeLessThan(performanceSectionOrder.indexOf("weekly-review"));
+  expect(await page.locator('#dashboard-view-performance > [data-nav-group]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-nav-group'))))
+    .toEqual(['performance-plan','activity-details','training-load','running-comparison','training-trends','gear-overview']);
   const volumeSwitch = page.locator("#training-load .volume-sport-switch");
   await expect(volumeSwitch.getByRole("button", { name: "Trčanje" })).toHaveAttribute("aria-pressed", "true");
   await expect(volumeSwitch.getByRole("button", { name: "Biciklizam" })).toBeVisible();
@@ -507,18 +506,19 @@ test("switches the sleep and recovery subtabs accessibly and resizes their chart
   await expect(page.locator("#baseline-hrv")).toBeVisible();
 });
 
-test("opens and positions a direct link to a collapsed section on mobile", async ({ page }) => {
+test("lands on the final equipment section without opening activity details on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDashboardApi(page);
   await page.goto("/#gear-overview");
 
   await expect(page.getByRole("tab", { name: "Trening & Load" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#gear-activity-disclosure")).toHaveAttribute("open", "");
+  await expect(page.locator("#gear-activity-disclosure")).not.toHaveAttribute("open", "");
   await expect(page.locator('.quick-nav-links a[href="#gear-overview"]')).toHaveAttribute("aria-current", "location");
-  const targetTop = await page.locator("#gear-overview").evaluate((section) => section.getBoundingClientRect().top);
-  expect(targetTop).toBeGreaterThanOrEqual(0);
-  expect(targetTop).toBeLessThan(32);
-  expect(targetTop).toBeLessThan(844);
+  await expect(page.locator('#gear-overview h2')).toBeInViewport();
+  await expect.poll(()=>page.locator('#app-content').evaluate(root=>{
+    const top=document.getElementById('gear-overview')!.getBoundingClientRect().top;
+    return top>=0 && (top<32 || root.scrollHeight-root.clientHeight-root.scrollTop<2);
+  })).toBe(true);
 });
 
 test("switches dashboard views accessibly and resizes charts when a view opens", async ({ page }) => {
@@ -557,7 +557,7 @@ test("switches dashboard views accessibly and resizes charts when a view opens",
   await page.getByRole("navigation", { name: "Brza navigacija po dashboardu" }).getByRole("link", { name: "Mjerenja" }).click();
   await expect(page.locator("#measurements-disclosure")).toHaveAttribute("open", "");
   await expect(page.locator("#garmin-measurements")).toBeVisible();
-  await page.getByRole("navigation", { name: "Brza navigacija po dashboardu" }).getByRole("link", { name: "Usporedbe" }).click();
+  await page.getByRole("navigation", { name: "Brza navigacija po dashboardu" }).getByRole("link", { name: "Analize" }).click();
   await expect(page.locator("#advanced-analytics-disclosure")).toHaveAttribute("open", "");
   await expect(page.locator("#lab-deep-dive")).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Brza navigacija po dashboardu" }).getByRole("link", { name: "Mjerenja" })).toBeVisible();
@@ -578,18 +578,17 @@ test("respects reduced-motion preferences for view animations and scrolling", as
   await page.addInitScript(() => {
     const calls: string[] = [];
     (window as Window & { dashboardScrollBehaviors?: string[] }).dashboardScrollBehaviors = calls;
-    const original = window.scrollTo.bind(window);
-    window.scrollTo = ((options: ScrollToOptions | number, y?: number) => {
-      calls.push(typeof options === "object" && options.behavior ? options.behavior : "auto");
-      if (typeof options === "number") original(options, y ?? 0);
-      else original(options);
-    }) as typeof window.scrollTo;
+    const original = Element.prototype.scrollTo;
+    Element.prototype.scrollTo = (function(this: Element, options: ScrollToOptions | number, y?: number) {
+      if(this.id==="app-content") calls.push(typeof options === "object" && options.behavior ? options.behavior : "auto");
+      Reflect.apply(original,this,typeof options === "number" ? [options,y ?? 0] : [options]);
+    }) as typeof Element.prototype.scrollTo;
   });
   await mockDashboardApi(page);
   await page.goto("/");
 
   await page.getByRole("tab", { name: "Trening & Load" }).click();
-  await expect.poll(() => page.evaluate(() => (window as Window & { dashboardScrollBehaviors?: string[] }).dashboardScrollBehaviors?.at(-1))).toBe("auto");
+  await expect.poll(() => page.evaluate(() => (window as Window & { dashboardScrollBehaviors?: string[] }).dashboardScrollBehaviors?.at(-1))).toMatch(/auto|instant/);
   await expect.poll(() => page.locator("#dashboard-view-performance").evaluate((view) => getComputedStyle(view).animationName)).toBe("none");
 });
 

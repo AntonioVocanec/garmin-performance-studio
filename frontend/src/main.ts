@@ -85,6 +85,8 @@ export function mountDashboard(initial: InitialDashboard) {
           const initialize = await load();
           if (!visible()) return;
           initialize(target!);
+          const anchor = document.getElementById(location.hash.slice(1));
+          if (anchor && target!.contains(anchor)) window.dispatchEvent(new Event('dashboard:content-updated'));
           events.abort();
         } catch {
           events.abort();
@@ -116,6 +118,10 @@ export function mountDashboard(initial: InitialDashboard) {
     const {default: component} = await import('./WeatherForecast.svelte');
     return target => mount(component, {target});
   });
+  mountOnOpen('overview', 'training-decision-root', async () => {
+    const {default: component} = await import('./analytics/TrainingDecision.svelte');
+    return target => mount(component, {target});
+  });
   mountOnOpen('overview', 'recovery-root', async () => {
     const {default: component} = await import('./analytics/RecoveryContributions.svelte');
     return target => mount(component, {target});
@@ -124,7 +130,7 @@ export function mountDashboard(initial: InitialDashboard) {
     const {default: component} = await import('./analytics/HealthHistory.svelte');
     return target => mount(component, {target});
   });
-  mountOnOpen('performance', 'performance-trends', async () => {
+  mountOnOpen('performance', 'run-comparison-root', async () => {
     const {default: component} = await import('./analytics/RunComparison.svelte');
     return target => mount(component, {target});
   });

@@ -70,9 +70,9 @@ test('closed reports download only when opened and mount just once',async ({page
   await page.goto('/#nutrition-overview');
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
   await page.locator('#dashboard-tab-performance').click();
-  await expect(page.locator('#performance-trends-disclosure > summary')).toBeVisible();
+  await expect(page.locator('#running-comparison > summary')).toBeVisible();
   expect(assets.filter(a=>a.includes('/RunComparison-'))).toHaveLength(0);
-  await page.locator('#performance-trends-disclosure > summary').click();
+  await page.locator('#running-comparison > summary').click();
   const comparisonAssets=()=>assets.filter(a=>a.includes('/RunComparison-'));
   await expect.poll(()=>comparisonAssets().filter(a=>a.endsWith('.js')).length).toBe(1);
   await page.locator('#dashboard-tab-lab').click();

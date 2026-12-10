@@ -41,6 +41,17 @@
   const nutrientKey = (item:MicronutrientTotal) => item.key ?? item.name.toLowerCase()+':'+item.unit;
   const entryUnits:Record<string,string> = {piece:'kom',portion:'porc.'};
 
+  const symbols:Record<string,string> = {
+    'vitamin-a':'A', 'vitamin-d':'D', 'vitamin-e':'E', 'vitamin-k':'Vit K', 'vitamin-c':'C',
+    thiamin:'B1', riboflavin:'B2', niacin:'B3', 'vitamin-b6':'B6', 'folic-acid':'B9',
+    'vitamin-b12':'B12', biotin:'B7', 'pantothenic-acid':'B5', potassium:'K', chloride:'Cl',
+    calcium:'Ca', phosphorus:'P', magnesium:'Mg', iron:'Fe', zinc:'Zn', copper:'Cu',
+    manganese:'Mn', fluoride:'F', selenium:'Se', chromium:'Cr', molybdenum:'Mo', iodine:'I',
+  };
+  function nutrientSymbol(reference: MicronutrientReference | undefined, name:string) {
+    const key = Object.entries(micronutrientReferences).find(([,entry]) => entry === reference)?.[0];
+    return key ? symbols[key] ?? '·' : /^(sodium|natrij)(, Na)?$/i.test(name) ? 'Na' : '·';
+  }
   function referenceProgress(value: number, dailyValue: number, partial: boolean) {
     const percentage = value / dailyValue * 100;
     if (!Number.isFinite(percentage)) return null;
@@ -90,7 +101,7 @@
       <li class="reading">
         <details name="nutrition-micro-source">
           <summary>
-            <span class="reading-name"><span aria-hidden="true" class="chevron"></span>{name}</span>
+            <span class="reading-name"><span aria-hidden="true" class="chevron"></span><span class="nutrient-symbol" aria-hidden="true">{nutrientSymbol(reference, item.name)}</span><span>{name}</span></span>
             <span class="reading-amount">
               <strong>{item.partial ? 'Najmanje ' : ''}{amount(progress && match ? {value: String(match.amount), unit: match.reference.unit} : item)}</strong>
               {#if item.estimated}<small class="quiet"> · procjena</small>{/if}
@@ -233,6 +244,8 @@
   .reference-fill { display: block; height: 100%; background: var(--cyan); }
   summary::-webkit-details-marker { display: none; }
   .reading-name { display: inline-flex; align-items: center; gap: .55rem; }
+  .nutrient-symbol { display:inline-grid; place-items:center; flex:none; min-width:2rem; height:1.75rem; border:1px solid var(--line); border-radius:6px; color:var(--muted); font-size:.75rem; font-weight:650; }
+  .reading-amount {font-variant-numeric:tabular-nums}
   .chevron {
     width: .45rem;
     height: .45rem;

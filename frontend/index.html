@@ -113,6 +113,8 @@
     })();
   </script>
   <div id="connectivity-root"></div>
+<div class="app-frame">
+<div id="app-content" tabindex="-1" aria-label="Sadržaj aplikacije">
 <main class="shell" aria-busy="true">
   <header class="topbar">
     <div class="brand-lockup"><div class="brand-mark">↗</div><div><div class="brand">Performance Studio</div><small class="quiet">Trening, oporavak i prehrana</small></div></div>
@@ -167,34 +169,7 @@
     </div>
   </section>
 
-  <section class="history-window-control" id="history-window-control" aria-labelledby="history-window-title">
-    <div class="history-window-copy">
-      <span class="eyebrow">VREMENSKI KONTEKST</span>
-      <h2 id="history-window-title">Razdoblje trendova</h2>
-      <p id="history-window-summary" aria-live="polite">Svaki graf koristi svoj zadani povijesni prozor.</p>
-    </div>
-    <div class="history-window-actions">
-      <div class="history-window-presets" role="group" aria-label="Zajedničko razdoblje grafova">
-        <button type="button" data-history-window="auto" aria-pressed="true">Po grafu</button>
-        <button type="button" data-history-window="7" aria-pressed="false">7 d</button>
-        <button type="button" data-history-window="28" aria-pressed="false">28 d</button>
-        <button type="button" data-history-window="90" aria-pressed="false">90 d</button>
-        <button type="button" data-history-window="180" aria-pressed="false">180 d</button>
-        <button type="button" data-history-window="365" aria-pressed="false">365 d</button>
-        <button type="button" data-history-window="custom" aria-pressed="false" aria-expanded="false" aria-controls="history-custom-range">Vlastito</button>
-      </div>
-      <form class="history-custom-range" id="history-custom-range" hidden>
-        <label>Od <input type="date" id="history-range-start" aria-label="Početak razdoblja trendova"/></label>
-        <label>Do <input type="date" id="history-range-end" aria-label="Kraj razdoblja trendova"/></label>
-        <button type="submit" class="btn">Primijeni</button>
-      </form>
-      <small class="history-window-hint" id="history-window-hint">Pokazivač na grafovima prati isti datum. Fokusiraj graf pa koristi ←/→ za kretanje, Home/End za početak/kraj i Enter za otvaranje dana ili aktivnosti.</small>
-      <div class="history-window-legend" aria-label="Oznake u grafovima">
-        <span><i class="activity"></i>Aktivnost</span><span><i class="event"></i>Događaj iz dnevnika</span><span><i class="record"></i>Osobni rekord</span>
-      </div>
-      <small class="history-window-error" id="history-window-error" role="alert"></small>
-    </div>
-  </section>
+
 
   <nav class="quick-nav" aria-label="Brza navigacija po dashboardu">
     <div class="quick-nav-links">
@@ -211,6 +186,7 @@
 
   <section class="section" id="training-plan">
     <div class="section-head"><h2>Sljedeći trening</h2><span class="section-note" id="schedule-context">Runna</span></div>
+    <div id="training-decision-root"></div>
     <div class="overview-training-grid">
       <div class="panel schedule-panel" id="schedule"><div class="loading">Provjeravam trening plan…</div></div>
       <div class="overview-training-aside">
@@ -309,6 +285,33 @@
 
   <section class="section" id="performance-trends">
     <div class="section-head"><h2>Napredak trčanja · 52 tjedna</h2><span class="section-note" id="performance-history">Učitavam godišnju povijest…</span></div>
+  <section class="history-window-control" id="history-window-control" aria-labelledby="history-window-title">
+    <div class="history-window-copy">
+      <h2 id="history-window-title">Razdoblje trendova</h2>
+      <p id="history-window-summary" aria-live="polite">Svaki graf koristi svoj zadani povijesni prozor.</p>
+    </div>
+    <div class="history-window-actions">
+      <div class="history-window-presets" role="group" aria-label="Zajedničko razdoblje grafova">
+        <button type="button" data-history-window="auto" aria-pressed="true">Po grafu</button>
+        <button type="button" data-history-window="7" aria-pressed="false">7 d</button>
+        <button type="button" data-history-window="28" aria-pressed="false">28 d</button>
+        <button type="button" data-history-window="90" aria-pressed="false">90 d</button>
+        <button type="button" data-history-window="180" aria-pressed="false">180 d</button>
+        <button type="button" data-history-window="365" aria-pressed="false">365 d</button>
+        <button type="button" data-history-window="custom" aria-pressed="false" aria-expanded="false" aria-controls="history-custom-range">Vlastito</button>
+      </div>
+      <form class="history-custom-range" id="history-custom-range" hidden>
+        <label>Od <input type="date" id="history-range-start" aria-label="Početak razdoblja trendova"/></label>
+        <label>Do <input type="date" id="history-range-end" aria-label="Kraj razdoblja trendova"/></label>
+        <button type="submit" class="btn">Primijeni</button>
+      </form>
+      <small class="history-window-hint" id="history-window-hint">Pokazivač na grafovima prati isti datum. Fokusiraj graf pa koristi ←/→ za kretanje, Home/End za početak/kraj i Enter za otvaranje dana ili aktivnosti.</small>
+      <div class="history-window-legend" aria-label="Oznake u grafovima">
+        <span><i class="activity"></i>Aktivnost</span><span><i class="event"></i>Događaj iz dnevnika</span><span><i class="record"></i>Osobni rekord</span>
+      </div>
+      <small class="history-window-error" id="history-window-error" role="alert"></small>
+    </div>
+  </section>
     <article class="panel run-trends-panel"><div class="panel-title"><h3>Trend aktivnosti · zadnjih 90 dana prema 365-dnevnoj osnovi</h3><span class="badge">Garmin trčanja</span></div><div class="run-trend-grid"><div class="run-trend-stat"><span>Kilometri / tjedan</span><b id="run-trend-distance">—</b><small id="run-trend-distance-context">—</small></div><div class="run-trend-stat"><span>Trčanja / tjedan</span><b id="run-trend-frequency">—</b><small id="run-trend-frequency-context">—</small></div><div class="run-trend-stat"><span>Prosječni tempo</span><b id="run-trend-pace">—</b><small id="run-trend-pace-context">—</small></div></div><div class="note" id="run-trend-note">Trend se prikazuje uz dovoljnu povijest i potpun Garmin izvor.</div></article>
     <article class="panel performance-timeline-panel" id="performance-timeline">
       <div class="panel-title"><div><h3>Trening kroz vrijeme</h3><span class="panel-sub" id="performance-timeline-context">Odaberi metriku za prikaz na vremenskoj crti.</span></div><span class="badge">Garmin · do 365 dana</span></div>
@@ -330,6 +333,7 @@
       <article class="panel running-economy-panel"><div class="panel-title"><h3>Running Economy</h3><span class="badge" id="running-economy-date">Garmin Connect</span></div><div class="running-economy-summary"><div><div class="label">Garminov rezultat</div><div class="fitness-age"><strong id="running-economy-score">—</strong><span class="quiet">boda</span></div></div><span class="badge" id="running-economy-classification">—</span></div><div class="split"><div><b id="running-economy-change">—</b><span>Promjena · približno 90 dana</span></div><div><b id="running-economy-coverage">—</b><span>Dana s Garminovim zapisom</span></div></div><div id="running-economy-chart" class="chart-wrap"></div><div class="note">Prikazan je Garminov vlastiti rezultat i klasifikacija; ne pretvara se u VO₂, laboratorijsku potrošnju kisika ni proizvoljan efficiency score.</div></article>
     </div>
     <article class="panel personal-records-panel"><div class="panel-title"><h3>Osobni rekordi u trčanju</h3><span class="badge" id="personal-records-count">Garmin Connect</span></div><div class="personal-records-grid" id="personal-records-grid"><div class="loading">Učitavam osobne rekorde…</div></div><div class="note">Prikazuju se prihvaćeni Garminovi rekordi; tempo-vrijednosti su formatirane kao vrijeme, a najdulje trčanje kao udaljenost.</div></article>
+      <article class="panel"><div class="panel-title"><h3>Dob kondicije</h3><span class="badge">Garmin procjena</span></div><div class="fitness-age"><strong id="fitness-age">—</strong><span class="quiet">god.</span><span id="fitness-delta" class="fitness-delta">—</span></div><div class="panel-sub">Dostižna dob: <b id="fitness-achievable">—</b> · Ažurirano <span id="fitness-updated">—</span></div><div class="kv-list" id="fitness-components"></div></article>
   </section>
   <section class="section" id="sleep-recovery"><div class="section-head"><h2>Oporavak i san</h2><span class="section-note">Trendovi, osobni Sleep Need i jutarnji signali</span></div><div class="layout-3">
     <article class="panel"><div class="panel-title"><h3>Sleep debt</h3><span class="badge" id="debt-source">14 noći</span></div><div class="big-number" id="sleep-debt">—</div><div class="panel-sub" id="sleep-debt-context">Kumulativni manjak prema Garminovu Sleep Needu, uz noćni san i zabilježene napove.</div><div class="panel-sub" id="sleep-debt-nap-note">Učitavam Garminove zapise o napovima…</div><div class="progress"><i id="debt-bar"></i></div><div class="split"><div><b id="sleep-average">—</b><span>Prosjek noćnog sna · zabilježene noći u 7d</span></div><div><b id="sleep-score-average">—</b><span>Prosječni score</span></div><div><b id="bedtime-variability">—</b><span>Bedtime / buđenje · SD 14d</span></div></div><div class="journal-chart-title">Kumulativni manjak nakon noćnog sna i napova</div><div id="debt-history-chart" class="chart-wrap"></div><div class="note">Višak sna i Garminom zabilježeni napovi umanjuju prethodno nakupljeni manjak. Koristi se Garminov Sleep Need po noći kada je dostupan; manjkajuće noći nisu procijenjene.</div></article>
@@ -401,7 +405,7 @@
       <button class="btn" type="submit">Primijeni</button><output></output>
       <div class="steady-suggestions"><button type="button" class="btn" data-suggest>Predloži dio ujednačenog tempa</button><div data-options></div></div></form>
       <span role="status"></span><button class="btn" data-reload type="button" hidden>Ponovno učitaj detalje</button></div><div class="session-comparison-body"></div></details><details id="activity-data-quality" class="inline-details" hidden><summary>Pokrivenost podataka aktivnosti</summary><p class="note" id="activity-quality-note"></p></details><div class="note" id="activity-stamina"></div><details class="inline-details"><summary>Splits i struktura odrađenog treninga</summary><div class="table-wrap" id="activity-steps"></div></details></article>
-    <article class="panel"><div class="panel-title"><h3>Dob kondicije</h3><span class="badge">Garmin procjena</span></div><div class="fitness-age"><strong id="fitness-age">—</strong><span class="quiet">god.</span><span id="fitness-delta" class="fitness-delta">—</span></div><div class="panel-sub">Dostižna dob: <b id="fitness-achievable">—</b> · Ažurirano <span id="fitness-updated">—</span></div><div class="kv-list" id="fitness-components"></div></article>
+
   </div>
     <article class="panel activity-history-panel" style="margin-top:12px"><div class="panel-title"><h3>Posljednjih 12 aktivnosti</h3><span class="badge">dodirni za detalje</span></div><div class="activity-list" id="activity-list" role="list" aria-label="Posljednjih 12 Garmin aktivnosti"><div class="loading">Učitavam…</div></div></article>
   </section>
@@ -414,6 +418,8 @@
   </div>
   <footer class="footer">Garmin podaci ostaju read-only · check-in se sprema lokalno · trendovi nisu medicinska procjena.</footer>
 </main>
+</div>
+</div>
 <script type="module" src="/src/startup.ts"></script>
 </body>
 </html>

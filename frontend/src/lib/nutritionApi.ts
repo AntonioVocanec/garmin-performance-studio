@@ -165,7 +165,7 @@ export function validateShoppingPreview(value:unknown):ShoppingPreviewItem[]{
   }
   return value.filter(item=>Number(item.quantity)>0);
 }
-export interface EnergyWorkout {name:string|null;type:string|null;activeCalories:number|null;calories:number|null}
+export interface EnergyWorkout {isSauna?:boolean;name:string|null;type:string|null;activeCalories:number|null;calories:number|null}
 export interface Energy {availabilityReason?:'timeout'|'unavailable'|null;status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;workouts?:EnergyWorkout[];workoutStatus?:'available'|'partial'|'unavailable';history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
 export interface Overview {diary:Diary;profile:Profile;meals:PlanEntry[];portions:Lot[];lowStock:Food[]}
 import {changedNutrition, dailyRevision} from './dailyNutritionCache';

@@ -246,13 +246,13 @@
 @media(max-width:520px){.correlation-controls{grid-template-columns:1fr}.correlation-summary{gap:5px}.correlation-summary>div{padding:8px}.correlation-summary b{font-size:17px}.correlation-panel>.chart-wrap{min-height:270px}}
 
 /* Final hierarchy and focus polish for the layered dashboard views. */
-.dashboard-view>.section>.section-head{align-items:baseline;margin-bottom:12px}
-.dashboard-view>.section>.section-head h2{font-size:17px;line-height:1.3;letter-spacing:-.035em;font-weight:760}
-.dashboard-view>.section>.section-head .section-note{font-size:var(--text-detail);line-height:1.45}
+:is(.dashboard-view,.tool-group)>.section>.section-head{align-items:baseline;margin-bottom:12px}
+:is(.dashboard-view,.tool-group)>.section>.section-head h2{font-size:17px;line-height:1.3;letter-spacing:-.035em;font-weight:760}
+:is(.dashboard-view,.tool-group)>.section>.section-head .section-note{font-size:var(--text-detail);line-height:1.45}
 .dashboard-view .panel-title h3{font-size:14px;line-height:1.35;font-weight:740}
 .dashboard-view :where(.metric-value,.big-number,.stat-box b,.activity-stat b,.snapshot-value strong,.correlation-summary b){font-variant-numeric:tabular-nums}
 .dashboard-view :where(button,a,input,select,textarea,summary,[tabindex="0"]):focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
-@media(max-width:600px){.dashboard-view>.section>.section-head{align-items:flex-start;gap:7px}.dashboard-view>.section>.section-head h2{font-size:16px}.dashboard-view>.section>.section-head .section-note{font-size:var(--text-caption)}}
+@media(max-width:600px){:is(.dashboard-view,.tool-group)>.section>.section-head{align-items:flex-start;gap:7px}:is(.dashboard-view,.tool-group)>.section>.section-head h2{font-size:16px}:is(.dashboard-view,.tool-group)>.section>.section-head .section-note{font-size:var(--text-caption)}}
 
 /* Training tab: bring load decisions forward and keep sport selectors touch friendly. */
 .load-priority-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:12px}
@@ -543,25 +543,46 @@ html{scroll-padding-top:116px}
 .steady-suggestions [data-options] { display:grid; gap:.3rem; }
 .steady-suggestions [data-options] button { justify-self:start; white-space:normal; text-align:start; }
 
-/* Both levels share the dashboard router and the same safe-area reservation. */
-:root{--dock-gap:10px;--dock-height:112px;--dock-inset:calc(var(--dock-gap) + env(safe-area-inset-bottom,0px))}
-html{scroll-padding-bottom:calc(var(--dock-height) + var(--dock-inset));scroll-padding-top:12px}
-main.shell{padding-bottom:calc(var(--dock-height) + var(--dock-inset) + 16px)}
-.navigation-dock{position:fixed;z-index:40;bottom:var(--dock-inset);left:max(var(--dock-gap),env(safe-area-inset-left));right:max(var(--dock-gap),env(safe-area-inset-right));width:fit-content;max-width:min(740px,calc(100% - 2 * var(--dock-gap)));margin-inline:auto;display:flex;flex-direction:column-reverse;border:1px solid var(--line);border-radius:18px;background:var(--bg);box-shadow:0 3px 14px #0002}
-@supports(backdrop-filter:blur(16px)){.navigation-dock{background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(16px)}}
-main.shell > .quick-nav,.navigation-dock[hidden],.navigation-dock .quick-nav:not(:has(a:not([hidden]))){display:none}
-.navigation-dock .dashboard-tabs,.navigation-dock .quick-nav{position:static;width:100%;margin:0;border:0;background:none;box-shadow:none;backdrop-filter:none}
-.navigation-dock .dashboard-tabs{display:flex;padding:4px;gap:2px;min-height:64px}
-.navigation-dock .dashboard-tab{flex:1 0 auto;min-width:44px;min-height:44px;display:grid;align-content:center;justify-items:center;gap:3px;padding:3px;color:var(--muted);white-space:nowrap}
-.navigation-dock .dashboard-tab svg{width:21px;height:21px}
-.navigation-dock .dashboard-tab[aria-selected=true]{color:var(--cyan)}
-.navigation-dock .quick-nav{min-width:0;padding:0 6px;border-bottom:1px solid var(--line);border-radius:0}
-.navigation-dock .quick-nav-links{width:100%;flex-wrap:nowrap}
-.shell .navigation-dock .quick-nav a{min-width:44px;min-height:44px;white-space:nowrap;flex-shrink:0;justify-content:center}
-.navigation-dock :is(button,a):focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
-@media(max-width:768px){.navigation-dock{width:auto}.navigation-dock .dashboard-tab{font-size:var(--text-caption)}}
 
-@media(max-width:340px){
-  .navigation-dock .dashboard-tabs{gap:0;padding-inline:2px}
-  .navigation-dock .dashboard-tab{padding-inline:1px}
+/* The document does not scroll. The dock is the second row, including its safe area. */
+html, body { height: 100%; overflow: hidden; }
+.app-frame { display:grid; grid-template-rows:minmax(0,1fr) auto; height:100vh; height:var(--editing-height,100dvh); }
+#app-content { min-height:0; overflow-y:auto; overscroll-behavior-y:contain; scroll-padding-block:12px; }
+#app-content :is(section,details,[data-nav-group]) { scroll-margin-block:12px; }
+body:has(dialog:modal) #app-content { overflow:hidden; }
+main.shell { padding-bottom:24px; }
+.tool-group { min-width:0; display:flow-root; }
+.tool-group + .tool-group { margin-top:1.25rem; }
+#history-window-control { margin-block:.5rem 1rem; padding:.5rem .75rem; }
+.navigation-dock {
+  --dock-inset:env(safe-area-inset-bottom,0px);
+  display:grid; justify-items:center; isolation:isolate; background:var(--bg);
+  border-top:1px solid var(--line); padding:0 env(safe-area-inset-right,0px) var(--dock-inset) env(safe-area-inset-left,0px);
 }
+main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:not(:has(a:not([hidden]))) { display:none; }
+.navigation-dock :is(.dashboard-tabs,.quick-nav) {
+  position:relative; inset:auto; z-index:auto; width:min(100%,46rem); min-width:0; margin:0;
+  border:0; border-radius:0; background:transparent; box-shadow:none; backdrop-filter:none;
+}
+.navigation-dock .dashboard-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; padding:3px 4px; }
+.navigation-dock .dashboard-tab {
+  min-width:0; min-height:58px; display:grid; align-content:center; justify-items:center;
+  gap:3px; padding:3px 1px; color:var(--muted); line-height:1.16; white-space:normal;
+}
+.navigation-dock .dashboard-tab svg { width:21px; height:21px; }
+.navigation-dock .dashboard-tab span { overflow-wrap:anywhere; display:grid; place-items:center; }
+.navigation-dock .dashboard-tab[aria-selected=true], .navigation-dock .quick-nav a[aria-current=location] {
+  color:var(--cyan); border-color:var(--line); background:var(--surface-hi); box-shadow:inset 0 -2px var(--cyan);
+}
+.navigation-dock .quick-nav { padding:0 4px; border-bottom:1px solid var(--line); }
+.navigation-dock .quick-nav-links { width:100%; min-width:0; flex-wrap:nowrap; justify-content:safe center; scroll-snap-type:none; }
+.navigation-dock .quick-nav a { flex:none; min-width:44px; min-height:44px; justify-content:center; white-space:nowrap; }
+.navigation-dock .quick-nav::before,.navigation-dock .quick-nav::after { position:absolute; z-index:1; top:30%; bottom:30%; width:3px; border-radius:3px; background:var(--muted); pointer-events:none; }
+.navigation-dock [data-more-left]::before { content:''; left:0; }
+.navigation-dock [data-more-right]::after { content:''; right:0; }
+.navigation-dock :is(button,a):focus-visible { outline:2px solid var(--cyan); outline-offset:-3px; }
+@media(max-width:480px) {
+  .navigation-dock .dashboard-tab { font-size:var(--text-caption); }
+  .navigation-dock .dashboard-tab span { min-height:2.32em; }
+}
+@media(prefers-reduced-motion:reduce) { .navigation-dock * { transition:none; } }

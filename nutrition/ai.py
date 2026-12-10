@@ -27,7 +27,11 @@ INSTRUCTIONS = (
 CREATIVE_FORMAT = 'creative-brief-v1'
 CREATIVE_ICONS = ('bowl', 'apple', 'strawberry', 'banana', 'blueberries', 'carrot',
                   'broccoli', 'avocado', 'bread', 'rice', 'pasta', 'egg', 'fish',
-                  'chicken', 'peanuts', 'jar', 'milk', 'salad', 'cake', 'chocolate')
+                  'chicken', 'peanuts', 'jar', 'milk', 'salad', 'cake', 'chocolate',
+                  'grapes', 'lemon', 'kiwi', 'mango', 'peach', 'tomato',
+                  'cucumber', 'potato', 'pancakes', 'waffle', 'baguette', 'croissant',
+                  'sandwich', 'beans', 'curry', 'noodles', 'stew', 'cheese',
+                  'butter', 'chestnut', 'cookie', 'coffee', 'tea', 'juice')
 STOCK_INSTRUCTIONS = (
     ' Koristi isključivo namirnice iz stockItems. Za svaki sastojak vrati odgovarajući stockRef, '
     'točan naziv, stanje i jedinicu s popisa. Zbroj količina istog sastojka za sve porcije '

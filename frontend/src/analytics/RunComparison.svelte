@@ -17,10 +17,19 @@
  async function search(){controller?.abort();const c=new AbortController();controller=c;busy=true;error='';try{const r=await analytics<{items:Run[];total:number;suggestions:Run[];comparison?:RunReference}>(`/activities?${new URLSearchParams({start:shift(end,-364),end,q:query,offset:String(offset),reference:selected[0]??'',windowDays:String(windowDays),...(treadmill?{treadmill:"true"}:{})})}`,c.signal);if(!c.signal.aborted){runs=r.items;total=r.total;suggested=r.suggestions;report=r.comparison && r.comparison.activityId===selected[0] && r.comparison.criteria.days===windowDays?r.comparison:null}}catch(e){if(!c.signal.aborted)error=e instanceof Error?e.message:'Pretraga nije dostupna.'}finally{if(controller===c)busy=false}}
  async function compare(){controller?.abort();const c=new AbortController();controller=c;busy=true;error='';result=null;try{const r=await analytics<{runs:Run[];routeStatus:string;warnings:string[]}>('/running-comparison',c.signal,{activityIds:selected,sameRouteConfirmed:same});if(!c.signal.aborted)result=r}catch(e){if(!c.signal.aborted)error=e instanceof Error?e.message:'Usporedba nije dostupna.'}finally{if(controller===c)busy=false}}
  function choose(id:string,checked:boolean){report=null;selected=checked?[...selected,id]:selected.filter(v=>v!==id);result=null;same=false;void search()}
- onMount(()=>{end=selectedDate();const change=()=>{controller?.abort();report=null;end=selectedDate();selected=[];same=false;result=null;offset=0;runs=[];suggested=[];if(open)void search()};return onVisibleDate('performance',change)});onDestroy(()=>controller?.abort());
+ onMount(()=>{
+   const disclosure=document.querySelector<HTMLDetailsElement>('#running-comparison')!;
+   end=selectedDate();open=disclosure.open;
+   const toggle=()=>{if(open===disclosure.open)return;open=disclosure.open;if(open)void search();else controller?.abort()};
+   const change=()=>{controller?.abort();report=null;end=selectedDate();selected=[];same=false;result=null;offset=0;runs=[];suggested=[];if(open)void search()};
+   const stop=onVisibleDate('performance',change);
+   disclosure.addEventListener('toggle',toggle);
+   if(open)void search();
+   return ()=>{stop();disclosure.removeEventListener('toggle',toggle)};
+ });onDestroy(()=>controller?.abort());
  const metrics=[['distanceMeters','Udaljenost','m'],['durationSeconds','Trajanje','s'],['avgHeartRate','Puls','bpm'],['elevationGain','Uspon','m'],['averageCadence','Kadenca','spm'],['strideLength','Duljina koraka','m'],['groundContactTime','Dodir tla','ms'],['averagePower','Snaga','W'],['verticalOscillation','Vertikalna oscilacija','cm'],['verticalRatio','Vertikalni omjer','%']];
 </script>
-<details class="panel analytics-panel" id="running-comparison" ontoggle={e=>{open=e.currentTarget.open;if(open)void search();else controller?.abort()}}><summary><strong>Usporedi ponovljena trčanja</strong></summary>
+
  <p class="quiet">Odaberi trčanje za usporedbu s prethodnim treninzima. Za ručnu usporedbu odaberi 2–5 aktivnosti iz zadnjih 365 dana. Slična udaljenost ne potvrđuje istu rutu.</p>
  <form class="analytics-controls" onsubmit={e=>{e.preventDefault();offset=0;void search()}}><label>Naziv trčanja<input bind:value={query} maxlength="100"/></label><button class="btn">Pretraži</button></form>
  {#if suggested.length}<details><summary>Prijedlozi sličnih aktivnosti</summary>{#each suggested as run}<p>{run.date} · {run.name} · {run.reason} <button class="btn" disabled={selected.includes(run.id)||selected.length>=5} onclick={()=>choose(run.id,true)}>Dodaj u usporedbu</button></p>{/each}</details>{/if}
@@ -37,4 +46,3 @@
  {#if error}<p class="analytics-error" role="status">{error}</p>{/if}
  {#if result}<p><b>{result.routeStatus}</b></p>{#each result.warnings as note}<p class="quiet">{note}</p>{/each}<div class="analytics-table"><table><thead><tr><th>Pokazatelj</th>{#each result.runs as r}<th>{r.date}<br/>{r.name}</th>{/each}</tr></thead><tbody><tr><th>Tempo</th>{#each result.runs as r}<td>{pace(r.paceSecondsPerKm)}<br/>Razlika {fmt(r.differences?.paceSecondsPerKm)} s/km</td>{/each}</tr>{#each metrics as [key,label,unit]}<tr><th>{label}</th>{#each result.runs as r}<td>{key==='strideLength'?strideMeters(r.strideLength):fmt((r as unknown as Record<string,unknown>)[key])} {unit}{#if key==='elevationGain'||key==='avgHeartRate'}<br/>Razlika {fmt(r.differences?.[key])} {unit}{/if}</td>{/each}</tr>{/each}</tbody></table></div>
  <RunOverlay runs={result.runs}/>{/if}
-</details>

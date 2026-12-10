@@ -26,7 +26,7 @@ for (const width of [320, 1440]) {
       expect(receipt.ok()).toBeTruthy();
     }
     const recipeData = { name, portions: '5', ingredients: [{ foodId: food.id, quantity: '250', nameEn:'Carrot, raw',nameHr:'Sirova mrkva' }], steps:['Dodaj 250 g mrkve.','Promiješaj i posluži.'], stepIngredients:[[1],[]] };
-    const created = await request.post('/api/nutrition/recipes', { data: recipeData });
+    const created = await request.post('/api/nutrition/recipes', { data: {...recipeData,iconId:width===320?'legacy-unlisted':null} });
     expect(created.ok()).toBeTruthy();
     const oldRecipe = (await created.json()).data;
 
@@ -95,14 +95,14 @@ for (const width of [320, 1440]) {
     await expect(start).toBeFocused();
     const edit=card.getByRole('button',{name:'Uredi',exact:true});
     await edit.scrollIntoViewIfNeeded();
-    const beforeEdit=await page.evaluate(()=>window.scrollY);
+    const beforeEdit=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
     await edit.click();
 
     const editor=page.getByRole('dialog',{name:'Uredi recept'});
     await expect(editor).toBeVisible();
     await expect(editor.getByRole('heading',{name:'Uredi recept'})).toBeFocused();
     expect((await editor.boundingBox())!.width).toBeLessThan(width);
-    expect(await page.evaluate(()=>window.scrollY)).toBe(beforeEdit);
+    expect(await page.evaluate(()=>document.getElementById('app-content')!.scrollTop)).toBe(beforeEdit);
     const details=editor.getByRole('region',{name:'Detalji recepta'});
     const author = details.getByLabel('Autor');
     const website = details.getByLabel('Poveznica na recept');
@@ -137,9 +137,29 @@ for (const width of [320, 1440]) {
     }
 
     const iconTrigger = details.getByRole('button', { name: /Odaberi ikonu recepta/ });
+    await expect(iconTrigger.locator('img')).toHaveAttribute('src',/bowl-/);
     await iconTrigger.click();
     const picker = page.getByRole('dialog', { name: 'Ikona recepta' });
     const search = picker.getByRole('searchbox', { name: 'Pretraži ikone' });
+    const catalog=picker.locator('.recipe-icon-options button');
+    await expect(catalog).toHaveCount(44);
+    const urls=await catalog.locator('img').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('src')));
+    expect(new Set(urls).size).toBe(urls.length);
+    await catalog.locator('img').evaluateAll(async nodes=>{
+      await Promise.all(nodes.map(async el=>{const img=el as HTMLImageElement;img.loading='eager';await img.decode()}));
+    });
+    const oldIds=['apple','banana','strawberry','blueberries','carrot','broccoli','avocado','salad','bowl','bread','rice','pasta','egg','fish','chicken','milk','peanuts','jar','cake','chocolate'];
+    for(const id of oldIds)expect(urls.some(src=>src?.includes('/'+id+'-'))).toBe(true);
+    if(width===320){
+      await picker.getByRole('button',{name:'Vrati zadanu ikonu'}).click();
+      await expect(iconTrigger).toContainText('Odaberi ikonu');
+      await iconTrigger.click();
+    }
+    for(const term of ['sendvič','sendvic']){
+      await search.fill(term);await expect(catalog).toHaveText(['Sendvič']);
+    }
+    await search.fill('nema-ikone-123');
+    await expect(picker.getByText('Nema ikona za tu pretragu.')).toBeVisible();
     await search.fill('kikiriki maslac');
     await search.press('Enter');
     await expect(picker.getByRole('button', { name: 'Staklenka' })).toBeVisible();
@@ -191,7 +211,7 @@ for (const width of [320, 1440]) {
     await expect(card.locator('h3 img')).toHaveAttribute('src', /apple-/);
 
     const historical = await request.get('/api/nutrition/recipes/versions/' + oldRecipe.versionId);
-    expect((await historical.json()).data).toMatchObject({ author: null, website: null, iconId: null, steps:recipeData.steps });
+    expect((await historical.json()).data).toMatchObject({ author: null, website: null, iconId: width===320?'legacy-unlisted':null, steps:recipeData.steps });
     const duplicate = await request.post('/api/nutrition/recipes/' + oldRecipe.id + '/duplicate');
     expect((await duplicate.json()).data).toMatchObject({ author: 'Testna kuhinja', website: 'https://example.com/recept', iconId: 'apple',category:'dessert' });
     await card.getByRole('link',{name:'Evidentiraj porciju'}).click();

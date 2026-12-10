@@ -27,7 +27,10 @@ def energy_context(payload, today):
             if str(activity_id) in seen:
                 continue
             seen.add(str(activity_id))
-        workouts.append({key: activity.get(key) for key in ('name', 'type', 'activeCalories', 'calories')})
+        workout = {key: activity.get(key) for key in ('name', 'type', 'activeCalories', 'calories')}
+        if 'isSauna' in activity:
+            workout['isSauna'] = activity['isSauna']
+        workouts.append(workout)
     if activity_source.get('ok') and not activity_source.get('partial'):
         workout_status = 'available'
     elif activity_source.get('partial') or workouts:

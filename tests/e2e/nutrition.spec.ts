@@ -474,6 +474,8 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await expect(panel.getByRole('heading',{name:'Minerali',exact:true})).toBeVisible();
   await expect(panel.getByRole('listitem')).toHaveCount(9);
   await expect(panel.getByText('Probni mineral 4',{exact:true})).toBeVisible();
+  await panel.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+  await page.screenshot({path:test.info().outputPath('mikronutrijenti.png')});
   await expect(panel.getByText('Kalcij',{exact:true})).toHaveCount(0);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await page.locator('#date').fill(boundaries);

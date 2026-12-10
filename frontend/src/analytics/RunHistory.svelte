@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {contentScrollRoot} from "../lib/dashboardViews";
  import {decisionAnchor} from '../lib/decisionAnchor';
  import DynamicsChange,{type DynamicsReport} from './DynamicsChange.svelte';
  import PerformanceChange,{type Changes} from './PerformanceChange.svelte';
@@ -32,10 +33,10 @@
  onDestroy(clearReturn);
  function visit(event:MouseEvent,run:Run){
    event.preventDefault();
-   const origin=event.currentTarget as HTMLElement,top=window.scrollY;
+   const origin=event.currentTarget as HTMLElement,root=contentScrollRoot(),offset=origin.getBoundingClientRect().top;
    document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}));
    const b=document.getElementById('return-run-history');
-   if(b){b.hidden=false;b.onclick=()=>{clearReturn();origin.focus({preventScroll:true});window.scrollTo({top,behavior:'instant'})}}
+   if(b){b.hidden=false;b.onclick=()=>{clearReturn();window.dispatchEvent(new Event("dashboard:restore-scroll"));origin.focus({preventScroll:true});root.scrollBy({top:origin.getBoundingClientRect().top-offset,behavior:'instant'})}}
  }
  const conditions:Record<string,string>={unknown:'uvjeti nepoznati',partial:'djelomično poznati uvjeti',different:'poznate razlike u uvjetima',confirmed:'podudarnost evidentiranih uvjeta potvrđena'};
  function description(r:Run){return r.date+' · '+r.name+' · '+fmt(r.distanceMeters==null?null:r.distanceMeters/1000,2)+' km · '+pace(r.paceSecondsPerKm)+' min/km · '+fmt(r.avgHeartRate,0)+' bpm · uspon '+fmt(r.elevationGain)+' m'+(r.conditions?' · '+conditions[r.conditions.status]:'')}

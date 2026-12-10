@@ -29,8 +29,8 @@ test('same-day return reads the selected history anchor and treadmill policy',as
  const box=page.locator('#training-decision'),overview=page.locator('#dashboard-tab-overview'),training=page.locator('#dashboard-tab-performance');
  await box.locator(':scope > summary').click();await expect(box.getByLabel('Kako se danas osjećaš?')).toBeVisible();
  const day=await page.locator('#date').inputValue();
- await page.evaluate(()=>window.scrollTo({top:320,behavior:'instant'}));
- const previousScroll=await page.evaluate(()=>window.scrollY);
+ await page.evaluate(()=>document.getElementById('app-content')!.scrollTo({top:320,behavior:'instant'}));
+ const previousScroll=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
  await training.click();await page.locator('#performance-trends-disclosure > summary').click();await page.locator('#running-comparison > summary').click();
  async function choose(id:string){
    await page.locator('#compare-run-'+id).check();
@@ -41,7 +41,7 @@ test('same-day return reads the selected history anchor and treadmill policy',as
  await choose('101');expect(reads).toHaveLength(n);await overview.click();
  await expect.poll(()=>reads.at(-1)?.anchor).toBe('101');
  await expect(overview).toBeFocused();
- await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeCloseTo(previousScroll,0);
+ await expect.poll(()=>page.evaluate(()=>document.getElementById('app-content')!.scrollTop)).toBeCloseTo(previousScroll,0);
  await box.getByText('Izvori i prethodni dani',{exact:true}).click();
  await expect(box).toContainText('101 W');
  delay=true;await box.getByRole('button',{name:'Ponovno pročitaj lokalne zapise'}).click();await seen;
