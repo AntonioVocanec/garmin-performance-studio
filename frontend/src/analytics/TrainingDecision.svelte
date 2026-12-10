@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {workoutTitle} from '../lib/workoutTitle';
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {onMount,onDestroy} from 'svelte';
  import {analytics,hoursMinutes,selectedDate,numberText,type PersonalReference} from '../lib/analyticsApi';
@@ -13,7 +14,7 @@
    plans:Plan[];loads:Load[];journal:{fatigue:number;updatedAt:string}|null;
    nutrition:{date:string;entries:number;complete:boolean;metrics:Record<string,{value:string|null;unit:string}>}|null;
    longitudinal:{status:string;date?:string;findings:{metric:string;delta:number;unit:string}[]}|null};
- const intents:Record<string,string>={undecided:'Još nije odlučeno',easy:'Lagano trčanje',recovery:'Recovery run',tempo:'Tempo trening',intervals:'Intervali',long:'Dužina',rest:'Odmor',other:'Druga aktivnost'};
+ const intents:Record<string,string>={undecided:'Još nije odlučeno',easy:'Lagano trčanje',recovery:'Regeneracijsko trčanje',tempo:'Tempo trening',intervals:'Intervali',long:'Dužina',rest:'Odmor',other:'Druga aktivnost'};
  const feelings:Record<string,string>={unknown:'Nije evidentirano',well:'Osjećam se dobro',usual:'Uobičajen umor',fatigued:'Izražen umor',pain:'Nova bol',ill:'Simptomi bolesti'};
  const outcomes:Record<string,string>={retrospective:'Retrospektivni kontekst prema sada spremljenim zapisima.',future:'Budući datum · zdravstvena mjerenja tek slijede.',assessment:'Potrebna je dodatna procjena.',rest:'Planirani odmor.',conservative:'Razmotri konzervativniju alternativu.',insufficient:'Nedovoljno aktualnih podataka.',missing_subjective:'Nedostaje subjektivni kontekst.',missing_intent:'Odaberi namjeru treninga.',context_available:'Dostupan je kontekst za tvoj plan.'};
  const reasons:Record<string,string>={reported_pain:'Prijavio/la si novu bol.',reported_ill:'Prijavio/la si simptome bolesti.',reported_fatigue:'Evidentiran je izražen umor.',joint_iqr:'Današnji HRV je ispod osobnog Q1, a puls u mirovanju iznad Q3.',rest_intent:'Odabrao/la si odmor.',documented_context:'Dostupna su tri osobna usporediva mjerenja i prethodno opterećenje.',date:'Vrijeme odluke i vrijeme kasnijeg osvježavanja mogu se razlikovati.',missing_current:'nedostaje mjerenje',missing_reference:'nedovoljno datuma za referencu',reconfirm:'potrebna ponovna potvrda osjećaja',source_unconfirmed:'svježina ili uspjeh sinkronizacije nisu potvrđeni',incomplete_archive:'nepotpun dnevni zbroj',not_reported:'bez aktualnog unosa',unconfirmed_plan:'namjera još nije potvrđena'};
@@ -99,7 +100,7 @@
  onDestroy(cancel);
 </script>
 <details class="panel analytics-panel decision" id="training-decision" ontoggle={(e)=>{opened=e.currentTarget.open;if(opened)navigate();else invalidate()}}>
- <summary><strong>Današnji trening</strong></summary>
+ <summary><strong>Trening za odabrani dan</strong></summary>
  {#if opened}
  <div class="decision-body">
   {#if day}<time class="decision-date" datetime={day}>{dateLabel(day)}</time>{/if}
@@ -108,7 +109,7 @@
     {#each report.plans as p}
      <div class="plan">
       <small>Runna</small>
-      <strong>{p.title}</strong>
+      <strong>{workoutTitle(p.title)}</strong>
       {#if p.distanceKm!==null||p.durationMinSeconds!==null}
        <div class="plan-facts">
         {#if p.distanceKm!==null}<span>{numberText(p.distanceKm)} km</span>{/if}
@@ -144,7 +145,7 @@
     <strong>{outcomes[report.status]}</strong>
     {#if explanation}<p>{explanation}</p>{/if}
     {#each report.alternatives as a}<p>{options[a]}</p>{/each}
-    {#if report.missing.length}<p class="quiet">Ograničenja · {report.missing.map(m=>(labels[m.source]??m.source)+' – '+reasons[m.reason]).join(' · ')}</p>{/if}
+    {#if report.missing.length}<div class="limitations"><strong>Ograničenja</strong><ul>{#each report.missing as m}<li>{labels[m.source]??m.source} · {reasons[m.reason]}</li>{/each}</ul></div>{/if}
    </div>
 
    {#if Object.keys(report.metrics).length}
@@ -310,6 +311,15 @@
  .sources-body .source-note{font-size:var(--text-caption)}
  .secondary-button{padding:6px 10px;min-height:44px;max-width:100%;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font-size:var(--text-detail)}
  .secondary-button:hover{background:var(--surface-hi)}
+ .plan{border-inline-start:3px solid var(--cyan);gap:7px}
+ .plan small{color:var(--cyan);font-weight:650}
+ .plan strong{font-size:clamp(1.15rem,2vw,1.55rem);line-height:1.25}
+ .plan-facts span{padding:2px 9px;border-radius:6px;background:var(--bg);color:var(--text)}
+ .limitations{border-top:1px solid var(--line);margin-top:5px;padding-top:8px}
+ .limitations strong,.limitations li{font-size:var(--text-detail)}
+ .limitations ul{display:flex;flex-wrap:wrap;gap:4px 24px;padding-inline-start:1.1rem;margin:4px 0;color:var(--muted)}
+ .metric-item{background:var(--surface-hi)}
+ .metric-value{font-size:1.45rem;line-height:1.5}
  @media(max-width:540px){
   .decision-body{gap:12px}
   .metrics{grid-template-columns:1fr}

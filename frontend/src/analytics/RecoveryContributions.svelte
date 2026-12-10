@@ -23,14 +23,14 @@
  });
 </script>
 <section id="recovery-contributions" class="recovery-contribution-panel" aria-labelledby="recovery-contribution-title">
- <h3 id="recovery-contribution-title">Što doprinosi današnjem oporavku?</h3>
+ <h3 id="recovery-contribution-title">Oporavak za odabrani dan</h3>
  <p class="quiet">{data?.summary??'Doprinosi će se prikazati nakon učitavanja Garmin podataka.'}</p>
  <div class="recovery-contributions-grid">
   {#each data?.signals??[] as signal (signal.key)}
    <details class="analytics-card recovery-contribution">
     <summary>
      <span class="contribution-label">{signal.label}</span>
-     <small>{compactStatus(signal)}</small>
+     <small class:available={signal.value !== null}>{compactStatus(signal)}</small>
     </summary>
     <div class="contribution-detail">
     {#if signal.value !== null}

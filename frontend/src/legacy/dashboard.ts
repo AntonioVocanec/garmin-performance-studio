@@ -2,6 +2,7 @@
 import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
 import {strideMeters,referenceNote} from '../lib/analyticsApi';
 import { freshDaily, previousDaily, onRemoteNutritionChange } from '../lib/dailyNutritionCache';
+import { workoutTitle } from '../lib/workoutTitle';
 import {activityRange} from '../lib/activityRange';
 import {renderSessionComparison} from '../lib/sessionPacePulse';
 import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, hasGarminSources, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
@@ -624,8 +625,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       if(p?.runCount==null)return "";
       const count=Number(p.runCount)||0,coverage=Number(p.distanceCoverage)||0;
       const km=p.knownDistanceKm==null?"":num(p.knownDistanceKm,1)+" km";
-      const coverageNote=count&&coverage<count?" · udaljenost za "+coverage+"/"+count:"";
-      return escapeHtml(label+": "+count+(count===1?" trčanje":" trčanja")+(km?" / "+km:"")+coverageNote);
+      const coverageNote=count&&coverage<count?"Udaljenost za "+coverage+"/"+count:"";
+      return '<div class="plan-window"><span>'+escapeHtml(label)+'</span><strong>'+escapeHtml(count+(count===1?" trčanje":" trčanja")+(km?" / "+km:""))+'</strong>'+(coverageNote?'<small>'+escapeHtml(coverageNote)+'</small>':"")+'</div>';
     };
     const details=e=>{
       const desc=String(e?.description||"").trim();
@@ -634,14 +635,14 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     };
     const row=(e,index)=>{
       const meta=[distanceText(e),durationText(e),e.allDay?"Termin nije zadan":fmtDateTime(e.start),paceText(e)].filter(Boolean).join(" · ");
-      return '<div class="schedule-row" data-zebra="'+(index%2===0?"odd":"even")+'"><div class="schedule-day">'+escapeHtml(fmtIsoDay(e.date))+'</div><div class="schedule-entry"><div class="schedule-name">'+escapeHtml(e.title)+'</div><div class="schedule-meta">'+escapeHtml(meta||"Detalji nisu navedeni")+'</div>'+details(e)+'</div></div>';
+      return '<div class="schedule-row" data-zebra="'+(index%2===0?"odd":"even")+'"><div class="schedule-day">'+escapeHtml(fmtIsoDay(e.date))+'</div><div class="schedule-entry"><div class="schedule-name">'+escapeHtml(workoutTitle(e.title))+'</div><div class="schedule-meta">'+escapeHtml(meta||"Detalji nisu navedeni")+'</div>'+details(e)+'</div></div>';
     };
     const next=s.nextRun;
     const upcoming=(s.upcomingRuns||[]).slice(1);
     const nextRow=upcoming.length?row(upcoming[0],0):"";
     const laterRows=upcoming.slice(1).map((event,index)=>row(event,index+1)).join("");
     const rows=nextRow+(laterRows?'<details class="run-info schedule-more"><summary>Ostali planirani treninzi</summary>'+laterRows+'</details>':"");
-    const planStats=[planStat("Sljedećih 7 dana",s.plan7d),planStat("sljedećih 14 dana",s.plan14d)].filter(Boolean).join(" · ");
+    const planStats=[planStat("Sljedećih 7 dana",s.plan7d),planStat("Sljedećih 14 dana",s.plan14d)].filter(Boolean).join("");
     const stats=planStats?'<div class="schedule-summary">'+planStats+'</div>':"";
     if(next){
       const nextDuration=durationText(next),nextDistance=distanceText(next),nextPace=paceText(next),href=safeRunnaUrl(next);
@@ -650,7 +651,19 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const nextSummary=`${runTypeText(next)} prema Runna planu.`;
       const nextDetails=desc?'<details class="run-info"><summary>Izvorne Runna upute</summary><div>'+escapeHtml(desc)+'</div></details>':"";
       const link=href?'<a class="runna-link" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">Otvori trening u Runni ↗</a>':"";
-      $("schedule").innerHTML='<div class="next-run"><div class="schedule-kicker">Sljedeće planirano trčanje</div><div class="next-title">'+escapeHtml(next.title)+'</div><div class="next-date">'+escapeHtml([fmtIsoDay(next.date),next.allDay?"Termin nije zadan":fmtDateTime(next.start),...facts].filter(Boolean).join(" · "))+'</div>'+'<div class="next-desc">'+escapeHtml(nextSummary)+'</div>'+nextDetails+(link?'<div class="next-actions">'+link+'</div>':"")+'</div><div class="schedule-list">'+stats+(rows||'<div class="quiet">Nema drugih nadolazećih trčanja.</div>')+'</div>';
+      const dateText=[fmtIsoDay(next.date),next.allDay?"Termin nije zadan":fmtDateTime(next.start)].filter(Boolean).join(" · ");
+      const factItems=facts.map(f=>`<span>${escapeHtml(f)}</span>`).join("");
+      $("schedule").innerHTML=`
+        <div class="next-run">
+          <div class="schedule-kicker">Sljedeće planirano trčanje</div>
+          <div class="next-title">${escapeHtml(workoutTitle(next.title))}</div>
+          <div class="next-date">${escapeHtml(dateText)}</div>
+          ${factItems?`<div class="next-facts">${factItems}</div>`:""}
+          <div class="next-desc">${escapeHtml(nextSummary)}</div>
+          ${nextDetails}
+          ${link?`<div class="next-actions">${link}</div>`:""}
+        </div>
+        <div class="schedule-list">${stats}${rows||'<div class="quiet">Nema drugih nadolazećih trčanja.</div>'}</div>`;
       return;
     }
     const otherEvents=(s.upcomingEvents||[]).length;

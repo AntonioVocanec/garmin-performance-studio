@@ -591,3 +591,32 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
   .navigation-dock .quick-nav a[data-dashboard-view="nutrition"] { padding-inline:2px; }
 }
 @media(prefers-reduced-motion:reduce) { .navigation-dock * { transition:none; } }
+
+#schedule .next-facts span {
+  padding: .2rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-detail);
+}
+#schedule .schedule-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .55rem;
+}
+.plan-window {
+  display: grid;
+  align-content: start;
+  gap: .15rem;
+  padding: .65rem .85rem;
+  border-radius: .65rem;
+  background: var(--surface-hi);
+}
+.plan-window strong { color: var(--text); font-size: 1rem; }
+.plan-window small { font-size: var(--text-caption); }
+.recovery-contribution-panel { padding: clamp(.75rem, 2vw, 1.15rem); background: var(--surface-hi); border: 1px solid var(--line); border-radius: 12px; }
+.recovery-contributions-grid { margin-block: .8rem; }
+.recovery-contribution summary small.available { color: var(--cyan); }
+#activity-goals .activity-goal-panel { border-top: 2px solid var(--line); }
+#activity-goals .panel-title { padding-bottom: .55rem; border-bottom: 1px solid var(--line); }

@@ -5,6 +5,13 @@ export interface HealthHistory {ok:true;start:string;end:string;rows:Record<stri
 export const shift=(day:string,offset:number):string=>{const d=new Date(`${day}T12:00:00Z`);d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10)};
 export const selectedDate=():string=>(document.getElementById('date') as HTMLInputElement).value;
 export const numberText=(v:unknown,places=1):string=>v==null?'—':Number(v).toLocaleString('hr-HR',{maximumFractionDigits:places});
+export function hoursMinutes(seconds: number | null): string {
+  if (seconds === null) return '—';
+  const roundedMinutes = Math.round(Math.abs(seconds)/60);
+  const sign = seconds < 0 && roundedMinutes > 0 ? '−' : '';
+  return `${sign}${Math.floor(roundedMinutes/60)} h ${roundedMinutes%60} min`;
+}
+
 export async function analytics<T>(path:string,signal?:AbortSignal,body?:unknown):Promise<T>{return requestJson<T>(`/api/analytics${path}`,{signal,...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})})}
 export const healthHistory=(range:Range,metric:string,signal?:AbortSignal)=>analytics<HealthHistory>(`/health?${new URLSearchParams({...range,metrics:metric})}`,signal);
 const meters = new Intl.NumberFormat('hr-HR',{minimumFractionDigits:2,maximumFractionDigits:2});
