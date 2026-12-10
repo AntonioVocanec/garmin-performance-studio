@@ -17,10 +17,18 @@
  function value(v:number|null,u:string){return v===null?'—':u==='s'?numberText(v/60)+' min':numberText(v)+' '+u}
  const dateFormat=new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'short',year:'numeric'});
  function dateLabel(date:string){return dateFormat.format(new Date(date+'T12:00:00'))}
- function reading(r:PersonalReference){
-   if(r.unit!=='s'||r.current===null)return value(r.current,r.unit);
-   const minutes=Math.round(r.current/60);
+ function measurement(v:number|null,u:string){
+   if(u!=='s'||v===null)return value(v,u);
+   const minutes=Math.round(v/60);
    return Math.floor(minutes/60)+' h '+minutes%60+' min';
+ }
+ function rangeScale(r:PersonalReference){
+   if(r.current===null||!r.typical||!r.position)return null;
+   const [low,high]=r.typical;
+   const start=Math.min(low,r.current), end=Math.max(high,r.current);
+   const padding=(end-start)*0.18||1;
+   const percent=(v:number)=>100*(v-start+padding)/(end-start+2*padding);
+   return {left:percent(low),width:percent(high)-percent(low),point:percent(r.current)};
  }
  function positionLabel(r:PersonalReference){
    return r.position?({within:'U osobnom rasponu',below:'Ispod raspona',above:'Iznad raspona'})[r.position]:
@@ -67,11 +75,17 @@
  </div>
  <div class="cards">
  {#each keys as k}
- {@const m=row.metrics[k]} {@const r=m.reference}
+ {@const m=row.metrics[k]} {@const r=m.reference} {@const scale=rangeScale(r)}
  <article>
-   <h4>{names[k]}</h4><b class="reading">{reading(r)}</b>
+   <h4>{names[k]}</h4><b class="reading">{measurement(r.current,r.unit)}</b>
    <span class="position" data-position={r.position}>{positionLabel(r)}</span>
-   <small>Osobni raspon · {r.typical?r.typical.map(v=>value(v,r.unit)).join(' – '):'—'}</small>
+   {#if scale}
+   <div class="scale" aria-hidden="true" data-position={r.position}>
+     <span style:left={scale.left+'%'} style:width={scale.width+'%'}></span>
+     <i style:left={scale.point+'%'}></i>
+   </div>
+   {/if}
+   <small>Osobni raspon · {r.typical?r.typical.map(v=>measurement(v,r.unit)).join(' – '):'—'}</small>
    {#if m.retained||r.freshness==='stale'}<small class="warn">Posljednji poznati podatak</small>{/if}
    <details class="technical"><summary>Referenca i izvor</summary>
    <p>Osobni medijan {value(r.median28d,r.unit)} · odstupanje {value(r.delta,r.unit)} ({r.relativePercent==null?'—':numberText(r.relativePercent)+' %'}).</p>
@@ -81,10 +95,11 @@
  {/each}
  </div>
  <div class="history">
-   <h4>Oporavak kroz {span} dana</h4>
+   <div class="history-heading"><h4>Oporavak kroz {span} dana</h4><small>Odabrano · {dateLabel(focus)}</small></div>
    <div class="days" style:--count={span}>
    {#each report.rows as d}
      <button class="day" aria-pressed={focus===d.date} aria-label={dateLabel(d.date)+', usporedive metrike '+d.comparable+' od 3, izvan raspona '+d.outside} title={dateLabel(d.date)} onclick={()=>focus=d.date}>
+       <span aria-hidden="true">{Number(d.date.slice(-2))}.</span>
        {#each keys as k}<i data-position={d.metrics[k].reference.position}></i>{/each}
      </button>
    {/each}
@@ -129,14 +144,19 @@
  [data-position="below"]{--tone:var(--cyan)}
  [data-position="above"]{--tone:var(--amber)}
  .position{display:inline-block;font-size:var(--text-caption);font-weight:650;color:var(--tone,var(--muted));margin-bottom:.4rem}
+ .scale{height:5px;border-radius:4px;background:var(--line);position:relative;margin:.55rem .35rem .7rem}
+ .scale span{position:absolute;height:100%;min-width:2px;background:var(--muted);border-radius:4px}
+ .scale i{position:absolute;top:50%;width:11px;height:11px;transform:translate(-50%,-50%);border:2px solid var(--surface);border-radius:50%;background:var(--tone)}
+ .history-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.45rem;flex-wrap:wrap}
  .technical{margin-top:.7rem;border-top:1px solid var(--line)}
  .recovery .technical summary,.content>details summary{display:list-item;padding:.65rem 0;list-style:disclosure-closed;color:var(--text);font-size:var(--text-detail);cursor:pointer}
  .recovery details[open]>summary{list-style:disclosure-open}
  .history{margin:1rem 0}
  .days{display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));margin:.65rem 0 .25rem}
- .day{display:grid;gap:3px;padding:5px 1px;border:0;border-radius:4px;background:transparent;min-width:0}
+ .day{display:grid;gap:3px;padding:5px 2px;color:var(--muted);font:inherit;font-size:.75rem;border:0;border-radius:4px;background:transparent;min-width:0}
  .day i,.legend span:before{background:var(--tone,#43545d);border-radius:2px}
- .day i{height:8px}
+ .day i{height:6px}
+ .day:hover,.day[aria-pressed=true]{color:var(--text);background:var(--surface-hi)}
  .day[aria-pressed=true]{outline:1px solid var(--text);outline-offset:-1px}
  .recovery :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
  .ends{justify-content:space-between;margin-bottom:.6rem}
@@ -144,5 +164,6 @@
  .legend span:before{display:inline-block;width:8px;height:8px;content:'';margin-right:5px}
  .warn{color:var(--amber)}
  p{overflow-wrap:anywhere;color:var(--muted);font-size:var(--text-detail)}
- @container(max-width:620px){.cards{grid-template-columns:1fr}.reading{margin:.15rem 0}.day{padding-inline:.5px}}
+ @container(max-width:1000px){.days{grid-template-columns:repeat(14,minmax(0,1fr));row-gap:5px}}
+ @container(max-width:620px){.cards{grid-template-columns:1fr}.reading{margin:.15rem 0}.days{grid-template-columns:repeat(7,minmax(0,1fr))}.day{min-height:44px;padding:4px}}
 </style>

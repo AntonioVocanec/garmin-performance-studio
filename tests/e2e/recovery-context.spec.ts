@@ -20,6 +20,11 @@ test('local recovery history follows the selected date and only loads on demand'
  await panel.getByLabel('Datum mjerenja').selectOption({index:4});
  await expect(days.nth(23)).toHaveAttribute('aria-pressed','true');
  await page.setViewportSize({width:390,height:844});
+ const firstDay=await days.first().boundingBox(), nextWeek=await days.nth(7).boundingBox();
+ expect(firstDay!.height).toBeGreaterThanOrEqual(44);
+ expect(nextWeek!.y).toBeGreaterThan(firstDay!.y);
+ await days.nth(7).click();
+ await expect(days.nth(7)).toHaveAttribute('aria-pressed','true');
  const cards=panel.locator('article');
  await expect(cards).toHaveCount(3);
  const first=await cards.first().boundingBox(), second=await cards.nth(1).boundingBox();
