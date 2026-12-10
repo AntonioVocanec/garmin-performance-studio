@@ -1,4 +1,5 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
+import {strideMeters,referenceNote} from '../lib/analyticsApi';
 import { freshDaily, previousDaily, onRemoteNutritionChange } from '../lib/dailyNutritionCache';
 import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, hasGarminSources, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
 import { delayedDayFeedback } from "../lib/dayLoading";
@@ -88,7 +89,7 @@ const $=id=>document.getElementById(id), dateInput=$("date");
     const median=metric?.median28d==null?null:Number(metric.median28d),samples=Number(metric?.sampleDays);
     if(median==null||!Number.isFinite(median)||!Number.isFinite(samples)||samples<7)return null;
     const value=median/divisor,formatted=`${num(value,precision)}${unit}`;
-    return {value,label:`Medijan · ${formatted}`,context:`medijan prethodnih 28 dana · ${num(samples)}/28 mjerenja`,color:chartColors.slate};
+    return {value,label:`Medijan · ${formatted}`,context:`medijan prethodnih 28 dana · ${num(samples)}/28 mjerenja ${metric.method?referenceNote(metric):""}`,color:chartColors.slate};
   };
   const changeIcon=value=>{const direction=value==null||value===0?"flat":value>0?"up":"down",path=direction==="up"?'<path d="M3 11 7 7l3 3 4-5"/><path d="M10 5h4v4"/>':direction==="down"?'<path d="m3 5 4 4 3-3 4 5"/><path d="M10 11h4V7"/>':'<path d="M3 8h10"/><path d="m10 5 3 3-3 3"/>';return `<svg class="change-icon" data-direction="${direction}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`};
   const changeMarkup=(value,label)=>`<span class="change-inline">${changeIcon(value)}<span>${escapeHtml(label)}</span></span>`;
@@ -165,26 +166,32 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("today-acwr").textContent=trainingStatus?.loadRatio==null?"—":`${num(trainingStatus.loadRatio,2)} · ${garminAcwrStatusLabels[acwrCode]||"Garmin status"}`;
     $("today-load-focus").textContent=trainingFocus?garminLoadFocusLabels[focusCode]||focusCode.replaceAll("_"," "):"Nije dostupan";
     const sleepBaseline=baseline.sleep||{},sleepMedian=sleepBaseline.median28d==null?null:Number(sleepBaseline.median28d),sleepDelta=sleepBaseline.delta==null?null:Number(sleepBaseline.delta),sleepSamples=Number(sleepBaseline.sampleDays)||0;
-    $("today-sleep-duration").textContent=sleep.totalSeconds==null?"—":duration(sleep.totalSeconds);
+    $("today-sleep-duration").textContent=duration(sleepBaseline.method?sleepBaseline.current:sleep.totalSeconds);
     $("today-sleep-context").textContent=sleepValid?`Sleep Score ${num(score,0)}/100 · ${scoreLabel}`:"Sleep Score nije dostupan";
     $("today-sleep-bar").style.width=sleepValid?`${Math.max(0,Math.min(100,score))}%`:"0%";
     $("today-sleep-bar").dataset.tone=sleepTone;
     const sleepDeltaLabel=sleepDelta==null||sleepMedian==null?"Osobni medijan nije dostupan":`${sleepDelta>=0?"+":"−"}${duration(Math.abs(sleepDelta))} prema medijanu ${duration(sleepMedian)} · ${num(sleepSamples)}/28 noći`;
     $("today-sleep-context").title=sleepDeltaLabel;
     $("today-sleep-baseline").textContent=sleepDeltaLabel;
-    const hrvCurrent=recovery.hrvLastNight,hrvMedian=hrv.median28d==null?null:Number(hrv.median28d);
-    const displayedHrvDelta=hrvDelta??(hrvCurrent!=null&&hrvMedian!=null?Number(hrvCurrent)-hrvMedian:null);
+    const hrvCurrent=hrv.method?hrv.current:recovery.hrvLastNight,hrvMedian=hrv.median28d==null?null:Number(hrv.median28d);
+    const displayedHrvDelta=hrvDelta;
     $("today-hrv").textContent=hrvCurrent==null?"—":`${num(hrvCurrent,0)} ms`;
     $("today-hrv-context").textContent=hrvCurrent==null?"HRV nije zabilježen":hrvMedian==null?"Osobni medijan nije dostupan":`${displayedHrvDelta>=0?"+":"−"}${num(Math.abs(displayedHrvDelta),1)} ms prema medijanu ${num(hrvMedian,1)} ms · ${num(hrv.sampleDays)}/28 noći`;
     $("today-hrv-status").textContent=hrvStatusLabel;
     $("today-hrv-status").dataset.tone=recoveryTone;
-    const resting=recovery.restingHeartRate;
+    const resting=rhr.method?rhr.current:recovery.restingHeartRate;
     $("today-rhr").textContent=resting==null?"—":`${num(resting,0)} bpm`;
     const restingContext=rhr.median28d==null
       ? "Osobni medijan nije dostupan"
       : `Medijan ${num(rhr.median28d,1)} bpm · ${num(rhr.sampleDays)}/28 dana`;
     const restingChange=rhrDelta==null?"":`${rhrDelta>0?"+":rhrDelta<0?"−":""}${num(Math.abs(rhrDelta),1)} bpm prema bazi · `;
     $("today-rhr-context").textContent=resting==null?"Puls u mirovanju nije zabilježen":restingChange+restingContext;
+    for (const [id,metric] of [["today-sleep-baseline",sleepBaseline],["today-hrv-context",hrv],["today-rhr-context",rhr]]) {
+      if(metric.method){
+        $(id).title=referenceNote(metric);
+        if(metric.sampleStatus==="insufficient") $(id).textContent=referenceNote(metric);
+      }
+    }
     const recentStart=isoShift(end,-6),previousEnd=isoShift(end,-7),previousStart=isoShift(end,-13);
     const sleepRows=(sleep.history||[]).map(row=>({date:row.date,value:row.totalSeconds}));
     const weeklyPair=(rows,key)=>({
@@ -198,7 +205,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       battery:weeklyPair(trends,"bodyBattery"),
     };
     const reading=value=>value==null||value===""||!Number.isFinite(Number(value))?null:Number(value);
-    const measuredSleep=reading(sleep.totalSeconds),measuredHrv=reading(hrvCurrent),measuredRhr=reading(resting);
+    const measuredSleep=reading(sleepBaseline.method?sleepBaseline.current:sleep.totalSeconds),measuredHrv=reading(hrvCurrent),measuredRhr=reading(resting);
     const sleepBase=baselineReference(sleepBaseline),hrvBase=baselineReference(hrv),rhrBase=baselineReference(rhr);
     const sleepDifference=measuredSleep!=null&&sleepBase?measuredSleep-sleepBase.value:null;
     const validHrvDelta=measuredHrv!=null&&hrvBase?measuredHrv-hrvBase.value:null;
@@ -1137,7 +1144,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       {label:"Prosječni puls",key:"avgHeartRate",format:value=>num(value)+" bpm"},
       {label:"Kadenca",key:"avgCadence",format:value=>num(value)+" spm"},
       {label:"Snaga",key:"avgPower",format:value=>num(value)+" W"},
-      {label:"Duljina koraka",key:"avgStrideLength",format:value=>num(value,2)+" m"},
+      {label:"Duljina koraka",key:"avgStrideLength",format:value=>strideMeters(value)+" m"},
       {label:"Ground contact",key:"avgGroundContactTime",format:value=>num(value)+" ms"},
       {label:"Vertical oscillation",key:"avgVerticalOscillation",format:value=>num(value,1)+" cm"},
       {label:"Vertical ratio",key:"avgVerticalRatio",format:value=>num(value,1)+"%"},
@@ -1166,10 +1173,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   };
   const renderBaseline=(normalized,recovery,sleep)=>{
     const baseline=normalized.personalRecoveryBaseline||{},hrv=baseline.hrv||{},rhr=baseline.restingHeartRate||{},sleepMetric=baseline.sleep||{};
-    const valueText=(metric,unit,formatter=num)=>metric.current==null||metric.median28d==null?"—":formatter(metric.current)+unit+" / "+formatter(metric.median28d)+unit;
-    const sampleText=(metric,formatter=num)=>{
+    const valueText=(metric,unit,formatter=(v)=>num(v,1))=>(metric.current==null?"—":formatter(metric.current)+unit)+" / "+(metric.median28d==null?"—":formatter(metric.median28d)+unit);
+    const sampleText=(metric,formatter=(v)=>num(v,1))=>{
       const delta=metric.delta,formatted=delta==null?"Promjena —":`Promjena ${delta>0?"+":delta<0?"−":""}${formatter(Math.abs(delta))}`;
-      return `${changeMarkup(delta,formatted)} · ${num(metric.sampleDays)}/28 dana`;
+      return metric.sampleStatus==="insufficient"?escapeHtml(referenceNote(metric)):`${escapeHtml(formatted)} · ${num(metric.sampleDays)}/28 dana`;
     };
     $("baseline-hrv").textContent=valueText(hrv," ms");$("baseline-hrv-delta").innerHTML=sampleText(hrv);
     $("baseline-rhr").textContent=valueText(rhr," bpm");$("baseline-rhr-delta").innerHTML=sampleText(rhr);
@@ -1223,7 +1230,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(trainingLoad!=null)metrics.push(activityMetric("Training load",num(trainingLoad,0)));
     if(isRun){
       if(detail.averageCadence??activity.averageCadence)metrics.push(activityMetric("Kadenca",`${num(detail.averageCadence??activity.averageCadence)} spm`));
-      if(detail.strideLength??activity.strideLength)metrics.push(activityMetric("Duljina koraka",`${num(detail.strideLength??activity.strideLength,2)} m`));
+      if(detail.strideLength??activity.strideLength)metrics.push(activityMetric("Duljina koraka",`${strideMeters(detail.strideLength??activity.strideLength)} m`));
       if(detail.groundContactTime??activity.groundContactTime)metrics.push(activityMetric("Ground contact",`${num(detail.groundContactTime??activity.groundContactTime)} ms`));
       if(detail.averagePower??activity.averagePower)metrics.push(activityMetric("Prosječna snaga",`${num(detail.averagePower??activity.averagePower)} W`));
       if(detail.verticalOscillation??activity.verticalOscillation)metrics.push(activityMetric("Vertical oscillation",`${num(detail.verticalOscillation??activity.verticalOscillation,1)} cm`));

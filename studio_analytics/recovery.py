@@ -21,14 +21,16 @@ def contributions(target,sleep,debt,recovery,baseline,training,sources):
     def add(key,label,value,unit,source,note,samples=1,expected=1,comparison=None):
         source_state=sources.get(source,{})
         number=finite(value) if source_state.get('ok') is not False else None
+        if comparison and comparison.get('method'):
+            number = comparison['current']
         enough=comparison and comparison.get('sampleDays',0)>=7
         base=finite(comparison.get('median28d')) if enough else None
         result.append({'key':key,'label':label,'value':number,'unit':unit,'date':str(target),
             'source':source,'fetchedAt':source_state.get('fetchedAt') or source_state.get('_fetchedAt'),
             'sampleDays':samples if number is not None else 0,'expectedDays':expected,
             'baselineDays':comparison.get('sampleDays',0) if comparison else 0,'baseline':base,
-            'delta':number-base if number is not None and base is not None else None,
-            'note':note,'partial':bool(source_state.get('partial'))})
+            'delta':comparison.get('delta') if number is not None and base is not None else None,
+            'reference':comparison,'note':note,'partial':bool(source_state.get('partial'))})
     add('sleep','San',sleep.get('totalSeconds'),'s','sleep','Posljednja noć; usporedba s medijanom prethodnih 28 dana.',comparison=baseline.get('sleep'))
     add('debt','Sleep Debt',debt.get('debtSeconds'),'s','sleepHistory',
         f"Postojeći obračun uključuje registrirane napove ({debt.get('napCoverageDays',0)} dana s podatkom o napovima).",debt.get('daysAvailable',0),debt.get('daysExpected',14))

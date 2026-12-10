@@ -1,7 +1,7 @@
 <script lang="ts">
  import {viewIsActive} from '../lib/dashboardViews';
  import {onMount} from 'svelte';
- import {dashboardSnapshot,numberText,selectedDate,type Contribution,type RecoveryContributions} from '../lib/analyticsApi';
+ import {dashboardSnapshot,referenceNote,numberText,selectedDate,type Contribution,type RecoveryContributions} from '../lib/analyticsApi';
  let data=$state<RecoveryContributions|null>(null);
  const display=(v:number|null,unit:string)=>{if(v==null)return '—';if(unit!=='s')return `${numberText(v)} ${unit}`;const minutes=Math.round(Math.abs(v)/60);return `${v<0?'−':''}${Math.floor(minutes/60)} h ${minutes%60} min`};
  function compactStatus(signal: Contribution) {
@@ -36,6 +36,7 @@
      <p><strong>{display(signal.value, signal.unit)}</strong></p>
     {/if}
     <p>{signal.note}</p>
+    {#if signal.reference?.method}<p>{referenceNote(signal.reference)}</p>{/if}
     {#if signal.baseline!==null}
      <p>Osobni medijan {display(signal.baseline,signal.unit)}{#if signal.delta!==null} · {signal.delta>0?'+':''}{display(signal.delta,signal.unit)}{/if} · {signal.baselineDays}/28 dana.</p>
     {:else if ['sleep','hrv','rhr'].includes(signal.key)}

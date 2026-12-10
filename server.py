@@ -1728,36 +1728,22 @@ def daily_trends(results: dict[str, dict[str, object]], sleep: dict[str, object]
 
 
 def personal_recovery_baseline(
-    sleep: dict[str, object], recovery: dict[str, object], trends: list[dict[str, object]], target: date
+    sleep: dict[str, object], recovery: dict[str, object], trends: list[dict[str, object]], target: date, sources=None
 ) -> dict[str, object]:
-    baseline_start = target - timedelta(days=28)
-    prior_trends = [
-        item for item in trends
-        if baseline_start.isoformat() <= str(item.get("date") or "") < target.isoformat()
-    ]
-    prior_sleep = [
-        item for item in sleep.get("history", [])
-        if isinstance(item, dict) and baseline_start.isoformat() <= str(item.get("date") or "") < target.isoformat()
-    ]
+    from studio_analytics.baseline import reference
+    sources = sources or {}
+    def metric(name, value, rows, key, source):
+        status = sources.get(source, {})
+        return reference(name, target, value if status.get('ok') is not False else None,
+                         ((r.get('date'), r.get(key)) for r in rows if isinstance(r, dict)),
+                         status.get('freshness') or 'unknown')
+    hrv = metric('hrv', recovery.get('hrvLastNight'), trends, 'hrv', 'hrv')
+    return {'windowStart':hrv['windowStart'], 'windowEnd':hrv['windowEnd'], 'hrv':hrv,
+            'restingHeartRate':metric('restingHeartRate', recovery.get('restingHeartRate'), trends,
+                                      'restingHeartRate', recovery.get('_rhrSource','heartRate')),
+            'sleep':metric('sleepSeconds', sleep.get('totalSeconds'), sleep.get('history',[]),
+                           'totalSeconds','sleep')}
 
-    def metric(current: object, values: list[object]) -> dict[str, object]:
-        available = [value for value in (as_number(item) for item in values) if value is not None]
-        current_value = as_number(current)
-        median_value = median(available)
-        return {
-            "current": current_value,
-            "median28d": median_value,
-            "sampleDays": len(available),
-            "delta": current_value - median_value if current_value is not None and median_value is not None else None,
-        }
-
-    return {
-        "windowStart": baseline_start.isoformat(),
-        "windowEnd": (target - timedelta(days=1)).isoformat(),
-        "hrv": metric(recovery.get("hrvLastNight"), [item.get("hrv") for item in prior_trends]),
-        "restingHeartRate": metric(recovery.get("restingHeartRate"), [item.get("restingHeartRate") for item in prior_trends]),
-        "sleep": metric(sleep.get("totalSeconds"), [item.get("totalSeconds") for item in prior_sleep]),
-    }
 
 
 def unfold_ical(text: str) -> list[str]:
@@ -4138,10 +4124,10 @@ def build_dashboard(target: date, force_refresh: bool = False) -> dict[str, obje
         "restingHeartRate": normalized_recovery.get("restingHeartRate") if normalized_recovery.get("restingHeartRate") is not None else daily_summary.get("summaryRestingHeartRate"),
     })
     trends = daily_trends(results, sleep)
-    personal_baseline = personal_recovery_baseline(sleep, normalized_recovery, trends, target)
     from studio_analytics.recovery import contributions, dated_inputs
     heart_date = find_value(record_for_date(results.get('heartRate', {}).get('data', {}), str(target)), {'calendardate', 'date'})
     contribution_sleep, contribution_recovery = dated_inputs(target, sleep, normalized_recovery, trends, heart_date)
+    personal_baseline = personal_recovery_baseline(contribution_sleep, contribution_recovery, trends, target, source_status)
     recovery_contributions = contributions(target, contribution_sleep, sleep_debt, contribution_recovery, personal_baseline, garmin_training, source_status)
     if archive_ready:
         try:

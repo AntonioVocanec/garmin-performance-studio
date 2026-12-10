@@ -7,7 +7,23 @@ export const selectedDate=():string=>(document.getElementById('date') as HTMLInp
 export const numberText=(v:unknown,places=1):string=>v==null?'—':Number(v).toLocaleString('hr-HR',{maximumFractionDigits:places});
 export async function analytics<T>(path:string,signal?:AbortSignal,body?:unknown):Promise<T>{return requestJson<T>(`/api/analytics${path}`,{signal,...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})})}
 export const healthHistory=(range:Range,metric:string,signal?:AbortSignal)=>analytics<HealthHistory>(`/health?${new URLSearchParams({...range,metrics:metric})}`,signal);
-export interface Contribution {key:string;label:string;value:number|null;unit:string;date:string;source:string;fetchedAt:string|null;sampleDays:number;expectedDays:number;baselineDays:number;baseline:number|null;delta:number|null;note:string;partial:boolean}
+const meters = new Intl.NumberFormat('hr-HR',{minimumFractionDigits:2,maximumFractionDigits:2});
+export const strideMeters = (value:unknown) => typeof value === 'number' && Number.isFinite(value) ? meters.format(value) : '—';
+export interface PersonalReference {
+  metric:'hrv'|'restingHeartRate'|'sleepSeconds'; date:string; unit:'ms'|'bpm'|'s'; current:number|null;
+  windowStart:string; windowEnd:string; expectedDays:number; minimumDays:number; sampleDays:number; missingDays:number;
+  median28d:number|null; typical:[number,number]|null; delta:number|null; absoluteDelta:number|null;
+  relativePercent:number|null; position:'below'|'within'|'above'|null; sampleStatus:'sufficient'|'insufficient';
+  currentStatus:'available'|'unavailable'; freshness:string; method:string;
+}
+export function referenceNote(r?:PersonalReference):string {
+  if (!r) return '';
+  const count = r.sampleStatus === 'insufficient'
+    ? `Nedovoljno podataka · ${r.sampleDays} od potrebnih ${r.minimumDays} dana`
+    : `Osobni medijan · ${r.sampleDays}/${r.expectedDays} dana`;
+  return `${count} · ${r.windowStart} – ${r.windowEnd}${r.freshness==='stale'?' · posljednji poznati podatak':''}`;
+}
+export interface Contribution {reference?:PersonalReference;key:string;label:string;value:number|null;unit:string;date:string;source:string;fetchedAt:string|null;sampleDays:number;expectedDays:number;baselineDays:number;baseline:number|null;delta:number|null;note:string;partial:boolean}
 export interface RecoveryContributions {date:string;summary:string;signals:Contribution[]}
 export let dashboardSnapshot:Record<string,unknown>|null=null;
 export function publishDashboard(payload:Record<string,unknown>):void{dashboardSnapshot=payload;window.dispatchEvent(new CustomEvent('analytics:dashboard',{detail:payload}))}

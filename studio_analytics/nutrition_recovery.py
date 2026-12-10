@@ -4,6 +4,7 @@ from statistics import mean, median
 
 from nutrition.service import NutritionService
 
+from .baseline import reference as personal_reference
 from .health import finite
 from .running import suggestions
 from .training import daily_loads, quantile, read_activities
@@ -61,7 +62,7 @@ def nutrition_recovery(core, start, end):
             (str(start), str(end)),
         ))
         health = {
-            (day, metric): positive(value) for day, metric, value in db.execute(
+            (day, metric): finite(value) for day, metric, value in db.execute(
                 """SELECT observation_date, metric, value FROM health_observations
                    WHERE observation_date BETWEEN ? AND ? AND metric IN (?, ?, ?)""",
                 (str(history_start), str(min(end + ONE_DAY, today)), *METRICS),
@@ -72,14 +73,10 @@ def nutrition_recovery(core, start, end):
         value = health.get((str(day), metric))
         if value is None:
             return None
-        values = [
-            reading for offset in range(1, BASELINE.days + 1)
-            if (reading := health.get((str(day - timedelta(days=offset)), metric))) is not None
-        ]
-        baseline = median(values) if len(values) >= 7 else None
-        typical = [quantile(values, 0.25), quantile(values, 0.75)] if metric == 'hrv' and baseline is not None else None
-        return {'value': value, 'baseline': baseline, 'baselineDays': len(values), 'typical': typical,
-                'delta': value - baseline if baseline is not None else None}
+        dates = (str(day-timedelta(days=offset)) for offset in range(1, BASELINE.days+1))
+        readings = ((key, health.get((key, metric))) for key in dates)
+        ref = personal_reference(metric, day, value, readings)
+        return {**ref, 'value': ref['current'], 'baseline': ref['median28d'], 'baselineDays': ref['sampleDays']}
 
     result = []
     for key, load in loads.items():
