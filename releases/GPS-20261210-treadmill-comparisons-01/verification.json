@@ -1,0 +1,295 @@
+{
+  "tasks": {
+    "1": "PASS",
+    "2": "PASS",
+    "3": "PASS",
+    "4": "PASS",
+    "5": "PASS",
+    "6": "PASS",
+    "7": "PASS",
+    "8": "PASS",
+    "9": "PASS",
+    "10": "PASS",
+    "11": "PASS",
+    "12": "PASS"
+  },
+  "backendTests": 245,
+  "chromiumFull": 245,
+  "firefoxTargeted": 44,
+  "widths": [
+    320,
+    360,
+    390,
+    1440
+  ],
+  "typecheck": "0 errors, 0 warnings",
+  "build": "passed",
+  "syntheticCorrection": "test stub now reads pathname before parsing activity ID with query parameters",
+  "productionSmoke": [
+    {
+      "rangeChecks": [
+        {
+          "history": "multi",
+          "openMs": 195,
+          "localReads": 1,
+          "flowMs": 1260
+        },
+        {
+          "history": "none",
+          "openMs": 167,
+          "localReads": 1,
+          "flowMs": 194
+        },
+        {
+          "treadmill7Ms": 123,
+          "reads": 1
+        },
+        {
+          "treadmill84Ms": 160,
+          "reads": 1
+        },
+        {
+          "available": true,
+          "clickToSuggestionsMs": 113,
+          "suggestionRequests": 1
+        },
+        {
+          "available": false,
+          "clickToExplanationMs": 62,
+          "suggestionRequests": 1
+        }
+      ],
+      "galleryPhotosOpened": 0,
+      "browser": "chromium",
+      "width": 390,
+      "access": "tailscale",
+      "visits": {
+        "overview": {
+          "ms": 1937,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 63,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 415,
+          "dashboardReads": 1
+        },
+        "nutrition": {
+          "ms": 110,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 62,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "rangeChecks": [
+        {
+          "history": "multi",
+          "openMs": 230,
+          "localReads": 1,
+          "flowMs": 1293
+        },
+        {
+          "history": "none",
+          "openMs": 228,
+          "localReads": 1,
+          "flowMs": 257
+        },
+        {
+          "treadmill7Ms": 153,
+          "reads": 1
+        },
+        {
+          "treadmill84Ms": 205,
+          "reads": 1
+        },
+        {
+          "available": true,
+          "clickToSuggestionsMs": 109,
+          "suggestionRequests": 1
+        },
+        {
+          "available": false,
+          "clickToExplanationMs": 73,
+          "suggestionRequests": 1
+        }
+      ],
+      "galleryPhotosOpened": 0,
+      "browser": "chromium",
+      "width": 1440,
+      "access": "loopback",
+      "visits": {
+        "overview": {
+          "ms": 409,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 79,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 116,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 83,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 65,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "rangeChecks": [
+        {
+          "history": "multi",
+          "openMs": 388,
+          "localReads": 1,
+          "flowMs": 1683
+        },
+        {
+          "history": "none",
+          "openMs": 363,
+          "localReads": 1,
+          "flowMs": 517
+        },
+        {
+          "treadmill7Ms": 204,
+          "reads": 1
+        },
+        {
+          "treadmill84Ms": 396,
+          "reads": 1
+        }
+      ],
+      "galleryPhotosOpened": 0,
+      "browser": "firefox",
+      "width": 390,
+      "access": "tailscale",
+      "visits": {
+        "overview": {
+          "ms": 432,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 82,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 158,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 167,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 102,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "rangeChecks": [
+        {
+          "history": "multi",
+          "openMs": 481,
+          "localReads": 1,
+          "flowMs": 1332
+        },
+        {
+          "history": "none",
+          "openMs": 409,
+          "localReads": 1,
+          "flowMs": 564
+        },
+        {
+          "treadmill7Ms": 370,
+          "reads": 1
+        },
+        {
+          "treadmill84Ms": 397,
+          "reads": 1
+        }
+      ],
+      "galleryPhotosOpened": 0,
+      "browser": "firefox",
+      "width": 1440,
+      "access": "loopback",
+      "visits": {
+        "overview": {
+          "ms": 355,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 164,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 149,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 171,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 216,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    }
+  ],
+  "garminReadsForTreadmillComparison": 0,
+  "fitDownloads": 0,
+  "outdoorAnchors": 261,
+  "outdoorWindows": [
+    7,
+    28,
+    84
+  ],
+  "exactWholeSessions": 8,
+  "exactManualRanges": 6,
+  "exactSuggestionSnapshots": 8,
+  "archiveRuns": 353,
+  "treadmillRuns": 92,
+  "archiveFields": {
+    "distance": 92,
+    "duration": 92,
+    "pace": 92,
+    "heartRate": 92,
+    "dynamicsPerMetric": 85,
+    "ascent": 0,
+    "localRPE": 0,
+    "localNotes": 0,
+    "confirmedConditions": 0
+  },
+  "detailedLocalSample": {
+    "sessions": 3,
+    "garminRPE": 3,
+    "withExecutedLaps": 3,
+    "withLapToStepLink": 2,
+    "linkedLaps": 16
+  },
+  "physicalAndroid": "unverified",
+  "tailscale": "from production computer"
+}

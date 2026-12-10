@@ -1,0 +1,242 @@
+{
+  "archive": {
+    "7": {
+      "total": 92,
+      "new": 21,
+      "both": 12,
+      "complete": 67,
+      "priorDates": 7,
+      "outdoorEqual": 261,
+      "medianCpuMs": 0.10180000390391797,
+      "maxCpuMs": 0.34630001755431294,
+      "dynamics": {
+        "averageCadence": 13,
+        "groundContactTime": 13,
+        "verticalOscillation": 13,
+        "verticalRatio": 13,
+        "strideLength": 13,
+        "averagePower": 13
+      },
+      "conditions": {
+        "unknown": 47
+      },
+      "groups": [
+        {
+          "bins": [
+            71,
+            12,
+            7,
+            2
+          ],
+          "medianRefs": 0.0,
+          "distinctDates": 19,
+          "members": 34,
+          "referenceRange": [
+            282.3418809586868,
+            456.85456436700144
+          ],
+          "exclusions": {
+            "distance": 282,
+            "pulse": 33,
+            "subtype": 276,
+            "chronology": 3
+          }
+        },
+        {
+          "bins": [
+            80,
+            11,
+            1,
+            0
+          ],
+          "medianRefs": 0.0,
+          "distinctDates": 11,
+          "members": 13,
+          "referenceRange": [
+            126.0,
+            150.0
+          ],
+          "exclusions": {
+            "distance": 282,
+            "pace": 54,
+            "subtype": 276,
+            "chronology": 3
+          }
+        }
+      ]
+    },
+    "28": {
+      "total": 92,
+      "new": 36,
+      "both": 17,
+      "complete": 56,
+      "priorDates": 28,
+      "outdoorEqual": 261,
+      "medianCpuMs": 0.2066000015474856,
+      "maxCpuMs": 0.6868000200483948,
+      "dynamics": {
+        "averageCadence": 21,
+        "groundContactTime": 21,
+        "verticalOscillation": 21,
+        "verticalRatio": 21,
+        "strideLength": 21,
+        "averagePower": 21
+      },
+      "conditions": {
+        "unknown": 73
+      },
+      "groups": [
+        {
+          "bins": [
+            58,
+            21,
+            10,
+            3
+          ],
+          "medianRefs": 0.0,
+          "distinctDates": 35,
+          "members": 52,
+          "referenceRange": [
+            269.1430187804265,
+            456.85456436700144
+          ],
+          "exclusions": {
+            "distance": 890,
+            "pulse": 84,
+            "subtype": 916,
+            "chronology": 3
+          }
+        },
+        {
+          "bins": [
+            73,
+            17,
+            2,
+            0
+          ],
+          "medianRefs": 0.0,
+          "distinctDates": 18,
+          "members": 21,
+          "referenceRange": [
+            120.0,
+            155.0
+          ],
+          "exclusions": {
+            "distance": 890,
+            "pace": 115,
+            "subtype": 916,
+            "chronology": 3
+          }
+        }
+      ]
+    },
+    "84": {
+      "total": 92,
+      "new": 56,
+      "both": 24,
+      "complete": 41,
+      "priorDates": 84,
+      "outdoorEqual": 261,
+      "medianCpuMs": 0.49249999574385583,
+      "maxCpuMs": 1.6868000093381852,
+      "dynamics": {
+        "averageCadence": 39,
+        "groundContactTime": 39,
+        "verticalOscillation": 39,
+        "verticalRatio": 39,
+        "strideLength": 39,
+        "averagePower": 39
+      },
+      "conditions": {
+        "unknown": 159
+      },
+      "groups": [
+        {
+          "bins": [
+            41,
+            20,
+            15,
+            16
+          ],
+          "medianRefs": 1.0,
+          "distinctDates": 58,
+          "members": 119,
+          "referenceRange": [
+            269.1430187804265,
+            446.98981578973695
+          ],
+          "exclusions": {
+            "distance": 2011,
+            "pulse": 147,
+            "subtype": 2382,
+            "chronology": 3
+          }
+        },
+        {
+          "bins": [
+            63,
+            21,
+            5,
+            3
+          ],
+          "medianRefs": 0.0,
+          "distinctDates": 31,
+          "members": 40,
+          "referenceRange": [
+            126.0,
+            156.0
+          ],
+          "exclusions": {
+            "distance": 2011,
+            "pace": 226,
+            "subtype": 2382,
+            "chronology": 3
+          }
+        }
+      ]
+    }
+  },
+  "routeMedianMs": {
+    "7-False": 22.43,
+    "7-True": 30.12,
+    "28-False": 24.34,
+    "28-True": 20.47,
+    "84-False": 5.54,
+    "84-True": 6.19
+  },
+  "routeRepetitionsPerModePerWindow": 25,
+  "liveDisplay": [
+    {
+      "treadmill7Ms": 123,
+      "reads": 1
+    },
+    {
+      "treadmill84Ms": 160,
+      "reads": 1
+    },
+    {
+      "treadmill7Ms": 153,
+      "reads": 1
+    },
+    {
+      "treadmill84Ms": 205,
+      "reads": 1
+    },
+    {
+      "treadmill7Ms": 204,
+      "reads": 1
+    },
+    {
+      "treadmill84Ms": 396,
+      "reads": 1
+    },
+    {
+      "treadmill7Ms": 370,
+      "reads": 1
+    },
+    {
+      "treadmill84Ms": 397,
+      "reads": 1
+    }
+  ]
+}
