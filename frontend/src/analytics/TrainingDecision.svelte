@@ -49,7 +49,7 @@
  let failed=$state<{day:string;patch:Partial<Draft>}|null>(null);
  let opened=$state(false),day=$state(''),intent=$state('undecided'),feeling=$state('unknown'),report=$state<Report|null>(null),error=$state('');
  let reportedAt=$state<string|null>(null);
- let ctrl:AbortController|undefined;
+ let ctrl:AbortController|undefined, selectionCheck:AbortController|undefined;
  function metricValue(v:number|null,u:string){return u==='s'?hoursMinutes(v):v===null?'—':numberText(v)+' '+u}
  const attemptLabels:Record<string,string>={available:"uspješan",partial:"djelomičan",failed:"neuspješan",unknown:"nepoznat"};
  const timestamp=(v:string)=>!Number.isFinite(Date.parse(v))?"nepoznato":new Intl.DateTimeFormat('hr-HR',{timeZone:'Europe/Zagreb',dateStyle:'short',timeStyle:'medium'}).format(new Date(v));
@@ -63,7 +63,20 @@
  let dirty=true, pending=$state(false), interactive=$state(false), detailsOpen=$state(false);
  let queued:ReturnType<typeof setTimeout>|undefined, expiry:ReturnType<typeof setTimeout>|undefined;
  const visible=()=>opened&&viewIsActive('overview')&&document.visibilityState==='visible';
+ async function checkSharedSelection(){
+   if(!visible()||saving||pending||dirty||selectionCheck)return;
+   const date=day;
+   const check=new AbortController();
+   selectionCheck=check;
+   try{
+     const saved=await analytics<Draft>('/training-selection/'+date,check.signal);
+     if(check.signal.aborted||!visible()||selectedDate()!==date)return;
+     if(!report||intent!==saved.intent||feeling!==saved.feeling||reportedAt!==saved.reportedAt)invalidate();
+   }catch{/* A later check retries without clearing the displayed selection. */}
+   finally{if(selectionCheck===check)selectionCheck=undefined}
+ }
  function cancel(){
+   selectionCheck?.abort();selectionCheck=undefined;
    ctrl?.abort();ctrl=undefined;clearTimeout(queued);clearTimeout(expiry);queued=expiry=undefined;
  }
  function queue(){
@@ -119,6 +132,7 @@
  onMount(()=>{
    const saved=takeCheckpoint<{intent:string;feeling:string;reportedAt:string|null}>('training-intent');
    if(saved)checkpoint={day:selectedDate(),draft:saved};
+   const selectionTimer=setInterval(checkSharedSelection,3000);
    const input=document.getElementById('date');
    let lastSnapshot:unknown=null;
    const snapshot=(e:Event)=>{
@@ -133,7 +147,7 @@
    window.addEventListener('analytics:dashboard',snapshot);
    window.addEventListener('analytics:archive-updated',snapshot);
    document.addEventListener('visibilitychange',resume);
-   return ()=>{anchors();input?.removeEventListener('change',navigate);window.removeEventListener('dashboard:navigation',navigate);
+   return ()=>{clearInterval(selectionTimer);anchors();input?.removeEventListener('change',navigate);window.removeEventListener('dashboard:navigation',navigate);
      window.removeEventListener('analytics:dashboard',snapshot);window.removeEventListener('analytics:archive-updated',snapshot);document.removeEventListener('visibilitychange',resume)};
  });
  onDestroy(cancel);

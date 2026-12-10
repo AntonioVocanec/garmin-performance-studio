@@ -43,13 +43,19 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  const confirmed=await box.locator('.feeling-status time').getAttribute('datetime');
  const reopened=await browser.newPage();
  await mockDashboardApi(reopened,{sharedTrainingDatabase:true});
- await page.close();
  await reopened.goto('/');
  const restored=reopened.locator('#training-decision');
  await restored.locator(':scope > summary').click();
  await expect(restored.getByLabel('Namjera treninga')).toHaveValue('rest');
  await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('well');
  await expect(restored.locator('.feeling-status time')).toHaveAttribute('datetime',confirmed!);
+ await box.getByLabel('Namjera treninga').selectOption('intervals');
+ await expect(restored.getByLabel('Namjera treninga')).toHaveValue('intervals',{timeout:10000});
+ await feel.selectOption('pain');
+ await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('pain',{timeout:10000});
+ await expect(restored).toContainText('Prijavio/la si novu bol.');
+ const updated=await box.locator('.feeling-status time').getAttribute('datetime');
+ await expect(restored.locator('.feeling-status time')).toHaveAttribute('datetime',updated!);
  await reopened.close();
 });
 
