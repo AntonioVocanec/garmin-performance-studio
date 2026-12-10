@@ -1,0 +1,383 @@
+{
+  "development": [
+    {
+      "case": 1,
+      "status": "available",
+      "reasons": [],
+      "considered": 2215,
+      "n": 1102,
+      "medianMs": 24.87680000194814,
+      "maxMs": 26.611600012984127,
+      "samples": 12,
+      "suggestions": [
+        {
+          "startSeconds": 540,
+          "endSeconds": 2490,
+          "durationSeconds": 1950,
+          "meanSpeedMps": 3.6352307703556157,
+          "paceSecondsPerKm": 275.0856996905798,
+          "speedCV": 0.0797539612411644,
+          "relativeSpeedTrend": 0.07030274076661389,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            330,
+            328
+          ],
+          "rank": 1,
+          "reason": "longest_eligible"
+        },
+        {
+          "startSeconds": 0,
+          "endSeconds": 810,
+          "durationSeconds": 810,
+          "meanSpeedMps": 3.238917901707284,
+          "paceSecondsPerKm": 308.7450902886067,
+          "speedCV": 0.06240069494432622,
+          "relativeSpeedTrend": 0.04640023284701401,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            141,
+            137
+          ],
+          "rank": 2,
+          "reason": "distinct_eligible"
+        },
+        {
+          "startSeconds": 2598,
+          "endSeconds": 3238,
+          "durationSeconds": 640,
+          "meanSpeedMps": 3.1707828188315035,
+          "paceSecondsPerKm": 315.37953153427264,
+          "speedCV": 0.047087696285124464,
+          "relativeSpeedTrend": 0.019833922977460706,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            107,
+            109
+          ],
+          "rank": 3,
+          "reason": "distinct_eligible"
+        }
+      ]
+    },
+    {
+      "case": 3,
+      "status": "available",
+      "reasons": [],
+      "considered": 5065,
+      "n": 1135,
+      "medianMs": 42.17304999474436,
+      "maxMs": 47.217900020768866,
+      "samples": 12,
+      "suggestions": [
+        {
+          "startSeconds": 2106,
+          "endSeconds": 7769,
+          "durationSeconds": 5663,
+          "meanSpeedMps": 3.304517298863167,
+          "paceSecondsPerKm": 302.6160584312946,
+          "speedCV": 0.05812831669862052,
+          "relativeSpeedTrend": -0.024730473399269124,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            410,
+            413
+          ],
+          "rank": 1,
+          "reason": "longest_eligible"
+        },
+        {
+          "startSeconds": 81,
+          "endSeconds": 2100,
+          "durationSeconds": 2019,
+          "meanSpeedMps": 3.1855598978241186,
+          "paceSecondsPerKm": 313.9165584935462,
+          "speedCV": 0.07892492215610016,
+          "relativeSpeedTrend": 0.07837573907185758,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            149,
+            145
+          ],
+          "rank": 2,
+          "reason": "distinct_eligible"
+        }
+      ]
+    },
+    {
+      "case": 6,
+      "status": "available",
+      "reasons": [],
+      "considered": 1175,
+      "n": 1139,
+      "medianMs": 20.3919999912614,
+      "maxMs": 21.0298000019975,
+      "samples": 12,
+      "suggestions": [
+        {
+          "startSeconds": 60,
+          "endSeconds": 2940,
+          "durationSeconds": 2880,
+          "meanSpeedMps": 2.9865706467380124,
+          "paceSecondsPerKm": 334.832193268965,
+          "speedCV": 0.029324312962735084,
+          "relativeSpeedTrend": 0.07408141831371269,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            482,
+            483
+          ],
+          "rank": 1,
+          "reason": "longest_eligible"
+        },
+        {
+          "startSeconds": 2520,
+          "endSeconds": 3384,
+          "durationSeconds": 864,
+          "meanSpeedMps": 3.1422239651006683,
+          "paceSecondsPerKm": 318.24593380566455,
+          "speedCV": 0.02995392463276818,
+          "relativeSpeedTrend": 0.018871593349234612,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            146,
+            148
+          ],
+          "rank": 2,
+          "reason": "distinct_eligible"
+        }
+      ]
+    }
+  ],
+  "holdout": [
+    {
+      "case": 5,
+      "status": "available",
+      "reasons": [],
+      "considered": 1484,
+      "n": 954,
+      "medianMs": 19.81339999474585,
+      "maxMs": 21.93060002173297,
+      "samples": 12,
+      "suggestions": [
+        {
+          "startSeconds": 0,
+          "endSeconds": 3726,
+          "durationSeconds": 3726,
+          "meanSpeedMps": 3.237185320176556,
+          "paceSecondsPerKm": 308.91033447089154,
+          "speedCV": 0.029358690326470954,
+          "relativeSpeedTrend": 0.003634019380419997,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            475,
+            478
+          ],
+          "rank": 1,
+          "reason": "longest_eligible"
+        }
+      ]
+    },
+    {
+      "case": 7,
+      "status": "available",
+      "reasons": [],
+      "considered": 3827,
+      "n": 1155,
+      "medianMs": 32.04334998736158,
+      "maxMs": 42.35930001595989,
+      "samples": 12,
+      "suggestions": [
+        {
+          "startSeconds": 120,
+          "endSeconds": 5735,
+          "durationSeconds": 5615,
+          "meanSpeedMps": 2.8675670409775798,
+          "paceSecondsPerKm": 348.72767949623625,
+          "speedCV": 0.04703510015741372,
+          "relativeSpeedTrend": 0.07986513904628563,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            563,
+            567
+          ],
+          "rank": 1,
+          "reason": "longest_eligible"
+        }
+      ]
+    },
+    {
+      "case": 8,
+      "status": "available",
+      "reasons": [],
+      "considered": 2278,
+      "n": 1116,
+      "medianMs": 26.06664999620989,
+      "maxMs": 29.689000017242506,
+      "samples": 12,
+      "suggestions": [
+        {
+          "startSeconds": 92,
+          "endSeconds": 5132,
+          "durationSeconds": 5040,
+          "meanSpeedMps": 3.302876752370564,
+          "paceSecondsPerKm": 302.76636852473314,
+          "speedCV": 0.034330702189569705,
+          "relativeSpeedTrend": 0.07859262702247319,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            420,
+            425
+          ],
+          "rank": 1,
+          "reason": "longest_eligible"
+        },
+        {
+          "startSeconds": 4232,
+          "endSeconds": 6549,
+          "durationSeconds": 2317,
+          "meanSpeedMps": 3.525624438715125,
+          "paceSecondsPerKm": 283.6376980539762,
+          "speedCV": 0.04082079346123044,
+          "relativeSpeedTrend": 0.07496363613330315,
+          "halfCoverage": [
+            1.0,
+            1.0
+          ],
+          "measuredPairs": [
+            199,
+            205
+          ],
+          "rank": 2,
+          "reason": "distinct_eligible"
+        }
+      ]
+    },
+    {
+      "case": 2,
+      "status": "unreliable_source",
+      "reasons": [
+        "graph_extent_mismatch"
+      ],
+      "considered": 0,
+      "n": 1038,
+      "medianMs": 4.814299987629056,
+      "maxMs": 5.376600020099431,
+      "samples": 12,
+      "suggestions": []
+    },
+    {
+      "case": 4,
+      "status": "unreliable_source",
+      "reasons": [
+        "pause_boundaries_unknown"
+      ],
+      "considered": 0,
+      "n": 1179,
+      "medianMs": 5.205650013522245,
+      "maxMs": 5.840300000272691,
+      "samples": 12,
+      "suggestions": []
+    }
+  ],
+  "frozenFiles": {
+    "studio_analytics/steady_pace.py": "66148ae190e8b0e5b63c7370aebf7660f71f777fc8527806747de2d4dfe6f3ae",
+    "studio_analytics/pace_pulse.py": "fd3471c982efb978d2d7d6376d080ed8147ed96890d81f27ad3935d440c23ab4",
+    "STEADY_PACE_SUGGESTIONS.md": "fab6758aad045604963dfa06a53e6383016da2733b07c2ffd09d87f0f9afbbf7"
+  },
+  "synthetic": [
+    {
+      "seconds": 5400,
+      "rows": 1081,
+      "status": "available",
+      "examined": 3321,
+      "n": 20,
+      "medianMs": 30.213650010409765,
+      "maxMs": 58.473599987337366
+    },
+    {
+      "seconds": 5400,
+      "rows": 1164,
+      "status": "available",
+      "examined": 3321,
+      "n": 20,
+      "medianMs": 36.252850011806004,
+      "maxMs": 48.25409999466501
+    },
+    {
+      "seconds": 14400,
+      "rows": 1201,
+      "status": "insufficient_data",
+      "examined": 0,
+      "n": 20,
+      "medianMs": 5.911899992497638,
+      "maxMs": 8.603900001617149
+    }
+  ],
+  "productionBrowser": [
+    {
+      "access": "tailscale",
+      "width": 390,
+      "checks": [
+        {
+          "available": true,
+          "clickToSuggestionsMs": 140,
+          "suggestionRequests": 1
+        },
+        {
+          "available": false,
+          "clickToExplanationMs": 75,
+          "suggestionRequests": 1
+        }
+      ]
+    },
+    {
+      "access": "loopback",
+      "width": 1440,
+      "checks": [
+        {
+          "available": true,
+          "clickToSuggestionsMs": 155,
+          "suggestionRequests": 1
+        },
+        {
+          "available": false,
+          "clickToExplanationMs": 67,
+          "suggestionRequests": 1
+        }
+      ]
+    }
+  ],
+  "externalGarminCallsPerSuggestion": 0,
+  "fitDownloads": 0
+}

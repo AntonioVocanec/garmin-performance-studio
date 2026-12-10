@@ -1,0 +1,22 @@
+{
+  "releaseId": "GPS-20261210-steady-pace-01",
+  "sourceCommit": "62885b68c32de05b980a9709a5e4e93184476444",
+  "typecheck": "0 errors, 0 warnings",
+  "productionBuild": "passed; existing chunk size warning",
+  "backendTests": 244,
+  "rollbackCheck": "Previous 62 frontend hashes verified; isolated SQLite backup restoration passed schema, integrity and FK checks",
+  "targetedChromium": 44,
+  "targetedFirefox": 44,
+  "chromiumShard1": 82,
+  "chromiumShard2": 82,
+  "chromiumShard3": 81,
+  "chromiumFull": 245,
+  "wholeSessionExactReplays": 8,
+  "manualRangeExactReplays": 6,
+  "verifiedSuggestedRanges": 11,
+  "qaDatabases": "5 isolated databases passed integrity and FK checks",
+  "initialRegressionFindings": "Navigation regression counted a JS file and its CSS as two module loads; asset identity check corrected. Shared SQL profile in concurrent nutrition tests; final full run uses one isolated database per worker.",
+  "heartRateIndependence": "4 different valid HR patterns, identical ordered output, D invocation trapped",
+  "physicalAndroid": "unverified",
+  "postDeployment": "62 asset hashes per host, 4 module smoke runs, suggestions and manual apply on loopback and Tailscale desktop host"
+}
