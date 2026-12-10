@@ -15,6 +15,24 @@
  const positions:Record<string,string>={below:'ispod',within:'unutar',above:'iznad'};
  const statuses:Record<string,string>={unknown:'nepoznato',available:'uspješno',failed:'neuspješno ili ranije djelomično',partial:'djelomično'};
  function value(v:number|null,u:string){return v===null?'—':u==='s'?numberText(v/60)+' min':numberText(v)+' '+u}
+ const dateFormat=new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'short',year:'numeric'});
+ function dateLabel(date:string){return dateFormat.format(new Date(date+'T12:00:00'))}
+ function reading(r:PersonalReference){
+   if(r.unit!=='s'||r.current===null)return value(r.current,r.unit);
+   const minutes=Math.round(r.current/60);
+   return Math.floor(minutes/60)+' h '+minutes%60+' min';
+ }
+ function positionLabel(r:PersonalReference){
+   return r.position?({within:'U osobnom rasponu',below:'Ispod raspona',above:'Iznad raspona'})[r.position]:
+     r.current===null?'Bez mjerenja':'Nedovoljno dana za usporedbu';
+ }
+ const activityNames:Record<string,string>={running:'Trčanje',road_biking:'Cestovni biciklizam',cycling:'Biciklizam',walking:'Hodanje'};
+ function headline(d:Day){
+   if(!d.comparable)return 'Nema dovoljno podataka za usporedbu';
+   if(!d.outside)return d.comparable===3?'Sva tri mjerenja u osobnom rasponu':'Dostupna mjerenja u osobnom rasponu';
+   return keys.filter(k=>['below','above'].includes(d.metrics[k].reference.position??''))
+     .map(k=>names[k]+' '+positions[d.metrics[k].reference.position!]+' raspona').join(' · ');
+ }
  let opened=$state(false),span=$state(14),report=$state<Report|null>(null),focus=$state(''),error=$state(''),busy=$state(false);
  let controller:AbortController|undefined;
  let row=$derived(report?.rows.find(r=>r.date===focus));
@@ -31,26 +49,55 @@
  onMount(()=>onVisibleDate(view,load));
  onDestroy(()=>controller?.abort());
 </script>
-<details class="panel analytics-panel" ontoggle={(e)=>{opened=e.currentTarget.open;if(opened)void load();else controller?.abort()}}>
- <summary><strong>Zajednički pregled oporavka</strong></summary>
+<details class="panel recovery" ontoggle={(e)=>{opened=e.currentTarget.open;if(opened)void load();else controller?.abort()}}>
+ <summary class="cover">
+   <span><strong>Zajednički pregled oporavka</strong><small>Usporedi HRV, puls i san sa svojim uobičajenim vrijednostima.</small></span>
+   <span class="chevron" aria-hidden="true">⌄</span>
+ </summary>
  {#if opened}
- <label>Prikaz povijesti <select bind:value={span} onchange={load}><option value={14}>14 dana</option><option value={28}>28 dana</option></select></label>
+ <div class="content">
+ <div class="controls">
+   <label>Prikaz povijesti <select bind:value={span} onchange={load}><option value={14}>14 dana</option><option value={28}>28 dana</option></select></label>
+   {#if report&&row}<label>Datum mjerenja <select bind:value={focus}>{#each [...report.rows].reverse() as d}<option value={d.date}>{dateLabel(d.date)} · {d.comparable}/3</option>{/each}</select></label>{/if}
+ </div>
  {#if busy}<p role="status">Učitavanje lokalnih mjerenja…</p>{:else if error}<p role="alert">{error} <button onclick={load}>Pokušaj ponovno</button></p>{:else if report&&row}
- <label>Datum mjerenja <select bind:value={focus}>{#each [...report.rows].reverse() as r}<option value={r.date}>{r.date} · {r.comparable}/3 usporedive metrike</option>{/each}</select></label>
- <p>{row.currentCount}/3 aktualna mjerenja · {row.referenceCount}/3 osobne reference. Izvan osobnog IQR-a · {row.outside} od {row.comparable} usporedivih metrika.</p>
+ <div class="insight" aria-live="polite">
+   <h3>{headline(row)}</h3>
+   <small>Mjerenja {row.currentCount}/3 · Osobne reference {row.referenceCount}/3 · Usporedive metrike {row.comparable}/3</small>
+ </div>
+ <div class="cards">
  {#each keys as k}
  {@const m=row.metrics[k]} {@const r=m.reference}
- <details><summary>{names[k]} · {value(r.current,r.unit)} · {r.position?positions[r.position]+' IQR-a':r.current===null?'nema mjerenja':'nedovoljna referenca'}</summary>
- <p>Osobni medijan {value(r.median28d,r.unit)} · odstupanje {value(r.delta,r.unit)} · {r.relativePercent==null?'—':numberText(r.relativePercent)+' %'}.
- Referenca {r.windowStart} – {r.windowEnd} · {r.sampleDays}/28 dana, potrebno 7. Srednjih 50 % mjerenja · {r.typical?r.typical.map(v=>value(v,r.unit)).join(' – '):'—'}.</p>
- <p>{m.source} · dohvat mjerenja {m.fetchedAt??'nepoznat'}. Zadnji evidentirani pokušaj · {statuses[m.attemptStatus]} {m.attemptedAt??''}.
- {#if m.retained}Sačuvano je posljednje valjano mjerenje za ovaj datum.{/if}
- {#if r.freshness==='stale'}Istekla je svježina dohvata ili je sinkronizacija nepotpuna.{/if}</p></details>
+ <article>
+   <h4>{names[k]}</h4><b class="reading">{reading(r)}</b>
+   <span class="position" data-position={r.position}>{positionLabel(r)}</span>
+   <small>Osobni raspon · {r.typical?r.typical.map(v=>value(v,r.unit)).join(' – '):'—'}</small>
+   {#if m.retained||r.freshness==='stale'}<small class="warn">Posljednji poznati podatak</small>{/if}
+   <details class="technical"><summary>Referenca i izvor</summary>
+   <p>Osobni medijan {value(r.median28d,r.unit)} · odstupanje {value(r.delta,r.unit)} ({r.relativePercent==null?'—':numberText(r.relativePercent)+' %'}).</p>
+   <p>{dateLabel(r.windowStart)} – {dateLabel(r.windowEnd)} · {r.sampleDays}/{r.expectedDays} dana, potrebno {r.minimumDays}.</p>
+   <p>{m.source} · dohvat {m.fetchedAt??'nepoznat'}. Zadnji pokušaj · {statuses[m.attemptStatus]??'nepoznato'} {m.attemptedAt??''}.</p></details>
+ </article>
  {/each}
+ </div>
+ <div class="history">
+   <h4>Oporavak kroz {span} dana</h4>
+   <div class="days" style:--count={span}>
+   {#each report.rows as d}
+     <button class="day" aria-pressed={focus===d.date} aria-label={dateLabel(d.date)+', usporedive metrike '+d.comparable+' od 3, izvan raspona '+d.outside} title={dateLabel(d.date)} onclick={()=>focus=d.date}>
+       {#each keys as k}<i data-position={d.metrics[k].reference.position}></i>{/each}
+     </button>
+   {/each}
+   </div>
+   <div class="ends"><span>{dateLabel(report.rows[0].date)}</span><span>{dateLabel(report.end)}</span></div>
+   <small>Redom odozgo · HRV, puls, san</small>
+   <div class="legend"><span data-position="within">U rasponu</span><span data-position="below">Ispod</span><span data-position="above">Iznad</span><span>Bez usporedbe</span></div>
+   <small>Osobni raspon obuhvaća srednjih 50 % mjerenja iz prethodnih 28 dana.</small>
+ </div>
  {@const t=row.previousTraining}
- <details><summary>Trening i subjektivni zapisi · {t.date}</summary>
- <p>{t.activityCoverage?'Potpuna arhiva aktivnosti':'Nepotpuna arhiva aktivnosti'} · evidentirano {t.activityCount}. Dnevni zbroj opterećenja {numberText(t.load)} · trčanje {value(t.runningMeters,'m')} · trajanje {value(t.durationSeconds,'s')}.</p>
- {#each t.activities as a}<div>{a.type} · RPE {numberText(a.rpe)}</div>{/each}
+ <details><summary>Trening i subjektivni zapisi · {dateLabel(t.date)}</summary>
+ <p>{t.activityCoverage?'Potpuna arhiva aktivnosti':'Nepotpuna arhiva aktivnosti'} · evidentirano {t.activityCount}. Dnevni zbroj opterećenja {numberText(t.load)} · trčanje {t.runningMeters===null?'—':value(t.runningMeters/1000,'km')} · trajanje {value(t.durationSeconds,'s')}.</p>
+ {#each t.activities as a}<div>{activityNames[a.type]??a.type.replaceAll('_',' ')} · RPE {numberText(a.rpe)}</div>{/each}
  <p>Dnevni umor {numberText(t.fatigue)}. Vrijeme osjećaja nije potvrđeno.</p></details>
  <details><summary>Obrasci tijekom {span} dana</summary>
  <p>Sva tri mjerenja s referencama · {report.completeDays}/{span} dana.</p>
@@ -58,6 +105,44 @@
  {#each [[report.patterns.lowHrvHighRhr,'HRV ispod i puls iznad osobnog IQR-a'],[report.patterns.withShortSleep,'Isti obrazac uz trajanje sna ispod IQR-a']] as entry}
  {@const p=entry[0] as Pattern}<p>{entry[1]} · {p.days} od {p.documented} dokumentiranih dana. Niz do {report.end} · {p.consecutive}.</p>{/each}
  <p>IQR obuhvaća srednjih 50 % osobnih mjerenja. Nedostajući dan prekida potvrđeni niz. Istodobna odstupanja opisuju mjerenja toga dana.</p></details>
- {/if}{/if}
+ {/if}</div>{/if}
 </details>
-<style>summary{cursor:pointer}label{display:inline-block;margin:.5rem .75rem .25rem 0}details details{margin:.5rem 0}p{overflow-wrap:anywhere}select{max-width:100%}</style>
+<style>
+ .recovery{container-type:inline-size}
+ .cover{gap:1rem;background:linear-gradient(115deg,#183035,transparent 70%);border-radius:16px}
+ .cover strong{display:block;font-size:clamp(1.05rem,3cqw,1.45rem);letter-spacing:-.035em}
+ small,.ends,.legend{display:block;font-size:var(--text-caption);color:var(--muted)}
+ .chevron{display:grid;place-items:center;width:34px;height:34px;border:1px solid var(--line);border-radius:50%;color:var(--cyan)}
+ .recovery[open] .chevron{transform:rotate(180deg)}
+ .content{padding:clamp(12px,3cqw,24px)}
+ .controls,.legend,.ends{display:flex;gap:.65rem;flex-wrap:wrap}
+ label{display:grid;gap:.25rem;color:var(--muted);font-size:var(--text-caption)}
+ select{font:inherit;background:var(--surface-hi);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:.5rem}
+ .insight{margin:1.35rem 0 1rem}
+ h3,h4{margin:0;color:var(--text)}
+ h3{font-size:clamp(1.25rem,3cqw,1.85rem);letter-spacing:-.04em}
+ h4{font-size:.95rem}
+ .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem}
+ article,.history{border:1px solid var(--line);border-radius:14px;padding:1rem;background:var(--surface)}
+ .reading{display:block;letter-spacing:-.045em;font-size:clamp(1.5rem,4cqw,2.1rem);margin:.35rem 0}
+ [data-position="within"]{--tone:var(--mint)}
+ [data-position="below"]{--tone:var(--cyan)}
+ [data-position="above"]{--tone:var(--amber)}
+ .position{display:inline-block;font-size:var(--text-caption);font-weight:650;color:var(--tone,var(--muted));margin-bottom:.4rem}
+ .technical{margin-top:.7rem;border-top:1px solid var(--line)}
+ .recovery .technical summary,.content>details summary{display:list-item;padding:.65rem 0;list-style:disclosure-closed;color:var(--text);font-size:var(--text-detail);cursor:pointer}
+ .recovery details[open]>summary{list-style:disclosure-open}
+ .history{margin:1rem 0}
+ .days{display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));margin:.65rem 0 .25rem}
+ .day{display:grid;gap:3px;padding:5px 1px;border:0;border-radius:4px;background:transparent;min-width:0}
+ .day i,.legend span:before{background:var(--tone,#43545d);border-radius:2px}
+ .day i{height:8px}
+ .day[aria-pressed=true]{outline:1px solid var(--text);outline-offset:-1px}
+ .recovery :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+ .ends{justify-content:space-between;margin-bottom:.6rem}
+ .legend{margin:.25rem 0 .45rem}
+ .legend span:before{display:inline-block;width:8px;height:8px;content:'';margin-right:5px}
+ .warn{color:var(--amber)}
+ p{overflow-wrap:anywhere;color:var(--muted);font-size:var(--text-detail)}
+ @container(max-width:620px){.cards{grid-template-columns:1fr}.reading{margin:.15rem 0}.day{padding-inline:.5px}}
+</style>

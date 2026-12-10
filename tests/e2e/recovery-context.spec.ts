@@ -13,7 +13,21 @@ test('local recovery history follows the selected date and only loads on demand'
  await expect(panel.getByLabel('Datum mjerenja').locator('option')).toHaveCount(14);
  await panel.getByLabel('Prikaz povijesti').selectOption('28');
  await expect(panel.getByLabel('Datum mjerenja').locator('option')).toHaveCount(28);
+ const days=panel.locator('.history button');
+ await expect(days).toHaveCount(28);
+ await days.first().click();
+ await expect(days.first()).toHaveAttribute('aria-pressed','true');
  await panel.getByLabel('Datum mjerenja').selectOption({index:4});
+ await expect(days.nth(23)).toHaveAttribute('aria-pressed','true');
+ await page.setViewportSize({width:390,height:844});
+ const cards=panel.locator('article');
+ await expect(cards).toHaveCount(3);
+ const first=await cards.first().boundingBox(), second=await cards.nth(1).boundingBox();
+ expect(second!.y).toBeGreaterThan(first!.y+first!.height);
+ expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+ await cards.first().getByText('Referenca i izvor').click();
+ await expect(cards.first().getByText(/Osobni medijan/)).toBeVisible();
+ await page.setViewportSize({width:1280,height:800});
  await panel.getByText('Obrasci tijekom 28 dana').click();
  await expect(panel).toContainText('dokumentiranih dana');expect(reads).toHaveLength(2);
  await page.route('**/api/analytics/recovery-context?**',async route=>{
