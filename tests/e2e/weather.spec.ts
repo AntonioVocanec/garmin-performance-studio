@@ -219,8 +219,8 @@ test('daily signals ignore a delayed date and link to the matching Lab details',
   for (const id of ['today-sleep-duration', 'today-hrv', 'today-rhr']) {
     await expect(page.locator('#' + id)).toHaveText('—');
   }
-  await expect(page.locator('#schedule')).toContainText('Runna nije dostupna');
-  await expect(page.locator('#schedule-context')).toContainText('aktualni raspored');
+  await expect(page.locator('#schedule')).toContainText('Runna kalendar trenutačno nije dostupan.');
+  await expect(page.locator('#schedule-context')).toBeHidden();
   await page.getByRole('link', { name: 'Tijek dana' }).click();
   await expect(page).toHaveURL(/#body-battery-day$/);
   await expect(page.locator('#lab-recovery-tab-recovery')).toHaveAttribute('aria-selected', 'true');
