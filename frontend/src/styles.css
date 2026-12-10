@@ -324,6 +324,17 @@ html{scroll-padding-top:116px}
 .lab-recovery-grid>.lab-recovery-wide{grid-column:1/-1}
 .dashboard-view,.section,.lab-recovery-content,.lab-recovery-panel,.lab-recovery-grid{min-width:0;max-width:100%}
 @media(max-width:760px){.lab-recovery-grid{grid-template-columns:minmax(0,1fr);gap:9px}.lab-recovery-grid>.lab-recovery-wide{grid-column:auto}.lab-recovery-tabs{gap:3px;padding:4px}.lab-recovery-tab{min-height:38px;padding:6px 4px;font-size:var(--text-detail)}}
+/* Pair the recovery summary and intraday graph when both have room. */
+@media (min-width: 960px) {
+  #lab-recovery-panel-recovery > .lab-recovery-grid {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  }
+  #lab-recovery-panel-recovery #body-battery-day {grid-column: auto}
+  #lab-recovery-panel-recovery #body-battery-day-chart {min-height: 220px}
+}
+@media (min-width: 761px) and (max-width: 959px) {
+  #lab-recovery-panel-recovery > .lab-recovery-grid {grid-template-columns: minmax(0, 1fr)}
+}
 /* Blood report reader: locally retained, explicitly consented AI analysis. */
 .blood-labs-section{display:grid;gap:12px}
 .blood-lab-intro,.blood-lab-history-panel,.blood-lab-review{min-width:0}
