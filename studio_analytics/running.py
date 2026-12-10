@@ -244,4 +244,6 @@ def archived_history(db, activity_id, treadmill=False):
                 limitations=['unconfirmed_route_surface_weather','unconfirmed_structure_pauses'])
     from .performance_change import change_report
     history['performanceChange'] = change_report(history, {r[0] for r in dates if r[1]})
+    from .dynamics_change import dynamics_report
+    history["dynamicsChange"] = dynamics_report(history, runs)
     return history

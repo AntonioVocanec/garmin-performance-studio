@@ -1,11 +1,12 @@
 <script lang="ts">
+ import DynamicsChange,{type DynamicsReport} from './DynamicsChange.svelte';
  import PerformanceChange,{type Changes} from './PerformanceChange.svelte';
  import {onDestroy} from 'svelte';
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  type Metric='paceSecondsPerKm'|'avgHeartRate';
  interface Run {conditions?:{status:string};id:string;name:string;date:string;type:string;distanceMeters:number|null;elevationGain:number|null;avgHeartRate:number|null;paceSecondsPerKm:number|null}
  interface Group {metric:Metric;accepted:Run[];count:number;distinctDates:number;reasons:Record<string,number>}
- interface Report {performanceChange?:Changes|null;criteria:{distancePercent:number;ascentMeters:number;pulseBpm:number;paceSecondsPerKm:number};anchor:Run;start:string;end:string;groups:Group[];coverage:{completeDays:number;expectedDays:number};missingAnchorFields:string[]}
+ interface Report {dynamicsChange?:DynamicsReport|null;performanceChange?:Changes|null;criteria:{distancePercent:number;ascentMeters:number;pulseBpm:number;paceSecondsPerKm:number};anchor:Run;start:string;end:string;groups:Group[];coverage:{completeDays:number;expectedDays:number};missingAnchorFields:string[]}
  let {id,treadmill=false}:{id:string;treadmill?:boolean}=$props();
  let open=$state(false),metric=$state<Metric>('paceSecondsPerKm'),report=$state<Report|null>(null),error=$state(''),retry=$state(0);
  $effect(()=>{
@@ -46,6 +47,7 @@
  <p><b>Polazno trčanje · {report.anchor.name}</b><br/>{description(report.anchor)}</p>
  <p>{report.start} – {report.end} · {report.coverage.completeDays}/{report.coverage.expectedDays} prethodna cijela dana potpuno arhivirana. Na završni datum ulaze samo potvrđeni raniji počeci.</p>
  <label>Mjerenje povijesti <select bind:value={metric}><option value="paceSecondsPerKm">Tempo pri sličnom pulsu</option><option value="avgHeartRate">Puls pri sličnom tempu</option></select></label>
+ {#if report.dynamicsChange}<DynamicsChange report={report.dynamicsChange}/>{/if}
  {#if report.performanceChange}<PerformanceChange report={report.performanceChange} {metric}/>{/if}
  <p>{group.count} aktivnosti · {group.distinctDates} različitih datuma</p>
  <p>Sva su trčanja uspoređena s odabranim treningom. Uvjeti između pojedinačnih povijesnih trčanja mogu se razlikovati.</p>

@@ -27,10 +27,14 @@ for(const width of [320,360,390,1440]){
   const changes = {anchorId:'102',limits:{minDates:5,minSpanDays:14,minPairs:3,agreement:.75},groups:['paceSecondsPerKm','avgHeartRate'].map(metric=>({
    metric,older:periodStats,newer:periodStats,delta:null,absolute:null,percent:null,threshold:metric==='avgHeartRate'?3:5,agreement:null,status:'insufficient_data',
    reasons:['missing_period'],sensitivity:{stable:null,minimum:null,maximum:null},matching:{pairs:[],medianDelta:null,companionDelta:null}}))};
+  const dyn={anchorId:'102',subtype:'running',windows:[periodStats,periodStats],basePairs:[],metrics:[
+    ['averageCadence','spm'],['verticalRatio','%']].map(([metric,unit])=>({metric,unit,deltaUnit:metric==='verticalRatio'?'pp':unit,
+      coverage:{both:0,total:0,olderOnly:0,newerOnly:0,neither:0,percent:null},older:null,newer:null,paired:null,differenceOfMedians:null,
+      relativeMedianPercent:null,relativeCount:0,positive:0,negative:0,equal:0,status:'unavailable',reasons:['few_pairs'],stability:{sameDirection:null}}))};
   let historyCalls=0;
   await page.route('**/api/analytics/running-history/*',route=>{
     historyCalls++;
-    return route.fulfill({json:{ok:true,performanceChange:changes,anchor:runs[0],start:'2026-08-08',end:runs[0].date,criteria:{distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},missingAnchorFields:[],coverage:{completeDays:24,expectedDays:84},
+    return route.fulfill({json:{ok:true,performanceChange:changes,dynamicsChange:dyn,anchor:runs[0],start:'2026-08-08',end:runs[0].date,criteria:{distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},missingAnchorFields:[],coverage:{completeDays:24,expectedDays:84},
       groups:['paceSecondsPerKm','avgHeartRate'].map(metric=>({metric,count:1,distinctDates:1,reasons:{},accepted:[runs[1]]}))}});
   });
   await page.goto('/');await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
@@ -56,6 +60,12 @@ for(const width of [320,360,390,1440]){
   await summary.focus();await summary.press('Enter');
   const history=summary.locator('..');
   await expect(history).toContainText('24/84');
+  const dynamics=history.getByText('Promjene dinamike trčanja',{exact:true});
+  await dynamics.focus();await dynamics.press('Enter');
+  await history.getByLabel('Mjerenje dinamike').selectOption('verticalRatio');
+  await expect(history).toContainText('Vertikalni omjer · 0 od 0 valjanih parova');
+  await expect(history).toContainText('Nema para s mjerenjem na obje strane.');
+  await dynamics.press('Enter');
   await history.getByText('Promjene izvedbe',{exact:true}).click();
   await expect(history.getByText('Rasipanje, kontekst i provjere')).toBeVisible();
   await history.getByText('Rasipanje, kontekst i provjere').click();
