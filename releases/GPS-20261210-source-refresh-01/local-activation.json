@@ -1,0 +1,65 @@
+{
+  "releaseId": "GPS-20261210-source-refresh-01",
+  "sourceCommit": "4e7efdb7bfd4611f76b3cf44a9d2e52a5d9dbbe5",
+  "verifiedAt": "2026-12-10T15:45:25+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "cadd5920a2ab78a313e439defe15392f217745802a2a465a91e18cc7def08f87",
+  "serverRestarted": true,
+  "verifiedFiles": {
+    "loopback": 92,
+    "tailscale": 92
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 20,
+    "tailscale": 20
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 20,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousKeysPreserved": true
+  },
+  "smoke": [
+    {
+      "origin": "http://127.0.0.1:8787",
+      "width": 1366,
+      "height": 768,
+      "entry": true,
+      "explicitRefresh": true,
+      "modules": 4,
+      "quickReturnReads": 0,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "dashboardReads": 4,
+      "measuredSourceVerified": true,
+      "separateSampleAndFetchLabels": true
+    },
+    {
+      "origin": "https://tahor.tailaa438a.ts.net",
+      "width": 390,
+      "height": 844,
+      "entry": true,
+      "explicitRefresh": false,
+      "modules": 4,
+      "quickReturnReads": 0,
+      "apiWrites": 0,
+      "pageErrors": 0,
+      "dashboardReads": 1,
+      "measuredSourceVerified": true,
+      "separateSampleAndFetchLabels": true
+    }
+  ],
+  "backendErrorsDuringActivation": 0,
+  "previouslyOpenTab": {
+    "unsavedSearch": true,
+    "lazyComparison": true
+  }
+}
