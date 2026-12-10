@@ -80,7 +80,12 @@ test('decision groups its plan, recovery measurements and source details', async
    Object.assign(payload.metrics.hrv.reference, {current: 85, median28d: 86, position: 'within'});
    Object.assign(payload.metrics.restingHeartRate.reference, {current: 44, median28d: 43, position: 'within'});
    Object.assign(payload.metrics.sleepSeconds.reference, {current: 23340, median28d: 23340, position: 'within'});
-   Object.assign(payload.loads[0], {load: 110.35958862304688, recordedActivities: 2});
+   Object.assign(payload.loads[0], {start: '2026-12-09', end: '2026-12-09', load: 110.35958862304688, recordedActivities: 2});
+   Object.assign(payload.metrics.hrv, {source: 'hrv', attemptedAt: '2026-12-10T18:56:51Z', fetchedAt: '2026-12-10T18:56:51Z', attemptStatus: 'available'});
+   Object.assign(payload.metrics.restingHeartRate, {source: 'dailySummaries', attemptedAt: '2026-12-10T18:56:51Z', fetchedAt: '2026-12-10T09:00:00Z', attemptStatus: 'failed', retained: true});
+   payload.metrics.hrv.reference.freshness = 'fresh';
+   payload.metrics.restingHeartRate.reference.freshness = 'stale';
+   payload.nutrition = {date: '2026-12-09', entries: 14, complete: true, metrics: {kcal: {value: '2929.160927619047619047619047', unit: 'kcal'}}};
    await route.fulfill({response, json: payload});
  });
  await page.goto('/#training-plan');
@@ -92,7 +97,7 @@ test('decision groups its plan, recovery measurements and source details', async
  await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
  await expect(box.getByText('110,4', {exact: true})).toBeVisible();
  const source = box.locator('.sources');
- const lastSeen = source.getByText(/posljednje viđen 10\. 12\. 2026\./);
+ const lastSeen = source.getByText(/Posljednji zapis · 10\. 12\. 2026\./);
  await expect(lastSeen).toBeHidden();
  for (const width of [320, 390, 1366]) {
    await page.setViewportSize({width, height: 920});
@@ -109,4 +114,23 @@ test('decision groups its plan, recovery measurements and source details', async
  }
  await source.getByText('Izvori i prethodni dani', {exact: true}).click();
  await expect(lastSeen).toBeVisible();
+ const sources = source.getByRole('region', {name: 'Zdravstvena mjerenja'});
+ const stale = sources.getByRole('listitem').filter({hasText: 'Puls u mirovanju'});
+ await expect(stale).toContainText('Zastarjeli dohvat');
+ await expect(stale).toContainText(/Mjerenje dohvaćeno.*10:00:00/);
+ await expect(stale).toContainText(/Posljednji pokušaj.*neuspješan.*19:56:51/);
+ await expect(stale).toContainText('Prikazano je prethodno sačuvano mjerenje.');
+ const load = source.getByRole('region', {name: 'Prethodno opterećenje'});
+ await expect(load.getByRole('listitem').first()).not.toContainText('–');
+ await expect(source.getByRole('region', {name: 'Prehrana i dnevnik'})).toContainText(/2[.\s]?929,2 kcal/);
+ for (const width of [320, 390, 1366]) {
+   await page.setViewportSize({width, height: 980});
+   expect(await source.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+   if (width > 320 && testInfo.project.name === 'chromium') {
+     for (const [section, label] of [[sources, 'izvori'], [load, 'opterecenje']] as const) {
+       await section.locator('h4').evaluate(e => e.scrollIntoView({block: 'start', behavior: 'instant'}));
+       await page.screenshot({path: testInfo.outputPath(label + '-' + width + '.png')});
+     }
+   }
+ }
 });
