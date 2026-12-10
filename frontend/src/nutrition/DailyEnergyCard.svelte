@@ -4,8 +4,8 @@
   import {fmt, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
   import {energyGoalSegments} from '../lib/nutritionTrends';
 
-  let {diary, energy, busy, actions, oncomplete}: {
-    diary: Diary; energy: Energy | null; busy: boolean; actions: Snippet; oncomplete: () => void;
+  let {diary, energy, energyPending, busy, actions, oncomplete}: {
+    diary: Diary; energy: Energy | null; energyPending: boolean; busy: boolean; actions: Snippet; oncomplete: () => void;
   } = $props();
   const target = $derived(Number(diary.targets.calories) > 0 ? Number(diary.targets.calories) : null);
   const intake = $derived(diary.nutrients.kcal == null ? null : Number(diary.nutrients.kcal));
@@ -53,7 +53,7 @@
         <small>{remaining===0?'kcal · na cilju':remaining !== null && remaining < 0 ? 'kcal iznad cilja' : 'kcal do cilja'}</small>
       </div>
     </div>
-    <div class="side"><span>Aktivno</span><strong>{fmt(garmin?.activeCalories,0)}</strong><small>kcal · Garmin</small></div>
+    <div class="side"><span>Aktivno</span><strong>{fmt(garmin?.activeCalories,0)}</strong><small>{energyPending?'Garmin · učitavanje':'kcal · Garmin'}</small></div>
     {#if ratio!==null}
       <p class="goal-progress">
         <strong>{fmt(ratio*100)} % cilja</strong>
@@ -61,10 +61,12 @@
       </p>
     {/if}
   </div>
-  {#if workoutEnergy?.workoutStatus}
+  {#if energyPending || workoutEnergy?.workoutStatus}
     <section class="workouts" aria-label="Kalorije po aktivnosti">
       <h4>Kalorije po aktivnosti</h4>
-      {#if workoutEnergy.workouts?.length}
+      {#if energyPending}
+        <p>Učitavanje Garminovih aktivnosti…</p>
+      {:else if workoutEnergy?.workouts?.length}
         <ul>
           {#each workoutEnergy.workouts as workout}
             {@const sport=workout.isSauna ? 'Sauna' : workoutType(workout.type)}
@@ -83,7 +85,7 @@
         <p>Garminove dnevne aktivne kalorije uključuju i kretanje izvan treninga.</p>
         {#if workoutEnergy.workoutStatus==='partial'}<p>Popis treninga može biti nepotpun.</p>{/if}
       {:else}
-        <p>{workoutEnergy.workoutStatus==='available'?'Garmin za ovaj dan nema zabilježenih treninga.':workoutEnergy.availabilityReason==='timeout'?'Garmin nije odgovorio na vrijeme. Podatke možeš osvježiti.':'Popis Garmin treninga trenutačno nije dostupan.'}</p>
+        <p>{workoutEnergy?.workoutStatus==='available'?'Garmin za ovaj dan nema zabilježenih treninga.':workoutEnergy?.availabilityReason==='timeout'?'Garmin nije odgovorio na vrijeme. Podatke možeš osvježiti.':'Popis Garmin treninga trenutačno nije dostupan.'}</p>
       {/if}
     </section>
   {/if}

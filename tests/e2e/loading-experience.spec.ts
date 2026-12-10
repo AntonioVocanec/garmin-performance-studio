@@ -311,3 +311,31 @@ test('returning to a nutrition subsection keeps its date and scroll at a small m
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   expect(errors).toEqual([]);
 });
+test('local diary and meal entry are usable before slow Garmin energy arrives',async({page})=>{
+  await setup(page);
+  const energy=barrier(), requested=barrier();
+  let energyReads=0;
+  await page.route('**/api/nutrition/energy?**',async route=>{
+    energyReads++;
+    requested.release();
+    await energy.wait;
+    const date=new URL(route.request().url()).searchParams.get('date');
+    await route.fulfill({json:{ok:true,data:{date,status:'available',totalCalories:2100,activeCalories:320,
+      workoutStatus:'available',workouts:[{name:'Trening '+date,activeCalories:125}]}}});
+  });
+  const add=page.getByRole('button',{name:'Dodaj unos · Ručak'});
+  const meal=page.getByRole('dialog',{name:'Dodaj obrok'});
+  const search=meal.getByRole('searchbox',{name:'Pretraži namirnice'});
+  try{
+    await page.goto('/#nutrition-overview',{waitUntil:'commit'});
+    await requested.wait;
+    await expect(add).toBeVisible({timeout:950});
+    await expect(page.getByRole('region',{name:'Kalorije po aktivnosti'})).toContainText('Učitavanje Garminovih aktivnosti');
+    await add.click();
+    await search.fill('Zob');
+  }finally{energy.release()}
+  await expect(page.getByRole('region',{name:'Kalorije po aktivnosti'})).toContainText('Trening '+today);
+  await expect(meal).toBeVisible();
+  await expect(search).toHaveValue('Zob');
+  expect(energyReads).toBe(1);
+});

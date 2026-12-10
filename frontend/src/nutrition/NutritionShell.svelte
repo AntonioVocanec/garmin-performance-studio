@@ -348,7 +348,7 @@
    const stopFeedback=isDailyView && !diary && !startup
      ? delayedDayFeedback(signal, phase=>{if(current())dayFeedback=phase})
      : undefined;
-   const dayEnergy=isDailyView?loadEnergy(forceEnergy):Promise.resolve();
+   if(isDailyView)void loadEnergy(forceEnergy);
    const dayProfile=dailyRead('profile',signal,shared=>api<Profile>('/profile','GET',undefined,shared),value=>typeof value?.version==='number',300_000,forceEnergy).then(value=>{
      if(current()){profile=value;profileReady=true}
    }).catch(e=>report('Profil prehrane',e));
@@ -358,9 +358,7 @@
        if(value.date!==requestedDate)throw new Error('Datum primljenog dnevnika ne odgovara odabranom danu.');
        return value;
      }).catch(e=>{report('Dnevnik',e);return null});
-   // Energy may still be syncing when the editable diary is ready.
-   const energyBudget=Promise.race([dayEnergy,new Promise(resolve=>setTimeout(resolve,1200))]);
-   const [value]=await Promise.all([dayDiary,dayProfile,energyBudget]);
+   const [value]=await Promise.all([dayDiary,dayProfile]);
    stopFeedback?.();
    if(!current())return;
    const reveal=!diary && location.hash==='#nutrition-diary';
@@ -1241,7 +1239,7 @@
          tabindex="0" hidden={nutrientTab!=='energy'}>
          {#snippet actions()}{@render nutritionActions(true)}{/snippet}
          {#if diary}
-           <DailyEnergyCard {diary} {energy} busy={busy||loading||date>receiptToday()} {actions} oncomplete={confirmDiary}/>
+           <DailyEnergyCard {diary} {energy} energyPending={energy===null&&date<=receiptToday()} busy={busy||loading||date>receiptToday()} {actions} oncomplete={confirmDiary}/>
          {:else if loading && nutrientTab==='energy'}
            <DaySkeleton kind="energy" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
          {/if}
