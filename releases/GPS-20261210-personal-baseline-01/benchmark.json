@@ -1,0 +1,71 @@
+{
+  "baselineFunctionMs": {
+    "before": [
+      0.1013,
+      0.1068,
+      0.1107
+    ],
+    "after": [
+      0.1218,
+      0.1675,
+      0.1873
+    ],
+    "statistics": [
+      "median",
+      "p95",
+      "max"
+    ],
+    "batchCalls": 200,
+    "batches": 30
+  },
+  "cacheReturn": [
+    {
+      "browser": "chromium",
+      "width": 390,
+      "before": {
+        "ms": 73,
+        "dashboardReads": 0
+      },
+      "after": {
+        "ms": 52,
+        "dashboardReads": 0
+      }
+    },
+    {
+      "browser": "chromium",
+      "width": 1440,
+      "before": {
+        "ms": 56,
+        "dashboardReads": 0
+      },
+      "after": {
+        "ms": 56,
+        "dashboardReads": 0
+      }
+    },
+    {
+      "browser": "firefox",
+      "width": 390,
+      "before": {
+        "ms": 105,
+        "dashboardReads": 0
+      },
+      "after": {
+        "ms": 98,
+        "dashboardReads": 0
+      }
+    },
+    {
+      "browser": "firefox",
+      "width": 1440,
+      "before": {
+        "ms": 151,
+        "dashboardReads": 0
+      },
+      "after": {
+        "ms": 147,
+        "dashboardReads": 0
+      }
+    }
+  ]
+}

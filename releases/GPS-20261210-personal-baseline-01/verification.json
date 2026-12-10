@@ -1,0 +1,10 @@
+{
+  "typecheck": "0 errors and warnings",
+  "build": "passed",
+  "backend": 210,
+  "chromium": 21,
+  "firefox": 21,
+  "isolatedSQLiteChecks": 3,
+  "foreignKeyViolations": 0,
+  "physicalAndroid": "not tested"
+}
