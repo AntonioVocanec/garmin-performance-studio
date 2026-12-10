@@ -265,7 +265,43 @@ const textColor = "#aebfc4";
 const gridColor = "#29383e";
 let activeChartDateRange: { start: string; end: string } | null = null;
 let activeChartAnnotations: ChartAnnotation[] = [];
-const rangedChartRenderers = new Map<string, () => void>();
+interface RangedChart {
+  host: HTMLElement;
+  render: () => void;
+  dirty: boolean;
+}
+
+const rangedChartRenderers = new Map<string, RangedChart>();
+let annotationSignature = "[]";
+let rangedFrame: number | null = null;
+
+function scheduleRangedCharts() {
+  if (rangedFrame !== null || !Array.from(rangedChartRenderers.values()).some(chart => chart.dirty)) return;
+  rangedFrame = requestAnimationFrame(() => {
+    rangedFrame = null;
+    for (const [id, chart] of rangedChartRenderers) {
+      if (targetFor(id) !== chart.host) rangedChartRenderers.delete(id);
+      else if (chart.dirty && !chart.host.closest("[hidden],details:not([open]),.day-masked")) {
+        chart.dirty = false;
+        chart.render();
+      }
+    }
+  });
+}
+
+function invalidateRangedCharts() {
+  for (const chart of rangedChartRenderers.values()) chart.dirty = true;
+  scheduleRangedCharts();
+}
+
+window.addEventListener("dashboard:navigation", scheduleRangedCharts);
+window.addEventListener("dashboard:lab-panel", scheduleRangedCharts);
+window.addEventListener("dashboard:content-updated", scheduleRangedCharts);
+document.addEventListener("toggle", scheduleRangedCharts, true);
+
+const shortDateFormat = new Intl.DateTimeFormat("hr-HR", { day: "2-digit", month: "2-digit" });
+const contextDateFormat = new Intl.DateTimeFormat("hr-HR", { day: "2-digit", month: "2-digit", year: "numeric" });
+const fullDateFormat = new Intl.DateTimeFormat("hr-HR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 const tooltipBase = {
   className: "dashboard-chart-tooltip",
   triggerOn: window.matchMedia("(pointer: coarse)").matches ? "click" : "mousemove|click",
@@ -283,7 +319,7 @@ function shortDate(value: unknown): string {
   const date = new Date(`${text}T12:00:00`);
   return Number.isNaN(date.valueOf())
     ? text
-    : date.toLocaleDateString("hr-HR", { day: "2-digit", month: "2-digit" });
+    : shortDateFormat.format(date);
 }
 
 function contextDate(value: unknown): string {
@@ -292,7 +328,7 @@ function contextDate(value: unknown): string {
   const date = new Date(`${text}T12:00:00`);
   return Number.isNaN(date.valueOf())
     ? text
-    : date.toLocaleDateString("hr-HR", { day: "2-digit", month: "2-digit", year: "numeric" });
+    : contextDateFormat.format(date);
 }
 
 function fullDate(value: unknown): string {
@@ -301,7 +337,7 @@ function fullDate(value: unknown): string {
   const date = new Date(`${text}T12:00:00`);
   return Number.isNaN(date.valueOf())
     ? text
-    : date.toLocaleDateString("hr-HR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    : fullDateFormat.format(date);
 }
 
 function setChartContext(target: HTMLElement, labels: string[]): void {
@@ -322,7 +358,8 @@ function setChartContext(target: HTMLElement, labels: string[]): void {
 }
 
 function registerRangedChart(id: string, render: () => void): void {
-  rangedChartRenderers.set(id, render);
+  const host = targetFor(id);
+  if (host) rangedChartRenderers.set(id, { host, render, dirty: false });
 }
 
 function filterPointsByRange(points: Point[], dateKey = "date", endDateKey?: string): Point[] {
@@ -336,19 +373,19 @@ function filterPointsByRange(points: Point[], dateKey = "date", endDateKey?: str
 }
 
 export function setChartDateRange(start: string | null, end: string | null): void {
-  activeChartDateRange = start && end && start <= end ? { start, end } : null;
-  for (const [id, render] of rangedChartRenderers) {
-    if (!document.getElementById(id)) rangedChartRenderers.delete(id);
-    else render();
-  }
+  const range = start && end && start <= end ? { start, end } : null;
+  if (activeChartDateRange?.start === range?.start && activeChartDateRange?.end === range?.end) return;
+  activeChartDateRange = range;
+  invalidateRangedCharts();
 }
 
 export function setChartAnnotations(annotations: ChartAnnotation[]): void {
-  activeChartAnnotations = annotations.filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item.date));
-  for (const [id, render] of rangedChartRenderers) {
-    if (!document.getElementById(id)) rangedChartRenderers.delete(id);
-    else render();
-  }
+  const valid = annotations.filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item.date));
+  const signature = JSON.stringify(valid);
+  if (annotationSignature === signature) return;
+  annotationSignature = signature;
+  activeChartAnnotations = valid;
+  invalidateRangedCharts();
 }
 
 function annotationsForPoint(point: Point, dateKey: string, endDateKey?: string): ChartAnnotation[] {
