@@ -620,3 +620,17 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
 .recovery-contribution summary small.available { color: var(--cyan); }
 #activity-goals .activity-goal-panel { border-top: 2px solid var(--line); }
 #activity-goals .panel-title { padding-bottom: .55rem; border-bottom: 1px solid var(--line); }
+
+.recovery-heading { display:flex; align-items:baseline; justify-content:space-between; gap:.35rem 1rem; flex-wrap:wrap; }
+.recovery-heading span { color:var(--muted); font-size:var(--text-detail); }
+.recovery-contributions-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.recovery-contribution > summary { grid-template-columns:minmax(0,1fr) auto; padding:.85rem 1rem; }
+.contribution-value { font-size:clamp(1.2rem,2vw,1.65rem); font-variant-numeric:tabular-nums; line-height:1.35; }
+#activity-goals .goal-ring-copy strong { color:var(--text); font-size:var(--text-detail); }
+#daily-summary .disclosure-indicator::after { content:"＋"; color:var(--cyan); }
+#daily-summary details[open] .disclosure-indicator::after { content:"−"; }
+
+#activity-calories-context > div { display:flex; justify-content:space-between; align-items:baseline; gap:.75rem; border-top:1px solid var(--line); padding-block:.45rem; }
+#activity-calories-context b { white-space:nowrap; color:var(--text); }
+@media (max-width:760px) { .recovery-contributions-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:360px) { .recovery-contributions-grid { grid-template-columns:minmax(0,1fr); } }

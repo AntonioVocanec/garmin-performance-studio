@@ -153,8 +153,8 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#steps-goal-ring")).toHaveAttribute("aria-label", /85% cilja/);
   await expect(page.locator("#exercise-goal-ring")).toHaveAttribute("aria-label", /80% cilja/);
   await expect(page.locator("#activity-calories")).toHaveText("620 kcal");
-  await expect(page.locator("#activity-calories-context")).toContainText("Procjena kalorija u mirovanju za puni dan: ≈2.111 kcal prema jučerašnjem zapisu");
-  await expect(page.locator("#activity-calories-context")).toContainText("Procijenjeno ukupno danas: ≈2.731 kcal");
+  await expect(page.locator("#activity-calories-context")).toContainText("Mirovanje · procjena prema jučer≈2.111 kcal");
+  await expect(page.locator("#activity-calories-context")).toContainText("Procijenjeno ukupno danas≈2.731 kcal");
   await expect(page.locator("#activity-calories-context")).not.toContainText("2.664");
   await expect(page.locator("#calories-label")).toHaveText("Aktivne / ukupno procijenjeno kcal");
   await expect(page.locator("#calories")).toHaveText("620 / 2.731 kcal");
@@ -201,7 +201,7 @@ test("refreshes the selected date and labels Runna data as current", async ({ pa
   await expect(page.locator("#schedule-context")).toHaveText("Runna · aktualni raspored");
 
   await page.locator("#date").fill("2026-10-30");
-  await expect(page.locator("#activity-calories-context")).toContainText("1.980 kcal u mirovanju = 2.600 kcal ukupno");
+  await expect(page.locator("#activity-calories-context")).toContainText("Mirovanje1.980 kcalUkupno za dan2.600 kcal");
   await expect(page.locator("#calories-label")).toHaveText("Aktivne / ukupno kcal");
   await expect(page.locator("#schedule-context")).toHaveText("Runna · aktualni raspored, nije povijesna snimka");
   expect(dashboardDates).toContain("2026-10-30");

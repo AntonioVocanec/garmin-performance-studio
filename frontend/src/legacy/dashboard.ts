@@ -1002,11 +1002,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const circumference=2*Math.PI*44,ratio=current!=null&&goal!=null?current/goal:null;
     const offset=circumference*(1-Math.min(1,ratio||0));
     const center=current==null?"—":num(current,0);
-    const completion=ratio==null?"Cilj nije dostupan":`${num(ratio*100,0)}% cilja`;
+    const completion=current==null?"Nema mjerenja":ratio==null?"Cilj nije dostupan":`${num(ratio*100,0)}% cilja`;
     const goalText=goal==null?"Garmin cilj nije dostupan":`Cilj ${num(goal,0)} ${unit}`;
+    const remaining=ratio===null?"":current>=goal?"Cilj ostvaren":`Još ${num(goal-current,0)} ${unit} do cilja`;
     const targetText=current==null?"Vrijednost nije dostupna":`${num(current,0)} / ${goal==null?"—":num(goal,0)} ${unit}`;
-    const element=$(id);element.setAttribute("role","img");element.setAttribute("aria-label",`${targetText}; ${completion}`);
-    element.innerHTML=`<div class="goal-ring-layout"><div class="goal-ring-visual"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="goal-ring-track" cx="60" cy="60" r="44"></circle><circle class="goal-ring-progress" cx="60" cy="60" r="44" stroke="${color}" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"></circle></svg><div class="goal-ring-center"><b>${center}</b><span>${unit}</span></div></div><div class="goal-ring-copy"><b class="goal-ring-percent">${completion}</b><span>${goalText}</span></div></div>`;
+    const element=$(id);element.setAttribute("role","img");element.setAttribute("aria-label",`${targetText}; ${completion}. ${remaining}`);
+    element.innerHTML=`<div class="goal-ring-layout"><div class="goal-ring-visual"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="goal-ring-track" cx="60" cy="60" r="44"></circle><circle class="goal-ring-progress" cx="60" cy="60" r="44" stroke="${color}" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"></circle></svg><div class="goal-ring-center"><b>${center}</b><span>${unit}</span></div></div><div class="goal-ring-copy"><b class="goal-ring-percent">${completion}</b><span>${goalText}</span>${remaining?`<strong>${remaining}</strong>`:""}</div></div>`;
   };
   const calorieBreakdown=(summary,selectedDate)=>{
     const asFinite=value=>value==null||value===""||!Number.isFinite(Number(value))?null:Number(value);
@@ -1022,17 +1023,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const calories=calorieBreakdown(summary,selectedDate);
     $("activity-calories-date").textContent=calories.isToday?"Danas":fmtIsoDay(selectedDate);
     $("activity-calories").textContent=calories.active==null?"—":num(calories.active,0)+" kcal";
-    if(calories.isToday){
-      const activeText=calories.active==null?"Aktivne kalorije danas nisu dostupne.":`Aktivno danas do zadnje sinkronizacije: ${num(calories.active,0)} kcal.`;
-      const restingText=calories.resting==null?"Procjena kalorija u mirovanju za puni dan nije dostupna jer nedostaje jučerašnji zapis.":`Procjena kalorija u mirovanju za puni dan: ≈${num(calories.resting,0)} kcal prema jučerašnjem zapisu.`;
-      const totalText=calories.total==null?"":` Procijenjeno ukupno danas: ≈${num(calories.total,0)} kcal.`;
-      $("activity-calories-context").textContent=`${activeText} ${restingText}${totalText} Cilj aktivnih kalorija nije zadan u Garminovu sažetku.`;
-    }else{
-      const activeText=calories.active==null?"Aktivne kalorije nisu dostupne.":`${num(calories.active,0)} kcal aktivno`;
-      const restingText=calories.resting==null?"kalorije u mirovanju nisu dostupne.":`${num(calories.resting,0)} kcal u mirovanju`;
-      const totalText=calories.total==null?"":` = ${num(calories.total,0)} kcal ukupno.`;
-      $("activity-calories-context").textContent=`Zapis za ${fmtIsoDay(selectedDate)}: ${activeText} + ${restingText}${totalText}`;
-    }
+    const energyLine=(label,value)=>`<div><span>${label}</span><b>${value==null?"—":(calories.isToday?"≈":"")+num(value,0)+" kcal"}</b></div>`;
+    const restingLabel=calories.isToday?"Mirovanje · procjena prema jučer":"Mirovanje";
+    const totalLabel=calories.isToday?"Procijenjeno ukupno danas":"Ukupno za dan";
+    $("activity-calories-context").innerHTML=energyLine(restingLabel,calories.resting)+energyLine(totalLabel,calories.total);
   };
   const renderRunningTrends=(t,activitySource)=>{
     const trend=t.runningTrends90v365||{},recent=trend.recent90d||{},annual=trend.year365d||{};
