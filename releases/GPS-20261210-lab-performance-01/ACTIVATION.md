@@ -17,3 +17,16 @@ Snimka hladnog ulaska na prethodnom buildu pri 390 CSS px pokazala je tri inicij
 ## Povrat
 
 Kopija baze, prethodni izvor, prethodni frontend i manifest nalaze se u `backups/GPS-20261210-lab-performance-01`. Za povrat potvrditi kontrolne zbrojeve prema prethodnom manifestu i atomski vratiti prethodni `index.html`. Zadržati aktivnu korisničku bazu i hashirane datoteke obaju izdanja. Nakon povrata provjeriti obje adrese.
+
+## Usporedno mjerenje
+
+`module-navigation.spec.ts` ponovljen je osam puta po buildu i po profilu, uz iste sintetičke odgovore, zasebne svježe baze i bez paralelnog regresijskog paketa. Prijelaz Trening → Laboratorij mjeri se do završetka prikaza datuma temperature kože. Početak je klik navigacije u istom automatiziranom slijedu.
+
+| Medijan | Prethodno | Aktivno |
+|---|---:|---:|
+| Desktop | 43 ms | 34 ms |
+| Mobilni viewport | 14 ms | 10 ms |
+| Mobilni viewport uz 4× sporiji CPU | 911 ms | 797 ms |
+| Vrijeme blokiranja glavne niti uz 4× sporiji CPU | 687 ms | 576 ms |
+
+U sva tri profila prijelaz ima jedan lokalni API zahtjev manje. Ovo su medijani malog QA uzorka. Očitavanje izvora u stvarnoj mreži ne ulazi u usporedbu.
