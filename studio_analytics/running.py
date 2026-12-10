@@ -173,3 +173,29 @@ def explain(reference, candidates, window=7):
                 measurementCoverage={key: dict(current=measured(reference,key) is not None, observedRows=n)
                                      for key,n in observed.items()},
                 groups=groups, dynamics=dynamics, dynamicsGroup='avgHeartRate')
+
+
+def archived_history(db, activity_id):
+    from .training import read_activities
+    row=db.execute('SELECT activity_date FROM activities WHERE activity_id=? AND is_run=1',(activity_id,)).fetchone()
+    if not row:return None
+    day=date.fromisoformat(row[0])
+    start=day-timedelta(days=84)
+    records=read_activities(db,start,day)
+    runs=[r for r in records if r['isRun'] and not r['isSauna']]
+    anchor=next((r for r in runs if str(r['id'])==str(activity_id)),None)
+    if anchor is None:return None
+    report=explain(anchor,runs,84)
+    dates=db.execute('SELECT activity_date,complete,fetched_at FROM analytics_activity_coverage WHERE activity_date BETWEEN ? AND ? ORDER BY activity_date',(str(start),str(day))).fetchall()
+    complete=sum(bool(r[1]) for r in dates if r[0]<str(day))
+    times=[r[2] for r in dates if r[2]]
+    groups=[]
+    for group in report['groups']:
+        groups.append({k:group[k] for k in ('metric','accepted','acceptedIds','count','reasons','status','current','considered')} |
+                      {'distinctDates':len({r['date'] for r in group['accepted']})})
+    return dict(method='anchored-run-history-v1',anchor={k:anchor.get(k) for k in ('id','date','startedAt','type','name','isRun',*REQUIRED)},
+                start=str(start),end=str(day),sameDayRule='known_earlier_start',criteria=report['criteria'],groups=groups,
+                recordsRead=len(records),missingAnchorFields=[k for k in REQUIRED if measured(anchor,k) is None],
+                coverage=dict(completeDays=complete,expectedDays=84,endDateArchivedComplete=any(r[0]==str(day) and r[1] for r in dates),
+                              oldestFetch=min(times,default=None),newestFetch=max(times,default=None)),
+                limitations=['unconfirmed_route_surface_weather','unconfirmed_structure_pauses'])

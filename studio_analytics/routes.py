@@ -50,6 +50,15 @@ def create_router(core,detail_loader=None):
         from .nutrition_recovery import nutrition_recovery
         return nutrition_recovery(core, start, end)
 
+    @router.get('/running-history/{activity_id}')
+    def running_history(activity_id:str):
+        from .running import archived_history
+        with core.archive_connection() as db:
+            if not db.in_transaction:db.execute('BEGIN')
+            result=archived_history(db,activity_id)
+        if result is None:raise HTTPException(404,'Trčanje nije pronađeno.')
+        return {'ok':True,**result}
+
     @router.get('/activities')
     def activities(start:date,end:date,q:str=Query(default='',max_length=100),reference:str|None=None,offset:int=Query(default=0,ge=0),limit:int=Query(default=50,ge=1,le=100),windowDays:int=7):
         check(end)

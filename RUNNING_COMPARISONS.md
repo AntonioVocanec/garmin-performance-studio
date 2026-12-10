@@ -29,3 +29,9 @@ Postojeći GET `/api/analytics/activities` vraća i `comparison` za prvi odabran
 Sintetički testovi i mjerenja za 7, 14, 28 i 56 dana nalaze se uz release. Udio prihvaćenih u konstrukcijskom primjeru nije procjena učestalosti usporedivih treninga korisnika. Prije razmatranja promjene prozora treba provjeriti pokrivenost različitih treninga na reprezentativnom uzorku.
 
 Za povratak zaustaviti zadatak Garmin Performance Studio, vratiti backend datoteke iz previous-source verificirane kopije, objaviti prethodni index.html iz previous-live-dist i ponovo pokrenuti zadatak. Provjeriti health, izvorne resurse i glavne module lokalno i preko Tailscalea. Shema baze je nepromijenjena, pa povratak koda ne zahtijeva vraćanje starije korisničke baze.
+
+## Povijest usporedivih trčanja
+
+Metoda anchored-run-history-v1 uspoređuje svako ranije trčanje s jednim odabranim treningom. Ako je njegov puls 140 bpm, 135 i 145 bpm zadovoljavaju isti kriterij. Međusobna razlika tih dvaju treninga iznosi 10 bpm. Graf prikazuje izvorne arhivirane vrijednosti. Polazni dijamant izdvojen je iz broja povijesnih aktivnosti i datuma.
+
+Jedno lokalno transakcijsko čitanje obuhvaća prethodna 84 kalendarska dana i ranije poznate početke na završni datum. Pokrivenost cijelih datuma i pokrivenost arhive završnog dana vraćaju se odvojeno. Klasifikator, jedinice, kriteriji i čitanje ispravljenih datuma dijele se s kratkoročnom usporedbom. Otvaranje povijesti pokreće jedan lokalni zahtjev. Promjena metrike koristi drugi skup istog odgovora.

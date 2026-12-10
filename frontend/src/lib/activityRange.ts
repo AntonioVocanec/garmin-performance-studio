@@ -31,8 +31,8 @@ export function activityRange(host: HTMLElement, redraw: () => void, reload: () 
     suggestBtn.removeAttribute('aria-busy');
     options.replaceChildren();
   }
-  type Option = {startSeconds:number;endSeconds:number;durationSeconds:number;paceSecondsPerKm:number;rank:number};
-  type Suggestions = {activityId:string;snapshotId:string;method:string;status:string;reasons:string[];suggestions:Option[]};
+  type Option = {startSeconds:number;endSeconds:number;durationSeconds:number;paceSecondsPerKm:number;rank:number;speedCV:number;relativeSpeedTrend:number;halfCoverage:number[]};
+  type Suggestions = {activityId:string;snapshotId:string;method:string;status:string;parameters:{maxCV:number;maxRelativeTrend:number};reasons:string[];suggestions:Option[]};
   suggestBtn.onclick = async () => {
     clearSuggestions();
     const source=current;
@@ -71,7 +71,15 @@ export function activityRange(host: HTMLElement, redraw: () => void, reload: () 
           status.textContent='Granice prijedloga su u poljima. Možeš ih urediti ili primijeniti.';
           from.focus();
         };
-        options.append(button,why);
+        if (result.parameters && s.halfCoverage) {
+          const pct=(v:number)=>new Intl.NumberFormat('hr-HR',{style:'percent',minimumFractionDigits:1,maximumFractionDigits:1}).format(v);
+          const trend=(s.relativeSpeedTrend>=0.0005?'+':'')+pct(Math.abs(s.relativeSpeedTrend)<.0005?0:s.relativeSpeedTrend);
+          button.textContent+=' · Procijenjeni trend brzine: '+trend;
+          const details=document.createElement('details'), summary=document.createElement('summary'), note=document.createElement('p');
+          summary.textContent='Zašto ovaj prijedlog?';
+          note.textContent='Vremenski ponderirana promjenjivost '+pct(s.speedCV)+' (prag '+pct(result.parameters.maxCV)+') opisuje rasipanje brzine oko prosjeka. Pojedina točka može odstupati više. Trend '+trend+' (prag ±'+pct(result.parameters.maxRelativeTrend)+') opisuje promjenu prilagođenog pravca kroz cijeli raspon. Brzine na rubovima mogu odstupati od pravca. Ubrzavanje i usporavanje mogu zadovoljiti pravila. Pokrivenost polovica: '+s.halfCoverage.map(pct).join(' / ')+'. D zasebno opisuje odnos brzine i pulsa nakon primjene.';
+          details.append(summary,why,note);options.append(button,details);
+        } else options.append(button,why);
       }
     } catch (error) {
       if (token!==suggestionRequest) return;

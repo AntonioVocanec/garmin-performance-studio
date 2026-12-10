@@ -105,3 +105,28 @@ class ExplainRunningTests(unittest.TestCase):
         corrected = endpoint(core.iso_today(),core.iso_today(),q='',reference='3',offset=0,limit=1)['comparison']
         self.assertIsNone(corrected['dynamics']['strideLength']['current'])
         self.assertEqual(corrected['groups'][0]['acceptedIds'],['1'])
+
+        history=next(r.endpoint for r in create_router(core).routes if r.name=='running_history')
+        old=history('3')
+        self.assertEqual(old['start'],'2026-09-17')
+        self.assertEqual(old['coverage']['completeDays'],1)
+        self.assertEqual(old['groups'][0]['reasons']['unknownStartOrder'],1)
+        for group in old['groups']:
+            self.assertEqual(set(group['acceptedIds']),{'1','4','5'})
+        db.execute("UPDATE activities SET pace_seconds_per_km=600 WHERE activity_id='1'")
+        db.execute("UPDATE activities SET average_heart_rate=190 WHERE activity_id='4'")
+        new=history('3')
+        self.assertEqual(set(new['groups'][0]['acceptedIds']),{'1','5'})
+        self.assertEqual(set(new['groups'][1]['acceptedIds']),{'4','5'})
+        db.execute("INSERT INTO activities VALUES ('6','2026-11-11','extra','running',1,5000,1500,300,140,20,10)")
+        plus=history('3')
+        self.assertEqual(new['criteria'],plus['criteria'])
+        for a,b in zip(new['groups'],plus['groups']):
+            self.assertEqual(set(b['acceptedIds']),set(a['acceptedIds'])|{'6'})
+            self.assertEqual(a['distinctDates'],b['distinctDates'])
+        self.assertEqual(history('6')['anchor']['id'],'6')
+        db.execute("UPDATE activities SET elevation_gain=NULL WHERE activity_id='6'")
+        no=history('6')
+        self.assertEqual(no['missingAnchorFields'],['elevationGain'])
+        self.assertEqual(no['groups'][0]['count'],0)
+        self.assertEqual(no['groups'][0]['current'],300)

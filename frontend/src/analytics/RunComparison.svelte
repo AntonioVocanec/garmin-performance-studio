@@ -3,6 +3,7 @@
  import {onMount,onDestroy} from 'svelte';
  import {analytics,selectedDate,shift,strideMeters,numberText as fmt} from '../lib/analyticsApi';
  import RunReferencePanel,{type RunReference} from './RunReference.svelte';
+ import RunHistory from './RunHistory.svelte';
  import RunOverlay from './RunOverlay.svelte';
  interface Run {id:string;date:string;name:string;type:string;distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;avgHeartRate:number|null;elevationGain:number|null;averageCadence?:number;strideLength?:number;groundContactTime?:number;averagePower?:number;verticalOscillation?:number;verticalRatio?:number;reason?:string;trace?:Record<string,unknown>[];differences?:Record<string,number|null>}
  let open=$state(false),end=$state(''),query=$state(''),offset=$state(0),total=$state(0),runs=$state<Run[]>([]),suggested=$state<Run[]>([]),selected=$state<string[]>([]),same=$state(false),result=$state<{runs:Run[];routeStatus:string;warnings:string[]}|null>(null),error=$state(''),busy=$state(false);
@@ -24,6 +25,7 @@
  <div class="analytics-controls"><button class="btn" disabled={offset===0} onclick={()=>{offset=Math.max(0,offset-50);void search()}}>Prethodno</button><span>{offset+Math.min(1,total)}–{Math.min(offset+50,total)} od {total}</span><button class="btn" disabled={offset+50>=total} onclick={()=>{offset+=50;void search()}}>Sljedeće</button></div>
  {#if selected.length}<label>Referentno razdoblje <select value={String(windowDays)} onchange={e=>{windowDays=Number(e.currentTarget.value);report=null;void search()}}><option value="7">7 dana</option><option value="28">28 dana</option></select></label>{/if}
  {#if report && report.activityId===selected[0]}<RunReferencePanel {report}/>{/if}
+ {#if selected[0]}<RunHistory id={selected[0]}/>{/if}
  <p>Odabrano {selected.length}/5 <button class="btn" onclick={()=>{controller?.abort();report=null;selected=[];result=null;same=false;suggested=[]}}>Očisti odabir</button></p><label><input type="checkbox" bind:checked={same} onchange={()=>result=null}/> Potvrđujem da su odabrana trčanja na istoj poznatoj ruti</label><p><button class="btn" disabled={selected.length<2||busy} onclick={()=>void compare()}>{busy?'Učitavam…':'Usporedi trčanja'}</button></p>
  {#if error}<p class="analytics-error" role="status">{error}</p>{/if}
  {#if result}<p><b>{result.routeStatus}</b></p>{#each result.warnings as note}<p class="quiet">{note}</p>{/each}<div class="analytics-table"><table><thead><tr><th>Pokazatelj</th>{#each result.runs as r}<th>{r.date}<br/>{r.name}</th>{/each}</tr></thead><tbody><tr><th>Tempo</th>{#each result.runs as r}<td>{pace(r.paceSecondsPerKm)}<br/>Razlika {fmt(r.differences?.paceSecondsPerKm)} s/km</td>{/each}</tr>{#each metrics as [key,label,unit]}<tr><th>{label}</th>{#each result.runs as r}<td>{key==='strideLength'?strideMeters(r.strideLength):fmt((r as unknown as Record<string,unknown>)[key])} {unit}{#if key==='elevationGain'||key==='avgHeartRate'}<br/>Razlika {fmt(r.differences?.[key])} {unit}{/if}</td>{/each}</tr>{/each}</tbody></table></div>

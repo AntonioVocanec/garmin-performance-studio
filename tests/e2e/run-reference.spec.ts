@@ -23,6 +23,12 @@ for(const width of [320,360,390,1440]){
     criteria:{days:Number(new URL(route.request().url()).searchParams.get('windowDays')),distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},groups,
     dynamics:{strideLength:{current:1.2,reference:1.19,delta:.01,count:1,unit:'m'}}}:null}});
   });
+  let historyCalls=0;
+  await page.route('**/api/analytics/running-history/*',route=>{
+    historyCalls++;
+    return route.fulfill({json:{ok:true,anchor:runs[0],start:'2026-08-08',end:runs[0].date,criteria:{distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},missingAnchorFields:[],coverage:{completeDays:24,expectedDays:84},
+      groups:['paceSecondsPerKm','avgHeartRate'].map(metric=>({metric,count:1,distinctDates:1,reasons:{},accepted:[runs[1]]}))}});
+  });
   await page.goto('/');await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
   await page.locator('#performance-trends-disclosure > summary').click();
   await page.locator('#running-comparison > summary').click();
@@ -41,6 +47,18 @@ for(const width of [320,360,390,1440]){
   await expect(panel).toContainText('1,20 m');
   await expect(panel).toContainText('Mjerenja u 1 od 1 aktivnosti');
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  expect(historyCalls).toBe(0);
+  const summary=page.getByText('Povijest usporedivih trčanja',{exact:true});
+  await summary.focus();await summary.press('Enter');
+  const history=summary.locator('..');
+  await expect(history).toContainText('24/84');
+  await history.getByRole('combobox').selectOption('avgHeartRate');
+  await history.getByText('Aktivnosti i uvjeti odabira').click();
+  await history.getByRole('link',{name:/Ranije trčanje/}).last().click();
+  await page.getByRole('button',{name:'Natrag na povijest trčanja'}).click();
+  await expect(history.getByRole('combobox')).toHaveValue('avgHeartRate');
+  expect(historyCalls).toBe(1);
+  expect(await history.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   const period=page.getByLabel('Referentno razdoblje');
   await period.selectOption('28');
   await expect(panel.locator('h3')).toContainText('28 dana');
@@ -49,8 +67,25 @@ for(const width of [320,360,390,1440]){
   await expect(page.locator('#activity-details')).toBeVisible();
   await expect(period).toHaveValue('28');
   expect(calls.filter(id=>id==='102')).toHaveLength(2);
-  await page.locator('#compare-run-102').uncheck();
   await page.locator('#compare-run-101').check();
+  let resolveFirst!:()=>void;
+  const oldHistory=new Promise<void>(resolve=>{resolveFirst=resolve});
+  await page.route('**/api/analytics/running-history/*',async route=>{
+   const id=route.request().url().split('/').pop();
+   if(id==='102'){await oldHistory;return route.fallback()}
+   await route.fulfill({json:{ok:true,anchor:runs[1],start:'2026-08-07',end:runs[1].date,
+    criteria:{distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},
+    missingAnchorFields:[],coverage:{completeDays:20,expectedDays:84},
+    groups:['paceSecondsPerKm','avgHeartRate'].map(metric=>({metric,count:0,distinctDates:0,reasons:{distance:1},accepted:[]}))}});
+  });
+  await summary.click();
+  const historyPending=page.waitForRequest(req=>req.url().endsWith('/running-history/102'));
+  await summary.click();await historyPending;
+  await page.locator('#compare-run-102').uncheck();
+  await expect(history).toContainText('Polazno trčanje · Ranije trčanje');
+  resolveFirst();
+  await expect(history).toContainText('Nema prihvaćenih aktivnosti');
+  await expect(history).not.toContainText('Polazno trčanje · Odabrano trčanje');
   await expect(panel).toContainText('Nema usporedivih trčanja');
   await expect(panel).not.toContainText('6 bpm niži');
   let release!:()=>void;
