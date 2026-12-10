@@ -1,0 +1,28 @@
+{
+  "backend": 205,
+  "integrated": {
+    "chromium": 235,
+    "firefox": 235
+  },
+  "finalLoadingAndPwa": {
+    "chromium": 11,
+    "firefox": 11
+  },
+  "heldTabDraftAndLazyImport": true,
+  "privacy": {
+    "local": {
+      "requestId": true,
+      "diagnosticsFileHttp": 404
+    },
+    "tailscale": {
+      "requestId": true,
+      "diagnosticsFileHttp": 404
+    }
+  },
+  "physicalAndroid": "unverified; tailnet peer online, no ADB control",
+  "knownLimits": [
+    "no multi-day series yet",
+    "disk I/O and SDK-internal HTTP not independently measured",
+    "no physical network or keyboard test"
+  ]
+}

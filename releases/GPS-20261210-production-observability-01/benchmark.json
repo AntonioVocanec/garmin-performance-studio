@@ -1,0 +1,402 @@
+{
+  "desktop": {
+    "before": {
+      "cold-date": {
+        "n": 20,
+        "p50": 228.91,
+        "p95": 243.11,
+        "max": 243.58,
+        "requests": 40
+      },
+      "date-then-overview": {
+        "n": 20,
+        "p50": 197.65,
+        "p95": 203.78,
+        "max": 210.34,
+        "requests": 40
+      },
+      "first-interaction": {
+        "n": 20,
+        "p50": 66.65,
+        "p95": 88.11,
+        "max": 94.66,
+        "requests": 60
+      },
+      "initial": {
+        "n": 20,
+        "p50": 373.82,
+        "p95": 391.82,
+        "max": 496.82,
+        "requests": 60
+      },
+      "nutrition-overview": {
+        "n": 20,
+        "p50": 217.34,
+        "p95": 238.96,
+        "max": 267.69,
+        "requests": 60
+      },
+      "overview-nutrition": {
+        "n": 20,
+        "p50": 12.18,
+        "p95": 15.96,
+        "max": 18.72,
+        "requests": 0
+      },
+      "overview-training": {
+        "n": 20,
+        "p50": 27.27,
+        "p95": 43.45,
+        "max": 47.2,
+        "requests": 20
+      },
+      "rapid-dates": {
+        "n": 20,
+        "p50": 225.37,
+        "p95": 238.68,
+        "max": 238.92,
+        "requests": 80
+      },
+      "rapid-tabs": {
+        "n": 20,
+        "p50": 35.83,
+        "p95": 47.27,
+        "max": 51.5,
+        "requests": 0
+      },
+      "return-overview": {
+        "n": 20,
+        "p50": 10.34,
+        "p95": 12.82,
+        "max": 13.66,
+        "requests": 0
+      },
+      "training-lab": {
+        "n": 20,
+        "p50": 12.98,
+        "p95": 42.83,
+        "max": 43.63,
+        "requests": 40
+      },
+      "warm-date": {
+        "n": 20,
+        "p50": 7.6,
+        "p95": 9.53,
+        "max": 10.41,
+        "requests": 0
+      }
+    },
+    "after": {
+      "cold-date": {
+        "n": 20,
+        "p50": 227.24,
+        "p95": 231.8,
+        "max": 231.95,
+        "requests": 40
+      },
+      "date-then-overview": {
+        "n": 20,
+        "p50": 184.34,
+        "p95": 206.27,
+        "max": 209.42,
+        "requests": 40
+      },
+      "first-interaction": {
+        "n": 20,
+        "p50": 52.37,
+        "p95": 84.38,
+        "max": 89.94,
+        "requests": 60
+      },
+      "initial": {
+        "n": 20,
+        "p50": 354.22,
+        "p95": 370.93,
+        "max": 461.49,
+        "requests": 60
+      },
+      "nutrition-overview": {
+        "n": 20,
+        "p50": 220.25,
+        "p95": 225.36,
+        "max": 234.21,
+        "requests": 60
+      },
+      "overview-nutrition": {
+        "n": 20,
+        "p50": 10.79,
+        "p95": 12.96,
+        "max": 16.78,
+        "requests": 0
+      },
+      "overview-training": {
+        "n": 20,
+        "p50": 14.14,
+        "p95": 42.57,
+        "max": 44.09,
+        "requests": 20
+      },
+      "rapid-dates": {
+        "n": 20,
+        "p50": 222.49,
+        "p95": 226.57,
+        "max": 234.05,
+        "requests": 80
+      },
+      "rapid-tabs": {
+        "n": 20,
+        "p50": 31.46,
+        "p95": 39.56,
+        "max": 41.31,
+        "requests": 0
+      },
+      "return-overview": {
+        "n": 20,
+        "p50": 9.32,
+        "p95": 11.71,
+        "max": 12.11,
+        "requests": 0
+      },
+      "training-lab": {
+        "n": 20,
+        "p50": 11.72,
+        "p95": 34.97,
+        "max": 36.14,
+        "requests": 40
+      },
+      "warm-date": {
+        "n": 20,
+        "p50": 7.02,
+        "p95": 8.46,
+        "max": 9.21,
+        "requests": 0
+      }
+    }
+  },
+  "asgi": {
+    "plainMicrosecondsPerCall": 0.5115500025567599,
+    "timedMicrosecondsPerCall": 6.465599995863158
+  },
+  "restore": {
+    "schema": 18,
+    "integrity": "ok",
+    "foreignKeys": 0,
+    "source": "garmin-dashboard-20261209-215701-918180.sqlite3",
+    "metrics": {
+      "sqlite lock": {
+        "count": 1,
+        "meanMs": 0.0,
+        "maxMs": 0.0
+      },
+      "sqlite open": {
+        "count": 1,
+        "meanMs": 10.99,
+        "maxMs": 10.99
+      },
+      "sqlite transaction": {
+        "count": 1,
+        "meanMs": 445.26,
+        "maxMs": 445.26
+      },
+      "sqlite commit": {
+        "count": 1,
+        "meanMs": 2.7,
+        "maxMs": 2.7
+      },
+      "health archive": {
+        "count": 1,
+        "meanMs": 464.61,
+        "maxMs": 464.61
+      },
+      "health write lock": {
+        "count": 1,
+        "meanMs": 444.97,
+        "maxMs": 444.97
+      },
+      "health sql": {
+        "count": 1,
+        "meanMs": 0.28,
+        "maxMs": 0.28
+      }
+    }
+  },
+  "storageDryRun": {
+    "databaseBytes": 7032832,
+    "freeBytes": 157060554752,
+    "backupBytes": 676064847,
+    "periodic": [
+      {
+        "file": "garmin-dashboard-20261209-215701-918180.sqlite3",
+        "bytes": 6823936,
+        "created": "2026-12-09T21:57:01.945446+01:00",
+        "retain": [
+          "daily",
+          "weekly",
+          "monthly",
+          "latest"
+        ]
+      },
+      {
+        "file": "garmin-dashboard-20261209-214438-333144.sqlite3",
+        "bytes": 6791168,
+        "created": "2026-12-09T21:44:38.362162+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261209-212025-328088.sqlite3",
+        "bytes": 6705152,
+        "created": "2026-12-09T21:20:25.359609+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261209-212025-227770.sqlite3",
+        "bytes": 6705152,
+        "created": "2026-12-09T21:20:25.260076+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261209-205233-921131.sqlite3",
+        "bytes": 6705152,
+        "created": "2026-12-09T20:52:33.951500+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261209-193329-808413.sqlite3",
+        "bytes": 6418432,
+        "created": "2026-12-09T19:33:29.836217+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261209-175222-464773.sqlite3",
+        "bytes": 6406144,
+        "created": "2026-12-09T17:52:22.503102+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261209-164229-302226.sqlite3",
+        "bytes": 6406144,
+        "created": "2026-12-09T16:42:29.339283+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261209-161922-541751.sqlite3",
+        "bytes": 6406144,
+        "created": "2026-12-09T16:19:22.568859+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261209-154001-062028.sqlite3",
+        "bytes": 6406144,
+        "created": "2026-12-09T15:40:06.038744+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261209-044446-416869.sqlite3",
+        "bytes": 5906432,
+        "created": "2026-12-09T04:44:47.380353+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261208-185800-150949.sqlite3",
+        "bytes": 5615616,
+        "created": "2026-12-08T18:58:00.426303+01:00",
+        "retain": [
+          "daily"
+        ]
+      },
+      {
+        "file": "garmin-dashboard-20261208-185654-332388.sqlite3",
+        "bytes": 5615616,
+        "created": "2026-12-08T18:56:54.359288+01:00",
+        "retain": []
+      },
+      {
+        "file": "garmin-dashboard-20261208-185638-432477.sqlite3",
+        "bytes": 5615616,
+        "created": "2026-12-08T18:56:38.459767+01:00",
+        "retain": []
+      }
+    ],
+    "candidateBytes": 76087296,
+    "retainedReleaseOrManualDirectories": {
+      "ai-budget-notes-20261205-124244": 2269775,
+      "ai-recipe-helper-20261205-131139": 8178270,
+      "ai-recipe-redesign-20261205-123058": 7177568,
+      "cooking-timer-20261205-192402": 2321222,
+      "diary-completion-20261203-102555": 13758515,
+      "diary-details-layout-20261205-061519": 1936534,
+      "GPS-20261201-nutrition-v2-c874145": 74663090,
+      "GPS-20261209-diary-performance-01": 11272399,
+      "GPS-20261209-gallery-storage-01": 15275598,
+      "GPS-20261209-loading-experience-01": 2382853,
+      "GPS-20261209-meal-entry-footer-01": 16133796,
+      "GPS-20261209-meal-gallery-01": 20480840,
+      "GPS-20261209-module-lifecycle-01": 13207860,
+      "GPS-20261209-production-latency-01": 12711698,
+      "GPS-20261209-refresh-reliability-01": 14606586,
+      "GPS-20261209-unified-diary-plan-01": 10797860,
+      "kitchen-navigation-20261203-100026": 8151375,
+      "meal-camera-20261201-144444": 2700138,
+      "meal-dialog-close-20261202-141540": 5644095,
+      "meal-kind-picker-20261203-095307": 7725082,
+      "meal-rename-20261204-083818": 8400310,
+      "meal-settings-20261204-063408": 14312780,
+      "mobile-startup-20261206-074847": 6914750,
+      "nutrition-calendar-20261205-062845": 1938130,
+      "nutrition-calendar-profile-20261205-063749": 1949456,
+      "nutrition-centered-tabs-20261206-174209": 2371209,
+      "nutrition-diary-details-20261204-193019": 1931044,
+      "nutrition-diary-status-20261206-174019": 2371444,
+      "nutrition-energy-actions-20261206-173717": 2370125,
+      "nutrition-energy-centered-20261206-171228": 2369099,
+      "nutrition-energy-columns-20261204-191656": 1930557,
+      "nutrition-goals-cooking-20261205-174323": 16857338,
+      "nutrition-label-scan-20261206-103558": 7056153,
+      "nutrition-lifecycle-20261209-161905": 17557204,
+      "nutrition-macro-columns-20261204-191125": 1930077,
+      "nutrition-moj-dan-20261206-152650": 7611145,
+      "nutrition-performance-activation-20261204-185342": 6501896,
+      "nutrition-performance-dates-20261204-185852": 1938657,
+      "nutrition-performance-simple-20261204-190702": 1939470,
+      "nutrition-photo-recovery-20261207-175739": 7965514,
+      "nutrition-recipe-search-20261206-171558": 2369223,
+      "nutrition-recovery-activation-20261204-184253": 13428840,
+      "nutrition-toast-20261207-162014": 2371228,
+      "nutrition-toolbar-20261206-171840": 2369806,
+      "nutrition-trends-20261204-133640": 19942226,
+      "nutrition-trends-20261206-150653": 7569687,
+      "nutrition-trends-activated-20261204-134226": 10889762,
+      "nutrition-trends-layout-20261204-135358": 12144866,
+      "nutrition-trends-open-20261204-190320": 1939468,
+      "nutrition-without-toast-20261207-170709": 2627643,
+      "performance-studio-header-20261203-101235": 8577668,
+      "photo-macros-20261201-142115": 5659264,
+      "photo-preview-20261201-140832": 5630734,
+      "previous-meals-20261203-094336": 12381385,
+      "pwa-launch-icon-20261206-105429": 2488540,
+      "recent-food-scroll-20261202-142257": 6193363,
+      "recipe-ai-review-notes-20261205-193740": 10866093,
+      "recipe-card-summary-20261205-192713": 2326911,
+      "recipe-dessert-20261206-044422": 6739468,
+      "recipe-editor-dialog-20261205-193309": 2327313,
+      "recipe-flow-20261202-140356": 7304342,
+      "recipe-nutrition-version-review-20261205-185308": 10317036,
+      "recipe-redesign-20261205-071520": 6553498,
+      "recipe-review-scaling-20261205-183919": 10139514,
+      "recipe-timers-ai-meals-20261206-100749": 7010091,
+      "recorded-micronutrients-20261201-143059": 2700439,
+      "round-pwa-icon-20261206-104357": 2371617,
+      "six-meal-slots-20261204-074424": 14977309,
+      "unified-food-search-20261202-141312": 5221750,
+      "usda-review-checkbox-20261202-142726": 6742721,
+      "weight-fallback-ai-form-20261205-132756": 7285930
+    },
+    "liveFrontendBytes": 9046338,
+    "qaBytes": {
+      "other": 1423871968,
+      "trace": 557881410,
+      "sqlite": 4615286784
+    },
+    "oldQaTraceCandidates": {}
+  }
+}
