@@ -69,6 +69,7 @@ export function mountDashboard(initial: InitialDashboard) {
     view: Parameters<typeof viewIsActive>[0],
     id: string,
     load: () => Promise<(target: HTMLElement) => void>,
+    afterFirstPaint = false,
   ) {
     // The navigation builds disclosure containers on their owning tab's first visit.
     whenDashboardView(view, () => {
@@ -78,8 +79,18 @@ export function mountDashboard(initial: InitialDashboard) {
       // The weather component owns the toggle for its initially hidden panel.
       const visible = () => viewIsActive(view) && (id === 'weather-root' || !target.closest('[hidden],details:not([open])'));
       let waiting = false;
+      // Let the daily values paint before downloading optional overview panels.
+      let firstPaintPending = afterFirstPaint && !!initial.response && !!document.getElementById('startup-status');
+      if (firstPaintPending) {
+        window.addEventListener('dashboard:initial-ready', () => {
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            firstPaintPending = false;
+            void check();
+          }));
+        }, {once:true,signal:events.signal});
+      }
       async function check() {
-        if (waiting || !visible()) return;
+        if (firstPaintPending || waiting || !visible()) return;
         waiting = true;
         try {
           const initialize = await load();
@@ -121,11 +132,11 @@ export function mountDashboard(initial: InitialDashboard) {
   mountOnOpen('overview', 'training-decision-root', async () => {
     const {default: component} = await import('./analytics/TrainingDecision.svelte');
     return target => mount(component, {target});
-  });
+  }, true);
   mountOnOpen('overview', 'recovery-root', async () => {
     const {default: component} = await import('./analytics/RecoveryContributions.svelte');
     return target => mount(component, {target});
-  });
+  }, true);
   mountOnOpen('lab', 'lab-recovery-panel-baseline', async () => {
     const {default: component} = await import('./analytics/HealthHistory.svelte');
     return target => mount(component, {target});

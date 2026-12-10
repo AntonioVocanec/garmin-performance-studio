@@ -215,6 +215,39 @@ test('a late check-in cannot expose or save the preceding date while the dashboa
   await expect(checkIn).toHaveAttribute('aria-busy','false');
 });
 
+test('cold overview paints the selected day before loading secondary analytics', async ({page}) => {
+  await setup(page);
+  const day = barrier();
+  let decisionReads = 0;
+  let analyticsBeforeDay = false;
+  let dayReady = false;
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/analytics/training-decision') decisionReads++;
+    if (/\/assets\/(TrainingDecision|RecoveryContributions)-[^/]+\.js$/.test(path) && !dayReady) {
+      analyticsBeforeDay = true;
+    }
+  });
+  await page.route('**/api/dashboard?**', async route => {
+    await day.wait;
+    dayReady = true;
+    await route.fallback();
+  });
+  try {
+    await page.goto('/#training-decision', {waitUntil:'commit'});
+    await expect(page.locator('.navigation-dock')).toBeAttached();
+    await expect(page.locator('#startup-status')).toHaveCount(1);
+    expect(analyticsBeforeDay).toBe(false);
+  } finally { day.release(); }
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date', today);
+  await expect(page.locator('#training-decision > summary')).toBeInViewport();
+  await expect(page.locator('#recovery-contributions')).toBeAttached();
+  expect(analyticsBeforeDay).toBe(false);
+  // A direct link opens the disclosure and makes one local read.
+  await expect(page.locator('#training-decision')).toHaveJSProperty('open', true);
+  await expect.poll(() => decisionReads).toBe(1);
+});
+
 test('opening nutrition defers dashboard analytics until its first visit', async ({page}) => {
   await setup(page);
   await page.goto('/#nutrition-overview');
