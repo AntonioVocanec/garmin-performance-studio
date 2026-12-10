@@ -39,3 +39,25 @@ for (const [width,height] of [[390,844],[1366,768]]) {
     }
   });
 }
+
+test('vertical touch on the training chart scrolls the content', async ({browser,browserName,baseURL}) => {
+  test.skip(browserName !== 'chromium', 'Touch gesture uses Chromium DevTools input.');
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+  try {
+    await mockDashboardApi(page);
+    await page.goto(baseURL+'/#view-performance');
+    const chart=page.locator('#garmin-vo2max-chart canvas').first();
+    await chart.scrollIntoViewIfNeeded();
+    const rect=(await chart.boundingBox())!;
+    const x=rect.x+rect.width/2, y=rect.y+rect.height*0.7;
+    const client=await page.context().newCDPSession(page);
+    const root=page.locator('#app-content');
+    const start=await root.evaluate(e=>e.scrollTop);
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+    for(let i=1;i<=12;i++){
+      await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-i*8}]});
+    }
+    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await expect.poll(()=>root.evaluate(e=>e.scrollTop)).toBeGreaterThan(start);
+  } finally { await page.close(); }
+});

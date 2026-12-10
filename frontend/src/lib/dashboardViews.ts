@@ -631,16 +631,31 @@ export function initializeDashboardViews(): void {
   const noteUserScroll = () => { userScrollIntent = true; stopFollowingAnchor(); };
   window.addEventListener("dashboard:restore-scroll", noteUserScroll);
   scrollRoot.addEventListener("pointerdown", event => { if (event.target === scrollRoot) noteUserScroll(); }, {passive:true});
+  const isTrainingChart = (target: EventTarget | null) => activeView === "performance"
+    && target instanceof HTMLCanvasElement && Boolean(target.closest("[_echarts_instance_]"));
+  // ECharts' inside-zoom handler can cancel vertical input even with wheel zoom disabled.
+  // Reserve vertical input for native scrolling; horizontal chart drags still reach the chart.
   scrollRoot.addEventListener("wheel", event => {
     noteUserScroll();
-    // Inside-zoom charts consume wheel events even with wheel zoom disabled.
-    // Leave vertical scrolling to the browser. Chart drags and sliders still receive input.
-    if (activeView === "performance" && !event.ctrlKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)
-      && event.target instanceof HTMLCanvasElement && event.target.closest("[_echarts_instance_]")) {
+    if (isTrainingChart(event.target) && !event.ctrlKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
       event.stopPropagation();
     }
   }, { capture: true, passive: true });
-  scrollRoot.addEventListener("touchmove", noteUserScroll, { capture: true, passive: true });
+  let chartTouch: {x:number; y:number; vertical?:boolean} | undefined;
+  scrollRoot.addEventListener("touchstart", event => {
+    const touch = event.touches[0];
+    chartTouch = isTrainingChart(event.target) && event.touches.length === 1
+      ? {x:touch.clientX, y:touch.clientY} : undefined;
+  }, { capture: true, passive: true });
+  scrollRoot.addEventListener("touchmove", event => {
+    noteUserScroll();
+    if (!chartTouch || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    const dx = Math.abs(touch.clientX - chartTouch.x), dy = Math.abs(touch.clientY - chartTouch.y);
+    if (dx === 0 && dy === 0) return;
+    chartTouch.vertical ??= dy > dx;
+    if (chartTouch.vertical) event.stopPropagation();
+  }, { capture: true, passive: true });
   window.addEventListener("keydown", (event) => {
     if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) noteUserScroll();
   });
