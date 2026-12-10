@@ -45,3 +45,5 @@ storageState.json
 
 # Immutable release binaries are kept separately from the reviewed manifests.
 /releases/*/*.zip
+*.diagnostics.json
+*.diagnostics.tmp

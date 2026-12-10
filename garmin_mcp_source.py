@@ -53,6 +53,8 @@ class GarminMcp:
         session = self.session
         if session is None or time.monotonic() < self.retry_after:
             return None
+        from studio_diagnostics import observe
+        observe("outbound MCP tool")
         request = asyncio.run_coroutine_threadsafe(session.call_tool(tool, arguments), self.loop)
         try:
             result = request.result(timeout=4)

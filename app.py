@@ -46,6 +46,33 @@ async def _periodic_backups() -> None:
             logger.exception("Automatic SQLite backup failed")
 
 
+def _write_diagnostics():
+    import json
+    from garmin_reads import dashboard_reads
+    report = core.diag.snapshot()
+    with dashboard_reads.lock:
+        report['workerPool'] = {'pending': len(dashboard_reads.pending),
+                                'running': sum(f.running() for f in dashboard_reads.pending.values())}
+    with core._data_cache_lock:
+        report['cooldownSeconds'] = sorted(d for k in core._source_limits if (d := core._cooldown(k)))
+        ages = [max(0,core.time.monotonic()-item[0]) for item in core._data_cache.values()]
+        report['sourceCache'] = {'entries':len(ages),'oldestSeconds':int(max(ages,default=0))}
+    report['capturedAt'] = core.datetime.now(core.LOCAL_TZ).isoformat(timespec='seconds')
+    path = core.ARCHIVE_PATH.with_suffix('.diagnostics.json')
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(report), encoding='utf-8')
+    temporary.replace(path)
+
+
+async def _report_diagnostics():
+    while True:
+        try:
+            await asyncio.to_thread(_write_diagnostics)
+        except OSError:
+            logger.warning("Local diagnostics snapshot unavailable")
+        await asyncio.sleep(60)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     core.initialize_archive()
@@ -56,7 +83,7 @@ async def lifespan(_app: FastAPI):
         logger.info("SQLite backup completed: %s", path.name)
     except (OSError, sqlite3.Error):
         logger.exception("Startup SQLite backup failed")
-    tasks = [asyncio.create_task(_periodic_backups())]
+    tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics())]
     if core.GARMIN_MCP_EXECUTABLE:
         tasks.append(asyncio.create_task(core.garmin_mcp_source.client.serve(
             core.GARMIN_MCP_EXECUTABLE, core.GARMIN_CONNECT_TOKEN_PATH,
@@ -265,6 +292,7 @@ class RequestSizeMiddleware:
 
 
 app.add_middleware(RequestSizeMiddleware)
+app.add_middleware(core.diag.RequestTiming)
 
 
 @app.get("/api/lab-reports", tags=["health"])
@@ -462,7 +490,13 @@ def get_dashboard(
 ) -> dict[str, object]:
     try:
         target = core.parse_requested_date({"date": [date_query or ""]})
-        return core.build_dashboard(target, force_refresh=force)
+        core.diag.observe("dashboard forced" if force else "dashboard normal")
+        result = core.build_dashboard(target, force_refresh=force)
+        sources = result.get("sources") or {}
+        primary = ('dailySummaries', 'sleep', 'hrv', 'heartRate', 'sleepHistory', 'bodyBattery')
+        complete = all(sources.get(k, {}).get('ok') and not sources[k].get('partial') for k in primary)
+        core.diag.observe("dashboard six sources complete" if complete else "dashboard incomplete")
+        return result
     except core.GarminError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

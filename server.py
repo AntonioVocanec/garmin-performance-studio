@@ -12,6 +12,7 @@ import copy
 import hashlib
 import re
 import sys
+import studio_diagnostics as diag
 import sqlite3
 import threading
 import time
@@ -140,6 +141,9 @@ def archive_connection():
             committing = time.perf_counter()
             db.commit()
             finished = time.perf_counter()
+            for name, duration in (('lock', acquired-started), ('open', opened-acquired),
+                                   ('transaction', committing-opened), ('commit', finished-committing)):
+                diag.observe('sqlite '+name, duration)
             if finished - started > .25:
                 logging.getLogger(__name__).warning(
                     "archive access lock_ms=%.1f connect_ms=%.1f work_ms=%.1f commit_ms=%.1f changed=%d",
@@ -169,6 +173,7 @@ def _json_request(request: Request, timeout: int = 30) -> object:
 
 
 def _raw_request(request: Request, timeout: int = 30) -> bytes:
+    diag.observe("outbound HTTP")
     try:
         with urlopen(request, timeout=timeout) as response:
             return response.read()
@@ -347,12 +352,15 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
         now = time.monotonic()
         cached = _data_cache.get(cache_key)
         if cached and not force_refresh and now - cached[0] < _source_ttl(cache_key) and scope not in _source_limits and cached[1].get("freshness") != "stale":
+            diag.observe("source cache hit")
             return _cached_snapshot(cache_key)
         delay = _cooldown(scope)
         if delay:
+            diag.observe("source cooldown hit")
             return _cached_snapshot(cache_key, {"ok": False, "freshness": "unavailable", "status": 429,
                 "retryAfter": delay, "message": "Garmin je privremeno ograničio ovaj izvor."})
         if cached and force_refresh and scope not in _source_limits and now - cached[2] < _FORCE_INTERVAL:
+            diag.observe("source cache hit")
             return _cached_snapshot(cache_key)
         pending = _source_requests.get(cache_key)
         owner = pending is None
@@ -372,11 +380,16 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
             return _cached_snapshot(cache_key, {"ok": False, "status": 504, "message": "Izvor još nije odgovorio."})
     try:
         try:
+            fetch_started = time.monotonic()
+            diag.observe("source cache miss")
             payload = fetcher()
         except (GarminError, TimeoutError) as exc:
             payload = {"ok": False, "message": str(exc), "status": getattr(exc, "status", 504),
                        "retryAfter": getattr(exc, "retry_after", None)}
+        finally:
+            diag.observe("source fetch", time.monotonic()-fetch_started)
         if payload.get("status") == 429:
+            diag.observe("source 429")
             _limit(scope, payload.get("retryAfter"))
             payload["retryAfter"] = _cooldown(scope)
         if payload.get("ok"):
@@ -2072,6 +2085,7 @@ def initialize_archive() -> None:
 
 
 def backup_archive() -> Path:
+    started = time.monotonic()
     if not ARCHIVE_PATH.is_file():
         initialize_archive()
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
@@ -2096,9 +2110,7 @@ def backup_archive() -> Path:
             target.close()
             source.close()
         os.replace(temporary, destination)
-        backups = sorted(BACKUP_DIR.glob("garmin-dashboard-*.sqlite3"), key=lambda path: path.stat().st_mtime, reverse=True)
-        for old_backup in backups[14:]:
-            old_backup.unlink(missing_ok=True)
+    diag.observe("database backup", time.monotonic()-started)
     return destination
 
 

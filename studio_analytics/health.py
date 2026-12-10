@@ -94,6 +94,10 @@ def store_results(core, results, start, end, sleep=None, *, rows=None, intervals
         executed = perf_counter()
         changed = db.total_changes
     committed = perf_counter()
+    from studio_diagnostics import observe
+    observe("health archive", committed-started)
+    observe("health write lock", locked-opening)
+    observe("health sql", executed-locked)
     logging.getLogger(__name__).log(logging.WARNING if committed-started > .25 else logging.DEBUG,
         "health archive prepare_and_open_ms=%.1f write_lock_ms=%.1f sql_ms=%.1f commit_and_close_ms=%.1f "
         "rows=%d changed=%d total_ms=%.1f", 1000*(opening-started), 1000*(locked-opening),

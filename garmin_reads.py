@@ -2,6 +2,7 @@
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from time import monotonic
 from threading import RLock
+from contextvars import copy_context
 
 
 class GarminReadPool:
@@ -19,7 +20,7 @@ class GarminReadPool:
                 busy = Future()
                 busy.set_result({'ok': False, 'status': 503, 'message': 'Garminovi izvori trenutačno su zauzeti.'})
                 return busy
-            future = self.executor.submit(read)
+            future = self.executor.submit(copy_context().run, read)
             self.pending[key] = future
 
             def release(_):

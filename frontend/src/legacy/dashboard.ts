@@ -1990,6 +1990,14 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   onRemoteNutritionChange(key=>{
     if(key.startsWith("dashboard:") && shell.dataset.activeView!=="nutrition")void load(false);
   });
+  const refreshVisibleDay = () => {
+    if (document.visibilityState !== "visible" || !navigator.onLine || shell.dataset.activeView === "nutrition"
+        || !dateInput.value || activeTarget || document.querySelector("dialog[open]")) return;
+    if (!freshDaily("dashboard:" + dateInput.value)) void load(false);
+  };
+  document.addEventListener("visibilitychange", refreshVisibleDay);
+  window.addEventListener("online", refreshVisibleDay);
+  window.addEventListener("pageshow", event => { if (event.persisted) refreshVisibleDay(); });
   let activeView=shell.dataset.activeView;
   window.addEventListener("dashboard:navigation",()=>{
     if(activeView===shell.dataset.activeView)return;
