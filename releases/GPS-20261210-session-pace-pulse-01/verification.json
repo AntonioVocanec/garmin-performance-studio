@@ -1,0 +1,14 @@
+{
+  "releaseId": "GPS-20261210-session-pace-pulse-01",
+  "sourceCommit": "7cb4b8758412ef08fd68d24dc0a570636869dfef",
+  "typecheck": "0 errors, 0 warnings",
+  "productionBuild": "passed, existing Vite chunk size warning",
+  "backendTests": 232,
+  "chromiumTests": 41,
+  "firefoxTests": 41,
+  "recordedChartReplay": "8 cases: 6 matched historical chart-only QA D within 1e-8 percentage points, 2 unavailable as expected",
+  "source": "existing Garmin Connect summary and chart; no automatic FIT",
+  "qaDatabase": "integrity ok and no FK violations in both browser databases",
+  "realSmoke": "available and unavailable cases in Chromium on loopback and Tailscale, four main-module smoke runs including Firefox",
+  "accessibility": "keyboard and browser accessibility tree at 320 CSS px; no physical screen reader or Android device tested"
+}

@@ -1,0 +1,5 @@
+# Whole-session comparison
+
+The detail handler was exercised locally with the same eight saved Connect summary and chart responses, the same catalogue rows in isolated SQLite, mock workouts/gear, one warm-up per case and five timed calls per case. No external calls were made. Median handler time was 21.80 ms before and 29.56 ms after. Median standalone calculation took 8.38 ms across 80 calls. A separate Chromium test measured click to the frame containing populated activity details on a 390 px emulated viewport and fixed synthetic responses. Ten warm samples per build gave 23.6 ms and 25.3 ms. These are local samples.
+
+No additional external source reads are required. The section opens locally. Six chart-only reference values were independently replayed without any FIT inputs to the production handler. The other two cases withheld the result for unknown pause boundaries and inconsistent chart extent. No new historical recordings were fetched for validation. Both states were checked with ordinary production detail requests and no forced refresh. Local and Tailscale release verification compared every served frontend resource to its expected hash.
