@@ -1,0 +1,142 @@
+{
+  "releaseId": "GPS-20261210-app-shell-01",
+  "sourceCommit": "b16370037443414f647c89e275da80f4bc52e5f7",
+  "verifiedAt": "2026-12-10T14:37:41+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "f5b68d02abc29c5fec1ea74548066f9821e4f03131366bb64b18a1391dfce2b8",
+  "serverRestarted": true,
+  "verifiedFiles": {
+    "loopback": 91,
+    "tailscale": 91
+  },
+  "verifiedPreviousAssets": {
+    "loopback": 23,
+    "tailscale": 23
+  },
+  "tabOpenedBeforeActivation": {
+    "previousIndex": true,
+    "oldDecisionContract": true,
+    "unsavedSearchPreserved": true,
+    "lazyComparison": true,
+    "errors": 0
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 23,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "otherTablesWithAllPriorKeys": 10,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousKeysPreserved": true,
+    "concurrentSync": {
+      "runna_plan": {
+        "additionalRows": 0,
+        "missingPriorKeys": 0,
+        "priorRowsChangedOrRemoved": 136,
+        "changedFields": [
+          "last_seen"
+        ]
+      },
+      "health_observations": {
+        "additionalRows": 0,
+        "missingPriorKeys": 0,
+        "priorRowsChangedOrRemoved": 447,
+        "changedFields": [
+          "fetched_at"
+        ]
+      },
+      "health_fetches": {
+        "additionalRows": 0,
+        "missingPriorKeys": 0,
+        "priorRowsChangedOrRemoved": 228,
+        "changedFields": [
+          "attempted_at"
+        ]
+      },
+      "analytics_activity_snapshots": {
+        "additionalRows": 0,
+        "missingPriorKeys": 0,
+        "priorRowsChangedOrRemoved": 732,
+        "changedFields": [
+          "fetched_at"
+        ]
+      },
+      "analytics_activity_coverage": {
+        "additionalRows": 0,
+        "missingPriorKeys": 0,
+        "priorRowsChangedOrRemoved": 366,
+        "changedFields": [
+          "fetched_at"
+        ]
+      }
+    }
+  },
+  "smoke": [
+    {
+      "browser": "chromium",
+      "access": "loopback",
+      "width": 1366,
+      "height": 768,
+      "decisionReadAfterReturn": true,
+      "hiddenReads": 0,
+      "subjectiveConfirmation": true,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 1901,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "chromium",
+      "access": "tailscale",
+      "width": 390,
+      "height": 844,
+      "decisionReadAfterReturn": true,
+      "hiddenReads": 0,
+      "subjectiveConfirmation": true,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 1386,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "firefox",
+      "access": "loopback",
+      "width": 1366,
+      "height": 768,
+      "decisionReadAfterReturn": true,
+      "hiddenReads": 0,
+      "subjectiveConfirmation": true,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 1599,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "firefox",
+      "access": "tailscale",
+      "width": 390,
+      "height": 844,
+      "decisionReadAfterReturn": true,
+      "hiddenReads": 0,
+      "subjectiveConfirmation": true,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 1550,
+      "pageErrors": 0,
+      "httpErrors": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0
+}

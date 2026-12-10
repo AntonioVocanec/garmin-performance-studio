@@ -1,0 +1,22 @@
+[
+  {
+    "host": "http://127.0.0.1:8787",
+    "photoDecoded": true,
+    "recipeIllustrations": 44,
+    "micronutrientRows": 8,
+    "decimalRows": 8,
+    "activityIcons": 3,
+    "lastContentReached": true,
+    "errors": 0
+  },
+  {
+    "host": "https://tahor.tailaa438a.ts.net",
+    "photoDecoded": true,
+    "recipeIllustrations": 44,
+    "micronutrientRows": 8,
+    "decimalRows": 8,
+    "activityIcons": 3,
+    "lastContentReached": true,
+    "errors": 0
+  }
+]
