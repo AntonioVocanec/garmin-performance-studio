@@ -1,0 +1,161 @@
+{
+  "archive": {
+    "total": 353,
+    "data": {
+      "treadmill_running/paceSecondsPerKm": {
+        "n": 92,
+        "comparisons": 8,
+        "enoughDates": 0,
+        "spread": 1,
+        "complete": 41,
+        "stable": 1,
+        "sensitive": 0,
+        "looTestable": 1,
+        "contextGates": 8,
+        "status": {
+          "insufficient_data": 84,
+          "descriptive_difference": 8
+        },
+        "reasons": {
+          "missing_period": 84,
+          "few_dates": 92,
+          "short_span": 91,
+          "partial_archive": 51,
+          "few_matches": 92,
+          "unknown_belt": 51,
+          "companion_shift": 3,
+          "within_mad": 1,
+          "low_agreement": 1
+        }
+      },
+      "treadmill_running/avgHeartRate": {
+        "n": 92,
+        "comparisons": 2,
+        "enoughDates": 0,
+        "spread": 0,
+        "complete": 41,
+        "stable": 0,
+        "sensitive": 0,
+        "looTestable": 0,
+        "contextGates": 2,
+        "status": {
+          "insufficient_data": 90,
+          "descriptive_difference": 2
+        },
+        "reasons": {
+          "missing_period": 90,
+          "few_dates": 92,
+          "short_span": 92,
+          "partial_archive": 51,
+          "few_matches": 92,
+          "unknown_belt": 29,
+          "companion_shift": 2
+        }
+      },
+      "running/paceSecondsPerKm": {
+        "n": 261,
+        "comparisons": 94,
+        "enoughDates": 5,
+        "spread": 24,
+        "complete": 210,
+        "stable": 21,
+        "sensitive": 6,
+        "looTestable": 27,
+        "contextGates": 94,
+        "status": {
+          "insufficient_data": 167,
+          "descriptive_difference": 90,
+          "no_clear_change": 4
+        },
+        "reasons": {
+          "missing_period": 167,
+          "few_dates": 256,
+          "short_span": 237,
+          "partial_archive": 51,
+          "few_matches": 258,
+          "low_agreement": 24,
+          "within_mad": 21,
+          "companion_shift": 54,
+          "small_change": 33,
+          "leave_one_out": 6,
+          "matched_difference": 3
+        }
+      },
+      "running/avgHeartRate": {
+        "n": 261,
+        "comparisons": 98,
+        "enoughDates": 22,
+        "spread": 48,
+        "complete": 210,
+        "stable": 44,
+        "sensitive": 5,
+        "looTestable": 49,
+        "contextGates": 72,
+        "status": {
+          "insufficient_data": 163,
+          "descriptive_difference": 76,
+          "consistent_lower_values": 17,
+          "no_clear_change": 5
+        },
+        "reasons": {
+          "missing_period": 163,
+          "few_dates": 239,
+          "short_span": 213,
+          "partial_archive": 51,
+          "few_matches": 234,
+          "companion_shift": 24,
+          "small_change": 26,
+          "within_mad": 29,
+          "low_agreement": 35,
+          "leave_one_out": 5,
+          "matched_difference": 1
+        }
+      }
+    },
+    "costMs": {
+      "prior": {
+        "median": 4.895899997791275,
+        "maximum": 17.30810001026839
+      },
+      "current": {
+        "median": 4.9300999962724745,
+        "maximum": 13.489399978425354
+      },
+      "math": {
+        "median": 0.215300009585917,
+        "maximum": 1.6411000106018037
+      }
+    }
+  },
+  "productionApi": {
+    "repetitions": 20,
+    "medianMs": 13.440400012768805,
+    "maxMs": 37.362200004281476
+  },
+  "productionDisplay": [
+    {
+      "historyMs": 150,
+      "disclosureMs": 41,
+      "historyReads": 1,
+      "extraChangeRequests": 0
+    },
+    {
+      "historyMs": 217,
+      "disclosureMs": 42,
+      "historyReads": 1,
+      "extraChangeRequests": 0
+    },
+    {
+      "historyMs": 358,
+      "disclosureMs": 180,
+      "historyReads": 1,
+      "extraChangeRequests": 0
+    },
+    {
+      "historyMs": 493,
+      "disclosureMs": 193,
+      "historyReads": 1,
+      "extraChangeRequests": 0
+    }
+  ]
+}

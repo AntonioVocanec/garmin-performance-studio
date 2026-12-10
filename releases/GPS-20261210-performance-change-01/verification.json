@@ -1,0 +1,74 @@
+{
+  "tasks": {
+    "1": "PASS",
+    "2": "PASS",
+    "3": "PASS",
+    "4": "PASS",
+    "5": "PASS",
+    "6": "PASS",
+    "7": "PASS",
+    "8": "PASS",
+    "9": "PASS",
+    "10": "PASS",
+    "11": "PASS",
+    "12": "PASS",
+    "13": "PASS",
+    "14": "PASS"
+  },
+  "method": "anchored-performance-change-v1",
+  "backend": 251,
+  "chromiumFull": 245,
+  "firefoxTargeted": 44,
+  "widths": [
+    320,
+    360,
+    390,
+    1440
+  ],
+  "typecheck": "0 errors, 0 warnings",
+  "build": "passed",
+  "immutablePriorResults": {
+    "anchors": 353,
+    "windows": [
+      7,
+      28,
+      84
+    ],
+    "disabledBeltHistories": 92,
+    "wholeSessions": 8,
+    "manualRanges": 6,
+    "suggestionSnapshots": 8
+  },
+  "samplesEvaluated": "read-only pre-activation SQLite backup",
+  "scopeOfAdjustment": "Clarified LOO diagnostic applicability for initially subthreshold changes. No change to numerical thresholds or full-sample classification. Repeated same archive evaluation; no independent holdout.",
+  "productionSmoke": [
+    {
+      "historyMs": 150,
+      "disclosureMs": 41,
+      "historyReads": 1,
+      "extraChangeRequests": 0
+    },
+    {
+      "historyMs": 217,
+      "disclosureMs": 42,
+      "historyReads": 1,
+      "extraChangeRequests": 0
+    },
+    {
+      "historyMs": 358,
+      "disclosureMs": 180,
+      "historyReads": 1,
+      "extraChangeRequests": 0
+    },
+    {
+      "historyMs": 493,
+      "disclosureMs": 193,
+      "historyReads": 1,
+      "extraChangeRequests": 0
+    }
+  ],
+  "physicalAndroid": "unverified",
+  "tailscale": "from production computer",
+  "newGarminCalls": 0,
+  "fitDownloads": 0
+}
