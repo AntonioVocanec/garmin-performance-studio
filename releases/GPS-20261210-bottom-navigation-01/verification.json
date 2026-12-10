@@ -1,0 +1,66 @@
+{
+  "status": "DEPLOYED & VERIFIED",
+  "resources": {
+    "loopback": 66,
+    "tailscale": 66
+  },
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousRowsPreserved": true
+  },
+  "smoke": [
+    {
+      "browser": "chromium",
+      "access": "loopback",
+      "width": 1366,
+      "height": 768,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 933,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "chromium",
+      "access": "tailscale",
+      "width": 390,
+      "height": 844,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 944,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "firefox",
+      "access": "loopback",
+      "width": 1366,
+      "height": 768,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 1453,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "firefox",
+      "access": "tailscale",
+      "width": 390,
+      "height": 844,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 1273,
+      "pageErrors": 0,
+      "httpErrors": 0
+    }
+  ],
+  "physicalMobile": "unverified"
+}

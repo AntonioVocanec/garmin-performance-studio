@@ -1,0 +1,1 @@
+Donja navigacija provjerena je na produkciji u preglednicima Chromium i Firefox lokalno i preko Tailscalea. Četiri pojedinačna prolaza obuhvaćaju sve module i povratak na duboku poveznicu. Mobilni viewport emuliran je na računalu. Mjerenja su trajanja cijelih smoke scenarija.

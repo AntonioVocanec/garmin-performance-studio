@@ -1,0 +1,76 @@
+{
+  "releaseId": "GPS-20261210-bottom-navigation-01",
+  "sourceCommit": "0a3960bf7f465488f97dca88f78eb404cab76baa",
+  "verifiedAt": "2026-12-10T12:44:58+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "53d2bda9e140d1210f426db067230f23d9cb85d095bf6c8d731e34a83f3a4d51",
+  "serverRestarted": false,
+  "verifiedFiles": {
+    "loopback": 66,
+    "tailscale": 66
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 20,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousRowsPreserved": true
+  },
+  "smoke": [
+    {
+      "browser": "chromium",
+      "access": "loopback",
+      "width": 1366,
+      "height": 768,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 933,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "chromium",
+      "access": "tailscale",
+      "width": 390,
+      "height": 844,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 944,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "firefox",
+      "access": "loopback",
+      "width": 1366,
+      "height": 768,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 1453,
+      "pageErrors": 0,
+      "httpErrors": 0
+    },
+    {
+      "browser": "firefox",
+      "access": "tailscale",
+      "width": 390,
+      "height": 844,
+      "modules": 4,
+      "deepLinkReload": true,
+      "history": true,
+      "ms": 1273,
+      "pageErrors": 0,
+      "httpErrors": 0
+    }
+  ],
+  "backendErrorsDuringActivation": 0
+}
