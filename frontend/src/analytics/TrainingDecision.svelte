@@ -16,7 +16,7 @@
    longitudinal:{status:string;date?:string;findings:{metric:string;delta:number;unit:string}[]}|null};
  const intents:Record<string,string>={undecided:'Još nije odlučeno',easy:'Lagano trčanje',recovery:'Regeneracijsko trčanje',tempo:'Tempo trening',intervals:'Intervali',long:'Dužina',rest:'Odmor',other:'Druga aktivnost'};
  const feelings:Record<string,string>={unknown:'Nije evidentirano',well:'Osjećam se dobro',usual:'Uobičajen umor',fatigued:'Izražen umor',pain:'Nova bol',ill:'Simptomi bolesti'};
- const outcomes:Record<string,string>={retrospective:'Retrospektivni kontekst prema sada spremljenim zapisima.',future:'Budući datum · zdravstvena mjerenja tek slijede.',assessment:'Potrebna je dodatna procjena.',rest:'Planirani odmor.',conservative:'Razmotri konzervativniju alternativu.',insufficient:'Nedovoljno aktualnih podataka.',missing_subjective:'Nedostaje subjektivni kontekst.',missing_intent:'Odaberi namjeru treninga.',context_available:'Dostupan je kontekst za tvoj plan.'};
+ const outcomes:Record<string,string>={retrospective:'Retrospektivni kontekst',future:'Budući datum · zdravstvena mjerenja tek slijede.',assessment:'Potrebna je dodatna procjena.',rest:'Planirani odmor.',conservative:'Razmotri konzervativniju alternativu.',insufficient:'Nedovoljno aktualnih podataka.',missing_subjective:'Nedostaje subjektivni kontekst.',missing_intent:'Odaberi namjeru treninga.',context_available:'Dostupan je kontekst za tvoj plan.'};
  const reasons:Record<string,string>={reported_pain:'Prijavio/la si novu bol.',reported_ill:'Prijavio/la si simptome bolesti.',reported_fatigue:'Evidentiran je izražen umor.',joint_iqr:'Današnji HRV je ispod osobnog Q1, a puls u mirovanju iznad Q3.',rest_intent:'Odabrao/la si odmor.',documented_context:'Dostupna su tri osobna usporediva mjerenja i prethodno opterećenje.',date:'Vrijeme odluke i vrijeme kasnijeg osvježavanja mogu se razlikovati.',missing_current:'nedostaje mjerenje',missing_reference:'nedovoljno datuma za referencu',reconfirm:'potrebna ponovna potvrda osjećaja',source_unconfirmed:'svježina ili uspjeh sinkronizacije nisu potvrđeni',incomplete_archive:'nepotpun dnevni zbroj',not_reported:'bez aktualnog unosa',unconfirmed_plan:'namjera još nije potvrđena'};
  const options:Record<string,string>={assess_symptoms:'Procijeni simptome prije razmatranja treninga. Za novu bol ili simptome bolesti potraži stručni savjet. Kod ozbiljnih simptoma, primjerice iznenadne jake boli u prsima ili naglih teškoća s disanjem, u Hrvatskoj nazovi 194 ili 112.',keep_rest:'Zadrži planirani odmor.',lighter:'Razmotri lakši intenzitet.',shorter:'Razmotri kraće trajanje.',rest:'Razmotri odmor.',check_feeling:'Provjeri kako se trenutačno osjećaš.',review_records:'Provjeri dostupne zapise i njihovu svježinu.',choose_intent:'Odaberi što planiraš.',user_choice:'Trajanje i intenzitet odaberi prema planu i stvarnom osjećaju.'};
  const labels:Record<string,string>={hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna',feeling:'Osjećaj',intent:'Namjera',previous_training:'Prethodno opterećenje',paceSecondsPerKm:'Tempo',avgHeartRate:'Puls',averageCadence:'Kadenca',groundContactTime:'Kontakt s podlogom',verticalOscillation:'Vertikalna oscilacija',verticalRatio:'Vertikalni omjer',strideLength:'Duljina koraka',averagePower:'Snaga'};
@@ -143,9 +143,15 @@
    {@const explanation=report.rules.map(r=>reasons[r]).filter(Boolean).join(' ')}
    <div class="assessment" data-outcome={report.status} aria-live="polite">
     <strong>{outcomes[report.status]}</strong>
-    {#if explanation}<p>{explanation}</p>{/if}
+    {#if report.mode==='retrospective'}
+     <p>Pregled za {dateLabel(report.date)} temelji se na zapisima koji su sada spremljeni. Ako je Garmin neko mjerenje naknadno dopunio, vrijednost koju danas vidiš može se razlikovati od one koja je bila dostupna prije treninga.</p>
+     <p>Uz svako dostupno mjerenje možeš pogledati osobni medijan iz prethodnih 28 dana. Tako možeš usporediti tu noć i jutro sa svojim uobičajenim vrijednostima. Opterećenje prethodnih dana daje dodatni kontekst o aktivnosti koja je prethodila treningu.</p>
+    {:else if explanation}<p>{explanation}</p>{/if}
     {#each report.alternatives as a}<p>{options[a]}</p>{/each}
-    {#if report.missing.length}<div class="limitations"><strong>Ograničenja</strong><ul>{#each report.missing as m}<li>{labels[m.source]??m.source} · {reasons[m.reason]}</li>{/each}</ul></div>{/if}
+    {#if report.missing.length}<div class="limitations"><strong>Ograničenja</strong><ul>{#each report.missing as m}<li>{#if report.mode==='retrospective' && m.source==='feeling' && m.reason==='not_reported'}
+       <b>Osjećaj prije treninga.</b> Za prošli dan ovaj pregled nema potvrdu kako si se osjećao u trenutku odluke. Iz pulsa, HRV-a i trajanja sna ne može se pouzdano zaključiti koliko si tada bio umoran ili koliko ti je trening djelovao zahtjevno.
+       {#if report.journal}U dnevniku je za taj dan zabilježen umor {report.journal.fatigue}/10. Vrijeme nastanka tog osjećaja nije poznato.{:else}U dnevniku za taj dan nema zabilježene ocjene umora.{/if}
+      {:else}{labels[m.source]??m.source} · {reasons[m.reason]}{/if}</li>{/each}</ul></div>{/if}
    </div>
 
    {#if Object.keys(report.metrics).length}
@@ -281,6 +287,8 @@
  .feeling-status{font-size:var(--text-detail);color:var(--muted)}
  .assessment{display:grid;gap:4px;border-inline-start:3px solid var(--cyan)}
  .assessment[data-outcome="assessment"]{border-inline-start-color:var(--amber)}
+ .assessment[data-outcome="retrospective"]{gap:8px}
+ .assessment[data-outcome="retrospective"] p,.assessment[data-outcome="retrospective"] li{max-width:80ch}
  .assessment p{font-size:var(--text-detail)}
  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:8px}
  .metric-item{min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px}

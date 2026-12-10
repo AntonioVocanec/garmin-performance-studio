@@ -29,6 +29,8 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  const earlier=new Date(today+'T12:00:00Z');earlier.setUTCDate(earlier.getUTCDate()-1);
  await date.fill(earlier.toISOString().slice(0,10));await date.dispatchEvent('change');
  await expect(box).toContainText('Retrospektivni kontekst');
+ await expect(box).toContainText('dostupna prije treninga');
+ await expect(box).toContainText('Osjećaj prije treninga.');
  const sleep=box.locator('.metric-item').filter({hasText:'Trajanje sna'});
  await expect(sleep.locator('.metric-value')).toHaveText('7 h 1 min');
  await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
