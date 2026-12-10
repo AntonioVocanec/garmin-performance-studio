@@ -1,5 +1,5 @@
 <script lang="ts">
- import PulseInterpretation from './PulseInterpretation.svelte';
+ import RunInterpretation from './RunInterpretation.svelte';
  import WorkoutSummary from './WorkoutSummary.svelte';
  import NutritionPatterns from "./NutritionPatterns.svelte";
  import {analytics, shift, numberText as fmt} from '../lib/analyticsApi';
@@ -20,7 +20,6 @@
  const workout=$derived(selected?.workouts.find(item=>item.id===selectedId)??selected?.workouts[0]);
  const pulseMatches=$derived(workout?.pulseMatches??[]);
  const pulseDelta=$derived(Math.round(Math.abs(workout?.pulseDelta??0)));
- const paceDelta=$derived(Math.round(Math.abs(workout?.paceDelta??0)));
  const spending=$derived([...extra,...history].filter(item=>item.totalCalories!==null&&item.totalCalories>0));
  const energyBefore=$derived(selected?dailyEnergy([selected.before],spending,energy)[0]:undefined);
  const dateFormat=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeZone:'UTC'});
@@ -139,7 +138,7 @@
              {:else}{pulseDelta===0?'kao prosjek':'od prosjeka'} usporedivih trčanja{/if}
              ({fmt(workout.pulseReference,0)} otk./min).
            </p>
-           <PulseInterpretation group={legacyPulseGroup(workout,pulseMatches)}/>
+           <RunInterpretation group={legacyPulseGroup(workout,pulseMatches)}/>
            {#key workout.id}
              <details>
                <summary>Usporediva trčanja ({pulseMatches.length})</summary>
@@ -165,14 +164,10 @@
              {/each}</dl>
            </details>
          {/if}
-         {#if workout.referencePace!==null}
-           <p>Pri sličnom pulsu na odabranom treningu tempo je bio
-             {paceDelta===0?'približno isti':fmt(paceDelta,0)+' s/km '+((workout.paceDelta??0)<0?'brži':'sporiji')}
-             {#if workout.referenceCount===1}{paceDelta===0?'kao':'nego'} na jednom usporedivom trčanju
-             {:else}{paceDelta===0?'kao medijan':'od medijana'} usporedivih trčanja{/if}
-             ({pace(workout.referencePace)} · broj usporedbi {workout.referenceCount}).
-           </p>
-         {:else if workout.isRun}<p class="quiet">U tom razdoblju nema usporedivih trčanja za tempo pri sličnom pulsu.</p>{/if}
+         {#if workout.isRun}
+           <RunInterpretation group={{metric:'paceSecondsPerKm',current:workout.pace,reference:workout.referencePace,
+             delta:workout.paceDelta,threshold:5,mad:null,distinctDates:null,notable:false,count:workout.referenceCount}}/>
+         {/if}
        {:else}
          <p class="quiet">{selected.activityCoverage?'Dan bez zabilježenog treninga.':'Nema potpune Garminove povijesti treninga za taj dan.'}</p>
        {/if}
