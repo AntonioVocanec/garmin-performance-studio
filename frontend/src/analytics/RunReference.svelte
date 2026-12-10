@@ -1,13 +1,15 @@
 <script module lang="ts">
- interface Member {id:string;date:string;name:string;type:string;distanceMeters:number;avgHeartRate:number;paceSecondsPerKm:number;elevationGain:number}
+ interface Member {id:string;date:string;name:string;type:string;distanceMeters:number;avgHeartRate:number;paceSecondsPerKm:number;elevationGain:number|null;conditions?:{status:string;fields:Record<string,string|number|null>;differingFields:string[]}}
  interface Stat {current:number|null;reference:number|null;median:number|null;minimum:number|null;maximum:number|null;delta:number|null;count:number;unit:string}
  interface Group extends Stat {metric:string;accepted:Member[];considered:number;excluded:number;reasons:Record<string,number>}
- export interface RunReference {activityId:string;date:string;name:string;subtype:string;start:string;end:string;archivedAt:string|null;groups:Group[];dynamics:Record<string,Stat>;
+ export interface RunReference {treadmillContext?:Record<string,string|number|null>;activityId:string;date:string;name:string;subtype:string;start:string;end:string;archivedAt:string|null;groups:Group[];dynamics:Record<string,Stat>;
    measurementCoverage?:Record<string,{current:boolean}>; criteria:{days:number;distancePercent:number;ascentMeters:number;pulseBpm:number;paceSecondsPerKm:number}; archiveCoverage?:{completeDates:number;expectedDates:number}}
 </script>
 <script lang="ts">
  import {numberText as fmt,strideMeters} from '../lib/analyticsApi';
  let {report}:{report:RunReference}=$props();
+ const conditionLabel:Record<string,string>={confirmed:'podudarnost evidentiranih uvjeta potvrđena',different:'poznate razlike',unknown:'nepoznati',partial:'djelomično poznati'};
+ const fieldLabel:Record<string,string>={inclinePercent:'nagib (%)',equipmentId:'traka',calibration:'kalibracija',speedSource:'izvor brzine',distanceSource:'izvor udaljenosti'};
  const labels:Record<string,string>={averageCadence:'Kadenca',groundContactTime:'Kontakt s tlom',verticalOscillation:'Vertikalna oscilacija',verticalRatio:'Vertikalni omjer',strideLength:'Duljina koraka',averagePower:'Snaga'};
  const reasons:Record<string,string>={invalidId:'Nevaljan identifikator',invalidDate:'Nevaljan datum',duplicate:'Duplikat',chronology:'Izvan razdoblja ili kasniji početak',unknownStartOrder:'Redoslijed početka istog dana nije poznat',subtype:'Različit ili nepoznat podtip',missingMeasurement:'Nedostaje obavezno mjerenje',distance:'Razlika udaljenosti',ascent:'Razlika uspona',pulse:'Razlika pulsa',pace:'Razlika tempa'};
  function value(v:number|null,unit:string){
@@ -24,6 +26,7 @@
 </script>
 <section class="run-reference" aria-label="Usporedba s prethodnim trčanjima">
  <h3>{report.name} · {report.date} · {report.criteria.days} dana</h3>
+ {#if report.treadmillContext}<p><b>Opisna usporedba na traci</b> · Uspoređuju se zabilježene vrijednosti. Nagib, stvarna brzina, kalibracija i promjena opreme mogu utjecati i na dinamiku trčanja.</p>{/if}
  {#each report.groups as g}
   <section>
    <h4>{g.metric==='paceSecondsPerKm'?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu'}</h4>
@@ -42,14 +45,18 @@
     {#if report.archiveCoverage && report.archiveCoverage.completeDates<report.archiveCoverage.expectedDates}<p>Arhiva djelomično pokriva razdoblje. Dodatne reference možda postoje.</p>{/if}
    {/if}
    <details><summary>Kako su odabrana trčanja?</summary>
-    <p>{report.start} – {report.end}, do početka odabranog treninga. Isti Garminov podtip ({report.subtype}), udaljenost ±{fmt(report.criteria.distancePercent)} %, uspon ±{report.criteria.ascentMeters} m,
+    <p>{report.start} – {report.end}, do početka odabranog treninga. Isti Garminov podtip ({report.subtype}), udaljenost ±{fmt(report.criteria.distancePercent)} %, {report.treadmillContext?'uspon nije obavezan kriterij':'uspon ±'+report.criteria.ascentMeters+' m'},
     {g.metric==='paceSecondsPerKm'?'puls ±'+report.criteria.pulseBpm+' bpm':'tempo ±'+report.criteria.paceSecondsPerKm+' s/km'}.</p>
+    {#if report.treadmillContext}<p>Polazno trčanje · {Object.entries(report.treadmillContext).map(([k,v])=>fieldLabel[k]+' '+(v??'nepoznato')).join(' · ')}</p>{/if}
     <p>Razmotreno {g.considered} · Prihvaćeno {g.count} · Isključeno {g.excluded}</p>
     {#each Object.entries(g.reasons) as [reason,n]}<div>{reasons[reason]??reason} · {n}</div>{/each}
     {#if g.count>1}<p>Raspon {value(g.minimum,g.unit)} – {value(g.maximum,g.unit)}</p>{/if}
     {#each g.accepted as run (run.id)}
      <p><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}))}>{run.date} · {run.name}</a><br/>
-     {fmt(run.distanceMeters/1000,2)} km · {value(run.paceSecondsPerKm,'s/km')} · {run.avgHeartRate} bpm · uspon {fmt(run.elevationGain)} m</p>
+     {fmt(run.distanceMeters/1000,2)} km · {value(run.paceSecondsPerKm,'s/km')} · {run.avgHeartRate} bpm · uspon {fmt(run.elevationGain)} m
+     {#if run.conditions}<br/>Uvjeti na traci · {conditionLabel[run.conditions.status]}
+       {#each Object.entries(run.conditions.fields) as [key,v]}{#if v!=null} · {fieldLabel[key]} {v}{/if}{/each}
+     {/if}</p>
     {/each}
     <p class="quiet">Tempo je trajanje aktivnosti po kilometru. Ruta, podloga, vremenski uvjeti i raspored intervala mogu se razlikovati.</p>
     {#if report.archiveCoverage}<p class="quiet">Potpuno dohvaćeni datumi u arhivi: {report.archiveCoverage.completeDates}/{report.archiveCoverage.expectedDates} (uključujući odabrani dan).</p>{/if}

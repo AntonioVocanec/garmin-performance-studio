@@ -2,16 +2,16 @@
  import {onDestroy} from 'svelte';
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  type Metric='paceSecondsPerKm'|'avgHeartRate';
- interface Run {id:string;name:string;date:string;type:string;distanceMeters:number|null;elevationGain:number|null;avgHeartRate:number|null;paceSecondsPerKm:number|null}
+ interface Run {conditions?:{status:string};id:string;name:string;date:string;type:string;distanceMeters:number|null;elevationGain:number|null;avgHeartRate:number|null;paceSecondsPerKm:number|null}
  interface Group {metric:Metric;accepted:Run[];count:number;distinctDates:number;reasons:Record<string,number>}
  interface Report {criteria:{distancePercent:number;ascentMeters:number;pulseBpm:number;paceSecondsPerKm:number};anchor:Run;start:string;end:string;groups:Group[];coverage:{completeDays:number;expectedDays:number};missingAnchorFields:string[]}
- let {id}:{id:string}=$props();
+ let {id,treadmill=false}:{id:string;treadmill?:boolean}=$props();
  let open=$state(false),metric=$state<Metric>('paceSecondsPerKm'),report=$state<Report|null>(null),error=$state(''),retry=$state(0);
  $effect(()=>{
-   const anchor=id;void retry;
+   const anchor=id,mode=treadmill;void retry;
    if(!open)return;
    const ctrl=new AbortController();report=null;error='';
-   analytics<Report>('/running-history/'+encodeURIComponent(anchor),ctrl.signal).then(r=>{if(!ctrl.signal.aborted&&String(r.anchor.id)===anchor)report=r}).catch(e=>{if(!ctrl.signal.aborted)error=e.message});
+   analytics<Report>('/running-history/'+encodeURIComponent(anchor)+(mode?'?treadmill=true':''),ctrl.signal).then(r=>{if(!ctrl.signal.aborted&&String(r.anchor.id)===anchor)report=r}).catch(e=>{if(!ctrl.signal.aborted)error=e.message});
    return ()=>ctrl.abort();
  });
  const group=$derived(report?.groups.find(g=>g.metric===metric));
@@ -34,12 +34,14 @@
    const b=document.getElementById('return-run-history');
    if(b){b.hidden=false;b.onclick=()=>{clearReturn();origin.focus({preventScroll:true});window.scrollTo({top,behavior:'instant'})}}
  }
- function description(r:Run){return r.date+' · '+r.name+' · '+fmt(r.distanceMeters==null?null:r.distanceMeters/1000,2)+' km · '+pace(r.paceSecondsPerKm)+' min/km · '+fmt(r.avgHeartRate,0)+' bpm · uspon '+fmt(r.elevationGain)+' m'}
+ const conditions:Record<string,string>={unknown:'uvjeti nepoznati',partial:'djelomično poznati uvjeti',different:'poznate razlike u uvjetima',confirmed:'podudarnost evidentiranih uvjeta potvrđena'};
+ function description(r:Run){return r.date+' · '+r.name+' · '+fmt(r.distanceMeters==null?null:r.distanceMeters/1000,2)+' km · '+pace(r.paceSecondsPerKm)+' min/km · '+fmt(r.avgHeartRate,0)+' bpm · uspon '+fmt(r.elevationGain)+' m'+(r.conditions?' · '+conditions[r.conditions.status]:'')}
 </script>
 <details bind:open><summary>Povijest usporedivih trčanja</summary>
 {#if open}
  {#if error}<p role="status">{error} <button onclick={()=>retry++}>Pokušaj ponovno</button></p>
  {:else if report && String(report.anchor.id)===id && group}
+ {#if treadmill}<p><b>Opisna usporedba na traci</b> · Povijest od 84 dana. Nagib, kalibracija i oprema mogu se razlikovati.</p>{/if}
  <p><b>Polazno trčanje · {report.anchor.name}</b><br/>{description(report.anchor)}</p>
  <p>{report.start} – {report.end} · {report.coverage.completeDays}/{report.coverage.expectedDays} prethodna cijela dana potpuno arhivirana. Na završni datum ulaze samo potvrđeni raniji počeci.</p>
  <label>Mjerenje povijesti <select bind:value={metric}><option value="paceSecondsPerKm">Tempo pri sličnom pulsu</option><option value="avgHeartRate">Puls pri sličnom tempu</option></select></label>
@@ -57,7 +59,7 @@
  {#if report.missingAnchorFields.length}<p>Polaznom treningu nedostaje {report.missingAnchorFields.map(k=>fields[k]).join(', ')}.</p>{/if}
  {#if report.coverage.completeDays<report.coverage.expectedDays}<p>Arhiva je nepotpuna. Moguće su dodatne aktivnosti.</p>{/if}
  <details><summary>Aktivnosti i uvjeti odabira</summary>
- <p>Isti podtip, udaljenost ±{fmt(report.criteria.distancePercent,0)} %, uspon ±{fmt(report.criteria.ascentMeters,0)} m i {metric==='paceSecondsPerKm'?'prosječni puls ±'+fmt(report.criteria.pulseBpm,0)+' bpm':'tempo ±'+fmt(report.criteria.paceSecondsPerKm,0)+' s/km'} prema polaznom treningu.</p>
+ <p>Isti podtip, udaljenost ±{fmt(report.criteria.distancePercent,0)} %, {treadmill?'uspon nije uvjet':'uspon ±'+fmt(report.criteria.ascentMeters,0)+' m'} i {metric==='paceSecondsPerKm'?'prosječni puls ±'+fmt(report.criteria.pulseBpm,0)+' bpm':'tempo ±'+fmt(report.criteria.paceSecondsPerKm,0)+' s/km'} prema polaznom treningu.</p>
  {#each group.accepted as r}<p><a href="#activity-details" onclick={e=>visit(e,r)}>{description(r)}</a></p>{/each}
  {#each Object.entries(group.reasons) as [key,n]}<div>{reasons[key]??key} · {n}</div>{/each}
  <p>Ruta, podloga, vrijeme, struktura i pauze mogu se razlikovati.</p></details>

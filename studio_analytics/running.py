@@ -71,12 +71,49 @@ def earlier_today(run, current):
     return a < b
 
 
-def classify(reference, candidates, window=7):
+TREADMILL_FIELDS = ('inclinePercent', 'equipmentId', 'calibration', 'speedSource', 'distanceSource')
+
+
+def treadmill_context(run):
+    # Only explicit, activity-scoped evidence; speed/cadence never identify equipment.
+    source = run.get('treadmillContext')
+    source = source if isinstance(source, dict) else {}
+    result = {}
+    for key in TREADMILL_FIELDS:
+        value = source.get(key)
+        if key == 'inclinePercent':
+            value = finite(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+        else:
+            value = value.strip() if isinstance(value, str) else None
+            if not value or value.casefold() == 'unknown':
+                value = None
+        result[key] = value
+    return result
+
+
+def compare_conditions(anchor, member):
+    left, right = treadmill_context(anchor), treadmill_context(member)
+    shared = [k for k in left if left[k] is not None and right[k] is not None]
+    differing = [k for k in shared if left[k] != right[k]]
+    if differing:
+        status = 'different'
+    elif len(shared) == len(left):
+        status = 'confirmed'
+    elif any(v is not None for v in (*left.values(), *right.values())):
+        status = 'partial'
+    else:
+        status = 'unknown'
+    return dict(status=status, fields=right, differingFields=differing)
+
+
+def classify(reference, candidates, window=7, treadmill=False):
     """One reason per rejected row, independently for each matching rule."""
     if not reference.get('isRun') or reference.get('isSauna'):
         return
     first = str(date.fromisoformat(reference['date']) - timedelta(days=window))
-    values = [measured(reference, k) for k in REQUIRED]
+    on_belt = treadmill and reference.get('type') == 'treadmill_running'
+    required = REQUIRED[:3] if on_belt else REQUIRED
+    values = [measured(reference, k) for k in required]
     ids = Counter(str(r.get('id')) for r in candidates)
     for row in candidates:
         key = str(row.get('id', ''))
@@ -96,14 +133,14 @@ def classify(reference, candidates, window=7):
         elif not row.get('isRun') or row.get('isSauna') or not reference.get('isRun') or not reference.get('type') or row.get('type') != reference['type']:
             reason = 'subtype'
         else:
-            other = [measured(row, k) for k in REQUIRED]
+            other = [measured(row, k) for k in required]
             if None in values or None in other:
                 reason = 'missingMeasurement'
             else:
-                distance, pulse, pace, gain = [v - base for v, base in zip(other, values)]
+                distance, pulse, pace = (v - base for v, base in zip(other[:3], values[:3]))
                 if abs(distance) > values[0] * DISTANCE_FRACTION + 1e-8:
                     reason = 'distance'
-                elif abs(gain) > ASCENT_METERS:
+                elif not on_belt and abs(other[3] - values[3]) > ASCENT_METERS:
                     reason = 'ascent'
                 else:
                     yield row, None if abs(pulse) <= PULSE_BPM else 'pulse', None if abs(pace) <= PACE_SECONDS else 'pace'
@@ -134,12 +171,14 @@ def summary(current, values, unit, aggregation='median'):
                 status='missingCurrent' if current is None else 'noReference' if not n else 'available')
 
 
-def explain(reference, candidates, window=7):
+def explain(reference, candidates, window=7, treadmill=False):
+    on_belt = treadmill and reference.get('type') == 'treadmill_running'
+    required = REQUIRED[:3] if on_belt else REQUIRED
     groups = []
     observed = {key: 0 for key in REQUIRED}
     accepted = [[], []]
     rejected = [Counter(), Counter()]
-    for row, pulse_reason, pace_reason in classify(reference, candidates, window):
+    for row, pulse_reason, pace_reason in classify(reference, candidates, window, on_belt):
         if pulse_reason == pace_reason == 'chronology' and row.get('date') == reference['date'] and earlier_today(row, reference) is None:
             pulse_reason = pace_reason = 'unknownStartOrder'
         for key in observed:
@@ -155,7 +194,10 @@ def explain(reference, candidates, window=7):
         for row in rows:
             member = {k: row.get(k) for k in ('id', 'name', 'type', 'date', 'startedAt', 'archivedAt', *REQUIRED)}
             member['isRun'] = True
-            member['differences'] = {k: measured(row, k) - measured(reference, k) for k in REQUIRED}
+            member['differences'] = {k: measured(row, k) - measured(reference, k) for k in REQUIRED
+                                     if measured(row, k) is not None and measured(reference, k) is not None}
+            if on_belt:
+                member['conditions'] = compare_conditions(reference, row)
             members.append(member)
         excluded = sum(rejected[i].values())
         groups.append(dict(metric=metric, accepted=members, acceptedIds=[str(r['id']) for r in rows],
@@ -165,17 +207,17 @@ def explain(reference, candidates, window=7):
     for key, unit in DYNAMICS.items():
         values = [v for row in accepted[1] if (v := measured(row, key)) is not None]
         dynamics[key] = summary(measured(reference, key), values, unit)
-    return dict(activityId=str(reference['id']), date=reference['date'], name=reference.get('name'),
+    return dict(**({'treadmillContext':treadmill_context(reference)} if on_belt else {}),activityId=str(reference['id']), date=reference['date'], name=reference.get('name'),
                 sport='running', subtype=reference.get('type'), archivedAt=reference.get('archivedAt'),
                 start=str(date.fromisoformat(reference['date'])-timedelta(days=window)), end=reference['date'],
-                method=f'prior{window}-run-match-v1', criteria=dict(days=window,distancePercent=DISTANCE_FRACTION*100,
-                ascentMeters=ASCENT_METERS, pulseBpm=PULSE_BPM, paceSecondsPerKm=PACE_SECONDS),
+                method=f'prior{window}-treadmill-recorded-v1' if on_belt else f'prior{window}-run-match-v1', criteria=dict(days=window,distancePercent=DISTANCE_FRACTION*100,
+                ascentMeters=None if on_belt else ASCENT_METERS, pulseBpm=PULSE_BPM, paceSecondsPerKm=PACE_SECONDS),
                 measurementCoverage={key: dict(current=measured(reference,key) is not None, observedRows=n)
-                                     for key,n in observed.items()},
+                                     for key,n in observed.items() if key in required},
                 groups=groups, dynamics=dynamics, dynamicsGroup='avgHeartRate')
 
 
-def archived_history(db, activity_id):
+def archived_history(db, activity_id, treadmill=False):
     from .training import read_activities
     row=db.execute('SELECT activity_date FROM activities WHERE activity_id=? AND is_run=1',(activity_id,)).fetchone()
     if not row:return None
@@ -185,7 +227,8 @@ def archived_history(db, activity_id):
     runs=[r for r in records if r['isRun'] and not r['isSauna']]
     anchor=next((r for r in runs if str(r['id'])==str(activity_id)),None)
     if anchor is None:return None
-    report=explain(anchor,runs,84)
+    on_belt = treadmill and anchor["type"] == "treadmill_running"
+    report=explain(anchor,runs,84,on_belt)
     dates=db.execute('SELECT activity_date,complete,fetched_at FROM analytics_activity_coverage WHERE activity_date BETWEEN ? AND ? ORDER BY activity_date',(str(start),str(day))).fetchall()
     complete=sum(bool(r[1]) for r in dates if r[0]<str(day))
     times=[r[2] for r in dates if r[2]]
@@ -193,9 +236,9 @@ def archived_history(db, activity_id):
     for group in report['groups']:
         groups.append({k:group[k] for k in ('metric','accepted','acceptedIds','count','reasons','status','current','considered')} |
                       {'distinctDates':len({r['date'] for r in group['accepted']})})
-    return dict(method='anchored-run-history-v1',anchor={k:anchor.get(k) for k in ('id','date','startedAt','type','name','isRun',*REQUIRED)},
+    return dict(**({'treadmillContext':report['treadmillContext']} if on_belt else {}),method='anchored84-treadmill-recorded-v1' if on_belt else 'anchored-run-history-v1',anchor={k:anchor.get(k) for k in ('id','date','startedAt','type','name','isRun',*REQUIRED)},
                 start=str(start),end=str(day),sameDayRule='known_earlier_start',criteria=report['criteria'],groups=groups,
-                recordsRead=len(records),missingAnchorFields=[k for k in REQUIRED if measured(anchor,k) is None],
+                recordsRead=len(records),missingAnchorFields=[k for k in report["measurementCoverage"] if measured(anchor,k) is None],
                 coverage=dict(completeDays=complete,expectedDays=84,endDateArchivedComplete=any(r[0]==str(day) and r[1] for r in dates),
                               oldestFetch=min(times,default=None),newestFetch=max(times,default=None)),
                 limitations=['unconfirmed_route_surface_weather','unconfirmed_structure_pauses'])

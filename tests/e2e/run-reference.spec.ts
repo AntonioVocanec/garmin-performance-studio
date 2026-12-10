@@ -71,7 +71,7 @@ for(const width of [320,360,390,1440]){
   let resolveFirst!:()=>void;
   const oldHistory=new Promise<void>(resolve=>{resolveFirst=resolve});
   await page.route('**/api/analytics/running-history/*',async route=>{
-   const id=route.request().url().split('/').pop();
+   const id=new URL(route.request().url()).pathname.split('/').pop();
    if(id==='102'){await oldHistory;return route.fallback()}
    await route.fulfill({json:{ok:true,anchor:runs[1],start:'2026-08-07',end:runs[1].date,
     criteria:{distancePercent:10,ascentMeters:20,pulseBpm:5,paceSecondsPerKm:10},
@@ -116,5 +116,29 @@ for(const width of [320,360,390,1440]){
   releaseDate();
   await expect(page.locator('#compare-run-101')).not.toBeChecked();
   await expect(panel).toHaveCount(0);
+  // Change to a treadmill anchor after the pending outdoor response.
+  const belt={...runs[0],type:'treadmill_running',elevationGain:null};
+  await page.route('**/api/analytics/activities?**',route=>{
+   const q=new URL(route.request().url()).searchParams;
+   const enabled=q.get('treadmill')==='true';
+   return route.fulfill({json:{ok:true,items:[belt],total:1,suggestions:[],comparison:q.get('reference')?{
+    activityId:belt.id,...belt,subtype:belt.type,start:'2026-10-01',end:belt.date,
+    ...(enabled?{treadmillContext:{inclinePercent:null,calibration:null}}:{}),
+    criteria:{days:Number(q.get('windowDays')),distancePercent:10,ascentMeters:enabled?null:20,pulseBpm:5,paceSecondsPerKm:10},
+    groups:[],dynamics:{}}:null}});
+  });
+  await page.getByRole('button',{name:'Pretraži',exact:true}).click();
+  await page.locator('#compare-run-102').check();
+  await page.getByRole('button',{name:'Usporedi zabilježene treninge na traci'}).click();
+  await expect(panel).toContainText('Opisna usporedba na traci');
+  await period.selectOption('7');
+  await expect(panel.locator('h3')).toContainText('7 dana');
+  await expect(panel).toContainText('Opisna usporedba na traci');
+  const beltHistory=page.waitForRequest(r=>r.url().includes('running-history/102?treadmill=true'));
+  await summary.click();
+  await beltHistory;
+  await expect(history.getByRole('combobox')).toBeVisible();
+  await history.getByRole('combobox').selectOption('avgHeartRate');
+  await expect(history).toContainText('Opisna usporedba na traci');
  });
 }

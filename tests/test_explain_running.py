@@ -130,3 +130,28 @@ class ExplainRunningTests(unittest.TestCase):
         self.assertEqual(no['missingAnchorFields'],['elevationGain'])
         self.assertEqual(no['groups'][0]['count'],0)
         self.assertEqual(no['groups'][0]['current'],300)
+
+    def test_treadmill_opt_in_context_and_window(self):
+        target = dict(self.target, type='treadmill_running', elevationGain=None)
+        a = dict(target, id='1', date='2026-12-03', avgHeartRate=145, paceSecondsPerKm=410, distanceMeters=9000)
+        b = dict(a, id='2', avgHeartRate=180, paceSecondsPerKm=320, distanceMeters=11000, elevationGain=0)
+        partial = dict(inclinePercent=0)
+        all_fields = dict(inclinePercent=0, equipmentId='a', calibration='calibrated', speedSource='belt', distanceSource='belt')
+        for days in (7,28,84):
+            for left,right,status in [({}, {}, 'unknown'),(partial,partial,'partial'),
+                                       (partial,dict(inclinePercent=3),'different'),(all_fields,all_fields,'confirmed')]:
+                anchor = dict(target,treadmillContext=left)
+                rows = [dict(a,treadmillContext=right), b, dict(a,id='3',type='running')]
+                before = explain(anchor,rows,days)
+                self.assertEqual(before['groups'][0]['count'],0)
+                r = explain(anchor,rows,days,treadmill=True)
+                pace,hr = r['groups']
+                self.assertEqual((pace['acceptedIds'],hr['acceptedIds']),(['1'],['2']))
+                self.assertEqual((pace['reference'],hr['reference']),(410,180))
+                self.assertEqual(pace['accepted'][0]['conditions']['status'],status)
+                self.assertIsNone(pace['accepted'][0]['elevationGain'])
+                self.assertEqual(hr['accepted'][0]['elevationGain'],0)
+                self.assertEqual(r['dynamics']['strideLength']['count'],1)
+                self.assertIsNone(r['criteria']['ascentMeters'])
+        outdoor = dict(self.target,elevationGain=None)
+        self.assertEqual(explain(outdoor,[self.prior(1)],7,True),explain(outdoor,[self.prior(1)]))
