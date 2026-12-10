@@ -48,11 +48,26 @@ _UPSERT_COVERAGE = """INSERT INTO health_fetches VALUES (?,?,?,?,?) ON CONFLICT(
       AND (excluded.status IS NOT health_fetches.status OR excluded.message IS NOT health_fetches.message))"""
 
 
+def instant(value):
+    """Archive timestamps must identify an instant without guessing a timezone."""
+    try:
+        stamp = datetime.fromisoformat(value)
+        return stamp.astimezone(timezone.utc) if stamp.tzinfo else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 def _observation_rows(day, values, source, fetched_at):
     date.fromisoformat(day)
+    if instant(fetched_at) is None:
+        return
     for metric, value in values.items():
         number = finite(value)
-        if metric in METRICS and number is not None:
+        if number is None or (metric in ('hrv', 'restingHeartRate') and number <= 0):
+            continue
+        if metric == 'sleepSeconds' and number < 0:
+            continue
+        if metric in METRICS:
             yield day, metric, number, source, fetched_at
 
 
@@ -74,7 +89,7 @@ def store_results(core, results, start, end, sleep=None, *, rows=None, intervals
         if not relevant or result.get("_noSourceRead") or (result.get("freshness") == "stale" and not result.get("_attemptedAt")):
             continue
         calendar = days(first, last)
-        fetched = result.get('_fetchedAt') or datetime.now(timezone.utc).isoformat(timespec='seconds')
+        fetched = result.get('_fetchedAt', datetime.now(timezone.utc).isoformat())
         if result.get('ok') and result.get('freshness') != 'stale':
             for row in rows:
                 day = str(row.get('date', ''))[:10]
@@ -82,7 +97,13 @@ def store_results(core, results, start, end, sleep=None, *, rows=None, intervals
                     observations.extend(_observation_rows(day, {k: row.get(k) for k in relevant}, source, fetched))
         status = 'partial' if result.get('partial') else 'available' if result.get('ok') else 'failed'
         message = str(result.get('message') or '')[:200] or None
-        coverage.extend((day, source, result.get('_attemptStatus') or status, result.get('_attemptedAt') or fetched, message) for day in calendar)
+        attempted = result.get('_attemptedAt', fetched)
+        status = result.get('_attemptStatus') or status
+        if instant(attempted) is None:
+            # Only the time of processing is known. A malformed source stamp cannot confirm a value.
+            attempted = datetime.now(timezone.utc).isoformat()
+            status = 'unknown'
+        coverage.extend((day, source, status, attempted, message) for day in calendar)
     if not coverage and not observations:
         return
     with core.archive_connection() as db:

@@ -1707,8 +1707,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const payload = await (startup?.response ?? getDashboard(target, forceRefresh, controller.signal));
       if (controller.signal.aborted || target !== dateInput.value) return;
       if (payload.date !== target) throw new Error("Datum odgovora ne odgovara odabranom danu.");
+      const retainDashboard = snapshot && !hasGarminSources(payload);
+      if (shell.dataset.activeView === "nutrition" || retainDashboard) {
+        // The archive may contain a newer sync attempt even when the displayed dashboard is retained.
+        window.dispatchEvent(new CustomEvent("analytics:archive-updated", {detail: payload}));
+      }
       if(shell.dataset.activeView==="nutrition")return;
-      if(snapshot && !hasGarminSources(payload)){
+      if(retainDashboard){
         showDayState("stale","Garmin trenutačno nije dostupan. Prikazani su posljednji podaci za odabrani dan.");
         if(startup && initialGate)window.dispatchEvent(new Event("dashboard:initial-ready"));
         return;

@@ -560,3 +560,8 @@ main.shell > .quick-nav,.navigation-dock[hidden],.navigation-dock .quick-nav:not
 .shell .navigation-dock .quick-nav a{min-width:44px;min-height:44px;white-space:nowrap;flex-shrink:0;justify-content:center}
 .navigation-dock :is(button,a):focus-visible{outline:2px solid var(--cyan);outline-offset:-3px}
 @media(max-width:768px){.navigation-dock{width:auto}.navigation-dock .dashboard-tab{font-size:var(--text-caption)}}
+
+@media(max-width:340px){
+  .navigation-dock .dashboard-tabs{gap:0;padding-inline:2px}
+  .navigation-dock .dashboard-tab{padding-inline:1px}
+}

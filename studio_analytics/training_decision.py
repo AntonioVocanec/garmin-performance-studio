@@ -1,8 +1,9 @@
 """Read-only, dated training decision support. Policy frozen in TRAINING_DECISION.md."""
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from nutrition.service import NutritionService
-from .recovery_context import DAY, recovery_history
+from .recovery_context import CURRENT_TTL, DAY, recovery_history
+from .health import instant
 from .running import archived_history
 
 METHOD = 'adaptive-training-support-v1'
@@ -119,19 +120,43 @@ def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None,
             journal = dict(date=str(day), fatigue=row[0], updatedAt=row[1], source='daily_journal')
     if mode != 'current':
         feeling = 'unknown'
+    # Four hours since the user's explicit confirmation, independent of dashboard refresh.
+    confirmation = 'not_reported'
+    valid_stamp = (reported_at is not None and reported_at.tzinfo is not None
+                   and reported_at <= now and reported_at.astimezone(LOCAL).date() == day)
+    expiry = None
+    if feeling != 'unknown':
+        if valid_stamp:
+            expiry = reported_at.astimezone(timezone.utc)+timedelta(hours=4)
+            confirmation = 'confirmed' if now < expiry else 'expired'
+        else:
+            confirmation = 'invalid_time'
+        if confirmation != 'confirmed':
+            missing.append(dict(source='feeling', reason='reconfirm'))
     if feeling == 'unknown':
         missing.append(dict(source='feeling', reason='not_reported'))
     seen_plan = any(local_date(p['lastSeen']) == today for p in plans)
     if intent == 'undecided' and not seen_plan:
         missing.append(dict(source='intent', reason='unconfirmed_plan'))
-    status, reasons, alternatives = classify(mode, feeling, intent, seen_plan, eligible,
+    effective = feeling if confirmation == 'confirmed' or feeling in ('pain','ill','fatigued') else 'unknown'
+    status, reasons, alternatives = classify(mode, effective, intent, seen_plan, eligible,
         patterns.get('lowHrvHighRhr', {}).get('consecutive', 0) > 0, bool(windows and windows[0]['load'] is not None))
-    return dict(ok=True, method=METHOD, date=str(day), calculatedAt=now.isoformat(), timezone='Europe/Zagreb', mode=mode,
+    deadlines = []
+    if day >= today:
+        deadlines.append(datetime.combine(today+DAY, time.min, LOCAL))
+    if mode == 'current':
+        deadlines.extend(instant(m['fetchedAt'])+CURRENT_TTL for m in metrics.values()
+                         if m['reference']['freshness']=='fresh')
+        if confirmation == 'confirmed':
+            deadlines.append(expiry)
+    return dict(ok=True, method=METHOD, anchorId=anchor, treadmill=treadmill,
+                nextReviewAt=min(deadlines).isoformat() if deadlines else None, date=str(day), calculatedAt=now.isoformat(), timezone='Europe/Zagreb', mode=mode,
                 status=status, rules=reasons, alternatives=alternatives, missing=missing, metrics=metrics,
                 eligibleMetrics=eligible if mode=='current' else [], patterns=patterns, loads=windows,
                 plans=plans, planSource='runna_plan', intent=intent, feeling=feeling, journal=journal,
                 subjective=dict(date=str(day), source='session_input', value=feeling,
-                                reportedAt=reported_at.isoformat() if feeling!='unknown' and reported_at else None,
+                                confirmation=confirmation,
+                                reportedAt=reported_at.isoformat() if feeling!='unknown' and valid_stamp else None,
                                 onset=None), nutrition=nutrition, longitudinal=longitudinal(db, anchor, min(today,day), treadmill),
                 contextOnly=['nutrition', 'longitudinal', 'journal', 'rpe', 'garmin_indicators'],
                 limitations=['current_archive_revision', 'rhr_final_time_unknown', 'subjective_onset_unknown',

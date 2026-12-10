@@ -1,7 +1,7 @@
 import {test, expect} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
-for (const [width,height] of [[360,800],[390,844],[430,932],[768,1024],[1366,768],[1920,1080]]) {
+for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024],[1366,768],[1920,1080]]) {
  test(`bottom navigation at ${width}x${height}`,async({page},info)=>{
   await page.setViewportSize({width,height});
   await page.emulateMedia({reducedMotion:'reduce'});
@@ -13,7 +13,8 @@ for (const [width,height] of [[360,800],[390,844],[430,932],[768,1024],[1366,768
    expect(await tab.evaluate(el=>{
     const text=document.createRange();text.selectNodeContents(el.lastChild!);
     const label=text.getBoundingClientRect(),target=el.getBoundingClientRect();
-    return label.left>=target.left && label.right<=target.right;
+    const dock=el.closest('.navigation-dock')!.getBoundingClientRect();
+    return label.left>=target.left && label.right<=target.right && target.left>=dock.left && target.right<=dock.right;
    })).toBe(true);
    await tab.click();
    await expect(tab).toHaveAttribute('aria-selected','true');

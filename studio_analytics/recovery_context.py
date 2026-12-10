@@ -3,7 +3,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 
 from .baseline import UNITS, WINDOW, reference
-from .health import METRICS, archived_rows, days
+from .health import METRICS, archived_rows, days, instant
 from .training import daily_loads, read_activities
 
 DAY = timedelta(days=1)
@@ -21,16 +21,19 @@ def tail(values):
     return count
 
 
-def cache_state(day, today, attempt, now):
-    if not attempt:
+CURRENT_TTL = timedelta(minutes=5)
+
+
+def cache_state(day, today, attempt, measured, now):
+    if not attempt or measured is None:
         return 'unknown'
-    if attempt[2] != 'available':
+    attempted = instant(attempt[3])
+    if attempted is None:
+        return 'unknown'
+    if attempt[2] != 'available' or measured != attempted:
         return 'stale'
-    try:
-        age = (now-datetime.fromisoformat(attempt[3])).total_seconds()
-    except (ValueError,TypeError):
-        return 'unknown'
-    return 'fresh' if 0 <= age <= (300 if day == str(today) else 86400) else 'stale'
+    ttl = CURRENT_TTL if day == str(today) else DAY
+    return 'fresh' if measured <= now < measured+ttl else 'stale'
 
 
 def previous_training(db, start, end):
@@ -76,11 +79,14 @@ def recovery_history(db,end,length,today,now=None):
             source = obs[3] if obs else METRICS[metric][0]
             attempt = fetches.get((key,source))
             history = ((k, records[k,metric][2]) for k in days(day-WINDOW*DAY,day-DAY) if (k,metric) in records)
-            ref = reference(metric,day,obs[2] if obs else None,history,cache_state(key,today,attempt,now))
+            measured = instant(obs[4]) if obs else None
+            attempted = instant(attempt[3]) if attempt else None
+            ref = reference(metric,day,obs[2] if obs else None,history,cache_state(key,today,attempt,measured,now))
             status = attempt[2] if attempt else 'unknown'
             metrics[metric] = dict(reference=ref,source=source,fetchedAt=obs[4] if obs else None,
                 attemptStatus=status,attemptedAt=attempt[3] if attempt else None,
-                retained=bool(ref['current'] is not None and status in ('failed','partial') and attempt[3]>=obs[4]),
+                retained=bool(ref['current'] is not None and attempted and measured and
+                              (attempted > measured or (attempted == measured and status == 'failed'))),
                 aligned=ref['current'] is not None)
         refs = {m:v['reference'] for m,v in metrics.items()}
         pos = [refs[m]['position'] for m in UNITS]

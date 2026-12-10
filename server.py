@@ -398,7 +398,7 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
             now = time.monotonic()
             result = {**payload, "_cacheHit": False, "_cacheAgeSeconds": 0,
                       "freshness": "partial" if payload.get("partial") else "fresh",
-                      "_fetchedAt": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+                      "_fetchedAt": datetime.now(timezone.utc).isoformat(timespec="microseconds")}
             with _data_cache_lock:
                 if payload.get("partial") and cached and now - cached[0] < _LKG_TTL and cached[1].get("freshness") in ("fresh", "stale"):
                     result = _cached_snapshot(cache_key, payload) or result
@@ -413,7 +413,8 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
                 result = _cached_snapshot(cache_key, result)
         if not payload.get("ok") or payload.get("partial"):
             # Timestamp the actual read separately from any retained observation.
-            result["_attemptedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            result["_attemptedAt"] = (result["_fetchedAt"] if result.get("freshness") == "partial"
+                                      else datetime.now(timezone.utc).isoformat(timespec="microseconds"))
             result["_attemptStatus"] = "partial" if payload.get("ok") else "failed"
         if result.get("freshness") == "stale" and cached:
             with _data_cache_lock:

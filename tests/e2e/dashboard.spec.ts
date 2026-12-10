@@ -438,8 +438,12 @@ test("quick navigation jumps to a section without covering its heading", async (
   const gearLink = page.getByRole("navigation", { name: "Brza navigacija po dashboardu" }).getByRole("link", { name: "Oprema" });
   await expect(gearLink).toHaveAttribute("aria-current", "location");
   await expect(page).toHaveURL(/#gear-overview$/);
-  await expect.poll(() => page.locator("#gear-overview").evaluate((section) => section.getBoundingClientRect().top)).toBeGreaterThanOrEqual(105);
-  await expect.poll(() => page.locator("#gear-overview").evaluate((section) => section.getBoundingClientRect().top)).toBeLessThan(150);
+  const heading = page.getByRole("heading", { name: "Oprema i istrošenost" });
+  await expect.poll(() => heading.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return rect.top >= 0 && rect.top < 150 && el.contains(hit);
+  })).toBe(true);
 });
 
 test("shows daily activity from quick navigation and opens remaining metrics by direct URL", async ({ page }) => {
