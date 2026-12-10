@@ -31,9 +31,9 @@ def nutrition_recovery(core, start, end):
                 activities.setdefault(activity['date'], []).append(activity)
         loads = daily_loads(db, start, end)
         diaries = {
-            day['date']: day for day in service.trend_days(db, min(start - ONE_DAY, end - WEEK - ONE_DAY), end)
+            day['date']: day for day in service.trend_days(db, min(start - ONE_DAY, end - WEEK - ONE_DAY), end, garmin={}, recorded_only=True)
         }
-        micros = service.diary(db, end - ONE_DAY)['micronutrients']
+        micros = service.diary(db, end - ONE_DAY, garmin={}, include_plans=False)['micronutrients']
         rpe = dict(db.execute(
             'SELECT activity_id, rpe FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',
             (str(start), str(end)),
@@ -92,4 +92,4 @@ def nutrition_recovery(core, start, end):
             'sleepBefore': health.get((key, 'sleepSeconds')), **load, 'workouts': workouts,
             'next': {metric: measurement(day + ONE_DAY, metric) for metric in METRICS},
         })
-    return {'ok': True, 'rows': result, 'micronutrientsBefore': micros}
+    return {'ok': True, 'intakeMethod':'recorded-intake-v1', 'rows': result, 'micronutrientsBefore': micros}

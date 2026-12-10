@@ -53,8 +53,9 @@ def nutrition_context(core,start,end):
         observations={(r[0],r[1]):{'value':r[2],'source':r[3],'fetchedAt':r[4]} for r in db.execute(
             'SELECT * FROM health_observations WHERE observation_date BETWEEN ? AND ?', (str(start),str(end+timedelta(days=1))))}
         rows=[]
-        for day in days(start,end):
-            diary=service.diary(db,date.fromisoformat(day));load=loads[day]
+        for diary in service.trend_days(db,start,end,garmin={},recorded_only=True):
+            day=diary['date']
+            load=loads[day]
             next_day=str(date.fromisoformat(day)+timedelta(days=1))
             targets=diary['targets'];calories=finite(diary['nutrients']['kcal']);carbs=finite(diary['comparableNutrients']['carbs'])
             reasons=[]
@@ -83,7 +84,7 @@ def nutrition_context(core,start,end):
         groups.append({'key':key,'label':label,'days':len(group),'kcal':middle('kcal'),'carbs':middle('carbs'),
             'calorieTargetPercent':median(goals) if goals else None,'carbTargetPercent':median(carb_goals) if carb_goals else None})
     sufficient=all(g['days']>=5 for g in groups)
-    return {'ok':True,'start':str(start),'end':str(end),'rows':rows,'groups':groups if sufficient else [],'eligibleDays':len(eligible),
+    return {'ok':True,'start':str(start),'end':str(end),'rows':rows,'intakeMethod':'recorded-intake-v1','groups':groups if sufficient else [],'eligibleDays':len(eligible),
         'thresholds':{'lowerMax':low,'higherAbove':high},'sufficient':sufficient,
         'note':'Opisna usporedba donje i gornje trećine Garmin loada. Potrebno je najmanje 5 dana u svakoj grupi. Povezanost nije dokaz uzroka.'}
 

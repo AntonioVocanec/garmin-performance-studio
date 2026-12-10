@@ -52,6 +52,15 @@ def create_router(core,detail_loader=None):
             if not db.in_transaction: db.execute('BEGIN')
             return recovery_history(db,end,days,core.iso_today())
 
+    @router.get('/nutrition-patterns')
+    def nutrition_pattern_history(end:date,days:int=28):
+        check(end)
+        if days not in (28,90) or end.year<2: raise HTTPException(422,'Odaberi 28 ili 90 dana.')
+        from .nutrition_patterns import nutrition_patterns
+        with core.archive_connection() as db:
+            if not db.in_transaction: db.execute('BEGIN')
+            return nutrition_patterns(db,end,days,core.iso_today())
+
     @router.get('/nutrition-recovery')
     def nutrition_recovery_history(start: date, end: date):
         check(end)

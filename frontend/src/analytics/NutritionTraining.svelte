@@ -1,4 +1,5 @@
 <script lang="ts">
+ import NutritionPatterns from "./NutritionPatterns.svelte";
  import {analytics, shift, numberText as fmt} from '../lib/analyticsApi';
  import {fmtMicronutrient,nutritionApi, type Energy, type MicronutrientTotal} from '../lib/nutritionApi';
  import {dailyEnergy, type TrendDay} from '../lib/nutritionTrends';
@@ -175,3 +176,5 @@
  .reference-list>div {border-top:1px solid var(--line);padding:.65rem 0}
  .reference-list p {margin:.3rem 0}
 </style>
+
+<NutritionPatterns {date} {revision} {sourceRefresh}/>

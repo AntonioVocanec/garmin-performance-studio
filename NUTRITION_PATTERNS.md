@@ -1,0 +1,17 @@
+# Prehrana, oporavak i izvedba
+
+## Pravila v1 zamrznuta prije pregleda rezultata
+
+Jedan red predstavlja jedan civilni datum D u Europe/Zagreb. Dnevnik i opterećenje pripadaju D−1, oporavak i pojedinačna trčanja D. Prehranu čine spremljeni, neponišteni dnevnički zapisi. Realizirana porcija je već dnevnički zapis. Aktivni planovi prikazuju se zasebno. Potvrda potpunosti i potpunost vrijednosti dva su odvojena uvjeta. Prazan potvrđeni dnevnik prikazuje evidentirani zbroj nula. Takav dan ne ulazi u skupne usporedbe. Fotografije nisu dokaz količine unosa.
+
+Tri unaprijed odabrana opisa povezuju energiju s odstupanjem HRV-a, usporedive ugljikohidrate s odstupanjem trajanja sna te proteine s odstupanjem RHR-a. Za svaki par uključujemo samo potvrđene, neprazne dnevnike s potpunom vrijednošću odabranog nutrijenta, aktualnim mjerenjem i njegovom kanonskom referencom te poznatim opterećenjem prethodnog dana. Isključujemo procijenjene vrijednosti odabranog nutrijenta. Granica je medijan unosa tih datuma. Strogo manje i strogo veće vrijednosti čine dvije skupine, jednakosti se broje zasebno. Svaka skupina treba ≥10 datuma i ≥14 dana između prvog i posljednjeg datuma. Ishod i opterećenje prikazujemo kao medijan i kvartile. Uspoređujemo distribucije opterećenja, dane bez treninga te prateću energiju i ugljikohidrate. Skupine prikazuju opažene razlike bez pripisivanja uzroka. Svaki datum ima jednu težinu, neovisno o broju treninga.
+
+Koristimo arhivsku osnovu tempa i 7-dnevni klasifikator za prethodna trčanja. Dnevni prikaz čuva pojedinačne treninge i njihove podtipove. Povijesne zdravstvene reference koriste prior28-median-q7-v1. Arhivski datumi opisuju sažetke i njihove trenutno spremljene revizije. Vrijeme obroka u odnosu na početak noći te jutarnje vrijeme RHR-a nisu zajamčeni.
+
+## Čitanje i dostupnost
+
+Za izvedbu se prikazuju pojedinačne aktivnosti. U skupnom računu jedan datum uvijek je jedan red. Ruta /api/analytics/nutrition-patterns prihvaća završni datum i 28 ili 90 dana. Polje coverage razlikuje samostalnu dostupnost mjerenja od zajedničke dostupnosti, pairs sadrži presjek potvrđenog dnevnika i potpunog nutrijenta sa svakom zdravstvenom usporedbom, a pairwise ostale parove varijabli. allRequired zahtijeva svih pet nutritivnih vrijednosti, tri zdravstvene usporedbe i poznato prethodno opterećenje. withComparableRun dodatno zahtijeva referencu barem jednog trčanja.
+
+Retrospektivni potrošači /nutrition-training i /nutrition-recovery koriste recorded-intake-v1. Zadano čitanje dnevnika i trendova za planiranje zadržava aktivne planove. Kvaliteta svakog nutrijenta razlikuje poznati zbroj od potpune vrijednosti unosa. Podrijetlo pojedine stare deklaracije može biti nepoznato. Mikronutrijenti koriste snimku dnevničkog zapisa ili dostupne smrznute nutritivne vrijednosti konkretne verzije hrane i sastojaka. Kada starija porcija nema pohranjene mikronutrijente u zapisu, osnovna analitika ne otvara cijelu šaržu radi rekonstrukcije. Na pregledanoj snimci dnevni mikronutritivni zbrojevi podudaraju se s dnevničkim zbrojevima evidentirane hrane na svih 12 datuma s unosom.
+
+Povijesna razdoblja ciljeva vrijede od njihova effective_date. Automatski kalorijski cilj čita se samo iz lokalno finaliziranog zapisa. Usporedba ugljikohidrata koristi comparableNutrients i eu_available. Procjena iz ukupnih ugljikohidrata i vlakana ostaje označena kao procjena. Nisu korišteni g/kg ni procjena energetske dostupnosti.
