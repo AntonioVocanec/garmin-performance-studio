@@ -3,7 +3,7 @@
  import DiaryCoverage from "./DiaryCoverage.svelte";
  import {analytics,hoursMinutes,numberText as fmt,type PersonalReference} from '../lib/analyticsApi';
  let {date,revision,sourceRefresh,subtype,treadmill}:{date:string;revision:number;sourceRefresh:number;subtype?:string;treadmill:boolean}=$props();
- type M={value:string|null;knownSum:string|null;unit:string;covered:number;total:number;estimated:boolean};
+ type M={recorded?:{value:string|null;knownSum:string|null;covered:number;estimated:boolean};value:string|null;knownSum:string|null;unit:string;covered:number;total:number;estimated:boolean};
  type Food={date:string;complete:boolean;entryCount:number;realized:number;pending:Record<string,{entries:number;portions:number}>;metrics:Record<string,M>;targets:Record<string,unknown>;sources:string[]};
  type Run={id:string;name:string;type:string;distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;avgHeartRate:number|null;trainingLoad:number|null;rpe:number|null;paceReference:number|null;pulseReference:number|null};
  type Day={date:string;food:Food;health:Record<string,{reference:PersonalReference;source:string;fetchedAt:string|null}>;previousTraining:{date:string;load:number|null;activityCoverage:boolean;activityCount:number};workouts:Run[]};
@@ -12,8 +12,13 @@
  type Pattern={nutrient:string;outcome:string;eligible:number;counts:number[];spans:number[];ties:number;threshold:number|null;groups:Group[]};
  type PerformancePattern={metric:string;nutrient:string;pairs:number;spanDays:number;direction:'lowerAfterHigher'|'higherAfterHigher'|null;counts:Record<string,number>};
  type Report={performancePatterns?:PerformancePattern[];start:string;end:string;expected:number;coverage:Record<string,number>;pairs:Record<string,Record<string,number>>;rows:Day[];patterns:Pattern[]};
- const names:Record<string,string>={kcal:'Energija',carbs:'Usporedivi ugljikohidrati',protein:'Proteini',fat:'Masti',fiber:'Vlakna',hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna'};
+ const names:Record<string,string>={kcal:'Energija',recordedCarbs:'Ugljikohidrati prema dnevniku',carbs:'Ugljikohidrati po EU definiciji',protein:'Proteini',fat:'Masti',fiber:'Vlakna',hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna'};
  let open=$state(false),span=$state(lastSpan),report=$state<Report|null>(null),focus=$state(''),error=$state(''),retry=$state(0);
+ const recordedDays=$derived((report?.rows??[]).filter(({food})=>
+   food.complete && food.entryCount>0 && food.metrics.carbs.recorded?.value!=null
+   && food.metrics.carbs.recorded.covered===food.entryCount));
+ const recordedPairs=$derived(Object.fromEntries(['hrv','restingHeartRate','sleepSeconds'].map(key=>
+   [key,recordedDays.filter(day=>day.health[key]?.reference.delta!=null).length])));
  let row=$derived(report?.rows.find(r=>r.date===focus));
  $effect(()=>{
    revision;sourceRefresh;retry;
@@ -39,15 +44,19 @@
  <label>Razdoblje evidencije <select bind:value={span}><option value={28}>28 dana</option><option value={90}>90 dana</option></select></label>
  {#if error}<p role="alert">{error} <button onclick={()=>retry++}>Pokušaj ponovno</button></p>{:else if !report||!row}<p role="status">Učitavanje lokalne evidencije…</p>{:else}
  <DiaryCoverage start={report.start} end={report.end} expected={report.expected}
-   coverage={report.coverage} pairs={report.pairs} {names}/>
+   coverage={{...report.coverage,recordedCarbs:recordedDays.length}} pairs={{recordedCarbs:recordedPairs,...report.pairs}} {names}/>
  <label>Datum oporavka i izvedbe <select bind:value={focus}>{#each [...report.rows].reverse() as d}<option value={d.date}>{d.date}</option>{/each}</select></label>
  <h4>Prehrana · {row.food.date}</h4>
  <p>{row.food.complete?'Potvrđen dnevnik':'Nepotvrđen dnevnik'} · {row.food.entryCount} evidentiranih unosa, uključujući {row.food.realized} realiziranih planova.
  {#if !row.food.entryCount}{row.food.complete?'Potvrđen dnevnik s nultim evidentiranim unosom.':'Nema evidentiranih unosa.'}{/if}</p>
- {#each Object.entries(row.food.metrics) as [k,m]}<div>{names[k]} · {fmt(m.value??m.knownSum)} {m.unit}
+ {#each Object.entries(row.food.metrics) as [k,m]}
+ {#if k==='carbs' && m.recorded}
+ <div>Ugljikohidrati prema dnevniku · {m.recorded.value!=null?fmt(m.recorded.value)+' g':m.recorded.knownSum!=null?'najmanje '+fmt(m.recorded.knownSum)+' g':'—'} · {m.recorded.covered}/{m.total} zapisa{m.recorded.estimated?' · s procjenom':''}</div>
+ {/if}
+ <div>{names[k]} · {fmt(m.value??m.knownSum)} {m.unit}
  {m.value==null?(m.knownSum==null?' · nepoznato':' · djelomični zbroj') : ''}{m.estimated?' · s procjenom':''} · {m.covered}/{m.total} zapisa</div>{/each}
  <p>Datirani ciljevi · {fmt(row.food.targets.calories)} kcal · ugljikohidrati {fmt(row.food.targets.carbs)} g · proteini {fmt(row.food.targets.protein)} g · masti {fmt(row.food.targets.fat)} g.
- Ugljikohidrati su usklađeni s EU definicijom raspoloživih ugljikohidrata. Preostale planirane porcije · {fmt(row.food.pending.planned?.portions??0)}; pripremljene · {fmt(row.food.pending.prepared?.portions??0)}.</p>
+ Cilj za ugljikohidrate koristi EU definiciju raspoloživih ugljikohidrata. Preostale planirane porcije · {fmt(row.food.pending.planned?.portions??0)}; pripremljene · {fmt(row.food.pending.prepared?.portions??0)}.</p>
  <a href="#nutrition-overview" onclick={()=>diary(row!.food.date)}>Otvori dnevnik za {row.food.date}</a>
  <h4>Prethodno opterećenje · {row.previousTraining.date}</h4>
  <p>{fmt(row.previousTraining.load)} · evidentirane aktivnosti {row.previousTraining.activityCount} · {row.previousTraining.activityCoverage?'potpun popis':'nepotpun popis'}.</p>

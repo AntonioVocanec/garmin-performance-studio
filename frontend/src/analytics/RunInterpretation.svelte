@@ -2,8 +2,8 @@
  import {numberText as fmt} from '../lib/analyticsApi';
 
  type CarbComparison = {
-   reason?:string|null; delta:number|null; availableDays:number; referenceDays:number;
-   estimatedDays:number; current:{estimated:boolean}; reference:number|null;
+   basis?:'recorded'; reason?:string|null; delta:number|null; availableDays:number; referenceDays:number;
+   estimatedDays:number; current:{estimated:boolean;recorded?:{value:string|null;covered:number;estimated:boolean};total?:number}; reference:number|null;
  };
  type Group = {
    delta:number|null; current:number|null; reference:number|null; threshold:number;
@@ -57,12 +57,15 @@
   {/if}
   {/if}
   <h5>Jesu li ugljikohidrati imali ulogu?</h5>
-  {#if carbs && carbs.delta!==null}
-   <p>{carbs.delta===0?'Dan prije treninga unos je bio jednak referentnom medijanu.':'Dan prije treninga unos je bio '+fmt(Math.abs(carbs.delta))+' g '+(carbs.delta>0?'veći':'manji')+' od referentnog medijana ('+fmt(carbs.reference)+' g).'} Usporedivi dnevnici: {carbs.availableDays} od {carbs.referenceDays}.{carbs.current.estimated||carbs.estimatedDays?' Usporedba uključuje procjenu.':''} Jedan trening ne može pokazati je li unos utjecao na {outcome}.</p>
-  {:else}
-   <p>{#if carbs?.reason==='empty_current_diary'}Dnevnik dana prije treninga je prazan. {:else if carbs?.reason==='unconfirmed_current_diary'}Dnevnik dana prije treninga još nije potvrđen. {:else if carbs?.reason==='incomplete_current_nutrient'}Za prethodni dan nedostaje potpun zbroj ugljikohidrata na istoj osnovi. {/if}{#if carbs}Usporedivi referentni dnevnici: {carbs.availableDays} od {carbs.referenceDays}. {/if}Nema dovoljno podataka za zaključak o vezi unosa i {isPace?'tempa':'pulsa'}.</p>
+  {#if carbs?.basis==='recorded' && carbs.current.recorded?.value!=null}
+   <p>U dnevniku prethodnog dana evidentirano je <b>{fmt(carbs.current.recorded.value)} g</b> ({carbs.current.recorded.covered}/{carbs.current.total} unosa).</p>
   {/if}
-  <p class="next"><b>Što pratiti</b> · {carbs?.delta!=null?'U povijesti usporedi više trčanja sa sličnim snom i prethodnim opterećenjem.':'Za iduća slična trčanja potvrdi dnevnik prethodnog dana i upiši ugljikohidrate na istoj osnovi. Prati ponavlja li se razlika uz sličan san i opterećenje.'}</p>
+  {#if carbs && carbs.delta!==null}
+   <p>{carbs.delta===0?'Dan prije treninga unos je bio jednak referentnom medijanu.':'Dan prije treninga unos je bio '+fmt(Math.abs(carbs.delta))+' g '+(carbs.delta>0?'veći':'manji')+' od referentnog medijana ('+fmt(carbs.reference)+' g).'} {carbs.basis==='recorded'?'Potvrđeni dnevnici s evidentiranim zbrojem':'Usporedivi dnevnici'}: {carbs.availableDays} od {carbs.referenceDays}.{(carbs.basis==='recorded'?carbs.current.recorded?.estimated:carbs.current.estimated)||carbs.estimatedDays?' Usporedba uključuje procjenu.':''} {#if carbs.basis==='recorded'}Izvori mogu različito računati vlakna. {/if}Jedan trening ne može pokazati je li unos utjecao na {outcome}.</p>
+  {:else}
+   <p>{#if carbs?.reason==='empty_current_diary'}Dnevnik dana prije treninga je prazan. {:else if carbs?.reason==='unconfirmed_current_diary'}Dnevnik dana prije treninga još nije potvrđen. {:else if carbs?.reason==='incomplete_current_nutrient'}Dio unosa prethodnog dana nema evidentiranu količinu ugljikohidrata. {/if}{#if carbs}{carbs.basis==='recorded'?'Potvrđeni referentni dnevnici s evidentiranim zbrojem':'Usporedivi referentni dnevnici'}: {carbs.availableDays} od {carbs.referenceDays}. {/if}Nema dovoljno podataka za zaključak o vezi unosa i {isPace?'tempa':'pulsa'}.</p>
+  {/if}
+  <p class="next"><b>Što pratiti</b> · {carbs?.delta!=null || carbs?.current.recorded?.value!=null && carbs.reason==='no_usable_reference_diaries'?'U povijesti usporedi više trčanja sa sličnim snom i prethodnim opterećenjem.':'Za iduća slična trčanja potvrdi dnevnik prethodnog dana i upiši ugljikohidrate na istoj osnovi. Prati ponavlja li se razlika uz sličan san i opterećenje.'}</p>
  {/if}
 </aside>
 

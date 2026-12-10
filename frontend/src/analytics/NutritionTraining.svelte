@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+ import {diaryCarbContrast} from '../lib/diaryCarbContrast';
  import RunInterpretation from './RunInterpretation.svelte';
  import WorkoutSummary from './WorkoutSummary.svelte';
  import NutritionPatterns from './NutritionPatterns.svelte';
@@ -14,7 +15,7 @@
  type Food={date:string;complete:boolean;entryCount:number;metrics:Record<string,Metric>;pending?:Record<string,number>;contributions?:Record<'kcal'|'carbs',Contribution[]>};
  type Run={id:string;name:string;date:string;type:string;isRun:boolean;paceSecondsPerKm:number|null;avgHeartRate:number|null;rpe:number|null};
  type Context={metrics:Record<string,{reference:PersonalReference}>;previousTraining:{date:string;load:number|null;activityCoverage:boolean;activityCount:number}};
- type Contrast={current:Metric;reference:number|null;delta:number|null;availableDays:number;referenceDays:number;estimatedDays:number;reason?:string|null};
+ type Contrast={basis?:'recorded';current:Metric;reference:number|null;delta:number|null;availableDays:number;referenceDays:number;estimatedDays:number;reason?:string|null};
  type ContextContrast={reference:number|null;knownDates:number;totalDates:number;delta:number|null};
  type Group={metric:string;count:number;distinctDates:number;current:number|null;reference:number|null;delta:number|null;
    unit:string;status:string;threshold:number;mad:number|null;notable:boolean;direction:string|null;
@@ -52,6 +53,11 @@
    void analytics<Report>('/training-nutrition?'+query,controller.signal).then(result=>{
      if(controller.signal.aborted)return;
      if(result.date!==day){error=true;return;}
+     for(const workout of result.workouts){
+       for(const group of workout.groups){
+         group.nutrition.carbs=diaryCarbContrast(group.nutrition.carbs,result.food,group.references);
+       }
+     }
      report=result;
      if(selectionDay!==day||!result.workouts.some(w=>w.run.id===id)){
        id=result.workouts[0]?.run.id??'';
@@ -103,7 +109,7 @@
   {/if}
   {#if recorded.estimated}<small>Evidentirani zbroj uključuje procjenu.</small>{/if}
   {#if metric.value===null && metric.total>0}
-   <small>Za usporedbu na istoj osnovi: {metric.covered} od {metric.total} unosa.</small>
+   <small>Preračun prema EU definiciji moguć je za {metric.covered} od {metric.total} unosa.</small>
   {:else if metric.value!==null && (metric.estimated || Number(metric.value)!==Number(recorded.value))}
    <small>Usporedivi zbroj {metricValue(metric.value,metric.unit)}{metric.estimated?' · uključuje preračun ili procjenu':''}.</small>
   {/if}
@@ -121,12 +127,12 @@
  {#each nutrients as [key,label]}
   {@const item=group.nutrition[key]}
   <div><dt>{label}</dt><dd>{@render foodMetric(item.current)}
-   <small>{key==='carbs'?'Usporediva referenca':'Referenca'} {metricValue(item.reference,item.current.unit)} · {item.availableDays} od {item.referenceDays} dnevnika{item.estimatedDays?(key==='carbs'?' · s preračunom ili procjenama':' · s procjenama'):''}</small>
+   <small>{item.basis==='recorded'?'Medijan prema dnevnicima':key==='carbs'?'Referenca prema EU definiciji':'Referenca'} {metricValue(item.reference,item.current.unit)} · {item.availableDays} od {item.referenceDays} dnevnika{item.estimatedDays?(key==='carbs' && item.basis!=='recorded'?' · s preračunom ili procjenama':' · s procjenama'):''}</small>
    {#if item.delta!==null}
     <small>{item.delta===0?'Jednako referentnom medijanu':metricValue(Math.abs(item.delta),item.current.unit)+' '+(item.delta>0?'više':'manje')+' od medijana'}</small>
-   {:else if key==='carbs' && item.reason==='incomplete_current_nutrient'}
-    <small>Usporedba nije dostupna jer nedostaje potpuni zbroj na istoj osnovi.</small>
+
    {:else if item.reason}<small>{dietReasons[item.reason]}</small>{/if}
+   {#if item.basis==='recorded' && item.availableDays>0}<small>Usporedba koristi grame kako su upisani. Izvori mogu različito računati vlakna.</small>{/if}
   </dd></div>
  {/each}
  </dl>
