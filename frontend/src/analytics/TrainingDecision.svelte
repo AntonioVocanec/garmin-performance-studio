@@ -20,7 +20,7 @@
  const reasons:Record<string,string>={reported_pain:'Prijavio/la si novu bol.',reported_ill:'Prijavio/la si simptome bolesti.',reported_fatigue:'Evidentiran je izražen umor.',joint_iqr:'Današnji HRV je ispod osobnog Q1, a puls u mirovanju iznad Q3.',rest_intent:'Odabrao/la si odmor.',documented_context:'Dostupna su tri osobna usporediva mjerenja i prethodno opterećenje.',date:'Vrijeme odluke i vrijeme kasnijeg osvježavanja mogu se razlikovati.',missing_current:'nedostaje mjerenje',missing_reference:'nedovoljno datuma za referencu',reconfirm:'potrebna ponovna potvrda osjećaja',source_unconfirmed:'svježina ili uspjeh sinkronizacije nisu potvrđeni',incomplete_archive:'nepotpun dnevni zbroj',not_reported:'bez aktualnog unosa',unconfirmed_plan:'namjera još nije potvrđena'};
  const options:Record<string,string>={assess_symptoms:'Procijeni simptome prije razmatranja treninga. Za novu bol ili simptome bolesti potraži stručni savjet. Kod ozbiljnih simptoma, primjerice iznenadne jake boli u prsima ili naglih teškoća s disanjem, u Hrvatskoj nazovi 194 ili 112.',keep_rest:'Zadrži planirani odmor.',lighter:'Razmotri lakši intenzitet.',shorter:'Razmotri kraće trajanje.',rest:'Razmotri odmor.',check_feeling:'Provjeri kako se trenutačno osjećaš.',review_records:'Provjeri dostupne zapise i njihovu svježinu.',choose_intent:'Odaberi što planiraš.',user_choice:'Trajanje i intenzitet odaberi prema planu i stvarnom osjećaju.'};
  const labels:Record<string,string>={hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna',feeling:'Osjećaj',intent:'Namjera',previous_training:'Prethodno opterećenje',paceSecondsPerKm:'Tempo',avgHeartRate:'Puls',averageCadence:'Kadenca',groundContactTime:'Kontakt s podlogom',verticalOscillation:'Vertikalna oscilacija',verticalRatio:'Vertikalni omjer',strideLength:'Duljina koraka',averagePower:'Snaga'};
- const positions:Record<string,string>={below:'ispod IQR-a',above:'iznad IQR-a',within:'unutar IQR-a'};
+ const positions:Record<string,string>={below:'Ispod tvog uobičajenog raspona',above:'Iznad tvog uobičajenog raspona',within:'U tvom uobičajenom rasponu'};
  const drafts=new Map<string,{intent:string;feeling:string;reportedAt:string|null}>();
  let opened=$state(false),day=$state(''),intent=$state('undecided'),feeling=$state('unknown'),report=$state<Report|null>(null),error=$state('');
  let reportedAt=$state<string|null>(null);
@@ -162,9 +162,15 @@
        <dd class="metric-value">{metricValue(m.reference.current,m.reference.unit)}</dd>
        <dd class="metric-baseline">Medijan {metricValue(m.reference.median28d,m.reference.unit)}</dd>
        {#if m.reference.position}<dd class="metric-position">{positions[m.reference.position]}</dd>{/if}
+       {#if m.reference.typical}<dd class="metric-range">Osobni raspon: {metricValue(m.reference.typical[0],m.reference.unit)} – {metricValue(m.reference.typical[1],m.reference.unit)}</dd>{/if}
       </div>
      {/each}
     </dl>
+    <details class="range-help">
+     <summary>Što znači „u tvom uobičajenom rasponu” (IQR)?</summary>
+     <p>Za svako mjerenje zasebno uzimamo tvoje zabilježene vrijednosti iz 28 dana prije odabranog datuma. Interkvartilni raspon (IQR) obuhvaća srednjih 50 % tih vrijednosti, od 25. do 75. percentila. Medijan je središnja vrijednost kad mjerenja poredaš od najmanjeg do najvećeg.</p>
+     <p>Vrijednost između granica ili na samoj granici prikazujemo kao uobičajenu za tebe. Vrijednost ispod ili iznad raspona govori u kojem smjeru odstupa od tvojih nedavnih mjerenja. Za izračun raspona potrebno je barem 7 dana s mjerenjem, a za usporedbu i mjerenje za odabrani dan.</p>
+    </details>
    {/if}
    {#if report.loads.length}<p class="previous-load">Prethodni dan · opterećenje <strong>{report.loads[0].load===null?'nedostupno':numberText(report.loads[0].load)}</strong> · {report.loads[0].recordedActivities} evidentiranih aktivnosti</p>{/if}
 
@@ -294,7 +300,12 @@
  .metric-item{min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
  .metric-item dt{font-size:var(--text-detail);font-weight:600}
  .metric-value{font-size:1.2rem;font-weight:700}
- .metric-position{font-size:var(--text-caption)}
+ .metric-position,.metric-range{font-size:var(--text-caption)}
+ .metric-range{grid-column:1/-1;color:var(--muted)}
+ .range-help{font-size:var(--text-detail)}
+ .range-help summary{min-height:44px;align-content:center;color:var(--cyan);cursor:pointer}
+ .range-help summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+ .range-help p{max-width:80ch;margin:.4rem 0;color:var(--muted)}
  .previous-load{font-size:var(--text-detail);color:var(--muted)}
  .previous-load strong{color:var(--text)}
  .decision-footer{border-top:1px solid var(--line);padding-top:8px}

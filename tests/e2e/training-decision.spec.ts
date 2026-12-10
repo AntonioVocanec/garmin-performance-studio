@@ -34,7 +34,7 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  const sleep=box.locator('.metric-item').filter({hasText:'Trajanje sna'});
  await expect(sleep.locator('.metric-value')).toHaveText('7 h 1 min');
  await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
- await expect(sleep.locator('.metric-position')).toHaveText('iznad IQR-a');
+ await expect(sleep.locator('.metric-position')).toHaveText('Iznad tvog uobičajenog raspona');
  await expect(feel).toHaveCount(0);
  await date.fill(today);await date.dispatchEvent('change');
  await expect(box).toContainText('Planirani odmor.');
@@ -80,7 +80,7 @@ test('decision groups its plan, recovery measurements and source details', async
      plans: [{title: 'Rolling 400s', distanceKm: 10.9, durationMinSeconds: 3000, durationMaxSeconds: 3600, lastSeen: '2026-12-10T04:50:01+01:00'}],
    });
    Object.assign(payload.metrics.hrv.reference, {current: 85, median28d: 86, position: 'within'});
-   Object.assign(payload.metrics.restingHeartRate.reference, {current: 44, median28d: 43, position: 'within'});
+   Object.assign(payload.metrics.restingHeartRate.reference, {current: 44, median28d: 43, typical: [41, 44], position: 'within'});
    Object.assign(payload.metrics.sleepSeconds.reference, {current: 23340, median28d: 23340, position: 'within'});
    Object.assign(payload.loads[0], {start: '2026-12-09', end: '2026-12-09', load: 110.35958862304688, recordedActivities: 2});
    Object.assign(payload.metrics.hrv, {source: 'hrv', attemptedAt: '2026-12-10T18:56:51Z', fetchedAt: '2026-12-10T18:56:51Z', attemptStatus: 'available'});
@@ -98,6 +98,13 @@ test('decision groups its plan, recovery measurements and source details', async
  await expect(sleep.locator('.metric-value')).toHaveText('6 h 29 min');
  await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
  await expect(box.getByText('110,4', {exact: true})).toBeVisible();
+ const pulse = box.locator('.metric-item').filter({hasText: 'Puls u mirovanju'});
+ await expect(pulse).toContainText('U tvom uobičajenom rasponu');
+ await expect(pulse).toContainText('41 bpm – 44 bpm');
+ const help = box.locator('.range-help');
+ await help.locator('summary').focus();
+ await page.keyboard.press('Enter');
+ await expect(help.getByText(/srednjih 50 %/)).toBeVisible();
  const source = box.locator('.sources');
  const lastSeen = source.getByText(/Posljednji zapis · 10\. 12\. 2026\./);
  await expect(lastSeen).toBeHidden();
