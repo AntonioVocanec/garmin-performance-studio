@@ -1,0 +1,52 @@
+{
+  "releaseId": "GPS-20261210-training-decision-polish-01",
+  "verifiedAt": "2026-12-10T19:54:46.419751+01:00",
+  "resources": {
+    "loopback": {
+      "files": 104,
+      "previousHashedAssets": 28,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 104,
+      "previousHashedAssets": 28,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 40,
+    "unchangedTables": 40,
+    "concurrentDifferences": []
+  },
+  "status": "DEPLOYED & VERIFIED",
+  "sourceCommit": "91157af36bd52d9f01d074d857b2a44bca12466f",
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "chromium": 18,
+    "firefox": 18,
+    "additionalChromiumViewportCheck": 1
+  },
+  "browser": {
+    "chromiumPasses": 2,
+    "date": "2026-12-09",
+    "sleep": "7 h 1 min",
+    "median": "6 h 29 min",
+    "priorLoad": "102,3",
+    "viewports": [
+      1366,
+      390
+    ],
+    "origins": [
+      "loopback",
+      "tailscale"
+    ],
+    "actualDecisionApi": true,
+    "dashboardFixture": true,
+    "userWrites": 0,
+    "physicalDevices": "OPEN"
+  }
+}
