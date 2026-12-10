@@ -1,0 +1,40 @@
+{
+  "compute": {
+    "n": 20,
+    "medianMs": 7.304449987714179,
+    "maxMs": 10.571399994660169,
+    "selects": 12
+  },
+  "localAPI": {
+    "n": 20,
+    "medianMs": 13.662949990248308,
+    "maximumMs": 44.014600018272176
+  },
+  "browserQA": {
+    "p13": {
+      "count": 8,
+      "overviewMedianMs": 284.33415000000036,
+      "initialDecisionRequests": 0
+    },
+    "p14": {
+      "count": 8,
+      "overviewMedianMs": 289.52464999999984,
+      "initialDecisionRequests": 0,
+      "disclosureMedianMs": 183.27335000000016,
+      "requestsPerDisclosure": [
+        1
+      ]
+    }
+  },
+  "foreignCalls": {
+    "garmin": 0,
+    "fit": 0,
+    "ai": 0
+  },
+  "anchor": "none",
+  "explicitAnchorApi": {
+    "n": 5,
+    "medianMs": 20.008199993753806,
+    "agreesWithHistory": true
+  }
+}

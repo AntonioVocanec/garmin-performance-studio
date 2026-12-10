@@ -1,0 +1,143 @@
+{
+  "status": "DEPLOYED & VERIFIED",
+  "sourceCommit": "179f1d1b64ef44fcfc084deadac2ee495fa1d036",
+  "previousSource": "823ada206878b44cb300c8177ea84fd9a8b9031c",
+  "method": "adaptive-training-support-v1",
+  "period": [
+    "2025-12-11",
+    "2026-12-10"
+  ],
+  "calendarDays": 365,
+  "coverage": {
+    "hrv": 118,
+    "restingHeartRate": 123,
+    "sleepSeconds": 235,
+    "allHealth": 118,
+    "load1": 363,
+    "load3": 357,
+    "load7": 345,
+    "rpePrior": 1,
+    "runnaDates": 38,
+    "dailyFatigue": 0,
+    "recorded": 12,
+    "confirmed": 5,
+    "joint": 3,
+    "groups": 0,
+    "confirmedComparableCarbs": 0
+  },
+  "carbAudit": {
+    "entries": 42,
+    "days": 5,
+    "versions": 23,
+    "reasons": {
+      "bez količine UH": 0,
+      "nepoznata definicija": 37,
+      "bez vlakana": 19,
+      "bez dokumentirane osnove": 13,
+      "ograničena pretvorba ukupnih UH": 5,
+      "procjena": 0
+    }
+  },
+  "qa": {
+    "backend": 269,
+    "chromiumFull": 248,
+    "additionalLateDateAndWidths": true,
+    "firefoxTargeted": [
+      "daily decision",
+      "recovery context",
+      "nutrition patterns",
+      "delayed date and widths"
+    ],
+    "typecheckErrors": 0,
+    "typecheckWarnings": 0,
+    "productionBuild": true,
+    "physicalAndroid": "unverified"
+  },
+  "deployment": {
+    "resourceChecks": {
+      "loopback": 66,
+      "tailscale": 66
+    },
+    "sqlite": {
+      "version": 18,
+      "integrity": "ok",
+      "foreignKeyViolations": 0,
+      "unchangedNutritionTables": 30,
+      "concurrentAdditions": {},
+      "allPreviousRowsPreserved": true
+    },
+    "smokeRuns": 4,
+    "serverErrors": 0,
+    "otherArchiveTables": {
+      "runna_plan": {
+        "missingKeys": 0,
+        "previousRowsUpdated": 136
+      },
+      "activities": {
+        "missingKeys": 0,
+        "previousRowsUpdated": 0
+      },
+      "daily_journal": {
+        "missingKeys": 0,
+        "previousRowsUpdated": 0
+      },
+      "life_events": {
+        "missingKeys": 0,
+        "previousRowsUpdated": 0
+      },
+      "activity_rpe": {
+        "missingKeys": 0,
+        "previousRowsUpdated": 0
+      },
+      "blood_lab_reports": {
+        "missingKeys": 0,
+        "previousRowsUpdated": 0
+      },
+      "health_observations": {
+        "missingKeys": 0,
+        "previousRowsUpdated": 439
+      },
+      "health_fetches": {
+        "missingKeys": 0,
+        "previousRowsUpdated": 224
+      },
+      "analytics_activity_snapshots": {
+        "missingKeys": 0,
+        "previousRowsUpdated": 732
+      },
+      "analytics_activity_coverage": {
+        "missingKeys": 0,
+        "previousRowsUpdated": 365
+      }
+    },
+    "changedArchiveColumns": {
+      "runna_plan": {
+        "last_seen": 136
+      },
+      "health_observations": {
+        "fetched_at": 439
+      },
+      "health_fetches": {
+        "attempted_at": 224
+      },
+      "analytics_activity_snapshots": {
+        "fetched_at": 732
+      },
+      "analytics_activity_coverage": {
+        "fetched_at": 365
+      }
+    }
+  },
+  "limits": [
+    "historical revisions only",
+    "prospective utility unverified",
+    "Runna last seen is not confirmation of current calendar membership",
+    "session-only explicit feeling and intent",
+    "D: is local secondary media"
+  ],
+  "supportDecisionExternalReads": {
+    "garmin": 0,
+    "fit": 0,
+    "ai": 0
+  }
+}

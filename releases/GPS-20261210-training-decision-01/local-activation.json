@@ -1,0 +1,352 @@
+{
+  "releaseId": "GPS-20261210-training-decision-01",
+  "sourceCommit": "179f1d1b64ef44fcfc084deadac2ee495fa1d036",
+  "verifiedAt": "2026-12-10T12:29:21+01:00",
+  "status": "DEPLOYED & VERIFIED",
+  "releaseManifestSha256": "ddc606b3df051ea2250161a80703d556d97d567763401bdd51c63d6f01e7e915",
+  "serverRestarted": true,
+  "verifiedFiles": {
+    "loopback": 66,
+    "tailscale": 66
+  },
+  "backendHealth": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "olderChunksRetained": 18,
+  "database": {
+    "version": 18,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "unchangedNutritionTables": 30,
+    "concurrentAdditions": {},
+    "allPreviousRowsPreserved": true
+  },
+  "smoke": [
+    {
+      "rangeChecks": [
+        {
+          "decisionMs": 161,
+          "decisionReads": 3
+        },
+        {
+          "display14": 125,
+          "display28": 46,
+          "contextReads": 2
+        },
+        {
+          "history": "multi",
+          "openMs": 157,
+          "localReads": 1,
+          "flowMs": 1226
+        },
+        {
+          "history": "none",
+          "openMs": 166,
+          "localReads": 1,
+          "flowMs": 185
+        },
+        {
+          "treadmill7Ms": 139,
+          "reads": 1
+        },
+        {
+          "treadmill84Ms": 145,
+          "reads": 1
+        },
+        {
+          "dynamicsDisplayMs": 49
+        },
+        {
+          "historyMs": 152,
+          "disclosureMs": 43,
+          "historyReads": 1,
+          "extraChangeRequests": 0
+        },
+        {
+          "available": true,
+          "clickToSuggestionsMs": 128,
+          "suggestionRequests": 1
+        },
+        {
+          "available": false,
+          "clickToExplanationMs": 76,
+          "suggestionRequests": 1
+        },
+        {
+          "nutritionPatterns28Ms": 245,
+          "nutritionPatterns90Ms": 218,
+          "reads": 2
+        }
+      ],
+      "galleryPhotosOpened": 0,
+      "browser": "chromium",
+      "width": 390,
+      "access": "tailscale",
+      "visits": {
+        "overview": {
+          "ms": 2978,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 71,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 425,
+          "dashboardReads": 1
+        },
+        "nutrition": {
+          "ms": 112,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 67,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "rangeChecks": [
+        {
+          "decisionMs": 96,
+          "decisionReads": 3
+        },
+        {
+          "display14": 134,
+          "display28": 47,
+          "contextReads": 2
+        },
+        {
+          "history": "multi",
+          "openMs": 240,
+          "localReads": 1,
+          "flowMs": 1312
+        },
+        {
+          "history": "none",
+          "openMs": 249,
+          "localReads": 1,
+          "flowMs": 278
+        },
+        {
+          "treadmill7Ms": 152,
+          "reads": 1
+        },
+        {
+          "treadmill84Ms": 179,
+          "reads": 1
+        },
+        {
+          "dynamicsDisplayMs": 67
+        },
+        {
+          "historyMs": 236,
+          "disclosureMs": 59,
+          "historyReads": 1,
+          "extraChangeRequests": 0
+        },
+        {
+          "available": true,
+          "clickToSuggestionsMs": 124,
+          "suggestionRequests": 1
+        },
+        {
+          "available": false,
+          "clickToExplanationMs": 76,
+          "suggestionRequests": 1
+        },
+        {
+          "nutritionPatterns28Ms": 373,
+          "nutritionPatterns90Ms": 216,
+          "reads": 2
+        }
+      ],
+      "galleryPhotosOpened": 0,
+      "browser": "chromium",
+      "width": 1440,
+      "access": "loopback",
+      "visits": {
+        "overview": {
+          "ms": 925,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 80,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 117,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 83,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 66,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "rangeChecks": [
+        {
+          "decisionMs": 87,
+          "decisionReads": 3
+        },
+        {
+          "display14": 134,
+          "display28": 107,
+          "contextReads": 2
+        },
+        {
+          "history": "multi",
+          "openMs": 387,
+          "localReads": 1,
+          "flowMs": 923
+        },
+        {
+          "history": "none",
+          "openMs": 403,
+          "localReads": 1,
+          "flowMs": 571
+        },
+        {
+          "treadmill7Ms": 199,
+          "reads": 1
+        },
+        {
+          "treadmill84Ms": 401,
+          "reads": 1
+        },
+        {
+          "dynamicsDisplayMs": 184
+        },
+        {
+          "historyMs": 376,
+          "disclosureMs": 184,
+          "historyReads": 1,
+          "extraChangeRequests": 0
+        },
+        {
+          "nutritionPatterns28Ms": 205,
+          "nutritionPatterns90Ms": 267,
+          "reads": 2
+        }
+      ],
+      "galleryPhotosOpened": 0,
+      "browser": "firefox",
+      "width": 390,
+      "access": "tailscale",
+      "visits": {
+        "overview": {
+          "ms": 1040,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 81,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 180,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 171,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 95,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    },
+    {
+      "rangeChecks": [
+        {
+          "decisionMs": 227,
+          "decisionReads": 3
+        },
+        {
+          "display14": 111,
+          "display28": 115,
+          "contextReads": 2
+        },
+        {
+          "history": "multi",
+          "openMs": 478,
+          "localReads": 1,
+          "flowMs": 1258
+        },
+        {
+          "history": "none",
+          "openMs": 495,
+          "localReads": 1,
+          "flowMs": 658
+        },
+        {
+          "treadmill7Ms": 360,
+          "reads": 1
+        },
+        {
+          "treadmill84Ms": 384,
+          "reads": 1
+        },
+        {
+          "dynamicsDisplayMs": 204
+        },
+        {
+          "historyMs": 497,
+          "disclosureMs": 189,
+          "historyReads": 1,
+          "extraChangeRequests": 0
+        },
+        {
+          "nutritionPatterns28Ms": 264,
+          "nutritionPatterns90Ms": 267,
+          "reads": 2
+        }
+      ],
+      "galleryPhotosOpened": 0,
+      "browser": "firefox",
+      "width": 1440,
+      "access": "loopback",
+      "visits": {
+        "overview": {
+          "ms": 1305,
+          "dashboardReads": 1
+        },
+        "performance": {
+          "ms": 177,
+          "dashboardReads": 0
+        },
+        "lab": {
+          "ms": 178,
+          "dashboardReads": 0
+        },
+        "nutrition": {
+          "ms": 236,
+          "dashboardReads": 0
+        },
+        "returnOverview": {
+          "ms": 136,
+          "dashboardReads": 0
+        }
+      },
+      "consoleErrors": 0,
+      "httpErrors": 0,
+      "mutations": 0
+    }
+  ],
+  "backendErrorsSinceRestart": 0
+}
