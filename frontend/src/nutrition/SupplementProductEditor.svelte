@@ -4,6 +4,7 @@
  import {nutritionApi, fmt} from '../lib/nutritionApi';
  import {bottlePhoto, ingredientUnits, supplementUnits, type Bottle, type Declaration, type Ingredient} from '../lib/supplements';
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
+ import RecipeProgress from './RecipeProgress.svelte';
  import SupplementDialog from './SupplementDialog.svelte';
 
  type Form = Omit<Declaration,'unit'|'basis'> & {unit:Declaration['unit']|'';basis:Declaration['basis']|''};
@@ -16,6 +17,7 @@
  let showPhotos=$state(untrack(()=>photos)), front=$state(''), label=$state(''), consent=$state(false);
  let tracking=$state(untrack(()=>initial?.stock!=null)), stock=$state(''), extraBottle=$state(false);
  let result=$state<Review|null>(null), checked=$state(false), busy=$state(false), error=$state('');
+ let reviewing=$state(false);
  const captureDraft=()=>({draft:$state.snapshot(draft),showPhotos,tracking,stock,extraBottle,checked,result:$state.snapshot(result)});
  onMount(()=>{
    const saved=takeCheckpoint<ReturnType<typeof captureDraft>>('supplement-draft');
@@ -58,20 +60,20 @@
  }
  async function review(){
   if(!front||!label||!consent||busy)return;
-  busy=true;error='';
+  busy=true;reviewing=true;error='';
   try{
    result=await nutritionApi<Review>('/supplements/ai/label','POST',{front,label,photoConsent:true});
    const proposal=result.draft;
    draft={name:proposal.name??'',brand:proposal.brand??'',unit:proposal.unit??'',
     servingSize:proposal.servingSize??'',basis:proposal.basis??'',
-    ingredients:proposal.ingredients.length?proposal.ingredients.map(row=>({...row,amount:row.unit?row.amount:null,unit:row.unit})):[blank()]};
+    ingredients:proposal.ingredients};
    checked=false;
   }catch(cause){error=cause instanceof Error?cause.message:'AI provjera nije uspjela. Nastavi ručnim unosom.'}
-  finally{busy=false}
+  finally{reviewing=false;busy=false}
  }
  async function save(event:SubmitEvent){
   event.preventDefault();
-  if(busy||(result&&!checked)||needsUnit||!draft.unit||!draft.basis)return;
+  if(busy||(result&&!checked)||needsUnit||!draft.ingredients.length||!draft.unit||!draft.basis)return;
   busy=true;error='';
   try{
    const body={declaration:{...draft,ingredients:draft.ingredients.map(row=>({...row,amount:row.amount||null}))},
@@ -109,6 +111,7 @@
   </div>
   <label class="inline"><input type="checkbox" bind:checked={consent}/> Pošalji obje fotografije OpenAI-ju radi provjere prijepisa.</label>
   <button class="btn" type="button" disabled={busy||!front||!label||!consent} onclick={review}>Provjeri deklaraciju AI-jem</button>
+  {#if reviewing}<RecipeProgress status="AI provjerava deklaraciju…"/>{/if}
   {#if result}
     <p role="status">{result.verified?'Pregledaj očitanje i ispravke prije spremanja.':'Druga provjera nije uspjela. Prvo očitanje ostaje uređivo.'}</p>
     {#if result.draft.needsReview.length}<p>Provjeri na slici: {result.draft.needsReview.join(' · ')}</p>{/if}
@@ -130,6 +133,7 @@
   </fieldset>
   <fieldset disabled={busy}>
    <legend>Sastojci</legend>
+   {#if !draft.ingredients.length}<p>AI nije očitao nijedan sastojak s količinom i jedinicom. Možeš ga dodati ručno ili pokušati s jasnijom fotografijom.</p>{/if}
    {#each draft.ingredients as ingredient,index}
     <div class="ingredient">
      <label>Naziv sastojka <input required maxlength="120" bind:value={ingredient.name}/></label>
@@ -138,7 +142,7 @@
       ingredient.unit=(event.currentTarget.value||null) as Ingredient['unit'];
      }}>
       <option value="">Nepoznato</option>
-      {#each ingredientUnits as unit}<option value={unit}>{unit==='ug'?'µg':unit}</option>{/each}
+      {#each ingredientUnits as unit}<option value={unit}>{unit==='ug'?'µg (mcg)':unit}</option>{/each}
      </select></label>
      {#if draft.ingredients.length>1}<button type="button" class="btn" onclick={()=>remove(index)}>Ukloni</button>{/if}
     </div>
@@ -158,7 +162,7 @@
   {/if}
   {#if result}<label class="inline"><input type="checkbox" bind:checked={checked}/> Pregledao/la sam očitanje i deklaraciju.</label>{/if}
   {#if error}<p role="alert">{error}</p>{/if}
-  <button class="btn" disabled={busy||(result!==null&&!checked)||needsUnit||!draft.unit||!draft.basis}>Spremi proizvod</button>
+  <button class="btn" disabled={busy||(result!==null&&!checked)||needsUnit||!draft.ingredients.length||!draft.unit||!draft.basis}>Spremi proizvod</button>
  </form>
 </SupplementDialog>
 

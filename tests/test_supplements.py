@@ -226,7 +226,7 @@ class SupplementTests(unittest.TestCase):
             self.assertEqual(result['draft']['basis'],'serving')
             self.assertEqual(result['draft']['servingSize'],'2')
             self.assertEqual(result['draft']['ingredients'][0]['unit'],'ug')
-            self.assertIsNone(result['draft']['ingredients'][1]['amount'])
+            self.assertEqual(len(result['draft']['ingredients']), 1)
             self.assertIn({'field':'ingredients.0.unit','original':'mg','corrected':'ug'},result['corrections'])
             with patch('nutrition.supplement_ai.request_image',side_effect=[raw,DomainError('synthetic unavailable')]):
                 fallback=review_label(core,self.nutrition,'fallback',front,label)
@@ -261,6 +261,23 @@ class SupplementTests(unittest.TestCase):
                 self.assertIsNone(draft['ingredients'][0]['amount'])
                 if raw is not None and expected_amount is None:
                     self.assertTrue(draft['needsReview'])
+
+    def test_label_draft_keeps_only_quantified_rows_and_normalizes_micrograms(self):
+        from nutrition.supplement_ai import Transcription, _label_draft
+        draft = _label_draft(Transcription(
+            name='D3 + K2', brand='QA', unit='capsule', servingSize='1', basis='serving', needsReview=[],
+            ingredients=[
+                {'name':'D3', 'amount':'125', 'unit':'mcg'},
+                {'name':'Celuloza', 'amount':None, 'unit':None},
+                {'name':'K2', 'amount':'100', 'unit':'µg'},
+                {'name':'Ovojnica', 'amount':'nečitko', 'unit':'mg'},
+                {'name':'Nepoznata jedinica', 'amount':'10', 'unit':None},
+            ],
+        ))
+        self.assertEqual(draft['ingredients'], [
+            {'name':'D3', 'amount':'125', 'unit':'ug'},
+            {'name':'K2', 'amount':'100', 'unit':'ug'},
+        ])
 
     def test_scoped_replacement_preserves_quantity_and_future_weekdays(self):
         old = self.package('Prva marka', stock=10, serving=1)

@@ -87,14 +87,17 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
 test('photo review stores both photos and lets the user correct the single draft', async ({page})=>{
  await page.setViewportSize({width:1366,height:900});
  await mockDashboardApi(page);
+ let releaseReview:()=>void=()=>{};
+ const reviewPending=new Promise<void>(resolve=>{releaseReview=resolve});
  await page.route('**/api/nutrition/supplements/ai/label',async route=>{
   const request=route.request().postDataJSON();
   expect(request.photoConsent).toBe(true);
   expect(request.front).not.toBe(request.label);
+  await reviewPending;
   await route.fulfill({json:{ok:true,data:{verified:true,initial:{},corrections:[
    {field:'ingredients.0.unit',original:'mg',corrected:'ug'}
   ],draft:{name:'QA foto mineral',brand:'QA foto brend',unit:'capsule',servingSize:'2',basis:'serving',
-   ingredients:[{name:'Vitamin B12',amount:'2.5',unit:'ug'},{name:'Magnezij',amount:null,unit:'mg'}],
+   ingredients:[{name:'Vitamin B12',amount:'2.5',unit:'ug'}],
    needsReview:['Magnezij · količina nečitka']}}}});
  });
  await page.goto('/#nutrition-inventory');
@@ -112,6 +115,11 @@ test('photo review stores both photos and lets the user correct the single draft
  await editor.getByLabel('Deklaracija',{exact:true}).setInputFiles({name:'label.jpg',mimeType:'image/jpeg',buffer:declaration});
  await editor.getByLabel('Pošalji obje fotografije').check();
  await editor.getByRole('button',{name:'Provjeri deklaraciju AI-jem'}).click();
+ await expect(editor.getByRole('progressbar',{name:'AI provjerava deklaraciju…'})).toBeVisible();
+ releaseReview();
+ await expect(editor.getByRole('progressbar')).toHaveCount(0);
+ await expect(editor.getByLabel('Naziv sastojka')).toHaveCount(1);
+ await expect(editor.getByRole('combobox',{name:'Jedinica',exact:true}).locator('option:checked')).toHaveText('µg (mcg)');
  await expect(editor.getByText('Jedinica · očitano mg → ispravljeno ug')).toBeVisible();
  await expect(editor.getByText(/Magnezij · količina nečitka/)).toBeVisible();
  await editor.getByRole('textbox',{name:'Količina',exact:true}).first().fill('3');
