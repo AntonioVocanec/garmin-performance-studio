@@ -16,12 +16,12 @@ export type Bottle = {
 export type IngredientInfo = {description:string;conditions:string;source:string;sourceName:string;summary?:string};
 export type SupplementItem = {
   id:string; slotId:string|null; meal:string; status:'planned'|'taken'|'skipped'; quantity:string;
-  revision:number|null; bottle:Bottle; ingredients:(Ingredient & {info:IngredientInfo|null})[];
+  revision:number|null; bottle:Bottle; ingredients:(Ingredient & {info:IngredientInfo|null; microNote?:string})[];
 };
 export type SupplementalMicronutrient = MicronutrientTotal & {
   unknownAmount?:boolean;
   sources?: {food:string|null; supplements:string|null; supplementUnknown:boolean;
-    products:{id:string; name:string; meal:string; value:string|null}[]};
+    products:{ingredientName?:string; id:string; name:string; meal:string; value:string|null}[]};
 };
 export type DoseResult = {dose:SupplementItem; stockShortage:boolean};
 export const bottlePhoto = (bottle:Bottle,kind:'front'|'thumbnail'|'label') =>

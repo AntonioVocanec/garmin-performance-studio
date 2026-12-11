@@ -170,6 +170,28 @@ class SupplementTests(unittest.TestCase):
         self.assertEqual([(x['name'], x['value'], x['unit']) for x in micros],
                          [('Vitamin B12','5','ug'), ('Vitamin A (RAE)','500','ug'), ('Vitamin A (IU)','200','IU')])
 
+    def test_label_names_reach_diary_after_scaling(self):
+        ingredients = [
+            ('Zinc (as zinc gluconate)', '30', 'mg'),
+            ('Copper (as copper bisglycinate)', '0.004', 'g'),
+            ('Vitamin D3 (as Cholecalciferol)', '250', 'ug'),
+            ('Vitamin K2 (as Menaquinone-7) (MK-7)', '200', 'ug'),
+            ('Zinc gluconate', '80', 'mg'),
+        ]
+        decl = Declaration(name='QA', unit='capsule', servingSize=2, ingredients=[
+            dict(name=n, amount=v, unit=u) for n, v, u in ingredients])
+        bottle = self.s.save_package('mix', dict(declaration=decl.model_dump(),
+                                     tracking=False, quantity=0), {})['bottle']
+        self.one('taken', bottle)
+        with self.connection() as db:
+            rows = self.nutrition.diary(db, self.today)['micronutrients']
+        self.assertEqual({r['name']: r['sources']['supplements'] for r in rows}, {
+            'Cink': '15', 'Bakar': '2', 'Vitamin D (D2 + D3)': '125', 'Vitamin K2 (MK-7)': '100'})
+        self.assertIn('microNote', self.items()[0]['ingredients'][-1])
+        for unit in ('mcg', 'µg', 'μg'):
+            zero, = supplement_micros([dict(name='Vitamin D3', amount='0', unit=unit)])
+            self.assertEqual((zero['unit'], zero['value']), ('ug', '0'))
+
     def test_exact_package_photos_are_bound_to_declaration_revision(self):
         import base64
         from io import BytesIO

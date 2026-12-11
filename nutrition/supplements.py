@@ -61,6 +61,7 @@ def _components(declaration, quantity):
 
 
 def _public_item(db, item, bottle):
+    from .supplement_micros import supplement_micros
     from .supplement_ai import cached_purpose, ingredient_info, ingredient_key
     public = _public_bottle(bottle)
     components = _components(public['declaration'], item['quantity'])
@@ -70,6 +71,10 @@ def _public_item(db, item, bottle):
         if info and (summary := summaries.get(ingredient_key(ingredient['name']))):
             info['summary'] = summary
         ingredient['info'] = info
+        if not supplement_micros([ingredient]):
+            ingredient['microNote'] = 'Izostavljeno iz vitamina i minerala: sastojak, oblik ili jedinica nisu usporedivi.'
+        elif ingredient['amount'] is None:
+            ingredient['microNote'] = 'Količina za dnevni zbroj nije poznata.'
     return {'id': item['id'], 'slotId': item['slot_id'], 'meal': item['meal'], 'status': item['status'],
             'quantity': text(decimal(item['quantity'])), 'revision': item.get('revision'),
             'bottle': public, 'ingredients': components}

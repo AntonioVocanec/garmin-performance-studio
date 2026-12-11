@@ -323,4 +323,12 @@ test('two supplementary doses fit on one row and keep the declaration available'
  const purpose=page.getByRole('dialog',{name:'Čemu služi'});
  await expect(purpose.getByText('Količina za odabranu dozu · 2 mg')).toBeVisible();
  await expect(purpose.getByText('Porcija na deklaraciji · 1 kaps.')).toBeVisible();
+ await purpose.getByRole('button',{name:'Zatvori'}).click();
+ await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+ const copper=page.locator('.reading').filter({hasText:'Bakar'});
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:844});
+  await expect(copper).toContainText('Dodaci 4 mg');
+  expect(await copper.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+ }
 });

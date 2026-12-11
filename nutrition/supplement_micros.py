@@ -1,10 +1,30 @@
 """Supplement parts of the existing diary micronutrient calculation."""
 from decimal import Decimal
+import re
 from .engine import text
-from .micronutrients import LABELS, MASS_TO_UG, combine_micros, food_micros, identified_micros
+from .micronutrients import MINERALS, LABELS, MASS_TO_UG, combine_micros, food_micros, identified_micros
 
 CANONICAL = {name.casefold(): name for name in LABELS.values()}
 FORM_UNITS = {'ug RAE': 'Vitamin A (RAE)', 'ug DFE': 'Folat (DFE)'}
+
+
+SUPPLEMENT_NAMES = {
+    'zinc': 'Cink', 'copper': 'Bakar', 'selenium': 'Selen', 'manganese': 'Mangan',
+    'vitamin d3': 'Vitamin D (D2 + D3)', 'vitamin d2': 'Vitamin D (D2 + D3)',
+    'vitamin d3 (as cholecalciferol)': 'Vitamin D (D2 + D3)',
+    'vitamin k2': 'Vitamin K2', 'vitamin k2 (mk-7)': 'Vitamin K2 (MK-7)',
+    'vitamin k2 (as menaquinone-7)': 'Vitamin K2 (MK-7)',
+    'vitamin k2 (as menaquinone-7) (mk-7)': 'Vitamin K2 (MK-7)',
+}
+
+
+def nutrient_name(folded):
+    if folded in SUPPLEMENT_NAMES:
+        return SUPPLEMENT_NAMES[folded]
+    element = re.fullmatch(r'(.+) \(as [^()]+\)', folded)
+    base = element[1] if element else folded
+    canonical = LABELS.get(base) or CANONICAL.get(base) or SUPPLEMENT_NAMES.get(base)
+    return canonical if not element or canonical in MINERALS else None
 
 
 def supplement_micros(ingredients):
@@ -12,7 +32,8 @@ def supplement_micros(ingredients):
     for item in ingredients:
         name, unit, value = item['name'], item['unit'], item['amount']
         folded = ' '.join(name.casefold().split())
-        canonical = LABELS.get(folded) or CANONICAL.get(folded)
+        canonical = nutrient_name(folded)
+        unit = 'ug' if unit in ('mcg', 'µg', 'μg') else unit
         if unit is None and value is None and canonical and canonical not in ('Vitamin A (IU)', 'Vitamin A (RAE)', 'Folat (DFE)'):
             # Preserve the unknown contribution in the ordinary mass series.
             unit = 'mg'
@@ -32,9 +53,13 @@ def supplement_micros(ingredients):
             continue
         normalized = food_micros({'unit': 'g', 'micronutrients': {
             canonical: {'value': value if value is not None else '0', 'unit': unit}}}, Decimal(100))[0]
+        normalized['ingredientName'] = name
         if value is None:
             normalized.update(value=None, partial=True)
-        result.extend(identified_micros([normalized]))
+            normalized['key'] = normalized['name'].casefold() + ':' + normalized['unit']
+            result.append(normalized)
+        else:
+            result.extend(identified_micros([normalized]))
     return result
 
 
@@ -52,6 +77,7 @@ def diary_micros(food_parts, supplements):
             key = reading['key']
             contributions.setdefault(key, []).append({
                 'id': item['id'], 'meal': item['meal'], 'value': reading['value'],
+                'ingredientName': reading['ingredientName'],
                 'name': item['bottle']['declaration']['name']})
             if key not in values:
                 values[key] = {**reading, 'value': '0', 'covered': 0, 'total': len(food_parts), 'partial': False}

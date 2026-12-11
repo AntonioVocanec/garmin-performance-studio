@@ -139,7 +139,7 @@
                   {#each forms as form}
                     {#each form.sources?.products ?? [] as product}
                       <li class="contribution">
-                        <span>{product.name}<small>{labels[product.meal]??product.meal}</small></span>
+                        <span>{product.name}{#if product.ingredientName}<small>{product.ingredientName}</small>{/if}<small>{labels[product.meal]??product.meal}</small></span>
                         <span>{product.value===null?'Količina nepoznata':amount({value:product.value,unit:form.unit})}</span>
                       </li>
                     {/each}

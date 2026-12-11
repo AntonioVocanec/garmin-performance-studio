@@ -185,6 +185,7 @@
     {#each active.ingredients as ingredient}
      <li><strong>{ingredient.name}</strong>
       <small>Količina za odabranu dozu · {ingredient.amount===null?'Nepoznato':simpleAmount(ingredient.amount,ingredient.unit)}</small>
+      {#if ingredient.microNote}<small>{ingredient.microNote}</small>{/if}
       {#if ingredient.info}
        {@const extended=explanations[ingredient.name]}
        <p>{ingredient.info.summary??ingredient.info.description}</p><p class="quiet">{ingredient.info.conditions}</p>
