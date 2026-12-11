@@ -5,7 +5,7 @@ from datetime import date
 from io import BytesIO
 from typing import Annotated, Literal
 
-from fastapi import Header, HTTPException
+from fastapi import BackgroundTasks, Header, HTTPException
 from fastapi.responses import Response
 from PIL import Image, ImageOps
 
@@ -13,7 +13,7 @@ from . import supplement_models as m
 from .meal_photos import thumbnail
 from .repository import DomainError
 from .supplements import SupplementService, daily_supplements
-from .supplement_ai import explain, ingredient_info, review_label
+from .supplement_ai import explain, ingredient_info, prepare_purpose, review_label
 
 Key = Annotated[str, Header(alias='Idempotency-Key', min_length=1, max_length=150)]
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
@@ -52,13 +52,19 @@ def attach_supplement_routes(router, core, nutrition, run, read):
     def catalogue():
         return read(service.catalogue)
 
+    def save_with_purpose(body, key, background, bottle_id=None):
+        response = run(lambda: service.save_package(key, body.model_dump(), package_images(body), bottle_id))
+        if isinstance(response, dict) and response.get('ok'):
+            background.add_task(prepare_purpose, core, nutrition, response['data']['bottle']['declaration']['ingredients'])
+        return response
+
     @router.post('/supplements/catalogue')
-    def add_package(body: m.Package, key: Key):
-        return run(lambda: service.save_package(key, body.model_dump(), package_images(body)))
+    def add_package(body: m.Package, key: Key, background: BackgroundTasks):
+        return save_with_purpose(body, key, background)
 
     @router.put('/supplements/bottles/{bottle_id}/declaration')
-    def revise_package(bottle_id: m.Id, body: m.RevisePackage, key: Key):
-        return run(lambda: service.save_package(key, body.model_dump(), package_images(body), bottle_id))
+    def revise_package(bottle_id: m.Id, body: m.RevisePackage, key: Key, background: BackgroundTasks):
+        return save_with_purpose(body, key, background, bottle_id)
 
     @router.get('/supplements/declarations/{declaration_id}/photo/{kind}')
     def photo(declaration_id: m.Id, kind: Literal['front', 'thumbnail', 'label']):

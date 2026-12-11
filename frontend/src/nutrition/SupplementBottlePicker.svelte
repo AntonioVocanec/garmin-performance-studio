@@ -23,10 +23,11 @@
 </div>
 
 <style>
- .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:7px;max-height:17rem;overflow:auto;overscroll-behavior:contain;padding:2px}
+ .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));grid-auto-rows:max-content;align-content:start;gap:7px;max-height:17rem;overflow:auto;overscroll-behavior:contain;padding:2px}
  .choice{display:flex;gap:9px;align-items:center;min-height:44px;text-align:left;overflow-wrap:anywhere}
  .choice[aria-pressed=true]{border-color:var(--cyan);background:var(--surface-hi)}
- .choice img{width:42px;height:42px;border-radius:6px;object-fit:contain}
+ .choice img{width:42px;height:42px;flex:none;border-radius:6px;object-fit:contain}
  .choice span{display:grid;gap:4px;min-width:0}
- small{color:var(--muted)}
+ .choice small{color:var(--muted);line-height:1.35}
+ @media(max-width:600px){.choices{grid-template-columns:minmax(0,1fr)}}
 </style>

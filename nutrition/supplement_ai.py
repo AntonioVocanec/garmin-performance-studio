@@ -1,6 +1,8 @@
 """Explicit, budgeted label review and explanations grounded in a curated source."""
 from hashlib import sha256
 from io import BytesIO
+import json
+import logging
 import re
 from typing import Annotated, Literal
 
@@ -14,11 +16,18 @@ from .repository import DomainError, dumps
 
 EU = 'https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02012R0432-20250820'
 MAGNESIUM = 'https://ods.od.nih.gov/factsheets/magnesium-consumer/'
+COPPER = 'https://ods.od.nih.gov/factsheets/Copper-Consumer/'
+MELATONIN = 'https://www.nccih.nih.gov/health/melatonin-what-you-need-to-know'
 SOURCE_FOOD = 'Tvrdnja se odnosi na prehrambene proizvode koji ispunjavaju EU uvjet da su izvor tog nutrijenta.'
 FACTS = {
     'magnezij': ('Magnezij sudjeluje u normalnom radu mišića i živčanog sustava.', SOURCE_FOOD, MAGNESIUM),
     'kalcij': ('Kalcij je potreban za održavanje normalnih kostiju.', SOURCE_FOOD, EU),
     'željezo': ('Željezo doprinosi normalnom prijenosu kisika u tijelu.', SOURCE_FOOD, EU),
+    'bakar': ('Bakar sudjeluje u stvaranju energije, vezivnog tkiva i krvnih žila.',
+              'Opis se odnosi na ulogu nutrijenta u organizmu.', COPPER),
+    'vitamin k': ('Vitamin K doprinosi normalnom zgrušavanju krvi i održavanju normalnih kostiju.', SOURCE_FOOD, EU),
+    'melatonin': ('Melatonin sudjeluje u regulaciji vremena spavanja i unutarnjeg dnevnog ritma.',
+                  'Učinak dodatka ovisi o razlogu primjene. Dokazi o dugotrajnoj sigurnosti su ograničeni.', MELATONIN),
     'cink': ('Cink doprinosi normalnom radu imunološkog sustava.', SOURCE_FOOD, EU),
     'vitamin c': ('Vitamin C sudjeluje u stvaranju kolagena za normalnu funkciju krvnih žila.', SOURCE_FOOD, EU),
     'vitamin d': ('Vitamin D doprinosi normalnoj apsorpciji kalcija i fosfora.', SOURCE_FOOD, EU),
@@ -28,19 +37,25 @@ FACTS = {
     'dha': ('DHA doprinosi održavanju normalne funkcije mozga.',
             'EU tvrdnja navodi 250 mg DHA dnevno kao uvjet za koristan učinak.', EU),
 }
-ALIASES = {'magnesium':'magnezij', 'calcium':'kalcij', 'iron':'željezo', 'zinc':'cink',
+ALIASES = {'magnesium':'magnezij', 'calcium':'kalcij', 'iron':'željezo', 'zinc':'cink', 'copper':'bakar', 'vitamin k2':'vitamin k',
            'vitamin d3':'vitamin d','vitamin d (d2 + d3)':'vitamin d', 'vitamin b-12':'vitamin b12',
            'creatine':'kreatin', 'kreatin monohidrat':'kreatin', 'creatine monohydrate':'kreatin'}
 
 
-def ingredient_info(name):
+def ingredient_key(name):
     key = ' '.join(name.casefold().split())
-    found = FACTS.get(ALIASES.get(key, key))
+    base = key.partition(' (')[0]
+    return ALIASES.get(key, ALIASES.get(base, base))
+
+
+def ingredient_info(name):
+    found = FACTS.get(ingredient_key(name))
     if not found:
         return None
     description, conditions, source = found
     return {'description': description, 'conditions': conditions, 'source': source,
-            'sourceName': 'NIH Office of Dietary Supplements' if source == MAGNESIUM else 'EUR-Lex · Uredba (EU) 432/2012'}
+            'sourceName': 'EUR-Lex · Uredba (EU) 432/2012' if source == EU else
+            'NIH NCCIH' if source == MELATONIN else 'NIH Office of Dietary Supplements'}
 
 
 class ReadIngredient(Input):
@@ -195,3 +210,53 @@ def explain(core, nutrition, key, name):
         return {'explanation': result.explanation, 'sources': [info['source']] if result.explanation else []}
 
     return budgeted_analysis(core, nutrition, key, fingerprint, 'supplement_explain', 1000, action)
+
+
+class PurposeRow(Input):
+    ingredient: str
+    description: Annotated[str, Field(min_length=1, max_length=400)]
+
+
+class PurposeSummary(Input):
+    items: list[PurposeRow] = Field(max_length=50)
+
+
+def purpose_evidence(ingredients):
+    names = sorted({ingredient_key(row['name']) for row in ingredients})
+    return {name: info for name in names if (info := ingredient_info(name))}
+
+
+def purpose_key(evidence):
+    return 'supplement_purpose_v1:' + sha256(dumps(evidence).encode()).hexdigest()
+
+
+def prepare_purpose(core, nutrition, ingredients):
+    evidence = purpose_evidence(ingredients)
+    if not evidence or not core.OPENAI_API_KEY:
+        return
+    key = purpose_key(evidence)
+
+    def action():
+        model = core.ENV.get('NUTRITION_AI_MODEL') or 'gpt-4.1-mini'
+        result = request_ai_output(core.OPENAI_API_KEY, model, evidence,
+            'Sažmi javne opise na hrvatskom, po jedna kratka rečenica po sastojku. '
+            'Ingredient mora biti ključ iz ulaza. Koristi samo priložene opise. '
+            'Izostavi nepoznato. Bez novih tvrdnji, dijagnoza, doza, uputa, HTML-a i poveznica.',
+            PurposeSummary, 'supplement_purpose_summary', 1800, [])
+        return {row.ingredient: row.description for row in result.items if row.ingredient in evidence}
+    try:
+        budgeted_analysis(core, nutrition, key, key, 'supplement_purpose', 2000, action)
+    except DomainError:
+        # Saving and the sourced information remain available on provider or budget failure.
+        logging.getLogger(__name__).info('Supplement purpose summary unavailable')
+
+
+def cached_purpose(db, ingredients):
+    evidence = purpose_evidence(ingredients)
+    if not evidence:
+        return {}
+    row = db.execute(
+        'SELECT result_json FROM nutrition_ai_requests WHERE idempotency_key=? AND state=?',
+        (purpose_key(evidence), 'supplement_purpose_success'),
+    ).fetchone()
+    return json.loads(row[0]) if row else {}

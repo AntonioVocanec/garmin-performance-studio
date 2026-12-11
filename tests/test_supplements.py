@@ -279,6 +279,26 @@ class SupplementTests(unittest.TestCase):
             {'name':'K2', 'amount':'100', 'unit':'ug'},
         ])
 
+    def test_supplement_purpose_uses_cited_forms_and_reuses_saved_summary(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from nutrition.supplement_ai import PurposeSummary, cached_purpose, ingredient_info, prepare_purpose
+
+        ingredients = [{'name':'Zinc (as zinc gluconate)'}, {'name':'Copper (as copper bisglycinate)'}]
+        self.assertIn('Copper-Consumer', ingredient_info(ingredients[1]['name'])['source'])
+        self.assertIsNotNone(ingredient_info('Vitamin K2 (as Menaquinone-7) (MK-7)'))
+        self.assertIsNone(ingredient_info('Nepoznati ekstrakt'))
+        core = SimpleNamespace(OPENAI_API_KEY='qa', ENV={}, archive_connection=self.connection,
+                               iso_today=lambda: self.today)
+        output = PurposeSummary(items=[{'ingredient':'bakar','description':'Bakar sudjeluje u stvaranju energije.'},
+                                       {'ingredient':'nepoznato','description':'Ovo se zanemaruje.'}])
+        with patch('nutrition.photo.check_ai_budget'), patch('nutrition.supplement_ai.request_ai_output', return_value=output) as ai:
+            prepare_purpose(core, self.nutrition, ingredients)
+            prepare_purpose(core, self.nutrition, list(reversed(ingredients)))
+            ai.assert_called_once()
+        with self.connection() as db:
+            self.assertEqual(cached_purpose(db, ingredients), {'bakar':'Bakar sudjeluje u stvaranju energije.'})
+
     def test_scoped_replacement_preserves_quantity_and_future_weekdays(self):
         old = self.package('Prva marka', stock=10, serving=1)
         new = self.package('Druga marka', stock=7, serving=2, amount='150')

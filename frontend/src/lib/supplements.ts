@@ -13,7 +13,7 @@ export type Bottle = {
   id:string; productId:string; declarationId:string; declaration:Declaration;
   stock:string|null; hasFront:boolean; hasLabel:boolean;
 };
-export type IngredientInfo = {description:string;conditions:string;source:string;sourceName:string};
+export type IngredientInfo = {description:string;conditions:string;source:string;sourceName:string;summary?:string};
 export type SupplementItem = {
   id:string; slotId:string|null; meal:string; status:'planned'|'taken'|'skipped'; quantity:string;
   revision:number|null; bottle:Bottle; ingredients:(Ingredient & {info:IngredientInfo|null})[];

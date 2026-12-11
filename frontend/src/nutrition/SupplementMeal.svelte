@@ -177,12 +177,12 @@
      <li><strong>{ingredient.name}</strong>
       {#if ingredient.info}
        {@const extended=explanations[ingredient.name]}
-       <p>{ingredient.info.description}</p><p class="quiet">{ingredient.info.conditions}</p>
+       <p>{ingredient.info.summary??ingredient.info.description}</p><p class="quiet">{ingredient.info.conditions}</p>
        <a href={ingredient.info.source} target="_blank" rel="noreferrer">{ingredient.info.sourceName}</a>
        <button class="btn" type="button" disabled={!!explaining} onclick={()=>explain(ingredient.name)}>Objasni detaljnije</button>
        {#if explaining===ingredient.name}<p role="status">Učitavam objašnjenje…</p>{/if}
-       {#if extended}<p role="status">{extended.error??extended.explanation??'Nema provjerljivog opisa'}</p>{/if}
-      {:else}<p>Nema provjerljivog opisa</p>{/if}
+       {#if extended}<p role="status">{extended.error??extended.explanation??'Za ovaj sastojak još nema opisa iz provjerenog izvora'}</p>{/if}
+      {:else}<p>Za ovaj sastojak još nema opisa iz provjerenog izvora</p>{/if}
      </li>
     {/each}
    </ul>

@@ -60,13 +60,19 @@ def _components(declaration, quantity):
             for i in declaration['ingredients']]
 
 
-def _public_item(item, bottle):
-    from .supplement_ai import ingredient_info
+def _public_item(db, item, bottle):
+    from .supplement_ai import cached_purpose, ingredient_info, ingredient_key
     public = _public_bottle(bottle)
+    components = _components(public['declaration'], item['quantity'])
+    summaries = cached_purpose(db, components)
+    for ingredient in components:
+        info = ingredient_info(ingredient['name'])
+        if info and (summary := summaries.get(ingredient_key(ingredient['name']))):
+            info['summary'] = summary
+        ingredient['info'] = info
     return {'id': item['id'], 'slotId': item['slot_id'], 'meal': item['meal'], 'status': item['status'],
             'quantity': text(decimal(item['quantity'])), 'revision': item.get('revision'),
-            'bottle': public, 'ingredients': [{**i, 'info': ingredient_info(i['name'])}
-                                               for i in _components(public['declaration'], item['quantity'])]}
+            'bottle': public, 'ingredients': components}
 
 
 def daily_supplements(db, day):
@@ -77,13 +83,13 @@ def daily_supplements(db, day):
     for item in saved:
         plan = planned.pop(item['slot_id'], None)
         if item['status'] == 'taken':
-            result.append(_public_item(item, _bottle(db, item['bottle_id'], item['declaration_id'])))
+            result.append(_public_item(db, item, _bottle(db, item['bottle_id'], item['declaration_id'])))
         elif plan:
             # A skipped occurrence retains its status. Its live plan remains editable.
-            result.append(_public_item({**item, 'meal': plan['meal'], 'quantity': plan['quantity']},
+            result.append(_public_item(db, {**item, 'meal': plan['meal'], 'quantity': plan['quantity']},
                                        _bottle(db, plan['bottle_id'])))
     for slot_id, plan in planned.items():
-        result.append(_public_item({**plan, 'slot_id': slot_id, 'status': 'planned'}, _bottle(db, plan['bottle_id'])))
+        result.append(_public_item(db, {**plan, 'slot_id': slot_id, 'status': 'planned'}, _bottle(db, plan['bottle_id'])))
     return result
 
 
@@ -234,7 +240,7 @@ class SupplementService:
     def _result(self, db, item, shortage=False):
         bottle = _bottle(db, item['bottle_id'], item['declaration_id'])
         warn = shortage and not self.nutrition.profile(db).get('ignoreSupplementStockShortages', False)
-        return {'dose': _public_item(item, bottle), 'stockShortage': warn}
+        return {'dose': _public_item(db, item, bottle), 'stockShortage': warn}
 
     def log(self, key, data, slot_id=None):
         def log(db, _operation):

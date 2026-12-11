@@ -247,3 +247,32 @@ test('failed label review preserves manual entry and a background return preserv
  await edit.getByRole('button',{name:'Spremi proizvod'}).click();
  await expect(stock.getByText('QA ručni nacrt',{exact:true})).toBeVisible();
 });
+
+test('long supplement declarations stay in their own rows and show cited purpose',async({page,request})=>{
+ await mockDashboardApi(page);
+ const name='Cink i bakar · QA dugi naziv proizvoda za uski zaslon';
+ for(const suffix of ['A','B','C']){
+  const response=await request.post('/api/nutrition/supplements/catalogue',{headers:{'Idempotency-Key':crypto.randomUUID()},data:{
+   declaration:{name:name+' '+suffix,brand:'QA',unit:'capsule',servingSize:1,basis:'serving',ingredients:[
+    {name:'Zinc (as zinc gluconate)',amount:'15',unit:'mg'},{name:'Copper (as copper bisglycinate)',amount:'2',unit:'mg'},
+   ]},tracking:false,quantity:0,
+  }});
+  expect(response.ok()).toBe(true);
+ }
+ await page.goto('/#nutrition-overview');
+ const breakfast=page.getByRole('region',{name:'Doručak',exact:true});
+ await breakfast.getByRole('button',{name:'Dodaj suplement'}).click();
+ const chooser=page.getByRole('dialog',{name:'Dodaj suplement'});
+ const products=chooser.getByRole('button',{name:new RegExp(name)});
+ await expect(products).toHaveCount(3);
+ for(const width of [320,390]){
+  await page.setViewportSize({width,height:720});
+  expect(await products.evaluateAll(nodes=>nodes.every(el=>el.scrollHeight<=el.clientHeight+1))).toBe(true);
+ }
+ await products.first().click();
+ await chooser.getByRole('button',{name:'Spremi',exact:true}).click();
+ await breakfast.getByRole('listitem').filter({hasText:name}).getByRole('button',{name:'Čemu služi'}).click();
+ const purpose=page.getByRole('dialog',{name:'Čemu služi'});
+ await expect(purpose.getByText('Bakar sudjeluje u stvaranju energije, vezivnog tkiva i krvnih žila.')).toBeVisible();
+ await expect(purpose.getByRole('link',{name:'NIH Office of Dietary Supplements'})).toHaveAttribute('href',/Copper-Consumer/);
+});
