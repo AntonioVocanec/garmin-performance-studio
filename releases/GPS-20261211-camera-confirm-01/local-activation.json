@@ -1,0 +1,24 @@
+{
+  "releaseId": "GPS-20261211-camera-confirm-01",
+  "verifiedAt": "2026-12-11T08:59:10.169892+01:00",
+  "resources": {
+    "loopback": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 1804,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 1804,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 20,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 48,
+    "unchangedTables": 48,
+    "concurrentDifferences": []
+  }
+}
