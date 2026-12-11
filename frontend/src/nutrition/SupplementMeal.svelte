@@ -277,18 +277,18 @@
  label{display:grid;gap:4px}
  label.inline,.day-options label{display:flex;align-items:center;gap:5px;min-height:44px}
  @media(max-width:600px){
-  .meal-supplements{margin-top:5px}
+  .meal-supplements{margin-top:4px}
   .meal-supplements > .supplements-summary,
   .supplement-tiles > li,
-  .meal-supplements .supplements-content .btn{font-size:calc(var(--text-detail) * .92)}
-  .supplements-content{gap:7px;padding-bottom:5px}
-  .meal-supplements .supplement-tiles{gap:7px}
-  .supplement-tiles > li{gap:7px;padding:6px}
-  .row-title{gap:7px}
-  .row-title>div{line-height:1.3}
-  .supplements-content .actions{gap:5px}
-  .meal-supplements .supplements-content .btn{min-height:40px;padding-block:8px}
-  .supplement-tiles .btn{padding-inline:6px}
-  .supplement-tiles .taken-title{min-height:40px}
+  .meal-supplements .supplements-content .btn{font-size:calc(var(--text-detail) * .84)}
+  .supplements-content{gap:6px;padding-bottom:4px}
+  .meal-supplements .supplement-tiles{gap:6px}
+  .supplement-tiles > li{gap:6px;padding:5px}
+  .row-title{gap:6px}
+  .row-title>div{line-height:1.28}
+  .supplements-content .actions{gap:4px}
+  .meal-supplements .supplements-content .btn{min-height:36px;padding-block:7px}
+  .supplement-tiles .btn{padding-inline:5px}
+  .supplement-tiles .taken-title{min-height:36px}
  }
 </style>
