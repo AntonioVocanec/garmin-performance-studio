@@ -1,0 +1,24 @@
+{
+  "releaseId": "GPS-20261211-photo-actions-01",
+  "verifiedAt": "2026-12-11T07:30:34.666843+01:00",
+  "resources": {
+    "loopback": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 1749,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 1749,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 20,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 48,
+    "unchangedTables": 48,
+    "concurrentDifferences": []
+  }
+}
