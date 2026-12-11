@@ -59,3 +59,5 @@ export function takeCheckpoint<T>(key:string):T | undefined {
   delete pending.parts[key];
   return value;
 }
+
+export { checkpoint as checkpointTab };

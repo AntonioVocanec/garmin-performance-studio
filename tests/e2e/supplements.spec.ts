@@ -99,7 +99,7 @@ test('photo review stores both photos and lets the user correct the single draft
  });
  await page.goto('/#nutrition-inventory');
  const stock=page.getByRole('region',{name:'Dodaci prehrani'});
- await stock.getByRole('button',{name:'Fotografiraj deklaraciju'}).click();
+ await stock.getByRole('button',{name:'Dodaj fotografije deklaracije'}).click();
  const editor=page.getByRole('dialog',{name:'Novi dodatak prehrani'});
  const jpeg=async (color:string,caption:string)=>Buffer.from(await page.evaluate(({color,caption})=>{
   const c=document.createElement('canvas');c.width=640;c.height=480;const ctx=c.getContext('2d')!;
@@ -215,7 +215,7 @@ test('failed label review preserves manual entry and a background return preserv
  await page.route('**/api/nutrition/supplements/ai/label',route=>route.fulfill({status:503,json:{ok:false,error:'AI provjera trenutačno nije dostupna.'}}));
  await page.goto('/#nutrition-inventory');
  const stock=page.getByRole('region',{name:'Dodaci prehrani'});
- await stock.getByRole('button',{name:'Fotografiraj deklaraciju'}).click();
+ await stock.getByRole('button',{name:'Dodaj fotografije deklaracije'}).click();
  const edit=page.getByRole('dialog',{name:'Novi dodatak prehrani'});
  const data=await page.evaluate(()=>{
   const canvas=document.createElement('canvas');

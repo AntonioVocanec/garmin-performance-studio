@@ -624,14 +624,16 @@
      view, nutrientTab, search, recipeFilter, recipeOpen:!!newRecipeSection?.open,
      recipeDraft:view==='recipes' && !savingRecipe ? recipeDraft : null,
      ai:view==='ai-recipes' ? {aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo} : null,
+     gallery:photoMeal ? {meal:photoMeal, selected:selectedPhoto} : null,
      meal:isDailyView && mealDialog?.open && !mealDialogBusy && !photoOpen ? {
-       logMeal,logKind,logSource,logQuantity,logQuery,logRecipe,editingEntry,mealDescription,previousMealsOpen,
+       logMeal,logKind,logSource,logQuantity,logQuery,logRecipe,editingEntry,mealDescription,previousMealsOpen,mealTextOpen,
      } : null,
      edit:view==='recipes' && recipeDialog?.open && !savingRecipe ? recipeEdit : null,
    } : null;
    const saved = takeCheckpoint<ReturnType<typeof captureNutrition>>('nutrition');
    if (saved && saved.view===view) {
      nutrientTab=saved.nutrientTab;
+     if(saved.gallery&&isDailyView){photoMeal=saved.gallery.meal;selectedPhoto=saved.gallery.selected;}
      if(saved.ai){
        ({aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo}=saved.ai);
      }
@@ -666,6 +668,7 @@
        if(!active || date!==day || !mealDialog.open)return;
        const changeSource=logKind!==meal.logKind;
        ({logKind,logSource,logQuantity,logQuery,mealDescription,previousMealsOpen}=meal);
+       if(meal.mealTextOpen)void openMealText();
        if(changeSource && !editingEntry)void loadMealSource();
      });
    }

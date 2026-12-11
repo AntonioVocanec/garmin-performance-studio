@@ -95,7 +95,7 @@ test('two tabs contend for the last photo and undo a logged meal together',async
 });
 
 test.describe('touch meal menu',()=>{
-  test.use({hasTouch:true,viewport:{width:360,height:480}});
+  test.use({hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 14) Mobile',viewport:{width:360,height:480}});
   test('preserves scroll and returns focus after dismissing the photo picker',async({page})=>{
     await mockDashboardApi(page);await page.goto('/#nutrition-overview');
     const trigger=page.getByRole('button',{name:'Radnje obroka · Večera'});

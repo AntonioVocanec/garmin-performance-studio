@@ -17,7 +17,7 @@ async function openPhoto(page:Page,byKeyboard=false){
 }
 
 test.describe('touch photo picker',()=>{
-  test.use({hasTouch:true,viewport:{width:390,height:844}});
+  test.use({hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 14) Mobile',viewport:{width:390,height:844}});
   test('shows camera capture alongside the file picker',async({page})=>{
     const photo=await openPhoto(page);
     await expect(photo.getByLabel('Kamera · Odaberi fotografiju')).toHaveAttribute('capture','environment');
@@ -202,7 +202,7 @@ test('an unreadable image offers manual entry and a fresh call requires new cons
     return route.fulfill({status:422,json:{ok:false,error:'Na slici nije prepoznat obrok.'}});
   });
   const photo=await openPhoto(page);
-  await expect(photo.getByLabel('Kamera · Odaberi fotografiju')).toHaveAttribute('capture','environment');
+  await expect(photo.getByRole('button',{name:'Fotografiraj',exact:true})).toHaveCount(0);
   await selectTestPhoto(page);
   await expect.poll(()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('nutrition.meal-photo-draft')??'null')?.image?.startsWith('data:image/jpeg;'))).toBe(true);
   await page.reload();

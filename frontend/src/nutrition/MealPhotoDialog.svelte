@@ -13,11 +13,16 @@
   let selected=$state<string|null>(null), picking=$state(false), adding=$state(false), removing=$state(false);
   let progress=$state(''),error=$state(''), retryFile=$state<File|null>(null), jpeg:Blob|null=null, key='', target:string|null=null;
   let startX=0,startY=0;
+  let scrollRoot:HTMLElement|null=null, openingScroll=0;
   const deleteKeys=new Map<string,string>();
   const current=$derived(photos.includes(selected??'')?selected:photos[0]);
   const index=$derived(photos.indexOf(current??''));
   const api='/api/nutrition/meal-photos/';
-  onMount(()=>{selected=initial;picking=initial===null;adding=picking;dialog.showModal()});
+  onMount(()=>{scrollRoot=document.getElementById('app-content');openingScroll=scrollRoot?.scrollTop??0;selected=initial;picking=initial===null;adding=picking;dialog.showModal()});
+  function closeGallery(){
+    onclose();
+    void tick().then(()=>{if(scrollRoot?.isConnected)scrollRoot.scrollTop=openingScroll});
+  }
   function move(step:number){
     if(progress||picking||!photos.length)return;
     selected=photos[(index+step+photos.length)%photos.length];removing=false;error='';
@@ -61,7 +66,7 @@
   }
 </script>
 
-<dialog class="panel nutrition-dialog" bind:this={dialog} {onclose} aria-labelledby="meal-photo-title"
+<dialog class="panel nutrition-dialog" bind:this={dialog} onclose={closeGallery} aria-labelledby="meal-photo-title"
   onkeydown={e=>{if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1)}}>
   <div class="meal-dialog-header"><h3 id="meal-photo-title">Fotografije · {label}</h3>
     <button class="btn" type="button" onclick={()=>dialog.close()}>Zatvori</button></div>

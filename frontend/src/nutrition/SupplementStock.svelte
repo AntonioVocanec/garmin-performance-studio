@@ -1,5 +1,6 @@
 <script lang="ts">
  import {onMount} from 'svelte';
+ import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {fmt, nutritionApi} from '../lib/nutritionApi';
  import {bottlePhoto, supplementStrength, supplementUnits, type Bottle} from '../lib/supplements';
  import SupplementDialog from './SupplementDialog.svelte';
@@ -15,7 +16,13 @@
   catch(e){if(!signal?.aborted)error=e instanceof Error?e.message:'Zalihe suplemenata nisu dostupne.'}
   finally{loading=false}
  }
- onMount(()=>{const ctrl=new AbortController();void load(ctrl.signal);return ()=>ctrl.abort()});
+ onMount(()=>{
+  const ctrl=new AbortController();
+  editor=takeCheckpoint<NonNullable<typeof editor>>('supplement-editor')??null;
+  const stop=captureOnBackground('supplement-editor',()=>editor);
+  void load(ctrl.signal);
+  return ()=>{stop();ctrl.abort()};
+ });
  function update(bottle:Bottle){
   bottles=bottles.some(existing=>existing.id===bottle.id)
    ?bottles.map(existing=>existing.id===bottle.id?bottle:existing):[...bottles,bottle];
@@ -38,7 +45,7 @@
 <section class="panel supplement-stock" aria-labelledby="supplement-stock-title">
  <header><h3 id="supplement-stock-title">Dodaci prehrani</h3></header>
  <div class="actions">
-  <button class="btn" type="button" onclick={()=>editor={photos:true}}>Fotografiraj deklaraciju</button>
+  <button class="btn" type="button" onclick={()=>editor={photos:true}}>Dodaj fotografije deklaracije</button>
   <button class="btn" type="button" onclick={()=>editor={}}>Unesi ručno</button>
  </div>
  {#if loading}<p role="status">Učitavam dodatke…</p>

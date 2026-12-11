@@ -1,8 +1,9 @@
 <script lang="ts">
  import PhotoSourceActions from "./PhotoSourceActions.svelte";
- import {untrack} from 'svelte';
+ import {onMount,untrack} from 'svelte';
  import {nutritionApi, fmt} from '../lib/nutritionApi';
  import {bottlePhoto, ingredientUnits, supplementUnits, type Bottle, type Declaration, type Ingredient} from '../lib/supplements';
+ import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import SupplementDialog from './SupplementDialog.svelte';
 
  type Form = Omit<Declaration,'unit'|'basis'> & {unit:Declaration['unit']|'';basis:Declaration['basis']|''};
@@ -15,6 +16,12 @@
  let showPhotos=$state(untrack(()=>photos)), front=$state(''), label=$state(''), consent=$state(false);
  let tracking=$state(untrack(()=>initial?.stock!=null)), stock=$state(''), extraBottle=$state(false);
  let result=$state<Review|null>(null), checked=$state(false), busy=$state(false), error=$state('');
+ const captureDraft=()=>({draft:$state.snapshot(draft),showPhotos,tracking,stock,extraBottle,checked,result:$state.snapshot(result)});
+ onMount(()=>{
+   const saved=takeCheckpoint<ReturnType<typeof captureDraft>>('supplement-draft');
+   if(saved)({draft,showPhotos,tracking,stock,extraBottle,checked,result}=saved);
+   return captureOnBackground('supplement-draft',captureDraft);
+ });
  const needsUnit=$derived(draft.ingredients.some(row=>!!row.amount&&!row.unit));
  const bases:Record<Declaration['basis'],string>={serving:'Po porciji',unit:'Po jednoj jedinici','100g':'Na 100 g','100ml':'Na 100 ml'};
  const fields:Record<string,string>={name:'Naziv',brand:'Brend',unit:'Jedinica',servingSize:'Veličina porcije',basis:'Osnovica',amount:'Količina'};
