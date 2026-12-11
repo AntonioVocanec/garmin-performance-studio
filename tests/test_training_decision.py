@@ -48,12 +48,20 @@ class TrainingDecisionTests(unittest.TestCase):
                         (str(self.day), self.now.isoformat()))
         for key in ('one','two'):
             self.db.execute('INSERT INTO activities(activity_id,activity_date,name) VALUES(?,?,?)',(key,str(self.day),key))
+        import json
+        self.db.execute('INSERT INTO analytics_activity_snapshots VALUES(?,?,?)',
+                        ('one',json.dumps({'date':str(self.day),'calories':0,'elapsedSeconds':100}),self.now.isoformat()))
+        self.db.execute('INSERT INTO analytics_activity_snapshots VALUES(?,?,?)',
+                        ('two',json.dumps({'date':'2025-01-01','calories':114}),self.now.isoformat()))
         core = SimpleNamespace(archive_connection=lambda:nullcontext(self.db),safe_call=lambda path,params:{
             'ok':True,'data':{'summaryDTO':{'directWorkoutRpe':70,'directWorkoutFeel':0} if path.endswith('one') else {}}})
         self.assertEqual(review(core,'one',self.day)['watchRpe'],7)
         self.assertEqual(review(core,'one',self.day)['watchFeel'],0)
         review(core,'two',self.day,SimpleNamespace(rpe=3,feel=50))
         result = self.result(intent='undecided',workout_review=True,feeling='unknown')
+        self.assertEqual(result['activities'][0]['elapsedSeconds'],100)
+        self.assertEqual(result['activities'][0]['calories'],0)
+        self.assertIsNone(result['activities'][1]['calories'])
         self.assertEqual(result['intent'],'easy')
         self.assertNotIn('feeling',[r['source'] for r in result['missing']])
         self.assertEqual([(a['id'],a['review']['watchFeel'],a['review']['manualRpe']) for a in result['activities']],

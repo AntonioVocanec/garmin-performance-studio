@@ -1,5 +1,5 @@
 <script lang="ts">
- import ActivityReview from './ActivityReview.svelte';
+ import ActivityReview, {type Workout} from './ActivityReview.svelte';
  import {workoutTitle} from '../lib/workoutTitle';
  import {onMount,onDestroy} from 'svelte';
  import {analytics,hoursMinutes,selectedDate,numberText,type PersonalReference} from '../lib/analyticsApi';
@@ -11,7 +11,7 @@
  type Plan={title:string;distanceKm:number|null;durationMinSeconds:number|null;durationMaxSeconds:number|null;lastSeen:string};
  type Report={anchorId:string|null;treadmill:boolean;nextReviewAt:string|null;subjective:{confirmation:string;reportedAt:string|null};date:string;mode:string;status:string;rules:string[];alternatives:string[];missing:{source:string;reason:string}[];
    calculatedAt:string;eligibleMetrics:string[];metrics:Record<string,Metric>;patterns:Record<string,{consecutive:number}>;
-   intent:string;activities?:{id:string;name:string;review:{watchRpe:number|null;watchFeel:number|null;manualRpe:number|null;manualFeel:number|null;checkedAt:number|null}}[];plans:Plan[];loads:Load[];journal:{fatigue:number;updatedAt:string}|null;
+   intent:string;activities?:(Workout & {review:{watchRpe:number|null;watchFeel:number|null;manualRpe:number|null;manualFeel:number|null;checkedAt:number|null}})[];plans:Plan[];loads:Load[];journal:{fatigue:number;updatedAt:string}|null;
    nutrition:{date:string;entries:number;complete:boolean;metrics:Record<string,{value:string|null;unit:string}>}|null;
    longitudinal:{status:string;date?:string;findings:{metric:string;delta:number;unit:string}[]}|null};
  const outcomes:Record<string,string>={retrospective:'Retrospektivni kontekst',future:'Budući datum · zdravstvena mjerenja tek slijede.',assessment:'Potrebna je dodatna procjena.',rest:'Planirani odmor.',conservative:'Razmotri konzervativniju alternativu.',insufficient:'Nedovoljno aktualnih podataka.',missing_subjective:'Nedostaje subjektivni kontekst.',missing_intent:'Odaberi namjeru treninga.',context_available:'Dostupan je kontekst za tvoj plan.'};
@@ -114,7 +114,7 @@
   {#if opened && report?.activities?.length}
    <section aria-label="Odrađene aktivnosti"><strong>Odrađene aktivnosti</strong>
     {#each report.activities as activity (report.date+':'+activity.id)}
-     <ActivityReview id={activity.id} name={activity.name} day={report.date} initial={activity.review} revision={report.calculatedAt}/>
+     <ActivityReview workout={activity} day={report.date} initial={activity.review} revision={report.calculatedAt}/>
     {/each}
    </section>
   {/if}

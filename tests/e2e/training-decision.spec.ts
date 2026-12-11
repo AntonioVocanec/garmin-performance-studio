@@ -170,7 +170,7 @@ test('completed workouts show independent watch ratings and optional manual revi
  const second={...first,watchRpe:null,watchFeel:null};
  await page.route('**/api/analytics/training-decision',async route=>{
   const response=await route.fetch(), data=await response.json();
-  data.activities=[{id:'one',name:'Jutarnje trčanje',review:first},{id:'two',name:'Večernja vožnja',review:second}];
+  data.activities=[{id:'one',name:'Jutarnje trčanje',isRun:true,distanceMeters:12140,elapsedSeconds:4100,durationSeconds:4000,paceSecondsPerKm:330,avgHeartRate:140,calories:750,review:first},{id:'two',name:'Večernja vožnja',type:'road_biking',distanceMeters:10000,durationSeconds:1800,averagePower:0,review:second},{id:'three',name:'Sauna',isSauna:true,elapsedSeconds:900,avgHeartRate:99,calories:114,review:second}];
   await route.fulfill({json:data});
  });
  await page.route('**/api/analytics/activity-review/two?*',async route=>{
@@ -183,6 +183,10 @@ test('completed workouts show independent watch ratings and optional manual revi
  const morning=box.locator('article').filter({hasText:'Jutarnje trčanje'});
  const evening=box.locator('article').filter({hasText:'Večernja vožnja'});
  await expect(morning).toContainText('7/10 · Garmin');await expect(morning).toContainText('Snažno · Garmin');
+ await expect(morning.locator('.activity-summary')).toContainText('12,14 km · Proteklo 1:08:20 · 5:30 min/km · 140 bpm · 750 kcal');
+ await expect(evening.locator('.activity-summary')).toContainText('10 km · Trajanje 30:00 · 20 km/h · 0 W');
+ await expect(box.getByRole('link',{name:'Otvori aktivnost: Sauna'})).toBeVisible();
+ await expect(box.locator('article').filter({hasText:'Sauna'})).toContainText('Proteklo 15:00 · 99 bpm · 114 kcal');
  await evening.getByText('Dopuni osvrt').click();
  await evening.getByLabel('Težina').fill('3');await evening.getByLabel('Osjećaj').selectOption({label:'Slabo'});
  await evening.getByRole('button',{name:'Spremi osvrt'}).click();

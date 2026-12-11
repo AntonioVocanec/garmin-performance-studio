@@ -102,8 +102,14 @@ def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None,
         if len(plans) == 1 and intent == 'undecided':
             intent = plan_intent(plans[0]['title'])
         from .activity_review import read
-        activities = [dict(id=r[0],name=r[1],review=read(db,r[0],day)) for r in db.execute(
-            'SELECT activity_id,name FROM activities WHERE activity_date=? ORDER BY activity_id', (str(day),))]
+        from .training import read_activities
+        fields = ('id', 'name', 'date', 'type', 'isRun', 'isSauna', 'distanceMeters',
+                  'elapsedSeconds', 'averageSpeedMps', 'durationSeconds', 'paceSecondsPerKm', 'averagePower',
+                  'avgHeartRate', 'calories')
+        for item in read_activities(db, day, day):
+            activity = {field: item.get(field) for field in fields}
+            activity['review'] = read(db, item['id'], day)
+            activities.append(activity)
     metrics, windows, patterns, eligible, missing = {}, [], {}, [], []
     nutrition = journal = None
     if mode != 'future':

@@ -3062,6 +3062,8 @@ def normalize_activity_item(item: object) -> dict[str, object]:
         "name": activity_name,
         "type": activity_type,
         "date": find_value(item, {"starttimelocal", "starttime", "activitydate"}),
+        "elapsedSeconds": as_number(find_value(item, {"elapsedduration", "elapsedtimeinseconds"})),
+        "averageSpeedMps": as_number(find_value(item, {"averagespeed", "avgspeed"})),
         "isRun": activity_is_run(item),
         "isSauna": is_sauna,
         "distanceMeters": distance,
