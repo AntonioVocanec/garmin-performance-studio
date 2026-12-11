@@ -1,0 +1,24 @@
+{
+  "releaseId": "GPS-20261211-inline-camera-01",
+  "verifiedAt": "2026-12-11T09:07:06.271201+01:00",
+  "resources": {
+    "loopback": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 1832,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 1832,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 20,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 48,
+    "unchangedTables": 48,
+    "concurrentDifferences": []
+  }
+}
