@@ -1,0 +1,31 @@
+{
+  "releaseId": "GPS-20261211-runna-plan-only-01",
+  "verifiedAt": "2026-12-11T11:48:07.924118+01:00",
+  "resources": {
+    "loopback": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 2082,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 2082,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 21,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 49,
+    "unchangedTables": 43,
+    "concurrentDifferences": [
+      "runna_plan",
+      "health_observations",
+      "health_fetches",
+      "analytics_activity_snapshots",
+      "analytics_activity_coverage",
+      "activity_reviews"
+    ]
+  }
+}
