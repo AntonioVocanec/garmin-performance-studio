@@ -59,6 +59,16 @@ class TrainingDecisionTests(unittest.TestCase):
         self.assertEqual([(a['id'],a['review']['watchFeel'],a['review']['manualRpe']) for a in result['activities']],
                          [('one',0,None),('two',None,3)])
         self.assertEqual(self.result(intent='rest',workout_review=True)['intent'],'rest')
+        def from_runna():
+            return self.result(intent='rest',workout_review=True,runna_only=True)
+        self.assertEqual(from_runna()['intent'],'easy')
+        self.db.execute("INSERT INTO runna_plan(event_key,title,event_date) VALUES('q','Tempo',?)",(str(self.day),))
+        self.assertEqual(len(from_runna()['plans']),2)
+        self.assertEqual(from_runna()['intent'],'undecided')
+        self.db.execute('DELETE FROM runna_plan')
+        self.assertFalse(from_runna()['plans'])
+        self.assertEqual(len(from_runna()['activities']),2)
+        self.assertNotIn('choose_intent',from_runna()['alternatives'])
         self.assertEqual(plan_intent('Rolling 400s'),'intervals')
         self.assertEqual(plan_intent('Easy Run + Tempo'),'undecided')
         self.db.execute('UPDATE activity_reviews SET checked_at=0')

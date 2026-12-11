@@ -15,41 +15,6 @@
 </head>
 <body><main>
   <h1>Trening bez veze</h1>
-  <label>Datum treninga<input type="date" id="day"></label>
-  <label>Namjera treninga<select id="intent">
-    <option value="undecided">Još nije odlučeno</option><option value="easy">Lagano trčanje</option>
-    <option value="recovery">Regeneracijsko trčanje</option><option value="tempo">Tempo trening</option>
-    <option value="intervals">Intervali</option><option value="long">Dužina</option><option value="rest">Odmor</option><option value="other">Druga aktivnost</option>
-  </select></label>
-  <p role="status" id="notice"></p>
+  <p>Za prikaz Runna plana i odrađenih aktivnosti ponovno otvori pregled kad imaš vezu.</p>
   <a href="/">Povratak na pregled</a>
-</main><script>
-  const day=document.querySelector('#day'), intent=document.querySelector('#intent');
-  const notice=document.querySelector('#notice');
-  const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Zagreb'}).format(new Date());
-  day.value=today();
-  let revision=0;
-  async function restore(){
-    const token=++revision, date=day.value;
-    intent.disabled=!date;
-    const pending=await trainingOutbox.pending(date);
-    if(token!==revision)return;
-    intent.value=pending.intent??'undecided';
-    notice.textContent=Object.keys(pending).length?'Spremljeno na uređaju. Čeka slanje na poslužitelj.':'Ovdje možeš unijeti odabir koji želiš poslati.';
-  }
-  async function save(patch){
-    const date=day.value;revision++;
-    try{
-      const scheduled=await trainingOutbox.save(date,patch);
-      if(date===day.value && Object.keys(await trainingOutbox.pending(date)).length)
-        notice.textContent=scheduled?'Spremljeno na uređaju. Čeka slanje na poslužitelj. Možeš zatvoriti aplikaciju.':'Spremljeno na uređaju. Za slanje ponovno otvori aplikaciju kad imaš vezu.';
-    }catch{notice.textContent='Spremanje na uređaj nije uspjelo. Pokušaj ponovno.'}
-  }
-  intent.onchange=()=>save({intent:intent.value});
-  day.onchange=restore;
-  window.addEventListener(trainingOutbox.tag,async e=>{
-    if(e.detail===day.value && !Object.keys(await trainingOutbox.pending(day.value)).length)
-      notice.textContent='Odabir je spremljen i dostupan na drugim uređajima.';
-  });
-  restore().catch(()=>notice.textContent='Lokalna pohrana nije dostupna.');
-</script></body></html>
+</main></body></html>

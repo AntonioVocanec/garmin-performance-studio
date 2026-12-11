@@ -1,76 +1,17 @@
 import {test, expect, chromium} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
-test('daily decision is local, voluntary, scoped to the date and ignores older responses',async({page,browser,browserName})=>{
- await page.setViewportSize({width:390,height:844});
- await mockDashboardApi(page,{sharedTrainingDatabase:true});
+test('Runna overview reads independently from legacy training selections',async({page})=>{
+ await mockDashboardApi(page);
  const calls:string[]=[];
- await page.route('**/api/analytics/training-decision', async route=>{
-   const body=route.request().postDataJSON();calls.push(body.day);
-   const res=await route.fetch();
-   if(body.feeling==='usual')await new Promise(r=>setTimeout(r,350));
-   const payload=await res.json();
-   Object.assign(payload.metrics.sleepSeconds.reference,{current:25260,median28d:23340,position:'above'});
-   await route.fulfill({response:res,json:payload}).catch(()=>{});
- });
- await page.goto('/');
- const box=page.locator('#training-decision');
- const summary=box.locator(':scope > summary');
- await expect(summary).toBeVisible();
- expect(calls).toHaveLength(0);
- await summary.focus();await summary.press('Enter');
- const feel=box.getByLabel('Kako se danas osjećaš?');
- await expect(feel).toHaveCount(0);
- await box.getByLabel('Namjera treninga').selectOption('rest');
- await expect(box).toContainText('Planirani odmor.');
- const date=page.locator('#date'),today=await date.inputValue();
- const earlier=new Date(today+'T12:00:00Z');earlier.setUTCDate(earlier.getUTCDate()-1);
- await date.fill(earlier.toISOString().slice(0,10));await date.dispatchEvent('change');
- await expect(box).toContainText('Retrospektivni kontekst');
- await expect(box).toContainText('dostupna prije treninga');
- await expect(box).not.toContainText('Osjećaj prije treninga.');
- const sleep=box.locator('.metric-item').filter({hasText:'Trajanje sna'});
- await expect(sleep.locator('.metric-value')).toHaveText('7 h 1 min');
- await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
- await expect(sleep.locator('.metric-position')).toHaveText('Iznad tvog uobičajenog raspona (IQR)');
- await expect(feel).toHaveCount(0);
- await date.fill(today);await date.dispatchEvent('change');
- await expect(box).toContainText('Planirani odmor.');
- const reopened=await browser.newPage();
- await mockDashboardApi(reopened,{sharedTrainingDatabase:true});
- // End the first event stream, then hold the reconnect while the mobile device edits.
- let connections=0, resume!:()=>void;
- const offlineGap=new Promise<void>(resolve=>resume=resolve);
- await reopened.route('**/training-selection/*/events',async route=>{
-   if(++connections===1)return route.fulfill({contentType:'text/event-stream',body:'retry: 100\ndata: sync\n\n'});
-   await offlineGap;
-   return route.continue();
- });
- await reopened.goto('/');
- const restored=reopened.locator('#training-decision');
- await restored.locator(':scope > summary').click();
- await expect(restored.getByLabel('Namjera treninga')).toHaveValue('rest');
- await box.getByLabel('Namjera treninga').selectOption('intervals');
- await expect.poll(()=>connections).toBeGreaterThan(1);
- const streamReady=reopened.waitForResponse(r=>r.url().endsWith('/events') && r.status()===200);
- resume();
- await streamReady;
- await expect(restored.getByLabel('Namjera treninga')).toHaveValue('intervals',{timeout:2000});
- await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>undefined));
- await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
- await page.context().setOffline(true);
- await box.getByLabel('Namjera treninga').selectOption('recovery');
- await expect(box).toContainText('Spremljeno na uređaju.');
- if(browserName==='chromium'){
-  await page.goto('/training-offline.html');
-  await expect(page.locator('#intent')).toHaveValue('recovery');
- }else{
-  expect(await page.evaluate(async()=>!!await caches.match('/training-offline.html'))).toBe(true);
-  await expect(box.getByLabel('Namjera treninga')).toHaveValue('recovery');
- }
- await page.context().setOffline(false);
- await expect(restored.getByLabel('Namjera treninga')).toHaveValue('recovery');
- await reopened.close();
+ await page.route('**/api/analytics/training-selection/**',r=>{calls.push(r.request().url());return r.abort()});
+ await page.addInitScript(()=>localStorage.setItem('gps-training-decision-v1:'+new Date().toISOString().slice(0,10),JSON.stringify({intent:'rest',feeling:'well'})));
+ await page.goto('/#training-plan');
+ const box=page.locator('#training-decision');await box.locator(':scope > summary').click();
+ await expect(box.locator('time').first()).toBeVisible();
+ await expect(box.getByLabel('Namjera treninga')).toHaveCount(0);
+ expect(calls).toEqual([]);
+ await page.goto('/training-offline.html'); await expect(page.getByRole('combobox')).toHaveCount(0);
 });
 
 test('a late response for another day cannot replace today on a narrow screen',async({page})=>{
@@ -87,15 +28,14 @@ test('a late response for another day cannot replace today on a narrow screen',a
  await page.goto('/');
  const box=page.locator('#training-decision'), date=page.locator('#date');
  await box.locator(':scope > summary').click();
- await expect(box.getByLabel('Namjera treninga')).toBeEnabled();
+ await expect(box.locator('time').first()).toBeVisible();
  const today=await date.inputValue(),prior=new Date(today+'T12:00:00Z');
  prior.setUTCDate(prior.getUTCDate()-1);delayDay=prior.toISOString().slice(0,10);
  await date.fill(delayDay);await date.dispatchEvent('change');await seen;
  await date.fill(today);await date.dispatchEvent('change');
- await expect(box.getByLabel('Namjera treninga')).toBeEnabled();
+ await expect(box.locator('time').first()).toBeVisible();
  release();await expect(box).not.toContainText('Retrospektivni kontekst');
- await box.getByLabel('Namjera treninga').selectOption('rest');
- await expect(box).toContainText('Planirani odmor.');
+ await expect(box.getByLabel('Namjera treninga')).toHaveCount(0);
  for(const width of [320,360,390,1440]){
    await page.setViewportSize({width,height:740});
    expect(await box.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);

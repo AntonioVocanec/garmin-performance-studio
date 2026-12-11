@@ -85,7 +85,7 @@ def plan_intent(title):
     return matches[0] if len(matches)==1 else 'undecided'
 
 
-def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None, treadmill=False, now=None, reported_at=None, workout_review=False):
+def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None, treadmill=False, now=None, reported_at=None, workout_review=False, runna_only=False):
     if intent not in INTENTS or feeling not in FEELINGS:
         raise ValueError('Nepoznata namjera ili osjećaj.')
     now = now or datetime.now(timezone.utc)
@@ -94,6 +94,8 @@ def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None,
     plans = [dict(zip(cols, r)) for r in db.execute(
         'SELECT title,distance_km,duration_min_seconds,duration_max_seconds,last_seen FROM runna_plan '
         'WHERE event_date=? ORDER BY start_time,event_key', (str(day),))]
+    if runna_only:
+        intent = 'undecided'
     activities = []
     if workout_review:
         feeling = 'unknown'
@@ -152,11 +154,13 @@ def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None,
     if feeling == 'unknown' and not workout_review:
         missing.append(dict(source='feeling', reason='not_reported'))
     seen_plan = any(local_date(p['lastSeen']) == today for p in plans)
-    if intent == 'undecided' and not seen_plan:
+    if not runna_only and intent == 'undecided' and not seen_plan:
         missing.append(dict(source='intent', reason='unconfirmed_plan'))
     effective = feeling if confirmation == 'confirmed' or feeling in ('pain','ill','fatigued') else 'unknown'
     status, reasons, alternatives = classify(mode, None if workout_review else effective, intent, seen_plan, eligible,
         patterns.get('lowHrvHighRhr', {}).get('consecutive', 0) > 0, bool(windows and windows[0]['load'] is not None))
+    if runna_only and status == 'missing_intent':
+        status, reasons, alternatives = 'insufficient', [], ['review_records']
     deadlines = []
     if day >= today:
         deadlines.append(datetime.combine(today+DAY, time.min, LOCAL))

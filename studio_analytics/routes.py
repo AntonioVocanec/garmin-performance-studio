@@ -14,6 +14,7 @@ class TrainingDecisionRequest(BaseModel):
     intent: str = Field(default='undecided', max_length=16)
     feeling: str = Field(default='unknown', max_length=16)
     reportedAt: datetime | None = None
+    runnaOnly: bool = False
     workoutReview: bool = False
     anchor: str | None = Field(default=None, max_length=64)
     treadmill: bool = False
@@ -155,7 +156,7 @@ def create_router(core,detail_loader=None):
             raise HTTPException(422,'Provjeri datum, namjeru i subjektivni osjećaj.')
         with core.archive_connection() as db:
             if not db.in_transaction: db.execute('BEGIN')
-            return decision(db,body.day,core.iso_today(),body.intent,body.feeling,body.anchor,body.treadmill,reported_at=body.reportedAt,workout_review=body.workoutReview)
+            return decision(db,body.day,core.iso_today(),body.intent,body.feeling,body.anchor,body.treadmill,reported_at=body.reportedAt,workout_review=body.workoutReview or body.runnaOnly,runna_only=body.runnaOnly)
 
     @router.get('/recovery-context')
     def recovery_context(end:date,days:int=14):

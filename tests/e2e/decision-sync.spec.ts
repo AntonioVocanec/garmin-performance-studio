@@ -27,7 +27,7 @@ test('same-day return reads the selected history anchor and treadmill policy',as
  });
  await page.goto('/?scope=decision');
  const box=page.locator('#training-decision'),overview=page.locator('#dashboard-tab-overview'),training=page.locator('#dashboard-tab-performance');
- await box.locator(':scope > summary').click();await expect(box.getByLabel('Namjera treninga')).toBeEnabled();
+ await box.locator(':scope > summary').click();await expect(box.locator('time').first()).toBeVisible();
  const day=await page.locator('#date').inputValue();
  await page.evaluate(()=>document.getElementById('app-content')!.scrollTo({top:320,behavior:'instant'}));
  const previousScroll=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
@@ -75,8 +75,8 @@ test('published dashboard replaces a local read, coalesces events and stays lazy
  await page.goto('/');const box=page.locator('#training-decision'),summary=box.locator(':scope > summary');
  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state','ready');
  expect(reads).toHaveLength(0);await summary.click();await expect(box).toContainText('Snimka 1');
- await box.getByLabel('Namjera treninga').selectOption('easy');await expect(box).toContainText('Snimka 2');
- await box.getByLabel('Namjera treninga').selectOption('tempo');await expect(box).toContainText('Snimka 3');
+ await box.getByRole('button',{name:'Ponovno pročitaj lokalne zapise'}).click();await expect(box).toContainText('Snimka 2');
+ await box.getByRole('button',{name:'Ponovno pročitaj lokalne zapise'}).click();await expect(box).toContainText('Snimka 3');
  // Resume completes a local read before the dashboard's newer source payload arrives.
  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
  await expect(box).toContainText('Snimka 4');
@@ -88,7 +88,7 @@ test('published dashboard replaces a local read, coalesces events and stays lazy
    for(let i=0;i<4;i++)window.dispatchEvent(new CustomEvent('analytics:dashboard',{detail:payload}));
  });
  await publish();await expect(box).toContainText('Snimka 7');release();
- await expect(button).toBeFocused();await expect(box.getByLabel('Namjera treninga')).toHaveValue('tempo');
+ await expect(button).toBeFocused();await expect(box.getByLabel('Namjera treninga')).toHaveCount(0);
  await expect(button).toBeInViewport();
  await summary.click();await publish();await page.waitForTimeout(150);expect(reads).toHaveLength(7);
  await summary.click();await expect(box).toContainText('Snimka 8');

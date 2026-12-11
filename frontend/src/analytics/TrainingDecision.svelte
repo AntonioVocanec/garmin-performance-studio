@@ -1,8 +1,6 @@
 <script lang="ts">
  import ActivityReview from './ActivityReview.svelte';
- import {zagrebToday} from '../lib/api';
  import {workoutTitle} from '../lib/workoutTitle';
- import {takeCheckpoint} from '../lib/tabResume';
  import {onMount,onDestroy} from 'svelte';
  import {analytics,hoursMinutes,selectedDate,numberText,type PersonalReference} from '../lib/analyticsApi';
  import {viewIsActive} from '../lib/dashboardViews';
@@ -16,42 +14,12 @@
    intent:string;activities?:{id:string;name:string;review:{watchRpe:number|null;watchFeel:number|null;manualRpe:number|null;manualFeel:number|null;checkedAt:number|null}}[];plans:Plan[];loads:Load[];journal:{fatigue:number;updatedAt:string}|null;
    nutrition:{date:string;entries:number;complete:boolean;metrics:Record<string,{value:string|null;unit:string}>}|null;
    longitudinal:{status:string;date?:string;findings:{metric:string;delta:number;unit:string}[]}|null};
- const intents:Record<string,string>={undecided:'Još nije odlučeno',easy:'Lagano trčanje',recovery:'Regeneracijsko trčanje',tempo:'Tempo trening',intervals:'Intervali',long:'Dužina',rest:'Odmor',other:'Druga aktivnost'};
- const feelings:Record<string,string>={unknown:'Nije evidentirano',well:'Osjećam se dobro',usual:'Uobičajen umor',fatigued:'Izražen umor',pain:'Nova bol',ill:'Simptomi bolesti'};
  const outcomes:Record<string,string>={retrospective:'Retrospektivni kontekst',future:'Budući datum · zdravstvena mjerenja tek slijede.',assessment:'Potrebna je dodatna procjena.',rest:'Planirani odmor.',conservative:'Razmotri konzervativniju alternativu.',insufficient:'Nedovoljno aktualnih podataka.',missing_subjective:'Nedostaje subjektivni kontekst.',missing_intent:'Odaberi namjeru treninga.',context_available:'Dostupan je kontekst za tvoj plan.'};
  const reasons:Record<string,string>={reported_pain:'Prijavio/la si novu bol.',reported_ill:'Prijavio/la si simptome bolesti.',reported_fatigue:'Evidentiran je izražen umor.',joint_iqr:'Današnji HRV je ispod osobnog Q1, a puls u mirovanju iznad Q3.',rest_intent:'Odabrao/la si odmor.',documented_context:'Dostupna su tri osobna usporediva mjerenja i prethodno opterećenje.',date:'Vrijeme odluke i vrijeme kasnijeg osvježavanja mogu se razlikovati.',missing_current:'nedostaje mjerenje',missing_reference:'nedovoljno datuma za referencu',reconfirm:'potrebna ponovna potvrda osjećaja',source_unconfirmed:'svježina ili uspjeh sinkronizacije nisu potvrđeni',incomplete_archive:'nepotpun dnevni zbroj',not_reported:'bez aktualnog unosa',unconfirmed_plan:'namjera još nije potvrđena'};
  const options:Record<string,string>={assess_symptoms:'Procijeni simptome prije razmatranja treninga. Za novu bol ili simptome bolesti potraži stručni savjet. Kod ozbiljnih simptoma, primjerice iznenadne jake boli u prsima ili naglih teškoća s disanjem, u Hrvatskoj nazovi 194 ili 112.',keep_rest:'Zadrži planirani odmor.',lighter:'Razmotri lakši intenzitet.',shorter:'Razmotri kraće trajanje.',rest:'Razmotri odmor.',check_feeling:'Provjeri kako se trenutačno osjećaš.',review_records:'Provjeri dostupne zapise i njihovu svježinu.',choose_intent:'Odaberi što planiraš.',user_choice:'Trajanje i intenzitet odaberi prema planu i stvarnom osjećaju.'};
  const labels:Record<string,string>={hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna',feeling:'Osjećaj',intent:'Namjera',previous_training:'Prethodno opterećenje',paceSecondsPerKm:'Tempo',avgHeartRate:'Puls',averageCadence:'Kadenca',groundContactTime:'Kontakt s podlogom',verticalOscillation:'Vertikalna oscilacija',verticalRatio:'Vertikalni omjer',strideLength:'Duljina koraka',averagePower:'Snaga'};
  const positions:Record<string,string>={below:'Ispod tvog uobičajenog raspona',above:'Iznad tvog uobičajenog raspona',within:'U tvom uobičajenom rasponu'};
- type Draft={intent:string;feeling:string;reportedAt:string|null};
- const storageKey=(date:string)=>'gps-training-decision-v1:'+date;
- let checkpoint: {day:string;draft:Draft}|undefined;
- function legacyDraft(date:string):Draft|undefined{
-   let saved=checkpoint?.day===date?checkpoint.draft:undefined;
-   try{saved=JSON.parse(localStorage.getItem(storageKey(date))??'null')??saved}
-   catch{/* Tab recovery can still supply an earlier selection. */}
-   if(saved && Object.hasOwn(intents,saved.intent) && Object.hasOwn(feelings,saved.feeling))return saved;
- }
- async function readSelection(date:string,signal:AbortSignal){
-   const old=legacyDraft(date);
-   const patch:Partial<Draft>={};
-   if(old && old.intent!=='undecided')patch.intent=old.intent;
-   if(old && old.feeling!=='unknown' && old.reportedAt && Number.isFinite(Date.parse(old.reportedAt))){
-     patch.feeling=old.feeling;patch.reportedAt=old.reportedAt;
-   }
-   const selection=await analytics<Draft>('/training-selection/'+date,signal,
-     Object.keys(patch).length?{...patch,importMissing:true}:undefined);
-   if(old){
-     try{localStorage.removeItem(storageKey(date))}catch{/* Import is idempotent. */}
-     if(checkpoint?.day===date)checkpoint=undefined;
-   }
-   return selection;
- }
- let saving=$state(false),ready=$state(false),waitingForSync=$state(false);
- let backgroundScheduled=$state(false);
- let failed=$state<{day:string;patch:Partial<Draft>}|null>(null);
- let opened=$state(false),day=$state(''),intent=$state('undecided'),feeling=$state('unknown'),report=$state<Report|null>(null),error=$state('');
- let reportedAt=$state<string|null>(null);
+ let opened=$state(false),day=$state(''),report=$state<Report|null>(null),error=$state('');
  let ctrl:AbortController|undefined;
  function metricValue(v:number|null,u:string){return u==='s'?hoursMinutes(v):v===null?'—':numberText(v)+' '+u}
  const attemptLabels:Record<string,string>={available:"uspješan",partial:"djelomičan",failed:"neuspješan",unknown:"nepoznat"};
@@ -63,27 +31,14 @@
    return max!==null && max!==min ? start+'–'+hoursMinutes(max) : start;
  }
  const loadPeriods:Record<number,string>={1:'Prethodni dan',3:'Prethodna 3 dana',7:'Prethodnih 7 dana'};
- let dirty=true, pending=$state(false), interactive=$state(false), detailsOpen=$state(false);
+ let dirty=true, pending=$state(false), detailsOpen=$state(false);
  let queued:ReturnType<typeof setTimeout>|undefined, expiry:ReturnType<typeof setTimeout>|undefined;
  const visible=()=>opened&&viewIsActive('overview')&&document.visibilityState==='visible';
- let stream:EventSource|undefined;
- let subscribedDay='';
- function syncSubscription(){
-   const target=visible()?day:'';
-   if(target===subscribedDay)return;
-   stream?.close();stream=undefined;subscribedDay=target;
-   if(!target)return;
-   const source=new EventSource('/api/analytics/training-selection/'+target+'/events');
-   stream=source;
-   source.onmessage=()=>{
-     if(stream===source && visible() && selectedDate()===target && !saving)invalidate();
-   };
- }
  function cancel(){
    ctrl?.abort();ctrl=undefined;clearTimeout(queued);clearTimeout(expiry);queued=expiry=undefined;
  }
  function queue(){
-   if(dirty&&!saving&&visible()&&queued===undefined)queued=setTimeout(()=>{queued=undefined;void load()},40);
+   if(dirty&&visible()&&queued===undefined)queued=setTimeout(()=>{queued=undefined;void load()},40);
  }
  function invalidate(clear=false){
    cancel();dirty=true;pending=true;error='';
@@ -93,26 +48,8 @@
  function navigate(){
    const d=selectedDate();
    if(day!==d){
-     day=d;intent='undecided';feeling='unknown';reportedAt=null;
-     ready=false;waitingForSync=false;backgroundScheduled=false;interactive=false;invalidate(true);
+     day=d;invalidate(true);
    }else queue();
-   syncSubscription();
- }
- async function saveSelection(patch:Partial<Draft>){
-   const date=day;
-   saving=true;failed=null;cancel();dirty=true;
-   if(patch.intent)intent=patch.intent;
-   if(patch.feeling){feeling=patch.feeling;reportedAt=patch.reportedAt??null}
-   try{
-     try{
-       const scheduled=await window.trainingOutbox.save(date,patch);
-       if(day===date){waitingForSync=true;backgroundScheduled=scheduled}
-     }catch{
-       // Browsers that disable local storage can still save directly while connected.
-       await analytics<Draft>('/training-selection/'+date,AbortSignal.timeout(15000),patch);
-     }
-   }catch{failed={day:date,patch}}
-   finally{saving=false;invalidate(true)}
  }
  async function load(){
    if(!visible()||!dirty)return;
@@ -121,32 +58,18 @@
    const d=day,a=$decisionAnchor,id=a?.id??null,belt=a?.treadmill??false;
    const started=performance.now();
    try{
-     const local:Partial<Draft>=await window.trainingOutbox.pending(d).catch(()=>({}));
-     if(c.signal.aborted || selectedDate()!==d)return;
-     waitingForSync=Object.keys(local).length>0;
-     if(waitingForSync){
-       if(local.intent!==undefined)intent=local.intent;
-       if(local.feeling!==undefined){feeling=local.feeling;reportedAt=local.reportedAt??null}
-       ready=true;interactive=d===zagrebToday();report=null;
-       return;
-     }
-     const saved=await readSelection(d,c.signal);
-     if(c.signal.aborted || selectedDate()!==d)return;
-     intent=saved.intent;feeling=saved.feeling;reportedAt=saved.reportedAt;ready=true;
-     const r=await analytics<Report>('/training-decision',c.signal,{day:d,intent,workoutReview:true,anchor:id,treadmill:belt});
+     const r=await analytics<Report>('/training-decision',c.signal,{day:d,runnaOnly:true,workoutReview:true,anchor:id,treadmill:belt});
      if(c.signal.aborted||selectedDate()!==d||($decisionAnchor?.id??null)!==id||($decisionAnchor?.treadmill??false)!==belt)return;
      if(r.date!==d||r.anchorId!==id||r.treadmill!==belt)throw Error('Mismatched decision response');
-     report=r;interactive=r.mode==='current';
+     report=r;
      if(r.nextReviewAt){
        const delay=Date.parse(r.nextReviewAt)-Date.parse(r.calculatedAt)-(performance.now()-started);
        expiry=setTimeout(()=>invalidate(),Math.max(100,delay+50));
      }
-   }catch{if(!c.signal.aborted){report=null;ready=true;interactive=d===zagrebToday();error='Procjena treninga trenutačno nije dostupna.'}}
+   }catch{if(!c.signal.aborted){report=null;error='Procjena treninga trenutačno nije dostupna.'}}
    finally{if(!c.signal.aborted)pending=false}
  }
  onMount(()=>{
-   const saved=takeCheckpoint<{intent:string;feeling:string;reportedAt:string|null}>('training-intent');
-   if(saved)checkpoint={day:selectedDate(),draft:saved};
    const input=document.getElementById('date');
    let lastSnapshot:unknown=null;
    const snapshot=(e:Event)=>{
@@ -154,21 +77,19 @@
      if(!payload||payload.date!==selectedDate()||payload===lastSnapshot)return;
      lastSnapshot=payload;invalidate();
    };
-   const synced=(event:Event)=>{if((event as CustomEvent).detail===day)invalidate(true)};
-   window.addEventListener(window.trainingOutbox.tag,synced);
    const anchors=decisionAnchor.subscribe(()=>invalidate(true));
-   const resume=()=>{if(document.visibilityState==='visible'){navigate();invalidate()}else syncSubscription()};
+   const resume=()=>{if(document.visibilityState==='visible'){navigate();invalidate()}};
    input?.addEventListener('change',navigate);
    window.addEventListener('dashboard:navigation',navigate);
    window.addEventListener('analytics:dashboard',snapshot);
    window.addEventListener('analytics:archive-updated',snapshot);
    document.addEventListener('visibilitychange',resume);
-   return ()=>{window.removeEventListener(window.trainingOutbox.tag,synced);stream?.close();stream=undefined;anchors();input?.removeEventListener('change',navigate);window.removeEventListener('dashboard:navigation',navigate);
+   return ()=>{anchors();input?.removeEventListener('change',navigate);window.removeEventListener('dashboard:navigation',navigate);
      window.removeEventListener('analytics:dashboard',snapshot);window.removeEventListener('analytics:archive-updated',snapshot);document.removeEventListener('visibilitychange',resume)};
  });
  onDestroy(cancel);
 </script>
-<details class="panel analytics-panel decision" id="training-decision" ontoggle={(e)=>{opened=e.currentTarget.open;if(opened)navigate();else syncSubscription();invalidate()}}>
+<details class="panel analytics-panel decision" id="training-decision" ontoggle={(e)=>{opened=e.currentTarget.open;if(opened)navigate();invalidate()}}>
  <summary><strong>Trening za odabrani dan</strong></summary>
  {#if opened}
  <div class="decision-body">
@@ -188,12 +109,8 @@
      </div>
     {/each}
    </div>
+  {:else if report}<p class="quiet">Za ovaj datum nema evidentiranog Runna plana.</p>
   {/if}
-  <div class="inputs">
-   <label>Namjera treninga
-    <select disabled={!ready||saving} value={intent==='undecided'?(report?.intent??intent):intent} onchange={(e)=>saveSelection({intent:e.currentTarget.value})}>{#each Object.entries(intents) as [key,title]}<option value={key}>{title}</option>{/each}</select>
-   </label>
-  </div>
   {#if opened && report?.activities?.length}
    <section aria-label="Odrađene aktivnosti"><strong>Odrađene aktivnosti</strong>
     {#each report.activities as activity (report.date+':'+activity.id)}
@@ -201,17 +118,7 @@
     {/each}
    </section>
   {/if}
-  {#if !interactive && report?.mode==='retrospective' && feeling!=='unknown'}
-   <p>Zabilježeni osjećaj · {feelings[feeling]}{#if reportedAt} · {timestamp(reportedAt)}{/if}</p>
-  {/if}
-  {#if failed?.day===day}
-   <p role="alert">Odabir nije spremljen. <button class="secondary-button" onclick={()=>failed && saveSelection(failed.patch)}>Pokušaj ponovno spremiti</button></p>
-  {:else}
-   <small class="session-note" role="status">{saving?'Spremanje…':waitingForSync?(backgroundScheduled?'Spremljeno na uređaju. Čeka slanje na poslužitelj. Možeš zatvoriti aplikaciju.':'Spremljeno na uređaju. Za slanje ostavi aplikaciju otvorenu ili je ponovno otvori kad imaš vezu.'):'Odabir se sprema po datumu i dostupan je na tvojim uređajima.'}</small>
-  {/if}
-
   {#if error}<p role="alert" class="assessment">{error} <button class="secondary-button" onclick={()=>invalidate()}>Pokušaj ponovno</button></p>
-  {:else if waitingForSync}<p class="quiet">Procjena treninga osvježit će se nakon slanja.</p>
   {:else if !report}<p role="status" class="quiet">Učitavanje lokalnih podataka…</p>
   {:else}
    {@const explanation=report.rules.map(r=>reasons[r]).filter(Boolean).join(' ')}
@@ -222,7 +129,7 @@
      <p>Uz svako dostupno mjerenje možeš pogledati osobni medijan iz prethodnih 28 dana. Tako možeš usporediti tu noć i jutro sa svojim uobičajenim vrijednostima. Opterećenje prethodnih dana daje dodatni kontekst o aktivnosti koja je prethodila treningu.</p>
     {:else if explanation}<p>{explanation}</p>{/if}
     {#each report.alternatives as a}<p>{options[a]}</p>{/each}
-    {#if report.missing.length}<div class="limitations"><strong>Ograničenja</strong><ul>{#each report.missing.filter(m=>!(report?.mode==='retrospective' && m.source==='feeling' && feeling!=='unknown')) as m}<li>{#if report.mode==='retrospective' && m.source==='feeling' && m.reason==='not_reported'}
+    {#if report.missing.length}<div class="limitations"><strong>Ograničenja</strong><ul>{#each report.missing as m}<li>{#if report.mode==='retrospective' && m.source==='feeling' && m.reason==='not_reported'}
        <b>Osjećaj prije treninga.</b> Za prošli dan ovaj pregled nema potvrdu kako si se osjećao u trenutku odluke. Iz pulsa, HRV-a i trajanja sna ne može se pouzdano zaključiti koliko si tada bio umoran ili koliko ti je trening djelovao zahtjevno.
        {#if report.journal}U dnevniku je za taj dan zabilježen umor {report.journal.fatigue}/10. Vrijeme nastanka tog osjećaja nije poznato.{:else}U dnevniku za taj dan nema zabilježene ocjene umora.{/if}
       {:else}{labels[m.source]??m.source} · {reasons[m.reason]}{/if}</li>{/each}</ul></div>{/if}
@@ -352,17 +259,13 @@
  .decision>summary{min-height:44px;align-content:center}
  .decision-body{display:grid;gap:14px;padding:12px clamp(12px,2vw,20px) 14px;min-width:0}
  .decision-body p,.metrics,.metrics dd{margin:0}
- .decision-date,.plan small,.session-note,.metric-baseline,.metric-position{color:var(--muted);font-size:var(--text-detail)}
+ .decision-date,.plan small,.metric-baseline,.metric-position{color:var(--muted);font-size:var(--text-detail)}
  .decision-date,.plan-facts,.metric-value,.metric-baseline,.previous-load{font-variant-numeric:tabular-nums}
  .plans{display:grid;gap:8px}
  .plan,.assessment{padding:12px 14px;border:1px solid var(--line);border-radius:11px;background:var(--surface-hi)}
  .plan{display:grid;gap:4px;overflow-wrap:anywhere}
  .plan strong,.assessment strong{font-size:1rem}
  .plan-facts{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:var(--text-detail)}
- .inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:10px}
- .inputs label{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:var(--text-detail)}
- .inputs select{width:100%;min-height:44px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
- .inputs select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
  .decision-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;justify-content:space-between}
  .assessment{display:grid;gap:4px;border-inline-start:3px solid var(--cyan)}
  .assessment[data-outcome="assessment"]{border-inline-start-color:var(--amber)}
