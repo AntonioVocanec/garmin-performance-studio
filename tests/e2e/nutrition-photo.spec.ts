@@ -20,7 +20,7 @@ test.describe('touch photo picker',()=>{
   test.use({hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 14) Mobile',viewport:{width:390,height:844}});
   test('shows camera capture alongside the file picker',async({page})=>{
     const photo=await openPhoto(page);
-    await expect(photo.getByLabel('Kamera · Odaberi fotografiju')).toHaveAttribute('capture','environment');
+    await expect(photo.getByRole('button',{name:'Fotografiraj',exact:true})).toBeVisible();
     await expect(photo.getByRole('button',{name:'Odaberi iz galerije'})).toBeVisible();
   });
 });

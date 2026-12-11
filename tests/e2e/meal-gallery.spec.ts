@@ -1,6 +1,7 @@
 import {test, expect} from '@playwright/test';
 import fs from 'node:fs';
 import {mockDashboardApi} from './fixtures';
+import {mockCamera} from './cameraFixture';
 
 test.use({serviceWorkers:'block'});
 
@@ -97,7 +98,7 @@ test('two tabs contend for the last photo and undo a logged meal together',async
 test.describe('touch meal menu',()=>{
   test.use({hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 14) Mobile',viewport:{width:360,height:480}});
   test('preserves scroll and returns focus after dismissing the photo picker',async({page})=>{
-    await mockDashboardApi(page);await page.goto('/#nutrition-overview');
+    await mockDashboardApi(page);await mockCamera(page);await page.goto('/#nutrition-overview');
     const trigger=page.getByRole('button',{name:'Radnje obroka · Večera'});
     await trigger.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
     await trigger.focus();const start=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
@@ -106,9 +107,10 @@ test.describe('touch meal menu',()=>{
     await expect(trigger).toHaveAttribute('aria-expanded','false');
     await trigger.click();await page.getByRole('button',{name:'Dodaj fotografiju obroka'}).click();
     const d=page.getByRole('dialog',{name:'Fotografije · Večera'});
-    await expect(d.locator('input[capture]')).toHaveAttribute('capture','environment');
-    await Promise.all([page.waitForEvent('filechooser'),d.getByRole('button',{name:'Fotografiraj'}).click()]);
-    await d.locator('input[capture]').dispatchEvent('cancel');
+    await d.getByRole('button',{name:'Fotografiraj'}).click();
+    const camera=page.getByRole('dialog',{name:'Kamera',exact:true});
+    await camera.getByRole('button',{name:'Odustani'}).press('Escape');
+    await expect(camera).toBeHidden();
     await expect(d.getByRole('alert')).toHaveCount(0);await d.press('Escape');
     await expect(d).toBeHidden();await expect(trigger).toBeFocused();
     expect(Math.abs((await page.evaluate(()=>document.getElementById('app-content')!.scrollTop))-start)).toBeLessThanOrEqual(2);
