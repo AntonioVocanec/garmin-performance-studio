@@ -1,4 +1,5 @@
 <script lang="ts">
+ import PhotoSourceActions from "./PhotoSourceActions.svelte";
  import {onDestroy,onMount} from 'svelte';
  import {DashboardApiError,requestJson} from '../lib/api';
  import {exactPhotoFood,foodStateLabels,matchingFoods,shorterPhotoFoodQuery} from '../lib/foodSearch';
@@ -21,24 +22,18 @@
    micros:EstimateMicro[];estimate:boolean;consume:boolean};
  type Preview={nutrients:Nutrients;comparableNutrients:Nutrients;micronutrients:MicronutrientTotal[]};
  type Shortage={name:string;unit:string;quantity:string};
- let {date,meal,mealLabel=mealLabels[meal],foods,onfood,onback,onsaved,ontext,description=$bindable(''),saving=$bindable(false)}:{
-   date:string;meal:string;mealLabel?:string;foods:Food[];onfood:(food:Food)=>void;onback:()=>void;onsaved:()=>void;ontext:()=>void;description?:string;saving?:boolean;
+ let {date,meal,mealLabel=mealLabels[meal],foods,onfood,onback,onsaved,ontext,initialPhoto,description=$bindable(''),saving=$bindable(false)}:{
+   date:string;meal:string;mealLabel?:string;foods:Food[];onfood:(food:Food)=>void;onback:()=>void;onsaved:()=>void;ontext:()=>void;initialPhoto?:File;description?:string;saving?:boolean;
  }=$props();
  let jpeg=$state<Blob|null>(null), preview=$state(''), consent=$state(false);
  let preparing=$state(false), analyzing=$state(false), error=$state(''), question=$state<string|null>(null);
  let reviewed=$state(false), items=$state<Row[]>([]), addingFood=$state<number|null>(null), savingFood=$state(false);
  let shortages=$state<Shortage[]>([]), shortageFor=$state('');
  let analysisKey='', analysis:AbortController|undefined, selection=0, nextId=0, destroyed=false;
- let photoPicker=$state<HTMLInputElement>();
  let previewResult=$state<{key:string;rows:Record<number,Preview>}|null>(null);
  let previewError=$state(''), previewRetry=$state(0);
- let showCamera=$state(false);
  onMount(()=>{
-   const touch=matchMedia('(any-pointer: coarse)');
-   const update=()=>showCamera=touch.matches;
-   update();
-   if(!showCamera)photoPicker?.focus();
-   touch.addEventListener('change',update);
+   if(initialPhoto){void selectPhoto(initialPhoto);return;}
    const draft=readPhotoDraft();
    if(draft?.date===date&&draft.meal===meal&&draft.image&&draft.analysisKey){
      const current=selection;
@@ -49,7 +44,6 @@
        analysisKey=draft.analysisKey!;
      }).catch(()=>{});
    }
-   return()=>touch.removeEventListener('change',update);
  });
  onDestroy(()=>{
    destroyed=true;
@@ -88,11 +82,8 @@
    items=[...items,{id:++nextId,name:item.name,query:item.name,food,grams:item.grams,aiKcal:item.kcal,
      amount:item.grams?.toString()??'',estimates,references,micros,estimate:false,consume:false}];
  }
- async function selectPhoto(event:Event){
-   const input=event.currentTarget as HTMLInputElement;
-   const file=input.files?.[0];
-   input.value='';
-   if(!file||saving)return;
+ async function selectPhoto(file:File){
+   if(saving)return;
    const current=++selection;
    analysis?.abort();
    analyzing=false;
@@ -262,10 +253,7 @@
          if(draft?.date===date&&draft.meal===meal)savePhotoDraft({...draft,description:event.currentTarget.value,analysisKey});
        }}></textarea></label>
    <button type="button" class="btn" disabled={analyzing||preparing} onclick={ontext}>Uredi ili diktiraj opis</button>
-   <div class="nutrition-fields">
-     {#if showCamera}<label>Snimi fotografiju<input type="file" accept="image/*" capture="environment" onchange={selectPhoto}/></label>{/if}
-     <label>Odaberi fotografiju<input bind:this={photoPicker} type="file" accept="image/*" onchange={selectPhoto}/></label>
-   </div>
+   <PhotoSourceActions label="Odaberi fotografiju" disabled={analyzing||preparing} onpick={selectPhoto}/>
    {#if preparing}<p role="status">Pripremam fotografiju…</p>{/if}
    {#if jpeg}
      <img src={preview} alt="Fotografija obroka za pregled prije slanja" />

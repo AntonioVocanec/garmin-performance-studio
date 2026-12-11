@@ -35,7 +35,7 @@ for(const width of [320,360,390,1440]){
     await menu.click();await button('Dodaj fotografiju obroka').click();
     // Simulate response loss AFTER commit. The retry must not append a second row.
     await page.route('**'+endpoint,async route=>{await route.fetch();await route.fulfill({status:503,json:{error:'Pokušaj ponovno.'}})},{times:1});
-    await photo.getByLabel('Datoteka iz galerije').setInputFiles(file);
+    await photo.getByLabel('Datoteka iz galerije',{exact:true}).setInputFiles(file);
     await expect(photo.getByRole('alert')).toBeVisible();await expect(thumbs).toHaveCount(0);
     await button('Pokušaj ponovno').click();await expect(photo).toBeHidden();await expect(thumbs).toHaveCount(1);
     const timings:{menu:number;gallery:number}[]=[];
@@ -56,7 +56,7 @@ for(const width of [320,360,390,1440]){
     const gate=new Promise<void>(r=>release=r);
     await page.route('**'+endpoint,async route=>{await gate;await route.continue()},{times:1});
     const started=page.waitForRequest(r=>r.method()==='POST'&&r.url().endsWith(endpoint));
-    await photo.getByLabel('Datoteka iz galerije').setInputFiles(file);await started;
+    await photo.getByLabel('Datoteka iz galerije',{exact:true}).setInputFiles(file);await started;
     await photo.getByRole('button',{name:'Zatvori'}).click();
     await page.locator('#date').fill('2034-05-25');await page.locator('#date').dispatchEvent('change');
     await expect(page.getByRole('button',{name:/Otvori kalendar · 25/})).toBeVisible();release();
@@ -79,7 +79,7 @@ test('two tabs contend for the last photo and undo a logged meal together',async
     await mockDashboardApi(tab);await tab.goto('/#nutrition-overview');await tab.locator('#date').fill(day);
     await tab.getByRole('button',{name:'Radnje obroka · Večera'}).click();await tab.getByRole('button',{name:'Dodaj fotografiju obroka'}).click();
   }
-  await Promise.all([page,other].map(tab=>tab.getByLabel('Datoteka iz galerije').setInputFiles({name:'sample.jpg',mimeType:'image/jpeg',buffer:jpg})));
+  await Promise.all([page,other].map(tab=>tab.getByLabel('Datoteka iz galerije',{exact:true}).setInputFiles({name:'sample.jpg',mimeType:'image/jpeg',buffer:jpg})));
   const thumbs='section[aria-labelledby="diary-meal-dinner"] .meal-thumbnail';
   for(const tab of [page,other])await expect(tab.locator(thumbs)).toHaveCount(3);
   const errors=await Promise.all([page,other].map(tab=>tab.getByRole('alert').filter({hasText:'Obrok već ima'}).count()));

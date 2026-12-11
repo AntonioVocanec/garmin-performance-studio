@@ -1,4 +1,5 @@
 <script lang="ts">
+ import PhotoSourceActions from "./PhotoSourceActions.svelte";
  import {untrack} from 'svelte';
  import {nutritionApi, fmt} from '../lib/nutritionApi';
  import {bottlePhoto, ingredientUnits, supplementUnits, type Bottle, type Declaration, type Ingredient} from '../lib/supplements';
@@ -26,9 +27,7 @@
     reader.readAsDataURL(blob);
   });
  }
- async function file(event:Event,kind:'front'|'label'){
-  const selection=(event.currentTarget as HTMLInputElement).files?.[0];
-  if(!selection)return;
+ async function file(selection:File,kind:'front'|'label'){
   error='';busy=true;result=null;checked=false;
   try{
    if(selection.size>5*1024*1024)throw new Error('Fotografija premašuje 5 MB.');
@@ -90,16 +89,16 @@
  {#if !showPhotos}<button type="button" class="btn" onclick={()=>showPhotos=true}>Fotografiraj deklaraciju</button>{/if}
  {#if showPhotos}
   <div class="photos">
-   <label>Prednja strana
-    <input type="file" accept="image/*" capture="environment" disabled={busy} onchange={event=>file(event,'front')}/>
+   <div><strong>Prednja strana</strong>
+    <PhotoSourceActions label="Prednja strana" disabled={busy} onpick={image=>file(image,'front')}/>
     {#if front}<img src={imageURL(front)} alt="Prednja strana odabranog proizvoda"/>
     {:else if initial?.hasFront}<img src={bottlePhoto(initial,'front')} alt="Spremljena prednja strana"/>{/if}
-   </label>
-   <label>Deklaracija
-    <input type="file" accept="image/*" capture="environment" disabled={busy} onchange={event=>file(event,'label')}/>
+   </div>
+   <div><strong>Deklaracija</strong>
+    <PhotoSourceActions label="Deklaracija" disabled={busy} onpick={image=>file(image,'label')}/>
     {#if label}<img src={imageURL(label)} alt="Odabrana deklaracija"/>
     {:else if initial?.hasLabel}<img src={bottlePhoto(initial,'label')} alt="Spremljena deklaracija"/>{/if}
-   </label>
+   </div>
   </div>
   <label class="inline"><input type="checkbox" bind:checked={consent}/> Pošalji obje fotografije OpenAI-ju radi provjere prijepisa.</label>
   <button class="btn" type="button" disabled={busy||!front||!label||!consent} onclick={review}>Provjeri deklaraciju AI-jem</button>

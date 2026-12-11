@@ -1,4 +1,5 @@
 <script lang="ts">
+ import PhotoSourceActions from "./PhotoSourceActions.svelte";
  import {onDestroy,onMount} from 'svelte';
  import {foodNutritionFactor,foodStateLabels,matchingFoods,shorterPhotoFoodQuery} from '../lib/foodSearch';
  import {fmt,fmtMicronutrient,nutritionApi,type Food,type UsdaDraft,type UsdaHit} from '../lib/nutritionApi';
@@ -16,8 +17,9 @@
  };
  type SpeechWindow=Window&{SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};
 
- let {date,meal,mealLabel,foods,onback,onsaved,onphoto,description=$bindable(''),saving=$bindable(false)}:{
-   date:string;meal:string;mealLabel:string;foods:Food[];onback:()=>void;onsaved:()=>void;onphoto:()=>void;description?:string;saving?:boolean;
+ let photoActions=$state(false);
+ let {date,meal,mealLabel,foods,onback,onsaved,onphoto,onresumephoto,description=$bindable(''),saving=$bindable(false)}:{
+   date:string;meal:string;mealLabel:string;foods:Food[];onback:()=>void;onsaved:()=>void;onphoto:(file:File)=>void;onresumephoto?:()=>void;description?:string;saving?:boolean;
  }=$props();
  let interim=$state(''),listening=$state(false),speechAvailable=$state(false);
  let rows=$state<Row[]>([]),processing=$state(''),error=$state(''),speechError=$state('');
@@ -196,7 +198,9 @@
      <p class="quiet">Upiši opis ili diktiraj mikrofonom na tipkovnici mobitela.</p>
    {/if}
    {#if speechError}<p role="status">{speechError}</p>{/if}
-   <button type="button" class="btn" disabled={listening||Boolean(processing)} onclick={onphoto}>Priloži fotografiju</button>
+   <button type="button" class="btn" disabled={listening||Boolean(processing)} aria-expanded={photoActions} onclick={()=>photoActions=!photoActions}>Priloži fotografiju</button>
+   {#if onresumephoto}<button type="button" class="btn" disabled={listening||Boolean(processing)} onclick={onresumephoto}>Nastavi s priloženom fotografijom</button>{/if}
+   {#if photoActions}<PhotoSourceActions label="Odaberi fotografiju" disabled={listening||Boolean(processing)} onpick={onphoto}/>{/if}
    <p class="quiet">Diktiranje koristi govornu uslugu preglednika. „Obradi opis” šalje prikazani tekst OpenAI-ju.</p>
    <button class="btn nutrition-primary" type="button" disabled={listening||Boolean(processing)||description.trim().length<2}
      onclick={process}>Obradi opis</button>

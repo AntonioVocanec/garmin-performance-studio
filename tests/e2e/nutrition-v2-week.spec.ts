@@ -106,14 +106,14 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
   const photo=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
   await photo.getByRole('button',{name:'Priloži fotografiju'}).click();
   await expect(photo).toBeVisible();
-  await expect(photo.getByLabel('Odaberi fotografiju')).toBeFocused();
+  await expect(photo.getByRole('button',{name:'Odaberi iz galerije'})).toBeVisible();
   const png=await page.evaluate(()=>{
     const canvas=document.createElement('canvas');
     canvas.width=128;
     canvas.height=96;
     return canvas.toDataURL('image/png').split(',')[1];
   });
-  await photo.getByLabel('Odaberi fotografiju').setInputFiles({
+  await photo.getByLabel('Odaberi fotografiju',{exact:true}).setInputFiles({
     name:'test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64'),
   });
   await expect(photo.getByRole('button',{name:'Analiziraj fotografiju'})).toBeDisabled();

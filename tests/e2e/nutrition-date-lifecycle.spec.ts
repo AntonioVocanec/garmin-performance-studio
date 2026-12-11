@@ -51,7 +51,7 @@ test('rotated and unsupported diary images, failed replacement and Escape',async
   await page.getByRole('button',{name:'Radnje obroka · Večera'}).click();
   await page.getByRole('button',{name:'Dodaj fotografiju obroka'}).click();
   const dialog=page.getByRole('dialog',{name:'Fotografije · Večera'});
-  const file=dialog.getByLabel('Datoteka iz galerije');
+  const file=dialog.getByLabel('Datoteka iz galerije',{exact:true});
   await file.setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('invalid')});
   await expect(dialog.getByRole('alert')).toContainText('Slika se ne može pročitati');
   const encoded=await page.evaluate(()=>{

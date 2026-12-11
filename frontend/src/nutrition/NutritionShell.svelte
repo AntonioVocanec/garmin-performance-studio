@@ -932,7 +932,8 @@
    mealTextOpen=false;
    void tick().then(()=>logFoodSearch?.focus());
  }
- async function openMealPhoto(resume=false){
+ let initialMealPhoto=$state<File>();
+ async function openMealPhoto(resume=false, file?:File){
    if(photoLoading)return;
    photoLoading=true;
    const revision=contextRevision;
@@ -946,6 +947,7 @@
            description:mealDescription,analysisKey:previous?.description===mealDescription?previous?.analysisKey:crypto.randomUUID()});
        }
        mealTextOpen=false;
+       initialMealPhoto=file;
        photoOpen=true;
      }
    }catch{
@@ -1807,10 +1809,11 @@
        onsaved={closeAfterMealSaved}/>
    {:else if mealTextOpen && MealTextEditor}
      <MealTextEditor {date} {foods} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} bind:saving={mealTextSaving}
-       bind:description={mealDescription} onphoto={()=>void openMealPhoto()}
+       bind:description={mealDescription} onphoto={file=>void openMealPhoto(false,file)}
+       onresumephoto={readPhotoDraft()?.image ? ()=>void openMealPhoto() : undefined}
        onback={returnFromMealText} onsaved={closeAfterMealSaved}/>
    {:else if photoOpen && PhotoEditor}
-     <PhotoEditor {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} {foods} bind:saving={photoSaving} bind:description={mealDescription}
+     <PhotoEditor initialPhoto={initialMealPhoto} {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} {foods} bind:saving={photoSaving} bind:description={mealDescription}
        ontext={()=>void openMealText()} onback={returnFromPhoto}
        onfood={food=>{if(!foods.some(item=>item.id===food.id))foods=[...foods,food]}}
        onsaved={closeAfterMealSaved}/>

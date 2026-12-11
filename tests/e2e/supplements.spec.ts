@@ -108,7 +108,7 @@ test('photo review stores both photos and lets the user correct the single draft
  },{color,caption}),'base64');
  const front=await jpeg('#84bf99','QA foto brend');
  const declaration=await jpeg('#ffffff','Vitamin B12 2,5 µg / 2 kapsule');
- await editor.getByLabel('Prednja strana').setInputFiles({name:'front.jpg',mimeType:'image/jpeg',buffer:front});
+ await editor.getByLabel('Prednja strana',{exact:true}).setInputFiles({name:'front.jpg',mimeType:'image/jpeg',buffer:front});
  await editor.getByLabel('Deklaracija',{exact:true}).setInputFiles({name:'label.jpg',mimeType:'image/jpeg',buffer:declaration});
  await editor.getByLabel('Pošalji obje fotografije').check();
  await editor.getByRole('button',{name:'Provjeri deklaraciju AI-jem'}).click();
@@ -223,7 +223,7 @@ test('failed label review preserves manual entry and a background return preserv
   return canvas.toDataURL('image/jpeg').split(',')[1];
  });
  const image={name:'qa.jpg',mimeType:'image/jpeg',buffer:Buffer.from(data,'base64')};
- await edit.getByLabel('Prednja strana').setInputFiles(image);
+ await edit.getByLabel('Prednja strana',{exact:true}).setInputFiles(image);
  await edit.getByLabel('Deklaracija',{exact:true}).setInputFiles(image);
  await edit.getByLabel('Naziv proizvoda').fill('QA ručni nacrt');
  await edit.getByLabel('Naziv sastojka').fill('Nepoznata mješavina');

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import PhotoSourceActions from "./PhotoSourceActions.svelte";
   import {onMount,tick} from 'svelte';
   import MealPhotoPreview from './MealPhotoPreview.svelte';
   import {dailyRevision} from '../lib/dailyNutritionCache';
@@ -8,23 +9,22 @@
     date:string;meal:string;label:string;photos:string[];limit:number;initial:string|null;
     onchange:(day:string,meal:string,ids:string[],revision:number)=>void;onclose:()=>void;
   }=$props();
-  let dialog:HTMLDialogElement,gallery=$state<HTMLInputElement>(),camera=$state<HTMLInputElement>();
+  let dialog:HTMLDialogElement;
   let selected=$state<string|null>(null), picking=$state(false), adding=$state(false), removing=$state(false);
-  let progress=$state(''),error=$state(''),touch=$state(false), retryFile=$state<File|null>(null), jpeg:Blob|null=null, key='', target:string|null=null;
+  let progress=$state(''),error=$state(''), retryFile=$state<File|null>(null), jpeg:Blob|null=null, key='', target:string|null=null;
   let startX=0,startY=0;
   const deleteKeys=new Map<string,string>();
   const current=$derived(photos.includes(selected??'')?selected:photos[0]);
   const index=$derived(photos.indexOf(current??''));
   const api='/api/nutrition/meal-photos/';
-  onMount(()=>{selected=initial;picking=initial===null;adding=picking;touch=navigator.maxTouchPoints>0||matchMedia('(any-pointer:coarse)').matches;dialog.showModal()});
+  onMount(()=>{selected=initial;picking=initial===null;adding=picking;dialog.showModal()});
   function move(step:number){
     if(progress||picking||!photos.length)return;
     selected=photos[(index+step+photos.length)%photos.length];removing=false;error='';
   }
   function choose(add:boolean){adding=add;picking=true;error='';removing=false;retryFile=null;jpeg=null}
-  function pick(event:Event){
-    const input=event.currentTarget as HTMLInputElement,file=input.files?.[0];input.value='';
-    if(!file||progress)return;
+  function pick(file:File){
+    if(progress)return;
     retryFile=file;jpeg=null;key=crypto.randomUUID();target=adding?null:current??null;void save();
   }
   async function save(){
@@ -67,10 +67,7 @@
     <button class="btn" type="button" onclick={()=>dialog.close()}>Zatvori</button></div>
   {#if picking}
     <p>{adding?'Dodaj fotografiju obroka':'Zamijeni fotografiju'} · {date}</p>
-    <input aria-label="Datoteka iz galerije" hidden type="file" accept="image/*" bind:this={gallery} onchange={pick}/>
-    <button class="btn" disabled={!!progress} onclick={()=>gallery?.click()}>Odaberi iz galerije</button>
-    {#if touch}<input hidden type="file" accept="image/*" capture="environment" bind:this={camera} onchange={pick}/>
-      <button class="btn" disabled={!!progress} onclick={()=>camera?.click()}>Fotografiraj</button>{/if}
+    <PhotoSourceActions label="Datoteka iz galerije" disabled={!!progress} onpick={pick}/>
     {#if initial&&photos.length}<button class="btn" disabled={!!progress} onclick={()=>{picking=false;error='';retryFile=null;jpeg=null}}>Natrag</button>{/if}
   {:else if current}
     <div role="group" aria-label="Pregled fotografije"

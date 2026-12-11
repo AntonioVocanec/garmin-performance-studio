@@ -20,8 +20,8 @@ test.describe('touch photo picker',()=>{
   test.use({hasTouch:true,viewport:{width:390,height:844}});
   test('shows camera capture alongside the file picker',async({page})=>{
     const photo=await openPhoto(page);
-    await expect(photo.getByLabel('Snimi fotografiju')).toHaveAttribute('capture','environment');
-    await expect(photo.getByLabel('Odaberi fotografiju')).toBeVisible();
+    await expect(photo.getByLabel('Kamera · Odaberi fotografiju')).toHaveAttribute('capture','environment');
+    await expect(photo.getByRole('button',{name:'Odaberi iz galerije'})).toBeVisible();
   });
 });
 
@@ -38,15 +38,13 @@ test('opens photo import with keyboard focus and offers a shorter catalogue quer
   }}}));
   await page.setViewportSize({width:320,height:844});
   const photo=await openPhoto(page,true);
-  await expect(photo.getByLabel('Odaberi fotografiju')).toBeFocused();
-  await photo.getByRole('button',{name:'Natrag na ručni unos'}).press('Enter');
-  const opener=page.getByRole('button',{name:'Unesi preko AI-ja',exact:true});
-  await expect(page.getByRole('searchbox',{name:'Pretraži namirnice'})).toBeFocused();
-  await page.getByRole('button',{name:'Zatvori',exact:true}).press('Enter');
-  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).press('Enter');
-  await opener.press('Enter');
-  await photo.getByRole('button',{name:'Priloži fotografiju'}).press('Enter');
-  await expect(photo.getByLabel('Odaberi fotografiju')).toBeFocused();
+  await expect(photo.getByRole('button',{name:'Odaberi iz galerije'})).toBeVisible();
+  const attach=photo.getByRole('button',{name:'Priloži fotografiju'});
+  await expect(attach).toHaveAttribute('aria-expanded','true');
+  await attach.press('Enter');
+  await expect(attach).toHaveAttribute('aria-expanded','false');
+  await expect(attach).toBeFocused();
+  await attach.press('Enter');
   await selectTestPhoto(page);
   await photo.getByRole('checkbox',{name:/Potvrđujem slanje/}).check();
   await photo.getByRole('button',{name:'Analiziraj fotografiju'}).click();
@@ -122,7 +120,7 @@ test('reviews a photo on mobile and saves confirmed food and an estimate togethe
   await expect(photo.getByRole('img',{name:/Fotografija obroka/})).toBeVisible();
   await photo.getByRole('button',{name:'Uredi ili diktiraj opis'}).click();
   await photo.getByRole('textbox',{name:'Što si pojeo ili popio?'}).fill('Zobene za ručak');
-  await photo.getByRole('button',{name:'Priloži fotografiju'}).click();
+  await photo.getByRole('button',{name:'Nastavi s priloženom fotografijom'}).click();
   await expect(photo.getByRole('textbox',{name:/Opis obroka/})).toHaveValue('Zobene za ručak');
   await expect(photo.getByRole('img',{name:/Fotografija obroka/})).toBeVisible();
   const analyze=photo.getByRole('button',{name:'Analiziraj fotografiju'});
@@ -194,7 +192,7 @@ test('ignores a delayed draft after returning to manual logging',async ({page})=
   await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
   await photo.getByRole('button',{name:'Priloži fotografiju'}).click();
   await expect(photo.getByText('Zakašnjela juha')).toHaveCount(0);
-  await expect(photo.getByLabel('Odaberi fotografiju')).toBeVisible();
+  await expect(photo.getByRole('button',{name:'Odaberi iz galerije'})).toBeVisible();
 });
 
 test('an unreadable image offers manual entry and a fresh call requires new consent',async ({page})=>{
@@ -204,7 +202,7 @@ test('an unreadable image offers manual entry and a fresh call requires new cons
     return route.fulfill({status:422,json:{ok:false,error:'Na slici nije prepoznat obrok.'}});
   });
   const photo=await openPhoto(page);
-  await expect(photo.getByLabel('Snimi fotografiju')).toHaveCount(0);
+  await expect(photo.getByLabel('Kamera · Odaberi fotografiju')).toHaveAttribute('capture','environment');
   await selectTestPhoto(page);
   await expect.poll(()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('nutrition.meal-photo-draft')??'null')?.image?.startsWith('data:image/jpeg;'))).toBe(true);
   await page.reload();
