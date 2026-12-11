@@ -4,7 +4,7 @@ self.addEventListener('sync', event => {
   if (event.tag === self.trainingOutbox.tag) event.waitUntil(self.trainingOutbox.flush());
 });
 
-const CACHE_NAME = "garmin-performance-shell-v5";
+const CACHE_NAME = "garmin-performance-shell-v6";
 const APP_SHELL = [
   "/",
   "/training-outbox.js",

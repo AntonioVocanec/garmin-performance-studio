@@ -1,4 +1,5 @@
 <script lang="ts">
+ import ActivityReview from './ActivityReview.svelte';
  import {zagrebToday} from '../lib/api';
  import {workoutTitle} from '../lib/workoutTitle';
  import {takeCheckpoint} from '../lib/tabResume';
@@ -12,7 +13,7 @@
  type Plan={title:string;distanceKm:number|null;durationMinSeconds:number|null;durationMaxSeconds:number|null;lastSeen:string};
  type Report={anchorId:string|null;treadmill:boolean;nextReviewAt:string|null;subjective:{confirmation:string;reportedAt:string|null};date:string;mode:string;status:string;rules:string[];alternatives:string[];missing:{source:string;reason:string}[];
    calculatedAt:string;eligibleMetrics:string[];metrics:Record<string,Metric>;patterns:Record<string,{consecutive:number}>;
-   plans:Plan[];loads:Load[];journal:{fatigue:number;updatedAt:string}|null;
+   intent:string;activities?:{id:string;name:string;review:{watchRpe:number|null;watchFeel:number|null;manualRpe:number|null;manualFeel:number|null;checkedAt:number|null}}[];plans:Plan[];loads:Load[];journal:{fatigue:number;updatedAt:string}|null;
    nutrition:{date:string;entries:number;complete:boolean;metrics:Record<string,{value:string|null;unit:string}>}|null;
    longitudinal:{status:string;date?:string;findings:{metric:string;delta:number;unit:string}[]}|null};
  const intents:Record<string,string>={undecided:'Još nije odlučeno',easy:'Lagano trčanje',recovery:'Regeneracijsko trčanje',tempo:'Tempo trening',intervals:'Intervali',long:'Dužina',rest:'Odmor',other:'Druga aktivnost'};
@@ -113,9 +114,6 @@
    }catch{failed={day:date,patch}}
    finally{saving=false;invalidate(true)}
  }
- function confirmFeeling(value:string){
-   void saveSelection({feeling:value,reportedAt:value==='unknown'?null:new Date().toISOString()});
- }
  async function load(){
    if(!visible()||!dirty)return;
    dirty=false;
@@ -135,7 +133,7 @@
      const saved=await readSelection(d,c.signal);
      if(c.signal.aborted || selectedDate()!==d)return;
      intent=saved.intent;feeling=saved.feeling;reportedAt=saved.reportedAt;ready=true;
-     const r=await analytics<Report>('/training-decision',c.signal,{day:d,feeling,reportedAt,intent,anchor:id,treadmill:belt});
+     const r=await analytics<Report>('/training-decision',c.signal,{day:d,intent,workoutReview:true,anchor:id,treadmill:belt});
      if(c.signal.aborted||selectedDate()!==d||($decisionAnchor?.id??null)!==id||($decisionAnchor?.treadmill??false)!==belt)return;
      if(r.date!==d||r.anchorId!==id||r.treadmill!==belt)throw Error('Mismatched decision response');
      report=r;interactive=r.mode==='current';
@@ -179,7 +177,7 @@
    <div class="plans" aria-label="Runna plan">
     {#each report.plans as p}
      <div class="plan">
-      <small>Runna</small>
+      <small>{report.mode==='retrospective'?'Runna · spremljeni raspored za ovaj datum':'Runna'}</small>
       <strong>{workoutTitle(p.title)}</strong>
       {#if p.distanceKm!==null||p.durationMinSeconds!==null}
        <div class="plan-facts">
@@ -193,18 +191,15 @@
   {/if}
   <div class="inputs">
    <label>Namjera treninga
-    <select disabled={!ready||saving} value={intent} onchange={(e)=>saveSelection({intent:e.currentTarget.value})}>{#each Object.entries(intents) as [key,title]}<option value={key}>{title}</option>{/each}</select>
+    <select disabled={!ready||saving} value={intent==='undecided'?(report?.intent??intent):intent} onchange={(e)=>saveSelection({intent:e.currentTarget.value})}>{#each Object.entries(intents) as [key,title]}<option value={key}>{title}</option>{/each}</select>
    </label>
-   {#if interactive}<label>Kako se danas osjećaš?
-    <select disabled={saving||!ready} value={feeling} onchange={(e)=>confirmFeeling(e.currentTarget.value)}>{#each Object.entries(feelings) as [key,title]}<option value={key}>{title}</option>{/each}</select>
-   </label>{/if}
   </div>
-  {#if interactive&&feeling!=='unknown'&&reportedAt}
-   <div class="feeling-status">
-    <p>Potvrda osjećaja · <time datetime={reportedAt}>{timestamp(reportedAt)}</time>.
-    {#if report?.subjective.confirmation==='expired'||report?.subjective.confirmation==='invalid_time'}Provjeri vrijedi li još posljednji unos.{/if}</p>
-    <button class="secondary-button" disabled={saving} onclick={()=>confirmFeeling(feeling)}>Ponovno potvrdi osjećaj</button>
-   </div>
+  {#if opened && report?.activities?.length}
+   <section aria-label="Odrađene aktivnosti"><strong>Odrađene aktivnosti</strong>
+    {#each report.activities as activity (report.date+':'+activity.id)}
+     <ActivityReview id={activity.id} name={activity.name} day={report.date} initial={activity.review} revision={report.calculatedAt}/>
+    {/each}
+   </section>
   {/if}
   {#if !interactive && report?.mode==='retrospective' && feeling!=='unknown'}
    <p>Zabilježeni osjećaj · {feelings[feeling]}{#if reportedAt} · {timestamp(reportedAt)}{/if}</p>
@@ -368,8 +363,7 @@
  .inputs label{display:grid;gap:5px;min-width:0;color:var(--muted);font-size:var(--text-detail)}
  .inputs select{width:100%;min-height:44px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text);font:inherit}
  .inputs select:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
- .feeling-status,.decision-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;justify-content:space-between}
- .feeling-status{font-size:var(--text-detail);color:var(--muted)}
+ .decision-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;justify-content:space-between}
  .assessment{display:grid;gap:4px;border-inline-start:3px solid var(--cyan)}
  .assessment[data-outcome="assessment"]{border-inline-start-color:var(--amber)}
  .assessment[data-outcome="retrospective"]{gap:8px}

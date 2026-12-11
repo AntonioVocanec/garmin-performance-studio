@@ -13,3 +13,9 @@ def migration_12(db):
 def migration_20(db):
     db.execute('''CREATE TABLE training_selections (
         day TEXT PRIMARY KEY NOT NULL, intent TEXT, feeling TEXT, reported_at TEXT)''')
+
+
+def migration_21(db):
+    db.execute("""CREATE TABLE activity_reviews (
+        activity_id TEXT PRIMARY KEY, watch_rpe INTEGER, watch_feel INTEGER,
+        manual_rpe INTEGER, manual_feel INTEGER, checked_at INTEGER)""")

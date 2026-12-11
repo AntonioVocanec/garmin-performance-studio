@@ -1,4 +1,5 @@
 """Read-only, dated training decision support. Policy frozen in TRAINING_DECISION.md."""
+import re
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from nutrition.service import NutritionService
@@ -77,7 +78,14 @@ def longitudinal(db, anchor, day, treadmill):
     return dict(id=anchor, date=row[0], status='available', findings=findings, source=history['method'])
 
 
-def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None, treadmill=False, now=None, reported_at=None):
+def plan_intent(title):
+    rules = {'easy': r'\beasy run\b', 'long': r'\blong run\b', 'intervals': r'\b(intervals?|rolling 400s)\b',
+             'recovery': r'\brecovery run\b', 'tempo': r'\btempo\b'}
+    matches = [key for key, pattern in rules.items() if re.search(pattern,title or '',re.I)]
+    return matches[0] if len(matches)==1 else 'undecided'
+
+
+def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None, treadmill=False, now=None, reported_at=None, workout_review=False):
     if intent not in INTENTS or feeling not in FEELINGS:
         raise ValueError('Nepoznata namjera ili osjećaj.')
     now = now or datetime.now(timezone.utc)
@@ -86,6 +94,14 @@ def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None,
     plans = [dict(zip(cols, r)) for r in db.execute(
         'SELECT title,distance_km,duration_min_seconds,duration_max_seconds,last_seen FROM runna_plan '
         'WHERE event_date=? ORDER BY start_time,event_key', (str(day),))]
+    activities = []
+    if workout_review:
+        feeling = 'unknown'
+        if len(plans) == 1 and intent == 'undecided':
+            intent = plan_intent(plans[0]['title'])
+        from .activity_review import read
+        activities = [dict(id=r[0],name=r[1],review=read(db,r[0],day)) for r in db.execute(
+            'SELECT activity_id,name FROM activities WHERE activity_date=? ORDER BY activity_id', (str(day),))]
     metrics, windows, patterns, eligible, missing = {}, [], {}, [], []
     nutrition = journal = None
     if mode != 'future':
@@ -133,13 +149,13 @@ def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None,
             confirmation = 'invalid_time'
         if confirmation != 'confirmed':
             missing.append(dict(source='feeling', reason='reconfirm'))
-    if feeling == 'unknown':
+    if feeling == 'unknown' and not workout_review:
         missing.append(dict(source='feeling', reason='not_reported'))
     seen_plan = any(local_date(p['lastSeen']) == today for p in plans)
     if intent == 'undecided' and not seen_plan:
         missing.append(dict(source='intent', reason='unconfirmed_plan'))
     effective = feeling if confirmation == 'confirmed' or feeling in ('pain','ill','fatigued') else 'unknown'
-    status, reasons, alternatives = classify(mode, effective, intent, seen_plan, eligible,
+    status, reasons, alternatives = classify(mode, None if workout_review else effective, intent, seen_plan, eligible,
         patterns.get('lowHrvHighRhr', {}).get('consecutive', 0) > 0, bool(windows and windows[0]['load'] is not None))
     deadlines = []
     if day >= today:
@@ -153,7 +169,7 @@ def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None,
                 nextReviewAt=min(deadlines).isoformat() if deadlines else None, date=str(day), calculatedAt=now.isoformat(), timezone='Europe/Zagreb', mode=mode,
                 status=status, rules=reasons, alternatives=alternatives, missing=missing, metrics=metrics,
                 eligibleMetrics=eligible if mode=='current' else [], patterns=patterns, loads=windows,
-                plans=plans, planSource='runna_plan', intent=intent, feeling=feeling, journal=journal,
+                activities=activities, plans=plans, planSource='runna_plan', intent=intent, feeling=feeling, journal=journal,
                 subjective=dict(date=str(day), source='session_input', value=feeling,
                                 confirmation=confirmation,
                                 reportedAt=reported_at.isoformat() if feeling!='unknown' and valid_stamp else None,

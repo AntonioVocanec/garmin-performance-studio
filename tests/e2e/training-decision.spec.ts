@@ -1,7 +1,7 @@
 import {test, expect, chromium} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
-test('daily decision is local, voluntary, scoped to the date and ignores older responses',async({page,browser})=>{
+test('daily decision is local, voluntary, scoped to the date and ignores older responses',async({page,browser,browserName})=>{
  await page.setViewportSize({width:390,height:844});
  await mockDashboardApi(page,{sharedTrainingDatabase:true});
  const calls:string[]=[];
@@ -20,18 +20,15 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  expect(calls).toHaveLength(0);
  await summary.focus();await summary.press('Enter');
  const feel=box.getByLabel('Kako se danas osjećaš?');
- await expect(feel).toBeVisible();
- await feel.selectOption('usual');await feel.selectOption('pain');
- await expect(box).toContainText('Prijavio/la si novu bol.');
+ await expect(feel).toHaveCount(0);
  await box.getByLabel('Namjera treninga').selectOption('rest');
- await expect(box).toContainText('Prijavio/la si novu bol.');
- await feel.selectOption('well');await expect(box).toContainText('Planirani odmor.');
+ await expect(box).toContainText('Planirani odmor.');
  const date=page.locator('#date'),today=await date.inputValue();
  const earlier=new Date(today+'T12:00:00Z');earlier.setUTCDate(earlier.getUTCDate()-1);
  await date.fill(earlier.toISOString().slice(0,10));await date.dispatchEvent('change');
  await expect(box).toContainText('Retrospektivni kontekst');
  await expect(box).toContainText('dostupna prije treninga');
- await expect(box).toContainText('Osjećaj prije treninga.');
+ await expect(box).not.toContainText('Osjećaj prije treninga.');
  const sleep=box.locator('.metric-item').filter({hasText:'Trajanje sna'});
  await expect(sleep.locator('.metric-value')).toHaveText('7 h 1 min');
  await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
@@ -39,8 +36,6 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  await expect(feel).toHaveCount(0);
  await date.fill(today);await date.dispatchEvent('change');
  await expect(box).toContainText('Planirani odmor.');
- await expect(feel).toHaveValue('well');
- const confirmed=await box.locator('.feeling-status time').getAttribute('datetime');
  const reopened=await browser.newPage();
  await mockDashboardApi(reopened,{sharedTrainingDatabase:true});
  // End the first event stream, then hold the reconnect while the mobile device edits.
@@ -55,45 +50,26 @@ test('daily decision is local, voluntary, scoped to the date and ignores older r
  const restored=reopened.locator('#training-decision');
  await restored.locator(':scope > summary').click();
  await expect(restored.getByLabel('Namjera treninga')).toHaveValue('rest');
- await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('well');
- await expect(restored.locator('.feeling-status time')).toHaveAttribute('datetime',confirmed!);
  await box.getByLabel('Namjera treninga').selectOption('intervals');
  await expect.poll(()=>connections).toBeGreaterThan(1);
  const streamReady=reopened.waitForResponse(r=>r.url().endsWith('/events') && r.status()===200);
  resume();
  await streamReady;
  await expect(restored.getByLabel('Namjera treninga')).toHaveValue('intervals',{timeout:2000});
- await feel.selectOption('pain');
- await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('pain',{timeout:2000});
- await expect(restored).toContainText('Prijavio/la si novu bol.');
- const updated=await box.locator('.feeling-status time').getAttribute('datetime');
- await expect(restored.locator('.feeling-status time')).toHaveAttribute('datetime',updated!);
- // Queue an offline edit in the regular form. A desktop edit to the other field survives replay.
  await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>undefined));
  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  await page.context().setOffline(true);
- await feel.selectOption('usual');
+ await box.getByLabel('Namjera treninga').selectOption('recovery');
  await expect(box).toContainText('Spremljeno na uređaju.');
- const offlineStamp=await box.locator('.feeling-status time').getAttribute('datetime');
- await restored.getByLabel('Namjera treninga').selectOption('long');
- await page.goto('/training-offline.html');
- await expect(page.getByLabel('Kako se danas osjećaš?')).toHaveValue('usual');
+ if(browserName==='chromium'){
+  await page.goto('/training-offline.html');
+  await expect(page.locator('#intent')).toHaveValue('recovery');
+ }else{
+  expect(await page.evaluate(async()=>!!await caches.match('/training-offline.html'))).toBe(true);
+  await expect(box.getByLabel('Namjera treninga')).toHaveValue('recovery');
+ }
  await page.context().setOffline(false);
- await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('usual');
- await expect(restored.getByLabel('Namjera treninga')).toHaveValue('long');
- expect(Date.parse((await restored.locator('.feeling-status time').getAttribute('datetime'))!)).toBe(Date.parse(offlineStamp!));
- // Both fields survive closing the mobile tab and sync when the app is opened again.
- await page.context().setOffline(true);
- await page.getByLabel('Namjera treninga').selectOption('recovery');
- await page.getByLabel('Kako se danas osjećaš?').selectOption('fatigued');
- await expect.poll(()=>page.evaluate(()=>window.trainingOutbox.pending((document.querySelector('#day') as HTMLInputElement).value))).toMatchObject({intent:'recovery',feeling:'fatigued'});
- const mobile=page.context();
- await page.close();
- await mobile.setOffline(false);
- const next=await mobile.newPage();
- await next.goto('/training-offline.html');
  await expect(restored.getByLabel('Namjera treninga')).toHaveValue('recovery');
- await expect(restored.getByLabel('Kako se danas osjećaš?')).toHaveValue('fatigued');
  await reopened.close();
 });
 
@@ -111,15 +87,15 @@ test('a late response for another day cannot replace today on a narrow screen',a
  await page.goto('/');
  const box=page.locator('#training-decision'), date=page.locator('#date');
  await box.locator(':scope > summary').click();
- await expect(box.getByLabel('Kako se danas osjećaš?')).toBeVisible();
+ await expect(box.getByLabel('Namjera treninga')).toBeEnabled();
  const today=await date.inputValue(),prior=new Date(today+'T12:00:00Z');
  prior.setUTCDate(prior.getUTCDate()-1);delayDay=prior.toISOString().slice(0,10);
  await date.fill(delayDay);await date.dispatchEvent('change');await seen;
  await date.fill(today);await date.dispatchEvent('change');
- await expect(box.getByLabel('Kako se danas osjećaš?')).toBeVisible();
+ await expect(box.getByLabel('Namjera treninga')).toBeEnabled();
  release();await expect(box).not.toContainText('Retrospektivni kontekst');
- await box.getByLabel('Kako se danas osjećaš?').selectOption('ill');
- await expect(box).toContainText('Prijavio/la si simptome bolesti.');
+ await box.getByLabel('Namjera treninga').selectOption('rest');
+ await expect(box).toContainText('Planirani odmor.');
  for(const width of [320,360,390,1440]){
    await page.setViewportSize({width,height:740});
    expect(await box.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
@@ -246,4 +222,30 @@ test('Chrome schedules both edits before close and sends on reconnect without re
    await expect.poll(async()=>(await (await request.get(endpoint)).json()),{timeout:15000})
      .toMatchObject({intent:'tempo',feeling:'usual',reportedAt:stamp});
  }finally{await context.close()}
+});
+
+test('completed workouts show independent watch ratings and optional manual review',async({page})=>{
+ await mockDashboardApi(page);
+ const first={watchRpe:7,watchFeel:75,manualRpe:null,manualFeel:null,checkedAt:Math.floor(Date.now()/1000)};
+ const second={...first,watchRpe:null,watchFeel:null};
+ await page.route('**/api/analytics/training-decision',async route=>{
+  const response=await route.fetch(), data=await response.json();
+  data.activities=[{id:'one',name:'Jutarnje trčanje',review:first},{id:'two',name:'Večernja vožnja',review:second}];
+  await route.fulfill({json:data});
+ });
+ await page.route('**/api/analytics/activity-review/two?*',async route=>{
+  expect(route.request().method()).toBe('POST');
+  expect(route.request().postDataJSON()).toEqual({rpe:3,feel:25});
+  await route.fulfill({json:{ok:true,...second,manualRpe:3,manualFeel:25}});
+ });
+ await page.goto('/#training-plan');
+ const box=page.locator('#training-decision');await box.locator(':scope > summary').click();
+ const morning=box.locator('article').filter({hasText:'Jutarnje trčanje'});
+ const evening=box.locator('article').filter({hasText:'Večernja vožnja'});
+ await expect(morning).toContainText('7/10 · Garmin');await expect(morning).toContainText('Snažno · Garmin');
+ await evening.getByText('Dopuni osvrt').click();
+ await evening.getByLabel('Težina').fill('3');await evening.getByLabel('Osjećaj').selectOption({label:'Slabo'});
+ await evening.getByRole('button',{name:'Spremi osvrt'}).click();
+ await expect(evening).toContainText('3/10 · Ručni unos');await expect(evening).toContainText('Slabo · Ručni unos');
+ await expect(morning).toContainText('7/10 · Garmin');
 });

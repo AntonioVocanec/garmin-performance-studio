@@ -37,6 +37,35 @@ class TrainingDecisionTests(unittest.TestCase):
         kwargs.setdefault("reported_at", self.now)
         return decision(self.db, self.day, kwargs.pop('today',self.day), intent, feeling, now=self.now, **kwargs)
 
+    def test_completed_workouts_and_automatic_intent(self):
+        from studio_analytics.training_decision import plan_intent
+        from studio_analytics.activity_review import review
+        from studio_analytics.migrations import migration_21
+        from types import SimpleNamespace
+        from contextlib import nullcontext
+        migration_21(self.db)
+        self.db.execute("INSERT INTO runna_plan(event_key,title,event_date,last_seen) VALUES('p','12km Easy Run',?,?)",
+                        (str(self.day), self.now.isoformat()))
+        for key in ('one','two'):
+            self.db.execute('INSERT INTO activities(activity_id,activity_date,name) VALUES(?,?,?)',(key,str(self.day),key))
+        core = SimpleNamespace(archive_connection=lambda:nullcontext(self.db),safe_call=lambda path,params:{
+            'ok':True,'data':{'summaryDTO':{'directWorkoutRpe':70,'directWorkoutFeel':0} if path.endswith('one') else {}}})
+        self.assertEqual(review(core,'one',self.day)['watchRpe'],7)
+        self.assertEqual(review(core,'one',self.day)['watchFeel'],0)
+        review(core,'two',self.day,SimpleNamespace(rpe=3,feel=50))
+        result = self.result(intent='undecided',workout_review=True,feeling='unknown')
+        self.assertEqual(result['intent'],'easy')
+        self.assertNotIn('feeling',[r['source'] for r in result['missing']])
+        self.assertEqual([(a['id'],a['review']['watchFeel'],a['review']['manualRpe']) for a in result['activities']],
+                         [('one',0,None),('two',None,3)])
+        self.assertEqual(self.result(intent='rest',workout_review=True)['intent'],'rest')
+        self.assertEqual(plan_intent('Rolling 400s'),'intervals')
+        self.assertEqual(plan_intent('Easy Run + Tempo'),'undecided')
+        self.db.execute('UPDATE activity_reviews SET checked_at=0')
+        core.safe_call=lambda *args: {'ok':True,'data':{'summaryDTO':{'directWorkoutRpe':40,'directWorkoutFeel':37}}}
+        latest=review(core,'two',self.day)
+        self.assertEqual((latest['watchRpe'],latest['watchFeel'],latest['manualFeel']),(4,None,50))
+
     def test_fresh_source_cannot_refresh_an_omitted_daily_measurement(self):
         from types import SimpleNamespace
         import server

@@ -21,25 +21,20 @@
     <option value="recovery">Regeneracijsko trčanje</option><option value="tempo">Tempo trening</option>
     <option value="intervals">Intervali</option><option value="long">Dužina</option><option value="rest">Odmor</option><option value="other">Druga aktivnost</option>
   </select></label>
-  <label id="feeling-label">Kako se danas osjećaš?<select id="feeling">
-    <option value="unknown">Nije evidentirano</option><option value="well">Osjećam se dobro</option><option value="usual">Uobičajen umor</option>
-    <option value="fatigued">Izražen umor</option><option value="pain">Nova bol</option><option value="ill">Simptomi bolesti</option>
-  </select></label>
   <p role="status" id="notice"></p>
   <a href="/">Povratak na pregled</a>
 </main><script>
-  const day=document.querySelector('#day'), intent=document.querySelector('#intent'), feeling=document.querySelector('#feeling');
+  const day=document.querySelector('#day'), intent=document.querySelector('#intent');
   const notice=document.querySelector('#notice');
   const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Zagreb'}).format(new Date());
   day.value=today();
   let revision=0;
   async function restore(){
     const token=++revision, date=day.value;
-    document.querySelector('#feeling-label').style.display=date===today()?'grid':'none';
-    intent.disabled=feeling.disabled=!date;
+    intent.disabled=!date;
     const pending=await trainingOutbox.pending(date);
     if(token!==revision)return;
-    intent.value=pending.intent??'undecided';feeling.value=pending.feeling??'unknown';
+    intent.value=pending.intent??'undecided';
     notice.textContent=Object.keys(pending).length?'Spremljeno na uređaju. Čeka slanje na poslužitelj.':'Ovdje možeš unijeti odabir koji želiš poslati.';
   }
   async function save(patch){
@@ -51,7 +46,6 @@
     }catch{notice.textContent='Spremanje na uređaj nije uspjelo. Pokušaj ponovno.'}
   }
   intent.onchange=()=>save({intent:intent.value});
-  feeling.onchange=()=>save({feeling:feeling.value,reportedAt:feeling.value==='unknown'?null:new Date().toISOString()});
   day.onchange=restore;
   window.addEventListener(trainingOutbox.tag,async e=>{
     if(e.detail===day.value && !Object.keys(await trainingOutbox.pending(day.value)).length)

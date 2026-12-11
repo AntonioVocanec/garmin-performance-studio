@@ -1,4 +1,5 @@
 import asyncio
+from typing import Literal
 from datetime import date, datetime, timedelta
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -13,6 +14,7 @@ class TrainingDecisionRequest(BaseModel):
     intent: str = Field(default='undecided', max_length=16)
     feeling: str = Field(default='unknown', max_length=16)
     reportedAt: datetime | None = None
+    workoutReview: bool = False
     anchor: str | None = Field(default=None, max_length=64)
     treadmill: bool = False
 
@@ -23,6 +25,11 @@ class TrainingSelectionUpdate(BaseModel):
     feeling: str | None = None
     reportedAt: datetime | None = None
     importMissing: bool = False
+
+
+class ActivityReviewInput(BaseModel):
+    rpe: int | None = Field(default=None, ge=0, le=10)
+    feel: Literal[0,25,50,75,100] | None = None
 
 
 class HealthFetch(BaseModel):
@@ -131,6 +138,16 @@ def create_router(core,detail_loader=None):
             listener.set()
         return saved
 
+    @router.get('/activity-review/{key}')
+    def activity_review(key:str,day:date):
+        from .activity_review import review
+        return review(core,key,day)
+
+    @router.post('/activity-review/{key}')
+    def save_activity_review(key:str,day:date,body:ActivityReviewInput):
+        from .activity_review import review
+        return review(core,key,day,body)
+
     @router.post('/training-decision')
     def training_decision(body:TrainingDecisionRequest):
         from .training_decision import decision, INTENTS, FEELINGS
@@ -138,7 +155,7 @@ def create_router(core,detail_loader=None):
             raise HTTPException(422,'Provjeri datum, namjeru i subjektivni osjećaj.')
         with core.archive_connection() as db:
             if not db.in_transaction: db.execute('BEGIN')
-            return decision(db,body.day,core.iso_today(),body.intent,body.feeling,body.anchor,body.treadmill,reported_at=body.reportedAt)
+            return decision(db,body.day,core.iso_today(),body.intent,body.feeling,body.anchor,body.treadmill,reported_at=body.reportedAt,workout_review=body.workoutReview)
 
     @router.get('/recovery-context')
     def recovery_context(end:date,days:int=14):

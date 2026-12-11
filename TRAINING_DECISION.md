@@ -1,6 +1,12 @@
 # Današnji trening
 
-## Pravila verzije adaptive-training-support-v1
+## Plan i osvrt na odabrani dan
+
+Aktualni Pregled šalje `workoutReview: true`. Namjera dolazi iz ručnog odabira ili iz jednoznačnog naslova jednog Runna termina na odabrani datum. Odluka koristi plan i dostupna mjerenja. Odrađene aktivnosti prikazuju se zasebno prema identifikatoru aktivnosti i lokalnom datumu.
+
+Ocjene sa sata čitaju se iz Garminova sažetka aktivnosti. Polje `directWorkoutRpe` u deseticama daje težinu od 0 do 10. Vrijednosti osjećaja 0, 25, 50, 75 i 100 odgovaraju oznakama od „Vrlo slabo” do „Vrlo snažno”. Arhiva čuva posljednje poznate ocjene i ručnu dopunu. Kada je Garminova ocjena dostupna, prikaz navodi Garmin kao izvor. Osvrt ostaje uz aktivnost i nakon ponoći.
+
+## Pravila verzije adaptive-training-support-v1 za prethodne klijente
 
 Pravila su zapisana prije evaluacije arhive. Prvo primjenjivo pravilo daje status. Ostale nedostupne izvore korisnik i dalje vidi.
 
