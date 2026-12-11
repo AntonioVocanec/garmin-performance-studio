@@ -17,6 +17,7 @@
  const titles:Record<Mode,string>={once:'Dodaj suplement',schedule:'Raspored dodatka',switch:'Promijeni proizvod ili bočicu',
   move:'Premjesti u drugi obrok',edit:'Uredi uzetu dozu',end:'Završi raspored',explain:'Čemu služi',shortage:'Ispravi stanje'};
  const canLog=$derived(day<=today);
+ const plannedCount=$derived(items.filter(item=>item.status==='planned').length);
  const simpleAmount=(v:string,unit:string|null)=>fmt(v,6)+' '+(unit==='ug'?'µg':unit??'');
  const stockLabel=(b:Bottle)=>b.stock===null?'Zaliha se ne prati':'Na zalihi '+fmt(b.stock,3)+' '+supplementUnits[b.declaration.unit];
  const itemName=(b:Bottle)=>[b.declaration.brand,b.declaration.name].filter(Boolean).join(' · ');
@@ -120,7 +121,13 @@
  }
 </script>
 
-<div class="meal-supplements">
+{#if items.length||enabled}
+<details class="meal-supplements">
+ <summary class="supplements-summary">
+  <span>Dodaci prehrani</span>
+  {#if items.length}<small>{items.length}{#if plannedCount} · {plannedCount} planirano{/if}</small>{/if}
+ </summary>
+ <div class="supplements-content">
  {#if items.length}
  <ul aria-label="Dodaci prehrani u obroku">
   {#each items as item (item.slotId??item.id)}
@@ -166,7 +173,9 @@
   </div>
  {/if}
  {#if error&&!mode}<p role="alert">{error}</p>{/if}
-</div>
+ </div>
+</details>
+{/if}
 
 {#if mode}
  <SupplementDialog title={titles[mode]} {busy} {close}>
@@ -238,17 +247,22 @@
 {/if}
 
 <style>
- .meal-supplements,form,fieldset,.meal-supplements li{display:grid;gap:8px;min-width:0}
- .meal-supplements{margin-top:8px}
+ .supplements-content,form,fieldset,.meal-supplements li{display:grid;gap:8px;min-width:0}
+ .meal-supplements{margin-top:6px;border-top:1px solid var(--line);min-width:0}
+ .meal-supplements > .supplements-summary{padding:0 2px;color:var(--muted);font-size:var(--text-detail)}
+ .supplements-summary small{margin-inline-start:.5rem;font-variant-numeric:tabular-nums}
+ .supplements-content{padding:0 2px 6px}
+ .supplements-content .btn{font-size:var(--text-detail);background:transparent}
  .meal-supplements ul,.descriptions{list-style:none;padding:0;margin:0;display:grid;gap:8px}
- .meal-supplements li,.descriptions li{border:1px solid var(--line);border-radius:8px;padding:8px;overflow-wrap:anywhere}
+ .meal-supplements li{border-bottom:1px solid var(--line);padding:4px 0 8px;overflow-wrap:anywhere}
+ .descriptions li{border:1px solid var(--line);border-radius:8px;padding:8px;overflow-wrap:anywhere}
  .row-title{display:flex;align-items:flex-start;gap:8px}
  .row-title>div{display:grid;gap:3px}
- .row-title img{width:36px;height:36px;object-fit:contain;border-radius:6px}
+ .row-title img{width:26px;height:26px;flex:none;object-fit:contain;border-radius:6px}
  .actions,.day-options{display:flex;flex-wrap:wrap;gap:6px}
  .meal-supplements details{width:100%}
  .meal-supplements summary{min-height:44px;align-content:center;cursor:pointer}
- .taken-title{padding:0;text-align:left;background:none;border:0;color:var(--text);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+ .taken-title{padding:0;text-align:left;background:none;border:0;color:var(--text);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
  .descriptions p{margin:5px 0}
  .descriptions a,.descriptions button{display:inline-flex;align-items:center;margin-right:8px}
  button,.descriptions a{min-height:44px}

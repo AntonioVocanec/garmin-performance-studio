@@ -103,7 +103,6 @@
         {/each}
       </ul>
     {/if}
-    {@render supplements?.()}
     {#each meal.history as item (item.id)}
       <p class="quiet">{item.name} · {fmt(item.quantity,3)} porc. · {item.plan.status==='skipped'?'Preskočeno':'Realizirano'}</p>
     {/each}
@@ -114,6 +113,7 @@
           onclick={event=>onadd(event.currentTarget)}><span aria-hidden="true">+</span> Dodaj unos</button>
       {/if}
     </div>
+    {@render supplements?.()}
   </div>
   {#if mode}<dialog onclose={()=>{mode=null;trigger.focus({preventScroll:true})}} class="panel nutrition-dialog" bind:this={detail} aria-label={(mode==='summary'?'Sažetak obroka':'Obriši unose obroka')+' · '+meal.label}>
     <h3>{mode==='summary'?'Sažetak obroka':'Obriši unose obroka'} · {meal.label}</h3>

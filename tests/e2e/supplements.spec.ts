@@ -25,6 +25,10 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
  await page.locator('.quick-nav a[href="#nutrition-overview"]').click();
  const breakfast=page.getByRole('region',{name:'Doručak',exact:true});
  const lunch=page.getByRole('region',{name:'Ručak',exact:true});
+ const additions=breakfast.locator('summary').filter({hasText:'Dodaci prehrani'});
+ await expect(breakfast.getByRole('button',{name:'Dodaj unos · Doručak'})).toBeVisible();
+ await expect(breakfast.getByRole('button',{name:'Rasporedi dodatak'})).toBeHidden();
+ await additions.click();
  await breakfast.getByRole('button',{name:'Rasporedi dodatak'}).click();
  const plan=page.getByRole('dialog',{name:'Raspored dodatka'});
  await plan.getByRole('button',{name:/QA Multivitamin/}).click();
@@ -56,6 +60,7 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
  await expect(slot).toContainText('Uzeto');
  await expect(slot).toContainText('Na zalihi 58 kaps.');
 
+ await lunch.locator('summary').filter({hasText:'Dodaci prehrani'}).click();
  await lunch.getByRole('button',{name:'Dodaj suplement'}).click();
  const once=page.getByRole('dialog',{name:'Dodaj suplement'});
  await once.getByRole('button',{name:/QA Multivitamin/}).click();
@@ -162,6 +167,7 @@ test('scoped bottle selection, unit change and a shortage use the displayed meal
  await page.reload();
  const breakfast=page.getByRole('region',{name:'Doručak',exact:true});
  const lunch=page.getByRole('region',{name:'Ručak',exact:true});
+ await breakfast.locator('summary').filter({hasText:'Dodaci prehrani'}).click();
  await breakfast.getByText('Raspored i proizvod',{exact:true}).click();
  await breakfast.getByRole('button',{name:'Promijeni bočicu'}).click();
  const picker=page.getByRole('dialog',{name:'Promijeni proizvod ili bočicu'});
@@ -189,6 +195,7 @@ test('scoped bottle selection, unit change and a shortage use the displayed meal
  await move.getByRole('combobox',{name:'Obrok',exact:true}).selectOption('lunch');
  await move.getByRole('button',{name:'Spremi',exact:true}).click();
  await expect(breakfast.getByText(/QA prah/)).toHaveCount(0);
+ await lunch.locator('summary').filter({hasText:'Dodaci prehrani'}).click();
  await expect(lunch.getByText(/QA prah/)).toBeVisible();
  await lunch.getByRole('button',{name:'Uzeto',exact:true}).click();
  const correction=page.getByRole('dialog',{name:'Ispravi stanje'});
@@ -261,6 +268,7 @@ test('long supplement declarations stay in their own rows and show cited purpose
  }
  await page.goto('/#nutrition-overview');
  const breakfast=page.getByRole('region',{name:'Doručak',exact:true});
+ await breakfast.locator('summary').filter({hasText:'Dodaci prehrani'}).click();
  await breakfast.getByRole('button',{name:'Dodaj suplement'}).click();
  const chooser=page.getByRole('dialog',{name:'Dodaj suplement'});
  const products=chooser.getByRole('button',{name:new RegExp(name)});
