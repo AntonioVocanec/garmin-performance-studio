@@ -1,6 +1,6 @@
 <script lang="ts">
  import {fmt, nutritionApi} from '../lib/nutritionApi';
- import {bottlePhoto, supplementStrength, supplementUnits, type Bottle, type DoseResult, type SupplementItem} from '../lib/supplements';
+ import {bottlePhoto, supplementUnits, type Bottle, type DoseResult, type SupplementItem} from '../lib/supplements';
  import SupplementBottlePicker from './SupplementBottlePicker.svelte';
  import SupplementDialog from './SupplementDialog.svelte';
 
@@ -129,18 +129,17 @@
  </summary>
  <div class="supplements-content">
  {#if items.length}
- <ul aria-label="Dodaci prehrani u obroku">
+ <ul class="supplement-tiles" aria-label="Dodaci prehrani u obroku">
   {#each items as item (item.slotId??item.id)}
    <li>
     <div class="row-title">
      {#if item.bottle.hasFront}<img src={bottlePhoto(item.bottle,'thumbnail')} alt="" loading="lazy"/>{/if}
      <div>
-      {#if item.status==='taken'}<button type="button" class="taken-title" disabled={busy} onclick={()=>open('edit',item)}>{itemName(item.bottle)}</button>
-      {:else}<strong>{itemName(item.bottle)}</strong>{/if}
+      {#if item.status==='taken'}<button type="button" class="taken-title" aria-label={itemName(item.bottle)} disabled={busy} onclick={()=>open('edit',item)}>{item.bottle.declaration.name}</button>
+      {:else}<strong>{item.bottle.declaration.name}</strong>{/if}
+      {#if item.bottle.declaration.brand}<small>{item.bottle.declaration.brand}</small>{/if}
       <small>{item.status==='taken'?'Uzeto':item.status==='skipped'?'Preskočeno':'Planirano'} · {fmt(item.quantity,3)} {supplementUnits[item.bottle.declaration.unit]}</small>
-      <small>{stockLabel(item.bottle)} · porcija {fmt(item.bottle.declaration.servingSize,3)} {supplementUnits[item.bottle.declaration.unit]}</small>
-      {#if item.status!=='taken'}<small>{supplementStrength(item.bottle.declaration)}</small>{/if}
-      <small>{item.ingredients.map(ingredient=>ingredient.name+' '+(ingredient.amount===null?'(količina nepoznata)':simpleAmount(ingredient.amount,ingredient.unit))).join(' · ')}</small>
+      <small>{stockLabel(item.bottle)}</small>
      </div>
     </div>
     <div class="actions">
@@ -181,9 +180,11 @@
  <SupplementDialog title={titles[mode]} {busy} {close}>
   {#if mode==='explain'&&active}
    <p>{itemName(active.bottle)}</p>
+   <p class="quiet">Porcija na deklaraciji · {fmt(active.bottle.declaration.servingSize,3)} {supplementUnits[active.bottle.declaration.unit]}</p>
    <ul class="descriptions">
     {#each active.ingredients as ingredient}
      <li><strong>{ingredient.name}</strong>
+      <small>Količina za odabranu dozu · {ingredient.amount===null?'Nepoznato':simpleAmount(ingredient.amount,ingredient.unit)}</small>
       {#if ingredient.info}
        {@const extended=explanations[ingredient.name]}
        <p>{ingredient.info.summary??ingredient.info.description}</p><p class="quiet">{ingredient.info.conditions}</p>
@@ -254,15 +255,20 @@
  .supplements-content{padding:0 2px 6px}
  .supplements-content .btn{font-size:var(--text-detail);background:transparent}
  .meal-supplements ul,.descriptions{list-style:none;padding:0;margin:0;display:grid;gap:8px}
- .meal-supplements li{border-bottom:1px solid var(--line);padding:4px 0 8px;overflow-wrap:anywhere}
+ .supplement-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+ @media(max-width:300px){.supplement-tiles{grid-template-columns:minmax(0,1fr)}}
+ .supplement-tiles > li{align-content:space-between;border:1px solid var(--line);border-radius:10px;padding:7px;overflow-wrap:anywhere;font-size:var(--text-detail)}
+ .supplement-tiles .btn{max-width:100%;padding-inline:7px;text-align:start}
  .descriptions li{border:1px solid var(--line);border-radius:8px;padding:8px;overflow-wrap:anywhere}
  .row-title{display:flex;align-items:flex-start;gap:8px}
- .row-title>div{display:grid;gap:3px}
- .row-title img{width:26px;height:26px;flex:none;object-fit:contain;border-radius:6px}
+ .row-title>div{display:grid;gap:2px;min-width:0;line-height:1.35}
+ .row-title img{width:20px;height:24px;flex:none;object-fit:contain;border-radius:6px}
  .actions,.day-options{display:flex;flex-wrap:wrap;gap:6px}
  .meal-supplements details{width:100%}
  .meal-supplements summary{min-height:44px;align-content:center;cursor:pointer}
- .taken-title{padding:0;text-align:left;background:none;border:0;color:var(--text);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+ .taken-title{padding:0;text-align:left;background:none;border:0;color:var(--text);font:inherit;font-weight:650;cursor:pointer}
+ .taken-title:not(:disabled):is(:hover,:focus-visible){text-decoration:underline}
+ .descriptions small{display:block}
  .descriptions p{margin:5px 0}
  .descriptions a,.descriptions button{display:inline-flex;align-items:center;margin-right:8px}
  button,.descriptions a{min-height:44px}

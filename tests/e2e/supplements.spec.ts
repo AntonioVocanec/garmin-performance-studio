@@ -284,3 +284,43 @@ test('long supplement declarations stay in their own rows and show cited purpose
  await expect(purpose.getByText('Bakar sudjeluje u stvaranju energije, vezivnog tkiva i krvnih žila.')).toBeVisible();
  await expect(purpose.getByRole('link',{name:'NIH Office of Dietary Supplements'})).toHaveAttribute('href',/Copper-Consumer/);
 });
+
+test('two supplementary doses fit on one row and keep the declaration available',async({page,request},info)=>{
+ await mockDashboardApi(page);
+ await page.goto('/#nutrition-overview');
+ const day='2026-01-07';
+ const post=(path:string,data:unknown)=>request.post('/api/nutrition/supplements/'+path,{
+  headers:{'Idempotency-Key':crypto.randomUUID()},data,
+ });
+ for(const name of ['Cink + bakar','Vitamin D3 + K2']){
+  const created=await post('catalogue',{declaration:{name,brand:'QA dugi naziv proizvođača',unit:'capsule',
+   servingSize:1,basis:'serving',ingredients:[{name:'Copper (as copper bisglycinate)',amount:'2',unit:'mg'}]},
+   tracking:true,quantity:8});
+  expect(created.ok()).toBe(true);
+  const {bottle}= (await created.json()).data;
+  expect((await post('doses',{day,bottleId:bottle.id,expectedDeclarationId:bottle.declarationId,meal:'lunch',quantity:1})).ok()).toBe(true);
+ }
+ await page.reload();
+ await page.locator('#date').fill(day);
+ const meal=page.getByRole('region',{name:'Ručak',exact:true});
+ const group=meal.locator('summary').filter({hasText:'Dodaci prehrani'});
+ const grid=meal.getByRole('list',{name:'Dodaci prehrani u obroku'});
+ await expect(grid).toBeHidden();
+ await group.press('Enter');
+ const tiles=grid.getByRole('listitem');
+ await expect(tiles).toHaveCount(2);
+ for(const width of [320,390,1366]){
+  await page.setViewportSize({width,height:844});
+  const first=(await tiles.first().boundingBox())!;
+  const second=(await tiles.last().boundingBox())!;
+  expect(Math.abs(first.y-second.y)).toBeLessThan(2);
+  expect(first.x+first.width).toBeLessThan(second.x);
+  expect(await grid.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  if(width===390&&info.project.name==='chromium')await grid.screenshot({path:info.outputPath('dodaci-390.png')});
+ }
+ await expect(grid.getByText('Copper (as copper bisglycinate)',{exact:true})).toHaveCount(0);
+ await tiles.first().getByRole('button',{name:'Čemu služi'}).click();
+ const purpose=page.getByRole('dialog',{name:'Čemu služi'});
+ await expect(purpose.getByText('Količina za odabranu dozu · 2 mg')).toBeVisible();
+ await expect(purpose.getByText('Porcija na deklaraciji · 1 kaps.')).toBeVisible();
+});
