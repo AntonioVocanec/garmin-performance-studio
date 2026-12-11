@@ -1,0 +1,30 @@
+{
+  "releaseId": "GPS-20261211-activity-review-01",
+  "verifiedAt": "2026-12-11T11:35:10.023996+01:00",
+  "resources": {
+    "loopback": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 2054,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 2054,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 21,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 48,
+    "unchangedTables": 43,
+    "concurrentDifferences": [
+      "runna_plan",
+      "health_observations",
+      "health_fetches",
+      "analytics_activity_snapshots",
+      "analytics_activity_coverage"
+    ]
+  }
+}
