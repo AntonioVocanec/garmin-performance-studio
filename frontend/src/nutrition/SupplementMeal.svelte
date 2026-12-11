@@ -276,4 +276,19 @@
  fieldset{margin:0;border:1px solid var(--line);border-radius:8px;padding:8px}
  label{display:grid;gap:4px}
  label.inline,.day-options label{display:flex;align-items:center;gap:5px;min-height:44px}
+ @media(max-width:600px){
+  .meal-supplements{margin-top:5px}
+  .meal-supplements > .supplements-summary,
+  .supplement-tiles > li,
+  .meal-supplements .supplements-content .btn{font-size:calc(var(--text-detail) * .92)}
+  .supplements-content{gap:7px;padding-bottom:5px}
+  .meal-supplements .supplement-tiles{gap:7px}
+  .supplement-tiles > li{gap:7px;padding:6px}
+  .row-title{gap:7px}
+  .row-title>div{line-height:1.3}
+  .supplements-content .actions{gap:5px}
+  .meal-supplements .supplements-content .btn{min-height:40px;padding-block:8px}
+  .supplement-tiles .btn{padding-inline:6px}
+  .supplement-tiles .taken-title{min-height:40px}
+ }
 </style>
