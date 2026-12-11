@@ -15,7 +15,7 @@
   const run=!a.isSauna && a.isRun;
   const parts:string[]=[];
   if((run||bike) && a.distanceMeters!=null)parts.push(numberText(a.distanceMeters/1000,2)+' km');
-  if(a.elapsedSeconds!=null)parts.push('Proteklo '+clock(a.elapsedSeconds));
+  if(a.elapsedSeconds!=null)parts.push('Trajanje '+clock(a.elapsedSeconds));
   else if(a.durationSeconds!=null)parts.push('Trajanje '+clock(a.durationSeconds));
   if(run && a.paceSecondsPerKm!=null)parts.push(clock(a.paceSecondsPerKm)+' min/km');
   if(bike && a.averageSpeedMps!=null)parts.push(numberText(3.6*a.averageSpeedMps)+' km/h');

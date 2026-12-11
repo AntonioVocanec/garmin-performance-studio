@@ -183,10 +183,10 @@ test('completed workouts show independent watch ratings and optional manual revi
  const morning=box.locator('article').filter({hasText:'Jutarnje trčanje'});
  const evening=box.locator('article').filter({hasText:'Večernja vožnja'});
  await expect(morning).toContainText('7/10 · Garmin');await expect(morning).toContainText('Snažno · Garmin');
- await expect(morning.locator('.activity-summary')).toContainText('12,14 km · Proteklo 1:08:20 · 5:30 min/km · 140 bpm · 750 kcal');
+ await expect(morning.locator('.activity-summary')).toContainText('12,14 km · Trajanje 1:08:20 · 5:30 min/km · 140 bpm · 750 kcal');
  await expect(evening.locator('.activity-summary')).toContainText('10 km · Trajanje 30:00 · 20 km/h · 0 W');
  await expect(box.getByRole('link',{name:'Otvori aktivnost: Sauna'})).toBeVisible();
- await expect(box.locator('article').filter({hasText:'Sauna'})).toContainText('Proteklo 15:00 · 99 bpm · 114 kcal');
+ await expect(box.locator('article').filter({hasText:'Sauna'})).toContainText('Trajanje 15:00 · 99 bpm · 114 kcal');
  await evening.getByText('Dopuni osvrt').click();
  await evening.getByLabel('Težina').fill('3');await evening.getByLabel('Osjećaj').selectOption({label:'Slabo'});
  await evening.getByRole('button',{name:'Spremi osvrt'}).click();
