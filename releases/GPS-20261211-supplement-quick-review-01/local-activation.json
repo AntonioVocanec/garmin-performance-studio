@@ -1,0 +1,26 @@
+{
+  "releaseId": "GPS-20261211-supplement-quick-review-01",
+  "verifiedAt": "2026-12-11T09:54:20.926062+01:00",
+  "resources": {
+    "loopback": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 1859,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 108,
+      "previousHashedAssetsRetainedOnDisk": 1859,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 20,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 48,
+    "unchangedTables": 47,
+    "concurrentDifferences": [
+      "nutrition_ai_requests"
+    ]
+  }
+}
