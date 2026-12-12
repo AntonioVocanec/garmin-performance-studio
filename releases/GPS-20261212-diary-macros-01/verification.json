@@ -1,0 +1,49 @@
+{
+  "releaseId": "GPS-20261212-diary-macros-01",
+  "verifiedAt": "2026-12-12T08:20:36.134876+01:00",
+  "resources": {
+    "loopback": {
+      "files": 109,
+      "previousHashedAssetsRetainedOnDisk": 2196,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 109,
+      "previousHashedAssetsRetainedOnDisk": 2196,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 21,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 49,
+    "unchangedTables": 46,
+    "concurrentDifferences": [
+      "runna_plan",
+      "health_observations",
+      "health_fetches"
+    ],
+    "changedColumns": {
+      "runna_plan": [
+        "last_seen"
+      ],
+      "health_observations": [
+        "fetched_at"
+      ],
+      "health_fetches": [
+        "attempted_at"
+      ]
+    },
+    "priorKeysRetained": true
+  },
+  "tests": {
+    "backend": 313,
+    "chromium": [
+      308,
+      11
+    ],
+    "firefoxTargeted": 10,
+    "productionReadOnly": 2
+  }
+}
