@@ -8,7 +8,7 @@
  import {finishSourceRefresh} from '../lib/sourceRefresh';
  import {DashboardApiError, zagrebToday as receiptToday} from '../lib/api';
  import {recipeIcon} from './recipeIcons';
- import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type Overview,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
+ import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
@@ -68,7 +68,8 @@
  let panelHeight=$state<number>(), mealsHeight=$state<number>();
  const slowDayMessage='Čekamo odgovor poslužitelja za dnevnik odabranog dana.';
 
- let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),overviewResponse=$state<Overview|null>(null),lists=$state<Shopping[]>([]),energy=$state<Energy|null>(null);
+ let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),lists=$state<Shopping[]>([]),energy=$state<Energy|null>(null);
+ let stockDate=$state('');
  let trendsRevision=$state(0),sourceRefresh=$state(0);
  let history=$state<{id:string;operation_id:string;created_at:string;reason:string;delta:number;reversed_by:string|null}[]>([]);
  let foodEdit=$state<Food|null>(null),recipeEdit=$state<Recipe|null>(null),search=$state(''),recipeFilter=$state('');
@@ -165,8 +166,6 @@
  let logReceiptInput=$state<HTMLInputElement>();
  let savingLogFood=$state(false);
  const isDailyView=$derived(view==='overview');
- const overview=$derived(overviewResponse?.diary.date===date?overviewResponse:null);
- const stockOverview=$derived(overviewResponse?.diary.date===receiptToday()?overviewResponse:null);
  const mealChoices=$derived(Object.entries(mealLabels).map(([key,defaultName])=>({
    key, label:profile.mealSettings?.[key]?.name??defaultName,
    enabled:profile.mealSettings?.[key]?.enabled??defaultMealEnabled(key),
@@ -193,7 +192,18 @@
  const activeNavigationLink=$derived(navigationLinks.find(link=>link.id===nutritionSection)??navigationGroup.primary);
  function shift(day:string,n:number){const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
  function weekStart(day:string){return shift(day,-((new Date(day+'T12:00:00Z').getUTCDay()+6)%7))}
- const inventoryLots=$derived(lots);
+ const inventoryLots=$derived(stockDate===receiptToday()?lots:[]);
+ const lowStock=$derived.by(()=>{
+   if(stockDate!==receiptToday())return [];
+   // Match the ledger's integer thousandths, including multiple lots at the threshold.
+   const available=new Map<string,number>();
+   for(const lot of inventoryLots){
+     if(!lot.food_id)continue;
+     const amount=lot.availableQuantity==null?NaN:Math.round(Number(lot.availableQuantity)*1000);
+     available.set(lot.food_id,(available.get(lot.food_id)??0)+amount);
+   }
+   return foods.filter(food=>(available.get(food.id)??0)<Math.round(Number(food.minimumQuantity)*1000));
+ });
  const matchingReceiptFoods=$derived(foods.filter(food=>
    food.name.toLocaleLowerCase('hr').includes(receiptQuery.trim().toLocaleLowerCase('hr'))));
  const shoppingRange=$derived({start:shoppingStart,end:shoppingEnd});
@@ -311,16 +321,18 @@
  }
  const prepChoices=$derived(recipeChoices(prepRecipeVersion?{id:prepRecipeVersion.versionId,name:prepRecipeVersion.name}:null));
  const selectedPrepRecipe=$derived(recipes.find(r=>r.versionId===prepRecipe)??prepRecipeVersion);
- const preparedLots=$derived(inventoryLots.filter(l=>l.batch_id));
- const availablePortions=$derived(new Map((overview?.portions??[]).map(l=>[l.id,l])));
- const portionCards=$derived([...preparedLots,...[...availablePortions.values()].filter(l=>!preparedLots.some(p=>p.id===l.id))]);
+ const portionCards=$derived(stockDate===date?lots.filter(l=>l.batch_id):[]);
  const prepBody=$derived({recipeVersionId:prepRecipe,portions:prepQuantity,location:prepLocation,asOf:date,cookedMass:prepMass||null,scheduleId,optionalIngredientPositions:[...prepOptionalPositions].sort((a,b)=>a-b)});
  const shownRecipes=$derived(recipes.filter(r=>r.name.toLocaleLowerCase('hr').includes(search.toLocaleLowerCase('hr'))&&(!recipeFilter||r.tags.includes(recipeFilter))));
  const balance=$derived(
    diary?.date===date && energy?.date===date && diary.nutrients.kcal!=null && energy.totalCalories!=null
      ? Number(diary.nutrients.kcal)-energy.totalCalories : null
  );
- async function load(forceEnergy=false){if(!active||!date)return;const requestedDate=date,overviewDate=view==='inventory'?receiptToday():date,revision=contextRevision;controller?.abort();controller=new AbortController();const signal=controller.signal;loading=true;error='';
+ function readProfile(signal:AbortSignal,force:boolean){
+   return dailyRead('profile',signal,shared=>api<Profile>('/profile','GET',undefined,shared),
+     value=>typeof value?.version==='number',300_000,force);
+ }
+ async function load(forceEnergy=false){if(!active||!date)return;const requestedDate=date,revision=contextRevision;controller?.abort();controller=new AbortController();const signal=controller.signal;loading=true;error='';
  if(view==='consumption'){
    consumption=null;
    consumptionListSaved=false;
@@ -352,9 +364,9 @@
      ? delayedDayFeedback(signal, phase=>{if(current())dayFeedback=phase})
      : undefined;
    if(isDailyView)void loadEnergy(forceEnergy);
-   const dayProfile=dailyRead('profile',signal,shared=>api<Profile>('/profile','GET',undefined,shared),value=>typeof value?.version==='number',300_000,forceEnergy).then(value=>{
+   const dayProfile=isDailyView ? readProfile(signal,forceEnergy).then(value=>{
      if(current()){profile=value;profileReady=true}
-   }).catch(e=>report('Profil prehrane',e));
+   }).catch(e=>report('Profil prehrane',e)) : undefined;
    const dayDiary=dailyRead('diary:'+requestedDate,signal,shared=>api<Diary>(`/diary?date=${requestedDate}`,'GET',undefined,shared),
      value=>value.date===requestedDate && !(value.targets?.calorieGoalMode==='garmin' && value.targets.calories==null),60_000,forceEnergy)
      .then(value=>{
@@ -377,15 +389,36 @@
    if(reveal && diary)window.dispatchEvent(new Event('dashboard:content-updated'));
    return;
  }
- try{const [f,r,l,p,d,o,sl,h,sch]=await Promise.all([api<Food[]>('/foods','GET',undefined,signal),api<Recipe[]>('/recipes','GET',undefined,signal),api<Lot[]>('/inventory','GET',undefined,signal),api<Profile>('/profile','GET',undefined,signal),api<Diary>(`/diary?date=${date}`,'GET',undefined,signal),api<Overview>(`/dashboard?date=${overviewDate}`,'GET',undefined,signal),api<Shopping[]>('/shopping/lists','GET',undefined,signal),api<typeof history>('/inventory/history','GET',undefined,signal),api<typeof schedule>('/prep/schedule','GET',undefined,signal)]);if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
- if(d.date!==requestedDate){diary=null;throw new Error('Datum primljenog dnevnika ne odgovara odabranom danu. Osvježi prehranu.')}
- const revealDiary=!diary&&location.hash==='#nutrition-diary';
- foods=f;recipes=r;lots=l;profile=p;if(!prepQuantity&&p.prepPortions)prepQuantity=String(p.prepPortions);diary=d;overviewResponse=o.diary.date===overviewDate?o:null;lists=sl;history=h;schedule=sch;
- if(revealDiary){
-   await tick();
-   if(revision===contextRevision&&location.hash==='#nutrition-diary')window.dispatchEvent(new Event('dashboard:content-updated'));
- }}
- catch(e){if(!signal.aborted&&revision===contextRevision)error=e instanceof Error?e.message:String(e)}finally{if(!signal.aborted)loading=false}}
+ // Kitchen and stock pages need no diary or Garmin goal resolution. The inventory
+ // response contains both physical quantities now and availability on the requested day.
+ const asOf=view==='portions'?requestedDate:receiptToday();
+ const get=<T,>(path:string)=>api<T>(path,'GET',undefined,signal);
+ try{
+   const [catalogue,savedRecipes,stock,settings,shopping,changes,planned]=await Promise.all([
+     ['inventory','catalog','shopping','recipes','prep'].includes(view)?get<Food[]>('/foods'):undefined,
+     ['recipes','prep'].includes(view)?get<Recipe[]>('/recipes'):undefined,
+     view==='portions'?get<Lot[]>(`/inventory?asOf=${asOf}`):
+       ['inventory','recipes'].includes(view)?get<Lot[]>('/inventory'):undefined,
+     ['recipes','ai-recipes','prep','portions'].includes(view)?readProfile(signal,forceEnergy):undefined,
+     view==='shopping'?get<Shopping[]>('/shopping/lists'):undefined,
+     view==='inventory-history'?get<typeof history>('/inventory/history'):undefined,
+     view==='prep'?get<typeof schedule>('/prep/schedule'):undefined,
+   ]);
+   if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
+   if(catalogue)foods=catalogue;
+   if(savedRecipes)recipes=savedRecipes;
+   if(stock){lots=stock;stockDate=asOf}
+   if(settings){
+     profile=settings;
+     if(view==='prep'&&!prepQuantity&&settings.prepPortions)prepQuantity=String(settings.prepPortions);
+   }
+   if(shopping)lists=shopping;
+   if(changes)history=changes;
+   if(planned)schedule=planned;
+ }catch(e){
+   if(!signal.aborted&&revision===contextRevision)error=e instanceof Error?e.message:String(e);
+ }finally{if(!signal.aborted)loading=false}
+ }
  async function loadEnergy(force=false,resume=false){
    energyController?.abort();
    if(energy?.date!==date)energy=null;
@@ -597,7 +630,7 @@
      profileReady=true;dayLoadFailed=false;loading=false;
      return;
    }
-   if(date&&(!diary||previousView!==view||!wasActive)){
+   if(date&&(previousView!==view||!wasActive||(isDailyView&&!diary&&!loading))){
      void load();
      // Reports have their own loading and retry controls. Their navigation is ready at mount.
      if(!isDailyView && document.getElementById('startup-status')){
@@ -701,7 +734,7 @@
      energyController?.abort();
      energy=cachedEnergy??null;
      diary=cachedDiary??null;
-     overviewResponse=null;
+     stockDate='';
      refresh();
    };
    window.addEventListener('dashboard:navigation',navigate);
@@ -1330,11 +1363,11 @@
            {@render receiptIcon()} <span>Zaprimi namirnicu</span>
          </button>
   </header>
- {#if stockOverview && stockOverview.lowStock.length}
+ {#if lowStock.length}
    <article class="panel">
      <h3>Upozorenja zaliha</h3>
      <ul class="nutrition-stock-alerts">
-       {#each stockOverview.lowStock as food (food.id)}
+       {#each lowStock as food (food.id)}
          <li><strong>{food.name}</strong><span>Ispod minimalne zalihe od {food.minimumQuantity} {food.unit}</span></li>
        {/each}
      </ul>
@@ -1618,16 +1651,15 @@
  {:else if view==='portions'}
  <div class="nutrition-grid">
    {#each portionCards as portion (portion.id)}
-     {@const available=availablePortions.get(portion.id)}
-     {@const physical=preparedLots.find(lot=>lot.id===portion.id)}
+     {@const available=portion.availableQuantity}
      <article class="panel">
        <h3>{portion.name}</h3>
-       <strong class="nutrition-value">{fmt(available?.quantity??(overview?0:null),3)} <small>raspoloživih porcija</small></strong>
+       <strong class="nutrition-value">{fmt(available,3)} <small>raspoloživih porcija</small></strong>
        <p>{locationLabels[portion.location]}</p>
-       <p class="quiet">Fizički na stanju sada {fmt(physical?.quantity??0,3)} · priprema {portion.receivedOn??'datum nije dostupan'}</p>
-       {#if available}
+       <p class="quiet">Fizički na stanju sada {fmt(portion.quantity,3)} · priprema {portion.receivedOn??'datum nije dostupan'}</p>
+       {#if Number(available)>0}
          <a class="btn nutrition-link" href="#nutrition-diary" onclick={()=>openLinkedMeal({portionId:portion.id})}>Zabilježi konzumaciju</a>
-       {:else if overview}
+       {:else if available!=null}
          <p class="quiet">{portion.receivedOn&&portion.receivedOn>date?'Porcija nije bila pripremljena na odabrani dan.':'Porcija nije raspoloživa za odabrani datum.'}</p>
        {/if}
      </article>

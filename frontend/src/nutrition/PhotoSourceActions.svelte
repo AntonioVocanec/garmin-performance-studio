@@ -1,7 +1,8 @@
 <script lang="ts">
  import {onDestroy,onMount,tick} from 'svelte';
  let {label,onpick,disabled=false}: {label:string;onpick:(file:File)=>void;disabled?:boolean}=$props();
- let gallery:HTMLInputElement, dialog:HTMLDialogElement, video:HTMLVideoElement;
+ let gallery:HTMLInputElement;
+ let dialog:HTMLDialogElement=$state()!, video:HTMLVideoElement=$state()!;
  let mobile=$state(false), ready=$state(false), busy=$state(false), error=$state('');
  let preview=$state(''), photo:File|undefined, stream:MediaStream|undefined, generation=0;
 
