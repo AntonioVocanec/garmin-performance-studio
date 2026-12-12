@@ -1,0 +1,49 @@
+{
+  "releaseId": "GPS-20261212-fiber-01",
+  "verifiedAt": "2026-12-12T07:57:27.319799+01:00",
+  "resources": {
+    "loopback": {
+      "files": 109,
+      "previousHashedAssetsRetainedOnDisk": 2166,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 109,
+      "previousHashedAssetsRetainedOnDisk": 2166,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 21,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 49,
+    "unchangedTables": 46,
+    "concurrentDifferences": [
+      "runna_plan",
+      "health_observations",
+      "health_fetches"
+    ],
+    "changesLimitedTo": {
+      "runna_plan": [
+        "last_seen"
+      ],
+      "health_fetches": [
+        "attempted_at"
+      ],
+      "health_observations": [
+        "fetched_at"
+      ]
+    },
+    "priorKeysRetained": true
+  },
+  "tests": {
+    "backend": 313,
+    "chromium": [
+      307,
+      11
+    ],
+    "firefoxTargeted": 18,
+    "productionReadOnly": 2
+  }
+}
