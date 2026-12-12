@@ -57,11 +57,14 @@ test('only complete active workout calories can partition daily active energy',(
 });
 test('calendar week crosses DST, skips unconfirmed balances and preserves zero',()=>{
   const end='2026-03-30';
-  const week=weekSummary(diary(end),energy(end),end,{failed:false,
-    days:[{...diary('2026-03-24','0'),complete:true},{...diary('2026-03-25'),recordedKcal:null,complete:true}],
-    history:[{date:'2026-03-24',totalCalories:10},{date:'2026-03-26',totalCalories:0}]});
-  expect(week.days.map(d=>d.date.slice(-2))).toEqual(['24','25','26','27','28','29','30']);
-  expect(week.days.map(d=>d.balance)).toEqual([-10,null,null,null,null,null,490]);
+  const days=Array.from({length:7},(_,i)=>diary(shift(end,i-6),null));
+  const week=weekSummary([
+    {...diary('2026-03-24','0'),complete:true},{...diary('2026-03-25'),recordedKcal:null,complete:true},
+    ...days.slice(2,6),{...diary(end,'2800'),recordedKcal:'2460',complete:true}
+  ],{...energy(end),history:[{date:'2026-03-24',totalCalories:10},{date:'2026-03-26',totalCalories:0}]},end);
+  expect(week.points.map(d=>d.date.slice(-2))).toEqual(['24','25','26','27','28','29','30']);
+  expect(week.points.map(d=>d.delta)).toEqual([-10,null,null,null,null,null,490]);
+  expect(week.points.at(-1)?.balance).toBeNull();
   expect(week.cumulative).toBe(-10);
   expect(week.count).toBe(1);
   expect(week.intake).toBe(1230);
@@ -71,10 +74,14 @@ const query=(url:string,key='date')=>new URL(url).searchParams.get(key)!;
 async function setup(page:Page){
   await mockDashboardApi(page);
   await page.route('**/api/nutrition/diary?**',r=>r.fulfill({json:{ok:true,data:diary(query(r.request().url()))}}));
-  await page.route('**/api/nutrition/energy?**',r=>r.fulfill({json:{ok:true,data:energy(query(r.request().url()))}}));
+  await page.route('**/api/nutrition/energy?**',r=>{
+    const date=query(r.request().url());
+    const history=[2120,2250,1980,null,2470,2090].map((totalCalories,i)=>({date:shift(date,i-6),totalCalories}));
+    return r.fulfill({json:{ok:true,data:{...energy(date),history}}});
+  });
   await page.route('**/api/nutrition/analytics?**',r=>{
     const start=query(r.request().url(),'start');
-    const data=[1870,2550,2150,2040,2360,2280].map((k,i)=>({...diary(shift(start,i),String(k)),complete:true}));
+    const data=[1870,2550,2150,2040,2360,2280,2460].map((k,i)=>({...diary(shift(start,i),String(k)),complete:true}));
     return r.fulfill({json:{ok:true,data}});
   });
   await page.route('**/api/nutrition/trends/expenditure?**',r=>{
@@ -83,7 +90,7 @@ async function setup(page:Page){
     return r.fulfill({json:{ok:true,data:{status:'available',history}}});
   });
 }
-test('all widths, segment tooltip and dialog, two modes, lazy week and remount',async({page},info)=>{
+test('all widths, segment tooltip and dialog, daily goal only, no weekly report and remount',async({page},info)=>{
   await setup(page);
   const calls:string[]=[];
   page.on('request',req=>{const p=new URL(req.url()).pathname;if(p.startsWith('/api/nutrition/'))calls.push(p)});
@@ -92,7 +99,7 @@ test('all widths, segment tooltip and dialog, two modes, lazy week and remount',
   const rings=page.locator('.donut'),week=page.locator('.energy-week');
   await expect(rings.locator('strong')).toHaveText(['2.460','2.300','+160']);
   await expect(page.locator('.context')).toContainText('600');
-  await expect(week.locator('table')).toHaveCount(0);
+  await expect(week).toHaveCount(0);
   expect(calls.filter(s=>s.includes('analytics')||s.includes('expenditure'))).toEqual([]);
   const old=calls.length;
   for(const width of [390,1440]){
@@ -111,32 +118,23 @@ test('all widths, segment tooltip and dialog, two modes, lazy week and remount',
   await expect(dialog).toContainText('2.508 kcal');
   await expect(dialog).toContainText('119 g');
   await dialog.getByRole('button',{name:'Zatvori'}).click();
-  await page.getByRole('button',{name:'Energetska bilanca'}).click();
-  await expect(rings.locator('strong')).toHaveText(['2.460','1.970','+490']);
-  await expect(page.locator('.context')).toContainText('2.350 kcal');
+  await expect(page.getByRole('button',{name:/^(Energetska bilanca|Prehrambeni cilj)$/})).toHaveCount(0);
+  await expect(page.locator('.energy-center .result')).toContainText('Iznad prehrambenog cilja');
+  await expect(rings.locator('strong')).toHaveText(['2.460','2.300','+160']);
   expect(calls.length).toBe(old);
-  await week.locator('summary').click();
-  await expect(week.locator('tbody tr')).toHaveCount(7);
-  await expect(week.locator('tbody tr').nth(3)).toContainText('—');
-  expect(calls.slice(old).sort()).toEqual(['/api/nutrition/analytics','/api/nutrition/trends/expenditure']);
-  await week.locator('summary').click();
-  await week.locator('summary').click();
-  await expect(week.locator('table')).toBeVisible();
-  expect(calls.length).toBe(old+2);
-  for(const width of [320,360,390,430,768,1024,1440,1920]){
+  await expect(week).toHaveCount(0);
+  for(const width of [320,360,390,430,768,862,1024,1440,1920]){
     await page.setViewportSize({width,height:width<600?844:1080});
     await page.locator('.energy-center').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-    for(const node of [week,page.locator('.nutrition-day-summary')]){
+    for(const node of [page.locator('.nutrition-day-summary')]){
       expect(await node.evaluate(el=>el.scrollWidth-el.clientWidth),String(width)).toBeLessThan(2);
     }
     for(const ring of await rings.all()){
       const [w,h,number]=await ring.evaluate(el=>[el.clientWidth,el.clientHeight,el.querySelector('strong')!.getBoundingClientRect().width]);
       expect(w).toBeGreaterThanOrEqual(44);expect(h).toBeGreaterThanOrEqual(44);expect(number).toBeLessThan(.78*w);
     }
-    if([320,390,768,1440].includes(width)){
-      await page.screenshot({path:info.outputPath('bilanca-'+width+'.png')});
-      await week.locator('table').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-      await page.screenshot({path:info.outputPath('trend-'+width+'.png')});
+    if([320,390,768,862,1440].includes(width)){
+      await page.screenshot({path:info.outputPath('cilj-tjedan-'+width+'.png')});
       await page.locator('.macro.protein').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
       await page.screenshot({path:info.outputPath('makro-'+width+'.png')});
     }
@@ -144,10 +142,69 @@ test('all widths, segment tooltip and dialog, two modes, lazy week and remount',
   await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
   await expect(week).toBeHidden();
   await page.getByRole('tab',{name:'Energija',exact:true}).click();
-  await expect(week.locator('table')).toBeVisible();
+  await expect(week).toHaveCount(0);
   await page.reload();
   await expect(page.locator('.donut')).toHaveCount(3);
-  await expect(week.locator('table')).toHaveCount(0);
+  await expect(week).toHaveCount(0);
+});
+
+test('one weekly trend combines the selected dates, calories, goals and balances, without extra reads',async({page},info)=>{
+  await setup(page);
+  const reads:string[]=[];
+  page.on('request',req=>{
+    const url=new URL(req.url());
+    if(['/api/nutrition/analytics','/api/nutrition/trends/expenditure'].includes(url.pathname))reads.push(url.pathname);
+  });
+  await page.goto('/#nutrition-overview');
+  await expect(page.locator('.donut')).toHaveCount(3);
+  const go=(id:string)=>page.locator('.navigation-dock a[href="#nutrition-'+id+'"]').click();
+  await go('trends');
+  const stats=page.locator('.energy-week');
+  const graph=page.locator('#nutrition-energy-chart');
+  const table=page.locator('details[data-chart-inspector-for="nutrition-energy-chart"]');
+  await expect(stats).toHaveCount(1);
+  await expect(stats).toContainText('5/7 dana');
+  await expect(stats.locator('b')).toHaveText(['2.244 kcal','2.147 kcal','+300 kcal']);
+  await expect(graph.locator('canvas').first()).toBeVisible();
+  await expect(graph).toHaveAttribute('aria-label',/Cilj: 2\.300 kcal/);
+  await table.locator('summary').click();
+  const rows=table.locator('tbody tr');
+  await expect(rows).toHaveCount(7);
+  await expect(rows.nth(3)).toContainText('nema podatka');
+  await expect(rows.last()).toContainText('+490 kcal');
+  await expect(rows.last()).toContainText('Danas · dosad');
+  await expect(rows.first()).toContainText('Potvrđeno');
+  await expect(table.getByRole('columnheader',{name:'Bilanca'})).toBeVisible();
+  await table.locator('summary').click();
+  await table.locator('summary').click();
+  for(const width of [320,390,862,1366]){
+    await page.setViewportSize({width,height:width<600?844:1080});
+    await stats.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    await expect.poll(()=>page.locator('#app-content,.nutrition .panel,.energy-week,.weekly .chart-data-table-wrap').evaluateAll(nodes=>
+      nodes.filter(node=>node.scrollWidth>node.clientWidth+1).length)).toBe(0);
+    await page.screenshot({path:info.outputPath('trend-'+width+'.png')});
+    if(width<=390){
+      await table.locator('summary').evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+      await page.screenshot({path:info.outputPath('tjedan-'+width+'.png')});
+    }
+  }
+  expect(reads).toEqual(['/api/nutrition/analytics']);
+  const csv=page.waitForEvent('download');
+  await table.getByRole('button',{name:'Preuzmi CSV'}).click();
+  const file=await (await csv).path();
+  const {readFile}=await import('node:fs/promises');
+  const content=await readFile(file!,'utf8');
+  expect(content).toContain('"Cilj";"Bilanca";"Dnevnik"');
+  expect(content).toContain('"+490 kcal";"Danas · dosad"');
+  await page.locator('.periods').getByRole('button',{name:'1 mjesec'}).click();
+  await expect(stats).toHaveCount(0);
+  await expect(table.getByRole('columnheader',{name:'Bilanca'})).toHaveCount(0);
+  await page.locator('.periods').getByRole('button',{name:'7 dana'}).click();
+  await expect(stats).toContainText('5/7 dana');
+  await go('overview');
+  await expect(page.locator('.donut')).toHaveCount(3);
+  await expect(stats).toHaveCount(0);
+  await expect(graph).toHaveCount(0);
 });
 
 test('date changes ignore late responses, warm dates and forced refresh keep their own values',async({page})=>{
@@ -161,10 +218,10 @@ test('date changes ignore late responses, warm dates and forced refresh keep the
     if(day===old)await delayed;
     if(day===next)reads++;
     if(failed)return r.abort();
-    return r.fulfill({json:{ok:true,data:{...energy(day),activeCalories:day===old?30:query(url,'force')?900:500}}});
+    return r.fulfill({json:{ok:true,data:{...energy(day),activeCalories:day===old?30:query(url,'force')?900:day==='2024-06-05'?700:500}}});
   });
   await page.goto('/#nutrition-overview');
-  await page.getByRole('button',{name:'Energetska bilanca'}).click();
+  await expect(page.locator('.energy-center .context')).toContainText('Aktivno · 500 kcal');
   const select=async(day:string)=>{
     const date=page.locator('#date');
     await date.fill(day);await date.dispatchEvent('change');
@@ -172,22 +229,23 @@ test('date changes ignore late responses, warm dates and forced refresh keep the
   const pending=page.waitForRequest(r=>r.url().includes('/energy?date='+old));
   await select(old);await pending;
   await select(next);
-  const shown=page.locator('.donut strong').nth(1);
-  await expect(shown).toHaveText('1.870');
+  const shown=page.locator('.energy-center .context');
+  await expect(shown).toContainText('Aktivno · 500 kcal');
   release();
-  await select('2024-06-05');await expect(shown).toHaveText('1.870');
-  await select(next);await expect(shown).toHaveText('1.870');
+  await select('2024-06-05');await expect(shown).toContainText('Aktivno · 700 kcal');
+  await select(next);await expect(shown).toContainText('Aktivno · 500 kcal');
   expect(reads).toBe(1);
   const refresh=page.getByRole('button',{name:'Osvježi prehranu',exact:true});
   await refresh.click();
-  await expect(shown).toHaveText('2.270');
+  await expect(shown).toContainText('Aktivno · 900 kcal');
   failed=true;
   await refresh.click();
-  await expect(shown).toHaveText('—');
+  await expect(shown).not.toContainText('Aktivno ·');
+  await expect(page.locator('.donut strong').nth(1)).toHaveText('2.300');
   await expect(page.locator('.donut strong').first()).toHaveText('2.460');
   failed=false;
   await refresh.click();
-  await expect(shown).toHaveText('2.270');
+  await expect(shown).toContainText('Aktivno · 900 kcal');
 });
 test('real API and energy rings agree after logging, editing, reversing and changing the week',async({page,request})=>{
   await mockDashboardApi(page);
@@ -206,15 +264,20 @@ test('real API and energy rings agree after logging, editing, reversing and chan
   await select(day);
   const center=page.locator('.donut strong').first();
   await expect(center).toHaveText('—');
-  await page.locator('.energy-week summary').click();
-  const history=page.locator('.energy-week tbody tr');
-  await expect(history.last().locator('time')).toHaveAttribute('datetime',day);
+  const table=page.locator('details[data-chart-inspector-for="nutrition-energy-chart"]');
+  const history=table.locator('tbody tr');
+  const go=(id:string)=>page.locator('.navigation-dock a[href="#nutrition-'+id+'"]').click();
   async function check(value:string|null){
     const d=(await (await request.get('/api/nutrition/diary?date='+day)).json()).data;
     expect(d.nutrients.kcal).toBe(value);
     await page.getByRole('button',{name:'Osvježi prehranu'}).click();
     await expect(center).toHaveText(value??'—');
-    await expect(history.last().locator('td').first()).toHaveText(value??'—');
+    await go('trends');
+    await table.locator('summary').click();
+    await expect(history.last().locator('td').first()).toHaveText(day);
+    await expect(history.last().locator('td').nth(1)).toHaveText(value?value+' kcal':'nema podatka');
+    await go('overview');
+    await expect(center).toHaveText(value??'—');
     return d.entries[0];
   }
   await post('/diary/entries',{meal:'breakfast',kind:'food',date:day,sourceId:food.id,quantity:100,consumeInventory:false});
@@ -224,7 +287,9 @@ test('real API and energy rings agree after logging, editing, reversing and chan
   await post('/operations/'+updated.operation_id+'/reverse');
   await check(null);
   await select('2022-10-26');
-  await expect(history.first().locator('time')).toHaveAttribute('datetime','2022-10-20');
+  await go('trends');
+  await table.locator('summary').click();
+  await expect(history.first().locator('td').first()).toHaveText('2022-10-20');
 });
 test('touch access and over-scale macros remain readable on mobile',{tag:'@touch'},async({browser,browserName},info)=>{
   const page=await browser.newPage({viewport:{width:360,height:800},hasTouch:true,baseURL:info.project.use.baseURL as string});

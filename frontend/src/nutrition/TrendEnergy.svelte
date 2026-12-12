@@ -1,4 +1,6 @@
 <script lang="ts">
+ import {recordedIntake} from '../lib/nutritionTrends';
+ import {expenditure} from '../lib/energyBalance';
  import {fmt,type Diary,type Energy} from '../lib/nutritionApi';
 
  let {date,energy,diary}:{date:string;energy:Energy|null;diary:Diary|null}=$props();
@@ -6,8 +8,8 @@
  const active=$derived(day?.activeCalories);
  const rest=$derived(day?.restingCalories);
  const sum=$derived(active!=null && rest!=null ? active+rest : null);
- const total=$derived(day?.totalCalories ?? sum);
- const intake=$derived(diary?.date===date ? diary.nutrients.kcal : null);
+ const total=$derived(expenditure(day).total);
+ const intake=$derived(diary?.date===date ? recordedIntake(diary) : null);
  const balance=$derived(intake!=null && total!=null ? Number(intake)-total : null);
  // energy_context provides today's active calories plus yesterday's full resting total.
  const estimate=$derived(day?.provisional ? day.localEstimate : null);

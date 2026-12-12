@@ -1,9 +1,9 @@
 <script lang="ts">
  import EnergyDonut from './EnergyDonut.svelte';
- import {display,energySummary,percentage,percent,type Mode} from '../lib/energyBalance';
+ import {display,energySummary,percentage,percent} from '../lib/energyBalance';
  import {fmt,type Diary,type Energy} from '../lib/nutritionApi';
 
- let {mode=$bindable(),diary,energy,pending}:{mode:Mode;diary:Diary;energy:Energy|null;pending:boolean}=$props();
+ let {diary,energy,pending}:{diary:Diary;energy:Energy|null;pending:boolean}=$props();
 
  let dialog:HTMLDialogElement;
  $effect(()=>{
@@ -11,10 +11,9 @@
    return ()=>{if(date && dialog?.open)dialog.close()};
  });
  let selection=$state({ring:0,segment:-1});
- const summary=$derived(energySummary(diary,energy,mode));
+ const summary=$derived(energySummary(diary,energy,'target'));
  const selected=$derived(summary.rings[selection.ring]);
  const scale=$derived(selected.slices.reduce((sum,row)=>sum+(row.kcal??0),0));
- const modes=[['target','Prehrambeni cilj'],['balance','Energetska bilanca']] as const;
 
  function open(ring:number,segment:number){
    selection={ring,segment};
@@ -23,11 +22,6 @@
 </script>
 
 <div class="energy-center">
- <div role="group" aria-label="Prikaz energije" class="mode">
-   {#each modes as [key,label]}
-     <button type="button" aria-pressed={mode===key} onclick={()=>mode=key}>{label}</button>
-   {/each}
- </div>
  <div class="rings">
    {#each summary.rings as ring,i}
      <EnergyDonut {ring} open={segment=>open(i,segment)}/>
@@ -35,13 +29,10 @@
  </div>
  <div class="result" aria-live="polite">
    <strong>{summary.status}</strong>
-   {#if summary.percent!==null}<span>{percentage(summary.percent)} {mode==='target'?'cilja':'potrošnje'}</span>{/if}
+   {#if summary.percent!==null}<span>{percentage(summary.percent)} cilja</span>{/if}
  </div>
  <div class="context">
    {#if pending}Učitavam Garminove podatke…
-   {:else if mode==='balance'}
-     <span>{summary.spent.total===null?'Potrošnja nije dostupna':summary.rings[1].source}</span>
-     {#if summary.spent.estimate!==null}<span>Procjena za cijeli dan ≈ {fmt(summary.spent.estimate)} kcal</span>{/if}
    {:else if summary.spent.active!==null}<span>Aktivno · {fmt(summary.spent.active)} kcal</span>{/if}
    {#if !diary.complete}<span>Dnevnik je nepotpun</span>{/if}
  </div>
@@ -62,11 +53,6 @@
 
 <style>
  .energy-center {grid-column:1/-1;min-width:0;container-type:inline-size;font-variant-numeric:tabular-nums}
- .mode {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:3px;margin:0 auto 1rem;
-   max-width:26rem;background:var(--bg);border-radius:12px}
- .mode button {min-height:44px;background:transparent;color:var(--muted);border:1px solid transparent;
-   padding:.25rem;font:inherit;font-size:var(--text-detail);line-height:1.2;cursor:pointer;border-radius:9px}
- .mode button[aria-pressed=true] {border-color:var(--line);color:var(--cyan);background:var(--surface);font-weight:650;box-shadow:inset 0 -2px var(--cyan)}
  .rings {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.25rem,2cqi,1.25rem)}
  .result,.context {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.1rem .7rem;
     color:var(--muted);font-size:var(--text-detail);text-align:center;line-height:1.45}
@@ -80,5 +66,5 @@
  .chosen {background:color-mix(in srgb,var(--cyan) 10%,transparent)}
  i {display:inline-block;margin-right:.45rem;width:.6rem;height:.6rem;border-radius:50%}
  p {color:var(--muted);font-size:var(--text-detail);margin:.65rem 0}
- @container (max-width:22rem) {.mode button,.result {font-size:.82rem}.mode {margin-bottom:.75rem}}
+ @container (max-width:22rem) {.result {font-size:.82rem}}
 </style>

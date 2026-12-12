@@ -1,6 +1,6 @@
 import {comparisonNutrients,type Diary,type Energy,type Nutrients} from './nutritionApi';
 
-export type TrendDay=Omit<Diary,'entries'|'micronutrients'> & {partialNutrients?:Partial<Nutrients>};
+export type TrendDay=Omit<Diary,'entries'|'micronutrients'> & {recordedKcal?:string|null;partialNutrients?:Partial<Nutrients>};
 export type TrendBucket={date:string;end:string;days:TrendDay[]};
 export type Grouping='day'|'week'|'month';
 
@@ -71,19 +71,29 @@ export function nutrientStatus(rule:TrendMetric['rule'],difference:number|null){
   return {text:difference>0?'Iznad cilja':'Ispod cilja',color:null};
 }
 
-export function dailyEnergy(days:TrendDay[],history:NonNullable<Energy['history']>,selected:Energy|null){
+export function recordedIntake(day:TrendDay){
+  // The summary sends an explicit null when all calories are still planned.
+  return reading(day.recorded?day.recorded.nutrients.kcal:
+    'recordedKcal' in day?day.recordedKcal:day.nutrients.kcal);
+}
+
+export function dailyEnergy(days:TrendDay[],history:NonNullable<Energy['history']>,selected:Energy|null,options?:{today:string;recordedOnly:boolean}){
+  const today=options?.today;
   const expenditure=new Map(history.map(row=>[row.date,row]));
   if(selected&&!expenditure.has(selected.date)){
     expenditure.set(selected.date,{date:selected.date,totalCalories:selected.totalCalories,provisional:selected.provisional});
   }
   return days.map(day=>{
-    const intake=reading(day.nutrients.kcal);
+    const intake=options?.recordedOnly?recordedIntake(day):reading(day.nutrients.kcal);
     const official=expenditure.get(day.date);
     const spent=reading(official?.totalCalories);
-    const provisional=official?.provisional||selected?.date===day.date&&(selected.provisional||selected.status==='partial');
+    const provisional=(today && day.date>=today)||official?.provisional||selected?.date===day.date&&(selected.provisional||selected.status==='partial');
     const target=reading(day.targets?.calories);
     return {
-      date:day.date,intake,expenditure:spent,
+      date:day.date,intake,expenditure:spent,goal:target,
+      state:day.date===today?'Danas · dosad':today && day.date>today?'Budući dan':
+        provisional?'Djelomično':day.complete?'Potvrđeno':'Otvoreno',
+      delta:intake!==null&&spent!==null?intake-spent:null,
       budget:day.complete&&intake!==null&&target!==null&&target>0?intake-target:null,
       balance:day.complete&&!provisional&&intake!==null&&spent!==null?intake-spent:null,
     };

@@ -3,6 +3,9 @@
  import {onMount,onDestroy} from 'svelte';
  import {fmt,nutritionApi,type Energy,type WeightGoal} from '../lib/nutritionApi';
  import {averageEnergy,dailyEnergy,groupTrendDays,nutrientStatus,nutrientSummary,summarizeEnergy,trendMetrics,type Grouping,type TrendDay,type TrendMetricKey} from '../lib/nutritionTrends';
+ import {weekSummary} from '../lib/energyWeek';
+ import {display} from '../lib/energyBalance';
+ import WeeklyEnergyTrend from './WeeklyEnergyTrend.svelte';
  import WeightGoals from './WeightGoals.svelte';
  import NutritionTraining from '../analytics/NutritionTraining.svelte';
 
@@ -11,7 +14,7 @@
  type WeightSource=TrendSource<Weight>&{latest?:Weight|null;historyAvailable?:boolean};
  const periods=[{label:'7 dana',days:7,months:0},{label:'1 mjesec',months:1},
    {label:'3 mjeseca',months:3},{label:'6 mjeseci',months:6},{label:'1 godina',months:12}] as const;
- let {date,energy,revision,sourceRefresh}:{date:string;energy:Energy|null;revision:number;sourceRefresh:number}=$props();
+ let {date,today,energy,revision,sourceRefresh}:{date:string;today:string;energy:Energy|null;revision:number;sourceRefresh:number}=$props();
  let periodIndex=$state(0),host:HTMLElement,mounted=$state(false);
  let metricKey=$state<TrendMetricKey>('protein');
  let days=$state<TrendDay[]|null>(null),diaryFailed=$state(false);
@@ -56,7 +59,9 @@
  const showSingleReference=$derived(filteredWeight.length===0&&latest!==null);
  const change=$derived(filteredWeight.length>1&&latest ? latest.weightKg-filteredWeight[0].weightKg : null);
  const chartGoal=$derived(goals.find(goal=>!goal.cancelledOn&&goal.startedOn<=date&&(!goal.completedOn||goal.completedOn>=start)));
- const energyPoints=$derived(dailyEnergy(days??[],(periodIndex===0?energy?.history:expenditure?.history)??[],energy));
+ const week=$derived(periodIndex===0 && days && !diaryFailed
+   ? weekSummary(days,energy?.date===date?energy:null,today) : null);
+ const energyPoints=$derived(week?.points??dailyEnergy(days??[],expenditure?.history??[],energy,{today,recordedOnly:true}));
  const budget=$derived(summarizeEnergy(energyPoints,'budget'));
  const balance=$derived(summarizeEnergy(energyPoints,'balance'));
  const groupedLabel=$derived(grouping==='day'?undefined:grouping==='week'?'Tjedni prosjeci':'Mjesečni prosjeci');
@@ -147,8 +152,12 @@
      ...point, comparableExpenditure:point.balance===null?null:point.expenditure,
    })):points;
    charts?.renderNutritionSeries('nutrition-energy-chart',energyChartPoints,[{key:'intake',label:'Unos',color:'#69d7ef'},
-     {key:'expenditure',label:'Garmin ukupno',color:'#b9a2fa',dashed:dailyColumns}],'kcal','Unos i potrošnja','days',
-     {...chartOptions,...(dailyColumns?{allowSingle:true,intakeStack:{
+     {key:'expenditure',label:'Garmin ukupno',color:'#b9a2fa',dashed:dailyColumns},
+     ...(dailyColumns?[{key:'goal',label:'Cilj',color:'#f4c66b',referenceOnly:true}]:[])],'kcal','Unos i potrošnja','days',
+     {...chartOptions,...(dailyColumns?{allowSingle:true,extraColumns:[
+       {label:'Bilanca',value:point=>typeof point.delta==='number'?display(point.delta,true)+' kcal':'—'},
+       {label:'Dnevnik',value:point=>String(point.state)},
+     ],intakeStack:{
        intakeKey:'intake',targetKey:'comparableExpenditure',aboveColor:'#ff9c9c',aboveLabel:'Iznad potrošnje',
      }}:{})});
    charts?.renderNutritionSeries('nutrition-balance-chart',points,[{key:'balance',label:'Unos − potrošnja',color:'#69d7ef'},
@@ -237,9 +246,10 @@
    {#if periodIndex!==0&&expenditure===null}<p class="quiet" role="status">Učitavam Garminovu potrošnju…</p>
    {:else if expenditure?.status==='unavailable'}<p class="quiet">Garminova potrošnja trenutačno nije dostupna.</p>
    {:else if expenditure?.status==='partial'}<p class="quiet">Garminova potrošnja dostupna je za dio razdoblja.</p>{/if}
-   <div id="nutrition-energy-chart"></div>
+   {#if week}<WeeklyEnergyTrend {week}/>{/if}
+   <div class:weekly={periodIndex===0}><div id="nutrition-energy-chart"></div></div>
    {#if periodIndex===0}
-    <p class="quiet chart-key">Dio iznad potrošnje označen je samo za potvrđene dane s konačnom potrošnjom.</p>
+    <p class="quiet chart-key">Prosjeci uključuju sve dostupne vrijednosti. Zbroj bilanci i oznaka unosa iznad potrošnje obuhvaćaju samo potvrđene dane s konačnom potrošnjom.</p>
    {/if}
    <section class="energy-comparison" aria-labelledby="energy-comparison-title">
    <h4 id="energy-comparison-title">Dnevni prosjek za potvrđene dane</h4>
@@ -300,6 +310,18 @@
  .energy-comparison summary::after {content:'+';color:var(--cyan);font-size:1.2rem}
  .energy-comparison details[open] summary::after {content:'−'}
  .chart-key {margin-top:.7rem}
+ /* Keep all four kcal columns together. Date and diary status head each day. */
+ @container (max-width:44rem) {
+  .weekly :global(.chart-data-table) {min-width:0;display:block;font-variant-numeric:tabular-nums}
+  .weekly :global(thead),.weekly :global(tbody) {display:block}
+  .weekly :global(tr) {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;border-bottom:1px solid var(--line);padding:.35rem 0}
+  .weekly :global(th),.weekly :global(td) {min-width:0;white-space:normal;overflow-wrap:anywhere;padding:.2rem;text-align:center;border:0;font-size:var(--text-caption)}
+  .weekly :global(th:first-child),.weekly :global(th:nth-child(n+6)) {position:absolute;width:1px;height:1px;padding:0;clip-path:inset(50%)}
+  .weekly :global(td:first-child) {grid-column:1/3;grid-row:1;text-align:left;padding-left:.5rem}
+  .weekly :global(td:nth-child(6)) {grid-column:3/5;grid-row:1;text-align:right;padding-right:.5rem;color:var(--muted)}
+  .weekly :global(td:last-child) {grid-column:1/-1;text-align:left;padding-inline:.5rem}
+  .weekly :global(td.empty-context) {display:none}
+ }
  @container (max-width:70rem) {
   .metrics {grid-template-columns:repeat(3,minmax(0,1fr))}
  }

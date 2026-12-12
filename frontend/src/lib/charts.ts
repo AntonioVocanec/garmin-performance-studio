@@ -31,11 +31,12 @@ function dayCoverageLabel(total: number, available: number): string {
 export function renderNutritionSeries(
   id: string,
   points: Point[],
-  series: { key: string; label: string; color: string; pointColorKey?: string; dashed?: boolean }[],
+  series: { key: string; label: string; color: string; pointColorKey?: string; dashed?: boolean; referenceOnly?: boolean }[],
   unit: string,
   title = "Prehrana",
   rowKind: "records" | "days" = "records",
   options: {
+    extraColumns?: InspectorColumn[];
     weightRange?: { start: string; end: string };
     weightGoal?: { start: string; end: string; target: number; baseline?: number };
     buckets?: boolean; bucketsLabel?:string; allowSingle?:boolean;
@@ -56,7 +57,7 @@ export function renderNutritionSeries(
     return value == null ? "nema podatka" : `${value.toLocaleString("hr-HR", { maximumFractionDigits: unit === "kg" ? 1 : 0 })} ${unit}${note}`;
   };
   const describePoint = (point: Point) => series.map(item => `${item.label}: ${formatValue(point, item.key)}`).join(", ");
-  const valueCount = normalized.filter(point => series.some(item => valueOf(point, item.key) != null)).length;
+  const valueCount = normalized.filter(point => series.some(item => !item.referenceOnly && valueOf(point, item.key) != null)).length;
   const endDateKey = options.buckets ? "end" : undefined;
   const formatRange = (point: Point) => options.buckets && point.end !== point.date
     ? `${fullDate(point.date)} – ${fullDate(point.end)}` : fullDate(point.date);
@@ -69,7 +70,8 @@ export function renderNutritionSeries(
   const inspectorTarget = target ?? targetFor(id);
   if (inspectorTarget) {
     setChartInspector(inspectorTarget, title, normalized, "date",
-      series.map(item => ({ label: item.label, value: point => formatValue(point, item.key) })), endDateKey, coverage);
+      [...series.map(item => ({ label: item.label, value: (point:Point) => formatValue(point, item.key) })),
+       ...(options.extraColumns ?? [])], endDateKey, coverage);
     if (!target && coverage) {
       const empty = inspectorTarget.querySelector(".empty-chart");
       if (empty) empty.textContent = coverage + (valueCount ? ". Za graf su potrebna barem dva dana s vrijednostima." : "");
@@ -125,7 +127,7 @@ export function renderNutritionSeries(
         ];
       }
       return [{
-        name: item.label, type: "line", z: 3, connectNulls: false, showSymbol: true, symbolSize: 5,
+        name: item.label, type: "line", z: item.referenceOnly ? 2 : 3, connectNulls: false, showSymbol: true, symbolSize: 5,
         data: normalized.map(point => {
           const value = valueOf(point, item.key);
           const color = item.pointColorKey && point[item.pointColorKey];
@@ -473,6 +475,7 @@ function renderInspectorTable(details: HTMLDetailsElement): void {
     });
     const contextCell = document.createElement("td");
     contextCell.textContent = annotationSummary(point, data.dateKey, data.endDateKey);
+    if (contextCell.textContent === '—') contextCell.classList.add('empty-context');
     row.append(contextCell);
     body.append(row);
   });

@@ -6,8 +6,8 @@
   import EnergySummary from './EnergySummary.svelte';
   import {amount,macroRows,percentage} from '../lib/energyBalance';
 
-  let {mode=$bindable(),diary:original, mealLabels, energy, energyPending, busy, actions, oncomplete}: {
-    mode:import('../lib/energyBalance').Mode; diary: Diary; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean; actions: Snippet; oncomplete: () => void;
+  let {diary:original, mealLabels, energy, energyPending, busy, actions, oncomplete}: {
+    diary: Diary; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean; actions: Snippet; oncomplete: () => void;
   } = $props();
   const diary = $derived(original.recorded ? {...original,...original.recorded,entries:original.entries.filter(entry=>!entry.plan)} : original);
   const target = $derived(amount(diary.targets.calories));
@@ -31,7 +31,7 @@
     <div><h3>Energija</h3><span>{target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':diary.targets.calorieGoalMode==='garmin'?'Garminov cilj ':'Cilj ')+fmt(target,0)+' kcal'}</span></div>
     {@render actions()}
   </header>
-  <EnergySummary bind:mode {diary} energy={garmin} pending={energyPending}/>
+  <EnergySummary {diary} energy={garmin} pending={energyPending}/>
   {#if original.recorded}<small class="note">Prikazani su samo evidentirani unosi, bez planiranih porcija.</small>{/if}
   {#if energyPending || workoutEnergy?.workoutStatus}
     <section class="workouts" aria-label="Kalorije po aktivnosti">
@@ -105,7 +105,7 @@
     </div>
     <details>
       <summary>Kako se računa?</summary>
-      <p>Odstupanje je unos umanjen za cilj, a bilanca unos umanjen za potrošnju. Dodirni prsten za detalje.</p>
+      <p>Odstupanje je razlika između unesenih kalorija i dnevnog prehrambenog cilja. Dodirni prsten za detalje.</p>
       <p>{diary.targets.calorieGoalMode==='garmin'?'Garminov cilj zbraja medijan mirovanja iz prethodnih sedam dana i aktivnu potrošnju odabranog dana. Aktivnost se računa jednom.':'Koristi se osobni cilj za odabrani dan. Aktivnost se ne dodaje automatski.'} Ako su zadani udjeli makronutrijenata, grami se prilagođavaju kalorijskom cilju.</p>
       <p>Procjena sastava računa 4 kcal po gramu proteina ili ugljikohidrata i 9 kcal po gramu masti. Sredina trake označava 100 %, a desni rub 200 % cilja.</p>
       {#if garmin?.provisional || garmin?.status==='partial'}<p>Garminov podatak obuhvaća dosad sinkroniziranu aktivnost.</p>{/if}

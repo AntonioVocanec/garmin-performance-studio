@@ -16,7 +16,6 @@
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import TrendEnergy from './TrendEnergy.svelte';
- import WeeklyEnergyTrend from './WeeklyEnergyTrend.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
  import {readPhotoDraft,savePhotoDraft} from '../lib/mealPhotoDraft';
  import DailyMicronutrients from './DailyMicronutrients.svelte';
@@ -78,8 +77,6 @@
 
  let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),lists=$state<Shopping[]>([]),energy=$state<Energy|null>(null);
  let stockDate=$state('');
- let energyMode=$state<import('../lib/energyBalance').Mode>('target');
- let weekOpen=$state(false);
  let trendsRevision=$state(0),sourceRefresh=$state(0);
  let history=$state<{id:string;operation_id:string;created_at:string;reason:string;delta:number;reversed_by:string|null}[]>([]);
  let foodEdit=$state<Food|null>(null),recipeEdit=$state<Recipe|null>(null),search=$state(''),recipeFilter=$state('');
@@ -726,7 +723,9 @@
      });
    }
    const stopCacheListener=onRemoteNutritionChange(key=>{
-     if(active && isDailyView && (key==='profile'||key==='diary:*'||key==='diary:'+date))void load();
+     if(!active)return;
+     if(isDailyView && (key==='profile'||key==='diary:*'||key==='diary:'+date))void load();
+     else if(view==='trends' && (key==='profile'||key.startsWith('diary:')))trendsRevision++;
    });
    const viewport=window.visualViewport;
    const updateMealViewport=()=>{
@@ -1335,8 +1334,7 @@
          tabindex="0" hidden={nutrientTab!=='energy'}>
          {#snippet actions()}{@render nutritionActions(true)}{/snippet}
          {#if diary}
-           <DailyEnergyCard bind:mode={energyMode} {diary} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=calendarDay} busy={busy||loading||date>calendarDay} {actions} oncomplete={confirmDiary}/>
-           <WeeklyEnergyTrend bind:open={weekOpen} {diary} {energy} {sourceRefresh} today={calendarDay} visible={active && nutrientTab==='energy'} />
+           <DailyEnergyCard {diary} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=calendarDay} busy={busy||loading||date>calendarDay} {actions} oncomplete={confirmDiary}/>
          {:else if loading && nutrientTab==='energy'}
            <DaySkeleton kind="energy" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
          {/if}
@@ -1378,7 +1376,7 @@
  {#await import('./NutritionCharts.svelte')}
    <p role="status">Učitavam trendove…</p>
  {:then charts}
-   <charts.default {date} {energy} revision={trendsRevision} {sourceRefresh}/>
+   <charts.default {date} today={calendarDay} {energy} revision={trendsRevision} {sourceRefresh}/>
  {:catch}
    <p role="alert">Trendove trenutačno nije moguće učitati.</p>
  {/await}
