@@ -90,6 +90,33 @@ async function setup(page:Page){
     return r.fulfill({json:{ok:true,data:{status:'available',history}}});
   });
 }
+test('daily ring follows intake relative to the target, independent of expenditure',async({page},info)=>{
+  await setup(page);
+  await page.setViewportSize({width:862,height:1261});
+  let intake:string|null='2141';
+  await page.route('**/api/nutrition/diary?**',r=>{
+    const data=diary(query(r.request().url()),intake);
+    data.targets.calories='2442';
+    data.goalParts={restingCalories:1842,activeCalories:600,daysUsed:7};
+    return r.fulfill({json:{ok:true,data}});
+  });
+  await page.goto('/#nutrition-overview');
+  const ring=page.locator('.energy-center .ring').last();
+  await expect(ring.locator('.title')).toHaveText('Deficit');
+  await expect(ring.locator('.legend')).toContainText('Deficit');
+  await expect(ring.locator('strong')).toHaveText('−301');
+  await page.screenshot({path:info.outputPath('deficit-862.png')});
+  await ring.getByRole('button',{name:/Deficit/}).click();
+  await expect(page.getByRole('dialog',{name:'Detalji energije'}).getByRole('heading')).toHaveText('Deficit');
+  await page.keyboard.press('Escape');
+  for(const [kcal,title,value] of [['2500','Suficit','+58'],['2442','Na cilju','0'],[null,'Razlika','—']] as const){
+    intake=kcal;
+    await page.getByRole('button',{name:'Osvježi prehranu',exact:true}).click();
+    await expect(ring.locator('.title')).toHaveText(title);
+    await expect(ring.locator('strong')).toHaveText(value);
+  }
+});
+
 test('all widths, segment tooltip and dialog, daily goal only, no weekly report and remount',async({page},info)=>{
   await setup(page);
   const calls:string[]=[];

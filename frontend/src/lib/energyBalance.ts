@@ -89,6 +89,7 @@ export function energySummary(diary:Diary,energy:Energy|null,mode:Mode) {
   const target=mode==='target';
   const ref=target?goal:spent.total;
   const {delta,covered,difference}=comparison(intake,ref);
+  const targetTitle=delta===null?'Razlika':delta<0?'Deficit':delta>0?'Suficit':'Na cilju';
   const macros=rows.slice(0,3);
   const macroTotal=macros.reduce((sum,row)=>sum+(row.kcal??0),0);
   const goalSource=garmin?(diary.calorieGoalProvisional?'Privremeni Garminov cilj':'Garminov cilj'):'Osobni cilj';
@@ -112,8 +113,8 @@ export function energySummary(diary:Diary,energy:Energy|null,mode:Mode) {
         'Vrijedi cilj iz profila za odabrani datum. Aktivne kalorije ne dodaju se automatski.'}:
     {title:'Potrošnja',value:spent.total,slices:spent.slices,source:spendSource,
       note:'Mirovanje · '+display(spent.rest)+' kcal. Aktivno · '+display(spent.active)+' kcal. Aktivne kalorije razdvajamo samo kada su poznate za sve treninge i odgovaraju dnevnom zbroju.'},
-    {title:target?'Odstupanje':'Bilanca',value:delta,signed:true,source:target?goalSource:spendSource,reference,
-      slices:[{name:'Pokriveno',kcal:covered,color:'cyan'},{name:target?'Odstupanje':'Razlika',kcal:difference,color:'amber'}],
+    {title:target?targetTitle:'Bilanca',value:delta,signed:true,source:target?goalSource:spendSource,reference,
+      slices:[{name:'Pokriveno',kcal:covered,color:'cyan'},{name:target && delta?targetTitle:'Razlika',kcal:difference,color:'amber'}],
       note:'Uneseno '+display(intake)+' kcal − '+(target?'cilj ':'potrošnja ')+display(ref)+' kcal. '+status+
         '. Prsten prikazuje zajednički dio i razliku na skali veće vrijednosti.'},
   ];
