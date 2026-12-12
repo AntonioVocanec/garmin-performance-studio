@@ -1,0 +1,114 @@
+{
+  "releaseId": "GPS-20261212-declaration-01",
+  "verifiedAt": "2026-12-12T20:02:53.431970+01:00",
+  "filesPerOrigin": 158,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2971,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 35,
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "standardRebuildMatchesTestedFiles": true,
+    "targetedChromium": 71,
+    "targetedFirefox": 18,
+    "backend": 29,
+    "suites": [
+      "nutrition-catalog-quick",
+      "food-stock-grid",
+      "nutrition-usda",
+      "nutrition-label-scan",
+      "nutrition-ux",
+      "nutrition-async"
+    ],
+    "scenarios": [
+      "new food and existing declaration",
+      "preserve unit, grams per unit and stock threshold",
+      "unchanged received inventory",
+      "100 g and 100 ml",
+      "USDA and piece conversion",
+      "micronutrients",
+      "allergens",
+      "unknown and zero",
+      "first intake via barcode"
+    ]
+  },
+  "browserSmoke": {
+    "loopback": {
+      "widths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "htmlHash": true,
+      "stockNavigation": true,
+      "shoppingPanel": false,
+      "consumptionSelection": true,
+      "legacyLink": true,
+      "catalogSearch": true,
+      "selectedReceipt": true,
+      "explicitDeclarationEdit": true,
+      "editStockFields": false,
+      "firstEntryStockFields": true,
+      "declarationSections": 3,
+      "nutritionWrites": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "widths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "htmlHash": true,
+      "stockNavigation": true,
+      "shoppingPanel": false,
+      "consumptionSelection": true,
+      "legacyLink": true,
+      "catalogSearch": true,
+      "selectedReceipt": true,
+      "explicitDeclarationEdit": true,
+      "editStockFields": false,
+      "firstEntryStockFields": true,
+      "declarationSections": 3,
+      "nutritionWrites": 0,
+      "errors": []
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "backup": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "snapshotSha256": "5827f17d56e6591d4ad39e281775fa44c52a811eef2b736df8adf749d13b2d13"
+  },
+  "serverLog": {
+    "lines": 617,
+    "tracebacks": 0,
+    "exceptions": 0,
+    "http5xx": 0,
+    "started": false,
+    "diagnosticsAt": "2026-12-12T20:02:54+01:00",
+    "uptimeSeconds": 422
+  },
+  "physicalPhone": "OPEN"
+}
