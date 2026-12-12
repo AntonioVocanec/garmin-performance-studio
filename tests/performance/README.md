@@ -35,3 +35,18 @@ node tests/performance/production-latency.cjs naziv-mjerenja http://127.0.0.1:87
 ```
 
 Trajanja, veličine i statusi izvora spremaju se u `tmp/latency-naziv-mjerenja.jsonl`. Nova oznaka pokreće zasebnu seriju. Ista oznaka nastavlja prekinutu seriju. Firefox izvještava o vremenu od parsiranja do potvrđenog prikaza. Chromium dodatno izvještava o JavaScriptu, stilu i layoutu putem CDP-a.
+
+## Usporedba Pregleda i Prehrane prije i poslije izmjene
+
+Koristi izdvojenu radnu kopiju bez privatnih postavki i bez pristupnih podataka. U njoj izgradi kandidata u `dist/`. Prethodni provjereni build raspakiraj u `tmp/compare/dist/` tako da je u toj mapi izravno `index.html`. Usporedi SHA-256 svih datoteka s manifestima prije mjerenja. Za ponavljanje mjerenja na čistim podacima koristi novu radnu kopiju. Datoteke rezultata za iste profile zamjenjuju se pri ponavljanju.
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm build
+$env:BENCH_COUNT='10'
+pnpm exec playwright test -c playwright.compare.config.ts
+```
+
+Dva lokalna poslužitelja na portovima 8878 i 8879 koriste isti backend i zasebne probne baze. Provedi test bez drugih zahtjevnih procesa. U svakom paru promijeni se redoslijed izdanja. Prvi par za svaku ulaznu stranicu i profil služi zagrijavanju. Svaki je ulazak u novom kontekstu Chromiuma bez servisnog radnika. Odgovor za Pregled kasni 160 ms, a Garminova energija 250 ms. Lokalne rute prehrane koriste izdvojenu bazu. Profili obuhvaćaju 1440 × 900, 390 × 844 i istu mobilnu širinu s četverostrukim usporenjem procesora ili s 80 ms latencije i 750 kB/s preuzimanja.
+
+Rezultati `tmp/compare/*.jsonl` bilježe vrijeme do vidljivog prikaza dana, dostupnog dodavanja ručka ili spremnog Kataloga, ovisno o scenariju. Mjerenje uključuje prvi prijelaz u drugi tab i povratak u prvi. Početak je navigacija ili slanje događaja klika. Kraj je prva provjera u okviru iscrtavanja koja utvrdi da je sadržaj spreman. Broj zahtjeva uključuje i kratko razdoblje promatranja nakon spremnosti. `assetBytes` obuhvaća komprimirana tijela dovršenih preuzimanja pod `/assets/` u intervalu. `tbt` i `cls` opisuju blokiranje i neočekivane pomake samo do spremnosti. Nisu cjelodnevne terenske metrike.
