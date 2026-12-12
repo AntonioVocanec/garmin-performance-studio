@@ -1,0 +1,61 @@
+{
+  "releaseId": "GPS-20261212-training-fuel-01",
+  "verifiedAt": "2026-12-12T14:50:46.408666+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2610,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 32,
+  "sourceCommit": "2446f7411043b7a765dd42d04d4fccd228ead060",
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49
+  },
+  "pythonTests": 330,
+  "svelteCheck": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "build": {
+    "vite": "passed",
+    "warning": "ECharts > 500 kB"
+  },
+  "chromium": {
+    "passed": 381,
+    "shards": [
+      97,
+      86,
+      48,
+      84,
+      66
+    ]
+  },
+  "additionalMockedBrowserTests": {
+    "firefox": 9,
+    "webkit": 9,
+    "serviceWorkers": "blocked for API interception"
+  },
+  "deployedUiWithIsolatedData": {
+    "loopback": 7,
+    "tailscale": 7
+  },
+  "invalidWindowHttpStatus": 422,
+  "serverErrors": {
+    "Traceback (most recent call last)": 0,
+    "ERROR:": 0,
+    " 500 Internal Server Error": 0
+  },
+  "viewportWidths": [
+    320,
+    390,
+    862,
+    1366
+  ]
+}
