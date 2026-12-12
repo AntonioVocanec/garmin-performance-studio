@@ -8,7 +8,8 @@
 
   let {items = [], entries, labels=mealLabels,goals={}}: {goals?:Record<string,string>;items?: SupplementalMicronutrient[]; entries:Entry[];labels?:Record<string,string>} = $props();
   let expanded = $state(false);
-  const groups = [['vitamins','Vitamini'], ['minerals','Minerali'], ['other','Ostali mikronutrijenti']] as const;
+  let showHelp = $state(false);
+  const groups = [['minerals','Minerali'], ['vitamins','Vitamini'], ['other','Ostali mikronutrijenti']] as const;
   const vitaminAReference = micronutrientReferences['vitamin-a'];
   const readingsWithReferences = $derived(items.map(item => {
     const match = item.unknownAmount ? null : matchMicronutrientReference(item.name, item.value, item.unit);
@@ -35,6 +36,7 @@
   });
   const featured = $derived(recorded.slice(0, 8));
   const canExpand = $derived(recorded.length > featured.length);
+  const visibleRows = $derived(expanded ? recorded : featured);
 
   const meals = $derived(Object.entries(labels).map(([key,label])=>({
     key,label,entries:entries.filter(entry=>entry.meal===key),
@@ -51,7 +53,10 @@
   };
   function nutrientSymbol(reference: MicronutrientReference | undefined, name:string) {
     const key = Object.entries(micronutrientReferences).find(([,entry]) => entry === reference)?.[0];
-    return key ? symbols[key] ?? '·' : /^(sodium|natrij)(, Na)?$/i.test(name) ? 'Na' : '·';
+    if (key) return symbols[key] ?? '·';
+    if (/^(sodium|natrij)(, Na)?$/i.test(name)) return 'Na';
+    if (/^folat( \((ukupno|DFE)\))?$/i.test(name)) return 'B9';
+    return '·';
   }
   function referenceProgress(value: number, dailyValue: number, partial: boolean) {
     const percentage = value / dailyValue * 100;
@@ -61,11 +66,11 @@
     const wholePercentage = Math.floor(Number(percentage.toPrecision(15)));
     let label = fmt(wholePercentage) + ' %';
     if (value > 0 && wholePercentage === 0) {
-      label = partial ? 'zabilježeno < 1 %' : '< 1 %';
+      label = partial ? 'poznato < 1 %' : '< 1 %';
     } else if (value > dailyValue && wholePercentage === 100) {
       label = '> 100 %';
     } else if (partial) {
-      label = 'najmanje ' + label;
+      label = '≥ ' + label;
     }
 
     return {fill: Math.min(percentage, 100), label};
@@ -74,6 +79,14 @@
   function amount(item: Pick<MicronutrientTotal, 'value' | 'unit'>) {
     const display = fmtMicronutrient(item.value);
     return display + ' ' + (item.unit === 'ug' ? 'µg' : item.unit);
+  }
+
+  function summaryAmount(item: SupplementalMicronutrient, comparable: ReturnType<typeof matchMicronutrientReference>) {
+    if (item.unknownAmount) return 'Količina nepoznata';
+    const text = amount(comparable ? {value:String(comparable.amount),unit:comparable.reference.unit} : item);
+    if (!item.partial) return text;
+    // The formatting threshold applies only to the recorded part of an incomplete total.
+    return (text.startsWith('<') ? 'Poznato ' : '≥ ') + text;
   }
 </script>
 
@@ -99,39 +112,36 @@
       {@const customGoal = goalKey ? Number(goals[goalKey]) : 0}
       {@const goal = customGoal>0 ? customGoal : match?.reference.dailyValue??0}
       {@const progress = match && !overlap ? referenceProgress(match.amount, goal, item.partial) : null}
+      {@const noComparison = item.unknownAmount ? 'Količina za usporedbu nije dostupna' : overlap ? 'Više zapisa za istu referencu' : 'Nema usporedive reference'}
       {@const symbol = nutrientSymbol(reference, item.name)}
       <li class="reading">
         <details name="nutrition-micro-source">
-          <summary>
-            <span class="reading-name" title={name}>
-              <span aria-hidden="true" class="chevron"></span>
-              <span class="nutrient-symbol" aria-hidden="true">{symbol}</span>
-              <span class:sr-only={symbol !== '·' && !overlap && !item.sources}>{name}</span>
-            </span>
+          <summary data-nutrient-swipe>
+            <span class="nutrient-symbol" aria-hidden="true">{symbol}</span>
+            <span class="reading-name">{name}</span>
             <span class="reading-amount">
-              <strong>{item.unknownAmount ? 'Količina nepoznata' : (item.partial ? 'Najmanje ' : '') + amount(progress && match ? {value: String(match.amount), unit: match.reference.unit} : item)}</strong>
-              {#if item.estimated}<small class="quiet"> · procjena</small>{/if}
-              {#if progress && match}<span class="quiet"> / {amount({value: String(goal), unit: match.reference.unit})}</span>{/if}
+              <strong>{summaryAmount(item, progress ? match : null)}</strong>
+              {#if progress && match} / <span>{amount({value: String(goal), unit: match.reference.unit})}</span>{/if}
+              {#if item.estimated} · procjena{/if}
             </span>
-            {#if item.sources}
-              <small class="reading-sources">
-                Hrana {item.sources.food===null?'—':amount({value:item.sources.food,unit:item.unit})}
-                · Dodaci {item.sources.supplements===null?(item.sources.supplementUnknown?'količina nepoznata':'—'):amount({value:item.sources.supplements,unit:item.unit})}
-                {#if item.sources.supplements!==null && item.sources.supplementUnknown} + nepoznata količina{/if}
-              </small>
-            {/if}
             {#if progress}
-              <span class="reference-progress">
-                <span class="reference-track" aria-hidden="true">
-                  <span class="reference-fill" style:width={progress.fill + '%'}></span>
-                </span>
-                <span>{progress.label}</span>
+              <span class="reference-track" aria-hidden="true">
+                <span class="reference-fill" style:width={progress.fill + '%'}></span>
               </span>
+              <span class="reference-progress">{progress.label}</span>
             {:else}
-              <span class="reference-progress">{item.unknownAmount ? 'Količina za usporedbu nije dostupna' : overlap ? 'Više zapisa za istu referencu' : 'Nema usporedive reference'}</span>
+              <span class="reference-progress unavailable" title={noComparison}><span aria-hidden="true">—</span><span class="sr-only">{noComparison}</span></span>
             {/if}
+            <span aria-hidden="true" class="chevron"></span>
           </summary>
           <div class="contributions" role="group" aria-label={'Izvori · '+name}>
+            {#if !progress}<p class="quiet">{noComparison}</p>{/if}
+            {#if item.sources}
+              <div class="reading-sources">
+                <span>Hrana <b>{item.sources.food===null?'—':amount({value:item.sources.food,unit:item.unit})}</b></span>
+                <span>Dodaci <b>{item.sources.supplements===null?(item.sources.supplementUnknown?'količina nepoznata':'—'):amount({value:item.sources.supplements,unit:item.unit})}{#if item.sources.supplements!==null && item.sources.supplementUnknown} + nepoznata količina{/if}</b></span>
+              </div>
+            {/if}
             {#if forms.some(form=>form.sources?.products.length)}
               <div class="diary-sources">
                 <strong>Dodaci prehrani</strong>
@@ -203,97 +213,132 @@
   </ul>
 {/snippet}
 
-<article class="micronutrients" aria-labelledby="nutrition-micronutrient-title">
-  <h3 id="nutrition-micronutrient-title">Vitamini i minerali</h3>
+<article class="micronutrients" aria-label="Vitamini i minerali">
   {#if items.length}
-    <p class="quiet">Napredak prema EU referentnim vrijednostima za odrasle. „Najmanje” označava zbroj dostupnih vrijednosti kad neki sastojci ili unosi nemaju podatak.</p>
-  {:else}
-    <p class="quiet">Nema podataka o vitaminima i mineralima u unosima za ovaj dan.</p>
-  {/if}
-  <div id="nutrition-micronutrient-list">
-    {#if expanded && canExpand}
+    <div id="nutrition-micronutrient-list">
       {#each groups as [group, label]}
-        {@const rows = recorded.filter(({item, reference}) => (reference?.group ?? item.group) === group)}
+        {@const rows = visibleRows.filter(({item, reference}) => (reference?.group ?? item.group) === group)}
         {#if rows.length}
-          <h4>{label}</h4>
-          {@render readings(rows)}
+          <div class="nutrient-group" data-group={group}>
+            <h4>{label}</h4>
+            {@render readings(rows)}
+          </div>
         {/if}
       {/each}
-    {:else if featured.length}
-      {@render readings(featured)}
-    {/if}
-  </div>
-  {#if canExpand}
-    <button type="button" class="btn" aria-expanded={expanded} aria-controls="nutrition-micronutrient-list"
-      onclick={()=>expanded=!expanded}>{expanded ? 'Prikaži sažetak' : 'Prikaži sve'}</button>
+    </div>
+    <div class="micro-actions">
+      {#if canExpand}
+        <button type="button" aria-expanded={expanded} aria-controls="nutrition-micronutrient-list"
+          onclick={()=>expanded=!expanded}>{expanded ? 'Prikaži sažetak' : 'Prikaži sve'}<span aria-hidden="true" class="chevron"></span></button>
+      {/if}
+      <button type="button" class="help" aria-expanded={showHelp} aria-controls="nutrition-micro-help"
+        onclick={()=>showHelp=!showHelp}><span aria-hidden="true">i</span>Kako se računa?</button>
+    </div>
+    <div id="nutrition-micro-help" hidden={!showHelp}>
+      <p>Postotak uspoređuje unos s osobnim ciljem ili EU referentnom vrijednošću za odrasle. Traka se puni do 100 %.</p>
+      <p><b>≥</b> znači „najmanje”. Zbroj uključuje samo poznate količine.</p>
+      <p><b>—</b> znači da usporedba nije dostupna. Otvori redak za pojedinosti i izvore unosa.</p>
+    </div>
+  {:else}
+    <p class="quiet empty">Nema podataka o vitaminima i mineralima u unosima za ovaj dan.</p>
   {/if}
 </article>
 
 <style>
-  .micronutrients { display: grid; gap: .75rem; }
-  h3, h4, h5, p { margin: 0; }
-  h4 { padding-block: .7rem .25rem; }
-  .readings {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-    gap: .35rem .75rem;
-    list-style: none;
-    margin: 0;
-    padding: 0;
+  .micronutrients { container-type:inline-size; min-width:0; }
+  .empty { min-height:64px; }
+  h4, h5, p { margin:0; }
+  .nutrient-group { --tone:var(--cyan); }
+  [data-group="vitamins"] { --tone:var(--violet); }
+  [data-group="other"] { --tone:var(--mint); }
+  .nutrient-group + .nutrient-group { margin-top:8px; }
+  h4 {
+    display:flex; align-items:center; gap:9px; padding:5px 0 8px;
+    font-size:1.0625rem; font-weight:650; letter-spacing:-.02em;
   }
-  .reading { min-width: 0; align-self: start; }
-  .reading details { border-bottom: 1px solid var(--line); }
-  .reading summary, .contribution {
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: .1rem .6rem;
-    padding: .45rem 0;
-    overflow-wrap: anywhere;
-  }
+  h4::before { content:''; width:8px; height:8px; border-radius:50%; background:var(--tone); }
+  .readings { list-style:none; margin:0; padding:0; }
+  .reading { border-top:1px solid var(--line); }
   .reading summary {
-    min-height: 44px;
-    cursor: pointer;
-    list-style: none;
+    display:grid;
+    grid-template-columns:34px minmax(105px,1fr) minmax(80px,1.3fr) minmax(162px,1fr) 68px 15px;
+    grid-template-areas:"sym name rail qty pct arrow";
+    align-items:center;
+    column-gap:10px;
+    min-height:44px;
+    padding:5px 0;
+    cursor:pointer;
+    list-style:none;
+    line-height:1.35;
+    overflow-wrap:anywhere;
+    font-size:.9375rem;
+    font-variant-numeric:tabular-nums;
   }
-  .reading-sources { flex: 0 0 100%; color: var(--muted); }
-  .reference-progress {
-    flex: 0 0 100%;
-    display: flex;
-    align-items: center;
-    gap: .55rem;
-    color: var(--muted);
-    font-size: var(--text-detail);
+  summary::-webkit-details-marker { display:none; }
+  .nutrient-symbol {
+    grid-area:sym; display:grid; place-items:center;
+    width:32px; min-height:28px; border-radius:7px;
+    font-size:.8125rem; font-weight:650;
+    background:color-mix(in srgb,var(--tone) 10%,transparent); color:var(--tone);
   }
+  .reading-name { grid-area:name; font-weight:600; letter-spacing:-.015em; }
+  .reading-amount { grid-area:qty; font-size:.8125rem; color:var(--muted); text-align:right; }
+  .reading-amount strong { font-weight:500; color:#c3d3d8; }
+  .reading-amount > * { display:inline-block; max-width:100%; }
+  .reference-progress { grid-area:pct; text-align:right; font-weight:650; letter-spacing:-.015em; }
+  .unavailable { color:var(--muted); font-weight:400; }
   .reference-track {
-    flex: 1;
-    min-width: 1rem;
-    height: .35rem;
-    background: var(--line);
-    border-radius: 1rem;
-    overflow: hidden;
+    grid-area:rail; height:5px; background:var(--line); border-radius:5px; overflow:hidden;
   }
-  .reference-fill { display: block; height: 100%; background: var(--cyan); }
-  summary::-webkit-details-marker { display: none; }
-  .reading-name { display: inline-flex; align-items: center; gap: .55rem; }
+  .reference-fill { display:block; height:100%; background:var(--tone); border-radius:inherit; }
   .sr-only { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap; }
-  .nutrient-symbol { display:inline-grid; place-items:center; flex:none; min-width:2rem; height:1.75rem; border:1px solid var(--line); border-radius:6px; color:var(--muted); font-size:.75rem; font-weight:650; }
-  .reading-amount {font-variant-numeric:tabular-nums}
   .chevron {
-    width: .45rem;
-    height: .45rem;
-    flex: none;
-    border: solid var(--cyan);
-    border-width: 0 2px 2px 0;
-    transform: rotate(-45deg);
+    width:.45rem; height:.45rem; border:solid currentColor;
+    border-width:0 1.5px 1.5px 0; transform:rotate(-45deg);
   }
-  details[open] .chevron { transform: rotate(45deg); }
-  .contributions {
-    padding: .6rem .7rem;
-    margin-bottom: .4rem;
-    background: var(--surface-hi);
-    border-radius: 8px;
+  .reading .chevron { grid-area:arrow; justify-self:center; color:var(--muted); }
+  details[open] .chevron { transform:rotate(45deg); }
+  .reading :is(details[open], summary:hover, summary:focus-visible) :is(.reading-name,.chevron) { color:var(--tone); }
+  .micro-actions {
+    display:flex; align-items:center; flex-wrap:wrap; gap:0 10px;
+    border-top:1px solid var(--line);
+  }
+  .micro-actions button {
+    display:inline-flex; align-items:center; gap:9px;
+    background:none; border:none; padding:0; min-height:44px; cursor:pointer;
+    color:var(--cyan); font-size:.875rem; font-weight:600;
+  }
+  .micro-actions .chevron { transform:rotate(45deg); }
+  .micro-actions [aria-expanded=true] .chevron { transform:rotate(225deg); }
+  .micro-actions .help { margin-left:auto; color:var(--muted); font-weight:400; font-size:.8125rem; gap:6px; }
+  .help span { display:grid; place-items:center; border-radius:50%; border:1px solid; width:14px; height:14px; font-size:10px; line-height:1; }
+  .micro-actions button:hover, .micro-actions .help[aria-expanded=true] { color:var(--text); }
+  .contributions, #nutrition-micro-help {
+    padding:.75rem .9rem; margin-bottom:.5rem;
+    background:rgba(0,0,0,.2); border-radius:10px;
+    font-size:var(--text-detail); overflow-wrap:anywhere;
+  }
+  #nutrition-micro-help { color:var(--muted); }
+  #nutrition-micro-help p + p { margin-top:.4rem; }
+  #nutrition-micro-help b { color:var(--cyan); }
+  .reading-sources { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; color:var(--muted); }
+  .reading-sources b { display:block; color:var(--text); font-variant-numeric:tabular-nums; }
+  .contribution {
+    display:flex; justify-content:space-between; flex-wrap:wrap; align-items:baseline;
+    gap:.1rem .6rem; padding:.45rem 0;
+  }
+  @container (max-width:660px) {
+    .reading summary {
+      grid-template-columns:34px minmax(0,1fr) 68px 15px;
+      grid-template-areas:"sym name pct arrow" "sym qty qty arrow" "sym rail rail arrow";
+      padding:7px 0; row-gap:2px; min-height:62px;
+    }
+    .reading-amount { text-align:left; }
+    .reference-track { margin-top:4px; height:4px; }
+    .nutrient-symbol { align-self:start; margin-top:3px; }
+  }
+  @container (max-width:365px) {
+    .reading summary { font-size:.875rem; column-gap:7px; }
   }
   .reference-info, .diary-sources { overflow-wrap: anywhere; }
   .reference-info { display: grid; gap: .2rem; }
@@ -306,5 +351,4 @@
   .meal-contribution { display: block; }
   .contribution small { display: block; color: var(--muted); }
   strong { font-variant-numeric: tabular-nums; }
-  button { justify-self: start; }
 </style>

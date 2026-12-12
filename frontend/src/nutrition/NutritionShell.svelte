@@ -57,7 +57,8 @@
  function beginNutrientSwipe(event:PointerEvent){
    if(event.pointerType!=='touch'||!event.isPrimary)return;
    const target=event.target;
-   if(target instanceof Element && target.closest('button,a,input,select,summary'))return;
+   // A compact micronutrient row is itself a summary and spans the whole panel.
+   if(target instanceof Element && target.closest('button,a,input,select,summary:not([data-nutrient-swipe])'))return;
    nutrientTouch={id:event.pointerId,x:event.clientX,y:event.clientY};
  }
  function endNutrientSwipe(event:PointerEvent){

@@ -466,9 +466,9 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await expect(ironDetails.getByRole('link',{name:/14 mg · EU referenca/})).toBeVisible();
   await iron.press('Enter');
   await expect(panel.getByText('0 mg',{exact:true})).toBeVisible();
-  await expect(panel.getByText('Najmanje 21,5 mg',{exact:true})).toBeVisible();
+  await expect(panel.getByText('≥ 21,5 mg',{exact:true})).toBeVisible();
   await expect(panel.getByText('0 %',{exact:true})).toBeVisible();
-  await expect(panel.getByText('najmanje 26 %',{exact:true})).toBeVisible();
+  await expect(panel.getByText('≥ 26 %',{exact:true})).toBeVisible();
   const b12 = panel.getByRole('listitem').filter({hasText:'Vitamin B12'});
   await expect(b12.locator('summary')).toContainText('3,125 µg / 2,5 µg');
   await expect(b12.getByText('125 %',{exact:true})).toBeVisible();
@@ -484,7 +484,10 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   const vitaminA = panel.locator('summary').filter({has:page.getByText('Vitamin A',{exact:true})});
   await expect(vitaminA.getByText('800 µg',{exact:true})).toBeVisible();
   await expect(vitaminA.locator('.reference-track')).toHaveCount(0);
-  await expect(vitaminA.getByText('Nema usporedive reference')).toBeVisible();
+  await expect(vitaminA).toHaveAccessibleName(/Nema usporedive reference/);
+  await vitaminA.click();
+  await expect(panel.getByRole('group',{name:'Izvori · Vitamin A',exact:true}).getByText('Nema usporedive reference')).toBeVisible();
+  await vitaminA.click();
   await expect(panel.getByRole('listitem')).toHaveCount(8);
   await panel.getByRole('button',{name:'Prikaži sve'}).click();
   await expect(panel.getByRole('heading',{name:'Vitamini',exact:true})).toBeVisible();
@@ -497,21 +500,21 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   await page.locator('#date').fill(boundaries);
   await page.locator('#date').dispatchEvent('change');
-  await expect(panel.getByText('najmanje 7 %',{exact:true})).toBeVisible();
+  await expect(panel.getByText('≥ 7 %',{exact:true})).toBeVisible();
   const showAll = panel.getByRole('button',{name:'Prikaži sve',exact:true});
   if (await showAll.isVisible()) await showAll.click();
   await expect(b12.locator('summary')).toContainText('2,501 µg / 2,499 µg');
   await expect(b12.getByText('> 100 %',{exact:true})).toBeVisible();
   await expect(panel.getByRole('listitem').filter({hasText:'Kalcij'}).getByText('100 %',{exact:true})).toBeVisible();
   const iodine = panel.getByRole('listitem').filter({hasText:'Jod'});
-  await expect(iodine.getByText('150 µg',{exact:true})).toBeVisible();
+  await expect(iodine.locator('.reading-amount')).toHaveText('150 µg / 150 µg');
   await expect(iodine.getByText('100 %',{exact:true})).toBeVisible();
   const vitaminD = panel.getByRole('listitem').filter({hasText:'Vitamin D (D2 + D3)'});
   await expect(vitaminD.getByText('100 %',{exact:true})).toBeVisible();
-  await expect(panel.getByRole('listitem').filter({hasText:'Folat (DFE)'}).getByText('Nema usporedive reference')).toBeVisible();
+  await expect(panel.locator('summary').filter({hasText:'Folat (DFE)'})).toHaveAccessibleName(/Nema usporedive reference/);
   const vitaminK = panel.getByRole('listitem').filter({hasText:'Vitamin K'});
   await expect(vitaminK).toHaveCount(1);
-  await expect(vitaminK.getByText('Nema usporedive reference')).toBeVisible();
+  await expect(vitaminK.locator('summary')).toHaveAccessibleName(/Nema usporedive reference/);
   await expect(vitaminA).toHaveCount(1);
   await expect(vitaminA.getByText('50 %',{exact:true})).toBeVisible();
   await vitaminA.focus();
@@ -526,7 +529,7 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await expect(lunch).toContainText('220 µg');
   await expect(lunch).toContainText('80 IU');
   await vitaminA.press('Space');
-  await expect(panel.getByText('Više zapisa za istu referencu',{exact:true})).toHaveCount(2);
+  await expect(panel.locator('summary').filter({hasText:'Više zapisa za istu referencu'})).toHaveCount(2);
   await expect(panel.getByRole('listitem').filter({hasText:'Cink'}).locator('.reference-track')).toHaveCount(0);
   await page.locator('#date').fill(missing);
   await page.locator('#date').dispatchEvent('change');
@@ -538,6 +541,73 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
     await page.setViewportSize({width,height:844});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
   }
+});
+
+test('compact micronutrient bars align, expand by keyboard and keep source amounts separate',async({page},info)=>{
+  await mockDashboardApi(page);
+  const rows = [
+    ['Željezo','7.752','mg'],['Kalcij','922.085','mg'],['Magnezij','236.739','mg'],['Kalij','3127.933','mg'],
+    ['Vitamin C','35.3','mg'],['Vitamin B12','3.633','ug'],['Folat (ukupno)','98.931','ug'],['Vitamin A','209.267','ug'],
+    ['Bakar','3.577','mg'],['DugiNeprekinutiNazivMikronutrijentaBezReferentneVrijednosti','0','mg'],
+    ['Cink','0.0004','mg'],
+  ];
+  const micronutrients=rows.map(([name,value,unit],i)=>({
+    name,value,unit,partial:true,unknownAmount:i===9,group:i===9?'other':i>=4&&i<8?'vitamins':'minerals',
+    sources:{food:i===8?'1.577':i===9?null:value,supplements:i===8?'2':null,supplementUnknown:i===9,products:[]},
+  }));
+  await page.route('**/api/nutrition/diary?*',route=>route.fulfill({json:{ok:true,data:{
+    date:new URL(route.request().url()).searchParams.get('date'),complete:false,
+    entries:[],targets:{},nutrients:{},micronutrients,
+  }}}));
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+  const panel=page.getByRole('article',{name:'Vitamini i minerali'});
+  const readings=panel.locator('.reading summary');
+  await expect(readings).toHaveCount(8);
+  await expect(panel.getByRole('heading')).toHaveText(['Minerali','Vitamini']);
+  await expect(panel.locator('.reference-progress')).toHaveText(['≥ 55 %','≥ 115 %','≥ 63 %','≥ 156 %','≥ 44 %','≥ 145 %',/—/,/—/]);
+  const bars=panel.locator('.reference-track');
+  await expect(bars).toHaveCount(6);
+  expect(await bars.first().evaluate(el=>getComputedStyle(el.firstElementChild!).backgroundColor))
+    .not.toBe(await bars.last().evaluate(el=>getComputedStyle(el.firstElementChild!).backgroundColor));
+  for (const width of [1440,862,768,430,390,360,320]) {
+    await page.setViewportSize({width,height:960});
+    const sizes=await readings.evaluateAll(els=>els.map(el=>({
+      height:el.clientHeight,overflow:el.scrollWidth-el.clientWidth,
+      percent:el.querySelector('.reference-progress')!.getBoundingClientRect().right,
+    })));
+    expect(sizes.every(s=>s.height>=44&&s.overflow<=1&&Math.abs(s.percent-sizes[0].percent)<1)).toBeTruthy();
+    const box=await bars.first().boundingBox();
+    const name=await readings.first().locator('.reading-name').boundingBox();
+    expect(box!.width).toBeGreaterThan(60);
+    if(width<=430)expect(box!.y).toBeGreaterThan(name!.y+name!.height);
+    if(width>=862)expect(box!.x).toBeGreaterThan(name!.x+name!.width);
+    if([862,390,320].includes(width))await page.locator('.nutrition-nutrient-card').screenshot({path:info.outputPath('compact-'+width+'.png')});
+  }
+  const help=panel.getByRole('button',{name:'Kako se računa?'});
+  await help.click();
+  await expect(panel.getByText(/znači „najmanje”/)).toBeVisible();
+  await help.click();
+  await panel.getByRole('button',{name:'Prikaži sve'}).click();
+  await expect(readings).toHaveCount(11);
+  const trace=readings.filter({hasText:'Cink'});
+  await expect(trace.locator('.reading-amount')).toHaveText('Poznato < 0,001 mg / 10 mg');
+  await expect(trace.locator('.reference-progress')).toHaveText('poznato < 1 %');
+  const unknown=readings.filter({hasText:'DugiNeprekinuti'});
+  await expect(unknown).toContainText('Količina nepoznata');
+  await expect(unknown.locator('.reference-track')).toHaveCount(0);
+  expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  const copper=readings.filter({hasText:'Bakar'});
+  await expect(copper).toContainText('≥ 3,577 mg / 1 mg');
+  await expect(copper).toContainText('≥ 357 %');
+  const details=panel.getByRole('group',{name:'Izvori · Bakar'});
+  await expect(details).toBeHidden();
+  await copper.press('Enter');
+  await expect(details.locator('.reading-sources > span')).toHaveText(['Hrana 1,577 mg','Dodaci 2 mg']);
+  await expect(details).toBeVisible();
+  await copper.press('Space');
+  await panel.getByRole('button',{name:'Prikaži sažetak'}).click();
+  await expect(readings).toHaveCount(8);
 });
 
 test('five days of fruit, vegetables and meat show the recorded micronutrient totals', async ({page,request}) => {
@@ -623,7 +693,7 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
         await expect(row).toHaveCount(0);
         expect(saved).toBeUndefined();
       }else{
-        await expect(row.locator('summary').getByText(display,{exact:true})).toBeVisible();
+        await expect(row.locator('summary').getByText(display.replace('Najmanje','≥'),{exact:true})).toBeVisible();
         expect(saved.value).toBe(value);
         expect(saved.partial).toBe(display.startsWith('Najmanje'));
       }
@@ -698,6 +768,10 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
 
 test('swipes between energy and micronutrients and supports keyboard tabs', async ({page,context,browserName}) => {
   await mockDashboardApi(page);
+  await page.route('**/api/nutrition/diary?*',route=>route.fulfill({json:{ok:true,data:{
+    date:new URL(route.request().url()).searchParams.get('date'),complete:false,entries:[],targets:{},nutrients:{},
+    micronutrients:[{name:'Magnezij',group:'minerals',value:'30',unit:'mg',partial:false}],
+  }}}));
   await page.route('**/api/nutrition/energy?*',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
   await page.goto('/#nutrition-overview');
   const tabs=page.getByRole('tablist',{name:'Dnevni unos hranjivih tvari'});
@@ -723,6 +797,11 @@ test('swipes between energy and micronutrients and supports keyboard tabs', asyn
     const box=await panel.boundingBox();
     expect(box).not.toBeNull();
     const y=await panel.evaluate((el,x)=>{
+      const row=el.querySelector('.reading summary');
+      if(row){
+        const bounds=row.getBoundingClientRect();
+        return bounds.top+bounds.height/2;
+      }
       const bounds=el.getBoundingClientRect();
       for(let y=Math.max(30,Math.ceil(bounds.top)+30);y<Math.min(innerHeight,bounds.bottom)-30;y+=8){
         const clear=[-25,0,25].every(dx=>[-25,0,25].every(dy=>{
@@ -735,8 +814,9 @@ test('swipes between energy and micronutrients and supports keyboard tabs', asyn
     },fromX);
     if(!cdp){
       const start={pointerType:'touch',pointerId:1,isPrimary:true,button:0,clientX:fromX,clientY:y};
-      await panel.dispatchEvent('pointerdown',start);
-      await panel.dispatchEvent('pointerup',{...start,clientX:toX,clientY:y+dy});
+      const target=await panel.locator('.reading summary').count()?panel.locator('.reading summary').first():panel;
+      await target.dispatchEvent('pointerdown',start);
+      await target.dispatchEvent('pointerup',{...start,clientX:toX,clientY:y+dy});
       return;
     }
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:fromX,y}]});
@@ -746,8 +826,10 @@ test('swipes between energy and micronutrients and supports keyboard tabs', asyn
   await touch(280,105);
   await expect(micros).toHaveAttribute('aria-selected','true');
   await expect(page.getByRole('tabpanel',{name:'Vitamini i minerali'})).toBeVisible();
+  await expect(page.locator('.reading summary')).toContainText('Magnezij');
   await touch(105,280);
   await expect(energy).toHaveAttribute('aria-selected','true');
+  await expect(page.locator('.reading details[open]')).toHaveCount(0);
   await touch(255,225,-100);
   await expect(energy).toHaveAttribute('aria-selected','true');
 });
