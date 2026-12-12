@@ -1,0 +1,91 @@
+{
+  "releaseId": "GPS-20261212-nutrition-refresh-01",
+  "verifiedAt": "2026-12-12T16:15:57.619108+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2704,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 31,
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "standardRebuildMatchesTestedFiles": true,
+    "targetedChromium": 35,
+    "targetedFirefox": 35,
+    "specs": [
+      "nutrition-inventory-polish.spec.ts",
+      "nutrition-date.spec.ts",
+      "nutrition-ux.spec.ts",
+      "nutrition-energy-card.spec.ts"
+    ]
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 862,
+      "htmlHash": true,
+      "localRefreshHiddenOn": [
+        "trends",
+        "inventory"
+      ],
+      "globalRefreshVisible": true,
+      "stockReceiptEnabled": true,
+      "trendsChart": true,
+      "dailyRefresh": true,
+      "profile": true,
+      "compactBars": true,
+      "nutritionWrites": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "width": 390,
+      "htmlHash": true,
+      "localRefreshHiddenOn": [
+        "trends",
+        "inventory"
+      ],
+      "globalRefreshVisible": true,
+      "stockReceiptEnabled": true,
+      "trendsChart": true,
+      "dailyRefresh": true,
+      "profile": true,
+      "compactBars": true,
+      "nutritionWrites": 0,
+      "errors": []
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredTrends": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "backup": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "snapshotSha256": "e03f7cea77d47c398a49d8a8ac68e995402cd1b424aaaee85faa95069a98b429"
+  },
+  "serverLog": {
+    "lines": 675,
+    "tracebacks": 1,
+    "exceptions": 0,
+    "http5xx": 0,
+    "started": false,
+    "diagnosticsAt": "2026-12-12T16:15:45+01:00",
+    "uptimeSeconds": 5103,
+    "review": "One WinError 10054 during asyncio socket shutdown. No HTTP 5xx. Repeat checks on both routes completed with no tracebacks or connection resets."
+  },
+  "physicalPhone": "OPEN"
+}
