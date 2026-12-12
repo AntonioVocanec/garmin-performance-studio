@@ -1,0 +1,49 @@
+{
+  "releaseId": "GPS-20261212-run-analysis-03",
+  "verifiedAt": "2026-12-12T20:08:50.231899+01:00",
+  "filesPerOrigin": 165,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3008,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 37,
+  "previousRouteCount": 125,
+  "currentRouteCount": 126,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "9acbecfd4a8a9ce29526c65f87de230ab4367772",
+  "tests": {
+    "pythonPassed": 390,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumIntegratedPassed": 121,
+    "chromiumAfterCatalogPassed": 46,
+    "chromiumFocusedFinalPassed": 9,
+    "webkitFocusedFinalPassed": 9,
+    "firefoxFocusedFinalPassed": 9,
+    "consecutiveIdenticalBuilds": 2,
+    "productionReadOnlyChecks": [
+      "direct navigation",
+      "single analysis and conditions requests",
+      "legacy navigation",
+      "conditions availability",
+      "split selection, swap and return",
+      "nutrition trends"
+    ],
+    "chromiumViewportWidths": [
+      320,
+      390,
+      768,
+      862,
+      1366
+    ],
+    "physicalDevicesTested": false
+  }
+}
