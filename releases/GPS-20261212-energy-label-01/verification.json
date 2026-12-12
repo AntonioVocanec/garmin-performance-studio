@@ -1,0 +1,69 @@
+{
+  "releaseId": "GPS-20261212-energy-label-01",
+  "verifiedAt": "2026-12-12T15:37:32.333078+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2641,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 31,
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "targetedChromium": 17,
+    "targetedFirefox": 17,
+    "specs": [
+      "energy-balance.spec.ts",
+      "nutrition-energy-card.spec.ts"
+    ]
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 862,
+      "hasComparison": true,
+      "titleMatchesDiary": true,
+      "valueMatchesDiary": true,
+      "details": true,
+      "tabRoundTrip": true,
+      "nutritionWrites": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "width": 390,
+      "hasComparison": true,
+      "titleMatchesDiary": true,
+      "valueMatchesDiary": true,
+      "details": true,
+      "tabRoundTrip": true,
+      "nutritionWrites": 0,
+      "errors": []
+    }
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "backup": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "snapshotSha256": "bb5814279ac90d20feb4cff4c559d51c242bdca6fbe86eafcff0fde3e2ad1dfd"
+  },
+  "serverLog": {
+    "lines": 487,
+    "tracebacks": 0,
+    "exceptions": 0,
+    "http5xx": 0,
+    "started": false,
+    "diagnosticsAt": "2026-12-12T15:36:44+01:00",
+    "uptimeSeconds": 2762
+  },
+  "physicalPhone": "OPEN"
+}
