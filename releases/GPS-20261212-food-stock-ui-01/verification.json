@@ -1,0 +1,77 @@
+{
+  "releaseId": "GPS-20261212-food-stock-ui-01",
+  "verifiedAt": "2026-12-12T13:24:36.115510+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2440,
+  "backendRestart": false,
+  "schemaChange": false,
+  "qa": {
+    "unitTests": 320,
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "chromium": 362,
+    "isolatedChromiumShards": [
+      96,
+      77,
+      45,
+      75,
+      69
+    ],
+    "targetedFirefox": 22,
+    "screenWidths": [
+      320,
+      390,
+      862,
+      1366
+    ],
+    "webAudioSamplePeak": {
+      "chromium": 0.21667838096618652,
+      "firefox": 0.2195446491241455
+    }
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 1366,
+      "consumption": true,
+      "localIconBothViews": true,
+      "kitchenBothTabs": true,
+      "stockDialog": true,
+      "recipeSummary": true,
+      "cookingCountdown": true,
+      "foodIconPicker": true,
+      "diaryIcons": true,
+      "history": true,
+      "nutritionWrites": 0,
+      "externalRequests": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "width": 390,
+      "consumption": true,
+      "localIconBothViews": true,
+      "kitchenBothTabs": true,
+      "stockDialog": true,
+      "recipeSummary": true,
+      "cookingCountdown": true,
+      "foodIconPicker": true,
+      "diaryIcons": true,
+      "history": true,
+      "nutritionWrites": 0,
+      "externalRequests": 0,
+      "errors": []
+    }
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "physicalPhone": "OPEN"
+}
