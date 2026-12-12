@@ -264,6 +264,18 @@ class Recipe(Input):
     expectedVersion: int = Field(1, ge=1)
 
 
+class RecipeReviewUpdate(Recipe):
+    # Transient positions of AI replacements, including manually selected declarations.
+    substitutionPositions: list[Annotated[int, Field(strict=True, ge=1, le=100)]] = Field(
+        default_factory=list, max_length=100, exclude=True)
+
+    @model_validator(mode='after')
+    def validate_substitutions(self):
+        if any(position > len(self.ingredients) for position in self.substitutionPositions):
+            raise ValueError('Zamjena mora upućivati na sastojak recepta.')
+        return self
+
+
 class Scale(Input):
     portions: Positive | None = None
     byInventory: bool = False
@@ -562,6 +574,10 @@ class AISubstitutionRequest(Input):
         if self.ingredientIndex >= len(self.recipe.ingredients):
             raise ValueError('Odaberi sastojak koji postoji u receptu.')
         return self
+
+
+class AISavedRecipeSubstitutionRequest(AISubstitutionRequest):
+    expectedVersion: int = Field(strict=True, ge=1)
 
 
 class AISubstitutionStep(Input):

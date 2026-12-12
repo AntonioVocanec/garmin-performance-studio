@@ -61,10 +61,23 @@ def resolve_options(db, service, recipe, ingredient_index, options, stock, allow
     return result
 
 
+def check_saved_recipe(db, recipe_id, body):
+    recipe = one(db, 'SELECT version FROM nutrition_recipes WHERE id=? AND archived=0', (recipe_id,))
+    if recipe['version'] != body.expectedVersion:
+        raise DomainError('Recept je u međuvremenu izmijenjen. Otvori zadnju verziju i pokušaj ponovno.')
+    # The editor may contain new rows, including proposals still awaiting a declaration.
+    linked = [item for item in body.recipe.ingredients if item.foodId is not None]
+    if linked:
+        placeholders = ','.join('?' for _ in linked)
+        current = rows(db, f'SELECT id, unit, state FROM nutrition_foods WHERE archived=0 AND id IN ({placeholders})',
+                       tuple(item.foodId for item in linked))
+        basis = {item['id']:(item['unit'], item['state']) for item in current}
+        if any(basis.get(item.foodId) != (item.unit, item.state) for item in linked):
+            raise DomainError('Deklaracija sastojka više ne odgovara receptu. Osvježi namirnice i pokušaj ponovno.')
+
+
 def attach_substitution_route(router,core,service,run,model):
-    @router.post('/ai/drafts/{draft_id}/substitutions')
-    def substitute(draft_id:str, body:m.AISubstitutionRequest,
-                   idempotency_key:str=Header(alias='Idempotency-Key',min_length=1,max_length=150)):
+    def generate(body, idempotency_key, *, draft_id=None, recipe_id=None):
         def work():
             if not core.OPENAI_API_KEY:
                 raise DomainError('OpenAI nije konfiguriran.',503)
@@ -75,9 +88,12 @@ def attach_substitution_route(router,core,service,run,model):
                             'steps':[{'position':i,'instruction':step} for i,step in enumerate(recipe.steps,1)]}
             if body.notes:
                 provider_input['substitutionNotes'] = body.notes
-            fingerprint=digest({'type':'substitutions','draftId':draft_id,'body':body.model_dump()})
+            source = {'recipeId':recipe_id} if recipe_id is not None else {'draftId':draft_id}
+            fingerprint=digest({'type':'substitutions',**source,'body':body.model_dump()})
             with core.archive_connection() as db:
                 db.execute('BEGIN IMMEDIATE')
+                if recipe_id is not None:
+                    check_saved_recipe(db, recipe_id, body)
                 previous=rows(db,'SELECT * FROM nutrition_ai_requests WHERE idempotency_key=?',(idempotency_key,))
                 if previous:
                     request=previous[0]
@@ -85,11 +101,17 @@ def attach_substitution_route(router,core,service,run,model):
                         raise DomainError('Ključ je već korišten za drugi zahtjev.',409)
                     if request['state']=='success':
                         return json.loads(request['result_json'])
+                    if request['state']=='running':
+                        raise DomainError('AI još traži zamjenu. Pokušaj ponovno za trenutak.', 409,
+                                          {'code':'substitution_running'})
                     raise DomainError('Zahtjev je već poslan. Za novi prijedlog ponovno odaberi sastojak.',409)
-                draft=one(db,'SELECT * FROM nutrition_ai_drafts WHERE id=?',(draft_id,))
-                stored=json.loads(draft['proposal_json'])
-                if stored.get('format')!=CREATIVE_FORMAT or draft['saved_recipe_id']:
-                    raise DomainError('Zamjene su dostupne u otvorenom AI nacrtu.',422)
+                # Only a draft has a previously confirmed list of stock and preferences.
+                stored = {}
+                if draft_id is not None:
+                    draft=one(db,'SELECT * FROM nutrition_ai_drafts WHERE id=?',(draft_id,))
+                    stored=json.loads(draft['proposal_json'])
+                    if stored.get('format')!=CREATIVE_FORMAT or draft['saved_recipe_id']:
+                        raise DomainError('Zamjene su dostupne u otvorenom AI nacrtu.',422)
                 instructions=INSTRUCTIONS
                 stock=stored.get('stock')
                 if stock is not None:
@@ -108,6 +130,8 @@ def attach_substitution_route(router,core,service,run,model):
                                          'nutrition_substitutions',2600,[('AICreativeIngredient','quantity')])
                 with core.archive_connection() as db:
                     db.execute('BEGIN IMMEDIATE')
+                    if recipe_id is not None:
+                        check_saved_recipe(db, recipe_id, body)
                     options=resolve_options(db,service,recipe,body.ingredientIndex,output.options,stock,allow_removal=bool(body.notes))
                     result={'type':'substitutions','requestId':request_id,'options':options}
                     db.execute("UPDATE nutrition_ai_requests SET state='success',result_json=? WHERE id=?",
@@ -116,8 +140,20 @@ def attach_substitution_route(router,core,service,run,model):
             except Exception as error:
                 failure=error if isinstance(error,DomainError) else DomainError('AI poziv za zamjenu nije dovršen.',503)
                 with core.archive_connection() as db:
-                    db.execute("UPDATE nutrition_ai_requests SET state='failed',error=? WHERE id=?",(str(failure),request_id))
+                    # As in review-and-save, keep the budget entry but let an explicit retry reuse the key.
+                    db.execute("UPDATE nutrition_ai_requests SET state='failed',error=?,idempotency_key=? WHERE id=? AND state='running'",
+                               (str(failure), 'failed:'+request_id, request_id))
                 if failure is error:
                     raise
                 raise failure from error
         return run(work)
+
+    @router.post('/ai/drafts/{draft_id}/substitutions')
+    def substitute(draft_id:str, body:m.AISubstitutionRequest,
+                   idempotency_key:str=Header(alias='Idempotency-Key',min_length=1,max_length=150)):
+        return generate(body, idempotency_key, draft_id=draft_id)
+
+    @router.post('/recipes/{recipe_id}/substitutions')
+    def substitute_saved(recipe_id:str, body:m.AISavedRecipeSubstitutionRequest,
+                         idempotency_key:str=Header(alias='Idempotency-Key',min_length=1,max_length=150)):
+        return generate(body, idempotency_key, recipe_id=recipe_id)

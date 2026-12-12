@@ -7,7 +7,7 @@ from fastapi import Header
 from pydantic import ValidationError
 
 from . import models as m
-from .ai import check_ai_budget, request_ai_output
+from .ai import check_ai_budget, check_food_restrictions, request_ai_output
 from .repository import DomainError, digest, dumps, now, one, rows, uid
 
 
@@ -33,11 +33,17 @@ REVIEW_TOKENS = 4000
 ReviewKey = Annotated[str, Header(alias='Idempotency-Key', min_length=1, max_length=150)]
 
 
-def recipe_foods(db, service, ingredients):
+def recipe_foods(db, service, ingredients, substitutions):
+    profile = service.profile(db) if substitutions else None
     result = []
     for position, ingredient in enumerate(ingredients, 1):
         one(db, 'SELECT id FROM nutrition_foods WHERE id=? AND archived=0', (ingredient.foodId,))
         food = service.food(db, ingredient.foodId)
+        if position in substitutions:
+            try:
+                check_food_restrictions(food, profile)
+            except DomainError as exc:
+                raise DomainError(f'Zamjena za sastojak {position} · {exc}', exc.status) from exc
         result.append((food['version'], {'position':position, 'name':ingredient.nameHr or food['name'],
             'state':food['state'], 'quantity':str(ingredient.quantity), 'unit':food['unit'],
             'optional':ingredient.optional}))
@@ -65,7 +71,11 @@ def attach_manual_recipe_review(router, core, service, run, model):
         def work():
             key = 'recipe-review:' + digest(idempotency_key)
             data = body.version_data()
-            fingerprint = digest({'recipeId':recipe_id, 'data':data}) if recipe_id else digest(data)
+            substitutions = body.substitutionPositions if isinstance(body, m.RecipeReviewUpdate) else []
+            identity = {'recipeId':recipe_id, 'data':data} if recipe_id else data
+            if substitutions:
+                identity['substitutionPositions'] = substitutions
+            fingerprint = digest(identity)
             notes = body.aiReviewNotes
             with core.archive_connection() as db:
                 db.execute('BEGIN IMMEDIATE')
@@ -90,7 +100,7 @@ def attach_manual_recipe_review(router, core, service, run, model):
                         notes = json.loads(version['data_json']).get('aiReviewNotes')
                 if not core.OPENAI_API_KEY:
                     raise DomainError('AI provjera nije dostupna jer OpenAI nije konfiguriran.', 503)
-                foods = recipe_foods(db, service, body.ingredients)
+                foods = recipe_foods(db, service, body.ingredients, substitutions)
                 check_ai_budget(core, service, db, REVIEW_TOKENS)
                 request_id = uid()
                 db.execute('INSERT INTO nutrition_ai_requests VALUES (?,?,?,?,?,?,NULL,NULL)',
@@ -108,7 +118,7 @@ def attach_manual_recipe_review(router, core, service, run, model):
                     active = one(db, 'SELECT state FROM nutrition_ai_requests WHERE id=?', (request_id,))
                     if active['state'] != 'running':
                         raise DomainError('Prethodna AI provjera je istekla.')
-                    if recipe_foods(db, service, body.ingredients) != foods:
+                    if recipe_foods(db, service, body.ingredients, substitutions) != foods:
                         raise DomainError('Deklaracija sastojka je izmijenjena tijekom provjere. Osvježi recept i pokušaj ponovno.')
                     if recipe_id:
                         one(db, 'SELECT id FROM nutrition_recipes WHERE id=? AND archived=0', (recipe_id,))
@@ -132,5 +142,5 @@ def attach_manual_recipe_review(router, core, service, run, model):
         return save_reviewed(body, idempotency_key)
 
     @router.post('/recipes/{recipe_id}/review-and-save')
-    def review_and_update(recipe_id: str, body: m.Recipe, idempotency_key: ReviewKey):
+    def review_and_update(recipe_id: str, body: m.RecipeReviewUpdate, idempotency_key: ReviewKey):
         return save_reviewed(body, idempotency_key, recipe_id)

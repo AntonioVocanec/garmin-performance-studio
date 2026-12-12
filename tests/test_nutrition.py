@@ -2166,6 +2166,202 @@ class NutritionTests(unittest.TestCase):
             original=json.loads(db.execute('SELECT proposal_json FROM nutrition_ai_drafts WHERE id=?',(draft['id'],)).fetchone()[0])
             self.assertEqual(original['proposal']['ingredients'][0]['name'],self.food['name'])
 
+    def saved_substitution_context(self):
+        from nutrition.models import AISavedRecipeSubstitutionRequest
+
+        endpoints, _ = self.ai_preview_for_oats()
+        water = self.service.save_food(Food(name='Voda', unit='ml', source='Test', allergensKnown=True,
+                                            nutrients={'kcal':0}).model_dump())
+        saved = self.service.save_recipe(Recipe(
+            name='Spremljena kaša', portions=2, author='Privatni autor', website='https://example.com/private',
+            aiReviewNotes='Privatni naputak za spremanje', steps=['Skuhaj zob.'],
+            ingredients=[{'foodId':water['id'], 'quantity':'200'}, {'foodId':self.food['id'], 'quantity':'100'}],
+        ).model_dump())
+        # The editor contains unsaved changes. Only the currently confirmed recipe should reach the provider.
+        body = AISavedRecipeSubstitutionRequest(
+            confirmation=True, expectedVersion=saved['version'], ingredientIndex=1, notes='Bez zobi.',
+            recipe={'name':'Kaša za troje', 'portions':'3', 'method':'one_pot', 'tags':[],
+                    'ingredients':[
+                        {'name':'Voda', 'searchName':'water', 'quantity':'300', 'unit':'ml',
+                         'state':water['state'], 'foodId':water['id']},
+                        {'name':self.food['name'], 'searchName':'oats', 'quantity':'125.375', 'unit':'g',
+                         'state':self.food['state'], 'foodId':self.food['id']}],
+                    'steps':['Zagrij vodu.', 'Dodaj zob.']})
+        return endpoints, saved, body
+
+    def test_saved_recipe_substitution_is_private_idempotent_and_does_not_save(self):
+        endpoints, saved, body = self.saved_substitution_context()
+        substitute = endpoints['/recipes/{recipe_id}/substitutions']
+        millet = self.service.save_food(Food(name='Proso', source='Test', allergensKnown=True,
+                                             nutrients={'kcal':300}).model_dump())
+        self.service.save_food(Food(name='Kikiriki', source='Test', allergensKnown=True,
+                                    allergens=['peanut']).model_dump())
+        self.service.log('before-swap', Log(date=self.service.today(), meal='lunch', kind='recipe',
+            sourceId=saved['versionId'], quantity=1, consumeInventory=False).model_dump())
+        with self.connection() as db:
+            diary = self.service.diary(db, self.service.today())
+            stock = self.service.inventory(db)
+        option = {'ratio':None, 'note':'Skuhaj proso.', 'stepUpdates':[
+            {'position':2, 'instruction':'Dodaj proso.', 'durationMinutes':12}]}
+        replacement = {'name':'Proso', 'searchName':'millet', 'quantity':90.125, 'unit':'g', 'state':'label'}
+        wire = {'output_text':json.dumps({'options':[
+            {**option, 'replacements':[replacement]},
+            {**option, 'replacements':[{**replacement, 'name':'Kikiriki', 'searchName':'peanuts'}]},
+        ]})}
+        with patch('nutrition.ai.urlopen', return_value=BytesIO(json.dumps(wire).encode())) as provider:
+            result = substitute(saved['id'], body, 'saved-swap')['data']
+            self.assertEqual(substitute(saved['id'], body, 'saved-swap')['data'], result)
+            for recipe_id, request in [(saved['id'], body.model_copy(update={'ingredientIndex':0})),
+                                       (self.recipe['id'], body)]:
+                with self.assertRaises(HTTPException) as conflict:
+                    substitute(recipe_id, request, 'saved-swap')
+                self.assertEqual(conflict.exception.status_code, 409)
+            provider.assert_called_once()
+            payload = json.loads(provider.call_args.args[0].data)
+        self.assertFalse(payload['store'])
+        sent = json.loads(payload['input'])
+        self.assertEqual(set(sent), {'name','portions','method','tags','ingredients','targetIngredient',
+                                     'steps','substitutionNotes'})
+        self.assertEqual((sent['name'], sent['portions'], sent['targetIngredient'], sent['substitutionNotes']),
+                         ('Kaša za troje', '3', 2, 'Bez zobi.'))
+        self.assertEqual(sent['steps'][1], {'position':2, 'instruction':'Dodaj zob.'})
+        self.assertEqual(sent['ingredients'][1]['quantity'], '125.375')
+        for item in sent['ingredients']:
+            self.assertEqual(set(item), {'name','searchName','quantity','unit','state'})
+        for value in (saved['id'], saved['versionId'], self.food['id'], saved['author'], saved['website'],
+                      saved['aiReviewNotes'], 'peanut'):
+            self.assertNotIn(value, payload['input'])
+        accepted, blocked = result['options']
+        self.assertTrue(accepted['applicable'])
+        self.assertEqual(accepted['replacements'][0]['foodId'], millet['id'])
+        self.assertEqual(accepted['replacements'][0]['quantity'], '90.125')
+        self.assertEqual(accepted['stepUpdates'], option['stepUpdates'])
+        self.assertTrue(blocked['restricted'])
+        self.assertFalse(blocked['applicable'])
+        status = endpoints['/ai/requests/{request_id}'](result['requestId'])['data']
+        self.assertEqual(status['result'], result)
+        with self.connection() as db:
+            self.assertEqual(self.service.recipe(db, saved['id']), saved)
+            self.assertEqual(self.service.diary(db, self.service.today()), diary)
+            self.assertEqual(self.service.inventory(db), stock)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_ai_drafts').fetchone()[0], 0)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_recipe_versions').fetchone()[0], 2)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_ai_requests WHERE tokens_reserved>0').fetchone()[0], 1)
+
+    def test_saved_recipe_substitution_rejects_invalid_stale_or_archived_input_before_ai(self):
+        from pydantic import ValidationError
+        from nutrition.models import AISavedRecipeSubstitutionRequest
+
+        endpoints, saved, body = self.saved_substitution_context()
+        substitute = endpoints['/recipes/{recipe_id}/substitutions']
+        for changes in ({}, {'expectedVersion':0}, {'expectedVersion':True}, {'expectedVersion':1, 'ingredientIndex':2},
+                        {'expectedVersion':1, 'confirmation':False}):
+            with self.subTest(changes=changes), self.assertRaises(ValidationError):
+                AISavedRecipeSubstitutionRequest.model_validate({**body.model_dump(exclude={'expectedVersion'}), **changes})
+        for key, value in [('unit', 'piece'), ('state', 'dry'), ('foodId', 'missing')]:
+            changed = body.model_copy(deep=True)
+            setattr(changed.recipe.ingredients[1], key, value)
+            with self.subTest(key=key), patch('nutrition.ai.urlopen') as provider:
+                with self.assertRaises(HTTPException) as conflict:
+                    substitute(saved['id'], changed, 'stale-food-'+key)
+                self.assertEqual(conflict.exception.status_code, 409)
+                provider.assert_not_called()
+        self.service.save_recipe(Recipe(name='Novija verzija', portions=1, expectedVersion=saved['version'],
+            ingredients=[{'foodId':self.food['id'], 'quantity':75}]).model_dump(), saved['id'])
+        with self.connection() as db:
+            db.execute('UPDATE nutrition_recipes SET archived=1 WHERE id=?', (self.recipe['id'],))
+        with patch('nutrition.ai.urlopen') as provider:
+            for recipe_id, status in [(saved['id'], 409), (self.recipe['id'], 404), ('missing', 404)]:
+                with self.subTest(recipe_id=recipe_id):
+                    with self.assertRaises(HTTPException) as rejected:
+                        substitute(recipe_id, body, 'invalid-'+recipe_id)
+                    self.assertEqual(rejected.exception.status_code, status)
+            provider.assert_not_called()
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM nutrition_ai_requests WHERE tokens_reserved>0').fetchone()[0], 0)
+
+    def test_saved_recipe_substitution_retry_after_failure_counts_both_calls(self):
+        endpoints, saved, body = self.saved_substitution_context()
+        substitute = endpoints['/recipes/{recipe_id}/substitutions']
+        response = BytesIO(json.dumps({'output_text':json.dumps({'options':[]})}).encode())
+        with patch('nutrition.ai.urlopen', side_effect=[TimeoutError(), response]) as provider:
+            with self.assertRaises(HTTPException) as failed:
+                substitute(saved['id'], body, 'retry-swap')
+            self.assertEqual(failed.exception.status_code, 503)
+            result = substitute(saved['id'], body, 'retry-swap')['data']
+            self.assertEqual(result['options'], [])
+            self.assertEqual(substitute(saved['id'], body, 'retry-swap')['data'], result)
+            self.assertEqual(provider.call_count, 2)
+        with self.connection() as db:
+            self.assertEqual(db.execute('SELECT state FROM nutrition_ai_requests WHERE tokens_reserved>0 ORDER BY state')
+                             .fetchall(), [('failed',), ('success',)])
+
+    def test_saved_recipe_substitution_reuses_an_in_flight_request(self):
+        endpoints, saved, body = self.saved_substitution_context()
+        substitute = endpoints['/recipes/{recipe_id}/substitutions']
+
+        def retry_while_running(*args, **kwargs):
+            pending = substitute(saved['id'], body, 'in-flight')
+            self.assertEqual(pending.status_code, 409)
+            self.assertEqual(json.loads(pending.body)['details']['code'], 'substitution_running')
+            return BytesIO(json.dumps({'output_text':json.dumps({'options':[]})}).encode())
+
+        with patch('nutrition.ai.urlopen', side_effect=retry_while_running) as provider:
+            first = substitute(saved['id'], body, 'in-flight')
+            self.assertEqual(substitute(saved['id'], body, 'in-flight'), first)
+            provider.assert_called_once()
+
+    def test_review_checks_replacement_declarations_without_persisting_positions(self):
+        from nutrition.models import RecipeReviewUpdate, AIManualRecipeReview
+        from pydantic import ValidationError
+
+        endpoints, saved, _ = self.saved_substitution_context()
+        review = endpoints['/recipes/{recipe_id}/review-and-save']
+        restricted = self.service.save_food(Food(name='Kikiriki', source='Test', allergensKnown=True,
+            allergens=['peanut']).model_dump())
+        body = RecipeReviewUpdate(name=saved['name'], portions=2, expectedVersion=saved['version'],
+            ingredients=[saved['ingredients'][0], {'foodId':restricted['id'], 'quantity':'25'}],
+            substitutionPositions=[2])
+        with self.assertRaises(ValidationError):
+            RecipeReviewUpdate(**body.version_data(), substitutionPositions=[3])
+        with patch('nutrition.ai_recipe_review.request_ai_output') as provider:
+            with self.assertRaises(HTTPException) as blocked:
+                review(saved['id'], body, 'blocked')
+            self.assertEqual(blocked.exception.status_code, 422)
+            provider.assert_not_called()
+            body.ingredients[1].foodId = self.food['id']
+            provider.return_value = AIManualRecipeReview(steps=[{
+                'instruction':'Dodaj zob u vodu.', 'ingredientRefs':[1,2], 'durationMinutes':1}])
+            updated = review(saved['id'], body, 'corrected')['data']
+            self.assertNotIn('substitutionPositions', provider.call_args.args[2])
+        self.assertNotIn('substitutionPositions', updated)
+        self.assertEqual(updated['version'], saved['version']+1)
+        with self.connection() as db:
+            data = db.execute('SELECT data_json FROM nutrition_recipe_versions WHERE recipe_id=? AND version_number=?',
+                              (saved['id'], updated['version'])).fetchone()[0]
+            self.assertNotIn('substitutionPositions', json.loads(data))
+
+    def test_saved_recipe_substitution_discards_a_response_after_concurrent_edit(self):
+        endpoints, saved, body = self.saved_substitution_context()
+        substitute = endpoints['/recipes/{recipe_id}/substitutions']
+
+        def change_during_call(*args, **kwargs):
+            self.service.save_recipe(Recipe(name='Istodobna izmjena', portions=3, expectedVersion=saved['version'],
+                ingredients=[{'foodId':self.food['id'], 'quantity':60}]).model_dump(), saved['id'])
+            return BytesIO(json.dumps({'output_text':json.dumps({'options':[]})}).encode())
+
+        with patch('nutrition.ai.urlopen', side_effect=change_during_call) as provider:
+            with self.assertRaises(HTTPException) as conflict:
+                substitute(saved['id'], body, 'concurrent-swap')
+            self.assertEqual(conflict.exception.status_code, 409)
+            provider.assert_called_once()
+        with self.connection() as db:
+            current = self.service.recipe(db, saved['id'])
+            self.assertEqual((current['name'], current['version']), ('Istodobna izmjena', 2))
+            self.assertEqual(self.service.recipe(db, version_id=saved['versionId']), saved)
+            self.assertEqual(db.execute('SELECT state, result_json FROM nutrition_ai_requests WHERE tokens_reserved>0')
+                             .fetchall(), [('failed', None)])
+
     def test_meal_text_sends_only_description_and_replays_analysis(self):
         from nutrition.meal_text import MealText
 

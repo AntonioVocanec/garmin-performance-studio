@@ -1504,7 +1504,7 @@
        {#if !adoptedDrafts[draft.id]}
          {#await import('./AiIngredientSubstitution.svelte')}
      <p class="quiet" role="status">Učitavam…</p>
-     {:then tool}<tool.default draftId={draft.id} recipe={draft.recipe} onapply={(index,option)=>applyDraftSubstitution(draft,index,option)}/>
+     {:then tool}<tool.default source={{draftId:draft.id}} recipe={draft.recipe} onapply={(index,option)=>applyDraftSubstitution(draft,index,option)}/>
      {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}
        {/if}
        {#if aiUndo?.id===draft.id&&!adoptedDrafts[draft.id]}

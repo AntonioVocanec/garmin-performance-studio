@@ -1,15 +1,16 @@
 <script lang="ts">
  import RecipeProgress from './RecipeProgress.svelte';
- import { onDestroy } from 'svelte';
+ import { onDestroy, tick } from 'svelte';
  import { fmt, nutritionApi, type AiSubstitutionOption, type AiSubstitutionRecipe } from '../lib/nutritionApi';
 
- let {draftId,recipe,onapply,disabled=false}:{
-   draftId:string;
+ let {source,recipe,onapply,disabled=false}:{
+   source:{draftId:string}|{recipeId:string;expectedVersion:number};
    recipe:AiSubstitutionRecipe;
    onapply:(index:number,option:AiSubstitutionOption)=>void;
    disabled?:boolean;
  }=$props();
 
+ let ingredientPicker=$state<HTMLSelectElement>();
  let ingredientIndex=$state<number|undefined>();
  let notes=$state(''),searched=$state(false);
  const ingredient=$derived(ingredientIndex===undefined?undefined:recipe.ingredients[ingredientIndex]);
@@ -30,7 +31,7 @@
    }
  });
 
- function show(){
+ async function show(){
    if(disabled||!recipe.ingredients.length)return;
    ingredientIndex=undefined;
    notes='';
@@ -40,11 +41,11 @@
    snapshot=content;
    open=true;
    dialog?.showModal();
+   await tick();
+   if(dialog?.open)ingredientPicker?.focus();
  }
- async function search(event:SubmitEvent){
-   event.preventDefault();
-   event.stopPropagation();
-   if(ingredientIndex===undefined||!ingredient||loading||snapshot!==content)return;
+ async function search(){
+   if(disabled||ingredientIndex===undefined||!ingredient||loading||snapshot!==content)return;
    request?.abort();
    const controller=new AbortController();
    request=controller;
@@ -53,8 +54,13 @@
    loading=true;
    searched=true;
    try{
-     const result=await nutritionApi<{options:AiSubstitutionOption[]}>(`/ai/drafts/${encodeURIComponent(draftId)}/substitutions`,'POST',
-       {confirmation:true,ingredientIndex,notes:notes.trim(),recipe:JSON.parse(snapshot)},controller.signal);
+     const path='recipeId' in source
+       ? `/recipes/${encodeURIComponent(source.recipeId)}/substitutions`
+       : `/ai/drafts/${encodeURIComponent(source.draftId)}/substitutions`;
+     const result=await nutritionApi<{options:AiSubstitutionOption[]}>(path,'POST',{
+       confirmation:true,ingredientIndex,notes:notes.trim(),recipe:JSON.parse(snapshot),
+       ...('recipeId' in source?{expectedVersion:source.expectedVersion}:{}),
+     },controller.signal);
      if(!controller.signal.aborted)options=result.options;
    }catch(problem){
      if(!controller.signal.aborted)error=problem instanceof Error?problem.message:'AI zamjena trenutačno nije dostupna.';
@@ -73,6 +79,7 @@
    dialog?.close();
    onapply(ingredientIndex,option);
  }
+ const portionLabel=$derived(new Intl.PluralRules('hr').select(Number(recipe.portions))==='few'?'porcije':'porcija');
  const unitLabel=(unit:string)=>unit==='piece'?'kom':unit;
 </script>
 
@@ -87,9 +94,9 @@
      <h3>Zamjena sastojka</h3>
      <button type="button" class="btn" onclick={()=>dialog?.close()}>Zatvori</button>
    </div>
-   <form onsubmit={search}>
+   <div class="substitution-fields">
      <label>Sastojak
-       <select bind:value={ingredientIndex} disabled={loading} onchange={()=>{options=[];error='';searched=false}}>
+       <select bind:this={ingredientPicker} bind:value={ingredientIndex} disabled={loading} onchange={()=>{options=[];error='';searched=false}}>
          <option value={undefined}>Odaberi sastojak</option>
          {#each recipe.ingredients as item,index}
            <option value={index}>{item.name} · {fmt(item.quantity,3)} {unitLabel(item.unit)}</option>
@@ -100,9 +107,15 @@
        <textarea bind:value={notes} maxlength="500" rows="2" disabled={loading}
          placeholder="Npr. ne volim češnjak pa ga izostavi" oninput={()=>{options=[];error='';searched=false}}></textarea>
      </label>
-     <button type="submit" class="btn nutrition-primary" disabled={loading||ingredientIndex===undefined}>Generiraj zamjenu</button>
-   </form>
-   {#if ingredient}<p>{fmt(ingredient.quantity,3)} {unitLabel(ingredient.unit)} u cijelom receptu · {fmt(recipe.portions,3)} porcija</p>{/if}
+     <p class="quiet">OpenAI prima naziv, porcije, oznake, sastojke s količinama, pripremu i tvoju uputu.</p>
+     <button type="button" class="btn nutrition-primary" disabled={disabled||loading||ingredientIndex===undefined} onclick={search}>Generiraj zamjenu</button>
+   </div>
+   {#if ingredient}
+     <p aria-live="polite">
+       {#if ingredient.name.length>20}<strong>{ingredient.name}</strong><br/>{/if}
+       {fmt(ingredient.quantity,3)} {unitLabel(ingredient.unit)} u cijelom receptu · {fmt(recipe.portions,3)} {portionLabel}
+     </p>
+   {/if}
    {#if loading}<RecipeProgress status="AI traži zamjene…"/>
    {:else if error}<p class="error" role="alert">{error}</p>
    {:else if searched&&!options.length}<p>AI nije pronašao prikladnu zamjenu za ovaj recept.</p>
@@ -136,8 +149,10 @@
 
 <style>
  .substitution-dialog {background:var(--surface)}
- .substitution-dialog form,.substitution-dialog label {display:grid;gap:.45rem}
- .substitution-dialog article {margin-top:.65rem}
+ .substitution-fields,.substitution-fields label {display:grid;grid-template-columns:minmax(0,1fr);gap:.45rem;min-width:0}
+ .substitution-fields select,.substitution-fields textarea {min-width:0;width:100%;max-width:100%}
+ .substitution-dialog article {margin-top:.65rem;overflow-wrap:anywhere}
+ .substitution-fields p,.substitution-dialog ul {margin-block:.2rem}
  .substitution-dialog h3 {overflow-wrap:anywhere;min-width:0}
  .substitution-dialog ul {padding-inline-start:1.25rem}
 </style>

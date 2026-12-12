@@ -191,7 +191,10 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
     ...(body===undefined?{}:{body:JSON.stringify(body)}),
   }).catch((error:unknown)=>{
     // A definite validation rejection can be corrected. A lost response must retry with the same key.
-    if(error instanceof DashboardApiError && [400,401,403,404,409,413,415,422,429].includes(error.status??0) && pending.get(fingerprint)===key)pending.delete(fingerprint);
+    if(error instanceof DashboardApiError && pending.get(fingerprint)===key){
+      const inProgress=error.status===409 && (error.details as {code?:string}|undefined)?.code==='substitution_running';
+      if(!inProgress && [400,401,403,404,409,413,415,422,429].includes(error.status??0))pending.delete(fingerprint);
+    }
     throw error;
   });
   if (method !== 'GET') {

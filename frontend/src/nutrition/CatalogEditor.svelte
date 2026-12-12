@@ -32,11 +32,12 @@
  let nutrients=$state<Record<string,string>>(labelFields());
  let author=$state(''),website=$state(''),iconId=$state<string|null>(null),aiReviewNotes=$state('');
  let portions=$state('1'),minutes=$state(''),method=$state('other'),category=$state('lunch'),steps=$state('');
- type IngredientRow=Recipe['ingredients'][number]&{proposal?:AiRecipeIngredient};
+ type IngredientRow=Recipe['ingredients'][number]&{proposal?:AiRecipeIngredient;substituted?:boolean};
  let ingredients=$state<IngredientRow[]>([]);let error=$state('');
  const linkedIngredients=$derived(ingredients.filter(item=>item.foodId).map(({foodId,quantity,optional,nameEn,nameHr,proposal})=>({
    foodId,quantity:quantity.trim().replace(',','.'),optional,nameEn:proposal?.searchName??nameEn,nameHr:proposal?.name??nameHr
  })));
+ const substitutionPositions=$derived(ingredients.flatMap((item,i)=>item.substituted?[i+1]:[]));
  const unresolved=$derived(ingredients.length-linkedIngredients.length);
  const numericQuantity=(value:string)=>value.trim()?Number(value.trim().replace(',','.')):NaN;
  let portionDialog=$state<HTMLDialogElement>();
@@ -60,19 +61,26 @@
  const hasEnergy=$derived(ingredientEnergy.some(value=>value!==null));
  const partialEnergy=$derived(ingredientEnergy.some(value=>value===null));
  const stepLines=(value:string)=>value.split('\n').map(step=>step.trim()).filter(Boolean);
+ const substitutionSource=$derived(recipe ? {recipeId:recipe.id,expectedVersion:recipe.version}
+   : recipeDraft ? {draftId:recipeDraft.id} : null);
+ const substitutionWarning=$derived(!validAmount(portions)||ingredients.some(item=>!validAmount(item.quantity))
+   ? 'Prije traženja zamjene provjeri broj porcija i količine sastojaka.'
+   : ingredients.some(item=>!item.proposal&&!foods.some(food=>food.id===item.foodId))
+     ? 'Prije traženja zamjene provjeri deklaracije sastojaka.' : '');
  const substitutionRecipe=$derived<AiSubstitutionRecipe>({
-   name,portions,method,tags:tags.split(',').map(tag=>tag.trim()).filter(Boolean),
+   name,portions:portions.trim().replace(',','.'),method,tags:tags.split(',').map(tag=>tag.trim()).filter(Boolean),
    steps:stepLines(steps),ingredients:ingredients.map(item=>{
      const food=foods.find(candidate=>candidate.id===item.foodId);
-     const label=food?.name??item.proposal?.name??'Sastojak';
-     return {name:label,searchName:item.proposal?.searchName??label.slice(0,100),quantity:item.quantity,
+     const label=item.proposal?.name||item.nameHr?.trim()||food?.name||item.nameEn?.trim()||'Sastojak';
+     const searchName=(item.proposal?.searchName||item.nameEn?.trim()||label).slice(0,100);
+     return {name:label,searchName,quantity:item.quantity.trim().replace(',','.'),
        unit:food?.unit??item.proposal?.unit??'g',state:food?.state??item.proposal?.state??'label',
        foodId:item.foodId||null};
    }),
  });
  let replacementTiming=$state<{steps:string[];stepMinutes:(number|null)[]}|null>(null);
  function minutesFor(instructions:string[]){
-   const source=replacementTiming??recipeDraft?.recipe;
+   const source=replacementTiming??recipeDraft?.recipe??recipe;
    const sourceMinutes=source?.stepMinutes;
    return sourceMinutes&&source?instructions.map((line,index)=>line===source.steps[index]?sourceMinutes[index]??null:null):null;
  }
@@ -83,7 +91,7 @@
    const oldSteps=stepLines(steps);
    const newSteps=substitutionSteps(oldSteps,option);
    replacementTiming={steps:newSteps,stepMinutes:substitutionMinutes(oldSteps,minutesFor(oldSteps),option)};
-   const replacementRows=option.replacements.map(item=>({foodId:item.foodId??'',quantity:item.quantity,optional:false,proposal:item}));
+   const replacementRows=option.replacements.map(item=>({foodId:item.foodId??'',quantity:item.quantity,optional:ingredients[index].optional,proposal:item,substituted:true}));
    ingredients=[...ingredients.slice(0,index),...replacementRows,...ingredients.slice(index+1)];
    steps=newSteps.join('\n');
    substitutionUndo={...original,after:JSON.stringify([ingredients,steps])};
@@ -98,7 +106,12 @@
  }
  function resolveIngredient(index:number,food:Food,quantity:string){
    const previous=ingredients[index];
-   ingredients[index]={foodId:food.id,quantity,optional:previous.optional,nameEn:previous.proposal?.searchName??previous.nameEn,nameHr:previous.proposal?.name??previous.nameHr};
+   const keepUndo=previous.substituted&&substitutionUndo?.after===substitutionFingerprint;
+   const names=recipe&&previous.substituted ? {} : {
+     nameEn:previous.proposal?.searchName??previous.nameEn,nameHr:previous.proposal?.name??previous.nameHr
+   };
+   ingredients[index]={foodId:food.id,quantity,optional:previous.optional,substituted:previous.substituted,...names};
+   if(keepUndo&&substitutionUndo)substitutionUndo.after=JSON.stringify([ingredients,steps]);
    error='';
  }
  function addIngredient(food:Food,quantity:string){
@@ -237,6 +250,7 @@
      name,author:author.trim()||null,website:website.trim()||null,iconId,portions,minutes:minutes.trim()?Number(minutes):null,method,category,
      steps:instructions,stepMinutes:minutesFor(instructions),stepIngredients:references??null,ingredients:linkedIngredients,
      ...(reviewRecipe?{aiReviewNotes:aiReviewNotes.trim()||null}:{}),
+     ...(recipe&&substitutionPositions.length?{substitutionPositions}:{}),
      tags:tags.split(',').map(tag=>tag.trim()).filter(Boolean),expectedVersion:recipe?.version??1,
    });
    if(!destroyed)await onRecipeSaved?.(saved,selectedDate===recipeLogDate&&e.submitter?.getAttribute('value')==='log');
@@ -372,9 +386,12 @@
        </div>
      </div>
    {/each}
+   {#if substitutionSource&&ingredients.length&&substitutionWarning}
+     <p class="quiet" role="status">{substitutionWarning}</p>
+   {/if}
    <div class="nutrition-actions">
-     {#if recipeDraft}
-       <AiIngredientSubstitution draftId={recipeDraft.id} recipe={substitutionRecipe} disabled={saving} onapply={applySubstitution}/>
+     {#if substitutionSource}
+       <AiIngredientSubstitution source={substitutionSource} recipe={substitutionRecipe} disabled={saving||!!substitutionWarning} onapply={applySubstitution}/>
      {/if}
      {#if substitutionUndo?.after===substitutionFingerprint}
        <button type="button" class="btn" disabled={saving} onclick={undoSubstitution}>Poništi zamjenu</button>
