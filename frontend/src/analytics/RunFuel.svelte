@@ -29,7 +29,6 @@
 <section aria-label="Unos oko trčanja">
  <div class="line">
   <h4>Dan prije trčanja <time datetime={food.date}>{shortDay(food.date)}</time></h4>
-  <a href="#nutrition-diary" onclick={()=>openDiary(food.date)}>Otvori prethodni dnevnik</a>
  </div>
  {#if food.entryCount}
   <dl aria-label="Unos dan prije trčanja">
@@ -64,6 +63,19 @@
  {/if}
  {#if usual && food.entryCount}
   <p class="note">Usporedba s tvojim potvrđenim dnevnicima od {shortDay(usual.start)} do {shortDay(usual.end)} U medijan ulaze samo dani s potpunim zbrojem.</p>
+ {/if}
+ {#if food.entryCount && food.metrics.carbs.recorded}
+  {@const carbs=food.metrics.carbs}
+  <p class="note">Ugljikohidrati upisani u {carbs.recorded?.covered} od {food.entryCount} unosa.
+   {#if carbs.value==null || carbs.covered!==food.entryCount}
+    EU · {carbs.covered}/{food.entryCount} zapisa. Usporedba s ciljem izostavljena je jer zbroj nije potpun.
+   {:else if Number(food.targets?.carbs)>0 && food.complete}
+    Prema EU definiciji · {fmt(Number(carbs.value)/Number(food.targets?.carbs)*100,0)} % cilja od {fmt(food.targets?.carbs)} g{carbs.estimated?' (procjena)':''}.
+   {/if}
+  </p>
+ {/if}
+ {#if food.targets?.calories!=null && !food.calorieGoalProvisional}
+  <p class="note">Energetski cilj za {shortDay(food.date)} · {fmt(food.targets.calories)} kcal</p>
  {/if}
  {#if pending}<p class="note">Planirane i pripremljene porcije nisu uračunate ({fmt(pending,3)}).</p>{/if}
  {#if runDay}

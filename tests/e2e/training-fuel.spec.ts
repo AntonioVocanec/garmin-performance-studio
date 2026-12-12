@@ -1,6 +1,8 @@
 import {test, expect, type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
+test.use({serviceWorkers:'block',reducedMotion:'reduce'});
+
 const day='2026-10-31';
 const previous='2026-10-30';
 function fixture(state:'ready'|'missing'|'empty'|'partial'|'zero'|'rest'='ready'){
@@ -57,8 +59,20 @@ async function start(page:Page,state?:Parameters<typeof fixture>[0]){
   return panel;
 }
 
-test('daily intake comes first and the other matched group still contributes',async({page},info)=>{
+test('one selected measure controls references, interpretation and the named diary',async({page},info)=>{
   const panel=await start(page);
+  const interpretation=panel.getByRole('complementary',{name:'Zajedničko tumačenje'});
+  const pulse=panel.getByRole('button',{name:/Puls pri sličnom tempu/});
+  await expect(pulse).toHaveAttribute('aria-pressed','true');
+  await expect(interpretation).toContainText('Puls pri sličnom tempu');
+  await expect(interpretation).toContainText('48 g manje od medijana');
+  await expect(interpretation).toContainText('Potpuni dnevnici prije sličnih trčanja · 1/2');
+  await expect(interpretation).toContainText('uključujući dane odmora');
+  await panel.getByRole('button',{name:/Tempo pri sličnom pulsu/}).click();
+  await expect(interpretation).toContainText('Tempo pri sličnom pulsu');
+  await expect(interpretation).toContainText('Nema potpunih potvrđenih zapisa o UH prije sličnih trčanja (0/1)');
+  await pulse.click();
+  await panel.getByText(/Dnevnik i izvori UH/).click();
   const fuel=panel.getByRole('region',{name:'Unos oko trčanja'});
   await expect(fuel).toContainText('212 g');
   await expect(fuel).toContainText('48 g manje');
@@ -69,11 +83,6 @@ test('daily intake comes first and the other matched group still contributes',as
   await expect(fuel).toContainText('121 g');
   await expect(fuel).toContainText('Dnevnik još nije potvrđen');
   await expect(fuel).toContainText('nisu uračunate');
-  const interpretation=panel.getByRole('complementary',{name:'Zajedničko tumačenje'});
-  await expect(interpretation).toContainText('Premalo sličnih trčanja za zaključak');
-  await expect(interpretation).toContainText('Za tempo nedostaju još dva datuma. Za puls nedostaje još jedan datum.');
-  await expect(interpretation).toContainText('sličan tempo');
-  await expect(interpretation).toContainText('48 g manje ugljikohidrata prema zapisima i 230 kcal manje');
   for(const [width,height] of [[320,820],[390,844],[862,1261],[1366,925]]){
     await page.setViewportSize({width,height});
     await panel.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
@@ -86,12 +95,13 @@ test('daily intake comes first and the other matched group still contributes',as
   await expect(page.locator('#date')).toHaveValue(day);
 });
 
-test('missing reference leads to its actual previous diary and manual windows can return to auto',async({page})=>{
+test('missing reference leads to its actual previous diary and manual windows can expand to 84 days',async({page})=>{
   const panel=await start(page,'missing');
   const select=panel.getByLabel('Usporedno razdoblje');
   await select.selectOption('7');
+  await expect(panel).toContainText('Usporedba s prethodnih 7 dana');
   await panel.getByRole('button',{name:/Potraži slična/}).click();
-  await expect(select).toHaveValue('auto');
+  await expect(select).toHaveValue('84');
   await expect(panel).toContainText('Nema potpunih potvrđenih zapisa');
   const link=panel.getByRole('link',{name:/Provjeri dnevnik za 25\.\s*10/});
   await expect(link).toHaveCount(1);
@@ -103,6 +113,7 @@ test('missing reference leads to its actual previous diary and manual windows ca
 for(const state of ['empty','partial','zero'] as const){
   test('diary distinguishes '+state+' intake from missing data',async({page})=>{
     const panel=await start(page,state);
+    await panel.getByText(/Dnevnik i izvori UH/).click();
     const fuel=panel.getByRole('region',{name:'Unos oko trčanja'});
     await expect(fuel).toContainText(state==='empty'?'Nema evidentiranih unosa':state==='partial'?'Najmanje 37 g':'0 g');
     if(state==='empty')await expect(fuel).not.toContainText(/\b0 kcal/);
@@ -129,7 +140,36 @@ test('rest day offers the most recent archived run without switching tabs',async
   await panel.getByRole('button',{name:/Prikaži zadnje trčanje/}).click();
   await expect(page.locator('#date')).toHaveValue(date);
   await expect(page).toHaveURL(/#run-analysis$/);
+  await panel.getByText(/Dnevnik i izvori UH/).click();
   await expect(panel.getByRole('region',{name:'Unos oko trčanja'})).toBeVisible();
+});
+
+test('pulse linked to carbs uses only confirmed diary dates even when the overall difference reverses',async({page})=>{
+  await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
+  await mockDashboardApi(page);
+  const result=fixture();
+  const {run,groups}=result.workouts[0];
+  run.avgHeartRate=145;
+  const pulse=groups[1];
+  Object.assign(pulse,{current:145,reference:132.43,delta:12.57,count:7,distinctDates:7,threshold:3,notable:true});
+  Object.assign(pulse.nutrition.recordedCarbs,{availableDays:3,referenceDays:7,estimatedDays:0});
+  pulse.references=Array.from({length:7},(_,i)=>{
+    const ref=structuredClone(pulse.references[i<3?1:0]);
+    Object.assign(ref.run,{id:String(210+i),date:'2026-10-'+(21+i),avgHeartRate:i<3?149:120});
+    ref.food.date='2026-10-'+(20+i);
+    return ref;
+  });
+  await page.route('**/api/analytics/training-nutrition?**',route=>route.fulfill({json:result}));
+  await page.goto('/#run-analysis');
+  const panel=page.locator('#run-analysis-panel');
+  const interpretation=panel.getByRole('complementary',{name:'Zajedničko tumačenje'});
+  await expect(panel.getByRole('button',{name:/Puls pri sličnom tempu/})).toContainText('viši · 12,6 bpm');
+  await expect(interpretation).toContainText('Manje UH i niži puls');
+  await expect(interpretation).toContainText('4 bpm niži');
+  await expect(interpretation).toContainText('48 g manje od medijana');
+  await expect(interpretation).not.toContainText('12,6 bpm');
+  await panel.getByRole('button',{name:/Tempo pri sličnom pulsu/}).click();
+  await expect(interpretation).not.toContainText('4 bpm niži');
 });
 
 test('a single click opens the paired history and keeps it visible across a longer window',async({page})=>{

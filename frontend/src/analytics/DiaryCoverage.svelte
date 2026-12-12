@@ -1,7 +1,7 @@
 <script lang="ts">
- let {start,end,expected,coverage,pairs,names}: {
+ let {start,end,expected,coverage,pairs,names,diaryCoverage=false}: {
    start:string; end:string; expected:number; coverage:Record<string,number>;
-   pairs:Record<string,Record<string,number>>; names:Record<string,string>;
+   pairs:Record<string,Record<string,number>>; names:Record<string,string>;diaryCoverage?:boolean;
  } = $props();
  const columns = [['hrv','HRV'],['restingHeartRate','Puls u mirovanju'],['sleepSeconds','San']];
 </script>
@@ -15,13 +15,13 @@
 <details>
  <summary>Pokrivenost pojedinih mjerenja</summary>
  <table>
-  <caption>Broj dana s potpunim unosom. Za HRV, puls i san potrebni su i mjerenje i osobna referenca.</caption>
+  <caption>Broj dana s potpunim unosom. Za UH se koristi {diaryCoverage?'zbroj iz dnevnika':'EU definicija'}. Za HRV, puls i san potrebni su i mjerenje i osobna referenca.</caption>
   <thead><tr><th scope="col">Unos</th><th scope="col">Dani</th>{#each columns as [,label]}<th scope="col">{label}</th>{/each}</tr></thead>
   <tbody>{#each Object.entries(pairs) as [key,counts]}
    <tr><th scope="row">{names[key]}</th><td>{coverage[key]}</td>{#each columns as [metric]}<td>{counts[metric] ?? '—'}</td>{/each}</tr>
   {/each}</tbody>
  </table>
- <p>Svi praćeni makronutrijenti i vlakna, tri zdravstvene usporedbe i opterećenje · {coverage.allRequired}/{expected}.</p>
+ <p>Potpuna evidencija za sve makronutrijente (uključujući EU podatke za UH), vlakna, tri zdravstvene usporedbe i opterećenje · {coverage.allRequired}/{expected}.</p>
 </details>
 <style>
  .coverage {padding:1rem;border-radius:.75rem;background:var(--surface-hi)}

@@ -89,7 +89,8 @@ test('training nutrition labels the result and keeps reference nutrition and sel
  await expect(panel).toContainText('2 od 4 dnevnika');
  await expect(panel).toContainText('San 7 h 0 min');
  await expect(panel).toContainText('1 h 18 min manje od medijana');
- await expect(panel).toContainText('40 g više od medijana');
+ await expect(panel).toContainText('Potpuni dnevnici prije sličnih trčanja · 2/4');
+ await expect(panel.getByRole('complementary',{name:'Zajedničko tumačenje'})).not.toContainText('40 g više od medijana');
  expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
  await panel.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
  await page.screenshot({path:info.outputPath('training-320.png'),animations:'disabled'});
@@ -300,7 +301,7 @@ test('nutrition trends leave run analysis unloaded and preserve its date when th
  expect(patterns).toEqual([]);
  await openRunAnalysis(page);
  const panel=runPanel(page);
- await expect(panel).toContainText('Prehrana prethodnog dana · 2026-11-13');
+ await expect(panel.locator('.intake time').first()).toHaveAttribute('datetime','2026-11-13');
  await expect(panel).toContainText('Odabrano trčanje');
  await expect(panel).toContainText('Osjetno brži · 12 s/km');
  expect(requests).toEqual(['?day=2026-11-14&window=auto']);
@@ -328,7 +329,7 @@ test('the retired nutrition training address opens the visible analysis after Ac
  expect(calls).toEqual([await page.locator('#date').inputValue()]);
 });
 
-test('fuel context keeps newest window, source labels and separate carb evidence',async({page},info)=>{
+test('fuel context keeps newest window, a single source without misleading goal percentages',async({page},info)=>{
  await mockDashboardApi(page);
  const calls:string[]=[];
  let release=()=>{};
@@ -339,6 +340,8 @@ test('fuel context keeps newest window, source labels and separate carb evidence
   calls.push(value);
   const day=params.get('day')!;
   const result=trainingNutritionFixture(day,{recordedCarbs:{value:'324.1',entries:11,comparable:1}});
+  Object.assign(result.food,{targets:{carbs:437}});
+  Object.assign(result.food.metrics.carbs,{knownSum:'0.8'});
   const selected=result.workouts[0];
   Object.assign(selected.run,{review:{rpe:3,rpeSource:'Garmin',feel:100,feelSource:'Garmin'},
    plan:{status:'matched',intent:'easy',title:'Easy Run'}});
@@ -369,7 +372,11 @@ test('fuel context keeps newest window, source labels and separate carb evidence
  await expect(panel).toContainText('Lagano trčanje');
  await expect(panel).not.toContainText('Mješovit rezultat');
  await expect(panel.getByRole('complementary',{name:'Zajedničko tumačenje'})).toHaveCount(1);
- await expect(panel).toContainText('14,1 g više ugljikohidrata prema zapisima i 200 kcal više');
+ await expect(panel).toContainText('Potpuni dnevnici prije sličnih trčanja · 1/1');
+ await expect(panel).not.toContainText('0,8 g');
+ await expect(panel).not.toContainText('% prema dnevniku');
+ await expect(panel).not.toContainText('74 %');
+ await expect(panel.getByText(/Medijan prema dnevnicima/)).toHaveCount(1);
  await expect(panel).toContainText('EU · 1/11');
  await period.selectOption('7');
  await expect(panel).toContainText('prethodnih 7 dana');

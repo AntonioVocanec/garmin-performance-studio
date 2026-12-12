@@ -30,25 +30,62 @@ export function partial(food:Food){
 }
 
 export function carbContrast(group:Group){
-  return group.carbBasis==='recordedCarbs' && group.nutrition.recordedCarbs
-    ?group.nutrition.recordedCarbs:group.nutrition.carbs;
+  const {recordedCarbs,carbs}=group.nutrition;
+  // Keep the diary basis when coverage is tied. Never compare a logged amount
+  // against an EU median or count a partial EU sum as a second daily intake.
+  if(recordedCarbs && (carbs.delta==null ||
+    (recordedCarbs.delta!=null && recordedCarbs.availableDays>=carbs.availableDays)))return recordedCarbs;
+  return carbs;
 }
 
-// Select one coherent set of runs, without using the direction or size of the differences.
-export function bestComparison(groups:Group[],primary?:Group){
-  const ranked=groups.filter(g=>g.delta!=null).map(group=>{
-    const usable=[carbContrast(group),group.nutrition.kcal].filter(n=>n.delta!=null);
-    const coverage=usable.reduce((sum,n)=>sum+n.availableDays,0);
-    return {group,coverage,metrics:usable.length};
-  });
-  return ranked.sort((a,b)=>b.metrics-a.metrics || b.coverage-a.coverage ||
-    Number(b.group===primary)-Number(a.group===primary))[0]?.group;
+// Choose by coverage, never by the direction of a result. An explicit choice
+// also applies when that group lacks a diary or reference measurement.
+export function bestComparison(groups:Group[],metric?:string){
+  return groups.find(group=>group.metric===metric) ?? [...groups].sort((a,b)=>
+    Number(b.delta!=null)-Number(a.delta!=null) ||
+    carbContrast(b).availableDays-carbContrast(a).availableDays ||
+    b.distinctDates-a.distinctDates)[0];
+}
+
+function median(values:number[]){
+  const sorted=[...values].sort((a,b)=>a-b);
+  return (sorted[Math.floor((sorted.length-1)/2)]+sorted[Math.floor(sorted.length/2)])/2;
+}
+
+// The overall performance comparison may include runs with no food diary.
+// For the carbohydrate interpretation use exactly the dates behind its median,
+// with one representative measurement per date, excluding the current diary.
+export function linkedPerformance(group:Group,food:Food){
+  const carbs=carbContrast(group);
+  if(group.current==null || group.delta==null || carbs.delta==null || carbs.availableDays<3)return;
+  const pace=group.metric==='paceSecondsPerKm';
+  const days=new Map<string,number[]>();
+  for(const {run,food:prior,conditions} of group.references){
+    if(prior.date>=food.date || !prior.complete || !prior.entryCount)continue;
+    if(run.type==='treadmill_running' && conditions?.status!=='confirmed')continue;
+    const metric=prior.metrics.carbs;
+    const amount=carbs.basis==='recorded'?metric.recorded:metric;
+    const value=pace?run.paceSecondsPerKm:run.avgHeartRate;
+    if(amount?.value==null || amount.covered!==prior.entryCount || value==null)continue;
+    const list=days.get(prior.date)??[];
+    list.push(value);
+    days.set(prior.date,list);
+  }
+  if(days.size!==carbs.availableDays)return;
+  const aggregate=(values:number[])=>pace?median(values):values.reduce((sum,v)=>sum+v,0)/values.length;
+  const values=Array.from(days.values(),aggregate);
+  const reference=aggregate(values);
+  const center=median(values);
+  const mad=median(values.map(v=>Math.abs(v-center)));
+  const delta=group.current-reference;
+  return {delta,notable:Math.abs(delta)>mad && Math.abs(delta)>=group.threshold};
 }
 
 export function missingDiary(food:Food,groups:Group[]){
-  if(!food.entryCount || !food.complete || partial(food))return;
-  // A run can appear in both groups. Only offer the most recent independent date to check.
+  const usable=(f:Food)=>f.entryCount && f.complete && logged(f.metrics.carbs).value!=null &&
+    logged(f.metrics.carbs).covered===f.entryCount;
+  if(!usable(food))return;
   return groups.flatMap(group=>group.references)
-    .filter(r=>r.food.date<food.date && (!r.food.entryCount || !r.food.complete || partial(r.food)))
+    .filter(r=>r.food.date<food.date && !usable(r.food))
     .sort((a,b)=>b.food.date.localeCompare(a.food.date))[0];
 }

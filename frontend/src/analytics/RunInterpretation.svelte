@@ -1,89 +1,101 @@
 <script lang="ts">
  import {hoursMinutes,numberText as fmt} from '../lib/analyticsApi';
- type Delta={delta:number|null;availableDays:number;referenceDays:number;reason?:string|null;basis?:string;estimatedDays:number};
- type Context={delta:number|null;knownDates:number;totalDates:number};
- type Group={metric:string;delta:number|null;mad:number|null;threshold:number;notable:boolean;distinctDates:number;
-  contextComparison?:Record<'load'|'sleepSeconds',Context>};
- let {showComparisons,verdict,primary,groups,comparisonMetric,carbs,energy,estimated,sleep,load,covered}:{
-   showComparisons:()=>void;verdict?:string;primary?:Group;groups:Group[];comparisonMetric?:string;carbs?:Delta;energy?:Delta;estimated:boolean;
-   sleep:number|null;load:number|null;covered:boolean;
+ import {carbContrast,linkedPerformance,logged,shortDay,type Group,type Food,type Usual,type ContextContrast} from '../lib/trainingFuel';
+
+ let {showComparisons,group,food,usual,sleep,load,covered,mixed}:{
+   showComparisons:()=>void;group?:Group;food:Food;usual?:Usual;sleep:number|null;
+   load:number|null;covered:boolean;mixed:boolean;
  }=$props();
- const titles:Record<string,string>={
-   unavailable:'Nema dovoljno podataka za usporedbu',similar:'Izvedba približno jednaka referenci',
-   mixed:'Mješovit rezultat',both_lower:'Brži tempo i niži puls',both_higher:'Sporiji tempo i viši puls',
-   inconclusive:'Razliku još nije moguće pouzdano izdvojiti'
- };
- const lower=$derived((primary?.delta??0)<0);
- const sparse=$derived(primary && groups.every(g=>g.delta===null || g.distinctDates<3));
- const headline=$derived(sparse?'Premalo sličnih trčanja za zaključak':verdict==='pace'?(lower?'Osjetno brži tempo':'Osjetno sporiji tempo'):
-   verdict==='pulse'?(lower?'Osjetno niži puls':'Osjetno viši puls'):titles[verdict??'']??'Usporedba izvedbe');
- const context=$derived(primary?.contextComparison);
- function difference(key:'sleepSeconds'|'load',item:Context){
+ const pace=$derived(group?.metric==='paceSecondsPerKm');
+ const context=$derived(group?.contextComparison);
+ const matched=$derived(group && carbContrast(group));
+ const diary=$derived(food.metrics.carbs);
+ const daily=$derived(diary.recorded?usual?.nutrition.recordedCarbs:usual?.nutrition.carbs);
+ const validDay=$derived(Boolean(food.complete && food.entryCount && logged(diary).value!=null &&
+   logged(diary).covered===food.entryCount));
+ const comparable=$derived(group?.delta!=null && matched?.delta!=null && matched.availableDays>=3);
+ // The ordinary baseline is descriptive only. Never pool it with matched runs.
+ const baseline=$derived(!validDay?undefined:comparable?matched:
+   (daily?.delta!=null && daily.availableDays>=3?daily:undefined));
+ const amount=$derived(baseline?.basis==='eu'?diary:logged(diary));
+ const estimated=$derived(Boolean(amount.estimated || baseline?.estimatedDays));
+ const below=$derived(baseline?.delta!=null && baseline.delta<=-.05);
+ const above=$derived(baseline?.delta!=null && baseline.delta>=.05);
+ const slower=$derived(pace?'sporiji tempo':'viši puls');
+ const faster=$derived(pace?'brži tempo':'niži puls');
+ const linked=$derived(group && linkedPerformance(group,food));
+ const headline=$derived.by(()=>{
+   if(!food.entryCount)return 'Nema zapisa o unosu UH dan prije trčanja';
+   if(!food.complete)return 'Prethodni dnevnik još nije potvrđen.';
+   if(!validDay)return 'Nedostaje potpuni zbroj UH';
+   if(!baseline)return 'Još nema dovoljno dnevnika za usporedbu UH';
+   if(!comparable || !linked?.notable || estimated){
+     const vs=comparable?'prije sličnih trčanja':'u tvojim dnevnicima';
+     return (below?'Unos UH ispod medijana':above?'Unos UH iznad medijana':'Unos UH na razini medijana')+' '+vs;
+   }
+   const result=linked.delta>0?slower:faster;
+   return (below?'Manje UH':above?'Više UH':'Podjednako UH')+' i '+result;
+ });
+ function difference(key:'sleepSeconds'|'load',item:ContextContrast){
    const delta=item.delta;
    if(delta===null)return '';
    const value=key==='sleepSeconds'?(Math.abs(delta)<30?'< 1 min':hoursMinutes(Math.abs(delta))):fmt(Math.abs(delta),2);
    return (delta===0?'jednako medijanu':value+' '+(delta>0?'više':'manje')+' od medijana')+' ('+item.knownDates+'/'+item.totalDates+' datuma)';
  }
- function intake(item:Delta,unit:string){
-  return item.delta===0?'jednak unos':fmt(Math.abs(item.delta!))+' '+unit+(item.delta!>0?' više':' manje');
- }
 </script>
 
 <aside aria-label="Zajedničko tumačenje">
- <h4>{headline}</h4>
- {#if primary}
-  {#if sparse}
-   <p>Za isticanje razlike trebaju tri različita datuma po pokazatelju.
-    {#each groups as group}
-     {#if group.delta!=null}
-      {' '}{group.metric==='paceSecondsPerKm'?'Za tempo':'Za puls'} {group.distinctDates===2?'nedostaje još jedan datum.':'nedostaju još dva datuma.'}
-     {/if}
-    {/each}
+ <div aria-live="polite" aria-atomic="true">
+  <div class="label">UH dan prije · {shortDay(food.date)} <span>{pace?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu'}</span></div>
+  <h4>{headline}</h4>
+  {#if baseline?.reference!=null && baseline.delta!=null}
+   <p><b>{fmt(amount.value)} g</b> · {#if above || below}<b>{fmt(Math.abs(baseline.delta))} g {above?'više':'manje'} od medijana</b>{:else}jednako medijanu{/if}
+    ({fmt(baseline.reference)} g).
+    {#if comparable}Uspoređeno s dnevnicima prije sličnih trčanja ({baseline.availableDays}/{baseline.referenceDays}).
+    {:else}Usporedba obuhvaća sve potvrđene dane s potpunim unosom UH ({baseline.availableDays}/{baseline.referenceDays}), uključujući dane odmora.{/if}
+    {#if estimated}Uključene su procjene.{/if}
+    {#if baseline.basis==='eu'}Za oba iznosa korišten je potpuni EU zbroj.{/if}
    </p>
-  {:else if verdict==='similar'}
-   <p>Dostupne razlike su ispod praga za isticanje. {groups.some(g=>g.delta===null)?'Usporediv je samo jedan pokazatelj.':''}</p>
-  {:else if verdict==='inconclusive'}
-   <p>Za isticanje trebaju najmanje tri referentna datuma i razlika veća od tipičnog odstupanja.</p>
-  {:else if verdict==='mixed'}
-   <p>Tempo i puls promijenili su se u suprotnim smjerovima.</p>
   {/if}
-  <p>
-   {#if carbs?.delta!=null || energy?.delta!=null}
-    Dan prije treninga u odnosu na medijan prije sličnih trčanja
-    ({comparisonMetric==='paceSecondsPerKm'?'sličan puls':'sličan tempo'}) ·
-    {#if carbs?.delta!=null}<b>{intake(carbs,'g')} ugljikohidrata</b> {carbs.basis==='recorded'?'prema zapisima':'po EU definiciji'}{/if}{#if carbs?.delta!=null && energy?.delta!=null}{' i '}{/if}{#if energy?.delta!=null}<b>{energy.delta===0?'jednak unos energije':intake(energy,'kcal')}</b>{/if}.
-    {#if (carbs?.delta!=null && carbs.availableDays<3) || (energy?.delta!=null && energy.availableDays<3)}
-     Za barem jedan pokazatelj imamo manje od tri dnevnika.
-    {/if}
-    {#if estimated || carbs?.estimatedDays || energy?.estimatedDays}Uključene su procjene.{/if}
-   {:else if carbs?.reason==='no_usable_reference_diaries'}
-    {#if !carbs.referenceDays}Nema zasebnog dnevnika za usporedbu s ranijim trčanjima.{:else}Nema potpunih potvrđenih zapisa za dane prije sličnih trčanja.{/if}
-   {:else}
-    Nema dovoljno podataka za usporedbu unosa.
-   {/if}
-  </p>
- {:else}
-  <p>U odabranom razdoblju nema usporedivih mjerenja tempa i pulsa za ovu aktivnost.</p>
- {/if}
- {#if context && primary && primary.metric!==comparisonMetric}
-  <p class="limit">San i opterećenje uspoređeni su s trčanjima uz {primary.metric==='paceSecondsPerKm'?'sličan puls':'sličan tempo'}.</p>
- {/if}
+  {#if !validDay}
+   <p>Provjeri obroke i količine u prethodnom dnevniku. Potvrdi dan kad su svi unosi potpuni.</p>
+  {:else if group?.delta==null}
+   <p>{group?.status==='missingCurrent'?'Nedostaje mjerenje za odabrani pokazatelj.':'Nema sličnih trčanja za odabrani pokazatelj.'} Povezanost s unosom UH zasad se ne može procijeniti.</p>
+  {:else if !comparable}
+   <p>{#if !matched?.referenceDays}Nema zasebnog prethodnog dnevnika za usporedbu.
+      {:else if !matched.availableDays}Nema potpunih potvrđenih zapisa o UH prije sličnih trčanja ({matched.availableDays}/{matched.referenceDays}).
+      {:else}Potpuni dnevnici prije sličnih trčanja · {matched.availableDays}/{matched.referenceDays}.{/if}
+     Za usporedbu {pace?'tempa':'pulsa'} s unosom UH trebaju barem tri takva dnevnika.</p>
+  {:else if !linked}
+   <p>Za zajedničku usporedbu nedostaju provjerljiva mjerenja s istih datuma.</p>
+  {:else if estimated}
+   <p>Procijenjeni unosi ograničavaju usporedbu. Provjeri njihove količine u dnevniku.</p>
+  {:else if !linked.notable}
+   <p>{pace?'Tempo':'Puls'} ne odstupa dovoljno od sličnih trčanja da bi se izdvojila razlika uz ovaj unos UH.</p>
+  {:else}
+   <p>U odnosu na trčanja s tim dnevnicima {pace?'tempo je':'puls je'} <b>{fmt(Math.abs(linked.delta))} {group.unit} {pace?(linked.delta>0?'sporiji':'brži'):(linked.delta>0?'viši':'niži')}</b>.
+   {#if linked.delta>0 && below}Niži unos UH vrijedi provjeriti na drugim sličnim trčanjima.{:else if linked.delta>0}Dnevnik ne upućuje na manji unos UH kao objašnjenje za {slower}.{:else}Provjeri ponavlja li se {faster} uz sličan unos.{/if}
+   Jedna usporedba ne dokazuje uzrok.</p>
+  {/if}
+  {#if mixed}<p class="limit">Mješovit rezultat · tempo i puls promijenili su se u suprotnim smjerovima.</p>{/if}
+ </div>
  <div class="context">
   <div>San <b>{sleep==null?'—':hoursMinutes(sleep)}</b>
    {#if context?.sleepSeconds?.delta!=null}<small>{difference('sleepSeconds',context.sleepSeconds)}</small>{/if}
   </div>
   <div>Prethodno opterećenje <b>{fmt(load)}</b>
-   {#if context?.load?.delta!=null}<small>{difference('load',context.load)}</small>{/if}
-   {#if !covered}<small>Arhiva nije potpuna</small>{/if}
+   {#if !covered}<small>Arhiva nije potpuna</small>
+   {:else if context?.load?.delta!=null}<small>{difference('load',context.load)}</small>{/if}
   </div>
  </div>
- <p class="limit">{carbs?.delta!=null || energy?.delta!=null?'Jedna usporedba ne dokazuje utjecaj prehrane.':'Iz dostupnih zapisa ne može se procijeniti uloga prehrane.'}</p>
  <button class="btn" onclick={showComparisons}>Provjeri ponavlja li se razlika</button>
 </aside>
 <style>
- aside{border-inline-start:3px solid var(--mint);background:var(--surface-hi);border-radius:.7rem;padding:.9rem 1rem;margin:.8rem 0}
- button{margin-top:.65rem;min-height:44px;white-space:normal}
- h4,p{margin:0}h4{font-size:1.04rem}p{margin-top:.45rem}
+ aside{border-inline-start:3px solid var(--mint);background:var(--surface-hi);border-radius:.7rem;padding:.9rem 1rem;margin:.75rem 0}
+ .label{display:flex;gap:.15rem .65rem;flex-wrap:wrap;justify-content:space-between;font-size:var(--text-detail);font-weight:650;color:var(--mint);margin-bottom:.22rem}
+ .label span{color:var(--muted);font-weight:500}
+ button{margin-top:.7rem;min-height:44px;white-space:normal;color:var(--cyan)}
+ h4,p{margin:0}h4{font-size:clamp(1.05rem,2vw,1.2rem);line-height:1.35}p{margin-top:.35rem}
  .context{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem;border-top:1px solid var(--line);margin:.7rem 0 0;padding-top:.7rem}
  small,.limit{display:block;color:var(--muted);font-size:var(--text-detail)}
 </style>
