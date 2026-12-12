@@ -16,6 +16,7 @@
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import TrendEnergy from './TrendEnergy.svelte';
+ import WeeklyEnergyTrend from './WeeklyEnergyTrend.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
  import {readPhotoDraft,savePhotoDraft} from '../lib/mealPhotoDraft';
  import DailyMicronutrients from './DailyMicronutrients.svelte';
@@ -77,6 +78,8 @@
 
  let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),lists=$state<Shopping[]>([]),energy=$state<Energy|null>(null);
  let stockDate=$state('');
+ let energyMode=$state<import('../lib/energyBalance').Mode>('target');
+ let weekOpen=$state(false);
  let trendsRevision=$state(0),sourceRefresh=$state(0);
  let history=$state<{id:string;operation_id:string;created_at:string;reason:string;delta:number;reversed_by:string|null}[]>([]);
  let foodEdit=$state<Food|null>(null),recipeEdit=$state<Recipe|null>(null),search=$state(''),recipeFilter=$state('');
@@ -461,13 +464,13 @@
        });
      }
    }catch{
-     if(!signal.aborted&&date===requestedDate&&revision===contextRevision&&active&&!energy)energy=unavailable;
+     if(!signal.aborted&&date===requestedDate&&revision===contextRevision&&active)energy=unavailable;
    }
    if(energyController?.signal===signal)energyController=undefined;
  }
  function reloadSection(force=false){
+   if(force)sourceRefresh++;
    if(view==='trends'){
-     if(force)sourceRefresh++;
      void loadEnergy(force);
    }
    return load(force);
@@ -773,7 +776,10 @@
      if(document.hidden||!navigator.onLine||!active||!date||!(isDailyView||view==='trends'))return;
      if(document.querySelector('dialog[open]')){deferredEnergy=true;return}
      deferredEnergy=false;
-     if(!loading && (!energyController||energyController.signal.aborted) && (energy?.continuation || energy?.continuationDeferred || !freshDaily((isDailyView?'energy:':'energy-trends:')+date)))void loadEnergy(false,true);
+     if(loading || energyController && !energyController.signal.aborted)return;
+     if(energy?.continuation || energy?.continuationDeferred)void loadEnergy(false,true);
+     else if(isDailyView && diary?.calorieGoalProvisional && !freshDaily('diary:'+date))void load();
+     else if(!freshDaily((isDailyView?'energy:':'energy-trends:')+date))void loadEnergy(false,true);
    };
    const afterClose=()=>{if(deferredEnergy)resumeEnergy()};
    const persisted=(event:PageTransitionEvent)=>{if(event.persisted)resumeEnergy()};
@@ -1329,7 +1335,8 @@
          tabindex="0" hidden={nutrientTab!=='energy'}>
          {#snippet actions()}{@render nutritionActions(true)}{/snippet}
          {#if diary}
-           <DailyEnergyCard {diary} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=calendarDay} busy={busy||loading||date>calendarDay} {actions} oncomplete={confirmDiary}/>
+           <DailyEnergyCard bind:mode={energyMode} {diary} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=calendarDay} busy={busy||loading||date>calendarDay} {actions} oncomplete={confirmDiary}/>
+           <WeeklyEnergyTrend bind:open={weekOpen} {diary} {energy} {sourceRefresh} today={calendarDay} visible={active && nutrientTab==='energy'} />
          {:else if loading && nutrientTab==='energy'}
            <DaySkeleton kind="energy" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
          {/if}

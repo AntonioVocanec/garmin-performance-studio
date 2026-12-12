@@ -200,7 +200,7 @@ def attach_energy_routes(router,core,service,run):
         return run(work)
 
     @router.get('/trends/expenditure')
-    def trend_expenditure(start: date, end: date, force: bool = False):
+    def trend_expenditure(start: date, end: date, force: bool = False, sumComponents: bool = False):
         def work():
             through = trend_bounds(start, end)
             today = str(core.iso_today())
@@ -222,7 +222,12 @@ def attach_energy_routes(router,core,service,run):
                     day = str(row.get('calendarDate', ''))[:10]
                     calories = row.get('calories')
                     if str(chunk_start) <= day <= str(chunk_end) and isinstance(calories, dict):
-                        history[day] = core.as_number(calories.get('burnedTotal'))
+                        active = core.as_number(calories.get('burnedActive'))
+                        resting = core.as_number(calories.get('burnedResting'))
+                        total = core.as_number(calories.get('burnedTotal'))
+                        if sumComponents and active is not None and resting is not None and min(active, resting) >= 0:
+                            total = active + resting
+                        history[day] = total
             status = 'available' if not failures else 'unavailable' if failures == chunks else 'partial'
             return {'status': status, 'history': [{'date': day, 'totalCalories': value, 'provisional': day == today}
                                                   for day, value in sorted(history.items())]}

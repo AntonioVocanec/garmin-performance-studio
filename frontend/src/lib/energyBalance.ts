@@ -1,0 +1,121 @@
+import {comparisonNutrients, fmt, type Diary, type Energy} from './nutritionApi';
+import {reading} from './nutritionTrends';
+
+export type Mode = 'target' | 'balance';
+type NumberInput = number | string | null | undefined;
+export type Slice = {name:string; color:string; kcal:number|null; grams?:number|null};
+export type Ring = {
+  title:string; value:number|null; slices:Slice[]; source:string; note:string;
+  signed?:boolean; reference?:string;
+};
+
+export function amount(value:NumberInput) {
+  const n=reading(value);
+  return n!==null && n>=0 ? n : null;
+}
+
+export function display(value:number|null, signed=false) {
+  if(value===null)return '—';
+  const sign=value<0?'−':signed && value>0?'+':'';
+  return sign+(value!==0 && Math.abs(value)<.5?'<1':fmt(Math.abs(value)));
+}
+
+export function percent(value:number|null, goal:number|null) {
+  if(value===null || !goal)return null;
+  return amount(value/goal*100);
+}
+
+export function percentage(ratio:number|null) {
+  if(ratio===null)return '—';
+  if(ratio>0 && ratio<.5)return '< 1 %';
+  if(ratio!==100 && Math.round(ratio)===100)return ratio>100?'> 100 %':'< 100 %';
+  return fmt(ratio)+' %';
+}
+
+const definitions=[
+  ['protein','Proteini','violet',4],['carbs','Ugljikohidrati','cyan',4],
+  ['fat','Masti','amber',9],['fiber','Vlakna','mint',0],
+] as const;
+
+export function macroRows(diary:Diary) {
+  const values=comparisonNutrients(diary);
+  return definitions.map(([key,name,color,factor])=>{
+    const reported=key==='carbs' && values.carbs==null && diary.nutrients.carbs!=null;
+    const grams=amount(key==='fiber'?diary.fiberInfo?.knownSum??diary.nutrients.fiber:
+      reported?diary.nutrients.carbs:values[key]);
+    const goal=amount(diary.targets[key]);
+    const ratio=percent(grams,goal);
+    const gap=grams!==null && goal!==null ? grams-goal : null;
+    const partial=key==='fiber' && !!diary.fiberInfo?.partial;
+    const delta=gap===null?'':gap===0?'Na cilju':
+      (Math.abs(gap)<.5?'< 1':fmt(Math.abs(gap)))+' g '+(gap>0?'iznad cilja':'do cilja');
+    return {key,name,color,grams,goal,reported,partial,ratio,delta,
+      kcal:grams!==null && factor?amount(grams*factor):null};
+  });
+}
+
+export function expenditure(energy:Energy|null) {
+  const valid=energy?.status==='unavailable'?null:energy;
+  const active=amount(valid?.activeCalories), rest=amount(valid?.restingCalories);
+  const sum=active!==null && rest!==null?amount(active+rest):null;
+  const total=sum??amount(valid?.totalCalories);
+  const slices:Slice[]=[];
+  if(sum!==null && rest!==null && active!==null) {
+    slices.push({name:'Mirovanje',kcal:rest,color:'mint'});
+    const workouts=valid?.workouts;
+    const parts=workouts?.map(row=>amount(row.activeCalories))??[];
+    const exercise=parts.reduce<number>((sum,n)=>sum+(n??0),0);
+    if(valid?.workoutStatus==='available' && valid.status==='available' && parts.length &&
+       parts.every(n=>n!==null) && exercise<=active) {
+      slices.push({name:'Na treningu',kcal:exercise,color:'violet'},
+                  {name:'Izvan treninga',kcal:active-exercise,color:'cyan'});
+    }else slices.push({name:'Aktivno',kcal:active,color:'cyan'});
+  }else if(total!==null)slices.push({name:'Ukupna potrošnja',kcal:total,color:'mint'});
+  return {total,rest,active,slices,estimate:valid?.provisional?amount(valid.localEstimate):null};
+}
+
+export function comparison(intake:number|null,ref:number|null) {
+  if(intake===null || ref===null)return {delta:null,covered:null,difference:null};
+  return {delta:intake-ref,covered:Math.min(intake,ref),difference:Math.abs(intake-ref)};
+}
+
+export function energySummary(diary:Diary,energy:Energy|null,mode:Mode) {
+  const day=energy?.date===diary.date?energy:null;
+  const spent=expenditure(day);
+  const rows=macroRows(diary);
+  const intake=amount(diary.nutrients.kcal),goal=amount(diary.targets.calories);
+  const garmin=diary.targets.calorieGoalMode==='garmin';
+  const parts=diary.goalParts;
+  const target=mode==='target';
+  const ref=target?goal:spent.total;
+  const {delta,covered,difference}=comparison(intake,ref);
+  const macros=rows.slice(0,3);
+  const macroTotal=macros.reduce((sum,row)=>sum+(row.kcal??0),0);
+  const goalSource=garmin?(diary.calorieGoalProvisional?'Privremeni Garminov cilj':'Garminov cilj'):'Osobni cilj';
+  const spendSource='Garmin · '+(day?.status==='partial'?'djelomično':day?.provisional?'dosad':'dnevni sažetak');
+  const status=delta===null?'Nema usporedbe':target?
+    delta>0?'Iznad prehrambenog cilja':delta<0?'Ispod prehrambenog cilja':'Cilj ostvaren':
+    delta>0?'Energetski suficit':delta<0?'Energetski deficit':'Energetska ravnoteža';
+  const reference=(target?'Cilj':'Potrošnja')+' · '+display(ref)+' kcal';
+  const rings:Ring[]=[
+    {title:'Uneseno',value:intake,slices:macros,source:'Dnevnik prehrane',reference,
+     note:(macros.some(m=>m.kcal===null)?'Poznati makronutrijenti':'Energija iz makronutrijenata')+
+      ' · '+(macros.every(m=>m.kcal===null)?'—':display(macroTotal)+' kcal')+
+      '. Udjeli su procjena prema poznatim gramima. Vlakna, polioli, alkohol i zaokruživanje mogu objasniti razliku prema deklaraciji.'},
+    target?{title:'Dnevni cilj',value:goal,source:goalSource,
+      slices:goal===null?[]:garmin && parts && amount(parts.restingCalories)!==null && amount(parts.activeCalories)!==null &&
+        parts.restingCalories+parts.activeCalories===goal?
+        [{name:'Baza mirovanja',kcal:parts.restingCalories,color:'mint'},{name:'Aktivno',kcal:parts.activeCalories,color:'cyan'}]:
+        [{name:'Dnevni cilj',kcal:goal,color:'cyan'}],
+      note:garmin?'Medijan mirovanja iz prethodnih sedam dana'+(parts?' ('+parts.daysUsed+' dana s podacima)':'')+
+        ' uvećan za dnevne aktivne kalorije. Treninzi se već ubrajaju u aktivne kalorije.':
+        'Vrijedi cilj iz profila za odabrani datum. Aktivne kalorije ne dodaju se automatski.'}:
+    {title:'Potrošnja',value:spent.total,slices:spent.slices,source:spendSource,
+      note:'Mirovanje · '+display(spent.rest)+' kcal. Aktivno · '+display(spent.active)+' kcal. Aktivne kalorije razdvajamo samo kada su poznate za sve treninge i odgovaraju dnevnom zbroju.'},
+    {title:target?'Odstupanje':'Bilanca',value:delta,signed:true,source:target?goalSource:spendSource,reference,
+      slices:[{name:'Pokriveno',kcal:covered,color:'cyan'},{name:target?'Odstupanje':'Razlika',kcal:difference,color:'amber'}],
+      note:'Uneseno '+display(intake)+' kcal − '+(target?'cilj ':'potrošnja ')+display(ref)+' kcal. '+status+
+        '. Prsten prikazuje zajednički dio i razliku na skali veće vrijednosti.'},
+  ];
+  return {rings,rows,status,spent,goalSource,percent:percent(intake,ref)};
+}

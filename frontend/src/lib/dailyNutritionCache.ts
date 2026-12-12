@@ -89,7 +89,8 @@ export async function dailyRead<T>(key: string, signal: AbortSignal, read: (shar
 function clear(key: string) {
   revision++;
   for (const [k, entry] of entries) {
-    if (k === key || key === '*' || (key === 'profile' || key === 'diary:*') && k.startsWith('diary:') ||
+    if (k.startsWith('energy-week:') && (key === 'profile' || key.startsWith('diary:') || key.startsWith('energy:')) ||
+        k === key || key === '*' || (key === 'profile' || key === 'diary:*') && k.startsWith('diary:') ||
         key === 'dashboard:*' && k.startsWith('dashboard:')) {
       entry.invalidated = true;
       entries.delete(k);

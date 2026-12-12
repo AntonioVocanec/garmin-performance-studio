@@ -81,9 +81,10 @@ def create_router(core):
             exclude['nutritionData'] = {'usda': {'nutrients': set(LABEL_KEYS) - original.model_fields_set}}
         return body.model_dump(exclude=exclude)
 
-    def read_with_goals(start, end, action, completed_goals=None, *, interactive=False):
+    def read_with_goals(start, end, action, completed_goals=None, *, interactive=False, force=False):
         def work():
-            lookup = (lambda days: bounded_goal_lookup(service.garmin_goals, days)) if interactive else None
+            provider = (lambda days: garmin_calorie_goals(core, days, True)) if force else service.garmin_goals
+            lookup = (lambda days: bounded_goal_lookup(provider, days)) if interactive else None
             garmin = {} if interactive and start > core.iso_today() else service.garmin_targets_for_range(start, end, lookup)
             with core.archive_connection() as db:
                 result = action(db, garmin)
@@ -250,7 +251,9 @@ def create_router(core):
         return read(action)
 
     @router.get('/diary', response_model=Response)
-    def diary(date:date):return read_with_goals(date, date, lambda db, garmin:service.diary(db, date, garmin=garmin), lambda result: [result], interactive=True)
+    def diary(date: date, force: bool = False):
+        return read_with_goals(date, date, lambda db, garmin: service.diary(db, date, garmin=garmin),
+                               lambda result: [result], interactive=True, force=force)
 
     @router.get('/diary/recent-foods', response_model=Response)
     def recent_foods(date:date):return read(lambda db:service.recent_foods(db,date))

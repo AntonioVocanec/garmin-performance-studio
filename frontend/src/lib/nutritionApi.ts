@@ -127,7 +127,10 @@ export interface DiaryPlan {version:number;recipeVersionId:string;status:'planne
 export interface PlanHistoryItem {id:string;name:string;meal:string;quantity:string;plan:DiaryPlan}
 export interface Entry {fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
-export interface Diary extends NutritionComparison {fiberInfo?:import('./fiber').FiberInfo;mealFiber?:Record<string,import('./fiber').FiberInfo>;supplements?:SupplementItem[];planHistory?:PlanHistoryItem[];mealPhotos?:Record<string,string>;mealPhotoGallery?:Record<string,string[]>;mealPhotoLimit?:number;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
+export interface Diary extends NutritionComparison {
+  recorded?:Pick<Diary,'nutrients'|'comparableNutrients'|'carbComparison'|'fiberInfo'>;
+  goalParts?:{restingCalories:number;activeCalories:number;daysUsed:number};
+  fiberInfo?:import('./fiber').FiberInfo;mealFiber?:Record<string,import('./fiber').FiberInfo>;supplements?:SupplementItem[];planHistory?:PlanHistoryItem[];mealPhotos?:Record<string,string>;mealPhotoGallery?:Record<string,string[]>;mealPhotoLimit?:number;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
 export interface MealSetting {name:string;enabled:boolean}
 export interface WeightGoal {
   id:string;startedOn:string;startMeasurementOn:string;startKg:string;targetKg:string;
@@ -219,7 +222,7 @@ export function readProfile(signal:AbortSignal, force=false) {
 }
 
 export function readDiary(date:string, signal:AbortSignal, force=false) {
-  return dailyRead('diary:'+date,signal,shared=>nutritionApi<Diary>('/diary?date='+date,'GET',undefined,shared),
+  return dailyRead('diary:'+date,signal,shared=>nutritionApi<Diary>('/diary?date='+date+(force?'&force=true':''),'GET',undefined,shared),
     value=>value.date===date && !(value.targets?.calorieGoalMode==='garmin' && value.targets.calories==null),60_000,force);
 }
 

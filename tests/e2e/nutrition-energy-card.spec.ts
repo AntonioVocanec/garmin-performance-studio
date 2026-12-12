@@ -2,11 +2,11 @@ import {expect,test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
 for (const [width,kcal,target,remaining,caption] of [
-  [390,'558','2062','1.504','kcal do cilja'],
-  [836,'3877','2062','1.815','kcal iznad cilja'],
-  [1024,'2062','2062','0','kcal · na cilju'],
-  [1440,'5145','4045','1.100','kcal iznad cilja'],
-  [320,null,null,'—','kcal do cilja'],
+  [390,'558','2062','−1.504','Ispod prehrambenog cilja'],
+  [836,'3877','2062','+1.815','Iznad prehrambenog cilja'],
+  [1024,'2062','2062','0','Cilj ostvaren'],
+  [1440,'5145','4045','+1.100','Iznad prehrambenog cilja'],
+  [320,null,null,'—','Nema usporedbe'],
 ] as const) {
   test('daily energy budget at '+width+' px',async({page},info)=>{
     await mockDashboardApi(page);
@@ -35,7 +35,7 @@ for (const [width,kcal,target,remaining,caption] of [
       ]}}}));
     await page.goto('/#nutrition-overview');
     const card=page.getByRole('article',{name:'Energija'});
-    await expect(card.locator('.reading strong')).toHaveText(remaining);
+    await expect(card.locator('.donut strong').last()).toHaveText(remaining);
     const layout=await card.evaluate(node=>{
       const container=node.closest('.nutrition-nutrient-card')!;
       const energy=container.getBoundingClientRect();
@@ -47,30 +47,16 @@ for (const [width,kcal,target,remaining,caption] of [
     expect(layout.verticalGap).toBeGreaterThanOrEqual(0);
     expect(Math.abs(layout.horizontalOffset)).toBeLessThan(2);
     expect(Math.abs(layout.tabCenterOffset)).toBeLessThan(2);
+    const rings=card.locator('.donut');
+    await expect(rings).toHaveCount(3);
+    await expect(card.locator('.result')).toContainText(caption);
+    const boxes=await rings.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect()));
+    expect(boxes[1].left).toBeGreaterThan(boxes[0].right);
+    expect(boxes[2].left).toBeGreaterThan(boxes[1].right);
     if(target!==null){
-      const positions=await card.evaluate(node=>{
-        const gauge=node.querySelector('.gauge')!.getBoundingClientRect();
-        const progress=node.querySelector('.goal-progress')!.getBoundingClientRect();
-        const card=node.getBoundingClientRect();
-        const center=(rect:DOMRect)=>rect.left+rect.width/2;
-        return {verticalGap:progress.top-gauge.bottom,gaugeOffset:center(gauge)-center(card),
-          progressOffset:center(progress)-center(gauge)};
-      });
-      expect(positions.verticalGap).toBeGreaterThanOrEqual(0);
-      expect(Math.abs(positions.gaugeOffset)).toBeLessThan(2);
-      expect(Math.abs(positions.progressOffset)).toBeLessThan(2);
+      await expect(card.locator('.result')).toContainText(Math.round(Number(kcal)/Number(target)*100)+' % cilja');
+      await expect(card.locator('.context')).toContainText('Aktivno · '+(width===1440?0:701)+' kcal');
     }
-    await expect(card.locator('.reading small')).toHaveText(caption);
-    if(width===836||width===1440){
-      await expect(card.getByText(width===836?'188 % cilja':'127 % cilja',{exact:true})).toBeVisible();
-      await expect(card.getByText(width===836?'88 % iznad cilja':'27 % iznad cilja',{exact:true})).toBeVisible();
-      await expect(card.locator('.goal-fill')).toHaveCSS('stroke','rgb(132, 224, 176)');
-      await expect(card.locator('.excess-fill')).toHaveCSS('stroke','rgb(242, 139, 136)');
-    }else{
-      await expect(card.locator('.excess-fill')).toHaveCount(0);
-      if(width===1024)await expect(card.getByText('100 % cilja',{exact:true})).toBeVisible();
-    }
-    await expect(card.locator('.side').last().locator('strong')).toHaveText(width===320?'—':width===1440?'0':'701');
     const workouts=card.getByRole('region',{name:'Kalorije po aktivnosti'});
     if(width===320){
       await expect(workouts).toContainText('Popis Garmin treninga trenutačno nije dostupan.');
@@ -234,7 +220,7 @@ test('shows known fiber with partial coverage, including recorded zero',async({p
   const dateInput=page.locator('#date');
   const fiber=page.getByRole('article',{name:'Energija'}).locator('.macro.fiber');
   for(const [date,value,detail] of [[mixed,'38','Najmanje 37,6'],[zero,'0','Potpuni podaci za 1 od 2'],
-    [unknown,'0','Nedostaje podatak o vlaknima'],['2024-02-16','< 1','< 0,1'],['2024-02-17','0','0 g']] as const){
+    [unknown,'—','Nedostaje podatak o vlaknima'],['2024-02-16','< 1','< 0,1'],['2024-02-17','0','0 g']] as const){
     await dateInput.fill(date);
     await dateInput.dispatchEvent('change');
     await expect(fiber.locator('strong')).toHaveText(new RegExp('^'+value+'( / [0-9]+)? g$'));

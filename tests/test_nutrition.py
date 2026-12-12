@@ -163,6 +163,10 @@ class NutritionTests(unittest.TestCase):
             self.assertFalse(diary['fiberInfo']['partial'])
             self.assertEqual(diary['fiberInfo']['knownSum'],'19.5')
             self.assertEqual(diary['nutrients']['fiber'],'19.5')
+            recorded = self.service.diary(db,day,include_plans=False)
+            self.assertEqual(diary['recorded']['nutrients'], recorded['nutrients'])
+            self.assertEqual(diary['recorded']['fiberInfo']['knownSum'], '13')
+            self.assertEqual(self.service.trend_days(db,day,day)[0]['recordedKcal'], recorded['nutrients']['kcal'])
             self.assertEqual(self.service.diary(db,day,include_plans=False)['fiberInfo']['knownSum'],'13')
             self.assertEqual(self.service.trend_days(db,day,day,recorded_only=True)[0]['metrics']['fiber']['value'],'13')
 
@@ -264,6 +268,37 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(garmin_calorie_goal(core,day)['status'],'missingBase')
             fetch.response={'ok':False}
             self.assertEqual(garmin_calorie_goal(core,day)['status'],'unavailable')
+
+    def test_energy_refresh_propagates_force_and_preserves_frozen_goals(self):
+        from nutrition.routes import create_router
+        day = date(2026, 11, 14)
+        rows = [{'calendarDate':'2026-11-13','calories':{'burnedResting':1900}},
+                {'calendarDate':str(day),'calories':{'burnedResting':500,'burnedActive':200}}]
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=lambda:day,
+                               safe_call=MagicMock(return_value={'ok':True, 'data':rows}),
+                               as_number=lambda x:x, records=lambda x:x, initialize_archive=lambda:None,
+                               ENV={}, OPENAI_LAB_MODEL='test')
+        routes = {route.name:route.endpoint for route in create_router(core).routes}
+        self.service.save_profile(Profile(effectiveDate='2026-11-01', calories=2200, calorieGoalMode='garmin',
+                                  macroShares={'protein':20,'fat':30,'carbs':50}).model_dump())
+        today = routes['diary'](day, True)['data']
+        self.assertTrue(core.safe_call.call_args.args[-1])
+        self.assertEqual(today['targets']['calories'], '2100')
+        self.assertEqual(today['targets']['protein'], '105')
+        self.assertEqual(today['goalParts'],dict(restingCalories=1900,activeCalories=200,daysUsed=1))
+        self.assertTrue(today['calorieGoalProvisional'])
+        self.assertIsNone(routes['trend_expenditure'](day,day)['data']['history'][0]['totalCalories'])
+        history = routes['trend_expenditure'](day,day,sumComponents=True)['data']['history']
+        self.assertEqual(history[0]['totalCalories'],700)
+        prior = date(2026, 11, 13)
+        with self.connection() as db:
+            db.execute('INSERT INTO nutrition_final_garmin_targets VALUES (?,?)', (str(prior),'2222'))
+        core.safe_call.reset_mock()
+        old = routes['diary'](prior, True)['data']
+        self.assertEqual(old['targets']['calories'],'2222')
+        self.assertNotIn('goalParts',old)
+        self.assertFalse(old['calorieGoalProvisional'])
+        core.safe_call.assert_not_called()
 
     def test_profile_calorie_mode_keeps_manual_goal_and_dated_preferences(self):
         from nutrition.routes import create_router

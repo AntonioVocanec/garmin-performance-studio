@@ -955,6 +955,7 @@ class NutritionService:
                 legacy.append((snapshot,decimal(row['quantity']),row['unit']))
         if legacy:
             self._archived_micros(db,legacy)
+        logged_counts = {day: len(parts) for day, parts in snapshots.items()}
         for plan in (() if recorded_only else self._diary_plans(db, start, end, active_only=True)):
             snapshots.setdefault(plan['entry_date'], []).append(plan['nutrients'])
             fiber_rows.append(plan)
@@ -971,6 +972,9 @@ class NutritionService:
             summary = self._diary_totals(day, entries, day in completed, target)
             info = fiber.aggregate(by_date.get(day, []), summary['nutrients']['fiber'])
             summary['fiberInfo'] = info
+            count = logged_counts.get(day, 0)
+            if count != len(entries):
+                summary['recordedKcal'] = total(entries[:count])['kcal'] if count else None
             known = {'fiber': info['knownSum']} if info['partial'] else {}
             for key in ('carbs', 'sugars', 'saturatedFat'):
                 if summary['nutrients'][key] is not None:
@@ -1080,6 +1084,7 @@ class NutritionService:
             if provenance.get('recipeVersionId') and 'ingredientSources' not in provenance:
                 foods = frozen_foods(db, provenance['recipeVersionId'])
                 provenance['ingredientSources'] = [ingredient_source(food) for food in foods]
+        logged_count = len(entries)
         realized_plans = {e['nutrients']['planId'] for e in entries if 'planId' in e['nutrients']}
         plan_history = []
         for plan in (self._diary_plans(db, day, day) if include_plans else ()):
@@ -1102,6 +1107,17 @@ class NutritionService:
         from .supplement_micros import diary_micros
         supplements = daily_supplements(db, day)
         fiber.annotate(db, entries)
+        # Keep the existing plan-inclusive contract for the planner, calendar and meals.
+        if logged_count != len(entries):
+            logged = entries[:logged_count]
+            actual = self._diary_totals(day, [e['nutrients'] for e in logged], False, {})
+            totals['recorded'] = {key: actual[key] for key in ('nutrients', 'comparableNutrients', 'carbComparison')}
+            totals['recorded']['fiberInfo'] = fiber.aggregate(logged, actual['nutrients']['fiber'])
+        if resolved_targets.get('calorieGoalMode') == 'garmin' and garmin and day in garmin:
+            goal = garmin[day]
+            if goal.get('targetCalories') is not None and not db.execute(
+                    'SELECT 1 FROM nutrition_final_garmin_targets WHERE entry_date=?', (str(day),)).fetchone():
+                totals['goalParts'] = {key: goal.get(key) for key in ('restingCalories', 'activeCalories', 'daysUsed')}
         meals = {}
         for entry in entries:
             meals.setdefault(entry['meal'], []).append(entry)
