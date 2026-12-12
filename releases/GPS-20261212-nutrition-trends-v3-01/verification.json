@@ -1,0 +1,145 @@
+{
+  "releaseId": "GPS-20261212-nutrition-trends-v3-01",
+  "verifiedAt": "2026-12-12T16:27:13.373206+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2736,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 32,
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 44,
+    "differences": [
+      {
+        "table": "runna_plan",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "health_observations",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "health_fetches",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "analytics_activity_snapshots",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "analytics_activity_coverage",
+        "delta": 0,
+        "missingKeys": 0
+      }
+    ],
+    "syncOnlyFields": {
+      "runna_plan": [
+        "last_seen"
+      ],
+      "health_observations": [
+        "fetched_at"
+      ],
+      "health_fetches": [
+        "attempted_at"
+      ],
+      "analytics_activity_snapshots": [
+        "fetched_at"
+      ],
+      "analytics_activity_coverage": [
+        "fetched_at"
+      ]
+    }
+  },
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "testedArtifactSha256Match": true,
+    "scope": "targeted browsers and backend regression",
+    "specs": [
+      "energy-balance",
+      "nutrition-energy-card",
+      "nutrition-ux",
+      "nutrition-date",
+      "nutrition-calendar",
+      "nutrition-patterns",
+      "analytics",
+      "nutrition-fiber",
+      "training-fuel",
+      "nutrition-comparison",
+      "nutrition-inventory-polish",
+      "nutrition"
+    ],
+    "passed": {
+      "chromium": 82,
+      "firefox": 82,
+      "backend": 332
+    },
+    "physicalMobile": "OPEN"
+  },
+  "readOnlySmoke": {
+    "loopback": {
+      "metrics": 6,
+      "defaultToday": true,
+      "estimateDayAmountsChecked": 4,
+      "fiberSources": true,
+      "omitAndRestore": true,
+      "confirmedFilter": true,
+      "dailyRings": 3,
+      "dailyWeeklyReads": 0,
+      "trendsSummaryReads": 1,
+      "extraExpenditureReads": 0,
+      "weekDays": 7,
+      "selectedIntakeMatches": true,
+      "back": true,
+      "checkedWidths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "errors": [],
+      "blocked": []
+    },
+    "tailscale": {
+      "metrics": 6,
+      "defaultToday": true,
+      "estimateDayAmountsChecked": 4,
+      "fiberSources": true,
+      "omitAndRestore": true,
+      "confirmedFilter": true,
+      "dailyRings": 3,
+      "dailyWeeklyReads": 0,
+      "trendsSummaryReads": 1,
+      "extraExpenditureReads": 0,
+      "weekDays": 7,
+      "selectedIntakeMatches": true,
+      "back": true,
+      "checkedWidths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "errors": [],
+      "blocked": []
+    }
+  },
+  "existingTab": {
+    "oldHtml": true,
+    "originalDate": true,
+    "previousChartRendered": true,
+    "chartJsAfterSwitch": 1,
+    "errors": []
+  }
+}
