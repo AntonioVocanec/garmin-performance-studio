@@ -1294,7 +1294,7 @@
        <span class="badge"><time datetime={date}>{date}</time></span>
      {/if}
    </div>
-   {#if !isDailyView && !['trends','consumption','recipes','ai-recipes','inventory'].includes(view)}
+   {#if !isDailyView && !['trends','consumption','recipes','ai-recipes','inventory','catalog'].includes(view)}
      <div class="nutrition-section-actions">
        {@render nutritionActions(false)}
      </div>
