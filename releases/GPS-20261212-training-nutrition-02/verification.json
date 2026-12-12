@@ -1,0 +1,116 @@
+{
+  "releaseId": "GPS-20261212-training-nutrition-02",
+  "verifiedAt": "2026-12-12T14:06:12.278739+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2509,
+  "backendRestart": true,
+  "schemaChange": false,
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "tablesInspected": 49,
+    "unchangedTables": 44,
+    "concurrentDifferences": [
+      {
+        "table": "analytics_activity_coverage",
+        "before": 417,
+        "after": 417,
+        "changedOrMissing": 365
+      },
+      {
+        "table": "analytics_activity_snapshots",
+        "before": 807,
+        "after": 807,
+        "changedOrMissing": 739
+      },
+      {
+        "table": "health_fetches",
+        "before": 823,
+        "after": 823,
+        "changedOrMissing": 224
+      },
+      {
+        "table": "health_observations",
+        "before": 1401,
+        "after": 1401,
+        "changedOrMissing": 439
+      },
+      {
+        "table": "runna_plan",
+        "before": 188,
+        "after": 188,
+        "changedOrMissing": 134
+      }
+    ],
+    "fieldAudit": {
+      "analytics_activity_coverage": {
+        "preservedKeys": 417,
+        "changedFields": {
+          "fetched_at": 365
+        }
+      },
+      "analytics_activity_snapshots": {
+        "preservedKeys": 807,
+        "changedFields": {
+          "fetched_at": 739
+        }
+      },
+      "health_fetches": {
+        "preservedKeys": 823,
+        "changedFields": {
+          "attempted_at": 224
+        }
+      },
+      "health_observations": {
+        "preservedKeys": 1401,
+        "changedFields": {
+          "fetched_at": 439
+        }
+      },
+      "runna_plan": {
+        "preservedKeys": 188,
+        "changedFields": {
+          "last_seen": 134
+        }
+      }
+    }
+  },
+  "sourceCommit": "781023eb6dd4d70bfc05d547ae9469d8df640941",
+  "previousReleaseId": "GPS-20261212-stock-polish-01",
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "backend": 325,
+    "chromium": 365,
+    "isolatedChromiumShards": [
+      97,
+      77,
+      47,
+      75,
+      69
+    ],
+    "targetedFirefox": 26,
+    "screenWidths": [
+      320,
+      360,
+      390,
+      430,
+      768,
+      1366,
+      1920
+    ],
+    "frontendEntrySha256": "e504bcbe522688eecc1c3d4120c9de49e332c69041c012d796c9e35293cec0da"
+  },
+  "productionSmoke": {
+    "loopback": "passed",
+    "tailscale": "passed",
+    "scenario": "read-only, v1, auto and manual 7/28/56/84 days, previous intake, Runna and Garmin, 28/90 day evidence",
+    "httpErrors": 0,
+    "consoleErrors": 0
+  }
+}
