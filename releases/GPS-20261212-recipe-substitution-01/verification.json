@@ -1,0 +1,21 @@
+{
+  "releaseId": "GPS-20261212-recipe-substitution-01",
+  "verifiedAt": "2026-12-12T11:25:45.974491+01:00",
+  "filesPerOrigin": 116,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2342,
+  "backendRestart": true,
+  "schemaChange": false,
+  "substitutionValidation": {
+    "loopback": 422,
+    "tailscale": 422
+  },
+  "productionFrontendSmoke": {
+    "browser": "Chromium",
+    "passed": 3,
+    "apiResponses": "simulated"
+  }
+}
