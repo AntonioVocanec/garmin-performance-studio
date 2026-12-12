@@ -1,0 +1,120 @@
+{
+  "releaseId": "GPS-20261212-micro-bars-01",
+  "verifiedAt": "2026-12-12T15:56:46.383757+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2673,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 32,
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "targetedChromium": 44,
+    "targetedFirefox": 44,
+    "testedWidths": [
+      320,
+      360,
+      390,
+      430,
+      768,
+      862,
+      1440
+    ],
+    "specs": [
+      "nutrition.spec.ts",
+      "supplements.spec.ts",
+      "nutrition-photo.spec.ts",
+      "energy-balance.spec.ts",
+      "nutrition-energy-card.spec.ts"
+    ],
+    "backendNutrition": 121,
+    "backendSupplements": 16
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 862,
+      "htmlHash": true,
+      "summaryRows": 8,
+      "allRows": 22,
+      "checkedDailyAmountsAndPercentages": 6,
+      "sourceBreakdowns": 2,
+      "help": true,
+      "energyTabReturn": true,
+      "nutritionWrites": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "width": 390,
+      "htmlHash": true,
+      "summaryRows": 8,
+      "allRows": 22,
+      "checkedDailyAmountsAndPercentages": 6,
+      "sourceBreakdowns": 2,
+      "help": true,
+      "energyTabReturn": true,
+      "nutritionWrites": 0,
+      "errors": []
+    }
+  },
+  "previousTab": {
+    "retainedExpandedDetail": true,
+    "trends": true,
+    "errors": [],
+    "writes": 0
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 46,
+    "differences": [
+      {
+        "table": "runna_plan",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "health_observations",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "health_fetches",
+        "delta": 0,
+        "missingKeys": 0
+      }
+    ]
+  },
+  "syncTimestampChanges": {
+    "runna_plan": {
+      "last_seen": 134
+    },
+    "health_observations": {
+      "fetched_at": 313
+    },
+    "health_fetches": {
+      "attempted_at": 140
+    }
+  },
+  "backup": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "snapshotSha256": "dd5f338d61925d7c6b05abd0fbb4d63dac8852f55b190d1cb2323239de0b2c0d"
+  },
+  "serverLog": {
+    "lines": 479,
+    "tracebacks": 0,
+    "exceptions": 0,
+    "http5xx": 0,
+    "started": false,
+    "diagnosticsAt": "2026-12-12T15:56:45+01:00",
+    "uptimeSeconds": 3963
+  },
+  "physicalPhone": "OPEN"
+}
