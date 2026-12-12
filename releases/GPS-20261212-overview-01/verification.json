@@ -1,0 +1,61 @@
+{
+  "releaseId": "GPS-20261212-overview-01",
+  "verifiedAt": "2026-12-12T08:54:53.543257+01:00",
+  "resources": {
+    "loopback": {
+      "files": 111,
+      "previousHashedAssetsRetainedOnDisk": 2255,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 111,
+      "previousHashedAssetsRetainedOnDisk": 2255,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 21,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 49,
+    "unchangedTables": 48,
+    "concurrentDifferences": [
+      "activity_reviews"
+    ],
+    "reviewComparison": {
+      "rowsBefore": 9,
+      "rowsAfter": 9,
+      "removed": 0,
+      "changedRatings": 0,
+      "changedCheckTimestamps": 5
+    }
+  },
+  "smoke": {
+    "loopback": {
+      "overviewSections": 4,
+      "watchRatings": true,
+      "calendarBlocks": 3,
+      "recoveryHistory": true,
+      "historyNavigation": true,
+      "errors": 0
+    },
+    "tailscale": {
+      "overviewSections": 4,
+      "watchRatings": true,
+      "calendarBlocks": 3,
+      "recoveryHistory": true,
+      "historyNavigation": true,
+      "errors": 0
+    }
+  },
+  "previousTab": "pass",
+  "qa": {
+    "backend": 314,
+    "chromiumTargeted": 101,
+    "firefoxTargeted": 13,
+    "typecheckErrors": 0,
+    "unrelatedWarnings": 2,
+    "productionBuild": "pass",
+    "physicalMobile": "open"
+  }
+}
