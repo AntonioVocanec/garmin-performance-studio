@@ -8,10 +8,14 @@ test('patterns only load on disclosure and keep the latest period and date',asyn
   calls.push(route.request().url());
   const response=await route.fetch();
   if(calls.length===1)await new Promise(r=>setTimeout(r,350));
-  await route.fulfill({response}).catch(()=>{});
+  const payload=await response.json();
+  for(const row of payload.rows){
+    Object.assign(row.health.sleepSeconds.reference,{current:23400,median28d:27000,delta:-3600});
+  }
+  await route.fulfill({response,json:payload}).catch(()=>{});
  });
  await page.goto('/#nutrition-trends');
- const summary=page.locator('summary').filter({hasText:'Prehrana, oporavak i izvedba'});
+ const summary=page.locator('summary').filter({hasText:'Povijest prehrane i oporavka'});
  await expect(summary).toBeVisible();
  expect(calls).toHaveLength(0);
  await summary.focus();await summary.press('Enter');
@@ -20,6 +24,7 @@ test('patterns only load on disclosure and keep the latest period and date',asyn
  const dates=panel.getByLabel('Datum oporavka i izvedbe');
  await expect(dates.locator('option')).toHaveCount(90);
  await dates.selectOption({index:2});
+ await expect(panel).toContainText('Trajanje sna · 6 h 30 min · osobni medijan 7 h 30 min · odstupanje −1 h 0 min');
  await panel.getByText('Opisne usporedbe unosa').click();
  await expect(panel).toContainText('dokumentiranih dana');
  expect(calls).toHaveLength(2);
