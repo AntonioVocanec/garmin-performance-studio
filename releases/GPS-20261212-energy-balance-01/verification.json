@@ -1,0 +1,196 @@
+{
+  "releaseId": "GPS-20261212-energy-balance-01",
+  "verifiedAt": "2026-12-12T14:12:31.114538+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2544,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 35,
+  "qa": {
+    "unitTests": 326,
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "testedArtifactSha256Match": true,
+    "pairedNavigationMs": [
+      {
+        "new": 245,
+        "old": 213
+      },
+      {
+        "old": 205,
+        "new": 221
+      },
+      {
+        "new": 221,
+        "old": 230
+      },
+      {
+        "old": 204,
+        "new": 222
+      },
+      {
+        "new": 227,
+        "old": 211
+      },
+      {
+        "old": 208,
+        "new": 222
+      },
+      {
+        "new": 244,
+        "old": 209
+      },
+      {
+        "old": 216,
+        "new": 231
+      }
+    ],
+    "passedOnRerun": [],
+    "chromium": 372,
+    "isolatedChromiumShards": [
+      97,
+      53,
+      76,
+      75,
+      71
+    ],
+    "targetedFirefox": 42,
+    "screenWidths": [
+      320,
+      360,
+      390,
+      430,
+      768,
+      1024,
+      1440,
+      1920
+    ],
+    "before": {
+      "readyMs": [
+        426,
+        256,
+        242
+      ],
+      "medianMs": 256,
+      "apiRequests": [
+        "/api/nutrition/profile",
+        "/api/nutrition/diary",
+        "/api/nutrition/energy"
+      ],
+      "modeRequests": null,
+      "firstOpen": null,
+      "repeatOpenRequests": null
+    },
+    "after": {
+      "readyMs": [
+        389,
+        260,
+        260
+      ],
+      "medianMs": 260,
+      "apiRequests": [
+        "/api/nutrition/profile",
+        "/api/nutrition/diary",
+        "/api/nutrition/energy"
+      ],
+      "modeRequests": 0,
+      "firstOpen": [
+        "/api/nutrition/analytics",
+        "/api/nutrition/trends/expenditure"
+      ],
+      "repeatOpenRequests": 0
+    }
+  },
+  "firstBrowserSmoke": {
+    "loopback": {
+      "width": 1440,
+      "goalAvailable": false,
+      "spendingAvailable": true,
+      "exact": true,
+      "details": 3,
+      "weeklyRows": 7,
+      "weeklyDataCrossChecked": true,
+      "cumulativeCrossChecked": true,
+      "partial": false,
+      "tabRoundTrip": true,
+      "nutritionWrites": 0,
+      "externalRequests": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "width": 390,
+      "goalAvailable": true,
+      "spendingAvailable": true,
+      "exact": true,
+      "details": 3,
+      "weeklyRows": 7,
+      "weeklyDataCrossChecked": true,
+      "cumulativeCrossChecked": true,
+      "partial": false,
+      "tabRoundTrip": true,
+      "nutritionWrites": 0,
+      "externalRequests": 0,
+      "errors": []
+    }
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 1440,
+      "goalAvailable": true,
+      "spendingAvailable": true,
+      "exact": true,
+      "details": 3,
+      "weeklyRows": 7,
+      "weeklyDataCrossChecked": true,
+      "cumulativeCrossChecked": true,
+      "partial": false,
+      "tabRoundTrip": true,
+      "nutritionWrites": 0,
+      "externalRequests": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "width": 390,
+      "goalAvailable": true,
+      "spendingAvailable": true,
+      "exact": true,
+      "details": 3,
+      "weeklyRows": 7,
+      "weeklyDataCrossChecked": true,
+      "cumulativeCrossChecked": true,
+      "partial": false,
+      "tabRoundTrip": true,
+      "nutritionWrites": 0,
+      "externalRequests": 0,
+      "errors": []
+    }
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "backup": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "snapshotSha256": "f583639d2cbb7d99a9e2e485e33da21c510f26ebd5778f6b8e9acecb5af92745"
+  },
+  "serverLog": {
+    "lines": 578,
+    "tracebacks": 0,
+    "exceptions": 0,
+    "http5xx": 0,
+    "started": true,
+    "diagnosticsAt": "2026-12-12T14:12:28+01:00",
+    "uptimeSeconds": 1
+  },
+  "physicalPhone": "OPEN"
+}
