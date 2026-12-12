@@ -4,6 +4,7 @@
  import {onMount,tick} from 'svelte';
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
  import StockSection from './StockSection.svelte';
+ import ShoppingLists from './ShoppingLists.svelte';
  import AddLabel from './AddLabel.svelte';
  import DaySkeleton from './DaySkeleton.svelte';
  import {delayedDayFeedback} from '../lib/dayLoading';
@@ -12,7 +13,7 @@
  import {DashboardApiError, zagrebToday as receiptToday} from '../lib/api';
  import CatalogFoodIcon from './CatalogFoodIcon.svelte';
  import {recipeIcon} from './recipeIcons';
- import {nutritionApi as api,readProfile,readDiary,type prepareDiary,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
+ import {nutritionApi as api,readProfile,readDiary,type prepareDiary,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import TrendEnergy from './TrendEnergy.svelte';
@@ -76,7 +77,7 @@
  let panelHeight=$state<number>(), mealsHeight=$state<number>();
  const slowDayMessage='Čekamo odgovor poslužitelja za dnevnik odabranog dana.';
 
- let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),lists=$state<Shopping[]>([]),energy=$state<Energy|null>(null);
+ let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),energy=$state<Energy|null>(null);
  let stockDate=$state('');
  let trendsRevision=$state(0),sourceRefresh=$state(0);
  let history=$state<{id:string;operation_id:string;created_at:string;reason:string;delta:number;reversed_by:string|null}[]>([]);
@@ -119,7 +120,9 @@
  let prepOptionalPositions=$state<number[]>([]);
  let schedule=$state<{id:string;planned_date:string;name:string;recipe_version_id:string;portions:number}[]>([]);
  let consumption=$state<ConsumptionReport|null>(null);
- let consumptionListSaved=$state(false);
+ let consumptionError=$state('');
+ let shoppingOpen=$state(false);
+ let shoppingUpdate=$state<{focusId?:string}>({});
  let scheduleId=$state<string|null>(null),plannedPrepDate=$state('');
  let shoppingPreview=$state<{items:ShoppingPreviewItem[];token:string}|null>(null);
  let shoppingStart=$state(''),shoppingEnd=$state('');
@@ -136,7 +139,7 @@
  let aiUndo=$state<{id:string;recipe:AiRecipeDraft['recipe']}|null>(null);
  let aiRevision=0;
  let controller:AbortController|undefined,energyController:AbortController|undefined;
- const titles:Record<string,string>={overview:'Moj dan',trends:'Trendovi prehrane',consumption:'Potrošnja zaliha',recipes:'Recepti',prep:'Meal Prep',portions:'Gotove porcije','ai-recipes':'AI recepti',inventory:'Zalihe',shopping:'Kupovina',catalog:'Katalog namirnica','inventory-history':'Povijest inventara'};
+ const titles:Record<string,string>={overview:'Moj dan',trends:'Trendovi prehrane',consumption:'Potrošnja zaliha',recipes:'Recepti',prep:'Meal Prep',portions:'Gotove porcije','ai-recipes':'AI recepti',inventory:'Zalihe',catalog:'Katalog namirnica','inventory-history':'Povijest inventara'};
  let mealDialog: HTMLDialogElement;
  let completionSummary=$state<DiaryCompletionSummary|null>(null);
  let completionTrigger:HTMLElement|null=null;
@@ -345,7 +348,8 @@
    loading=true;error='';
  if(view==='consumption'){
    consumption=null;
-   consumptionListSaved=false;
+   consumptionError='';
+   shoppingUpdate={};
    const end=requestedDate>receiptToday()?receiptToday():requestedDate;
    try{
      const report=await api<ConsumptionReport>(`/inventory/consumption?end=${end}`,'GET',undefined,signal);
@@ -354,7 +358,7 @@
        consumption=report;
      }
    }catch(e){
-     if(!signal.aborted&&revision===contextRevision)error=e instanceof Error?e.message:String(e);
+     if(!signal.aborted&&revision===contextRevision)consumptionError=e instanceof Error?e.message:String(e);
    }finally{if(!signal.aborted&&revision===contextRevision)loading=false}
    return;
  }
@@ -403,13 +407,12 @@
  const asOf=view==='portions'?requestedDate:receiptToday();
  const get=<T,>(path:string)=>api<T>(path,'GET',undefined,signal);
  try{
-   const [catalogue,savedRecipes,stock,settings,shopping,changes,planned]=await Promise.all([
-     ['inventory','catalog','shopping','recipes','prep'].includes(view)?get<Food[]>('/foods'):undefined,
+   const [catalogue,savedRecipes,stock,settings,changes,planned]=await Promise.all([
+     ['inventory','catalog','recipes','prep'].includes(view)?get<Food[]>('/foods'):undefined,
      ['recipes','prep'].includes(view)?get<Recipe[]>('/recipes'):undefined,
      view==='portions'?get<Lot[]>(`/inventory?asOf=${asOf}`):
        ['inventory','recipes'].includes(view)?get<Lot[]>('/inventory'):undefined,
      ['recipes','ai-recipes','prep','portions'].includes(view)?readProfile(signal,forceEnergy):undefined,
-     view==='shopping'?get<Shopping[]>('/shopping/lists'):undefined,
      view==='inventory-history'?get<typeof history>('/inventory/history'):undefined,
      view==='prep'?get<typeof schedule>('/prep/schedule'):undefined,
    ]);
@@ -421,7 +424,6 @@
      profile=settings;
      if(view==='prep'&&!prepQuantity&&settings.prepPortions)prepQuantity=String(settings.prepPortions);
    }
-   if(shopping)lists=shopping;
    if(changes)history=changes;
    if(planned)schedule=planned;
  }catch(e){
@@ -612,23 +614,33 @@
        },
      });
  }
- async function saveConsumptionShopping(items:{foodId:string;quantity:string}[]){
-   if(!consumption||consumptionListSaved)return;
-   const end=consumption.end;
-   await action(()=>api('/shopping/lists/from-consumption','POST',{end,items}),{
-       apply:()=>{consumptionListSaved=true},
-       reloadAfterSuccess:false,
-     });
+ // Refresh just the shopping lists so editing one never resets the 30-day selection.
+ async function createShoppingList(path:string,body?:object){
+   let saved=false;
+   await action(()=>api<{id:string}>('/shopping/lists'+path,'POST',body),{
+     reloadAfterSuccess:false,
+     apply:({id})=>{
+       saved=true;
+       invalidateShopping();
+       shoppingOpen=true;
+       shoppingUpdate={focusId:id};
+     },
+     onError:e=>{if(e instanceof DashboardApiError&&e.status===409)invalidateShopping()},
+   });
+   return saved;
  }
- async function createEmptyShopping(){
-   await action(()=>api('/shopping/lists/empty','POST'));
+ async function saveConsumptionShopping(items:{foodId:string;quantity:string}[]){
+   if(!consumption)return false;
+   return createShoppingList('/from-consumption',{end:consumption.end,items});
  }
  async function saveShopping(){
    if(!shoppingPreview||!shoppingRangeValid)return;
-   const body={...shoppingRange,previewToken:shoppingPreview.token};
-   await action(()=>api('/shopping/lists','POST',body),{
-     apply:invalidateShopping,
-     onError:e=>{if(e instanceof DashboardApiError&&e.status===409)invalidateShopping()},
+   await createShoppingList('',{...shoppingRange,previewToken:shoppingPreview.token});
+ }
+ async function updateShopping(work:()=>Promise<unknown>){
+   await action(work,{
+     reloadAfterSuccess:false,
+     apply:()=>{invalidateShopping();shoppingUpdate={}},
    });
  }
  function navigate(){
@@ -636,7 +648,11 @@
    active=document.querySelector<HTMLElement>('main.shell')?.dataset.activeView==='nutrition';
    if(!active)return;
    view=nutritionViewForHash(location.hash);
-   if(previousView!==view||wasActive!==active)clearNotices();
+   if(previousView!==view||wasActive!==active){
+     clearNotices();
+     shoppingOpen=false;
+   }
+   if(location.hash==='#nutrition-shopping')shoppingOpen=true;
    if(!wasActive && isDailyView && diary?.date===date && freshDaily<Diary>('diary:'+date)
        && freshDaily<Profile>('profile') && (date>receiptToday()||freshDaily<Energy>('energy:'+date))){
      diary=freshDaily<Diary>('diary:'+date)!;
@@ -669,7 +685,7 @@
    resetDateInputs();
    navigate();
    const captureNutrition = () => active ? {
-     view, nutrientTab, search, recipeFilter, recipeOpen,
+     view, nutrientTab, search, recipeFilter, recipeOpen, shoppingOpen,
      recipeDraft:view==='recipes' && !savingRecipe ? recipeDraft : null,
      ai:view==='ai-recipes' ? {aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo} : null,
      edit:view==='recipes' && recipeDialog?.open && !savingRecipe ? recipeEdit : null,
@@ -684,6 +700,7 @@
    const saved = takeCheckpoint<ReturnType<typeof captureNutrition>>('nutrition');
    if (saved && saved.view===view) {
      nutrientTab=saved.nutrientTab;
+     if(view==='consumption' && saved.shoppingOpen)shoppingOpen=true;
      if(dailyDraft?.gallery&&isDailyView){photoMeal=dailyDraft.gallery.meal;selectedPhoto=dailyDraft.gallery.selected;}
      if(saved.ai){
        ({aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo}=saved.ai);
@@ -1162,7 +1179,6 @@
    });
    return problem;
  }
- async function purchase(e:SubmitEvent,item:Shopping['items'][number]){e.preventDefault();const f=new FormData(e.currentTarget as HTMLFormElement);await action(()=>api('/shopping/receive','POST',{itemId:item.id,quantity:String(f.get('quantity')),location:String(f.get('location')),cost:String(f.get('cost'))||null,expectedVersion:item.version,receivedOn:String(f.get('receivedOn'))||null}))}
  async function previewPrep(e:SubmitEvent){
   e.preventDefault();
   const body={...prepBody,optionalIngredientPositions:[...prepBody.optionalIngredientPositions]};
@@ -1724,42 +1740,55 @@
    {/each}
  </div>
  {:else if view==='consumption'}
+ <section id="nutrition-shopping" class="shopping" aria-label="Kupovina">
+   <button type="button" class="shopping-toggle" aria-expanded={shoppingOpen} aria-controls="shopping-content"
+     onclick={()=>{shoppingOpen=!shoppingOpen;shoppingUpdate={}}}>
+     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+       stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+       <path d="M2 3h3l3 13h11l3-10H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>
+     </svg>
+     Popisi za kupovinu
+   </button>
+   <div id="shopping-content" hidden={!shoppingOpen}>
+     {#if shoppingOpen}
+       <button class="btn" type="button" disabled={busy} onclick={()=>createShoppingList('/empty')}>Novi prazan popis</button>
+       <ShoppingLists update={shoppingUpdate} {busy} {calendarDay} onwrite={updateShopping}/>
+       <article class="panel">
+         <h3 id="nutrition-shopping-builder" tabindex="-1">Manjkovi za odabrano razdoblje</h3>
+         <form class="nutrition-form" onsubmit={previewShopping}>
+           <div class="nutrition-fields">
+             <label>Početak razdoblja<input type="date" required bind:value={shoppingStart} oninput={invalidateShopping}/></label>
+             <label>Kraj razdoblja<input type="date" required min={shoppingStart} bind:value={shoppingEnd} oninput={invalidateShopping}/></label>
+           </div>
+           <button class="btn" disabled={busy||!shoppingRangeValid}>Izračunaj manjkove</button>
+         </form>
+         {#if shoppingPreview}
+           {#if !shoppingPreview.items.length}
+             <p>Nema izračunatih manjkova za odabrano razdoblje.</p>
+             <p class="quiet">Možeš izraditi praznu listu i ručno dodati namirnice.</p>
+           {/if}
+           {#each shoppingPreview.items as item}
+             <p>{item.name}: nedostaje {fmt(item.quantity,3)} {item.unit} · {fmt(item.cost,2)} EUR · cijena {item.priceDate??'nepoznata'}</p>
+           {/each}
+           <button class="btn" disabled={busy} onclick={saveShopping}>{shoppingPreview.items.length?'Spremi novu listu':'Izradi praznu listu'}</button>
+         {/if}
+       </article>
+     {/if}
+   </div>
+ </section>
  {#if loading}
    <p class="quiet" role="status">Učitavam potrošnju zaliha…</p>
+ {:else if consumptionError}
+   <div class="nutrition-notice error" role="alert">
+     <p>Ne mogu učitati potrošnju zaliha. {consumptionError}</p>
+     <button type="button" class="btn" disabled={busy} onclick={()=>load()}>Ponovno učitaj potrošnju</button>
+   </div>
  {:else if consumption}
    {#await import('./NutritionConsumption.svelte')}
      <p class="quiet" role="status">Učitavam…</p>
-     {:then tool}<tool.default report={consumption} {busy} saved={consumptionListSaved} oncreate={saveConsumptionShopping}/>
+     {:then tool}<tool.default report={consumption} {busy} oncreate={saveConsumptionShopping}/>
      {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}
  {/if}
- {:else if view==='shopping'}
- <div class="nutrition-actions">
-   <a class="btn nutrition-link nutrition-primary" href="#nutrition-consumption">Izradi popis iz potrošnje</a>
-   <button class="btn" type="button" disabled={busy||loading} onclick={createEmptyShopping}>Novi prazan popis</button>
- </div>
- {#each lists as list (list.id)}<article class="panel"><h3>{list.name}</h3><details><summary>Ručno dodaj namirnicu</summary><form class="nutrition-form" onsubmit={(e)=>{e.preventDefault();const f=new FormData(e.currentTarget as HTMLFormElement);void action(()=>api(`/shopping/lists/${list.id}/items`,'POST',{foodId:String(f.get('foodId')),quantity:String(f.get('quantity')),packageSize:String(f.get('packageSize'))||null}))}}><label>Namirnica<select name="foodId" required><option value="">Odaberi</option>{#each foods as f}<option value={f.id}>{f.name} · {f.unit}</option>{/each}</select></label><label>Količina<input name="quantity" required inputmode="decimal"/></label><label>Veličina pakiranja<input name="packageSize" inputmode="decimal"/></label><button class="btn" disabled={busy}>Dodaj na listu</button></form></details>{#each list.items as item (item.id)}<details class="nutrition-notice"><summary>{item.name} · {fmt(item.quantity,3)} {item.unit} · {item.received?'zaprimljeno':item.checked?'kupljeno':'za kupnju'}</summary>
- {#if !item.received}<form class="nutrition-form" onsubmit={(e)=>{e.preventDefault();const f=new FormData(e.currentTarget as HTMLFormElement);void action(()=>api(`/shopping/items/${item.id}`,'PATCH',{quantity:String(f.get('quantity')),packageSize:String(f.get('packageSize'))||null,checked:f.get('checked')==='on',expectedVersion:item.version}))}}><label>Potrebna količina<input name="quantity" value={item.quantity} required inputmode="decimal"/></label><label>Veličina pakiranja<input name="packageSize" value={item.packageSize??''} inputmode="decimal"/></label>{#if item.packageSize}<p>Pakiranja: {fmt(Math.ceil(Number(item.quantity)/Number(item.packageSize)),0)}</p>{/if}<label class="nutrition-check"><input type="checkbox" name="checked" checked={item.checked}/>Kupljeno (još ne mijenja inventar)</label><button class="btn" disabled={busy}>Spremi stavku</button></form>
- <details><summary>Zaprimi kupljeno u inventar</summary>{#if item.archived}<p class="quiet">Primitak vraća namirnicu u aktivni katalog.</p>{/if}<form class="nutrition-form" onsubmit={(e)=>purchase(e,item)}><label>Datum stvarnog primitka<input type="date" name="receivedOn" value={calendarDay} required/></label><label>Stvarno primljena količina · {item.unit==='piece'?'kom':item.unit==='portion'?'porcija':item.unit}<input name="quantity" value={item.quantity} required inputmode="decimal"/></label><label>Lokacija<select name="location">{#each Object.entries(locationLabels) as [k,l]}<option value={k}>{l}</option>{/each}</select></label><label>Ukupna cijena · EUR<input name="cost" inputmode="decimal"/></label><button class="btn" disabled={busy}>Potvrdi prijem u inventar</button></form></details>{/if}</details>{/each}</article>{:else}<article class="panel">Nema spremljenih popisa za kupovinu.</article>{/each}
- <article class="panel">
-   <h3 id="nutrition-shopping-builder" tabindex="-1">Manjkovi za odabrano razdoblje</h3>
-   <form class="nutrition-form" onsubmit={previewShopping}>
-     <div class="nutrition-fields">
-       <label>Početak razdoblja<input type="date" required bind:value={shoppingStart} oninput={invalidateShopping}/></label>
-       <label>Kraj razdoblja<input type="date" required min={shoppingStart} bind:value={shoppingEnd} oninput={invalidateShopping}/></label>
-     </div>
-     <button class="btn" disabled={busy||!shoppingRangeValid}>Izračunaj manjkove</button>
-   </form>
-   {#if shoppingPreview}
-     {#if !shoppingPreview.items.length}
-       <p>Nema izračunatih manjkova za odabrano razdoblje.</p>
-       <p class="quiet">Možeš izraditi praznu listu i ručno dodati namirnice.</p>
-     {/if}
-     {#each shoppingPreview.items as item}
-       <p>{item.name}: nedostaje {fmt(item.quantity,3)} {item.unit} · {fmt(item.cost,2)} EUR · cijena {item.priceDate??'nepoznata'}</p>
-     {/each}
-     <button class="btn" disabled={busy} onclick={saveShopping}>{shoppingPreview.items.length?'Spremi novu listu':'Izradi praznu listu'}</button>
-   {/if}
- </article>
  {/if}
  {/if}
  {#if photoMeal}
@@ -2177,4 +2206,19 @@
  .nutrition-fields.entry-fields {grid-template-columns:minmax(0,1fr);align-items:start;gap:.75rem}
  .entry-fields > h4 {margin:0}
  .nutrition-delete-entry {border-color:#b56b6b;color:#ffb1b1}
+ .shopping {width:100%;max-width:52rem;min-width:0}
+ .shopping-toggle {
+   display:flex;align-items:center;gap:.7rem;width:100%;min-height:48px;
+   padding:.8rem 1rem;border-radius:14px;border:1px solid var(--line);
+   color:var(--text);background:var(--surface);font:inherit;font-weight:650;cursor:pointer;
+ }
+ .shopping-toggle svg {color:var(--cyan)}
+ .shopping-toggle::after {
+   content:'';margin-left:auto;width:.5rem;height:.5rem;border:solid var(--cyan);
+   border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-2px,-2px)
+ }
+ .shopping-toggle[aria-expanded=true]::after {transform:rotate(225deg) translate(-2px,-2px)}
+ .shopping-toggle:is(:hover,[aria-expanded=true]) {border-color:color-mix(in srgb,var(--cyan) 55%,var(--line))}
+ #shopping-content:not([hidden]) {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:12px}
+ #shopping-content > button {justify-self:start}
 </style>

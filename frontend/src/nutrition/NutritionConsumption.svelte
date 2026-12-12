@@ -2,11 +2,10 @@
   import {fmt, type ConsumptionReport} from '../lib/nutritionApi';
   import FoodIcon from './FoodIcon.svelte';
 
-  let {report,busy,saved,oncreate}: {
+  let {report,busy,oncreate}: {
     report: ConsumptionReport;
     busy: boolean;
-    saved: boolean;
-    oncreate: (items:{foodId:string;quantity:string}[])=>Promise<void>;
+    oncreate: (items:{foodId:string;quantity:string}[])=>Promise<boolean>;
   } = $props();
   let selected = $state<string[]>([]);
   const items = $derived(report.items.filter(item=>selected.includes(item.foodId))
@@ -36,43 +35,33 @@
   {#if !report.items.length}
     <p class="nutrition-notice">U ovom razdoblju nema evidentirane potrošnje zaliha.</p>
   {:else}
-    {#if !saved}
-      <p class="quiet">Označi namirnice za kupovinu. Količine možeš urediti na popisu.</p>
-    {/if}
+    <p class="quiet">Označi namirnice za kupovinu. Količine možeš urediti na popisu.</p>
     {#each groups as group (group.id)}
       {#if group.items.length}
         <h4 id={'consumption-unit-'+group.id}>{group.label}</h4>
         <ul aria-labelledby={'consumption-unit-'+group.id}>
           {#each group.items as item (item.foodId)}
             <li>
-              {#if saved}
-                <div class="item">{@render itemInfo(item,group.suffix)}</div>
-              {:else}
-                <label class="item">
-                  <input type="checkbox" aria-label={item.name} bind:group={selected} value={item.foodId}
-                    disabled={busy||(selected.length>=100&&!selected.includes(item.foodId))}/>
-                  {@render itemInfo(item,group.suffix)}
-                </label>
-              {/if}
+              <label class="item">
+                <input type="checkbox" aria-label={item.name} bind:group={selected} value={item.foodId}
+                  disabled={busy||(selected.length>=100&&!selected.includes(item.foodId))}/>
+                {@render itemInfo(item,group.suffix)}
+              </label>
             </li>
           {/each}
         </ul>
       {/if}
     {/each}
     <div class="nutrition-actions consumption-shopping">
-      {#if saved}
-        <a class="btn nutrition-link nutrition-primary" href="#nutrition-shopping">Otvori kupovinu</a>
-      {:else}
-        <button class="btn nutrition-primary" type="button" disabled={busy||!items.length}
-          onclick={()=>oncreate(items)}>
-          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M2 3h3l3 13h11l3-10H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>
-          </svg>
-          Izradi popis za kupovinu
-        </button>
-        <span class="selection" role="status">Odabrano {selected.length} / {Math.min(100,report.items.length)}</span>
-      {/if}
+      <button class="btn nutrition-primary" type="button" disabled={busy||!items.length}
+        onclick={async()=>{if(await oncreate(items))selected=[]}}>
+        <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 3h3l3 13h11l3-10H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/>
+        </svg>
+        Izradi popis za kupovinu
+      </button>
+      <span class="selection" role="status">Odabrano {selected.length} / {Math.min(100,report.items.length)}</span>
     </div>
     <details>
       <summary>Kako se računa potrošnja?</summary>
@@ -91,11 +80,11 @@
   h4 {margin:1.2rem 0 .45rem; color:var(--muted); font-size:var(--text-detail); font-weight:600}
   ul {margin:0; padding:0; list-style:none; border:1px solid var(--line); border-radius:14px; background:var(--surface)}
   li + li {border-top:1px solid var(--line)}
-  .item {display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
+  .item {display:grid; grid-template-columns:auto auto minmax(0,1fr) auto; align-items:center;
     padding:.85rem 1rem; gap:.85rem; color:var(--text); font-size:1rem; line-height:1.4}
   li:first-child .item {border-radius:13px 13px 0 0}
   li:last-child .item {border-end-start-radius:13px; border-end-end-radius:13px}
-  label.item {grid-template-columns:auto auto minmax(0,1fr) auto; cursor:pointer}
+  label.item {cursor:pointer}
   .item input {width:19px; height:19px; min-height:19px; margin:0; cursor:inherit}
   label:has(:disabled) {cursor:default}
   label:has(:checked) {background:color-mix(in srgb,var(--cyan) 8%,transparent)}
@@ -113,16 +102,13 @@
     .item {--food-icon-size:28px; padding:.75rem .6rem; gap:.5rem; font-size:.92rem}
     .identity {display:contents}
     small {grid-row:2; grid-column:3/-1; margin-top:-4px; font-size:var(--text-caption)}
-    div.item small {grid-column:2/-1}
     .consumption-shopping button {width:100%}
     .selection {margin:auto}
   }
   @container (max-width: 19rem) {
     .item {--food-icon-size:24px}
     .identity strong {grid-column:3/-1}
-    div.item .identity strong {grid-column:2/-1}
     b {grid-row:2; grid-column:3/-1; text-align:left}
-    div.item b {grid-column:2/-1}
     small {grid-row:3}
   }
 </style>

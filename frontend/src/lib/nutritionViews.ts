@@ -25,7 +25,6 @@ export const nutritionGroups = [
     label: "Zalihe",
     primary: { id: "nutrition-inventory", label: "Stanje zaliha" },
     secondary: [
-      { id: "nutrition-shopping", label: "Kupovina" },
       { id: "nutrition-catalog", label: "Katalog" },
       { id: "nutrition-inventory-history", label: "Povijest" },
     ],
@@ -34,6 +33,7 @@ export const nutritionGroups = [
 
 const sectionAliases: Record<string, string> = {
   "nutrition-planner": "nutrition-consumption",
+  "nutrition-shopping": "nutrition-consumption",
   "nutrition-diary": "nutrition-overview",
 };
 

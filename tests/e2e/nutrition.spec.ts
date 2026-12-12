@@ -172,7 +172,7 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
  const stock=await request.get('/api/nutrition/inventory');expect((await stock.json()).data.filter((l:{food_id:string})=>l.food_id===food.id)).toHaveLength(1);
  await openNutritionSection(page, 'shopping');await expect(page.locator('.nutrition')).toContainText(food.name);
  await page.setViewportSize({width:360,height:800});
- const selected=page.locator('.nutrition-subnav a[href="#nutrition-shopping"]');await expect(selected).toHaveAttribute('aria-current','page');
+ const selected=page.locator('.quick-nav a[href="#nutrition-consumption"]');await expect(selected).toHaveAttribute('aria-current','location');
  await expect.poll(()=>selected.evaluate(a=>{const p=a.parentElement!.getBoundingClientRect(),r=a.getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1})).toBeTruthy();
  const bounds=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));expect(bounds.scroll).toBeLessThanOrEqual(bounds.width+1);
  await page.screenshot({path:'tmp/nutrition-shopping-mobile.png',fullPage:false});
@@ -329,7 +329,8 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
   await expect(row).toContainText('300 g');
   await row.getByRole('checkbox',{name:title}).check();
   await report.getByRole('button',{name:'Izradi popis za kupovinu'}).click();
-  await report.getByRole('link',{name:'Otvori kupovinu'}).click();
+  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveAttribute('aria-expanded','true');
+  await expect(page).toHaveURL(/#nutrition-consumption$/);
 
   const item=page.locator('.nutrition details.nutrition-notice').filter({hasText:title});
   await expect(item.locator(':scope > summary')).toContainText('300 g');

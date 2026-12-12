@@ -107,7 +107,12 @@ test('recipe icon search survives a browser freeze and reload without replaying 
 test('each nutrition subsection and each local recovery tab keeps its own selection',async({page})=>{
   test.setTimeout(120000);
   await mockDashboardApi(page);
-  for(const key of ['recipes','ai-recipes','inventory','shopping','catalog','inventory-history']){
+  await page.goto('/#nutrition-consumption');
+  const shopping=page.getByRole('button',{name:'Popisi za kupovinu'});
+  await shopping.click();
+  await suspend(page);await resume(page);await page.reload();
+  await expect(shopping).toHaveAttribute('aria-expanded','true');
+  for(const key of ['recipes','ai-recipes','inventory','catalog','inventory-history']){
     await page.goto('/#nutrition-'+key);
     const current=page.locator('.nutrition-subnav [aria-current=page]');
     await expect(current).toHaveAttribute('href','#nutrition-'+key);

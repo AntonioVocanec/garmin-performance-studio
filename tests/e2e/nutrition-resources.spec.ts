@@ -7,7 +7,8 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
   await mockDashboardApi(page);
   const resources:Record<string,string[]>={
     inventory:['foods','inventory','supplements/catalogue'],
-    shopping:['foods','shopping/lists'],
+    consumption:['inventory/consumption'],
+    shopping:['inventory/consumption','shopping/lists'],
     catalog:['foods'],
     'inventory-history':['inventory/history'],
     recipes:['foods','recipes','inventory','profile'],
@@ -20,6 +21,10 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
   await page.route('**/api/nutrition/**',route=>{
     const path=new URL(route.request().url()).pathname.slice('/api/nutrition/'.length);
     calls.push(path);
+    if(path==='inventory/consumption'){
+      const end=new URL(route.request().url()).searchParams.get('end');
+      return route.fulfill({json:{ok:true,data:{start:end,end,items:[]}}});
+    }
     if(!allowed.includes(path))return route.fulfill({status:503,json:{detail:'Nedostupan izvor'}});
     return route.fulfill({json:{ok:true,data:path==='profile'?{version:1}:[]}});
   });
@@ -28,6 +33,7 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
     allowed=expected;
     await page.goto('/?entry='+section+'#nutrition-'+section);
     await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
+    if(section==='shopping')await expect(page.getByText('Nema spremljenih popisa za kupovinu.')).toBeVisible();
     if(section==='inventory')await expect(page.getByText('Nema spremljenih dodataka.')).toBeVisible();
     await expect(page.locator('.nutrition [role=alert]:visible')).toHaveCount(0);
     expect([...calls].sort(),section).toEqual([...expected].sort());

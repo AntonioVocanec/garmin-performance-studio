@@ -106,7 +106,7 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
     ['inventory','Zalihe','Zalihe'],
     ['catalog','Zalihe','Katalog namirnica'],
     ['inventory-history','Zalihe','Povijest inventara'],
-    ['shopping','Zalihe','Kupovina'],
+    ['shopping','Potrošnja','Potrošnja zaliha'],
   ];
   for (const [section, group, title] of expected) {
     await page.goto('/#nutrition-' + section);
@@ -134,8 +134,9 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
   await expect(toolbar).toHaveText('Trendovi prehrane');
   await page.goto('/#nutrition-shopping');
   await page.reload();
-  await expect(toolbar).toHaveText('Kupovina');
-  await expect(page.getByRole('link', { name: 'Kupovina', exact: true })).toHaveAttribute('aria-current','page');
+  await expect(toolbar).toHaveText('Potrošnja zaliha');
+  await expect(page.getByRole('button',{name:'Novi prazan popis'})).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Potrošnja', exact: true })).toHaveAttribute('aria-current','location');
   const kitchen = navigation.getByRole('link', { name:'Kuhinja' });
   await kitchen.focus();
   await page.keyboard.press('Enter');
@@ -145,7 +146,8 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
   await page.goBack();
   await expect(toolbar).toHaveText('Recepti');
   await page.goBack();
-  await expect(toolbar).toHaveText('Kupovina');
+  await expect(toolbar).toHaveText('Potrošnja zaliha');
+  await expect(page.getByRole('button',{name:'Novi prazan popis'})).toBeVisible();
   await page.goForward();
   await expect(toolbar).toHaveText('Recepti');
   await expect(kitchen).toHaveAttribute('aria-current','location');

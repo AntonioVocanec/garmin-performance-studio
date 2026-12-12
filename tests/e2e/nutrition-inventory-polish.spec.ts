@@ -11,13 +11,13 @@ test('nutrition profile belongs to Moj dan and receiving food stays in stock', a
  const paths=[
   ['trends','Trendovi prehrane'], ['consumption','Potrošnja zaliha'],
   ['recipes','Recepti'], ['ai-recipes','AI recepti'], ['prep','Meal Prep'], ['portions','Gotove porcije'],
-  ['inventory','Zalihe'], ['shopping','Kupovina'], ['catalog','Katalog namirnica'], ['inventory-history','Povijest inventara'],
+  ['inventory','Zalihe'], ['shopping','Potrošnja zaliha'], ['catalog','Katalog namirnica'], ['inventory-history','Povijest inventara'],
  ] as const;
  for(const [section,title] of paths){
   await page.evaluate(id=>location.hash='nutrition-'+id,section);
   await expect(page.getByRole('heading',{name:title,level:2,exact:true})).toBeVisible();
   await expect(profile).toHaveCount(0);
-  const localRefresh=['prep','portions','shopping','catalog','inventory-history'].includes(section);
+  const localRefresh=['prep','portions','catalog','inventory-history'].includes(section);
   await expect(page.getByRole('button',{name:'Osvježi prehranu',exact:true})).toHaveCount(localRefresh?1:0);
   await expect(page.getByRole('button',{name:'Osvježi podatke',exact:true})).toBeVisible();
  }
@@ -55,7 +55,7 @@ test('stock and kitchen subnavigation stays readable and follows the selected pa
  await mockDashboardApi(page);
  const cases = [
   {group:'Zalihe', start:'inventory', links:[
-   ['Stanje zaliha','inventory'], ['Kupovina','shopping'], ['Katalog','catalog'], ['Povijest','inventory-history'],
+   ['Stanje zaliha','inventory'], ['Katalog','catalog'], ['Povijest','inventory-history'],
   ]},
   {group:'Kuhinja', start:'recipes', links:[['Recepti','recipes'], ['AI recepti','ai-recipes']]},
  ] as const;
@@ -65,6 +65,7 @@ test('stock and kitchen subnavigation stays readable and follows the selected pa
    await page.goto('/#nutrition-'+start);
    const nav=page.getByRole('navigation',{name:'Odjeljci · '+group,exact:true});
    const current=nav.locator('[aria-current="page"]');
+   await expect(nav.getByRole('link')).toHaveText(links.map(([label])=>label));
    await expect(current).toHaveText(links[0][0]);
    const bounds=await nav.evaluate(el=>el.getBoundingClientRect().toJSON());
    for(const [label,slug] of links){

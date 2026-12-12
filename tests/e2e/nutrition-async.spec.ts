@@ -6,7 +6,11 @@ test.use({ serviceWorkers: 'block' });
 async function chooseDate(page: Page, date: string) {
   await page.locator('#date').fill(date);
   await page.locator('#date').press('Tab');
-  await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',date);
+  if (new URL(page.url()).hash === '#nutrition-shopping') {
+    await expect(page.locator('.consumption-report time').nth(1)).toHaveAttribute('datetime',date);
+  } else {
+    await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',date);
+  }
 }
 
 const nutrients = { kcal: '100', protein: '10', carbs: '10', fat: '2', fiber: '1' };
