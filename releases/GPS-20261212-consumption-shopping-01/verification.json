@@ -1,0 +1,111 @@
+{
+  "releaseId": "GPS-20261212-consumption-shopping-01",
+  "verifiedAt": "2026-12-12T19:27:23.997293+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2866,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 34,
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "standardRebuildMatchesTestedFiles": true,
+    "targetedChromium": 39,
+    "targetedFirefox": 9,
+    "backend": 13,
+    "suites": [
+      "nutrition-consumption",
+      "nutrition-consumption-shopping",
+      "nutrition-inventory-polish",
+      "nutrition-resources",
+      "nutrition-date",
+      "nutrition-v2-week",
+      "nutrition-month",
+      "nutrition-redesign",
+      "nutrition-ux",
+      "nutrition-async",
+      "nutrition",
+      "background-session"
+    ],
+    "scenarios": [
+      "manual shopping",
+      "shortage preview",
+      "confirmed receipt",
+      "consumption and shopping selection",
+      "retry without duplicate creation",
+      "report unavailable",
+      "legacy links",
+      "session recovery"
+    ]
+  },
+  "browserSmoke": {
+    "loopback": {
+      "widths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "htmlHash": true,
+      "stockNavigation": true,
+      "shoppingPanel": true,
+      "selectionRetained": true,
+      "blankListControl": true,
+      "shortagesControl": true,
+      "legacyLink": true,
+      "nutritionWrites": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "widths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "htmlHash": true,
+      "stockNavigation": true,
+      "shoppingPanel": true,
+      "selectionRetained": true,
+      "blankListControl": true,
+      "shortagesControl": true,
+      "legacyLink": true,
+      "nutritionWrites": 0,
+      "errors": []
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "backup": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "snapshotSha256": "636eb98b96425117f6470b70ed9acedcff3d191fb75f9dab5418f171eba25ec9"
+  },
+  "serverLog": {
+    "lines": 545,
+    "tracebacks": 0,
+    "exceptions": 0,
+    "http5xx": 0,
+    "started": false,
+    "diagnosticsAt": "2026-12-12T19:26:47+01:00",
+    "uptimeSeconds": 1205
+  },
+  "physicalPhone": "OPEN"
+}
