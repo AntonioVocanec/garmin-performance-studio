@@ -1,0 +1,39 @@
+{
+  "releaseId": "GPS-20261212-current-day-01",
+  "verifiedAt": "2026-12-12T11:52:19.363261+01:00",
+  "filesPerOrigin": 116,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2372,
+  "backendRestart": false,
+  "schemaChange": false,
+  "qa": {
+    "python": 320,
+    "svelteCheck": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "build": "passed",
+    "chromium": 356,
+    "parallelProfileConflict": {
+      "status": 409,
+      "serialNutritionSuitePassed": 11
+    },
+    "calendarScenarios": {
+      "chromium": 12,
+      "firefox": 12,
+      "webkit": 12,
+      "mobileEmulation390x844": 12
+    }
+  },
+  "productionFrontendSmoke": {
+    "browser": "Chromium",
+    "apiResponses": "simulated",
+    "passed": {
+      "loopback": 12,
+      "tailscale": 12
+    }
+  }
+}
