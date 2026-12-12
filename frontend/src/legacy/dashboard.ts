@@ -1801,7 +1801,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const sharingDayRead=activeTarget===target && !startup && !forceRefresh;
     const displayed=lastDashboardPayload?.date===target ? lastDashboardPayload : null;
     // A force refresh may already have painted newer readings while its continuation is pending.
-    const snapshot=sharingDayRead && displayed ? displayed : cached ?? previousDaily(key, 5*60_000) ?? displayed;
+    const snapshot=(sharingDayRead || recover) && displayed ? displayed : cached ?? previousDaily(key, 5*60_000) ?? displayed;
     loadSecondary(view,target,forceRefresh && !sharingDayRead);
     if(snapshot) {
       present(snapshot);
@@ -1834,7 +1834,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(snapshot)showDayState("refreshing","Osvježavam podatke za odabrani dan…");
     const button=$("refresh");
     button.disabled=true;
-    if(!changingDay && !startup){
+    if(!changingDay && !startup && !recover){
       $("api-status").innerHTML='<i class="dot"></i>Osvježavanje';
       $("api-status").className="status";
     }
@@ -2197,7 +2197,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(activeView==="nutrition"){
       activeController?.abort();activeTarget=null;
       showDayState(null);
-    }else void load(false);
+    }else void load(false,null,unfinishedDashboard?.date===dateInput.value && !activeTarget);
   });
   $("refresh").addEventListener("click",()=>void load(true));dateInput.addEventListener("change",()=>{
     // Keep the outgoing layout in place under the date mask until the new snapshot is ready.

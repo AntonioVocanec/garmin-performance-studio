@@ -8,7 +8,7 @@
  import {finishSourceRefresh} from '../lib/sourceRefresh';
  import {DashboardApiError, zagrebToday as receiptToday} from '../lib/api';
  import {recipeIcon} from './recipeIcons';
- import {nutritionApi as api,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
+ import {nutritionApi as api,readProfile,readDiary,type prepareDiary,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
@@ -29,6 +29,7 @@
  import CatalogEditor from './LazyCatalogEditor.svelte';
  import BarcodePicker from './BarcodePicker.svelte';
  import NutritionCalendar, {type CalendarPreference} from './NutritionCalendar.svelte';
+ let {openingDay=null}:{openingDay?:ReturnType<typeof prepareDiary>|null}=$props();
  const calendarPreferenceKey='nutrition-calendar-reference';
  let calendarPreference=$state<CalendarPreference>({mode:'garmin',budget:null});
  function saveCalendarPreference(preference:CalendarPreference){
@@ -328,11 +329,15 @@
    diary?.date===date && energy?.date===date && diary.nutrients.kcal!=null && energy.totalCalories!=null
      ? Number(diary.nutrients.kcal)-energy.totalCalories : null
  );
- function readProfile(signal:AbortSignal,force:boolean){
-   return dailyRead('profile',signal,shared=>api<Profile>('/profile','GET',undefined,shared),
-     value=>typeof value?.version==='number',300_000,force);
- }
- async function load(forceEnergy=false){if(!active||!date)return;const requestedDate=date,revision=contextRevision;controller?.abort();controller=new AbortController();const signal=controller.signal;loading=true;error='';
+ async function load(forceEnergy=false){
+   if(!active||!date)return;
+   const requestedDate=date,revision=contextRevision;
+   controller?.abort();
+   const opening=openingDay?.(isDailyView&&!forceEnergy?requestedDate:'');
+   openingDay=null;
+   controller=opening?.controller??new AbortController();
+   const signal=controller.signal;
+   loading=true;error='';
  if(view==='consumption'){
    consumption=null;
    consumptionListSaved=false;
@@ -364,11 +369,10 @@
      ? delayedDayFeedback(signal, phase=>{if(current())dayFeedback=phase})
      : undefined;
    if(isDailyView)void loadEnergy(forceEnergy);
-   const dayProfile=isDailyView ? readProfile(signal,forceEnergy).then(value=>{
+   const dayProfile=isDailyView ? (opening?.profile??readProfile(signal,forceEnergy)).then(value=>{
      if(current()){profile=value;profileReady=true}
    }).catch(e=>report('Profil prehrane',e)) : undefined;
-   const dayDiary=dailyRead('diary:'+requestedDate,signal,shared=>api<Diary>(`/diary?date=${requestedDate}`,'GET',undefined,shared),
-     value=>value.date===requestedDate && !(value.targets?.calorieGoalMode==='garmin' && value.targets.calories==null),60_000,forceEnergy)
+   const dayDiary=(opening?.diary??readDiary(requestedDate,signal,forceEnergy))
      .then(value=>{
        if(value.date!==requestedDate)throw new Error('Datum primljenog dnevnika ne odgovara odabranom danu.');
        return value;

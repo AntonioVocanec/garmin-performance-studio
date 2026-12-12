@@ -44,7 +44,7 @@ test('returning to a cached day after a failed date change restores the whole ov
   expect(dashboardDates).toEqual(['2026-12-09']);
 });
 
-test('changing tabs during a forced continuation keeps the most recent readings', async ({page}) => {
+for(const tab of ['lab','nutrition']) test('keeps new readings across '+tab+' during a forced continuation', async ({page}) => {
   await mockDashboardApi(page);
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
@@ -68,13 +68,15 @@ test('changing tabs during a forced continuation keeps the most recent readings'
     await expect(battery).toHaveText('70');
     await page.locator('#refresh').click();
     await expect(battery).toHaveText('65');
-    await page.locator('#dashboard-tab-lab').click();
+    await expect.poll(()=>reads).toBe(3);
+    await page.locator('#dashboard-tab-'+tab).click();
+    if(tab==='nutrition')await expect(page.locator('.nutrition-day')).toBeVisible();
     await page.locator('#dashboard-tab-overview').click();
     await expect(battery).toBeVisible();
     await expect(battery).toHaveText('65');
   } finally { release(); }
   await expect(battery).toHaveText('64');
-  expect(reads).toBe(3);
+  expect(reads).toBe(tab==='nutrition'?4:3);
 });
 
 for (const [link, target] of [

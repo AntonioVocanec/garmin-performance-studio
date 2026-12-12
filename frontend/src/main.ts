@@ -1,11 +1,11 @@
-import type { InitialDashboard } from './startup';
+import type { FirstView, InitialDashboard } from './startup';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { initializeDashboardViews, viewIsActive, whenDashboardView } from './lib/dashboardViews';
 import { getDashboard } from './lib/api';
 import './analytics/analytics.css';
 
-export function mountDashboard(initial: InitialDashboard) {
+export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   const root = document.getElementById('connectivity-root');
   const shell = document.querySelector<HTMLElement>('main.shell')!;
   const date = document.querySelector<HTMLInputElement>('#date')!;
@@ -36,7 +36,7 @@ export function mountDashboard(initial: InitialDashboard) {
       void opening.response?.catch(() => {});
     }
     try {
-      const {startLegacyDashboard} = await import('./legacy/dashboard');
+      const {startLegacyDashboard} = await (first.dashboard ?? import('./legacy/dashboard'));
       if (shell.dataset.activeView === 'nutrition' || opening.date !== date.value) {
         changed = opening.date !== date.value;
         opening.controller.abort();
@@ -101,7 +101,10 @@ export function mountDashboard(initial: InitialDashboard) {
           events.abort();
         } catch {
           events.abort();
-          if (view === 'nutrition') window.dispatchEvent(new Event('nutrition:initial-error'));
+          if (view === 'nutrition') {
+            if (first.diary) initial.controller.abort();
+            window.dispatchEvent(new Event('nutrition:initial-error'));
+          }
           const retry = document.createElement('button');
           retry.className = 'btn';
           retry.textContent = 'Pokušaj ponovno';
@@ -122,8 +125,13 @@ export function mountDashboard(initial: InitialDashboard) {
   }
 
   mountOnOpen('nutrition', 'nutrition-root', async () => {
-    const {default: component} = await import('./nutrition/NutritionShell.svelte');
-    return target => { target.replaceChildren(); mount(component, {target}); };
+    const {default: component} = await (first.nutrition ?? import('./nutrition/NutritionShell.svelte'));
+    const openingDay = await first.diary;
+    return target => {
+      target.replaceChildren();
+      mount(component, {target, props:{openingDay}});
+      first.diary = null;
+    };
   });
   mountOnOpen('overview', 'weather-root', async () => {
     const {default: component} = await import('./WeatherForecast.svelte');

@@ -169,7 +169,7 @@ export function validateShoppingPreview(value:unknown):ShoppingPreviewItem[]{
 export interface EnergyWorkout {isSauna?:boolean;name:string|null;type:string|null;activeCalories:number|null;calories:number|null}
 export interface Energy {continuation?:string|null;continuationDeferred?:boolean;availabilityReason?:'timeout'|'unavailable'|null;status:string;date:string;source:string;fetchedAt:string|null;activeCalories:number|null;restingCalories:number|null;totalCalories:number|null;localEstimate:number|null;provisional:boolean;workouts?:EnergyWorkout[];workoutStatus?:'available'|'partial'|'unavailable';history?:{date:string;totalCalories:number|null;provisional?:boolean}[];nextRun?:{title?:string;date?:string;distanceKm?:number;durationMinSeconds?:number}|null}
 export interface Overview {diary:Diary;profile:Profile;meals:PlanEntry[];portions:Lot[];lowStock:Food[]}
-import {changedNutrition, dailyRevision} from './dailyNutritionCache';
+import {changedNutrition, dailyRevision, dailyRead, onRemoteNutritionChange} from './dailyNutritionCache';
 const pending = new Map<string,string>();
 const decimalKeys=new Set(['quantity','servingSize','amount','kcal','protein','carbs','fat','fiber','sugars','addedSugars','saturatedFat','calories','portions','gramsPerUnit','minimumQuantity','cost','packageSize','cookedMass','extraCalories','extraCarbs','value','budget']);
 function normalizeDecimals(value:unknown,key=''):unknown {if(typeof value==='string'&&decimalKeys.has(key)&&/^\d+,\d+$/.test(value.trim()))return value.trim().replace(',','.');if(Array.isArray(value))return value.map(v=>normalizeDecimals(v));if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,normalizeDecimals(v,k)]));return value}
@@ -210,6 +210,39 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
   if(pending.get(fingerprint)===key)pending.delete(fingerprint);
   return result.data;
 }
+export function readProfile(signal:AbortSignal, force=false) {
+  return dailyRead('profile',signal,shared=>nutritionApi<Profile>('/profile','GET',undefined,shared),
+    value=>typeof value?.version==='number',300_000,force);
+}
+
+export function readDiary(date:string, signal:AbortSignal, force=false) {
+  return dailyRead('diary:'+date,signal,shared=>nutritionApi<Diary>('/diary?date='+date,'GET',undefined,shared),
+    value=>value.date===date && !(value.targets?.calorieGoalMode==='garmin' && value.targets.calories==null),60_000,force);
+}
+
+// Hand off the same promises even if an error or an incomplete goal arrives before mount.
+export function prepareDiary(date:string, controller:AbortController) {
+  const {signal}=controller;
+  signal.throwIfAborted();
+  const revision=dailyRevision();
+  // Keep cross-tab invalidation active until NutritionShell subscribes.
+  const stop=onRemoteNutritionChange(()=>{});
+  signal.addEventListener('abort',stop,{once:true});
+  const profile=readProfile(signal);
+  const diary=readDiary(date,signal);
+  void profile.catch(()=>{});
+  void diary.catch(()=>{});
+  return (selected:string)=>{
+    signal.removeEventListener('abort',stop);
+    stop();
+    if(signal.aborted || selected!==date || revision!==dailyRevision()){
+      controller.abort();
+      return;
+    }
+    return {controller,profile,diary};
+  };
+}
+
 const numberFormats = new Map<number, Intl.NumberFormat>();
 export function fmt(value: unknown, digits = 0): string {
   if (value === null || value === undefined || value === '') return '—';

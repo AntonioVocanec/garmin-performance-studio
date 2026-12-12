@@ -13,6 +13,19 @@ void response?.catch(() => {});
 const initial = { date, controller, response };
 export type InitialDashboard = typeof initial;
 
-void import("./main").then(({ mountDashboard }) => mountDashboard(initial)).catch(() => {
+// Fetch only the selected renderer in parallel with navigation. Mounting still belongs to main.
+const main = import("./main");
+const firstView = {
+  dashboard: daily ? null : import("./legacy/dashboard"),
+  diary: daily && ["#nutrition-overview", "#nutrition-diary", "#view-nutrition"].includes(location.hash)
+    ? import("./lib/nutritionApi").then(({prepareDiary}) => prepareDiary(date, controller))
+    : null,
+  nutrition: daily ? import("./nutrition/NutritionShell.svelte") : null,
+};
+export type FirstView = typeof firstView;
+// The view owner handles errors, even when a chunk fails before main finishes loading.
+for (const pending of Object.values(firstView)) void pending?.catch(() => {});
+void main.then(({ mountDashboard }) => mountDashboard(initial, firstView)).catch(() => {
+  controller.abort();
   window.dispatchEvent(new Event(daily ? "nutrition:initial-error" : "dashboard:initial-error"));
 });
