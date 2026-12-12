@@ -1,0 +1,117 @@
+{
+  "releaseId": "GPS-20261212-catalog-consumption-01",
+  "verifiedAt": "2026-12-12T19:45:35.082899+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2900,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 34,
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "standardRebuildMatchesTestedFiles": true,
+    "targetedChromium": 60,
+    "targetedFirefox": 22,
+    "backend": 21,
+    "suites": [
+      "nutrition-catalog-quick",
+      "food-stock-grid",
+      "nutrition-usda",
+      "nutrition-consumption",
+      "nutrition-consumption-shopping",
+      "nutrition-inventory-polish",
+      "nutrition-resources",
+      "nutrition-date",
+      "nutrition-v2-week",
+      "nutrition-month",
+      "nutrition-redesign",
+      "nutrition-ux",
+      "nutrition-async",
+      "nutrition",
+      "background-session"
+    ],
+    "scenarios": [
+      "catalog search with 94 foods and no remote lookup",
+      "partial barcode, brand, accents, aliases",
+      "on-demand declaration editor and cancel",
+      "selected food receipt",
+      "long name wrapping",
+      "consumption shopping selection",
+      "receipt, edit, retry and date isolation",
+      "legacy shopping links",
+      "session recovery"
+    ]
+  },
+  "browserSmoke": {
+    "loopback": {
+      "widths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "htmlHash": true,
+      "stockNavigation": true,
+      "shoppingPanel": false,
+      "consumptionSelection": true,
+      "legacyLink": true,
+      "catalogSearch": true,
+      "selectedReceipt": true,
+      "explicitDeclarationEdit": true,
+      "nutritionWrites": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "widths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "htmlHash": true,
+      "stockNavigation": true,
+      "shoppingPanel": false,
+      "consumptionSelection": true,
+      "legacyLink": true,
+      "catalogSearch": true,
+      "selectedReceipt": true,
+      "explicitDeclarationEdit": true,
+      "nutritionWrites": 0,
+      "errors": []
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "backup": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "snapshotSha256": "6fec76df64e75296ac0af18af103ccf248f733608c19696e9501a3be882a62e7"
+  },
+  "serverLog": {
+    "lines": 617,
+    "tracebacks": 0,
+    "exceptions": 0,
+    "http5xx": 0,
+    "started": false,
+    "diagnosticsAt": "2026-12-12T19:45:47+01:00",
+    "uptimeSeconds": 2346
+  },
+  "physicalPhone": "OPEN"
+}
