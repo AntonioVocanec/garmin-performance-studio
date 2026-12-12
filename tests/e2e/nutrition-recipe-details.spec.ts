@@ -47,7 +47,10 @@ for (const width of [320, 1440]) {
     await expect(nutrition.getByText('Vitamin C',{exact:true})).toHaveCount(0);
     const calories=nutrition.getByText('25',{exact:true});
     const macros=nutrition.getByText('Ukupne masti',{exact:true});
-    expect((await calories.boundingBox())!.x).toBeLessThan((await macros.boundingBox())!.x);
+    const energyBox=(await calories.boundingBox())!;
+    const macroBox=(await macros.boundingBox())!;
+    expect(energyBox.x+energyBox.width<=macroBox.x || energyBox.y+energyBox.height<=macroBox.y).toBe(true);
+    await expect(nutrition).not.toContainText('Prema deklaracijama');
     expect(await calories.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)))
       .toBeGreaterThan(await macros.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)));
     const nutrientTrigger=nutrition.getByRole('button',{name:'Pogledaj sve nutrijente'});
@@ -59,7 +62,7 @@ for (const width of [320, 1440]) {
     const detailed=nutrients.locator('.detail-nutrients');
     await expect(detailed.locator('dt')).toHaveText([
       'Energija','Ukupne masti','Zasićene masti','Višestruko nezasićene masti','Trans masti',
-      'Natrij',/^Ugljikohidrati\s*Prema deklaracijama$/,'Vlakna','Ukupni šećeri','Proteini',
+      'Natrij','Ugljikohidrati','Vlakna','Ukupni šećeri','Proteini',
     ]);
     await expect(detailed.locator('.nutrient-row').filter({hasText:'Trans masti'}).locator('dd')).toHaveText('0 g');
     await expect(detailed.locator('.nutrient-row').filter({hasText:'Višestruko nezasićene masti'}).locator('dd')).toHaveText('0 g');
@@ -228,3 +231,31 @@ for (const width of [320, 1440]) {
     expect(unsafe.status()).toBe(422);
   });
 }
+
+test('saved recipes show compact partial grams with coverage in details only',async({page},info)=>{
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/recipes',route=>route.fulfill({json:{ok:true,data:[{
+    id:'example',versionId:'v1',name:'Testni kruh',portions:'2',ingredients:[],steps:[],tags:[],perPortion:{kcal:'258'},
+    nutritionPerPortion:{nutrients:{kcal:'258',carbs:'36',sugars:'19',fiber:'2',protein:'5',fat:'11',saturatedFat:'1'},
+      partial:{fiber:true,sugars:true},carbComparison:'unknown',micronutrients:[],fiberInfo:{partial:true,covered:6,total:7}}
+  }]}}));
+  await page.goto('/#nutrition-recipes');
+  const library=page.getByRole('region',{name:'Moji recepti'});
+  await expect(library.getByRole('heading',{name:'Spremljeni recepti'})).toBeVisible();
+  await library.getByText('Sastojci, izvori cijena i priprema',{exact:true}).click();
+  const panel=library.getByRole('region',{name:'Vrijednosti po porciji'});
+  await expect(panel).not.toContainText(/sastojaka|Prema deklaracijama/);
+  for(const [label,grams] of [['Vlakna','2'],['Ukupni šećeri','19']]){
+    await expect(panel.locator('.nutrient-row').filter({hasText:label}).locator('dd')).toHaveText('≥ '+grams+' g');
+  }
+  for(const width of [320,390,862,1366]){
+    await page.setViewportSize({width,height:900});
+    expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    await panel.screenshot({path:info.outputPath('recipe-'+width+'.png')});
+  }
+  await panel.getByRole('button',{name:'Pogledaj sve nutrijente'}).click();
+  const dialog=page.getByRole('dialog',{name:'Nutritivne vrijednosti po porciji'});
+  await expect(dialog).toContainText('Najmanje 2 g');
+  await expect(dialog).toContainText('6/7 sastojaka');
+  await expect(dialog).toContainText('Najmanje 19 g');
+});

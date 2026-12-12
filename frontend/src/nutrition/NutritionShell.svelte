@@ -8,6 +8,7 @@
  import {dailyRevision,changedNutrition,dailyRead,freshDaily,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {finishSourceRefresh} from '../lib/sourceRefresh';
  import {DashboardApiError, zagrebToday as receiptToday} from '../lib/api';
+ import CatalogFoodIcon from './CatalogFoodIcon.svelte';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,readProfile,readDiary,type prepareDiary,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
@@ -86,8 +87,9 @@
  let savingRecipe=$state(false);
  let recipeDialog=$state<HTMLDialogElement>(), recipeDialogTitle=$state<HTMLHeadingElement>();
  let recipeEditTrigger:HTMLButtonElement|undefined;
- let newRecipeSection=$state<HTMLDetailsElement>();
  let recipeDraft=$state<AiRecipeDraft|null>(null);
+ // Keep the user's expansion independent of late recipe list updates.
+ let recipeOpen=$derived(Boolean(recipeDraft));
  let adoptedDrafts=$state<Record<string,boolean>>({});
  let ingredientDialog:HTMLDialogElement;
  let ingredientDraft=$state<UsdaDraft|null>(null);
@@ -664,7 +666,7 @@
    resetDateInputs();
    navigate();
    const captureNutrition = () => active ? {
-     view, nutrientTab, search, recipeFilter, recipeOpen:!!newRecipeSection?.open,
+     view, nutrientTab, search, recipeFilter, recipeOpen,
      recipeDraft:view==='recipes' && !savingRecipe ? recipeDraft : null,
      ai:view==='ai-recipes' ? {aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo} : null,
      edit:view==='recipes' && recipeDialog?.open && !savingRecipe ? recipeEdit : null,
@@ -684,10 +686,9 @@
        ({aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo}=saved.ai);
      }
      if(view==='recipes'){
-       search=saved.search;recipeFilter=saved.recipeFilter;recipeDraft=saved.recipeDraft;
+       search=saved.search;recipeFilter=saved.recipeFilter;recipeDraft=saved.recipeDraft;recipeOpen=saved.recipeOpen;
        void tick().then(async()=>{
          if(!active || view!=='recipes' || date!==input.value)return;
-         if(newRecipeSection)newRecipeSection.open=saved.recipeOpen;
          if(saved.edit){
            recipeEdit=saved.edit;
            await tick();
@@ -1295,11 +1296,11 @@
      <h2>{titles[view]}</h2>
      {#if isDailyView && date}
        <div class="daily-calendar"><NutritionCalendar {date} today={calendarDay} onselect={selectDiaryDate} preference={calendarPreference}/></div>
-     {:else}
+     {:else if view!=='consumption'}
        <span class="badge"><time datetime={date}>{date}</time></span>
      {/if}
    </div>
-   {#if !isDailyView}
+   {#if !isDailyView && !['consumption','recipes','ai-recipes'].includes(view)}
      <div class="nutrition-section-actions">
        {@render nutritionActions(false)}
      </div>
@@ -1537,18 +1538,25 @@
  <details class="panel nutrition-details"><summary>Provjereni nutritivni izvori · USDA</summary>
  <p>Pronađi izvor i pregledaj vrijednosti u obrascu prije spremanja.</p>
  <button class="btn" onclick={openUsdaEditor}>Otvori USDA pretragu u obrascu</button></details>
- <details class="panel nutrition-details"><summary>Katalog namirnica · {foods.length}</summary>{#each foods as f}<div class="nutrition-row"><span>{f.name} · {f.state} · {f.source} · {f.retrievedAt??"datum izvora nije dostupan"}</span><button class="btn" onclick={()=>{foodEdit=f;editorOpen=true}}>Uredi</button></div>{:else}<p class="quiet">Katalog je prazan.</p>{/each}</details>
+ <details class="panel nutrition-details"><summary>Katalog namirnica · {foods.length}</summary>
+ <p class="quiet">Dodirni ikonu namirnice za promjenu.</p>
+ {#each foods as f (f.id)}<div class="nutrition-row catalog-food"><CatalogFoodIcon name={f.name}/><span>{f.name} · {f.state} · {f.source} · {f.retrievedAt??"datum izvora nije dostupan"}</span><button class="btn" onclick={()=>{foodEdit=f;editorOpen=true}}>Uredi</button></div>{:else}<p class="quiet">Katalog je prazan.</p>{/each}</details>
  {:else if view==='inventory-history'}
  <article class="panel"><h3>Promjene zaliha</h3>{#each history as h}<div class="nutrition-row"><span>{h.created_at} · {h.reason} · {fmt(h.delta/1000,3)}</span><button class="btn" disabled={busy||Boolean(h.reversed_by)} onclick={()=>action(()=>api(`/operations/${h.operation_id}/reverse`,'POST'))}>Poništi operaciju</button></div>{:else}<p class="quiet">Nema zaprimanja ni promjena zaliha.</p>{/each}</article>
  {:else if view==='recipes'}
+ <section class="recipe-library" aria-label="Moji recepti">
  <div class="nutrition-fields"><label>Pretraži recepte<input type="search" bind:value={search}/></label><label>Prehrambena oznaka<input bind:value={recipeFilter} placeholder="Prazno za sve"/></label></div>
- <details class="panel nutrition-details" bind:this={newRecipeSection} open={Boolean(recipeDraft)}>
-   <summary>Novi recept</summary>
+ <details class="panel nutrition-details new-recipe" bind:open={recipeOpen}>
+   <summary>
+     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+     Novi recept
+   </summary>
    {#key recipeDraft?.id}
      {@render recipeEditor(null,recipeDraft)}
    {/key}
    {#if recipeDraft}<button class="btn" disabled={savingRecipe} onclick={()=>recipeDraft=null}>Zatvori nacrt</button>{/if}
  </details>
+ <div class="saved-recipes"><h3>Spremljeni recepti</h3><span>{shownRecipes.length}</span></div>
  <div class="nutrition-grid">{#each shownRecipes as r (r.id)}
    {@const energy=r.nutritionPerPortion?.nutrients.kcal??r.perPortion.kcal}
    <article class="panel">
@@ -1592,6 +1600,7 @@
      <p class="quiet" role="status">Učitavam…</p>
      {:then tool}<tool.default recipe={r} {date}/>
      {:catch}<p role="alert">Ovaj alat trenutačno nije dostupan. Ponovno učitaj stranicu.</p>{/await}{/key}</article>{:else}<article class="panel">Nema recepata za ovaj filtar.</article>{/each}</div>
+ </section>
  {:else if view==='prep'}
  <article class="panel">
    <h3 id="nutrition-prep-heading" tabindex="-1">Priprema unaprijed</h3>
@@ -2147,6 +2156,16 @@
  .nutrition-toolbar-actions {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem}
  .btn.refresh-icon {width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:1.55rem;line-height:1}
  .nutrition-dialog.entry-details-dialog {width:min(460px, calc(100% - 38px))}
+ .catalog-food span {flex:1;min-width:0;overflow-wrap:anywhere}
+ .recipe-library {display:grid;gap:14px;min-width:0}
+ .recipe-library .new-recipe {padding:0;border:0;background:transparent;box-shadow:none}
+ .recipe-library .new-recipe>summary {display:inline-flex;align-items:center;justify-content:center;gap:8px;
+   border-radius:11px;border:1px solid var(--line);color:var(--cyan);background:var(--surface);padding:8px 14px;cursor:pointer}
+ .new-recipe[open]>summary svg {transform:rotate(45deg)}
+ .new-recipe[open]>summary {margin-bottom:14px}
+ .saved-recipes {display:flex;align-items:center;gap:.6rem;border-top:1px solid var(--line);padding-top:16px}
+ .saved-recipes h3 {margin:0}
+ .saved-recipes span {color:var(--muted);font-variant-numeric:tabular-nums}
  .recipe-card-name, .recipe-credit {display:flex;align-items:center;gap:.55rem;overflow-wrap:anywhere}
  .recipe-card-name img {flex:none}
  .recipe-credit {flex-wrap:wrap}

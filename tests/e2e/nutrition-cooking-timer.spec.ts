@@ -3,6 +3,19 @@ import {mockDashboardApi} from './fixtures';
 
 test.use({viewport:{width:320,height:710},serviceWorkers:'block'});
 
+async function listenForChime(page:Page){
+  await page.addInitScript(()=>{
+    const tones:number[]=[];
+    const start=OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start=function(at){
+      start.call(this,at);
+      tones.push(this.frequency.value);
+    };
+    Object.assign(window,{tones});
+  });
+  return ()=>page.evaluate(()=>(window as Window & {tones?:number[]}).tones);
+}
+
 async function startGuide(page:Page,request:APIRequestContext, stepMinutes?:number[]){
   const name='Proba mjerača '+crypto.randomUUID();
   const food=await request.post('/api/nutrition/foods',{data:{name,source:'Testna deklaracija',nutrients:{kcal:100}}});
@@ -23,6 +36,7 @@ async function startGuide(page:Page,request:APIRequestContext, stepMinutes?:numb
 
 test('countdown pauses, survives step changes and shows elapsed time at completion', async ({page,request})=>{
   await page.clock.install();
+  const tones=await listenForChime(page);
   const {start,guide}=await startGuide(page,request);
   const elapsed=guide.getByRole('timer',{name:'Ukupno vrijeme kuhanja'});
   await expect(elapsed).toBeVisible();
@@ -33,16 +47,20 @@ test('countdown pauses, survives step changes and shows elapsed time at completi
   await expect(countdown).toBeVisible();
   await page.clock.fastForward(10_000);
   await guide.getByRole('button',{name:'Pauziraj',exact:true}).click();
+  expect(await tones()).toEqual([]);
   const paused=await countdown.textContent();
   await page.clock.fastForward(20_000);
   await expect(countdown).toHaveText(paused!);
   await guide.getByRole('button',{name:'Dovrši korak i nastavi'}).click();
   await expect(guide.getByRole('heading',{name:'Korak 2 od 2'})).toBeVisible();
   await expect(countdown).toHaveText(paused!);
+  expect(await tones()).toEqual([]);
   await guide.getByRole('button',{name:'Nastavi odbrojavanje'}).click();
   await page.clock.fastForward(50_000);
   await expect(countdown).toHaveText('00:00');
   await expect(guide.getByRole('status')).toContainText('Vrijeme je isteklo.');
+  await page.clock.fastForward(2_000);
+  expect(await tones()).toEqual([660,880,990]);
   await guide.getByRole('button',{name:'Poništi odbrojavanje'}).click();
   await expect(countdown).toHaveCount(0);
   await guide.getByRole('button',{name:'Završi pripremu'}).click();
@@ -110,6 +128,7 @@ test('countdown remains usable when the browser lacks screen wake lock', async (
 
 test('starts each estimated step automatically at its own duration', async ({page,request})=>{
   await page.clock.install();
+  const tones=await listenForChime(page);
   const {guide}=await startGuide(page,request,[2,7]);
   const countdown=guide.getByRole('timer',{name:'Preostalo vrijeme'});
   await expect(countdown).toHaveText(/^0[12]:/);
@@ -118,6 +137,26 @@ test('starts each estimated step automatically at its own duration', async ({pag
   await guide.getByRole('button',{name:'Dovrši korak i nastavi'}).click();
   await expect(guide.getByText('AI procjena · 7 min')).toBeVisible();
   await expect(countdown).toHaveText(/^0[67]:/);
+  expect(await tones()).toEqual([]);
   await page.clock.fastForward(420_000);
+  await expect.poll(tones).toEqual([660,880,990]);
   await expect(countdown).toHaveText('00:00');
+});
+
+test('reset and closing the guide cancel the sound, blocked audio keeps the visual alert',async({page,request})=>{
+  await page.clock.install();
+  const tones=await listenForChime(page);
+  const {guide,start}=await startGuide(page,request,[1,1]);
+  await guide.getByRole('button',{name:'Poništi odbrojavanje'}).click();
+  await page.clock.fastForward(61_000);
+  expect(await tones()).toEqual([]);
+  await guide.getByRole('button',{name:'Pokreni odbrojavanje'}).click();
+  await guide.getByRole('button',{name:'Zatvori'}).click();
+  await page.clock.fastForward(61_000);
+  expect(await tones()).toEqual([]);
+  await page.evaluate(()=>Object.defineProperty(window,'AudioContext',{value:undefined}));
+  await start.click();
+  await page.clock.fastForward(61_000);
+  await expect(guide.getByRole('status')).toContainText('Vrijeme je isteklo.');
+  expect(await tones()).toEqual([]);
 });

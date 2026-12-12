@@ -174,3 +174,103 @@ test('removing the final lot restores the receipt control and the empty state',a
   await expect(page.getByText('Nema namirnica na stanju.',{exact:false})).toBeVisible();
   await expect(page.getByRole('button',{name:'Zaprimi namirnicu'})).toBeFocused();
 });
+
+test('stock and consumption share local food illustrations and the shopping selection at narrow widths', async ({page},info) => {
+  await mockDashboardApi(page);
+  const names = ['BUTTER','Berries','Češnjak','NamirnicaDugogNazivaBezRazmaka','Peanut butter','Maslac od kikirikija'];
+  const expected = ['butter','blueberries','garlic','package','jar','jar'];
+  const foods = names.map((name,i)=>({name,id:'f'+i,unit:'g',minimumQuantity:'0'}));
+  const lots = foods.map((food,i)=>({...food,food_id:food.id,id:'lot'+i,version:1,location:'fridge',
+    quantity:'230.833',availableQuantity:'230.833',receivedOn:'2026-11-07',dateKnown:true}));
+  const external: string[]=[];
+  await page.route('**/api/nutrition/**', route=>{
+    const url=new URL(route.request().url());
+    const path=url.pathname.slice('/api/nutrition/'.length);
+    const data:Record<string,unknown>={foods,inventory:lots,'supplements/catalogue':[],
+      'inventory/consumption':{start:'2026-11-13',end:url.searchParams.get('end'),
+        items:foods.slice(0,4).map((food,i)=>({name:food.name,foodId:food.id,unit:food.unit,
+          lastUsed:'2026-11-29',quantity:['19.167','150','27','2200.125'][i]}))}};
+    if (!(path in data) || route.request().method()!=='GET') external.push(path);
+    return route.fulfill({json:{ok:true,data:data[path]}});
+  });
+  await page.goto('/#nutrition-inventory');
+  const list=page.getByRole('list',{name:'Namirnice na stanju'});
+  const report=page.getByRole('region',{name:'Potrošnja u 30 dana'});
+  for(const scope of [list,report]){
+    if(scope===report){
+      await page.locator('.quick-nav [href="#nutrition-consumption"]').click();
+      await report.getByText('Berries',{exact:true}).click();
+      await expect(report.getByRole('checkbox',{name:'Berries'})).toBeChecked();
+      await expect(report.getByRole('button',{name:'Izradi popis za kupovinu'})).toBeEnabled();
+      await expect(page.getByRole('button',{name:'Osvježi prehranu'})).toHaveCount(0);
+    }
+    await expect(scope).toBeVisible();
+    await expect(page.locator('main.shell > footer.footer')).toHaveCount(0);
+    const icons=scope.locator('img');
+    const count=scope===list?6:4;
+    await expect(icons).toHaveCount(count);
+    for(let i=0;i<count;i++){
+      const icon=icons.nth(i);
+      await icon.scrollIntoViewIfNeeded();
+      await expect.poll(()=>icon.evaluate((img:HTMLImageElement)=>
+        img.naturalWidth>0 && new URL(img.src).origin===location.origin && img.alt==='')).toBe(true);
+      await expect(icon).toHaveAttribute('src',new RegExp('/'+expected[i]+'-'));
+    }
+    for (const width of [320,390,862,1366]){
+      await page.setViewportSize({width,height:width===862?1261:890});
+      expect(await scope.evaluate(el=>[el, ...el.querySelectorAll('li'),document.getElementById('app-content')!]
+        .every(node=>node.scrollWidth<=node.clientWidth+1))).toBe(true);
+      await scope.screenshot({path:info.outputPath((scope===list?'stock-':'report-')+width+'.png')});
+    }
+  }
+  expect(external).toEqual([]);
+});
+
+test('diary identifies USDA food names, and a local catalogue correction persists without editing the diary',async({page,request},info)=>{
+  await mockDashboardApi(page);
+  await page.setViewportSize({width:390,height:844});
+  const date='2013-04-04';
+  const foods=[
+    ['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D','milk'],
+    ['Banana, raw','banana'], ['Yogurt, Greek, low fat milk, plain','yogurt'], ['WHOLE MILK','milk'],
+    ['Grčki jogurt','yogurt'],['SUGAR','sugar'],['Testna posebnost','package'],
+  ];
+  for (const [name] of foods) {
+    const food=await request.post('/api/nutrition/foods',{data:{name,source:'Test',nutrients:{kcal:100}}});
+    expect(food.ok()).toBe(true);
+    const entry=await request.post('/api/nutrition/diary/entries',{headers:{'Idempotency-Key':crypto.randomUUID()},
+      data:{date,meal:'lunch',kind:'food',sourceId:(await food.json()).data.id,quantity:'100',consumeInventory:false}});
+    expect(entry.ok()).toBe(true);
+  }
+  const writes:string[]=[];
+  page.on('request',req=>{if(req.url().includes('/api/nutrition/')&&req.method()!=='GET')writes.push(req.method())});
+  const openDay=async()=>{
+    await page.goto('/#nutrition-overview');
+    await page.locator('#date').fill(date);
+    await page.locator('#date').dispatchEvent('change');
+  };
+  const entryIcon=(name:string)=>page.getByRole('button',{name:'Detalji unosa · '+name,exact:true}).locator('img');
+  await openDay();
+  for (const [name,icon] of foods) {
+    await expect(entryIcon(name)).toHaveAttribute('src',new RegExp('/'+icon+'-'));
+  }
+  const meal=entryIcon('Banana, raw').locator('xpath=ancestor::ul[1]');
+  await meal.screenshot({path:info.outputPath('day-390.png')});
+  await page.goto('/#nutrition-catalog');
+  await page.getByText(/^Katalog namirnica ·/).click();
+  const opener=page.getByRole('button',{name:'Odaberi ikonu · Testna posebnost'});
+  await opener.click();
+  const picker=page.getByRole('dialog',{name:'Ikona namirnice'});
+  await expect(picker.locator('img')).toHaveCount(84);
+  const icons=await picker.locator('img').evaluateAll(nodes=>nodes.map(img=>img.getAttribute('src')));
+  expect(new Set(icons).size).toBe(84);
+  expect(icons.every(url=>url?.includes('.svg'))).toBe(true);
+  await picker.getByLabel('Pronađi ikonu').fill('cesnjak');
+  await picker.getByRole('button',{name:'Češnjak'}).click();
+  await expect(opener).toBeFocused();
+  await expect(opener.locator('img')).toHaveAttribute('src',/garlic-/);
+  await page.reload();
+  await openDay();
+  await expect(entryIcon('Testna posebnost')).toHaveAttribute('src',/garlic-/);
+  expect(writes).toEqual([]);
+});

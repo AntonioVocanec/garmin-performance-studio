@@ -40,7 +40,8 @@ test('shopping from consumption includes selected items and stocks only the conf
   await post('operations/'+rice.entry.operationId+'/reverse');
   await build.click();
   await expect(page.locator('.nutrition [role=alert]')).toContainText('Potrošnja se promijenila');
-  await page.getByRole('button',{name:'Osvježi prehranu'}).click();
+  await expect(page.getByRole('button',{name:'Osvježi prehranu'})).toHaveCount(0);
+  await page.locator('#refresh').click();
   await expect(report.getByRole('checkbox',{name:rice.food.name})).toHaveCount(0);
   await report.getByRole('checkbox',{name:oats.food.name}).check();
   await build.click();

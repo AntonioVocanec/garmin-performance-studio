@@ -515,7 +515,7 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   await edit.getByRole('button', { name: 'Spremi novu verziju' }).click();
   await expect(page.locator('.nutrition summary').filter({ hasText: /^Nova namirnica$/ })).toBeVisible();
   await go(page, 'recipes');
-  await page.locator('.nutrition summary').filter({ hasText: /^Novi recept$/ }).click();
+  await page.getByText('Novi recept',{exact:true}).click();
   const recipeName = 'UX recept ' + crypto.randomUUID();
   await page.getByLabel('Naziv', { exact: true }).fill(recipeName);
   await setRecipePortions(page,'2');

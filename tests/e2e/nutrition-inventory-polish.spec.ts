@@ -17,7 +17,9 @@ test('nutrition profile belongs to Moj dan and receiving food stays in stock', a
   await page.evaluate(id=>location.hash='nutrition-'+id,section);
   await expect(page.getByRole('heading',{name:title,level:2,exact:true})).toBeVisible();
   await expect(profile).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Osvježi prehranu',exact:true})).toHaveCount(1);
+  const localRefresh=!['consumption','recipes','ai-recipes'].includes(section);
+  await expect(page.getByRole('button',{name:'Osvježi prehranu',exact:true})).toHaveCount(localRefresh?1:0);
+  await expect(page.getByRole('button',{name:'Osvježi podatke',exact:true})).toBeVisible();
  }
 
  await page.evaluate(()=>location.hash='nutrition-inventory');
@@ -64,15 +66,15 @@ test('stock and kitchen subnavigation stays readable and follows the selected pa
    const nav=page.getByRole('navigation',{name:'Odjeljci · '+group,exact:true});
    const current=nav.locator('[aria-current="page"]');
    await expect(current).toHaveText(links[0][0]);
-   const bounds=await nav.boundingBox();
-   expect(bounds).not.toBeNull();
+   const bounds=await nav.evaluate(el=>el.getBoundingClientRect().toJSON());
    for(const [label,slug] of links){
     const link=nav.getByRole('link',{name:label,exact:true});
-    const item=await link.boundingBox();
-    expect(item!.width).toBeGreaterThanOrEqual(44);
-    expect(item!.height).toBeGreaterThanOrEqual(44);
-    expect(item!.x).toBeGreaterThanOrEqual(bounds!.x);
-    expect(item!.x+item!.width).toBeLessThanOrEqual(bounds!.x+bounds!.width+1);
+    // Firefox's protocol can lose a fraction of a pixel when subtracting screen coordinates.
+    const item=await link.evaluate(el=>el.getBoundingClientRect().toJSON());
+    expect(item.width).toBeGreaterThanOrEqual(44);
+    expect(item.height).toBeGreaterThanOrEqual(44);
+    expect(item.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(item.right).toBeLessThanOrEqual(bounds.right+1);
     await link.press('Enter');
     await expect(current).toHaveText(label);
     await expect(page).toHaveURL(new RegExp('#nutrition-'+slug+'$'));

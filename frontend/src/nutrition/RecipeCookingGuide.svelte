@@ -1,5 +1,6 @@
 <script lang="ts">
- import {tick} from 'svelte';
+ import {onDestroy,tick} from 'svelte';
+ import {cookingChime} from './cookingChime';
  import CookingScreenWake from './CookingScreenWake.svelte';
  import {fmt,recipeIngredientName,type Recipe} from '../lib/nutritionApi';
 
@@ -10,6 +11,8 @@
  let startedAt=$state<number|null>(null), finishedAt=$state<number|null>(null), now=$state(0);
  let minutes=$state<number|undefined>(5), seconds=$state<number|undefined>(0);
  let deadline=$state<number|null>(null), pausedRemaining=$state<number|null>(null);
+ const chime=cookingChime();
+ onDestroy(chime.dispose);
  const duration=$derived((minutes??0)*60+(seconds??0));
  const validDuration=$derived(Number.isInteger(minutes??0)&&Number.isInteger(seconds??0)&&
    (minutes??0)>=0&&(minutes??0)<=999&&(seconds??0)>=0&&(seconds??0)<=59&&duration>0);
@@ -19,7 +22,11 @@
  const expired=$derived(deadline!==null&&remaining===0);
  $effect(()=>{
    if(startedAt===null||finishedAt!==null)return;
-   const timer=setInterval(()=>now=Date.now(),250);
+   const timer=setInterval(()=>{
+     const previous=now;
+     now=Date.now();
+     if(dialog?.open && deadline!==null && previous<deadline && now>=deadline)chime.play();
+   },250);
    return ()=>clearInterval(timer);
  });
 
@@ -41,6 +48,7 @@
      pausedRemaining=deadline-now;
      deadline=null;
    }else if(pausedRemaining||validDuration){
+     chime.enable();
      deadline=now+(pausedRemaining??duration*1000);
      pausedRemaining=null;
    }
@@ -62,7 +70,10 @@
    now=Date.now();
    minutes=recipe.stepMinutes?.[step]??5;
    seconds=0;
-   if(recipe.stepMinutes?.[step]!=null)deadline=now+minutes*60_000;
+   if(recipe.stepMinutes?.[step]!=null){
+     chime.enable();
+     deadline=now+minutes*60_000;
+   }
  }
  function start(){
    if(!dialog||dialog.open)return;
@@ -76,6 +87,7 @@
  }
  function close(){
    if(dialog?.open)return;
+   chime.dispose();
    startedAt=null;
    finishedAt=null;
    resetCountdown();
@@ -87,6 +99,7 @@
    const wasTimed=stepEstimate!==null;
    step++;
    if(done){
+     chime.dispose();
      finishedAt=Date.now();
      resetCountdown();
    }else if(wasTimed||stepEstimate!==null)startStep();

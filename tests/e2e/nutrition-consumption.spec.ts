@@ -48,7 +48,8 @@ test('consumption replaces the planner and shows real deductions by unit', async
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   }
   await post('operations/'+entry.operationId+'/reverse');
-  await page.getByRole('button',{name:'Osvježi prehranu'}).click();
+  await expect(page.getByRole('button',{name:'Osvježi prehranu'})).toHaveCount(0);
+  await page.locator('#refresh').click();
   await expect(oatsRow).toContainText('20 g');
 
   await page.locator('#date').fill('2016-06-19');

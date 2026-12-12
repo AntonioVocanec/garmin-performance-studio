@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FoodIcon from './FoodIcon.svelte';
   import {onDestroy} from 'svelte';
   import {fmt, type Entry} from '../lib/nutritionApi';
 
@@ -8,7 +9,7 @@
   }=$props();
 
   const units:Record<string,string> = {piece:'kom', portion:'porc.'};
-  const icons:Record<string,string> = {food:'🧺', recipe:'🥣', portion:'🍽️'};
+  const icons:Record<string,string> = {recipe:'🥣', portion:'🍽️'};
   const holdDelay=550;
   const movementLimit=10;
   let timer:ReturnType<typeof setTimeout>|undefined;
@@ -68,7 +69,13 @@
     {disabled} onclick={open} onpointerdown={startPress} onpointermove={movePress}
     onpointerup={clearPress} onpointercancel={cancelPress} onpointerleave={cancelPress}
     oncontextmenu={contextMenu}>
-    <span class="item-icon" aria-hidden="true">{icons[entry.nutrients.sourceKind??'']??'🍽️'}</span>
+    <span class="item-icon" aria-hidden="true">
+      {#if entry.nutrients.sourceKind==='food'}
+        <FoodIcon name={entry.name}/>
+      {:else}
+        {icons[entry.nutrients.sourceKind??'']??'🍽️'}
+      {/if}
+    </span>
     <span class="item"><strong>{entry.name}</strong><small>{fmt(entry.quantity,3)} {units[entry.unit]??entry.unit}</small>
       {#if entry.plan}<small>{entry.plan.status==='prepared'?'Pripremljeno':'Planirano'}</small>{/if}
       {#if entry.nutrients.photoEstimate}<small>{entry.nutrients.sourceKind==='estimate'?'Procjena sa slike':'Količina procijenjena sa slike'}</small>{/if}
@@ -86,7 +93,7 @@
  .entry:hover:enabled {background:var(--surface-raised,var(--surface))}
  .entry:focus-visible {outline:2px solid var(--cyan);outline-offset:2px}
  .entry:disabled {opacity:.55;cursor:default}
- .item-icon {font-size:1.3rem;text-align:center}
+ .item-icon {display:grid;place-items:center;--food-icon-size:26px;pointer-events:none;font-size:1.3rem;text-align:center}
  .item {display:grid;overflow-wrap:anywhere}
  .energy {text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
  small {color:var(--muted);font-size:var(--text-detail)}

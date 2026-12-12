@@ -3,6 +3,7 @@
  import {fmt, locationLabels, type Lot} from '../lib/nutritionApi';
  import SupplementDialog from './SupplementDialog.svelte';
  import {limitStockList} from './stockList';
+ import FoodIcon from './FoodIcon.svelte';
  import './stock.css';
 
  let {lots, busy, save, focusAfterSave}:{
@@ -41,10 +42,13 @@
 <ul class="stock-cards food-lots" use:limitStockList={6} class:limited={lots.length>6} aria-label="Namirnice na stanju">
  {#each lots as lot (lot.id)}
   <li>
-   <div class="stock-identity" id={'stock-lot-'+lot.id}>
-    <strong title={lot.name}>{lot.name}</strong>
-    <small>{locationLabels[lot.location]}</small>
-    <span class="balance">{fmt(lot.quantity,3)} {unitLabel(lot.unit)}</span>
+   <div class="food-heading">
+    <FoodIcon name={lot.name}/>
+    <div class="stock-identity" id={'stock-lot-'+lot.id}>
+     <strong title={lot.name}>{lot.name}</strong>
+     <small>{locationLabels[lot.location]}</small>
+     <span class="balance">{fmt(lot.quantity,3)} {unitLabel(lot.unit)}</span>
+    </div>
    </div>
    {#if lot.availableQuantity==null || Number(lot.availableQuantity)!==Number(lot.quantity)}
     <small>Raspoloživo {fmt(lot.availableQuantity,3)}{lot.availableQuantity==null?'':' '+unitLabel(lot.unit)}</small>
@@ -104,6 +108,10 @@
 {/if}
 
 <style>
+ .food-heading{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;--food-icon-size:44px}
+ @media(max-width:600px){
+  .food-heading{gap:6px;--food-icon-size:clamp(24px,7vw,34px)}
+ }
  .count{color:var(--muted);font-size:.82rem;line-height:1.45}
  .stock-identity strong{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .received{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}

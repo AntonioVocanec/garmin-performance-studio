@@ -35,12 +35,22 @@
  }
 </script>
 
-{#snippet macro(key:keyof Nutrients, label:string, sub=false)}
+{#snippet macro(key:keyof Nutrients, label:string, sub=false, detail=false)}
  <div class:sub class="nutrient-row">
-   <dt>{label}{#if key==='carbs'&&nutrition.carbComparison!=='exact'}
-     <small>{nutrition.carbComparison==='estimated'?'Procjena':'Prema deklaracijama'}</small>
-   {/if}</dt>
-   <dd>{key==='fiber'?fiberText(nutrition.nutrients.fiber,nutrition.partial.fiber):amount(nutrition.nutrients[key],key==='kcal'?'kcal':'g',nutrition.partial[key])}{#if key==='fiber' && nutrition.fiberInfo?.partial}<small>{nutrition.fiberInfo.covered}/{nutrition.fiberInfo.total} sastojaka</small>{/if}</dd>
+   <dt>{label}{#if key==='carbs' && nutrition.carbComparison==='estimated'}<small>Procjena</small>{/if}</dt>
+   <dd>
+     {#if !detail && (key==='fiber' || key==='sugars') && nutrition.partial[key] && nutrition.nutrients[key]!=null}
+       <span aria-label="Najmanje">≥ </span>
+     {/if}
+     {#if key==='fiber'}
+       {fiberText(nutrition.nutrients.fiber,detail && nutrition.partial.fiber)}
+     {:else}
+       {amount(nutrition.nutrients[key],key==='kcal'?'kcal':'g',(detail || key!=='sugars') && nutrition.partial[key])}
+     {/if}
+     {#if detail && key==='fiber' && nutrition.fiberInfo?.partial}
+       <small>{nutrition.fiberInfo.covered}/{nutrition.fiberInfo.total} sastojaka</small>
+     {/if}
+   </dd>
  </div>
 {/snippet}
 
@@ -96,8 +106,8 @@
    {/each}
    {@render extra('sodium','Natrij')}
    {@render macro('carbs','Ugljikohidrati')}
-   {@render macro('fiber','Vlakna',true)}
-   {@render macro('sugars','Ukupni šećeri',true)}
+   {@render macro('fiber','Vlakna',true,true)}
+   {@render macro('sugars','Ukupni šećeri',true,true)}
    {#if nutrition.nutrients.addedSugars!=null}{@render macro('addedSugars','Dodani šećeri',true)}{/if}
    {@render macro('protein','Proteini')}
  </dl>
@@ -121,7 +131,7 @@
 </dialog>
 
 <style>
- .portion-summary {display:grid;gap:.65rem;margin:.75rem 0 1rem}
+ .portion-summary {container-type:inline-size;display:grid;gap:.65rem;margin:.75rem 0 1rem}
  h3,h4,p,dl,dd {margin:0}
  .portion-summary > button {justify-self:start}
  .summary-grid {display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);border:1px solid var(--line);border-radius:.7rem;overflow:hidden}
@@ -132,7 +142,13 @@
  .nutrient-row {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.15rem .65rem;padding:.25rem 0}
  .sub {padding-inline-start:.55rem;font-size:.92em}
  .nutrient-row dt,.nutrient-row dd {min-width:0;overflow-wrap:anywhere}
- dt small {display:block}
+ dt small, dd small {display:block;color:var(--muted);font-weight:400}
+ .summary-nutrients dd {margin-inline-start:auto}
+ @container (max-width: 24rem) {
+   .summary-grid {grid-template-columns:1fr}
+   .energy {flex-direction:row;align-items:baseline;justify-content:flex-start;flex-wrap:wrap;gap:.45rem;border:0;border-bottom:1px solid var(--line)}
+   .energy strong {margin-left:auto;font-size:1.55rem}
+ }
  dd {font-variant-numeric:tabular-nums;font-weight:600}
  .nutrient-dialog {width:min(35rem,calc(100% - 1.5rem));max-height:calc(100dvh - 2rem);background:var(--surface);color:var(--text);overflow:auto}
  .nutrient-dialog header {display:flex;justify-content:space-between;align-items:flex-start;gap:.6rem;flex-wrap:wrap}

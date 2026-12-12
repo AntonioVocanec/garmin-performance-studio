@@ -55,10 +55,12 @@ test('back navigation loads each list once and a manual refresh bypasses the sha
   expect(calls).toEqual(['foods','inventory/history','foods']);
   await page.locator('.quick-nav [href="#nutrition-recipes"]').click();
   await ready('Recepti');
+  await expect(page.getByRole('button',{name:'Osvježi prehranu'})).toHaveCount(0);
   await page.locator('.nutrition-subnav [href="#nutrition-ai-recipes"]').click();
   await ready('AI recepti');
   expect(calls.filter(path=>path==='profile')).toHaveLength(1);
-  await page.getByRole('button',{name:'Osvježi prehranu',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Osvježi prehranu',exact:true})).toHaveCount(0);
+  await page.locator('#refresh').click();
   await ready('AI recepti');
   expect(calls.filter(path=>path==='profile')).toHaveLength(2);
 });
