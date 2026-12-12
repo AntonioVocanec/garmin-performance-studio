@@ -93,3 +93,20 @@ for (const [link, target] of [
     expect(dashboardDates).toEqual([]);
   });
 }
+
+test('overview skips layout of inactive panels before navigation initializes',async({page})=>{
+  await mockDashboardApi(page);
+  let release!:()=>void;
+  const pending=new Promise<void>(resolve=>{release=resolve});
+  await page.route(/\/assets\/main-[^/]+\.js$/,async route=>{
+    await pending;
+    await route.continue();
+  });
+  try {
+    await page.goto('/',{waitUntil:'commit'});
+    await expect(page.locator('#startup-status .startup-content')).toBeVisible();
+    await expect(page.locator('main.shell')).toHaveCSS('display','none');
+  } finally {release()}
+  await expect(page.locator('#today-energy')).toBeVisible();
+  await expect(page.locator('#today-energy')).toHaveText('70');
+});

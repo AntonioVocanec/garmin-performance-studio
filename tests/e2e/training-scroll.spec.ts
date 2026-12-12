@@ -3,6 +3,9 @@ import { mockDashboardApi } from './fixtures';
 
 for (const [width,height] of [[390,844],[1366,768]]) {
   test('training tabs follow continuous scrolling in both directions at '+width, async ({page}) => {
+    // Two full sweeps at 24 px per wheel event wait two animation frames per step.
+    // On narrow layouts the frame waits alone can use the default 30-second budget.
+    test.setTimeout(60_000);
     await page.setViewportSize({width,height});
     await page.emulateMedia({reducedMotion:'reduce'});
     await mockDashboardApi(page);
