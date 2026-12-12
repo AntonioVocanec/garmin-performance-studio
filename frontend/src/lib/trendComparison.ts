@@ -1,6 +1,6 @@
-import {fmt,mealLabels,type Nutrients} from './nutritionApi';
+import {fmt,fmtMicronutrient,mealLabels,type Nutrients} from './nutritionApi';
 import {amount,display} from './energyBalance';
-import {mean,trendMetrics,type TrendDay,type TrendMetricKey as Key,type dailyEnergy} from './nutritionTrends';
+import {mean,isMicro,microReading,optIn,targetFor,unitFor,trendMetrics,type TrendDay,type TrendMetricKey as Key,type dailyEnergy} from './nutritionTrends';
 
 type EnergyPoint=ReturnType<typeof dailyEnergy>[number];
 type FiberGap={name:string;reason:string;reference?:{fdcId:number;grams:string;per100g:string;fiber:string}};
@@ -15,6 +15,18 @@ export function grams(n:number|null,partial=false,digits=1){
   if(n>0&&n<(partial ? .1 : .05))return '< 0,1';
   return fmt(partial?Math.floor(n*10+1e-10)/10:n,partial||n>0&&n<1?1:digits);
 }
+export function metricNumber(key:Key,n:number|null,partial=false,digits=1){
+  if(n===null)return '—';
+  if(!isMicro(key))return grams(n,partial,digits);
+  if(partial&&n>=.001)n=Math.floor(n*1000+1e-10)/1000;
+  return fmtMicronutrient(n);
+}
+export function metricText(key:Key,n:number|null,partial=false,delta=false,digits=1){
+  if(n===null)return '—';
+  const text=metricNumber(key,Math.abs(n),partial,digits);
+  const mark=delta?(n>0?'+':n<0?'−':''):partial&&n>0&&!text.startsWith('<')?'≥ ':'';
+  return mark+text+' '+unitFor(key);
+}
 export function sum(values:(number|null)[]){
   const known=values.filter((v):v is number=>v!==null);
   return known.length?known.reduce((a,b)=>a+b,0):null;
@@ -26,53 +38,71 @@ export function diaryCarbs(days:DiaryDay[]){
     amount(d.nutrients.carbs)!==null&&amount(d.comparableNutrients?.carbs)===null);
 }
 export function itemAmount(item:TrendItem,key:Key,reported:boolean){
+  if(isMicro(key))return null;
   return amount(key==='carbs'&&!reported?item.euCarbs:item.nutrients[key]);
 }
 export function observe(day:DiaryDay,point:EnergyPoint,key:Key,today:string,diaryBasis:boolean){
   const reported=key==='carbs'&&diaryBasis;
-  const items=day.items??[];
+  const goal=targetFor(day,key);
+  const tracked=!optIn(key)||goal!==null;
+  const micro=isMicro(key)?microReading(day,key):null;
+  const items=tracked&&!micro?day.items??[]:[];
   const fiber=key==='fiber';
-  const full=amount(key==='carbs'&&!reported?day.comparableNutrients?.carbs:day.nutrients[key]);
-  const value=full??amount(day.partialNutrients?.[key])??(fiber?amount(day.fiberInfo?.knownSum):null);
-  const goal=amount(day.targets?.[key]);
+  const full=!tracked||isMicro(key)?null:amount(key==='carbs'&&!reported?day.comparableNutrients?.carbs:day.nutrients[key]);
+  const value=isMicro(key)?micro?.value??null:!tracked?null:
+    full??amount(day.partialNutrients?.[key])??(fiber?amount(day.fiberInfo?.knownSum):null);
   const gaps=fiber?items.flatMap(item=>item.missingFiber):[];
   const references=gaps.flatMap(g=>g.reference?[g.reference]:[]);
   // Keep the addition and the label sum separate, including a real reported zero.
   const extra=sum(references.map(ref=>amount(ref.fiber)));
   const projected=extra===null?null:extra+(value??0);
   const done=items.filter(item=>itemAmount(item,key,reported)!==null&&(!fiber||!item.missingFiber.length)).length;
-  const partial=value!==null&&(full===null||done<items.length||fiber&&!!day.fiberInfo?.partial);
-  const estimated=items.some(item=>item.estimated&&itemAmount(item,key,reported)!==null)
+  const partial=micro?micro.partial:value!==null&&(full===null||done<items.length||fiber&&!!day.fiberInfo?.partial);
+  const estimated=micro?micro.estimated:items.some(item=>item.estimated&&itemAmount(item,key,reported)!==null)
     ||(fiber&&!!day.fiberInfo?.estimated)||(key==='carbs'&&!reported&&day.carbComparison==='estimated');
   const final=closed(day,today);
   const gap=(final||day.date===today)&&goal!==null&&value!==null&&!partial?value-goal:null;
   const energyGap=(final||day.date===today)&&point.intake!==null&&point.goal!==null?point.intake-point.goal:null;
   const reached=final&&fiber&&goal!==null&&value!==null&&value>=goal&&!estimated;
   const likely=final&&fiber&&!reached&&goal!==null&&(projected??(estimated?value:null)??-1)>=goal;
-  return {date:day.date,day,point,items,key,reported,done,value,goal,partial,estimated,final,gap,energyGap,
+  return {date:day.date,day,point,items,key,micro,tracked,reported,done,value,goal,partial,estimated,final,gap,energyGap,
     reached,likely,extra,projected,gaps,approximate:estimated||reported};
 }
 export type Observation=ReturnType<typeof observe>;
 export function summarize(days:DiaryDay[],points:EnergyPoint[],key:Key,today:string,diaryBasis:boolean){
   const rows=days.map((day,i)=>observe(day,points[i],key,today,diaryBasis));
-  const final=rows.filter(r=>r.final);
+  const final=rows.filter(r=>r.final&&r.tracked);
   const values=rows.filter(r=>r.value!==null);
   const assess=final.filter(r=>r.gap!==null);
   const above=assess.filter(r=>r.gap!>0),below=assess.filter(r=>r.gap!<0);
   const reached=final.filter(r=>r.reached),likely=final.filter(r=>r.likely);
   const partial=values.some(r=>r.partial),approximate=values.some(r=>r.approximate);
   const avg=mean(values.map(r=>r.value));
-  const goal=values.length&&values.every(r=>r.goal!==null)?mean(values.map(r=>r.goal)):null;
+  const targeted=rows.filter(r=>r.goal!==null);
+  const goal=values.length&&values.every(r=>r.goal!==null)?mean(values.map(r=>r.goal)):
+    !values.length?mean(targeted.map(r=>r.goal)):null;
   const difference=mean(assess.map(r=>r.gap));
   const fiber=key==='fiber'&&final.some(r=>r.goal!==null);
   const n=assess.length;
   const low=below.length>=above.length;
-  let status=values.length?(partial?'Dio unosa':'')+(goal===null?(partial?' · ':'')+'Bez cilja':''):'Nema podataka';
+  let status=values.length?(partial?'Dio unosa':'')+(!targeted.length?(partial?' · ':'')+'Bez cilja':''):'Nema podataka';
   if(n)status=above.length+below.length===0?'Na cilju · '+n+'/'+n:
     (low?'Ispod':'Iznad')+' cilja · '+(low?below:above).length+'/'+n;
   if(fiber&&reached.length)status='Cilj dosegnut · '+reached.length+'/'+final.length+(likely.length?' · još '+likely.length+' uz procjenu':'');
   if(fiber&&!reached.length&&likely.length)status='Uz procjenu · '+likely.length+'/'+final.length;
-  return {rows,final,values,assess,above,below,reached,likely,partial,approximate,avg,goal,difference,status,key,fiber,
+  const limit=key==='sugars'||key==='addedSugars'||key==='saturatedFat';
+  const micro=isMicro(key);
+  const eligible=final.filter(r=>r.goal!==null);
+  const conclusive=eligible.filter(r=>r.value!==null&&(!r.partial||
+    (limit?r.value>r.goal!:r.value>=r.goal!)));
+  const hits=conclusive.filter(r=>limit?r.value!>r.goal!:r.value!>=r.goal!);
+  if((micro||limit)&&eligible.length){
+    const count=conclusive.length;
+    const label=limit?(hits.length?'Iznad granice':'Unutar granice'):(hits.length?'Cilj dosegnut':'Ispod cilja');
+    status=count?label+' · '+(hits.length||count)+'/'+count:
+      eligible.some(r=>r.value!==null)?'Poznati dio':'Nema usporedivih podataka';
+  }
+  return {rows,final,values,assess,unit:unitFor(key),micro,limit,eligible,conclusive,hits,targeted,above,below,reached,likely,partial,approximate,avg,goal,difference,status,key,fiber,
     label:trendMetrics.find(m=>m.key===key)!.label};
 }
 export type Summary=ReturnType<typeof summarize>;
@@ -127,6 +157,23 @@ export function insight(s:Summary){
   if(!N)return {title:'Još nema završenih i potvrđenih dana',
     lines:['Odaberi dan za pregled dosadašnjeg unosa i obroka.']};
   if(s.fiber&&(s.partial||s.likely.length||n<N))return fiberInsight(s);
+  if((s.micro||s.limit)&&s.eligible.length){
+    const total=s.eligible.length,count=s.conclusive.length,hits=s.hits.length;
+    const labelGoal=s.limit?'gornjom granicom':'osobnim ciljem';
+    const title=label+' · '+(!count?'bez potpune usporedbe':s.limit?
+      (hits?'iznad granice za '+hits+' od '+count+' dana':'unutar granice za '+count+(count===1?' dan':' dana')):
+      hits?'cilj dosegnut za '+hits+' od '+count+' dana':'ispod cilja za '+count+(count===1?' dan':' dana'));
+    const lines:string[]=[];
+    const avg=mean(s.assess.map(r=>r.value)), goal=mean(s.assess.map(r=>r.goal));
+    if(avg!==null&&goal!==null)lines.push('Potpuni zbrojevi · prosjek '+metricText(key,avg)+
+      ' uz '+(s.limit?'granicu':'cilj')+' od '+metricText(key,goal)+' ('+s.assess.length+(s.assess.length===1?' dan).':' dana).'));
+    if(count<total)lines.push('Za '+(total-count)+' od '+total+' dana nedostaje usporediv podatak ili potpuni zbroj.');
+    if(s.hits.some(r=>r.partial))lines.push('Za dio dana dovoljan je već poznati unos za usporedbu s '+labelGoal+'.');
+    if(key==='sugars')lines.push('Ukupni šećeri uključuju i prirodno prisutne šećere.');
+    if(key==='addedSugars')lines.push('Uključene su samo zasebno evidentirane količine dodanih šećera.');
+    if(s.micro)lines.push('U zbroj ulaze usporedivi oblici iz hrane i evidentiranih uzetih dodataka.');
+    return {title,lines};
+  }
   const known=final.filter(r=>r.value!==null);
   if(!known.length)return {title:'Nema količina u potvrđenim dnevnicima',lines:['Dani bez zapisa nisu nule.']};
   if(!n||difference===null){

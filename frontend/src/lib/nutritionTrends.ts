@@ -1,19 +1,49 @@
 import {comparisonNutrients,type Diary,type Energy,type Nutrients} from './nutritionApi';
+import {matchMicronutrientReference,micronutrientReferences} from '../nutrition/micronutrientReferences';
 
-export type TrendDay=Omit<Diary,'entries'|'micronutrients'> & {recordedKcal?:string|null;partialNutrients?:Partial<Nutrients>};
+type GoalMicro={name:string;unit:string;value:string|null;partial:boolean;estimated:boolean;food:string|null;supplements:string|null};
+export type TrendDay=Omit<Diary,'entries'|'micronutrients'> & {goalMicros?:GoalMicro[];recordedKcal?:string|null;partialNutrients?:Partial<Nutrients>};
 export type TrendBucket={date:string;end:string;days:TrendDay[]};
 export type Grouping='day'|'week'|'month';
 
-export const trendMetrics=[
+const macros=[
   {key:'protein',label:'Proteini',rule:'minimum'},
   {key:'carbs',label:'Ugljikohidrati',rule:'maximum'},
   {key:'fiber',label:'Vlakna',rule:'minimum'},
   {key:'fat',label:'Ukupne masti',rule:'neutral'},
   {key:'sugars',label:'Šećeri',rule:'maximum'},
   {key:'saturatedFat',label:'Zasićene masti',rule:'maximum'},
+  {key:'addedSugars',label:'Dodani šećeri',rule:'maximum'},
 ] as const;
+type MicroKey=keyof typeof micronutrientReferences;
+const micros=(Object.keys(micronutrientReferences) as MicroKey[]).map(key=>({
+  key,label:micronutrientReferences[key].name,rule:'neutral' as const,
+}));
+export const trendMetrics=[...macros,...micros];
 export type TrendMetric=typeof trendMetrics[number];
 export type TrendMetricKey=TrendMetric['key'];
+
+export const isMicro=(key:TrendMetricKey):key is MicroKey=>Object.hasOwn(micronutrientReferences,key);
+export const unitFor=(key:TrendMetricKey)=>isMicro(key)?micronutrientReferences[key].unit==='ug'?'µg':'mg':'g';
+export const optIn=(key:TrendMetricKey)=>isMicro(key)||key==='addedSugars';
+export const targetFor=(day:TrendDay,key:TrendMetricKey)=>
+  reading(isMicro(key)?day.micronutrientGoals?.[key]:day.targets?.[key]);
+export const visibleMetrics=(days:TrendDay[])=>trendMetrics.filter(({key})=>
+  !optIn(key)||days.some(day=>(targetFor(day,key)??0)>0));
+
+export function microReading(day:TrendDay,key:MicroKey){
+  const target=targetFor(day,key);
+  const empty={value:null,food:null,supplements:null,estimated:false,partial:false,target};
+  if(target===null)return {...empty,reason:'Praćenje nije bilo uključeno'};
+  const ref=micronutrientReferences[key];
+  const matches=(day.goalMicros??[]).filter(m=>m.value!==null&&
+    matchMicronutrientReference(m.name,String(m.value),m.unit)?.reference===ref);
+  if(matches.length!==1)return {...empty,reason:matches.length?'Više zapisa za isti cilj':'Nema usporedivog podatka'};
+  const row=matches[0];
+  const convert=(n:string|null)=>n==null?null:matchMicronutrientReference(row.name,String(n),row.unit)?.amount??null;
+  return {value:convert(row.value),food:convert(row.food),supplements:convert(row.supplements),
+    estimated:row.estimated,partial:row.partial,target,reason:''};
+}
 
 export function reading(value:string|number|null|undefined):number|null{
   if(value==null||String(value).trim()==='')return null;
@@ -41,6 +71,12 @@ export function groupTrendDays(days:TrendDay[],grouping:Grouping):TrendBucket[]{
 
 export function nutrientSummary(days:TrendDay[],key:TrendMetricKey,diaryBasis=false){
   const values=days.map(day=>{
+    if(isMicro(key)){
+      const row=microReading(day,key);
+      return {...row,reported:false,comparable:row.value!==null&&!row.partial};
+    }
+    if(optIn(key)&&targetFor(day,key)===null)
+      return {value:null,target:null,partial:false,estimated:false,reported:false,comparable:false};
     const nutrition:Nutrients=key==='carbs'?comparisonNutrients(day):day.nutrients;
     const normalized=key==='carbs'&&diaryBasis?null:reading(nutrition[key]);
     const reported=normalized===null&&key==='carbs'?reading(day.nutrients.carbs):null;
@@ -52,7 +88,8 @@ export function nutrientSummary(days:TrendDay[],key:TrendMetricKey,diaryBasis=fa
   const comparable=values.flatMap(({value,target,comparable})=>!comparable||value===null||target===null?[]:[{value,target}]);
   return {
     value:mean(values.map(row=>row.value)),
-    target:mean(comparable.map(row=>row.target))??mean(values.map(row=>row.target)),
+    target:optIn(key)?mean(values.filter(row=>row.value!==null).map(row=>row.target))??mean(values.map(row=>row.target)):
+      mean(comparable.map(row=>row.target))??mean(values.map(row=>row.target)),
     difference:mean(comparable.map(({value,target})=>value-target)),
     available:values.filter(row=>row.value!==null).length,
     compared:comparable.length,

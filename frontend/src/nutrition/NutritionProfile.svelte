@@ -279,6 +279,7 @@
  </fieldset>
  <fieldset class="calorie-goal">
    <legend>Neobavezni nutritivni ciljevi</legend>
+   <p class="quiet">Odabrane ciljeve prati u Trendovima pod Dnevni prosjeci. Vrijede od odabranog datuma.</p>
    {#each optionalGoals as key}
      <label class="nutrition-check"><input type="checkbox" role="switch" bind:checked={optional[key]}/>{key==='fiber'?'Prati najmanji dnevni unos vlakana':'Prati gornju granicu · '+labels[key]}</label>
      {#if optional[key]}<label>{labels[key]}<input bind:value={form[key]} required inputmode="decimal" maxlength="13"/></label>{/if}

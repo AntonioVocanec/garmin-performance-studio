@@ -515,6 +515,13 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:
             nutrients = self.service.trend_days(db, day, day)[0]['nutrients']
             self.assertEqual([nutrients[key] for key in ('sugars','addedSugars','saturatedFat')], ['14','0','2'])
+        self.service.log('other-food', Log(date=day,meal='dinner',kind='food',sourceId=self.food['id'],
+                                             quantity=10,consumeInventory=False).model_dump())
+        with self.connection() as db:
+            trend = self.service.trend_days(db, day, day, trend_details=True)[0]
+            self.assertEqual(trend['partialNutrients']['addedSugars'],'0')
+            self.assertEqual(trend['partialNutrients']['sugars'],'14')
+            self.assertEqual(trend['items'][0]['nutrients']['addedSugars'],'0')
         source['foodNutrients'][-3]['amount'] = 1
         self.assertIsNone(food_from_usda(source, 7, 'label').nutrients.sugars)
 

@@ -68,6 +68,48 @@ class SupplementTests(unittest.TestCase):
         with self.connection() as db:
             return daily_supplements(db, day or self.today)
 
+    def test_personal_goals_in_range_use_the_diary_and_frozen_doses_without_plans_or_images(self):
+        from nutrition.models import Profile, Food, Log
+        day = self.today
+        tomorrow = day + timedelta(days=1)
+        bottle = self.package('Original', serving=2, amount='100')
+        self.one('taken', bottle)
+        slot = self.slot('planned', bottle, 'dinner')
+        self.planned('skip', slot, bottle, 'skipped', day)
+        self.slot('pending', bottle)
+        self.package('Revised', serving=1, amount='900', old=bottle)
+        food = self.nutrition.save_food(Food(name='Oats', source='QA',
+            micronutrients={'Magnesium, Mg': {'value': 200, 'unit': 'mg'}}).model_dump())
+        self.nutrition.log('meal', Log(date=day, meal='lunch', kind='food', sourceId=food['id'],
+                                       quantity=50, consumeInventory=False).model_dump())
+        with self.connection() as db:
+            queries = []
+            db.set_trace_callback(queries.append)
+            before = self.nutrition.trend_days(db, day, tomorrow, trend_details=True)
+            self.assertNotIn('goalMicros', before[0])
+            self.assertFalse(any('supplement_doses' in q for q in queries))
+        self.nutrition.save_profile(Profile(effectiveDate=day,
+            micronutrientGoals={'magnesium': 275, 'vitamin-b12': '2.5'}).model_dump())
+        self.nutrition.save_profile(Profile(effectiveDate=tomorrow+timedelta(days=1),
+            expectedVersion=1, micronutrientGoals={}).model_dump())
+        with self.connection() as db:
+            expected = self.nutrition.diary(db,day,include_plans=False)['micronutrients']
+            queries = []
+            db.set_trace_callback(queries.append)
+            result = self.nutrition.trend_days(db, day-timedelta(days=1), tomorrow+timedelta(days=1),
+                                               trend_details=True)
+            self.assertEqual(db.total_changes, 0)
+            self.assertNotIn('goalMicros', result[0])
+            self.assertNotIn('goalMicros', result[-1])
+            self.assertEqual(result[2]['goalMicros'], [])
+            self.assertEqual(result[1]['micronutrientGoals']['vitamin-b12'], '2.5')
+            micro = result[1]['goalMicros'][0]
+            self.assertEqual(micro['value'], expected[0]['value'])
+            self.assertEqual((micro['value'], micro['food'], micro['supplements']), ('150','100','50'))
+            self.assertEqual(sum('supplement_doses' in q for q in queries), 1)
+            self.assertFalse(any('thumbnail' in q or 'label_image' in q for q in queries))
+            self.assertNotIn('goalMicros', self.nutrition.trend_days(db, day, day)[0])
+
     def test_skip_one_click_and_repeated_confirmation_posted_to_yesterday(self):
         bottle = self.package('Multi', stock=10, serving=1)
         yesterday = self.today - timedelta(days=1)

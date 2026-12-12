@@ -1,7 +1,7 @@
 <script lang="ts">
  import {fmt} from '../lib/nutritionApi';
- import {trendMetrics,type TrendMetricKey,type dailyEnergy} from '../lib/nutritionTrends';
- import {closed,dayLabel,grams,insight,signed,summarize,byMeal,type DiaryDay} from '../lib/trendComparison';
+ import {visibleMetrics,isMicro,mean,type TrendMetricKey,type dailyEnergy} from '../lib/nutritionTrends';
+ import {closed,dayLabel,metricText,insight,summarize,byMeal,type DiaryDay} from '../lib/trendComparison';
  import {energySummary} from '../lib/energyWeek';
  import WeeklyEnergyTrend from './WeeklyEnergyTrend.svelte';
  import TrendDays from './TrendDays.svelte';
@@ -10,8 +10,11 @@
    {all:DiaryDay[];subset:DiaryDay[];days:DiaryDay[];points:ReturnType<typeof dailyEnergy>;subsetPoints:ReturnType<typeof dailyEnergy>;today:string;reported:boolean;
     metricKey:TrendMetricKey;confirmed:boolean;omitted:string|null}=$props();
  const count=$derived(all.filter(d=>closed(d,today)).length);
- const summaries=$derived(trendMetrics.map(m=>summarize(days,points,m.key,today,reported)));
- const current=$derived(summaries.find(s=>s.key===metricKey)!);
+ const goalPoints=$derived(points.filter(p=>p.intake!==null));
+ const kcalGoal=$derived(goalPoints.every(p=>p.goal!==null)?mean(goalPoints.map(p=>p.goal)):null);
+ const summaries=$derived(visibleMetrics(all).map(m=>summarize(days,points,m.key,today,reported)));
+ const firstMicro=$derived(summaries.find(s=>s.micro));
+ const current=$derived(summaries.find(s=>s.key===metricKey)??summaries.find(s=>s.key==='carbs')!);
  const result=$derived(insight(current));
  const entries=$derived(current.final.flatMap(d=>d.items));
  const completed=$derived(current.final.reduce((n,r)=>n+r.done,0));
@@ -19,19 +22,21 @@
  const known=$derived(meals.reduce((n,m)=>n+(m.value??0),0));
  const missing=$derived.by(()=>{
    const map=new Map<string,number>();
+   const key=current.key;
+   if(isMicro(key))return [];
    for(const e of entries){
-     const names=metricKey==='fiber'?e.missingFiber.filter(g=>!g.reference).map(g=>g.name):
-       e.nutrients[metricKey]==null?[e.name]:[];
+     const names=key==='fiber'?e.missingFiber.filter(g=>!g.reference).map(g=>g.name):
+       e.nutrients[key]==null?[e.name]:[];
      for(const name of names)map.set(name,(map.get(name)??0)+1);
    }
    return [...map].sort((a,b)=>b[1]-a[1]).slice(0,3);
  });
  const withOmission=$derived.by(()=>{
    if(!omitted)return '';
-   const before=summarize(subset,subsetPoints,metricKey,today,reported);
+   const before=summarize(subset,subsetPoints,current.key,today,reported);
    if(before.assess.length!==current.assess.length&&current.difference!==null)
-     return 'Odstupanje '+signed(before.difference)+' g → '+signed(current.difference)+' g';
-   const label=(s:typeof before)=>s.avg===null?'—':(s.partial?'≥ ':'')+grams(s.avg,s.partial)+' g';
+     return 'Odstupanje '+metricText(current.key,before.difference,false,true)+' → '+metricText(current.key,current.difference,false,true);
+   const label=(s:typeof before)=>metricText(s.key,s.avg,s.partial);
    return 'Prosjek '+label(before)+' → '+label(current);
  });
  let selected=$state('');
@@ -65,18 +70,20 @@
     <button type="button" onclick={restore}>Vrati dan</button></div>
  {/if}
  <WeeklyEnergyTrend week={energySummary(points)}/>
- <small>Prosjeci uključuju dostupne vrijednosti u odabiru. Zaključci i zbroj bilanci obuhvaćaju samo završene, potvrđene dane.</small>
+ <small>{#if kcalGoal!==null}Prosječni cilj {fmt(kcalGoal)} kcal · {/if}Prosjeci uključuju dostupne vrijednosti u odabiru. Zaključci i zbroj bilanci obuhvaćaju samo završene, potvrđene dane.</small>
  <section>
    <div class="top"><h4>Dnevni prosjeci · {days.length} {days.length===1?'dan':'dana'}</h4><small>Odaberi nutrijent</small></div>
    <div class="metrics" role="group" aria-label="Odaberi nutrijent za graf">
     {#each summaries as m (m.key)}
-     <button type="button" class="metric" aria-pressed={metricKey===m.key} onclick={()=>metricKey=m.key}>
-       <span class="name">{m.label}{#if metricKey===m.key}<span aria-hidden="true">&nbsp;✓</span>{/if}</span>
+     {#if m===firstMicro}<small class="goal-group">Osobni ciljevi · vitamini i minerali</small>{/if}
+     <button type="button" class="metric" aria-pressed={current.key===m.key} onclick={()=>metricKey=m.key}>
+       <span class="name">{m.label}{#if current.key===m.key}<span aria-hidden="true">&nbsp;✓</span>{/if}</span>
        <span class="value">
-        <strong>{m.avg===null?'—':(m.partial&&m.avg>=.1?'≥ ':'')+(m.approximate?'≈ ':'')+grams(m.avg,m.partial,0)+' g'}</strong>
-        {#if m.goal!==null}<small>/ {grams(m.goal,false,0)} g</small>{/if}
+        <strong>{m.approximate&&m.avg!==null?'≈ ':''}{metricText(m.key,m.avg,m.partial,false,m.limit?1:0)}</strong>
+        {#if m.goal!==null}<small>{m.limit?'Granica':'/'} {metricText(m.key,m.goal,false,false,m.limit?1:0)}</small>
+        {:else if m.targeted.length}<small>{m.limit?'Granica':'Cilj'} {metricText(m.key,mean(m.targeted.map(r=>r.goal)))} · {m.targeted.length}/{days.length} dana</small>{/if}
        </span>
-       <small>{m.status||'Bez potpunih usporedbi'}</small>
+       <small>{m.status||(m.limit&&m.targeted.length?'Gornja granica':m.targeted.length?'Dnevni cilj':'Bez potpunih usporedbi')}</small>
        {#if m.values.length!==days.length}<small>Podaci za {m.values.length} / {days.length} dana</small>{/if}
      </button>
     {/each}
@@ -85,22 +92,27 @@
     <small>{current.final.length} {current.final.length===1?'potvrđen dan':'potvrđenih dana'}</small>
     <h4>{result.title}</h4>
     {#each result.lines as line}<p>{line}</p>{/each}
-    {#if metricKey==='carbs'&&reported}
+    {#if current.key==='carbs'&&reported}
      <small>≈ Usporedba prema dnevniku. Deklaracije mogu različito računati vlakna.</small>
-    {:else if metricKey==='fiber'&&current.rows.some(r=>r.extra!==null)}
+    {:else if current.key==='fiber'&&current.rows.some(r=>r.extra!==null)}
      <small>Procjene USDA prikazane su zasebno. Odaberi dan za izvor i izračun.</small>
     {:else if current.approximate}<small>≈ Uključene su procjene.</small>{/if}
    </div>
    <details>
     <summary>Kako je dobiven ovaj zaključak?</summary>
+    <p>Osobne ciljeve biraš u Moj dan → ⚙ Profil i ciljevi prehrane → Neobavezni nutritivni ciljevi.</p>
+    {#if current.micro||current.key==='addedSugars'}
+     <p>Praćenje uključeno za {current.targeted.length} od {days.length} dana. Prosjek obuhvaća dane s uključenim ciljem i dostupnom količinom.</p>
+    {/if}
+    {#if current.limit}<p>Gornja granica označava najveći odabrani unos. Djelomičan zbroj dovoljan je za zaključak samo ako već prelazi granicu.</p>{/if}
     <p>Za usporedbu koristimo cilj koji je vrijedio svakog datuma. Današnji dan prikazuje stanje dosad.</p>
-    {#if current.assess.length}
+    {#if current.assess.length&&!current.limit}
      <p>Ispod cilja <b>{current.below.length}</b> · na cilju <b>{current.assess.length-current.above.length-current.below.length}</b> · iznad cilja <b>{current.above.length}</b> za dane s potpunim zbrojem i ciljem.</p>
     {/if}
-    {#if metricKey==='fiber'}
+    {#if current.key==='fiber'}
      <p>≥ označava poznati dio. Ako on pokriva cilj, nedostajuće vrijednosti to ne mijenjaju. Manji nepotpuni zbroj ne znači da je unos bio ispod cilja.</p>
      <p>Za odabrane USDA zapise bez vlakana koristimo usporedivu sirovu namirnicu iz baze SR Legacy. Računamo samo nedostajući dio, prema masi i udjelu porcije. Tu procjenu ne upisujemo u dnevnik.</p>
-    {:else if metricKey==='carbs'&&reported}
+    {:else if current.key==='carbs'&&reported}
      <p>Za sve dane odabira koristimo izvorne grame UH iz dnevnika. Ako nedostaje količina u pojedinom unosu, za taj dan ne određujemo razliku prema cilju.</p>
     {/if}
     {#if entries.length}<p>Potpun podatak za {completed} od {entries.length} unosa u potvrđenim dnevnicima.</p>{/if}
@@ -132,6 +144,7 @@
  .impact{background:#182c35;border-radius:.6rem;padding:.65rem;margin-top:.7rem;font-size:.86rem}
  section{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
  .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.45rem;margin:.75rem 0}
+ .goal-group{grid-column:1/-1;margin-top:.4rem}
  .metrics .metric{display:flex;flex-direction:column;text-align:left;align-items:stretch;gap:3px;padding:.65rem .75rem;line-height:1.35;background:var(--surface);border-color:var(--line);overflow-wrap:anywhere}
  .metric[aria-pressed=true]{color:inherit;background:#201f32;border-color:#beafff;box-shadow:inset 0 -2px #beafff}
  .metric[aria-pressed=true] .name{color:#d3c5ff}

@@ -80,6 +80,19 @@ def _public_item(db, item, bottle):
             'bottle': public, 'ingredients': components}
 
 
+def taken_for_trends(db, start, end):
+    """Read confirmed doses and their frozen declarations in one pass, without photos."""
+    days = {}
+    for day, dose, meal, quantity, data in db.execute("""
+            SELECT s.entry_date,s.id,s.meal,s.quantity,d.data_json
+            FROM supplement_doses s JOIN supplement_declarations d ON d.id=s.declaration_id
+            WHERE s.status='taken' AND s.entry_date BETWEEN ? AND ?""", (start, end)):
+        declaration = json.loads(data)
+        days.setdefault(day, []).append(dict(status='taken', id=dose, meal=meal,
+            bottle={'declaration': declaration}, ingredients=_components(declaration, quantity)))
+    return days
+
+
 def daily_supplements(db, day):
     saved = rows(db, "SELECT * FROM supplement_doses WHERE entry_date=? AND status IN ('taken','skipped') ORDER BY rowid",
                  (str(day),))

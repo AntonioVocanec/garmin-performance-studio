@@ -1,7 +1,7 @@
 <script lang="ts">
  import {fmt} from '../lib/nutritionApi';
  import {display,percentage} from '../lib/energyBalance';
- import {byMeal,contributions,dayLabel,grams,type Summary} from '../lib/trendComparison';
+ import {byMeal,contributions,dayLabel,grams,metricNumber,metricText,type Summary} from '../lib/trendComparison';
 
  let {summary,today,selected=$bindable(),omitted,restore,omit,hasToday,onToday}:
    {summary:Summary;today:string;selected:string;omitted:string|null;restore:()=>void;
@@ -19,6 +19,12 @@
  })));
  const maxKcal=$derived(Math.max(1,...visible.map(row=>Math.abs(row.kcal??0))));
  const maxValue=$derived(Math.max(.01,...visible.map(row=>Math.abs(row.amount??0))));
+ function amountLabel(n:number|null,relative:boolean,partial=false){
+   if(!summary.micro)return partial?grams(n,true):display(n,relative);
+   if(n===null)return '—';
+   const mark=n<0?'−':relative&&n>0?'+':'';
+   return mark+metricNumber(summary.key,Math.abs(n),partial);
+ }
  const parts=$derived(day?contributions([day]):[]);
  const top=$derived(parts[0]);
  // The summary floors incomplete amounts. Show the operands separately at higher precision.
@@ -32,22 +38,23 @@
    <span class="track" class:raw={!diff} aria-hidden="true">
      <i style:width={width+'%'} style:left={(diff?(n!==null&&n<0?50-width:50):0)+'%'}></i>
    </span>
-   <span>{approx&&n!==null?'≈ ':''}{partial&&n!==null&&n>=.1?'≥ ':''}{partial?grams(n,true):display(n,diff)}</span>
+   <span>{approx&&n!==null?'≈ ':''}{partial&&n!==null&&n>=(summary.micro ? .001 : .1)?'≥ ':''}{amountLabel(n,diff,partial)}</span>
  </span>
 {/snippet}
 
 {#snippet meter(label:string,value:number|null,goal:number|null,suffix:string,partial=false,estimate=false,approximate=false)}
  {@const ratio=value!==null&&goal!==null&&goal>0?100*value/goal:null}
  {@const diff=value!==null&&goal!==null?goal-value:null}
- {@const ratioLabel=ratio===null?'':(partial?'≥ '+Math.floor(ratio)+' %':(approximate?'≈ ':'')+percentage(ratio))+' cilja'}
+ {@const limit=suffix!=='kcal'&&summary.limit}
+ {@const ratioLabel=ratio===null?'':(partial?'≥ '+Math.floor(ratio)+' %':(approximate?'≈ ':'')+percentage(ratio))+(limit?' granice':' cilja')}
  <div class="meter">
    <small>{label}</small>
-   <b>{partial&&value!==null&&value>=.1?'≥ ':''}{estimate&&value!==null?'≈ ':''}{suffix==='g'?grams(value,partial):display(value)} {suffix}
-     {#if goal!==null}<small>/ {suffix==='g'?grams(goal):fmt(goal)} {suffix}</small>{/if}
+   <b>{estimate&&value!==null?'≈ ':''}{suffix==='kcal'?display(value)+' kcal':metricText(summary.key,value,partial)}
+     {#if goal!==null}<small>/ {suffix==='kcal'?fmt(goal)+' kcal':metricText(summary.key,goal)}</small>{/if}
    </b>
    {#if ratio!==null&&diff!==null}
      <progress max="100" value={Math.min(100,ratio)} aria-label={label} aria-valuetext={ratioLabel}></progress>
-     <small>{ratioLabel} · {partial?'poznati dio':diff===0?'na cilju':display(Math.abs(diff))+' '+suffix+(diff>0?' do cilja':' iznad cilja')}</small>
+     <small>{ratioLabel} · {partial?'poznati dio':diff===0?(limit?'na granici':'na cilju'):(suffix==='kcal'?display(Math.abs(diff))+' kcal':metricText(summary.key,Math.abs(diff)))+(limit?(diff>0?' ispod granice':' iznad granice'):(diff>0?' do cilja':' iznad cilja'))}</small>
    {:else}<small>{value===null?'Nema podatka':goal===null?'Cilj nije zadan':'Cilj je nula'}</small>{/if}
  </div>
 {/snippet}
@@ -61,7 +68,7 @@
   </div>
  </div>
  {#if day}
- <p class="note">{relative?delta?'Odstupanje od cilja za svaki datum.':'Energija prema cilju, a grami kao poznati unos.':'Evidentirani unos.'}
+ <p class="note">{relative?delta?'Odstupanje od cilja za svaki datum.':'Energija prema cilju, a nutrijent kao poznati unos.':'Evidentirani unos.'}
   Svaki stupac ima svoju skalu. {#if visible.some(v=>v.r.date===today)}Danas vidiš stanje dosad.{/if}</p>
  {#if rows.length>7}
   <div class="top pager">
@@ -70,11 +77,11 @@
    <button type="button" aria-label="Sljedeći dani" disabled={end===rows.length} onclick={()=>selected=rows[end].date}>›</button>
   </div>
  {/if}
- <div class="row legend"><span>Dan</span><span>{relative?'Razlika':'Unos'} · kcal</span><span>{delta?'Δ ':''}{summary.key==='carbs'?'UH':summary.label} · g</span></div>
+ <div class="row legend"><span>Dan</span><span>{relative?'Razlika':'Unos'} · kcal</span><span>{delta?'Δ ':''}{summary.key==='carbs'?'UH':summary.label} · {summary.unit}</span></div>
  <div role="group" aria-label="Odaberi dan za detalje">
   {#each visible as {r,kcal,amount} (r.date)}
    <button type="button" class="row" aria-pressed={r.date===day.date} aria-current={r.date===today?'date':undefined}
-     aria-label={dayLabel(r.date)+(r.date===today?' Danas':'')+', '+display(kcal,relative)+' kcal, '+summary.label+' '+(r.partial?'poznato ':'')+(r.approximate?'približno ':'')+(r.partial?grams(amount,true):display(amount,delta))+' g'+(delta?' prema cilju':'')}
+     aria-label={dayLabel(r.date)+(r.date===today?' Danas':'')+', '+display(kcal,relative)+' kcal, '+summary.label+' '+(r.partial?'poznato ':'')+(r.approximate?'približno ':'')+amountLabel(amount,delta,!delta&&r.partial)+' '+summary.unit+(delta?' prema cilju':'')}
      onclick={()=>selected=r.date}>
      <time datetime={r.date}>{#if r.date===today}Danas<small>{dayLabel(r.date)}</small>{:else}{dayLabel(r.date)}{/if}</time>
      {@render bar(kcal,maxKcal,relative)}
@@ -91,9 +98,20 @@
    <div aria-live="polite">
     <div class="columns">
      {@render meter('Uneseno',day.point.intake,day.point.goal,'kcal')}
-     {@render meter(summary.label,day.value,day.goal,'g',day.partial,day.estimated,day.approximate)}
+     {@render meter(summary.label+(summary.limit&&day.goal!==null?' · granica':''),day.value,day.goal,summary.unit,day.partial,day.estimated,day.approximate)}
     </div>
     <p class="note">Potrošnja {display(day.point.expenditure)} kcal{#if day.point.delta!==null} · bilanca {display(day.point.delta,true)} kcal{day.point.balance===null?' dosad':''}{/if}</p>
+    {#if day.micro}
+     {#if day.micro.reason}
+       <p class="note">{day.micro.reason}. {#if day.tracked}Za usporedbu su potrebni odgovarajući oblik, jedinica i poznata količina.{/if}</p>
+     {:else}
+       <div class="sources">
+         <span>Hrana <b>{metricText(summary.key,day.micro.food)}</b></span>
+         <span>Dodaci <b>{metricText(summary.key,day.micro.supplements)}</b></span>
+       </div>
+       {#if day.partial}<small>Prikazan je poznati dio unosa.</small>{/if}
+     {/if}
+    {:else if !day.tracked}<p class="note">Praćenje nije bilo uključeno za ovaj dan.</p>{/if}
     {#if day.key==='fiber'&&day.gaps.length}
      <div class="fiber">
       {#if day.extra!==null}
@@ -136,7 +154,7 @@
        <b>{p.partial&&p.value!==null&&p.value>=.1?'≥ ':''}{p.item.estimated&&p.value!==null?'≈ ':''}{grams(p.value,p.partial)} g</b></div>
      {/each}
     </details>
-   {:else if day.day.items}<p>Nema evidentiranih unosa.</p>{/if}
+   {:else if day.tracked&&!day.micro&&day.day.items}<p>Nema evidentiranih unosa.</p>{/if}
    <div class="top actions">
     {#if omitted}<button type="button" onclick={restore}>Vrati {dayLabel(omitted)} u usporedbu</button>
     {:else if rows.length>1}<button type="button" onclick={()=>omit(day.date)}>Usporedi bez {dayLabel(day.date)}</button>{/if}
@@ -170,6 +188,8 @@
  .cell:last-child i{background:#beafff}
  .legend span:nth-child(2){color:var(--cyan)}.legend span:last-child{color:#beafff}
  .day{background:#0b161d;margin-top:.7rem;border-radius:.7rem;padding:.9rem;overflow-wrap:anywhere}
+ .sources{display:flex;flex-wrap:wrap;gap:.45rem 1rem;margin-top:.7rem;font-size:.86rem;color:var(--muted)}
+ .sources b{color:var(--text);white-space:nowrap}
  .columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:.75rem 0}
  .meter{display:flex;flex-direction:column;gap:2px;--fill:var(--cyan)}
  .meter:last-child{--fill:#beafff}

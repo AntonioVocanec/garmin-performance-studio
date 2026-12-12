@@ -1,3 +1,4 @@
+import {fmtMicronutrient} from './nutritionApi';
 import {fiberText} from './fiber';
 import * as echarts from "echarts/core";
 import type { EChartsCoreOption as EChartsOption, EChartsType } from "echarts/core";
@@ -50,6 +51,7 @@ export function renderNutritionSeries(
   const formatValue = (point: Point, key: string): string => {
     const value = valueOf(point, key);
     const note = key === "intake" && typeof point.intakeNote === "string" && point.intakeNote ? " · " + point.intakeNote : "";
+    if ((unit === 'mg' || unit === 'µg') && value !== null) return fmtMicronutrient(value) + ' ' + unit + note;
     if (typeof point.fiberLabel === 'string') {
       if (key === 'intake') return point.fiberLabel + note;
       if (key === 'target' && value != null) return fiberText(value);
@@ -105,7 +107,7 @@ export function renderNutritionSeries(
       ? { type: "time", min: weightRange.start, max: weightRange.end, minInterval: 86400000, axisLabel: { hideOverlap: true, color: "#94a9ae", formatter: (value: number) => shortDate(new Date(value).toISOString()) } }
       : { type: "category", data: normalized.map(point => shortDate(point.date)), axisLabel: { color: "#94a9ae" } },
     yAxis: {
-      type: "value", name: unit, scale: Boolean(weightRange), minInterval: unit === "kg" ? undefined : 1, axisLabel: { color: "#94a9ae", ...(nutrition ? {formatter: (value: number) => value.toLocaleString("hr-HR")} : {}) }, splitLine: { lineStyle: { color: "#24363e" } },
+      type: "value", name: unit, scale: Boolean(weightRange), minInterval: ['kg','mg','µg'].includes(unit) ? undefined : 1, axisLabel: { color: "#94a9ae", ...(nutrition ? {formatter: (value: number) => value.toLocaleString("hr-HR")} : {}) }, splitLine: { lineStyle: { color: "#24363e" } },
       ...(weightGoal ? {
         min: ({min}: {min:number})=>Math.floor(Math.min(min,weightGoal.target,weightGoal.baseline??min))-.5,
         max: ({max}: {max:number})=>Math.ceil(Math.max(max,weightGoal.target,weightGoal.baseline??max))+.5,

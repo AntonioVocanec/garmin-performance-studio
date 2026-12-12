@@ -2,7 +2,7 @@
  import {fiberText} from '../lib/fiber';
  import {onMount,onDestroy} from 'svelte';
  import {fmt,nutritionApi,type Energy,type WeightGoal} from '../lib/nutritionApi';
- import {averageEnergy,dailyEnergy,groupTrendDays,nutrientStatus,nutrientSummary,summarizeEnergy,trendMetrics,type Grouping,type TrendMetricKey} from '../lib/nutritionTrends';
+ import {averageEnergy,dailyEnergy,groupTrendDays,nutrientStatus,nutrientSummary,summarizeEnergy,visibleMetrics,isMicro,unitFor,type Grouping,type TrendMetricKey} from '../lib/nutritionTrends';
  import {weekSummary} from '../lib/energyWeek';
  import {display} from '../lib/energyBalance';
  import TrendComparison from './TrendComparison.svelte';
@@ -18,7 +18,7 @@
  let {date,today,energy,revision,sourceRefresh}:{date:string;today:string;energy:Energy|null;revision:number;sourceRefresh:number}=$props();
  let periodIndex=$state(0),host:HTMLElement,mounted=$state(false);
  let metricKey=$state<TrendMetricKey>('carbs');
- let sourceDays=$state<DiaryDay[]|null>(null),diaryFailed=$state(false);
+ let sourceDays=$state.raw<DiaryDay[]|null>(null),diaryFailed=$state(false);
  let weightResponse=$state<{end:string;source:WeightSource}|null>(null);
  let expenditure=$state<TrendSource<NonNullable<Energy['history']>[number]>|null>(null);
  let checkWeight=$state(0);
@@ -51,7 +51,8 @@
  const reported=$derived(diaryCarbs(subset));
  const days=$derived(subset.filter(d=>d.date!==omitted));
  const buckets=$derived(groupTrendDays(days,grouping));
- const metric=$derived(trendMetrics.find(option=>option.key===metricKey)??trendMetrics[0]);
+ const metrics=$derived(visibleMetrics(all));
+ const metric=$derived(metrics.find(option=>option.key===metricKey)??metrics.find(m=>m.key==='carbs')!);
  const dateFormat=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeZone:'UTC'});
  const formatDate=(day:string)=>dateFormat.format(new Date(day+'T12:00:00Z'));
  const weight=$derived(weightResponse?.end===date?weightResponse.source:null);
@@ -136,14 +137,14 @@
    if(!mounted)return;
    const points=buckets.map(bucket=>{
      const summary=nutrientSummary(bucket.days,metric.key,reported);
-     const note=[metric.key==='fiber' && summary.estimated?'Procjena':'',summary.partial?'Djelomičan unos':'',summary.reported?'Prema zapisima':''].filter(Boolean).join(' · ');
+     const note=[(metric.key==='fiber'||isMicro(metric.key)) && summary.estimated?'Procjena':'',summary.partial?'Djelomičan unos':'',summary.reported?'Prema zapisima':''].filter(Boolean).join(' · ');
      return {date:bucket.date,end:bucket.end,
        fiberLabel:metric.key==='fiber'?fiberText(summary.value,summary.partial>0):undefined,
        intake:summary.value,target:summary.target,
        comparisonTarget:note?null:summary.target,intakeNote:note};
    });
    charts?.renderNutritionSeries('nutrition-macro-chart',points,[{key:'intake',label:metric.label,color:'#69d7ef'},
-     {key:'target',label:'Cilj',color:'#b9a2fa',dashed:true}],'g','Makronutrijenti','days',
+     {key:'target',label:'Cilj',color:'#b9a2fa',dashed:true}],unitFor(metric.key),isMicro(metric.key)?'Vitamini i minerali':'Makronutrijenti','days',
      {allowSingle:true,buckets:grouping!=='day',bucketsLabel:groupedLabel,
        intakeStack:{intakeKey:'intake',targetKey:'comparisonTarget',aboveColor:nutrientStatus(metric.rule,1).color??'#6097dc'}});
  });
@@ -222,7 +223,7 @@
    {#key start+date}<TrendComparison {all} {days} {subset} {subsetPoints} {reported} {today} points={energyPoints}
      bind:metricKey bind:confirmed bind:omitted/>{/key}
    {/if}
-   <header class="chart-heading"><h3>Makronutrijenti · {period.label}</h3><span>{metric.label} · {groupedLabel??'Po danima'}</span></header>
+   <header class="chart-heading"><h3>{isMicro(metric.key)?'Vitamini i minerali':'Makronutrijenti'} · {period.label}</h3><span>{metric.label} · {groupedLabel??'Po danima'}</span></header>
    <div id="nutrition-macro-chart"></div>
    <header class="chart-heading"><h3>Unos i potrošnja · {period.label}</h3><span>{groupedLabel??'Po danima'} · kcal</span></header>
    {#if periodIndex!==0&&expenditure===null}<p class="quiet" role="status">Učitavam Garminovu potrošnju…</p>

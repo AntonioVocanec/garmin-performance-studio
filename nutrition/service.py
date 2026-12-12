@@ -948,6 +948,13 @@ class NutritionService:
     def trend_days(self, db, start, end, garmin=None, *, recorded_only=False, contribution_day=None,
                    trend_details=False):
         bounds = (str(start), str(end))
+        resolved = self.resolve_targets(db, dict(self.target_periods(db, start, end)), garmin)
+        micro_dates = {day for day, target in resolved.items()
+                       if trend_details and target.get('micronutrientGoals')}
+        if micro_dates:
+            from .supplements import taken_for_trends
+            from .supplement_micros import diary_micros
+            doses = taken_for_trends(db, min(micro_dates), max(micro_dates))
         snapshots = {}
         fiber_rows = []
         legacy = []
@@ -964,7 +971,7 @@ class NutritionService:
                     carbs=comparable_snapshot(snapshot).get('carbs'), recordedCarbs=snapshot.get('carbs'),
                     estimated=bool(snapshot.get('photoEstimate') or snapshot.get('sourceKind')=='estimate'),
                     carbsEstimated=snapshot.get('carbComparison')=='estimated'))
-            if recorded_only and 'micronutrients' not in snapshot:
+            if (recorded_only or row['entry_date'] in micro_dates) and 'micronutrients' not in snapshot:
                 legacy.append((snapshot,decimal(row['quantity']),row['unit']))
         if legacy:
             self._archived_micros(db,legacy)
@@ -978,7 +985,6 @@ class NutritionService:
             by_date.setdefault(entry['entry_date'], []).append(entry)
         completed = {row['entry_date'] for row in rows(db, '''SELECT entry_date FROM nutrition_diary_days
                      WHERE entry_date BETWEEN ? AND ? AND complete=1''', bounds)}
-        resolved = self.resolve_targets(db, dict(self.target_periods(db, start, end)), garmin)
         result = []
         for day, target in resolved.items():
             entries = snapshots.get(day, [])
@@ -989,7 +995,7 @@ class NutritionService:
             if count != len(entries):
                 summary['recordedKcal'] = total(entries[:count])['kcal'] if count else None
             known = {'fiber': info['knownSum']} if info['partial'] else {}
-            for key in (('protein', 'fat') if trend_details else ()) + ('carbs', 'sugars', 'saturatedFat'):
+            for key in (('protein', 'fat', 'addedSugars') if trend_details else ()) + ('carbs', 'sugars', 'saturatedFat'):
                 if summary['nutrients'][key] is not None:
                     continue
                 values = [Decimal(str(entry[key])) for entry in entries if entry.get(key) is not None]
@@ -999,6 +1005,17 @@ class NutritionService:
                 summary['partialNutrients'] = known
             if trend_details:
                 summary['items'] = [self._trend_item(entry) for entry in by_date.get(day, [])]
+            if day in micro_dates:
+                # Match the diary's units, forms and dose semantics. Keep the range payload
+                # compact. The client already owns the exact comparison rules for each goal.
+                totals = diary_micros([e.get('micronutrients', []) for e in entries], doses.get(day, []))
+                summary['goalMicros'] = []
+                for item in totals:
+                    value = None if item.get('unknownAmount') else item['value']
+                    sources = item.get('sources') or {}
+                    summary['goalMicros'].append(dict(name=item['name'], unit=item['unit'], value=value,
+                        partial=item['partial'], estimated=bool(item.get('estimated')),
+                        food=sources.get('food', value), supplements=sources.get('supplements')))
             if recorded_only:
                 summary.update(self._recorded_quality(entries, summary))
                 summary['metrics']['fiber'].update(info)

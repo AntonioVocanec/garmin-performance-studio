@@ -1,7 +1,8 @@
 import {test,expect} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 import {shift} from '../../frontend/src/lib/analyticsApi';
-import {dailyEnergy} from '../../frontend/src/lib/nutritionTrends';
+import {micronutrientReferences} from '../../frontend/src/nutrition/micronutrientReferences';
+import {dailyEnergy,visibleMetrics,type TrendMetricKey} from '../../frontend/src/lib/nutritionTrends';
 import {diaryCarbs,summarize,type DiaryDay} from '../../frontend/src/lib/trendComparison';
 
 const today='2026-03-31';
@@ -121,5 +122,107 @@ test('V3 compares food and energy locally, shows the fiber source and opens toda
   await panel.getByRole('button',{name:'Sljedeći dani'}).click();
   await expect(chosen).toHaveAttribute('datetime',shift(today,-6));
   expect(calls).toEqual(['true','true']);
+  expect(errors).toEqual([]);
+});
+
+test('only chosen goals appear and coverage respects forms, dates, partial limits and unknown amounts',()=>{
+  const days=Array.from({length:7},(_,i)=>fixture(i));
+  expect(visibleMetrics(days)).toHaveLength(6);
+  const all=Object.keys(micronutrientReferences);
+  expect(all).toHaveLength(27);
+  days[2].micronutrientGoals=Object.fromEntries(all.map(k=>[k,'3']));
+  days[2].targets.addedSugars='12';
+  expect(visibleMetrics(days)).toHaveLength(6+1+all.length);
+  const reading={name:'Vitamin B12',unit:'mg',value:'0.003',food:'0.001',supplements:'0.002',partial:false,estimated:false};
+  days[2].goalMicros=[reading,{...reading,name:'Vitamin A (RAE)'},{...reading,name:'Folat (DFE)'}];
+  const result=(key:TrendMetricKey)=>summarize(days,dailyEnergy(days,[],null),key,today,true);
+  expect(result('vitamin-b12').avg).toBe(3);
+  expect(result('vitamin-b12').hits).toHaveLength(1);
+  expect(result('vitamin-b12').rows[2].micro?.supplements).toBe(2);
+  expect(result('vitamin-a').avg).toBeNull();
+  expect(result('folic-acid').avg).toBeNull();
+  expect(result('iron').goal).toBe(3);
+  expect(result('iron').avg).toBeNull();
+  days[2].goalMicros.push({...reading,unit:'ug'});
+  expect(result('vitamin-b12').avg).toBeNull();
+  days[2].goalMicros=[{...reading,value:null}];
+  expect(result('vitamin-b12').avg).toBeNull();
+  days[2].goalMicros=[{...reading,value:'0',partial:true}];
+  expect(result('vitamin-b12').avg).toBe(0);
+  expect(result('vitamin-b12').conclusive).toHaveLength(0);
+  days[2].partialNutrients!.addedSugars='11';
+  expect(result('addedSugars').conclusive).toHaveLength(0);
+  days[2].partialNutrients!.addedSugars='13';
+  expect(result('addedSugars').hits).toHaveLength(1);
+  expect(result('addedSugars').assess).toHaveLength(0);
+});
+
+test('personal daily averages use dated units, supplements, opt-in sugar limits and the selected chart',async({page},info)=>{
+  await mockDashboardApi(page);
+  await page.clock.setFixedTime(new Date(today+'T12:00:00Z'));
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  let queries=0;
+  await page.route('**/api/nutrition/analytics?**',async route=>{
+    queries++;
+    const data=Array.from({length:7},(_,i)=>{
+      const day=fixture(i);
+      if(i<2||queries>1)return day;
+      day.targets.addedSugars='10';
+      day.nutrients.addedSugars=i===6?'0':'15';
+      for(const row of day.items!)row.nutrients.addedSugars='0';
+      day.items![0].nutrients.addedSugars=day.nutrients.addedSugars;
+      day.micronutrientGoals={'vitamin-b12':i===6?'2.5':'2',magnesium:'300',iron:'12',
+        'pantothenic-acid':'6'};
+      day.goalMicros=[
+        {name:'Vitamin B12',unit:'ug',food:'1.25',supplements:'1.875',value:'3.125',partial:false,estimated:false},
+        {name:'Magnezij',unit:'mg',food:'100',supplements:'50',value:'150',partial:true,estimated:false},
+      ];
+      return day;
+    });
+    await route.fulfill({json:{ok:true,data}});
+  });
+  await page.route('**/api/nutrition/energy?**',r=>r.fulfill({json:{ok:true,data:{status:'unavailable',history:[]}}}));
+  await page.route('**/api/nutrition/trends/*?**',r=>r.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
+  await page.goto('/#nutrition-trends');
+  const panel=page.locator('.comparison');
+  const card=(label:string)=>panel.locator('.metric').filter({hasText:label});
+  const day=panel.locator('.day');
+  await expect(panel.locator('.metric')).toHaveCount(11);
+  await expect(card('Vitamin B12')).toContainText('3,125 µg');
+  await expect(card('Vitamin B12')).toContainText('2,1 µg');
+  await expect(card('Vitamin B12')).toContainText('4/4');
+  await card('Vitamin B12').click();
+  await expect(day).toContainText('3,125 µg / 2,5 µg');
+  await expect(day).toContainText('125 %');
+  await expect(day).toContainText('Hrana 1,25 µg');
+  await expect(day).toContainText('Dodaci 1,875 µg');
+  await expect(page.locator('#nutrition-macro-chart')).toHaveAttribute('aria-label',/Vitamin B12: 3,125 µg.*Cilj: 2,5 µg/);
+  for(const width of [320,390,862,1366]){
+    await page.setViewportSize({width,height:width<600?844:1080});
+    await expect.poll(()=>panel.evaluate(el=>[el,...el.querySelectorAll('button,.day,.meter,.sources')]
+      .filter(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+1).map(n=>n.className))).toEqual([]);
+    if(width===390||width===862){
+      await card('Dodani šećeri').evaluate(n=>n.scrollIntoView({block:'start'}));
+      await page.screenshot({path:info.outputPath('goals-'+width+'.png')});
+      await day.evaluate(n=>n.scrollIntoView({block:'start'}));
+      await page.screenshot({path:info.outputPath('goal-day-'+width+'.png')});
+    }
+  }
+  await panel.locator('button.row').first().click();
+  await expect(day).toContainText('Praćenje nije bilo uključeno');
+  await panel.getByRole('button',{name:'Danas',exact:true}).click();
+  await card('Dodani šećeri').click();
+  await expect(panel.locator('.insight')).toContainText('iznad granice za 4 od 4 dana');
+  await expect(day).toContainText('0 g / 10 g');
+  await card('Željezo').click();
+  await expect(day).toContainText('Nema usporedivog podatka');
+  await card('Magnezij').click();
+  await expect(day).toContainText('≥ 150 mg');
+  await expect(panel.locator('.insight')).not.toContainText('ispod cilja');
+  expect(queries).toBe(1);
+  await page.getByRole('button',{name:'1 mjesec',exact:true}).click();
+  await expect(panel.locator('.metric')).toHaveCount(6);
+  await expect(card('Ugljikohidrati')).toHaveAttribute('aria-pressed','true');
   expect(errors).toEqual([]);
 });
