@@ -21,6 +21,8 @@
  const maxValue=$derived(Math.max(.01,...visible.map(row=>Math.abs(row.amount??0))));
  const parts=$derived(day?contributions([day]):[]);
  const top=$derived(parts[0]);
+ // The summary floors incomplete amounts. Show the operands separately at higher precision.
+ const fiberTerm=(n:number)=>n>0&&n<.005?'< 0,01':fmt(n,2);
  const dateFormat=new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 </script>
 
@@ -96,7 +98,7 @@
      <div class="fiber">
       {#if day.extra!==null}
        <b>Uz procjenu USDA ≈ {grams(day.projected)} g</b>
-       <p>{day.value===null?'Nema zapisanih grama':grams(day.value)+' g evidentirano'} · dodatna procjena {grams(day.extra)} g</p>
+       <p>{day.value===null?'Nema zapisanih grama':fiberTerm(day.value)+' g evidentirano'} · dodatna procjena {fiberTerm(day.extra)} g</p>
        {#if day.likely}<p>Uz procjenu bi cilj bio dosegnut.</p>{/if}
       {/if}
       {#if day.gaps.some(g=>!g.reference)}<p>Bez podatka za {[...new Set(day.gaps.filter(g=>!g.reference).map(g=>g.name))].join(', ')}.</p>{/if}
@@ -107,7 +109,7 @@
          {#if g.reference}
           {@const ref=g.reference}
           <p><a href={'https://fdc.nal.usda.gov/food-details/'+ref.fdcId+'/nutrients'} target="_blank" rel="noreferrer">{g.name} · USDA {ref.fdcId} ↗</a><br/>
-           {fmt(ref.grams,2)} g × {fmt(ref.per100g,2)} g / 100 g ≈ {grams(Number(ref.fiber),false,2)} g</p>
+           {fmt(ref.grams,2)} g × {fmt(ref.per100g,2)} g / 100 g ≈ {fiberTerm(Number(ref.fiber))} g</p>
          {/if}
         {/each}
         <small>Usporedive namirnice iz baze SR Legacy. U dnevniku ostaju izvorne vrijednosti.</small>

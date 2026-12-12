@@ -92,6 +92,8 @@ export function byMeal(rows:Observation[]){
   });
 }
 
+// Local names in the summary only. The source detail retains the exact food name and USDA ID.
+const fiberNames:Record<number,string>={172420:'suha leća',169248:'salata iceberg',171077:'sirova pileća prsa'};
 function fiberInsight(s:Summary){
   const n=s.final.length,h=s.reached.length,l=s.likely.length;
   const title=h?'Vlakna dosežu cilj prema zapisima za '+h+' od '+n+' dana':
@@ -101,7 +103,8 @@ function fiberInsight(s:Summary){
   if(l){
     const amounts=s.likely.map(r=>(r.projected??r.value)!);
     const low=Math.min(...amounts),high=Math.max(...amounts);
-    const examples=[...new Set(s.likely.flatMap(r=>r.gaps.filter(g=>g.reference&&Number(g.reference.fiber)>0).map(g=>g.name)))].slice(0,3);
+    const examples=[...new Set(s.likely.flatMap(r=>r.gaps.flatMap(g=>
+      g.reference&&Number(g.reference.fiber)>0?[fiberNames[g.reference.fdcId]??g.name]:[])))].slice(0,3);
     lines.push('Procjena za te dane iznosi '+grams(low)+(low===high?'':'–'+grams(high))+' g.'+
       (examples.length?' Procijenjeni sastojci · '+examples.join(', ')+'.':''));
   }

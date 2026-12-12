@@ -59,6 +59,10 @@ test('V3 compares food and energy locally, shows the fiber source and opens toda
     const params=new URL(route.request().url()).searchParams;
     calls.push(params.get('trendDetails')!);
     const data=Array.from({length:params.get('start')===shift(today,-6)?7:31},(_,i)=>fixture(i-(params.get('start')===shift(today,-6)?0:24)));
+    const latest=data.at(-1)!;
+    latest.partialNutrients!.fiber=latest.items![0].nutrients.fiber='20.35';
+    latest.items![1].missingFiber[0].reference={fdcId:172420,grams:'80',per100g:'10.7',fiber:'8.56'};
+    latest.items![1].missingFiber.push({name:'Testna salata',reason:'Bez podatka',reference:{fdcId:169248,grams:'300',per100g:'1.2',fiber:'3.6'}});
     await route.fulfill({json:{ok:true,data}});
   });
   await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{date:today,
@@ -74,10 +78,13 @@ test('V3 compares food and energy locally, shows the fiber source and opens toda
   await panel.getByRole('button',{name:/^Vlakna/}).click();
   await expect(note).toContainText('2 od 6 dana');
   await expect(note).toContainText('još 4 od 6 dana');
-  await expect(panel.locator('.fiber')).toContainText('32,7 g');
+  await expect(note).toContainText('suha leća');
+  await expect(panel.locator('.day .meter').last()).toContainText('≥ 20,3 g');
+  await expect(panel.locator('.fiber')).toContainText('20,35 g evidentirano · dodatna procjena 12,16 g');
+  await expect(panel.locator('.fiber')).toContainText('32,5 g');
   await panel.getByText('Izvori i izračun vlakana').click();
-  await expect(panel.locator('.fiber a')).toHaveAttribute('href','https://fdc.nal.usda.gov/food-details/172420/nutrients');
-  await expect(panel.locator('.fiber')).toContainText('100 g × 10,7 g / 100 g');
+  await expect(panel.locator('.fiber a').first()).toHaveAttribute('href','https://fdc.nal.usda.gov/food-details/172420/nutrients');
+  await expect(panel.locator('.fiber')).toContainText('80 g × 10,7 g / 100 g ≈ 8,56 g');
   await expect(panel.locator('.fiber')).toContainText('Testni sastojak');
   await panel.getByText('Namirnice i recepti').click();
   await panel.getByText('Kako je dobiven ovaj zaključak?').click();
