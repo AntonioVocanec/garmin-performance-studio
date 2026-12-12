@@ -224,7 +224,7 @@ for (const width of [320,390,836,1440]) {
     await page.goto('/#nutrition-overview');
     const card=page.getByRole('region',{name:'Ručak',exact:true});
     await expect(card.getByText('184 kcal',{exact:true})).toBeVisible();
-    for(const macro of ['4 g proteina','14 g UH','— g vlakana','0 g masti']){
+    for(const macro of ['4 g proteina','14 g ugljikohidrata','— g vlakana','0 g masti']){
       await expect(card.getByText(macro,{exact:true})).toBeVisible();
     }
     const list=card.getByRole('list',{name:'Evidentirano'});

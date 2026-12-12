@@ -22,5 +22,6 @@ export function fiberText(value:string|number|null|undefined, partial=false, est
 }
 
 export function fiberReading(info?:FiberInfo, fallback?:string|null, goal?:number):string {
-  return fiberText(info?.knownSum ?? fallback, info?.partial, info?.estimated, goal);
+  const grams = info?.knownSum ?? fallback;
+  return fiberText(grams, info?.partial && Number(grams) > 0, info?.estimated, goal);
 }

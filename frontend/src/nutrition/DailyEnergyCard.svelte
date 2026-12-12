@@ -2,7 +2,7 @@
   import {fiberReading} from '../lib/fiber';
   import ActivityIcon from './ActivityIcon.svelte';
   import type {Snippet} from 'svelte';
-  import {fmt, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
+  import {fmt, macroGrams, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
   import {energyGoalSegments} from '../lib/nutritionTrends';
 
   let {diary, mealLabels, energy, energyPending, busy, actions, oncomplete}: {
@@ -91,30 +91,28 @@
     <div class="macros">
       {#each labels as [key,label]}
         {@const reported = key === 'carbs' && useReportedCarbs}
-        {@const partial = key==='fiber' && fiber?.partial}
         {@const value = key==='fiber'?fiber?.knownSum??diary.nutrients.fiber:reported?diary.nutrients.carbs:macros[key]}
+        {@const grams = key==='fiber' && fiber && value == null && diary.entries.length ? 0 : value}
         {@const goal = Number(diary.targets[key])}
         <div class={'macro '+key}>
           {#if key==='fiber'}
             <button type="button" class="fiber-toggle" aria-label="Prikaži doprinose vlaknima" aria-expanded={showFiber} aria-controls="fiber-details"
               onclick={()=>showFiber=!showFiber}>{label}<span aria-hidden="true">{showFiber?'⌃':'⌄'}</span></button>
           {:else}<span>{label}</span>{/if}
-          {#if goal > 0 && value != null}
-            <progress aria-label={reported ? 'Ugljikohidrati prema zapisima · okvirni napredak' : partial ? 'Vlakna · najmanje evidentirano' : label} value={Math.min(Number(value),goal)} max={goal}></progress>
+          {#if goal > 0 && grams != null}
+            <progress aria-label={label} value={Math.min(Number(grams),goal)} max={goal}></progress>
           {/if}
-          {#if key==='fiber'}
-            <strong>{fiberReading(fiber,diary.nutrients.fiber,goal)}</strong>
-          {:else}
-            <strong>{key === 'carbs' && !reported && value != null && diary.carbComparison === 'estimated' ? '≈ ' : ''}{fmt(value)}{goal > 0 ? ' / '+fmt(goal) : ''} g</strong>
-          {/if}
-          {#if reported}<small>{goal > 0 ? 'Okvirno · prema zapisima' : 'Prema zapisima'}</small>{/if}
-          {#if partial && fiber}
-            <small>{#if fiber.incomplete}Potpuno {fiber.covered-fiber.incomplete}/{fiber.total} · djelomično {fiber.incomplete}/{fiber.total}{:else}Podaci iz {fiber.covered} od {fiber.total} unosa{/if}</small>
-          {/if}
+          <strong>{macroGrams(grams,reported)}{goal > 0 ? ' / '+macroGrams(goal) : ''} g</strong>
         </div>
       {/each}
     </div>
     <div id="fiber-details" hidden={!showFiber}>
+      {#if fiber && fiber.total}
+        <p>Vlakna · {fiberReading(fiber,diary.nutrients.fiber,Number(diary.targets.fiber))}</p>
+        {#if fiber.covered < fiber.total || fiber.incomplete}
+          <small>Potpuni podaci za {fiber.covered-(fiber.incomplete??0)} od {fiber.total} unosa. Zbroj uključuje samo poznate količine. Ako nijedna nije upisana, sažetak prikazuje 0 g.</small>
+        {/if}
+      {/if}
       {#each Object.entries(diary.mealFiber??{}) as [key,info]}
         <div class="fiber-meal">
           <strong>{mealLabels[key]??key} · {fiberReading(info)}</strong>
@@ -137,7 +135,7 @@
       {#if diary.entries.length}
         <p>{useReportedCarbs ? 'Zbroj ugljikohidrata dolazi iz evidentiranih obroka. Zapisi mogu različito računati vlakna, pa je usporedba s ciljem okvirna.' : diary.entries.some(entry=>entry.nutrients.sourceKind==='estimate' && entry.nutrients.carbs!=null)
           ? 'Zbroj ugljikohidrata uključuje procjene sa slike.' : carbExplanation(diary.carbComparison)}</p>
-        <p>UH {fmt(diary.nutrients.carbs)} g prema izvornim zapisima. Energija prema izvornoj deklaraciji.</p>
+        <p>Ugljikohidrati na deklaracijama · {fmt(diary.nutrients.carbs,1)} g. Energija prema izvornoj deklaraciji.</p>
       {/if}
     </details>
   </section>
@@ -188,13 +186,11 @@
   progress::-moz-progress-bar {background:var(--accent)}
   .fiber-toggle {display:flex;align-items:center;gap:6px;min-height:0;padding:0;border:none;background:transparent;color:var(--muted);font:inherit;font-size:var(--text-detail)}
   .macro.fiber {position:relative}
-  .macros:has(.fiber small) {align-items:start}
-  .macros:has(.fiber small) .macro {width:100%}
   .fiber-toggle::after {content:"";position:absolute;inset:0;cursor:pointer}
   .fiber-toggle span {color:var(--cyan)}
   .fiber-meal {border-top:1px solid var(--line);margin-top:10px;padding-block:8px;font-size:var(--text-detail);overflow-wrap:anywhere}
   .fiber-meal small {display:block;padding-left:10px}
-  .macro strong {font-size:var(--text-detail);line-height:1.3}
+  .macro strong {font-size:var(--text-detail);line-height:1.3;font-variant-numeric:tabular-nums}
   @media (max-width:760px) {
     .balance {margin-block:5px}
     .workouts {margin:9px 0 11px;padding:9px 0}

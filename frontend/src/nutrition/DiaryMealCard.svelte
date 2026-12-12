@@ -1,8 +1,7 @@
 <script lang="ts">
- import {fiberReading} from '../lib/fiber';
   import {tick, type Snippet} from 'svelte';
   import DiaryEntryRow from './DiaryEntryRow.svelte';
-  import {fmt, type Entry, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
+  import {fmt, macroGrams, type Entry, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
 
   let {meal, busy, loading, showStockShortages, photos, limit, onquick, onclear, onphoto, onadd, onentry, onremove, supplements, hasSupplements=false}: {
     meal: {fiberInfo?:import('../lib/fiber').FiberInfo; key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
@@ -43,10 +42,12 @@
   }
   const comparableCarbs = $derived(total('carbs'));
   const reportedCarbs = $derived(comparableCarbs === null ? total('carbs',true) : null);
-  const estimatedCarbs = $derived(comparableCarbs !== null && meal.entries.some(entry=>entry.nutrients.carbComparison==='estimated'));
-  const macros = [
-    ['protein','proteina'], ['carbs','UH'], ['fiber','vlakana'], ['fat','masti'],
-  ] as const;
+  const macros = $derived([
+    [macroGrams(total('protein')), 'proteina'],
+    [macroGrams(comparableCarbs ?? reportedCarbs, reportedCarbs !== null), 'ugljikohidrata'],
+    [macroGrams(meal.fiberInfo ? meal.fiberInfo.knownSum ?? 0 : total('fiber')), 'vlakana'],
+    [macroGrams(total('fat')), 'masti'],
+  ] as const);
 </script>
 
 <section class="nutrition-meal" aria-labelledby={'diary-meal-'+meal.key}>
@@ -84,16 +85,8 @@
   </header>
   {#if meal.entries.length}
     <div class="macros">
-      {#each macros as [key,label]}
-        {#if key === 'fiber' && meal.fiberInfo}
-          <span class="fiber">{fiberReading(meal.fiberInfo)} {label}</span>
-        {:else if key === 'carbs' && reportedCarbs !== null}
-          <span>{fmt(reportedCarbs)} g UH iz zapisa</span>
-        {:else if key === 'carbs'}
-          <span>{estimatedCarbs ? '≈ ' : ''}{fmt(comparableCarbs)} g UH</span>
-        {:else}
-          <span>{fmt(total(key))} g {label}</span>
-        {/if}
+      {#each macros as [grams,label]}
+        <span>{grams} g {label}</span>
       {/each}
     </div>
   {/if}
@@ -122,7 +115,7 @@
     <h3>{mode==='summary'?'Sažetak obroka':'Obriši unose obroka'} · {meal.label}</h3>
     {#if mode==='summary'}
       <strong>{fmt(total('kcal'),0)} kcal</strong>
-      {#each macros as [key,label]}<p>{#if key==='fiber' && meal.fiberInfo}{fiberReading(meal.fiberInfo)}{:else}{fmt(key==='carbs'?(comparableCarbs??reportedCarbs):total(key))} g{/if} {label}</p>{/each}
+      {#each macros as [grams,label]}<p>{grams} g {label}</p>{/each}
     {:else}
       <p>Obrisati sve prikazane unose za ovaj obrok? Iskorištene zalihe vratit će se na stanje.</p>
       {#if hasSupplements}<p>Dodatke možeš poništiti uz pojedinu dozu.</p>{/if}
@@ -163,9 +156,13 @@
   .meal-energy {font-size:1.1rem}
   small,.macros,.empty {color:var(--muted); font-size:var(--text-detail)}
   .macros {display:flex; gap:2px 8px; flex-wrap:wrap; margin:0 0 8px 20px}
-  .macros span {white-space:nowrap}
-  .macros span.fiber {white-space:normal}
-  .macros span:not(:last-child)::after {content:' ·'; color:var(--muted)}
+  .macros span {font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+  @media (min-width:600px) {
+    .macros span:not(:last-child)::after {content:' ·'; color:var(--muted)}
+  }
+  @media (max-width:599px) {
+    .macros {display:grid;grid-template-columns: 2fr 3fr;gap:3px 8px}
+  }
   ul {list-style:none; margin:0; padding:0}
   .actions {margin-top:6px}
   .add {margin-inline-start:auto; border-radius:24px; padding:8px 18px; background:var(--cyan); color:var(--bg); font-weight:750}

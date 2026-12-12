@@ -175,6 +175,40 @@ test('completed diary shows its streak, week and a 28-day average with historica
   await expect(page.getByText('Dnevnik je ponovno otvoren.',{exact:true})).toHaveCount(0);
 });
 
+test('compact diary summaries keep exact progress and put source coverage in details',async({page})=>{
+  await mockDashboardApi(page);
+  const nutrients={kcal:'800',protein:'73.7',carbs:'260.5028',fat:'44.8',fiber:null};
+  const fiberInfo={knownSum:'0',covered:1,total:2,estimated:false,partial:true};
+  const entries=['0',null].map((fiber,i)=>({
+    id:'sample'+i,meal:'snack',name:'Test '+i,quantity:'100',unit:'g',
+    nutrients:{kcal:'120',protein:'2.5',carbs:'9',fiber,fat:'1.2'},
+  }));
+  entries.push({id:'extra',meal:'lunch',name:'Test',quantity:'100',unit:'g',
+    nutrients:{kcal:'560',protein:'68.7',carbs:'242.5028',fiber:'0',fat:'42.4'}});
+  await page.route('**/api/nutrition/diary?**',route=>route.fulfill({json:{ok:true,data:{
+    date:new URL(route.request().url()).searchParams.get('date'),complete:false,entries,nutrients,
+    targets:{carbs:327.8,protein:100,fat:50,fiber:30},comparableNutrients:{...nutrients,carbs:null},
+    fiberInfo:{...fiberInfo,covered:2,total:3},mealFiber:{snack:fiberInfo},
+  }}}));
+  await page.goto('/#nutrition-overview');
+  const macros=page.locator('.nutrition-day-summary .macros');
+  const meal=page.getByRole('region',{name:'Međuobrok',exact:true}).locator('.macros');
+  await expect(macros.locator('strong')).toHaveText(['74 / 100 g','260 / 328 g','45 / 50 g','0 / 30 g']);
+  await expect(macros.locator('.carbs progress')).toHaveAttribute('value','260.5028');
+  await expect(macros).not.toContainText(/Okvirno|prema zapisima|Najmanje|djelomično|Potpuno/);
+  await expect(meal.locator('span')).toHaveText(['5 g proteina','18 g ugljikohidrata','0 g vlakana','2 g masti']);
+  for(const width of [320,360,390,1366]){
+    await page.setViewportSize({width,height:844});
+    for(const [name,section] of [['meal',meal],['totals',macros]] as const){
+      await section.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+      expect(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+      await page.screenshot({path:'tmp/macros/'+name+'-'+width+'.png'});
+    }
+  }
+  await macros.getByRole('button',{name:/vlaknima/}).click();
+  await expect(page.locator('#fiber-details')).toContainText('Potpuni podaci za 2 od 3 unosa');
+});
+
 test('shows known fiber with partial coverage, including recorded zero',async({page,request})=>{
   const create=async(path:string,data:object)=>{
     const response=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
@@ -197,13 +231,16 @@ test('shows known fiber with partial coverage, including recorded zero',async({p
   await page.goto('/#nutrition-overview');
   const dateInput=page.locator('#date');
   const fiber=page.getByRole('article',{name:'Energija'}).locator('.macro.fiber');
-  for(const [date,value,coverage] of [[mixed,'Najmanje 37,6','Podaci iz 2 od 3 unosa'],
-    [zero,'Najmanje 0','Podaci iz 1 od 2 unosa'],[unknown,'—',null],['2024-02-16','< 0,1',null],['2024-02-17','0 g',null]] as const){
+  for(const [date,value,detail] of [[mixed,'38','Najmanje 37,6'],[zero,'0','Potpuni podaci za 1 od 2'],
+    [unknown,'0','Nedostaje podatak o vlaknima'],['2024-02-16','< 1','< 0,1'],['2024-02-17','0','0 g']] as const){
     await dateInput.fill(date);
     await dateInput.dispatchEvent('change');
-    await expect(fiber.locator('strong')).toContainText(value);
-    if(coverage) await expect(fiber).toContainText(coverage);
-    else await expect(fiber.getByText('Podaci iz',{exact:false})).toHaveCount(0);
+    await expect(fiber.locator('strong')).toHaveText(new RegExp('^'+value+'( / [0-9]+)? g$'));
+    await expect(fiber).not.toContainText(/Najmanje|Podaci iz|djelomično/);
+    await fiber.getByRole('button').click();
+    await expect(page.locator('#fiber-details')).toContainText(detail);
+    await expect(page.locator('#fiber-details')).not.toContainText('Najmanje 0 g');
+    await fiber.getByRole('button').click();
   }
   const response=await request.get('/api/nutrition/analytics?summary=true&start='+mixed+'&end='+unknown);
   expect(response.ok()).toBe(true);

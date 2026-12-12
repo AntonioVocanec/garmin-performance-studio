@@ -23,11 +23,12 @@ test('partial recipe fiber survives portions, dates and trend grouping', async (
   const date=page.locator('#date');
   await date.fill('2023-12-31');
   await date.dispatchEvent('change');
-  await expect(tile).toContainText('Najmanje 13');
+  await expect(tile.locator('strong')).toHaveText(/^13( \/ \d+)? g$/);
   await tile.getByRole('button').click();
   const panel=page.locator('#fiber-details');
   await expect(panel).toContainText('Sastojak 4 · Nedostaje podatak o vlaknima');
   await expect(panel).toContainText('3 od 4 sastojaka');
+  await expect(panel).toContainText('Najmanje 13 g');
   for(const width of [320,360,390,1366]){
     await page.setViewportSize({width,height:844});
     await tile.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
@@ -38,12 +39,13 @@ test('partial recipe fiber survives portions, dates and trend grouping', async (
   }
   await date.fill('2024-01-01');
   await date.dispatchEvent('change');
-  await expect(tile).toContainText('Najmanje 6,5');
+  await expect(tile.locator('strong')).toHaveText(/^7( \/ \d+)? g$/);
+  await expect(panel).toContainText('Najmanje 6,5 g');
   const breakfast=page.locator('section.nutrition-meal').filter({hasText:'Zobena kaša s voćem'});
-  await expect(breakfast.locator('.macros')).toContainText('Najmanje 6,5 g vlakana');
+  await expect(breakfast.locator('.macros')).toContainText('7 g vlakana');
   await breakfast.getByRole('button',{name:/Radnje obroka/}).click();
   await breakfast.getByText('Sažetak obroka',{exact:true}).click();
-  await expect(page.getByRole('dialog')).toContainText('Najmanje 6,5 g vlakana');
+  await expect(page.getByRole('dialog')).toContainText('7 g vlakana');
   await page.keyboard.press('Escape');
   await page.goto('/#nutrition-trends');
   await date.fill('2024-01-01');

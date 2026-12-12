@@ -220,6 +220,14 @@ export function fmt(value: unknown, digits = 0): string {
   }
   return format.format(Number(value));
 }
+// Compact diary labels only. Report whole logged carbohydrate grams without
+// rounding up when sources use different definitions. Never round the data.
+export function macroGrams(value: string | number | null | undefined, reportedCarbs = false): string {
+  if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
+  const grams = Number(value);
+  const whole = reportedCarbs ? Math.trunc(grams) : Math.round(grams);
+  return grams > 0 && whole === 0 ? '< 1' : fmt(whole);
+}
 export const fmtMicronutrient=(value:unknown):string=>Number(value)>0&&Number(value)<0.001?'< 0,001':fmt(value,3);
 export const mealLabels:Record<string,string>={
   breakfast:'Doručak',morning_snack:'Prijepodnevni međuobrok',lunch:'Ručak',

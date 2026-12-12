@@ -85,20 +85,20 @@ test('nutrition distinguishes reported carbs from comparable EU targets and unkn
  await page.locator('#date').fill(date);await page.locator('#date').dispatchEvent('change');
  const macros=page.locator('.nutrition article').filter({has:page.getByRole('heading',{name:'Makronutrijenti',exact:true})});
  const carbs=macros.locator('.macro.carbs');
- await expect(carbs).toContainText('≈ 60 / 200 g');
+ await expect(carbs).toContainText('60 / 200 g');
  await expect(carbs.getByRole('progressbar')).toHaveAttribute('value','60');
  await macros.getByText('Kako se računa?',{exact:true}).click();
  await expect(macros.getByText(/UH su procjena/)).toBeVisible();
  await openNutritionSection(page, 'overview');
- await expect(page.locator('.nutrition')).toContainText('UH 70 g');
+ await expect(page.locator('.nutrition')).toContainText('Ugljikohidrati na deklaracijama · 70 g');
  const unknown=await call('/foods',{name:'Synthetic unknown '+crypto.randomUUID(),source:'Synthetic',nutrients:{carbs:5}});
  await call('/diary/entries',{date,meal:'lunch',kind:'food',sourceId:unknown.id,quantity:100,consumeInventory:false});
  await page.getByRole('button',{name:'Osvježi prehranu'}).click();
  await expect(carbs.getByText('75 / 200 g')).toBeVisible();
- await expect(carbs).toContainText('Okvirno · prema zapisima');
+ await expect(carbs).not.toContainText('prema zapisima');
  await expect(carbs.getByRole('progressbar')).toHaveAttribute('value','75');
  await expect(carbs.getByRole('progressbar')).toHaveAttribute('max','200');
- await expect(page.getByRole('region',{name:'Ručak',exact:true})).toContainText('75 g UH iz zapisa');
+ await expect(page.getByRole('region',{name:'Ručak',exact:true})).toContainText('75 g ugljikohidrata');
  await expect(macros).toContainText('usporedba s ciljem okvirna');
 });
 
@@ -152,7 +152,7 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
  await page.getByRole('button',{name:'Spremi profil',exact:true}).click();
  await expect(page.locator('.nutrition')).toContainText('Cilj 2.300 kcal');
  const fiberCard=page.locator('.nutrition-day-summary .macro.fiber');
- await expect(fiberCard).toContainText('/ 25,5 g');
+ await expect(fiberCard).toContainText('/ 26 g');
  await page.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true}).click();
  await expect(fiberGoal).toHaveValue('25.5');
  await page.getByRole('switch',{name:'Prati najmanji dnevni unos vlakana'}).uncheck();
