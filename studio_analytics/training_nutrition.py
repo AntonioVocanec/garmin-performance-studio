@@ -14,6 +14,96 @@ THRESHOLDS = {'paceSecondsPerKm': 5, 'avgHeartRate': 3}
 NUTRIENTS = ('kcal', 'carbs')
 
 
+WINDOWS = (7, 28, 56, 84)
+
+
+def annotate_runs(db, records, start, end):
+    """Use only the dated plan and cached reviews. Never request a watch sync."""
+    from collections import Counter, defaultdict
+    from .training_decision import plan_intent
+
+    bounds = (str(start), str(end))
+    counts = Counter(r['date'] for r in records)
+    plans = defaultdict(list)
+    for day, title, km in db.execute(
+            'SELECT event_date,title,distance_km FROM runna_plan WHERE event_date BETWEEN ? AND ?', bounds):
+        plans[day].append((title, km))
+    reviews = {str(key): (watch, feel, manual, manual_feel) for key, watch, feel, manual, manual_feel
+               in db.execute("""SELECT a.activity_id,v.watch_rpe,v.watch_feel,
+                    coalesce(v.manual_rpe,r.rpe),v.manual_feel FROM activities a
+                    LEFT JOIN activity_reviews v USING(activity_id) LEFT JOIN activity_rpe r USING(activity_id)
+                    WHERE a.activity_date BETWEEN ? AND ?""", bounds)}
+    for run in records:
+        day = run['date']
+        status, intent, title = 'missing', 'undecided', None
+        if plans[day]:
+            status = 'ambiguous'
+            if counts[day] == len(plans[day]) == 1:
+                title, km = plans[day][0]
+                distance = run.get('distanceMeters')
+                status = 'unverified'
+                if km and km > 0 and distance and abs(distance/1000 - km) <= km*.1 + 1e-8:
+                    intent = plan_intent(title)
+                    status = 'matched' if intent != 'undecided' else 'unclassified'
+        run['plan'] = dict(status=status, intent=intent, title=title)
+        watch, feel, manual, manual_feel = reviews.get(str(run['id']), (None,)*4)
+        run['review'] = dict(rpe=watch if watch is not None else manual,
+                             rpeSource='Garmin' if watch is not None else 'manual' if manual is not None else None,
+                             feel=feel if feel is not None else manual_feel,
+                             feelSource='Garmin' if feel is not None else 'manual' if manual_feel is not None else None)
+
+
+def compatible_plan(anchor, other):
+    a, b = (r.get('plan', {}).get('intent', 'undecided') for r in (anchor, other))
+    return 'undecided' in (a, b) or a == b
+
+
+def select_window(anchor, records, requested, treadmill):
+    # The shortest shared window covering three dates per metric, or the first
+    # to achieve the best available coverage. Never select by effect or food.
+    options = WINDOWS if requested == 'auto' else (int(requested),)
+    best = None
+    for length in options:
+        first = str(date.fromisoformat(anchor['date'])-length*DAY)
+        candidates = [r for r in records if r['date'] >= first]
+        matched = [r for r in candidates if compatible_plan(anchor, r)]
+        report = explain(anchor, matched, window=length, treadmill=treadmill)
+        counts = [len({r['date'] for r in g['accepted']}) for g in report['groups']]
+        score = sum(min(n, 3) for n in counts)
+        if best is None or score > best[0]:
+            best = (score, length, report, len(candidates)-len(matched))
+        if score == 6:
+            break
+    return best[1:]
+
+
+def verdict(groups):
+    known = [g for g in groups if g['delta'] is not None]
+    strong = [g for g in known if g['notable']]
+    if not known:
+        return 'unavailable'
+    if not strong:
+        return 'similar' if all(abs(g['delta']) < g['threshold'] for g in known) else 'inconclusive'
+    if len(strong) == 1:
+        return 'pace' if strong[0]['metric'] == 'paceSecondsPerKm' else 'pulse'
+    if strong[0]['direction'] != strong[1]['direction']:
+        return 'mixed'
+    return 'both_lower' if strong[0]['direction'] == 'lower' else 'both_higher'
+
+
+def nutrient(food, key):
+    if key == 'recordedCarbs':
+        return food['metrics']['carbs']['recorded']
+    return food['metrics'][key]
+
+
+def usable_diary(food, key):
+    if not food['complete'] or not food['entryCount']:
+        return False
+    metric = nutrient(food, key)
+    return metric['value'] is not None and (key != 'recordedCarbs' or metric['covered'] == food['entryCount'])
+
+
 def describe_group(group):
     values = [row[group['metric']] for row in group['accepted']]
     days = len({row['date'] for row in group['accepted']})
@@ -38,27 +128,28 @@ def food_context(food):
     return {key:food[key] for key in ('date','complete','entryCount','metrics','targets','realized')}
 
 
-def nutrition_contrast(reference_days, current_food, foods):
+def nutrition_contrast(reference_days, current_food, foods, enhanced=False):
     comparison = {}
-    for key in NUTRIENTS:
-        def eligible(food):
-            return food['complete'] and food['entryCount'] > 0 and food['metrics'][key]['value'] is not None
-
-        observed = [foods[day]['metrics'][key] for day in reference_days if eligible(foods[day])]
+    for key in (NUTRIENTS + ('recordedCarbs',) if enhanced else NUTRIENTS):
+        observed = [nutrient(foods[day],key) for day in reference_days if usable_diary(foods[day],key)]
         reference = median(float(metric['value']) for metric in observed) if observed else None
-        current = current_food['metrics'][key]
+        current = nutrient(current_food,key)
         reason = None
         if not current_food['entryCount']:
             reason = 'empty_current_diary'
         elif not current_food['complete']:
             reason = 'unconfirmed_current_diary'
-        elif current['value'] is None:
+        elif not usable_diary(current_food,key):
             reason = 'incomplete_current_nutrient'
         elif reference is None:
             reason = 'no_usable_reference_diaries'
         comparison[key] = dict(current=current, reference=reference, availableDays=len(observed),
             referenceDays=len(reference_days), estimatedDays=sum(bool(m['estimated']) for m in observed),
             delta=float(current['value'])-reference if reason is None else None, reason=reason)
+    if enhanced:
+        eu, logged = comparison['carbs'], comparison['recordedCarbs']
+        eu['basis'] = 'eu'
+        logged.update(basis='recorded',current=current_food['metrics']['carbs'])
     return comparison
 
 
@@ -90,59 +181,94 @@ def context_contrast(current, references):
     return result
 
 
-def training_nutrition_day(db, end, today, treadmill=False):
-    first = end-WINDOW*DAY
+def training_nutrition_day(db, end, today, treadmill=False, window=None):
+    enhanced = window is not None
+    limit = WINDOWS[-1] if window == 'auto' else int(window or WINDOW)
+    first = end-limit*DAY
     records = [row for row in read_activities(db, first,end) if row['isRun'] and not row['isSauna']]
+    if enhanced:
+        annotate_runs(db, records, first, end)
+    by_id = {str(row['id']):row for row in records}
+    anchors = sorted((r for r in records if r['date']==str(end)),
+                     key=lambda r:(r.get('startedAt') or '',str(r['id'])),reverse=True)
+    results = [select_window(anchor,records,window or WINDOW,treadmill) for anchor in anchors]
+    # Only read nutrition and recovery for the windows actually used.
+    span = max((item[0] for item in results), default=WINDOW if window == 'auto' else limit)
+    first = end-span*DAY
     foods = {f['date']:f for f in NutritionService(None,lambda:today).trend_days(
         db,first-DAY,end-DAY,garmin={},recorded_only=True,contribution_day=str(end-DAY))}
-    recovery = {row['date']:row for row in recovery_history(db,end,WINDOW+1,today)['rows']}
-    ratings = dict(db.execute('SELECT activity_id,rpe FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',
+    recovery = {row['date']:row for row in recovery_history(db,end,span+1,today)['rows']}
+    ratings = {} if enhanced else dict(db.execute('SELECT activity_id,rpe FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',
                               (str(first),str(end))))
     coverage = dict(db.execute('SELECT activity_date,complete FROM analytics_activity_coverage WHERE activity_date BETWEEN ? AND ?',
                                 (str(first),str(end))))
     food = foods[str(end-DAY)]
     current_context = recovery_context(recovery[str(end)])
-    pending = dict(db.execute('''SELECT status, sum(portions)/1000.0 FROM nutrition_meal_plan_entries
-        WHERE entry_date=? AND status IN ('planned','prepared') GROUP BY status''',(food['date'],)))
+    pending = dict(db.execute("""SELECT status, sum(portions)/1000.0 FROM nutrition_meal_plan_entries
+        WHERE entry_date=? AND status IN ('planned','prepared') GROUP BY status""",(food['date'],)))
+
+    def activity(row):
+        key = str(row['id'])
+        if not enhanced:
+            return run_context(row,ratings.get(key))
+        saved = by_id[key]
+        return run_context(saved,saved['review']['rpe']) | dict(plan=saved['plan'],review=saved['review'])
+
+    def covered(length):
+        return dict(completeDays=sum(bool(coverage.get(str(end-i*DAY))) for i in range(1,length+1)),
+                    expectedDays=length,selectedDayComplete=bool(coverage.get(str(end))))
+
     workouts = []
-    anchors = sorted((r for r in records if r['date']==str(end)),
-                     key=lambda r:(r.get('startedAt') or '',str(r['id'])),reverse=True)
-    for anchor in anchors:
-        report = explain(anchor,records,window=WINDOW,treadmill=treadmill)
+    for anchor,(length,report,excluded) in zip(anchors,results):
         groups = []
         for canonical in report['groups']:
             group = describe_group(canonical)
             members = canonical['accepted']
-            dates = sorted({prior_day(member['date']) for member in members})
-            group['nutrition'] = nutrition_contrast(dates,food,foods)
+            # An earlier run today is a valid performance reference, but shares
+            # yesterday's diary, sleep and load. Don't compare them to themselves.
+            independent = [r for r in members if not enhanced or r['date'] != anchor['date']]
+            dates = sorted({prior_day(member['date']) for member in independent})
+            group['nutrition'] = nutrition_contrast(dates,food,foods,enhanced)
             group['references'] = [
-                dict(run=run_context(member,ratings.get(str(member['id']))),
-                     food=food_context(foods[prior_day(member['date'])]),
-                     context=recovery_context(recovery[member['date']]),
-                     conditions=member.get('conditions'))
+                dict(run=activity(member),food=food_context(foods[prior_day(member['date'])]),
+                     context=recovery_context(recovery[member['date']]),conditions=member.get('conditions'))
                 for member in members]
-            group['contextComparison'] = context_contrast(current_context,group['references'])
+            ref = [r for r in group['references'] if not enhanced or r['run']['date'] != anchor['date']]
+            group['contextComparison'] = context_contrast(current_context,ref)
+            if enhanced:
+                eu, logged = (group['nutrition'][n] for n in ('carbs', 'recordedCarbs'))
+                group['carbBasis'] = ('carbs' if eu['delta'] is not None and
+                                      eu['availableDays'] >= logged['availableDays'] else 'recordedCarbs')
+                group['samePurpose'] = sum(anchor['plan']['intent'] != 'undecided' and
+                    r['run']['plan']['intent'] == anchor['plan']['intent'] for r in group['references'])
             groups.append(group)
         directions = {group['direction'] for group in groups if group['direction'] in ('lower','higher')}
-        workouts.append(dict(run=run_context(anchor,ratings.get(str(anchor['id']))),
-            groups=groups,mixed=len(directions)==2,method=report['method'],
-            treadmillContext=report.get('treadmillContext')))
-    return dict(ok=True,method='training-nutrition-day-v1',intakeMethod='recorded-intake-v1',
-        date=str(end),start=str(first),windowDays=WINDOW,food=food_context(food) | {'pending':pending,'contributions':food['contributions']},workouts=workouts,
-        context=current_context,
-        coverage=dict(completeDays=sum(bool(coverage.get(str(first+i*DAY))) for i in range(WINDOW)),
-                      expectedDays=WINDOW,selectedDayComplete=bool(coverage.get(str(end)))))
+        outcome = verdict(groups)
+        workouts.append(dict(run=activity(anchor),groups=groups,
+            mixed=outcome=='mixed' if enhanced else len(directions)==2,method=report['method'],
+            treadmillContext=report.get('treadmillContext'),
+            **(dict(verdict=outcome,windowDays=length,start=report['start'],coverage=covered(length),
+                    planExcluded=excluded) if enhanced else {})))
+    return dict(ok=True,method='training-nutrition-day-v2' if enhanced else 'training-nutrition-day-v1',
+        intakeMethod='recorded-intake-v1',date=str(end),start=str(first),windowDays=span,
+        food=food_context(food) | {'pending':pending,'contributions':food['contributions']},workouts=workouts,
+        context=current_context,coverage=covered(span))
 
 
-def observed_nutrition_patterns(records, days, subtype, treadmill=False):
+def observed_nutrition_patterns(records, days, subtype, treadmill=False, enhanced=False):
     """Pair distinct dates by chronology and comparability before inspecting directions."""
     from .running import classify, compare_conditions
 
     runs = [r for r in records if r['type'] == subtype and r['date'] in days]
     runs.sort(key=lambda r: (r['date'], str(r['id'])))
-    if not runs:
+    if not runs and not enhanced:
         return []
     belt = treadmill and subtype == 'treadmill_running'
+
+    def context_known(run):
+        row = days[run['date']]
+        return (row['previousTraining']['load'] is not None
+                and row['health']['sleepSeconds']['reference']['current'] is not None)
 
     def comparable_context(new, old):
         if belt and compare_conditions(new,old)['status'] != 'confirmed':
@@ -155,14 +281,14 @@ def observed_nutrition_patterns(records, days, subtype, treadmill=False):
 
     result = []
     for index,(metric, threshold) in enumerate(THRESHOLDS.items()):
-        for key in NUTRIENTS:
+        for key in (NUTRIENTS + ('recordedCarbs',) if enhanced else NUTRIENTS):
             def observed(run):
                 food = days[run['date']]['food']
-                value = food['metrics'][key]
-                return (food['complete'] and food['entryCount'] > 0
-                        and value['value'] is not None and not value['estimated'])
+                return usable_diary(food,key) and not nutrient(food,key)['estimated']
 
             usable = [r for r in runs if observed(r)]
+            nutrition_days = {r['date'] for r in usable}
+            eligible_days = {r['date'] for r in usable if context_known(r)}
             pairs = []
             used = set()
             for current in usable:
@@ -171,22 +297,27 @@ def observed_nutrition_patterns(records, days, subtype, treadmill=False):
                     continue
                 candidates = [r for r in reversed(usable) if r['date'] < day and r['date'] not in used]
                 prior = next((r for r,*reasons in classify(current,candidates,window=WINDOW,treadmill=belt)
-                              if reasons[index] is None and comparable_context(current,r)),None)
+                              if reasons[index] is None and compatible_plan(current,r) and comparable_context(current,r)),None)
                 if prior is not None:
                     used.update((day,prior['date']))
                     pairs.append((current,prior))
             counts = {name:0 for name in ('lowerAfterHigher','higherAfterHigher','neutral')}
+            evidence = []
             for current,prior in pairs:
-                a,b = (float(days[r['date']]['food']['metrics'][key]['value']) for r in (current,prior))
+                a,b = (float(nutrient(days[r['date']]['food'], key)['value']) for r in (current,prior))
                 change = current[metric]-prior[metric]
-                if a==b or abs(change)<threshold:
-                    counts['neutral']+=1
-                else:
+                direction = 'neutral'
+                if a != b and abs(change)>=threshold:
                     direction = 'lowerAfterHigher' if (a>b)!=(change>0) else 'higherAfterHigher'
-                    counts[direction]+=1
+                counts[direction]+=1
+                if enhanced:
+                    evidence.append(dict(day=current['date'],prior=prior['date'],intake=a,priorIntake=b,
+                                         delta=change,direction=direction))
             span = (date.fromisoformat(max(used))-date.fromisoformat(min(used))).days if used else 0
             direction = next((n for n in ('lowerAfterHigher','higherAfterHigher')
                               if len(pairs)>=5 and span>=14 and counts[n]*5>=len(pairs)*4),None)
             result.append(dict(metric=metric,nutrient=key,pairs=len(pairs),spanDays=span,
-                               direction=direction,counts=counts))
+                               direction=direction,counts=counts,
+                               **(dict(runDays=len({r['date'] for r in runs}),nutritionDays=len(nutrition_days),
+                                       contextDays=len(eligible_days),evidence=evidence) if enhanced else {})))
     return result

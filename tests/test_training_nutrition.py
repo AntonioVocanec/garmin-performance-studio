@@ -40,6 +40,99 @@ class TrainingNutritionTests(unittest.TestCase):
             self.db.execute('UPDATE nutrition_diary_days SET complete=1 WHERE entry_date=?',(str(day),))
             self.db.commit()
 
+    def enable_context(self):
+        self.db.executescript("""
+            CREATE TABLE runna_plan(event_date TEXT,title TEXT,distance_km REAL);
+            CREATE TABLE activity_reviews(activity_id TEXT,watch_rpe INTEGER,watch_feel INTEGER,
+                 manual_rpe INTEGER,manual_feel INTEGER);
+        """)
+
+    def test_auto_window_plan_and_watch_stay_bound_to_run(self):
+        self.enable_context()
+        for idx,offset in enumerate([0,7,10,20,28,55,84,85,-1]):
+            self.run_row(idx+1,offset,340+(idx%2)*2,123-idx%2)
+            self.db.execute('INSERT INTO runna_plan VALUES (?,?,?)',
+                (str(self.day-offset*DAY),'Tempo' if offset==10 else '5km Easy Run',5))
+        self.db.execute("INSERT INTO activity_reviews VALUES ('1',3,100,9,0)")
+        self.db.execute("INSERT INTO activity_reviews VALUES ('2',NULL,0,4,NULL)")
+        self.db.commit()
+        self.db.execute('PRAGMA query_only=ON')
+        def workout(window):
+            return training_nutrition_day(self.db,self.day,self.day,window=window)['workouts'][0]
+        self.assertEqual([workout(n)['groups'][0]['count'] for n in ('7','28','56','84')],[1,3,4,5])
+        w=workout('auto')
+        self.assertEqual((w['windowDays'],w['planExcluded'],w['verdict']),(28,1,'similar'))
+        self.assertFalse(w['mixed'])
+        self.assertEqual(w['run']['plan']['intent'],'easy')
+        self.assertEqual(w['run']['review'],dict(rpe=3,feel=100,rpeSource='Garmin',feelSource='Garmin'))
+        first=w['groups'][0]['references'][0]['run']
+        self.assertEqual(first['review'],dict(rpe=4,feel=0,rpeSource='manual',feelSource='Garmin'))
+        self.assertEqual(w['coverage']['expectedDays'],28)
+
+    def test_history_uses_the_same_runna_filter_and_handles_rest_day(self):
+        from studio_analytics.nutrition_patterns import nutrition_patterns
+        self.enable_context()
+        for i, title in enumerate(('Tempo', 'Easy Run', 'Tempo')):
+            self.run_row(i+1, i+1, 320+i, 125)
+            self.db.execute('INSERT INTO runna_plan VALUES (?,?,5)', (str(self.day-(i+1)*DAY), title))
+        self.db.commit()
+        self.db.execute('PRAGMA query_only=ON')
+        report = nutrition_patterns(self.db, self.day, 28, self.day, 'running', False, True)
+        run = report['rows'][-2]['workouts'][0]
+        self.assertEqual((run['paceCount'], run['paceReference']), (1, 322))
+        self.assertEqual(report['performancePatterns'][0]['runDays'], 3)
+        rest = training_nutrition_day(self.db,self.day,self.day,window='56')
+        self.assertEqual((rest['workouts'], rest['coverage']['expectedDays']), ([],56))
+
+    def test_ambiguous_plan_unknown_purpose_and_no_self_comparison(self):
+        self.enable_context()
+        for i in [1,2]:
+            self.run_row(i,0,320+i,125)
+        self.db.execute("INSERT INTO runna_plan VALUES (?,?,5)",(str(self.day),'5 km Easy Run'))
+        self.db.commit()
+        self.diary(1,100)
+        from unittest.mock import patch
+        from studio_analytics.training import read_activities
+        runs=read_activities(self.db,self.day,self.day)
+        for i,run in enumerate(runs):
+            run['startedAt']=str(self.day)+'T0'+str(i+6)+':00:00'
+        with patch('studio_analytics.training_nutrition.read_activities',return_value=runs):
+            w=training_nutrition_day(self.db,self.day,self.day,window='auto')['workouts'][0]
+        self.assertEqual(w['run']['plan']['status'],'ambiguous')
+        self.assertEqual(w['groups'][0]['count'],1)
+        self.assertEqual(w['groups'][0]['nutrition']['recordedCarbs']['referenceDays'],0)
+        self.assertEqual(w['groups'][0]['contextComparison']['load']['totalDates'],0)
+
+    def test_eu_and_recorded_have_independent_denominators(self):
+        from studio_analytics.training_nutrition import nutrition_contrast
+        def meal(recorded,eu,complete=True,covered=1):
+            return dict(complete=complete,entryCount=1,metrics=dict(kcal=dict(value='1',estimated=False),
+                carbs=dict(value=eu,estimated=False,recorded=dict(value=recorded,covered=covered,estimated=False))))
+        foods={'a':meal('0',None),'b':meal('21','19'),'c':meal('500','400',False),'d':meal(None,None,covered=0)}
+        result=nutrition_contrast(list(foods),meal('40','39'),foods,True)
+        self.assertEqual((result['carbs']['availableDays'],result['carbs']['delta']),(1,20))
+        self.assertEqual((result['recordedCarbs']['availableDays'],result['recordedCarbs']['delta']),(2,29.5))
+        self.assertIsNone(nutrition_contrast(list(foods),meal('40',None,covered=0),foods,True)['recordedCarbs']['delta'])
+
+    def test_evidence_keeps_recorded_separate_excludes_estimates_and_breaks_ties(self):
+        records,days=[],{}
+        for i in range(10):
+            day=str(self.day+i*DAY*2)
+            records.append(dict(id=str(i+1),date=day,type='running',isRun=True,distanceMeters=5000,
+                paceSecondsPerKm=350-i%2*8,avgHeartRate=140,elevationGain=20))
+            carb=dict(value=None,estimated=False,recorded=dict(value=str(100+i%2*50),covered=1,estimated=False))
+            days[day]=dict(food=dict(complete=True,entryCount=1,metrics={'carbs':carb,'kcal':dict(value=100,estimated=False)}),
+                           previousTraining={'load':40},health={'sleepSeconds':{'reference':{'current':25200}}})
+        def matching():
+            return observed_nutrition_patterns(records,days,'running',enhanced=True)
+        a,b,c=matching()[:3]
+        self.assertEqual((a['counts']['neutral'],b['pairs'],c['pairs']),(5,0,5))
+        self.assertEqual(c['direction'],'lowerAfterHigher')
+        self.assertEqual(len({p[key] for p in c['evidence'] for key in ('prior','day')}),10)
+        days[day]['food']['metrics']['carbs']['recorded']['estimated']=True
+        self.assertEqual(matching()[2]['nutritionDays'],9)
+        self.assertIsNone(matching()[2]['direction'])
+
     def test_analysis_uses_two_reference_groups_and_their_own_previous_dates(self):
         self.run_row(1,0,340,140)
         for id,offset in ((2,1),(3,2),(4,7),(5,8)):

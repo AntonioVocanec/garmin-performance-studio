@@ -3,7 +3,7 @@ type Metric = Amount & {unit:string; total:number; recorded?:Amount};
 type Food = {date:string; complete:boolean; entryCount:number; metrics:Record<string,Metric>};
 type Contrast = {
   current:Metric; reference:number|null; delta:number|null; availableDays:number;
-  referenceDays:number; estimatedDays:number; reason?:string|null; basis?:'recorded';
+  referenceDays:number; estimatedDays:number; reason?:string|null; basis?:'recorded'|'eu';
 };
 
 export function diaryCarbContrast(original:Contrast, food:Food, references:{food:Food}[]):Contrast {

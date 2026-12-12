@@ -1,18 +1,23 @@
 <script module lang="ts">let lastSpan=28;</script>
 <script lang="ts">
  import {fiberText} from '../lib/fiber';
+ import RunContext,{type RunDetails} from './RunContext.svelte';
  import DiaryCoverage from "./DiaryCoverage.svelte";
  import {analytics,hoursMinutes,numberText as fmt,type PersonalReference} from '../lib/analyticsApi';
  let {date,revision,sourceRefresh,subtype,treadmill}:{date:string;revision:number;sourceRefresh:number;subtype?:string;treadmill:boolean}=$props();
  type M={recorded?:{value:string|null;knownSum:string|null;covered:number;estimated:boolean};value:string|null;knownSum:string|null;unit:string;covered:number;total:number;estimated:boolean};
  type Food={date:string;complete:boolean;entryCount:number;realized:number;pending:Record<string,{entries:number;portions:number}>;metrics:Record<string,M>;targets:Record<string,unknown>;sources:string[]};
- type Run={id:string;name:string;type:string;distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;avgHeartRate:number|null;trainingLoad:number|null;rpe:number|null;paceReference:number|null;pulseReference:number|null};
+ type Run=RunDetails & {id:string;name:string;type:string;distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;avgHeartRate:number|null;trainingLoad:number|null;rpe:number|null;paceReference:number|null;pulseReference:number|null};
  type Day={date:string;food:Food;health:Record<string,{reference:PersonalReference;source:string;fetchedAt:string|null}>;previousTraining:{date:string;load:number|null;activityCoverage:boolean;activityCount:number};workouts:Run[]};
  type Dist={count:number;median:number|null;q1:number|null;q3:number|null};
  type Group={days:number;start:string;end:string;outcome:Dist;load:Dist;restDays:number;energy:Dist;carbs:Dist;duration:Dist;distance:Dist;priorSleep:Dist;calorieTarget:Dist;types:Record<string,number>};
  type Pattern={nutrient:string;outcome:string;eligible:number;counts:number[];spans:number[];ties:number;threshold:number|null;groups:Group[]};
- type PerformancePattern={metric:string;nutrient:string;pairs:number;spanDays:number;direction:'lowerAfterHigher'|'higherAfterHigher'|null;counts:Record<string,number>};
+ type PerformancePattern={
+   runDays?:number;nutritionDays?:number;contextDays?:number;
+   evidence?:{prior:string;day:string;priorIntake:number;intake:number;delta:number;direction:string}[];
+   metric:string;nutrient:string;pairs:number;spanDays:number;direction:'lowerAfterHigher'|'higherAfterHigher'|null;counts:Record<string,number>};
  type Report={performancePatterns?:PerformancePattern[];start:string;end:string;expected:number;coverage:Record<string,number>;pairs:Record<string,Record<string,number>>;rows:Day[];patterns:Pattern[]};
+ const runName=(key:string)=>({running:'Trčanje',treadmill_running:'Trčanje na traci',trail_running:'Trail trčanje'} as Record<string,string>)[key]??key.replaceAll('_',' ');
  const names:Record<string,string>={kcal:'Energija',recordedCarbs:'Ugljikohidrati prema dnevniku',carbs:'Ugljikohidrati po EU definiciji',protein:'Proteini',fat:'Masti',fiber:'Vlakna',hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna'};
  let open=$state(false),span=$state(lastSpan),report=$state<Report|null>(null),focus=$state(''),error=$state(''),retry=$state(0);
  const recordedDays=$derived((report?.rows??[]).filter(({food})=>
@@ -28,7 +33,8 @@
    if(!open)return;
    const c=new AbortController();
    const query=new URLSearchParams({end,days:String(span)});
-   if(subtype)query.set('subtype',subtype);
+   query.set('subtype',subtype??'running');
+   query.set('context','true');
    if(treadmill)query.set('treadmill','true');
    void analytics<Report>('/nutrition-patterns?'+query,c.signal).then(result=>{
      if(!c.signal.aborted&&result.end===end){report=result;focus=end}
@@ -46,6 +52,44 @@
  {#if error}<p role="alert">{error} <button onclick={()=>retry++}>Pokušaj ponovno</button></p>{:else if !report||!row}<p role="status">Učitavanje lokalne evidencije…</p>{:else}
  <DiaryCoverage start={report.start} end={report.end} expected={report.expected}
    coverage={{...report.coverage,recordedCarbs:recordedDays.length}} pairs={{recordedCarbs:recordedPairs,...report.pairs}} {names}/>
+ {#if report.performancePatterns?.length}
+  {@const patterns=report.performancePatterns}
+  {@const found=patterns.filter(p=>p.direction)}
+  <details class="patterns">
+   <summary>Obrasci prehrane i usporedivih trčanja · {found.length ? 'uočeno '+found.length : 'bez potvrđenog smjera'}</summary>
+   <p>{report.start} – {report.end} · {runName(subtype??'running')}{!subtype?' · zadana vrsta kad nema odabranog trčanja':''}</p>
+   <p>Za prikaz treba najmanje pet parova različitih datuma, raspon od 14 dana i isti smjer u 80 % parova. Svaki datum koristi se jednom po usporedbi.</p>
+   <p>Uparuju se slična trčanja do sedam dana razmaka, uz razliku sna do jednog sata i prethodnog opterećenja do 20 % njihova prosjeka. Tražimo potvrđene, potpune zbrojeve bez procjena.</p>
+   <p>Ugljikohidrati prema dnevniku mogu različito uključivati vlakna. To je zasebna opisna usporedba. Isti se treninzi mogu pojaviti u obje definicije. Povezanost ne dokazuje uzrok.</p>
+   <div class="pattern-grid">
+    {#each patterns as p}
+     {@const paceMetric=p.metric==='paceSecondsPerKm'}
+     {@const unit=p.nutrient==='kcal'?'kcal':'g'}
+     <div class="pattern">
+      <b>{names[p.nutrient]}</b>
+      <span>{paceMetric?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu'}</span>
+      {#if p.direction}
+       <strong>Nakon većeg unosa {paceMetric?(p.direction==='lowerAfterHigher'?'brži tempo':'sporiji tempo'):(p.direction==='lowerAfterHigher'?'niži puls':'viši puls')} u {p.counts[p.direction]} od {p.pairs} parova.</strong>
+      {:else}
+       <strong>{p.pairs<5?'Premalo parova':p.spanDays<14?'Prekratko razdoblje':'Smjer nije dosljedan'}</strong>
+      {/if}
+      <small>Parovi {p.pairs} · raspon {p.spanDays} dana</small>
+      {#if p.runDays!=null}<small>Datumi s trčanjem {p.runDays} · s unosom koji zadovoljava uvjete {p.nutritionDays} · uz poznat san i opterećenje {p.contextDays}</small>{/if}
+      {#if p.evidence?.length}
+       <details>
+        <summary>Upareni treninzi</summary>
+        <p>Nakon većeg unosa · {paceMetric?'brže':'niži puls'} {p.counts.lowerAfterHigher} · {paceMetric?'sporije':'viši puls'} {p.counts.higherAfterHigher} · jednaki unosi ili mala razlika {p.counts.neutral}.</p>
+        {#each p.evidence as pair}
+         <p>{pair.prior} → {pair.day}<br/>Dan prije: {fmt(pair.priorIntake)} → {fmt(pair.intake)} {unit}<br/>
+          {paceMetric?'Tempo':'Puls'} kasnijeg trčanja: {pair.delta>0?'+':''}{fmt(pair.delta)} {paceMetric?'s/km':'bpm'}.</p>
+        {/each}
+       </details>
+      {/if}
+     </div>
+    {/each}
+   </div>
+  </details>
+ {/if}
  <label>Datum oporavka i izvedbe <select bind:value={focus}>{#each [...report.rows].reverse() as d}<option value={d.date}>{d.date}</option>{/each}</select></label>
  <h4>Prehrana · {row.food.date}</h4>
  <p>{row.food.complete?'Potvrđen dnevnik':'Nepotvrđen dnevnik'} · {row.food.entryCount} evidentiranih unosa, uključujući {row.food.realized} realiziranih planova.
@@ -67,23 +111,8 @@
    {@const display=k==='sleepSeconds'?hoursMinutes:fmt}
    <div>{names[k]} · {display(m.reference.current)}{k==='sleepSeconds'?'':' '+m.reference.unit} · osobni medijan {display(m.reference.median28d)} · odstupanje {display(m.reference.delta)}</div>
  {/each}
- {#each row.workouts as a}<p><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:a}))}>{a.name}</a> · {a.type} · {fmt(a.distanceMeters)} m · {fmt(a.durationSeconds)} s · opterećenje {fmt(a.trainingLoad)} · {pace(a.paceSecondsPerKm)} · {fmt(a.avgHeartRate)} bpm · RPE {fmt(a.rpe)}.
- Referentni tempo {pace(a.paceReference)} · puls {fmt(a.pulseReference)} bpm.</p>{:else}<p>Nema evidentiranog trčanja tog datuma.</p>{/each}
- {#if report.performancePatterns?.length}
- <details><summary>Obrasci prehrane i usporedivih trčanja</summary>
-  {#each report.performancePatterns as p}
-   <p><b>{names[p.nutrient]} · {p.metric==='paceSecondsPerKm'?'tempo pri sličnom pulsu':'puls pri sličnom tempu'}</b><br/>
-   {#if p.direction}
-     Zabilježeni obrazac: nakon većeg evidentiranog unosa rezultat je bio
-     {p.direction==='lowerAfterHigher'?(p.metric==='paceSecondsPerKm'?'brži':'niži'):(p.metric==='paceSecondsPerKm'?'sporiji':'viši')}
-     u {p.counts[p.direction]} od {p.pairs} odvojenih parova datuma.
-   {:else}
-     Nema dovoljno dosljednih parova za osobni obrazac. Dostupno: {p.pairs} parova · raspon {p.spanDays} dana.
-   {/if}</p>
-  {/each}
-  <p>Za prikaz obrasca treba najmanje pet parova različitih datuma, raspon od 14 dana i isti smjer u 80 % parova. Parovi imaju potvrđenu prehranu i slično prethodno opterećenje i san. Prikaz opisuje opažene razlike.</p>
- </details>
- {/if}
+ {#each row.workouts as a}<p><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:a}))}>{a.name}</a> · {runName(a.type)} · {fmt(a.distanceMeters)} m · {fmt(a.durationSeconds)} s · opterećenje {fmt(a.trainingLoad)} · {pace(a.paceSecondsPerKm)} · {fmt(a.avgHeartRate)} bpm{#if !a.review} · RPE {fmt(a.rpe)}{/if}.
+ Prethodnih 7 dana · referentni tempo {pace(a.paceReference)} · puls {fmt(a.pulseReference)} bpm.</p><RunContext run={a} compact/>{:else}<p>Nema evidentiranog trčanja tog datuma.</p>{/each}
  <details><summary>Opisne usporedbe unosa</summary>
  {#each report.patterns as p}<p><b>{names[p.nutrient]} i {names[p.outcome]}</b> · {p.eligible} dokumentiranih dana. Ispod / iznad medijana unosa · {p.counts.join(' / ')}; na medijanu {p.ties}.
  {#if !p.groups.length}Za prikaz treba po 10 datuma uz raspon od 14 dana u obje skupine. Dostupni rasponi · {p.spans.join(' / ')} dana.{/if}</p>
@@ -94,4 +123,10 @@
  <p>Dnevni datumi ne potvrđuju vrijeme obroka u odnosu na san. Razlike među skupinama mogu pratiti i razlike opterećenja ili drugih unosa.</p></details>
  {/if}{/if}
 </details>
-<style>label{display:inline-block;margin:.5rem 0}details details{margin:.7rem 0}p{overflow-wrap:anywhere}select{max-width:100%}</style>
+<style>
+ .pattern-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.75rem}
+ .pattern{display:flex;flex-direction:column;gap:.3rem;min-width:0;background:var(--surface-hi);border-radius:.7rem;padding:.85rem;overflow-wrap:anywhere}
+ .pattern span,.pattern small{color:var(--muted);font-size:var(--text-detail)}
+ .pattern strong{margin-top:.25rem}
+ .pattern summary{min-height:44px;align-content:center}
+ label{display:inline-block;margin:.5rem 0}details details{margin:.7rem 0}p{overflow-wrap:anywhere}select{max-width:100%}</style>

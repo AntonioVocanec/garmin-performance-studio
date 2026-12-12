@@ -285,5 +285,74 @@ test('training nutrition stays on the selected day when the Trendovi range chang
  await page.getByRole('button',{name:'3 mjeseca',exact:true}).click();
  await changed;
  await expect(panel).toContainText('Prehrana prethodnog dana · 2026-11-13');
- expect(requests).toEqual(['?day=2026-11-14']);
+ expect(requests).toEqual(['?day=2026-11-14&window=auto']);
+});
+
+test('fuel context keeps newest window, source labels and separate carb evidence',async({page},info)=>{
+ await mockDashboardApi(page);
+ const calls:string[]=[];
+ let release=()=>{};
+ const pending=new Promise<void>(resolve=>{release=resolve});
+ await page.route('**/api/analytics/training-nutrition?**',async route=>{
+  const params=new URL(route.request().url()).searchParams;
+  const value=params.get('window')!;
+  calls.push(value);
+  const day=params.get('day')!;
+  const result=trainingNutritionFixture(day,{recordedCarbs:{value:'324.1',entries:11,comparable:1}});
+  const selected=result.workouts[0];
+  Object.assign(selected.run,{review:{rpe:3,rpeSource:'Garmin',feel:100,feelSource:'Garmin'},
+   plan:{status:'matched',intent:'easy',title:'Easy Run'}});
+  Object.assign(selected,{windowDays:value==='auto'?28:Number(value),verdict:'similar',mixed:false});
+  for(const g of selected.groups){
+   Object.assign(g,{notable:false,delta:g.metric==='avgHeartRate'?-1:2.5,reference:g.metric==='avgHeartRate'?133:347.5,count:1,distinctDates:1,
+    carbBasis:'recordedCarbs',threshold:g.metric==='avgHeartRate'?3:5,samePurpose:1});
+   Object.assign(g.nutrition,{recordedCarbs:{...g.nutrition.carbs,delta:14.1,reference:310,availableDays:1,
+     referenceDays:1,reason:null,basis:'recorded'}});
+  }
+  if(value==='56')await pending;
+  await route.fulfill({json:result}).catch(()=>{});
+ });
+ await page.route('**/api/analytics/nutrition-patterns?**',async route=>{
+  const response=await route.fetch();
+  const data=await response.json();
+  data.performancePatterns=[{metric:'paceSecondsPerKm',nutrient:'recordedCarbs',runDays:14,nutritionDays:12,
+   contextDays:10,pairs:5,spanDays:21,direction:'lowerAfterHigher',counts:{lowerAfterHigher:4,neutral:1,higherAfterHigher:0},
+   evidence:[{day:'2026-12-10',prior:'2026-12-03',intake:310,priorIntake:245,delta:-6}]}];
+  await route.fulfill({json:data});
+ });
+ await page.goto('/#nutrition-trends');
+ const panel=page.locator('#nutrition-training-context');
+ const period=panel.getByLabel('Usporedno razdoblje');
+ await expect(panel).toContainText('prethodnih 28 dana');
+ await expect(panel).toContainText('Vrlo snažno');
+ await expect(panel).toContainText('3/10');
+ await expect(panel).toContainText('Lagano trčanje');
+ await expect(panel).not.toContainText('Mješovit rezultat');
+ await expect(panel.getByRole('complementary',{name:'Zajedničko tumačenje'})).toHaveCount(1);
+ await expect(panel).toContainText('14,1 g više ugljikohidrata prema zapisima i 200 kcal više');
+ await expect(panel).toContainText('EU · 1/11');
+ await period.selectOption('7');
+ await expect(panel).toContainText('prethodnih 7 dana');
+ try{
+  await period.selectOption('56');
+  await expect.poll(()=>calls.includes('56')).toBe(true);
+  await period.selectOption('84');
+  await expect(panel).toContainText('prethodnih 84 dana');
+ }finally{release()}
+ await expect(period).toHaveValue('84');
+ await panel.getByText('Povijest prehrane i oporavka',{exact:true}).click();
+ await panel.getByText(/Obrasci prehrane i usporedivih trčanja/).click();
+ await expect(panel).toContainText('brži tempo u 4 od 5 parova');
+ await panel.getByText('Upareni treninzi',{exact:true}).click();
+ await expect(panel).toContainText('245 → 310 g');
+ for(const width of [320,360,390,430,768,1366,1920]){
+  await page.setViewportSize({width,height:900});
+  expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+  if(width===390||width===1366){
+   await panel.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+   await page.screenshot({path:info.outputPath('fuel-'+width+'.png')});
+  }
+ }
+ expect(calls).toEqual(['auto','7','56','84']);
+ await page.unrouteAll({behavior:'wait'});
 });

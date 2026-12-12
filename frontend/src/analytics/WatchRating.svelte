@@ -1,7 +1,7 @@
 <script module lang="ts">
  import {analytics} from '../lib/analyticsApi';
  export type WatchData={watchRpe:number|null;watchFeel:number|null;checkedAt:number|null};
- const names:Record<number,string>={0:'Vrlo slabo',25:'Slabo',50:'Uobičajeno',75:'Snažno',100:'Vrlo snažno'};
+ export const watchFeelNames:Record<number,string>={0:'Vrlo slabo',25:'Slabo',50:'Uobičajeno',75:'Snažno',100:'Vrlo snažno'};
  const requests=new Map<string,Promise<WatchData>>();
  function fetchRating(path:string){
    let reading=requests.get(path);
@@ -41,7 +41,7 @@
  {#if data?.watchRpe!=null || data?.watchFeel!=null}
   <span>Garmin</span>
   {#if data?.watchRpe!=null}<span>Težina treninga <b>{data.watchRpe}/10</b></span>{/if}
-  {#if data?.watchFeel!=null}<span>Osjećaj nakon treninga <b>{names[data.watchFeel]}</b></span>{/if}
+  {#if data?.watchFeel!=null}<span>Osjećaj nakon treninga <b>{watchFeelNames[data.watchFeel]}</b></span>{/if}
  {:else if failed}<span>Garminov osvrt trenutačno nije dostupan.</span>{/if}
 </div>
 <style>

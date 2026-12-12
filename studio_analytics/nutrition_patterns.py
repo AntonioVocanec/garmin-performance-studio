@@ -53,7 +53,7 @@ def pattern(rows, nutrient, outcome):
         groups=[] if reasons else [group_context(g,outcome) for g in groups])
 
 
-def nutrition_patterns(db, end, length, today, subtype=None, treadmill=False):
+def nutrition_patterns(db, end, length, today, subtype=None, treadmill=False, enhanced=False):
     start = end-(length-1)*DAY
     service = NutritionService(None,lambda:today)
     foods = service.trend_days(db,start-DAY,end-DAY,garmin={},recorded_only=True)
@@ -68,7 +68,10 @@ def nutrition_patterns(db, end, length, today, subtype=None, treadmill=False):
     records = read_activities(db,start-7*DAY,end)
     for a in records:
         if a['isRun'] and not a['isSauna']: by_day[a['date']].append(a)
-    ratings = dict(db.execute('SELECT activity_id,rpe FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',(str(start),str(end))))
+    if enhanced:
+        from .training_nutrition import annotate_runs, select_window
+        annotate_runs(db, [row for group in by_day.values() for row in group], start-7*DAY, end)
+    ratings = {} if enhanced else dict(db.execute('SELECT activity_id,rpe FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',(str(start),str(end))))
     rows = []
     coverage = Counter()
     pairs = {k:{m:0 for m in UNITS} for k in EXPOSURES}
@@ -82,9 +85,14 @@ def nutrition_patterns(db, end, length, today, subtype=None, treadmill=False):
         workouts = []
         candidates = [a for n in range(8) for a in by_day.get(str(day-n*DAY),[])]
         for a in by_day[str(day)]:
-            pace,pulse = matched_groups(a,candidates)
+            if enhanced:
+                _, reference, _ = select_window(a, candidates, 7, treadmill and a['type'] == subtype)
+                pace, pulse = (g['accepted'] for g in reference['groups'])
+            else:
+                pace,pulse = matched_groups(a,candidates)
             workouts.append({**{k:a[k] for k in ('id','date','name','type','distanceMeters','durationSeconds','paceSecondsPerKm','avgHeartRate','trainingLoad')},
-                'rpe':ratings.get(a['id']),'paceReference':median(r['paceSecondsPerKm'] for r in pace) if pace else None,
+                'rpe':a['review']['rpe'] if enhanced else ratings.get(a['id']),
+                **({'review':a['review'],'plan':a['plan']} if enhanced else {}),'paceReference':median(r['paceSecondsPerKm'] for r in pace) if pace else None,
                 'pulseReference':mean(r['avgHeartRate'] for r in pulse) if pulse else None,
                 'paceCount':len(pace),'pulseCount':len(pulse)})
         usable = {k:food['complete'] and food['metrics'][k]['value'] is not None for k in EXPOSURES}
@@ -115,8 +123,8 @@ def nutrition_patterns(db, end, length, today, subtype=None, treadmill=False):
     if subtype:
         from .training_nutrition import observed_nutrition_patterns
         performance = observed_nutrition_patterns([a for a in records if a['isRun'] and not a['isSauna']],
-                                                 {r['date']:r for r in rows},subtype,treadmill)
-    return dict(ok=True,method='nutrition-recovery-performance-v1',intakeMethod='recorded-intake-v1',
+                                                 {r['date']:r for r in rows},subtype,treadmill,enhanced)
+    return dict(ok=True,method='nutrition-recovery-performance-v2' if enhanced else 'nutrition-recovery-performance-v1',intakeMethod='recorded-intake-v1',
         start=str(start),end=str(end),timezone='Europe/Zagreb',expected=length,coverage=dict(coverage),pairs=pairs,
         pairwise=dict(pairwise),rows=rows,patterns=[pattern(rows,k,m) for k,m in COMPARISONS],
         **({'performancePatterns':performance} if subtype else {}))

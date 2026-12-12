@@ -948,7 +948,7 @@ class NutritionService:
                                    quantity=decimal(row['quantity']), nutrients=snapshot))
             if recorded_only and row['entry_date'] == contribution_day:
                 contributions.append(dict(name=row['name'], meal=row['meal'], kcal=snapshot.get('kcal'),
-                    carbs=comparable_snapshot(snapshot).get('carbs'),
+                    carbs=comparable_snapshot(snapshot).get('carbs'), recordedCarbs=snapshot.get('carbs'),
                     estimated=bool(snapshot.get('photoEstimate') or snapshot.get('sourceKind')=='estimate'),
                     carbsEstimated=snapshot.get('carbComparison')=='estimated'))
             if recorded_only and 'micronutrients' not in snapshot:
@@ -987,7 +987,7 @@ class NutritionService:
                     summary['contributions'] = {
                         key: sorted((entry for entry in contributions if entry[key] is not None),
                              key=lambda entry: (-Decimal(str(entry[key])), entry['meal'], entry['name']))[:3]
-                        for key in ('kcal','carbs')
+                        for key in ('kcal','carbs','recordedCarbs')
                     }
             result.append(summary)
         return result
