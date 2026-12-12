@@ -1,0 +1,47 @@
+{
+  "releaseId": "GPS-20261212-run-carbs-01",
+  "verifiedAt": "2026-12-12T21:12:58.004282+01:00",
+  "filesPerOrigin": 165,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3087,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 126,
+  "currentRouteCount": 126,
+  "routeValidation": "ok",
+  "sourceCommit": "372c6386e05b9f716d19a62c5443f7dd31ebd716",
+  "tests": {
+    "pythonPassed": 390,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 48,
+    "firefoxPassed": 11,
+    "webkitPassed": 11,
+    "matchingBuildRounds": [
+      1,
+      4
+    ],
+    "productionReadOnlyChecks": [
+      "direct navigation",
+      "single analysis and conditions requests",
+      "metric switch",
+      "one daily carbohydrate source",
+      "on-demand history 28 and 90 days",
+      "history metric change",
+      "reload",
+      "nutrition trends"
+    ],
+    "chromiumViewportWidths": [
+      320,
+      390,
+      768,
+      862,
+      1366
+    ],
+    "physicalDevicesTested": false
+  }
+}
