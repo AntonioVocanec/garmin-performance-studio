@@ -1,0 +1,111 @@
+{
+  "releaseId": "GPS-20261212-catalog-refresh-01",
+  "verifiedAt": "2026-12-12T20:52:25.729947+01:00",
+  "filesPerOrigin": 165,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3047,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 39,
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "standardRebuildMatchesTestedFiles": true,
+    "targetedChromium": 9,
+    "targetedFirefox": 9,
+    "suites": [
+      "nutrition-catalog-quick",
+      "nutrition-inventory-polish",
+      "nutrition-resources"
+    ],
+    "scenarios": [
+      "catalog refresh hidden",
+      "global refresh visible",
+      "stock navigation",
+      "catalog search",
+      "replenishment",
+      "editing declaration"
+    ]
+  },
+  "browserSmoke": {
+    "loopback": {
+      "widths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "htmlHash": true,
+      "stockNavigation": true,
+      "shoppingPanel": false,
+      "consumptionSelection": true,
+      "legacyLink": true,
+      "catalogRefresh": false,
+      "globalRefresh": true,
+      "catalogSearch": true,
+      "selectedReceipt": true,
+      "explicitDeclarationEdit": true,
+      "editStockFields": false,
+      "firstEntryStockFields": true,
+      "declarationSections": 3,
+      "nutritionWrites": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "widths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "htmlHash": true,
+      "stockNavigation": true,
+      "shoppingPanel": false,
+      "consumptionSelection": true,
+      "legacyLink": true,
+      "catalogRefresh": false,
+      "globalRefresh": true,
+      "catalogSearch": true,
+      "selectedReceipt": true,
+      "explicitDeclarationEdit": true,
+      "editStockFields": false,
+      "firstEntryStockFields": true,
+      "declarationSections": 3,
+      "nutritionWrites": 0,
+      "errors": []
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "backup": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "snapshotSha256": "bb3bcd2ad45d83022f12084f726b383ed764c9395ac0d6577bb4879b808cd2f2"
+  },
+  "serverLog": {
+    "lines": 643,
+    "tracebacks": 0,
+    "exceptions": 0,
+    "http5xx": 0,
+    "started": false,
+    "diagnosticsAt": "2026-12-12T20:51:47+01:00",
+    "uptimeSeconds": 2582
+  },
+  "physicalPhone": "OPEN"
+}
