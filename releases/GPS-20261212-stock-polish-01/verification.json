@@ -1,0 +1,55 @@
+{
+  "releaseId": "GPS-20261212-stock-polish-01",
+  "verifiedAt": "2026-12-12T13:51:14.775776+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2477,
+  "backendRestart": false,
+  "schemaChange": false,
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "build": "passed",
+    "initialChromiumShards": [
+      96,
+      77,
+      48,
+      72,
+      71
+    ],
+    "finalTargeted": {
+      "chromium": 32,
+      "firefox": 6,
+      "webkit": 5
+    },
+    "screenWidths": [
+      320,
+      360,
+      375,
+      390,
+      430,
+      768,
+      862,
+      1152,
+      1170,
+      1366,
+      1920
+    ]
+  },
+  "productionFrontendSmoke": {
+    "browser": "Chromium",
+    "apiResponses": "simulated",
+    "passed": {
+      "loopback": 2,
+      "tailscale": 2
+    },
+    "sameGeometry": [
+      390,
+      862,
+      1366
+    ],
+    "maxColorChannelDelta": 1
+  }
+}
