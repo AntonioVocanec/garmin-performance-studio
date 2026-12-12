@@ -1,0 +1,55 @@
+{
+  "releaseId": "GPS-20261212-daily-load-01",
+  "verifiedAt": "2026-12-12T09:38:50.867675+01:00",
+  "filesPerOrigin": 112,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2285,
+  "backendRestart": false,
+  "schemaChange": false,
+  "checks": {
+    "pythonUnittest": 314,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "viteBuild": true,
+    "cleanBuildMatchingFiles": 112,
+    "chromium": {
+      "general": 313,
+      "separateProfile": 24
+    },
+    "firefoxTargeted": 53,
+    "benchmarks": {
+      "profiles": 4,
+      "samples": 560,
+      "repetitionsPerCell": 10,
+      "requestsEightNutritionViews": {
+        "before": 73,
+        "after": 18
+      }
+    },
+    "preflightBrowser": {
+      "previous": 5,
+      "candidate": 5
+    },
+    "postActivation": {
+      "browserWithSyntheticApi": 12,
+      "apiRequestComparisons": 2,
+      "widths": [
+        390,
+        1440
+      ],
+      "errors": 0
+    }
+  },
+  "environment": {
+    "node": "v24.24.0",
+    "python": "Python 3.14.7",
+    "playwright": "Version 1.64.1"
+  },
+  "previousFilesPerOrigin": 111,
+  "addedHashedAssets": 31,
+  "productionDataApiUsedForBrowserTests": false,
+  "physicalPhoneTested": false
+}

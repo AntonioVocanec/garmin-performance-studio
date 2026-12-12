@@ -1,0 +1,129 @@
+{
+  "before": {
+    "inventory": [
+      "dashboard",
+      "diary",
+      "foods",
+      "inventory",
+      "inventory/history",
+      "prep/schedule",
+      "profile",
+      "recipes",
+      "shopping/lists",
+      "supplements/catalogue"
+    ],
+    "shopping": [
+      "dashboard",
+      "diary",
+      "foods",
+      "inventory",
+      "inventory/history",
+      "prep/schedule",
+      "profile",
+      "recipes",
+      "shopping/lists"
+    ],
+    "catalog": [
+      "dashboard",
+      "diary",
+      "foods",
+      "inventory",
+      "inventory/history",
+      "prep/schedule",
+      "profile",
+      "recipes",
+      "shopping/lists"
+    ],
+    "inventory-history": [
+      "dashboard",
+      "diary",
+      "foods",
+      "inventory",
+      "inventory/history",
+      "prep/schedule",
+      "profile",
+      "recipes",
+      "shopping/lists"
+    ],
+    "recipes": [
+      "dashboard",
+      "diary",
+      "foods",
+      "inventory",
+      "inventory/history",
+      "prep/schedule",
+      "profile",
+      "recipes",
+      "shopping/lists"
+    ],
+    "ai-recipes": [
+      "dashboard",
+      "diary",
+      "foods",
+      "inventory",
+      "inventory/history",
+      "prep/schedule",
+      "profile",
+      "recipes",
+      "shopping/lists"
+    ],
+    "prep": [
+      "dashboard",
+      "diary",
+      "foods",
+      "inventory",
+      "inventory/history",
+      "prep/schedule",
+      "profile",
+      "recipes",
+      "shopping/lists"
+    ],
+    "portions": [
+      "dashboard",
+      "diary",
+      "foods",
+      "inventory",
+      "inventory/history",
+      "prep/schedule",
+      "profile",
+      "recipes",
+      "shopping/lists"
+    ]
+  },
+  "after": {
+    "inventory": [
+      "foods",
+      "inventory",
+      "supplements/catalogue"
+    ],
+    "shopping": [
+      "foods",
+      "shopping/lists"
+    ],
+    "catalog": [
+      "foods"
+    ],
+    "inventory-history": [
+      "inventory/history"
+    ],
+    "recipes": [
+      "foods",
+      "inventory",
+      "profile",
+      "recipes"
+    ],
+    "ai-recipes": [
+      "profile"
+    ],
+    "prep": [
+      "foods",
+      "prep/schedule",
+      "profile",
+      "recipes"
+    ],
+    "portions": [
+      "inventory",
+      "profile"
+    ]
+  }
+}
