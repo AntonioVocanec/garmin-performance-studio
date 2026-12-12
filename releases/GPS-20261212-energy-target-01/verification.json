@@ -1,0 +1,77 @@
+{
+  "releaseId": "GPS-20261212-energy-target-01",
+  "verifiedAt": "2026-12-12T14:42:12.990363+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2578,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 37,
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "testedArtifactSha256Match": true,
+    "scope": "targeted",
+    "specs": [
+      "analytics",
+      "energy-balance",
+      "nutrition-calendar",
+      "nutrition-date",
+      "nutrition-energy-card",
+      "nutrition-patterns",
+      "nutrition-ux"
+    ],
+    "passed": {
+      "chromium": 57,
+      "firefox": 57
+    },
+    "physicalMobile": "OPEN"
+  },
+  "readOnlySmoke": {
+    "loopback": {
+      "dailyRings": 3,
+      "dailyWeeklyReads": 0,
+      "trendsSummaryReads": 1,
+      "extraExpenditureReads": 0,
+      "weekDays": 7,
+      "selectedIntakeMatches": true,
+      "back": true,
+      "checkedWidths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "errors": [],
+      "blocked": []
+    },
+    "tailscale": {
+      "dailyRings": 3,
+      "dailyWeeklyReads": 0,
+      "trendsSummaryReads": 1,
+      "extraExpenditureReads": 0,
+      "weekDays": 7,
+      "selectedIntakeMatches": true,
+      "back": true,
+      "checkedWidths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "errors": [],
+      "blocked": []
+    }
+  }
+}
