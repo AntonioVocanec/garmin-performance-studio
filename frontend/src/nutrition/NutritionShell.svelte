@@ -1,5 +1,6 @@
 <script lang="ts">
- import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
+ import {syncDashboardDay} from '../lib/dashboardDate';
+ import {captureOnBackground,captureToday,takeCheckpoint,takeToday} from '../lib/tabResume';
  import {onMount,tick} from 'svelte';
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
  import DaySkeleton from './DaySkeleton.svelte';
@@ -63,6 +64,7 @@
    nutrientTab=dx<0?'micros':'energy';
  }
 
+ let calendarDay=$state(receiptToday());
  let view=$state('overview'),active=$state(false),date=$state(''),loading=$state(false),busy=$state(false),error=$state('');
  let dayFeedback=$state<'quiet'|'visible'|'slow'>('quiet'), dayLoadFailed=$state(false), dayArrived=$state(false);
  let nutrientPanels=$state<HTMLDivElement>(), mealsPanel=$state<HTMLElement>();
@@ -448,11 +450,11 @@
        force||!!continuation||recover,continuation?'continuation:'+continuation:force&&!recover?'force':'normal');
      const result=resume && energy && (energy.continuation || energy.continuationDeferred)
        ? energy : await read();
-     if(!current())return;
+     if(!current()||syncDashboardDay())return;
      energy=result.date===requestedDate ? result : unavailable;
      if(result.date===requestedDate){
        await finishSourceRefresh(result,signal,token=>read(token,true),settled=>{
-         if(!current()||settled.date!==requestedDate)return false;
+         if(!current()||settled.date!==requestedDate||syncDashboardDay())return false;
          energy=settled;
          return true;
        });
@@ -462,14 +464,17 @@
    }
    if(energyController?.signal===signal)energyController=undefined;
  }
- function refresh(){
-   if(active){invalidateShopping();void load();if(view==='trends')void loadEnergy()}
+ function reloadSection(force=false){
+   if(view==='trends'){
+     if(force)sourceRefresh++;
+     void loadEnergy(force);
+   }
+   return load(force);
  }
  function refreshDashboard(){
-   if(!active)return;
+   if(!active||syncDashboardDay(true))return;
    invalidateShopping();
-   if(view==='trends'){sourceRefresh++;void loadEnergy(true)}
-   void load(true);
+   void reloadSection(true);
  }
  let contextRevision=0;
  function clearNotices(){
@@ -574,7 +579,10 @@
     options.onError?.(e);
     if(options.showError!==false)error=e instanceof Error?e.message:String(e);
    }
-  }finally{busy=false;recipeAction=''}
+  }finally{
+    busy=false;recipeAction='';
+    void tick().then(()=>syncDashboardDay());
+  }
  }
  function invalidateShopping(){
    shoppingRevision++;
@@ -662,16 +670,19 @@
      view, nutrientTab, search, recipeFilter, recipeOpen:!!newRecipeSection?.open,
      recipeDraft:view==='recipes' && !savingRecipe ? recipeDraft : null,
      ai:view==='ai-recipes' ? {aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo} : null,
-     gallery:photoMeal ? {meal:photoMeal, selected:selectedPhoto} : null,
-     meal:isDailyView && mealDialog?.open && !mealDialogBusy && !photoOpen ? {
-       logMeal,logKind,logSource,logQuantity,logQuery,logRecipe,editingEntry,mealDescription,previousMealsOpen,mealTextOpen,
-     } : null,
      edit:view==='recipes' && recipeDialog?.open && !savingRecipe ? recipeEdit : null,
    } : null;
+   const captureMeal = () => active && isDailyView && date===input.value ? {
+     gallery:photoMeal ? {meal:photoMeal, selected:selectedPhoto} : null,
+     meal:mealDialog?.open && !mealDialogBusy && !photoOpen ? {
+       logMeal,logKind,logSource,logQuantity,logQuery,logRecipe,editingEntry,mealDescription,previousMealsOpen,mealTextOpen,
+     } : null,
+   } : null;
+   const dailyDraft = takeToday<ReturnType<typeof captureMeal>>('nutrition-meal');
    const saved = takeCheckpoint<ReturnType<typeof captureNutrition>>('nutrition');
    if (saved && saved.view===view) {
      nutrientTab=saved.nutrientTab;
-     if(saved.gallery&&isDailyView){photoMeal=saved.gallery.meal;selectedPhoto=saved.gallery.selected;}
+     if(dailyDraft?.gallery&&isDailyView){photoMeal=dailyDraft.gallery.meal;selectedPhoto=dailyDraft.gallery.selected;}
      if(saved.ai){
        ({aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo}=saved.ai);
      }
@@ -689,6 +700,7 @@
      }
    }
    const stopCapture=captureOnBackground('nutrition',captureNutrition);
+   const stopMealCapture=captureToday('nutrition-meal',captureMeal);
    const photoDraft=readPhotoDraft();
    if(active&&isDailyView&&photoDraft?.date===date){
      void openMeal({meal:photoDraft.meal}).then(()=>{
@@ -700,8 +712,8 @@
        mealDescription=photoDraft.description??'';
        void openMealPhoto(true);
      });
-    }else if(active && isDailyView && saved?.meal){
-     const meal=saved.meal, day=date;
+    }else if(active && isDailyView && dailyDraft?.meal){
+     const meal=dailyDraft.meal, day=date;
      void openMeal({meal:meal.logMeal,entry:meal.editingEntry??undefined,source:meal.logRecipe?{recipe:meal.logRecipe}:undefined}).then(()=>{
        if(!active || date!==day || !mealDialog.open)return;
        const changeSource=logKind!==meal.logKind;
@@ -720,9 +732,14 @@
    updateMealViewport();
    viewport?.addEventListener('resize',updateMealViewport);
    viewport?.addEventListener('scroll',updateMealViewport);
-   const changed=()=>{
-     if(input.value===date)return;
+   const changed=(event:Event)=>{
+     const today=receiptToday();
+     if(input.value===date&&calendarDay===today)return;
+     calendarDay=today;
      const next=input.value;
+     // A rollover replaces the entire meal list, including the dialog's opener.
+     const restoreFocus = isDailyView && event instanceof CustomEvent &&
+       (mealReturnFocus || mealsPanel?.contains(document.activeElement));
      const cachedEnergy=isDailyView ? freshDaily<Energy>('energy:'+next) : undefined;
      const cachedDiary=isDailyView && freshDaily<Profile>('profile') && (cachedEnergy || next>receiptToday())
        ? freshDaily<Diary>('diary:'+next) : undefined;
@@ -733,14 +750,21 @@
      }
      clearNotices();
      date=next;
-     if(active&&isDailyView)historyDate(date);
      resetDateInputs();
      controller?.abort();
      energyController?.abort();
      energy=cachedEnergy??null;
      diary=cachedDiary??null;
      stockDate='';
-     refresh();
+     if(!active || document.querySelector('main.shell')?.getAttribute('data-active-view')!=='nutrition')return;
+     const loadingDay=reloadSection(event instanceof CustomEvent && event.detail?.forceRefresh===true);
+     if(restoreFocus)void loadingDay.then(tick).then(()=>{
+       if(active && isDailyView && date===next && document.activeElement===document.body){
+         const target=document.getElementById('nutrition-diary-heading') ??
+           document.querySelector<HTMLButtonElement>('.daily-calendar .date-trigger');
+         target?.focus({preventScroll:true});
+       }
+     });
    };
    window.addEventListener('dashboard:navigation',navigate);
    window.addEventListener('popstate',navigate);
@@ -761,6 +785,7 @@
    document.getElementById('refresh')?.addEventListener('click',refreshDashboard);
    return()=>{
      stopCapture();
+     stopMealCapture();
      stopCacheListener();
      viewport?.removeEventListener('resize',updateMealViewport);
      viewport?.removeEventListener('scroll',updateMealViewport);
@@ -776,9 +801,6 @@
      document.getElementById('refresh')?.removeEventListener('click',refreshDashboard);
    };
  });
- function historyDate(day:string){
-   window.history.replaceState({...window.history.state,nutritionDate:day},'');
- }
  function resetDateInputs(){
    plannedPrepDate=date>receiptToday()?date:receiptToday();
    resetShoppingRange();
@@ -1263,7 +1285,7 @@
 {/snippet}
 
 <div class="day-announcement" role="status" aria-atomic="true">{active && isDailyView && loading && dayFeedback!=='quiet' ? (dayFeedback==='slow'?slowDayMessage:'Pripremamo odabrani dan.') : ''}</div>
-<div class="nutrition" class:daily-layout={isDailyView} aria-busy={loading||busy}>
+<div class="nutrition" class:daily-layout={isDailyView} data-day-saving={busy||savingRecipe?true:undefined} aria-busy={loading||busy}>
  {#if active && navigationGroup.secondary.length}
  <nav class="nutrition-subnav" aria-label={'Odjeljci · '+navigationGroup.label}>
    {#each navigationLinks as link (link.id)}
@@ -1275,7 +1297,7 @@
    <div class="nutrition-heading">
      <h2>{titles[view]}</h2>
      {#if isDailyView && date}
-       <div class="daily-calendar"><NutritionCalendar {date} today={receiptToday} onselect={selectDiaryDate} preference={calendarPreference}/></div>
+       <div class="daily-calendar"><NutritionCalendar {date} today={calendarDay} onselect={selectDiaryDate} preference={calendarPreference}/></div>
      {:else}
        <span class="badge"><time datetime={date}>{date}</time></span>
      {/if}
@@ -1307,7 +1329,7 @@
          tabindex="0" hidden={nutrientTab!=='energy'}>
          {#snippet actions()}{@render nutritionActions(true)}{/snippet}
          {#if diary}
-           <DailyEnergyCard {diary} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=receiptToday()} busy={busy||loading||date>receiptToday()} {actions} oncomplete={confirmDiary}/>
+           <DailyEnergyCard {diary} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=calendarDay} busy={busy||loading||date>calendarDay} {actions} oncomplete={confirmDiary}/>
          {:else if loading && nutrientTab==='energy'}
            <DaySkeleton kind="energy" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
          {/if}
@@ -1327,7 +1349,7 @@
        <h3 id="nutrition-diary-heading" tabindex="-1">Dnevnik prehrane</h3>
        {#key date}<MealSettingsDialog {profile} goal={calorieGoal} disabled={busy||!profileReady} onsaved={updated=>profile=updated}/>{/key}
      </div>
-     {#if date>receiptToday()}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>{/if}
+     {#if date>calendarDay}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>{/if}
      {#each dayMeals as meal (date+meal.key)}
        <DiaryMealCard {meal} {busy} {loading} hasSupplements={diary.supplements?.some(item=>item.meal===meal.key)} showStockShortages={!profile.ignoreDiaryStockShortages} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
          onphoto={id=>{selectedPhoto=id;photoMeal=meal.key}} onquick={(kind,trigger)=>quickMeal(kind,meal.key,trigger)} onclear={entries=>clearMeal(meal.key,entries)}
@@ -1335,7 +1357,7 @@
          onentry={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger})}
          onremove={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger,deleteEntry:true})}>
          {#snippet supplements()}
-           <SupplementMeal day={date} today={receiptToday()} meal={meal.key} enabled={meal.enabled} meals={enabledMeals}
+           <SupplementMeal day={date} today={calendarDay} meal={meal.key} enabled={meal.enabled} meals={enabledMeals}
              items={(diary?.supplements??[]).filter(item=>item.meal===meal.key)} onsaved={()=>load()}/>
          {/snippet}
        </DiaryMealCard>
@@ -1660,7 +1682,7 @@
          {#each recipes as recipe (recipe.versionId)}<option value={recipe.versionId}>{recipe.name}</option>{/each}
        </select></label>
        <label>Porcije za zakazivanje<input required inputmode="decimal" bind:value={scheduledQuantity}/></label>
-       <label>Planirani datum pripreme<input type="date" required min={receiptToday()} bind:value={plannedPrepDate}/></label>
+       <label>Planirani datum pripreme<input type="date" required min={calendarDay} bind:value={plannedPrepDate}/></label>
      </div>
      <button class="btn" disabled={busy}>Zakaži pripremu</button>
    </form>
@@ -1712,7 +1734,7 @@
  </div>
  {#each lists as list (list.id)}<article class="panel"><h3>{list.name}</h3><details><summary>Ručno dodaj namirnicu</summary><form class="nutrition-form" onsubmit={(e)=>{e.preventDefault();const f=new FormData(e.currentTarget as HTMLFormElement);void action(()=>api(`/shopping/lists/${list.id}/items`,'POST',{foodId:String(f.get('foodId')),quantity:String(f.get('quantity')),packageSize:String(f.get('packageSize'))||null}))}}><label>Namirnica<select name="foodId" required><option value="">Odaberi</option>{#each foods as f}<option value={f.id}>{f.name} · {f.unit}</option>{/each}</select></label><label>Količina<input name="quantity" required inputmode="decimal"/></label><label>Veličina pakiranja<input name="packageSize" inputmode="decimal"/></label><button class="btn" disabled={busy}>Dodaj na listu</button></form></details>{#each list.items as item (item.id)}<details class="nutrition-notice"><summary>{item.name} · {fmt(item.quantity,3)} {item.unit} · {item.received?'zaprimljeno':item.checked?'kupljeno':'za kupnju'}</summary>
  {#if !item.received}<form class="nutrition-form" onsubmit={(e)=>{e.preventDefault();const f=new FormData(e.currentTarget as HTMLFormElement);void action(()=>api(`/shopping/items/${item.id}`,'PATCH',{quantity:String(f.get('quantity')),packageSize:String(f.get('packageSize'))||null,checked:f.get('checked')==='on',expectedVersion:item.version}))}}><label>Potrebna količina<input name="quantity" value={item.quantity} required inputmode="decimal"/></label><label>Veličina pakiranja<input name="packageSize" value={item.packageSize??''} inputmode="decimal"/></label>{#if item.packageSize}<p>Pakiranja: {fmt(Math.ceil(Number(item.quantity)/Number(item.packageSize)),0)}</p>{/if}<label class="nutrition-check"><input type="checkbox" name="checked" checked={item.checked}/>Kupljeno (još ne mijenja inventar)</label><button class="btn" disabled={busy}>Spremi stavku</button></form>
- <details><summary>Zaprimi kupljeno u inventar</summary>{#if item.archived}<p class="quiet">Primitak vraća namirnicu u aktivni katalog.</p>{/if}<form class="nutrition-form" onsubmit={(e)=>purchase(e,item)}><label>Datum stvarnog primitka<input type="date" name="receivedOn" value={receiptToday()} required/></label><label>Stvarno primljena količina · {item.unit==='piece'?'kom':item.unit==='portion'?'porcija':item.unit}<input name="quantity" value={item.quantity} required inputmode="decimal"/></label><label>Lokacija<select name="location">{#each Object.entries(locationLabels) as [k,l]}<option value={k}>{l}</option>{/each}</select></label><label>Ukupna cijena · EUR<input name="cost" inputmode="decimal"/></label><button class="btn" disabled={busy}>Potvrdi prijem u inventar</button></form></details>{/if}</details>{/each}</article>{:else}<article class="panel">Nema spremljenih popisa za kupovinu.</article>{/each}
+ <details><summary>Zaprimi kupljeno u inventar</summary>{#if item.archived}<p class="quiet">Primitak vraća namirnicu u aktivni katalog.</p>{/if}<form class="nutrition-form" onsubmit={(e)=>purchase(e,item)}><label>Datum stvarnog primitka<input type="date" name="receivedOn" value={calendarDay} required/></label><label>Stvarno primljena količina · {item.unit==='piece'?'kom':item.unit==='portion'?'porcija':item.unit}<input name="quantity" value={item.quantity} required inputmode="decimal"/></label><label>Lokacija<select name="location">{#each Object.entries(locationLabels) as [k,l]}<option value={k}>{l}</option>{/each}</select></label><label>Ukupna cijena · EUR<input name="cost" inputmode="decimal"/></label><button class="btn" disabled={busy}>Potvrdi prijem u inventar</button></form></details>{/if}</details>{/each}</article>{:else}<article class="panel">Nema spremljenih popisa za kupovinu.</article>{/each}
  <article class="panel">
    <h3 id="nutrition-shopping-builder" tabindex="-1">Manjkovi za odabrano razdoblje</h3>
    <form class="nutrition-form" onsubmit={previewShopping}>
@@ -1782,7 +1804,7 @@
              <label>Lokacija<select bind:value={receiptLocation}>{#each Object.entries(locationLabels) as [key,label]}
                <option value={key}>{label}</option>
              {/each}</select></label>
-             <label>Datum stvarnog primitka<input type="date" required max={receiptToday()} bind:value={receiptDate}/></label>
+             <label>Datum stvarnog primitka<input type="date" required max={calendarDay} bind:value={receiptDate}/></label>
 
              <label>Nabavna cijena ukupno · EUR<input inputmode="decimal" bind:value={receiptCost} placeholder="Nepoznato"/></label>
            </div>
@@ -1900,7 +1922,7 @@
            <input name="quantity" required inputmode="decimal" bind:this={logReceiptInput}/>
          </label>
          <label>Datum stvarnog primitka
-           <input name="receivedOn" type="date" value={receiptToday()} max={receiptToday()} required/>
+           <input name="receivedOn" type="date" value={calendarDay} max={calendarDay} required/>
          </label>
          <label>Lokacija<select name="location">
            {#each Object.entries(locationLabels) as [key,label]}<option value={key}>{label}</option>{/each}
@@ -2059,7 +2081,7 @@
  <div class="nutrition-actions">
    {#if editingEntry?.quantityEditable}
    <button class="btn nutrition-primary" disabled={busy}>{confirmShortage&&!editingEntry.plan?'Spremi unatoč manjku':'Spremi količinu'}</button>
-   {#if editingEntry.plan && date<=receiptToday()}
+   {#if editingEntry.plan && date<=calendarDay}
      <button class="btn" type="submit" value="consume-plan" disabled={busy||Number(logQuantity.replace(',','.'))!==Number(editingEntry.quantity)}>
        {confirmShortage?'Evidentiraj unatoč manjku':'Evidentiraj kao pojedeno'}
      </button>

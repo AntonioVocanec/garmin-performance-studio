@@ -36,7 +36,11 @@ for(const width of [390,1440])test('date lifecycle '+width,async({page,request})
    await editor.getByRole('textbox',{name:'Količina · g'}).fill('20');
    await editor.getByRole('button',{name:'Spremi količinu'}).click();
    await expect(editor).toBeHidden();await expect(input).toHaveValue(date);
-   await page.reload();await expect(input).toHaveValue(date);await item.click();
+   await page.reload();
+   await expect(page.getByRole('group',{name:'Datum dnevnika'}).locator('time')).toHaveAttribute('datetime',today);
+   await expect(input).toHaveValue(today);
+   if(date!==today)await input.fill(date);
+   await expect(input).toHaveValue(date);await item.click();
    await expect(editor.getByRole('textbox',{name:'Količina · g'})).toHaveValue('20');
    await editor.getByRole('button',{name:/Obriši/}).click();
    await page.getByRole('dialog',{name:'Obriši unos'}).getByRole('button',{name:'Obriši',exact:true}).click();

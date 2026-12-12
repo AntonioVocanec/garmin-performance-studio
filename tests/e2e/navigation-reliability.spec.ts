@@ -40,7 +40,8 @@ test('date and tab changed during dashboard import mount only the current day', 
   expect(errors).toEqual([]);
 });
 
-test('retry a failed dashboard module on its selected date', async ({page}) => {
+test('retrying a failed dashboard module starts a new document on today', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00Z'));
   await mockDashboardApi(page);
   await page.route(/\/assets\/dashboard-[^/]+\.js$/, route => route.abort('failed'), {times:1});
   await page.goto('/#nutrition-overview');
@@ -51,7 +52,7 @@ test('retry a failed dashboard module on its selected date', async ({page}) => {
   await expect(page.locator('#startup-status')).toHaveCount(0, {timeout:15000});
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state', /ready|stale/);
   await expect(page.locator('#today-sleep-duration')).toBeVisible();
-  await expect(page.locator('#date')).toHaveValue('2026-12-02');
+  await expect(page.locator('#date')).toHaveValue('2026-12-10');
 });
 
 test('closed reports download only when opened and mount just once',async ({page}) => {

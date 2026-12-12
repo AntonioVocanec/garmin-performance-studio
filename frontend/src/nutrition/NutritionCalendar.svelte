@@ -9,7 +9,7 @@
  import {dailyEnergy,energyGoalSegments,type TrendDay} from '../lib/nutritionTrends';
 
  let {date,today,onselect,preference}:{
-   date:string;today:()=>string;onselect:(day:string)=>void;preference:CalendarPreference;
+   date:string;today:string;onselect:(day:string)=>void;preference:CalendarPreference;
  }=$props();
  const monthFormatter=new Intl.DateTimeFormat('hr-HR',{month:'long',year:'numeric',timeZone:'UTC'});
  const dayFormatter=new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
@@ -86,7 +86,7 @@
  });
 
  async function show(){
-   todayDate=today();
+   todayDate=today;
    month=date.slice(0,7);
    open=true;
    await tick();
@@ -128,7 +128,7 @@
   <button type="button" class="btn date-trigger" aria-haspopup="dialog" aria-label={'Otvori kalendar · '+dayLabel(date)}
     bind:this={trigger} onclick={show}>
     <span class="calendar-icon" aria-hidden="true"></span>
-    <time datetime={date} aria-live="polite">{date===today()?'Danas, ':''}{dateFormatter.format(new Date(date+'T12:00:00Z'))}</time>
+    <time datetime={date} aria-live="polite">{date===today?'Danas, ':''}{dateFormatter.format(new Date(date+'T12:00:00Z'))}</time>
   </button>
   <button type="button" class="btn day-arrow" aria-label="Sljedeći dan"
     disabled={date>=maxDay} onclick={()=>onselect(followingDay)}>›</button>

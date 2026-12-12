@@ -1,6 +1,7 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
+import {syncDashboardDay} from '../lib/dashboardDate';
 import {finishSourceRefresh} from "../lib/sourceRefresh";
-import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
+import {captureToday,takeToday} from '../lib/tabResume';
 import {strideMeters,referenceNote} from '../lib/analyticsApi';
 import { freshDaily, previousDaily, onRemoteNutritionChange } from '../lib/dailyNutritionCache';
 import { workoutTitle } from '../lib/workoutTitle';
@@ -100,10 +101,7 @@ function flushChart(id, settled = false) {
     retry.type = 'button';
     retry.className = 'btn';
     retry.textContent = 'Graf se nije učitao. Pokušaj ponovno';
-    retry.onclick = () => {
-      history.replaceState({...history.state, moduleRetryDate:document.getElementById('date').value}, '');
-      location.reload();
-    };
+    retry.onclick = () => location.reload();
     target.replaceChildren(retry);
   });
 }
@@ -1265,9 +1263,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   };
   let activityController=null,visibleActivities=[],selectedActivityId=null,selectedTraceMetric="heartRate";
   let activityDay=null, selectedRow=null;
-  let activityResume=takeCheckpoint('training-activity');
+  let activityResume=takeToday('training-activity');
   let rpeDraft=activityResume?.rpeDraft;
-  captureOnBackground('training-activity',()=>activityDay===dateInput.value ? {
+  captureToday('training-activity',()=>activityDay===dateInput.value ? {
     id:selectedActivityId, trace:selectedTraceMetric, rpeDraft
   } : null);
   $("activity-rpe-form").addEventListener("input",()=>{
@@ -1467,14 +1465,26 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   $("correlation-x").addEventListener("change",()=>{selectedCorrelationX=$("correlation-x").value;if(selectedCorrelationX===selectedCorrelationY)selectedCorrelationY=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationX)?.key||selectedCorrelationY;renderCorrelationEngine()});
   $("correlation-y").addEventListener("change",()=>{selectedCorrelationY=$("correlation-y").value;if(selectedCorrelationY===selectedCorrelationX)selectedCorrelationX=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationY)?.key||selectedCorrelationX;renderCorrelationEngine()});
   const journalSection=$("daily-check-in");
-  let journalDraft=takeCheckpoint('journal-form');
+  let journalDraft=takeToday('journal-form');
   const journalFields=['rpe','fatigue','soreness','mood','notes'];
   $("journal-form").addEventListener("input",()=>{
     journalDraft={date:dateInput.value,fields:Object.fromEntries(journalFields.map(key=>[key,$("journal-"+key).value]))};
   });
-  captureOnBackground('journal-form',()=>journalDraft?.date===dateInput.value ? journalDraft : null);
+  captureToday('journal-form',()=>journalDraft?.date===dateInput.value ? journalDraft : null);
+  let eventDraft=null;
+  $("life-event-form").addEventListener("input",()=>{
+    const fields=Object.fromEntries(["time","category","impact","note"].map(key=>[key,$("life-event-"+key).value]));
+    eventDraft={date:journalSection.dataset.date,fields};
+  });
   const renderJournal=data=>{
     if(data?.date!==dateInput.value)return;
+    if (journalSection.dataset.date !== data.date) {
+      $("life-event-form").reset();
+      $("life-event-status").textContent="";
+      if (eventDraft?.date === data.date) {
+        for (const [field,value] of Object.entries(eventDraft.fields)) $("life-event-"+field).value=value;
+      }
+    }
     journalSection.dataset.date=data.date;
     journalSection.setAttribute("aria-busy","false");
     $("journal-load-error").hidden=true;
@@ -1574,7 +1584,6 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         ?? (activityDay===payload.date && selectedRow && !visibleActivities.some(row=>String(row.id)===priorId) ? selectedRow : null)
         ?? activityRows[0];
       if(activityResume?.trace)selectedTraceMetric=activityResume.trace;
-      if(activityDay && activityDay!==payload.date)rpeDraft=null;
       activityResume=null;
       activityDay=payload.date;
       activityController?.abort();activityDetailCache.clear();visibleActivities=activityRows;
@@ -1686,6 +1695,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   $("journal-retry").onclick=()=>void loadJournal(dateInput.value);
   $("journal-form").addEventListener("submit",async event=>{
     event.preventDefault();const button=$("journal-save"),target=dateInput.value;
+    if(journalSection.dataset.date!==target)return;
     const numberInput=id=>$(id).value===""?null:Number($(id).value);
     const payload={date:target,rpe:numberInput("journal-rpe"),fatigue:numberInput("journal-fatigue"),soreness:numberInput("journal-soreness"),mood:numberInput("journal-mood"),notes:$("journal-notes").value};
     button.disabled=true;$("journal-status").className="journal-status";$("journal-status").textContent="Spremam lokalno…";
@@ -1700,9 +1710,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   });
   $("life-event-form").addEventListener("submit",async event=>{
     event.preventDefault();const button=$("life-event-save"),target=dateInput.value;
+    if(journalSection.dataset.date!==target)return;
+    const submitted=eventDraft;
     button.disabled=true;$("life-event-status").className="journal-status";$("life-event-status").textContent="Spremam događaj…";
     try{
       const data=await saveLifeEvent({date:target,time:$("life-event-time").value||null,category:$("life-event-category").value,impact:Number($("life-event-impact").value),note:$("life-event-note").value});
+      if(eventDraft===submitted)eventDraft=null;
       if(dateInput.value!==target)return;
       $("life-event-time").value="";$("life-event-note").value="";renderJournal(data);$("life-event-status").textContent="Događaj je spremljen lokalno.";
     }catch(error){$("life-event-status").className="journal-status error";$("life-event-status").textContent=error.message}
@@ -1790,7 +1803,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }
   }
   // An explicit retry must reach the server even when a failed refresh left a fresh snapshot.
-  retryDay.onclick=()=>void load(true);
+  function refreshDashboard() {
+    if (shell.dataset.activeView !== "nutrition" && !syncDashboardDay(true)) void load(true);
+  }
+  retryDay.onclick=refreshDashboard;
   let unfinishedDashboard=null;
   const load=async(forceRefresh=false, startup=null, recover=false)=>{
     const target=dateInput.value, view=shell.dataset.activeView;
@@ -1844,7 +1860,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         : await (startup?.response ?? getDashboard(target, forceRefresh, controller.signal, undefined, recover));
       let pass=0;
       const publish=payload=>{
-        if(controller.signal.aborted || target!==dateInput.value)return false;
+        if(controller.signal.aborted || target!==dateInput.value || syncDashboardDay())return false;
         if(payload.date!==target)throw new Error("Datum odgovora ne odgovara odabranom danu.");
         const retained=(snapshot || pass>0) && !hasGarminSources(payload);
         if(shell.dataset.activeView==="nutrition" || retained){
@@ -2199,7 +2215,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       showDayState(null);
     }else void load(false,null,unfinishedDashboard?.date===dateInput.value && !activeTarget);
   });
-  $("refresh").addEventListener("click",()=>void load(true));dateInput.addEventListener("change",()=>{
+  $("refresh").addEventListener("click",refreshDashboard);
+  dateInput.addEventListener("change",event=>{
+    selectedCalendarDate=null;
     // Keep the outgoing layout in place under the date mask until the new snapshot is ready.
     if(selectedHistoryWindow!=="auto"&&selectedHistoryWindow!=="custom")applyHistoryWindow(selectedHistoryWindow,presetHistoryRange(selectedHistoryWindow));
     else if(selectedHistoryWindow==="custom"&&activeHistoryRange?.end>dateInput.value){
@@ -2208,7 +2226,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }else syncHistoryWindowControls();
     activeController?.abort();activeTarget=null;
     activityController?.abort();journalController?.abort();
-    if(shell.dataset.activeView!=="nutrition")void load(false);
+    if(shell.dataset.activeView!=="nutrition")void load(event.detail?.forceRefresh === true);
   });
   function flushVisibleCharts(){for(const id of pendingCharts.keys())flushChart(id)}
   document.addEventListener("toggle",event=>{

@@ -76,14 +76,8 @@
       const retry = gate.querySelector('button');
       const clock = gate.querySelector('time');
       const daily = document.documentElement.hasAttribute('data-daily-entry');
-      // History state belongs to this entry and is available before navigation timing is finalized.
-      const saved = history.state?.moduleRetryDate ?? (history.state?.gpsResumeUrl === location.href ? history.state.gpsResumeDate : null) ?? (daily ? history.state?.nutritionDate : null);
-      if (history.state?.moduleRetryDate) {
-        const {moduleRetryDate, ...state} = history.state;
-        history.replaceState(state, '');
-      }
-      const today = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Zagreb'}).format(new Date());
-      clock.dateTime = typeof saved === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(saved) && Number.isFinite(Date.parse(saved)) ? saved : today;
+      // Every document starts on the Zagreb calendar day, including restored tabs.
+      clock.dateTime = new Intl.DateTimeFormat('en-CA', {timeZone:'Europe/Zagreb'}).format(new Date());
       function reveal() {
         if (!content.hidden) return;
         clock.textContent = new Intl.DateTimeFormat('hr-HR', {dateStyle:'full', timeZone:'UTC'})
@@ -128,7 +122,7 @@
 <main class="shell" aria-busy="true">
   <header class="topbar">
     <div class="brand-lockup"><div class="brand-mark" aria-hidden="true">↗</div><div class="brand">Performance Studio</div></div>
-    <div class="toolbar"><input id="date" type="date" aria-label="Datum pregleda"/><button class="btn" id="refresh">Osvježi podatke</button></div>
+    <div class="toolbar"><input id="date" type="date" autocomplete="off" aria-label="Datum pregleda"/><button class="btn" id="refresh">Osvježi podatke</button></div>
   </header>
 
   <section class="section" id="nutrition-overview"><div id="nutrition-root"></div></section>

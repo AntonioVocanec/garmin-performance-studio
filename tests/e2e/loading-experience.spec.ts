@@ -120,11 +120,11 @@ for (const width of [390,1440]) {
     await error.getByRole('button').click();
     await expectReady(page,failedDay);
     const reloading = barrier();
-    gates.set(failedDay,reloading.wait);
+    gates.set(today,reloading.wait);
     await page.reload();
-    await expect(splash.locator('time')).toHaveAttribute('datetime',failedDay);
+    await expect(splash.locator('time')).toHaveAttribute('datetime',today);
     reloading.release();
-    await expectReady(page,failedDay);
+    await expectReady(page,today);
     expect(runtimeErrors).toEqual([]);
   });
 }

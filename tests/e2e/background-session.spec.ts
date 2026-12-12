@@ -41,7 +41,8 @@ test('return to new recipe retains ingredients and portions, including after doc
   expect(writes).toEqual([]);
 });
 
-test('return retains open profile, unsaved targets and date without applying them',async({page})=>{
+test('a profile draft survives reload while a historical date is temporary',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00Z'));
   await mockDashboardApi(page);await page.goto('/#nutrition-overview');
   await page.locator('#date').fill('2026-10-12');
   const trigger=page.getByRole('button',{name:'Profil i ciljevi prehrane'});await trigger.click();
@@ -51,9 +52,13 @@ test('return retains open profile, unsaved targets and date without applying the
   await dialog.getByLabel('Energija · kcal').fill('2427');
   const writes:string[]=[];page.on('request',r=>{if(r.method()==='PUT')writes.push(r.url())});
   for(const cold of [false,true]){
-    await suspend(page);if(cold)await page.reload();else await resume(page);
+    await suspend(page);
+    if(cold){
+      await page.clock.setFixedTime(new Date('2026-12-11T12:00:00Z'));
+      await page.reload();
+    }else await resume(page);
     await expect(dialog).toBeVisible();await expect(dialog.getByLabel('Energija · kcal')).toHaveValue('2427');
-    await expect(page.locator('#date')).toHaveValue('2026-10-12');
+    await expect(page.locator('#date')).toHaveValue(cold?'2026-12-11':'2026-10-12');
   }
   await dialog.press('Escape');await expect(trigger).toBeFocused();
   await page.reload();await expect(trigger).toBeVisible();await expect(dialog).toBeHidden();

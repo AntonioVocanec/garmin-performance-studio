@@ -1,8 +1,13 @@
-import { getDashboard } from "./lib/api";
+import { getDashboard, zagrebToday } from "./lib/api";
 import "./styles.css";
 import "./nutrition/nutrition.css";
 
-const date = document.querySelector<HTMLTimeElement>("#startup-date")!.dateTime;
+const date = zagrebToday();
+const clock = document.querySelector<HTMLTimeElement>("#startup-date")!;
+if (clock.dateTime !== date) {
+  clock.dateTime = date;
+  clock.textContent = new Intl.DateTimeFormat('hr-HR', {dateStyle:'full', timeZone:'Europe/Zagreb'}).format(new Date());
+}
 const daily = document.documentElement.hasAttribute("data-daily-entry");
 const status = document.getElementById("startup-status")!;
 const controller = new AbortController();

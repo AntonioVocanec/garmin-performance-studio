@@ -57,6 +57,9 @@ for(const width of [390,1440])test('one diary plans recipes and preserves legacy
   await editor.getByRole('button',{name:'Spremi količinu'}).click();
   await expect(editor).toBeHidden();
   await page.reload();
+  await expect(dates.locator('time')).toHaveAttribute('datetime','2026-12-06');
+  await page.locator('#date').fill(day);
+  await expect(dates.locator('time')).toHaveAttribute('datetime',day);
   await expect(lunch.getByRole('button',{name:itemName})).toContainText('150 kcal');
   const data=await saved();
   expect(data.entries.filter((e:{id:string})=>e.id===old.id)).toHaveLength(1);
@@ -97,6 +100,10 @@ test('realizes a due recipe once after confirming the inventory shortage',async(
   await expect(row).toContainText('100 kcal');
   await expect(row).not.toContainText('Planirano');
   await page.reload();
+  const dateLabel=page.getByRole('group',{name:'Datum dnevnika'}).locator('time');
+  await expect(dateLabel).toContainText('Danas,');
+  await page.locator('#date').fill(day);
+  await expect(dateLabel).toHaveAttribute('datetime',day);
   await expect(row).toHaveCount(1);
   await row.click();
   await expect(details.getByRole('button',{name:'Evidentiraj kao pojedeno'})).toHaveCount(0);
@@ -188,6 +195,9 @@ test('monthly calendar compares Garmin by default and remembers a separate calor
   await expect(trigger).toContainText('1. prosinca 2026.');
 
   await page.reload();
+  await expect(trigger).toContainText('Danas, subota, 5. prosinca 2026.');
+  await page.locator('#date').fill('2026-12-01');
+  await expect(trigger).toContainText('1. prosinca 2026.');
   await profile.click();
   await expect(reference).toHaveValue('budget');
   await expect(settings.getByRole('spinbutton',{name:'Dnevni budžet · kcal'})).toHaveValue('2200');

@@ -2,6 +2,7 @@ import type { FirstView, InitialDashboard } from './startup';
 import { mount } from 'svelte';
 import App from './App.svelte';
 import { initializeDashboardViews, viewIsActive, whenDashboardView } from './lib/dashboardViews';
+import { watchDashboardDay } from './lib/dashboardDate';
 import { getDashboard } from './lib/api';
 import './analytics/analytics.css';
 
@@ -11,6 +12,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   const date = document.querySelector<HTMLInputElement>('#date')!;
   if (!root) throw new Error('Svelte dashboard root is missing.');
   date.value = initial.date;
+  watchDashboardDay(date);
   mount(App, {target: root});
   initializeDashboardViews();
 
@@ -18,7 +20,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     // A failed native module can stay in the document's module map until reload.
     const url = new URL(location.href);
     if (anchor) url.hash = anchor;
-    history.replaceState({...history.state, moduleRetryDate:date.value}, '', url);
+    history.replaceState(history.state, '', url);
     location.reload();
   }
 
