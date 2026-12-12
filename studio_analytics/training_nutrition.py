@@ -10,6 +10,7 @@ from .training import read_activities
 
 DAY = timedelta(days=1)
 WINDOW = 7
+USUAL_DAYS = 28
 THRESHOLDS = {'paceSecondsPerKm': 5, 'avgHeartRate': 3}
 NUTRIENTS = ('kcal', 'carbs')
 
@@ -124,8 +125,11 @@ def prior_day(day):
     return str(date.fromisoformat(day) - DAY)
 
 
-def food_context(food):
-    return {key:food[key] for key in ('date','complete','entryCount','metrics','targets','realized')}
+def food_context(food, *, include_goal_status=False):
+    result = {key:food[key] for key in ('date','complete','entryCount','metrics','targets','realized')}
+    if include_goal_status:
+        result['calorieGoalProvisional'] = bool(food['calorieGoalProvisional'])
+    return result
 
 
 def nutrition_contrast(reference_days, current_food, foods, enhanced=False):
@@ -195,8 +199,15 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None):
     # Only read nutrition and recovery for the windows actually used.
     span = max((item[0] for item in results), default=WINDOW if window == 'auto' else limit)
     first = end-span*DAY
+    food_start, food_end = first-DAY, end-DAY
+    usual_days = []
+    if enhanced and anchors:
+        # Compare D-1 with the preceding 28 dates. D is separate daily context only.
+        usual_start = end-(USUAL_DAYS+1)*DAY
+        usual_days = [str(usual_start+i*DAY) for i in range(USUAL_DAYS)]
+        food_start, food_end = min(food_start, usual_start), end
     foods = {f['date']:f for f in NutritionService(None,lambda:today).trend_days(
-        db,first-DAY,end-DAY,garmin={},recorded_only=True,contribution_day=str(end-DAY))}
+        db,food_start,food_end,garmin={},recorded_only=True,contribution_day=str(end-DAY))}
     recovery = {row['date']:row for row in recovery_history(db,end,span+1,today)['rows']}
     ratings = {} if enhanced else dict(db.execute('SELECT activity_id,rpe FROM activity_rpe WHERE activity_date BETWEEN ? AND ?',
                               (str(first),str(end))))
@@ -249,10 +260,18 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None):
             treadmillContext=report.get('treadmillContext'),
             **(dict(verdict=outcome,windowDays=length,start=report['start'],coverage=covered(length),
                     planExcluded=excluded) if enhanced else {})))
-    return dict(ok=True,method='training-nutrition-day-v2' if enhanced else 'training-nutrition-day-v1',
+    result = dict(ok=True,method='training-nutrition-day-v2' if enhanced else 'training-nutrition-day-v1',
         intakeMethod='recorded-intake-v1',date=str(end),start=str(first),windowDays=span,
-        food=food_context(food) | {'pending':pending,'contributions':food['contributions']},workouts=workouts,
-        context=current_context,coverage=covered(span))
+        food=food_context(food, include_goal_status=enhanced) | {'pending':pending,'contributions':food['contributions']},
+        workouts=workouts,context=current_context,coverage=covered(span))
+    if usual_days:
+        result['usual'] = dict(start=usual_days[0], end=usual_days[-1],
+            nutrition=nutrition_contrast(usual_days, food, foods, enhanced=True))
+        result['runDayFood'] = food_context(foods[str(end)], include_goal_status=True)
+    if enhanced and not anchors:
+        # The activity scan covers the full requested limit even on a rest day.
+        result['latestRunDate'] = max((r['date'] for r in records if r['date'] < str(end)), default=None)
+    return result
 
 
 def observed_nutrition_patterns(records, days, subtype, treadmill=False, enhanced=False):

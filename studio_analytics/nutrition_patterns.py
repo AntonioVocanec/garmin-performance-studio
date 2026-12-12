@@ -8,6 +8,7 @@ from .baseline import UNITS
 from .recovery_context import recovery_history
 from .running import matched_groups
 from .training import quantile, read_activities
+from .training_nutrition import usable_diary
 
 DAY = timedelta(days=1)
 EXPOSURES = ('kcal','carbs','protein','fat','fiber')
@@ -39,7 +40,7 @@ def pattern(rows, nutrient, outcome):
     for r in rows:
         food = r['food']
         metric = food['metrics'][nutrient]
-        if (food['complete'] and food['entryCount'] and metric['value'] is not None and not metric['estimated']
+        if (usable_diary(food, nutrient) and not metric['estimated']
             and r['health'][outcome]['reference']['delta'] is not None and r['previousTraining']['load'] is not None):
             eligible.append((float(metric['value']),r))
     cut = median(v for v,r in eligible) if eligible else None
@@ -95,7 +96,8 @@ def nutrition_patterns(db, end, length, today, subtype=None, treadmill=False, en
                 **({'review':a['review'],'plan':a['plan']} if enhanced else {}),'paceReference':median(r['paceSecondsPerKm'] for r in pace) if pace else None,
                 'pulseReference':mean(r['avgHeartRate'] for r in pulse) if pulse else None,
                 'paceCount':len(pace),'pulseCount':len(pulse)})
-        usable = {k:food['complete'] and food['metrics'][k]['value'] is not None for k in EXPOSURES}
+        # A confirmed diary can have zero totals without any recorded intake.
+        usable = {k:usable_diary(food, k) for k in EXPOSURES}
         for k in EXPOSURES:
             coverage[k]+=usable[k]
             for m in UNITS:

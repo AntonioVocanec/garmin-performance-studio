@@ -135,7 +135,7 @@ const renderCorrelationScatter=chartRenderer('renderCorrelationScatter');
 const renderWeeklyVolume=chartRenderer('renderWeeklyVolume');
 const renderHeartRateZoneComparison=chartRenderer('renderHeartRateZoneComparison');
 
-export function startLegacyDashboard(initial, initialGate) {
+export function startLegacyDashboard(initial, initialGate, takeLinkedRun) {
 const $=id=>document.getElementById(id), dateInput=$("date");
   const chartColors={cyan:"#69d7ef",blue:"#78bce8",sky:"#8eb0ee",violet:"#b9a2fa",plum:"#c79be8",slate:"#91aebb",teal:"#5bb6d0"};
   // The navigation shell owns the selected date, including during module import.
@@ -1580,7 +1580,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     prepareSection("gear-activity-disclosure",payload,()=>{
       const activities=n.activities||[],activityRows=sources.activities?.ok===false?[]:(activities.length?activities:(a.id?[a]:[])).slice(0,12);
       const priorId=activityDay===payload.date ? selectedActivityId : activityResume?.id;
-      const choice=activityRows.find(row=>String(row.id)===priorId)
+      // A linked reference may be older than the twelve rows in the activity list.
+      const choice=takeLinkedRun() ?? activityRows.find(row=>String(row.id)===priorId)
         ?? (activityDay===payload.date && selectedRow && !visibleActivities.some(row=>String(row.id)===priorId) ? selectedRow : null)
         ?? activityRows[0];
       if(activityResume?.trace)selectedTraceMetric=activityResume.trace;
@@ -1774,6 +1775,11 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }
     if(presented.get(view)===payload){
       for(const complete of deferredSections.values())complete();
+      // On a cached return an already-rendered activity list has no deferred work.
+      if(view==="performance" && !deferredSections.has("gear-activity-disclosure")){
+        const linked=takeLinkedRun();
+        if(linked)void selectActivity(linked.id,false,linked);
+      }
       return;
     }
     renderers[view](payload);
@@ -2167,7 +2173,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   $("calendar-day-detail").addEventListener("click",event=>{const button=event.target.closest(".calendar-run-item");if(!button||button.disabled)return;const activity=calendarActivitiesById.get(button.dataset.calendarActivityId);if(activity)void selectActivity(activity.id,true,activity)});
   $("ecg-readings").addEventListener("click",event=>{const button=event.target.closest(".ecg-reading-row");if(button)void selectEcgReading(button.dataset.ecgReadingId)});
   $("activity-list").addEventListener("click",event=>{const button=event.target.closest(".activity-select");if(button&&!button.disabled)void selectActivity(button.dataset.activityId,true)});
-  document.addEventListener('analytics:activity-select',event=>{const run=event.detail;if(run?.id)void selectActivity(run.id,true,run)});
+  document.addEventListener('analytics:activity-select',event=>{
+    const run=event.detail;
+    if(run?.id && shell.dataset.activeView!=="nutrition")void selectActivity(run.id,true,run);
+  });
   document.addEventListener("dashboard-chart-date-select",event=>{
     const detail=event.detail||{},activityId=detail.activityId==null?null:String(detail.activityId);
     if(activityId){

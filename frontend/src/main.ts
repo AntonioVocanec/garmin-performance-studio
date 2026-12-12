@@ -16,6 +16,22 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   mount(App, {target: root});
   initializeDashboardViews();
 
+  // Nutrition links fire before the navigation that imports the activity renderer.
+  // Keep the selected run only until that destination renders, never across dates.
+  let linkedRun: Record<string, unknown> | undefined;
+  document.addEventListener('analytics:activity-select', event => {
+    if (viewIsActive('nutrition') && event instanceof CustomEvent && event.detail?.id) linkedRun = event.detail;
+  });
+  date.addEventListener('change', () => { linkedRun = undefined; });
+  window.addEventListener('dashboard:navigation', () => {
+    if (location.hash !== '#activity-details' || !viewIsActive('performance')) linkedRun = undefined;
+  });
+  function takeLinkedRun() {
+    const run = linkedRun;
+    linkedRun = undefined;
+    return run;
+  }
+
   function retryModule(anchor?: string) {
     // A failed native module can stay in the document's module map until reload.
     const url = new URL(location.href);
@@ -45,7 +61,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
         opening = {...opening, response:null};
         return;
       }
-      startLegacyDashboard(opening, initialGate);
+      startLegacyDashboard(opening, initialGate, takeLinkedRun);
       window.removeEventListener('dashboard:navigation', openDashboard);
     } catch {
       opening.controller.abort();

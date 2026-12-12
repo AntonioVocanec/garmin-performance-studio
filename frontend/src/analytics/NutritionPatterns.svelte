@@ -1,5 +1,6 @@
 <script module lang="ts">let lastSpan=28;</script>
 <script lang="ts">
+ import {tick} from 'svelte';
  import {fiberText} from '../lib/fiber';
  import RunContext,{type RunDetails} from './RunContext.svelte';
  import DiaryCoverage from "./DiaryCoverage.svelte";
@@ -20,6 +21,15 @@
  const runName=(key:string)=>({running:'Trčanje',treadmill_running:'Trčanje na traci',trail_running:'Trail trčanje'} as Record<string,string>)[key]??key.replaceAll('_',' ');
  const names:Record<string,string>={kcal:'Energija',recordedCarbs:'Ugljikohidrati prema dnevniku',carbs:'Ugljikohidrati po EU definiciji',protein:'Proteini',fat:'Masti',fiber:'Vlakna',hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna'};
  let open=$state(false),span=$state(lastSpan),report=$state<Report|null>(null),focus=$state(''),error=$state(''),retry=$state(0);
+ let historyHeading:HTMLElement;
+ let pairsOpen=$state(false);
+ export async function showComparisons(){
+   open=true;
+   pairsOpen=true;
+   await tick();
+   historyHeading.focus({preventScroll:true});
+   historyHeading.scrollIntoView({block:'start'});
+ }
  const recordedDays=$derived((report?.rows??[]).filter(({food})=>
    food.complete && food.entryCount>0 && food.metrics.carbs.recorded?.value!=null
    && food.metrics.carbs.recorded.covered===food.entryCount));
@@ -45,22 +55,27 @@
  function pace(n:number|null){if(n==null)return '—';const s=Math.round(n);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min/km'}
  function dist(d:Dist, display:(value:number|null)=>string=fmt){return d.count?display(d.median)+' (Q1–Q3 '+display(d.q1)+' – '+display(d.q3)+', n='+d.count+')':'—'}
 </script>
-<details class="panel nutrition-details" ontoggle={(e)=>open=e.currentTarget.open}>
- <summary><strong>Povijest prehrane i oporavka</strong></summary>
+<details class="panel nutrition-details" bind:open>
+ <summary bind:this={historyHeading}><strong>Povijest prehrane i oporavka</strong></summary>
  {#if open}
  <label>Razdoblje evidencije <select bind:value={span}><option value={28}>28 dana</option><option value={90}>90 dana</option></select></label>
  {#if error}<p role="alert">{error} <button onclick={()=>retry++}>Pokušaj ponovno</button></p>{:else if !report||!row}<p role="status">Učitavanje lokalne evidencije…</p>{:else}
- <DiaryCoverage start={report.start} end={report.end} expected={report.expected}
-   coverage={{...report.coverage,recordedCarbs:recordedDays.length}} pairs={{recordedCarbs:recordedPairs,...report.pairs}} {names}/>
  {#if report.performancePatterns?.length}
   {@const patterns=report.performancePatterns}
   {@const found=patterns.filter(p=>p.direction)}
-  <details class="patterns">
+  <details class="patterns" bind:open={pairsOpen}>
    <summary>Obrasci prehrane i usporedivih trčanja · {found.length ? 'uočeno '+found.length : 'bez potvrđenog smjera'}</summary>
    <p>{report.start} – {report.end} · {runName(subtype??'running')}{!subtype?' · zadana vrsta kad nema odabranog trčanja':''}</p>
+   {#if patterns.every(p=>p.pairs<5)}
+    <p>U {span} dana nijedna usporedba nema potrebnih pet parova. Najviše dostupnih parova po usporedbi · <b>{Math.max(...patterns.map(p=>p.pairs))}</b>.</p>
+    {#if span===28}<button class="btn" onclick={()=>span=90}>Provjeri zadnjih 90 dana</button>{/if}
+   {/if}
+   <details>
+    <summary>Kako se uparuju trčanja?</summary>
    <p>Za prikaz treba najmanje pet parova različitih datuma, raspon od 14 dana i isti smjer u 80 % parova. Svaki datum koristi se jednom po usporedbi.</p>
    <p>Uparuju se slična trčanja do sedam dana razmaka, uz razliku sna do jednog sata i prethodnog opterećenja do 20 % njihova prosjeka. Tražimo potvrđene, potpune zbrojeve bez procjena.</p>
    <p>Ugljikohidrati prema dnevniku mogu različito uključivati vlakna. To je zasebna opisna usporedba. Isti se treninzi mogu pojaviti u obje definicije. Povezanost ne dokazuje uzrok.</p>
+   </details>
    <div class="pattern-grid">
     {#each patterns as p}
      {@const paceMetric=p.metric==='paceSecondsPerKm'}
@@ -90,6 +105,8 @@
    </div>
   </details>
  {/if}
+ <DiaryCoverage start={report.start} end={report.end} expected={report.expected}
+   coverage={{...report.coverage,recordedCarbs:recordedDays.length}} pairs={{recordedCarbs:recordedPairs,...report.pairs}} {names}/>
  <label>Datum oporavka i izvedbe <select bind:value={focus}>{#each [...report.rows].reverse() as d}<option value={d.date}>{d.date}</option>{/each}</select></label>
  <h4>Prehrana · {row.food.date}</h4>
  <p>{row.food.complete?'Potvrđen dnevnik':'Nepotvrđen dnevnik'} · {row.food.entryCount} evidentiranih unosa, uključujući {row.food.realized} realiziranih planova.
@@ -103,7 +120,7 @@
  {m.value==null?(m.knownSum==null?' · nepoznato':' · djelomični zbroj') : ''}{m.estimated?' · s procjenom':''} · {m.covered}/{m.total} zapisa</div>{/if}{/each}
  <p>Datirani ciljevi · {fmt(row.food.targets.calories)} kcal · ugljikohidrati {fmt(row.food.targets.carbs)} g · proteini {fmt(row.food.targets.protein)} g · masti {fmt(row.food.targets.fat)} g.
  Cilj za ugljikohidrate koristi EU definiciju raspoloživih ugljikohidrata. Preostale planirane porcije · {fmt(row.food.pending.planned?.portions??0)}; pripremljene · {fmt(row.food.pending.prepared?.portions??0)}.</p>
- <a href="#nutrition-overview" onclick={()=>diary(row!.food.date)}>Otvori dnevnik za {row.food.date}</a>
+ <a href="#nutrition-diary" onclick={()=>diary(row!.food.date)}>Otvori dnevnik za {row.food.date}</a>
  <h4>Prethodno opterećenje · {row.previousTraining.date}</h4>
  <p>{fmt(row.previousTraining.load)} · evidentirane aktivnosti {row.previousTraining.activityCount} · {row.previousTraining.activityCoverage?'potpun popis':'nepotpun popis'}.</p>
  <h4>Oporavak i trčanja · {row.date}</h4>

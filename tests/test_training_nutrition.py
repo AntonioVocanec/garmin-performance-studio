@@ -47,6 +47,66 @@ class TrainingNutritionTests(unittest.TestCase):
                  manual_rpe INTEGER,manual_feel INTEGER);
         """)
 
+    def test_usual_uses_28_preceding_dates_independently_of_run_window(self):
+        from unittest.mock import patch
+        self.enable_context()
+        self.run_row(1,0,315,122)
+        self.run_row(2,1,316,123)
+        self.db.execute('INSERT INTO nutrition_target_periods VALUES (?,?)',
+                        (str(self.day-DAY),'{"calorieGoalMode":"garmin"}'))
+        self.db.commit()
+        for offset, quantity in ((30,900),(29,100),(2,200),(1,250),(0,600)):
+            self.diary(offset,quantity)
+        recipe = self.service.save_recipe(Recipe(name='Planned oats',portions=1,
+            ingredients=[{'foodId':self.food['id'],'quantity':100}]).model_dump())
+        self.service.save_plan(dict(date=self.day,meal='dinner',recipeVersionId=recipe['versionId'],portions='2'))
+        self.db.execute('PRAGMA query_only=ON')
+        for window, span in (('auto',7),('84',84)):
+            with self.subTest(window=window), patch.object(NutritionService,'trend_days',
+                    autospec=True,side_effect=NutritionService.trend_days) as read:
+                report = training_nutrition_day(self.db,self.day,self.day,window=window)
+                self.assertNotIn('latestRunDate',report)
+                read.assert_called_once()
+                self.assertEqual(read.call_args.args[2:],(self.day-max(29,span+1)*DAY,self.day))
+                self.assertTrue(read.call_args.kwargs['recorded_only'])
+                self.assertEqual((report['windowDays'],report['coverage']['expectedDays']),(span,span))
+                usual = report['usual']
+                self.assertEqual((usual['start'],usual['end']),('2025-12-03','2025-12-30'))
+                for key, reference, delta in (('kcal',150,100),('carbs',30,20),('recordedCarbs',30,20)):
+                    comparison = usual['nutrition'][key]
+                    self.assertEqual((comparison['availableDays'],comparison['referenceDays']),(2,28))
+                    self.assertEqual((comparison['reference'],comparison['delta']),(reference,delta))
+                group = report['workouts'][0]['groups'][0]
+                self.assertEqual(group['nutrition']['kcal']['reference'],200)
+                self.assertEqual(report['food']['metrics']['kcal']['value'],'250')
+                self.assertFalse(report['food']['calorieGoalProvisional'])
+                run_day = report['runDayFood']
+                self.assertEqual((run_day['date'],run_day['entryCount']),(str(self.day),1))
+                self.assertEqual(run_day['metrics']['kcal']['value'],'600')
+                self.assertIs(run_day['calorieGoalProvisional'],True)
+                self.assertNotIn('contributions',run_day)
+
+    def test_usual_excludes_empty_and_unconfirmed_days_and_counts_estimates(self):
+        self.enable_context()
+        self.run_row(1,0,315,122)
+        self.db.execute('INSERT INTO nutrition_diary_days VALUES (?,1)',(str(self.day-2*DAY),))
+        self.db.commit()
+        self.diary(1,200,complete=False)
+        self.diary(3,500,complete=False)
+        estimate = self.day-4*DAY
+        self.service.log_photo('estimate',dict(date=estimate,meal='lunch',allowShortage=True,
+            entries=[dict(kind='estimate',quantity=100,name='Photo',kcal=100)]))
+        self.db.execute('UPDATE nutrition_diary_days SET complete=1 WHERE entry_date=?',(str(estimate),))
+        self.db.commit()
+        self.db.execute('PRAGMA query_only=ON')
+        report = training_nutrition_day(self.db,self.day,self.day,window='7')
+        usual = report['usual']['nutrition']
+        energy = usual['kcal']
+        self.assertEqual((energy['estimatedDays'],energy['availableDays'],energy['referenceDays']),(1,1,28))
+        self.assertEqual((energy['reference'],energy['delta'],energy['reason']),(100,None,'unconfirmed_current_diary'))
+        self.assertEqual(usual['recordedCarbs']['availableDays'],0)
+        self.assertIsNone(report['runDayFood']['metrics']['kcal']['value'])
+
     def test_auto_window_plan_and_watch_stay_bound_to_run(self):
         self.enable_context()
         for idx,offset in enumerate([0,7,10,20,28,55,84,85,-1]):
@@ -83,6 +143,26 @@ class TrainingNutritionTests(unittest.TestCase):
         self.assertEqual(report['performancePatterns'][0]['runDays'], 3)
         rest = training_nutrition_day(self.db,self.day,self.day,window='56')
         self.assertEqual((rest['workouts'], rest['coverage']['expectedDays']), ([],56))
+        self.assertEqual(rest['latestRunDate'],str(self.day-DAY))
+        self.assertNotIn('usual',rest)
+        self.assertNotIn('runDayFood',rest)
+
+    def test_rest_day_shortcut_only_uses_prior_runs_within_the_activity_scan(self):
+        self.enable_context()
+        empty = training_nutrition_day(self.db,self.day,self.day,window='auto')
+        self.assertIsNone(empty['latestRunDate'])
+        for idx, offset in enumerate((85,84,2,1,0,-1),start=1):
+            self.run_row(idx,offset,315,122)
+        self.db.execute("UPDATE activities SET is_run=0 WHERE activity_id='3'")
+        self.db.execute("UPDATE activities SET name='Sauna' WHERE activity_id IN ('4','5')")
+        self.db.commit()
+        self.db.execute('PRAGMA query_only=ON')
+        for window in ('auto','84','56'):
+            with self.subTest(window=window):
+                result = training_nutrition_day(self.db,self.day,self.day,window=window)
+                self.assertEqual(result['latestRunDate'],None if window=='56' else str(self.day-84*DAY))
+                self.assertEqual(result['workouts'],[])
+        self.assertNotIn('latestRunDate',training_nutrition_day(self.db,self.day,self.day))
 
     def test_ambiguous_plan_unknown_purpose_and_no_self_comparison(self):
         self.enable_context()
@@ -149,6 +229,10 @@ class TrainingNutritionTests(unittest.TestCase):
             self.diary(offset,300)
         self.db.execute('PRAGMA query_only=ON')
         report = training_nutrition_day(self.db,self.day,self.day)
+        self.assertNotIn('usual',report)
+        self.assertNotIn('runDayFood',report)
+        self.assertNotIn('latestRunDate',report)
+        self.assertNotIn('calorieGoalProvisional',report['food'])
         workout, = report['workouts']
         pace,pulse = workout['groups']
         self.assertTrue(workout['mixed'])
