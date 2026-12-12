@@ -789,6 +789,12 @@ export function initializeDashboardViews(): void {
   const restoreLocation = () => {
     let targetId = "";
     try { targetId = decodeURIComponent(location.hash.slice(1)); } catch { targetId = location.hash.slice(1); }
+    // Keep retired nutrition links on the same tab as the startup gate.
+    // The nutrition shell also reads the raw hash to select its subsection.
+    if (targetId.startsWith("nutrition-") || targetId === "view-nutrition") {
+      if (targetId !== "view-nutrition" && !nutritionSectionIds.includes(targetId)) targetId = "nutrition-overview";
+      if (location.hash !== "#" + targetId) history.replaceState(history.state, "", "#" + targetId);
+    }
     const targetView = sectionViews[targetId];
     if (targetView) {
       lastSection.set(targetView, location.hash);

@@ -1774,6 +1774,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     dayMessage.textContent=message;
     dayNotice.hidden=!message;
     retryDay.hidden=state!=="error" && state!=="stale";
+    if(state==="stale"){
+      $("api-status").textContent=navigator.onLine?"Posljednji poznati podaci":"Izvan mreže";
+      $("api-status").className="status error";
+    }
     const busy=["pending","visible","slow"].includes(state);
     for(const panel of dashboardPanels){
       if(panel.id==="dashboard-view-"+shell.dataset.activeView){
@@ -1785,16 +1789,19 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       panel.classList.toggle("day-arrived",state==="arrived");
     }
   }
-  retryDay.onclick=()=>void load(false);
+  // An explicit retry must reach the server even when a failed refresh left a fresh snapshot.
+  retryDay.onclick=()=>void load(true);
   let unfinishedDashboard=null;
   const load=async(forceRefresh=false, startup=null, recover=false)=>{
     const target=dateInput.value, view=shell.dataset.activeView;
     if(view==="nutrition")return;
     const key="dashboard:"+target;
     const cached=freshDaily(key);
-    const snapshot=cached ?? previousDaily(key, 5*60_000) ?? (lastDashboardPayload?.date===target ? lastDashboardPayload : null);
     // A pending day read is shared, but each newly visible view needs its own sources.
     const sharingDayRead=activeTarget===target && !startup && !forceRefresh;
+    const displayed=lastDashboardPayload?.date===target ? lastDashboardPayload : null;
+    // A force refresh may already have painted newer readings while its continuation is pending.
+    const snapshot=sharingDayRead && displayed ? displayed : cached ?? previousDaily(key, 5*60_000) ?? displayed;
     loadSecondary(view,target,forceRefresh && !sharingDayRead);
     if(snapshot) {
       present(snapshot);
@@ -1865,6 +1872,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       if(startup && initialGate)window.dispatchEvent(new Event("dashboard:initial-error"));
       if(snapshot){showDayState("stale","Osvježavanje nije uspjelo. Prikazani su posljednji podaci za odabrani dan.");return;}
       if(changingDay)showDayState("error","Podaci za odabrani dan nisu dostupni.");
+      // The error text below replaces overview content. A cached return must render it again.
+      presented.delete("overview");
       $("source-warning")?.setAttribute("hidden","");const offline=!navigator.onLine,message=offline?"Poveži se s kućnim računalom putem Tailscalea pa osvježi.":error.message;$("api-status").textContent=offline?"Izvan mreže":"Pogreška pri učitavanju";$("api-status").className="status error";$("today-interpretation").textContent="Pregled zdravlja nije dostupan";$("hero-executive-copy").textContent=message;$("hero-hrv-meaning").hidden=true;$("hero-weekly-link").hidden=true;$("hero-check-in-link").hidden=true;$("health-overview-title").textContent="Pregled zdravlja nije dostupan";$("health-overview-summary").textContent=message;$("health-overview-coverage").textContent="—";$("health-weekly-trends").innerHTML="";$("training-week-summary").textContent="";$("schedule").innerHTML=`<div class="error">${offline?"Dashboard je izvan mreže.":"Provjeri Garmin ključ i API pristup."}</div>`}
     finally{stopFeedback?.();if(activeController===controller){activeTarget=null;button.disabled=false;button.textContent="Osvježi podatke"}}
   };

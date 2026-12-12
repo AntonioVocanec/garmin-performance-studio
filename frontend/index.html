@@ -12,8 +12,13 @@
 
 
   <script>
-    document.documentElement.toggleAttribute('data-daily-entry',
-      location.hash.startsWith('#nutrition-') || location.hash === '#view-nutrition');
+    (() => {
+      // Match the router even when the browser received a percent-encoded fragment.
+      let hash = location.hash;
+      try { hash = decodeURIComponent(hash); } catch { /* Keep malformed fragments literal. */ }
+      document.documentElement.toggleAttribute('data-daily-entry',
+        hash.startsWith('#nutrition-') || hash === '#view-nutrition');
+    })();
   </script>
   <style>
     main.shell[aria-busy="true"] { visibility: hidden; }
