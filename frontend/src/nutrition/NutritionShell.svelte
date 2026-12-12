@@ -3,6 +3,8 @@
  import {captureOnBackground,captureToday,takeCheckpoint,takeToday} from '../lib/tabResume';
  import {onMount,tick} from 'svelte';
  import {foodEnergyForQuantity,foodStateLabels,foodStockLabel, matchingFoods, normalizeSearchText, stockByFood} from '../lib/foodSearch';
+ import StockSection from './StockSection.svelte';
+ import AddLabel from './AddLabel.svelte';
  import DaySkeleton from './DaySkeleton.svelte';
  import {delayedDayFeedback} from '../lib/dayLoading';
  import {dailyRevision,changedNutrition,dailyRead,freshDaily,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
@@ -1375,6 +1377,7 @@
  {/await}
 
  {:else if view==='inventory'}
+ <div class="inventory-groups">
  {#await import('./SupplementStock.svelte')}
    <p role="status">Učitavam dodatke…</p>
  {:then supplements}
@@ -1382,13 +1385,13 @@
  {:catch}
    <p role="alert">Dodatke prehrani trenutačno nije moguće učitati.</p>
  {/await}
- <section class="panel food-stock" aria-labelledby="food-stock-title">
-  <header><h3 id="food-stock-title">Namirnice</h3>
-         <button class="btn nutrition-primary receipt-trigger" bind:this={receiptTrigger} type="button" aria-haspopup="dialog"
-           onclick={()=>openReceipt()} disabled={loading||busy}>
-           {@render receiptIcon()} <span>Zaprimi namirnicu</span>
-         </button>
-  </header>
+ <StockSection kind="food" count={loading||error?null:inventoryLots.length}>
+  {#snippet actions()}
+   <button class="nutrition-create receipt-trigger" bind:this={receiptTrigger} type="button" aria-haspopup="dialog"
+     onclick={()=>openReceipt()} disabled={loading||busy}>
+     <AddLabel label="Zaprimi namirnicu"/>
+   </button>
+  {/snippet}
  {#if lowStock.length}
    <article class="stock-warnings">
      <h3>Upozorenja zaliha</h3>
@@ -1411,9 +1414,10 @@
  {:else if loading}
    <p role="status">Učitavam namirnice…</p>
  {:else if !error}
-   <p class="quiet">Nema namirnica na stanju. Odaberi Zaprimi namirnicu za prvi primitak.</p>
+   <p class="quiet stock-empty">Nema namirnica na stanju.</p>
  {/if}
- </section>
+ </StockSection>
+ </div>
  {:else if view==='ai-recipes'}
  <article class="panel">
    <h3>AI recepti</h3>
@@ -1547,9 +1551,8 @@
  <section class="recipe-library" aria-label="Moji recepti">
  <div class="nutrition-fields"><label>Pretraži recepte<input type="search" bind:value={search}/></label><label>Prehrambena oznaka<input bind:value={recipeFilter} placeholder="Prazno za sve"/></label></div>
  <details class="panel nutrition-details new-recipe" bind:open={recipeOpen}>
-   <summary>
-     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-     Novi recept
+   <summary class="nutrition-create">
+     <AddLabel label="Novi recept"/>
    </summary>
    {#key recipeDraft?.id}
      {@render recipeEditor(null,recipeDraft)}
@@ -2117,20 +2120,16 @@
 <style>
  .nutrition-section-actions {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
  .inventory-toolbar .nutrition-section-actions {margin-inline-start:auto}
- .food-stock{display:grid;gap:12px;min-width:0}
- .food-stock header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
- .food-stock header h3{margin:0}
+ .inventory-groups{
+   display:grid;min-width:0;gap:22px;align-items:start;container:inventory / inline-size;
+   grid-template-columns:repeat(auto-fit,minmax(min(100%,34rem),1fr));
+ }
  .stock-warnings{padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
  .stock-warnings h3{margin:0 0 6px;font-size:.88rem}
  .stock-warnings ul{gap:4px;font-size:.82rem;line-height:1.45}
  .stock-warnings li{gap:0 8px}
- .receipt-trigger,.receipt-heading {display:flex;align-items:center;gap:.55rem}
- .receipt-trigger svg {flex:none}
- @media(max-width:360px) {
-   .food-stock .receipt-trigger{padding-inline:.45rem;gap:.3rem;font-size:.8rem}
- }
  .receipt-dialog {width:min(38rem,calc(100% - 1.5rem))}
- .receipt-heading {padding-bottom:.65rem;border-bottom:1px solid var(--line)}
+ .receipt-heading {display:flex;align-items:center;gap:.55rem;padding-bottom:.65rem;border-bottom:1px solid var(--line)}
  .receipt-heading h3 {margin:0}
  .receipt-icon {display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:9px;color:var(--cyan);background:var(--surface-hi)}
  .receipt-footer {justify-content:flex-end;padding-top:.7rem;border-top:1px solid var(--line)}
@@ -2159,9 +2158,7 @@
  .catalog-food span {flex:1;min-width:0;overflow-wrap:anywhere}
  .recipe-library {display:grid;gap:14px;min-width:0}
  .recipe-library .new-recipe {padding:0;border:0;background:transparent;box-shadow:none}
- .recipe-library .new-recipe>summary {display:inline-flex;align-items:center;justify-content:center;gap:8px;
-   border-radius:11px;border:1px solid var(--line);color:var(--cyan);background:var(--surface);padding:8px 14px;cursor:pointer}
- .new-recipe[open]>summary svg {transform:rotate(45deg)}
+ .new-recipe[open]>summary :global(svg) {transform:rotate(45deg)}
  .new-recipe[open]>summary {margin-bottom:14px}
  .saved-recipes {display:flex;align-items:center;gap:.6rem;border-top:1px solid var(--line);padding-top:16px}
  .saved-recipes h3 {margin:0}

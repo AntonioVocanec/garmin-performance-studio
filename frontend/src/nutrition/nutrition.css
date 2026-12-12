@@ -289,3 +289,26 @@
 .meal-search-results button { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; text-align:left; width:100%; white-space:normal; }
 .meal-search-results span { min-width:0; overflow-wrap:anywhere; }
 .meal-search-results small { flex:none; color:var(--muted); }
+
+/* The same add action opens a recipe inline or an inventory editor in a dialog. */
+.nutrition button.nutrition-create,
+.nutrition .nutrition-details > summary.nutrition-create {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-height:44px;
+  padding:8px 14px;
+  border:1px solid var(--line);
+  border-radius:11px;
+  background:var(--surface);
+  color:var(--cyan);
+  font:inherit;
+  font-weight:700;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+  cursor:pointer;
+}
+.nutrition-create svg {flex:none}
+.nutrition button.nutrition-create:hover:not(:disabled) {background:var(--surface-hi);border-color:#3e7787}
+.nutrition .nutrition-create:disabled {opacity:.55;cursor:default}

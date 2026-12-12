@@ -38,27 +38,28 @@
  }
 </script>
 
-{#if lots.length>6}<small class="count">Ukupno {lots.length} · Pomakni popis za ostale</small>{/if}
+{#if lots.length>6}<small class="stock-hint">Pomakni popis za ostale namirnice</small>{/if}
 <ul class="stock-cards food-lots" use:limitStockList={6} class:limited={lots.length>6} aria-label="Namirnice na stanju">
  {#each lots as lot (lot.id)}
   <li>
-   <div class="food-heading">
-    <FoodIcon name={lot.name}/>
-    <div class="stock-identity" id={'stock-lot-'+lot.id}>
+   <div class="stock-product" id={'stock-lot-'+lot.id}>
+    <span class="stock-image"><FoodIcon name={lot.name}/></span>
+    <div class="stock-identity">
      <strong title={lot.name}>{lot.name}</strong>
      <small>{locationLabels[lot.location]}</small>
-     <span class="balance">{fmt(lot.quantity,3)} {unitLabel(lot.unit)}</span>
     </div>
+    <span class="balance">{fmt(lot.quantity,3)} {unitLabel(lot.unit)}</span>
    </div>
    {#if lot.availableQuantity==null || Number(lot.availableQuantity)!==Number(lot.quantity)}
     <small>Raspoloživo {fmt(lot.availableQuantity,3)}{lot.availableQuantity==null?'':' '+unitLabel(lot.unit)}</small>
    {/if}
-   <small class="received">
+   <small class="received stock-note">
     {#if lot.receivedOn}
      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
       <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>
      </svg>
-     <time datetime={lot.receivedOn} title="Datum primitka ili pripreme">{received(lot.receivedOn)}</time>
+     <span>Na zalihi od</span>
+     <time datetime={lot.receivedOn} title="Datum početka zalihe na ovoj lokaciji">{received(lot.receivedOn)}</time>
     {:else}Datum nije poznat{/if}
    </small>
    <button type="button" class="stock-actions" aria-haspopup="dialog" aria-describedby={'stock-lot-'+lot.id}
@@ -74,7 +75,7 @@
     <span>{locationLabels[selected.location]} · Na stanju {fmt(selected.quantity,3)} {unitLabel(selected.unit)}</span>
     <span>Raspoloživo {fmt(selected.availableQuantity,3)}{selected.availableQuantity==null?'':' '+unitLabel(selected.unit)}</span>
     {#if selected.receivedOn}
-     <span>Primitak ili priprema · <time datetime={selected.receivedOn}>{received(selected.receivedOn)}</time></span>
+     <span>Na zalihi od · <time datetime={selected.receivedOn}>{received(selected.receivedOn)}</time></span>
     {:else}
      <span>Datum nije poznat pa zaliha nije uključena u raspoloživu količinu.</span>
     {/if}
@@ -108,24 +109,11 @@
 {/if}
 
 <style>
- .food-heading{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;--food-icon-size:44px}
- @media(max-width:600px){
-  .food-heading{gap:6px;--food-icon-size:clamp(24px,7vw,34px)}
- }
- .count{color:var(--muted);font-size:.82rem;line-height:1.45}
- .stock-identity strong{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  .received{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
  .received svg{flex:none}
- .stock-actions{
-  display:flex;align-items:center;gap:6px;min-height:44px;
-  background:transparent;border-inline:0;border-bottom:0;padding:6px 0;text-align:left;
-  color:var(--muted);font-family:inherit;font-weight:600;cursor:pointer;overflow-wrap:anywhere;
+ @container item (max-width:14rem){
+  .received span{display:none}
  }
- .stock-actions::before{
-  content:'';flex:none;border-block:4px solid transparent;border-left:7px solid currentColor;
- }
- .stock-actions:hover{color:var(--cyan)}
- .stock-actions:focus-visible{outline-offset:0;border-radius:4px}
  .lot-summary{display:grid;gap:4px;overflow-wrap:anywhere;color:var(--muted);font-size:.9rem;line-height:1.45}
  .lot-summary time{display:inline-block}
  .lot-summary strong{font-size:1rem;color:var(--text)}

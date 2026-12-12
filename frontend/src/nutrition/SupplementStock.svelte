@@ -5,6 +5,8 @@
  import {bottlePhoto, supplementStrength, supplementUnits, type Bottle} from '../lib/supplements';
  import {limitStockList} from './stockList';
  import './stock.css';
+ import StockSection from './StockSection.svelte';
+ import AddLabel from './AddLabel.svelte';
  import SupplementDialog from './SupplementDialog.svelte';
  import SupplementProductEditor from './SupplementProductEditor.svelte';
 
@@ -60,34 +62,46 @@
  }
 </script>
 
-<section class="panel supplement-stock" aria-labelledby="supplement-stock-title">
- <header class="section-head"><h3 id="supplement-stock-title">Dodaci prehrani</h3>
- <div class="actions">
-  <button class="btn" type="button" onclick={()=>editor={photos:true}}>Dodaj fotografije deklaracije</button>
-  <button class="btn" type="button" onclick={()=>editor={}}>Unesi ručno</button>
- </div></header>
+<StockSection kind="supplement" count={loading||(error&&!stock)?null:bottles.length}>
+ {#snippet actions()}
+  <button class="nutrition-create stock-camera" type="button" aria-haspopup="dialog" aria-label="Dodaj fotografije deklaracije"
+    title="Dodaj fotografije deklaracije" onclick={()=>editor={photos:true}}>
+   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+    <path d="M4.5 6.5H7l2-3h6l2 3h2.5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Z"/>
+    <circle cx="12" cy="13" r="4"/>
+   </svg>
+   <span>Fotografije</span>
+  </button>
+  <button class="nutrition-create" type="button" aria-haspopup="dialog" onclick={()=>editor={}}><AddLabel label="Unesi ručno"/></button>
+ {/snippet}
  {#if loading}<p role="status">Učitavam dodatke…</p>
  {:else if error&&!stock}<p role="alert">{error} <button type="button" class="btn" onclick={()=>load()}>Pokušaj ponovno</button></p>
- {:else if !bottles.length}<p class="quiet">Nema spremljenih dodataka.</p>
+ {:else if !bottles.length}<p class="quiet stock-empty">Nema spremljenih dodataka.</p>
  {:else}
-  {#if bottles.length>5}<small>Ukupno {bottles.length} · Pomakni popis za ostale</small>{/if}
+  {#if bottles.length>5}<small class="stock-hint">Pomakni popis za ostale dodatke</small>{/if}
   <ul class="stock-cards bottles" use:limitStockList={5} class:limited={bottles.length>5} aria-label="Spremljeni dodaci">
    {#each bottles as bottle (bottle.id)}
     <li>
-     <div class="identity">
+     <div class="stock-product">
       {#if bottle.hasFront || bottle.hasLabel}
-       <button class="preview" type="button" aria-haspopup="dialog" aria-label={'Fotografije · '+bottle.declaration.name}
+       <button class="stock-image preview" type="button" aria-haspopup="dialog" aria-label={'Fotografije · '+bottle.declaration.name}
          onclick={()=>{choose(bottle.hasFront?'front':'label');photo=bottle}}>
         <img src={bottlePhoto(bottle,bottle.hasFront?'thumbnail':'label')} alt="" loading="lazy"/>
        </button>
+      {:else}
+       <span class="stock-image" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+         <rect x="10" y="3" width="12" height="5" rx="1.5"/><path d="M11 8v2l-3 3v13q0 3 3 3h10q3 0 3-3V13l-3-3V8M8 15h16M8 24h16M13 19.5h6M16 17v5"/>
+        </svg>
+       </span>
       {/if}
       <div class="stock-identity">
-       <strong>{bottle.declaration.name}</strong>
+       <strong title={bottle.declaration.name}>{bottle.declaration.name}</strong>
        {#if bottle.declaration.brand}<small>{bottle.declaration.brand}</small>{/if}
-       <span class="balance">{bottle.stock===null?'Zaliha se ne prati':fmt(bottle.stock,3)+' '+supplementUnits[bottle.declaration.unit]}</span>
       </div>
+      <span class="balance" class:untracked={bottle.stock===null} class:depleted={bottle.stock!==null&&Number(bottle.stock)===0}>{bottle.stock===null?'Zaliha se ne prati':fmt(bottle.stock,3)+' '+supplementUnits[bottle.declaration.unit]}</span>
      </div>
-     <small>{supplementStrength(bottle.declaration)}</small>
+     <small class="stock-note">{supplementStrength(bottle.declaration)}</small>
      <details class="stock-actions">
       <summary>Detalji i radnje</summary>
       <strong>Porcija i sastojci</strong>
@@ -115,7 +129,7 @@
    {/each}
   </ul>
  {/if}
-</section>
+</StockSection>
 
 {#if editor}<SupplementProductEditor initial={editor.bottle} photos={editor.photos} close={()=>editor=null} saved={bottle=>{update(bottle);editor=null}}/>{/if}
 {#if stock}
@@ -155,20 +169,15 @@
 {/if}
 
 <style>
- .supplement-stock{display:grid;min-width:0;gap:12px}
- h3,p{margin:0}
- .section-head,.actions,.switches{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
- .section-head{justify-content:space-between}
- .section-head button,.actions button{font-size:.875rem;white-space:normal;padding:.4rem .65rem}
+ p{margin:0}
+ .actions,.switches{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .actions button{font-size:.875rem;white-space:normal;padding:.4rem .65rem}
  .limited>li:nth-child(5){grid-column:1/-1}
- .identity{display:flex;align-items:center;gap:10px}
- small{color:var(--muted);font-size:.82rem;line-height:1.45}
  button,summary,.zoom{min-height:44px}
- .preview{border:0;color:inherit;background:transparent;flex:none;padding:2px;cursor:zoom-in;border-radius:8px;width:54px}
- .preview img{display:block;width:100%;height:74px;object-fit:contain}
- .preview:hover{background:var(--line)}
+ .preview{cursor:zoom-in}
+ .preview img{display:block;min-width:0;min-height:0;width:100%;height:100%;object-fit:contain}
+ .preview:hover{border-color:var(--cyan)}
  button:focus-visible,summary:focus-visible,.bottles:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
- summary{cursor:pointer;align-content:center;color:var(--muted);font-weight:600}
  details ul{padding-left:1rem}
  .actions{padding-bottom:10px}
  .switches{margin-bottom:8px}
@@ -181,13 +190,6 @@
  .original{min-height:44px;color:var(--muted)}
  .original input{width:18px;height:18px}
  @media(max-width:600px){
-  .identity{gap:5px}
-  small,.actions button{font-size:.8rem}
-  .preview{width:44px}
-  .preview img{height:64px}
-  .actions button{width:100%;padding:.4rem}
- }
- @media(max-width:349px){
-  .identity:has(.preview){flex-direction:column;align-items:flex-start}
+  .actions button{width:100%;padding:.4rem;font-size:.8rem}
  }
 </style>
