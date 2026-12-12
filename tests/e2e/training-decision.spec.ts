@@ -7,7 +7,7 @@ test('Runna overview reads independently from legacy training selections',async(
  await page.route('**/api/analytics/training-selection/**',r=>{calls.push(r.request().url());return r.abort()});
  await page.addInitScript(()=>localStorage.setItem('gps-training-decision-v1:'+new Date().toISOString().slice(0,10),JSON.stringify({intent:'rest',feeling:'well'})));
  await page.goto('/#training-plan');
- const box=page.locator('#training-decision');await box.locator(':scope > summary').click();
+ const box=page.locator('#training-decision');await expect(box).toHaveJSProperty('open',true);
  await expect(box.locator('time').first()).toBeVisible();
  await expect(box.getByLabel('Namjera treninga')).toHaveCount(0);
  expect(calls).toEqual([]);
@@ -27,14 +27,14 @@ test('a late response for another day cannot replace today on a narrow screen',a
  });
  await page.goto('/');
  const box=page.locator('#training-decision'), date=page.locator('#date');
- await box.locator(':scope > summary').click();
+ await expect(box).toHaveJSProperty('open',true);
  await expect(box.locator('time').first()).toBeVisible();
  const today=await date.inputValue(),prior=new Date(today+'T12:00:00Z');
  prior.setUTCDate(prior.getUTCDate()-1);delayDay=prior.toISOString().slice(0,10);
  await date.fill(delayDay);await date.dispatchEvent('change');await seen;
  await date.fill(today);await date.dispatchEvent('change');
  await expect(box.locator('time').first()).toBeVisible();
- release();await expect(box).not.toContainText('Retrospektivni kontekst');
+ release();await expect(box.locator('.assessment')).toHaveAttribute('data-outcome',/^(?!retrospective).+/);
  await expect(box.getByLabel('Namjera treninga')).toHaveCount(0);
  for(const width of [320,360,390,1440]){
    await page.setViewportSize({width,height:740});
@@ -42,7 +42,7 @@ test('a late response for another day cannot replace today on a narrow screen',a
  }
 });
 
-test('decision groups its plan, recovery measurements and source details', async ({page}, testInfo) => {
+test('open plan summarizes confirmed measurements without technical details', async ({page}, testInfo) => {
  await mockDashboardApi(page);
  await page.route('**/api/analytics/training-decision', async route => {
    const response = await route.fetch();
@@ -57,6 +57,9 @@ test('decision groups its plan, recovery measurements and source details', async
    Object.assign(payload.loads[0], {start: '2026-12-09', end: '2026-12-09', load: 110.35958862304688, recordedActivities: 2});
    Object.assign(payload.metrics.hrv, {source: 'hrv', attemptedAt: '2026-12-10T18:56:51Z', fetchedAt: '2026-12-10T18:56:51Z', attemptStatus: 'available'});
    Object.assign(payload.metrics.restingHeartRate, {source: 'dailySummaries', attemptedAt: '2026-12-10T18:56:51Z', fetchedAt: '2026-12-10T09:00:00Z', attemptStatus: 'failed', retained: true});
+   for (const m of Object.values(payload.metrics) as any[])m.aligned=true;
+   payload.mode='current';
+   payload.eligibleMetrics=['hrv','sleepSeconds'];
    payload.metrics.hrv.reference.freshness = 'fresh';
    payload.metrics.restingHeartRate.reference.freshness = 'stale';
    payload.nutrition = {date: '2026-12-09', entries: 14, complete: true, metrics: {kcal: {value: '2929.160927619047619047619047', unit: 'kcal'}}};
@@ -64,58 +67,20 @@ test('decision groups its plan, recovery measurements and source details', async
  });
  await page.goto('/#training-plan');
  const box = page.locator('#training-decision');
- await box.locator(':scope > summary').click();
+ await expect(box).toHaveJSProperty('open',true);
  await expect(box.getByText('Rolling 400s', {exact: true})).toBeVisible();
- const sleep = box.locator('.metric-item').filter({hasText: 'Trajanje sna'});
- await expect(sleep.locator('.metric-value')).toHaveText('6 h 29 min');
- await expect(sleep.locator('.metric-baseline')).toHaveText('Medijan 6 h 29 min');
- await expect(box.getByText('110,4', {exact: true})).toBeVisible();
- const pulse = box.locator('.metric-item').filter({hasText: 'Puls u mirovanju'});
- await expect(pulse).toContainText('U tvom uobičajenom rasponu (IQR)');
- await expect(pulse).toContainText('41 bpm – 44 bpm');
- const help = box.locator('.range-help');
- await help.locator('summary').focus();
- await page.keyboard.press('Enter');
- await expect(help.getByText(/srednjih 50 %/)).toBeVisible();
- const source = box.locator('.sources');
- const lastSeen = source.getByText(/Posljednji zapis · 10\. 12\. 2026\./);
- await expect(lastSeen).toBeHidden();
- for (const width of [320, 390, 1366]) {
-   await page.setViewportSize({width, height: 920});
-   expect(await box.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
-   if (width > 320 && testInfo.project.name === 'chromium') {
-     await box.screenshot({path: testInfo.outputPath('danasnji-trening-' + width + '.png')});
-     if (width === 390) {
-       const reread = box.getByRole('button', {name: 'Ponovno pročitaj lokalne zapise'});
-       await reread.scrollIntoViewIfNeeded();
-       await expect(reread).toBeInViewport({ratio: 1});
-       await page.screenshot({path: testInfo.outputPath('danasnji-trening-390-mjerenja.png')});
-     }
-   }
- }
- await source.getByText('Izvori i prethodni dani', {exact: true}).click();
- await expect(lastSeen).toBeVisible();
- const sources = source.getByRole('region', {name: 'Zdravstvena mjerenja'});
- const stale = sources.getByRole('listitem').filter({hasText: 'Puls u mirovanju'});
- await expect(stale).toContainText('Zastarjeli dohvat');
- await expect(stale).toContainText(/Mjerenje dohvaćeno.*10:00:00/);
- await expect(stale).toContainText(/Posljednji pokušaj.*neuspješan.*19:56:51/);
- await expect(stale).toContainText('Prikazano je prethodno sačuvano mjerenje.');
- const load = source.getByRole('region', {name: 'Prethodno opterećenje'});
- await expect(load.getByRole('listitem').first()).not.toContainText('–');
- await expect(source.getByRole('region', {name: 'Prehrana i dnevnik'})).toContainText(/2[.\s]?929,2 kcal/);
- for (const width of [320, 390, 1366]) {
-   await page.setViewportSize({width, height: 980});
-   expect(await source.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
-   if (width > 320 && testInfo.project.name === 'chromium') {
-     for (const [section, label] of [[sources, 'izvori'], [load, 'opterecenje']] as const) {
-       await section.locator('h4').evaluate(e => e.scrollIntoView({block: 'start', behavior: 'instant'}));
-       await page.screenshot({path: testInfo.outputPath(label + '-' + width + '.png')});
-     }
-   }
+ const summary=box.locator('.assessment');
+ await expect(summary).toContainText('San je trajao 6 h 29 min, jednako tvom medijanu');
+ await expect(summary).toContainText('110,4');
+ await expect(summary).toContainText('85 ms, u tvom uobičajenom rasponu (medijan 86 ms)');
+ await expect(summary).toContainText('Puls u mirovanju · 44 bpm (medijan 43 bpm)');
+ await expect(summary.locator('.notice')).toContainText('Posljednje poznate vrijednosti · Puls u mirovanju');
+ await expect(box).not.toContainText(/Izvori i prethodni dani|44 bpm, u tvom|Dostupan je kontekst|IQR|dailySummaries/);
+ for (const width of [320,360,390,430,768,1366,1920]) {
+   await page.setViewportSize({width,height:840});
+   expect(await box.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
  }
 });
-
 
 test('dated database updates merge fields and only import missing values',async({request})=>{
  const endpoint='/api/analytics/training-selection/2001-02-03';
@@ -164,7 +129,7 @@ test('Chrome schedules both edits before close and sends on reconnect without re
  }finally{await context.close()}
 });
 
-test('completed workouts show independent watch ratings and optional manual review',async({page})=>{
+test('completed workouts show independent watch ratings without manual input',async({page})=>{
  await mockDashboardApi(page);
  const first={watchRpe:7,watchFeel:75,manualRpe:null,manualFeel:null,checkedAt:Math.floor(Date.now()/1000)};
  const second={...first,watchRpe:null,watchFeel:null};
@@ -173,23 +138,22 @@ test('completed workouts show independent watch ratings and optional manual revi
   data.activities=[{id:'one',name:'Jutarnje trčanje',isRun:true,distanceMeters:12140,elapsedSeconds:4100,durationSeconds:4000,paceSecondsPerKm:330,avgHeartRate:140,calories:750,review:first},{id:'two',name:'Večernja vožnja',type:'road_biking',distanceMeters:10000,durationSeconds:1800,averagePower:0,review:second},{id:'three',name:'Sauna',isSauna:true,elapsedSeconds:900,avgHeartRate:99,calories:114,review:second}];
   await route.fulfill({json:data});
  });
- await page.route('**/api/analytics/activity-review/two?*',async route=>{
-  expect(route.request().method()).toBe('POST');
-  expect(route.request().postDataJSON()).toEqual({rpe:3,feel:25});
-  await route.fulfill({json:{ok:true,...second,manualRpe:3,manualFeel:25}});
- });
+ const reviews:string[]=[];
+ page.on('request',req=>{if(req.url().includes('activity-review/'))reviews.push(req.method())});
  await page.goto('/#training-plan');
- const box=page.locator('#training-decision');await box.locator(':scope > summary').click();
+ const box=page.locator('#training-decision');await expect(box).toHaveJSProperty('open',true);
  const morning=box.locator('article').filter({hasText:'Jutarnje trčanje'});
  const evening=box.locator('article').filter({hasText:'Večernja vožnja'});
- await expect(morning).toContainText('7/10 · Garmin');await expect(morning).toContainText('Snažno · Garmin');
- await expect(morning.locator('.activity-summary')).toContainText('12,14 km · Trajanje 1:08:20 · 5:30 min/km · 140 bpm · 750 kcal');
- await expect(evening.locator('.activity-summary')).toContainText('10 km · Trajanje 30:00 · 20 km/h · 0 W');
- await expect(box.getByRole('link',{name:'Otvori aktivnost: Sauna'})).toBeVisible();
- await expect(box.locator('article').filter({hasText:'Sauna'})).toContainText('Trajanje 15:00 · 99 bpm · 114 kcal');
- await evening.getByText('Dopuni osvrt').click();
- await evening.getByLabel('Težina').fill('3');await evening.getByLabel('Osjećaj').selectOption({label:'Slabo'});
- await evening.getByRole('button',{name:'Spremi osvrt'}).click();
- await expect(evening).toContainText('3/10 · Ručni unos');await expect(evening).toContainText('Slabo · Ručni unos');
- await expect(morning).toContainText('7/10 · Garmin');
+ await expect(morning).toContainText('7/10');
+ await expect(morning).toContainText('Snažno');
+ await expect(morning.locator('.activity-summary span')).toHaveText(['12,14 km','Trajanje 1:08:20','5:30 min/km','140 bpm','750 kcal']);
+ await expect(evening.locator('.activity-summary span')).toHaveText(['10 km','Trajanje 30:00','20 km/h','0 W']);
+ const sauna=box.locator('article').filter({hasText:'Sauna'});
+ await expect(sauna.locator('.activity-summary span')).toHaveText(['Trajanje 15:00','99 bpm','114 kcal']);
+ await expect(box).not.toContainText(/Dopuni osvrt|Ručni unos|Nije evidentirano/);
+ await expect(sauna.locator('.rating')).toBeEmpty();
+ await expect(evening.locator('.rating')).toBeEmpty();
+ expect(reviews).toEqual([]);
+ await box.getByRole('link',{name:'Otvori aktivnost: Sauna'}).click();
+ await expect(page).toHaveURL(/#activity-details$/);
 });

@@ -27,7 +27,7 @@ test('same-day return reads the selected history anchor and treadmill policy',as
  });
  await page.goto('/?scope=decision');
  const box=page.locator('#training-decision'),overview=page.locator('#dashboard-tab-overview'),training=page.locator('#dashboard-tab-performance');
- await box.locator(':scope > summary').click();await expect(box.locator('time').first()).toBeVisible();
+ await expect(box).toHaveJSProperty('open',true);await expect(box.locator('time').first()).toBeVisible();
  const day=await page.locator('#date').inputValue();
  await page.evaluate(()=>document.getElementById('app-content')!.scrollTo({top:320,behavior:'instant'}));
  const previousScroll=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
@@ -42,14 +42,11 @@ test('same-day return reads the selected history anchor and treadmill policy',as
  await expect.poll(()=>reads.at(-1)?.anchor).toBe('101');
  await expect(overview).toBeFocused();
  await expect.poll(()=>page.evaluate(()=>document.getElementById('app-content')!.scrollTop)).toBeCloseTo(previousScroll,0);
- await box.getByText('Izvori i prethodni dani',{exact:true}).click();
  await expect(box).toContainText('101 W');
- delay=true;await box.getByRole('button',{name:'Ponovno pročitaj lokalne zapise'}).click();await seen;
+ delay=true;await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await seen;
  await training.click();await page.getByRole('button',{name:'Očisti odabir'}).click();await choose('102');
  await page.goBack();await expect(overview).toHaveAttribute('aria-selected','true');
  await expect.poll(()=>reads.at(-1)?.anchor).toBe('102');release();
- const details=box.getByText('Izvori i prethodni dani',{exact:true});
- if(await details.locator('..').getAttribute('open')===null)await details.click();
  await expect(box).toContainText('102 W');
  await page.goForward();await expect(training).toHaveAttribute('aria-selected','true');
  await page.getByRole('button',{name:'Usporedi zabilježene treninge na traci'}).click();
@@ -74,24 +71,21 @@ test('published dashboard replaces a local read, coalesces events and stays lazy
  });
  await page.goto('/');const box=page.locator('#training-decision'),summary=box.locator(':scope > summary');
  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state','ready');
- expect(reads).toHaveLength(0);await summary.click();await expect(box).toContainText('Snimka 1');
- await box.getByRole('button',{name:'Ponovno pročitaj lokalne zapise'}).click();await expect(box).toContainText('Snimka 2');
- await box.getByRole('button',{name:'Ponovno pročitaj lokalne zapise'}).click();await expect(box).toContainText('Snimka 3');
- // Resume completes a local read before the dashboard's newer source payload arrives.
- await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
- await expect(box).toContainText('Snimka 4');
- await page.locator('#refresh').click();await expect(box).toContainText('Snimka 5');
- slow=true;const button=box.getByRole('button',{name:'Ponovno pročitaj lokalne zapise'});
- await button.click();await seen;
+ await expect(box).toContainText('Snimka 1');
+ expect(reads).toHaveLength(1);
+ const resume=()=>page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+ await resume();await expect(box).toContainText('Snimka 2');
+ await page.locator('#refresh').click();await expect(box).toContainText('Snimka 3');
+ slow=true;await summary.focus();await resume();await seen;
  const publish=()=>page.evaluate(()=>{
    const payload={date:(document.getElementById('date') as HTMLInputElement).value};
    for(let i=0;i<4;i++)window.dispatchEvent(new CustomEvent('analytics:dashboard',{detail:payload}));
  });
- await publish();await expect(box).toContainText('Snimka 7');release();
- await expect(button).toBeFocused();await expect(box.getByLabel('Namjera treninga')).toHaveCount(0);
- await expect(button).toBeInViewport();
- await summary.click();await publish();await page.waitForTimeout(150);expect(reads).toHaveLength(7);
- await summary.click();await expect(box).toContainText('Snimka 8');
+ await publish();await expect(box).toContainText('Snimka 5');release();
+ await expect(summary).toBeFocused();await expect(box.getByLabel('Namjera treninga')).toHaveCount(0);
+ await expect(summary).toBeInViewport();
+ await summary.click();await publish();await page.waitForTimeout(150);expect(reads).toHaveLength(5);
+ await summary.click();await expect(box).toContainText('Snimka 6');
 });
 
 test('open decision rechecks freshness and midnight without advancing the selected date',async({page})=>{
@@ -100,16 +94,16 @@ test('open decision rechecks freshness and midnight without advancing the select
    const res=await route.fetch(),json=await res.json();count++;
    const start=count===1?'2026-03-28T22:54:59Z':count===2?'2026-03-28T22:59:59Z':'2026-03-28T23:00:00Z';
    json.calculatedAt=start; json.nextReviewAt=count<=2?new Date(Date.parse(start)+1500).toISOString():null;
-   json.mode=count===3?'historical':'current';
+   json.mode=count===3?'retrospective':'current';
    json.status=['context_available','insufficient','retrospective'][count-1];
    await route.fulfill({json});
  });
  await page.goto('/');const box=page.locator('#training-decision'),date=page.locator('#date');
  await expect(date).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
- const day=await date.inputValue();await box.locator(':scope > summary').click();
- await expect(box).toContainText('Dostupan je kontekst');
- await expect(box).toContainText('Nedovoljno aktualnih podataka');
- await expect(box).toContainText('Retrospektivni kontekst');await expect(date).toHaveValue(day);
+ const day=await date.inputValue();await expect(box).toHaveJSProperty('open',true);
+ await expect(box.locator('.assessment')).toHaveAttribute('data-outcome','context_available');
+ await expect(box.locator('.assessment')).toHaveAttribute('data-outcome','insufficient');
+ await expect(box).toContainText('Sažetak prema sada dostupnim zapisima');await expect(date).toHaveValue(day);
  await expect(box.getByLabel('Kako se danas osjećaš?')).toHaveCount(0);expect(count).toBe(3);
 });
 
@@ -126,10 +120,10 @@ test('a retained dashboard still publishes the source attempt to the open local 
  await page.setViewportSize({width:320,height:740});await page.goto('/');
  const box=page.locator('#training-decision');
  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state','ready');
- await box.locator(':scope > summary').click();await expect(box.getByText(/^Izračunato/)).toBeVisible();
+ await expect(box).toHaveJSProperty('open',true);await expect(box.locator('.assessment')).toBeVisible();
  expect(attempts).toBe(1);await page.locator('#refresh').click();await expect.poll(()=>attempts).toBe(2);
- await expect(box.getByText(/^Izračunato/)).toBeVisible();
- const read=box.getByRole('button',{name:'Ponovno pročitaj lokalne zapise'});
+ await expect(box.locator('.assessment')).toBeVisible();
+ const read=box.getByRole('link',{name:'Osobni rasponi ↗'});
  await read.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
  const button=await read.boundingBox(),dock=await page.locator('.navigation-dock').boundingBox();
  expect(button!.y+button!.height).toBeLessThan(dock!.y);

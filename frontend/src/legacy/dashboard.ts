@@ -3,6 +3,7 @@ import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
 import {strideMeters,referenceNote} from '../lib/analyticsApi';
 import { freshDaily, previousDaily, onRemoteNutritionChange } from '../lib/dailyNutritionCache';
 import { workoutTitle } from '../lib/workoutTitle';
+import {overviewDistance, overviewWindow, instructionLines} from '../lib/overviewRunna';
 import {activityRange} from '../lib/activityRange';
 import {renderSessionComparison} from '../lib/sessionPacePulse';
 import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, hasGarminSources, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
@@ -210,13 +211,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const n=payload.normalized||{},sleep=n.sleep||{},debt=n.sleepDebt||{},recovery=n.recovery||{},summary=n.dailySummary||{},baseline=n.personalRecoveryBaseline||{},trends=n.recoveryTrends||[],end=String(payload.date||"").slice(0,10);
     const score=sleep.score==null||sleep.score===""?null:Number(sleep.score),sleepValid=score!=null&&Number.isFinite(score),scoreLabel=!sleepValid?"Nema Sleep Score":score>=90?"Izvrsno":score>=80?"Dobro":score>=60?"Zadovoljavajuće":"Nisko",sleepTone=!sleepValid?"empty":score>=80?"good":score>=60?"watch":"low";
     const hrv=baseline.hrv||{},rhr=baseline.restingHeartRate||{},hrvDelta=hrv.delta==null?null:Number.isFinite(Number(hrv.delta))?Number(hrv.delta):null,rhrDelta=rhr.delta==null?null:Number.isFinite(Number(rhr.delta))?Number(rhr.delta):null;
-    const rawHrvStatus=String(recovery.hrvStatus||"").trim(),hrvStatusKey=rawHrvStatus.toLowerCase(),hrvStatusLabel=({balanced:"U ravnoteži",unbalanced:"Izvan ravnoteže",low:"Nizak",poor:"Nizak",strained:"Opterećen",unbalanced_low:"Nizak"})[hrvStatusKey]||rawHrvStatus||"Nema HRV statusa",recoveryTone=/unbalanced|low|poor|strained/.test(hrvStatusKey)?"watch":/balanced|optimal|good/.test(hrvStatusKey)?"good":"neutral";
+    const rawHrvStatus=String(recovery.hrvStatus||"").trim(),hrvStatusKey=rawHrvStatus.toLowerCase(),hrvStatusLabel=({balanced:"U ravnoteži",unbalanced:"Izvan ravnoteže",low:"Nizak",poor:"Nizak",strained:"Opterećen",unbalanced_low:"Ispod ravnoteže",unbalanced_high:"Iznad ravnoteže",no_status:"Nedovoljno mjerenja"})[hrvStatusKey]||rawHrvStatus||"Nema HRV statusa",recoveryTone=/unbalanced|low|poor|strained/.test(hrvStatusKey)?"watch":/balanced|optimal|good/.test(hrvStatusKey)?"good":"neutral";
     const dailySource=payload.sources?.dailySummaries;
     const movementAvailable=(recovery.steps??summary.steps)!=null||(
       dailySource?.ok===true&&!dailySource.partial&&(recovery.moderateMinutes7d!=null||recovery.vigorousMinutes7d!=null)
     );
     const coverage=[sleep.totalSeconds!=null||sleepValid,recovery.bodyBattery!=null||recovery.hrvLastNight!=null||recovery.restingHeartRate!=null,movementAvailable].filter(Boolean).length;
-    $("health-overview-title").textContent="Tjedne usporedbe i osobni uvid";
+    $("health-overview-title").textContent="Kako se tjedan promijenio";
     $("health-overview-summary").textContent=`${fmtIsoDay(end)} · zadnjih 7 dana prema prethodnih 7`;
     $("health-overview-coverage").textContent=`${coverage}/3`;
     const battery=recovery.bodyBattery==null?null:Number(recovery.bodyBattery),batteryRing=$("today-energy-ring"),batteryHistory=recovery.bodyBatteryHistory||{};
@@ -235,20 +236,20 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("today-sleep-context").textContent=sleepValid?`Sleep Score ${num(score,0)}/100 · ${scoreLabel}`:"Sleep Score nije dostupan";
     $("today-sleep-bar").style.width=sleepValid?`${Math.max(0,Math.min(100,score))}%`:"0%";
     $("today-sleep-bar").dataset.tone=sleepTone;
-    const sleepDeltaLabel=sleepDelta==null||sleepMedian==null?"Osobni medijan nije dostupan":`${sleepDelta>=0?"+":"−"}${duration(Math.abs(sleepDelta))} prema medijanu ${duration(sleepMedian)} · ${num(sleepSamples)}/28 noći`;
+    const sleepDeltaLabel=sleepDelta==null||sleepMedian==null?"Osobni medijan nije dostupan":`${sleepDelta>=0?"+":"−"}${duration(Math.abs(sleepDelta))} prema medijanu ${duration(sleepMedian)}`;
     $("today-sleep-context").title=sleepDeltaLabel;
     $("today-sleep-baseline").textContent=sleepDeltaLabel;
     const hrvCurrent=hrv.method?hrv.current:recovery.hrvLastNight,hrvMedian=hrv.median28d==null?null:Number(hrv.median28d);
     const displayedHrvDelta=hrvDelta;
     $("today-hrv").textContent=hrvCurrent==null?"—":`${num(hrvCurrent,0)} ms`;
-    $("today-hrv-context").textContent=hrvCurrent==null?"HRV nije zabilježen":hrvMedian==null?"Osobni medijan nije dostupan":`${displayedHrvDelta>=0?"+":"−"}${num(Math.abs(displayedHrvDelta),1)} ms prema medijanu ${num(hrvMedian,1)} ms · ${num(hrv.sampleDays)}/28 noći`;
+    $("today-hrv-context").textContent=hrvCurrent==null?"HRV nije zabilježen":hrvMedian==null?"Osobni medijan nije dostupan":`${displayedHrvDelta>=0?"+":"−"}${num(Math.abs(displayedHrvDelta),1)} ms prema medijanu ${num(hrvMedian,1)} ms`;
     $("today-hrv-status").textContent=hrvStatusLabel;
     $("today-hrv-status").dataset.tone=recoveryTone;
     const resting=rhr.method?rhr.current:recovery.restingHeartRate;
     $("today-rhr").textContent=resting==null?"—":`${num(resting,0)} bpm`;
     const restingContext=rhr.median28d==null
       ? "Osobni medijan nije dostupan"
-      : `Medijan ${num(rhr.median28d,1)} bpm · ${num(rhr.sampleDays)}/28 dana`;
+      : `Medijan ${num(rhr.median28d,1)} bpm`;
     const restingChange=rhrDelta==null?"":`${rhrDelta>0?"+":rhrDelta<0?"−":""}${num(Math.abs(rhrDelta),1)} bpm prema bazi · `;
     $("today-rhr-context").textContent=resting==null?"Puls u mirovanju nije zabilježen":restingChange+restingContext;
     for (const [id,metric] of [["today-sleep-baseline",sleepBaseline],["today-hrv-context",hrv],["today-rhr-context",rhr]]) {
@@ -276,7 +277,14 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const validHrvDelta=measuredHrv!=null&&hrvBase?measuredHrv-hrvBase.value:null;
     const validRhrDelta=measuredRhr!=null&&rhrBase?measuredRhr-rhrBase.value:null;
     const difference=(delta,format)=>delta===0?"na osobnom medijanu":`${format(Math.abs(delta))} ${delta>0?"iznad":"ispod"} osobnog medijana`;
-    const conciseHrv=measuredHrv==null?null:hrvStatusKey?`Garmin HRV označava kao „${hrvStatusLabel}”`:`noćni HRV je ${num(measuredHrv,1)} ms`;
+    const hrvMeaning=payload.sources?.hrv?.ok===false||payload.sources?.hrv?.freshness==="stale"?null:{
+      balanced:"Tvoj sedmodnevni prosjek HRV-a u osobnom je rasponu. To može biti znak dobre ravnoteže između treninga i oporavka.",
+      unbalanced:"Tvoj sedmodnevni prosjek HRV-a izašao je iz osobnog raspona. Pogledaj kako su se tijekom tjedna mijenjali san i puls u mirovanju.",
+      low:"Tvoj sedmodnevni HRV znatno je ispod osobnog raspona. Uzmi u obzir i kako se osjećaš nakon posljednjih treninga.",
+      unbalanced_low:"Tvoj sedmodnevni HRV ispod je osobnog raspona. Usporedi ga sa snom i pulsom u mirovanju.",
+      unbalanced_high:"Tvoj sedmodnevni HRV iznad je osobnog raspona. Pogledaj i trend sna i pulsa u mirovanju.",
+      poor:"Garmin bilježi nizak HRV za tvoju dobnu skupinu. Pogledaj kako se kreće tvoj osobni trend.",
+    }[hrvStatusKey];
     const details={
       sleep:measuredSleep==null?null:sleepDifference==null
         ? `San je trajao ${duration(measuredSleep)}, a osobni medijan sna još nije dostupan.`
@@ -304,14 +312,16 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(debtSeconds!=null&&debtSeconds>0){
       trend="sleep";
       insightTitle=`Sleep Debt · ${duration(debtSeconds)} manjka sna`;
-      first=reading(debt.daysAvailable)==null?"Garmin bilježi manjak sna u dostupnom prozoru."
-        :`U izračun je uključeno ${num(debt.daysAvailable)}/${num(debt.daysExpected||14)} noći.`;
-      context=[reading(debt.average7dSeconds)==null?null:`prosjek sna zadnjih 7 dana je ${duration(debt.average7dSeconds)}`,conciseHrv];
+      const nights=reading(debt.daysAvailable),expected=reading(debt.daysExpected)??14;
+      first=reading(debt.average7dSeconds)!=null
+        ? "Prosjek sna zadnjih 7 dana je "+duration(debt.average7dSeconds)+"."
+        : details.sleep??"Procjena se temelji na zabilježenim noćima.";
+      if(nights!==null && nights<expected)first+=" Za procjenu manjka sna dostupno je "+num(nights)+" od "+num(expected)+" noći.";
     }else if(sleepValid&&score<60){
       trend="sleep";
       insightTitle=`Garmin je ocijenio san s ${num(score)}/100`;
       first=details.sleep??"Garmin za ovu noć ima ocjenu sna.";
-      context=[conciseHrv,rhrContext];
+      context=[rhrContext];
     }else if(lowHrv&&highResting){
       trend="rhr";
       insightTitle="Puls i noćni HRV odstupaju od osobne baze";
@@ -321,7 +331,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       trend=highResting?"rhr":"hrv";
       insightTitle=highResting?"Puls u mirovanju je iznad osobne baze":"Noćni HRV je ispod osobne baze";
       first=details[trend];
-      context=[sleepContext,highResting?conciseHrv:rhrContext];
+      context=[sleepContext,highResting?null:rhrContext];
     }else if(nearBase){
       trend="hrv";
       insightTitle="HRV i puls blizu su osobne baze";
@@ -332,7 +342,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       if(trend){
         insightTitle={sleep:"Trajanje sna",hrv:"Noćni HRV",rhr:"Puls u mirovanju",battery:"Body Battery"}[trend];
         first=details[trend];
-        if(trend==="sleep"&&sleepDifference!=null)context=[conciseHrv,rhrContext];
+        if(trend==="sleep"&&sleepDifference!=null)context=[rhrContext];
       }else if(debtSeconds===0){
         insightTitle="Sleep Debt · bez manjka sna";
         first="U dostupnom prozoru zabilježeno je 0 min manjka sna.";
@@ -342,10 +352,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const insightCopy=secondary
       ? `${first} ${secondary[0].toLocaleUpperCase("hr-HR")}${secondary.slice(1)}.`
       : first;
-    $("health-insight-title").textContent=insightTitle;
-    $("health-insight-copy").textContent=first;
     $("today-interpretation").textContent=insightTitle;
+    const nightNote=hrvStatusKey==="balanced" && hrv.position==="below" && measuredHrv!=null
+      ? " Zadnje noći HRV je ipak bio niži nego što ti je uobičajeno." : "";
     $("hero-executive-copy").textContent=insightCopy;
+    const meaning=$("hero-hrv-meaning");
+    meaning.hidden=!hrvMeaning;
+    meaning.textContent=hrvMeaning?hrvMeaning+nightNote:"";
     const period=trend?weekly[trend]:null;
     $("hero-weekly-link").hidden=!(period&&period.recent.count>=4&&period.previous.count>=4);
     $("hero-check-in-link").hidden=end!==zagrebToday();
@@ -590,29 +603,15 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       return e?.durationSeconds?duration(e.durationSeconds):"";
     };
     const distanceText=e=>{
-      if(e?.distanceKm!=null){
-        const total=num(e.distanceKm,1)+" km";
+      const distance=overviewDistance(e);
+      if(distance!=null){
+        const total=num(distance,1)+" km";
         if(e.distanceStatus==="total_inferred_from_interval_title"&&e.intervalDistanceKm!=null)return total+" ukupno · interval "+num(e.intervalDistanceKm,1)+" km";
         return total;
       }
       if(e?.distanceStatus==="interval_only"&&e.intervalDistanceKm!=null)return "Interval "+num(e.intervalDistanceKm,1)+" km · ukupno nije navedeno";
       if(e?.distanceStatus==="ambiguous")return "Ukupna udaljenost nije sigurna";
       return "";
-    };
-    const runTypeText=e=>{
-      const source=`${e?.title||""} ${e?.description||""}`.toLocaleLowerCase("hr-HR");
-      if(/\b(race|utrka|race pace|5k race|10k race)\b/.test(source))return "Utrka";
-      if(/\b(interval|intervals|fartlek|track|repetition|repeats)\b/.test(source))return "Intervalni trening";
-      if(/\b(tempo|threshold|thresholds)\b/.test(source))return "Tempo trening";
-      if(/\b(long run|long|dugo)\b/.test(source))return "Dugo trčanje";
-      if(/\b(recovery|regenerativ|recovery jog)\b/.test(source))return "Regeneracijsko trčanje";
-      if(/\b(easy|lagano|steady)\b/.test(source))return "Lagano trčanje";
-      return "Planirano trčanje";
-    };
-    const paceText=e=>{
-      const values=[...String(e?.description||"").matchAll(/\b(\d{1,2}:\d{2})\s*\/\s*km\b/gi)].map(m=>m[1]);
-      const unique=[...new Set(values)].slice(0,4);
-      return unique.length?"Tempo upute: "+unique.map(x=>x+"/km").join(" · "):"";
     };
     const safeRunnaUrl=e=>{
       try{const u=new URL(e?.runnaUrl);return u.protocol==="https:"&&u.hostname==="club.runna.com"?u.href:""}catch{return""}
@@ -630,7 +629,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       return '<details class="run-info"><summary>Plan treninga i upute</summary><div>'+escapeHtml(desc)+'</div></details>';
     };
     const row=(e,index)=>{
-      const meta=[distanceText(e),durationText(e),e.allDay?"Termin nije zadan":fmtDateTime(e.start),paceText(e)].filter(Boolean).join(" · ");
+      const meta=[distanceText(e),durationText(e),e.allDay?"":fmtDateTime(e.start)].filter(Boolean).join(" · ");
       return '<div class="schedule-row" data-zebra="'+(index%2===0?"odd":"even")+'"><div class="schedule-day">'+escapeHtml(fmtIsoDay(e.date))+'</div><div class="schedule-entry"><div class="schedule-name">'+escapeHtml(workoutTitle(e.title))+'</div><div class="schedule-meta">'+escapeHtml(meta||"Detalji nisu navedeni")+'</div>'+details(e)+'</div></div>';
     };
     const next=s.nextRun;
@@ -638,24 +637,28 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const nextRow=upcoming.length?row(upcoming[0],0):"";
     const laterRows=upcoming.slice(1).map((event,index)=>row(event,index+1)).join("");
     const rows=nextRow+(laterRows?'<details class="run-info schedule-more"><summary>Ostali planirani treninzi</summary>'+laterRows+'</details>':"");
-    const planStats=[planStat("Sljedećih 7 dana",s.plan7d),planStat("Sljedećih 14 dana",s.plan14d)].filter(Boolean).join("");
+    const start=s.referenceDate||zagrebToday();
+    const windowStats=days=>overviewWindow(s["plan"+days+"d"],s.upcomingRuns||[],start,isoShift(start,days-1));
+    const planStats=[planStat("Sljedećih 7 dana",windowStats(7)),planStat("Sljedećih 14 dana",windowStats(14))].filter(Boolean).join("");
     const stats=planStats?'<div class="schedule-summary">'+planStats+'</div>':"";
     if(next){
-      const nextDuration=durationText(next),nextDistance=distanceText(next),nextPace=paceText(next),href=safeRunnaUrl(next);
-      const facts=[nextDistance,nextDuration?((Array.isArray(next.durationRangeSeconds)&&next.durationRangeSeconds.length===2)?"Procjena "+nextDuration:nextDuration):"",nextPace].filter(Boolean);
-      const desc=String(next.description||"").trim();
-      const nextSummary=`${runTypeText(next)} prema Runna planu.`;
-      const nextDetails=desc?'<details class="run-info"><summary>Izvorne Runna upute</summary><div>'+escapeHtml(desc)+'</div></details>':"";
+      const nextDuration=durationText(next),href=safeRunnaUrl(next);
+      const distance=overviewDistance(next);
+      const title=workoutTitle(next.title);
+      const facts=[distance!=null&&!/\d\s*km\b/i.test(title)?distanceText(next):"",
+        nextDuration&&"Procjena "+nextDuration].filter(Boolean);
+      const instructions=instructionLines(next,!!next.durationRangeSeconds);
+      const nextDetails=instructions.length?'<ol class="run-steps" aria-label="Izvorne Runna upute">'+
+        instructions.map(line=>'<li>'+escapeHtml(line)+'</li>').join("")+'</ol>':"";
       const link=href?'<a class="runna-link" href="'+escapeHtml(href)+'" target="_blank" rel="noopener noreferrer">Otvori trening u Runni ↗</a>':"";
-      const dateText=[fmtIsoDay(next.date),next.allDay?"Termin nije zadan":fmtDateTime(next.start)].filter(Boolean).join(" · ");
+      const dateText=[fmtIsoDay(next.date),next.allDay?"":fmtDateTime(next.start)].filter(Boolean).join(" · ");
       const factItems=facts.map(f=>`<span>${escapeHtml(f)}</span>`).join("");
       $("schedule").innerHTML=`
         <div class="next-run">
           <div class="schedule-kicker">Sljedeće planirano trčanje</div>
-          <div class="next-title">${escapeHtml(workoutTitle(next.title))}</div>
+          <div class="next-title">${escapeHtml(title)}</div>
           <div class="next-date">${escapeHtml(dateText)}</div>
           ${factItems?`<div class="next-facts">${factItems}</div>`:""}
-          <div class="next-desc">${escapeHtml(nextSummary)}</div>
           ${nextDetails}
           ${link?`<div class="next-actions">${link}</div>`:""}
         </div>
@@ -1524,7 +1527,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const n=payload.normalized||{}, r=n.recovery||{}, sources=payload.sources||{};
     renderHealthOverview(payload);
     renderTrainingWeek(payload);
-    $("range").textContent=`Zdravlje ${fmtIsoYearDay(payload.range?.start)} — ${fmtIsoYearDay(payload.date)} · aktivnosti od ${fmtIsoYearDay(payload.range?.activityStart)}`;const timestamps=Object.entries(sources).filter(([name,item])=>!name.startsWith("runna") && item.ok && item.fetchedAt).map(([,item])=>Date.parse(item.fetchedAt)).filter(Number.isFinite);
+    $("range").textContent=fmtIsoYearDay(payload.date);
+    const timestamps=Object.entries(sources).filter(([name,item])=>!name.startsWith("runna") && item.ok && item.fetchedAt).map(([,item])=>Date.parse(item.fetchedAt)).filter(Number.isFinite);
     $("last-updated").textContent=timestamps.length ? "Zadnji dohvat · "+new Date(Math.max(...timestamps)).toLocaleString("hr-HR",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
     $("api-status").innerHTML='<i class="dot"></i>Garmin povezan';$("api-status").className="status";const sourceVals=Object.values(sources).filter(x=>x.configured!==false),good=sourceVals.filter(x=>x.ok&&!x.partial).length;if(!hasGarminSources(payload)){$("api-status").textContent="Garmin trenutačno nije dostupan";$("api-status").className="status error"}renderSourceAvailability(sources);$("data-quality").textContent=`${good}/${sourceVals.length} izvora`;
     const schedule=n.runnaSchedule, scheduleContext=$("schedule-context");
@@ -1858,7 +1862,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       if(startup && initialGate)window.dispatchEvent(new Event("dashboard:initial-error"));
       if(snapshot){showDayState("stale","Osvježavanje nije uspjelo. Prikazani su posljednji podaci za odabrani dan.");return;}
       if(changingDay)showDayState("error","Podaci za odabrani dan nisu dostupni.");
-      $("source-warning")?.setAttribute("hidden","");const offline=!navigator.onLine,message=offline?"Poveži se s kućnim računalom putem Tailscalea pa osvježi.":error.message;$("api-status").textContent=offline?"Izvan mreže":"Pogreška pri učitavanju";$("api-status").className="status error";$("today-interpretation").textContent="Pregled zdravlja nije dostupan";$("hero-executive-copy").textContent=message;$("hero-weekly-link").hidden=true;$("hero-check-in-link").hidden=true;$("health-overview-title").textContent="Pregled zdravlja nije dostupan";$("health-overview-summary").textContent=message;$("health-overview-coverage").textContent="—";$("health-insight-title").textContent="Čekam novu vezu s Garmin podacima";$("health-insight-copy").textContent="Zdravstveni signali i tjedni trendovi prikazat će se nakon osvježavanja.";$("health-weekly-trends").innerHTML="";$("training-week-summary").textContent="";$("schedule").innerHTML=`<div class="error">${offline?"Dashboard je izvan mreže.":"Provjeri Garmin ključ i API pristup."}</div>`}
+      $("source-warning")?.setAttribute("hidden","");const offline=!navigator.onLine,message=offline?"Poveži se s kućnim računalom putem Tailscalea pa osvježi.":error.message;$("api-status").textContent=offline?"Izvan mreže":"Pogreška pri učitavanju";$("api-status").className="status error";$("today-interpretation").textContent="Pregled zdravlja nije dostupan";$("hero-executive-copy").textContent=message;$("hero-hrv-meaning").hidden=true;$("hero-weekly-link").hidden=true;$("hero-check-in-link").hidden=true;$("health-overview-title").textContent="Pregled zdravlja nije dostupan";$("health-overview-summary").textContent=message;$("health-overview-coverage").textContent="—";$("health-weekly-trends").innerHTML="";$("training-week-summary").textContent="";$("schedule").innerHTML=`<div class="error">${offline?"Dashboard je izvan mreže.":"Provjeri Garmin ključ i API pristup."}</div>`}
     finally{stopFeedback?.();if(activeController===controller){activeTarget=null;button.disabled=false;button.textContent="Osvježi podatke"}}
   };
   let bloodLabAnalysis=null,bloodLabAiConfigured=false,bloodLabBusy=false,bloodLabFiles=[];

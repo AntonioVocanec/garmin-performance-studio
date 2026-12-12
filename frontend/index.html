@@ -133,6 +133,7 @@
         <h1 class="hero-executive-title" id="today-interpretation">Čekam dostupne zdravstvene signale.</h1>
         <p id="hero-executive-copy">Sažetak će se osloniti na dostupne Garminove signale i tvoju osobnu bazu.</p>
       </div>
+      <p id="hero-hrv-meaning" hidden></p>
       <div class="hero-insight-actions">
         <a id="hero-weekly-link" href="#health-weekly-trends" hidden>Pogledaj tjedni trend</a>
         <a id="hero-check-in-link" href="#daily-check-in" hidden>Kako se osjećaš danas?</a>
@@ -215,13 +216,12 @@
   </section>
 
   <section class="section" id="health-overview">
-    <div class="section-head"><h2>Oporavak i zdravlje</h2><span class="section-note">Osobni rasponi, obrasci nakon treninga i tjedni trendovi</span></div>
+    <div class="section-head"><h2>Oporavak i zdravlje</h2><span class="section-note">Nakon treninga i kroz tjedan</span></div>
     <div id="recovery-root"></div>
     <details class="panel health-overview-panel health-deep-dive">
       <summary class="health-deep-summary"><span><span class="health-overview-kicker"><span class="health-pulse-dot"></span>ZDRAVLJE · TJEDNI PREGLED</span><b id="health-overview-title">Učitavam zdravstvene signale…</b><small id="health-overview-summary">Zadnjih 7 dana i prethodnih 7</small></span><span class="health-overview-coverage"><b id="health-overview-coverage">—</b><span>područja sa zapisima</span></span></summary>
         <div class="health-weekly-head"><div><h3>Tjedni trendovi</h3><span>Zadnjih 7 dana · prethodnih 7 dana</span></div><span class="badge" id="health-weekly-range">—</span></div>
       <div class="health-weekly-trends" id="health-weekly-trends"></div>
-      <div class="health-insight" id="health-insight"><span class="health-insight-icon" aria-hidden="true">✦</span><div><small>OSOBNI UVID</small><b id="health-insight-title">Učitavam kontekst…</b><p id="health-insight-copy"></p></div></div>
       <div class="health-skin-context"><span id="overview-skin-context">Temperatura kože · čeka zapis</span><a href="#skin-temperature">Detalji temperature kože ↗</a></div>
       <div class="note">Prikaz uspoređuje Garminove signale s tvojim nedavnim zapisima. Ne predstavlja medicinsku procjenu; dostupnost pojedinog područja ovisi o Garminovu zapisu.</div>
     </details>
@@ -241,7 +241,7 @@
   </section>
 
 
-  <section class="section" id="activity-goals"><div class="section-head"><h2>Aktivnost i ciljevi</h2><span class="section-note">Garmin ciljevi · odabrani dan i zadnjih 7 dana</span></div><div class="layout-3">
+  <section class="section" id="activity-goals"><div class="section-head"><h2>Aktivnost i ciljevi</h2><span class="section-note">Koraci i energija za dan · minute za 7 dana</span></div><div class="layout-3">
     <article class="panel activity-goal-panel"><div class="panel-title"><h3>Koraci</h3><span class="badge">Dnevni cilj</span></div><div id="steps-goal-ring" class="activity-goal-ring"></div></article>
     <article class="panel activity-goal-panel"><div class="panel-title"><h3>Intenzivne minute</h3><span class="badge">Zadnjih 7 dana</span></div><div id="exercise-goal-ring" class="activity-goal-ring"></div><div class="panel-sub">Umjerene minute + dvostruko ponderirane intenzivne minute.</div></article>
     <article class="panel activity-goal-panel"><div class="panel-title"><h3>Aktivne kalorije</h3><span class="badge" id="activity-calories-date">—</span></div><div class="big-number activity-calories" id="activity-calories">—</div><div class="panel-sub" id="activity-calories-context">Garminov dnevni sažetak nije dostupan.</div></article>

@@ -42,9 +42,9 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#today-load-focus")).toHaveText("Nije dostupan");
   await expect(page.locator("#today-sleep-duration")).toHaveText("6 h 30 min");
   await expect(page.locator("#today-sleep-context")).toContainText("82/100 · Dobro");
-  await expect(page.locator("#today-sleep-baseline")).toContainText("−30 min prema medijanu 7 h 00 min · 28/28 noći");
+  await expect(page.locator("#today-sleep-baseline")).toContainText("−30 min prema medijanu 7 h 00 min");
   await expect(page.locator("#today-hrv")).toHaveText("64 ms");
-  await expect(page.locator("#today-hrv-context")).toContainText("−2 ms prema medijanu 66 ms · 28/28 noći");
+  await expect(page.locator("#today-hrv-context")).toContainText("−2 ms prema medijanu 66 ms");
   await expect(page.getByText("Ostale dnevne metrike",{exact:true})).toHaveCount(0);
   await expect(page.locator("#activity-goals .layout-3")).toBeVisible();
   await expect(page.locator("#health-overview .health-deep-dive")).not.toHaveAttribute("open", "");
@@ -58,11 +58,10 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(scheduleRows.nth(1)).toBeHidden();
   await page.locator("#schedule .schedule-more > summary").click();
   await expect(scheduleRows.nth(1)).toBeVisible();
-  await expect(page.locator("#schedule .next-desc")).toHaveText("Lagano trčanje prema Runna planu.");
-  await expect(page.locator("#schedule .next-desc")).not.toContainText("Easy effort");
-  await page.locator("#schedule .next-run .run-info > summary").click();
-  await expect(page.locator("#schedule .next-run .run-info > div")).toContainText("Keep the pace comfortable");
-  await expect(page.locator("#schedule .next-run .run-info > div")).toContainText("relaxed aerobic consistency.");
+  const steps=page.locator('#schedule .next-run .run-steps');
+  await expect(steps).toBeVisible();
+  await expect(steps).toContainText('Keep the pace comfortable');
+  await expect(steps).toContainText('relaxed aerobic consistency.');
   await expect(scheduleRows.nth(0)).toHaveAttribute("data-zebra", "odd");
   await expect(scheduleRows.nth(1)).toHaveAttribute("data-zebra", "even");
   const scheduleRowBackgrounds = await scheduleRows.evaluateAll((rows) => rows.slice(0, 2).map((row) => getComputedStyle(row).backgroundColor));

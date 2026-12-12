@@ -590,7 +590,8 @@ export function initializeDashboardViews(): void {
   };
   let anchorObserver: ResizeObserver | undefined;
   let restoredViewport = false;
-  const stopFollowingAnchor = () => { anchorObserver?.disconnect(); anchorObserver = undefined; };
+  let followingOverviewEnd = false;
+  const stopFollowingAnchor = () => { followingOverviewEnd = false; anchorObserver?.disconnect(); anchorObserver = undefined; };
   const scrollToDashboardTarget = (target: HTMLElement | null, followSection = false) => {
     stopFollowingAnchor();
     if (!target) return;
@@ -632,7 +633,7 @@ export function initializeDashboardViews(): void {
   let scrollFrame = 0;
   const noteUserScroll = () => { userScrollIntent = true; stopFollowingAnchor(); };
   window.addEventListener("dashboard:restore-scroll", noteUserScroll);
-  scrollRoot.addEventListener("pointerdown", event => { if (event.target === scrollRoot) noteUserScroll(); }, {passive:true});
+  scrollRoot.addEventListener("pointerdown", event => { if (followingOverviewEnd || event.target === scrollRoot) noteUserScroll(); }, {passive:true});
   const isTrainingChart = (target: EventTarget | null) => activeView === "performance"
     && target instanceof HTMLCanvasElement && Boolean(target.closest("[_echarts_instance_]"));
   // ECharts' inside-zoom handler can cancel vertical input even with wheel zoom disabled.
@@ -659,7 +660,21 @@ export function initializeDashboardViews(): void {
     if (chartTouch.vertical) event.stopPropagation();
   }, { capture: true, passive: true });
   window.addEventListener("keydown", (event) => {
-    if (["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) noteUserScroll();
+    if (followingOverviewEnd || ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) noteUserScroll();
+    // Ctrl+End can arrive while the open day report is still mounting.
+    // Follow the footer only until the next interaction or view change.
+    if (event.key==="End" && event.ctrlKey && event.target===scrollRoot && activeView==="overview") {
+      const panel=panels.get(activeView);
+      if (!panel) return;
+      event.preventDefault();
+      followingOverviewEnd=true;
+      const toEnd=()=>{
+        if (followingOverviewEnd && !panel.hidden) scrollRoot.scrollTo({top:scrollRoot.scrollHeight,behavior:"instant"});
+      };
+      anchorObserver=new ResizeObserver(toEnd);
+      anchorObserver.observe(panel);
+      toEnd();
+    }
   });
   scrollRoot.addEventListener("scroll", () => {
     if (!userScrollIntent || scrollFrame || activeView === "nutrition") return;

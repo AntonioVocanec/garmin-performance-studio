@@ -30,11 +30,11 @@ test('local recovery history follows the selected date and only loads on demand'
  const first=await cards.first().boundingBox(), second=await cards.nth(1).boundingBox();
  expect(second!.y).toBeGreaterThan(first!.y+first!.height);
  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
- await cards.first().getByText('Referenca i izvor').click();
- await expect(cards.first().getByText(/Osobni medijan/)).toBeVisible();
+ await expect(cards.first()).toContainText('Medijan');
+ await expect(panel).not.toContainText(/Referenca i izvor|Dnevni umor|Statistika svih dana/);
  await page.setViewportSize({width:1280,height:800});
- await panel.getByText('Statistika svih dana u razdoblju').click();
- await expect(panel).toContainText('dokumentiranih dana');expect(reads).toHaveLength(2);
+ await expect(panel.locator('.explore')).toHaveAttribute('href','#lab-recovery-panel-baseline');
+ expect(reads).toHaveLength(2);
  await page.route('**/api/analytics/recovery-context?**',async route=>{
   const response=await route.fetch();
   if(route.request().url().includes('days=14'))await new Promise(r=>setTimeout(r,350));
@@ -54,6 +54,10 @@ test('local recovery history follows the selected date and only loads on demand'
  const lab=page.locator('#dashboard-view-lab');
  await lab.getByText('Zajednički pregled oporavka',{exact:true}).click();
  await expect(lab.getByLabel('Datum mjerenja').locator('option')).toHaveCount(14);
+ await lab.getByText('Referenca i izvor').first().click();
+ await expect(lab.locator('.technical').first()).toContainText('Osobni medijan');
+ await lab.getByText('Statistika svih dana u razdoblju').click();
+ await expect(lab).toContainText('dokumentiranih dana');
 });
 
 test('post-training patterns count comparable mornings and exclude rest days',async({page})=>{

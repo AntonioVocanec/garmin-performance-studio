@@ -271,7 +271,7 @@ test('daily insight names the key signal, provides context and gates weekly and 
   await expect(title).toHaveText('Puls u mirovanju je iznad osobne baze');
   await expect(copy).toContainText('46 bpm, 4 bpm iznad osobnog medijana');
   await expect(copy).toContainText('24 min dulje');
-  await expect(copy).toContainText('Garmin HRV označava kao „U ravnoteži”');
+  await expect(page.locator('#hero-hrv-meaning')).toContainText('sedmodnevni prosjek HRV-a u osobnom je rasponu');
   await expect(weekly).toBeVisible();
   await expect(checkIn).toBeVisible();
   await weekly.focus();

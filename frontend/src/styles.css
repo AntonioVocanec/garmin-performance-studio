@@ -639,3 +639,16 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
 
 #activity-calories-context > div { display:flex; justify-content:space-between; align-items:baseline; gap:.75rem; border-top:1px solid var(--line); padding-block:.45rem; }
 #activity-calories-context b { white-space:nowrap; color:var(--text); }
+
+/* Pregled — short readings and the original Runna steps. */
+#hero-hrv-meaning { margin:.6rem 0 0; max-width:68ch; line-height:1.55; color:var(--text); font-size:var(--text-detail); }
+#activity-goals .activity-goal-panel { display:flex; flex-direction:column; gap:.3rem; }
+#activity-goals .activity-goal-ring { margin-block:auto; }
+#activity-goals .panel-sub { line-height:1.45; }
+#activity-goals .goal-ring-copy strong { color:var(--mint); }
+#schedule .run-steps { margin:.9rem 0 0; padding:0; list-style:none; counter-reset:step; }
+#schedule .run-steps li { counter-increment:step; display:grid; grid-template-columns:1.6rem minmax(0,1fr); align-items:baseline; gap:.6rem; padding:.55rem 0; border-top:1px solid var(--line); font-size:var(--text-detail); line-height:1.55; overflow-wrap:anywhere; }
+#schedule .run-steps li::before { content:counter(step,decimal-leading-zero); font-variant-numeric:tabular-nums; color:var(--cyan); font-weight:700; font-size:var(--text-caption); }
+#schedule .next-title { line-height:1.25; overflow-wrap:anywhere; }
+#schedule .runna-link { min-height:44px; }
+#schedule .next-facts { margin-top:.5rem; }

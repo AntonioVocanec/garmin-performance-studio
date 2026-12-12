@@ -17,7 +17,7 @@ test('health history loads a real selected range and exposes gaps and coverage o
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
 });
 
-test('overview presents daily signals once and opens reference details on demand',async({page})=>{
+test('overview presents daily signals once and opens visual ranges on demand',async({page})=>{
  await mockDashboardApi(page);
  await page.goto('/');
  const overview=page.locator('#dashboard-view-overview');
@@ -25,8 +25,7 @@ test('overview presents daily signals once and opens reference details on demand
  await expect(overview.locator('#recovery-contributions')).toHaveCount(0);
  await overview.locator('.recovery > summary').click();
  await expect(overview.locator('.training-patterns')).toBeVisible();
- await expect(overview.locator('.recovery .cards')).toBeHidden();
- await overview.getByText('Osobni rasponi i izvori mjerenja').click();
+ await expect(overview.locator('.recovery .technical')).toHaveCount(0);
  await expect(overview.locator('.recovery .cards article')).toHaveCount(3);
  await expect(overview.locator('.recovery .cards')).toBeVisible();
 });
