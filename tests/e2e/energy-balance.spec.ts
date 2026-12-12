@@ -224,7 +224,8 @@ test('one weekly trend combines the selected dates, calories, goals and balances
   expect(content).toContain('"Cilj";"Bilanca";"Dnevnik"');
   expect(content).toContain('"+490 kcal";"Danas · dosad"');
   await page.locator('.periods').getByRole('button',{name:'1 mjesec'}).click();
-  await expect(stats).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Unos i potrošnja · 1 mjesec'})).toBeVisible();
+  await expect(stats).toHaveCount(1);
   await expect(table.getByRole('columnheader',{name:'Bilanca'})).toHaveCount(0);
   await page.locator('.periods').getByRole('button',{name:'7 dana'}).click();
   await expect(stats).toContainText('5/7 dana');

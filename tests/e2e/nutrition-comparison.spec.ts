@@ -1,0 +1,118 @@
+import {test,expect} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+import {shift} from '../../frontend/src/lib/analyticsApi';
+import {dailyEnergy} from '../../frontend/src/lib/nutritionTrends';
+import {diaryCarbs,summarize,type DiaryDay} from '../../frontend/src/lib/trendComparison';
+
+const today='2026-03-31';
+const fixture=(index:number):DiaryDay=>{
+  const date=shift(today,index-6);
+  const nutrients={kcal:'2180',protein:'110',fat:index===0?'162':'58',carbs:index===0?'380':'230',
+    fiber:null,sugars:null,saturatedFat:null};
+  const known=index<2?'32':'22';
+  return {date,nutrients,complete:index<6,targets:{calories:'2300',protein:'150',fat:'68',carbs:'300',fiber:'30'},
+    partialNutrients:{fiber:known},items:[
+      {meal:'breakfast',name:'Testni obrok',estimated:false,euCarbs:null,nutrients:{...nutrients,fiber:known},missingFiber:[]},
+      {meal:'lunch',name:'Testna porcija',estimated:false,euCarbs:'0',
+       nutrients:{...nutrients,kcal:'0',carbs:'0',protein:'0',fat:'0'},missingFiber:[
+         {name:'Testna namirnica',reason:'Bez podatka',reference:{fdcId:172420,grams:'100',per100g:'10.7',fiber:'10.7'}},
+         {name:'Testni sastojak',reason:'Bez podatka'}]},
+    ]};
+};
+test('separates recorded amounts, estimates, open days, missing values and dated goals',()=>{
+  const days=Array.from({length:7},(_,i)=>fixture(i));
+  const result=(key:'carbs'|'fiber')=>summarize(days,dailyEnergy(days,[],null),key,today,diaryCarbs(days));
+  expect(result('fiber').reached).toHaveLength(2);
+  expect(result('fiber').likely).toHaveLength(4);
+  expect(result('fiber').avg).toBeCloseTo((32*2+22*5)/7);
+  expect(result('fiber').assess).toHaveLength(0);
+  expect(result('carbs').below).toHaveLength(5);
+  expect(result('carbs').above).toHaveLength(1);
+  days[2].items![1].missingFiber[0].reference=undefined;
+  days[3].targets.fiber=null;
+  days[4].complete=false;
+  expect(result('fiber').likely).toHaveLength(1);
+  days[0].items![0].nutrients.carbs=null;
+  days[1].targets.carbs=null;
+  days[2].nutrients.carbs='0';
+  expect(result('carbs').assess).toHaveLength(3);
+  expect(result('carbs').rows[2].gap).toBe(-300);
+  expect(result('carbs').rows[0].gap).toBeNull();
+  expect(result('carbs').rows[1].gap).toBeNull();
+  expect(result('carbs').rows[6].gap).toBe(-70);
+  for(const d of days){
+    d.comparableNutrients={...d.nutrients,carbs:'210'};
+    d.items![0].euCarbs='210';
+  }
+  expect(result('carbs').rows[3].value).toBe(210);
+  days[1].comparableNutrients!.carbs=null;
+  expect(result('carbs').rows[3].value).toBe(230);
+});
+
+test('V3 compares food and energy locally, shows the fiber source and opens today',async({page},info)=>{
+  await mockDashboardApi(page);
+  await page.clock.setFixedTime(new Date(today+'T12:00:00Z'));
+  const calls:string[]=[];
+  const errors:string[]=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/api/nutrition/analytics?**',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    calls.push(params.get('trendDetails')!);
+    const data=Array.from({length:params.get('start')===shift(today,-6)?7:31},(_,i)=>fixture(i-(params.get('start')===shift(today,-6)?0:24)));
+    await route.fulfill({json:{ok:true,data}});
+  });
+  await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{date:today,
+    status:'available',provisional:true,totalCalories:1400,history:Array.from({length:6},(_,i)=>({date:shift(today,i-6),totalCalories:2370}))}}}));
+  await page.route('**/api/nutrition/trends/*?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
+  await page.goto('/#nutrition-trends');
+  const panel=page.locator('.comparison');
+  const note=panel.locator('.insight');
+  const chosen=panel.locator('.row[aria-pressed=true] time');
+  await expect(chosen).toHaveAttribute('datetime',today);
+  await expect(note).toContainText('ispod cilja 5 od 6 dana');
+  await expect(note).toContainText('≈');
+  await panel.getByRole('button',{name:/^Vlakna/}).click();
+  await expect(note).toContainText('2 od 6 dana');
+  await expect(note).toContainText('još 4 od 6 dana');
+  await expect(panel.locator('.fiber')).toContainText('32,7 g');
+  await panel.getByText('Izvori i izračun vlakana').click();
+  await expect(panel.locator('.fiber a')).toHaveAttribute('href','https://fdc.nal.usda.gov/food-details/172420/nutrients');
+  await expect(panel.locator('.fiber')).toContainText('100 g × 10,7 g / 100 g');
+  await expect(panel.locator('.fiber')).toContainText('Testni sastojak');
+  await panel.getByText('Namirnice i recepti').click();
+  await panel.getByText('Kako je dobiven ovaj zaključak?').click();
+  for(const width of [320,360,390,430,768,862,1366]){
+    await page.setViewportSize({width,height:width<600?844:1080});
+    await expect.poll(()=>panel.evaluate(el=>[el,...el.querySelectorAll('button,.day,.entry,.fiber,.meter,.meal')]
+      .filter(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+1).map(n=>n.className))).toEqual([]);
+    if([320,390,862].includes(width)){
+      await panel.evaluate(n=>n.scrollIntoView({block:'start'}));
+      await page.screenshot({path:info.outputPath('insight-'+width+'.png')});
+      await panel.locator('.day').evaluate(n=>n.scrollIntoView({block:'start'}));
+      await page.screenshot({path:info.outputPath('day-'+width+'.png')});
+    }
+  }
+  await panel.locator('button.row').first().press('Enter');
+  for(const m of ['Proteini','Ugljikohidrati','Šećeri','Zasićene masti','Ukupne masti']){
+    await panel.getByRole('button',{name:new RegExp('^'+m)}).click();
+    await expect(chosen).toHaveAttribute('datetime',shift(today,-6));
+  }
+  await panel.getByRole('button',{name:'Količine'}).click();
+  await panel.getByRole('button',{name:/Usporedi bez/}).click();
+  await expect(panel.locator('button.row')).toHaveCount(6);
+  await expect(panel.locator('.impact')).toContainText('Odstupanje');
+  await panel.getByText('Vrati dan',{exact:true}).click();
+  await expect(chosen).toHaveAttribute('datetime',shift(today,-6));
+  await panel.getByRole('button',{name:/^Potvrđeni/}).click();
+  await expect(chosen).toHaveAttribute('datetime',shift(today,-1));
+  await panel.getByRole('button',{name:'Danas',exact:true}).click();
+  await expect(chosen).toHaveAttribute('datetime',today);
+  expect(calls).toEqual(['true']);
+  await page.getByRole('button',{name:'1 mjesec',exact:true}).click();
+  await panel.getByRole('button',{name:'Prethodni dani'}).click();
+  await expect(chosen).toHaveAttribute('datetime',shift(today,-7));
+  await panel.getByRole('button',{name:'Sljedeći dani'}).click();
+  await expect(chosen).toHaveAttribute('datetime',shift(today,-6));
+  expect(calls).toEqual(['true','true']);
+  expect(errors).toEqual([]);
+});

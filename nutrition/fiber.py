@@ -90,7 +90,41 @@ def _ingredients(snapshot, recipes, batches):
     return Decimal(str(count)), [(food, quantity) for food, quantity, _ in recipe.values()]
 
 
-def annotate(db, entries):
+# Reviewed generic foods in USDA FoodData Central. Foundation ID -> exact source
+# description, SR Legacy ID and total dietary fiber (1079) in g/100 g raw.
+# These are secondary estimates, never values of a user's product declaration.
+_FIBER_REFERENCES = {
+    '2644283': ('Lentils, dry', 172420, '10.7'),
+    '2346388': ('Lettuce, iceberg, raw', 169248, '1.2'),
+    '2646170': ('Chicken, breast, boneless, skinless, raw', 171077, '0'),
+}
+
+
+def _reference(food, quantity, unit):
+    data = food.get('nutritionData') or {}
+    source = data.get('usda') or {}
+    ref = _FIBER_REFERENCES.get(str(food.get('sourceId')))
+    if (not ref or source.get('dataType') != 'Foundation'
+            or source.get('description') != ref[0] or unit != 'g'
+            or food.get('state') == 'cooked' or data.get('state') == 'cooked'
+            or ('dry' in (food.get('state'), data.get('state')) and ref[0] != 'Lentils, dry')
+            or data.get('basis') != '100g' or quantity <= 0
+            or (source.get('nutrients') or {}).get('fiber') is not None
+            or any(str(x.get('nutrientId')) == '1079' and x.get('value') is not None
+                   for x in data.get('originalValues') or [])):
+        return None
+    return dict(fdcId=ref[1], per100g=ref[2], grams=text(quantity),
+                fiber=text(Decimal(ref[2]) * quantity / 100))
+
+
+def _missing(name, reason, reference=None, **extra):
+    item = dict(name=name, reason=reason, **extra)
+    if reference is not None:
+        item['reference'] = reference
+    return item
+
+
+def annotate(db, entries, *, references=False):
     """Attach ingredient coverage to response rows only, never to saved snapshots."""
     recipes, batches = _frozen_data(db, entries)
     for entry in entries:
@@ -105,7 +139,10 @@ def annotate(db, entries):
             reason = 'Nedostaje podatak o vlaknima'
             if snapshot.get('sourceKind') in ('recipe', 'portion'):
                 reason = 'Nema pouzdane deklaracije ili količine sastojaka'
-            entry['fiberInfo'] = coverage([None]) | {'missing': [dict(name=entry['name'], reason=reason)]}
+            ref = None
+            if references and snapshot.get('sourceKind') == 'food' and not estimated:
+                ref = _reference(snapshot.get('provenance') or {}, Decimal(str(entry['quantity'])), entry['unit'])
+            entry['fiberInfo'] = coverage([None]) | {'missing': [_missing(entry['name'], reason, ref)]}
             continue
 
         portions, ingredients = parts
@@ -115,7 +152,11 @@ def annotate(db, entries):
             fiber = food['nutrients'].get('fiber')
             if factor is None or fiber is None:
                 reason = 'Nedostaje masa ili osnovica' if factor is None else 'Nedostaje podatak o vlaknima'
-                missing.append(dict(name=food['name'], reason=reason, version=food.get('nutritionVersionId')))
+                ref = None
+                if references and not estimated and factor is not None:
+                    consumed = quantity * Decimal(str(entry['quantity'])) / portions
+                    ref = _reference(food, consumed, food['unit'])
+                missing.append(_missing(food['name'], reason, ref, version=food.get('nutritionVersionId')))
                 values.append(None)
             else:
                 values.append(Decimal(str(fiber)) * factor * Decimal(str(entry['quantity'])))

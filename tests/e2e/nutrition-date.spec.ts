@@ -118,7 +118,7 @@ test('separates active and resting energy from the full day projection across vi
   await expect(current).not.toContainText('Potrošnja do zadnje sinkronizacije');
   await expect(page.getByText('Prosjek dnevno iz evidentiranih unosa.',{exact:false})).toHaveCount(0);
   await expect(page.locator('#nutrition-macro-chart canvas').first()).toBeVisible();
-  await expect(page.getByRole('button',{name:/^Vlakna/})).toContainText('Najmanje 25,7 g');
+  await expect(page.getByRole('button',{name:/^Vlakna/})).toContainText('≥ 25,7 g');
   const macros=page.getByRole('heading',{name:/^Makronutrijenti ·/});
   for(const width of [320,360,390,430,768,862,1366]){
     await page.setViewportSize({width,height:width<768?844:1024});

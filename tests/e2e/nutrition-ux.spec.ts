@@ -111,7 +111,7 @@ test.describe('Nutrition chart day coverage', () => {
     await mockDashboardApi(page);
     await page.setViewportSize({width:390,height:844});
     const rows = dates.slice(0, 3).map((date,index) => ({
-      ...missingDay(date),
+      ...missingDay(date),complete:true,
       nutrients: { ...missingDay(date).nutrients, fiber: ['35','45',null][index], sugars: index===0?'0':null },
       comparableNutrients: {...missingDay(date).nutrients,carbs:['328','348',null][index]},
       targets:{carbs:['240','260','300'][index],fiber:'30',sugars:'25'},
@@ -120,11 +120,11 @@ test.describe('Nutrition chart day coverage', () => {
     await page.route('**/api/nutrition/trends/*?**', route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
     await page.goto('/#nutrition-trends');
     const carbs=page.getByRole('button',{name:/^Ugljikohidrati/});
-    await expect(carbs).toContainText('338 g dnevno');
-    await expect(carbs).toContainText('Cilj 250 g');
-    await expect(carbs).toContainText('Iznad cilja · 88 g');
+    await expect(carbs).toContainText('338 g / 250 g');
+    await expect(carbs).toContainText('Iznad cilja · 2/2');
     await expect(carbs).toContainText('Podaci za 2 / 3 dana');
     await carbs.click();
+    await expect(page.locator('.comparison .insight')).toContainText('88 g iznad cilja');
     await expect(page.locator('#nutrition-macro-chart')).toHaveAttribute('aria-label',/Ugljikohidrati.*328 g/);
     const canvas=page.locator('#nutrition-macro-chart canvas').first();
     // Solid fills distinguish the stacked columns from the thin target line.
@@ -144,7 +144,7 @@ test.describe('Nutrition chart day coverage', () => {
     await expect.poll(()=>countColor([129,223,172])).toBeGreaterThan(300);
 
     await expect(page.getByRole('button',{name:/^Vlakna/})).toContainText('Cilj dosegnut');
-    await expect(page.getByRole('button',{name:/^Šećeri/})).toContainText('0 g dnevno');
+    await expect(page.getByRole('button',{name:/^Šećeri/})).toContainText('0 g');
     await expect(page.getByRole('button',{name:/^Dodani šećeri/})).toHaveCount(0);
     await page.getByRole('button',{name:'1 godina',exact:true}).click();
     await expect(page.locator('details[data-chart-inspector-for="nutrition-macro-chart"] summary')).toContainText('Mjesečni prosjeci');
@@ -353,6 +353,7 @@ test.describe('Nutrition chart day coverage', () => {
       date: new URL(route.request().url()).searchParams.get('date'), history: [{ date: dates[0], totalCalories: 0 }], totalCalories: null,
     } } }));
     await page.goto('/#nutrition-trends');
+    await page.getByRole('button',{name:/^Proteini/}).click();
     for (const id of ['nutrition-energy-chart', 'nutrition-macro-chart', 'nutrition-balance-chart']) {
       const inspector = page.locator(`details[data-chart-inspector-for="${id}"]`);
       await expect(inspector.locator('summary')).toContainText('7 dana · 1 dan s vrijednostima');

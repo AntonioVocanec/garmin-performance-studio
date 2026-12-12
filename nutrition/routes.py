@@ -412,13 +412,13 @@ def create_router(core):
         return read_with_goals(date, date, work, lambda result: [result['diary']])
 
     @router.get('/analytics', response_model=Response)
-    def analytics(start:date,end:date,summary:bool=False):
+    def analytics(start:date,end:date,summary:bool=False,trendDetails:bool=False):
         if end < start or (end-start).days > (365 if summary else 90):
             raise HTTPException(422, 'Odaberi raspon do 366 dana.' if summary else 'Odaberi raspon do 90 dana.')
         def work(db, garmin):
             db.execute('BEGIN')
             if summary:
-                return service.trend_days(db, start, end, garmin)
+                return service.trend_days(db, start, end, garmin, trend_details=trendDetails)
             return [service.diary(db, date.fromisoformat(item['date']), {
                         **item['targets'], 'micronutrientGoals': item['micronutrientGoals'],
                         'calorieGoalProvisional': item['calorieGoalProvisional'],

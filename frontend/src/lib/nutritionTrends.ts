@@ -39,10 +39,10 @@ export function groupTrendDays(days:TrendDay[],grouping:Grouping):TrendBucket[]{
   return [...buckets.values()];
 }
 
-export function nutrientSummary(days:TrendDay[],key:TrendMetricKey){
+export function nutrientSummary(days:TrendDay[],key:TrendMetricKey,diaryBasis=false){
   const values=days.map(day=>{
     const nutrition:Nutrients=key==='carbs'?comparisonNutrients(day):day.nutrients;
-    const normalized=reading(nutrition[key]);
+    const normalized=key==='carbs'&&diaryBasis?null:reading(nutrition[key]);
     const reported=normalized===null&&key==='carbs'?reading(day.nutrients.carbs):null;
     const partial=normalized===null&&reported===null?reading(day.partialNutrients?.[key]):null;
     return {value:normalized??reported??partial,target:reading(day.targets?.[key]),

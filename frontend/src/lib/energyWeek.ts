@@ -11,6 +11,10 @@ export function weekSummary(days:TrendDay[],energy:Energy|null,today:string) {
     ? [...history.filter(row=>row.date!==energy.date),{date:energy.date,totalCalories:total,provisional:energy.provisional}]
     : history;
   const points=dailyEnergy(days,source,energy,{today,recordedOnly:true});
+  return energySummary(points);
+}
+
+export function energySummary(points:ReturnType<typeof dailyEnergy>){
   const values=(key:'intake'|'expenditure'|'balance')=>points.flatMap(row=>row[key]===null?[]:[row[key]]);
   const intake=values('intake'),spent=values('expenditure'),balances=values('balance');
   return {points,intake:mean(intake),spent:mean(spent),intakeDays:intake.length,spentDays:spent.length,

@@ -52,7 +52,7 @@ test('partial recipe fiber survives portions, dates and trend grouping', async (
   await date.dispatchEvent('change');
   const metric=page.getByRole('button',{name:/^Vlakna/});
   await metric.click();
-  await expect(metric).toContainText('Najmanje 9,8 g dnevno');
+  await expect(metric).toContainText('≥ 9,7 g');
   const chart=page.locator('#nutrition-macro-chart');
   await expect(chart).toHaveAttribute('aria-label',/Najmanje 6,5 g/);
   for(const [period,heading] of [['3 mjeseca','Tjedni prosjeci'],['1 godina','Mjesečni prosjeci']]){
