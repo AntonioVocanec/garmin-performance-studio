@@ -1,0 +1,105 @@
+{
+  "releaseId": "GPS-20261212-nutrition-trends-01",
+  "verifiedAt": "2026-12-12T12:56:11.217608+01:00",
+  "filesPerOrigin": 116,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2406,
+  "backendRestart": false,
+  "schemaChange": false,
+  "activationNote": "Intermediate entry HTML detected and replaced with the tested HTML. Asset hashes and browser checks passed on both origins after correction.",
+  "qa": {
+    "unitTests": 320,
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "chromium": 358,
+    "isolatedChromiumShards": [
+      96,
+      75,
+      47,
+      71,
+      69
+    ],
+    "targetedFirefox": 15,
+    "trendsViewportWidths": [
+      320,
+      360,
+      390,
+      430,
+      768,
+      862,
+      1366
+    ]
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 1366,
+      "projection": true,
+      "diary": true,
+      "trends": true,
+      "history": true,
+      "errors": []
+    },
+    "tailscale": {
+      "width": 390,
+      "projection": true,
+      "diary": true,
+      "trends": true,
+      "history": true,
+      "errors": []
+    }
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 44,
+    "differences": [
+      {
+        "table": "runna_plan",
+        "delta": 0,
+        "missingPriorKeys": 0,
+        "fields": [
+          "last_seen"
+        ]
+      },
+      {
+        "table": "health_observations",
+        "delta": 0,
+        "missingPriorKeys": 0,
+        "fields": [
+          "value",
+          "fetched_at"
+        ]
+      },
+      {
+        "table": "health_fetches",
+        "delta": 0,
+        "missingPriorKeys": 0,
+        "fields": [
+          "attempted_at"
+        ]
+      },
+      {
+        "table": "analytics_activity_snapshots",
+        "delta": 0,
+        "missingPriorKeys": 0,
+        "fields": [
+          "fetched_at"
+        ]
+      },
+      {
+        "table": "analytics_activity_coverage",
+        "delta": 0,
+        "missingPriorKeys": 0,
+        "fields": [
+          "fetched_at"
+        ]
+      }
+    ]
+  },
+  "physicalPhone": "OPEN"
+}
