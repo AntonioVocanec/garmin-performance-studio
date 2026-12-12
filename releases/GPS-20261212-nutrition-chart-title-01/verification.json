@@ -1,0 +1,115 @@
+{
+  "releaseId": "GPS-20261212-nutrition-chart-title-01",
+  "verifiedAt": "2026-12-12T19:17:43.766929+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2832,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 32,
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": [],
+    "syncOnlyFields": {}
+  },
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "testedArtifactSha256Match": true,
+    "scope": "targeted nutrition browser regressions",
+    "specs": [
+      "nutrition-date",
+      "nutrition-comparison",
+      "nutrition-ux",
+      "nutrition-fiber",
+      "nutrition-energy-card"
+    ],
+    "passed": {
+      "chromium": 38,
+      "firefox": 38
+    },
+    "physicalMobile": "OPEN",
+    "backendChanges": false,
+    "firstChromiumRun": "37 passed, food receipt list read before the save completed. Full targeted rerun on a new QA database passed."
+  },
+  "readOnlySmoke": {
+    "loopback": {
+      "dynamicHeadings": [
+        "Proteini",
+        "Ugljikohidrati",
+        "Šećeri",
+        "Zasićene masti",
+        "Ukupne masti",
+        "Vlakna"
+      ],
+      "summaryAndAria": true,
+      "proteinTable": true,
+      "dayRetained": true,
+      "profileSettings": true,
+      "datedGoalCardsMatch": true,
+      "goalPayloadConditional": true,
+      "defaultToday": true,
+      "dailyRings": 3,
+      "dailyWeeklyReads": 0,
+      "trendsSummaryReads": 1,
+      "extraExpenditureReads": 0,
+      "weekDays": 7,
+      "selectedIntakeMatches": true,
+      "back": true,
+      "checkedWidths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "errors": [],
+      "blocked": []
+    },
+    "tailscale": {
+      "dynamicHeadings": [
+        "Proteini",
+        "Ugljikohidrati",
+        "Šećeri",
+        "Zasićene masti",
+        "Ukupne masti",
+        "Vlakna"
+      ],
+      "summaryAndAria": true,
+      "proteinTable": true,
+      "dayRetained": true,
+      "profileSettings": true,
+      "datedGoalCardsMatch": true,
+      "goalPayloadConditional": true,
+      "defaultToday": true,
+      "dailyRings": 3,
+      "dailyWeeklyReads": 0,
+      "trendsSummaryReads": 1,
+      "extraExpenditureReads": 0,
+      "weekDays": 7,
+      "selectedIntakeMatches": true,
+      "back": true,
+      "checkedWidths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "errors": [],
+      "blocked": []
+    }
+  },
+  "existingTab": {
+    "oldHtml": true,
+    "originalDate": true,
+    "previousChartRendered": true,
+    "chartJsAfterSwitch": 1,
+    "errors": []
+  }
+}
