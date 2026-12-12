@@ -1233,12 +1233,6 @@
    </div>
    {#if !isDailyView}
      <div class="nutrition-section-actions">
-       {#if active && view==='inventory'}
-         <button class="btn nutrition-primary receipt-trigger" type="button" aria-haspopup="dialog"
-           onclick={()=>openReceipt()} disabled={loading||busy}>
-           {@render receiptIcon()} <span>Zaprimi namirnicu</span>
-         </button>
-       {/if}
        {@render nutritionActions(false)}
      </div>
    {/if}
@@ -1329,6 +1323,13 @@
  {:catch}
    <p role="alert">Dodatke prehrani trenutačno nije moguće učitati.</p>
  {/await}
+ <section class="panel food-stock" aria-labelledby="food-stock-title">
+  <header><h3 id="food-stock-title">Namirnice</h3>
+         <button class="btn nutrition-primary receipt-trigger" type="button" aria-haspopup="dialog"
+           onclick={()=>openReceipt()} disabled={loading||busy}>
+           {@render receiptIcon()} <span>Zaprimi namirnicu</span>
+         </button>
+  </header>
  {#if stockOverview && stockOverview.lowStock.length}
    <article class="panel">
      <h3>Upozorenja zaliha</h3>
@@ -1339,7 +1340,8 @@
      </ul>
    </article>
  {/if}
- <div class="nutrition-grid">{#each inventoryLots as lot (lot.id)}<article class="panel"><h3>{lot.name}</h3><strong class="nutrition-value">{lot.quantity} <small>{lot.unit}</small></strong><p>{locationLabels[lot.location]}</p><p>Raspoloživo {lot.availableQuantity??'—'} {lot.unit}</p><p class="quiet">Primitak ili priprema {lot.receivedOn??'datum nije poznat; zaliha je isključena iz raspoloživosti'}</p><details><summary>Otpad, premještanje ili korekcija</summary><form class="nutrition-form" onsubmit={(e)=>lotAction(e,lot)}><label>Operacija<select name="kind"><option value="waste">Otpad</option><option value="transfers">Premjesti količinu</option><option value="adjustments">Postavi ispravno stanje</option></select></label><label>Količina<input name="quantity" required inputmode="decimal"/></label><label>Lokacija<select name="location">{#each Object.entries(locationLabels) as [k,l]}<option value={k}>{l}</option>{/each}</select></label><label>Razlog<input name="reason" required maxlength="300"/></label><button class="btn" disabled={busy}>Potvrdi promjenu</button></form></details></article>{:else}<article class="panel"><p class="quiet">Nema namirnica na stanju. Odaberi Zaprimi namirnicu za prvi primitak.</p></article>{/each}</div>
+ <div class="nutrition-grid" class:food-scroll={inventoryLots.length>5}>{#each inventoryLots as lot (lot.id)}<article class="panel"><h3>{lot.name}</h3><strong class="nutrition-value">{lot.quantity} <small>{lot.unit}</small></strong><p>{locationLabels[lot.location]}</p><p>Raspoloživo {lot.availableQuantity??'—'} {lot.unit}</p><p class="quiet">Primitak ili priprema {lot.receivedOn??'datum nije poznat; zaliha je isključena iz raspoloživosti'}</p><details><summary>Otpad, premještanje ili korekcija</summary><form class="nutrition-form" onsubmit={(e)=>lotAction(e,lot)}><label>Operacija<select name="kind"><option value="waste">Otpad</option><option value="transfers">Premjesti količinu</option><option value="adjustments">Postavi ispravno stanje</option></select></label><label>Količina<input name="quantity" required inputmode="decimal"/></label><label>Lokacija<select name="location">{#each Object.entries(locationLabels) as [k,l]}<option value={k}>{l}</option>{/each}</select></label><label>Razlog<input name="reason" required maxlength="300"/></label><button class="btn" disabled={busy}>Potvrdi promjenu</button></form></details></article>{:else}<article><p class="quiet">Nema namirnica na stanju. Odaberi Zaprimi namirnicu za prvi primitak.</p></article>{/each}</div>
+ </section>
  {:else if view==='ai-recipes'}
  <article class="panel">
    <h3>AI recepti</h3>
@@ -2036,6 +2038,10 @@
 <style>
  .nutrition-section-actions {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
  .inventory-toolbar .nutrition-section-actions {margin-inline-start:auto}
+ .food-stock{display:grid;gap:12px;min-width:0}
+ .food-stock header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .food-stock header h3{margin:0}
+ .food-scroll{max-height:60dvh;overflow-y:auto;scrollbar-width:thin}
  .receipt-trigger,.receipt-heading {display:flex;align-items:center;gap:.55rem}
  .receipt-trigger svg {flex:none}
  .receipt-dialog {width:min(38rem,calc(100% - 1.5rem))}

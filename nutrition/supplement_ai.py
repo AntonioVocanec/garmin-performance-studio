@@ -76,8 +76,14 @@ class Transcription(Input):
 
 def model_photo(image):
     with Image.open(BytesIO(image)) as original:
-        prepared = ImageOps.exif_transpose(original).convert('RGB')
+        prepared = ImageOps.exif_transpose(original)
         prepared.thumbnail((2200, 2200))
+        if prepared.has_transparency_data:
+            rgba = prepared.convert('RGBA')
+            prepared = Image.new('RGB', rgba.size, 'white')
+            prepared.paste(rgba, mask=rgba.getchannel('A'))
+        else:
+            prepared = prepared.convert('RGB')
         result = BytesIO()
         prepared.save(result, 'JPEG', quality=89)
         return result.getvalue()

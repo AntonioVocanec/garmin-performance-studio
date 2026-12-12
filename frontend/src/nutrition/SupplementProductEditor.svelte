@@ -27,7 +27,7 @@
  const needsUnit=$derived(draft.ingredients.some(row=>!!row.amount&&!row.unit));
  const bases:Record<Declaration['basis'],string>={serving:'Po porciji',unit:'Po jednoj jedinici','100g':'Na 100 g','100ml':'Na 100 ml'};
  const fields:Record<string,string>={name:'Naziv',brand:'Brend',unit:'Jedinica',servingSize:'Veličina porcije',basis:'Osnovica',amount:'Količina'};
- const imageURL=(data:string)=>'data:image/jpeg;base64,'+data;
+ const imageURL=(data:string)=>'data:image/'+(data.startsWith('iVBOR')?'png':'jpeg')+';base64,'+data;
  function asDataURL(blob:Blob):Promise<string>{
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
@@ -40,7 +40,7 @@
   error='';busy=true;result=null;checked=false;
   try{
    if(selection.size>5*1024*1024)throw new Error('Fotografija premašuje 5 MB.');
-   let jpeg:Blob=selection;
+   let upload:Blob=selection;
    if(selection.type!=='image/jpeg'){
     const bitmap=await createImageBitmap(selection);
     try{
@@ -49,12 +49,16 @@
      canvas.width=Math.max(1,Math.round(bitmap.width*scale)); canvas.height=Math.max(1,Math.round(bitmap.height*scale));
      const context=canvas.getContext('2d');
      if(!context)throw new Error('Fotografija nije čitljiva.');
-     context.fillStyle='white';context.fillRect(0,0,canvas.width,canvas.height);
+     context.clearRect(0,0,canvas.width,canvas.height);
      context.drawImage(bitmap,0,0,canvas.width,canvas.height);
-     jpeg=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Fotografija nije čitljiva.')),'image/jpeg',.92));
+     const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
+     let format='image/jpeg';
+     for(let i=3;i<pixels.length;i+=4)if(pixels[i]!==255){format='image/png';break}
+     upload=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Fotografija nije čitljiva.')),format,.92));
     }finally{bitmap.close()}
    }
-   if(kind==='front')front=await asDataURL(jpeg);else label=await asDataURL(jpeg);
+   if(upload.size>5*1024*1024)throw new Error('Fotografija premašuje 5 MB.');
+   if(kind==='front')front=await asDataURL(upload);else label=await asDataURL(upload);
   }catch(cause){error=cause instanceof Error?cause.message:'Fotografiju nije moguće otvoriti.'}
   finally{busy=false}
  }
@@ -101,12 +105,12 @@
    <div><strong>Prednja strana</strong>
     <PhotoSourceActions label="Prednja strana" disabled={busy} onpick={image=>file(image,'front')}/>
     {#if front}<img src={imageURL(front)} alt="Prednja strana odabranog proizvoda"/>
-    {:else if initial?.hasFront}<img src={bottlePhoto(initial,'front')} alt="Spremljena prednja strana"/>{/if}
+    {:else if initial?.hasFront}<img src={bottlePhoto(initial,'front',false)} alt="Spremljena prednja strana"/>{/if}
    </div>
    <div><strong>Deklaracija</strong>
     <PhotoSourceActions label="Deklaracija" disabled={busy} onpick={image=>file(image,'label')}/>
     {#if label}<img src={imageURL(label)} alt="Odabrana deklaracija"/>
-    {:else if initial?.hasLabel}<img src={bottlePhoto(initial,'label')} alt="Spremljena deklaracija"/>{/if}
+    {:else if initial?.hasLabel}<img src={bottlePhoto(initial,'label',false)} alt="Spremljena deklaracija"/>{/if}
    </div>
   </div>
   <label class="inline"><input type="checkbox" bind:checked={consent}/> Pošalji obje fotografije OpenAI-ju radi provjere prijepisa.</label>

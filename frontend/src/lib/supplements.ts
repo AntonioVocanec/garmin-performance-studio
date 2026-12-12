@@ -24,8 +24,8 @@ export type SupplementalMicronutrient = MicronutrientTotal & {
     products:{ingredientName?:string; id:string; name:string; meal:string; value:string|null}[]};
 };
 export type DoseResult = {dose:SupplementItem; stockShortage:boolean};
-export const bottlePhoto = (bottle:Bottle,kind:'front'|'thumbnail'|'label') =>
-  '/api/nutrition/supplements/declarations/'+bottle.declarationId+'/photo/'+kind;
+export const bottlePhoto = (bottle:Bottle,kind:'front'|'thumbnail'|'label',display=true) =>
+  '/api/nutrition/supplements/declarations/'+bottle.declarationId+'/photo/'+kind+(display?'?display=true':'');
 
 export function supplementStrength(declaration:Declaration, limit=2):string {
   const basis = declaration.basis==='serving' ? Number(declaration.servingSize)

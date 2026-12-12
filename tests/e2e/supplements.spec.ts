@@ -81,6 +81,7 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
  await expect(micro).toContainText('Dodaci 100 mg');
  await page.locator('.quick-nav a[href="#nutrition-inventory"]').click();
  await expect(stock.getByText('58 kaps.',{exact:true})).toBeVisible();
+ await stock.getByRole('listitem').filter({hasText:'QA Multivitamin'}).locator('summary').click();
  await stock.getByRole('button',{name:'Ispravi stanje'}).click();
  const adjust=page.getByRole('dialog',{name:'Ispravi stanje'});
  await adjust.getByLabel('Koliko stvarno imaš?').fill('0');
@@ -112,11 +113,12 @@ test('photo review stores both photos and lets the user correct the single draft
  const jpeg=async (color:string,caption:string)=>Buffer.from(await page.evaluate(({color,caption})=>{
   const c=document.createElement('canvas');c.width=640;c.height=480;const ctx=c.getContext('2d')!;
   ctx.fillStyle=color;ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#101010';ctx.font='36px serif';ctx.fillText(caption,30,70);
-  return c.toDataURL('image/jpeg').split(',')[1];
+  if(color!=='#ffffff')ctx.clearRect(0,0,100,100);
+  return c.toDataURL(color==='#ffffff'?'image/jpeg':'image/png').split(',')[1];
  },{color,caption}),'base64');
  const front=await jpeg('#84bf99','QA foto brend');
  const declaration=await jpeg('#ffffff','Vitamin B12 2,5 µg / 2 kapsule');
- await editor.getByLabel('Prednja strana',{exact:true}).setInputFiles({name:'front.jpg',mimeType:'image/jpeg',buffer:front});
+ await editor.getByLabel('Prednja strana',{exact:true}).setInputFiles({name:'front.png',mimeType:'image/png',buffer:front});
  await editor.getByLabel('Deklaracija',{exact:true}).setInputFiles({name:'label.jpg',mimeType:'image/jpeg',buffer:declaration});
  await editor.getByLabel('Pošalji obje fotografije').check();
  await editor.getByRole('button',{name:'Provjeri deklaraciju AI-jem'}).click();
@@ -133,15 +135,24 @@ test('photo review stores both photos and lets the user correct the single draft
  const product=stock.getByRole('listitem').filter({hasText:'QA foto mineral'});
  await expect(product).toHaveCount(1);
  await expect(product.locator('img')).toBeVisible();
- await product.getByRole('button',{name:'Pogledaj deklaraciju'}).click();
- const viewer=page.getByRole('dialog',{name:'Deklaracija · QA foto mineral'});
+ await product.getByRole('button',{name:'Fotografije · QA foto mineral'}).click();
+ const viewer=page.getByRole('dialog',{name:'QA foto mineral'});
+ await expect(viewer.locator('img')).toHaveAttribute('src',/photo\/front/);
+ await viewer.getByLabel('Prikaži izvornu fotografiju').check();
+ const png=await page.request.get((await viewer.locator('img').getAttribute('src'))!);
+ expect(png.headers()['content-type']).toBe('image/png');
+ await viewer.getByRole('button',{name:'Deklaracija'}).click();
+ await expect(viewer.locator('img')).toHaveAttribute('src',/photo\/label/);
  const url=await viewer.locator('img').getAttribute('src');
  expect(await (await page.request.get(url!)).body()).toEqual(declaration);
  await viewer.getByRole('slider').focus();
  await viewer.getByRole('slider').press('End');
- await expect.poll(()=>viewer.getByRole('region',{name:'Pomicanje deklaracije'}).evaluate(el=>el.scrollWidth-el.clientWidth)).toBeGreaterThan(0);
+ await expect.poll(()=>viewer.getByRole('region',{name:'Pomicanje fotografije'}).evaluate(el=>el.scrollWidth-el.clientWidth)).toBeGreaterThan(0);
+ await viewer.getByRole('button',{name:'Prednja strana'}).click();
+ await expect(viewer.getByRole('slider')).toHaveValue('100');
+ await expect(viewer.locator('img')).toHaveAttribute('src',/photo\/front/);
  await viewer.getByRole('slider').press('Escape');
- await expect(product.getByRole('button',{name:'Pogledaj deklaraciju'})).toBeFocused();
+ await expect(product.getByRole('button',{name:'Fotografije · QA foto mineral'})).toBeFocused();
 });
 
 
@@ -331,4 +342,34 @@ test('two supplementary doses fit on one row and keep the declaration available'
   await expect(copper).toContainText('Dodaci 4 mg');
   expect(await copper.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
  }
+});
+
+test('stock limits the visible list, keeps two compact columns and groups food below it', async ({page})=>{
+ await mockDashboardApi(page);
+ const catalogue=Array.from({length:9},(_,i)=>({
+  id:'qa-'+i,productId:'qa-'+i,declarationId:'test-'+i,hasFront:false,hasLabel:false,stock:'119',
+  declaration:{name:'Mineral '+i,brand:'QA',unit:'capsule',servingSize:'1',basis:'serving',
+   ingredients:[{name:i===0?'JakoDugačakNeprekinutiNazivSastojka':'Magnezij',amount:'15',unit:'mg'}]}
+ }));
+ await page.route('**/api/nutrition/supplements/catalogue',route=>route.fulfill({json:{ok:true,data:catalogue}}));
+ await page.goto('/#nutrition-inventory');
+ const list=page.getByRole('list',{name:'Spremljeni dodaci'});
+ const food=page.getByRole('region',{name:'Namirnice',exact:true});
+ await expect(food.getByRole('button',{name:'Zaprimi namirnicu'})).toHaveCount(1);
+ await expect(list.locator(':scope > li')).toHaveCount(9);
+ for(const width of [320,360,390,430,768,1366,1920]){
+  await page.setViewportSize({width,height:844});
+  await expect.poll(()=>list.evaluate(el=>{
+   const boxes=Array.from(el.children,n=>n.getBoundingClientRect());
+   return el.scrollWidth-el.clientWidth<2 && el.scrollHeight>el.clientHeight &&
+    boxes[5].top>=el.getBoundingClientRect().bottom-1 &&
+    (window.innerWidth<350 || boxes[0].top===boxes[1].top);
+  })).toBe(true);
+  expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+ }
+ await list.locator('summary').last().click();
+ await expect(list.getByRole('button',{name:'Ažuriraj deklaraciju'})).toBeVisible();
+ expect(await list.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+ await food.getByRole('button',{name:'Zaprimi namirnicu'}).click();
+ await expect(page.getByRole('dialog',{name:'Prijem namirnica'})).toBeVisible();
 });

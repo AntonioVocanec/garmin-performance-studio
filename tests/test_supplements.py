@@ -192,6 +192,43 @@ class SupplementTests(unittest.TestCase):
             zero, = supplement_micros([dict(name='Vitamin D3', amount='0', unit=unit)])
             self.assertEqual((zero['unit'], zero['value']), ('ug', '0'))
 
+    def test_transparent_package_and_legacy_display_only(self):
+        from base64 import b64encode
+        from io import BytesIO
+        from PIL import Image
+        from types import SimpleNamespace
+        from nutrition.supplement_routes import package_images, display_photo
+        from nutrition.supplement_ai import model_photo
+
+        def encode(image, fmt):
+            output = BytesIO()
+            image.save(output, fmt)
+            return output.getvalue()
+
+        for background, fmt in [('transparent', 'PNG'), ('white', 'JPEG')]:
+            image = Image.new('RGBA' if fmt == 'PNG' else 'RGB', (160, 320),
+                              (0, 0, 0, 0) if fmt == 'PNG' else background)
+            image.paste('red', (60, 60, 100, 100))
+            image.paste('blue', (40, 100, 120, 260))
+            image.paste('white', (50, 130, 110, 190))
+            raw = encode(image, fmt)
+            data = b64encode(raw).decode()
+            result = package_images(SimpleNamespace(front=data, label=data))
+            self.assertEqual(result['front'], raw)
+            self.assertEqual(result['label'], raw)
+            for preview in [result['thumbnail'], display_photo(raw)]:
+                with Image.open(BytesIO(preview)) as render:
+                    self.assertLess(render.width, 160)
+                    self.assertEqual(render.mode, 'RGBA')
+                    self.assertEqual(render.getpixel((0, 0))[3], 0)
+                    self.assertEqual(render.getpixel((render.width//2, render.height//2))[3], 255)
+            with Image.open(BytesIO(model_photo(raw))) as ai:
+                self.assertEqual(ai.format, 'JPEG')
+                self.assertGreater(min(ai.getpixel((0, 0))), 245)
+
+        camera = encode(Image.new('RGB', (180, 320), 'gray'), 'JPEG')
+        self.assertEqual(display_photo(camera), camera)
+
     def test_exact_package_photos_are_bound_to_declaration_revision(self):
         import base64
         from io import BytesIO
