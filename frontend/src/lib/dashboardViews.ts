@@ -211,7 +211,6 @@ export function initializeDashboardViews(): void {
     panels.set(view.id, panel);
   }
 
-  const footer = main.querySelector<HTMLElement>(":scope > .footer");
   const dock = document.createElement("div");
   dock.className = "navigation-dock";
   scrollRoot.after(dock);
@@ -505,7 +504,7 @@ export function initializeDashboardViews(): void {
   arrangeGroups("overview");
   for (const view of views) {
     const panel = panels.get(view.id);
-    if (panel) main.insertBefore(panel, footer ?? null);
+    if (panel) main.append(panel);
   }
 
   quickNavLinks.replaceChildren();
@@ -662,7 +661,7 @@ export function initializeDashboardViews(): void {
   window.addEventListener("keydown", (event) => {
     if (followingOverviewEnd || ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) noteUserScroll();
     // Ctrl+End can arrive while the open day report is still mounting.
-    // Follow the footer only until the next interaction or view change.
+    // Follow the end of the panel only until the next interaction or view change.
     if (event.key==="End" && event.ctrlKey && event.target===scrollRoot && activeView==="overview") {
       const panel=panels.get(activeView);
       if (!panel) return;

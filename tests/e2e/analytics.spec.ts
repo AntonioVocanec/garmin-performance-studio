@@ -63,7 +63,7 @@ function trainingNutritionFixture(day:string, options:{missing?:boolean;mixed?:b
        notable:false,status:'noReference',references:[]},{...pulse,delta:null,count:0,distinctDates:0,notable:false,status:'missingCurrent'}],mixed:false}]};
 }
 
-test('training nutrition labels the result and keeps reference nutrition and selections together',async({page})=>{
+test('training nutrition labels the result and keeps reference nutrition and selections together',async({page},info)=>{
  await mockDashboardApi(page);
  const calls:string[]=[];
  await page.route('**/api/analytics/training-nutrition?**',route=>{
@@ -83,6 +83,9 @@ test('training nutrition labels the result and keeps reference nutrition and sel
  await expect(panel).toContainText('San 7 h 0 min');
  await expect(panel).toContainText('1 h 18 min manje od medijana');
  await expect(panel).toContainText('40 g više od medijana');
+ expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+ await panel.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+ await page.screenshot({path:info.outputPath('training-320.png'),animations:'disabled'});
  await panel.getByText('Referentna trčanja, dnevnik i pokrivenost',{exact:true}).click();
  await expect(panel.getByRole('link',{name:'Ranije slično trčanje'})).toBeVisible();
  await expect(panel).toContainText('Zobene pahuljice · 48 g');

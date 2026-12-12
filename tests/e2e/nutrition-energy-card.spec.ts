@@ -77,9 +77,11 @@ for (const [width,kcal,target,remaining,caption] of [
     }else if(width===1440){
       await expect(workouts).toContainText('nema zabilježenih treninga');
     }else{
+      await expect(workouts).not.toContainText('Ukupno za trening');
+      await expect(workouts).not.toContainText('kretanje izvan treninga');
       await expect(workouts.getByRole('listitem')).toHaveText([
-        /^\s*Road Cycling\s*258 kcal\s*Ukupno za trening\s*$/, /^\s*Jutarnje trčanje\s*0 aktivnih kcal\s*$/,
-        /Trčanje.*403 aktivnih kcal/, /Sobni bicikl.*280 kcal.*Ukupno za trening/, /Dugačak.*0 aktivnih kcal/, /Indoor cardio.*Kalorije nisu dostupne/,
+        /^\s*Road Cycling\s*258 kcal\s*$/, /^\s*Jutarnje trčanje\s*0 aktivnih kcal\s*$/,
+        /Trčanje.*403 aktivnih kcal/, /Sobni bicikl.*280 kcal/, /Dugačak.*0 aktivnih kcal/, /Indoor cardio.*Kalorije nisu dostupne/,
       ]);
       expect(await workouts.locator('svg').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-activity-icon')))).toEqual(['cycling','running','running','cycling','sauna','activity']);
       await expect(workouts.getByRole('img',{name:'Cestovni biciklizam'})).toBeVisible();

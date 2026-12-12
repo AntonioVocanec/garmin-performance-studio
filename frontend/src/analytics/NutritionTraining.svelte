@@ -152,14 +152,16 @@
 {/snippet}
 
 <details class="panel analytics-panel nutrition-wide" id="nutrition-training-context" bind:open>
- <summary><strong>Prehrana oko treninga</strong></summary>
+ <summary class="context-heading"><strong>Prehrana oko treninga</strong>
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+ </summary>
  {#if error}
   <p role="alert">Pregled trenutačno nije dostupan. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>
  {:else if open&&!report}
   <p role="status">Učitavanje lokalnih podataka…</p>
  {:else if open&&report}
   {#if report.workouts.length>1}
-   <label>Trčanje <select aria-label="Odaberi trčanje" value={selected?.run.id} onchange={event=>{id=event.currentTarget.value;treadmill=false}}>
+   <label class="run-choice">Trčanje <select aria-label="Odaberi trčanje" value={selected?.run.id} onchange={event=>{id=event.currentTarget.value;treadmill=false}}>
     {#each report.workouts as workout (workout.run.id)}<option value={workout.run.id}>{workout.run.name||'Trčanje'}</option>{/each}
    </select></label>
   {/if}
@@ -173,7 +175,7 @@
     <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
     {#if treadmill}<p class="quiet">Nagib, kalibracija i identitet trake mogu biti nepotvrđeni.</p>{/if}
    {/if}
-   <p class="quiet">Usporedba s prethodnih {report.windowDays} dana</p>
+   <h4>Usporedba s prethodnih {report.windowDays} dana</h4>
    {#if selected.mixed}<p><strong>Mješovit rezultat</strong></p>{/if}
    <dl class="evidence performance">
     {#each selected.groups as group (group.metric)}
@@ -259,12 +261,15 @@
 </details>
 
 <style>
- h4 {margin:.8rem 0 .25rem}
- .evidence {margin:.5rem 0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.5rem}
- .evidence > div {border:1px solid var(--line);border-radius:.6rem;padding:.55rem .65rem;min-width:0;overflow-wrap:anywhere}
- dt,small {color:var(--muted);font-size:var(--text-detail)}
- dd {margin:.15rem 0 0;font-variant-numeric:tabular-nums}
- dd small {display:block}
+ #nutrition-training-context {padding-block:.55rem;overflow-wrap:anywhere}
+ #nutrition-training-context>.context-heading {display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:48px;font-size:1.08rem;letter-spacing:-.015em;border:0}
+ .context-heading svg {color:var(--cyan);flex:none}
+ details[open]>.context-heading svg {transform:rotate(180deg)}
+ .run-choice {margin:.75rem 0 0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.8rem}
+ h4 {margin:1rem 0 .4rem}
+ dt,small {font-size:var(--text-detail)}
+ dd {font-size:1.06rem;font-weight:650}
+ dd small {font-weight:400}
  label.belt {display:flex;align-items:center;gap:.45rem;margin-top:.5rem;min-height:44px}
  label.belt input {width:20px;min-height:20px}
  .reference-list {padding-inline-start:1.2rem}

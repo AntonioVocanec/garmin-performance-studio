@@ -235,7 +235,7 @@ test.describe('Nutrition chart day coverage', () => {
     await expect(weight).toContainText('78,9');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
   });
-  test('weight chart shows the last measured date when the selected range is empty',async({page})=>{
+  test('shows only the dated weight outside the range and restores the chart for matching dates',async({page})=>{
     await mockDashboardApi(page);
     await page.setViewportSize({width:320,height:680});
     await page.route('**/api/nutrition/trends/weight?**',route=>{
@@ -260,15 +260,16 @@ test.describe('Nutrition chart day coverage', () => {
       await expect(weight).toContainText('80,5 kg');
       await expect(weight.locator('time')).toHaveAttribute('datetime','2026-01-12');
       await expect(weight).toContainText('Nema vaganja u odabranom razdoblju.');
-      await expect(weight.locator('canvas')).toBeVisible();
+      await expect(weight.locator('canvas')).not.toBeVisible();
     }
     await page.getByRole('button',{name:'1 godina',exact:true}).click();
     await expect(weight).toContainText('mjerenja: 1');
+    await expect(weight.locator('canvas')).toBeVisible();
     await expect(weight.getByText('Zadnje Garminovo vaganje')).toHaveCount(0);
     await setDate('2025-03-31');
     await expect(weight).toContainText('81,3 kg');
     await expect(weight.locator('time')).toHaveAttribute('datetime','2024-06-05');
-    await expect(weight.locator('canvas')).toBeVisible();
+    await expect(weight.locator('canvas')).not.toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(321);
   });
 

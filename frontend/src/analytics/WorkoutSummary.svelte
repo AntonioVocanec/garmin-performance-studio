@@ -11,26 +11,30 @@
  <div class="heading">
   <time datetime={date}>{formatter.format(new Date(date+'T12:00:00Z'))}</time>
   <h4>{name}</h4>
-  {#if action}{@render action()}{/if}
  </div>
  <dl aria-label="Mjerenja treninga">
   {#if tempo !== null}<div><dt>Tempo</dt><dd>{tempo}</dd></div>{/if}
   {#if pulse !== null}<div><dt>Puls</dt><dd>{pulse}</dd></div>{/if}
   {#if effort !== null}<div><dt>Napor</dt><dd>{effort} <small>RPE</small></dd></div>{/if}
  </dl>
+ {#if action}<div class="action">{@render action()}</div>{/if}
 </header>
 
 <style>
- .workout {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem 2rem;
-   padding:clamp(1rem,2.4vw,1.8rem);margin:.75rem 0 1.25rem;border-radius:1rem;
-   background:linear-gradient(115deg,color-mix(in srgb,var(--mint) 12%,var(--surface)),var(--surface) 75%);
-   border:1px solid color-mix(in srgb,var(--mint) 24%,var(--line))}
- .heading {flex:1 1 19rem;min-width:0}
- time {color:var(--mint);font-size:.875rem}
- .heading h4 {font-size:clamp(1.15rem,2.2vw,1.65rem);line-height:1.22;margin:.35rem 0;letter-spacing:-.025em}
- .heading :global(a) {display:inline-flex;align-items:center;min-height:44px}
- dl {display:flex;flex-wrap:wrap;gap:.8rem 1.25rem;margin:0}
- dl div {display:grid;align-content:start;gap:.15rem}
- dt,small {font-size:.8rem;color:var(--muted)}
- dd {font-size:1.1rem;font-weight:650;margin:0;white-space:nowrap}
+ .workout {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.45rem 1.4rem;align-items:center;
+   margin:1rem 0;padding:.75rem 0;font-variant-numeric:tabular-nums}
+ .heading {min-width:0;overflow-wrap:anywhere}
+ time {color:var(--mint);font-size:var(--text-detail);font-weight:600}
+ .heading h4 {font-size:clamp(1.15rem,2vw,1.42rem);line-height:1.28;margin:.3rem 0 0;letter-spacing:-.02em}
+ .action :global(a) {display:inline-flex;align-items:center;min-height:44px;color:var(--cyan);text-underline-offset:.2rem}
+ dl {display:flex;flex-wrap:wrap;gap:.6rem 1rem;margin:0}
+ dl div {display:grid;align-content:start;gap:.2rem;padding-left:.8rem;border-left:2px solid var(--line)}
+ dt,small {font-size:var(--text-detail);color:var(--muted)}
+ dd {white-space:nowrap;font-size:1.1rem;font-weight:650;margin:0}
+ @media(max-width:850px) {
+  .workout {grid-template-columns:minmax(0,1fr);margin:.5rem 0;padding:.6rem 0 .25rem;gap:.75rem}
+  dl {gap:.6rem;justify-content:space-between}
+  dl div {padding:0;border:0}
+  dd {font-size:.98rem}
+ }
 </style>

@@ -54,7 +54,6 @@
  const lastKnown=$derived(historyThroughDate.at(-1)??(weight?.latest&&weight.latest.date<=date?weight.latest:null));
  const latest=$derived(filteredWeight.at(-1)??lastKnown);
  const showSingleReference=$derived(filteredWeight.length===0&&latest!==null);
- const weightPoints=$derived(showSingleReference&&latest?[latest]:filteredWeight);
  const change=$derived(filteredWeight.length>1&&latest ? latest.weightKg-filteredWeight[0].weightKg : null);
  const chartGoal=$derived(goals.find(goal=>!goal.cancelledOn&&goal.startedOn<=date&&(!goal.completedOn||goal.completedOn>=start)));
  const energyPoints=$derived(dailyEnergy(days??[],(periodIndex===0?energy?.history:expenditure?.history)??[],energy));
@@ -121,11 +120,8 @@
      target:Number(chartGoal.targetKg),
      baseline:chartGoal.startedOn>=start?Number(chartGoal.startKg):undefined,
    }:undefined;
-   const weightRange=showSingleReference&&latest
-     ? {start:shift(latest.date,-1),end:shift(latest.date,1)}
-     : {start,end:date};
-   charts?.renderNutritionSeries('nutrition-weight-chart',weightPoints,[{key:'weightKg',label:'Tjelesna masa',color:'#69d7ef'}],
-     'kg',showSingleReference?'Zadnje Garminovo vaganje':'Garminova vaganja','records',{weightRange,weightGoal});
+   charts?.renderNutritionSeries('nutrition-weight-chart',filteredWeight,[{key:'weightKg',label:'Tjelesna masa',color:'#69d7ef'}],
+     'kg','Garminova vaganja','records',{weightRange:{start,end:date},weightGoal});
  });
  $effect(()=>{
    if(!mounted)return;
@@ -167,20 +163,21 @@
  }
 </script>
 
-<div bind:this={host} class="nutrition-grid">
+<div bind:this={host} class="nutrition-grid trends">
  <article class="panel nutrition-wide">
-   <h3>Tjelesna masa</h3>
+   <header><h3>Tjelesna masa</h3>
+     {#if latest}<span>Garmin · <time datetime={latest.date}>{formatDate(latest.date)}</time></span>{/if}
+   </header>
    {#if weight===null}
      <p class="quiet" role="status">Učitavam Garminova vaganja…</p>
    {:else if latest}
      <div class="weight-summary">
        <strong class="nutrition-value">{fmt(latest.weightKg,1)} <small>kg</small></strong>
        {#if showSingleReference}
-         <span>Zadnje Garminovo vaganje · <time datetime={latest.date}>{formatDate(latest.date)}</time></span>
          <span>{weight.historyAvailable===false?'Povijest za odabrano razdoblje trenutačno nije dostupna.':
            latest.date<start?'Nema vaganja u odabranom razdoblju.':'Prikaz pojedinačnog mjerenja.'}</span>
        {:else}
-         <span>{formatDate(latest.date)} · Garmin Connect · mjerenja: {filteredWeight.length}</span>
+         <span>Broj mjerenja: {filteredWeight.length}</span>
          {#if change!==null}<span>{change>0?'+':''}{fmt(change,1)} kg u odnosu na prvo vaganje u razdoblju</span>{/if}
        {/if}
      </div>
@@ -189,41 +186,41 @@
    {:else}
      <p class="quiet">Nema spremljenih Garminovih vaganja do odabranog datuma.</p>
    {/if}
-   <div hidden={!weightPoints.length}><div id="nutrition-weight-chart"></div></div>
+   <div hidden={!filteredWeight.length}><div id="nutrition-weight-chart"></div></div>
    <WeightGoals bind:goals refresh={goalRefresh}/>
  </article>
  <div class="panel nutrition-wide range">
-   <fieldset>
-     <legend>Razdoblje trendova</legend>
+   <fieldset aria-labelledby="trends-period">
+     <header>
+       <h3 id="trends-period">Razdoblje trendova</h3>
+       <span aria-live="polite">{formatDate(start)} – {formatDate(date)}</span>
+     </header>
      <div class="periods">
        {#each periods as option,index (option.label)}
-         <button type="button" class="btn" aria-pressed={periodIndex===index} onclick={()=>periodIndex=index}>{option.label}</button>
+         <button type="button" class="btn" aria-pressed={periodIndex===index} onclick={()=>periodIndex=index}>{option.label.split(' ')[0]} <span>{option.label.split(' ')[1]}</span></button>
        {/each}
      </div>
    </fieldset>
-   <p class="quiet" aria-live="polite">{formatDate(start)} – {formatDate(date)}</p>
  </div>
  {#if diaryFailed}<p class="nutrition-wide error" role="alert">Dnevni zbrojevi trenutačno nisu dostupni.</p>
  {:else if days===null}<p class="nutrition-wide quiet" role="status">Učitavam dnevne zbrojeve…</p>{/if}
  <article class="panel nutrition-wide">
-   <h3>Makronutrijenti · {period.label}</h3>
-   <p class="quiet">Prosjek dnevno iz evidentiranih unosa. Usporedba koristi ciljeve koji su vrijedili na datume unosa.</p>
-   <fieldset class="metric-options">
-     <legend>Odaberi nutrijent za graf</legend>
+   <header><h3>Makronutrijenti · {period.label}</h3><span>Dnevni prosjek</span></header>
+   <fieldset class="metric-options" aria-label="Odaberi nutrijent za graf">
      <div class="metrics">
        {#each summaries as summary (summary.key)}
          <button type="button" class="btn metric" aria-pressed={metricKey===summary.key} onclick={()=>metricKey=summary.key}>
-           <span>{summary.label}</span>
-           <strong>{summary.key==='fiber'?fiberText(summary.value,summary.partial>0,summary.estimated>0)+(summary.value===null?'':' dnevno'):summary.value===null?'Nema podataka':fmt(summary.value)+' g dnevno'}</strong>
+           <span class="nutrient">{summary.label}</span>
+           <strong>{summary.key==='fiber'?fiberText(summary.value,summary.partial>0,summary.estimated>0).replace(' g','\u00a0g'):summary.value===null?'Nema podataka':fmt(summary.value)+' g'}{#if summary.value!==null}<span class="sr">{' dnevno'}</span>{/if}</strong>
            {#if summary.target!==null}<small>Cilj {summary.key==='fiber'?fiberText(summary.target):fmt(summary.target)+' g'}</small>{/if}
            {#if summary.status.text}
              <small class:positive={summary.status.color==='#81dfac'} class:over={summary.status.color==='#ff9c9c'}>
                {summary.status.text}{summary.difference!==null&&Math.abs(summary.difference)>=.5?' · '+fmt(Math.abs(summary.difference))+' g':''}
              </small>
            {/if}
-           <small>Podaci za {summary.available} / {days?.length??0} dana</small>
-           {#if summary.partial}<small>Djelomičan unos za {summary.partial} dana</small>{/if}
-           {#if summary.reported}<small>Prema zapisima za {summary.reported} dana</small>{/if}
+           <small class="coverage"><span class="sr">{'Podaci za '}</span>{summary.available} / {days?.length??0} dana</small>
+           {#if summary.partial}<small>Djelomično{summary.partial===summary.available?'':' · '+summary.partial+' dana'}</small>{/if}
+           {#if summary.reported}<small>Prema zapisima{summary.reported===summary.available?'':' · '+summary.reported+' dana'}</small>{/if}
            {#if summary.compared>0&&summary.compared<summary.available}<small>Usporedba za {summary.compared} dana</small>{/if}
          </button>
        {/each}
@@ -236,17 +233,16 @@
    <div id="nutrition-macro-chart"></div>
  </article>
  <article class="panel nutrition-wide">
-   <h3>Unos i potrošnja · {period.label}</h3>
-   <p class="quiet">{periodIndex===0
-     ? 'Stupci prikazuju dnevni unos, a isprekidana linija Garminovu potrošnju. Obojeni vrh označava višak na potvrđenim danima s dovršenom procjenom potrošnje.'
-     : 'Lokalni dnevnik i službeni Garmin ukupni podaci. Praznine ostaju praznine.'}</p>
+   <header><h3>Unos i potrošnja · {period.label}</h3><span>{groupedLabel??'Po danima'} · kcal</span></header>
    {#if periodIndex!==0&&expenditure===null}<p class="quiet" role="status">Učitavam Garminovu potrošnju…</p>
    {:else if expenditure?.status==='unavailable'}<p class="quiet">Garminova potrošnja trenutačno nije dostupna.</p>
    {:else if expenditure?.status==='partial'}<p class="quiet">Garminova potrošnja dostupna je za dio razdoblja.</p>{/if}
    <div id="nutrition-energy-chart"></div>
+   {#if periodIndex===0}
+    <p class="quiet chart-key">Dio iznad potrošnje označen je samo za potvrđene dane s konačnom potrošnjom.</p>
+   {/if}
    <section class="energy-comparison" aria-labelledby="energy-comparison-title">
-   <h4 id="energy-comparison-title">Kalorije prema cilju i potrošnji</h4>
-   <p class="quiet">Dnevni prosjeci za potvrđene dane s dostupnim podacima.</p>
+   <h4 id="energy-comparison-title">Dnevni prosjek za potvrđene dane</h4>
    <div class="nutrition-grid energy-results">
      <div role="group" aria-labelledby="intake-goal-title">
        <h5 id="intake-goal-title">Unos prema osobnom cilju</h5>
@@ -270,20 +266,56 @@
 </div>
 
 <style>
+ .trends {container-type:inline-size;font-variant-numeric:tabular-nums}
+ header {display:flex;align-items:baseline;gap:.25rem .75rem;justify-content:space-between;flex-wrap:wrap;margin-bottom:.85rem}
+ header h3 {margin:0}
+ header span,.weight-summary span,.metric small {font-size:var(--text-detail);color:var(--muted)}
+ .weight-summary {display:flex;align-items:center;gap:.35rem 1rem;flex-wrap:wrap}
+ .weight-summary strong {line-height:1.15;white-space:nowrap}
  .range fieldset,.metric-options {border:0;padding:0;margin:0;min-width:0}
- .range legend,.metric-options legend {font-weight:700;margin-bottom:.6rem}
- .periods {display:flex;flex-wrap:wrap;gap:.45rem}
- .periods [aria-pressed=true] {border-color:var(--cyan);color:var(--cyan)}
- .weight-summary {display:flex;align-items:baseline;gap:.35rem 1rem;flex-wrap:wrap}
- .weight-summary span {font-size:var(--text-detail);color:var(--muted)}
- .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:.5rem;margin-bottom:.7rem}
- .metric {display:grid;align-content:start;gap:.22rem;text-align:start}
- .metric[aria-pressed=true] {border-color:var(--cyan)}
- .metric small {color:var(--muted);font-size:var(--text-detail)}
- .metric .positive {color:#81dfac}
- .metric .over {color:#ff9c9c}
+ .periods {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:.25rem;gap:.2rem;background:var(--bg);border-radius:.9rem}
+ .periods button {padding:.25rem .1rem;border:1px solid transparent;color:var(--muted);background:transparent;font-weight:600;line-height:1.25}
+ .metrics {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.6rem;margin-bottom:.9rem}
+ .sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .metrics .metric {display:flex;box-shadow:none;background:var(--surface);flex-direction:column;align-items:flex-start;gap:.18rem;text-align:start;padding:.85rem;line-height:1.35;min-width:0;border-radius:.85rem}
+ .metric .nutrient {font-weight:600}
+ .metric strong {font-size:1.24rem;margin:.13rem 0}
+ .metric .coverage {margin-top:auto;padding-top:.4rem;font-variant-numeric:tabular-nums}
+ .metric .positive {color:var(--mint)}
+ .metric .over {color:var(--rose)}
+ .periods [aria-pressed=true],.metrics .metric[aria-pressed=true] {
+   border-color:color-mix(in srgb,var(--cyan) 40%,var(--line));
+   background:color-mix(in srgb,var(--cyan) 8%,var(--surface));box-shadow:inset 0 -2px var(--cyan)}
+ .periods [aria-pressed=true],.metric[aria-pressed=true] .nutrient {color:var(--cyan)}
+ .periods button:hover,.metrics .metric:hover {border-color:var(--cyan)}
  .energy-comparison {margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
- .energy-comparison h4,.energy-results h5 {margin:0 0 .35rem}
- .energy-results {margin:.75rem 0}
- .energy-results>div {padding:.75rem;border:1px solid var(--line);border-radius:.5rem}
+ .energy-comparison h4,.energy-results h5,.energy-results p {margin:0}
+ .energy-results {margin:.9rem 0;gap:1.2rem}
+ .energy-results>div {display:grid;gap:.3rem;align-content:start;padding-left:.9rem;border-left:3px solid var(--cyan)}
+ .energy-results>div+div {border-color:var(--mint)}
+ .energy-results h5 {font-size:.9rem;color:var(--muted);font-weight:500}
+ .energy-results strong {font-size:1.1rem;line-height:1.28}
+ .energy-comparison details {border-top:1px solid var(--line)}
+ .energy-comparison summary {align-items:center}
+ .energy-comparison summary::after {content:'+';color:var(--cyan);font-size:1.2rem}
+ .energy-comparison details[open] summary::after {content:'−'}
+ .chart-key {margin-top:.7rem}
+ @container (max-width:70rem) {
+  .metrics {grid-template-columns:repeat(3,minmax(0,1fr))}
+ }
+ @container (max-width:36rem) {
+  .metrics {grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+  .metrics .metric {padding:.65rem}
+  .metric strong {font-size:1.08rem}
+  .periods button {font-size:.87rem;display:block}
+  .periods button span {display:block;font-weight:500;font-size:.8rem}
+ }
+ @container (max-width:20rem) {
+  .periods {display:flex;flex-wrap:wrap}
+  .periods button {flex:1 1 30%}
+  .metrics .metric {padding:.5rem}
+ }
+ @container (max-width:17rem) {
+  .metrics {grid-template-columns:1fr}
+ }
 </style>

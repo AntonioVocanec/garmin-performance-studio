@@ -55,7 +55,7 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   expect(rect!.y+rect!.height).toBeLessThanOrEqual(height);
   expect(rect!.y+rect!.height).toBeCloseTo(height,0);
   expect(rect!.x).toBe(0);expect(rect!.width).toBe(width);
-  expect(await page.locator('.footer').evaluate(e=>e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(rect!.y);
+  expect(await page.locator('main.shell > .dashboard-view:visible').evaluate(e=>e.getBoundingClientRect().bottom)).toBeLessThanOrEqual(rect!.y);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   await links.first().click();await page.evaluate(()=>document.getElementById('app-content')!.scrollTo(0,0));
   await page.screenshot({path:info.outputPath('navigation.png'),animations:'disabled'});

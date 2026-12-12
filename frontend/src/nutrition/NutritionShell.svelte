@@ -12,6 +12,7 @@
  import {nutritionApi as api,readProfile,readDiary,type prepareDiary,validateShoppingPreview,type ShoppingPreviewItem,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Shopping,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
+ import TrendEnergy from './TrendEnergy.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
  import {readPhotoDraft,savePhotoDraft} from '../lib/mealPhotoDraft';
  import DailyMicronutrients from './DailyMicronutrients.svelte';
@@ -328,10 +329,6 @@
  const portionCards=$derived(stockDate===date?lots.filter(l=>l.batch_id):[]);
  const prepBody=$derived({recipeVersionId:prepRecipe,portions:prepQuantity,location:prepLocation,asOf:date,cookedMass:prepMass||null,scheduleId,optionalIngredientPositions:[...prepOptionalPositions].sort((a,b)=>a-b)});
  const shownRecipes=$derived(recipes.filter(r=>r.name.toLocaleLowerCase('hr').includes(search.toLocaleLowerCase('hr'))&&(!recipeFilter||r.tags.includes(recipeFilter))));
- const balance=$derived(
-   diary?.date===date && energy?.date===date && diary.nutrients.kcal!=null && energy.totalCalories!=null
-     ? Number(diary.nutrients.kcal)-energy.totalCalories : null
- );
  async function load(forceEnergy=false){
    if(!active||!date)return;
    const requestedDate=date,revision=contextRevision;
@@ -1367,17 +1364,7 @@
    {/if}
  </div>
  {:else if view==='trends' && date}
- <article class="panel">
-   <h3>Garmin energetski kontekst · odabrani dan</h3>
-   <p class="quiet"><time datetime={date}>{date}</time> · {energy==null?'Učitavanje':energy.totalCalories==null?'Nedostupno':energy.provisional?'Potrošnja do zadnje sinkronizacije':energy.status==='partial'?'Djelomični Garminovi podaci':'Dostupno'}</p>
-   <strong class="nutrition-value">{fmt(energy?.totalCalories,0)} <small>kcal ukupno</small></strong>
-   <p>Aktivno {fmt(energy?.activeCalories,0)} kcal · mirovanje {fmt(energy?.restingCalories,0)} kcal</p>
-   {#if diary?.date===date}
-     <p>Uneseno {fmt(diary.nutrients.kcal,0)} kcal · {diary.complete?'Dnevnik je potpun':'Dnevnik je nepotpun'}</p>
-     <p>Razlika (unos − potrošnja): {fmt(balance,0)} kcal</p>
-   {/if}
-   {#if energy?.localEstimate!=null}<p class="quiet">Procjena ukupne potrošnje do kraja dana · ≈{fmt(energy.localEstimate,0)} kcal</p>{/if}
- </article>
+ <TrendEnergy {date} {energy} {diary}/>
  {#await import('./NutritionCharts.svelte')}
    <p role="status">Učitavam trendove…</p>
  {:then charts}

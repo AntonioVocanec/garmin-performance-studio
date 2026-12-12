@@ -63,7 +63,7 @@
  }
 </script>
 
-<section class="weight-goals" aria-label="Cilj tjelesne mase">
+<section class="weight-goals" class:compact={!active&&!editing&&!loading} aria-label="Cilj tjelesne mase">
  <h4>Cilj tjelesne mase</h4>
  {#if active}
    <p><strong>{fmt(active.targetKg,2)} kg</strong> · {Number(active.targetKg)<Number(active.startKg)?'Smanjenje mase':'Povećanje mase'}</p>
@@ -114,6 +114,10 @@
 
 <style>
  .weight-goals {border-top:1px solid var(--line);margin-top:.7rem;padding-top:1rem}
+ .compact {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem 1rem;justify-content:space-between;padding-top:.65rem}
+ .compact h4 {margin:0;font-size:.95rem}
+ .compact :is(details,p) {flex-basis:100%}
+ .compact button {color:var(--cyan)}
  .weight-goals form {max-width:28rem}
  .weight-goals ul {padding-inline-start:1.2rem}
  .completed {color:#81dfac}

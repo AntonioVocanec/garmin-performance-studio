@@ -73,13 +73,12 @@
               <span>{name}</span>
               <span class="workout-reading">
                 {#if workout.activeCalories!=null}<strong>{fmt(workout.activeCalories)} aktivnih kcal</strong>
-                {:else if workout.calories!=null}<strong>{fmt(workout.calories)} kcal</strong><small>Ukupno za trening</small>
+                {:else if workout.calories!=null}<strong title="Ukupne kalorije aktivnosti">{fmt(workout.calories)} kcal</strong>
                 {:else}<small>Kalorije nisu dostupne</small>{/if}
               </span>
             </li>
           {/each}
         </ul>
-        <p>Garminove dnevne aktivne kalorije uključuju i kretanje izvan treninga.</p>
         {#if workoutEnergy.workoutStatus==='partial'}<p>Popis treninga može biti nepotpun.</p>{/if}
       {:else}
         <p>{workoutEnergy?.workoutStatus==='available'?'Garmin za ovaj dan nema zabilježenih treninga.':workoutEnergy?.availabilityReason==='timeout'?'Garmin nije odgovorio na vrijeme. Podatke možeš osvježiti.':'Popis Garmin treninga trenutačno nije dostupan.'}</p>

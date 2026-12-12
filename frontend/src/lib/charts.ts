@@ -63,6 +63,8 @@ export function renderNutritionSeries(
   const coverage = options.bucketsLabel ?? (rowKind === "days" ? dayCoverageLabel(normalized.length, valueCount) : undefined);
   const description = `${title}.${coverage ? ` ${coverage}.` : ""} ${normalized.map(point => `${formatRange(point)}. ${describePoint(point)}.`).join(" ")}`;
   const { weightRange, weightGoal, intakeStack } = options;
+  // This renderer also supplies the Lab. Only nutrition panels use the compact legend.
+  const nutrition = id.startsWith("nutrition-");
   const target = prepareTarget(id, normalized, description, 220, valueCount, weightRange || options.allowSingle ? 1 : 2);
   const inspectorTarget = target ?? targetFor(id);
   if (inspectorTarget) {
@@ -92,14 +94,16 @@ export function renderNutritionSeries(
           `${escapeTooltip(item.label)}: <b>${escapeTooltip(formatValue(point, item.key))}</b>`).join("<br/>")}`;
       },
     },
-    legend: { bottom: 0, textStyle: { color: "#94a9ae" }, selectedMode: !intakeStack },
-    grid: { left: 48, right: 16, top: 20, bottom: 55 },
+    legend: { bottom: 0, textStyle: { color: "#94a9ae" }, selectedMode: !intakeStack,
+      ...(nutrition ? {itemWidth: 18, itemHeight: 11} : {}) },
+    // Reserve room for a second legend row even after resizing a wide chart to phone width.
+    grid: { left: 48, right: 16, top: 20, bottom: nutrition && !weightRange ? 74 : 55 },
     useUTC: Boolean(weightRange),
     xAxis: weightRange
-      ? { type: "time", min: weightRange.start, max: weightRange.end, axisLabel: { color: "#94a9ae", formatter: (value: number) => shortDate(new Date(value).toISOString()) } }
+      ? { type: "time", min: weightRange.start, max: weightRange.end, minInterval: 86400000, axisLabel: { hideOverlap: true, color: "#94a9ae", formatter: (value: number) => shortDate(new Date(value).toISOString()) } }
       : { type: "category", data: normalized.map(point => shortDate(point.date)), axisLabel: { color: "#94a9ae" } },
     yAxis: {
-      type: "value", name: unit, scale: Boolean(weightRange), minInterval: unit === "kg" ? undefined : 1, axisLabel: { color: "#94a9ae" }, splitLine: { lineStyle: { color: "#24363e" } },
+      type: "value", name: unit, scale: Boolean(weightRange), minInterval: unit === "kg" ? undefined : 1, axisLabel: { color: "#94a9ae", ...(nutrition ? {formatter: (value: number) => value.toLocaleString("hr-HR")} : {}) }, splitLine: { lineStyle: { color: "#24363e" } },
       ...(weightGoal ? {
         min: ({min}: {min:number})=>Math.floor(Math.min(min,weightGoal.target,weightGoal.baseline??min))-.5,
         max: ({max}: {max:number})=>Math.ceil(Math.max(max,weightGoal.target,weightGoal.baseline??max))+.5,
