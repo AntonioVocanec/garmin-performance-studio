@@ -1,15 +1,16 @@
-<script module lang="ts">
- let lastWindow='auto';
- let lastSelection:{date:string;id:string;treadmill:boolean}|null=null;
-</script>
-
 <script lang="ts">
+ import {onMount} from 'svelte';
+ import './run-analysis.css';
+ import {viewIsActive} from '../lib/dashboardViews';
+ import {dailyRevision,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
+ import {analysisTarget} from '../lib/selectedRun';
  import {diaryCarbContrast} from '../lib/diaryCarbContrast';
  import RunContext from './RunContext.svelte';
+ import RunConditions from './RunConditions.svelte';
  import RunInterpretation from './RunInterpretation.svelte';
  import WorkoutSummary from './WorkoutSummary.svelte';
  import NutritionPatterns from './NutritionPatterns.svelte';
- import {analytics,hoursMinutes,numberText as fmt} from '../lib/analyticsApi';
+ import {analytics,dashboardSnapshot,hoursMinutes,numberText as fmt,selectedDate} from '../lib/analyticsApi';
 
  import RunFuel from './RunFuel.svelte';
  import {mealLabels} from '../lib/nutritionApi';
@@ -20,13 +21,13 @@
  type Report={date:string;latestRunDate?:string|null;start:string;windowDays:number;food:Food;usual?:Usual;runDayFood?:Food;context:Context;workouts:Workout[];
    coverage:{completeDays:number;expectedDays:number;selectedDayComplete:boolean}};
 
- let {date,revision,sourceRefresh}:{date:string;revision:number;sourceRefresh:number}=$props();
+ let date=$state(selectedDate()),revision=$state(dailyRevision()),sourceRefresh=$state(0);
  let open=$state(true),report=$state<Report|null>(null), error=$state(false), retry=$state(0);
  let patterns=$state<NutritionPatterns>();
- let period=$state(lastWindow);
- let id=$state(lastSelection?.id??'');
- let selectionDay=$state(lastSelection?.date??'');
- let treadmill=$state(lastSelection?.treadmill??false);
+ let period=$state('auto');
+ let id=$state('');
+ let selectionDay=$state('');
+ let treadmill=$state(false);
  const requestBelt=$derived(treadmill && selectionDay===date);
  const selected=$derived(report?.workouts.find(w=>w.run.id===id)??report?.workouts[0]);
  const primary=$derived(selected?.groups.find(g=>g.notable)??selected?.groups.find(g=>g.delta!==null));
@@ -42,13 +43,49 @@
  };
  const healthNames:Record<string,string>={hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna'};
 
+ onMount(()=>{
+   const panel=document.querySelector<HTMLDetailsElement>('#run-analysis-panel')!;
+   const input=document.querySelector<HTMLInputElement>('#date')!;
+   const events=new AbortController();
+   const {signal}=events;
+   let snapshot=dashboardSnapshot;
+   function sync(){
+     if(!viewIsActive('performance'))return;
+     open=panel.open;
+     if(!open)return;
+     const day=selectedDate();
+     if(snapshot!==dashboardSnapshot && snapshot?.date===day && dashboardSnapshot?.date===day)sourceRefresh++;
+     snapshot=dashboardSnapshot;
+     date=day;
+     revision=dailyRevision();
+   }
+   panel.addEventListener('toggle',sync,{signal});
+   input.addEventListener('change',sync,{signal});
+   window.addEventListener('dashboard:navigation',sync,{signal});
+   window.addEventListener('analytics:dashboard',sync,{signal});
+   const stop=onRemoteNutritionChange(sync);
+   sync();
+   return ()=>{events.abort();stop()};
+ });
+
+ // The link in activity details can be clicked before this module is loaded.
+ $effect(()=>{
+   const target=$analysisTarget;
+   if(!target||!open)return;
+   if(target.date===date){
+     id=target.activityId;
+     selectionDay=date;
+     treadmill=false;
+   }
+   analysisTarget.set(null);
+ });
+
  $effect(()=>{
    revision;sourceRefresh;retry;
    const day=date, belt=requestBelt;
    report=null;error=false;
    if(!open)return;
    const controller=new AbortController();
-   lastWindow=period;
    const query=new URLSearchParams({day,window:period});
    if(belt)query.set('treadmill','true');
    void analytics<Report>('/training-nutrition?'+query,controller.signal).then(result=>{
@@ -68,10 +105,6 @@
      }
    }).catch(()=>{if(!controller.signal.aborted)error=true});
    return ()=>controller.abort();
- });
-
- $effect(()=>{
-   if(selectionDay===date && id)lastSelection={date,id,treadmill};
  });
 
  function selectDay(day:string){
@@ -158,10 +191,7 @@
  </dl>
 {/snippet}
 
-<details class="panel analytics-panel nutrition-wide" id="nutrition-training-context" bind:open>
- <summary class="context-heading"><strong>Prehrana oko treninga</strong>
-  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
- </summary>
+<div class="analysis">
  {#if error}
   <p role="alert">Pregled trenutačno nije dostupan. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>
  {:else if open&&!report}
@@ -179,6 +209,7 @@
      {#snippet action()}<a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:selected!.run}))}>Otvori detalje aktivnosti</a>{/snippet}
    </WorkoutSummary>
    <RunContext run={selected.run}/>
+   <RunConditions activityId={selected.run.id} activityType={selected.run.type} revision={sourceRefresh}/>
    {#if selected.run.type==='treadmill_running'}
     <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
     {#if treadmill}<p class="quiet">Nagib, kalibracija i identitet trake mogu biti nepotvrđeni.</p>{/if}
@@ -306,14 +337,10 @@
   </details>
   <NutritionPatterns bind:this={patterns} {date} {revision} {sourceRefresh} subtype={selected?.run.type} treadmill={requestBelt}/>
  {/if}
-</details>
+</div>
 
 <style>
- #nutrition-training-context {padding-block:.55rem;overflow-wrap:anywhere}
- #nutrition-training-context>.context-heading {display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:48px;font-size:1.08rem;letter-spacing:-.015em;border:0}
- .context-heading svg {color:var(--cyan);flex:none}
- details[open]>.context-heading svg {transform:rotate(180deg)}
- #nutrition-training-context :global(.workout){margin:.2rem 0;padding:.3rem 0;gap:.2rem 1rem}
+ .analysis :global(.workout){margin:.2rem 0;padding:.3rem 0;gap:.2rem 1rem}
  .comparison-header,.next{display:flex;align-items:center;justify-content:space-between;gap:.35rem 1rem;flex-wrap:wrap}
  .comparison-header h4{margin:0}
  .next{font-size:var(--text-detail);margin:0 0 .4rem}
@@ -329,5 +356,5 @@
  label.belt input {width:20px;min-height:20px}
  .reference-list {padding-inline-start:1.2rem}
  .reference-list p {margin:.2rem 0 .55rem}
- details details {margin-top:.7rem}
+ .analysis>details {margin-top:.7rem}
 </style>

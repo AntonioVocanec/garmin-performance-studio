@@ -358,6 +358,12 @@ export async function mockDashboardApi(page: import("@playwright/test").Page, op
     return route.fulfill({response});
   });
   await page.route("**/api/weather/forecast", route => route.fulfill({ json: { days: [], stale: false } }));
+  await page.route("**/api/activities/*/conditions", route => route.fulfill({json:{
+    ok: true, activityId: new URL(route.request().url()).pathname.split('/').at(-2),
+    weather: {status:'unavailable', source:null, temp:null, humidity:null, rain:null, wind:null, direction:null, gust:null},
+    wind: {status:'unavailable', coverage:0, headMeters:0, tailMeters:0, crossMeters:0, calmMeters:0},
+    segments: [], reason: 'Za ovo trčanje nema podataka o vremenu.',
+  }}));
   const dashboardDates: string[] = [];
   const journalWrites: Record<string, unknown>[] = [];
   const lifeEventWrites: Record<string, unknown>[] = [];

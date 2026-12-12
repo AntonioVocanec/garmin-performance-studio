@@ -1,0 +1,215 @@
+import {expect, test, type Page, type Route} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+
+test.use({serviceWorkers:'block'});
+
+test('activity link opens the correct run on its own date even with two runs',async({page})=>{
+  // Keep the link still during the pointer click. training-scroll.spec.ts covers animated scrolling.
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.clock.setFixedTime(new Date('2026-11-02T09:00:00Z'));
+  await mockDashboardApi(page);
+  const days:string[]=[];
+  await page.route('**/api/analytics/training-nutrition?**',route=>{
+    const date=new URL(route.request().url()).searchParams.get('day')!;
+    days.push(date);
+    const metric={value:null,knownSum:null,total:0,covered:0,estimated:false};
+    const food={date:'2026-10-30',complete:false,entryCount:0,targets:{},
+      metrics:{carbs:{...metric,unit:'g',recorded:metric},kcal:{...metric,unit:'kcal'}}};
+    return route.fulfill({json:{ok:true,date,start:food.date,windowDays:7,food,
+      context:{metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},
+        previousTraining:{date:food.date,load:null,activityCoverage:false,activityCount:0}},
+      workouts:['1001','1002'].map(id=>({run:{id,type:'running',date,name:'Trčanje '+id,isRun:true,
+        paceSecondsPerKm:312,avgHeartRate:139,rpe:null},groups:[],mixed:false,verdict:'unavailable'})),
+      coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true}}});
+  });
+  await page.goto('/#activity-details');
+  await page.locator('.activity-select[data-activity-id="1002"]').click();
+  await expect(page.locator('#activity-name')).toHaveText('Run');
+  const link=page.getByRole('link',{name:'Otvori analizu trčanja'});
+  await link.click();
+  await expect(page).toHaveURL(/#run-analysis$/);
+  await expect(page.locator('#date')).toHaveValue('2026-10-31');
+  await expect(page.getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('1002');
+  expect(days).toEqual(['2026-10-31']);
+  await page.locator('#run-analysis').getByRole('link',{name:'Otvori detalje aktivnosti'}).click();
+  await expect(page).toHaveURL(/#activity-details$/);
+  await page.locator('.activity-select[data-activity-id="1001"]').click();
+  await expect(page.locator('#activity-name')).toHaveText('Easy run');
+  await link.click();
+  await expect(page).toHaveURL(/#run-analysis$/);
+  await expect(page.getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('1001');
+});
+
+test('activity panel automatically follows the selected outdoor run only',async({page})=>{
+  await mockDashboardApi(page);
+  const calls:string[]=[];
+  await page.route('**/api/activities/*/conditions',route=>{
+    const id=new URL(route.request().url()).pathname.split('/')[3];
+    calls.push(id);
+    return route.fulfill({json:conditions(id)});
+  });
+  await page.goto('/#activity-details');
+  const region=page.locator('#activity-conditions-root');
+  await page.locator('.activity-select[data-activity-id="1001"]').click();
+  await expect(region.getByText('Dostupno',{exact:true})).toHaveCount(2);
+  await region.locator('summary').click();
+  await expect(region.getByText('U prsa 8,3 km/h')).toBeVisible();
+  await page.locator('.activity-select[data-activity-id="1000"]').click();
+  await expect(region.locator('section')).toHaveCount(0);
+  await page.locator('.activity-select[data-activity-id="1002"]').click();
+  await expect(region.getByText('Dostupno',{exact:true})).toHaveCount(2);
+  expect(calls).toEqual(['1001','1002']);
+});
+
+function conditions(activityId:string){
+  return {
+    ok:true,activityId,reason:null,
+    weather:{status:'available',source:'Open-Meteo · satni model',temp:8.5,humidity:77,rain:0.6,wind:12,direction:0,gust:24},
+    wind:{status:'available',coverage:1,headMeters:900,tailMeters:1000,crossMeters:200,calmMeters:50},
+    segments:[
+      {km:1,meters:1000,coverage:1,head:8.3,cross:2.6,pace:319.6,hr:138,ascent:0},
+      {km:2,meters:1000,coverage:1,head:-4.5,cross:0,pace:304,hr:140,ascent:9},
+      {km:3,meters:150,coverage:1,head:0,cross:1,pace:null,hr:null,ascent:null},
+    ]
+  };
+}
+
+async function openRuns(page:Page,respond:(route:Route,id:string)=>Promise<void>){
+  const date='2026-10-31';
+  await page.clock.setFixedTime(new Date(date+'T09:00:00Z'));
+  await mockDashboardApi(page);
+  const missing={value:null,knownSum:null,total:0,covered:0,estimated:false};
+  const food={date:'2026-10-30',complete:false,entryCount:0,targets:{},
+    metrics:{carbs:{...missing,unit:'g',recorded:missing},kcal:{...missing,unit:'kcal'}}};
+  const context={metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},
+    previousTraining:{date:food.date,load:null,activityCoverage:false,activityCount:0}};
+  const runs=[['301','running'],['302','trail_running'],['303','treadmill_running'],
+    ['304','indoor_running'],['bad-id','running'],['123456789012345678901','running']];
+  const workouts=runs.map(([id,type])=>({
+    run:{id,type,date,name:'Trčanje '+id,isRun:true,paceSecondsPerKm:312,avgHeartRate:139,rpe:null},
+    groups:[],mixed:false,verdict:'unavailable',
+  }));
+  await page.route('**/api/analytics/training-nutrition?**',route=>route.fulfill({json:{
+    ok:true,date,start:'2026-10-24',windowDays:7,food,context,workouts,
+    coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true},
+  }}));
+  const calls:string[]=[];
+  await page.route('**/api/activities/*/conditions**',route=>{
+    const url=new URL(route.request().url());
+    expect(url.search).toBe('');
+    expect(route.request().method()).toBe('GET');
+    const id=url.pathname.split('/')[3];
+    calls.push(id);
+    return respond(route,id);
+  });
+  await page.goto('/#run-analysis');
+  const panel=page.locator('#dashboard-view-performance section#run-analysis #run-analysis-panel');
+  const region=panel.getByRole('region',{name:'Vrijeme i vjetar na ruti'});
+  const select=panel.getByRole('combobox',{name:'Odaberi trčanje'});
+  await expect(select).toHaveValue('301');
+  await expect(select).toBeInViewport();
+  return {calls,panel,select,region,summary:region.locator('summary'),retry:region.getByRole('button',{name:'Ponovno učitaj uvjete'})};
+}
+
+test('outdoor conditions load once before expansion and keep weather, route and kilometre measurements separate',async({page})=>{
+  const {calls,region,summary,panel,retry}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await expect(summary.getByText('Dostupno',{exact:true})).toHaveCount(2);
+  await expect(summary).toContainText('8,5 °C');
+  await expect(summary).toContainText('12 km/h');
+  await expect(summary).toContainText('100 % rute');
+  await expect(summary).toContainText('Najjači vjetar u prsa na 1. km · prosječno 8,3 km/h');
+  await expect(region.getByRole('list')).toHaveCount(0);
+  await expect(retry).toHaveCount(0);
+  await summary.press('Enter');
+  const km=region.getByRole('list',{name:'Uvjeti po kilometrima'}).getByRole('listitem');
+  await expect(km).toHaveCount(3);
+  await expect(region).toContainText('0,6 mm');
+  await expect(region).toContainText('cijele sate');
+  await expect(region).toContainText('0°');
+  await expect(region.getByText('Zatišje').locator('..')).toContainText('50 m');
+  await expect(region.getByRole('link',{name:/Open-Meteo/})).toHaveAttribute('href','https://open-meteo.com/');
+  await expect(km.nth(0)).toContainText('U prsa 8,3 km/h');
+  await expect(km.nth(0)).toContainText('Bočno 2,6 km/h');
+  await expect(km.nth(0)).toContainText('5:20 min/km');
+  await expect(km.nth(0)).toContainText('138 bpm');
+  await expect(km.nth(0).getByText('0 m',{exact:true})).toBeVisible();
+  await expect(km.nth(1)).toContainText('U leđa 4,5 km/h');
+  await expect(km.nth(1)).toContainText('Bočno 0 km/h');
+  await expect(km.nth(2)).toContainText('150 m');
+  await expect(km.nth(2).getByText('—',{exact:true})).toHaveCount(3);
+  for(const width of [320,390,768,1366]){
+    await page.setViewportSize({width,height:844});
+    expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+    expect(await region.evaluate(el=>[el,...el.querySelectorAll('li,summary,dl')].every(n=>n.scrollWidth<=n.clientWidth+1))).toBe(true);
+    expect(await summary.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  }
+  await summary.press('Space');
+  await expect(km).toHaveCount(0);
+  expect(calls).toEqual(['301']);
+});
+
+test('a retry can recover weather before route wind, without treating missing data as calm',async({page})=>{
+  let attempts=0;
+  const {region,retry,summary}=await openRuns(page,(route,id)=>{
+    attempts++;
+    const data=conditions(id);
+    if(attempts===1)return route.fulfill({status:503,json:{ok:false,error:'Ne prikazuj interni odgovor'}});
+    if(attempts===2)return route.fulfill({json:{...data,reason:'Nema zapisa smjera kretanja.',
+      weather:{...data.weather,temp:0,rain:0},
+      wind:{status:'unavailable',coverage:0,headMeters:0,tailMeters:0,crossMeters:0,calmMeters:0},
+      segments:[{...data.segments[0],coverage:0,head:null,cross:null}] }});
+    if(attempts===3)return route.fulfill({json:{...data,weather:{...data.weather,status:'partial',rain:null},
+      wind:{...data.wind,status:'partial',coverage:0.75,calmMeters:0},
+      segments:[{...data.segments[0],coverage:0.75}] }});
+    return route.fulfill({json:data});
+  });
+  await expect(region.getByRole('alert')).toBeVisible();
+  await expect(region).not.toContainText('Ne prikazuj interni odgovor');
+  await retry.click();
+  await expect(summary).toContainText('0 °C');
+  await expect(summary.getByText('Dostupno',{exact:true})).toBeVisible();
+  await expect(summary.getByText('Nedostupno',{exact:true})).toBeVisible();
+  await summary.click();
+  await expect(region).toContainText('0 mm');
+  await expect(region).toContainText('Nema zapisa smjera kretanja.');
+  await expect(region).toContainText('Vjetar nije poznat');
+  await expect(region).not.toContainText('Zatišje');
+  await expect(region).not.toContainText('U prsa');
+  await retry.click();
+  await expect(summary.getByText('Djelomično',{exact:true})).toHaveCount(2);
+  await expect(summary).not.toContainText('Najjači vjetar');
+  await expect(region).toContainText('Pokriveno 75 %');
+  await expect(region.getByText('Kiša',{exact:true}).locator('..')).toContainText('—');
+  await expect(region).not.toContainText('Zatišje');
+  await retry.click();
+  await expect(summary.getByText('Dostupno',{exact:true})).toHaveCount(2);
+  await expect(retry).toHaveCount(0);
+  expect(attempts).toBe(4);
+});
+
+test('changing runs drops delayed results and skips indoor runs and invalid identifiers',async({page})=>{
+  let release!:()=>void;
+  const wait=new Promise<void>(resolve=>{release=resolve});
+  const {calls,region,select,summary}=await openRuns(page,async(route,id)=>{
+    const data=conditions(id);
+    if(id==='301')await wait;
+    else data.weather.temp=17;
+    await route.fulfill({json:data});
+  });
+  await expect.poll(()=>calls.slice()).toEqual(['301']);
+  await select.selectOption('302');
+  await expect(summary).toContainText('17 °C');
+  release();
+  await summary.click();
+  await expect(region.getByRole('list')).toBeVisible();
+  await expect(summary).toContainText('17 °C');
+  await expect(region).not.toContainText('8,5 °C');
+  for(const id of ['303','304','bad-id','123456789012345678901']){
+    await select.selectOption(id);
+    await expect(region).toHaveCount(0);
+  }
+  await select.selectOption('302');
+  await expect(summary).toContainText('17 °C');
+  await expect(region.getByRole('list')).toHaveCount(0);
+  expect(calls).toEqual(['301','302','302']);
+});

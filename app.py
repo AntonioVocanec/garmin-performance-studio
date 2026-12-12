@@ -10,7 +10,7 @@ import threading
 from typing import Annotated, Literal
 from urllib.parse import unquote
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -620,6 +620,13 @@ def get_selected_pace_pulse(activity_id:str,snapshot:str,start:float,end:float):
     except ValueError as exc:
         raise HTTPException(422,str(exc)) from exc
     return {**report,'ok':True,'snapshotId':snapshot}
+
+
+@app.get("/api/activities/{activity_id}/conditions", tags=["activities"])
+def get_run_conditions(activity_id: str, response: Response) -> dict[str, object]:
+    from studio_analytics.run_conditions import conditions
+    response.headers["Cache-Control"] = "private, no-store"
+    return conditions(_catalog_activity(activity_id), _detail_paths(activity_id), core.safe_call)
 
 
 @app.get("/api/activities/{activity_id}", tags=["activities"])

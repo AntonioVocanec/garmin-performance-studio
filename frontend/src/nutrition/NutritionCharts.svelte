@@ -8,7 +8,6 @@
  import TrendComparison from './TrendComparison.svelte';
  import {closed,diaryCarbs,type DiaryDay} from '../lib/trendComparison';
  import WeightGoals from './WeightGoals.svelte';
- import NutritionTraining from '../analytics/NutritionTraining.svelte';
 
  type Weight={date:string;weightKg:number};
  type TrendSource<T>={status:'available'|'partial'|'unavailable';history:T[]};
@@ -254,7 +253,6 @@
    </details>
    </section>
  </article>
- <NutritionTraining {date} {revision} {sourceRefresh}/>
 </div>
 
 <style>

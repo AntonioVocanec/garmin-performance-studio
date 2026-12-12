@@ -51,8 +51,8 @@ async function start(page:Page,state?:Parameters<typeof fixture>[0]){
     if(params.get('window')==='7')result.windowDays=7;
     return route.fulfill({json:result});
   });
-  await page.goto('/#nutrition-trends');
-  const panel=page.locator('#nutrition-training-context');
+  await page.goto('/#run-analysis');
+  const panel=page.locator('#dashboard-view-performance section#run-analysis #run-analysis-panel');
   await expect(panel).toContainText(state==='rest'?'Nema evidentiranog trčanja':'Lagano trčanje uz rijeku');
   return panel;
 }
@@ -128,7 +128,7 @@ test('rest day offers the most recent archived run without switching tabs',async
   });
   await panel.getByRole('button',{name:/Prikaži zadnje trčanje/}).click();
   await expect(page.locator('#date')).toHaveValue(date);
-  await expect(page).toHaveURL(/#nutrition-trends$/);
+  await expect(page).toHaveURL(/#run-analysis$/);
   await expect(panel.getByRole('region',{name:'Unos oko trčanja'})).toBeVisible();
 });
 

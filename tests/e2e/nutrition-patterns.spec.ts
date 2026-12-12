@@ -14,8 +14,8 @@ test('patterns only load on disclosure and keep the latest period and date',asyn
   }
   await route.fulfill({response,json:payload}).catch(()=>{});
  });
- await page.goto('/#nutrition-trends');
- const summary=page.locator('summary').filter({hasText:'Povijest prehrane i oporavka'});
+ await page.goto('/#run-analysis');
+ const summary=page.locator('#run-analysis-panel summary').filter({hasText:'Povijest prehrane i oporavka'});
  await expect(summary).toBeVisible();
  expect(calls).toHaveLength(0);
  await summary.focus();await summary.press('Enter');
@@ -31,10 +31,15 @@ test('patterns only load on disclosure and keep the latest period and date',asyn
  const day=await dates.inputValue();
  const prev=new Date(day+'T12:00:00Z');prev.setUTCDate(prev.getUTCDate()-1);
  await panel.getByRole('link',{name:/Otvori dnevnik za/}).click();
- await expect(page.locator('#date')).toHaveValue(prev.toISOString().slice(0,10));
- await page.locator('.navigation-dock a[href="#nutrition-trends"]').click();
+ const previous=prev.toISOString().slice(0,10);
+ await expect(page).toHaveURL(/#nutrition-diary$/);
+ await expect(page.locator('#date')).toHaveValue(previous);
+ await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
+ await page.locator('.navigation-dock a[href="#run-analysis"]').click();
+ await expect(summary).toBeVisible();
  if(!await panel.getByLabel('Razdoblje evidencije').isVisible())await summary.click();
  await expect(panel.getByLabel('Razdoblje evidencije')).toHaveValue('90');
  await expect(panel.getByLabel('Datum oporavka i izvedbe').locator('option')).toHaveCount(90);
+ await expect(panel.getByLabel('Datum oporavka i izvedbe')).toHaveValue(previous);
  await page.unrouteAll({behavior:'wait'});
 });

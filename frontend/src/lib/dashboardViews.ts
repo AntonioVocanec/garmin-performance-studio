@@ -65,6 +65,7 @@ const views: Array<{
     links: [
       { id: "performance-plan", label: "Plan", items: ["plan-and-execution", "training-patterns"] },
       { id: "activity-details", label: "Aktivnosti", items: ["gear-activity-disclosure"] },
+      { id: "run-analysis", label: "Analiza trčanja" },
       { id: "training-load", label: "Opterećenje" },
       { id: "running-comparison", label: "Usporedbe" },
       { id: "training-trends", label: "Trendovi", items: ["weekly-plan-disclosure", "performance-trends-disclosure"] },
@@ -771,7 +772,8 @@ export function initializeDashboardViews(): void {
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
     const anchor = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
     if (!anchor) return;
-    const targetId = decodeURIComponent(anchor.hash.slice(1));
+    const rawId = decodeURIComponent(anchor.hash.slice(1));
+    const targetId = rawId === "nutrition-training-context" ? "run-analysis" : rawId;
     const nextView = sectionViews[targetId];
     if (!nextView) return;
     event.preventDefault();
@@ -789,6 +791,10 @@ export function initializeDashboardViews(): void {
   const restoreLocation = () => {
     let targetId = "";
     try { targetId = decodeURIComponent(location.hash.slice(1)); } catch { targetId = location.hash.slice(1); }
+    if (targetId === "nutrition-training-context") {
+      targetId = "run-analysis";
+      history.replaceState(history.state, "", "#" + targetId);
+    }
     // Keep retired nutrition links on the same tab as the startup gate.
     // The nutrition shell also reads the raw hash to select its subsection.
     if (targetId.startsWith("nutrition-") || targetId === "view-nutrition") {

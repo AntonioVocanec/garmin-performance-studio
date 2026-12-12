@@ -1,7 +1,10 @@
 import {expect, test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
-test('a direct Trends visit opens the linked reference, then the selected run on a cached return', async ({page}) => {
+// Keep the direct navigation and cached return on the same mocked API in WebKit.
+test.use({serviceWorkers:'block'});
+
+test('a direct run analysis visit opens the linked reference, then the selected run on a cached return', async ({page}) => {
   const day = '2026-10-31';
   await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
   await mockDashboardApi(page);
@@ -33,6 +36,11 @@ test('a direct Trends visit opens the linked reference, then the selected run on
     workouts:[{run,groups:[pace,pulse],mixed:false,verdict:'inconclusive'}],
   }}));
   const requests:string[] = [];
+  const conditions:string[] = [];
+  await page.route('**/api/activities/*/conditions', route => {
+    conditions.push(new URL(route.request().url()).pathname.split('/')[3]);
+    return route.fallback();
+  });
   await page.route('**/api/activities/*', route => {
     const id = new URL(route.request().url()).pathname.split('/').pop()!;
     requests.push(id);
@@ -41,18 +49,22 @@ test('a direct Trends visit opens the linked reference, then the selected run on
     return route.fulfill({json:{ok:true,activity:{...activity,name:'Detalji · '+activity.name},detail:{}}});
   });
 
-  await page.goto('/#nutrition-trends');
-  const panel = page.locator('#nutrition-training-context');
+  await page.goto('/#run-analysis');
+  const panel = page.locator('#dashboard-view-performance section#run-analysis #run-analysis-panel');
+  await expect(panel.getByRole('link',{name:'Otvori detalje aktivnosti'})).toBeVisible();
   await panel.getByText('Referentna trčanja, dnevnik i pokrivenost',{exact:true}).click();
   await panel.getByRole('link',{name:prior.name}).click();
   await expect(page).toHaveURL(/#activity-details$/);
   await expect(page.locator('#activity-name')).toHaveText('Detalji · '+prior.name);
+  await expect.poll(()=>conditions.at(-1)).toBe(prior.id);
   await expect(page.locator('#activity-date')).toContainText(/24\.\s*10/);
   await expect(page.locator('#date')).toHaveValue(day);
 
   await page.goBack();
+  await expect(page).toHaveURL(/#run-analysis$/);
   await panel.getByRole('link',{name:'Otvori detalje aktivnosti'}).click();
   await expect(page.locator('#activity-name')).toHaveText('Detalji · '+run.name);
+  await expect.poll(()=>conditions.at(-1)).toBe(run.id);
   await expect(page.locator('.activity-select[aria-pressed="true"]')).toHaveAttribute('data-activity-id',run.id);
   expect(requests).toEqual([prior.id,run.id]);
 });

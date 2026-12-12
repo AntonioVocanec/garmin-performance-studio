@@ -16,11 +16,11 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   mount(App, {target: root});
   initializeDashboardViews();
 
-  // Nutrition links fire before the navigation that imports the activity renderer.
+  // A link may fire before navigation has finished importing the activity renderer.
   // Keep the selected run only until that destination renders, never across dates.
   let linkedRun: Record<string, unknown> | undefined;
   document.addEventListener('analytics:activity-select', event => {
-    if (viewIsActive('nutrition') && event instanceof CustomEvent && event.detail?.id) linkedRun = event.detail;
+    if ((viewIsActive('nutrition') || loading) && event instanceof CustomEvent && event.detail?.id) linkedRun = event.detail;
   });
   date.addEventListener('change', () => { linkedRun = undefined; });
   window.addEventListener('dashboard:navigation', () => {
@@ -182,6 +182,14 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   });
   mountOnOpen('performance', 'run-comparison-root', async () => {
     const {default: component} = await import('./analytics/RunComparison.svelte');
+    return target => mount(component, {target});
+  });
+  mountOnOpen('performance', 'run-analysis-root', async () => {
+    const {default: component} = await import('./analytics/RunAnalysis.svelte');
+    return target => mount(component, {target});
+  });
+  mountOnOpen('performance', 'activity-conditions-root', async () => {
+    const {default: component} = await import('./analytics/ActivityConditions.svelte');
     return target => mount(component, {target});
   });
   mountOnOpen('performance', 'weekly-review', async () => {

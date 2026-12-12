@@ -9,6 +9,7 @@ import {overviewDistance, overviewWindow, instructionLines, runnaTimestamp} from
 import {overviewActivity} from '../lib/overviewActivity';
 import {activityRange} from '../lib/activityRange';
 import {renderSessionComparison} from '../lib/sessionPacePulse';
+import {selectRun} from '../lib/selectedRun';
 import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, hasGarminSources, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
 import { delayedDayFeedback } from "../lib/dayLoading";
 import { whenDashboardView } from "../lib/dashboardViews";
@@ -1308,6 +1309,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const aerobicEffect=detail.aerobicTrainingEffect??activity.trainingEffect;
     const extras=[trainingLoad!=null?`Load ${num(trainingLoad,0)}`:"",aerobicEffect!=null?`Aerobic TE ${num(aerobicEffect,1)}`:"",detail.anaerobicTrainingEffect!=null?`Anaerobic TE ${num(detail.anaerobicTrainingEffect,1)}`:""].filter(Boolean);
     const renderId=++activityRender;
+    selectRun(isRun && activity.id ? String(activity.id) : null, activity.type, String(activity.date || "").slice(0,10));
     const displayed=range(isRun&&!loading?detail.sessionPacePulse:undefined);
     const axis=detail.sessionPacePulse?.traceAligned?{duration:detail.sessionPacePulse.elapsedSeconds,
       selection:displayed?.scope==='selected_range'?[displayed.startSeconds,displayed.endSeconds]:null}:null;
@@ -1389,7 +1391,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     id=String(id||"");const activity=providedActivity||visibleActivities.find(item=>String(item.id)===id);if(!activity||!id)return;
     const activityDisclosure=$("activity-details")?.closest("details.section-disclosure");if(activityDisclosure && scrollIntoView){
       activityDisclosure.open=true;
-      deferredSections.get(activityDisclosure.id)?.();
+      // The selected link supplies the activity. Do not fetch the default list row first.
+      deferredSections.get(activityDisclosure.id)?.({selectingActivity:true});
     }
     activityController?.abort();const request=new AbortController();activityController=request;selectedActivityId=id;selectedRow=activity;renderActivityList(visibleActivities,id);
     const cached=activityDetailCache.get(id);
@@ -1581,10 +1584,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   function prepareSection(id, payload, render) {
     const details=$(id);
     if(!details)return;
-    const run=()=>{
+    const run=(options)=>{
       if(!details.open || details.closest("[hidden]") || payload.date!==dateInput.value)return;
       deferredSections.delete(id);
-      render();
+      render(options);
     };
     deferredSections.set(id,run);
     run();
@@ -1605,7 +1608,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     renderWeeklyVolumeSection(t,sources.activities);
     const activityUnavailable=sources.activities?.ok===false,activityUnconfirmedZero=sources.activities?.partial&&Number(t.runCount7d)===0;$("load-7").textContent=activityUnavailable||activityUnconfirmedZero||load==null?"—":num(load,0);$("load-base").textContent=activityUnavailable||activityUnconfirmedZero||t.trainingLoadPrevious21dWeeklyAverage==null?"—":num(t.trainingLoadPrevious21dWeeklyAverage,0);$("load-ratio").textContent=activityUnavailable||activityUnconfirmedZero||t.acuteChronicRatio==null?"—":num(t.acuteChronicRatio,2);$("load-ring").style.setProperty("--ratio-angle",`${activityUnavailable||activityUnconfirmedZero?0:Math.min(1,Math.max(0,(Number(t.acuteChronicRatio)||0)/2))*360}deg`);$("aerobic-effect").textContent=a.trainingEffect==null?"—":`${num(a.trainingEffect,1)} · ${escapeHtml(a.trainingEffectLabel||"")}`;$("anaerobic-effect").textContent=a.anaerobicEffect==null?"—":num(a.anaerobicEffect,1);
     const zones=t.heartRateZones7d||[],zoneColors=["#58c7bb","#70c9a1","#aedb7c","#efc66f","#ef9185"];$("zone-bars").innerHTML=zones.some(z=>z.seconds>0)?zones.map((z,i)=>`<div class="zone-row"><span>Z${z.zone}</span><div class="zone-track"><i style="width:${Math.max(0,Math.min(100,Number(z.percentage)||0))}%;--zone-color:${zoneColors[i]}"></i></div><span class="zone-time">${duration(z.seconds)}</span></div>`).join(""):'<div class="quiet">Podaci o vremenu u zonama nisu dostupni u sažetku ovih aktivnosti.</div>';
-    prepareSection("gear-activity-disclosure",payload,()=>{
+    prepareSection("gear-activity-disclosure",payload,(options)=>{
       const activities=n.activities||[],activityRows=sources.activities?.ok===false?[]:(activities.length?activities:(a.id?[a]:[])).slice(0,12);
       const priorId=activityDay===payload.date ? selectedActivityId : activityResume?.id;
       // A linked reference may be older than the twelve rows in the activity list.
@@ -1616,6 +1619,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       activityResume=null;
       activityDay=payload.date;
       activityController?.abort();activityDetailCache.clear();visibleActivities=activityRows;
+      if(options?.selectingActivity)return;
       if(choice?.id)void selectActivity(choice.id,false,choice);
       else {
         selectedActivityId=null;selectedRow=null;

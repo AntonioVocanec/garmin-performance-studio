@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
 test('health history loads a real selected range and exposes gaps and coverage on mobile',async({page})=>{
@@ -63,6 +63,14 @@ function trainingNutritionFixture(day:string, options:{missing?:boolean;mixed?:b
        notable:false,status:'noReference',references:[]},{...pulse,delta:null,count:0,distinctDates:0,notable:false,status:'missingCurrent'}],mixed:false}]};
 }
 
+const runPanel = (page:Page) => page.locator('#dashboard-view-performance section#run-analysis #run-analysis-panel');
+
+async function openRunAnalysis(page:Page){
+ await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
+ await page.locator('.quick-nav-links').getByRole('link',{name:'Analiza trčanja',exact:true}).click();
+ await expect(page).toHaveURL(/#run-analysis$/);
+}
+
 test('training nutrition labels the result and keeps reference nutrition and selections together',async({page},info)=>{
  await mockDashboardApi(page);
  const calls:string[]=[];
@@ -73,9 +81,8 @@ test('training nutrition labels the result and keeps reference nutrition and sel
  });
  await page.setViewportSize({width:320,height:820});
  await page.goto('/');await page.locator('#date').fill('2026-11-01');await page.locator('#date').press('Tab');
- await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
- await page.getByRole('link',{name:'Trendovi',exact:true}).click();
- const panel=page.locator('#nutrition-training-context');
+ await openRunAnalysis(page);
+ const panel=runPanel(page);
  await expect(panel).toContainText('Mješovit rezultat');
  await expect(panel).toContainText('Osjetno brži · 12 s/km');
  await expect(panel).toContainText('Osjetno viši · 4 bpm');
@@ -110,7 +117,7 @@ test('training nutrition labels the result and keeps reference nutrition and sel
  expect(calls.filter(day=>day==='2026-11-02')).toHaveLength(1);
 });
 
-test('nutrition trends retain recorded carbohydrates when the comparison lacks coverage',async({page},info)=>{
+test('run analysis retains recorded carbohydrates when the comparison lacks coverage',async({page},info)=>{
  await page.setViewportSize({width:390,height:844});
  await mockDashboardApi(page);
  const days={
@@ -128,14 +135,14 @@ test('nutrition trends retain recorded carbohydrates when the comparison lacks c
   const previous=day==='2026-07-09'?'2026-07-08':'2026-07-09';
   return route.fulfill({json:trainingNutritionFixture(day,{recordedCarbs:days[previous]})});
  });
- await page.goto('/#nutrition-trends');
+ await page.goto('/');
  const input=page.locator('#date');
- const panel=page.locator('#nutrition-training-context');
+ const panel=runPanel(page);
  for(const [runDay,display,coverage,previous] of [
   ['2026-07-09','309,8','9 od 9','2026-07-08'],
   ['2026-07-10','436','14 od 14','2026-07-09']
  ]){
-  await page.getByRole('link',{name:'Trendovi',exact:true}).click();
+  await openRunAnalysis(page);
   await input.fill(runDay);
   await input.press('Tab');
   await expect(panel).toContainText('Medijan prema dnevnicima '+display+' g · 1 od 1 dnevnika');
@@ -176,11 +183,10 @@ test('nutrition result ignores a delayed selection and provides mobile and deskt
  });
  const dateInput=page.locator('#date');
  const change=async(day:string)=>{await dateInput.fill(day);await dateInput.press('Tab');};
- const panel=page.locator('#nutrition-training-context');
+ const panel=runPanel(page);
  await page.goto('/');
  await change('2026-11-10');
- await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
- await page.getByRole('link',{name:'Trendovi',exact:true}).click();
+ await openRunAnalysis(page);
  await expect.poll(()=>held).toBe(true);
  try{
   await change(cases[0].day);
@@ -261,10 +267,14 @@ test('late health history responses cannot overwrite a newer range',async({page}
  await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');await page.waitForTimeout(350);await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');
 });
 
-test('training nutrition stays on the selected day when the Trendovi range changes',async({page})=>{
+test('nutrition trends leave run analysis unloaded and preserve its date when the range changes',async({page})=>{
  await mockDashboardApi(page);
  const endDay='2026-11-14';
  const requests:string[]=[];
+ const patterns:string[]=[];
+ page.on('request',req=>{
+   if(new URL(req.url()).pathname==='/api/analytics/nutrition-patterns')patterns.push(req.url());
+ });
  await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
  await page.route('**/api/nutrition/trends/weight?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
  await page.route('**/api/nutrition/analytics?**',route=>route.fulfill({json:{ok:true,data:[]}}));
@@ -273,19 +283,49 @@ test('training nutrition stays on the selected day when the Trendovi range chang
    return route.fulfill({json:trainingNutritionFixture(endDay)});
  });
  await page.setViewportSize({width:390,height:844});
- await page.goto('/');
+ await page.goto('/#nutrition-trends');
+ await expect(page.getByRole('tab',{name:'Prehrana',exact:true})).toHaveAttribute('aria-selected','true');
  await page.locator('#date').fill(endDay);
- await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
- await page.getByRole('link',{name:'Trendovi',exact:true}).click();
- const panel=page.locator('#nutrition-training-context');
- await expect(panel).toContainText('Prehrana prethodnog dana · 2026-11-13');
- await expect(panel).toContainText('Odabrano trčanje');
- await expect(panel).toContainText('Osjetno brži · 12 s/km');
+ const nutrition=page.locator('#dashboard-view-nutrition');
+ await expect(nutrition.getByRole('button',{name:'3 mjeseca',exact:true})).toBeVisible();
+ await expect(nutrition.locator('#nutrition-training-context, #run-analysis, #run-analysis-panel')).toHaveCount(0);
+ await expect(nutrition).not.toContainText(/Prehrana oko treninga|Analiza trčanja/);
+ await expect(page.locator('#run-analysis-panel')).toBeHidden();
+ expect(requests).toEqual([]);
  const changed=page.waitForResponse(response=>response.url().includes('/api/nutrition/analytics?'));
  await page.getByRole('button',{name:'3 mjeseca',exact:true}).click();
  await changed;
+ await expect(page.locator('#date')).toHaveValue(endDay);
+ expect(requests).toEqual([]);
+ expect(patterns).toEqual([]);
+ await openRunAnalysis(page);
+ const panel=runPanel(page);
  await expect(panel).toContainText('Prehrana prethodnog dana · 2026-11-13');
+ await expect(panel).toContainText('Odabrano trčanje');
+ await expect(panel).toContainText('Osjetno brži · 12 s/km');
  expect(requests).toEqual(['?day=2026-11-14&window=auto']);
+ expect(patterns).toEqual([]);
+});
+
+test('the retired nutrition training address opens the visible analysis after Activities',async({page})=>{
+ await mockDashboardApi(page);
+ const calls:string[]=[];
+ await page.route('**/api/analytics/training-nutrition?**',route=>{
+   const day=new URL(route.request().url()).searchParams.get('day')!;
+   calls.push(day);
+   return route.fulfill({json:trainingNutritionFixture(day)});
+ });
+ await page.goto('/#nutrition-training-context');
+ await expect(page).toHaveURL(/#run-analysis$/);
+ await expect(page.getByRole('tab',{name:'Trening & Load',exact:true})).toHaveAttribute('aria-selected','true');
+ const link=page.locator('.quick-nav-links a[href="#activity-details"] + a[href="#run-analysis"]');
+ await expect(link).toHaveText('Analiza trčanja');
+ await expect(link).toHaveAttribute('aria-current','location');
+ const section=page.locator('#dashboard-view-performance section#run-analysis');
+ await expect(section.getByText('Analiza trčanja',{exact:true})).toBeVisible();
+ await expect(runPanel(page).getByRole('combobox',{name:'Odaberi trčanje'})).toBeInViewport();
+ await expect(runPanel(page).getByLabel('Usporedno razdoblje')).toBeVisible();
+ expect(calls).toEqual([await page.locator('#date').inputValue()]);
 });
 
 test('fuel context keeps newest window, source labels and separate carb evidence',async({page},info)=>{
@@ -320,8 +360,8 @@ test('fuel context keeps newest window, source labels and separate carb evidence
    evidence:[{day:'2026-12-10',prior:'2026-12-03',intake:310,priorIntake:245,delta:-6}]}];
   await route.fulfill({json:data});
  });
- await page.goto('/#nutrition-trends');
- const panel=page.locator('#nutrition-training-context');
+ await page.goto('/#run-analysis');
+ const panel=runPanel(page);
  const period=panel.getByLabel('Usporedno razdoblje');
  await expect(panel).toContainText('prethodnih 28 dana');
  await expect(panel).toContainText('Vrlo snažno');
