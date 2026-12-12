@@ -44,7 +44,7 @@ test.describe('Nutrition chart day coverage', () => {
     await expect(results.getByRole('group',{name:'Unos prema Garminovoj potrošnji'})).toContainText('3 / 7 dana');
     days[0].nutrients.kcal='1700';
     days[5].nutrients.kcal='2500';
-    await page.getByRole('button',{name:'Osvježi prehranu'}).click();
+    await page.getByRole('button',{name:'Osvježi podatke',exact:true}).click();
     await expect(results.getByRole('group',{name:'Unos prema Garminovoj potrošnji'})).toContainText('100 kcal manje od potrošnje dnevno');
     const energyGraph=page.locator('#nutrition-energy-chart');
     const fills=()=>energyGraph.locator('canvas').first().evaluate(element=>{
@@ -179,7 +179,7 @@ test.describe('Nutrition chart day coverage', () => {
     await settings.getByRole('button',{name:'Spremi cilj mase'}).click();
     await expect(settings).toContainText('početna masa 80 kg');
     await expect(page.locator('#nutrition-weight-chart canvas').first()).toBeVisible();
-    await page.getByRole('button',{name:'Osvježi prehranu'}).click();
+    await page.getByRole('button',{name:'Osvježi podatke',exact:true}).click();
     await expect(settings).toContainText('✓ Ostvaren cilj od 75 kg');
     await settings.getByText('Povijest ciljeva · 1').click();
     await expect(settings).toContainText('ostvareno 28. lis 2026.');

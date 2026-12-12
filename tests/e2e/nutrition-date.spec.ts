@@ -199,9 +199,9 @@ test('rapid date changes ignore late responses and preserve a real zero', async 
   await expect(balance(page)).toHaveText(/ 2\.000 kcal$/);
 });
 
-test('Nutrition refresh reloads the selected energy and rejects missing or mismatched data', async ({page}) => {
+test('Dashboard refresh in Trends reloads the selected energy and rejects missing or mismatched data', async ({page}) => {
   const state = await setup(page);
-  const refresh = page.getByRole('button', {name:'Osvježi prehranu'});
+  const refresh = page.getByRole('button', {name:'Osvježi podatke',exact:true});
   await choose(page, B);
   await expect(balance(page)).toHaveText(/ 300 kcal$/);
   state.totals.set(B, null);

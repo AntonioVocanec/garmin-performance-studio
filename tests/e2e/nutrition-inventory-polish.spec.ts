@@ -17,7 +17,7 @@ test('nutrition profile belongs to Moj dan and receiving food stays in stock', a
   await page.evaluate(id=>location.hash='nutrition-'+id,section);
   await expect(page.getByRole('heading',{name:title,level:2,exact:true})).toBeVisible();
   await expect(profile).toHaveCount(0);
-  const localRefresh=!['consumption','recipes','ai-recipes'].includes(section);
+  const localRefresh=['prep','portions','shopping','catalog','inventory-history'].includes(section);
   await expect(page.getByRole('button',{name:'Osvježi prehranu',exact:true})).toHaveCount(localRefresh?1:0);
   await expect(page.getByRole('button',{name:'Osvježi podatke',exact:true})).toBeVisible();
  }
