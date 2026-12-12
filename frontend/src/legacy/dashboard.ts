@@ -1,4 +1,5 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
+import {finishSourceRefresh} from "../lib/sourceRefresh";
 import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
 import {strideMeters,referenceNote} from '../lib/analyticsApi';
 import { freshDaily, previousDaily, onRemoteNutritionChange } from '../lib/dailyNutritionCache';
@@ -1785,14 +1786,15 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }
   }
   retryDay.onclick=()=>void load(false);
-  const load=async(forceRefresh=false, startup=null)=>{
+  let unfinishedDashboard=null;
+  const load=async(forceRefresh=false, startup=null, recover=false)=>{
     const target=dateInput.value, view=shell.dataset.activeView;
     if(view==="nutrition")return;
     const key="dashboard:"+target;
     const cached=freshDaily(key);
     const snapshot=cached ?? previousDaily(key, 5*60_000) ?? (lastDashboardPayload?.date===target ? lastDashboardPayload : null);
     // A pending day read is shared, but each newly visible view needs its own sources.
-    const sharingDayRead=activeTarget===target && !startup;
+    const sharingDayRead=activeTarget===target && !startup && !forceRefresh;
     loadSecondary(view,target,forceRefresh && !sharingDayRead);
     if(snapshot) {
       present(snapshot);
@@ -1801,7 +1803,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         return;
       }
       showDayState(null);
-      if(cached && !cached.continuation && !forceRefresh && !startup)return;
+      if(cached && !forceRefresh && !startup && !recover)return;
     }
     if(sharingDayRead)return;
     activeController?.abort();
@@ -1830,15 +1832,18 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       $("api-status").className="status";
     }
     try{
-      let payload = await (startup?.response ?? getDashboard(target, forceRefresh, controller.signal));
-      for(let pass=0; ; pass++){
-        if(controller.signal.aborted || target!==dateInput.value)return;
+      const first = recover && unfinishedDashboard?.date===target
+        ? unfinishedDashboard
+        : await (startup?.response ?? getDashboard(target, forceRefresh, controller.signal, undefined, recover));
+      let pass=0;
+      const publish=payload=>{
+        if(controller.signal.aborted || target!==dateInput.value)return false;
         if(payload.date!==target)throw new Error("Datum odgovora ne odgovara odabranom danu.");
         const retained=(snapshot || pass>0) && !hasGarminSources(payload);
         if(shell.dataset.activeView==="nutrition" || retained){
           window.dispatchEvent(new CustomEvent("analytics:archive-updated",{detail:payload}));
         }
-        if(shell.dataset.activeView==="nutrition")return;
+        if(shell.dataset.activeView==="nutrition")return false;
         if(retained){
           showDayState("stale","Garmin trenutačno nije dostupan. Prikazani su posljednji podaci za odabrani dan.");
         }else{
@@ -1847,15 +1852,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
           showDayState(showedSkeleton?"arrived":null);
           window.dispatchEvent(new Event("dashboard:content-updated"));
         }
-        if(pass===0 && startup && initialGate)window.dispatchEvent(new Event("dashboard:initial-ready"));
-        if(!payload.continuation || pass>=3)break;
-        try{
-          payload=await getDashboard(target,false,controller.signal,payload.continuation);
-        }catch{
-          // Keep the already presented snapshot and its per-source availability.
-          break;
-        }
-      }
+        unfinishedDashboard=payload.continuation || payload.continuationDeferred ? payload : null;
+        if(pass++===0 && startup && initialGate)window.dispatchEvent(new Event("dashboard:initial-ready"));
+        return true;
+      };
+      if(!publish(first))return;
+      await finishSourceRefresh(first,controller.signal,
+        token=>getDashboard(target,false,controller.signal,token,true),publish);
     }catch(error){
       if(controller.signal.aborted || target!==dateInput.value)return;
       if(shell.dataset.activeView==="nutrition")return;
@@ -2171,7 +2174,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         || !dateInput.value || activeTarget) return;
     if(document.querySelector("dialog[open]")){resumeAfterDialog=true;return;}
     resumeAfterDialog=false;
-    if (!freshDaily("dashboard:" + dateInput.value)) void load(false);
+    const unfinished=unfinishedDashboard?.date===dateInput.value;
+    if (unfinished || !freshDaily("dashboard:" + dateInput.value)) void load(false,null,unfinished);
   };
   document.addEventListener("close",()=>{if(resumeAfterDialog)refreshVisibleDay()},true);
   document.addEventListener("visibilitychange", refreshVisibleDay);

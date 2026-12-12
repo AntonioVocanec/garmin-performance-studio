@@ -1,5 +1,7 @@
 """Read the existing dashboard source; no independent Garmin credentials."""
 from functools import partial
+from typing import Annotated
+from fastapi import HTTPException, Query
 import json
 from garmin_reads import dashboard_reads
 from datetime import date, timedelta
@@ -227,41 +229,44 @@ def attach_energy_routes(router,core,service,run):
         return run(work)
 
     @router.get('/energy')
-    def energy(date:date,force:bool=False,daily:bool=False,continuation:str|None=None):
+    def energy(date:date,force:bool=False,daily:bool=False,continuation:Annotated[str|None, Query(pattern=r"^[0-9a-f]{32}$")]=None):
         def work():
             try:
                 if daily:
                     params = {'startDate': str(date - timedelta(days=1)), 'endDate': str(date)}
                     source = 'usersummary-service/v2/dailysummaries'
                     if continuation:
-                        jobs = dashboard_reads.resume(('energy', date), continuation)
-                        if jobs is None:
-                            from fastapi import HTTPException
+                        batch = dashboard_reads.resume(('energy', date), continuation)
+                        if batch is None:
                             raise HTTPException(410, "Isteklo je čekanje na prethodno osvježavanje.")
+                        jobs = dashboard_reads.deferred_jobs(batch['jobs'], batch['reads'])
                     else:
-                        jobs = {
-                            'activities': dashboard_reads.submit(('day-activities', date),
-                                partial(core.fetch_activity_history, date, force, since=date)),
-                            'summary': dashboard_reads.submit((source, json.dumps(params, sort_keys=True)),
-                                partial(core.safe_call, source, params, force))
+                        reads = {
+                            'activities': (('day-activities', date),partial(core.fetch_activity_history, date, force, since=date)),
+                            'summary': ((source, json.dumps(params, sort_keys=True)),partial(core.safe_call, source, params, force)),
                         }
+                        jobs = {name: dashboard_reads.submit(*arguments) for name, arguments in reads.items()}
+                        batch = {'jobs': jobs, 'reads': reads, 'force': force}
                     values = dashboard_reads.collect(jobs, 18 if continuation else 0.9)
-                    token = None
-                    if not continuation and any(result.get('_pending') for result in values.values()):
-                        token = dashboard_reads.retain(('energy', date), jobs)
+                    pending = any(result.get('_pending') for result in values.values())
+                    token = (continuation or dashboard_reads.retain(('energy', date), batch, jobs=batch['jobs'])) if pending else None
+                    if continuation and not pending:
+                        dashboard_reads.finish(('energy', date), continuation)
                     activity, summary = values['activities'], values['summary']
-                    if activity.get('status') == 504 and not activity.get('ok'):
+                    if not activity.get('ok') and (activity.get('_pending') or activity.get('status') == 504):
                         activity = core.cached_activity_history(date, activity, since=date)
-                    if summary.get('status') == 504 and not summary.get('ok'):
+                    if not summary.get('ok') and (summary.get('_pending') or summary.get('status') == 504):
                         summary = core._cached_snapshot(core.source_cache_key(source, params), summary)
                     return energy_context({
                         'date': str(date),
                         'sources': {'activities': activity, 'dailySummaries': {**summary, 'fetchedAt': summary.get('_fetchedAt')}},
                         'normalized': {'dailySummary': core.normalize_daily_summary(summary.get('data'), date),
                                        'activitiesOnDate': core.normalize_activities(activity.get('data'), date)},
-                    }, core.iso_today()) | {'continuation':token}
+                    }, core.iso_today()) | {'continuation':token,'continuationDeferred':pending and token is None}
                 payload = core.build_dashboard(date, continuation=continuation) if continuation else core.build_dashboard(date,force_refresh=force)
-                return energy_context(payload,core.iso_today()) | {'continuation':payload.get('continuation')}
-            except core.GarminError:
+                return energy_context(payload,core.iso_today()) | {'continuation':payload.get('continuation'),'continuationDeferred':bool(payload.get('continuationDeferred'))}
+            except core.GarminError as error:
+                if continuation:
+                    raise HTTPException(error.status or 400, str(error)) from error
                 return {'date':str(date),'status':'unavailable','totalCalories':None,'activeCalories':None,'restingCalories':None,'localEstimate':None,'source':'Garmin dailySummaries','fetchedAt':None,'provisional':date==core.iso_today(),'workouts':[],'workoutStatus':'unavailable'}
         return run(work)

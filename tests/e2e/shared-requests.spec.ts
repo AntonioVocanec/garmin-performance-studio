@@ -69,3 +69,53 @@ test('a burst of overlapping reads releases completed entries above the cache li
   await Promise.all(keys.map(key=>dailyRead(key,controller.signal,async()=>1,()=>true)));
   expect(keys.filter(key=>freshDaily(key)!==undefined)).toHaveLength(72);
 });
+
+test('normal, force and distinct continuation flights share only their own request',async()=>{
+  const key='dashboard:2026-03-19', signal=new AbortController().signal;
+  const resolve=new Map<string,(result:number)=>void>();
+  const load=(channel:string,force=true)=>dailyRead(key,signal,
+    ()=>new Promise<number>(done=>resolve.set(channel,done)),()=>true,60_000,force,channel);
+  const normal=load('normal',false), forced=load('force'), a=load('continuation:a'), b=load('continuation:b');
+  const sameB=load('continuation:b');
+  await Promise.resolve();
+  expect([...resolve.keys()]).toEqual(['normal','force','continuation:a','continuation:b']);
+  resolve.get('continuation:b')!(40);
+  expect(await Promise.all([b,sameB])).toEqual([40,40]);
+  resolve.get('continuation:a')!(30);
+  resolve.get('force')!(20);
+  resolve.get('normal')!(10);
+  expect(await Promise.all([normal,forced,a])).toEqual([10,20,30]);
+  expect(freshDaily(key)).toBe(40);
+});
+
+test('registry pressure, repeated 410 and quota responses have bounded recovery',async()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{onLine:true}});
+  try {
+    const {finishSourceRefresh}=await import('../../frontend/src/lib/sourceRefresh');
+    const {DashboardApiError}=await import('../../frontend/src/lib/api');
+    const signal=new AbortController().signal;
+    const calls:(string|undefined)[]=[];
+    const publish=()=>true;
+    expect(await finishSourceRefresh({continuationDeferred:true},signal,async token=>{
+      calls.push(token);return {continuationDeferred:false};
+    },publish)).toBe(false);
+    expect(calls).toEqual([undefined]);
+    calls.length=0;
+    expect(await finishSourceRefresh({continuation:'a'},signal,async token=>{
+      calls.push(token);
+      if(token)throw new DashboardApiError('expired',410);
+      return {continuation:'b'};
+    },publish)).toBe(true);
+    expect(calls).toEqual(['a',undefined,'b']);
+    calls.length=0;
+    expect(await finishSourceRefresh({continuation:'quota'},signal,async token=>{
+      calls.push(token);
+      throw new DashboardApiError('quota',429);
+    },publish)).toBe(true);
+    expect(calls).toEqual(['quota']);
+  } finally {
+    if(descriptor)Object.defineProperty(globalThis,'navigator',descriptor);
+    else Reflect.deleteProperty(globalThis,'navigator');
+  }
+});

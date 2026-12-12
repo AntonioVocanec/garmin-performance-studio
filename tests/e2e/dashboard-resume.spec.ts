@@ -113,3 +113,168 @@ test('switching to Lab during a slow continuation reuses the day and loads its o
   await expect(page.locator('#refresh')).toBeEnabled();
   expect(requests).toEqual({dashboard:2,journal:1,profile:1,skin:1});
 });
+
+test('an expired continuation makes one normal recovery and preserves the partial view',async({page})=>{
+  await mockDashboardApi(page);
+  const reads:string[]=[];
+  await page.route('**/api/dashboard?**',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    reads.push(params.get('continuation')??(params.has('force')?'force':'normal'));
+    if(params.has('continuation'))return route.fulfill({status:410,json:{detail:'Expired'}});
+    const recovered=reads.length>1;
+    const payload=dashboardPayload(params.get('date')!);
+    Object.assign(payload.normalized.recovery.bodyBatteryHistory,{latestTime:recovered?'10:11':'09:45'});
+    await route.fulfill({json:{...payload,continuation:recovered?null:'a'.repeat(32)}});
+  });
+  await page.goto('/');
+  await expect(page.locator('#today-energy-note')).toContainText('10:11');
+  await expect(page.locator('#refresh')).toBeEnabled();
+  expect(reads).toEqual(['normal','a'.repeat(32),'normal']);
+});
+
+test('connection returns to the same continuation without reloading the saved snapshot',async({page,context})=>{
+  await mockDashboardApi(page);
+  const reads:string[]=[];
+  let release!:()=>void;
+  const interrupted=new Promise<void>(resolve=>{release=resolve});
+  const token='c'.repeat(32);
+  await page.route('**/api/dashboard?**',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const follow=params.get('continuation');
+    reads.push(follow??'normal');
+    if(follow && reads.length===2){
+      await interrupted;
+      return route.abort('internetdisconnected');
+    }
+    const payload=dashboardPayload(params.get('date')!);
+    Object.assign(payload.normalized.recovery.bodyBatteryHistory,{latestTime:follow?'10:12':'09:45'});
+    await route.fulfill({json:{...payload,continuation:follow?null:token}});
+  });
+  try{
+    await page.goto('/');
+    const note=page.locator('#today-energy-note');
+    await expect(note).toContainText('09:45');
+    await expect.poll(()=>reads.length).toBe(2);
+    await context.setOffline(true);
+    release();
+    await expect(page.locator('#refresh')).toBeEnabled();
+    await expect(note).toContainText('09:45');
+    await context.setOffline(false);
+    await expect(note).toContainText('10:12');
+    expect(reads).toEqual(['normal',token,token]);
+  }finally{release();await context.setOffline(false)}
+});
+
+test('nutrition energy completes a second continuation while the diary is already usable',async({page})=>{
+  await mockDashboardApi(page);
+  const reads:string[]=[];
+  const token='b'.repeat(32);
+  let release!:()=>void;
+  const final=new Promise<void>(resolve=>{release=resolve});
+  await page.route('**/api/nutrition/energy?**',async route=>{
+    const p=new URL(route.request().url()).searchParams;
+    reads.push(p.get('continuation')??'normal');
+    const done=reads.length===3;
+    if(done)await final;
+    return route.fulfill({json:{ok:true,data:{date:p.get('date'),status:'available',
+      workoutStatus:done?'available':'partial',activeCalories:done?321:0,totalCalories:2000,
+      workouts:[],continuation:done?null:token}}});
+  });
+  try{
+    await page.goto('/#nutrition-overview');
+    await expect.poll(()=>reads.length).toBe(3);
+    await expect(page.getByRole('button',{name:'Dodaj unos · Ručak'})).toBeEnabled();
+    release();
+    await expect(page.getByRole('article',{name:'Energija'})).toContainText('321');
+    expect(reads).toEqual(['normal',token,token]);
+  }finally{release()}
+});
+
+test('changing A to B to A abandons older continuation responses',async({page})=>{
+  await mockDashboardApi(page);
+  const a='2026-10-12', b='2026-10-13';
+  const oldToken='e'.repeat(32);
+  let finish!:()=>void;
+  const old=new Promise<void>(resolve=>{finish=resolve});
+  let aReads=0, started=false;
+  await page.route('**/api/dashboard?**',async route=>{
+    const p=new URL(route.request().url()).searchParams;
+    const day=p.get('date')!;
+    const payload=dashboardPayload(day);
+    let time='12:30',next=null;
+    if(day===a && p.get('continuation')===oldToken){
+      started=true;
+      await old;
+      time='05:00';
+    }else if(day===a && ++aReads===1){
+      next=oldToken;
+      time='09:45';
+    }else if(day===b)time='07:10';
+    Object.assign(payload.normalized.recovery.bodyBatteryHistory,{latestTime:time});
+    await route.fulfill({json:{...payload,continuation:next}}).catch(()=>{});
+  });
+  const switchDate=async(day:string)=>{
+    const date=page.locator('#date');
+    await date.fill(day);
+    await date.dispatchEvent('change');
+  };
+  try{
+    await page.goto('/');
+    await switchDate(a);
+    await expect.poll(()=>started).toBe(true);
+    await switchDate(b);
+    await expect(page.locator('#today-energy-note')).toContainText('07:10');
+    await switchDate(a);
+    await expect(page.locator('#today-energy-note')).toContainText('12:30');
+    finish();
+    await expect(page.locator('#refresh')).toBeEnabled();
+    await expect(page.locator('#today-energy-note')).not.toContainText('05:00');
+    expect(aReads).toBe(2);
+  }finally{finish()}
+});
+
+test('five tabs finish their own tokens under contention without forcing new refreshes',async({context,baseURL})=>{
+  const pages=await Promise.all(Array.from({length:5},()=>context.newPage()));
+  try{
+    await Promise.all(pages.map(async(page,index)=>{
+      await mockDashboardApi(page);
+      const token=index.toString(16).repeat(32);
+      const reads:string[]=[];
+      await page.route('**/api/dashboard?**',async route=>{
+        const params=new URL(route.request().url()).searchParams;
+        const follow=params.get('continuation');
+        reads.push(follow??(params.has('force')?'force':'normal'));
+        const payload=dashboardPayload(params.get('date')!);
+        Object.assign(payload.normalized.recovery.bodyBatteryHistory,{latestTime:reads.length===1?'09:45':'10:1'+index});
+        if(follow && index===4)return route.fulfill({status:410,json:{detail:'Expired'}});
+        await route.fulfill({json:{...payload,continuation:reads.length===1?token:null}});
+      });
+      await page.goto(baseURL+'/');
+      await expect(page.locator('#today-energy-note')).toContainText('10:1'+index);
+      expect(reads).toEqual(index===4?['normal',token,'normal']:['normal',token]);
+    }));
+  }finally{await Promise.all(pages.map(page=>page.close()))}
+});
+
+test('registry pressure retries the displayed date with controlled delays',async({page})=>{
+  await mockDashboardApi(page);
+  await page.clock.install();
+  const reads:URLSearchParams[]=[];
+  await page.route('**/api/dashboard?**',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    reads.push(params);
+    const payload=dashboardPayload(params.get('date')!);
+    Object.assign(payload.normalized.recovery.bodyBatteryHistory,{latestTime:reads.length===4?'10:19':'09:45'});
+    await route.fulfill({json:{...payload,continuationDeferred:reads.length<4}});
+  });
+  await page.goto('/');
+  const note=page.locator('#today-energy-note');
+  await expect(note).toContainText('09:45');
+  for(const [index,delay] of [500,3000,18000].entries()){
+    await page.clock.runFor(delay);
+    await expect.poll(()=>reads.length).toBe(index+2);
+    if(index<2)await expect(note).toContainText('09:45');
+  }
+  await expect(note).toContainText('10:19');
+  expect(reads.every(p=>!p.has('force')&&!p.has('continuation')&&p.get('date')===reads[0].get('date'))).toBe(true);
+});

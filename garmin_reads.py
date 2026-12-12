@@ -14,31 +14,66 @@ class GarminReadPool:
         self.pending = {}
         self.batches = {}
 
-    def retain(self, day, batch):
-        # Only the existing futures are joined. A continuation cannot launch a new refresh.
-        now = monotonic()
+    def _expire(self, now):
+        for token, (deadline, _, _, _) in list(self.batches.items()):
+            if deadline <= now:
+                del self.batches[token]
+
+    def retain(self, day, batch, *, jobs=None):
         with self.lock:
-            self.batches = {k: v for k, v in self.batches.items() if v[0] > now}
+            now = monotonic()
+            self._expire(now)
+            if jobs is not None:
+                for token, (_, namespace, retained, complete) in self.batches.items():
+                    if not complete and namespace == day and retained['force'] == batch['force'] and retained.get('jobs', retained.get('main')) == jobs:
+                        return token
             if len(self.batches) >= 8:
-                self.batches.pop(next(iter(self.batches)))
+                completed = next((token for token, entry in self.batches.items() if entry[3]), None)
+                if completed is None:
+                    return None
+                del self.batches[completed]
             token = uuid4().hex
-            self.batches[token] = (now + 60, day, batch)
+            self.batches[token] = (now + 60, day, batch, False)
             return token
 
     def resume(self, day, token):
         with self.lock:
-            batch = self.batches.get(token)
-            if not batch or batch[1] != day or batch[0] <= monotonic():
-                return None
-            return batch[2]
+            self._expire(monotonic())
+            entry = self.batches.get(token)
+            return entry[2] if entry and entry[1] == day else None
+
+    def finish(self, day, token):
+        # Finished results can still be replayed until TTL or capacity pressure.
+        with self.lock:
+            entry = self.batches.get(token)
+            if entry and entry[1] == day:
+                self.batches[token] = (*entry[:3], True)
+
+    def deferred_jobs(self, jobs, reads):
+        """Retry only reads that could not enter the pool."""
+        with self.lock:
+            for name, future in jobs.items():
+                if getattr(future, 'saturated', False):
+                    jobs[name] = self.submit(*reads[name])
+            return jobs.copy()
+
+    def detail_jobs(self, batch, reads, *, retry=False):
+        with self.lock:
+            if not batch['details']:
+                batch['details'] = {name: self.submit(*args) for name, args in reads.items()}
+            elif retry:
+                return self.deferred_jobs(batch['details'], reads)
+            return batch['details'].copy()
 
     def submit(self, key, read):
+        # A forced reader shares an already admitted source; its bypass applies to new reads.
         with self.lock:
             if key in self.pending:
                 return self.pending[key]
             if len(self.pending) >= self.capacity:
                 busy = Future()
-                busy.set_result({'ok': False, 'status': 503, 'message': 'Garminovi izvori trenutačno su zauzeti.'})
+                busy.saturated = True
+                busy.set_result({'ok': False, 'status': 503, '_pending': True, 'message': 'Garminovi izvori trenutačno su zauzeti.'})
                 return busy
             future = self.executor.submit(copy_context().run, read)
             self.pending[key] = future
