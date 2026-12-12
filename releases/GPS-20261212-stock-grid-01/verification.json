@@ -1,0 +1,161 @@
+{
+  "releaseId": "GPS-20261212-stock-grid-01",
+  "verifiedAt": "2026-12-12T09:59:13.143486+01:00",
+  "filesPerOrigin": 116,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2314,
+  "backendRestart": false,
+  "schemaChange": false,
+  "previousFilesPerOrigin": 112,
+  "addedHashedAssets": 33,
+  "buildHashesReproduced": 116,
+  "productionDataApiUsedForBrowserTests": false,
+  "physicalPhoneTested": false,
+  "checks": {
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumTargeted": 63,
+    "firefoxTargeted": 16,
+    "webkitTargeted": 7,
+    "touchProfiles": [
+      "Pixel 7",
+      "iPhone 13"
+    ],
+    "touchWidths": [
+      320,
+      360,
+      390,
+      430
+    ],
+    "textScalePercent": [
+      100,
+      125
+    ],
+    "postActivationOrigins": 2,
+    "overflowErrors": 0,
+    "keyboardDialogWidths": [
+      320,
+      390,
+      1366
+    ]
+  },
+  "before": [
+    {
+      "viewport": 390,
+      "firstFoodWidth": 332,
+      "firstFoodHeight": 273,
+      "firstSupplementWidth": 163,
+      "firstSupplementHeight": 168
+    },
+    {
+      "viewport": 1366,
+      "firstFoodWidth": 629,
+      "firstFoodHeight": 277,
+      "firstSupplementWidth": 631,
+      "firstSupplementHeight": 160
+    }
+  ],
+  "after": [
+    {
+      "viewport": 320,
+      "firstFoodWidth": 128,
+      "firstFoodHeight": 167,
+      "firstSupplementWidth": 128,
+      "firstSupplementHeight": 168
+    },
+    {
+      "viewport": 350,
+      "firstFoodWidth": 143,
+      "firstFoodHeight": 148,
+      "firstSupplementWidth": 143,
+      "firstSupplementHeight": 168
+    },
+    {
+      "viewport": 360,
+      "firstFoodWidth": 148,
+      "firstFoodHeight": 148,
+      "firstSupplementWidth": 148,
+      "firstSupplementHeight": 168
+    },
+    {
+      "viewport": 375,
+      "firstFoodWidth": 155,
+      "firstFoodHeight": 148,
+      "firstSupplementWidth": 155,
+      "firstSupplementHeight": 168
+    },
+    {
+      "viewport": 390,
+      "firstFoodWidth": 163,
+      "firstFoodHeight": 148,
+      "firstSupplementWidth": 163,
+      "firstSupplementHeight": 168
+    },
+    {
+      "viewport": 412,
+      "firstFoodWidth": 174,
+      "firstFoodHeight": 148,
+      "firstSupplementWidth": 174,
+      "firstSupplementHeight": 149
+    },
+    {
+      "viewport": 430,
+      "firstFoodWidth": 183,
+      "firstFoodHeight": 148,
+      "firstSupplementWidth": 183,
+      "firstSupplementHeight": 149
+    },
+    {
+      "viewport": 600,
+      "firstFoodWidth": 268,
+      "firstFoodHeight": 148,
+      "firstSupplementWidth": 268,
+      "firstSupplementHeight": 149
+    },
+    {
+      "viewport": 601,
+      "firstFoodWidth": 265,
+      "firstFoodHeight": 159,
+      "firstSupplementWidth": 265,
+      "firstSupplementHeight": 160
+    },
+    {
+      "viewport": 768,
+      "firstFoodWidth": 332,
+      "firstFoodHeight": 159,
+      "firstSupplementWidth": 332,
+      "firstSupplementHeight": 160
+    },
+    {
+      "viewport": 1024,
+      "firstFoodWidth": 460,
+      "firstFoodHeight": 159,
+      "firstSupplementWidth": 460,
+      "firstSupplementHeight": 160
+    },
+    {
+      "viewport": 1366,
+      "firstFoodWidth": 631,
+      "firstFoodHeight": 159,
+      "firstSupplementWidth": 631,
+      "firstSupplementHeight": 160
+    },
+    {
+      "viewport": 1440,
+      "firstFoodWidth": 668,
+      "firstFoodHeight": 159,
+      "firstSupplementWidth": 668,
+      "firstSupplementHeight": 160
+    },
+    {
+      "viewport": 1920,
+      "firstFoodWidth": 698,
+      "firstFoodHeight": 159,
+      "firstSupplementWidth": 698,
+      "firstSupplementHeight": 160
+    }
+  ]
+}
