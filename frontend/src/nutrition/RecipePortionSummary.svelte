@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {fiberText} from '../lib/fiber';
  import RecipeProgress from './RecipeProgress.svelte';
 
  import {fmt,fmtMicronutrient,nutritionApi,type Nutrients,type Recipe,type RecipeNutrition} from '../lib/nutritionApi';
@@ -51,7 +52,7 @@
      {#each Object.entries(preview.nutrients) as [key,value]}
        {@const nutrient=key as keyof Nutrients}
        <div><dt>{labels[nutrient]}{#if key==='carbs' && preview.carbComparison!=='exact'} <small>{preview.carbComparison==='estimated'?'· procjena':'· prema deklaracijama'}</small>{/if}</dt>
-         <dd>{value===null?'Nema podatka':(preview.partial[nutrient]||incomplete?'Najmanje ':'')+fmt(value)+(key==='kcal'?' kcal':' g')}</dd></div>
+         <dd>{key==='fiber'?fiberText(value,preview.partial.fiber||incomplete):value===null?'Nema podatka':(preview.partial[nutrient]||incomplete?'Najmanje ':'')+fmt(value)+(key==='kcal'?' kcal':' g')}{#if key==='fiber' && preview.fiberInfo?.partial}<small> · {preview.fiberInfo.covered}/{preview.fiberInfo.total} sastojaka</small>{/if}</dd></div>
      {/each}
    </dl>
    {#each micronutrientGroups as group (group.key)}

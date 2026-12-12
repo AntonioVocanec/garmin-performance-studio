@@ -29,7 +29,7 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   await expect(tabs.nth(1)).toBeFocused();
   await tabs.nth(0).click();
   const links=dock.getByRole('link');
-  await links.first().click();await links.nth(1).click();
+  await links.first().click();await dock.getByRole('link',{name:'Trening',exact:true}).click();
   const heading=page.locator('#training-plan h2').first();
   await expect(heading).toHaveText('Trening');
   await expect(page.locator('#training-decision > summary')).toContainText('Trening za odabrani dan');
@@ -41,7 +41,7 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   await page.goBack();await expect(links.first()).toHaveAttribute('aria-current','location');
   await page.goForward();await page.reload();
   await expect(page).toHaveURL(new RegExp(hash+'$'));
-  await expect(links.nth(1)).toHaveAttribute('aria-current','location');
+  await expect(dock.getByRole('link',{name:'Trening',exact:true})).toHaveAttribute('aria-current','location');
   expect(new URL(page.url()).searchParams.get('navigation')).toBe('test');
   await page.locator('#app-content').focus();
   await page.keyboard.press('Control+End');
@@ -49,7 +49,7 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   expect(await page.evaluate(()=>window.scrollY)).toBe(0);
   await expect(links.last()).toHaveAttribute('aria-current','location');
   await tabs.nth(1).click();await tabs.nth(0).click();
-  await expect(dock.getByRole('link',{name:'Aktivnost',exact:true})).toHaveAttribute('aria-current','location');
+  await expect(dock.getByRole('link',{name:'Oporavak',exact:true})).toHaveAttribute('aria-current','location');
   await expect.poll(()=>page.locator('#app-content').evaluate(e=>e.scrollHeight-e.scrollTop-e.clientHeight)).toBeLessThan(2);
   const rect=await dock.boundingBox();
   expect(rect!.y+rect!.height).toBeLessThanOrEqual(height);

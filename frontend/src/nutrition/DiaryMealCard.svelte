@@ -1,10 +1,11 @@
 <script lang="ts">
+ import {fiberReading} from '../lib/fiber';
   import {tick, type Snippet} from 'svelte';
   import DiaryEntryRow from './DiaryEntryRow.svelte';
   import {fmt, type Entry, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
 
   let {meal, busy, loading, showStockShortages, photos, limit, onquick, onclear, onphoto, onadd, onentry, onremove, supplements, hasSupplements=false}: {
-    meal: {key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
+    meal: {fiberInfo?:import('../lib/fiber').FiberInfo; key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
     supplements?:Snippet; hasSupplements?:boolean; busy:boolean; loading:boolean; showStockShortages:boolean; photos:string[]; limit:number; onphoto:(id:string|null)=>void;
     onquick:(action:'barcode'|'ai',trigger:HTMLButtonElement)=>void; onclear:(entries:Entry[])=>Promise<void>;
     onadd:(trigger:HTMLButtonElement)=>void; onentry:(entry:Entry,trigger:HTMLButtonElement)=>void; onremove:(entry:Entry,trigger:HTMLButtonElement)=>void;
@@ -84,7 +85,9 @@
   {#if meal.entries.length}
     <div class="macros">
       {#each macros as [key,label]}
-        {#if key === 'carbs' && reportedCarbs !== null}
+        {#if key === 'fiber' && meal.fiberInfo}
+          <span class="fiber">{fiberReading(meal.fiberInfo)} {label}</span>
+        {:else if key === 'carbs' && reportedCarbs !== null}
           <span>{fmt(reportedCarbs)} g UH iz zapisa</span>
         {:else if key === 'carbs'}
           <span>{estimatedCarbs ? '≈ ' : ''}{fmt(comparableCarbs)} g UH</span>
@@ -119,7 +122,7 @@
     <h3>{mode==='summary'?'Sažetak obroka':'Obriši unose obroka'} · {meal.label}</h3>
     {#if mode==='summary'}
       <strong>{fmt(total('kcal'),0)} kcal</strong>
-      {#each macros as [key,label]}<p>{fmt(key==='carbs'?(comparableCarbs??reportedCarbs):total(key))} g {label}</p>{/each}
+      {#each macros as [key,label]}<p>{#if key==='fiber' && meal.fiberInfo}{fiberReading(meal.fiberInfo)}{:else}{fmt(key==='carbs'?(comparableCarbs??reportedCarbs):total(key))} g{/if} {label}</p>{/each}
     {:else}
       <p>Obrisati sve prikazane unose za ovaj obrok? Iskorištene zalihe vratit će se na stanje.</p>
       {#if hasSupplements}<p>Dodatke možeš poništiti uz pojedinu dozu.</p>{/if}
@@ -161,6 +164,7 @@
   small,.macros,.empty {color:var(--muted); font-size:var(--text-detail)}
   .macros {display:flex; gap:2px 8px; flex-wrap:wrap; margin:0 0 8px 20px}
   .macros span {white-space:nowrap}
+  .macros span.fiber {white-space:normal}
   .macros span:not(:last-child)::after {content:' ·'; color:var(--muted)}
   ul {list-style:none; margin:0; padding:0}
   .actions {margin-top:6px}

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {fiberText} from '../lib/fiber';
  import PhotoSourceActions from "./PhotoSourceActions.svelte";
  import {onDestroy,onMount} from 'svelte';
  import {DashboardApiError,requestJson} from '../lib/api';
@@ -333,7 +334,7 @@
          <p>Prema deklaraciji · {fmt(calculated.nutrients.kcal)} kcal</p>
          <p class="quiet">
            {#each Object.entries(macroLabels) as [key,label],i}
-             {i?' · ':''}{label} {fmt(calculated.comparableNutrients[key as keyof typeof macroLabels])} g
+             {i?' · ':''}{label} {#if key==='fiber'}{fiberText(calculated.nutrients.fiber)}{:else}{fmt(calculated.comparableNutrients[key as keyof typeof macroLabels])} g{/if}
            {/each}
          </p>
          <details>

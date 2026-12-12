@@ -1,3 +1,4 @@
+import {fiberText} from './fiber';
 import * as echarts from "echarts/core";
 import type { EChartsCoreOption as EChartsOption, EChartsType } from "echarts/core";
 import { BarChart, LineChart, ScatterChart } from "echarts/charts";
@@ -48,6 +49,10 @@ export function renderNutritionSeries(
   const formatValue = (point: Point, key: string): string => {
     const value = valueOf(point, key);
     const note = key === "intake" && typeof point.intakeNote === "string" && point.intakeNote ? " · " + point.intakeNote : "";
+    if (typeof point.fiberLabel === 'string') {
+      if (key === 'intake') return point.fiberLabel + note;
+      if (key === 'target' && value != null) return fiberText(value);
+    }
     return value == null ? "nema podatka" : `${value.toLocaleString("hr-HR", { maximumFractionDigits: unit === "kg" ? 1 : 0 })} ${unit}${note}`;
   };
   const describePoint = (point: Point) => series.map(item => `${item.label}: ${formatValue(point, item.key)}`).join(", ");

@@ -182,7 +182,7 @@
    dessert:'Desert',
  });
  const dayMeals=$derived(mealChoices.map(meal=>({
-   ...meal, targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
+   ...meal, fiberInfo:diary?.mealFiber?.[meal.key], targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
    history:diary?.planHistory?.filter(entry=>entry.meal===meal.key)??[],
  })).filter(meal=>meal.enabled||meal.entries.length||meal.history.length||diary?.mealPhotos?.[meal.key]||diary?.supplements?.some(item=>item.meal===meal.key)));
  const selectedPortion=$derived(logKind==='portion'?mealPortions.find(l=>l.id===logSource):undefined);
@@ -1264,7 +1264,7 @@
          tabindex="0" hidden={nutrientTab!=='energy'}>
          {#snippet actions()}{@render nutritionActions(true)}{/snippet}
          {#if diary}
-           <DailyEnergyCard {diary} {energy} energyPending={energy===null&&date<=receiptToday()} busy={busy||loading||date>receiptToday()} {actions} oncomplete={confirmDiary}/>
+           <DailyEnergyCard {diary} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=receiptToday()} busy={busy||loading||date>receiptToday()} {actions} oncomplete={confirmDiary}/>
          {:else if loading && nutrientTab==='energy'}
            <DaySkeleton kind="energy" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
          {/if}

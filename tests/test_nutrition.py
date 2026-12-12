@@ -85,6 +85,97 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:
             self.assertEqual(self.service.recipe(db, version_id=recipe['versionId'])['nutritionPerPortion']['additional'], data)
 
+    def fiber_recipe(self, values, portions=1):
+        ingredients = []
+        for i, value in enumerate(values):
+            food = self.service.save_food(Food(name=f'Synthetic ingredient {i}', source='Label',
+                nutrients={'kcal':100, 'carbs':20, 'fiber':value}).model_dump())
+            ingredients.append(dict(foodId=food['id'], quantity=100))
+            data = dict(foodId=food['id'], quantity=500, location='pantry', cost=None,
+                        receivedOn=str(self.service.today()-timedelta(days=2)))
+            self.service.repo.operation('receipt', f'fiber-stock-{i}', data,
+                lambda db,op:self.service.receive(db,op,data))
+        return self.service.save_recipe(Recipe(name='Fiber example', portions=portions,
+                                               ingredients=ingredients).model_dump())
+
+    def test_fiber_frozen_recipe_edit_repeat_and_reversal(self):
+        day = self.service.today()-timedelta(days=1)
+        recipe = self.fiber_recipe([8,3,2,None])
+        self.assertEqual(recipe['nutritionPerPortion']['fiberInfo']['knownSum'], '13')
+        entry = self.service.log('fiber', Log(date=day,meal='lunch',kind='recipe',
+            quantity=1,sourceId=recipe['versionId'],consumeInventory=False).model_dump())
+        self.service.save_recipe(Recipe(name='Different',portions=2,expectedVersion=1,
+            ingredients=[dict(foodId=self.food['id'],quantity=100)]).model_dump(),recipe['id'])
+        with self.connection() as db:
+            before = db.total_changes
+            diary = self.service.diary(db,day)
+            self.assertEqual(db.total_changes,before)
+            self.assertIsNone(diary['nutrients']['fiber'])
+            self.assertIsNone(diary['comparableNutrients']['carbs'])
+            self.assertEqual(diary['mealFiber']['lunch']['knownSum'],'13')
+            self.assertEqual(diary['entries'][0]['fiberInfo']['covered'],3)
+            self.assertEqual(diary['fiberInfo']['incomplete'],1)
+            self.assertTrue(diary['fiberInfo']['partial'])
+        updated = self.service.edit_log_quantity('half',entry['entryId'],dict(quantity=Decimal('0.5')))
+        self.service.repeat_meal('copy',dict(date=self.service.today(),meal='lunch',sourceDate=day,
+            entries=[dict(entryId=updated['entryId'],quantity=2)],allowShortage=True))
+        with self.connection() as db:
+            a,b = self.service.trend_days(db,day,self.service.today(),recorded_only=True)
+            self.assertEqual(a['metrics']['fiber']['knownSum'],'6.5')
+            self.assertEqual(b['partialNutrients']['fiber'],'26')
+            self.assertIsNone(b['metrics']['fiber']['value'])
+            self.assertEqual(b['nutrients']['kcal'],'800')
+        self.service.reverse('remove-half',updated['operationId'])
+        with self.connection() as db:
+            self.assertIsNone(self.service.diary(db,day)['fiberInfo']['knownSum'])
+
+    def test_fiber_batch_consumed_once_and_estimate(self):
+        recipe=self.fiber_recipe([8,3,2,None], portions=2)
+        day=self.service.today()
+        self.service.cook('prepare', Cook(recipeVersionId=recipe['versionId'],portions=4,
+            location='fridge',asOf=day).model_dump())
+        plan=dict(date=day,meal='dinner',recipeVersionId=recipe['versionId'],portions='2')
+        prepared=self.service.save_plan({**plan,'status':'prepared'})['id']
+        self.service.save_plan({**plan,'status':'skipped'})
+        with self.connection() as db:
+            self.assertEqual(self.service.diary(db,day)['fiberInfo']['knownSum'],'13')
+            self.assertIsNone(self.service.trend_days(db,day,day,recorded_only=True)[0]['fiberInfo']['knownSum'])
+        self.service.consume_plan('eat',prepared,dict(expectedVersion=1,allowShortage=False))
+        self.service.log('estimated',dict(kind='estimate',date=day,meal='breakfast',quantity=100,sourceId=None,
+            estimatedName='Sample',estimatedNutrients={'fiber':'0.02','kcal':'40'}))
+        with self.connection() as db:
+            diary=self.service.diary(db,day)
+            self.assertEqual(diary['mealFiber']['dinner']['knownSum'],'13')
+            self.assertEqual(diary['fiberInfo']['knownSum'],'13.02')
+            self.assertTrue(diary['fiberInfo']['estimated'])
+            self.assertEqual(diary['fiberInfo']['total'],2)
+            self.assertEqual(self.service.trend_days(db,day,day,recorded_only=True)[0]['fiberInfo'],diary['fiberInfo'])
+
+    def test_fiber_complete_planned_and_recorded_have_separate_totals(self):
+        day = self.service.today()
+        recipe = self.fiber_recipe([8,3,2,0], portions=2)
+        self.service.save_plan(dict(date=day,meal='dinner',recipeVersionId=recipe['versionId'],
+                                    portions='1',status='planned'))
+        self.service.log('record', Log(date=day,meal='breakfast',kind='recipe',
+            quantity=2,sourceId=recipe['versionId'],consumeInventory=False).model_dump())
+        with self.connection() as db:
+            diary = self.service.diary(db,day)
+            self.assertFalse(diary['fiberInfo']['partial'])
+            self.assertEqual(diary['fiberInfo']['knownSum'],'19.5')
+            self.assertEqual(diary['nutrients']['fiber'],'19.5')
+            self.assertEqual(self.service.diary(db,day,include_plans=False)['fiberInfo']['knownSum'],'13')
+            self.assertEqual(self.service.trend_days(db,day,day,recorded_only=True)[0]['metrics']['fiber']['value'],'13')
+
+    def test_fiber_unknown_recipe_remains_unknown(self):
+        recipe=self.fiber_recipe([None,None])
+        day=self.service.today()
+        self.service.log('unknown',Log(date=day,meal='lunch',kind='recipe',
+            quantity=1,sourceId=recipe['versionId']).model_dump())
+        with self.connection() as db:
+            diary=self.service.diary(db,day)
+            self.assertIsNone(diary['fiberInfo']['knownSum'])
+            self.assertEqual(len(diary['entries'][0]['fiberInfo']['missing']),2)
+
     def test_trend_days_preserve_missing_zero_and_historical_targets(self):
         first = date(2026, 11, 12)
         second = date(2026, 11, 13)

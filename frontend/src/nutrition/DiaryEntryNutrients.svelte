@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {fiberReading} from '../lib/fiber';
   import {fmt, fmtMicronutrient, type Entry} from '../lib/nutritionApi';
 
   let {entry}:{entry:Entry}=$props();
@@ -32,7 +33,7 @@
   <dl>
     {#each macros as item (item.label)}
       {#if item.value!=null||!item.optional}
-        <div><dt>{item.label}</dt><dd>{item.value==null?'—':(item.estimated?'≈ ':'')+fmt(item.value)+' '+item.unit}</dd></div>
+        <div><dt>{item.label}</dt><dd>{#if item.label==='Vlakna'}{fiberReading(entry.fiberInfo,nutrients.fiber)}{:else}{item.value==null?'—':(item.estimated?'≈ ':'')+fmt(item.value)+' '+item.unit}{/if}</dd></div>
       {/if}
     {/each}
   </dl>

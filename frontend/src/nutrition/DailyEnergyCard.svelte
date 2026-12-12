@@ -1,11 +1,12 @@
 <script lang="ts">
+  import {fiberReading} from '../lib/fiber';
   import ActivityIcon from './ActivityIcon.svelte';
   import type {Snippet} from 'svelte';
   import {fmt, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
   import {energyGoalSegments} from '../lib/nutritionTrends';
 
-  let {diary, energy, energyPending, busy, actions, oncomplete}: {
-    diary: Diary; energy: Energy | null; energyPending: boolean; busy: boolean; actions: Snippet; oncomplete: () => void;
+  let {diary, mealLabels, energy, energyPending, busy, actions, oncomplete}: {
+    diary: Diary; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean; actions: Snippet; oncomplete: () => void;
   } = $props();
   const target = $derived(Number(diary.targets.calories) > 0 ? Number(diary.targets.calories) : null);
   const intake = $derived(diary.nutrients.kcal == null ? null : Number(diary.nutrients.kcal));
@@ -26,12 +27,8 @@
   const workoutType = (type:string|null)=>type ? (workoutTypes[type]??type.replaceAll('_',' ')) : 'Trening';
   const macros = $derived(comparisonNutrients(diary));
   const useReportedCarbs = $derived(macros.carbs == null && diary.nutrients.carbs != null);
-  const fiberTotal = $derived(macros.fiber ?? diary.nutrients.fiber);
-  const knownFiber = $derived.by(()=>{
-    if(fiberTotal!=null)return null;
-    const values=diary.entries.flatMap(entry=>entry.nutrients.fiber==null?[]:[Number(entry.nutrients.fiber)]);
-    return values.length?{total:values.reduce((sum,value)=>sum+value,0),count:values.length}:null;
-  });
+  let showFiber=$state(false);
+  const fiber=$derived(diary.fiberInfo);
   const labels = [['protein','Proteini'],['carbs','Ugljikohidrati'],['fat','Masti'],['fiber','Vlakna']] as const;
 </script>
 
@@ -94,19 +91,44 @@
     <div class="macros">
       {#each labels as [key,label]}
         {@const reported = key === 'carbs' && useReportedCarbs}
-        {@const partial = key==='fiber'?knownFiber:null}
-        {@const value = key==='fiber'?fiberTotal??partial?.total:reported?diary.nutrients.carbs:macros[key]}
+        {@const partial = key==='fiber' && fiber?.partial}
+        {@const value = key==='fiber'?fiber?.knownSum??diary.nutrients.fiber:reported?diary.nutrients.carbs:macros[key]}
         {@const goal = Number(diary.targets[key])}
         <div class={'macro '+key}>
-          <span>{label}</span>
+          {#if key==='fiber'}
+            <button type="button" class="fiber-toggle" aria-label="Prikaži doprinose vlaknima" aria-expanded={showFiber} aria-controls="fiber-details"
+              onclick={()=>showFiber=!showFiber}>{label}<span aria-hidden="true">{showFiber?'⌃':'⌄'}</span></button>
+          {:else}<span>{label}</span>{/if}
           {#if goal > 0 && value != null}
             <progress aria-label={reported ? 'Ugljikohidrati prema zapisima · okvirni napredak' : partial ? 'Vlakna · najmanje evidentirano' : label} value={Math.min(Number(value),goal)} max={goal}></progress>
           {/if}
-          <strong>{partial?'Evidentirano ':''}{key === 'carbs' && !reported && value != null && diary.carbComparison === 'estimated' ? '≈ ' : ''}{fmt(value)}{goal > 0 ? ' / '+fmt(goal) : ''} g</strong>
+          {#if key==='fiber'}
+            <strong>{fiberReading(fiber,diary.nutrients.fiber,goal)}</strong>
+          {:else}
+            <strong>{key === 'carbs' && !reported && value != null && diary.carbComparison === 'estimated' ? '≈ ' : ''}{fmt(value)}{goal > 0 ? ' / '+fmt(goal) : ''} g</strong>
+          {/if}
           {#if reported}<small>{goal > 0 ? 'Okvirno · prema zapisima' : 'Prema zapisima'}</small>{/if}
-          {#if partial}<small>Podaci iz {partial.count} od {diary.entries.length} unosa</small>{/if}
+          {#if partial && fiber}
+            <small>{#if fiber.incomplete}Potpuno {fiber.covered-fiber.incomplete}/{fiber.total} · djelomično {fiber.incomplete}/{fiber.total}{:else}Podaci iz {fiber.covered} od {fiber.total} unosa{/if}</small>
+          {/if}
         </div>
       {/each}
+    </div>
+    <div id="fiber-details" hidden={!showFiber}>
+      {#each Object.entries(diary.mealFiber??{}) as [key,info]}
+        <div class="fiber-meal">
+          <strong>{mealLabels[key]??key} · {fiberReading(info)}</strong>
+          {#each diary.entries.filter(entry=>entry.meal===key) as entry}
+            <div>{entry.name}{entry.plan?' (plan)':''} · {fiberReading(entry.fiberInfo,entry.nutrients.fiber)}</div>
+            {#if entry.fiberInfo?.missing?.length && entry.fiberInfo.total>1}
+              <small>Vlakna poznata za {entry.fiberInfo.covered} od {entry.fiberInfo.total} sastojaka</small>
+            {/if}
+            {#each entry.fiberInfo?.missing??[] as item}
+              <small>{item.name===entry.name?'':item.name+' · '}{item.reason}</small>
+            {/each}
+          {/each}
+        </div>
+      {:else}<small>Nema unosa za prikaz.</small>{/each}
     </div>
     <details>
       <summary>Kako se računa?</summary>
@@ -164,6 +186,14 @@
   progress::-webkit-progress-bar {background:var(--line)}
   progress::-webkit-progress-value {background:var(--accent)}
   progress::-moz-progress-bar {background:var(--accent)}
+  .fiber-toggle {display:flex;align-items:center;gap:6px;min-height:0;padding:0;border:none;background:transparent;color:var(--muted);font:inherit;font-size:var(--text-detail)}
+  .macro.fiber {position:relative}
+  .macros:has(.fiber small) {align-items:start}
+  .macros:has(.fiber small) .macro {width:100%}
+  .fiber-toggle::after {content:"";position:absolute;inset:0;cursor:pointer}
+  .fiber-toggle span {color:var(--cyan)}
+  .fiber-meal {border-top:1px solid var(--line);margin-top:10px;padding-block:8px;font-size:var(--text-detail);overflow-wrap:anywhere}
+  .fiber-meal small {display:block;padding-left:10px}
   .macro strong {font-size:var(--text-detail);line-height:1.3}
   @media (max-width:760px) {
     .balance {margin-block:5px}

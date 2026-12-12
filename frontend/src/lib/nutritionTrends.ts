@@ -47,7 +47,7 @@ export function nutrientSummary(days:TrendDay[],key:TrendMetricKey){
     const partial=normalized===null&&reported===null?reading(day.partialNutrients?.[key]):null;
     return {value:normalized??reported??partial,target:reading(day.targets?.[key]),
       comparable:normalized!==null, reported:reported!==null||key==='carbs'&&partial!==null, partial:partial!==null,
-      estimated:normalized!==null&&key==='carbs'&&day.carbComparison==='estimated'};
+      estimated:key==='fiber'?day.fiberInfo?.estimated===true:normalized!==null&&key==='carbs'&&day.carbComparison==='estimated'};
   });
   const comparable=values.flatMap(({value,target,comparable})=>!comparable||value===null||target===null?[]:[{value,target}]);
   return {

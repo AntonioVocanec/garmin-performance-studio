@@ -152,7 +152,7 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
  await page.getByRole('button',{name:'Spremi profil',exact:true}).click();
  await expect(page.locator('.nutrition')).toContainText('Cilj 2.300 kcal');
  const fiberCard=page.locator('.nutrition-day-summary .macro.fiber');
- await expect(fiberCard).toContainText('/ 26 g');
+ await expect(fiberCard).toContainText('/ 25,5 g');
  await page.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true}).click();
  await expect(fiberGoal).toHaveValue('25.5');
  await page.getByRole('switch',{name:'Prati najmanji dnevni unos vlakana'}).uncheck();

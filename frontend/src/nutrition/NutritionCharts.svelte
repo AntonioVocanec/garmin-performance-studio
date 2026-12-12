@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {fiberText} from '../lib/fiber';
  import {onMount,onDestroy} from 'svelte';
  import {fmt,nutritionApi,type Energy,type WeightGoal} from '../lib/nutritionApi';
  import {averageEnergy,dailyEnergy,groupTrendDays,nutrientStatus,nutrientSummary,summarizeEnergy,trendMetrics,type Grouping,type TrendDay,type TrendMetricKey} from '../lib/nutritionTrends';
@@ -130,8 +131,10 @@
    if(!mounted)return;
    const points=buckets.map(bucket=>{
      const summary=nutrientSummary(bucket.days,metric.key);
-     const note=[summary.partial?'Djelomičan unos':'',summary.reported?'Prema zapisima':''].filter(Boolean).join(' · ');
-     return {date:bucket.date,end:bucket.end,intake:summary.value,target:summary.target,
+     const note=[metric.key==='fiber' && summary.estimated?'Procjena':'',summary.partial?'Djelomičan unos':'',summary.reported?'Prema zapisima':''].filter(Boolean).join(' · ');
+     return {date:bucket.date,end:bucket.end,
+       fiberLabel:metric.key==='fiber'?fiberText(summary.value,summary.partial>0):undefined,
+       intake:summary.value,target:summary.target,
        comparisonTarget:note?null:summary.target,intakeNote:note};
    });
    charts?.renderNutritionSeries('nutrition-macro-chart',points,[{key:'intake',label:metric.label,color:'#69d7ef'},
@@ -211,8 +214,8 @@
        {#each summaries as summary (summary.key)}
          <button type="button" class="btn metric" aria-pressed={metricKey===summary.key} onclick={()=>metricKey=summary.key}>
            <span>{summary.label}</span>
-           <strong>{summary.value===null?'Nema podataka':fmt(summary.value)+' g dnevno'}</strong>
-           {#if summary.target!==null}<small>Cilj {fmt(summary.target)} g</small>{/if}
+           <strong>{summary.key==='fiber'?fiberText(summary.value,summary.partial>0,summary.estimated>0)+(summary.value===null?'':' dnevno'):summary.value===null?'Nema podataka':fmt(summary.value)+' g dnevno'}</strong>
+           {#if summary.target!==null}<small>Cilj {summary.key==='fiber'?fiberText(summary.target):fmt(summary.target)+' g'}</small>{/if}
            {#if summary.status.text}
              <small class:positive={summary.status.color==='#81dfac'} class:over={summary.status.color==='#ff9c9c'}>
                {summary.status.text}{summary.difference!==null&&Math.abs(summary.difference)>=.5?' · '+fmt(Math.abs(summary.difference))+' g':''}

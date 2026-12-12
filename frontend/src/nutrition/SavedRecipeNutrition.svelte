@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {fiberText} from '../lib/fiber';
  import {tick} from 'svelte';
  import {fmt,fmtMicronutrient,type Nutrients,type RecipeDetailNutrient,type RecipeNutrition} from '../lib/nutritionApi';
 
@@ -39,7 +40,7 @@
    <dt>{label}{#if key==='carbs'&&nutrition.carbComparison!=='exact'}
      <small>{nutrition.carbComparison==='estimated'?'Procjena':'Prema deklaracijama'}</small>
    {/if}</dt>
-   <dd>{amount(nutrition.nutrients[key],key==='kcal'?'kcal':'g',nutrition.partial[key])}</dd>
+   <dd>{key==='fiber'?fiberText(nutrition.nutrients.fiber,nutrition.partial.fiber):amount(nutrition.nutrients[key],key==='kcal'?'kcal':'g',nutrition.partial[key])}{#if key==='fiber' && nutrition.fiberInfo?.partial}<small>{nutrition.fiberInfo.covered}/{nutrition.fiberInfo.total} sastojaka</small>{/if}</dd>
  </div>
 {/snippet}
 

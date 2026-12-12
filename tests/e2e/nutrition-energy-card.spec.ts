@@ -181,13 +181,13 @@ test('shows known fiber with partial coverage, including recorded zero',async({p
     expect(response.ok(),await response.text()).toBe(true);
     return (await response.json()).data;
   };
-  const names=['Vlakna 37,565','Vlakna nula','Vlakna nepoznata'];
+  const names=['Vlakna 37,565','Vlakna nula','Vlakna nepoznata','Vrlo malo vlakana'];
   const foods=[];
-  for(const [index,fiber] of ['37.565','0',null].entries()){
+  for(const [index,fiber] of ['37.565','0',null,'0.02'].entries()){
     foods.push(await create('/foods',{name:names[index]+' '+crypto.randomUUID(),source:'Test',nutrients:{kcal:100,fiber,carbs:'15.75',sugars:fiber===null?null:'4.75',saturatedFat:fiber===null?null:'1.6'}}));
   }
   const [mixed,zero,unknown]=['2024-02-13','2024-02-14','2024-02-15'];
-  for(const [date,indices] of [[mixed,[0,1,2]],[zero,[1,2]],[unknown,[2]]] as const){
+  for(const [date,indices] of [[mixed,[0,1,2]],[zero,[1,2]],[unknown,[2]],['2024-02-16',[3]],['2024-02-17',[1]]] as const){
     for(const index of indices){
       await create('/diary/entries',{date,meal:'lunch',kind:'food',sourceId:foods[index].id,quantity:'100',consumeInventory:false});
     }
@@ -197,8 +197,8 @@ test('shows known fiber with partial coverage, including recorded zero',async({p
   await page.goto('/#nutrition-overview');
   const dateInput=page.locator('#date');
   const fiber=page.getByRole('article',{name:'Energija'}).locator('.macro.fiber');
-  for(const [date,value,coverage] of [[mixed,'Evidentirano 38','Podaci iz 2 od 3 unosa'],
-    [zero,'Evidentirano 0','Podaci iz 1 od 2 unosa'],[unknown,'—',null]] as const){
+  for(const [date,value,coverage] of [[mixed,'Najmanje 37,6','Podaci iz 2 od 3 unosa'],
+    [zero,'Najmanje 0','Podaci iz 1 od 2 unosa'],[unknown,'—',null],['2024-02-16','< 0,1',null],['2024-02-17','0 g',null]] as const){
     await dateInput.fill(date);
     await dateInput.dispatchEvent('change');
     await expect(fiber.locator('strong')).toContainText(value);

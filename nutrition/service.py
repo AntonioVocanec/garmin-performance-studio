@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
 from .engine import KEYS, LABEL_KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
 from .cooking import cooking_plan
+from . import fiber
 from .models import OPTIONAL_MEALS, RECIPE_DETAIL_FIELDS
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
@@ -535,7 +536,8 @@ class NutritionService:
         for key in {key for part in detail_parts for key in part}:
             values = [part[key] for part in detail_parts if key in part]
             additional[key] = {'value':text(sum(values) / portions), 'partial':len(values) < len(detail_parts)}
-        return {'nutrients': amounts, 'partial': partial, 'carbComparison': combined_status(statuses),
+        return {'fiberInfo': fiber.coverage([part['fiber'] for part in parts], divisor=portions),
+                'nutrients': amounts, 'partial': partial, 'carbComparison': combined_status(statuses),
                 'additional': additional,
                 'micronutrients': scale_micros(combine_micros(micro_parts), Decimal(1), portions)}
 
@@ -934,6 +936,7 @@ class NutritionService:
     def trend_days(self, db, start, end, garmin=None, *, recorded_only=False, contribution_day=None):
         bounds = (str(start), str(end))
         snapshots = {}
+        fiber_rows = []
         legacy = []
         contributions = []
         for row in rows(db, '''SELECT entry_date, snapshot_json, quantity, unit, name, meal
@@ -941,6 +944,8 @@ class NutritionService:
                                WHERE entry_date BETWEEN ? AND ? AND voided=0''', bounds):
             snapshot = json.loads(row['snapshot_json'])
             snapshots.setdefault(row['entry_date'], []).append(snapshot)
+            fiber_rows.append(dict(entry_date=row['entry_date'], name=row['name'], unit=row['unit'],
+                                   quantity=decimal(row['quantity']), nutrients=snapshot))
             if recorded_only and row['entry_date'] == contribution_day:
                 contributions.append(dict(name=row['name'], meal=row['meal'], kcal=snapshot.get('kcal'),
                     carbs=comparable_snapshot(snapshot).get('carbs'),
@@ -952,6 +957,11 @@ class NutritionService:
             self._archived_micros(db,legacy)
         for plan in (() if recorded_only else self._diary_plans(db, start, end, active_only=True)):
             snapshots.setdefault(plan['entry_date'], []).append(plan['nutrients'])
+            fiber_rows.append(plan)
+        fiber.annotate(db, fiber_rows)
+        by_date = {}
+        for entry in fiber_rows:
+            by_date.setdefault(entry['entry_date'], []).append(entry)
         completed = {row['entry_date'] for row in rows(db, '''SELECT entry_date FROM nutrition_diary_days
                      WHERE entry_date BETWEEN ? AND ? AND complete=1''', bounds)}
         resolved = self.resolve_targets(db, dict(self.target_periods(db, start, end)), garmin)
@@ -959,8 +969,10 @@ class NutritionService:
         for day, target in resolved.items():
             entries = snapshots.get(day, [])
             summary = self._diary_totals(day, entries, day in completed, target)
-            known = {}
-            for key in ('carbs', 'fiber', 'sugars', 'saturatedFat'):
+            info = fiber.aggregate(by_date.get(day, []), summary['nutrients']['fiber'])
+            summary['fiberInfo'] = info
+            known = {'fiber': info['knownSum']} if info['partial'] else {}
+            for key in ('carbs', 'sugars', 'saturatedFat'):
                 if summary['nutrients'][key] is not None:
                     continue
                 values = [Decimal(str(entry[key])) for entry in entries if entry.get(key) is not None]
@@ -970,6 +982,7 @@ class NutritionService:
                 summary['partialNutrients'] = known
             if recorded_only:
                 summary.update(self._recorded_quality(entries, summary))
+                summary['metrics']['fiber'].update(info)
                 if day == contribution_day:
                     summary['contributions'] = {
                         key: sorted((entry for entry in contributions if entry[key] is not None),
@@ -1088,7 +1101,13 @@ class NutritionService:
         from .supplements import daily_supplements
         from .supplement_micros import diary_micros
         supplements = daily_supplements(db, day)
-        return {**totals, 'entries': entries, 'micronutrients': diary_micros(micro_parts, supplements),
+        fiber.annotate(db, entries)
+        meals = {}
+        for entry in entries:
+            meals.setdefault(entry['meal'], []).append(entry)
+        return {**totals, 'fiberInfo': fiber.aggregate(entries, totals['nutrients']['fiber']),
+                **({'mealFiber': {key: fiber.aggregate(group) for key, group in meals.items()}} if meals else {}),
+                'entries': entries, 'micronutrients': diary_micros(micro_parts, supplements),
                 **({'supplements': supplements} if supplements else {}),
                 'mealPhotos': {meal: ids[0] for meal, ids in photos.items()}, 'mealPhotoGallery': photos, 'mealPhotoLimit': PHOTO_LIMIT,
                 **({'planHistory': plan_history} if plan_history else {})}

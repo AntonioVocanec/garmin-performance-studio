@@ -166,7 +166,7 @@ test('recalculates the recipe and one portion independently while editing',async
   await expect(amount('Energija')).toHaveText('15 kcal');
   await expect(amount('Proteini')).toHaveText('Najmanje 1 g');
   await expect(amount('Masti')).toHaveText('0 g');
-  await expect(amount('Vlakna')).toHaveText('Nema podatka');
+  await expect(amount('Vlakna')).toHaveText('—');
   await expect(amount('Vitamin C')).toHaveText('Najmanje 2,5 mg');
   await portions.fill('0');
   await expect(preview.getByRole('status')).toContainText('Provjeri količine');
