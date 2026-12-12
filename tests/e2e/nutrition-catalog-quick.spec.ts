@@ -75,7 +75,8 @@ test('catalog replenishment and explicit edit change the selected food only, kee
   const prefix='Katalog '+crypto.randomUUID().slice(0,8);
   const create=async(suffix:string)=>{
     const response=await request.post('/api/nutrition/foods',{data:{
-      name:prefix+suffix,unit:'ml',source:'Test deklaracije',nutrients:{kcal:'54',protein:'3.2'},
+      name:prefix+suffix,unit:'ml',gramsPerUnit:'1.03',minimumQuantity:'150.5',
+      source:'Test deklaracije',nutrients:{kcal:'54',protein:'3.2'},
     },headers:{'Idempotency-Key':crypto.randomUUID()}});
     expect(response.ok(),await response.text()).toBe(true);
     return (await response.json()).data;
@@ -103,6 +104,7 @@ test('catalog replenishment and explicit edit change the selected food only, kee
   await edit.click();
   const dialog=page.getByRole('dialog',{name:'Uredi deklaraciju'});
   await expect(dialog.getByLabel('Naziv',{exact:true})).toHaveValue(second.name);
+  await expect(dialog.getByText(/Postavke zaliha|Prag niske zalihe|Inventarna jedinica|Grama po ml|Prijemu namirnica/)).toHaveCount(0);
   await dialog.getByLabel('Energija · kcal na 100 g').fill('73');
   await page.keyboard.press('Escape');
   await expect(edit).toBeFocused();
@@ -115,5 +117,100 @@ test('catalog replenishment and explicit edit change the selected food only, kee
   await expect(row).toContainText('Deklaracija je spremljena.');
   await expect(search).toHaveValue(prefix);
   await expect(page.locator('.catalog-row').filter({hasText:first.name})).toContainText('54 kcal');
+  const foods=(await (await request.get('/api/nutrition/foods')).json()).data;
+  expect(foods.find((f:{id:string})=>f.id===second.id)).toMatchObject({
+    unit:'ml',gramsPerUnit:'1.03',minimumQuantity:'150.5',version:2,nutrients:{kcal:'62'},
+  });
+  const after=(await (await request.get('/api/nutrition/inventory')).json()).data;
+  const forFood=(lot:{food_id:string})=>lot.food_id===second.id;
+  expect(after.filter(forFood)).toEqual(inventory.filter(forFood));
   if(info.project.name==='chromium')await page.screenshot({path:info.outputPath('catalog-edited.png')});
+});
+
+test('catalog separates the first receipt settings from nutrition edits on mobile and desktop',async({page,request},info)=>{
+  await mockDashboardApi(page);
+  const name='Mlijeko '+crypto.randomUUID().slice(0,8);
+  const response=await request.post('/api/nutrition/foods',{data:{
+    name,unit:'ml',source:'Deklaracija',minimumQuantity:'400',nutritionData:{basis:'100ml',energyMethod:'declared'},
+    nutrients:{kcal:'54',protein:'3.2',fat:'1.5',carbs:'4.9',fiber:'0',sugars:'4.9',saturatedFat:'1'},
+    micronutrients:{Kalcij:{value:'120',unit:'mg'}},allergens:['mlijeko'],allergensKnown:true,
+  },headers:{'Idempotency-Key':crypto.randomUUID()}});
+  expect(response.ok(),await response.text()).toBe(true);
+  const saved=(await response.json()).data;
+  await page.goto('/#nutrition-catalog');
+  const create=page.locator('.catalog-tools details').filter({hasText:'Nova namirnica'}).first();
+  await create.locator('summary').first().click();
+  await expect(create.getByLabel('Inventarna jedinica')).toBeVisible();
+  await create.getByText('Postavke zaliha · opcionalno').click();
+  await expect(create.getByLabel(/Prag niske zalihe/)).toBeVisible();
+  await create.locator('summary').first().click();
+  await page.getByRole('searchbox',{name:'Pretraži katalog'}).fill(name);
+  await page.getByRole('button',{name:'Detalji namirnice · '+name}).click();
+  await page.getByRole('button',{name:'Uredi deklaraciju'}).click();
+  const dialog=page.getByRole('dialog',{name:'Uredi deklaraciju'});
+  await expect(dialog.getByText(/zalihe|zaliha|Inventarna jedinica/i)).toHaveCount(0);
+  await expect(dialog.locator('details[open]')).toHaveCount(0);
+  await expect(dialog.getByLabel('Vlakna · g na 100 ml')).toHaveValue('0');
+  await expect(dialog.getByLabel('Dodani šećeri · g na 100 ml')).toHaveValue('');
+  await expect(dialog.getByLabel('Proteini · g na 100 ml')).toHaveValue('3.2');
+  const fits=async()=>expect(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  for(const width of [862,390,320]){
+    await page.setViewportSize({width,height:width===862?1060:844});
+    await fits();
+    if(info.project.name==='chromium')await page.screenshot({path:info.outputPath('declaration-'+width+'.png')});
+  }
+  await dialog.locator('summary').filter({hasText:'Mikronutrijenti'}).click();
+  await expect(dialog.getByLabel('Naziv mikronutrijenta')).toHaveValue('Kalcij');
+  await dialog.getByLabel('Vrijednost',{exact:true}).fill('125');
+  await dialog.getByText('Alergeni i oznake').click();
+  await expect(dialog.getByLabel('Sastav i alergeni provjereni na izvoru')).toBeChecked();
+  await dialog.getByText('Izvor i način izračuna').click();
+  await expect(dialog.getByLabel('Izvor podataka')).toHaveValue('Deklaracija');
+  await fits();
+  await dialog.getByLabel('Proteini · g na 100 ml').fill('3,5');
+  await dialog.getByRole('button',{name:'Spremi novu verziju'}).click();
+  await expect(dialog).toBeHidden();
+  const foods=(await (await request.get('/api/nutrition/foods')).json()).data;
+  expect(foods.find((food:{id:string})=>food.id===saved.id)).toMatchObject({
+    unit:'ml',minimumQuantity:'400',nutritionData:{basis:'100ml'},allergensKnown:true,allergens:['mlijeko'],
+    nutrients:{protein:'3.5',fiber:'0',addedSugars:null},micronutrients:{Kalcij:{value:'125',unit:'mg'}},
+  });
+});
+
+test('editing a USDA item keeps source metadata and the piece conversion',async({page,request},info)=>{
+  await mockDashboardApi(page);
+  const sourceId=String(Math.floor(100000000+Math.random()*800000000));
+  const nutrients={kcal:'52',fat:'0.65',carbs:'14.29',protein:'0',fiber:'3.2',sugars:'10.39',saturatedFat:'0'};
+  const response=await request.post('/api/nutrition/foods',{data:{
+    name:'Jabuka',unit:'piece',gramsPerUnit:'185',minimumQuantity:'5',
+    source:'USDA FoodData Central · /100 g',sourceId,nutrients,
+    nutritionData:{usda:{description:'APPLE',dataType:'Branded',nutrients,carbDefinition:'unknown',energyMethod:'usda_1008'},
+      carbDefinition:'unknown',energyMethod:'usda_1008',originalValues:[{nutrientId:'1008',unit:'kcal',value:'52'}]},
+  },headers:{'Idempotency-Key':crypto.randomUUID()}});
+  expect(response.ok(),await response.text()).toBe(true);
+  const saved=(await response.json()).data;
+  await page.setViewportSize({width:862,height:1261});
+  await page.goto('/#nutrition-catalog');
+  await page.getByRole('searchbox',{name:'Pretraži katalog'}).fill(sourceId);
+  await page.getByRole('button',{name:'Detalji namirnice · Jabuka',exact:true}).click();
+  await page.getByRole('button',{name:'Uredi deklaraciju'}).click();
+  const dialog=page.getByRole('dialog',{name:'Uredi deklaraciju'});
+  await expect(dialog.getByLabel('Energija · kcal na 100 g')).toHaveValue('52');
+  await expect(dialog.getByText(/zaliha|Inventarna jedinica|Grama po komadu/i)).toHaveCount(0);
+  await expect(dialog.getByText(/USDA FoodData/)).not.toBeVisible();
+  for(const width of [862,390]){
+    await page.setViewportSize({width,height:width===862?1261:844});
+    await expect(dialog.getByRole('button',{name:'Spremi novu verziju'})).toBeInViewport();
+    if(info.project.name==='chromium')await dialog.screenshot({path:info.outputPath('jabuka-'+width+'.png')});
+  }
+  await dialog.getByText('Izvor i način izračuna').click();
+  await expect(dialog.getByText(/USDA FoodData/)).toContainText('FDC '+sourceId);
+  await dialog.getByLabel('Vlakna · g na 100 g').fill('3,4');
+  await dialog.getByRole('button',{name:'Spremi novu verziju'}).click();
+  await expect(dialog).toBeHidden();
+  const foods=(await (await request.get('/api/nutrition/foods')).json()).data;
+  expect(foods.find((f:{id:string})=>f.id===saved.id)).toMatchObject({
+    sourceId,unit:'piece',gramsPerUnit:'185',minimumQuantity:'5',nutrients:{fiber:'3.4',protein:'0'},
+    nutritionData:{usda:{description:'APPLE',nutrients:{fiber:'3.2'}},energyMethod:'usda_1008'},
+  });
 });
