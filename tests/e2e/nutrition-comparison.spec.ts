@@ -103,6 +103,8 @@ test('V3 compares food and energy locally, shows the fiber source and opens toda
   await panel.locator('button.row').first().press('Enter');
   for(const m of ['Proteini','Ugljikohidrati','Šećeri','Zasićene masti','Ukupne masti']){
     await panel.getByRole('button',{name:new RegExp('^'+m)}).click();
+    await expect(page.getByRole('heading',{name:m+' · 7 dana',exact:true})).toBeVisible();
+    await expect(page.locator('details[data-chart-inspector-for="nutrition-macro-chart"] summary')).toHaveText(new RegExp('^'+m+' · '));
     await expect(chosen).toHaveAttribute('datetime',shift(today,-6));
   }
   await panel.getByRole('button',{name:'Količine'}).click();
@@ -193,6 +195,8 @@ test('personal daily averages use dated units, supplements, opt-in sugar limits 
   await expect(card('Vitamin B12')).toContainText('2,1 µg');
   await expect(card('Vitamin B12')).toContainText('4/4');
   await card('Vitamin B12').click();
+  await expect(page.getByRole('heading',{name:'Vitamin B12 · 7 dana',exact:true})).toBeVisible();
+  await expect(page.locator('#nutrition-macro-chart')).toHaveAttribute('aria-label',/^Vitamin B12\./);
   await expect(day).toContainText('3,125 µg / 2,5 µg');
   await expect(day).toContainText('125 %');
   await expect(day).toContainText('Hrana 1,25 µg');

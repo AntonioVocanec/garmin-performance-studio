@@ -147,7 +147,8 @@ test.describe('Nutrition chart day coverage', () => {
     await expect(page.getByRole('button',{name:/^Šećeri/})).toContainText('0 g');
     await expect(page.getByRole('button',{name:/^Dodani šećeri/})).toHaveCount(0);
     await page.getByRole('button',{name:'1 godina',exact:true}).click();
-    await expect(page.locator('details[data-chart-inspector-for="nutrition-macro-chart"] summary')).toContainText('Mjesečni prosjeci');
+    await expect(page.getByRole('heading',{name:'Vlakna · 1 godina',exact:true})).toBeVisible();
+    await expect(page.locator('details[data-chart-inspector-for="nutrition-macro-chart"] summary')).toHaveText('Vlakna · Mjesečni prosjeci');
   });
 
   test('shows an automatically completed weight goal and retains its dated baseline', async ({page}) => {
@@ -219,7 +220,7 @@ test.describe('Nutrition chart day coverage', () => {
       await page.getByRole('button', { name: label, exact: true }).click();
       await expect.poll(() => queries.at(-1)).toBe(start);
       await expect(page.getByRole('heading', { name: 'Unos i potrošnja · ' + label })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Makronutrijenti · ' + label })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Ugljikohidrati · ' + label, exact: true })).toBeVisible();
     }
     await expect(weight).toContainText('mjerenja: 2');
     const readings = weight.locator('details[data-chart-inspector-for="nutrition-weight-chart"]');

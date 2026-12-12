@@ -144,7 +144,7 @@
        comparisonTarget:note?null:summary.target,intakeNote:note};
    });
    charts?.renderNutritionSeries('nutrition-macro-chart',points,[{key:'intake',label:metric.label,color:'#69d7ef'},
-     {key:'target',label:'Cilj',color:'#b9a2fa',dashed:true}],unitFor(metric.key),isMicro(metric.key)?'Vitamini i minerali':'Makronutrijenti','days',
+     {key:'target',label:'Cilj',color:'#b9a2fa',dashed:true}],unitFor(metric.key),metric.label,'days',
      {allowSingle:true,buckets:grouping!=='day',bucketsLabel:groupedLabel,
        intakeStack:{intakeKey:'intake',targetKey:'comparisonTarget',aboveColor:nutrientStatus(metric.rule,1).color??'#6097dc'}});
  });
@@ -223,7 +223,7 @@
    {#key start+date}<TrendComparison {all} {days} {subset} {subsetPoints} {reported} {today} points={energyPoints}
      bind:metricKey bind:confirmed bind:omitted/>{/key}
    {/if}
-   <header class="chart-heading"><h3>{isMicro(metric.key)?'Vitamini i minerali':'Makronutrijenti'} · {period.label}</h3><span>{metric.label} · {groupedLabel??'Po danima'}</span></header>
+   <header class="chart-heading"><h3>{metric.label} · {period.label}</h3><span>{groupedLabel??'Po danima'} · {unitFor(metric.key)}</span></header>
    <div id="nutrition-macro-chart"></div>
    <header class="chart-heading"><h3>Unos i potrošnja · {period.label}</h3><span>{groupedLabel??'Po danima'} · kcal</span></header>
    {#if periodIndex!==0&&expenditure===null}<p class="quiet" role="status">Učitavam Garminovu potrošnju…</p>
