@@ -112,7 +112,7 @@ test('a rolling month reconciles diary, cooking, inventory and purchases', async
   await expect(eggRow).toContainText('2 kom');
   await oatRow.getByRole('checkbox').check();
   await report.getByRole('button',{name:'Izradi popis za kupovinu'}).click();
-  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveAttribute('aria-expanded','true');
+  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
   await expect(page).toHaveURL(/#nutrition-consumption$/);
   const shoppingItem = page.locator('.nutrition details.nutrition-notice').filter({hasText:oats.name});
   await expect(shoppingItem.locator(':scope > summary')).toContainText('815 g');

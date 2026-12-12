@@ -170,7 +170,9 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
  const key=crypto.randomUUID(),body={itemId:item.id,quantity:'200',location:'freezer',cost:'4.20',expectedVersion:item.version};
  const first=await call('/shopping/receive',body,key),second=await call('/shopping/receive',body,key);expect(second).toEqual(first);
  const stock=await request.get('/api/nutrition/inventory');expect((await stock.json()).data.filter((l:{food_id:string})=>l.food_id===food.id)).toHaveLength(1);
- await openNutritionSection(page, 'shopping');await expect(page.locator('.nutrition')).toContainText(food.name);
+ await openNutritionSection(page, 'consumption');
+ await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).toBeVisible();
+ await expect(page.locator('.nutrition')).not.toContainText(food.name);
  await page.setViewportSize({width:360,height:800});
  const selected=page.locator('.quick-nav a[href="#nutrition-consumption"]');await expect(selected).toHaveAttribute('aria-current','location');
  await expect.poll(()=>selected.evaluate(a=>{const p=a.parentElement!.getBoundingClientRect(),r=a.getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1})).toBeTruthy();
@@ -329,7 +331,7 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
   await expect(row).toContainText('300 g');
   await row.getByRole('checkbox',{name:title}).check();
   await report.getByRole('button',{name:'Izradi popis za kupovinu'}).click();
-  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveAttribute('aria-expanded','true');
+  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
   await expect(page).toHaveURL(/#nutrition-consumption$/);
 
   const item=page.locator('.nutrition details.nutrition-notice').filter({hasText:title});

@@ -45,7 +45,7 @@ test('shopping from consumption includes selected items and stocks only the conf
   await expect(report.getByRole('checkbox',{name:rice.food.name})).toHaveCount(0);
   await report.getByRole('checkbox',{name:oats.food.name}).check();
   await build.click();
-  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveAttribute('aria-expanded','true');
+  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
   await expect(page).toHaveURL(/#nutrition-consumption$/);
 
   const lists=async()=>(await (await request.get('/api/nutrition/shopping/lists')).json()).data;
@@ -80,9 +80,14 @@ test('shopping from consumption includes selected items and stocks only the conf
   expect(first.ok()).toBe(true);
   expect(await first.json()).toEqual(await repeat.json());
 
-  await page.getByRole('button',{name:'Novi prazan popis'}).click();
-  await expect(page.getByRole('heading',{name:'Popis za kupovinu',exact:true}).first()).toBeFocused();
-  expect((await lists())[0].items).toEqual([]);
+  await page.locator('#date').fill('2016-04-15');
+  await page.locator('#date').press('Tab');
+  await expect(report.locator('time').nth(1)).toHaveAttribute('datetime','2016-04-15');
+  await expect(list).toHaveCount(0);
+  await page.locator('#date').fill(date);
+  await page.locator('#date').press('Tab');
+  await expect(item.locator(':scope > summary')).toContainText('zaprimljeno');
+  await expect(list).toHaveCount(1);
 });
 
 test('shopping opens inside consumption and retries a failed list read without repeating creation',async({page},info)=>{
@@ -106,7 +111,7 @@ test('shopping opens inside consumption and retries a failed list read without r
   });
   await page.route('**/api/nutrition/shopping/lists',route=>{
     if(++reads===1)return route.fulfill({status:503,json:{detail:'Pokušaj ponovno'}});
-    return route.fulfill({json:{ok:true,data:[{id:'saved',name:'Kupovina prema potrošnji',items:[
+    return route.fulfill({json:{ok:true,data:[{id:'older',name:'Stari popis',items:[]},{id:'saved',name:'Kupovina prema potrošnji',items:[
       {id:'item',name:'Mlijeko',unit:'ml',quantity:'750',version:1,received:false,checked:false},
     ]}]}});
   });
@@ -114,13 +119,13 @@ test('shopping opens inside consumption and retries a failed list read without r
   await page.goto('/#nutrition-consumption');
   const report=page.getByRole('region',{name:'Potrošnja u 30 dana'});
   const toggle=page.getByRole('button',{name:'Popisi za kupovinu'});
-  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  await expect(toggle).toHaveCount(0);
   await report.getByRole('checkbox',{name:'Mlijeko'}).check();
   expect(reads).toBe(0);
   if(info.project.name==='chromium')await page.screenshot({path:info.outputPath('potrosnja-390.png')});
   const build=report.getByRole('button',{name:'Izradi popis za kupovinu'});
   await build.click();
-  const alert=page.locator('#shopping-content [role=alert]');
+  const alert=page.locator('.nutrition [role=alert]');
   await expect(alert).toContainText('Popis je spremljen.');
   await expect(alert).toBeFocused();
   await expect(build).toBeDisabled();
@@ -132,19 +137,22 @@ test('shopping opens inside consumption and retries a failed list read without r
   expect(catalogue).toBe(0);
   await page.evaluate(()=>window.scrollTo(0,0));
   if(info.project.name==='chromium')await page.screenshot({path:info.outputPath('popisi-390.png')});
-  await page.getByText('Ručno dodaj namirnicu',{exact:true}).click();
-  await expect(page.getByRole('combobox',{name:'Namirnica'})).toBeVisible();
-  expect(catalogue).toBe(1);
+  await expect(page.getByText('Ručno dodaj namirnicu',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('Stari popis')).toHaveCount(0);
+  await expect(page.locator('.consumption-report + article')).toContainText('Mlijeko · 750 ml');
+  await page.reload();
+  await expect(page.locator('.consumption-report + article')).toContainText('Mlijeko · 750 ml');
+  expect(catalogue).toBe(0);
+  expect(saves).toBe(1);
   for(const width of [320,390,862]){
     await page.setViewportSize({width,height:844});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
   }
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  await expect(toggle).toHaveCount(0);
   await expect(report).toBeVisible();
 });
 
-test('a report failure leaves manual shopping available on the old link and an empty day',async({page})=>{
+test('the legacy shopping link shows only the report even after an error and on an empty day',async({page})=>{
   await mockDashboardApi(page);
   let attempts=0;
   await page.route('**/api/nutrition/inventory/consumption?**',route=>{
@@ -152,22 +160,13 @@ test('a report failure leaves manual shopping available on the old link and an e
     const end=new URL(route.request().url()).searchParams.get('end');
     return route.fulfill({json:{ok:true,data:{start:end,end,items:[]}}});
   });
-  let created=false;
-  await page.route('**/api/nutrition/shopping/lists/empty',route=>{
-    created=true;
-    return route.fulfill({json:{ok:true,data:{id:'manual'}}});
-  });
-  await page.route('**/api/nutrition/shopping/lists',route=>route.fulfill({json:{
-    ok:true,data:created?[{id:'manual',name:'Ručni popis',items:[]}]:[],
-  }}));
+  const calls:string[]=[];
+  page.on('request',req=>{if(req.url().includes('/api/nutrition/shopping/'))calls.push(req.url())});
   await page.goto('/#nutrition-shopping');
   await expect(page.getByRole('link',{name:'Potrošnja',exact:true})).toHaveAttribute('aria-current','location');
-  await expect(page.getByText('Nema spremljenih popisa za kupovinu.')).toBeVisible();
-  await page.getByRole('button',{name:'Novi prazan popis'}).click();
-  const manual=page.getByRole('heading',{name:'Ručni popis'});
-  await expect(manual).toBeFocused();
+  await expect(page.locator('#nutrition-shopping')).toHaveCount(0);
   await page.getByRole('button',{name:'Ponovno učitaj potrošnju'}).click();
   await expect(page.getByText('U ovom razdoblju nema evidentirane potrošnje zaliha.')).toBeVisible();
-  await expect(manual).toBeVisible();
-  await expect(page.getByRole('button',{name:'Izračunaj manjkove'})).toBeEnabled();
+  await expect(page.getByRole('button',{name:/Popisi za kupovinu|Novi prazan popis|Izračunaj manjkove|Izradi popis za kupovinu/})).toHaveCount(0);
+  expect(calls).toEqual([]);
 });

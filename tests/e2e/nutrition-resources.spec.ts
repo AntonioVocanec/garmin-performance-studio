@@ -8,7 +8,7 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
   const resources:Record<string,string[]>={
     inventory:['foods','inventory','supplements/catalogue'],
     consumption:['inventory/consumption'],
-    shopping:['inventory/consumption','shopping/lists'],
+    shopping:['inventory/consumption'],
     catalog:['foods'],
     'inventory-history':['inventory/history'],
     recipes:['foods','recipes','inventory','profile'],
@@ -33,7 +33,7 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
     allowed=expected;
     await page.goto('/?entry='+section+'#nutrition-'+section);
     await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
-    if(section==='shopping')await expect(page.getByText('Nema spremljenih popisa za kupovinu.')).toBeVisible();
+    if(section==='shopping')await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).toBeVisible();
     if(section==='inventory')await expect(page.getByText('Nema spremljenih dodataka.')).toBeVisible();
     await expect(page.locator('.nutrition [role=alert]:visible')).toHaveCount(0);
     expect([...calls].sort(),section).toEqual([...expected].sort());

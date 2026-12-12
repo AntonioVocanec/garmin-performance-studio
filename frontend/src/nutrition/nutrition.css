@@ -248,6 +248,7 @@
   margin: 0;
   border: 0;
 }
+.nutrition-receipt-fields > strong {overflow-wrap:anywhere;min-width:0}
 .nutrition-receipt-fields .nutrition-actions {
   align-items: end;
 }
@@ -271,13 +272,11 @@
 .nutrition-cooking-needs>div{padding:9px 0;border-top:1px solid var(--line)}
 .nutrition-cooking-needs dt{font-weight:650}
 .nutrition-cooking-needs dd{margin:3px 0 0;color:var(--muted)}
-#nutrition-shopping-builder{scroll-margin-top:140px}
 @media(max-width:1090px){.nutrition .nutrition-week{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:760px){
  .nutrition .nutrition-week{grid-template-columns:1fr}
  .nutrition .nutrition-plan-day:not(.nutrition-selected-day){display:none}
  .nutrition-week-picker .btn{font-size:var(--text-detail)}
- .nutrition #nutrition-shopping-builder{scroll-margin-top:174px}
 }
 
 .nutrition-dialog select[aria-invalid="true"] { border-color: var(--rose); }

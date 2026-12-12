@@ -675,13 +675,6 @@ export async function openNutritionSection(page: Page, section: string) {
     await page.goto("/#nutrition-" + section);
     return;
   }
-  if (section === "shopping") {
-    const consumption = page.locator('.quick-nav a[href="#nutrition-consumption"]');
-    if (await consumption.getAttribute("aria-current") !== "location") await consumption.click();
-    const lists = page.getByRole("button", {name:"Popisi za kupovinu", exact:true});
-    if (await lists.getAttribute("aria-expanded") !== "true") await lists.click();
-    return;
-  }
   const parent = ({ "ai-recipes": "recipes", catalog: "inventory", "inventory-history": "inventory" } as Record<string, string>)[section];
   if (parent) {
     const primary = page.locator(`.quick-nav a[href="#nutrition-${parent}"]`);

@@ -211,7 +211,7 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
   await expect(drinkRow).toContainText('1.000 ml');
   await drinkRow.getByRole('checkbox').check();
   await report.getByRole('button',{name:'Izradi popis za kupovinu'}).click();
-  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveAttribute('aria-expanded','true');
+  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
   await expect(page).toHaveURL(/#nutrition-consumption$/);
   const shoppingItem=page.locator('.nutrition details.nutrition-notice').filter({hasText:beverage});
   const summary=shoppingItem.locator(':scope > summary');

@@ -135,7 +135,8 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
   await page.goto('/#nutrition-shopping');
   await page.reload();
   await expect(toolbar).toHaveText('Potrošnja zaliha');
-  await expect(page.getByRole('button',{name:'Novi prazan popis'})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
   await expect(navigation.getByRole('link', { name: 'Potrošnja', exact: true })).toHaveAttribute('aria-current','location');
   const kitchen = navigation.getByRole('link', { name:'Kuhinja' });
   await kitchen.focus();
@@ -147,7 +148,8 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
   await expect(toolbar).toHaveText('Recepti');
   await page.goBack();
   await expect(toolbar).toHaveText('Potrošnja zaliha');
-  await expect(page.getByRole('button',{name:'Novi prazan popis'})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
   await page.goForward();
   await expect(toolbar).toHaveText('Recepti');
   await expect(kitchen).toHaveAttribute('aria-current','location');
@@ -298,11 +300,7 @@ for (const width of [320,390,836,1440]) {
   });
 }
 
-test('shopping keeps its explicit range and rejects a shortage that changed before save', async ({page,request}) => {
-  await mockDashboardApi(page);
-  await page.route('**/api/nutrition/energy?**', route=>route.fulfill({json:{ok:true,data:{
-    date:new URL(route.request().url()).searchParams.get('date'),status:'unavailable',totalCalories:null
-  }}}));
+test('legacy shopping API rejects stale shortages even after the planner UI is retired',async({request})=>{
   const post=async(path:string,data:object)=>{
     const response=await request.post('/api/nutrition/'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
     expect(response.ok()).toBeTruthy();
@@ -314,48 +312,19 @@ test('shopping keeps its explicit range and rejects a shortage that changed befo
   const start='2020-02-10';
   const end='2020-02-11';
   await post('plan/entries',{date:start,meal:'lunch',recipeVersionId:recipe.versionId,portions:1});
-  await page.goto('/#nutrition-shopping');
-  const from=page.getByLabel('Početak razdoblja',{exact:true}),to=page.getByLabel('Kraj razdoblja',{exact:true});
-  await from.fill(start);
-  await to.fill(end);
-  const calculate=page.getByRole('button',{name:'Izračunaj manjkove'});
-  const save=page.getByRole('button',{name:'Spremi novu listu'});
-  await calculate.click();
-  await expect(page.locator('.nutrition')).toContainText(name+': nedostaje 100 g');
+  const preview=await post('shopping/preview?includeToken=true',{start,end});
+  expect(preview.items.find((row:{foodId:string})=>row.foodId===food.id).quantity).toBe('100');
   await post('inventory/receipts',{foodId:food.id,location:'pantry',quantity:50,receivedOn:start});
-  await save.click();
-  await expect(page.getByRole('alert')).toContainText('Manjkovi su se promijenili');
-  await expect(save).toHaveCount(0);
+  const stale=await request.post('/api/nutrition/shopping/lists',{
+    data:{start,end,previewToken:preview.token},headers:{'Idempotency-Key':crypto.randomUUID()},
+  });
+  expect(stale.status()).toBe(409);
+  expect(await stale.text()).toContain('Manjkovi su se promijenili');
   const before=(await (await request.get('/api/nutrition/shopping/lists')).json()).data;
   expect(before.some((list:{items:{food_id:string}[]})=>list.items.some(item=>item.food_id===food.id))).toBeFalsy();
-
-  await calculate.click();
-  await expect(page.locator('.nutrition')).toContainText(name+': nedostaje 50 g');
-  await to.fill('2020-02-12');
-  await expect(save).toHaveCount(0);
-  await calculate.click();
-  await save.click();
-  const item=page.locator('.nutrition summary').filter({hasText:name});
-  await expect(item).toContainText('50 g');
-  await item.click();
-  await page.getByRole('checkbox',{name:/Kupljeno/}).check();
-  await page.getByRole('button',{name:'Spremi stavku'}).click();
-  await expect(item).toContainText('kupljeno');
-  const stock=async()=> (await (await request.get('/api/nutrition/inventory')).json()).data
-    .filter((lot:{food_id:string})=>lot.food_id===food.id);
-  expect(await stock()).toMatchObject([{quantity:'50'}]);
-
-  const receiving=item.locator('..').locator(':scope > details');
-  await receiving.locator(':scope > summary').click();
-  await receiving.getByLabel('Stvarno primljena količina · g').fill('75');
-  await receiving.getByLabel('Datum stvarnog primitka',{exact:true}).fill(start);
-  await receiving.getByRole('button',{name:'Potvrdi prijem u inventar'}).click();
-  await expect(item).toContainText('zaprimljeno');
-  const final=await stock();
-  expect(final).toHaveLength(2);
-  expect(final).toEqual(expect.arrayContaining([expect.objectContaining({quantity:'75',receivedOn:start})]));
+  const refreshed=await post('shopping/preview?includeToken=true',{start,end});
+  expect(refreshed.items.find((row:{foodId:string})=>row.foodId===food.id).quantity).toBe('50');
 });
-
 
 test('scheduled preparation keeps its recipe version and only cooking changes stock', async ({page,request})=>{
   const send=async(path:string,data:object,method='POST')=>{

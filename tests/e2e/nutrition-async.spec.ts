@@ -6,11 +6,7 @@ test.use({ serviceWorkers: 'block' });
 async function chooseDate(page: Page, date: string) {
   await page.locator('#date').fill(date);
   await page.locator('#date').press('Tab');
-  if (new URL(page.url()).hash === '#nutrition-shopping') {
-    await expect(page.locator('.consumption-report time').nth(1)).toHaveAttribute('datetime',date);
-  } else {
-    await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',date);
-  }
+  await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',date);
 }
 
 const nutrients = { kcal: '100', protein: '10', carbs: '10', fat: '2', fiber: '1' };
@@ -150,7 +146,21 @@ for (const stage of ['preview', 'generate']) {
   });
 }
 
-const validItem = { name: 'Testna kupovina', quantity: '0', unit: 'g', cost: null, priceDate: null };
+async function showConsumptionResult(page:Page,items:unknown){
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/inventory/consumption?**',route=>{
+    const end=new URL(route.request().url()).searchParams.get('end');
+    return route.fulfill({json:{ok:true,data:{start:end,end,items:[
+      {foodId:'oats',name:'Zob',quantity:'1',unit:'g',lastUsed:end},
+    ]}}});
+  });
+  await page.route('**/api/nutrition/shopping/lists/from-consumption',r=>r.fulfill({json:{ok:true,data:{id:'new'}}}));
+  await page.route('**/api/nutrition/shopping/lists',r=>r.fulfill({json:{ok:true,data:[{id:'new',name:'Kupljeno',items}]}}));
+  await page.goto('/#nutrition-consumption');
+  await page.getByRole('checkbox',{name:'Zob'}).check();
+  await page.getByRole('button',{name:'Izradi popis za kupovinu'}).click();
+}
+const validItem = { id:'item',name: 'Testna kupovina', quantity: '0', unit: 'g', version:1 };
 for (const [name, data] of Object.entries({ absent: [{}], invalid: [{ ...validItem, quantity: 'bad' }],
   blank: [{ ...validItem, quantity: '' }], negative: [{ ...validItem, quantity: '-1' }],
   null: [{ ...validItem, quantity: null }], boolean: [{ ...validItem, quantity: true }],
@@ -158,25 +168,21 @@ for (const [name, data] of Object.entries({ absent: [{}], invalid: [{ ...validIt
   mixed: [validItem, { ...validItem, quantity: 'bad' }],
 })) {
   test('shopping rejects malformed response ' + name, async ({ page }) => {
-    await setup(page, 'shopping');
-    await page.route('**/api/nutrition/shopping/preview?includeToken=true', route => route.fulfill({ json: { ok: true, data: { items:data, token:'a'.repeat(64) } } }));
-    await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-    await expect(page.locator('.nutrition [role="alert"]')).toContainText('Podaci pregleda kupovine nisu valjani');
-    await expect(page.getByRole('button', { name: /Spremi novu listu|Izradi praznu listu/ })).toHaveCount(0);
-    await expect(page.locator('.nutrition')).not.toContainText('Nema izračunatih stavki');
+    await showConsumptionResult(page,data);
+    await expect(page.locator('.nutrition [role=alert]')).toContainText('Ne mogu učitati popis');
+    await expect(page.locator('.consumption-report + article')).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Izradi popis za kupovinu'})).toBeDisabled();
   });
 }
 
-test('shopping preserves positive decimals and removes only real zeros', async ({ page }) => {
-  await setup(page, 'shopping');
-  await page.route('**/api/nutrition/shopping/preview?includeToken=true', route => route.fulfill({ json: { ok: true,
-    data: { items:[validItem, { ...validItem, name: 'Decimalna količina', quantity: '0.001' }], token:'a'.repeat(64) } } }));
-  await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(page.locator('.nutrition')).toContainText('Decimalna količina: nedostaje 0,001 g');
-  await expect(page.locator('.nutrition')).not.toContainText('Testna kupovina: nedostaje');
+test('shopping preserves positive decimals and real zeros in the generated list',async({page})=>{
+  await showConsumptionResult(page,[validItem,{...validItem,id:'tiny',name:'Decimalna količina',quantity:'0.001'}]);
+  const result=page.locator('.consumption-report + article');
+  await expect(result).toContainText('Decimalna količina · 0,001 g');
+  await expect(result).toContainText('Testna kupovina · 0 g');
 });
 
-test('accepted scaling is cleared on a date change and invalid shopping clears an older valid preview', async ({ page }) => {
+test('accepted scaling is cleared on a date change', async ({ page }) => {
   await setup(page, 'recipes');
   const card = page.locator('.nutrition article').filter({ has: page.getByRole('heading', { name: 'Testni recept a', exact: true }) });
   await page.route('**/api/nutrition/recipes/recipe-a/scale-preview', route => route.fulfill({ json: {
@@ -186,15 +192,7 @@ test('accepted scaling is cleared on a date change and invalid shopping clears a
   await expect(card).toContainText('777 porcija');
   await chooseDate(page, '2019-02-05');
   await expect(card).not.toContainText('777 porcija');
-  await openNutritionSection(page, 'shopping');
-  let data: unknown = [{ ...validItem, quantity: 12 }];
-  await page.route('**/api/nutrition/shopping/preview?includeToken=true', route => route.fulfill({ json: { ok: true, data: { items:data, token:'a'.repeat(64) } } }));
-  await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(page.getByRole('button', { name: 'Spremi novu listu' })).toBeVisible();
-  data = [{ ...validItem, quantity: 'bad' }];
-  await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(page.locator('.nutrition [role="alert"]')).toContainText('Podaci pregleda kupovine nisu valjani');
-  await expect(page.getByRole('button', { name: 'Spremi novu listu' })).toHaveCount(0);
+
 });
 
 test('an already received AI recipe stays available when navigating away and back', async ({ page }) => {

@@ -257,7 +257,7 @@ test('diary identifies USDA food names, and a local catalogue correction persist
   const meal=entryIcon('Banana, raw').locator('xpath=ancestor::ul[1]');
   await meal.screenshot({path:info.outputPath('day-390.png')});
   await page.goto('/#nutrition-catalog');
-  await page.getByText(/^Katalog namirnica ·/).click();
+  await page.getByRole('searchbox',{name:'Pretraži katalog'}).fill('testna posebnost');
   const opener=page.getByRole('button',{name:'Odaberi ikonu · Testna posebnost'});
   await opener.click();
   const picker=page.getByRole('dialog',{name:'Ikona namirnice'});

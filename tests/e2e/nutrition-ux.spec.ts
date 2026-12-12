@@ -376,38 +376,35 @@ test.describe('Nutrition chart day coverage', () => {
   });
 });
 
-test('shopping previews and late errors stay in their action context', async ({ page }) => {
-  await setup(page, 'shopping');
-  const preview=page.getByText('Nema izračunatih manjkova za odabrano razdoblje.',{exact:true});
-  await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(preview).toBeVisible();
-  await go(page, 'overview');
-  await expect(preview).toHaveCount(0);
-  await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Manjkovi za odabrano razdoblje' })).toBeVisible();
-  for (const status of [200, 422]) {
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    await page.route('**/api/nutrition/shopping/preview?includeToken=true', async route => {
+test('shopping results and late errors stay with the consumption date that requested them', async ({page})=>{
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/inventory/consumption?**',route=>{
+    const end=new URL(route.request().url()).searchParams.get('end');
+    return route.fulfill({json:{ok:true,data:{start:end,end,items:[
+      {foodId:'sample',name:'Zob',quantity:'50',unit:'g',lastUsed:end},
+    ]}}});
+  });
+  await page.goto('/#nutrition-consumption');
+  const path='**/api/nutrition/shopping/lists/from-consumption';
+  for(const status of [200,422]){
+    let release!:()=>void;
+    const gate=new Promise<void>(resolve=>{release=resolve});
+    await page.route(path,async route=>{
       await gate;
-      await route.fulfill({ status, json: status === 200 ? { ok: true, data: { items:[], token:'a'.repeat(64) } } : { detail: 'Testna pogreška kupovine' } });
+      await route.fulfill({status,json:status===200?{ok:true,data:{id:'stale'}}:{detail:'Zastarjela pogreška'}});
     });
-    const sent = page.waitForRequest('**/api/nutrition/shopping/preview?includeToken=true');
-    await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
+    await page.getByRole('checkbox',{name:'Zob'}).check();
+    const sent=page.waitForRequest(path);
+    await page.getByRole('button',{name:'Izradi popis za kupovinu'}).click();
     await sent;
-    await openNutritionSection(page, 'overview');
+    await page.locator('#date').fill(status===200?'2018-03-12':'2018-03-13');
+    await page.locator('#date').press('Tab');
+    await expect(page.getByRole('checkbox',{name:'Zob'})).not.toBeChecked();
     release();
-    await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy', 'false');
-    await expect(preview).toHaveCount(0);
-    await expect(page.locator('.nutrition [role="status"], .nutrition [role="alert"]')).toHaveCount(0);
-    await go(page, 'shopping');
-    await page.unroute('**/api/nutrition/shopping/preview?includeToken=true');
+    await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
+    await expect(page.locator('.nutrition [role=alert], .consumption-report + article')).toHaveCount(0);
+    await page.unroute(path);
   }
-  await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(preview).toBeVisible();
-  await page.locator('#date').fill('2018-03-12');
-  await page.locator('#date').press('Tab');
-  await expect(preview).toHaveCount(0);
 });
 
 test('nutrition chart descriptions and tables preserve missing values and zero in Croatian', async ({ page }) => {
@@ -445,36 +442,6 @@ test('nutrition chart descriptions and tables preserve missing values and zero i
   await expect(chart.locator('.dashboard-chart-tooltip')).not.toContainText('NaN');
 });
 
-test('nutrition empty shopping explains manual lists and clears stale dated previews', async ({ page, request }) => {
-  const response = await request.post('/api/nutrition/foods', { headers: { 'Idempotency-Key': crypto.randomUUID() }, data: {
-    name: 'Ručna stavka ' + crypto.randomUUID(), source: 'Izmišljena deklaracija', nutrients: { kcal: '100' },
-  } });
-  expect(response.ok()).toBeTruthy();
-  const food = (await response.json()).data;
-  await setup(page, 'shopping');
-  await page.locator('#date').fill('2018-04-02');
-  await page.locator('#date').press('Tab');
-  await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy', 'false');
-  await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(page.locator('.nutrition')).toContainText('Nema izračunatih manjkova za odabrano razdoblje.');
-  await page.getByRole('button', { name: 'Izradi praznu listu' }).click();
-  await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy', 'false');
-  const manual = page.locator('.nutrition summary').filter({ hasText: 'Ručno dodaj namirnicu' }).last();
-  await expect(manual).toBeVisible();
-  const list = manual.locator('..');
-  if (await list.getAttribute('open') === null) await manual.click();
-  await list.getByRole('combobox', { name: 'Namirnica', exact: true }).selectOption(food.id);
-  await list.getByLabel('Količina', { exact: true }).fill('50');
-  const add = list.getByRole('button', { name: 'Dodaj na listu' });
-  await add.focus();
-  await expect(add).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('.nutrition')).toContainText(food.name + ' · 50 g');
-  await page.locator('#date').fill('2018-04-03');
-  await page.locator('#date').press('Tab');
-  await expect(page.getByRole('button', { name: 'Izradi praznu listu' })).toHaveCount(0);
-});
-
 test('nutrition complete user flow creates food receipt recipe batch diary and shopping on mobile', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setup(page, 'catalog');
@@ -510,11 +477,13 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   const raw = (await inventory()).find((lot: { name: string }) => lot.name === name);
   expect(raw.quantity).toBe('200');
   await go(page, 'catalog');
-  await page.locator('.nutrition summary').filter({ hasText: /^Katalog namirnica/ }).click();
-  await page.locator('.nutrition-row').filter({ hasText: name }).getByRole('button', { name: 'Uredi', exact: true }).click();
-  const edit = page.locator('.nutrition details').filter({ has: page.locator('summary').filter({ hasText: /^Uredi namirnicu$/ }) });
+  await page.getByRole('searchbox',{name:'Pretraži katalog'}).fill(name);
+  await page.getByRole('button',{name:'Detalji namirnice · '+name,exact:true}).click();
+  await page.getByRole('button',{name:'Uredi deklaraciju'}).click();
+  const edit = page.getByRole('dialog',{name:'Uredi deklaraciju'});
   await expect(edit.getByLabel('Proteini · g na 100 g', { exact: true })).toHaveValue('10');
   await edit.getByRole('button', { name: 'Spremi novu verziju' }).click();
+  await expect(edit).toBeHidden();
   await expect(page.locator('.nutrition summary').filter({ hasText: /^Nova namirnica$/ })).toBeVisible();
   await go(page, 'recipes');
   await page.getByText('Novi recept',{exact:true}).click();
@@ -539,9 +508,8 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   }
   await seedLegacyPlan('2');
   expect((await inventory()).find((l: { id: string }) => l.id === raw.id).quantity).toBe('200');
-  await go(page, 'shopping');
-  await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(page.locator('.nutrition')).toContainText('Nema izračunatih manjkova za odabrano razdoblje.');
+  await go(page, 'consumption');
+  await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).not.toContainText(name);
   await go(page, 'prep');
   await page.getByRole('combobox', { name: 'Recept', exact: true }).selectOption({ label: recipeName });
   await page.getByLabel('Porcije', { exact: true }).fill('2');
@@ -562,10 +530,11 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   const diary = (await (await request.get('/api/nutrition/diary?date=2018-05-07')).json()).data;
   expect(diary.entries.find((e: { name: string }) => e.name === recipeName).nutrients.kcal).toBe('100');
   await seedLegacyPlan('6');
-  await go(page, 'shopping');
-  await page.getByRole('button', { name: 'Izračunaj manjkove' }).click();
-  await expect(page.locator('.nutrition')).toContainText(name + ': nedostaje 225 g');
-  await expect(page.getByRole('button', { name: 'Spremi novu listu' })).toBeVisible();
+  await go(page, 'consumption');
+  const report=page.getByRole('region',{name:'Potrošnja u 30 dana'});
+  await report.getByRole('checkbox',{name,exact:true}).check();
+  await report.getByRole('button',{name:'Izradi popis za kupovinu'}).click();
+  await expect(page.locator('.consumption-report + article')).toContainText(name+' · 100 g');
   const dimensions = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
   expect(dimensions[0]).toBeLessThanOrEqual(dimensions[1] + 1);
   await page.screenshot({ path: 'tmp/nutrition-ux-mobile.png' });

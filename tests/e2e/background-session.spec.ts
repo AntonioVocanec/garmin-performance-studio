@@ -108,10 +108,11 @@ test('each nutrition subsection and each local recovery tab keeps its own select
   test.setTimeout(120000);
   await mockDashboardApi(page);
   await page.goto('/#nutrition-consumption');
-  const shopping=page.getByRole('button',{name:'Popisi za kupovinu'});
-  await shopping.click();
+  const report=page.getByRole('region',{name:'Potrošnja u 30 dana'});
+  await expect(report).toBeVisible();
   await suspend(page);await resume(page);await page.reload();
-  await expect(shopping).toHaveAttribute('aria-expanded','true');
+  await expect(report).toBeVisible();
+  await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
   for(const key of ['recipes','ai-recipes','inventory','catalog','inventory-history']){
     await page.goto('/#nutrition-'+key);
     const current=page.locator('.nutrition-subnav [aria-current=page]');
