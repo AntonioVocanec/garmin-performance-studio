@@ -135,6 +135,7 @@
       </div>
       <p id="hero-hrv-meaning" hidden></p>
       <div class="hero-insight-actions">
+        <a id="hero-plan-link" href="#training-plan" hidden>Pogledaj plan treninga</a>
         <a id="hero-weekly-link" href="#health-weekly-trends" hidden>Pogledaj tjedni trend</a>
         <a id="hero-check-in-link" href="#daily-check-in" hidden>Kako se osjećaš danas?</a>
       </div>
@@ -148,7 +149,7 @@
         <small id="today-sleep-context">Sleep Score —</small>
         <small id="today-sleep-baseline">Osobni medijan nije dostupan.</small>
         <div class="today-status-track"><i id="today-sleep-bar"></i></div>
-        <a class="today-hero-link" href="#sleep-recovery">Detalji sna <span aria-hidden="true">↗</span></a>
+        <a class="today-hero-link" href="#lab-recovery-panel-sleep">Detalji sna <span aria-hidden="true">↗</span></a>
       </article>
       <article class="today-hero-card today-energy-card">
         <h2 class="today-hero-kicker">Body Battery</h2>
@@ -191,16 +192,16 @@
   </nav>
 
   <section class="section" id="training-plan">
-    <div class="section-head"><h2>Trening</h2><span class="section-note" id="schedule-context">Runna</span></div>
+    <div class="section-head"><h2>Trening</h2></div>
     <div id="training-decision-root"></div>
     <div class="overview-training-grid">
       <div class="panel schedule-panel" id="schedule"><div class="loading">Provjeravam trening plan…</div></div>
       <div class="overview-training-aside">
-        <article class="today-hero-card weather-summary-card">
+        <article class="today-hero-card weather-summary-card" id="weather-summary">
           <h3 class="today-hero-kicker">Vrijeme · Bjelovar</h3>
           <strong class="weather-current" id="overview-weather-current">—</strong>
-          <small id="overview-weather-context">Učitavam trenutačno vrijeme…</small>
-          <button type="button" class="btn weather-toggle" id="weather-toggle" aria-expanded="false" aria-controls="training-weather">Otvori prognozu za 7 dana</button>
+          <small id="overview-weather-context" role="status">Učitavam trenutačno vrijeme…</small>
+          <button type="button" class="btn weather-toggle" id="weather-toggle" disabled aria-expanded="false" aria-controls="training-weather">Otvori prognozu za 7 dana</button>
         </article>
         <article class="today-hero-card today-training-card">
           <div class="today-hero-kicker">Garmin status treninga</div>
@@ -219,7 +220,7 @@
     <div class="section-head"><h2>Oporavak i zdravlje</h2><span class="section-note">Nakon treninga i kroz tjedan</span></div>
     <div id="recovery-root"></div>
     <details class="panel health-overview-panel health-deep-dive">
-      <summary class="health-deep-summary"><span><span class="health-overview-kicker"><span class="health-pulse-dot"></span>ZDRAVLJE · TJEDNI PREGLED</span><b id="health-overview-title">Učitavam zdravstvene signale…</b><small id="health-overview-summary">Zadnjih 7 dana i prethodnih 7</small></span><span class="health-overview-coverage"><b id="health-overview-coverage">—</b><span>područja sa zapisima</span></span></summary>
+      <summary class="health-deep-summary"><span><span class="health-overview-kicker"><span class="health-pulse-dot"></span>ZDRAVLJE · TJEDNI PREGLED</span><b id="health-overview-title">Učitavam zdravstvene signale…</b><small id="health-overview-summary">Zadnjih 7 dana i prethodnih 7</small></span><span class="health-overview-coverage"><b id="health-overview-coverage">—</b><span>Područja s podacima<small>San, oporavak i aktivnost</small></span></span></summary>
         <div class="health-weekly-head"><div><h3>Tjedni trendovi</h3><span>Zadnjih 7 dana · prethodnih 7 dana</span></div><span class="badge" id="health-weekly-range">—</span></div>
       <div class="health-weekly-trends" id="health-weekly-trends"></div>
       <div class="health-skin-context"><span id="overview-skin-context">Temperatura kože · čeka zapis</span><a href="#skin-temperature">Detalji temperature kože ↗</a></div>
@@ -243,7 +244,7 @@
 
   <section class="section" id="activity-goals"><div class="section-head"><h2>Aktivnost i ciljevi</h2><span class="section-note">Koraci i energija za dan · minute za 7 dana</span></div><div class="layout-3">
     <article class="panel activity-goal-panel"><div class="panel-title"><h3>Koraci</h3><span class="badge">Dnevni cilj</span></div><div id="steps-goal-ring" class="activity-goal-ring"></div></article>
-    <article class="panel activity-goal-panel"><div class="panel-title"><h3>Intenzivne minute</h3><span class="badge">Zadnjih 7 dana</span></div><div id="exercise-goal-ring" class="activity-goal-ring"></div><div class="panel-sub">Umjerene minute + dvostruko ponderirane intenzivne minute.</div></article>
+    <article class="panel activity-goal-panel"><div class="panel-title"><h3>Intenzivne minute</h3><span class="badge">Zadnjih 7 dana</span></div><div id="exercise-goal-ring" class="activity-goal-ring" aria-describedby="exercise-coverage"></div><div class="panel-sub" id="exercise-coverage"></div></article>
     <article class="panel activity-goal-panel"><div class="panel-title"><h3>Aktivne kalorije</h3><span class="badge" id="activity-calories-date">—</span></div><div class="big-number activity-calories" id="activity-calories">—</div><div class="panel-sub" id="activity-calories-context">Garminov dnevni sažetak nije dostupan.</div></article>
   </div></section>
 

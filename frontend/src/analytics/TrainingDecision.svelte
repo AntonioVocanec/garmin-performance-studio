@@ -1,6 +1,7 @@
 <script lang="ts">
  import ActivityReview, {type Workout} from './ActivityReview.svelte';
  import {workoutTitle} from '../lib/workoutTitle';
+ import {runnaTimestamp} from '../lib/overviewRunna';
  import {onMount,onDestroy} from 'svelte';
  import {analytics,hoursMinutes,selectedDate,numberText,type PersonalReference} from '../lib/analyticsApi';
  import {viewIsActive} from '../lib/dashboardViews';
@@ -8,7 +9,7 @@
 
  type Metric={reference:PersonalReference;attemptStatus:string;retained:boolean;aligned?:boolean};
  type Load={load:number|null;restDays:number;duration:number|null};
- type Plan={title:string;distanceKm:number|null;durationMinSeconds:number|null;durationMaxSeconds:number|null};
+ type Plan={title:string;distanceKm:number|null;durationMinSeconds:number|null;durationMaxSeconds:number|null;lastSeen?:string|null};
  type Report={
    anchorId:string|null;treadmill:boolean;nextReviewAt:string|null;date:string;mode:string;status:string;
    rules:string[];alternatives:string[];missing:{source:string;reason:string}[];
@@ -119,8 +120,9 @@
   {#if report?.plans.length}
    <div class="plans" aria-label="Runna plan">
     {#each report.plans as p}
+     {@const seen=runnaTimestamp(p.lastSeen)}
      <div class="plan">
-      <small>{report.mode==='retrospective'?'Runna · spremljeni raspored za ovaj datum':'Runna'}</small>
+      <small>Runna · lokalna arhiva{#if seen}{' · zadnji zapis '}<time datetime={p.lastSeen}>{seen}</time>{/if}</small>
       <strong>{workoutTitle(p.title)}</strong>
       {#if p.distanceKm!==null||p.durationMinSeconds!==null}
        <div class="plan-facts">
@@ -131,7 +133,7 @@
      </div>
     {/each}
    </div>
-  {:else if report}<p class="quiet">Za ovaj datum nema evidentiranog Runna plana.</p>
+  {:else if report}<p class="quiet">U lokalnoj arhivi nema Runna plana za ovaj datum.</p>
   {/if}
   {#if report?.activities?.length}
    <section aria-label="Odrađene aktivnosti"><h3>Odrađene aktivnosti</h3><div class="workouts">
@@ -200,6 +202,7 @@
  .plans,.workouts{display:grid;gap:.65rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr))}
  .plan{display:grid;align-items:center;gap:.25rem .75rem;padding:.75rem 1rem;border-radius:.7rem;border-left:3px solid var(--cyan);background:var(--surface-hi)}
  .plan small{color:var(--cyan);font-weight:650}
+ .plan time{display:inline-block}
  .plan strong{font-size:1.15rem;line-height:1.3}
  .plan-facts,nav{display:flex;flex-wrap:wrap;gap:.2rem 1rem}
  .assessment{border-top:1px solid var(--line);padding-top:.85rem}

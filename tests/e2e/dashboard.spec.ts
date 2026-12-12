@@ -191,12 +191,14 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
 test("refreshes the selected date and labels Runna data as current", async ({ page }) => {
   const { dashboardDates } = await mockDashboardApi(page);
   await page.goto("/");
-  await expect(page.locator("#schedule-context")).toHaveText("Runna · aktualni raspored");
+  const calendar = page.locator("#schedule #schedule-context");
+  await expect(calendar).toHaveText(/Runna · aktualni raspored · Od \d/);
+  const currentLabel = await calendar.innerText();
 
   await page.locator("#date").fill("2026-10-30");
   await expect(page.locator("#activity-calories-context")).toContainText("Mirovanje1.980 kcalUkupno za dan2.600 kcal");
   await expect(page.locator("#calories-label")).toHaveText("Aktivne / ukupno kcal");
-  await expect(page.locator("#schedule-context")).toHaveText("Runna · aktualni raspored, nije povijesna snimka");
+  await expect(calendar).toHaveText(currentLabel);
   expect(dashboardDates).toContain("2026-10-30");
 });
 
@@ -602,9 +604,10 @@ test("switches dashboard views accessibly and resizes charts when a view opens",
   await expect(health.locator("#overview-skin-context")).toContainText("0 °C");
   await expect(health.locator("#health-overview-summary")).not.toContainText(/Body Battery|koraci|82\/100/);
   await expect(health.locator(".health-trend").first()).toContainText(/\/7 sada · .*\/7 prije/);
-  await health.locator('.health-trend[href="#sleep-recovery"]').first().click();
+  await health.getByRole('link', {name: /Trajanje sna/}).click();
   await expect(labTab).toHaveAttribute("aria-selected", "true");
-  await expect(page).toHaveURL(/#sleep-recovery$/);
+  await expect(page).toHaveURL(/#lab-recovery-panel-sleep$/);
+  await expect(page.locator('#lab-recovery-tab-sleep')).toHaveAttribute('aria-selected', 'true');
 });
 
 test("respects reduced-motion preferences for view animations and scrolling", async ({ page }) => {

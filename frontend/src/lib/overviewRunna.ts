@@ -3,6 +3,15 @@ type Run = {title:string;description?:string;distanceKm?:number|null;date:string
 type WindowSummary = {runCount:number;knownDistanceKm:number|null;distanceCoverage:number};
 const heading = /^[^•\n]{1,90}•\s*(\d+(?:[.,]\d+)?)\s*km\s*•\s*(?:\d+h\s*)?\d+m(?:\s*[-–]\s*(?:\d+h\s*)?\d+m)?(?=\s|$)/i;
 const km = (text:string) => Number(text.replace(',','.'));
+const zagrebTimestamp = new Intl.DateTimeFormat('hr-HR', {
+  timeZone:'Europe/Zagreb', dateStyle:'short', timeStyle:'short',
+});
+
+export function runnaTimestamp(value?:string|null):string {
+  if (!value) return '';
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? zagrebTimestamp.format(timestamp) : '';
+}
 
 // Never infer a total from an individual interval. Only supplement a missing
 // distance when the calendar's total suffix and its instruction header agree.

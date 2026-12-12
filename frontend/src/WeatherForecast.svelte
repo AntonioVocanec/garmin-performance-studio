@@ -109,7 +109,7 @@
     readSchedule(dashboardSnapshot);
     window.addEventListener('analytics:dashboard', receiveSchedule);
     const disclosure = document.getElementById('training-weather');
-    const toggle = document.getElementById('weather-toggle');
+    const toggle = document.querySelector<HTMLButtonElement>('#weather-toggle');
     const summaryValue = document.getElementById('overview-weather-current');
     const summaryContext = document.getElementById('overview-weather-context');
 
@@ -172,6 +172,7 @@
       else refreshWhenVisible();
     };
     toggle?.addEventListener('click', handleToggle);
+    if (toggle) toggle.disabled = false;
     refreshWhenVisible();
     let timer: number;
     function scheduleMinute() {
@@ -339,7 +340,8 @@
   .tip-run { display: grid; gap: .1rem; overflow-wrap: anywhere; }
   .tip-run strong::before { content: '● '; color: var(--cyan); }
   .tip-run small { font-size: inherit; }
-  .strip { overflow-x: auto; overscroll-behavior-x: contain; }
+  /* Keep the absolute screen-reader labels inside the scrolling day strip. */
+  .strip { position: relative; overflow-x: auto; overscroll-behavior-x: contain; }
   .strip:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   ol { display: grid; grid-template-columns: repeat(7, minmax(6.6rem, 1fr)); list-style: none; margin: 0; padding: 0; }
   .summary { display:flex; align-items:center; gap:clamp(.45rem,2vw,1.3rem); flex-wrap:wrap; padding:.6rem 0; }

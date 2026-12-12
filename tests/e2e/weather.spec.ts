@@ -42,8 +42,12 @@ for (const width of [320, 390, 836, 1440]) {
     await expect(items).toHaveCount(7);
     await expect(items.first().locator('time')).toHaveText('Danas');
     await expect(items.first().getByRole('img', {name:'Vedro'})).toBeVisible();
+    await expect(items.first().getByRole('button')).toHaveAccessibleName(/Najniža.*Najviša/);
     await expect(items.first()).toContainText('Oborine 0 %');
     await expect(items.nth(1)).toContainText('Oborine —');
+    const app = page.locator('#app-content');
+    const appOverflow = () => app.evaluate(el => el.scrollWidth - el.clientWidth);
+    expect(await appOverflow()).toBeLessThanOrEqual(1);
     const strip = panel.getByRole('region');
     await strip.focus();
     if (width <= 390) {
@@ -53,6 +57,8 @@ for (const width of [320, 390, 836, 1440]) {
     if (width === 1440) expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await items.last().scrollIntoViewIfNeeded();
     await expect(items.last()).toBeInViewport();
+    expect(await appOverflow()).toBeLessThanOrEqual(1);
+    expect(await app.evaluate(el => el.scrollLeft)).toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && scrollX === 0)).toBe(true);
     await page.locator('#date').fill('2026-10-01');
     await page.locator('#date').press('Tab');
@@ -80,6 +86,10 @@ test('Garmin insight remains visible while forecast is pending or unavailable', 
     await expect(page.locator('.hero-main h1')).toContainText('Sleep Debt');
   } finally { release(); }
   await expect(page.locator('.forecast')).toContainText('Prognoza trenutačno nije dostupna');
+  await expect(page.locator('#overview-weather-context')).toHaveText('Trenutačno vrijeme nije dostupno.');
+  await expect(page.locator(weatherToggle)).toHaveAccessibleName('Sklopi prognozu');
+  await page.locator(weatherToggle).click();
+  await expect(page.locator('#training-weather')).toBeHidden();
   await expect(page.locator('.hero-main h1')).toContainText('Sleep Debt');
 });
 
@@ -231,6 +241,29 @@ test('daily signals ignore a delayed date and link to the matching Lab details',
   await expect(page.locator('#lab-recovery-tab-baseline')).toHaveAttribute('aria-selected', 'true');
 });
 
+
+test('daily and weekly sleep links select Sleep even after another Lab tab was active', async ({page}) => {
+  await mockDashboardApi(page);
+  await page.goto('/');
+  const overview = page.getByRole('tab', {name:'Pregled', exact:true});
+  const sleepTab = page.locator('#lab-recovery-tab-sleep');
+  await page.getByRole('link', {name:'Osobna baza HRV-a'}).click();
+  await expect(page.locator('#lab-recovery-tab-baseline')).toHaveAttribute('aria-selected', 'true');
+  await overview.click();
+  await page.getByRole('link', {name:'Detalji sna'}).click();
+  await expect(page).toHaveURL(/#lab-recovery-panel-sleep$/);
+  await expect(sleepTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#lab-recovery-panel-sleep')).toBeVisible();
+
+  await page.locator('#lab-recovery-tab-stress').click();
+  await expect(page.locator('#lab-recovery-tab-stress')).toHaveAttribute('aria-selected', 'true');
+  await overview.click();
+  await page.getByRole('link', {name:'Oporavak', exact:true}).click();
+  await page.locator('#health-weekly-trends').getByRole('link', {name:/Trajanje sna/}).click();
+  await expect(page).toHaveURL(/#lab-recovery-panel-sleep$/);
+  await expect(sleepTab).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#lab-recovery-panel-sleep')).toBeVisible();
+});
 
 test('daily insight names the key signal, provides context and gates weekly and today links', async ({page}) => {
   await mockDashboardApi(page);

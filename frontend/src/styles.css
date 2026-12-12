@@ -475,6 +475,12 @@ html{scroll-padding-top:116px}
 #dashboard-view-overview .hero-executive-title { margin: .3rem 0; font-size: clamp(1.375rem, 2.3vw, 2rem); }
 #dashboard-view-overview .hero-meta { margin-top: .6rem; }
 #daily-signals { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; }
+#dashboard-view-overview[data-future] :is(#daily-signals, #activity-goals .layout-3, .today-training-card, #training-week-summary, .health-deep-dive) { display:none; }
+.health-deep-summary .health-overview-coverage small { display:block; }
+@media(max-width:600px) {
+  .health-deep-summary { flex-wrap:wrap; }
+  .health-deep-summary .health-overview-coverage { width:100%; grid-template-columns:auto 1fr; }
+}
 #daily-signals .today-hero-card { display: flex; flex-direction: column; align-items: flex-start; gap: .3rem; }
 #daily-signals .today-hero-kicker, .overview-training-aside .today-hero-kicker { margin: 0; letter-spacing: .025em; }
 #daily-signals .today-hero-kicker { color: var(--text); }

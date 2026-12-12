@@ -109,6 +109,7 @@ const sectionViews: Record<string, ViewId> = {
   "daily-summary": "overview",
   "activity-goals": "overview",
   "training-plan": "overview",
+  "weather-summary": "overview",
   "weekly-review": "performance",
   "plan-and-execution": "performance",
   "training-load": "performance",

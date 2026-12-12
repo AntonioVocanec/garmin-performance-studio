@@ -938,14 +938,14 @@ def _find_normalized(value: object, names: set[str], depth: int) -> object | Non
 
 
 def as_number(value: object) -> float | None:
+    """Return a finite measurement that can be serialized in a JSON response."""
     if isinstance(value, bool) or value is None:
         return None
-    if isinstance(value, (int, float)):
-        return float(value)
     try:
-        return float(str(value).replace(",", ".").replace(" ", ""))
-    except (TypeError, ValueError):
+        number = float(value) if isinstance(value, (int, float)) else float(str(value).replace(",", ".").replace(" ", ""))
+    except (TypeError, ValueError, OverflowError):
         return None
+    return number if math.isfinite(number) else None
 
 
 def first_record(value: object) -> object:
@@ -978,11 +978,6 @@ def records(value: object) -> list[object]:
     return [value] if isinstance(value, dict) else []
 
 
-def _finite_number(value: object) -> float | None:
-    number = as_number(value)
-    return number if number is not None and math.isfinite(number) else None
-
-
 def normalize_garmin_gear_inventory(
     gear_rows: object,
     defaults_raw: object = None,
@@ -992,14 +987,14 @@ def normalize_garmin_gear_inventory(
     type_names = {
         int(type_id): str(row.get("typeKey"))
         for row in types if isinstance(row, dict)
-        if (type_id := _finite_number(row.get("typeId"))) is not None and row.get("typeKey")
+        if (type_id := as_number(row.get("typeId"))) is not None and row.get("typeKey")
     }
     default_rows = defaults_raw if isinstance(defaults_raw, list) else []
     default_types: dict[str, set[str]] = {}
     for row in default_rows:
         if not isinstance(row, dict) or not row.get("defaultGear") or row.get("uuid") is None:
             continue
-        type_id = _finite_number(row.get("activityTypePk"))
+        type_id = as_number(row.get("activityTypePk"))
         if type_id is not None and int(type_id) in type_names:
             default_types.setdefault(str(row["uuid"]), set()).add(type_names[int(type_id)])
 
@@ -1010,10 +1005,10 @@ def normalize_garmin_gear_inventory(
             continue
         gear_uuid = str(raw.get("uuid") or "")
         status = str(raw.get("status") or "UNKNOWN").upper()
-        used_m = _finite_number(raw.get("distanceUsedMeters"))
-        max_m = _finite_number(raw.get("maxUsageDistanceMeters"))
-        used_seconds = _finite_number(raw.get("durationUsedSeconds"))
-        max_seconds = _finite_number(raw.get("maxUsageDurationSeconds"))
+        used_m = as_number(raw.get("distanceUsedMeters"))
+        max_m = as_number(raw.get("maxUsageDistanceMeters"))
+        used_seconds = as_number(raw.get("durationUsedSeconds"))
+        max_seconds = as_number(raw.get("maxUsageDurationSeconds"))
         usage_pct = used_m / max_m * 100 if used_m is not None and max_m is not None and max_m > 0 else (
             used_seconds / max_seconds * 100 if used_seconds is not None and max_seconds is not None and max_seconds > 0 else None
         )
@@ -1034,14 +1029,14 @@ def normalize_garmin_gear_inventory(
             "retiredDate": str(raw.get("retiredDate") or raw.get("dateEnd") or "")[:10] or None,
             "notes": raw.get("notes"),
             "usageType": raw.get("usageType"),
-            "totalActivities": _finite_number(raw.get("numActivitiesLinked")),
+            "totalActivities": as_number(raw.get("numActivitiesLinked")),
             "totalDistanceKm": used_m / 1000 if used_m is not None else None,
             "maximumDistanceKm": max_m / 1000 if max_m is not None and max_m > 0 else None,
             "remainingDistanceKm": max(0.0, max_m - used_m) / 1000 if used_m is not None and max_m is not None and max_m > 0 else None,
             "usedDurationSeconds": used_seconds,
             "maximumDurationSeconds": max_seconds if max_seconds is not None and max_seconds > 0 else None,
             "remainingDurationSeconds": max(0.0, max_seconds - used_seconds) if used_seconds is not None and max_seconds is not None and max_seconds > 0 else None,
-            "daysUsed": _finite_number(raw.get("daysUsed")),
+            "daysUsed": as_number(raw.get("daysUsed")),
             "usagePercent": usage_pct,
             "isDefault": bool(default_types.get(gear_uuid)),
             "defaultSports": sorted(default_types.get(gear_uuid, set())),
@@ -1065,7 +1060,7 @@ def _normalize_running_economy(rows_raw: object, target: date) -> dict[str, obje
         if not isinstance(row, dict):
             continue
         row_date = str(row.get("calendarDate") or "")[:10]
-        score = _finite_number(row.get("score"))
+        score = as_number(row.get("score"))
         if row_date and score is not None and row_date <= target.isoformat():
             history.append({"date": row_date, "score": score, "classification": row.get("classification")})
     history.sort(key=lambda item: str(item["date"]))
@@ -1098,8 +1093,8 @@ def _normalize_ecg_summary(raw: object) -> dict[str, object] | None:
         "date": local_time[:10] or None,
         "localTime": local_time,
         "rhythmClassification": summary.get("rhythmClassification"),
-        "heartRateAverage": _finite_number(summary.get("heartRateAverage")),
-        "rmssdHrv": _finite_number(summary.get("rmssdHrv")),
+        "heartRateAverage": as_number(summary.get("heartRateAverage")),
+        "rmssdHrv": as_number(summary.get("rmssdHrv")),
         "mountingSide": summary.get("mountingSide"),
         "deviceName": (summary.get("deviceInfo") or {}).get("productName") if isinstance(summary.get("deviceInfo"), dict) else None,
         "symptomCount": len(summary.get("symptoms") or []) if isinstance(summary.get("symptoms"), list) else 0,
@@ -1113,7 +1108,7 @@ def _normalize_ecg_waveform(detail_raw: object, row_date: str | None) -> dict[st
     samples_raw = reading.get("samples")
     if not isinstance(samples_raw, list):
         return None
-    samples = [value for value in (_finite_number(sample) for sample in samples_raw) if value is not None]
+    samples = [value for value in (as_number(sample) for sample in samples_raw) if value is not None]
     if not samples:
         return None
     stride = max(1, math.ceil(len(samples) / 1200))
@@ -1123,10 +1118,10 @@ def _normalize_ecg_waveform(detail_raw: object, row_date: str | None) -> dict[st
     return {
         "date": row_date,
         "samples": reduced,
-        "sampleRate": _finite_number(reading.get("sampleRate")),
+        "sampleRate": as_number(reading.get("sampleRate")),
         "sampleStride": stride,
         "sampleCount": len(samples),
-        "durationSeconds": _finite_number(reading.get("durationInSeconds")),
+        "durationSeconds": as_number(reading.get("durationInSeconds")),
     }
 
 
@@ -1171,13 +1166,13 @@ def _normalize_personal_records(rows_raw: object) -> list[dict[str, object]]:
     for row in rows:
         if not isinstance(row, dict):
             continue
-        type_id = _finite_number(row.get("typeId"))
+        type_id = as_number(row.get("typeId"))
         if type_id is None or int(type_id) not in labels or str(row.get("status") or "").upper() != "ACCEPTED":
             continue
         activity_type = str(row.get("activityType") or "running").lower()
         if "run" not in activity_type:
             continue
-        value = _finite_number(row.get("value"))
+        value = as_number(row.get("value"))
         if value is None:
             continue
         record: dict[str, object] = {
@@ -1205,12 +1200,12 @@ def _normalize_body_composition(raw: object, target: date) -> dict[str, object]:
             row_date = str(row.get("calendarDate") or "")[:10]
             if not row_date or row_date > target.isoformat():
                 continue
-            weight = _finite_number(row.get("weight"))
+            weight = as_number(row.get("weight"))
             if weight is not None and weight > 1000:
                 weight /= 1000
             components = {}
             for key in ("bodyFat", "bodyWater", "bmi", "boneMass", "muscleMass", "visceralFat", "metabolicAge"):
-                value = _finite_number(row.get(key))
+                value = as_number(row.get(key))
                 if value is not None:
                     if key in {"boneMass", "muscleMass"} and value > 1000:
                         value /= 1000
@@ -1234,7 +1229,7 @@ def _normalize_race_predictions(raw: object) -> dict[str, object] | None:
     fields = (("5K", "time5K"), ("10K", "time10K"), ("Half marathon", "timeHalfMarathon"), ("Marathon", "timeMarathon"))
     predictions = []
     for label, key in fields:
-        seconds = _finite_number(raw.get(key))
+        seconds = as_number(raw.get(key))
         if seconds is not None and seconds > 0:
             predictions.append({"label": label, "timeSeconds": seconds})
     if not predictions:
@@ -1243,10 +1238,10 @@ def _normalize_race_predictions(raw: object) -> dict[str, object] | None:
 
 
 def _garmin_weight_measurement(row: dict, allow_date_fallback: bool = False) -> dict[str, object] | None:
-    weight = _finite_number(row.get("weight"))
+    weight = as_number(row.get("weight"))
     if weight is None or weight <= 0:
         return None
-    timestamp = _finite_number(row.get("timestampGMT")) or 0
+    timestamp = as_number(row.get("timestampGMT")) or 0
     timestamp_ms = int(timestamp * 1000 if 0 < timestamp < 10**11 else timestamp)
     day = str(row.get("calendarDate") or "")[:10]
     if allow_date_fallback and not day:
@@ -1256,7 +1251,7 @@ def _garmin_weight_measurement(row: dict, allow_date_fallback: bool = False) -> 
             try:
                 if timestamp_ms > 0:
                     day = datetime.fromtimestamp(timestamp_ms / 1000, LOCAL_TZ).date().isoformat()
-                elif (raw_timestamp := _finite_number(raw_date)) and raw_timestamp > 0:
+                elif (raw_timestamp := as_number(raw_date)) and raw_timestamp > 0:
                     seconds = raw_timestamp / 1000 if raw_timestamp >= 10**11 else raw_timestamp
                     day = datetime.fromtimestamp(seconds, timezone.utc).date().isoformat()
             except (OverflowError, OSError, ValueError):
@@ -1419,10 +1414,18 @@ def safe_garmin_activity_gear_call(activity_id: int | str, force_refresh: bool =
 
 
 def seconds_from(record: object, names: set[str]) -> float | None:
-    value = as_number(find_value(record, names))
+    # Short REM stages and short nights still use seconds when the key says so.
+    explicit = {name for name in names if name.endswith("seconds")}
+    value = as_number(find_value(record, explicit))
     if value is None:
-        return None
-    return value if value > 180 else value * 3600
+        value = as_number(find_value(record, names - explicit))
+        if value is not None and 0 <= value < 180:
+            value *= 3600
+    return value if value is not None and value >= 0 else None
+
+
+def _sleep_duration(record: object) -> float | None:
+    return seconds_from(record, {"sleeptimeseconds", "totalsleepseconds", "sleeptime", "durationsleepseconds"})
 
 
 def sleep_score(record: object) -> float | None:
@@ -1468,17 +1471,27 @@ def sleep_nap_seconds(record: object) -> float | None:
     return sum(available) if available else None
 
 
-def normalize_sleep(single: object, history: object) -> dict[str, object]:
-    record = first_record(single)
-    total = as_number(
-        find_value(record, {"sleeptimeseconds", "totalsleepseconds", "sleeptime", "durationsleepseconds"})
-    )
-    if total is not None and total < 180:
-        total *= 3600
+def _sleep_nights(history: object, target: date | None) -> dict[date, dict]:
+    """Keep one night's measurements together. Prefer a measured duration over an empty row."""
+    nights = {}
+    for day, item in _dated_measurements(history):
+        if target is not None and day > target:
+            continue
+        if day in nights and (_sleep_duration(nights[day]) is not None or _sleep_duration(item) is None):
+            continue
+        nights[day] = item
+    return nights
+
+
+def normalize_sleep(single: object, history: object, *, target: date | None = None) -> dict[str, object]:
+    selected = record_for_date(single, str(target)) if target is not None else single
+    record = first_record(selected)
+    observed = _measurement_day(selected) or _measurement_day(record)
+    total = _sleep_duration(record)
     score = sleep_score(record)
     sleep_target_minutes = sleep_need_minutes(record)
     result: dict[str, object] = {
-        "date": find_value(record, {"calendardate", "date", "sleepdate"}),
+        "date": observed.isoformat() if observed else None,
         "score": score,
         "sleepTargetMinutes": sleep_target_minutes,
         "totalSeconds": total,
@@ -1491,41 +1504,84 @@ def normalize_sleep(single: object, history: object) -> dict[str, object]:
         "averageRespiration": as_number(find_value(record, {"averagerespirationvalue", "averagerespiration"})),
         "averageSpO2": as_number(find_value(record, {"averagespo2value", "averagespo2"})),
     }
-    history_items: list[dict[str, object]] = []
-    for item in records(history):
-        item_date = find_value(item, {"calendarDate", "date", "sleepdate"})
-        item_total = as_number(
-            find_value(item, {"sleeptimeseconds", "totalsleepseconds", "sleeptime", "durationsleepseconds"})
-        )
-        if item_total is not None and item_total < 180:
-            item_total *= 3600
-        if item_date or item_total is not None:
-            history_items.append(
-                {
-                    "date": item_date,
-                    "totalSeconds": item_total,
-                    "napSeconds": sleep_nap_seconds(item),
-                    "score": sleep_score(item),
-                    "needMinutes": sleep_need_minutes(item),
-                    "startLocal": as_number(find_value(item, {"sleepstarttimestamplocal"})),
-                }
-            )
-    history_items.sort(key=lambda item: str(item.get("date") or ""))
-    result["history"] = history_items
+    result["history"] = [
+        {
+            "date": day.isoformat(),
+            "totalSeconds": _sleep_duration(item),
+            "napSeconds": sleep_nap_seconds(item),
+            "score": sleep_score(item),
+            "needMinutes": sleep_need_minutes(item),
+            "startLocal": as_number(find_value(item, {"sleepstarttimestamplocal"})),
+        }
+        for day, item in sorted(_sleep_nights(history, target).items())
+    ]
     return result
 
 
-def record_for_date(value: object, target: str) -> object:
-    items = records(value)
-    for item in items:
-        item_date = find_value(item, {"calendardate", "date", "sleepdate"})
-        if str(item_date) == target:
+def _measurement_day(item: object, *, undated_day: str | None = None) -> date | None:
+    """Prefer the measurement's calendar day over a generic date on its envelope."""
+    if not isinstance(item, dict):
+        return None
+    inner = item.get("hrvSummary")
+    if not isinstance(inner, dict) and any(key in item for key in ("dailySleepDTO", "sleep", "summary")):
+        inner = first_record(item)
+    fields = [(row, _field_positions(tuple(row))) for row in (inner, item) if isinstance(row, dict)]
+    # A present but invalid calendarDate cannot be replaced with a different date.
+    raw = next((row[keys[name][1]] for name in ("calendardate", "date", "sleepdate")
+                for row, keys in fields if name in keys), undated_day)
+    if raw is None:
+        return None
+    stamp = str(raw)
+    # fromisoformat accepts arbitrary date separators and normalizes offsets such as +05:99.
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:[Tt ][\d:.,]+(?:Z|[+-]\d{2}(?::?[0-5]\d)?)?)?", stamp):
+        return None
+    try:
+        day = datetime.fromisoformat(stamp).date()
+    except ValueError:
+        return None
+    # A midnight rollover such as 24:00 cannot silently move an observation to tomorrow.
+    return day if day.isoformat() == stamp[:10] else None
+
+
+def _dated_measurements(value: object, *, undated_day: str | None = None, _depth: int = 0):
+    """Unwrap only known result containers. Unrelated metadata must not supply a date."""
+    if _depth > 6:
+        return
+    for item in records(value):
+        if not isinstance(item, dict):
+            continue
+        nested = item.get("hrvSummaries", item.get("data"))
+        # A dated row can also carry a data object containing only values or metadata.
+        if isinstance(nested, dict) and _measurement_day(item) is not None:
+            row_keys = {"calendardate", "date", "sleepdate", "data", "hrvsummary", "hrvsummaries", "dailysleepdto"}
+            if row_keys.isdisjoint(_field_positions(tuple(nested))):
+                nested = None
+        if isinstance(nested, (dict, list)):
+            yield from _dated_measurements(nested, _depth=_depth + 1)
+            continue
+        day = _measurement_day(item, undated_day=undated_day if item is value else None)
+        if day is not None:
+            # The response's status may indicate request success, not Garmin's HRV classification.
+            summary = item.get("hrvSummary")
+            yield day, summary if isinstance(summary, dict) else item
+
+
+def record_for_date(value: object, target: str, *, single_day: bool = False, prefer: set[str] | None = None) -> dict:
+    """Keep the first matching observation, preferring a usable measurement over an empty one."""
+    first = None
+    for day, item in _dated_measurements(value, undated_day=target if single_day else None):
+        if day.isoformat() != target:
+            continue
+        if not prefer or as_number(find_value(item, prefer)) is not None:
             return item
-    return first_record(value)
+        if first is None:
+            first = item
+    return first or {}
 
 
 def _battery_points(record, target, detailed):
-    if not isinstance(record, dict) or (record.get("calendarDate") or record.get("date")) != target:
+    day = _measurement_day(record)
+    if day is None or day.isoformat() != target:
         return {}
     raw = record.get("bodyBatteryValuesArray")
     if not isinstance(raw, list):
@@ -1578,8 +1634,9 @@ def body_battery_day_series(record: object, target: str, intraday=None) -> dict[
     by_timestamp.update(measured)
     points = [by_timestamp[key] for key in sorted(by_timestamp)]
     levels = [float(point["level"]) for point in points]
+    day = _measurement_day(record)
     return {
-        "date": target if points or isinstance(record, dict) and target in (record.get("date"), record.get("calendarDate")) else None,
+        "date": target if points or day is not None and day.isoformat() == target else None,
         "latestSource": ("bodyBatteryIntraday" if points[-1]["timestamp"] in measured else "bodyBattery") if points else None,
         "points": points,
         "sampleCount": len(points),
@@ -1593,14 +1650,15 @@ def body_battery_day_series(record: object, target: str, intraday=None) -> dict[
 
 
 def normalize_recovery(results: dict[str, dict[str, object]], target: str) -> dict[str, object]:
-    hrv_record = record_for_date(results.get("hrv", {}).get("data", {}), target)
+    hrv_record = record_for_date(results.get("hrv", {}).get("data", {}), target, prefer={"lastnightavg"})
+    hrv_status = find_value(hrv_record, {"status"})
     body_record = record_for_date(results.get("bodyBattery", {}).get("data", {}), target)
-    heart_record = record_for_date(results.get("heartRate", {}).get("data", {}), target)
-    stress_record = record_for_date(results.get("stress", {}).get("data", {}), target)
-    steps_record = record_for_date(results.get("steps", {}).get("data", {}), target)
+    heart_record = record_for_date(results.get("heartRate", {}).get("data", {}), target, single_day=True)
+    stress_record = record_for_date(results.get("stress", {}).get("data", {}), target, prefer={"overallstresslevel", "stresslevel"})
+    steps = results.get("steps", {}).get("data", {})
+    steps_record = record_for_date(steps, target, prefer={"totalsteps", "steps"})
+    goal_record = record_for_date(steps, target, prefer={"stepgoal"})
 
-    if not isinstance(body_record, dict) or target not in (body_record.get("date"), body_record.get("calendarDate")):
-        body_record = {}
     detail = results.get("bodyBatteryIntraday", {})
     body_battery_history = body_battery_day_series(body_record, target, detail.get("data"))
     origin = body_battery_history["latestSource"]
@@ -1616,13 +1674,13 @@ def normalize_recovery(results: dict[str, dict[str, object]], target: str) -> di
         "bodyBatteryDrained": as_number(find_value(body_record, {"drained"})),
         "hrvLastNight": as_number(find_value(hrv_record, {"lastnightavg"})),
         "hrvWeeklyAvg": as_number(find_value(hrv_record, {"weeklyavg"})),
-        "hrvStatus": find_value(hrv_record, {"status"}),
+        "hrvStatus": hrv_status if isinstance(hrv_status, str) else None,
         "restingHeartRate": as_number(find_value(heart_record, {"restingheartrate"})),
         "restingHeartRate7d": as_number(find_value(heart_record, {"lastsevendaysavgrestingheartrate"})),
         "stressLevel": as_number(find_value(stress_record, {"overallstresslevel", "stresslevel"})),
         "restStressSeconds": as_number(find_value(stress_record, {"reststressduration"})),
         "steps": as_number(find_value(steps_record, {"totalsteps", "steps"})),
-        "stepGoal": as_number(find_value(steps_record, {"stepgoal"})),
+        "stepGoal": as_number(find_value(goal_record, {"stepgoal"})),
     }
 
 
@@ -1632,24 +1690,15 @@ def daily_sleep_debt(
     target: date,
     days: int = 14,
 ) -> dict[str, object]:
-    items = records(sleep_history)
+    nights = _sleep_nights(sleep_history, target)
     cutoff = target - timedelta(days=days - 1)
     entries: list[dict[str, object]] = []
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        day_value = find_value(item, {"calendardate", "date", "sleepdate"})
-        total = as_number(find_value(item, {"sleeptimeseconds", "totalsleepseconds", "sleeptime"}))
-        if total is not None and total < 180:
-            total *= 3600
-        try:
-            day = date.fromisoformat(str(day_value)[:10])
-        except (TypeError, ValueError):
-            continue
+    for day, item in nights.items():
+        total = _sleep_duration(item)
         if total is None or day < cutoff:
             continue
-        need = sleep_need_minutes(item) or target_minutes
-        if not need:
+        need = sleep_need_minutes(item) or as_number(target_minutes)
+        if need is None or need <= 0 or not math.isfinite(need * 60):
             continue
         nap = sleep_nap_seconds(item)
         entries.append({
@@ -1680,17 +1729,14 @@ def daily_sleep_debt(
     def timing_sd(field: str, window_days: int) -> tuple[float | None, int]:
         window_start = target - timedelta(days=window_days - 1)
         angles: list[float] = []
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            try:
-                day = date.fromisoformat(str(find_value(item, {"calendardate", "date", "sleepdate"}))[:10])
-            except (TypeError, ValueError):
-                continue
+        for day, item in nights.items():
             timestamp = as_number(find_value(item, {field}))
             if not window_start <= day <= target or timestamp is None:
                 continue
-            local_time = datetime.fromtimestamp(timestamp / 1000, LOCAL_TZ)
+            try:
+                local_time = datetime.fromtimestamp(timestamp / 1000, LOCAL_TZ)
+            except (ValueError, OverflowError, OSError):
+                continue
             minutes = local_time.hour * 60 + local_time.minute
             angles.append(minutes * math.pi / 720)
         if not angles:
@@ -1728,45 +1774,38 @@ def daily_sleep_debt(
 def daily_trends(results: dict[str, dict[str, object]], sleep: dict[str, object]) -> list[dict[str, object]]:
     indexed: dict[str, dict[str, object]] = {}
 
-    def put_records(source_name: str, date_names: set[str], fields: dict[str, tuple[set[str], float]]) -> None:
+    def put_records(source_name: str, fields: dict[str, tuple[set[str], float]]) -> None:
         source_data = results.get(source_name, {}).get("data", {})
-        for item in records(source_data):
-            if not isinstance(item, dict):
-                continue
-            item_date = find_value(item, date_names)
-            if not item_date:
-                continue
-            day = str(item_date)[:10]
+        for observed, item in _dated_measurements(source_data):
+            day = observed.isoformat()
             row = indexed.setdefault(day, {"date": day})
             for output_name, (source_keys, divisor) in fields.items():
                 value = as_number(find_value(item, source_keys))
                 if value is not None:
-                    row[output_name] = value / divisor
+                    row.setdefault(output_name, value / divisor)
 
-    put_records("hrv", {"calendardate", "date"}, {"hrv": ({"lastnightavg"}, 1)})
-    put_records("bodyBattery", {"calendardate", "date"}, {"bodyBatteryCharged": ({"charged"}, 1), "bodyBatteryDrained": ({"drained"}, 1)})
-    put_records("stress", {"calendardate", "date"}, {"stress": ({"overallstresslevel", "stresslevel"}, 1), "restStressSeconds": ({"reststressduration"}, 1)})
-    put_records("steps", {"calendardate", "date"}, {"steps": ({"totalsteps", "steps"}, 1)})
-    for item in records(results.get("dailySummaries", {}).get("data", {})):
-        if not isinstance(item, dict) or not item.get("calendarDate"):
-            continue
-        day = str(item["calendarDate"])[:10]
+    put_records("hrv", {"hrv": ({"lastnightavg"}, 1)})
+    put_records("bodyBattery", {"bodyBatteryCharged": ({"charged"}, 1), "bodyBatteryDrained": ({"drained"}, 1)})
+    put_records("stress", {"stress": ({"overallstresslevel", "stresslevel"}, 1), "restStressSeconds": ({"reststressduration"}, 1)})
+    put_records("steps", {"steps": ({"totalsteps", "steps"}, 1)})
+    for observed, item in _dated_measurements(results.get("dailySummaries", {}).get("data", {})):
+        day = observed.isoformat()
         row = indexed.setdefault(day, {"date": day})
-        heart_rate = item.get("heartRate")
-        resting_heart_rate = as_number(heart_rate.get("restingValue")) if isinstance(heart_rate, dict) else None
-        if resting_heart_rate is not None:
-            row["restingHeartRate"] = resting_heart_rate
-        for source_name, output_name in (("bodyBattery", "bodyBattery"), ("respiration", "dayRespiration"), ("pulseOx", "daySpO2")):
+        for source_name, key, output_name in (
+            ("heartRate", "restingValue", "restingHeartRate"), ("bodyBattery", "latestValue", "bodyBattery"),
+            ("respiration", "avgValue", "dayRespiration"), ("pulseOx", "avgValue", "daySpO2"),
+            ("movement", "steps", "steps"),
+        ):
             section = item.get(source_name)
             if isinstance(section, dict):
-                key = "latestValue" if source_name == "bodyBattery" else "avgValue"
                 value = as_number(section.get(key))
                 if value is not None:
-                    row[output_name] = value
-    for item in sleep.get("history", []):
-        row = indexed.setdefault(str(item.get("date")), {"date": item.get("date")})
-        row["sleepSeconds"] = item.get("totalSeconds")
-        row["sleepScore"] = item.get("score")
+                    row.setdefault(output_name, value)
+    for observed, item in _dated_measurements(sleep.get("history", [])):
+        day = observed.isoformat()
+        row = indexed.setdefault(day, {"date": day})
+        row.setdefault("sleepSeconds", as_number(item.get("totalSeconds")))
+        row.setdefault("sleepScore", as_number(item.get("score")))
     return [indexed[key] for key in sorted(indexed)]
 
 
@@ -3403,50 +3442,61 @@ def summarize_training_patterns(
     }
 
 
+def _summary_number(rows: list[dict], parent: str | None, field: str) -> float | None:
+    """Split summaries can supply different fields. Take each observed value once, including zero."""
+    for row in rows:
+        section = row.get(parent) if parent else row
+        if isinstance(section, dict):
+            number = as_number(section.get(field))
+            if number is not None:
+                return number
+    return None
+
+
+def _daily_summary_rows(value: object, target: date) -> dict[date, list[dict]]:
+    grouped = {}
+    for day, item in _dated_measurements(value):
+        if day <= target:
+            grouped.setdefault(day, []).append(item)
+    return grouped
+
+
 def normalize_daily_summary(value: object, target: date) -> dict[str, object]:
-    item = next(
-        (
-            row for row in records(value)
-            if isinstance(row, dict)
-            and str(row.get("calendarDate") or "")[:10] == target.isoformat()
-        ),
-        {},
-    )
-    previous_day = target - timedelta(days=1)
-    previous_item = next(
-        (
-            row for row in records(value)
-            if isinstance(row, dict)
-            and str(row.get("calendarDate") or "")[:10] == previous_day.isoformat()
-        ),
-        {},
-    )
-    previous_calories = previous_item.get("calories") if isinstance(previous_item, dict) else None
-    previous_day_resting_calories = (
-        as_number(previous_calories.get("burnedResting"))
-        if isinstance(previous_calories, dict)
-        else None
-    )
+    return _daily_summary(_daily_summary_rows(value, target), target)
+
+
+def _daily_summary(rows: dict[date, list[dict]], target: date) -> dict[str, object]:
+    current = rows.get(target, [])
+    previous = rows.get(target - timedelta(days=1), [])
+    previous_day_resting_calories = _summary_number(previous, "calories", "burnedResting")
 
     def nested_number(parent: str, field: str) -> float | None:
-        section = item.get(parent) if isinstance(item, dict) else None
-        return as_number(section.get(field)) if isinstance(section, dict) else None
+        return _summary_number(current, parent, field)
 
-    days = []
-    for record in records(value):
-        if not isinstance(record, dict):
+    # Each day can contribute at most one measurement per field. Missing is
+    # distinct from an explicit zero, even when only one field is reported.
+    moderate: dict[date, float] = {}
+    vigorous: dict[date, float] = {}
+    week_start = target - timedelta(days=6)
+    for day, summaries in rows.items():
+        if not week_start <= day <= target:
             continue
-        try:
-            day = date.fromisoformat(str(record.get("calendarDate"))[:10])
-        except (TypeError, ValueError):
-            continue
-        if target - timedelta(days=6) <= day <= target:
-            days.append(record)
-    moderate7 = sum(as_number((row.get("intensityMinutes") or {}).get("moderate")) or 0 for row in days)
-    vigorous7 = sum(as_number((row.get("intensityMinutes") or {}).get("vigorous")) or 0 for row in days)
+        for field, series in (("moderate", moderate), ("vigorous", vigorous)):
+            for record in summaries:
+                minutes = record.get("intensityMinutes")
+                amount = as_number(minutes.get(field)) if isinstance(minutes, dict) else None
+                if amount is not None and 0 <= amount <= 24 * 60:
+                    series[day] = amount
+                    break
+    step_goal = nested_number("movement", "stepGoal")
+    if step_goal is None:
+        step_goal = nested_number("movement", "stepsGoal")
+    if step_goal is None:
+        step_goal = _summary_number(current, None, "stepGoal")
     return {
-        "date": item.get("calendarDate") if isinstance(item, dict) else None,
+        "date": target.isoformat() if current else None,
         "steps": nested_number("movement", "steps"),
+        "stepGoal": step_goal,
         "floorsAscended": nested_number("movement", "floorsAscended"),
         "floorsDescended": nested_number("movement", "floorsDescended"),
         "activeCalories": nested_number("calories", "burnedActive"),
@@ -3456,11 +3506,13 @@ def normalize_daily_summary(value: object, target: date) -> dict[str, object]:
         "minHeartRate": nested_number("heartRate", "minValue"),
         "maxHeartRate": nested_number("heartRate", "maxValue"),
         "summaryRestingHeartRate": nested_number("heartRate", "restingValue"),
-        "moderateMinutes": nested_number("intensityMinutes", "moderate"),
-        "vigorousMinutes": nested_number("intensityMinutes", "vigorous"),
+        "moderateMinutes": moderate.get(target),
+        "vigorousMinutes": vigorous.get(target),
         "intensityGoalMinutes": nested_number("intensityMinutes", "goal"),
-        "moderateMinutes7d": moderate7,
-        "vigorousMinutes7d": vigorous7,
+        "moderateMinutes7d": sum(moderate.values()) if moderate else None,
+        "vigorousMinutes7d": sum(vigorous.values()) if vigorous else None,
+        "intensityDays7d": len(moderate.keys() | vigorous.keys()),
+        "intensityCompleteDays7d": len(moderate.keys() & vigorous.keys()),
         "hydrationMl": nested_number("hydration", "consumedInMl"),
         "hydrationGoalMl": nested_number("hydration", "goalInMl"),
         "dayRespiration": nested_number("respiration", "avgValue"),
@@ -3474,13 +3526,8 @@ def normalize_daily_summary(value: object, target: date) -> dict[str, object]:
 
 def normalize_health_snapshot(value: object, target: date) -> dict[str, object]:
     candidates = []
-    for item in records(value):
-        if not isinstance(item, dict) or str(item.get("wellnessActivityType", "")).upper() != "HEALTH_MONITORING":
-            continue
-        day_value = item.get("calendarDate")
-        try:
-            day = date.fromisoformat(str(day_value)[:10])
-        except (TypeError, ValueError):
+    for day, item in _dated_measurements(value):
+        if str(item.get("wellnessActivityType", "")).upper() != "HEALTH_MONITORING":
             continue
         if target - timedelta(days=6) <= day <= target:
             candidates.append(item)
@@ -4017,7 +4064,9 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         for chunk_index, chunk_result in sorted(chunks_for_source):
             if chunk_result.get("ok"):
                 successful_chunks += 1
-                data_rows.extend(records(chunk_result.get("data")))
+                # Do not let an overlapping response acquire another chunk's fetch timestamp.
+                start, end = chunks[chunk_index]
+                data_rows.extend(row for day, row in _dated_measurements(chunk_result.get("data")) if start <= day <= end)
             else:
                 failures.append({"chunk": chunk_index + 1, "status": chunk_result.get("status")})
         degraded = [item for _, item in chunks_for_source if item.get("partial") or not item.get("ok")]
@@ -4044,6 +4093,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
     sleep = normalize_sleep(
         results.get("sleep", {}).get("data", {}),
         results.get("sleepHistory", {}).get("data", {}),
+        target=target,
     )
     activities = normalize_activities(results.get("activities", {}).get("data", {}), target)
     if archive_ready:
@@ -4168,9 +4218,8 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         "floors": [as_number(running_zone_data.get(f"zone{i}Floor")) for i in range(1, 6)],
     } if running_zone_data else {}
     normalized_recovery = normalize_recovery(results, target.isoformat())
-    daily_summary = normalize_daily_summary(
-        results.get("dailySummaries", {}).get("data", {}), target
-    )
+    summary_rows = _daily_summary_rows(results.get("dailySummaries", {}).get("data", {}), target)
+    daily_summary = _daily_summary(summary_rows, target)
     health_snapshot = normalize_health_snapshot(
         results.get("wellnessActivity", {}).get("data", {}), target
     )
@@ -4189,12 +4238,14 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         "maxHeartRate": daily_summary.get("maxHeartRate"),
         "moderateMinutes7d": daily_summary.get("moderateMinutes7d"),
         "vigorousMinutes7d": daily_summary.get("vigorousMinutes7d"),
+        "intensityDays7d": daily_summary.get("intensityDays7d"),
+        "intensityCompleteDays7d": daily_summary.get("intensityCompleteDays7d"),
         "bodyBattery": normalized_recovery.get("bodyBattery") if normalized_recovery.get("bodyBattery") is not None else daily_summary.get("bodyBatteryLatest"),
         "restingHeartRate": normalized_recovery.get("restingHeartRate") if normalized_recovery.get("restingHeartRate") is not None else daily_summary.get("summaryRestingHeartRate"),
     })
     trends = daily_trends(results, sleep)
     from studio_analytics.recovery import contributions, dated_inputs
-    heart_date = find_value(record_for_date(results.get('heartRate', {}).get('data', {}), str(target)), {'calendardate', 'date'})
+    heart_date = str(target) if record_for_date(results.get("heartRate", {}).get("data", {}), str(target)) else None
     contribution_sleep, contribution_recovery = dated_inputs(target, sleep, normalized_recovery, trends, heart_date)
     personal_baseline = personal_recovery_baseline(contribution_sleep, contribution_recovery, trends, target, source_status)
     recovery_contributions = contributions(target, contribution_sleep, sleep_debt, contribution_recovery, personal_baseline, garmin_training, source_status)
@@ -4232,11 +4283,10 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "recovery": normalized_recovery,
             "dailySummary": daily_summary,
             "energyHistory": [
-                {"date": str(row.get("calendarDate", ""))[:10],
-                 "totalCalories": as_number((row.get("calories") or {}).get("burnedTotal")),
-                 "activeCalories": as_number((row.get("calories") or {}).get("burnedActive"))}
-                for row in records(results.get("dailySummaries", {}).get("data", {}))
-                if isinstance(row, dict) and row.get("calendarDate")
+                {"date": day.isoformat(),
+                 "totalCalories": _summary_number(rows, "calories", "burnedTotal"),
+                 "activeCalories": _summary_number(rows, "calories", "burnedActive")}
+                for day, rows in sorted(summary_rows.items())
             ],
             "healthSnapshot": health_snapshot,
             "recoveryTrends": trends,

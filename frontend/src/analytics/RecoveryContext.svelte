@@ -1,8 +1,8 @@
 <script lang="ts">
  import WatchRating from './WatchRating.svelte';
- import {onMount,onDestroy} from 'svelte';
- import {analytics,selectedDate,numberText,type PersonalReference} from '../lib/analyticsApi';
- import {onVisibleDate,viewIsActive} from '../lib/dashboardViews';
+ import {zagrebToday} from '../lib/api';
+ import {analytics,selectedDate,numberText,shift,type PersonalReference} from '../lib/analyticsApi';
+ import {viewIsActive} from '../lib/dashboardViews';
  let {view}:{view:'overview'|'lab'}=$props();
  type Key=PersonalReference['metric'];
  type Metric={reference:PersonalReference;source:string;fetchedAt:string|null;attemptStatus:string;attemptedAt:string|null;retained:boolean};
@@ -44,6 +44,8 @@
  }
  let showWorkouts=$state(false);
  let opened=$state(false),span=$state(14),report=$state<Report|null>(null),focus=$state(''),error=$state(''),busy=$state(false);
+ let day=$state(''),future=$state(false);
+ let panel:HTMLDetailsElement,dirty=true;
  let controller:AbortController|undefined;
  let row=$derived(report?.rows.find(r=>r.date===focus));
  const signals:Record<Key,{label:string;direction:string}>={
@@ -61,31 +63,68 @@
    if(count===1)return 'Sva tri odstupanja pojavila su se zajedno jednom';
    return 'Sva tri odstupanja zajedno su se ponovila';
  }
- async function load(){
-   controller?.abort();report=null;error='';busy=false;
-   if(!opened||!viewIsActive(view))return;
+ function sync(refresh=false){
+   const selected=selectedDate(),later=selected>zagrebToday();
+   if(day!==selected||future!==later){
+     day=selected;future=later;focus=day;refresh=true;
+   }
+   if(refresh){
+     controller?.abort();report=null;error='';busy=false;dirty=true;
+   }
+   // Each view has its own disclosure. Defer archive reads until that panel is visible.
+   if(!dirty||!opened||future||document.hidden||!viewIsActive(view)||panel.closest('[hidden]'))return;
+   dirty=false;
+   void load(day);
+ }
+ async function load(end:string){
    const c=new AbortController();controller=c;
-   const day=selectedDate();busy=true;
-   try{const result=await analytics<Report>('/recovery-context?end='+day+'&days='+span,c.signal);
-    if(!c.signal.aborted&&result.end===day&&selectedDate()===day){report=result;focus=day}}
-   catch(e){if(!c.signal.aborted)error='Lokalni pregled oporavka nije dostupan.'}
+   busy=true;
+   try{
+     const result=await analytics<Report>('/recovery-context?end='+end+'&days='+span,c.signal);
+     if(c.signal.aborted||selectedDate()!==end)return;
+     if(result.end!==end||result.rows.length!==span||result.rows.some((d,i)=>d.date!==shift(end,i+1-span)))
+       throw Error('Mismatched recovery window');
+     if(!result.rows.some(d=>d.date===focus))focus=end;
+     report=result;
+   }
+   catch{if(!c.signal.aborted)error='Lokalni pregled oporavka nije dostupan.'}
    finally{if(controller===c)busy=false}
  }
- onMount(()=>onVisibleDate(view,load));
- onDestroy(()=>controller?.abort());
+ $effect(()=>{
+   if(!opened)return;
+   const events=new AbortController(),options={signal:events.signal};
+   const resume=()=>sync();
+   let lastSnapshot:unknown=null;
+   const snapshot=(e:Event)=>{
+     const payload=(e as CustomEvent).detail;
+     if(!payload||payload.date!==selectedDate()||payload===lastSnapshot)return;
+     lastSnapshot=payload;
+     sync(true);
+   };
+   document.getElementById('date')?.addEventListener('change',resume,options);
+   window.addEventListener('dashboard:navigation',resume,options);
+   if(view==='lab')window.addEventListener('dashboard:lab-panel',resume,options);
+   document.addEventListener('visibilitychange',resume,options);
+   window.addEventListener('analytics:dashboard',snapshot,options);
+   window.addEventListener('analytics:archive-updated',snapshot,options);
+   return ()=>{events.abort();controller?.abort()};
+ });
 </script>
-<details class="panel recovery" ontoggle={(e)=>{opened=e.currentTarget.open;if(opened)void load();else controller?.abort()}}>
+<details class="panel recovery" bind:this={panel} ontoggle={(e)=>{opened=e.currentTarget.open;sync(true)}}>
  <summary class="cover">
    <span><strong>Zajednički pregled oporavka</strong><small>Usporedi HRV, puls i san sa svojim uobičajenim vrijednostima.</small></span>
    <span class="chevron" aria-hidden="true">⌄</span>
  </summary>
  {#if opened}
  <div class="content" class:brief={view==='overview'}>
+ {#if future}
+ <p role="status">Za {dateLabel(day)} još nema mjerenja. Za pregled oporavka odaberi današnji ili raniji datum.</p>
+ {:else}
  <div class="controls">
-   <label>Prikaz povijesti <select bind:value={span} onchange={load}><option value={14}>14 dana</option><option value={28}>28 dana</option></select></label>
-   {#if report&&row}<label>Datum mjerenja <select bind:value={focus}>{#each [...report.rows].reverse() as d}<option value={d.date}>{dateLabel(d.date)} · {d.comparable}/3</option>{/each}</select></label>{/if}
+   <label>Prikaz povijesti <select bind:value={span} onchange={()=>sync(true)}><option value={14}>14 dana</option><option value={28}>28 dana</option></select></label>
+   {#if report&&row}<label>Datum mjerenja · usporedive metrike <select bind:value={focus}>{#each [...report.rows].reverse() as d}<option value={d.date}>{dateLabel(d.date)} · {d.comparable}/3</option>{/each}</select></label>{/if}
  </div>
- {#if busy}<p role="status">Učitavanje lokalnih mjerenja…</p>{:else if error}<p role="alert">{error} <button onclick={load}>Pokušaj ponovno</button></p>{:else if report&&row}
+ {#if busy}<p role="status">Učitavanje lokalnih mjerenja…</p>{:else if error}<p role="alert">{error} <button onclick={()=>sync(true)}>Pokušaj ponovno</button></p>{:else if report&&row}
  <div class="insight" aria-live="polite">
    <h3>{headline(row)}</h3>
    {#if view==='lab'}<small>Mjerenja {row.currentCount}/3 · Osobne reference {row.referenceCount}/3 · Usporedive metrike {row.comparable}/3</small>{/if}
@@ -188,6 +227,7 @@
  {#each [[report.patterns.lowHrvHighRhr,'HRV ispod i puls iznad osobnog IQR-a'],[report.patterns.withShortSleep,'Isti obrazac uz trajanje sna ispod IQR-a']] as entry}
  {@const p=entry[0] as Pattern}<p>{entry[1]} · {p.days} od {p.documented} dokumentiranih dana. Niz do {report.end} · {p.consecutive}.</p>{/each}
  <p>IQR obuhvaća srednjih 50 % osobnih mjerenja. Nedostajući dan prekida potvrđeni niz. Istodobna odstupanja opisuju mjerenja toga dana.</p></details>
+ {/if}
  {/if}
  {/if}</div>{/if}
 </details>

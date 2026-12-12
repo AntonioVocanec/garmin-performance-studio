@@ -115,6 +115,34 @@ test('previous-day recovery uses only matching watch ratings and leaves technica
  await expect(panel.locator('.prior-workout')).toHaveCount(0);
 });
 
+test('Garmin training status distinguishes unproductive and productive feedback',async({page})=>{
+ await mockDashboardApi(page);
+ await page.clock.setFixedTime(new Date('2026-03-30T12:00:00Z'));
+ let feedback='UNPRODUCTIVE';
+ await page.route('**/api/dashboard?**',route=>{
+   const date=new URL(route.request().url()).searchParams.get('date')!;
+   const payload=dashboardPayload(date);
+   payload.normalized.garminTraining.trainingStatus.feedback=feedback;
+   return route.fulfill({json:payload});
+ });
+ await page.goto('/');
+ const status=page.locator('#today-training-status');
+ const statusColor=()=>status.evaluate(el=>getComputedStyle(el).color);
+ await expect(status).toHaveText('Neproduktivan');
+ await expect(status).toHaveAttribute('data-tone','watch');
+ const cautionColor=await statusColor();
+ feedback='PRODUCTIVE';
+ await page.locator('#date').fill('2026-03-29');
+ await expect(status).toHaveText('Produktivan');
+ await expect(status).toHaveAttribute('data-tone','good');
+ expect(await statusColor()).not.toBe(cautionColor);
+ feedback='UNPRODUCTIVE_HIGH_LOAD';
+ await page.locator('#date').fill('2026-03-28');
+ await expect(status).toHaveText('Neproduktivan');
+ await expect(status).toHaveAttribute('data-tone','watch');
+ expect(await statusColor()).toBe(cautionColor);
+});
+
 test('weekly imbalance does not imply direction or override missing data',async({page})=>{
  await mockDashboardApi(page);
  let status='UNBALANCED';

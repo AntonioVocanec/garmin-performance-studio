@@ -119,6 +119,19 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
           events.abort();
         } catch {
           events.abort();
+          if (id === 'weather-root') {
+            // The failed module owns the disclosure. Offer retry on the visible summary instead.
+            const context = document.getElementById('overview-weather-context')!;
+            const retry = document.querySelector<HTMLButtonElement>('#weather-toggle')!;
+            context.textContent = 'Prikaz prognoze nije se učitao.';
+            retry.removeAttribute('aria-expanded');
+            retry.removeAttribute('aria-controls');
+            retry.setAttribute('aria-describedby', context.id);
+            retry.textContent = 'Ponovno učitaj stranicu';
+            retry.onclick = () => retryModule('weather-summary');
+            retry.disabled = false;
+            return;
+          }
           if (view === 'nutrition') {
             if (first.diary) initial.controller.abort();
             window.dispatchEvent(new Event('nutrition:initial-error'));
