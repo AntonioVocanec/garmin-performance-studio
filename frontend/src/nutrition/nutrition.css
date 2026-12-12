@@ -9,6 +9,11 @@
 .usda-picker .nutrition-actions { align-items: end; }
 .usda-picker .nutrition-actions label { flex: 1 1 180px; }
 
+/* A native date input grows with text zoom. Keep refresh reachable on narrow stock screens. */
+@media (max-width: 470px) {
+  .shell:has(.food-stock) .toolbar { flex-wrap: wrap; }
+  .shell:has(.food-stock) .toolbar .btn { flex-grow: 1; }
+}
 .nutrition-subnav {
   display: flex;
   gap: 3px;

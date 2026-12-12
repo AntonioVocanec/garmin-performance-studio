@@ -1,0 +1,67 @@
+.stock-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  --stock-title: .96rem;
+  --stock-value: .85rem;
+  --stock-caption: .82rem;
+}
+.stock-cards > li {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 8px;
+  padding: 12px 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.stock-cards .stock-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  min-width: 0;
+}
+.stock-identity strong {
+  font-size: var(--stock-title);
+  line-height: 1.3;
+}
+.stock-identity .balance {
+  color: var(--cyan);
+  font-size: var(--stock-value);
+  font-variant-numeric: tabular-nums;
+}
+.stock-cards small {
+  color: var(--muted);
+  font-size: var(--stock-caption);
+  line-height: 1.45;
+}
+.stock-cards .stock-actions {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  font-size: var(--stock-value);
+}
+.stock-cards.limited {
+  max-height: min(65dvh, var(--stock-rows, 65dvh));
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+@media (max-width: 600px) {
+  .stock-cards {
+    gap: 7px;
+    --stock-title: .88rem;
+    --stock-value: .8rem;
+    --stock-caption: .8rem;
+  }
+  .stock-cards > li {
+    padding: 9px 8px 0;
+    gap: 6px;
+  }
+}

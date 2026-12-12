@@ -76,6 +76,7 @@
  let foodEdit=$state<Food|null>(null),recipeEdit=$state<Recipe|null>(null),search=$state(''),recipeFilter=$state('');
  let editorOpen=$state(false),editorVersion=$state(0);
  let receiptDialog:HTMLDialogElement;
+ let receiptTrigger=$state<HTMLButtonElement>();
  let receiptOpened = $state(false);
  let receiptSearch=$state<HTMLInputElement>(),receiptAmount=$state<HTMLInputElement>();
  let recipeAction=$state('');
@@ -1121,7 +1122,18 @@
      void loadMealSource();
    }
  }
- async function lotAction(e:SubmitEvent,lot:Lot){e.preventDefault();const data=new FormData(e.currentTarget as HTMLFormElement);const kind=String(data.get('kind'));await action(()=>api(`/inventory/${kind}`,'POST',{lotId:lot.id,quantity:String(data.get('quantity')),reason:String(data.get('reason')),location:String(data.get('location')),expectedVersion:lot.version}))}
+ async function lotAction(lot:Lot,data:FormData){
+   const kind=String(data.get('kind'));
+   let problem='';
+   await action(()=>api(`/inventory/${kind}`,'POST',{
+     lotId:lot.id,expectedVersion:lot.version,quantity:data.get('quantity'),
+     reason:data.get('reason'),location:data.get('location'),
+   }),{
+     showError:false,
+     onError:e=>{problem=e instanceof Error?e.message:'Promjena zalihe nije spremljena.'},
+   });
+   return problem;
+ }
  async function purchase(e:SubmitEvent,item:Shopping['items'][number]){e.preventDefault();const f=new FormData(e.currentTarget as HTMLFormElement);await action(()=>api('/shopping/receive','POST',{itemId:item.id,quantity:String(f.get('quantity')),location:String(f.get('location')),cost:String(f.get('cost'))||null,expectedVersion:item.version,receivedOn:String(f.get('receivedOn'))||null}))}
  async function previewPrep(e:SubmitEvent){
   e.preventDefault();
@@ -1362,13 +1374,13 @@
  {/await}
  <section class="panel food-stock" aria-labelledby="food-stock-title">
   <header><h3 id="food-stock-title">Namirnice</h3>
-         <button class="btn nutrition-primary receipt-trigger" type="button" aria-haspopup="dialog"
+         <button class="btn nutrition-primary receipt-trigger" bind:this={receiptTrigger} type="button" aria-haspopup="dialog"
            onclick={()=>openReceipt()} disabled={loading||busy}>
            {@render receiptIcon()} <span>Zaprimi namirnicu</span>
          </button>
   </header>
  {#if lowStock.length}
-   <article class="panel">
+   <article class="stock-warnings">
      <h3>Upozorenja zaliha</h3>
      <ul class="nutrition-stock-alerts">
        {#each lowStock as food (food.id)}
@@ -1377,7 +1389,20 @@
      </ul>
    </article>
  {/if}
- <div class="nutrition-grid" class:food-scroll={inventoryLots.length>5}>{#each inventoryLots as lot (lot.id)}<article class="panel"><h3>{lot.name}</h3><strong class="nutrition-value">{lot.quantity} <small>{lot.unit}</small></strong><p>{locationLabels[lot.location]}</p><p>Raspoloživo {lot.availableQuantity??'—'} {lot.unit}</p><p class="quiet">Primitak ili priprema {lot.receivedOn??'datum nije poznat; zaliha je isključena iz raspoloživosti'}</p><details><summary>Otpad, premještanje ili korekcija</summary><form class="nutrition-form" onsubmit={(e)=>lotAction(e,lot)}><label>Operacija<select name="kind"><option value="waste">Otpad</option><option value="transfers">Premjesti količinu</option><option value="adjustments">Postavi ispravno stanje</option></select></label><label>Količina<input name="quantity" required inputmode="decimal"/></label><label>Lokacija<select name="location">{#each Object.entries(locationLabels) as [k,l]}<option value={k}>{l}</option>{/each}</select></label><label>Razlog<input name="reason" required maxlength="300"/></label><button class="btn" disabled={busy}>Potvrdi promjenu</button></form></details></article>{:else}<article><p class="quiet">Nema namirnica na stanju. Odaberi Zaprimi namirnicu za prvi primitak.</p></article>{/each}</div>
+ {#if inventoryLots.length}
+   {#await import('./FoodStockLots.svelte')}
+     <p role="status">Učitavam namirnice…</p>
+   {:then stock}
+     <stock.default lots={inventoryLots} {busy} save={lotAction}
+       focusAfterSave={id=>{if(!inventoryLots.some(item=>item.id===id))receiptTrigger?.focus()}}/>
+   {:catch}
+     <p role="alert">Namirnice se trenutačno ne mogu prikazati. Ponovno učitaj stranicu.</p>
+   {/await}
+ {:else if loading}
+   <p role="status">Učitavam namirnice…</p>
+ {:else if !error}
+   <p class="quiet">Nema namirnica na stanju. Odaberi Zaprimi namirnicu za prvi primitak.</p>
+ {/if}
  </section>
  {:else if view==='ai-recipes'}
  <article class="panel">
@@ -2077,9 +2102,15 @@
  .food-stock{display:grid;gap:12px;min-width:0}
  .food-stock header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
  .food-stock header h3{margin:0}
- .food-scroll{max-height:60dvh;overflow-y:auto;scrollbar-width:thin}
+ .stock-warnings{padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+ .stock-warnings h3{margin:0 0 6px;font-size:.88rem}
+ .stock-warnings ul{gap:4px;font-size:.82rem;line-height:1.45}
+ .stock-warnings li{gap:0 8px}
  .receipt-trigger,.receipt-heading {display:flex;align-items:center;gap:.55rem}
  .receipt-trigger svg {flex:none}
+ @media(max-width:360px) {
+   .food-stock .receipt-trigger{padding-inline:.45rem;gap:.3rem;font-size:.8rem}
+ }
  .receipt-dialog {width:min(38rem,calc(100% - 1.5rem))}
  .receipt-heading {padding-bottom:.65rem;border-bottom:1px solid var(--line)}
  .receipt-heading h3 {margin:0}

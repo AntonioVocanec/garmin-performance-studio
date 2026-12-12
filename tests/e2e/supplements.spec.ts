@@ -119,7 +119,11 @@ test('photo review stores both photos and lets the user correct the single draft
  const front=await jpeg('#84bf99','QA foto brend');
  const declaration=await jpeg('#ffffff','Vitamin B12 2,5 µg / 2 kapsule');
  await editor.getByLabel('Prednja strana',{exact:true}).setInputFiles({name:'front.png',mimeType:'image/png',buffer:front});
+ // The real picker is disabled during image conversion. Wait for the first preview
+ // before setting the second hidden input, which can bypass the disabled button.
+ await expect(editor.getByAltText('Prednja strana odabranog proizvoda')).toBeVisible();
  await editor.getByLabel('Deklaracija',{exact:true}).setInputFiles({name:'label.jpg',mimeType:'image/jpeg',buffer:declaration});
+ await expect(editor.getByAltText('Odabrana deklaracija')).toBeVisible();
  await editor.getByLabel('Pošalji obje fotografije').check();
  await editor.getByRole('button',{name:'Provjeri deklaraciju AI-jem'}).click();
  await expect(editor.getByRole('progressbar',{name:'AI provjerava deklaraciju…'})).toBeVisible();
@@ -363,7 +367,7 @@ test('stock limits the visible list, keeps two compact columns and groups food b
    const boxes=Array.from(el.children,n=>n.getBoundingClientRect());
    return el.scrollWidth-el.clientWidth<2 && el.scrollHeight>el.clientHeight &&
     boxes[5].top>=el.getBoundingClientRect().bottom-1 &&
-    (window.innerWidth<350 || boxes[0].top===boxes[1].top);
+    boxes[0].top===boxes[1].top;
   })).toBe(true);
   expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
  }

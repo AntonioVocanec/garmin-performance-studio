@@ -3,6 +3,8 @@
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {fmt, nutritionApi} from '../lib/nutritionApi';
  import {bottlePhoto, supplementStrength, supplementUnits, type Bottle} from '../lib/supplements';
+ import {limitStockList} from './stockList';
+ import './stock.css';
  import SupplementDialog from './SupplementDialog.svelte';
  import SupplementProductEditor from './SupplementProductEditor.svelte';
 
@@ -25,23 +27,6 @@
   zoom=next;
   await tick();
   if(frame===target)target.scrollTo(x,y);
- }
- // Measure real card heights, including expanded details, text zoom and wrapping.
- function limitList(list:HTMLUListElement){
-  const measure=()=>{
-   const fifth=list.children[4];
-   if(fifth)list.style.setProperty('--first-five',Math.ceil(fifth.getBoundingClientRect().bottom-list.getBoundingClientRect().top+list.scrollTop)+'px');
-  };
-  const observer=new ResizeObserver(measure);
-  const observe=()=>{
-   observer.disconnect();
-   for(const item of Array.from(list.children).slice(0,5))observer.observe(item);
-   measure();
-  };
-  const changes=new MutationObserver(observe);
-  changes.observe(list,{childList:true});
-  observe();
-  return {destroy(){observer.disconnect();changes.disconnect()}};
  }
  async function load(signal?:AbortSignal){
   loading=true;error='';
@@ -86,7 +71,7 @@
  {:else if !bottles.length}<p class="quiet">Nema spremljenih dodataka.</p>
  {:else}
   {#if bottles.length>5}<small>Ukupno {bottles.length} · Pomakni popis za ostale</small>{/if}
-  <ul class="bottles" use:limitList class:limited={bottles.length>5} aria-label="Spremljeni dodaci">
+  <ul class="stock-cards bottles" use:limitStockList={5} class:limited={bottles.length>5} aria-label="Spremljeni dodaci">
    {#each bottles as bottle (bottle.id)}
     <li>
      <div class="identity">
@@ -96,14 +81,14 @@
         <img src={bottlePhoto(bottle,bottle.hasFront?'thumbnail':'label')} alt="" loading="lazy"/>
        </button>
       {/if}
-      <div>
+      <div class="stock-identity">
        <strong>{bottle.declaration.name}</strong>
        {#if bottle.declaration.brand}<small>{bottle.declaration.brand}</small>{/if}
        <span class="balance">{bottle.stock===null?'Zaliha se ne prati':fmt(bottle.stock,3)+' '+supplementUnits[bottle.declaration.unit]}</span>
       </div>
      </div>
      <small>{supplementStrength(bottle.declaration)}</small>
-     <details>
+     <details class="stock-actions">
       <summary>Detalji i radnje</summary>
       <strong>Porcija i sastojci</strong>
       <p>Porcija {fmt(bottle.declaration.servingSize,3)} {supplementUnits[bottle.declaration.unit]} · količine {({unit:'po jedinici',serving:'po porciji','100g':'na 100 g','100ml':'na 100 ml'})[bottle.declaration.basis]}</p>
@@ -170,26 +155,19 @@
 {/if}
 
 <style>
- .supplement-stock,.bottles{display:grid;min-width:0;gap:12px}
- h3,p,.bottles{margin:0}
+ .supplement-stock{display:grid;min-width:0;gap:12px}
+ h3,p{margin:0}
  .section-head,.actions,.switches{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .section-head{justify-content:space-between}
  .section-head button,.actions button{font-size:.875rem;white-space:normal;padding:.4rem .65rem}
- .bottles{list-style:none;padding:0;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-content:start}
- .bottles.limited{overflow-y:auto;max-height:min(65dvh,var(--first-five,65dvh));scrollbar-width:thin;scrollbar-color:var(--line) transparent}
  .limited>li:nth-child(5){grid-column:1/-1}
- .bottles>li{min-width:0;display:flex;flex-direction:column;gap:8px;padding:12px 12px 0;border-radius:14px;border:1px solid var(--line);overflow-wrap:anywhere;background:var(--surface)}
  .identity{display:flex;align-items:center;gap:10px}
- .identity div{min-width:0;display:grid;gap:3px;grid-template-columns:minmax(0,1fr)}
- .identity strong{font-size:.96rem;line-height:1.3}
- .balance{font-size:.85rem;font-variant-numeric:tabular-nums;color:var(--cyan)}
  small{color:var(--muted);font-size:.82rem;line-height:1.45}
  button,summary,.zoom{min-height:44px}
  .preview{border:0;color:inherit;background:transparent;flex:none;padding:2px;cursor:zoom-in;border-radius:8px;width:54px}
  .preview img{display:block;width:100%;height:74px;object-fit:contain}
  .preview:hover{background:var(--line)}
  button:focus-visible,summary:focus-visible,.bottles:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
- details{margin-top:auto;border-top:1px solid var(--line);font-size:.85rem}
  summary{cursor:pointer;align-content:center;color:var(--muted);font-weight:600}
  details ul{padding-left:1rem}
  .actions{padding-bottom:10px}
@@ -203,14 +181,13 @@
  .original{min-height:44px;color:var(--muted)}
  .original input{width:18px;height:18px}
  @media(max-width:600px){
-  .bottles{gap:7px}
-  .bottles>li{padding:9px 8px 0;gap:6px}
   .identity{gap:5px}
-  .identity strong{font-size:.88rem}
-  small,.balance,details,.actions button{font-size:.8rem}
+  small,.actions button{font-size:.8rem}
   .preview{width:44px}
   .preview img{height:64px}
   .actions button{width:100%;padding:.4rem}
  }
- @media(max-width:349px){.bottles{grid-template-columns:minmax(0,1fr)}}
+ @media(max-width:349px){
+  .identity:has(.preview){flex-direction:column;align-items:flex-start}
+ }
 </style>
