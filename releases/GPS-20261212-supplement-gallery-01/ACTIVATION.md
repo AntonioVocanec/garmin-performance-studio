@@ -1,0 +1,11 @@
+# Supplement gallery and stock
+
+The supplement catalogue uses a two-column grid from 350 CSS px and a single column on smaller screens. For more than five bottles the list scrolls within the measured first five cards or 65% of the dynamic viewport, whichever is smaller. On two columns the fifth spans the row at that boundary. Food lots and receipt now share a separate section immediately below.
+
+Selecting a photo opens a dialog with available package sides, 100–350% zoom and a switch to the stored file. The editor retains transparency for new uploads and the AI preparation step composites its own copy on white. Historical JPEGs cannot recover their exact alpha. For isolated product shots with a wide pure-white border, the display request approximates the silhouette. No stored image or declaration was rewritten. No schema change.
+
+QA used isolated databases, synthetic test writes and mocked external providers. Chromium ran in two disjoint groups to isolate shared preferences. A pre-existing local analytics test used temporary QA-only assertions for the current text and rounded diary display, restored after the run. The supplement regression covers seven viewport widths. Targeted Firefox checks covered supplement and inventory flows. Typecheck passed with two existing PhotoSourceActions warnings. Verification used the same production build without rebuilding. Unrelated local changes remain outside the commit.
+
+Production smoke used only GET/HEAD in the browser over loopback and Tailscale, including both sides of saved products, transparent previews, zoom, original image, focus return and food receipt dialog without saving. Physical phone testing remains open.
+
+The release backup includes the previous code, dist, online SQLite snapshot, deploy.py and restart.ps1. Run restart.ps1 -Rollback from the release backup directory to restore the prior two server modules and static entry points and restart the scheduled task. Verify against the previous manifest. Keep additive hashed assets and the live database. For further deployments reconcile Git with the restored version before publishing. The prior server only declares JPEG for supplement images. Reapply PNG support before relying on its image MIME types for new transparent uploads.

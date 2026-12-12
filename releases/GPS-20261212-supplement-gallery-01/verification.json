@@ -1,0 +1,33 @@
+{
+  "releaseId": "GPS-20261212-supplement-gallery-01",
+  "verifiedAt": "2026-12-12T08:51:31.801201+01:00",
+  "resources": {
+    "loopback": {
+      "files": 109,
+      "previousHashedAssetsRetainedOnDisk": 2225,
+      "health": "ok"
+    },
+    "tailscale": {
+      "files": 109,
+      "previousHashedAssetsRetainedOnDisk": 2225,
+      "health": "ok"
+    }
+  },
+  "database": {
+    "version": 21,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "tablesInspected": 49,
+    "unchangedTables": 49,
+    "concurrentDifferences": []
+  },
+  "tests": {
+    "backend": 314,
+    "chromium": [
+      308,
+      12
+    ],
+    "firefoxTargeted": 9,
+    "productionReadOnly": 2
+  }
+}
