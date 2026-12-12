@@ -1,0 +1,181 @@
+{
+  "releaseId": "GPS-20261212-overview-integrity-01",
+  "verifiedAt": "2026-12-12T19:58:00.751481+01:00",
+  "filesPerOrigin": 159,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 2936,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 36,
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "standardRebuildMatchesTestedFiles": true,
+    "backend": 362,
+    "targetedChromium": 175,
+    "targetedFirefox": 37,
+    "chromiumSuites": [
+      "analytics",
+      "bottom-navigation",
+      "chart-refresh",
+      "current-day",
+      "dashboard",
+      "lab-swipe",
+      "navigation-reliability",
+      "overview-day",
+      "overview-retry",
+      "overview-sources",
+      "recovery-context",
+      "source-messages",
+      "training-decision",
+      "weather",
+      "weather-module",
+      "app-shell-polish",
+      "background-session",
+      "dashboard-resume",
+      "decision-sync",
+      "lab-progressive",
+      "nutrition-activity-link",
+      "nutrition-catalog-quick",
+      "nutrition-consumption-shopping",
+      "nutrition-consumption",
+      "training-fuel",
+      "shared-requests",
+      "pwa-network-recovery"
+    ],
+    "firefoxSuites": [
+      "overview-day",
+      "overview-sources",
+      "weather-module",
+      "weather",
+      "recovery-context",
+      "overview-retry"
+    ]
+  },
+  "browserSmoke": {
+    "loopback": {
+      "widths": [
+        320,
+        390,
+        768,
+        1366
+      ],
+      "htmlHash": true,
+      "datedOverview": true,
+      "activityCoverage": true,
+      "recoveryWindows": [
+        14,
+        28
+      ],
+      "weatherToggle": true,
+      "sleepNavigation": true,
+      "formSubmissions": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "widths": [
+        320,
+        390,
+        768,
+        1366
+      ],
+      "htmlHash": true,
+      "datedOverview": true,
+      "activityCoverage": true,
+      "recoveryWindows": [
+        14,
+        28
+      ],
+      "weatherToggle": true,
+      "sleepNavigation": true,
+      "formSubmissions": 0,
+      "errors": []
+    }
+  },
+  "databaseAtRestart": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "databaseAfterSmoke": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 43,
+    "differences": [
+      {
+        "table": "runna_plan",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "health_observations",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "health_fetches",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "analytics_activity_snapshots",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "analytics_activity_coverage",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "activity_reviews",
+        "delta": 0,
+        "missingKeys": 0
+      }
+    ]
+  },
+  "changedFieldsAfterSmoke": {
+    "runna_plan": [
+      "last_seen"
+    ],
+    "health_observations": [
+      "fetched_at"
+    ],
+    "health_fetches": [
+      "attempted_at"
+    ],
+    "analytics_activity_snapshots": [
+      "fetched_at"
+    ],
+    "analytics_activity_coverage": [
+      "fetched_at"
+    ],
+    "activity_reviews": [
+      "checked_at"
+    ]
+  },
+  "backup": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "snapshotSha256": "240ab2ee8d4f61add661ae6fc4e2ddcbcfd29acbb06cd13e9a0dac4ca4aa07d6"
+  },
+  "serverLog": {
+    "lines": 480,
+    "tracebacks": 0,
+    "exceptions": 0,
+    "http5xx": 0,
+    "started": true,
+    "diagnosticsAt": "2026-12-12T19:57:54+01:00",
+    "uptimeSeconds": 122
+  },
+  "physicalPhone": "not tested"
+}
