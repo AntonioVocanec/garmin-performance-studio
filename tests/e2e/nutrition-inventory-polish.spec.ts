@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mockDashboardApi } from './fixtures';
 
-test('nutrition profile belongs to Moj dan and receiving food stays in stock', async ({page}, info)=>{
+test('nutrition profile belongs to Moj dan and receiving food belongs in the catalog', async ({page}, info)=>{
  await mockDashboardApi(page);
  const profile=page.getByRole('button',{name:'Profil i ciljevi prehrane',exact:true});
  await page.goto('/#nutrition-overview');
@@ -11,7 +11,7 @@ test('nutrition profile belongs to Moj dan and receiving food stays in stock', a
  const paths=[
   ['trends','Trendovi prehrane'], ['consumption','Potrošnja zaliha'],
   ['recipes','Recepti'], ['ai-recipes','AI recepti'], ['prep','Meal Prep'], ['portions','Gotove porcije'],
-  ['inventory','Zalihe'], ['shopping','Potrošnja zaliha'], ['catalog','Katalog namirnica'], ['inventory-history','Povijest inventara'],
+  ['inventory','Zalihe'], ['shopping','Potrošnja zaliha'], ['catalog','Katalog namirnica'], ['catalog-supplements','Katalog dodataka'], ['inventory-history','Povijest inventara'],
  ] as const;
  for(const [section,title] of paths){
   await page.evaluate(id=>location.hash='nutrition-'+id,section);
@@ -24,12 +24,15 @@ test('nutrition profile belongs to Moj dan and receiving food stays in stock', a
 
  await page.evaluate(()=>location.hash='nutrition-inventory');
  const receive=page.getByRole('button',{name:'Zaprimi namirnicu',exact:true});
+ await expect(page.getByRole('heading',{name:'Dodaci prehrani',exact:true})).toBeVisible();
+ await expect(receive).toHaveCount(0);
+ await page.locator('.nutrition-subnav [href="#nutrition-catalog"]').click();
  const receipt=page.getByRole('dialog',{name:'Prijem namirnica',exact:true});
  for(const width of [320,390,1366]){
   await page.setViewportSize({width,height:844});
   await expect(receive).toBeEnabled();
   await expect(receive.locator('svg')).toHaveAttribute('aria-hidden','true');
-  await expect(page.getByRole('heading',{name:'Dodaci prehrani',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Katalog namirnica',level:2})).toBeVisible();
   expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   if(width!==320 && info.project.name==='chromium') await page.screenshot({path:info.outputPath('zalihe-'+width+'.png')});
   await receive.press('Enter');

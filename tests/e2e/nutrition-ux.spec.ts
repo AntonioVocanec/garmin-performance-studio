@@ -459,7 +459,7 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   }
   await editor.getByLabel('Definicija ugljikohidrata').selectOption('eu_available');
   await editor.getByRole('button', { name: 'Spremi', exact: true }).click();
-  await go(page, 'inventory');
+  await expect(page.getByRole('button',{name:'Detalji namirnice · '+name,exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Zaprimi namirnicu'}).click();
   const receipt = page.getByRole('dialog', { name: 'Prijem namirnica' });
   await expect(receipt.getByRole('combobox', { name: 'Namirnica', exact: true })).toContainText(name);

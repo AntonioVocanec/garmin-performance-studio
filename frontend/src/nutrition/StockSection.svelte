@@ -4,7 +4,7 @@
  let {kind, count, actions, children}:{
   kind:'supplement'|'food';
   count:number|null;
-  actions:Snippet;
+  actions?:Snippet;
   children:Snippet;
  }=$props();
  const titleId=$derived(kind+'-stock-title');
@@ -13,10 +13,10 @@
 <section class="panel stock-panel" class:supplement-stock={kind==='supplement'} class:food-stock={kind==='food'} aria-labelledby={titleId}>
  <header>
   <div class="stock-title">
-   <h3 id={titleId}>{kind==='supplement'?'Dodaci prehrani':'Namirnice'}</h3>
+   <h3 id={titleId} tabindex="-1">{kind==='supplement'?'Dodaci prehrani':'Namirnice'}</h3>
    {#if count!==null}<span class="stock-count">{count}</span>{/if}
   </div>
-  <div class="stock-tools">{@render actions()}</div>
+  {#if actions}<div class="stock-tools">{@render actions()}</div>{/if}
  </header>
  {@render children()}
 </section>

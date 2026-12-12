@@ -10,6 +10,7 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
     consumption:['inventory/consumption'],
     shopping:['inventory/consumption'],
     catalog:['foods'],
+    'catalog-supplements':['supplements/catalogue'],
     'inventory-history':['inventory/history'],
     recipes:['foods','recipes','inventory','profile'],
     'ai-recipes':['profile'],
@@ -34,7 +35,7 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
     await page.goto('/?entry='+section+'#nutrition-'+section);
     await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
     if(section==='shopping')await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).toBeVisible();
-    if(section==='inventory')await expect(page.getByText('Nema spremljenih dodataka.')).toBeVisible();
+    if(section==='inventory'||section==='catalog-supplements')await expect(page.getByText('Nema spremljenih dodataka.')).toBeVisible();
     await expect(page.locator('.nutrition [role=alert]:visible')).toHaveCount(0);
     expect([...calls].sort(),section).toEqual([...expected].sort());
   }

@@ -23,7 +23,7 @@ for (const width of [390, 1440]) {
     await page.route('**/api/nutrition/energy?**', route => route.fulfill({json:{ok:true,data:{
       date:new URL(route.request().url()).searchParams.get('date'), status:'unavailable',totalCalories:null
     }}}));
-    await page.goto('/#nutrition-inventory');
+    await page.goto('/#nutrition-catalog');
     const nutrition = page.locator('.nutrition');
     await page.getByRole('button', { name: 'Zaprimi namirnicu' }).click();
     const receipt = page.getByRole('dialog', { name: 'Prijem namirnica' });
@@ -105,6 +105,7 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
     ['ai-recipes','Kuhinja','AI recepti'],
     ['inventory','Zalihe','Zalihe'],
     ['catalog','Zalihe','Katalog namirnica'],
+    ['catalog-supplements','Zalihe','Katalog dodataka'],
     ['inventory-history','Zalihe','Povijest inventara'],
     ['shopping','Potrošnja','Potrošnja zaliha'],
   ];

@@ -29,7 +29,12 @@
    if(!selected || busy)return;
    const lot=selected;
    error='';
-   const problem=await save(lot,new FormData(event.currentTarget as HTMLFormElement));
+   const data=new FormData(event.currentTarget as HTMLFormElement);
+   if(kind==='adjustments' && Number(String(data.get('quantity')).replace(',','.'))>Number(lot.quantity)){
+     error='Za povećanje zalihe odaberi „Dopuni” u Katalogu.';
+     return;
+   }
+   const problem=await save(lot,data);
    if(problem){error=problem;return}
    selected=null;
    await tick();
@@ -82,7 +87,7 @@
    </div>
    <form class="nutrition-form" onsubmit={submit}>
     <label>Operacija
-     <select name="kind" bind:value={kind} disabled={busy}>
+     <select name="kind" bind:value={kind} onchange={()=>error=''} disabled={busy}>
       <option value="waste">Otpad</option>
       <option value="transfers">Premjesti količinu</option>
       <option value="adjustments">Postavi ispravno stanje</option>

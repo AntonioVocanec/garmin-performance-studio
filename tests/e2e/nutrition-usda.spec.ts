@@ -58,6 +58,9 @@ for (const width of [1280,390]) {
     const [saved]=await foods();
     expect(saved).toMatchObject({name,state:'dry',allergensKnown:false,sourceId:hit.sourceId,nutrients:{kcal:'333',fiber:null,fat:'0',sugars:'5',addedSugars:null,saturatedFat:'0'},
       nutritionData:{energyMethod:'unknown',usda:{description:hit.name,nutrients:{kcal:'300'}}}});
+    await expect(editor.getByLabel('Naziv',{exact:true})).toBeHidden();
+    await expect(page.getByRole('button',{name:'Dopuni zalihu · '+name,exact:true})).toBeEnabled();
+    await editor.locator(':scope > summary').click();
     await editor.getByLabel('Naziv',{exact:true}).fill(name);
     await search.click();
     await editor.getByRole('button',{name:'Pregledaj '+hit.name}).click();
@@ -127,7 +130,7 @@ test('USDA name is entered once and a confirmed receipt adds exactly 500 g', asy
   };
   await page.route('**/api/nutrition/food-search?**',r=>r.fulfill({json:{ok:true,data:[hit]}}));
   await page.route('**/api/nutrition/food-imports/*/preview',r=>r.fulfill({json:{ok:true,data:draft}}));
-  await page.goto('/#nutrition-inventory');
+  await page.goto('/#nutrition-catalog');
   const trigger=page.getByRole('button',{name:'Zaprimi namirnicu'});
   await trigger.click();
   const receipt=page.getByRole('dialog',{name:'Prijem namirnica'});

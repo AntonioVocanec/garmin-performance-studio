@@ -4,7 +4,7 @@ import {mockDashboardApi} from './fixtures';
 test('stock, calendar, diary, micronutrient source and undo round-trip', async ({page})=>{
  await page.setViewportSize({width:390,height:844});
  await mockDashboardApi(page);
- await page.goto('/#nutrition-inventory');
+ await page.goto('/#nutrition-catalog-supplements');
  const stock=page.getByRole('region',{name:'Dodaci prehrani'});
  await stock.getByRole('button',{name:'Unesi ručno'}).click();
  const edit=page.getByRole('dialog',{name:'Novi dodatak prehrani'});
@@ -81,6 +81,9 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
  await expect(micro).toContainText('Dodaci 100 mg');
  await page.locator('.quick-nav a[href="#nutrition-inventory"]').click();
  await expect(stock.getByText('58 kaps.',{exact:true})).toBeVisible();
+ await expect(stock.getByRole('button',{name:/Dopuni|Ispravi stanje|Unesi ručno/})).toHaveCount(0);
+ await page.locator('.nutrition-subnav [href="#nutrition-catalog"]').click();
+ await page.locator('[href="#nutrition-catalog-supplements"]').click();
  await stock.getByRole('listitem').filter({hasText:'QA Multivitamin'}).locator('summary').click();
  await stock.getByRole('button',{name:'Ispravi stanje'}).click();
  const adjust=page.getByRole('dialog',{name:'Ispravi stanje'});
@@ -106,7 +109,7 @@ test('photo review stores both photos and lets the user correct the single draft
    ingredients:[{name:'Vitamin B12',amount:'2.5',unit:'ug'}],
    needsReview:['Magnezij · količina nečitka']}}}});
  });
- await page.goto('/#nutrition-inventory');
+ await page.goto('/#nutrition-catalog-supplements');
  const stock=page.getByRole('region',{name:'Dodaci prehrani'});
  await stock.getByRole('button',{name:'Dodaj fotografije deklaracije'}).click();
  const editor=page.getByRole('dialog',{name:'Novi dodatak prehrani'});
@@ -243,7 +246,7 @@ test('scoped bottle selection, unit change and a shortage use the displayed meal
 test('failed label review preserves manual entry and a background return preserves the draft', async ({page})=>{
  await mockDashboardApi(page);
  await page.route('**/api/nutrition/supplements/ai/label',route=>route.fulfill({status:503,json:{ok:false,error:'AI provjera trenutačno nije dostupna.'}}));
- await page.goto('/#nutrition-inventory');
+ await page.goto('/#nutrition-catalog-supplements');
  const stock=page.getByRole('region',{name:'Dodaci prehrani'});
  await stock.getByRole('button',{name:'Dodaj fotografije deklaracije'}).click();
  const edit=page.getByRole('dialog',{name:'Novi dodatak prehrani'});
@@ -359,7 +362,7 @@ test('stock limits the visible list, keeps two compact columns and groups food b
  await page.goto('/#nutrition-inventory');
  const list=page.getByRole('list',{name:'Spremljeni dodaci'});
  const food=page.getByRole('region',{name:'Namirnice',exact:true});
- await expect(food.getByRole('button',{name:'Zaprimi namirnicu'})).toHaveCount(1);
+ await expect(food.getByRole('button',{name:'Zaprimi namirnicu'})).toHaveCount(0);
  await expect(list.locator(':scope > li')).toHaveCount(9);
  for(const width of [320,360,390,430,768,1366,1920]){
   await page.setViewportSize({width,height:844});
@@ -372,8 +375,10 @@ test('stock limits the visible list, keeps two compact columns and groups food b
   expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
  }
  await list.locator('summary').last().click();
- await expect(list.getByRole('button',{name:'Ažuriraj deklaraciju'})).toBeVisible();
+ await expect(list.getByText('Porcija i sastojci').last()).toBeVisible();
+ await expect(list.getByRole('button',{name:'Ažuriraj deklaraciju'})).toHaveCount(0);
  expect(await list.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
- await food.getByRole('button',{name:'Zaprimi namirnicu'}).click();
+ await page.locator('.nutrition-subnav [href="#nutrition-catalog"]').click();
+ await page.getByRole('button',{name:'Zaprimi namirnicu'}).click();
  await expect(page.getByRole('dialog',{name:'Prijem namirnica'})).toBeVisible();
 });

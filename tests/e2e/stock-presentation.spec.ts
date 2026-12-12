@@ -33,7 +33,7 @@ test('both inventory sections align, preserve touch targets and use the new reci
   await expect(page.locator('.bottles .balance')).toHaveText(['0 tabl.','Zaliha se ne prati']);
   await expect(page.locator('.food-lots .balance').first()).toHaveText(/230,833\s*g/);
   const buttons=sections.locator('header button');
-  await expect(buttons).toHaveCount(3);
+  await expect(buttons).toHaveCount(0);
   for(const width of [320,360,390,430,768,862,1152,1366,1920]){
     await page.setViewportSize({width,height:900});
     await expect.poll(()=>sections.evaluateAll(els=>{
@@ -51,7 +51,10 @@ test('both inventory sections align, preserve touch targets and use the new reci
     const s=getComputedStyle(el);
     return [s.color,s.backgroundColor,s.borderRadius,s.borderColor,s.fontWeight,s.minHeight,s.padding];
   };
-  const expected=await buttons.last().evaluate(actionStyle);
+  await page.goto('/#nutrition-catalog');
+  const expected=await page.getByRole('button',{name:'Zaprimi namirnicu'}).evaluate(actionStyle);
+  await page.locator('[href="#nutrition-catalog-supplements"]').click();
+  await expect(buttons).toHaveCount(2);
   expect(await buttons.first().evaluate(actionStyle)).toEqual(expected);
   expect(await buttons.nth(1).evaluate(actionStyle)).toEqual(expected);
   await page.goto('/#nutrition-recipes');
@@ -65,10 +68,11 @@ test('both inventory sections align, preserve touch targets and use the new reci
 test('inventory buttons and product previews return keyboard focus to the right card',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await showInventory(page);
-  for(const [name,title] of [
-    ['Unesi ručno','Novi dodatak prehrani'],['Fotografije · Magnezij','Magnezij'],
-    ['Zaprimi namirnicu','Prijem namirnica'],['Detalji i radnje','Detalji zalihe'],
+  for(const [path,name,title] of [
+    ['inventory','Fotografije · Magnezij','Magnezij'],['inventory','Detalji i radnje','Detalji zalihe'],
+    ['catalog','Zaprimi namirnicu','Prijem namirnica'],['catalog-supplements','Unesi ručno','Novi dodatak prehrani'],
   ]){
+    await page.goto('/#nutrition-'+path);
     const button=page.getByRole('button',{name,exact:true}).first();
     await button.focus();
     await button.press('Enter');

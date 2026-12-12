@@ -144,10 +144,10 @@ test('waste and correcting a second lot to zero affect only the chosen receipt',
   await change('adjustments','0');
   await expect(pantry).toHaveCount(0);
   await expect(fridge).toContainText('100 g');
-  await expect(page.getByRole('button',{name:'Zaprimi namirnicu'})).toBeFocused();
+  await expect(page.locator('#food-stock-title')).toBeFocused();
 });
 
-test('removing the final lot restores the receipt control and the empty state',async({page})=>{
+test('removing the final lot focuses the food heading and shows the empty state',async({page})=>{
   await mockDashboardApi(page);
   let lot=true;
   await page.route('**/api/nutrition/**', route=>{
@@ -167,12 +167,16 @@ test('removing the final lot restores the receipt control and the empty state',a
   await page.locator('.food-lots button').press('Enter');
   const dialog=page.getByRole('dialog',{name:'Detalji zalihe'});
   await dialog.locator('[name=kind]').selectOption('adjustments');
+  await dialog.locator('[name=quantity]').fill('2,5');
+  await dialog.locator('[name=reason]').fill('Dopuna');
+  await dialog.getByRole('button',{name:'Potvrdi promjenu'}).click();
+  await expect(dialog.getByRole('alert')).toContainText('Dopuni');
   await dialog.locator('[name=quantity]').fill('0');
   await dialog.locator('[name=reason]').fill('Prazno pakiranje');
   await dialog.getByRole('button',{name:'Potvrdi promjenu'}).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText('Nema namirnica na stanju.',{exact:false})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Zaprimi namirnicu'})).toBeFocused();
+  await expect(page.locator('#food-stock-title')).toBeFocused();
 });
 
 test('stock and consumption share local food illustrations and the shopping selection at narrow widths', async ({page},info) => {

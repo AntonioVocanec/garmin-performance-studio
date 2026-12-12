@@ -3,6 +3,7 @@
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {fmt, nutritionApi} from '../lib/nutritionApi';
  import {bottlePhoto, supplementStrength, supplementUnits, type Bottle} from '../lib/supplements';
+ import {normalizeSearchText} from '../lib/foodSearch';
  import {limitStockList} from './stockList';
  import './stock.css';
  import StockSection from './StockSection.svelte';
@@ -10,12 +11,23 @@
  import SupplementDialog from './SupplementDialog.svelte';
  import SupplementProductEditor from './SupplementProductEditor.svelte';
 
+ let {catalog,sourceRefresh}:{catalog:boolean;sourceRefresh:number}=$props();
+ let query=$state(''), stockError=$state('');
  let bottles=$state<Bottle[]>([]), loading=$state(false), error=$state('');
  let editor=$state<{bottle?:Bottle;photos?:boolean}|null>(null);
  let photo=$state<Bottle|null>(null), zoom=$state(100);
  let stock=$state<{bottle:Bottle;mode:'add'|'set'|'enable'}|null>(null), quantity=$state(''), busy=$state(false);
  let side=$state<'front'|'label'>('front'), original=$state(false), failed=$state(false);
  let frame=$state<HTMLDivElement>();
+ const visible=$derived.by(()=>{
+  const search=normalizeSearchText(query);
+  if(!catalog||!search)return bottles;
+  const terms=search.split(' ');
+  return bottles.filter(({declaration:d})=>{
+   const text=normalizeSearchText([d.name,d.brand,...d.ingredients.map(item=>item.name)].join(' '));
+   return terms.every(term=>text.includes(term));
+  });
+ });
  function choose(next:typeof side,raw=false){
   side=next;original=raw;zoom=100;failed=false;
   frame?.scrollTo(0,0);
@@ -30,40 +42,56 @@
   await tick();
   if(frame===target)target.scrollTo(x,y);
  }
- async function load(signal?:AbortSignal){
+ let request:AbortController|undefined;
+ async function load(){
+  request?.abort();
+  request=new AbortController();
+  const {signal}=request;
   loading=true;error='';
-  try{bottles=await nutritionApi<Bottle[]>('/supplements/catalogue','GET',undefined,signal)}
-  catch(e){if(!signal?.aborted)error=e instanceof Error?e.message:'Zalihe suplemenata nisu dostupne.'}
-  finally{loading=false}
+  try{
+   const items=await nutritionApi<Bottle[]>('/supplements/catalogue','GET',undefined,signal);
+   if(!signal.aborted)bottles=items;
+  }
+  catch(e){if(!signal.aborted)error=e instanceof Error?e.message:'Zalihe suplemenata nisu dostupne.'}
+  finally{if(!signal.aborted)loading=false}
  }
  onMount(()=>{
-  const ctrl=new AbortController();
-  editor=takeCheckpoint<NonNullable<typeof editor>>('supplement-editor')??null;
-  const stop=captureOnBackground('supplement-editor',()=>editor);
-  void load(ctrl.signal);
-  return ()=>{stop();ctrl.abort()};
+  if(catalog)editor=takeCheckpoint<NonNullable<typeof editor>>('supplement-editor')??null;
+  const stop=catalog?captureOnBackground('supplement-editor',()=>editor):undefined;
+  return ()=>{stop?.();request?.abort()};
+ });
+ $effect(()=>{
+  // The dashboard refresh updates both stock sections, including an open catalog.
+  void sourceRefresh;
+  void load();
  });
  function update(bottle:Bottle){
+  const refresh=loading||!!error;
+  request?.abort();
   bottles=bottles.some(existing=>existing.id===bottle.id)
    ?bottles.map(existing=>existing.id===bottle.id?bottle:existing):[...bottles,bottle];
+  if(refresh)void load();
  }
  function openStock(bottle:Bottle,mode:'add'|'set'|'enable'){
-  stock={bottle,mode};quantity=mode==='set'?bottle.stock??'0':'';error='';
+  stock={bottle,mode};quantity=mode==='set'?bottle.stock??'0':'';stockError='';
  }
  async function saveStock(event:SubmitEvent){
   event.preventDefault();
   if(!stock||busy)return;
-  busy=true;error='';
+  if(stock.mode==='add'&&Number(quantity.replace(',','.'))<=0){
+   stockError='Za dopunu unesi količinu veću od nule.';
+   return;
+  }
+  busy=true;stockError='';
   try{
    const {bottle}=await nutritionApi<{bottle:Bottle}>('/supplements/bottles/'+stock.bottle.id+'/stock','POST',{mode:stock.mode,quantity});
    update(bottle);stock=null;
-  }catch(e){error=e instanceof Error?e.message:'Stanje nije spremljeno.'}
+  }catch(e){stockError=e instanceof Error?e.message:'Stanje nije spremljeno.'}
   finally{busy=false}
  }
 </script>
 
-<StockSection kind="supplement" count={loading||(error&&!stock)?null:bottles.length}>
- {#snippet actions()}
+{#snippet createProduct()}
   <button class="nutrition-create stock-camera" type="button" aria-haspopup="dialog" aria-label="Dodaj fotografije deklaracije"
     title="Dodaj fotografije deklaracije" onclick={()=>editor={photos:true}}>
    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
@@ -73,14 +101,20 @@
    <span>Fotografije</span>
   </button>
   <button class="nutrition-create" type="button" aria-haspopup="dialog" onclick={()=>editor={}}><AddLabel label="Unesi ručno"/></button>
- {/snippet}
+{/snippet}
+
+<StockSection kind="supplement" count={loading||error?null:visible.length} actions={catalog?createProduct:undefined}>
+ {#if catalog && bottles.length}
+  <input type="search" aria-label="Pretraži dodatke prehrani" placeholder="Naziv, brend ili sastojak" bind:value={query}/>
+ {/if}
  {#if loading}<p role="status">Učitavam dodatke…</p>
- {:else if error&&!stock}<p role="alert">{error} <button type="button" class="btn" onclick={()=>load()}>Pokušaj ponovno</button></p>
+ {:else if error}<p role="alert">{error} <button type="button" class="btn" onclick={()=>load()}>Pokušaj ponovno</button></p>
  {:else if !bottles.length}<p class="quiet stock-empty">Nema spremljenih dodataka.</p>
+ {:else if !visible.length}<p role="status" class="quiet stock-empty">Nema dodataka za tu pretragu.</p>
  {:else}
-  {#if bottles.length>5}<small class="stock-hint">Pomakni popis za ostale dodatke</small>{/if}
-  <ul class="stock-cards bottles" use:limitStockList={5} class:limited={bottles.length>5} aria-label="Spremljeni dodaci">
-   {#each bottles as bottle (bottle.id)}
+  {#if visible.length>5}<small class="stock-hint">Pomakni popis za ostale dodatke</small>{/if}
+  <ul class="stock-cards bottles" use:limitStockList={5} class:limited={visible.length>5} aria-label="Spremljeni dodaci">
+   {#each visible as bottle (bottle.id)}
     <li>
      <div class="stock-product">
       {#if bottle.hasFront || bottle.hasLabel}
@@ -102,8 +136,14 @@
       <span class="balance" class:untracked={bottle.stock===null} class:depleted={bottle.stock!==null&&Number(bottle.stock)===0}>{bottle.stock===null?'Zaliha se ne prati':fmt(bottle.stock,3)+' '+supplementUnits[bottle.declaration.unit]}</span>
      </div>
      <small class="stock-note">{supplementStrength(bottle.declaration)}</small>
+     {#if catalog}
+      <button class="btn replenish" type="button" aria-haspopup="dialog" aria-label={(bottle.stock===null?'Prati zalihu':'Dopuni zalihu')+' · '+bottle.declaration.name}
+        onclick={()=>openStock(bottle,bottle.stock===null?'enable':'add')}>
+       {bottle.stock===null?'Prati zalihu':'+ Dopuni'}
+      </button>
+     {/if}
      <details class="stock-actions">
-      <summary>Detalji i radnje</summary>
+      <summary>{catalog?'Detalji i radnje':'Deklaracija'}</summary>
       <strong>Porcija i sastojci</strong>
       <p>Porcija {fmt(bottle.declaration.servingSize,3)} {supplementUnits[bottle.declaration.unit]} · količine {({unit:'po jedinici',serving:'po porciji','100g':'na 100 g','100ml':'na 100 ml'})[bottle.declaration.basis]}</p>
       <ul>
@@ -115,15 +155,14 @@
         </li>
        {/each}
       </ul>
-     <div class="actions">
-      {#if bottle.stock===null}
-       <button class="btn" type="button" onclick={()=>openStock(bottle,'enable')}>Prati zalihu</button>
-      {:else}
-       <button class="btn" type="button" onclick={()=>openStock(bottle,'add')}>Dodaj na zalihu</button>
-       <button class="btn" type="button" onclick={()=>openStock(bottle,'set')}>Ispravi stanje</button>
+      {#if catalog}
+       <div class="actions">
+        {#if bottle.stock!==null}
+         <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>openStock(bottle,'set')}>Ispravi stanje</button>
+        {/if}
+        <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>editor={bottle}}>Ažuriraj deklaraciju</button>
+       </div>
       {/if}
-      <button class="btn" type="button" onclick={()=>editor={bottle}}>Ažuriraj deklaraciju</button>
-     </div>
      </details>
     </li>
    {/each}
@@ -131,15 +170,15 @@
  {/if}
 </StockSection>
 
-{#if editor}<SupplementProductEditor initial={editor.bottle} photos={editor.photos} close={()=>editor=null} saved={bottle=>{update(bottle);editor=null}}/>{/if}
-{#if stock}
+{#if catalog && editor}<SupplementProductEditor initial={editor.bottle} photos={editor.photos} close={()=>editor=null} saved={bottle=>{if(!editor?.bottle)query='';update(bottle);editor=null}}/>{/if}
+{#if catalog && stock}
  <SupplementDialog title={stock.mode==='add'?'Dodaj na zalihu':stock.mode==='set'?'Ispravi stanje':'Prati zalihu'} {busy} close={()=>stock=null}>
   <p>{stock.bottle.declaration.name} · {stock.bottle.stock===null?'stanje nije praćeno':fmt(stock.bottle.stock,3)+' '+supplementUnits[stock.bottle.declaration.unit]}</p>
   <form class="nutrition-form" onsubmit={saveStock}>
    <label>{stock.mode==='add'?'Kupljena količina':'Koliko stvarno imaš?'} · {supplementUnits[stock.bottle.declaration.unit]}
     <input required inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} bind:value={quantity}/>
    </label>
-   {#if error}<p role="alert">{error}</p>{/if}
+   {#if stockError}<p role="alert">{stockError}</p>{/if}
    <button class="btn" disabled={busy}>Spremi stanje</button>
   </form>
  </SupplementDialog>
@@ -170,6 +209,9 @@
 
 <style>
  p{margin:0}
+ input[type=search]{width:100%;min-width:0;min-height:44px}
+ .replenish{margin-top:auto;color:var(--cyan);font-size:var(--text-detail);font-weight:600}
+ .replenish+.stock-actions{margin-top:0}
  .actions,.switches{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
  .actions button{font-size:.875rem;white-space:normal;padding:.4rem .65rem}
  .limited>li:nth-child(5){grid-column:1/-1}

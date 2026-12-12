@@ -8,6 +8,8 @@ test('Cancelling the in-app camera leaves each photo flow open',async({page})=>{
  await mockCamera(page);
  await page.goto('/#nutrition-overview');
  await page.locator('.quick-nav a[href="#nutrition-inventory"]').click();
+ await page.locator('.nutrition-subnav [href="#nutrition-catalog"]').click();
+ await page.locator('[href="#nutrition-catalog-supplements"]').click();
  await page.getByRole('button',{name:'Dodaj fotografije deklaracije'}).click();
  const supplement=page.getByRole('dialog',{name:'Novi dodatak prehrani'});
  await supplement.getByLabel('Naziv proizvoda').fill('Nacrt dodatka');
@@ -44,7 +46,7 @@ test('Cancelling the in-app camera leaves each photo flow open',async({page})=>{
 test('confirmed camera files reach the supplement, AI draft and meal gallery',async({page})=>{
  await mockDashboardApi(page);
  await mockCamera(page);
- await page.goto('/#nutrition-inventory');
+ await page.goto('/#nutrition-catalog-supplements');
  async function shoot(button:ReturnType<typeof page.getByRole>){
   const before=page.url();
   await button.click();

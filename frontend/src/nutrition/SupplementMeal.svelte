@@ -209,7 +209,7 @@
      {#if loading}<p role="status">Učitavam spremljene proizvode…</p>
      {:else}
       <SupplementBottlePicker bottles={options} selected={bottle?.id??''} onchange={choose}/>
-      {#if !options.length}<a href="#nutrition-inventory" onclick={close}>Otvori Zalihe i dodaj proizvod</a>{/if}
+      {#if !options.length}<a href="#nutrition-catalog-supplements" onclick={close}>Otvori katalog dodataka</a>{/if}
      {/if}
     {/if}
     {#if bottle&&['once','schedule','switch','edit'].includes(mode)}

@@ -15,7 +15,7 @@
  import SupplementDialog from './SupplementDialog.svelte';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
- import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
+ import {nutritionGroupFor, nutritionNavigationId,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import TrendEnergy from './TrendEnergy.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
@@ -81,12 +81,30 @@
  let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),energy=$state<Energy|null>(null);
  let stockDate=$state('');
  let trendsRevision=$state(0),sourceRefresh=$state(0);
- let history=$state<{id:string;operation_id:string;created_at:string;reason:string;delta:number;reversed_by:string|null}[]>([]);
+ type StockChange={id:string;operation_id:string;operation_type:string;created_at:string;event_date:string|null;reason:string;delta:number;reversed_by:string|null};
+ let history=$state<StockChange[]>([]);
+ const historyGroups=$derived.by(()=>{
+   // The server reverses a whole operation, including both sides of a transfer.
+   const groups=new Map<string,StockChange[]>();
+   for(const change of history){
+     const rows=groups.get(change.operation_id);
+     if(rows)rows.push(change);
+     else groups.set(change.operation_id,[change]);
+   }
+   return Array.from(groups.values());
+ });
+ const changeDate=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Zagreb'});
+ const changeLabels:Record<string,string>={receipt:'Prijem',transfer:'Premještanje',reversal:'Poništenje',
+   consumption:'Potrošnja',cooking:'Priprema',prepared:'Gotove porcije'};
+ function changeLabel(change:StockChange){
+   if(change.operation_type==='adjustment')return 'Ispravak · '+change.reason;
+   return changeLabels[change.reason]??change.reason.replace(/^waste: /,'Otpis · ');
+ }
  let foodEdit=$state<Food|null>(null),recipeEdit=$state<Recipe|null>(null),search=$state(''),recipeFilter=$state('');
  let editorOpen=$state(false),editorVersion=$state(0),savingDeclaration=$state(false);
  let catalogNotice=$state<{id:string;text:string}|null>(null);
  let receiptDialog:HTMLDialogElement;
- let receiptTrigger=$state<HTMLButtonElement>();
+ let presetReceipt=$state(false);
  let receiptOpened = $state(false);
  let receiptSearch=$state<HTMLInputElement>(),receiptAmount=$state<HTMLInputElement>();
  let recipeAction=$state('');
@@ -137,7 +155,7 @@
  let aiUndo=$state<{id:string;recipe:AiRecipeDraft['recipe']}|null>(null);
  let aiRevision=0;
  let controller:AbortController|undefined,energyController:AbortController|undefined;
- const titles:Record<string,string>={overview:'Moj dan',trends:'Trendovi prehrane',consumption:'Potrošnja zaliha',recipes:'Recepti',prep:'Meal Prep',portions:'Gotove porcije','ai-recipes':'AI recepti',inventory:'Zalihe',catalog:'Katalog namirnica','inventory-history':'Povijest inventara'};
+ const titles:Record<string,string>={overview:'Moj dan',trends:'Trendovi prehrane',consumption:'Potrošnja zaliha',recipes:'Recepti',prep:'Meal Prep',portions:'Gotove porcije','ai-recipes':'AI recepti',inventory:'Zalihe',catalog:'Katalog namirnica','catalog-supplements':'Katalog dodataka','inventory-history':'Povijest inventara'};
  let mealDialog: HTMLDialogElement;
  let completionSummary=$state<DiaryCompletionSummary|null>(null);
  let completionTrigger:HTMLElement|null=null;
@@ -197,7 +215,7 @@
  })).filter(meal=>meal.enabled||meal.entries.length||meal.history.length||diary?.mealPhotos?.[meal.key]||diary?.supplements?.some(item=>item.meal===meal.key)));
  const selectedPortion=$derived(logKind==='portion'?mealPortions.find(l=>l.id===logSource):undefined);
  const portionQuantity=$derived(Number(logQuantity.replace(',','.')));
- const nutritionSection=$derived('nutrition-'+view);
+ const nutritionSection=$derived(nutritionNavigationId('nutrition-'+view));
  const navigationGroup=$derived(nutritionGroupFor(nutritionSection));
  const navigationLinks=$derived([navigationGroup.primary,...navigationGroup.secondary]);
  const activeNavigationLink=$derived(navigationLinks.find(link=>link.id===nutritionSection)??navigationGroup.primary);
@@ -800,9 +818,16 @@
    input.value=day;
    input.dispatchEvent(new Event('change',{bubbles:true}));
  }
+ function focusStockOpener(event:MouseEvent){
+   // WebKit can leave the search field focused when a dialog button is tapped.
+   if((nutritionSection==='nutrition-catalog'||view==='inventory') && event.target instanceof Element){
+     event.target.closest<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.focus({preventScroll:true});
+   }
+ }
  async function openReceipt(food?:Food){
    receiptAddingFood=false;
    receiptError='';
+   presetReceipt=!!food;
    receiptFood=food?.id??'';
    catalogNotice=null;
    receiptQuery='';
@@ -1253,6 +1278,16 @@
 
 </script>
 
+{#snippet supplementSection(catalog:boolean)}
+ {#await import('./SupplementStock.svelte')}
+   <p role="status">Učitavam dodatke…</p>
+ {:then supplements}
+   <supplements.default {catalog} {sourceRefresh}/>
+ {:catch}
+   <p role="alert">Dodatke prehrani trenutačno nije moguće učitati.</p>
+ {/await}
+{/snippet}
+
 {#snippet receiptIcon()}
  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
    stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1277,7 +1312,7 @@
 {/snippet}
 
 <div class="day-announcement" role="status" aria-atomic="true">{active && isDailyView && loading && dayFeedback!=='quiet' ? (dayFeedback==='slow'?slowDayMessage:'Pripremamo odabrani dan.') : ''}</div>
-<div class="nutrition" class:daily-layout={isDailyView} data-day-saving={busy||savingRecipe?true:undefined} aria-busy={loading||busy}>
+<div class="nutrition" onclickcapture={focusStockOpener} class:daily-layout={isDailyView} data-day-saving={busy||savingRecipe?true:undefined} aria-busy={loading||busy}>
  {#if active && navigationGroup.secondary.length}
  <nav class="nutrition-subnav" aria-label={'Odjeljci · '+navigationGroup.label}>
    {#each navigationLinks as link (link.id)}
@@ -1285,7 +1320,7 @@
    {/each}
  </nav>
  {/if}
- <div class="nutrition-toolbar" class:daily-toolbar={isDailyView} class:inventory-toolbar={view==='inventory'}>
+ <div class="nutrition-toolbar" class:daily-toolbar={isDailyView}>
    <div class="nutrition-heading">
      <h2>{titles[view]}</h2>
      {#if isDailyView && date}
@@ -1294,7 +1329,12 @@
        <span class="badge"><time datetime={date}>{date}</time></span>
      {/if}
    </div>
-   {#if !isDailyView && !['trends','consumption','recipes','ai-recipes','inventory','catalog'].includes(view)}
+   {#if view==='catalog'}
+     <button class="nutrition-create receipt-trigger" type="button" aria-haspopup="dialog"
+       onclick={()=>openReceipt()} disabled={loading||busy}>
+       <AddLabel label="Zaprimi namirnicu"/>
+     </button>
+   {:else if ['prep','portions','inventory-history'].includes(view)}
      <div class="nutrition-section-actions">
        {@render nutritionActions(false)}
      </div>
@@ -1305,6 +1345,12 @@
  </div>{/if}
  {#if busy&&['ai-recipes','recipes'].includes(view)}<RecipeProgress status={recipeAction}/>{/if}
  {#if active}
+ {#if nutritionSection==='nutrition-catalog'}
+  <nav class="catalog-switch" aria-label="Vrsta kataloga">
+   <a href="#nutrition-catalog" aria-current={view==='catalog'?'page':undefined}>Namirnice</a>
+   <a href="#nutrition-catalog-supplements" aria-current={view==='catalog-supplements'?'page':undefined}>Dodaci prehrani</a>
+  </nav>
+ {/if}
  {#if isDailyView}
  <div class="nutrition-day" class:day-arrived={dayArrived}>
    <section class="panel nutrition-nutrient-card" aria-label="Dnevni unos">
@@ -1370,20 +1416,8 @@
 
  {:else if view==='inventory'}
  <div class="inventory-groups">
- {#await import('./SupplementStock.svelte')}
-   <p role="status">Učitavam dodatke…</p>
- {:then supplements}
-   <supplements.default/>
- {:catch}
-   <p role="alert">Dodatke prehrani trenutačno nije moguće učitati.</p>
- {/await}
+ {@render supplementSection(false)}
  <StockSection kind="food" count={loading||error?null:inventoryLots.length}>
-  {#snippet actions()}
-   <button class="nutrition-create receipt-trigger" bind:this={receiptTrigger} type="button" aria-haspopup="dialog"
-     onclick={()=>openReceipt()} disabled={loading||busy}>
-     <AddLabel label="Zaprimi namirnicu"/>
-   </button>
-  {/snippet}
  {#if lowStock.length}
    <article class="stock-warnings">
      <h3>Upozorenja zaliha</h3>
@@ -1399,7 +1433,7 @@
      <p role="status">Učitavam namirnice…</p>
    {:then stock}
      <stock.default lots={inventoryLots} {busy} save={lotAction}
-       focusAfterSave={id=>{if(!inventoryLots.some(item=>item.id===id))receiptTrigger?.focus()}}/>
+       focusAfterSave={id=>{if(!inventoryLots.some(item=>item.id===id))document.getElementById('food-stock-title')?.focus({preventScroll:true})}}/>
    {:catch}
      <p role="alert">Namirnice se trenutačno ne mogu prikazati. Ponovno učitaj stranicu.</p>
    {/await}
@@ -1525,13 +1559,19 @@
      </article>
    {/each}
  </article>
+ {:else if view==='catalog-supplements'}
+ {@render supplementSection(true)}
  {:else if view==='catalog'}
  <div class="catalog-tools">
    <details class="panel nutrition-details" bind:open={editorOpen}>
      <summary>Nova namirnica</summary>
      {#key JSON.stringify([date,editorVersion])}
        <CatalogEditor mode="food" {foods} showLookup={editorOpen} onexisting={f=>{foodEdit=f;catalogNotice=null}}
-         onrefresh={load} onchange={async()=>{editorVersion++;await load()}}/>
+         onrefresh={load} onchange={async saved=>{
+           editorVersion++;
+           if(saved){editorOpen=false;catalogNotice={id:saved.id,text:'Namirnica je spremljena.'}}
+           await load();
+         }}/>
      {/key}
    </details>
    <details class="panel nutrition-details">
@@ -1553,7 +1593,30 @@
    </SupplementDialog>
  {/if}
  {:else if view==='inventory-history'}
- <article class="panel"><h3>Promjene zaliha</h3>{#each history as h}<div class="nutrition-row"><span>{h.created_at} · {h.reason} · {fmt(h.delta/1000,3)}</span><button class="btn" disabled={busy||Boolean(h.reversed_by)} onclick={()=>action(()=>api(`/operations/${h.operation_id}/reverse`,'POST'))}>Poništi operaciju</button></div>{:else}<p class="quiet">Nema zaprimanja ni promjena zaliha.</p>{/each}</article>
+ <article class="panel">
+  <h3>Promjene zaliha</h3>
+  {#each historyGroups as group (group[0].operation_id)}
+   {@const first=group[0]}
+   <div class="nutrition-row stock-change">
+    <div>
+     <time datetime={first.created_at}>{changeDate.format(new Date(first.created_at))}</time>
+     {#each group as change (change.id)}
+      <div>{changeLabel(change)} · <strong>{change.delta>0?'+':''}{fmt(change.delta/1000,3)}</strong></div>
+     {/each}
+    </div>
+    {#if first.reversed_by}
+     <small>Poništeno</small>
+    {:else if ['create-plan','consume-plan','photo_log','meal_text_log'].includes(first.operation_type)}
+     <small>Uredi u dnevniku</small>
+    {:else if first.operation_type!=='reverse' && first.operation_type!=='usda_food_create' && group.every(row=>row.event_date)}
+     <button class="btn" disabled={busy||loading} onclick={()=>action(()=>api(`/operations/${first.operation_id}/reverse`,'POST'))}>Poništi operaciju</button>
+    {/if}
+   </div>
+  {:else}
+   {#if loading}<p role="status">Učitavam promjene…</p>
+   {:else if !error}<p class="quiet">Nema zaprimanja ni promjena zaliha.</p>{/if}
+  {/each}
+ </article>
  {:else if view==='recipes'}
  <section class="recipe-library" aria-label="Moji recepti">
  <div class="nutrition-fields"><label>Pretraži recepte<input type="search" bind:value={search}/></label><label>Prehrambena oznaka<input bind:value={recipeFilter} placeholder="Prazno za sve"/></label></div>
@@ -1770,7 +1833,7 @@
        </header>
        <form class="nutrition-form" onsubmit={saveReceipt}>
          <fieldset disabled={busy} class="nutrition-receipt-fields">
-           {#if view==='catalog' && receiptItem}
+           {#if view==='catalog' && presetReceipt && receiptItem}
              <strong>{receiptItem.name}</strong>
            {:else if view==='recipes' && receiptItem}
              <strong>{receiptItem.name}</strong>
@@ -2123,11 +2186,17 @@
  }
 
  .nutrition-section-actions {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
- .inventory-toolbar .nutrition-section-actions {margin-inline-start:auto}
+ .catalog-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:var(--bg);border-radius:12px}
+ .catalog-switch a{display:flex;align-items:center;justify-content:center;text-align:center;padding:4px;
+   min-height:44px;color:var(--muted);font-size:var(--text-detail);text-decoration:none;border:1px solid transparent;border-radius:9px}
+ .catalog-switch a[aria-current]{background:var(--surface-hi);border-color:var(--line);font-weight:700;color:var(--cyan)}
+ .catalog-switch a:focus-visible{outline:2px solid var(--cyan)}
  .inventory-groups{
    display:grid;min-width:0;gap:22px;align-items:start;container:inventory / inline-size;
    grid-template-columns:repeat(auto-fit,minmax(min(100%,34rem),1fr));
  }
+ .stock-change{flex-wrap:wrap;gap:8px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+ .stock-change time,.stock-change small{color:var(--muted);font-size:var(--text-detail)}
  .stock-warnings{padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
  .stock-warnings h3{margin:0 0 6px;font-size:.88rem}
  .stock-warnings ul{gap:4px;font-size:.82rem;line-height:1.45}
@@ -2138,7 +2207,8 @@
  .receipt-icon {display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:9px;color:var(--cyan);background:var(--surface-hi)}
  .receipt-footer {justify-content:flex-end;padding-top:.7rem;border-top:1px solid var(--line)}
  @media (max-width:480px) {
-   .inventory-toolbar .nutrition-section-actions {margin-inline-start:0}
+   .nutrition-heading:has(+.receipt-trigger){flex:1 1 auto}
+   .nutrition-toolbar button.receipt-trigger{padding-inline:9px;font-size:var(--text-detail);gap:4px}
    .receipt-selection {display:grid;grid-template-columns:1fr}
    .receipt-selection .btn {justify-self:start}
  }
