@@ -1,0 +1,53 @@
+{
+  "releaseId": "GPS-20261213-run-sections-01",
+  "verifiedAt": "2026-12-13T08:11:17.919133+01:00",
+  "filesPerOrigin": 161,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3372,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 127,
+  "currentRouteCount": 130,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "9e5c53b59e854dd0f14c5a528093baa963ed6643",
+  "tests": {
+    "pythonPassed": 445,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 57,
+    "firefoxPassed": 33,
+    "webkitPassed": 33,
+    "productionReadOnlyTests": 7,
+    "productionReadOnlyChecks": [
+      "deep links and daily context",
+      "metric switch",
+      "one daily carbohydrate source",
+      "weather and distance halves",
+      "past diaries, meals, two-day totals and filters",
+      "excluded runs and diary links",
+      "local follow-up save, reload and removal",
+      "automatic comparison through the current date",
+      "late section in a longer activity with unverified plan",
+      "equal-distance sections and pagination",
+      "matching course, elevation and custom interval",
+      "return to whole runs"
+    ],
+    "chromiumViewportWidths": [
+      320,
+      390,
+      768,
+      862,
+      1366
+    ],
+    "physicalDevicesTested": false
+  }
+}
