@@ -35,7 +35,6 @@
   {#if !report.items.length}
     <p class="nutrition-notice">U ovom razdoblju nema evidentirane potrošnje zaliha.</p>
   {:else}
-    <p class="quiet">Označi namirnice za kupovinu. Količine možeš urediti na popisu.</p>
     {#each groups as group (group.id)}
       {#if group.items.length}
         <h4 id={'consumption-unit-'+group.id}>{group.label}</h4>
@@ -76,7 +75,6 @@
   .period h3 {margin:0}
   .period span, .selection, details, small {color:var(--muted); font-size:var(--text-detail)}
   .period span, .selection, b {font-variant-numeric:tabular-nums}
-  .quiet {margin:.6rem 0 0}
   h4 {margin:1.2rem 0 .45rem; color:var(--muted); font-size:var(--text-detail); font-weight:600}
   ul {margin:0; padding:0; list-style:none; border:1px solid var(--line); border-radius:14px; background:var(--surface)}
   li + li {border-top:1px solid var(--line)}

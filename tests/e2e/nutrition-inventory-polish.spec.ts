@@ -67,7 +67,7 @@ test('stock and kitchen subnavigation stays readable and follows the selected pa
  await mockDashboardApi(page);
  const cases = [
   {group:'Zalihe', start:'catalog', links:[
-   ['Namirnice','catalog'], ['Dodaci prehrani','catalog-supplements'], ['Potrošnja','consumption'], ['Povijest','inventory-history'],
+   ['Namirnice','catalog'], ['Dodaci','catalog-supplements'], ['Potrošnja','consumption'], ['Povijest','inventory-history'],
   ]},
   {group:'Recepti', start:'recipes', links:[['Moji recepti','recipes'], ['AI recepti','ai-recipes']]},
  ] as const;
@@ -80,6 +80,11 @@ test('stock and kitchen subnavigation stays readable and follows the selected pa
    await expect(nav.getByRole('link')).toHaveText(links.map(([label])=>label));
    await expect(current).toHaveText(links[0][0]);
    const bounds=await nav.evaluate(el=>el.getBoundingClientRect().toJSON());
+   if(start==='catalog'){
+    expect(await nav.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    const rows=await nav.getByRole('link').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+    expect(new Set(rows).size).toBe(1);
+   }
    for(const [label,slug] of links){
     const link=nav.getByRole('link',{name:label,exact:true});
     // Firefox's protocol can lose a fraction of a pixel when subtracting screen coordinates.
@@ -90,6 +95,10 @@ test('stock and kitchen subnavigation stays readable and follows the selected pa
     expect(item.right).toBeLessThanOrEqual(bounds.right+1);
     await link.press('Enter');
     await expect(current).toHaveText(label);
+    const description=page.locator('.nutrition-toolbar .catalog-description');
+    if(slug==='consumption')await expect(description).toContainText('30 dana do odabranog datuma');
+    if(slug==='inventory-history')await expect(description).toContainText('Pojedine promjene možeš poništiti');
+    if(start==='recipes')await expect(description).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp('#nutrition-'+slug+'$'));
    }
    expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);

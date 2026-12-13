@@ -20,7 +20,7 @@ export const nutritionGroups = [
     label: "Zalihe",
     primary: { id: "nutrition-catalog", label: "Namirnice" },
     secondary: [
-      { id: "nutrition-catalog-supplements", label: "Dodaci prehrani" },
+      { id: "nutrition-catalog-supplements", label: "Dodaci" },
       { id: "nutrition-consumption", label: "Potrošnja" },
       { id: "nutrition-inventory-history", label: "Povijest" },
     ],

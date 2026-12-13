@@ -151,6 +151,12 @@
  let aiRevision=0;
  let controller:AbortController|undefined,energyController:AbortController|undefined;
  const titles:Record<string,string>={overview:'Moj dan',trends:'Trendovi prehrane',consumption:'Potrošnja zaliha',recipes:'Moji recepti',prep:'Meal Prep',portions:'Gotove porcije','ai-recipes':'AI recepti',catalog:'Zalihe namirnica','catalog-supplements':'Zalihe dodataka prehrani','inventory-history':'Povijest zaliha'};
+ const stockDescriptions:Partial<Record<string,string>>={
+   catalog:'Ovdje dopuni zalihu ili uredi deklaraciju. Novu namirnicu dodaj u „Moj dan” preko „Dodaj unos”.',
+   'catalog-supplements':'Ovdje dopuni zalihu ili uredi deklaraciju. Novi suplement dodaj u „Moj dan” preko „Dodaj suplement”.',
+   consumption:'Pregledaj potrošnju namirnica u 30 dana do odabranog datuma. Označi što želiš kupiti i prilagodi količine na popisu.',
+   'inventory-history':'Pregledaj primitke, potrošnju i premještanja zaliha. Pojedine promjene možeš poništiti.',
+ };
  let mealDialog: HTMLDialogElement;
  let completionSummary=$state<DiaryCompletionSummary|null>(null);
  let completionTrigger:HTMLElement|null=null;
@@ -1301,10 +1307,8 @@
        {@render nutritionActions(false)}
      </div>
    {/if}
-   {#if view==='catalog' || view==='catalog-supplements'}
-     <p class="catalog-description">{view==='catalog'
-       ? 'Ovdje dopuni zalihu ili uredi deklaraciju. Novu namirnicu dodaj u „Moj dan” preko „Dodaj unos”.'
-       : 'Ovdje dopuni zalihu ili uredi deklaraciju. Novi suplement dodaj u „Moj dan” preko „Dodaj suplement”.'}</p>
+   {#if stockDescriptions[view]}
+     <p class="catalog-description">{stockDescriptions[view]}</p>
    {/if}
  </div>
  {#if error}<div class="nutrition-notice error" role="alert">{error}
