@@ -1,0 +1,132 @@
+{
+  "releaseId": "GPS-20261213-nutrition-quality-01",
+  "verifiedAt": "2026-12-13T15:08:29.100522+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 4295,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "browser": {
+    "loopback": {
+      "widths": [
+        320,
+        390,
+        862
+      ],
+      "historicalSelenium": true,
+      "qualityReview": true,
+      "catalogueLinks": true,
+      "originalProduct": true,
+      "daily": true,
+      "foodAndSupplements": true,
+      "sources": true,
+      "dates": true,
+      "trends": true,
+      "errors": [],
+      "nutritionWrites": 0
+    },
+    "tailscale": {
+      "widths": [
+        320,
+        390,
+        862
+      ],
+      "historicalSelenium": true,
+      "qualityReview": true,
+      "catalogueLinks": true,
+      "originalProduct": true,
+      "daily": true,
+      "foodAndSupplements": true,
+      "sources": true,
+      "dates": true,
+      "trends": true,
+      "errors": [],
+      "nutritionWrites": 0
+    }
+  },
+  "catalogue": {
+    "origins": [
+      "loopback",
+      "tailscale"
+    ],
+    "originalDeclarationsUnchanged": true,
+    "recipeMacrosAndIngredientsUnchanged": true,
+    "active": 103,
+    "recipes": 10,
+    "previous": {
+      "linked": 24,
+      "additions": 217
+    },
+    "linked": 40,
+    "additions": 410
+  },
+  "qa": {
+    "backend": 576,
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "testedAndDeployedHashesMatch": true,
+    "independentBuildMatches": true,
+    "chromiumDistinctPassed": 259,
+    "chromiumSharedSuite": 253,
+    "chromiumSharedPassed": 252,
+    "chromiumRetriedSuccessfully": 1,
+    "chromiumPassedSeparately": 0,
+    "offlineResumeIsolated": 1,
+    "chromiumSeparateDatabases": 6,
+    "chromiumScope": "nutrition*, *stock*, supplements, overview-v1*",
+    "targetedFirefox": 36,
+    "targetedWebKit": 13,
+    "targetedCatalogAndHistory": 2,
+    "shoppingAndStockRepeat": 9,
+    "physicalMobile": "OPEN"
+  },
+  "sqlite": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 52,
+    "unchanged": 45,
+    "missingPreviousKeys": 0
+  },
+  "verifiedSnapshot": true,
+  "history": {
+    "dailyBefore": 369,
+    "dailyAfter": 369,
+    "completeBefore": 58,
+    "completeAfter": 78,
+    "entries": 107,
+    "missingBefore": 4468,
+    "missingAfter": 3238,
+    "recipe": 26,
+    "partialImproved": 503,
+    "zeroAdditions": 308,
+    "days": 10,
+    "resolved": 20,
+    "food": 12,
+    "new": 251,
+    "linkedFoods": 12
+  },
+  "expectedProjectionVerified": true,
+  "micronutrientsComparedAcrossOrigins": true,
+  "matchedCounts": {
+    "dates": 23,
+    "entries": 107,
+    "dailyRows": 369,
+    "supplementContributions": 12,
+    "explicitZeros": 502,
+    "partial": 291,
+    "gaps": 3238,
+    "estimated": 432,
+    "fillable": 2
+  }
+}
