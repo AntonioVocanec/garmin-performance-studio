@@ -1,7 +1,7 @@
 """Recorded micronutrient totals and coverage."""
 from decimal import Decimal
 from .engine import nutrition_factor, text
-from .usda_micro_references import PROFILES
+from .usda_micro_references import PROFILES, CATALOG_SOURCES
 
 IODINE_NAMES = {'iodine, i', 'iodine', 'jod'}
 
@@ -97,7 +97,34 @@ def declared_micros(micros, data):
     return result
 
 
-def food_micros(food, quantity):
+def catalogue_reference(food):
+    """Match only audited generic FDC identities. Never turn estimates into editable label values."""
+    source = str(food.get('sourceId') or '')
+    if source not in CATALOG_SOURCES or food.get('barcodeLinked'):
+        return None
+    data = food.get('nutritionData') or {}
+    usda = data.get('usda') or {}
+    kind, description, ref, values = PROFILES[source]
+    if (kind not in ('Foundation', 'Survey (FNDDS)') or food.get('source') != 'USDA FoodData Central · /100 g'
+            or (usda.get('dataType'), usda.get('description')) != (kind, description)
+            or data.get('openFoodFacts') or data.get('basis') != '100g' or not data.get('originalValues')
+            or food.get('state') != 'label' or data.get('state') != 'label'
+            or food.get('unit') not in ('g', 'piece') or nutrition_factor(Decimal(1), food) is None):
+        return None
+    # A corrected declaration (including zero or an incompatible unit) always wins.
+    supplied = {LABELS.get(' '.join(n.casefold().split()), n).casefold() for n in food.get('micronutrients', {})}
+    supplied.update(name.casefold() for name, *_ in _usda_observations(data))
+    additions = []
+    for key, value in values.items():
+        name, unit = key.split(':')
+        if name not in supplied:
+            additions.append(dict(name=LABELS[name], unit=unit, value=value))
+    if additions:
+        return dict(fdcId=ref, items=additions)
+    return None
+
+
+def food_micros(food, quantity, *, linked=False):
     factor = nutrition_factor(quantity, food)
     if factor is None:
         return []
@@ -111,9 +138,15 @@ def food_micros(food, quantity):
         if key not in declared:
             readings.setdefault(key, []).append((name, group, amount))
     # Conflicting aliases do not provide a reliable measurement.
-    return [dict(name=values[0][0], group=values[0][1], unit=unit,
+    result = [dict(name=values[0][0], group=values[0][1], unit=unit,
                  value=text(values[0][2]*factor), partial=False)
             for (_, unit), values in readings.items() if len({item[2] for item in values}) == 1]
+    if linked and (reference := catalogue_reference(food)):
+        for row in reference['items']:
+            name, group, unit, amount = _reading(row['name'], row['unit'], row['value'])
+            result.append(dict(name=name, group=group, unit=unit, value=text(amount * factor),
+                               partial=False, estimated=True, usdaRefs=[reference['fdcId']]))
+    return result
 
 
 RECIPE_DETAIL_IDS = {'1093': ('sodium', 'mg'), '1257': ('transFat', 'g'),
@@ -217,6 +250,8 @@ def combine_micros(parts):
             result['covered'] += int(not item['partial'])
             if item.get('estimated'):
                 result['estimated'] = True
+                if item.get('usdaRefs'):
+                    result['usdaRefs'] = sorted(set(result.get('usdaRefs', [])) | set(item['usdaRefs']))
     return [
         {**item, 'value':text(item['value']), 'partial':item['covered'] < len(parts), 'total':len(parts)}
         for item in sorted(combined.values(), key=lambda row: (

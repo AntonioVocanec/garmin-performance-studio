@@ -195,6 +195,9 @@
                           {#each contributions as contribution (nutrientKey(contribution))}
                             <span class="meal-contribution">
                               {contribution.partial ? 'Najmanje ' : ''}{amount(contribution)}{contribution.estimated ? ' · procjena' : ''}
+                              {#each contribution.usdaRefs ?? [] as id}
+                                <small><a href={'https://fdc.nal.usda.gov/food-details/'+id+'/nutrients'} target="_blank" rel="noreferrer">USDA · {id} ↗</a></small>
+                              {/each}
                               {#if reference === vitaminAReference}<small>{contribution.name}</small>{/if}
                             </span>
                           {:else}
@@ -348,7 +351,7 @@
   .reference-info { display: grid; gap: .2rem; }
   .contributions > * + * { margin-top: .65rem; padding-top: .65rem; border-top: 1px solid var(--line); }
   .diary-sources > p { margin-top: .25rem; }
-  .reference-info a { color: var(--cyan); }
+  .reference-info a, .meal-contribution a { color: var(--cyan); }
   .contributions h5 { margin-top: .4rem; font-size: var(--text-detail); color: var(--muted); }
   .contributions ul { list-style: none; margin: 0; padding: 0; }
   .contribution + .contribution { border-top: 1px solid var(--line); }

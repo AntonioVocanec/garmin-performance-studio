@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {type Food,type Lot,fmt} from '../lib/nutritionApi';
+  import {type Food,type Lot,fmt,fmtMicronutrient} from '../lib/nutritionApi';
   import {foodStateLabels,matchingFoods,normalizeSearchText} from '../lib/foodSearch';
   import FoodStockLots from './FoodStockLots.svelte';
   import CatalogFoodIcon from './CatalogFoodIcon.svelte';
@@ -156,6 +156,19 @@
               <div><dt>{label}</dt><dd>{food.nutrients?.[key]==null?'—':fmt(food.nutrients[key],3)+' g'}</dd></div>
             {/each}
           </dl>
+          {#if food.usdaReference}
+            <details class="linked">
+              <summary>USDA dopuna · {food.usdaReference.items.length} procjena</summary>
+              <p>Za nove unose i izračun recepata. Izvorne vrijednosti imaju prednost, uključujući nulu.</p>
+              <p><a href={'https://fdc.nal.usda.gov/food-details/'+food.sourceId+'/nutrients'} target="_blank" rel="noreferrer">Izvor · {food.sourceId} ↗</a>
+                <a href={'https://fdc.nal.usda.gov/food-details/'+food.usdaReference.fdcId+'/nutrients'} target="_blank" rel="noreferrer">Dopuna · {food.usdaReference.fdcId} ↗</a></p>
+              <dl>
+                {#each food.usdaReference.items as reading}
+                  <div><dt>{reading.name}</dt><dd>≈ {fmtMicronutrient(reading.value)} {reading.unit==='ug'?'µg':reading.unit}</dd></div>
+                {/each}
+              </dl>
+            </details>
+          {/if}
           <p>Jedinica zalihe · {unit} · {foodStateLabels[food.state]??food.state}</p>
           <p>{food.source}{#if food.retrievedAt && Number.isFinite(Date.parse(food.retrievedAt))} · {dateFormat.format(new Date(food.retrievedAt))}{/if}</p>
           <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={()=>onedit(food)}>
@@ -203,6 +216,10 @@
   .info {background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:12px}
   dl {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
   dd {margin:3px 0 0;font-weight:650;font-variant-numeric:tabular-nums}
+  .linked {border-block:1px solid var(--line);margin-block:10px}
+  .linked summary {padding-block:12px;min-height:44px;cursor:pointer;color:var(--cyan)}
+  .linked a {color:var(--cyan);display:inline-block;padding-block:8px;margin-right:10px}
+  .linked dd {overflow-wrap:normal}
   .info button {margin-top:4px}
   @container(max-width:32rem){
     .catalog-row {gap:8px}

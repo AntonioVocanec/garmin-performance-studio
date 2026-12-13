@@ -1,4 +1,4 @@
-"""USDA FoodData Central, checked 2026-12-13. Estimates only, never diary observations.
+"""USDA FoodData Central, checked 2026-12-13. Generic gaps are estimated separately from original declarations.
 
 Each public source maps to an SR Legacy comparison. Store only missing nutrients,
 in the diary units shown in each key, per 100 g. Omit added vitamin D for milk.
@@ -107,4 +107,121 @@ PROFILES = {
         'vitamin b5 (pantotenska kiselina):mg': '1.495', 'vitamin b6:mg': '0.811', 'vitamin c:mg': '0',
         'vitamin d (d2 + d3):ug': '0', 'vitamin e (alfa-tokoferol):mg': '0.56', 'vitamin k1 (filokinon):ug': '0',
     }),
+    # Sugars, granulated
+    "746784": ('Foundation', 'Sugars, granulated', 169655, {
+        'fluorid:mg': '0', 'folat (dfe):ug': '0', 'folat (ukupno):ug': '0', 'folna kiselina:ug': '0',
+        'selen:ug': '0.6', 'vitamin a (iu):IU': '0', 'vitamin a (rae):ug': '0', 'vitamin b1 (tiamin):mg': '0',
+        'vitamin b12:ug': '0', 'vitamin b2 (riboflavin):mg': '0.019', 'vitamin b3 (niacin):mg': '0',
+        'vitamin b5 (pantotenska kiselina):mg': '0', 'vitamin b6:mg': '0', 'vitamin c:mg': '0',
+        'vitamin d (d2 + d3):ug': '0', 'vitamin e (alfa-tokoferol):mg': '0', 'vitamin k1 (filokinon):ug': '0',
+    }),
+    # Egg, white, raw, fresh
+    "747997": ('Foundation', 'Eggs, Grade A, Large, egg white', 172183, {
+        'bakar:mg': '0.023', 'cink:mg': '0.03', 'folat (dfe):ug': '4', 'folat (ukupno):ug': '4',
+        'folna kiselina:ug': '0', 'fosfor:mg': '15', 'kalcij:mg': '7', 'kalij:mg': '163', 'magnezij:mg': '11',
+        'mangan:mg': '0.011', 'natrij:mg': '166', 'vitamin a (iu):IU': '0', 'vitamin a (rae):ug': '0',
+        'vitamin b1 (tiamin):mg': '0.004', 'vitamin b12:ug': '0.09', 'vitamin b3 (niacin):mg': '0.105',
+        'vitamin b5 (pantotenska kiselina):mg': '0.19', 'vitamin b6:mg': '0.005', 'vitamin c:mg': '0',
+        'vitamin d (d2 + d3):ug': '0', 'vitamin e (alfa-tokoferol):mg': '0', 'vitamin k1 (filokinon):ug': '0',
+        'željezo:mg': '0.08',
+    }),
+    # Oil, canola
+    "748278": ('Foundation', 'Oil, canola', 172336, {
+        'bakar:mg': '0', 'cink:mg': '0', 'folat (dfe):ug': '0', 'folat (ukupno):ug': '0',
+        'folna kiselina:ug': '0', 'fosfor:mg': '0', 'kalcij:mg': '0', 'kalij:mg': '0', 'magnezij:mg': '0',
+        'mangan:mg': '0', 'natrij:mg': '0', 'selen:ug': '0', 'vitamin a (iu):IU': '0', 'vitamin a (rae):ug': '0',
+        'vitamin b1 (tiamin):mg': '0', 'vitamin b12:ug': '0', 'vitamin b2 (riboflavin):mg': '0',
+        'vitamin b3 (niacin):mg': '0', 'vitamin b5 (pantotenska kiselina):mg': '0', 'vitamin b6:mg': '0',
+        'vitamin c:mg': '0', 'vitamin d (d2 + d3):ug': '0', 'vitamin k1 (filokinon):ug': '71.3',
+        'željezo:mg': '0',
+    }),
+    # Wheat flour, white, all-purpose, enriched, bleached
+    "789890": ('Foundation', 'Flour, wheat, all-purpose, enriched, bleached', 168894, {
+        'folat (dfe):ug': '291', 'folna kiselina:ug': '154', 'vitamin a (iu):IU': '0', 'vitamin a (rae):ug': '0',
+        'vitamin b12:ug': '0', 'vitamin b5 (pantotenska kiselina):mg': '0.438', 'vitamin c:mg': '0',
+        'vitamin d (d2 + d3):ug': '0', 'vitamin e (alfa-tokoferol):mg': '0.06',
+        'vitamin k1 (filokinon):ug': '0.3',
+    }),
+    # Rice, brown, long-grain, raw (Includes foods for USDA's Food Distribution Program)
+    "2512380": ('Foundation', 'Rice, brown, long grain, unenriched, raw', 169703, {
+        'folat (dfe):ug': '23', 'folat (ukupno):ug': '23', 'folna kiselina:ug': '0', 'vitamin a (iu):IU': '0',
+        'vitamin a (rae):ug': '0', 'vitamin b12:ug': '0', 'vitamin b5 (pantotenska kiselina):mg': '1.065',
+        'vitamin c:mg': '0', 'vitamin d (d2 + d3):ug': '0', 'vitamin e (alfa-tokoferol):mg': '0.6',
+        'vitamin k1 (filokinon):ug': '0.6',
+    }),
+    # Squash, summer, zucchini, includes skin, raw
+    "2685568": ('Foundation', 'Squash, summer, green, zucchini, includes skin, raw', 169291, {
+        'folat (dfe):ug': '24', 'folna kiselina:ug': '0', 'selen:ug': '0.2', 'vitamin a (iu):IU': '200',
+        'vitamin a (rae):ug': '10', 'vitamin b1 (tiamin):mg': '0.045', 'vitamin b12:ug': '0',
+        'vitamin b2 (riboflavin):mg': '0.094', 'vitamin b3 (niacin):mg': '0.451',
+        'vitamin b5 (pantotenska kiselina):mg': '0.204', 'vitamin b6:mg': '0.163', 'vitamin d (d2 + d3):ug': '0',
+        'vitamin e (alfa-tokoferol):mg': '0.12', 'vitamin k1 (filokinon):ug': '4.3',
+    }),
+    # Tomato products, canned, paste, without salt added (Includes foods for USDA's Food Distribution Program)
+    "2685580": ('Foundation', 'Tomato, paste, canned, without salt added', 170459, {
+        'folat (dfe):ug': '12', 'folat (ukupno):ug': '12', 'folna kiselina:ug': '0', 'selen:ug': '5.3',
+        'vitamin a (iu):IU': '1525', 'vitamin a (rae):ug': '76', 'vitamin b1 (tiamin):mg': '0.06',
+        'vitamin b12:ug': '0', 'vitamin b2 (riboflavin):mg': '0.153', 'vitamin b3 (niacin):mg': '3.076',
+        'vitamin b5 (pantotenska kiselina):mg': '0.142', 'vitamin b6:mg': '0.216', 'vitamin d (d2 + d3):ug': '0',
+        'vitamin e (alfa-tokoferol):mg': '4.3', 'vitamin k1 (filokinon):ug': '11.4',
+    }),
+    # Yogurt, Greek, plain, lowfat
+    "2705423": ('Survey (FNDDS)', 'Yogurt, Greek, low fat milk, plain', 170903, {
+        'mangan:mg': '0.007', 'vitamin a (iu):IU': '309', 'vitamin b5 (pantotenska kiselina):mg': '0.47',
+    }),
+    # Egg, yolk, raw, fresh
+    "2707172": ('Survey (FNDDS)', 'Egg, yolk only, raw', 172184, {
+        'mangan:mg': '0.055', 'vitamin a (iu):IU': '1442', 'vitamin b5 (pantotenska kiselina):mg': '2.99',
+    }),
+    # Bananas, raw
+    "2709224": ('Survey (FNDDS)', 'Banana, raw', 173944, {
+        'fluorid:mg': '0.0022', 'mangan:mg': '0.27', 'vitamin a (iu):IU': '64',
+        'vitamin b5 (pantotenska kiselina):mg': '0.334',
+    }),
+    # Spinach, raw
+    "2709614": ('Survey (FNDDS)', 'Spinach, raw', 168462, {
+        'mangan:mg': '0.897', 'vitamin a (iu):IU': '9377', 'vitamin b5 (pantotenska kiselina):mg': '0.065',
+    }),
+    # Broccoli, raw
+    "2709643": ('Survey (FNDDS)', 'Broccoli, raw', 170379, {
+        'mangan:mg': '0.21', 'vitamin a (iu):IU': '623', 'vitamin b5 (pantotenska kiselina):mg': '0.573',
+    }),
+    # Coriander (cilantro) leaves, raw
+    "2709782": ('Survey (FNDDS)', 'Cilantro, raw', 169997, {
+        'mangan:mg': '0.426', 'vitamin a (iu):IU': '6748', 'vitamin b5 (pantotenska kiselina):mg': '0.57',
+    }),
+    # Garlic, raw
+    "2709786": ('Survey (FNDDS)', 'Garlic, raw', 169230, {
+        'mangan:mg': '1.672', 'vitamin a (iu):IU': '9', 'vitamin b5 (pantotenska kiselina):mg': '0.596',
+    }),
+    # Onions, raw
+    "2709795": ('Survey (FNDDS)', 'Onions, raw', 170000, {
+        'fluorid:mg': '0.0011', 'mangan:mg': '0.129', 'vitamin a (iu):IU': '2',
+        'vitamin b5 (pantotenska kiselina):mg': '0.123',
+    }),
+    # Peas, green, raw
+    "2709797": ('Survey (FNDDS)', 'Green peas, raw', 170419, {
+        'mangan:mg': '0.41', 'vitamin a (iu):IU': '765', 'vitamin b5 (pantotenska kiselina):mg': '0.104',
+    }),
+    # Peppers, sweet, green, raw
+    "2709800": ('Survey (FNDDS)', 'Peppers, sweet, green, raw', 170427, {
+        'fluorid:mg': '0.002', 'mangan:mg': '0.122', 'vitamin a (iu):IU': '370',
+        'vitamin b5 (pantotenska kiselina):mg': '0.099',
+    }),
+    # Oil, olive, salad or cooking
+    "2710186": ('Survey (FNDDS)', 'Olive oil', 171413, {
+        'mangan:mg': '0', 'vitamin a (iu):IU': '0', 'vitamin b5 (pantotenska kiselina):mg': '0',
+    }),
+    # Sugars, brown
+    "2710260": ('Survey (FNDDS)', 'Sugar, brown', 168833, {
+        'mangan:mg': '0.064', 'vitamin a (iu):IU': '0', 'vitamin b5 (pantotenska kiselina):mg': '0.132',
+    }),
 }
+
+# Verified catalogue links only. Other profiles are display-only comparisons.
+CATALOG_SOURCES = frozenset({
+    '746784', '747997', '748278', '748967', '789890', '2346388',
+    '2346394', '2512380', '2644283', '2646170', '2685568', '2685580',
+    '2705423', '2707172', '2709224', '2709614', '2709643', '2709782',
+    '2709786', '2709795', '2709797', '2709800', '2710186', '2710260',
+})

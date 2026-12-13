@@ -597,7 +597,19 @@ class AISubstitutionOutput(Input):
     options: list[AISubstitutionOption] = Field(max_length=3)
 
 
+class UsdaReferenceItem(BaseModel):
+    name: str
+    unit: str
+    value: str
+
+
+class UsdaReference(BaseModel):
+    fdcId: int
+    items: list[UsdaReferenceItem]
+
+
 class FoodResponse(BaseModel):
+    usdaReference: UsdaReference | None = Field(default=None, exclude_if=lambda value: value is None)
     id: str
     name: str
     state: str

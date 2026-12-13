@@ -33,7 +33,9 @@ export interface NutritionData {usda?:UsdaSource;openFoodFacts?:{name:string;bra
 export interface NutritionComparison {comparableNutrients?:Nutrients;carbComparison?:string}
 export const comparisonNutrients=(value:{nutrients:Nutrients}&NutritionComparison):Nutrients=>value.comparableNutrients??{...value.nutrients,carbs:null};
 export const carbExplanation=(status?:string):string=>status==='exact'?'UH prema potvrđenoj EU definiciji':status==='estimated'?'UH su procjena nakon oduzimanja potvrđenih vlakana; mogu odstupati od EU deklaracije.':'Usporedba UH s ciljem nije dostupna jer definicija ili podaci nisu potvrđeni.';
-export interface Food extends NutritionComparison {nutritionData?:NutritionData;id:string;name:string;state:string;unit:string;version:number;gramsPerUnit:string|null;minimumQuantity:string;nutrients:Nutrients;source:string;sourceId:string|null;retrievedAt?:string|null;allergens:string[];allergensKnown:boolean;dietaryTags:string[];micronutrients?:Record<string,{value:string;unit:string}>}
+export interface Food extends NutritionComparison {
+  usdaReference?:{fdcId:number;items:{name:string;value:string;unit:string}[]};
+  nutritionData?:NutritionData;id:string;name:string;state:string;unit:string;version:number;gramsPerUnit:string|null;minimumQuantity:string;nutrients:Nutrients;source:string;sourceId:string|null;retrievedAt?:string|null;allergens:string[];allergensKnown:boolean;dietaryTags:string[];micronutrients?:Record<string,{value:string;unit:string}>}
 export const recipeMethodLabels = { other:'Ostalo',instant_pot:'Instant Pot',one_pot:'One-pot',oven:'Pećnica',air_fryer:'Air fryer' };
 export interface AiRecipeBrief {
   portions:string;
@@ -139,7 +141,7 @@ export interface MicroGap {
   referenceId?:number; estimates?:Record<string,string>;
 }
 export interface Entry {microGaps?:MicroGap[];macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
-export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
+export interface MicronutrientTotal {usdaRefs?:number[];key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
 export interface Diary extends NutritionComparison {
   macroInfo?:MacroInfo; mealMacros?:Record<string,MacroInfo>;
   recorded?:Pick<Diary,'nutrients'|'comparableNutrients'|'carbComparison'|'fiberInfo'|'mealFiber'|'macroInfo'|'mealMacros'|'micronutrients'>;

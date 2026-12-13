@@ -1,0 +1,39 @@
+import {test, expect} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+
+test('catalogue links a generic ingredient without replacing the label or a branded product', async({page,request})=>{
+  await mockDashboardApi(page);
+  const nutrients={kcal:112, protein:22.5, fat:2, carbs:0};
+  const description='Chicken, breast, boneless, skinless, raw';
+  const create=async(dataType:string)=>{
+    const name='QA '+dataType+' '+crypto.randomUUID();
+    const res=await request.post('/api/nutrition/foods?allowDuplicate=true',{headers:{'Idempotency-Key':crypto.randomUUID()},
+      data:{name,source:'USDA FoodData Central · /100 g',sourceId:'2646170',nutrients,
+        micronutrients:{'Vitamin B12':{value:0,unit:'ug'}},
+        nutritionData:{usda:{description,dataType,nutrients,carbDefinition:'unknown',energyMethod:'usda_1008'},
+          originalValues:[{nutrientId:'1008',name:'Energy',unit:'kcal',value:112}]}}});
+    expect(res.ok(),await res.text()).toBeTruthy();
+    return (await res.json()).data;
+  };
+  const food=await create('Foundation'),brand=await create('Branded');
+  expect(brand.usdaReference).toBeUndefined();
+  expect(food.usdaReference.fdcId).toBe(171077);
+  expect(food.micronutrients).toEqual({'Vitamin B12':{value:'0',unit:'ug'}});
+  await page.goto('/#nutrition-catalog');
+  const search=page.getByRole('searchbox',{name:'Pretraži katalog'});
+  await search.fill(food.name);
+  const row=page.locator('.catalog-row').filter({hasText:food.name});
+  await row.locator('.identity').click();
+  await row.getByText('USDA dopuna · 15 procjena').click();
+  await expect(row.locator('.linked')).toContainText('Selen');
+  await expect(row.locator('.linked')).toContainText('22,8 µg');
+  await expect(row.locator('.linked')).not.toContainText('Vitamin B12');
+  await expect(row.getByRole('link',{name:/Dopuna/})).toHaveAttribute('href',/\/171077\/nutrients$/);
+  for(const width of [320,390,1366]){
+    await page.setViewportSize({width,height:844});
+    expect(await row.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await search.fill(brand.name);
+  await page.locator('.catalog-row .identity').click();
+  await expect(page.getByText(/USDA dopuna/)).toHaveCount(0);
+});

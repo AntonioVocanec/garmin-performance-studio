@@ -21,8 +21,8 @@
    .filter(item=>item.group===group.key&&item.name.toLocaleLowerCase('hr')!=='natrij')
    .sort((a,b)=>a.name.localeCompare(b.name,'hr',{numeric:true}))}))
    .filter(group=>group.key!=='other'||group.items.length));
- const sodium=$derived(nutrition.additional?.sodium ??
-   nutrition.micronutrients.find(item=>item.name.toLocaleLowerCase('hr')==='natrij'&&item.unit==='mg'));
+ const sodiumMicro=$derived(nutrition.micronutrients.find(item=>item.name.toLocaleLowerCase('hr')==='natrij'&&item.unit==='mg'));
+ const sodium=$derived(nutrition.additional?.sodium ?? sodiumMicro);
  const energy=$derived(nutrition.nutrients.kcal);
 
  function amount(value:string|null|undefined,unit:string,partial=false,format=fmt){
@@ -65,7 +65,7 @@
 {#snippet extra(key:RecipeDetailNutrient,label:string,sub=false)}
  {@const reading=key==='sodium'?sodium:nutrition.additional?.[key]}
  <div class:sub class="nutrient-row">
-   <dt>{label}</dt><dd>{amount(reading?.value,key==='sodium'?'mg':'g',reading?.partial)}</dd>
+   <dt>{label}</dt><dd>{amount(reading?.value,key==='sodium'?'mg':'g',reading?.partial)}{key==='sodium'&&sodiumMicro?.estimated?' · procjena':''}</dd>
  </div>
 {/snippet}
 
@@ -126,7 +126,7 @@
        <dl>
          {#each group.items as item (item.key??item.name+':'+item.unit)}
            <div class="nutrient-row"><dt>{item.name}</dt>
-             <dd>{amount(item.value,item.unit==='ug'?'µg':item.unit,item.partial,fmtMicronutrient)}</dd></div>
+             <dd>{amount(item.value,item.unit==='ug'?'µg':item.unit,item.partial,fmtMicronutrient)}{item.estimated?' · procjena':''}</dd></div>
          {/each}
        </dl>
      {:else if group.key==='minerals'&&sodium}

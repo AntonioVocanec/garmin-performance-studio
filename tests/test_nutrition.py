@@ -1003,6 +1003,66 @@ class NutritionTests(unittest.TestCase):
             expectedVersion=food['version']).model_dump(), food['id'])
         check()
 
+    def _usda_chicken(self):
+        from nutrition.providers.usda import food_from_usda
+        parsed = food_from_usda(dict(fdcId=2646170, description='Chicken, breast, boneless, skinless, raw',
+            dataType='Foundation', foodNutrients=[
+                dict(nutrient=dict(id=1008, name='Energy', unitName='kcal'), amount=112),
+                dict(nutrient=dict(id=1178, name='Vitamin B-12', unitName='ug'), amount=0),
+            ]), 2646170, 'label')
+        return self.service.save_food(parsed.model_dump())
+
+    def test_generic_usda_catalogue_preserves_declarations_and_excludes_products(self):
+        from nutrition.micronutrients import catalogue_reference, food_micros
+        food = self._usda_chicken()
+        ref = food['usdaReference']
+        self.assertEqual(ref['fdcId'], 171077)
+        self.assertNotIn('Vitamin B12', {row['name'] for row in ref['items']})
+        self.assertFalse(any(row.get('estimated') for row in food_micros(food, Decimal(100))))
+        piece = dict(food, unit='piece', gramsPerUnit='25')
+        values = {row['name']:row for row in food_micros(piece, Decimal(2), linked=True)}
+        self.assertEqual(values['Selen']['value'], '11.4')
+        self.assertEqual(values['Vitamin B12']['value'], '0')
+        data = food['nutritionData']
+        for change in [dict(sourceId='999'), dict(source='Manual'), dict(state='cooked'),
+                       dict(unit='piece', gramsPerUnit=None), dict(unit='ml'),
+                       dict(nutritionData=dict(data, openFoodFacts={'code':'123'})),
+                       dict(nutritionData=dict(data, usda=dict(data['usda'], dataType='Branded'))),
+                       dict(nutritionData=dict(data, usda=dict(data['usda'], description='Chicken, cooked')))]:
+            self.assertIsNone(catalogue_reference(food | change))
+        product = self.service.save_barcode_food('12345670', {'foodId':food['id']}, 'test', existing=True)
+        self.assertNotIn('usdaReference', product)
+        self.assertFalse(any(row.get('estimated') for row in food_micros(product, Decimal(100), linked=True)))
+
+    def test_usda_catalogue_estimates_only_for_new_consumption_and_recipe_portions(self):
+        day = self.service.today()
+        self.service.save_profile(Profile(effectiveDate=day, micronutrientGoals={'selenium':55}).model_dump())
+        old = day - timedelta(days=1)
+        with patch('nutrition.micronutrients.CATALOG_SOURCES', frozenset()):
+            food = self._usda_chicken()
+            recipe = self.service.save_recipe(Recipe(name='Test servings', portions=2, ingredients=[
+                dict(foodId=food['id'], quantity=100)]).model_dump())
+            self.service.log('old', Log(date=old, meal='lunch', kind='recipe', sourceId=recipe['versionId'],
+                                      quantity=1, consumeInventory=False).model_dump())
+        for kind, source, quantity in [('recipe', recipe['versionId'], 1), ('food', food['id'], 50)]:
+            self.service.log(kind, Log(date=day, meal='lunch', kind=kind, sourceId=source,
+                                      quantity=quantity, consumeInventory=False).model_dump())
+        with self.connection() as db:
+            db.execute('PRAGMA query_only=ON')
+            self.assertEqual(self.service.food(db, food['id'])['micronutrients'], food['micronutrients'])
+            self.assertNotIn('Selen', {m['name'] for m in self.service.diary(db, old)['micronutrients']})
+            diary = self.service.diary(db, day)
+            trend, = self.service.trend_days(db, day, day, trend_details=True)
+            for readings in [diary['micronutrients'], trend['goalMicros']]:
+                values = {row['name']:row for row in readings}
+                self.assertEqual(values['Selen']['value'], '22.8')
+                self.assertTrue(values['Selen']['estimated'])
+                self.assertEqual(values['Vitamin B12']['value'], '0')
+                self.assertFalse(values['Vitamin B12'].get('estimated'))
+            for entry in diary['entries']:
+                selenium, = [m for m in entry['micronutrients'] if m['name'] == 'Selen']
+                self.assertEqual(selenium['usdaRefs'], [171077])
+
     def test_micro_gaps_trace_exact_ingredients_and_do_not_change_known_totals(self):
         from nutrition.providers.usda import food_from_usda
         milk = food_from_usda(dict(fdcId=2102008, description='WHOLE MILK', dataType='Branded',

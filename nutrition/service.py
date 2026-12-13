@@ -9,7 +9,7 @@ from .models import OPTIONAL_MEALS, RECIPE_DETAIL_FIELDS
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
 from .availability import lot_availability, available_lots
-from .micronutrients import food_micros, combine_micros, scale_micros, identified_micros, recipe_detail_nutrients, declared_micros, explain_gaps
+from .micronutrients import food_micros, combine_micros, scale_micros, identified_micros, recipe_detail_nutrients, declared_micros, explain_gaps, catalogue_reference
 
 
 def frozen_foods(db, recipe_version_id):
@@ -92,7 +92,8 @@ class NutritionService:
             raise DomainError('Odabrani obrok je isključen u postavkama. Odaberi uključen obrok.')
 
     def food(self, db, food_id):
-        f = one(db, 'SELECT * FROM nutrition_foods WHERE id=?', (food_id,))
+        f = one(db, 'SELECT f.*, EXISTS(SELECT 1 FROM nutrition_food_barcodes b WHERE b.food_id=f.id) '
+                    'AS barcode_linked FROM nutrition_foods f WHERE f.id=?', (food_id,))
         v = rows(db, 'SELECT * FROM nutrition_nutrition_versions WHERE food_id=? ORDER BY rowid DESC LIMIT 1', (food_id,))
         nutrients = {k: None for k in KEYS}
         micros = {}
@@ -103,8 +104,14 @@ class NutritionService:
         metadata = json.loads(v[0]['metadata_json']) if v and v[0]['metadata_json'] else {}
         nutrients['fiber'] = fiber.declared(nutrients, metadata)
         comparable, status = comparison(nutrients, metadata)
-        return {'id': f['id'], 'name': f['name'], 'state': f['state'], 'unit': f['unit'], 'version': f['version'], 'gramsPerUnit': text(decimal(f['grams_per_unit'])) if f['grams_per_unit'] else None, 'minimumQuantity': text(decimal(f['minimum_quantity'])), 'allergens': json.loads(f['allergens_json']), 'allergensKnown':bool(f['allergens_known']),'dietaryTags':json.loads(f['dietary_tags_json']), 'micronutrients':declared_micros(micros, metadata), 'nutrients': nutrients, 'source': v[0]['source'] if v else None, 'sourceId': v[0]['source_id'] if v else None, 'nutritionVersionId': v[0]['id'] if v else None,'retrievedAt':v[0]['retrieved_at'] if v else None,
+        food = {'id': f['id'], 'name': f['name'], 'state': f['state'], 'unit': f['unit'], 'version': f['version'], 'gramsPerUnit': text(decimal(f['grams_per_unit'])) if f['grams_per_unit'] else None, 'minimumQuantity': text(decimal(f['minimum_quantity'])), 'allergens': json.loads(f['allergens_json']), 'allergensKnown':bool(f['allergens_known']),'dietaryTags':json.loads(f['dietary_tags_json']), 'micronutrients':declared_micros(micros, metadata), 'nutrients': nutrients, 'source': v[0]['source'] if v else None, 'sourceId': v[0]['source_id'] if v else None, 'nutritionVersionId': v[0]['id'] if v else None,'retrievedAt':v[0]['retrieved_at'] if v else None,
                 'nutritionData':metadata, 'comparableNutrients':comparable, 'carbComparison':status}
+
+        if f['barcode_linked']:
+            food['barcodeLinked'] = True
+        elif reference := catalogue_reference(food):
+            food['usdaReference'] = reference
+        return food
 
     def foods(self, db):
         return [self.food(db, f['id']) for f in rows(db, 'SELECT id FROM nutrition_foods WHERE archived=0 ORDER BY name')]
@@ -128,7 +135,7 @@ class NutritionService:
                 food = self.write_food(db, data)
             db.execute('INSERT INTO nutrition_food_barcodes VALUES (?,?) '
                        'ON CONFLICT(gtin) DO UPDATE SET food_id=excluded.food_id', (code, food['id']))
-            return food
+            return self.food(db, food['id'])
         return self.repo.operation('barcode_link', key, {'code':code, 'existing':existing, 'data':data}, save)
 
     def save_food(self, data, food_id=None):
@@ -261,7 +268,7 @@ class NutritionService:
         for ingredient, food in zip(data['ingredients'], foods, strict=True):
             quantity = Decimal(ingredient['quantity'])
             factor = nutrition_factor(quantity, food)
-            micros = food_micros(food, quantity)
+            micros = food_micros(food, quantity, linked=True)
             values = dict(food['nutrients'], fiber=fiber.declared(food['nutrients'], food.get('nutritionData') or {}))
             parts.append(scaled(values,factor) if factor is not None else {k:None for k in KEYS})
             micro_parts.append(micros)
@@ -418,7 +425,7 @@ class NutritionService:
                         'cost':plan['cost'], 'costPerPortion':plan['costPerPortion'],
                         'massPerPortion':plan['massPerPortion'], 'previewToken':plan['previewToken']}
             portions=fixed(data['portions'])
-            snapshot['micronutrients'] = self._batch_micros(db, plan['recipeVersionId'], snapshot, decimal(portions))
+            snapshot['micronutrients'] = self._batch_micros(db, plan['recipeVersionId'], snapshot, decimal(portions), linked=True)
             db.execute('INSERT INTO nutrition_prep_batches VALUES (?,?,?,?,?,?,?)',(batch,plan['recipeVersionId'],op,portions,fixed(data['cookedMass']) if data.get('cookedMass') else None,dumps(snapshot),now()))
             # A lot tracks fractional portions without assigning raw mass to cooked food.
             lot=uid()
@@ -439,7 +446,7 @@ class NutritionService:
             snapshot['nutritionVersionIds'] = [food['nutritionVersionId'] for food in foods]
         return snapshot
 
-    def _batch_micros(self, db, version_id, snapshot, portions):
+    def _batch_micros(self, db, version_id, snapshot, portions, *, linked=False):
         foods = frozen_foods(db, version_id)
         parts = []
         for ingredient in snapshot.get('ingredients', []):
@@ -447,7 +454,7 @@ class NutritionService:
             if (not isinstance(position, int) or not 0 <= position < len(foods)
                     or foods[position]['id'] != ingredient.get('foodId') or 'quantity' not in ingredient):
                 return []
-            parts.append(food_micros(foods[position], Decimal(str(ingredient['quantity']))))
+            parts.append(food_micros(foods[position], Decimal(str(ingredient['quantity'])), linked=linked))
         return scale_micros(combine_micros(parts), Decimal(1), portions)
 
     def _portion_micros(self, db, batch, snapshot, quantity):
@@ -476,7 +483,7 @@ class NutritionService:
         factor = nutrition_factor(quantity, food)
         nutrients = scaled(food['nutrients'], factor) if factor is not None else dict.fromkeys(KEYS)
         comparable = scaled(food['comparableNutrients'], factor) if factor is not None else dict.fromkeys(KEYS)
-        return nutrients, comparable, food_micros(food, quantity), factor
+        return nutrients, comparable, food_micros(food, quantity, linked=True), factor
 
     def recipe_portion_preview(self, db, ingredients, portions, automatic=None):
         parts, comparable_parts, micro_parts, detail_parts, statuses = [], [], [], [], []
@@ -704,7 +711,7 @@ class NutritionService:
             factor = quantity / Decimal(recipe['portions'])
             parts = []
             for ingredient, food in zip(recipe['ingredients'], frozen_foods(db, recipe['versionId']), strict=True):
-                parts.append(food_micros(food, Decimal(ingredient['quantity'])*factor))
+                parts.append(food_micros(food, Decimal(ingredient['quantity'])*factor, linked=True))
                 already_needed, _, _ = needs.get(food['id'], (0, food['name'], food['unit']))
                 needs[food['id']] = (already_needed + fixed(Decimal(ingredient['quantity']) * factor),
                                      food['name'], food['unit'])
@@ -1098,7 +1105,9 @@ class NutritionService:
                 parts = fiber.ingredients(snap, *frozen)
                 if parts:
                     count, ingredients = parts
-                    readings = [food_micros(food, weight) for food, weight in ingredients]
+                    # Only new snapshots opt into linked estimates. Never retrofit a logged meal.
+                    linked = any(row.get('usdaRefs') for row in stored)
+                    readings = [food_micros(food, weight, linked=linked) for food, weight in ingredients]
                     recovered = scale_micros(combine_micros(readings), quantity, count)
                     if explain:
                         for (food, weight), rows in zip(ingredients, readings):

@@ -342,7 +342,7 @@
            {#if calculated.micronutrients.length}
              <ul>
                {#each calculated.micronutrients as micro (micro.key)}
-                 <li>{micro.name} · {fmtMicronutrient(micro.value)} {micro.unit==='ug'?'µg':micro.unit}</li>
+                 <li>{micro.name} · {fmtMicronutrient(micro.value)} {micro.unit==='ug'?'µg':micro.unit}{micro.estimated?' · procjena':''}</li>
                {/each}
              </ul>
            {:else}<p class="quiet">Deklaracija nema podatke o mikronutrijentima.</p>{/if}

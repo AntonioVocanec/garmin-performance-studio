@@ -60,7 +60,7 @@
    {#each micronutrientGroups as group (group.key)}
      <h4>{group.label}</h4>
      <dl>{#each group.items as item}
-       <div><dt>{item.name}</dt><dd>{item.partial||incomplete?'Najmanje ':''}{fmtMicronutrient(item.value)} {item.unit==='ug'?'µg':item.unit}</dd></div>
+       <div><dt>{item.name}</dt><dd>{item.partial||incomplete?'Najmanje ':''}{fmtMicronutrient(item.value)} {item.unit==='ug'?'µg':item.unit}{item.estimated?' · procjena':''}</dd></div>
      {/each}</dl>
    {:else}<p class="quiet">Sastojci nemaju podatke o vitaminima i mineralima.</p>{/each}
  {/if}
