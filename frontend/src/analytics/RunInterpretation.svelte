@@ -102,6 +102,9 @@
     {#if group.delta!=null}
      {pace?'Tempo':'Puls'} {Math.abs(group.delta)<.05?'odgovara referenci':(pace?'je '+fmt(Math.abs(group.delta))+' s/km '+(group.delta>0?'sporiji':'brži'):'je '+fmt(Math.abs(group.delta))+' bpm '+(group.delta>0?'viši':'niži'))}.
      {#if group.distinctDates<3}Premalo datuma za pouzdan zaključak.{/if}
+     {#if group.samePurpose!=null&&group.samePurpose<group.count}
+      Samo opisna usporedba. Ista namjena potvrđena je za {group.samePurpose} od {group.count} ranijih trčanja.
+     {/if}
     {/if}
    </p>
   {/if}

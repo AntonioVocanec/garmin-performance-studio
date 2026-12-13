@@ -252,6 +252,7 @@
     {#if groups.length}
      <div class="performance" role="group" aria-label="Odaberi pokazatelj za analizu UH">
       {#each groups as group (group.metric)}
+       {@const partialIntent=group.samePurpose!=null&&group.samePurpose<group.count}
        <button type="button" aria-pressed={comparison===group} onclick={()=>metric=group.metric}>
         <span>{title(group)}</span>
         {#if group.delta===null}
@@ -259,10 +260,13 @@
         {:else if Math.abs(group.delta)<.05}
          <strong>Jednak referenci</strong>
         {:else}
-         <strong>{group.notable?'Osjetno ':''}{position(group.delta,group.metric==='paceSecondsPerKm')} · {metricValue(Math.abs(group.delta),group.unit)}</strong>
+         <strong>{group.notable&&!partialIntent?'Osjetno ':''}{position(group.delta,group.metric==='paceSecondsPerKm')} · {metricValue(Math.abs(group.delta),group.unit)}</strong>
         {/if}
         {#if group.reference!=null}
          <small>{group.metric==='paceSecondsPerKm'?'Medijan '+pace(group.reference):'Prosjek '+metricValue(group.reference,'bpm')} · {group.distinctDates} {group.distinctDates===1?'datum':'datuma'}{group.distinctDates<3?' · mali uzorak':''}</small>
+         {#if partialIntent}
+          <small>Opisno · ista namjena potvrđena za {group.samePurpose} od {group.count} trčanja</small>
+         {/if}
         {/if}
        </button>
       {/each}

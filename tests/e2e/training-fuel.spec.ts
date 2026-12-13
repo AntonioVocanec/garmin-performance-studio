@@ -59,6 +59,31 @@ async function start(page:Page,state?:Parameters<typeof fixture>[0]){
   return panel;
 }
 
+test('a large heart rate difference with uncertain run purposes stays descriptive',async({page})=>{
+  await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
+  await mockDashboardApi(page);
+  await page.route('**/api/analytics/training-nutrition?**',route=>{
+    const data=fixture();
+    const pulse=data.workouts[0].groups[1];
+    const confirmed=new URL(route.request().url()).searchParams.get('window')==='7';
+    const extra={...pulse.references[0],run:{...pulse.references[0].run,id:'104',date:'2026-10-24'}};
+    Object.assign(pulse,{delta:8,reference:114,notable:true,count:3,distinctDates:3,
+      samePurpose:confirmed?3:1,references:[...pulse.references,extra]});
+    return route.fulfill({json:data});
+  });
+  await page.setViewportSize({width:320,height:820});
+  await page.goto('/#run-analysis');
+  const panel=page.locator('#run-analysis-panel');
+  const pulse=panel.getByRole('button',{name:/Puls pri sličnom tempu/});
+  await expect(pulse).toContainText('viši · 8 bpm');
+  await expect(pulse).toContainText('ista namjena potvrđena za 1 od 3 trčanja');
+  await expect(pulse).not.toContainText('Osjetno');
+  expect(await pulse.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
+  await panel.getByLabel('Usporedno razdoblje').selectOption('7');
+  await expect(pulse).toContainText('Osjetno viši');
+  await expect(pulse).not.toContainText('Opisno');
+});
+
 test('one selected measure controls references, interpretation and the named diary',async({page},info)=>{
   const panel=await start(page);
   const interpretation=panel.getByRole('complementary',{name:'Zajedničko tumačenje'});
