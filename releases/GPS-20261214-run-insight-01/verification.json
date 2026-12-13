@@ -1,0 +1,46 @@
+{
+  "releaseId": "GPS-20261214-run-insight-01",
+  "verifiedAt": "2026-12-14T00:25:51.625024+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 4615,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 139,
+  "currentRouteCount": 139,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "5faa8e1e86fe9aea5c9d8afc7849a82008e6bf66",
+  "tests": {
+    "pythonPassed": 601,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 66,
+    "firefoxPassedBeforeCatalogMerge": 42,
+    "webkitPassedBeforeCatalogMerge": 42,
+    "extendedChromiumBeforeCatalogMerge": {
+      "passed": 81,
+      "failed": 7,
+      "reproducedOnPreviousRelease": 7
+    },
+    "overviewAndRefreshRepeated": 12,
+    "productionReadOnlyTests": 10,
+    "productionReadOnlyChecks": [
+      "saved questions and prior runs",
+      "actual long runs, wind, sections and filters",
+      "watch transitions, active recovery and timed rest",
+      "workload windows and diary eligibility",
+      "matched pulse rise and recovery sensitivity",
+      "short trace availability"
+    ],
+    "physicalDevicesTested": false
+  }
+}
