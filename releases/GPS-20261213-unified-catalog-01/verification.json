@@ -1,0 +1,166 @@
+{
+  "releaseId": "GPS-20261213-unified-catalog-01",
+  "verifiedAt": "2026-12-13T05:10:32.366516+01:00",
+  "filesPerOrigin": 161,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3173,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 45,
+  "qa": {
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "standardRebuildMatchesTestedFiles": true,
+    "targetedChromium": 105,
+    "targetedFirefox": 43,
+    "targetedWebKit": 18,
+    "webKitSuites": [
+      "food-stock-grid.spec.ts",
+      "stock-catalog.spec.ts",
+      "stock-presentation.spec.ts",
+      "nutrition-catalog-quick.spec.ts",
+      "nutrition-inventory-polish.spec.ts"
+    ],
+    "backendNutrition": 123,
+    "backendSupplements": 17,
+    "chromiumSuites": [
+      "nutrition-usda.spec.ts",
+      "nutrition-redesign.spec.ts",
+      "nutrition-camera-return.spec.ts",
+      "nutrition-inventory-polish.spec.ts",
+      "nutrition-resources.spec.ts",
+      "nutrition-ux.spec.ts",
+      "food-stock-grid.spec.ts",
+      "supplements.spec.ts",
+      "stock-presentation.spec.ts",
+      "nutrition-catalog-quick.spec.ts",
+      "stock-catalog.spec.ts",
+      "nutrition-consumption-shopping.spec.ts",
+      "nutrition-consumption.spec.ts",
+      "diary-stock-preference.spec.ts",
+      "nutrition-barcode.spec.ts",
+      "nutrition-date.spec.ts",
+      "nutrition-date-lifecycle.spec.ts",
+      "nutrition-label-scan.spec.ts",
+      "background-session.spec.ts"
+    ],
+    "firefoxSuites": [
+      "stock-catalog.spec.ts",
+      "stock-presentation.spec.ts",
+      "food-stock-grid.spec.ts",
+      "nutrition-catalog-quick.spec.ts",
+      "supplements.spec.ts",
+      "nutrition-camera-return.spec.ts",
+      "nutrition-resources.spec.ts",
+      "nutrition-inventory-polish.spec.ts",
+      "nutrition-usda.spec.ts"
+    ],
+    "scenarios": [
+      "unified catalog, stock filters and legacy link",
+      "multiple receipts per food",
+      "unavailable stock and retry",
+      "catalog search",
+      "supplement tracking and refill",
+      "declaration editing",
+      "camera return",
+      "lot changes and history reversal",
+      "shopping",
+      "focus and narrow layouts"
+    ]
+  },
+  "browserSmoke": {
+    "loopback": {
+      "widths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "htmlHash": true,
+      "stockNavigation": true,
+      "unifiedCatalog": true,
+      "legacyInventory": true,
+      "stockFilter": true,
+      "lotActions": true,
+      "supplementCatalog": true,
+      "refillDialog": true,
+      "stockHistory": true,
+      "shoppingPanel": false,
+      "consumptionSelection": true,
+      "legacyLink": true,
+      "catalogRefresh": false,
+      "globalRefresh": true,
+      "catalogSearch": true,
+      "selectedReceipt": true,
+      "explicitDeclarationEdit": true,
+      "editStockFields": false,
+      "firstEntryStockFields": true,
+      "declarationSections": 3,
+      "nutritionWrites": 0,
+      "errors": []
+    },
+    "tailscale": {
+      "widths": [
+        320,
+        390,
+        862,
+        1366
+      ],
+      "htmlHash": true,
+      "stockNavigation": true,
+      "unifiedCatalog": true,
+      "legacyInventory": true,
+      "stockFilter": true,
+      "lotActions": true,
+      "supplementCatalog": true,
+      "refillDialog": true,
+      "stockHistory": true,
+      "shoppingPanel": false,
+      "consumptionSelection": true,
+      "legacyLink": true,
+      "catalogRefresh": false,
+      "globalRefresh": true,
+      "catalogSearch": true,
+      "selectedReceipt": true,
+      "explicitDeclarationEdit": true,
+      "editStockFields": false,
+      "firstEntryStockFields": true,
+      "declarationSections": 3,
+      "nutritionWrites": 0,
+      "errors": []
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "database": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 49,
+    "differences": []
+  },
+  "backup": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "snapshotSha256": "4008cf2e664e54e2f7873b6e87f15d7fa90f6a0bb18084a92b115328624d0924"
+  },
+  "serverLog": {
+    "lines": 654,
+    "tracebacks": 0,
+    "exceptions": 0,
+    "http5xx": 0,
+    "started": false,
+    "diagnosticsAt": "2026-12-13T05:10:02+01:00",
+    "uptimeSeconds": 32477
+  },
+  "physicalPhone": "OPEN"
+}
