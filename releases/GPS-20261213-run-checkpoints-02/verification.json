@@ -1,0 +1,42 @@
+{
+  "releaseId": "GPS-20261213-run-checkpoints-02",
+  "verifiedAt": "2026-12-13T12:37:33.564891+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 4096,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 137,
+  "currentRouteCount": 137,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "2f3d4acb22d17e6464ca3ad15c2c19f69cdf3834",
+  "tests": {
+    "pythonPassed": 565,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 69,
+    "firefoxPassed": 40,
+    "webkitPassed": 40,
+    "webkitRepeated": 2,
+    "productionReadOnlyTests": 8,
+    "productionReadOnlyChecks": [
+      "real run interpretation and saved questions",
+      "cohort, plan, graph and wind",
+      "interval selection and consent",
+      "accepted and conflicting section roles",
+      "watch transitions, strict comparison and purpose history",
+      "consented section weather",
+      "actual repetitions, checkpoint HR, separate source retries, ascent, wind, active recovery, rest, watch and different protocols"
+    ],
+    "physicalDevicesTested": false
+  }
+}
