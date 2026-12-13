@@ -107,7 +107,7 @@
   <div>
    <div class="minor">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="18" height="18" aria-hidden="true"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg>
-    Simulacija · recepti iz Kuhinje
+    Simulacija · spremljeni recepti
    </div>
    <h2 id="swap-title">Što ako zamijeniš {titles[slot]}?</h2>
   </div>
@@ -128,7 +128,7 @@
    <div>{current.nutrients.kcal?fmt(current.nutrients.kcal.value)+' kcal':'—'}<small>{current.nutrients.protein?fmt(current.nutrients.protein.value,1)+' g proteina':'Proteini nepoznati'}</small></div>
   </div>
   <div class="choose">
-   <h3>Moja Kuhinja{#if visible&&!busy&&!failed}<small class="catalog-size"> · {allRecipes.length}</small>{/if}</h3>
+   <h3>Moji recepti{#if visible&&!busy&&!failed}<small class="catalog-size"> · {allRecipes.length}</small>{/if}</h3>
    <div class="segments quantity" role="group" aria-label="Količina zamjenskog recepta">
     {#each cases as text,i}
      <button aria-pressed={i===mode} onclick={()=>selectMode(i)} disabled={i===0&&!current.nutrients.kcal?.value}>{text}</button>
@@ -151,15 +151,15 @@
   {#if busy||!visible}
    <p class="loading" role="status">Učitavam spremljene recepte…</p>
   {:else if failed}
-   <p role="alert">Kuhinja trenutačno nije dostupna. Zamjena je pauzirana.</p>
+   <p role="alert">Recepti trenutačno nisu dostupni. Zamjena je pauzirana.</p>
    <button onclick={refresh}>Pokušaj ponovno</button>
   {:else}
    <div class="catalog-meta">
-    <small>Kuhinja · učitano u {stamp}</small>
+    <small>Recepti · učitano u {stamp}</small>
     <button class="link" onclick={refresh}>Osvježi recepte</button>
    </div>
    {#if !allRecipes.length}
-    <p role="status">U Kuhinji još nema spremljenih recepata.</p>
+    <p role="status">Još nema spremljenih recepata.</p>
    {:else if !options.length}
     <p role="status">Nema recepata za ovu pretragu.</p>
     <button onclick={()=>search('')}>Prikaži sve recepte</button>

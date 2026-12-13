@@ -54,14 +54,14 @@ test('back navigation loads each list once and a manual refresh bypasses the sha
     await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
   };
   await page.goto('/#nutrition-catalog');
-  await ready('Katalog i zalihe');
+  await ready('Zalihe namirnica');
   await page.locator('.nutrition-subnav [href="#nutrition-inventory-history"]').click();
   await ready('Povijest zaliha');
   await page.goBack();
-  await ready('Katalog i zalihe');
+  await ready('Zalihe namirnica');
   expect(calls.sort()).toEqual(['foods','foods','inventory','inventory','inventory/history']);
   await page.locator('.quick-nav [href="#nutrition-recipes"]').click();
-  await ready('Recepti');
+  await ready('Moji recepti');
   await expect(page.getByRole('button',{name:'Osvježi prehranu'})).toHaveCount(0);
   await page.locator('.nutrition-subnav [href="#nutrition-ai-recipes"]').click();
   await ready('AI recepti');

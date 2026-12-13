@@ -41,7 +41,8 @@ test('consumption replaces the planner and shows real deductions by unit', async
   const milkRow=report.getByRole('list',{name:'Mililitri'}).getByRole('listitem').filter({hasText:milk.name});
   await expect(oatsRow).toContainText('50 g');
   await expect(milkRow).toContainText('21,5 ml');
-  await expect(page.locator('.quick-nav').getByRole('link',{name:'Potrošnja'})).toHaveAttribute('aria-current','location');
+  await expect(page.locator('.quick-nav [aria-current=location]')).toHaveText('Zalihe');
+  await expect(page.locator('.nutrition-subnav [aria-current=page]')).toHaveText('Potrošnja');
   await expect(page.getByRole('button',{name:'Planiraj obrok'})).toHaveCount(0);
   for(const width of [320,1440]){
     await page.setViewportSize({width,height:900});

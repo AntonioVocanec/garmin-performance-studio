@@ -10,22 +10,18 @@ export const nutritionGroups = [
     secondary: [],
   },
   {
-    label: "Potrošnja",
-    primary: { id: "nutrition-consumption", label: "Potrošnja" },
-    secondary: [],
-  },
-  {
-    label: "Kuhinja",
-    primary: { id: "nutrition-recipes", label: "Recepti" },
+    label: "Recepti",
+    primary: { id: "nutrition-recipes", label: "Moji recepti" },
     secondary: [
       { id: "nutrition-ai-recipes", label: "AI recepti" },
     ],
   },
   {
-    label: "Katalog",
+    label: "Zalihe",
     primary: { id: "nutrition-catalog", label: "Namirnice" },
     secondary: [
       { id: "nutrition-catalog-supplements", label: "Dodaci prehrani" },
+      { id: "nutrition-consumption", label: "Potrošnja" },
       { id: "nutrition-inventory-history", label: "Povijest" },
     ],
   },

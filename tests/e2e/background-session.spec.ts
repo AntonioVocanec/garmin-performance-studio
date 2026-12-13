@@ -72,7 +72,7 @@ for(const module of ['overview','performance','nutrition','lab']){
     const dock=page.locator('.navigation-dock');
     await expect(page.locator('#dashboard-tab-'+module)).toHaveAttribute('aria-selected','true');
     const links=dock.locator('a:visible');
-    await expect(links).toHaveCount(({overview:4,performance:7,nutrition:5,lab:6})[module]!);
+    await expect(links).toHaveCount(({overview:4,performance:7,nutrition:4,lab:6})[module]!);
     const ids=await links.evaluateAll(list=>list.map(el=>el.getAttribute('href')!));
     for(const id of ids){
       await dock.locator('a[href="'+id+'"]').click();
@@ -112,6 +112,8 @@ test('each nutrition subsection and each local recovery tab keeps its own select
   await expect(report).toBeVisible();
   await suspend(page);await resume(page);await page.reload();
   await expect(report).toBeVisible();
+  await expect(page.locator('.quick-nav [aria-current=location]')).toHaveText('Zalihe');
+  await expect(page.locator('.nutrition-subnav [aria-current=page]')).toHaveText('Potrošnja');
   await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
   for(const key of ['recipes','ai-recipes','inventory','catalog','catalog-supplements','inventory-history']){
     await page.goto('/#nutrition-'+key);

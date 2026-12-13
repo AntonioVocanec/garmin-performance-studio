@@ -28,7 +28,7 @@
    error='';
    const data=new FormData(event.currentTarget as HTMLFormElement);
    if(kind==='adjustments' && Number(String(data.get('quantity')).replace(',','.'))>Number(lot.quantity)){
-     error='Za povećanje zalihe odaberi „Dopuni” u Katalogu.';
+     error='Za povećanje zalihe odaberi „Dopuni” uz namirnicu.';
      return;
    }
    const problem=await save(lot,data);

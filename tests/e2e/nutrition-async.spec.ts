@@ -9,7 +9,7 @@ async function chooseDate(page: Page, date: string) {
   if (new URL(page.url()).hash === '#nutrition-catalog') {
     // The unified catalog uses the dashboard date and has no separate date badge.
     await expect(page.locator('#date')).toHaveValue(date);
-    await expect(page.getByRole('heading', {name:'Katalog i zalihe',exact:true})).toBeVisible();
+    await expect(page.getByRole('heading', {name:'Zalihe namirnica',exact:true})).toBeVisible();
   } else {
     await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',date);
   }

@@ -37,8 +37,8 @@ for (const width of [390, 1440]) {
 
     await openNutritionSection(page, 'recipes');
     const card = nutrition.locator('article').filter({ has: page.getByRole('heading', { name: recipeName, exact: true }) });
-    const kitchen = page.getByRole('navigation',{name:'Odjeljci · Kuhinja'});
-    await expect(kitchen.getByRole('link')).toHaveText(['Recepti','AI recepti']);
+    const kitchen = page.getByRole('navigation',{name:'Odjeljci · Recepti'});
+    await expect(kitchen.getByRole('link')).toHaveText(['Moji recepti','AI recepti']);
     await expect(card.getByRole('link', {name:'Pripremi', exact:true})).toHaveCount(0);
     await openNutritionSection(page, 'prep');
     const prep = nutrition.locator('article').filter({ has: page.getByRole('heading', { name: 'Priprema unaprijed' }) });
@@ -97,17 +97,17 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
     ['overview','Moj dan','Moj dan'],
     ['diary','Moj dan','Moj dan'],
     ['trends','Trendovi','Trendovi prehrane'],
-    ['consumption','Potrošnja','Potrošnja zaliha'],
-    ['planner','Potrošnja','Potrošnja zaliha'],
-    ['recipes','Kuhinja','Recepti'],
-    ['prep','Kuhinja','Meal Prep'],
-    ['portions','Kuhinja','Gotove porcije'],
-    ['ai-recipes','Kuhinja','AI recepti'],
-    ['inventory','Katalog','Katalog i zalihe'],
-    ['catalog','Katalog','Katalog i zalihe'],
-    ['catalog-supplements','Katalog','Katalog i zalihe'],
-    ['inventory-history','Katalog','Povijest zaliha'],
-    ['shopping','Potrošnja','Potrošnja zaliha'],
+    ['consumption','Zalihe','Potrošnja zaliha'],
+    ['planner','Zalihe','Potrošnja zaliha'],
+    ['recipes','Recepti','Moji recepti'],
+    ['prep','Recepti','Meal Prep'],
+    ['portions','Recepti','Gotove porcije'],
+    ['ai-recipes','Recepti','AI recepti'],
+    ['inventory','Zalihe','Zalihe namirnica'],
+    ['catalog','Zalihe','Zalihe namirnica'],
+    ['catalog-supplements','Zalihe','Zalihe dodataka prehrani'],
+    ['inventory-history','Zalihe','Povijest zaliha'],
+    ['shopping','Zalihe','Potrošnja zaliha'],
   ];
   for (const [section, group, title] of expected) {
     await page.goto('/#nutrition-' + section);
@@ -117,7 +117,7 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
       await expect(page.locator('.nutrition-subnav')).toHaveCount(0);
     }
     if(section==='trends')await expect(page.locator('.nutrition-subnav')).toHaveCount(0);
-    await expect(navigation.getByRole('link')).toHaveText(['Moj dan','Trendovi','Potrošnja','Kuhinja','Katalog']);
+    await expect(navigation.getByRole('link')).toHaveText(['Moj dan','Trendovi','Recepti','Zalihe']);
     await expect(navigation.getByRole('link', { name: group })).toHaveAttribute('aria-current','location');
   }
 
@@ -138,21 +138,22 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
   await expect(toolbar).toHaveText('Potrošnja zaliha');
   await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
-  await expect(navigation.getByRole('link', { name: 'Potrošnja', exact: true })).toHaveAttribute('aria-current','location');
-  const kitchen = navigation.getByRole('link', { name:'Kuhinja' });
+  await expect(navigation.getByRole('link', { name: 'Zalihe', exact: true })).toHaveAttribute('aria-current','location');
+  await expect(page.locator('.nutrition-subnav [aria-current=page]')).toHaveText('Potrošnja');
+  const kitchen = navigation.getByRole('link', { name:'Recepti' });
   await kitchen.focus();
   await page.keyboard.press('Enter');
-  await expect(toolbar).toHaveText('Recepti');
+  await expect(toolbar).toHaveText('Moji recepti');
   await page.getByRole('link', { name:'AI recepti', exact:true }).click();
   await expect(toolbar).toHaveText('AI recepti');
   await page.goBack();
-  await expect(toolbar).toHaveText('Recepti');
+  await expect(toolbar).toHaveText('Moji recepti');
   await page.goBack();
   await expect(toolbar).toHaveText('Potrošnja zaliha');
   await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
   await page.goForward();
-  await expect(toolbar).toHaveText('Recepti');
+  await expect(toolbar).toHaveText('Moji recepti');
   await expect(kitchen).toHaveAttribute('aria-current','location');
   await page.getByRole('tab', { name:'Prehrana' }).click();
   await expect(toolbar).toHaveText('Moj dan');

@@ -163,7 +163,7 @@ test('the legacy shopping link shows only the report even after an error and on 
   const calls:string[]=[];
   page.on('request',req=>{if(req.url().includes('/api/nutrition/shopping/'))calls.push(req.url())});
   await page.goto('/#nutrition-shopping');
-  await expect(page.getByRole('link',{name:'Potrošnja',exact:true})).toHaveAttribute('aria-current','location');
+  await expect(page.getByRole('link',{name:'Potrošnja',exact:true})).toHaveAttribute('aria-current','page');
   await expect(page.locator('#nutrition-shopping')).toHaveCount(0);
   await page.getByRole('button',{name:'Ponovno učitaj potrošnju'}).click();
   await expect(page.getByText('U ovom razdoblju nema evidentirane potrošnje zaliha.')).toBeVisible();

@@ -208,7 +208,7 @@ test('stock and consumption share local food illustrations and the shopping sele
   const report=page.getByRole('region',{name:'Potrošnja u 30 dana'});
   for(const scope of [list,report]){
     if(scope===report){
-      await page.locator('.quick-nav [href="#nutrition-consumption"]').click();
+      await page.locator('.nutrition-subnav [href="#nutrition-consumption"]').click();
       await report.getByText('Berries',{exact:true}).click();
       await expect(report.getByRole('checkbox',{name:'Berries'})).toBeChecked();
       await expect(report.getByRole('button',{name:'Izradi popis za kupovinu'})).toBeEnabled();

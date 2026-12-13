@@ -28,7 +28,7 @@ test('supplement catalog supports search, tracking, refills and declarations in 
   await expect(card).toContainText('10 mg po jedinici');
   await card.locator('summary').click();
   await expect(supplements).toHaveAttribute('aria-current','page');
-  await expect(page.locator('.quick-nav [aria-current=location]')).toHaveText('Katalog');
+  await expect(page.locator('.quick-nav [aria-current=location]')).toHaveText('Zalihe');
   const search=page.getByRole('searchbox',{name:'Pretraži dodatke prehrani'});
   await search.fill('nepostojeci proizvod');
   await expect(page.getByText('Nema dodataka za tu pretragu.')).toBeVisible();

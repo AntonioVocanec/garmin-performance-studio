@@ -14,8 +14,8 @@ test('Moj dan handles creation and the catalog only replenishes selected foods',
  await expect(profile).toHaveText('⚙');
  const paths=[
   ['trends','Trendovi prehrane'], ['consumption','Potrošnja zaliha'],
-  ['recipes','Recepti'], ['ai-recipes','AI recepti'], ['prep','Meal Prep'], ['portions','Gotove porcije'],
-  ['inventory','Katalog i zalihe'], ['shopping','Potrošnja zaliha'], ['catalog','Katalog i zalihe'], ['catalog-supplements','Katalog i zalihe'], ['inventory-history','Povijest zaliha'],
+  ['recipes','Moji recepti'], ['ai-recipes','AI recepti'], ['prep','Meal Prep'], ['portions','Gotove porcije'],
+  ['inventory','Zalihe namirnica'], ['shopping','Potrošnja zaliha'], ['catalog','Zalihe namirnica'], ['catalog-supplements','Zalihe dodataka prehrani'], ['inventory-history','Povijest zaliha'],
  ] as const;
  for(const [section,title] of paths){
   await page.evaluate(id=>location.hash='nutrition-'+id,section);
@@ -39,7 +39,7 @@ test('Moj dan handles creation and the catalog only replenishes selected foods',
   await page.setViewportSize({width,height:844});
   await expect(receive).toBeEnabled();
   await expect(page.locator('.catalog-description')).toContainText('Moj dan');
-  await expect(page.getByRole('heading',{name:'Katalog i zalihe',level:2})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Zalihe namirnica',level:2})).toBeVisible();
   expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   if(width!==320 && info.project.name==='chromium') await page.screenshot({path:info.outputPath('zalihe-'+width+'.png')});
   await receive.press('Enter');
@@ -66,12 +66,12 @@ test('Moj dan handles creation and the catalog only replenishes selected foods',
 test('stock and kitchen subnavigation stays readable and follows the selected page', async ({page}, info)=>{
  await mockDashboardApi(page);
  const cases = [
-  {group:'Katalog', start:'catalog', links:[
-   ['Namirnice','catalog'], ['Dodaci prehrani','catalog-supplements'], ['Povijest','inventory-history'],
+  {group:'Zalihe', start:'catalog', links:[
+   ['Namirnice','catalog'], ['Dodaci prehrani','catalog-supplements'], ['Potrošnja','consumption'], ['Povijest','inventory-history'],
   ]},
-  {group:'Kuhinja', start:'recipes', links:[['Recepti','recipes'], ['AI recepti','ai-recipes']]},
+  {group:'Recepti', start:'recipes', links:[['Moji recepti','recipes'], ['AI recepti','ai-recipes']]},
  ] as const;
- for(const width of [320,390,1366]){
+ for(const width of [320,360,380,390,1366]){
   await page.setViewportSize({width,height:844});
   for(const {group,start,links} of cases){
    await page.goto('/#nutrition-'+start);
@@ -102,5 +102,5 @@ test('stock and kitchen subnavigation stays readable and follows the selected pa
   }
  }
  await page.goto('/#nutrition-prep');
- await expect(page.getByRole('navigation',{name:'Odjeljci · Kuhinja'}).locator('[aria-current="page"]')).toHaveText('Recepti');
+ await expect(page.getByRole('navigation',{name:'Odjeljci · Recepti'}).locator('[aria-current="page"]')).toHaveText('Moji recepti');
 });

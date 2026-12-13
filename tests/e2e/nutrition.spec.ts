@@ -132,7 +132,7 @@ test('nutrition preserves Garmin navigation and completes local inventory cookin
  const diary=await request.get('/api/nutrition/diary?date='+selectedDate);const entries=(await diary.json()).data.entries;
  expect(entries.some((e:{name:string;nutrients:{kcal:string}})=>e.name===recipe.name&&Number(e.nutrients.kcal)===100)).toBeTruthy();
  const dimensions=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width+1);
- await openNutritionSection(page, 'recipes');await expect(page.getByRole('heading',{name:'Recepti',exact:true})).toBeVisible();
+ await openNutritionSection(page, 'recipes');await expect(page.getByRole('heading',{name:'Moji recepti',exact:true})).toBeVisible();
  await page.goBack();await expect(page.getByRole('heading',{name:'Dnevnik prehrane',exact:true})).toBeVisible();
  await page.getByRole('tab',{name:'Pregled',exact:true}).click();await expect(page.locator('#today-energy')).toHaveText('70');
  expect(errors).toEqual([]);
@@ -171,10 +171,13 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
  const first=await call('/shopping/receive',body,key),second=await call('/shopping/receive',body,key);expect(second).toEqual(first);
  const stock=await request.get('/api/nutrition/inventory');expect((await stock.json()).data.filter((l:{food_id:string})=>l.food_id===food.id)).toHaveLength(1);
  await openNutritionSection(page, 'consumption');
- await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).toBeVisible();
- await expect(page.locator('.nutrition')).not.toContainText(food.name);
+ const consumption=page.getByRole('region',{name:'Potrošnja u 30 dana'});
+ await expect(consumption).toBeVisible();
+ // Receiving stock alone must not count as consumption. The closed meal picker can still list it.
+ await expect(consumption).not.toContainText(food.name);
+ await expect(page.locator('.nutrition').getByText(food.name,{exact:true}).filter({visible:true})).toHaveCount(0);
  await page.setViewportSize({width:360,height:800});
- const selected=page.locator('.quick-nav a[href="#nutrition-consumption"]');await expect(selected).toHaveAttribute('aria-current','location');
+ const selected=page.locator('.nutrition-subnav a[href="#nutrition-consumption"]');await expect(selected).toHaveAttribute('aria-current','page');
  await expect.poll(()=>selected.evaluate(a=>{const p=a.parentElement!.getBoundingClientRect(),r=a.getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1})).toBeTruthy();
  const bounds=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));expect(bounds.scroll).toBeLessThanOrEqual(bounds.width+1);
  await page.screenshot({path:'tmp/nutrition-shopping-mobile.png',fullPage:false});

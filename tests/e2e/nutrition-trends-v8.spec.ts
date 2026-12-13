@@ -100,7 +100,7 @@ test('V8 uses the Kitchen catalog on demand, compares periods and never writes a
   expect(reads).toBe(1);
   catalog=[];
   await swap.getByText('Osvježi recepte').click();
-  await expect(swap).toContainText('U Kuhinji još nema spremljenih recepata');
+  await expect(swap).toContainText('Još nema spremljenih recepata');
   await expect(swap.locator('.dish')).toHaveCount(0);
   expect(writes).toEqual([]);
   expect(errors).toEqual([]);
