@@ -18,7 +18,12 @@ export function composition(n:Partial<Nutrients>, definition?:string, basis='100
 }
 
 export function foodQuality(food:Food){
-  const original=composition(food.declaredNutrients??food.nutrients??{},food.nutritionData?.carbDefinition,food.nutritionData?.basis);
+  const proof=food.carbEvidence;
+  const original=composition(food.declaredNutrients??food.nutrients??{},proof?'total_including_fiber':food.nutritionData?.carbDefinition,food.nutritionData?.basis);
+  if(proof?.kind==='us_label' && proof.unit==='ml')
+    original.warnings.push('Porcija je izražena u ml, a zapis u gramima. Za usporedbu treba potvrditi masu porcije.');
+  if(proof && !original.fiber)
+    original.warnings.push('Vlakna nisu navedena. Deklarirani UH ostaju vidljivi bez preračunavanja.');
   const micros=Object.keys(food.micronutrients??{}).length;
   const estimates=food.usdaReference?.items.length??0;
   const brand=food.nutritionData?.usda?.dataType==='Branded'||!!food.nutritionData?.openFoodFacts;

@@ -71,3 +71,38 @@ test('historical USDA contributions are labelled in the meal and never treated a
     expect(await source.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
   }
 });
+
+test('audited US total carbohydrates retain the label and distinguish zero, missing and ml',async({page,request})=>{
+  await mockDashboardApi(page);
+  await page.setViewportSize({width:320,height:740});
+  for(const [id,description,carbs,fiber] of [
+    ['2020713','OATS',67.5,10], ['2600036','ARBORIO RICE, ARBORIO',77.78,0],
+    ['2021609','SUGAR',100,null], ['2102008','WHOLE MILK',5,0],
+  ] as const){
+    const nutrients={carbs,fiber};
+    const name='Audit '+crypto.randomUUID();
+    const res=await request.post('/api/nutrition/foods?allowDuplicate=true',{headers:{'Idempotency-Key':crypto.randomUUID()},
+      data:{name,source:'USDA FoodData Central · /100 g',sourceId:id,nutrients,
+        nutritionData:{usda:{description,dataType:'Branded',nutrients,carbDefinition:'unknown',energyMethod:'unknown'},
+        originalValues:[{nutrientId:'1005',unit:'g',name:'Carbohydrate, by difference',value:carbs},
+          {nutrientId:'1079',unit:'g',name:'Fiber, total dietary',value:fiber}]}}});
+    expect(res.ok(),await res.text()).toBeTruthy();
+    const food=(await res.json()).data;
+    expect(Number(food.nutrients.carbs)).toBe(carbs);
+    await page.goto('/#nutrition-catalog');
+    if(id!=='2020713')await page.reload();
+    await page.getByRole('searchbox',{name:'Pretraži katalog'}).fill(name);
+    const card=page.locator('.catalog-row').filter({hasText:name});
+    await card.locator('.identity').click();
+    await expect(card.locator('.carb-proof')).toContainText('Ukupni UH uključuju vlakna');
+    await expect(card.locator('.coverage')).not.toContainText('nije potvrđena');
+    if(fiber===null||id==='2102008'){
+      expect(food.comparableNutrients.carbs).toBeNull();
+      await expect(card.locator('.coverage')).toContainText(fiber===null?'Vlakna nisu navedena':'masu porcije');
+    }else{
+      expect(Number(food.comparableNutrients.carbs)).toBeCloseTo(carbs-fiber);
+      await expect(card.locator('.carb-proof')).toContainText(id==='2020713'?'57,5 g':'77,78 g');
+    }
+    expect(await card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});

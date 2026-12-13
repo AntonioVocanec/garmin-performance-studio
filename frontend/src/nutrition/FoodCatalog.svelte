@@ -180,6 +180,19 @@
           </dl>
           <div class="coverage">
             <strong>Izvorni sastav</strong> · Osnovni podaci {report.count}/4 · Vlakna {report.fiber?'poznata':'bez podatka'} · Mikronutrijenti {report.micros}
+            {#if food.carbEvidence}
+              {@const proof=food.carbEvidence}
+              <div class="carb-proof">
+                <a href={'https://fdc.nal.usda.gov/food-details/'+food.sourceId+'/nutrients'} target="_blank" rel="noreferrer">{proof.kind==='survey'?'USDA FNDDS':'Američka deklaracija'} ↗</a>
+                · Ukupni UH uključuju vlakna.
+                {#if proof.kind==='us_label'}
+                  <div>GTIN {proof.gtin} · {fmt(proof.total,3)} g UH na {fmt(proof.serving,3)} {proof.unit}</div>
+                {/if}
+                {#if food.comparableNutrients?.carbs!=null}
+                  <div>Za usporedbu s ciljem · ≈ {fmt(food.comparableNutrients.carbs,3)} g / {basis} nakon odbitka vlakana</div>
+                {/if}
+              </div>
+            {/if}
             {#each report.warnings as warning}<div>{warning}</div>{/each}
             {#if report.brand}<div>Vrijedi deklaracija proizvoda. Eventualne procjene dopunjuju samo prazna polja u izračunu.</div>{/if}
             {#if food.declaredNutrients}

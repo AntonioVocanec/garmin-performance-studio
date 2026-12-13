@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
 from .engine import KEYS, LABEL_KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
 from .cooking import cooking_plan
-from . import fiber, macros
+from . import fiber, macros, usda_carbs
 from .usda_quality import resolved_food
 from .models import OPTIONAL_MEALS, RECIPE_DETAIL_FIELDS
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
@@ -16,7 +16,7 @@ from .micronutrients import food_micros, combine_micros, scale_micros, identifie
 def frozen_foods(db, recipe_version_id):
     records = rows(db, 'SELECT food_snapshot_json FROM nutrition_recipe_ingredients '
                        'WHERE version_id=? ORDER BY position', (recipe_version_id,))
-    return [json.loads(record['food_snapshot_json']) for record in records]
+    return [usda_carbs.project(json.loads(record['food_snapshot_json'])) for record in records]
 
 
 def ingredient_source(food):
@@ -695,6 +695,8 @@ class NutritionService:
             food=self.food(db,data['sourceId'])
             provenance={'nutritionVersionId':food['nutritionVersionId'],'source':food['source'],'state':food['state']}
             provenance.update(sourceId=food['sourceId'], nutritionData=food['nutritionData'])
+            if food.get('barcodeLinked'):
+                provenance['barcodeLinked'] = True
             if food.get('declaredNutrients'):
                 provenance['macroReference'] = 172336
             if food['gramsPerUnit']:
@@ -960,17 +962,23 @@ class NutritionService:
             snapshots.setdefault(row['entry_date'], []).append(snapshot)
             fiber_rows.append(dict(entry_date=row['entry_date'], name=row['name'], unit=row['unit'],
                                    quantity=decimal(row['quantity']), meal=row['meal'], nutrients=snapshot))
-            if recorded_only and row['entry_date'] == contribution_day:
-                contributions.append(dict(name=row['name'], meal=row['meal'], kcal=snapshot.get('kcal'),
-                    carbs=comparable_snapshot(snapshot).get('carbs'), recordedCarbs=snapshot.get('carbs'),
-                    estimated=bool(snapshot.get('photoEstimate') or snapshot.get('sourceKind')=='estimate'),
-                    carbsEstimated=snapshot.get('carbComparison')=='estimated'))
+
         logged_counts = {day: len(parts) for day, parts in snapshots.items()}
         for plan in (() if recorded_only or trend_details else self._diary_plans(db, start, end, active_only=True)):
             snapshots.setdefault(plan['entry_date'], []).append(plan['nutrients'])
             fiber_rows.append(plan)
+        frozen = fiber.frozen_data(db, fiber_rows, include_macros=True)
+        usda_carbs.project_entries(fiber_rows, frozen)
+        if recorded_only and contribution_day:
+            for row in fiber_rows:
+                if row['entry_date'] != contribution_day:
+                    continue
+                snapshot = row['nutrients']
+                contributions.append(dict(name=row['name'], meal=row['meal'], kcal=snapshot.get('kcal'),
+                    carbs=comparable_snapshot(snapshot).get('carbs'), recordedCarbs=snapshot.get('carbs'),
+                    estimated=bool(snapshot.get('photoEstimate') or snapshot.get('sourceKind')=='estimate'),
+                    carbsEstimated=snapshot.get('carbComparison')=='estimated'))
         if trend_details or recorded_only:
-            frozen = fiber.frozen_data(db, fiber_rows, include_macros=True)
             if trend_details:
                 macros.annotate(db, fiber_rows, frozen=frozen)
             else:
@@ -978,7 +986,7 @@ class NutritionService:
             relevant = fiber_rows if recorded_only else [e for e in fiber_rows if e['entry_date'] in micro_dates]
             self._recorded_micros(db, relevant, frozen)
         else:
-            fiber.annotate(db, fiber_rows)
+            fiber.annotate(db, fiber_rows, frozen=frozen)
         by_date = {}
         for entry in fiber_rows:
             by_date.setdefault(entry['entry_date'], []).append(entry)
@@ -1223,6 +1231,8 @@ class NutritionService:
         if resolved_targets is None:
             targets=rows(db,'SELECT data_json FROM nutrition_target_periods WHERE effective_date<=? ORDER BY effective_date DESC LIMIT 1',(str(day),))
             resolved_targets = self.resolve_targets(db, {str(day): json.loads(targets[0]['data_json']) if targets else {}}, garmin)[str(day)]
+        frozen = fiber.frozen_data(db, entries, include_macros=True)
+        usda_carbs.project_entries(entries, frozen)
         totals = self._diary_totals(day, [entry['nutrients'] for entry in entries],
                                     bool(complete and complete[0]['complete']), resolved_targets)
         from .meal_photos import PHOTO_LIMIT
@@ -1232,7 +1242,6 @@ class NutritionService:
         from .supplements import daily_supplements
         from .supplement_micros import diary_micros
         supplements = daily_supplements(db, day)
-        frozen = fiber.frozen_data(db, entries, include_macros=True)
         macros.annotate(db, entries, frozen=frozen)
         coverage = self._recorded_micros(db, entries[:logged_count], frozen, explain=True)
         micro_parts = [e['micronutrients'] for e in entries[:logged_count]]

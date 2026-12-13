@@ -1,6 +1,7 @@
 """Derived USDA view. Never persist an estimate as a manufacturer's declaration."""
 from decimal import Decimal
 from .micronutrients import catalogue_reference
+from .usda_carbs import project
 from .normalization import comparison, nutrition_metadata
 
 
@@ -14,7 +15,7 @@ def resolved_food(food):
     if reference:
         food = dict(food, usdaReference=reference)
     if food.get('sourceId') != '748278' or food.get('barcodeLinked'):
-        return food
+        return project(food)
     data = food.get('nutritionData') or {}
     usda = data.get('usda') or {}
     raw = food.get('nutrients') or {}
@@ -35,4 +36,4 @@ def resolved_food(food):
 
 def preview_food(draft):
     resolved = resolved_food(dict(draft, nutritionData=nutrition_metadata(draft)))
-    return {**draft, **{k: resolved[k] for k in ('nutrients', 'declaredNutrients', 'usdaReference') if k in resolved}}
+    return {**draft, **{k: resolved[k] for k in ('nutrients', 'declaredNutrients', 'usdaReference', 'carbEvidence') if k in resolved}}

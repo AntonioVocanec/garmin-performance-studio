@@ -2,7 +2,7 @@
 from collections import defaultdict
 from decimal import Decimal
 
-from . import fiber
+from . import fiber, usda_carbs
 from .engine import LABEL_KEYS, nutrition_factor, text
 from .normalization import comparison
 
@@ -51,6 +51,7 @@ def recipe(ingredients, portions, quantity=Decimal(1)):
     """Use frozen ingredient weights, including only ingredients in the actual batch."""
     parts = []
     for food, weight in ingredients:
+        food = usda_carbs.project(food)
         factor = nutrition_factor(weight, food)
         if factor is None:
             parts.append({key: _amount(None) for key in KEYS})

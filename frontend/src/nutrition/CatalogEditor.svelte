@@ -164,6 +164,16 @@
  $effect(()=>{carbDefinition=food?.nutritionData?.carbDefinition??'unknown';energyMethod=food?.nutritionData?.energyMethod??'declared'});
  let draft=$state<UsdaDraft|null>(null),allowDuplicate=$state(false),selectingUsda=$state(false);
  let automaticName='';
+ const verifiedCarbs=$derived.by(()=>{
+   const item=draft??food;
+   const source=item?.nutritionData?.usda?.nutrients;
+   if(!source || carbDefinition!=='unknown'||foodState!=='label')return null;
+   for(const key of ['carbs','fiber'] as const){
+     const raw=nutrients[key]?.trim();
+     if(!raw ? source[key]!=null : source[key]==null||Number(raw.replace(',','.'))!==Number(source[key]))return null;
+   }
+   return item?.carbEvidence;
+ });
  const provenance=$derived(draft?.nutritionData ?? food?.nutritionData);
  const matches=$derived(draft ? foods.filter(f=>f.sourceId===draft?.sourceId && f.source?.startsWith('USDA FoodData Central')) : []);
  const similar=$derived.by(()=>{
@@ -305,7 +315,7 @@
  {:else}
  <label>Izvor podataka<input required readonly={Boolean(provenance?.usda)} maxlength="300" bind:value={source} placeholder="Deklaracija proizvoda / provjereni izvor"/></label>
  {/if}
- <label>Definicija ugljikohidrata<select bind:value={carbDefinition}><option value="unknown">Nije potvrđena</option><option value="eu_available">EU deklaracija · UH odvojeni od vlakana</option><option value="total_including_fiber">Ukupni UH uključuju vlakna · potvrđeno na izvoru</option></select></label>
+ <label>Definicija ugljikohidrata<select bind:value={carbDefinition}><option value="unknown">{verifiedCarbs?'USDA · ukupni UH s vlaknima':'Nije potvrđena'}</option><option value="eu_available">EU deklaracija · UH odvojeni od vlakana</option><option value="total_including_fiber">Ukupni UH uključuju vlakna · potvrđeno na izvoru</option></select></label>
  <label>Metoda energije<select bind:value={energyMethod}><option value="declared">Deklarirana energija</option><option value="unknown">Nepoznata metoda</option><option value="usda_1008">USDA 1008</option><option value="atwater_general">Atwater opći faktori</option><option value="atwater_specific">Atwater specifični faktori</option></select></label>
 {/snippet}
 
@@ -416,9 +426,13 @@
  {/if}
  {@render foodDetails()}
  {#if name.trim() || provenance?.usda}
-   {@const check=composition(nutrients,carbDefinition,basis)}
+   {@const check=composition(nutrients,verifiedCarbs?'total_including_fiber':carbDefinition,basis)}
    <div class="nutrition-wide nutrition-notice">
     <strong>Provjera sastava</strong> · Osnovni podaci {check.count}/4 · Vlakna {check.fiber?'poznata':'bez podatka'} · Mikronutrijenti {micros.filter(m=>m.name.trim()&&m.value.trim()).length}
+    {#if verifiedCarbs?.kind==='us_label'}
+      <div>Američka deklaracija · {fmt(verifiedCarbs.total,3)} g ukupnih UH na {fmt(verifiedCarbs.serving,3)} {verifiedCarbs.unit} · GTIN {verifiedCarbs.gtin}</div>
+      {#if verifiedCarbs.unit==='ml'}<div>Provjeri masu porcije. Vrijednosti na 100 ml nisu potvrđene na 100 g.</div>{/if}
+    {/if}
     {#each check.warnings as warning}<div>{warning}</div>{/each}
     {#if provenance?.usda?.dataType==='Branded'}<div>Usporedi s deklaracijom konkretnog proizvoda. Nepoznate vrijednosti ostavi prazne.</div>{/if}
     {#if (draft??food)?.usdaReference || (draft??food)?.declaredNutrients}<div>Dopune iz USDA izvora računaju se odvojeno od izvornih polja.</div>{/if}

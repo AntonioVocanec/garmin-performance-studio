@@ -1063,6 +1063,67 @@ class NutritionTests(unittest.TestCase):
             self.assertTrue(row['macroInfo']['fat']['estimated'])
             self.assertTrue(row['fiberInfo']['estimated'])
 
+    def _carb_food(self, source, name, carbs, fiber, kind='Branded'):
+        from nutrition.providers.usda import food_from_usda
+        obs = [(1005, 'Carbohydrate, by difference', carbs), (1079, 'Fiber, total dietary', fiber)]
+        return food_from_usda(dict(fdcId=source, description=name, dataType=kind,
+            foodNutrients=[dict(nutrient=dict(id=i, name=n, unitName='g'), amount=v)
+                           for i, n, v in obs if v is not None]), source, 'label').model_dump()
+
+    def test_carbohydrate_evidence_requires_a_consistent_definition_and_serving(self):
+        from nutrition.usda_quality import resolved_food
+        from nutrition.normalization import nutrition_metadata
+        raw = self._carb_food(2020713, 'OATS', 67.5, 10)
+        food = dict(raw, nutritionData=nutrition_metadata(raw))
+        result = resolved_food(food)
+        self.assertEqual(result['carbEvidence']['gtin'], '051933144408')
+        self.assertEqual(result['comparableNutrients']['carbs'], '57.5')
+        self.assertEqual(result['carbComparison'], 'estimated')
+        self.assertEqual(resolved_food(result)['comparableNutrients']['carbs'], '57.5')
+        data = food['nutritionData']
+        for change in (dict(sourceId='9999'), dict(barcodeLinked=True), dict(state='cooked'),
+                       dict(nutrients=dict(food['nutrients'], carbs=60)),
+                       dict(nutritionData=dict(data, carbDefinition='eu_available')),
+                       dict(nutritionData=dict(data, usda=dict(data['usda'],description='Other'))),
+                       dict(nutritionData=dict(data, originalValues=data['originalValues']+[
+                           dict(nutrientId='1005', unit='g', name='Carbohydrate, by difference', value=42)]))):
+            self.assertNotIn('carbEvidence', resolved_food(food | change))
+        for args in [(2102008,'WHOLE MILK',5,0), (2021609,'SUGAR',100,None)]:
+            f = self.service.save_food(self._carb_food(*args))
+            self.assertIn('carbEvidence', f)
+            self.assertIsNone(f['comparableNutrients']['carbs'])
+        zero = self.service.save_food(self._carb_food(2600036,'ARBORIO RICE, ARBORIO',77.78,0))
+        self.assertEqual(zero['comparableNutrients']['carbs'], '77.78')
+        for bad in [(101,0),(7,8)]:
+            f = self.service.save_food(self._carb_food(123, 'Conflicting', *bad, 'Survey (FNDDS)'))
+            self.assertNotIn('carbEvidence', f)
+
+    def test_carbohydrate_evidence_projects_old_servings_once_without_editing_history(self):
+        day = self.service.today()
+        with patch('nutrition.usda_carbs.evidence', return_value=None):
+            oats = self.service.save_food(self._carb_food(2020713,'OATS',67.5,10))
+            banana = self.service.save_food(self._carb_food(2709224,'Banana, raw',22.7,1.7,'Survey (FNDDS)'))
+            recipe = self.service.save_recipe(Recipe(name='Test servings', portions=2, ingredients=[
+                dict(foodId=f['id'],quantity=100) for f in (oats,banana)]).model_dump())
+            for kind, source, quantity in [('recipe',recipe['versionId'],1),('food',banana['id'],50)]:
+                self.service.log(kind, Log(date=day,meal='lunch',kind=kind,sourceId=source,
+                    quantity=quantity,consumeInventory=False).model_dump())
+        with self.connection() as db:
+            db.execute('pragma query_only=ON')
+            saved = db.execute('select snapshot_json from nutrition_food_log_entries').fetchall()
+            self.assertEqual(self.service.recipe(db,recipe_id=recipe['id'])['perPortionComparable']['carbs'],'39.25')
+            diary = self.service.diary(db,day)
+            self.assertEqual(diary['nutrients']['carbs'],'56.45')
+            self.assertEqual(diary['mealMacros']['lunch']['carbs']['value'],'49.75')
+            for details, recorded in [(True,True),(False,True),(True,False),(False,False)]:
+                trend, = self.service.trend_days(db,day,day,recorded_only=recorded,
+                    trend_details=details,contribution_day=str(day))
+                self.assertEqual(trend['comparableNutrients']['carbs'],'49.75')
+                if recorded:
+                    self.assertEqual(trend['metrics']['carbs']['covered'],2)
+                    self.assertEqual(trend['contributions']['carbs'][0]['carbs'],'39.25')
+            self.assertEqual(saved,db.execute('select snapshot_json from nutrition_food_log_entries').fetchall())
+
     def _usda_chicken(self):
         from nutrition.providers.usda import food_from_usda
         parsed = food_from_usda(dict(fdcId=2646170, description='Chicken, breast, boneless, skinless, raw',
