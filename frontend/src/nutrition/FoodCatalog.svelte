@@ -159,7 +159,7 @@
           {#if food.usdaReference}
             <details class="linked">
               <summary>USDA dopuna · {food.usdaReference.items.length} procjena</summary>
-              <p>Za nove unose i izračun recepata. Izvorne vrijednosti imaju prednost, uključujući nulu.</p>
+              <p>Dopune vrijede i za ranije obroke s istim USDA zapisom. Izvorne vrijednosti imaju prednost, uključujući nulu.</p>
               <p><a href={'https://fdc.nal.usda.gov/food-details/'+food.sourceId+'/nutrients'} target="_blank" rel="noreferrer">Izvor · {food.sourceId} ↗</a>
                 <a href={'https://fdc.nal.usda.gov/food-details/'+food.usdaReference.fdcId+'/nutrients'} target="_blank" rel="noreferrer">Dopuna · {food.usdaReference.fdcId} ↗</a></p>
               <dl>

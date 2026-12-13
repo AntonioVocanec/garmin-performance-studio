@@ -1073,10 +1073,19 @@ class NutritionService:
         """One read path for diary entries and trends, always using the logged versions."""
         masses = NutritionService._archived_unit_masses(db, entries)
         versions = {(e['nutrients'].get('provenance') or {}).get('nutritionVersionId')
-                    for e in entries if 'micronutrients' not in e['nutrients']}
+                    for e in entries if e['nutrients'].get('sourceKind') == 'food'}
         versions.discard(None)
+        # Match the archived version, never the latest composition of the food.
+        archived = {}
         foods = {}
         if versions:
+            for version, food_id, source, fdc, metadata in db.execute("""
+                    SELECT v.id, v.food_id, v.source, v.source_id, v.metadata_json
+                    FROM nutrition_nutrition_versions v
+                    WHERE v.id IN (SELECT value FROM json_each(?))
+                    AND NOT EXISTS (SELECT 1 FROM nutrition_food_barcodes b WHERE b.food_id=v.food_id)""",
+                    (json.dumps(sorted(versions)),)):
+                archived[version, food_id] = (source, fdc, json.loads(metadata or '{}'))
             for version, food_id, name, value, unit in db.execute("""
                     SELECT n.version_id,v.food_id,n.nutrient,n.value,n.unit FROM nutrition_nutrient_values n
                     JOIN nutrition_nutrition_versions v ON v.id=n.version_id
@@ -1098,16 +1107,22 @@ class NutritionService:
                 food = dict(unit=entry['unit'], gramsPerUnit=grams, micronutrients=foods.get(key, {}),
                             nutritionData=source.get('nutritionData'), sourceId=source.get('sourceId'),
                             state=source.get('state'), name=entry.get('name'))
-                recovered = food_micros(food, quantity)
+                identity = (source.get('source'), source.get('sourceId'), source.get('nutritionData'))
+                food['source'] = source.get('source')
+                linked = (not snap.get('photoEstimate') and archived.get(key) == identity
+                          and catalogue_reference(food) is not None)
+                if not linked and 'micronutrients' in snap:
+                    food['micronutrients'] = {}
+                recovered = food_micros(food, quantity, linked=linked)
                 if explain:
                     components.append((food, quantity, set()))
             elif entry['unit'] == 'portion':
                 parts = fiber.ingredients(snap, *frozen)
                 if parts:
                     count, ingredients = parts
-                    # Only new snapshots opt into linked estimates. Never retrofit a logged meal.
-                    linked = any(row.get('usdaRefs') for row in stored)
-                    readings = [food_micros(food, weight, linked=linked) for food, weight in ingredients]
+                    # Resolve each frozen ingredient, using actual batch quantities when prepared.
+                    readings = [food_micros(food, weight, linked=not snap.get('photoEstimate'))
+                                for food, weight in ingredients]
                     recovered = scale_micros(combine_micros(readings), quantity, count)
                     if explain:
                         for (food, weight), rows in zip(ingredients, readings):
@@ -1117,7 +1132,21 @@ class NutritionService:
             values = {row['key']: row for row in stored}
             for row in identified_micros(recovered):
                 old = values.get(row['key'])
-                if old is None or (old['partial'] and row.get('covered', 0) > old.get('covered', 0)):
+                if old is None:
+                    values[row['key']] = row
+                elif old['partial'] and row.get('covered', 0) > old.get('covered', 0):
+                    if entry['unit'] == 'portion' and row.get('usdaRefs'):
+                        # Preserve the logged subtotal, including explicit zero. Only add
+                        # contributions absent from the original ingredient coverage.
+                        if old.get('usdaRefs') or old.get('total') != row['total']:
+                            continue
+                        estimates = [Decimal(r['value']) for part in readings for r in part
+                                     if r.get('usdaRefs') and (r['name'], r['unit']) == (row['name'], row['unit'])]
+                        expected = old.get('covered', 0) + len(estimates)
+                        if expected > row['covered']:
+                            continue
+                        if expected == row['covered']:
+                            row['value'] = text(Decimal(old['value']) + sum(estimates) * quantity / count)
                     values[row['key']] = row
             entry['micronutrients'] = list(values.values())
             if explain:

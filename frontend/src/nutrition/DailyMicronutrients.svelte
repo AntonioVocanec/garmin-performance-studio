@@ -182,6 +182,9 @@
             {/if}
             <div class="diary-sources">
               <strong>Iz tvojeg dnevnika</strong>
+              {#if forms.some(form => form.usdaRefs?.length)}
+                <p class="quiet">Zbroj uključuje USDA procjene za podatke koji nedostaju. Izvorni zapisi ostaju sačuvani.</p>
+              {/if}
               {#if meals.length}
                 {#each meals as meal (meal.key)}
                   <h5>{meal.label}</h5>

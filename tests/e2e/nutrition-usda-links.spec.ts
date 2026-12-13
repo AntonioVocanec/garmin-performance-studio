@@ -37,3 +37,29 @@ test('catalogue links a generic ingredient without replacing the label or a bran
   await page.locator('.catalog-row .identity').click();
   await expect(page.getByText(/USDA dopuna/)).toHaveCount(0);
 });
+test('historical USDA contributions are labelled in the meal and never treated as a second dose', async({page})=>{
+  await mockDashboardApi(page);
+  const reading={name:'Selen',group:'minerals',value:'11.4',unit:'ug',partial:false,estimated:true,usdaRefs:[171077]};
+  await page.route('**/api/nutrition/diary?*',route=>{
+    const date=new URL(route.request().url()).searchParams.get('date');
+    const entries=[{id:'archived',name:'Piletina',meal:'lunch',quantity:'50',unit:'g',
+      nutrients:{micronutrients:[]},micronutrients:[reading]}];
+    return route.fulfill({json:{ok:true,data:{date,complete:true,entries,targets:{},nutrients:{},micronutrients:[reading]}}});
+  });
+  await page.goto('/#nutrition-overview');
+  await page.locator('#date').fill('2026-11-09');
+  await page.locator('#date').dispatchEvent('change');
+  await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+  const panel=page.getByRole('article',{name:'Vitamini i minerali'});
+  const row=panel.locator('summary').filter({hasText:'Selen'});
+  await expect(row).toContainText('11,4 µg');
+  await row.press('Enter');
+  const source=panel.getByRole('group',{name:'Izvori · Selen'});
+  await expect(source.getByText(/Zbroj uključuje USDA procjene/)).toBeVisible();
+  await expect(source.locator('.contribution')).toContainText('11,4 µg · procjena');
+  await expect(source.getByRole('link',{name:/USDA · 171077/})).toHaveAttribute('href',/\/171077\/nutrients$/);
+  for(const width of [320,390,862]){
+    await page.setViewportSize({width,height:844});
+    expect(await source.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
+  }
+});

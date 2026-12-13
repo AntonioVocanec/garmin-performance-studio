@@ -1034,7 +1034,7 @@ class NutritionTests(unittest.TestCase):
         self.assertNotIn('usdaReference', product)
         self.assertFalse(any(row.get('estimated') for row in food_micros(product, Decimal(100), linked=True)))
 
-    def test_usda_catalogue_estimates_only_for_new_consumption_and_recipe_portions(self):
+    def test_usda_catalogue_estimates_for_old_and_new_consumption_and_recipe_portions(self):
         day = self.service.today()
         self.service.save_profile(Profile(effectiveDate=day, micronutrientGoals={'selenium':55}).model_dump())
         old = day - timedelta(days=1)
@@ -1050,7 +1050,10 @@ class NutritionTests(unittest.TestCase):
         with self.connection() as db:
             db.execute('PRAGMA query_only=ON')
             self.assertEqual(self.service.food(db, food['id'])['micronutrients'], food['micronutrients'])
-            self.assertNotIn('Selen', {m['name'] for m in self.service.diary(db, old)['micronutrients']})
+            history = self.service.diary(db, old)
+            selenium, = [m for m in history['micronutrients'] if m['name'] == 'Selen']
+            self.assertEqual((selenium['value'], selenium['estimated'], selenium['usdaRefs']), ('11.4', True, [171077]))
+            self.assertNotIn('Selen', {m['name'] for m in history['entries'][0]['nutrients']['micronutrients']})
             diary = self.service.diary(db, day)
             trend, = self.service.trend_days(db, day, day, trend_details=True)
             for readings in [diary['micronutrients'], trend['goalMicros']]:
@@ -1062,6 +1065,61 @@ class NutritionTests(unittest.TestCase):
             for entry in diary['entries']:
                 selenium, = [m for m in entry['micronutrients'] if m['name'] == 'Selen']
                 self.assertEqual(selenium['usdaRefs'], [171077])
+
+    def test_archived_usda_recipe_preserves_partial_subtotal_and_batch_ingredients(self):
+        day = self.service.today()
+        with patch('nutrition.micronutrients.CATALOG_SOURCES', frozenset()):
+            chicken = self._usda_chicken()
+            side = self.service.save_food(Food(name='Side', source='Test', micronutrients={
+                'Selen': {'value':8, 'unit':'ug'}}).model_dump())
+            recipe = self.service.save_recipe(Recipe(name='Lunch', portions=2, ingredients=[
+                dict(foodId=chicken['id'], quantity=100),
+                dict(foodId=side['id'], quantity=100, optional=True)]).model_dump())
+            receipt = dict(foodId=chicken['id'], quantity=100, location='pantry', receivedOn=day)
+            self.service.repo.operation('receipt','chicken',receipt,lambda db,op:self.service.receive(db,op,receipt))
+            batch = self.service.cook('chicken-batch', Cook(recipeVersionId=recipe['versionId'], portions=2,
+                location='fridge', asOf=day, optionalIngredientPositions=[]).model_dump())
+            for kind, source in [('recipe', recipe['versionId']), ('portion', batch['lotId'])]:
+                self.service.log(kind, Log(date=day, meal='lunch', kind=kind, sourceId=source,
+                    quantity='.5', consumeInventory=kind=='portion').model_dump())
+        with self.connection() as db:
+            db.execute('PRAGMA query_only=ON')
+            diary = self.service.diary(db, day)
+            by_kind = {e['nutrients']['sourceKind']:e for e in diary['entries']}
+            def selenium(rows):
+                return next(m for m in rows if m['name'] == 'Selen')
+            self.assertEqual(selenium(by_kind['recipe']['nutrients']['micronutrients'])['value'], '2')
+            self.assertEqual(selenium(by_kind['recipe']['micronutrients'])['value'], '7.7')
+            self.assertEqual(selenium(by_kind['portion']['micronutrients'])['value'], '5.7')
+            self.assertEqual(selenium(diary['micronutrients'])['value'], '13.4')
+            self.assertFalse(selenium(diary['micronutrients'])['partial'])
+            trend, = self.service.trend_days(db, day, day, recorded_only=True, trend_details=True)
+            self.assertEqual(trend['micronutrients'], diary['micronutrients'])
+
+    def test_archived_usda_identity_uses_original_version_and_protects_zero(self):
+        day = self.service.today()
+        with patch('nutrition.micronutrients.CATALOG_SOURCES', frozenset()):
+            food = self._usda_chicken()
+            self.service.log('food', Log(date=day, meal='lunch', kind='food', sourceId=food['id'],
+                quantity=50, consumeInventory=False).model_dump())
+        self.service.save_food(Food(name='Updated', source='Test', micronutrients={
+            'Selen':{'value':99,'unit':'ug'}}, expectedVersion=food['version']).model_dump(), food['id'])
+        with self.connection() as db:
+            snapshot = db.execute('SELECT snapshot_json FROM nutrition_food_log_entries').fetchone()[0]
+            db.execute('PRAGMA query_only=ON')
+            def readings(edit):
+                snap = json.loads(snapshot)
+                edit(snap)
+                entry = dict(nutrients=snap, quantity='50', unit='g')
+                self.service._recorded_micros(db, [entry], ({},{}))
+                return {m['name']:m['value'] for m in entry['micronutrients']}
+            self.assertEqual(readings(lambda s:None)['Selen'], '11.4')
+            self.assertNotIn('Selen', readings(lambda s:s['provenance'].update(nutritionVersionId='missing')))
+            self.assertNotIn('Selen', readings(lambda s:s.update(photoEstimate=True)))
+            self.assertNotIn('Selen', readings(lambda s:s['provenance'].update(sourceId='999')))
+            self.assertEqual(readings(lambda s:s['micronutrients'].append(
+                dict(name='Selen',value='0',unit='ug',partial=False,group='minerals')))['Selen'], '0')
+            self.assertEqual(snapshot, db.execute('SELECT snapshot_json FROM nutrition_food_log_entries').fetchone()[0])
 
     def test_micro_gaps_trace_exact_ingredients_and_do_not_change_known_totals(self):
         from nutrition.providers.usda import food_from_usda
