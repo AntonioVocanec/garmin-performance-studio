@@ -1,0 +1,49 @@
+{
+  "releaseId": "GPS-20261213-run-progression-02",
+  "verifiedAt": "2026-12-13T09:04:29.151957+01:00",
+  "filesPerOrigin": 163,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3578,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 41,
+  "previousRouteCount": 130,
+  "currentRouteCount": 133,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "d4e466c0d7b6ebb793fceaafc756e471959cda9a",
+  "tests": {
+    "pythonPassed": 485,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 67,
+    "firefoxPassed": 43,
+    "webkitPassed": 43,
+    "finalChromiumPassed": 38,
+    "mergedChromiumPassed": 36,
+    "mergedWebkitPassed": 23,
+    "productionReadOnlyTests": 5,
+    "productionReadOnlyChecks": [
+      "whole-run question through reload and removal in disposable browser",
+      "automatic prior run comparison through current date",
+      "distance-based blocks, fixed cohort, last quarter, wind and filters",
+      "consent and local interval persistence",
+      "automatic check of accepted and conflicting intervals"
+    ],
+    "chromiumViewportWidths": [
+      320,
+      390,
+      768,
+      862,
+      1366
+    ],
+    "physicalDevicesTested": false
+  }
+}
