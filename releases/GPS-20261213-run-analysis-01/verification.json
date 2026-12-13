@@ -1,0 +1,52 @@
+{
+  "releaseId": "GPS-20261213-run-analysis-01",
+  "verifiedAt": "2026-12-13T05:21:16.084258+01:00",
+  "filesPerOrigin": 161,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3213,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 126,
+  "currentRouteCount": 127,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "d44378515062d9079a363a97c08156c9fbd164dc",
+  "tests": {
+    "pythonPassed": 410,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 55,
+    "firefoxPassed": 27,
+    "webkitPassed": 27,
+    "productionReadOnlyChecks": [
+      "direct navigation",
+      "daily intake summary",
+      "weather and distance halves",
+      "split comparison",
+      "metric switch",
+      "one daily carbohydrate source",
+      "on-demand inquiry and history 28 and 90 days",
+      "meal and two-day filters",
+      "recovery filters",
+      "local follow-up save and remove",
+      "period stability 7-84-28",
+      "reload and diary deep link"
+    ],
+    "chromiumViewportWidths": [
+      320,
+      390,
+      768,
+      862,
+      1366
+    ],
+    "physicalDevicesTested": false
+  }
+}
