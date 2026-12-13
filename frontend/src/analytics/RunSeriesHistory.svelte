@@ -22,7 +22,9 @@
  function num(x:number|null|undefined){return x==null?'—':fmt(x)}
  const stats=$derived.by(()=>{
    const metrics:[string,(r:typeof all[number])=>number|null|undefined,string][]=[
-    ['Tempo',r=>r.lap.pace,'min/km'],['Puls',r=>r.lap.pulse,'bpm'],['Pad u odmoru',r=>r.lap.drop,'bpm'],
+    ['Tempo',r=>r.lap.pace,'min/km'],['Puls',r=>r.lap.pulse,'bpm'],['Početni puls',r=>r.lap.startHR,'bpm'],
+    ['Puls na 30 s',r=>r.lap.hr30,'bpm'],['Puls na 60 s',r=>r.lap.hr60,'bpm'],
+    ['Pad u odmoru',r=>r.lap.drop,'bpm'],
     ['UH',r=>r.food[exposure],'g'],['San',r=>r.food.sleep==null?null:r.food.sleep/60,'min'],
     ['HRV',r=>r.food.hrv,'ms'],['Opterećenje',r=>r.food.load,''],['Uspon',r=>r.food.ascent,'m'],
     ['Temperatura',r=>air[r.id]?.temp,'°C'],['Vjetar',r=>air[r.id]?.head,'km/h']
@@ -65,6 +67,7 @@
   <summary>Vrijednosti po datumu</summary>
   {#each all as r}
    <p><b>{r.day}</b> · {formatPace(r.lap.pace)} min/km · {num(r.lap.pulse)} bpm · UH {num(r.food[exposure])} g</p>
+   <small>Početak {num(r.lap.startHR)} bpm · 30 s {num(r.lap.hr30)} bpm · 60 s {num(r.lap.hr60)} bpm</small>
    <small>Odmor · pad {num(r.lap.drop)} bpm · san {r.food.sleep==null?'—':fmt(r.food.sleep/60)} min · HRV {num(r.food.hrv)} ms · opterećenje {num(r.food.load)} · uspon {num(r.food.ascent)} m · {num(air[r.id]?.temp)} °C · vjetar {num(air[r.id]?.head)} km/h</small>
   {/each}
  </details>

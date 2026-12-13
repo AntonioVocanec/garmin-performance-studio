@@ -128,3 +128,77 @@ class Repeats(unittest.TestCase):
         for food in [[f],[f,dict(f,estimated=True)],[dict(f,complete=False),f]]:
             self.assertIsNone(fuel(dict(food=food))['two'])
         self.assertIsNone(fuel(dict(food=[f],retained=['hrv'],hrv=51))['hrv'])
+
+    def test_checkpoints_do_not_cross_lap_or_watch_pause(self):
+        from studio_analytics.run_repeats import checkpoint
+        row=dict(_from=100,_to=160,seconds=60)
+        points=[SimpleNamespace(time=t,hr=v) for t,v in ((124,145),(127,149),(127,149),(130,230),(155,150),(159,154),(160,199))]
+        self.assertEqual(checkpoint(points,row,30),147)
+        self.assertEqual(checkpoint(points,row,60),152)
+        self.assertIsNone(checkpoint(points,dict(row,_to=165),30))
+        self.assertIsNone(checkpoint(points,dict(row,seconds=59),60))
+        self.assertIsNone(checkpoint(points[1:],row,30))
+        self.assertIsNone(checkpoint(points,dict(row,_to=159),60))
+
+    def test_selective_source_retries_hold_other_data_and_reject_wrong_identity(self):
+        from studio_analytics.run_repeats import read_series,repeat_source
+        from unittest.mock import patch
+        run=dict(id='1',date='2025-01-03',intent='intervals')
+        reader=SectionReader(Mock(),lambda key:dict(workouts=('plan',None),chart=('pulse',{})))
+        rows=laps()
+        for i,row in enumerate(rows):
+            row.update(_from=i*100,_to=i*100+row['seconds'])
+        reader.read.side_effect=[dict(ok=False),dict(ok=True,data={'activityId':'1'})]
+        samples=[SimpleNamespace(time=t,hr=150) for t in (25,29)]
+        with patch('studio_analytics.run_repeats._chart_points',return_value=samples):
+            initial=read_series(reader,run,rows,with_recovery=True,remember=True)
+        token=initial['snapshot']
+        self.assertEqual(initial['planState'],'unavailable')
+        self.assertEqual(initial['work'][0]['hr30'],150)
+        for key in ('id','date','intent'):
+            self.assertIsNone(repeat_source(reader,dict(run,**{key:'invalid'}),token,'plan'))
+        reader.read.reset_mock()
+        reader.read.side_effect=[dict(ok=True,data=steps())]
+        new=repeat_source(reader,run,token,'plan')
+        reader.read.assert_called_once_with('plan',None,True)
+        self.assertEqual(new['series']['work'][0]['hr30'],150)
+        self.assertEqual(new['actual'][0]['target'],240)
+        self.assertNotIn('_from',new['actual'][0])
+        token=new['series']['snapshot']
+        reader.read.reset_mock()
+        reader.read.side_effect=[dict(ok=True,data={'activityId':'1'})]
+        with patch('studio_analytics.run_repeats._chart_points',return_value=[SimpleNamespace(time=t,hr=155) for t in (25,29)]):
+            updated=repeat_source(reader,run,token,'pulse')
+        reader.read.assert_called_once_with('pulse',{},True)
+        self.assertEqual(updated['series']['work'][0]['hr30'],155)
+        self.assertEqual(updated['actual'][0]['target'],240)
+        reader.read.side_effect=[dict(ok=True,data={'activityId':'2'})]
+        self.assertEqual(repeat_source(reader,run,token,'pulse')['state'],'unavailable')
+        with patch('studio_analytics.run_repeats.monotonic',return_value=10**14):
+            self.assertIsNone(repeat_source(reader,run,token,'plan'))
+
+    def test_terrain_clips_time_windows_and_rejects_missing_coverage(self):
+        from studio_analytics.run_repeats import terrain
+        from unittest.mock import patch
+        rows=[dict(kind='active',_from=5,_to=105,seconds=100,startMeters=0,endMeters=400)]
+        legs=[SimpleNamespace(start=t,end=t+10,meters=40,ascent=1) for t in range(0,110,10)]
+        with patch('studio_analytics.run_progression._projected_wind',return_value=[-2]*5+[2]*6):
+            result=terrain(dict(legs=legs),rows)[0]
+            self.assertAlmostEqual(result['head'],.2)
+            self.assertEqual(result['ascent'],10)
+            sparse=terrain(dict(legs=legs[:6]),rows)[0]
+            self.assertIsNone(sparse['head'])
+            self.assertIsNone(sparse['ascent'])
+        with patch('studio_analytics.run_progression._projected_wind',return_value=[]):
+            self.assertIsNone(terrain(dict(legs=legs),rows)[0]['head'])
+
+    def test_history_skips_pulse_if_plan_differs(self):
+        from studio_analytics.run_repeats import read_series
+        run=dict(id='1')
+        reader=SectionReader(Mock(return_value=dict(ok=True,data=steps())),lambda key:dict(workouts=('plan',None),chart=('pulse',{})))
+        ref=laps(600)
+        resolve(ref,instructions(steps(n=600),'1'))
+        earlier=read_series(reader,run,laps(),with_recovery=True,reference=series(ref))
+        reader.read.assert_called_once_with('plan',None)
+        self.assertEqual(earlier['chartState'],'skipped')
+        self.assertEqual(comparison(series(ref),earlier),'different')

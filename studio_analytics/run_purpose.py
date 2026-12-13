@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 from threading import Lock
 from typing import Literal
 
-from fastapi import HTTPException, Query, Request, Response
+from fastapi import Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .run_structure import INTENTS, enrich
@@ -182,7 +182,9 @@ def register_purpose(router, core, sections):
 
     @router.get('/run-review')
     def review_selected(response: Response, day: date, activity_id: str = Query(alias='activityId',pattern=_ID),
-                        history: int | None = Query(None,ge=0,le=100), retry: bool=False, baseline: str | None=Query(None,pattern=_ID)):
+                        history: int | None = Query(None,ge=0,le=100), retry: bool=False, baseline: str | None=Query(None,pattern=_ID),
+                        source: Literal['plan','pulse','terrain'] | None=None,
+                        snapshot: str | None=Header(None,alias='X-Run-Snapshot',pattern=r'^[a-f0-9]{32}$')):
         from .run_evidence import run_evidence
         from .run_review import review
         from .run_section_sources import OUTDOOR
@@ -194,6 +196,14 @@ def register_purpose(router, core, sections):
         if not report or report['anchor']['type'] not in OUTDOOR:
             raise HTTPException(404,'Trčanje na otvorenom nije pronađeno.')
         response.headers.update(_PRIVATE)
+        if source is not None or snapshot is not None:
+            from .run_repeats import repeat_source
+            if not snapshot or not source or history is not None or retry or baseline:
+                raise HTTPException(422,'Odaberi jedan izvor za trenutačni prikaz.')
+            part = repeat_source(sections,report['anchor'],snapshot,source)
+            if part is None:
+                raise HTTPException(409,'Prikaz je istekao. Ponovno otvori trening.',headers=_PRIVATE)
+            return dict(ok=True,activityId=activity_id,day=day,source=source,previous=snapshot,**part)
         return review(core,sections,report,history=history,retry=retry,baseline=baseline)
 
     @router.get('/run-structure')

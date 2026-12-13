@@ -1,4 +1,7 @@
 """Join measured laps to an ordered workout. No classification by observed speed."""
+from collections import OrderedDict, namedtuple
+from secrets import token_hex
+from time import monotonic
 from statistics import median
 from .health import finite
 from .run_structure import _TARGET
@@ -105,7 +108,8 @@ def series(rows,samples=()):
         drop=None
         if pause and samples and '_from' in pause:
             drop=recovery(samples,pause['_from'],pause['_to'])
-        work.append(dict(startHR=edge(r,True),endHR=edge(r,False),number=len(work)+1,pace=r['pace'],pulse=r['pulse'],seconds=r['seconds'],
+        work.append(dict(hr30=checkpoint(samples,r,30),hr60=checkpoint(samples,r,60),
+                         startHR=edge(r,True),endHR=edge(r,False),number=len(work)+1,pace=r['pace'],pulse=r['pulse'],seconds=r['seconds'],
                          meters=round(r['endMeters']-r['startMeters'],2),target=r.get('target'),
                          unit=r.get('unit'),planned=r.get('planned'),
                          rest=pause['seconds'] if pause else None,drop=drop))
@@ -132,32 +136,170 @@ def series(rows,samples=()):
     return dict(work=work,trends=trends,links=transitions(work),protocol=signature if groups else None)
 
 
-def read_series(reader,run,rows,*,with_recovery=False):
+def checkpoint(samples, row, offset):
+    """Median of the last six seconds up to the mark, excluding the next lap."""
+    if not samples or '_from' not in row or row['seconds'] < offset:
+        return None
+    t = row['_from'] + offset
+    # Elapsed time cannot locate a timer checkpoint through a watch pause.
+    # Garmin may end the lap at its last whole-second sample, before the
+    # timer boundary. Never extend the sample window across that boundary.
+    if t > row['_to'] or not -2 <= row['_to'] - row['_from'] - row['seconds'] <= 1:
+        return None
+    points = {p.time:p.hr for p in samples if t-6 <= p.time < t and p.hr and 0 < p.hr < 260}
+    if len(points) < 2 or max(points) < t-3 or max(points)-min(points) < 1:
+        return None
+    return median(points.values())
+
+
+def _plan(reader, run, rows, force=False):
+    path = reader.paths(run['id']).get('workouts')
+    if not path:
+        return 'unavailable'
+    try:
+        reply = reader.read(*path, True) if force else reader.read(*path)
+        if isinstance(reply, dict) and reply.get('ok') and not reply.get('partial') and reply.get('freshness') != 'stale':
+            steps = instructions(reply.get('data'), run['id'])
+            return 'ready' if resolve(rows, steps) else 'mismatch' if steps else 'missing'
+    except (OSError, ValueError, OverflowError):
+        pass
+    return 'unavailable'
+
+
+_Pulse = namedtuple('_Pulse', 'time hr')
+
+
+def _pulse(reader, run, rows, force=False):
+    from .run_conditions import _valid_source
+    path = reader.paths(run['id']).get('chart')
+    if path:
+        try:
+            if force:
+                reply = reader.read(*path, True)
+                chart = _valid_source(reply) if isinstance(reply, dict) else {}
+            else:
+                chart = reader._source(*path)
+            if str(chart.get('activityId')) == str(run['id']):
+                samples = tuple(_Pulse(p.time, p.hr) for p in _chart_points(chart, rows[0]['_from'])
+                                if p.hr and 0 < p.hr < 260 and rows[0]['_from'] <= p.time < rows[-1]['_to'])
+                return ('ready' if samples else 'missing'), samples
+        except (ValueError, OSError, OverflowError):
+            pass
+    return 'unavailable', ()
+
+
+def _identity(run):
+    return tuple(run.get(k) for k in ('id','date','type','intent','distanceMeters','durationSeconds'))
+
+
+def _remember(reader, run, rows, samples, result):
+    # Per-process, bounded cache. No coordinates, raw Garmin responses or diary.
+    token = token_hex(16)
+    with reader.lock:
+        if not hasattr(reader, 'repeat_cache'):
+            reader.repeat_cache = OrderedDict()
+        cache = reader.repeat_cache
+        now = monotonic()
+        while cache and (len(cache) >= 48 or next(iter(cache.values()))[0] <= now):
+            cache.popitem(last=False)
+        cache[token] = (now+900, _identity(run), [dict(r) for r in rows], samples,
+                        result['planState'], result['chartState'])
+    result['snapshot'] = token
+
+
+def _snapshot(reader, run, token):
+    with reader.lock:
+        saved = getattr(reader, 'repeat_cache', {}).get(token)
+        if not saved or saved[0] <= monotonic() or saved[1] != _identity(run):
+            return None
+        return [dict(r) for r in saved[2]], *saved[3:]
+
+
+def read_series(reader, run, rows, *, with_recovery=False, reference=None, remember=False):
     if len(rows)<2 or sum(r['kind']=='active' for r in rows)<2:
         return None
-    samples=[]
-    plan_state=chart_state='unavailable'
+    samples = ()
+    plan_state = chart_state = 'unavailable'
+    begin = monotonic()
     if hasattr(reader,'paths'):
-        paths=reader.paths(run['id'])
-        if paths.get('workouts'):
-            try:
-                reply=reader.read(*paths['workouts'])
-                if reply.get('ok') and not reply.get('partial') and reply.get('freshness')!='stale':
-                    steps=instructions(reply.get('data'),run['id'])
-                    plan_state='ready' if resolve(rows,steps) else 'mismatch' if steps else 'missing'
-            except (OSError,ValueError,OverflowError):
-                pass
-        if with_recovery and paths.get('chart') and hasattr(reader,'_source'):
-            try:
-                chart=reader._source(*paths['chart'])
-                if str(chart.get('activityId'))==str(run['id']):
-                    samples=_chart_points(chart,rows[0]['_from'])
-                    chart_state='ready' if any(p.hr for p in samples) else 'missing'
-            except (ValueError,OSError,OverflowError):
-                pass
-    result=series(rows,samples)
-    if result:
-        result.update(planState=plan_state,chartState=chart_state)
+        plan_state = _plan(reader, run, rows)
+    planned = monotonic()
+    if reference is not None:
+        preview = series(rows)
+        if comparison(reference, preview) != 'same':
+            preview.update(planState=plan_state, chartState='skipped')
+            return preview
+    if with_recovery and hasattr(reader, '_source'):
+        chart_state, samples = _pulse(reader, run, rows)
+    loaded = monotonic()
+    result = series(rows, samples)
+    result.update(planState=plan_state, chartState=chart_state,
+                  timing=dict(plan=round(1000*(planned-begin)), pulse=round(1000*(loaded-planned))))
+    if remember and hasattr(reader, 'lock'):
+        _remember(reader, run, rows, samples, result)
+    return result
+
+
+def repeat_source(reader, run, token, source):
+    cached = _snapshot(reader, run, token)
+    if cached is None:
+        return None
+    rows, samples, plan, pulse = cached
+    start = monotonic()
+    if source == 'terrain':
+        values = terrain(reader.load(run), rows)
+        return dict(terrain=values, elapsed=round(1000*(monotonic()-start)))
+    if source == 'plan':
+        for row in rows:
+            for field in ('unit', 'planned', 'target'):
+                row.pop(field, None)
+        plan = _plan(reader, run, rows, True)
+    elif source == 'pulse':
+        pulse, samples = _pulse(reader, run, rows, True)
+    else:
+        raise ValueError('unknown source')
+    state = plan if source == 'plan' else pulse
+    elapsed = round(1000*(monotonic()-start))
+    if state != 'ready':
+        return dict(state=state, elapsed=elapsed)
+    result = series(rows, samples)
+    result.update(planState=plan, chartState=pulse)
+    _remember(reader, run, rows, samples, result)
+    actual = [{k:v for k,v in row.items() if not k.startswith('_')} for row in rows]
+    return dict(state=state, elapsed=elapsed, series=result, actual=actual)
+
+
+def terrain(source, rows):
+    """Clip the measured path to watch times, verify distance and time coverage independently."""
+    from .run_progression import _projected_wind
+    active = [r for r in rows if r['kind']=='active']
+    legs = source.get('legs', ()) if source else ()
+    projected = _projected_wind(source) if legs else ()
+    result = []
+    for i, row in enumerate(active, 1):
+        meters = row['endMeters']-row['startMeters']
+        distance = duration = climbed = head = elevation_m = wind_m = 0.
+        count = 0
+        for j, leg in enumerate(legs):
+            overlap = min(row['_to'],leg.end)-max(row['_from'],leg.start)
+            if overlap <= 0 or leg.meters <= 0 or leg.end-leg.start > 15:
+                continue
+            fraction = overlap/(leg.end-leg.start)
+            d = leg.meters*fraction
+            distance += d
+            duration += overlap
+            count += 1
+            if leg.ascent is not None:
+                climbed += leg.ascent*fraction
+                elevation_m += d
+            if j < len(projected) and projected[j] is not None:
+                head += projected[j]*d
+                wind_m += d
+        valid = (count >= 5 and meters >= 100 and .90*meters <= distance <= 1.10*meters
+                 and .90*row['seconds'] <= duration <= 1.10*row['seconds'])
+        result.append(dict(number=i, coverage=round(min(1,distance/meters),3) if meters else 0,
+                           ascent=round(climbed,2) if valid and elevation_m >= .90*distance else None,
+                           head=round(head/wind_m,2) if valid and wind_m >= .90*distance else None))
     return result
 
 
@@ -208,6 +350,6 @@ def transitions(work):
         links.append(dict(easy=b['number'],fast=c['number'],off=b['pace']-b['target'],
                           start=b['startHR'],end=b['endHR'],nextStart=c['startHR'],
                           nextPace=c['pace'],nextOff=c['pace']-c['target'],
-                          nextPulse=c['pulse'],goal=c['target'],length=c['planned'],unit=c['unit'],
+                          hr30=c.get('hr30'),hr60=c.get('hr60'),nextPulse=c['pulse'],goal=c['target'],length=c['planned'],unit=c['unit'],
                           easyGoal=b['target'],easyLength=b['planned'],easyUnit=b['unit']))
     return links

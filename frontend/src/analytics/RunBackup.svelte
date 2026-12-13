@@ -20,7 +20,7 @@
   finally{busy=false}
  }
  async function preview(input:HTMLInputElement){
-  pending=null;message='';consent=false;
+  pending=null;message='';consent=false;done={};failed=[];
   const file=input.files?.[0];if(!file)return;
   busy=true;
   try{
@@ -34,19 +34,36 @@
   }catch{message='Neispravna ili prevelika kopija postavki.'}
   finally{busy=false;input.value=''}
  }
+ type Step='questions'|'watch'|'choices';
+ const labels={questions:'Pitanja',watch:'Praćenje ponavljanja',choices:'Namjene'};
+ const steps:Step[]=['questions','watch','choices'];
+ let done=$state<Partial<Record<Step,string>>>({}),failed=$state<Step[]>([]);
  async function restore(){
   if(!pending||!consent||busy)return;
-  busy=true;message='';
+  const data=pending;
+  busy=true;message='';failed=[];
   try{
-   await mergeQuestions(pending.questions);
-   if(pending.watch&&!$watched)setWatch(pending.watch);
-   const count=Object.keys(pending.choices).length;
-   const result=count?await analytics<{added:number;skipped:number}>('/run-purpose-backup',undefined,{choices:pending.choices}):{added:0,skipped:0};
-   message='Obnova dovršena. Dodane namjene · '+result.added+'. Preskočene · '+result.skipped+'. Pitanja · '+$tracking.questions.length+'.';
-   pending=null;consent=false;
-   if(result.added)changed();
-  }catch{message='Obnova nije dovršena. Provjeri broj pitanja (najviše 12) i sinkronizaciju. Dio postavki može biti spremljen. Ponovni uvoz ne udvostručuje zapise.'}
-  finally{busy=false}
+   for(const step of steps){
+    if(done[step])continue;
+    try{
+     if(step==='questions'){
+       if(data.questions.length)await mergeQuestions(data.questions);
+       done.questions=data.questions.length?'Spojeno · ukupno '+$tracking.questions.length:'Bez promjene';
+     }else if(step==='watch'){
+       const add=data.watch&&!$watched;
+       if(add)setWatch(data.watch);
+       done.watch=add?'Spremljeno':data.watch?'Zadržano postojeće':'Bez promjene';
+     }else{
+       const count=Object.keys(data.choices).length;
+       const result=count?await analytics<{added:number;skipped:number}>('/run-purpose-backup',undefined,{choices:data.choices}):{added:0,skipped:0};
+       done.choices='Dodano '+result.added+' · preskočeno '+result.skipped;
+       if(result.added)changed();
+     }
+    }catch{failed.push(step)}
+   }
+   if(!failed.length){pending=null;consent=false;message='Obnova dovršena.'}
+   else message='Obnova je djelomična. Uspješni koraci ostaju spremljeni. Ponovi samo neuspjele korake.';
+  }finally{busy=false}
  }
 </script>
 <details>
@@ -73,8 +90,15 @@
   <small>Postojeće ručne namjene i praćeno ponavljanje imaju prednost. Pitanja se spajaju. {$tracking.sync?'Sinkronizacija pitanja je uključena.':'Pitanja ostaju na ovom uređaju.'}</small>
   {#if pending.questions.some(q=>q.section?.weatherConsent)}<p>Uključuje dohvat vremena na dionici. Open-Meteo prima datum i područje zaokruženo na 0,1° bez GPS traga.</p>{/if}
   <label><input type="checkbox" bind:checked={consent}/> Dopuštam obnovu i automatske provjere iz ove kopije.</label>
-  <button class="btn" disabled={busy||!consent||$tracking.busy||incoming+$tracking.questions.length>12} onclick={restore}>Obnovi postavke</button>
-  <button class="btn" disabled={busy} onclick={()=>pending=null}>Odustani</button>
+  <button class="btn" disabled={busy||!consent||$tracking.busy||incoming+$tracking.questions.length>12} onclick={restore}>{failed.length?"Ponovi neuspjele korake":"Obnovi postavke"}</button>
+  <button class="btn" disabled={busy} onclick={()=>{pending=null;failed=[];message="";done={}}}>Odustani</button>
+ {/if}
+ {#if Object.keys(done).length||failed.length}
+  <div class="items" role="status" aria-label="Ishod obnove">
+   {#each steps as step}
+    <div>{labels[step]} · {done[step]??(failed.includes(step)?'Nije uspjelo':'Čeka obradu')}</div>
+   {/each}
+  </div>
  {/if}
  {#if message}<p role="status">{message}</p>{/if}
 </details>

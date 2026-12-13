@@ -445,3 +445,79 @@ test('provisional splits never replace a settled chart',async({page})=>{
   await expect(panel).toContainText('izračun dionica 11 ms');
   await expect(panel).not.toContainText('Prvi rezultati');
 });
+
+test('interval sources refresh independently, compare the same transition and keep the selected lap',async({page},info)=>{
+  const work=Array.from({length:6},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:245,pulse:146+i,
+    rest:null,drop:null,target:i%2?290:240,planned:400,startHR:145,hr30:151,hr60:155,endHR:159}));
+  const link={easy:2,fast:3,off:-7,start:154,end:146,nextStart:147,nextPace:243,nextOff:3,nextPulse:150,goal:240,easyGoal:290,hr30:151,hr60:155};
+  const series={snapshot:'a'.repeat(32),work,trends:[],planState:'unavailable',chartState:'ready',protocol:null,links:[]};
+  const updated={...series,planState:'ready',snapshot:'b'.repeat(32),protocol:['test'],links:[link]};
+  const row=(n:number)=>({day:before(n),id:String(300+n),count:6,match:'same',food:{grams:300},
+    links:[{...link,off:0,hr30:n===3?null:149,hr60:153},{...link,fast:5,easy:4,hr60:190}],work});
+  const queries:string[]=[];
+  await page.route('**/api/analytics/run-review?**',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const source=params.get('source');
+    const previous=route.request().headers()['x-run-snapshot'];
+    const base={ok:true,activityId,day,actual:[],plan:[],food:{grams:265},source,previous,elapsed:67};
+    if(source){
+      queries.push(source);
+      if(source==='plan')return route.fulfill({json:{...base,state:'ready',series:updated}});
+      if(source==='pulse')return route.fulfill({json:{...base,state:'unavailable'}});
+      if(queries.length>3)return route.fulfill({status:409,json:{ok:false}});
+      return route.fulfill({json:{...base,terrain:work.map(x=>({number:x.number,head:-2.3,ascent:0,coverage:1}))}});
+    }
+    return route.fulfill({json:{...base,series:params.has('history')?updated:series,history:{rows:[row(3),row(7)],more:false,total:2}}});
+  });
+  const {panel}=await setup(page,{known:true,intervals:true});
+  const s=panel.getByRole('region',{name:'Analiza intervala'});
+  await s.getByText('Ponovi dohvat plana').click();
+  await expect(s).toContainText('Plan je ponovno učitan');
+  await s.getByText(/Aktivni oporavak ·/).click();
+  await s.getByText('Otvori #3').click();
+  await s.getByLabel('Mjera ponavljanja').selectOption('hr60');
+  await expect(s).toContainText('155 – 155 bpm');
+  const sources=s.locator('.sources');
+  if(!await sources.evaluate(e=>(e as HTMLDetailsElement).open))await sources.locator('summary').click();
+  await s.getByText('Ponovi dohvat pulsa').click();
+  await expect(s).toContainText('Prethodni prikaz je sačuvan');
+  await expect(s).toContainText('Prati ponavljanje #3');
+  await s.getByText('Učitaj uspon i vjetar').click();
+  await expect(s).toContainText(/Uspon 0 m · čeoni vjetar [−-]2,3 km\/h/);
+  await s.getByText('Usporedi serije i UH · 90 dana').click();
+  await s.getByText('Pronađi ranije serije').click();
+  await s.getByText(/na istom mjestu · 2/).click();
+  await expect(s.locator('.matrix')).toContainText('149 (1)');
+  await expect(s.locator('.matrix')).toContainText('153 (2)');
+  await expect(s.locator('.matrix')).not.toContainText('190');
+  for(const width of [320,390,862,1366]){
+    await page.setViewportSize({width,height:920});
+    await s.locator('.matrix').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+    expect(await s.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+    if(width===390)await page.screenshot({path:info.outputPath('positions.png')});
+  }
+  await s.getByText('Ponovi dohvat uvjeta').click();
+  await expect(s).toContainText('Prikaz je istekao');
+  expect(queries).toEqual(['plan','pulse','terrain','terrain']);
+});
+
+test('partial settings restore retries only unfinished stores',async({page})=>{
+  let writes=0;
+  await page.route('**/api/analytics/run-purpose-backup',route=>{
+    if(route.request().method()==='POST'&&++writes===1)return route.fulfill({status:503,json:{ok:false}});
+    return route.fulfill({json:{ok:true,choices:{},added:1,skipped:0}});
+  });
+  const {panel}=await setup(page,{known:true});
+  await panel.getByText('Sigurnosna kopija postavki').click();
+  const data={version:1,choices:{[before(7)+'/1123']:'intervals'},questions:[],watch:{day:before(7),id:'1123',number:1}};
+  await panel.getByLabel('Uvezi kopiju').setInputFiles({name:'settings.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  await panel.getByLabel(/Dopuštam obnovu/).check();
+  await panel.getByText('Obnovi postavke').click();
+  const result=panel.getByRole('status',{name:'Ishod obnove'});
+  await expect(result).toContainText('Namjene · Nije uspjelo');
+  await expect(result).toContainText('Praćenje ponavljanja · Spremljeno');
+  await panel.getByRole('button',{name:'Ponovi neuspjele korake'}).click();
+  await expect(result).toContainText('Namjene · Dodano 1');
+  await expect(result).toContainText('Praćenje ponavljanja · Spremljeno');
+  expect(writes).toBe(2);
+});

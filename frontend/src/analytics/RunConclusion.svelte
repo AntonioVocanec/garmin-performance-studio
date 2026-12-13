@@ -72,7 +72,8 @@
   {#if targets.length}
    <p>Brže od raspona · {targets.filter(t=>t.pace!<t.target!-5).length} · Sporije od raspona · {targets.filter(t=>t.pace!>t.target!+5).length}</p>
   {/if}
-  <RunRepeats series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}/>
+  <RunRepeats series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
+    reload={()=>retry++} apply={(series,actual)=>{if(review)review={...review,series,actual}}}/>
  {/if}
  {#if finish}
   <p><b>{fmt(finish.start/1000,3)}–{fmt(finish.end/1000,3)} km</b>

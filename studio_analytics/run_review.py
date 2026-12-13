@@ -2,6 +2,7 @@
 from datetime import UTC, datetime
 from math import floor
 from statistics import median
+from concurrent.futures import ThreadPoolExecutor
 from .run_repeats import read_series, fuel, comparison
 from .health import finite
 from .run_structure import enrich
@@ -98,22 +99,27 @@ def past(core,reader,report,current,batch,baseline,retry=False):
     if baseline:
         eligible=[r for r in eligible if r['id']==baseline]
     eligible.sort(key=lambda r:r['date'],reverse=True)
-    rows=[]
-    for run in eligible[batch*4:batch*4+4]:
+    def earlier(run):
         laps,status=watch(core,run,[],bool(retry and baseline))
-        prev=read_series(reader,run,laps,with_recovery=True)
+        prev=read_series(reader,run,laps,with_recovery=True,reference=current)
         state=comparison(current,prev)
-        rows.append(dict(day=run['date'],id=run['id'],status=status,match=state,food=fuel(run),
+        return dict(day=run['date'],id=run['id'],status=status,match=state,food=fuel(run),
                          planState=prev.get('planState') if prev else None,count=len(prev['work']) if prev else None,
-                         work=prev['work'] if state=='same' else []))
+                         links=prev['links'] if state=='same' else [],
+                         work=prev['work'] if state=='same' else [])
+    selected=eligible[batch*4:batch*4+4]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        rows=list(pool.map(earlier, selected))
     return dict(rows=rows,total=len(eligible),more=(batch+1)*4<len(eligible))
 
 
 def review(core, reader, report, *, history=None, retry=False, baseline=None):
-    anchor = enrich(report['anchor'],reader)
+    anchor = report['anchor']
+    if anchor.get('intent') != 'intervals':
+        anchor = enrich(anchor,reader)
     plan = anchor.get('blocks') or []
     actual,status=watch(core,anchor,[] if anchor.get('intent')=='intervals' else plan,retry)
-    intervals=read_series(reader,anchor,actual,with_recovery=True) if anchor.get('intent') in ('intervals','undecided') else None
+    intervals=read_series(reader,anchor,actual,with_recovery=True,remember=history is None) if anchor.get('intent') in ('intervals','undecided') else None
     for row in actual:
         row.pop('_from',None)
         row.pop('_to',None)
