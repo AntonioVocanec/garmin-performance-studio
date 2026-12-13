@@ -1,0 +1,110 @@
+{
+  "releaseId": "GPS-20261213-usda-catalog-01",
+  "verifiedAt": "2026-12-13T14:06:50.546597+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 4136,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "browser": {
+    "loopback": {
+      "widths": [
+        320,
+        390,
+        862
+      ],
+      "catalogueLinks": true,
+      "originalProduct": true,
+      "daily": true,
+      "foodAndSupplements": true,
+      "sources": true,
+      "dates": true,
+      "trends": true,
+      "errors": [],
+      "nutritionWrites": 0
+    },
+    "tailscale": {
+      "widths": [
+        320,
+        390,
+        862
+      ],
+      "catalogueLinks": true,
+      "originalProduct": true,
+      "daily": true,
+      "foodAndSupplements": true,
+      "sources": true,
+      "dates": true,
+      "trends": true,
+      "errors": [],
+      "nutritionWrites": 0
+    }
+  },
+  "catalogue": {
+    "origins": [
+      "loopback",
+      "tailscale"
+    ],
+    "originalDeclarationsUnchanged": true,
+    "recipeMacrosAndIngredientsUnchanged": true,
+    "active": 103,
+    "branded": 31,
+    "linked": 24,
+    "additions": 217,
+    "originalZeroes": 373,
+    "addedZeroes": 81,
+    "recipes": 10,
+    "recipesWithEstimates": 9
+  },
+  "qa": {
+    "backend": 567,
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "testedAndDeployedHashesMatch": true,
+    "independentBuildMatches": true,
+    "chromiumDistinctPassed": 258,
+    "chromiumSharedSuite": 252,
+    "chromiumSharedPassed": 251,
+    "chromiumRetriedSuccessfully": 0,
+    "chromiumPassedSeparately": 0,
+    "offlineResumeIsolated": 1,
+    "chromiumSeparateDatabases": 6,
+    "chromiumScope": "nutrition*, *stock*, supplements, overview-v1*",
+    "targetedFirefox": 35,
+    "targetedWebKit": 12,
+    "targetedCatalog": 1,
+    "physicalMobile": "OPEN"
+  },
+  "sqlite": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 52,
+    "unchanged": 45,
+    "missingPreviousKeys": 0
+  },
+  "verifiedSnapshot": true,
+  "knownTotalsUnchanged": true,
+  "micronutrientsComparedAcrossOrigins": true,
+  "matchedCounts": {
+    "dates": 23,
+    "entries": 107,
+    "dailyRows": 369,
+    "supplementContributions": 12,
+    "explicitZeros": 299,
+    "partial": 311,
+    "gaps": 5002,
+    "estimated": 2107,
+    "fillable": 22
+  }
+}
