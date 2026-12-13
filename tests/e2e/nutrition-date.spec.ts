@@ -2,9 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { mockDashboardApi } from './fixtures';
 
 const A = '2026-11-14', B = '2026-11-13', C = '2026-11-12';
-const card = (page: Page) => page.locator('.nutrition article').filter({
-  has: page.getByRole('heading', { name: 'Dnevna potrošnja' }),
-});
+const card = (page: Page) => page.locator('article.daily-energy');
+async function openDaily(page: Page) {
+  const toggle=page.getByRole('button',{name:/Dnevna potrošnja/});
+  await expect(toggle).toBeVisible();
+  if(await toggle.getAttribute('aria-expanded')!=='true') await toggle.click();
+}
 const balance = (page: Page) => card(page).locator('p').filter({ hasText: 'Razlika (unos − potrošnja)' });
 const choose = async (page: Page, date: string) => {
   await page.locator('#date').fill(date);
@@ -44,6 +47,7 @@ async function setup(page: Page) {
     } } });
   });
   await page.goto('/#nutrition-trends');
+  await openDaily(page);
   await expect(balance(page)).toHaveText(/[-−]300 kcal/);
   return { calls, holds, totals, responseDates, diaryDates };
 }
@@ -67,6 +71,7 @@ test('energy and diary follow the date selected outside Nutrition without flashi
   try {
     await page.getByRole('tab', {name:'Prehrana', exact:true}).click();
     await page.locator('.navigation-dock a[href="#nutrition-trends"]').click();
+  await openDaily(page);
     await expect(balance(page)).toHaveText(/— kcal/);
     await expect(card(page).locator('strong')).toHaveText(/— kcal/);
   } finally { paused.open(); }
@@ -76,17 +81,16 @@ test('energy and diary follow the date selected outside Nutrition without flashi
   expect(state.calls.at(-1)).toBe(B);
 });
 
-test('puts the selected day first and the shared range below the weight chart', async ({page}) => {
+test('uses one shared range above daily energy and weight', async ({page}) => {
   await setup(page);
   await page.setViewportSize({width:390,height:844});
   const context=card(page);
   const range=page.getByRole('group',{name:'Razdoblje trendova'});
-  const weight=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Tjelesna masa',exact:true})});
+  const weight=page.getByRole('button',{name:/Tjelesna masa/});
   await expect(context.getByText('Garmin · Dosad',{exact:false})).toBeVisible();
   const top=async(locator:typeof context)=>(await locator.boundingBox())!.y;
   expect(await top(context)).toBeLessThan(await top(weight));
-  const weightBox=(await weight.boundingBox())!;
-  expect(await top(range)).toBeGreaterThanOrEqual(weightBox.y+weightBox.height);
+  expect(await top(range)).toBeLessThan(await top(context));
   await range.getByRole('button',{name:'1 mjesec',exact:true}).click();
   await expect(context.locator('time')).toHaveAttribute('datetime',A);
   await expect(context.locator('strong')).toHaveText('2.300 kcal');
@@ -109,6 +113,7 @@ test('separates active and resting energy from the full day projection across vi
     date:A,status:'available',provisional:true,totalCalories:1083,activeCalories:313,restingCalories:770,localEstimate:2406,history
   }}}));
   await page.goto('/#nutrition-trends');
+  await openDaily(page);
   const current=card(page);
   await expect(current.locator('strong')).toHaveText('1.083 kcal');
   await expect(current).toContainText('770 kcal');
@@ -145,7 +150,7 @@ test('separates active and resting energy from the full day projection across vi
       elements.filter(e=>e.clientWidth>0 && e.scrollWidth>e.clientWidth+1).map(e=>e.className));
     expect(overflow,String(width)).toEqual([]);
     if([320,390,862,1366].includes(width)){
-      for(const [name,target] of [['energy',current],['macros',macros],['period',page.locator('.range fieldset')],['intake',page.getByRole('heading',{name:/^Unos i potrošnja ·/})]] as const){
+      for(const [name,target] of [['energy',current],['macros',macros],['period',page.locator('.periods')],['intake',page.getByRole('heading',{name:/^Unos i potrošnja ·/})]] as const){
         await target.evaluate(e=>e.scrollIntoView({block:'start',behavior:'instant'}));
         await page.screenshot({path:info.outputPath(name+'-'+width+'.png'),animations:'disabled'});
       }
@@ -164,6 +169,7 @@ test('keeps zero, incomplete sources and a full day estimate separate',async({pa
     }}});
   });
   await page.goto('/#nutrition-trends');
+  await openDaily(page);
   await expect(card(page).locator('strong')).toHaveText('760 kcal');
   await expect(card(page)).toContainText('0 + 2.000');
   await choose(page,B);
@@ -196,6 +202,7 @@ test('rapid date changes ignore late responses and preserve a real zero', async 
   await page.getByRole('tab',{name:'Pregled',exact:true}).click();
   await page.getByRole('tab',{name:'Prehrana',exact:true}).click();
   await page.locator('.navigation-dock a[href="#nutrition-trends"]').click();
+  await openDaily(page);
   await expect(balance(page)).toHaveText(/ 2\.000 kcal$/);
 });
 

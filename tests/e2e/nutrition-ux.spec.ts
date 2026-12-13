@@ -174,6 +174,7 @@ test.describe('Nutrition chart day coverage', () => {
     await page.goto('/#nutrition-trends');
     await page.locator('#date').fill('2026-10-31');
     await page.locator('#date').dispatchEvent('change');
+    await page.getByRole('button',{name:/Tjelesna masa/}).click();
     const settings=page.getByRole('region',{name:'Cilj tjelesne mase'});
     await settings.getByRole('button',{name:'Postavi cilj mase'}).click();
     await settings.getByLabel('Ciljna masa · kg').fill('75,0');
@@ -210,7 +211,8 @@ test.describe('Nutrition chart day coverage', () => {
     await page.goto('/#nutrition-trends');
     await page.locator('#date').fill('2026-03-31');
     await page.locator('#date').dispatchEvent('change');
-    const weight = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Tjelesna masa' }) });
+    await page.getByRole('button',{name:/Tjelesna masa/}).click();
+    const weight=page.locator('.reveal.weight');
     await expect(weight).toContainText('79,4');
     await expect(weight.locator('canvas')).toBeVisible();
     for (const [label, start] of [
@@ -222,7 +224,7 @@ test.describe('Nutrition chart day coverage', () => {
       await expect(page.getByRole('heading', { name: 'Unos i potrošnja · ' + label })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Ugljikohidrati · ' + label, exact: true })).toBeVisible();
     }
-    await expect(weight).toContainText('mjerenja: 2');
+    await expect(weight).toContainText('mjerenja · 2');
     const readings = weight.locator('details[data-chart-inspector-for="nutrition-weight-chart"]');
     await readings.locator('summary').click();
     await expect(readings.locator('tbody tr')).toHaveCount(2);
@@ -255,7 +257,8 @@ test.describe('Nutrition chart day coverage', () => {
       await date.dispatchEvent('change');
     };
     await setDate('2026-03-31');
-    const weight=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Tjelesna masa',exact:true})});
+    await page.getByRole('button',{name:/Tjelesna masa/}).click();
+    const weight=page.locator('.reveal.weight');
     for(const range of ['7 dana','1 mjesec']){
       await page.getByRole('button',{name:range,exact:true}).click();
       await expect(weight).toContainText('80,5 kg');
@@ -264,7 +267,7 @@ test.describe('Nutrition chart day coverage', () => {
       await expect(weight.locator('canvas')).not.toBeVisible();
     }
     await page.getByRole('button',{name:'1 godina',exact:true}).click();
-    await expect(weight).toContainText('mjerenja: 1');
+    await expect(weight).toContainText('mjerenja · 1');
     await expect(weight.locator('canvas')).toBeVisible();
     await expect(weight.getByText('Zadnje Garminovo vaganje')).toHaveCount(0);
     await setDate('2025-03-31');
@@ -355,18 +358,11 @@ test.describe('Nutrition chart day coverage', () => {
     } } }));
     await page.goto('/#nutrition-trends');
     await page.getByRole('button',{name:/^Proteini/}).click();
-    for (const id of ['nutrition-energy-chart', 'nutrition-macro-chart', 'nutrition-balance-chart']) {
+    await expect(page.locator('#nutrition-balance-chart')).toHaveCount(0);
+    await expect(page.locator('#zamjena')).toBeVisible();
+    for (const id of ['nutrition-energy-chart', 'nutrition-macro-chart']) {
       const inspector = page.locator(`details[data-chart-inspector-for="${id}"]`);
       await expect(inspector.locator('summary')).toContainText('7 dana · 1 dan s vrijednostima');
-      if (id === 'nutrition-balance-chart') {
-        const summary = page.getByText('Graf kalorijskih razlika', { exact: true });
-        const disclosure = summary.locator('..');
-        await expect(disclosure).toHaveJSProperty('open', true);
-        await summary.click();
-        await expect(disclosure).toHaveJSProperty('open', false);
-        await summary.click();
-        await expect(disclosure).toHaveJSProperty('open', true);
-      }
       await inspector.locator('summary').click();
       await expect(inspector.locator('tbody tr')).toHaveCount(7);
       await expect(inspector.locator('tbody tr').first()).toContainText('0');

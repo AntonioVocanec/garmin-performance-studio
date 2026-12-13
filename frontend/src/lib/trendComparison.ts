@@ -78,6 +78,10 @@ export function summarize(days:DiaryDay[],points:EnergyPoint[],key:Key,today:str
   const reached=final.filter(r=>r.reached),likely=final.filter(r=>r.likely);
   const partial=values.some(r=>r.partial),approximate=values.some(r=>r.approximate);
   const avg=mean(values.map(r=>r.value));
+  // Only present a second average when every gap is backed by a matching USDA reference.
+  const projectedAverage=key==='fiber'&&rows.some(r=>r.gaps.length)&&rows.every(r=>
+    r.gaps.length ? r.gaps.every(g=>amount(g.reference?.fiber)!==null) : r.value!==null&&!r.partial)
+    ?mean(rows.map(r=>r.projected??r.value)):null;
   const targeted=rows.filter(r=>r.goal!==null);
   const goal=values.length&&values.every(r=>r.goal!==null)?mean(values.map(r=>r.goal)):
     !values.length?mean(targeted.map(r=>r.goal)):null;
@@ -102,7 +106,7 @@ export function summarize(days:DiaryDay[],points:EnergyPoint[],key:Key,today:str
     status=count?label+' · '+(hits.length||count)+'/'+count:
       eligible.some(r=>r.value!==null)?'Poznati dio':'Nema usporedivih podataka';
   }
-  return {rows,final,values,assess,unit:unitFor(key),micro,limit,eligible,conclusive,hits,targeted,above,below,reached,likely,partial,approximate,avg,goal,difference,status,key,fiber,
+  return {rows,projectedAverage,final,values,assess,unit:unitFor(key),micro,limit,eligible,conclusive,hits,targeted,above,below,reached,likely,partial,approximate,avg,goal,difference,status,key,fiber,
     label:trendMetrics.find(m=>m.key===key)!.label};
 }
 export type Summary=ReturnType<typeof summarize>;
@@ -140,7 +144,10 @@ function fiberInsight(s:Summary){
   }
   const short=s.below.filter(r=>!r.estimated);
   if(short.length)lines.push('Potpuni zbroj ispod cilja za '+short.length+' od '+n+' dana.');
-  const other=s.final.filter(r=>!r.reached&&!r.likely&&!short.includes(r));
+  const projectedBelow=s.final.filter(r=>r.goal!==null&&r.projected!==null&&r.projected<r.goal
+    && r.gaps.length>0&&r.gaps.every(g=>amount(g.reference?.fiber)!==null));
+  if(projectedBelow.length)lines.push('Uz USDA procjenu ispod cilja za '+projectedBelow.length+' od '+n+' dana.');
+  const other=s.final.filter(r=>!r.reached&&!r.likely&&!short.includes(r)&&!projectedBelow.includes(r));
   if(other.length){
     const gaps=new Map<string,number>();
     for(const r of other)for(const g of r.gaps)if(!g.reference)gaps.set(g.name,(gaps.get(g.name)??0)+1);

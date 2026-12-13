@@ -52,7 +52,7 @@
      {#each Object.entries(preview.nutrients) as [key,value]}
        {@const nutrient=key as keyof Nutrients}
        <div><dt>{labels[nutrient]}{#if key==='carbs' && preview.carbComparison!=='exact'} <small>{preview.carbComparison==='estimated'?'· procjena':'· prema deklaracijama'}</small>{/if}</dt>
-         <dd>{key==='fiber'?fiberText(value,preview.partial.fiber||incomplete):value===null?'Nema podatka':(preview.partial[nutrient]||incomplete?'Najmanje ':'')+fmt(value)+(key==='kcal'?' kcal':' g')}{#if key==='fiber' && preview.fiberInfo?.partial}<small> · {preview.fiberInfo.covered}/{preview.fiberInfo.total} sastojaka</small>{/if}</dd></div>
+         <dd>{key==='fiber'?fiberText(preview.fiberInfo?.withReferences??value,(preview.partial.fiber&&preview.fiberInfo?.withReferences==null)||incomplete,preview.fiberInfo?.withReferences!=null):value===null?'Nema podatka':(preview.partial[nutrient]||incomplete?'Najmanje ':'')+fmt(value)+(key==='kcal'?' kcal':' g')}{#if key==='fiber' && preview.fiberInfo?.withReferences!=null}<small> · USDA procjena</small>{:else if key==='fiber' && preview.fiberInfo?.partial}<small> · {preview.fiberInfo.covered}/{preview.fiberInfo.total} sastojaka</small>{/if}</dd></div>
      {/each}
    </dl>
    {#each micronutrientGroups as group (group.key)}

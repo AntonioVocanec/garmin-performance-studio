@@ -2,16 +2,11 @@
  import {fmt} from '../lib/nutritionApi';
  import {visibleMetrics,isMicro,mean,type TrendMetricKey,type dailyEnergy} from '../lib/nutritionTrends';
  import {closed,dayLabel,metricText,insight,summarize,byMeal,type DiaryDay} from '../lib/trendComparison';
- import {energySummary} from '../lib/energyWeek';
- import WeeklyEnergyTrend from './WeeklyEnergyTrend.svelte';
  import TrendDays from './TrendDays.svelte';
 
- let {all,subset,days,points,subsetPoints,today,reported,metricKey=$bindable(),confirmed=$bindable(),omitted=$bindable()}:
+ let {all,subset,days,points,subsetPoints,today,reported,backToPattern,selected=$bindable(),metricKey=$bindable(),confirmed=$bindable(),omitted=$bindable()}:
    {all:DiaryDay[];subset:DiaryDay[];days:DiaryDay[];points:ReturnType<typeof dailyEnergy>;subsetPoints:ReturnType<typeof dailyEnergy>;today:string;reported:boolean;
-    metricKey:TrendMetricKey;confirmed:boolean;omitted:string|null}=$props();
- const count=$derived(all.filter(d=>closed(d,today)).length);
- const goalPoints=$derived(points.filter(p=>p.intake!==null));
- const kcalGoal=$derived(goalPoints.every(p=>p.goal!==null)?mean(goalPoints.map(p=>p.goal)):null);
+    selected:string;backToPattern:(()=>void)|null;metricKey:TrendMetricKey;confirmed:boolean;omitted:string|null}=$props();
  const summaries=$derived(visibleMetrics(all).map(m=>summarize(days,points,m.key,today,reported)));
  const firstMicro=$derived(summaries.find(s=>s.micro));
  const current=$derived(summaries.find(s=>s.key===metricKey)??summaries.find(s=>s.key==='carbs')!);
@@ -39,7 +34,6 @@
    const label=(s:typeof before)=>metricText(s.key,s.avg,s.partial);
    return 'Prosjek '+label(before)+' → '+label(current);
  });
- let selected=$state('');
  let host:HTMLDivElement;
  function scope(onlyConfirmed:boolean){
    confirmed=onlyConfirmed;
@@ -58,19 +52,10 @@
 </script>
 
 <div class="comparison" bind:this={host}>
- <div class="top">
-   <h3>Energija i sastav prehrane</h3>
-   <div class="switches" role="group" aria-label="Obuhvat">
-    <button type="button" disabled={!count} aria-pressed={confirmed&&!!count} onclick={()=>scope(true)}>Potvrđeni · {count}</button>
-    <button type="button" aria-pressed={!confirmed||!count} onclick={()=>scope(false)}>Svi dani · {all.length}</button>
-   </div>
- </div>
  {#if omitted}
    <div class="top impact"><span>Bez {dayLabel(omitted)} · {current.label}<br/><b>{withOmission}</b></span>
     <button type="button" onclick={restore}>Vrati dan</button></div>
  {/if}
- <WeeklyEnergyTrend week={energySummary(points)}/>
- <small>{#if kcalGoal!==null}Prosječni cilj {fmt(kcalGoal)} kcal · {/if}Prosjeci uključuju dostupne vrijednosti u odabiru. Zaključci i zbroj bilanci obuhvaćaju samo završene, potvrđene dane.</small>
  <section>
    <div class="top"><h4>Dnevni prosjeci · {days.length} {days.length===1?'dan':'dana'}</h4><small>Odaberi nutrijent</small></div>
    <div class="metrics" role="group" aria-label="Odaberi nutrijent za graf">
@@ -83,6 +68,7 @@
         {#if m.goal!==null}<small>{m.limit?'Granica':'/'} {metricText(m.key,m.goal,false,false,m.limit?1:0)}</small>
         {:else if m.targeted.length}<small>{m.limit?'Granica':'Cilj'} {metricText(m.key,mean(m.targeted.map(r=>r.goal)))} · {m.targeted.length}/{days.length} dana</small>{/if}
        </span>
+       {#if m.projectedAverage!==null}<small>Uz USDA procjenu ≈ {metricText(m.key,m.projectedAverage)}</small>{/if}
        <small>{m.status||(m.limit&&m.targeted.length?'Gornja granica':m.targeted.length?'Dnevni cilj':'Bez potpunih usporedbi')}</small>
        {#if m.values.length!==days.length}<small>Podaci za {m.values.length} / {days.length} dana</small>{/if}
      </button>
@@ -111,7 +97,7 @@
     {/if}
     {#if current.key==='fiber'}
      <p>≥ označava poznati dio. Ako on pokriva cilj, nedostajuće vrijednosti to ne mijenjaju. Manji nepotpuni zbroj ne znači da je unos bio ispod cilja.</p>
-     <p>Za odabrane USDA zapise bez vlakana koristimo usporedivu sirovu namirnicu iz baze SR Legacy. Računamo samo nedostajući dio, prema masi i udjelu porcije. Tu procjenu ne upisujemo u dnevnik.</p>
+     <p>Za USDA zapise bez podatka o vlaknima koristimo usporedivu namirnicu iz baze SR Legacy. Računamo samo nedostajući dio, prema masi i udjelu porcije. Tu procjenu ne upisujemo u dnevnik.</p>
     {:else if current.key==='carbs'&&reported}
      <p>Za sve dane odabira koristimo izvorne grame UH iz dnevnika. Ako nedostaje količina u pojedinom unosu, za taj dan ne određujemo razliku prema cilju.</p>
     {/if}
@@ -127,7 +113,7 @@
    </details>
  </section>
  <TrendDays summary={current} {today} bind:selected {omitted} {restore} {omit}
-    hasToday={all.some(d=>d.date===today)} onToday={()=>scope(false)}/>
+    {backToPattern} hasToday={all.some(d=>d.date===today)} onToday={()=>scope(false)}/>
 </div>
 
 <style>
@@ -135,11 +121,9 @@
  .top,.part,.value{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap}
  .part{padding:.4rem 0;border-top:1px solid var(--line);font-size:.87rem}
  .part span{flex:1;min-width:0;overflow-wrap:anywhere}
- h3,h4,p{margin:0}h3{font-size:clamp(1.13rem,3cqi,1.4rem);letter-spacing:-.02em}h4{font-size:1rem}
+ h4,p{margin:0}h4{font-size:1rem}
  small{color:var(--muted);font-size:.81rem}
- .switches{display:flex;background:var(--bg);border-radius:.8rem;padding:3px;gap:2px}
  button{background:transparent;color:inherit;min-width:0;min-height:44px;padding:.4rem .8rem;border:1px solid transparent;border-radius:.68rem;cursor:pointer;font-size:.86rem}
- .switches button{color:var(--muted);font-weight:550}
  button[aria-pressed=true],.impact button{color:var(--cyan);background:#19303b;border-color:#2d4857}
  .impact{background:#182c35;border-radius:.6rem;padding:.65rem;margin-top:.7rem;font-size:.86rem}
  section{margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
@@ -166,7 +150,6 @@
    .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.38rem}
    .metrics .metric{padding:.55rem .5rem;font-size:.79rem}
    .metric small{font-size:.76rem}
-   .switches{width:100%}.switches button{flex:1;padding:.35rem .12rem}
    .insight{padding:.65rem;font-size:.87rem}
  }
 </style>

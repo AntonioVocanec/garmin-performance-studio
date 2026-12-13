@@ -70,7 +70,7 @@ test('V3 compares food and energy locally, shows the fiber source and opens toda
     status:'available',provisional:true,totalCalories:1400,history:Array.from({length:6},(_,i)=>({date:shift(today,i-6),totalCalories:2370}))}}}));
   await page.route('**/api/nutrition/trends/*?**',route=>route.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
   await page.goto('/#nutrition-trends');
-  const panel=page.locator('.comparison');
+  const panel=page.locator('article.composition');
   const note=panel.locator('.insight');
   const chosen=panel.locator('.row[aria-pressed=true] time');
   await expect(chosen).toHaveAttribute('datetime',today);
@@ -187,7 +187,7 @@ test('personal daily averages use dated units, supplements, opt-in sugar limits 
   await page.route('**/api/nutrition/energy?**',r=>r.fulfill({json:{ok:true,data:{status:'unavailable',history:[]}}}));
   await page.route('**/api/nutrition/trends/*?**',r=>r.fulfill({json:{ok:true,data:{status:'available',history:[]}}}));
   await page.goto('/#nutrition-trends');
-  const panel=page.locator('.comparison');
+  const panel=page.locator('article.composition');
   const card=(label:string)=>panel.locator('.metric').filter({hasText:label});
   const day=panel.locator('.day');
   await expect(panel.locator('.metric')).toHaveCount(11);

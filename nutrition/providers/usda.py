@@ -44,6 +44,18 @@ def food_from_usda(data, source_id, state):
     # Conflicting duplicate observations cannot silently overwrite one another.
     values = {key:items[0] for key, items in candidates.items() if len(set(items)) == 1}
     nutrients = {target:values[key] for key, target in ids.items() if key in values and target != 'kcal'}
+    # Some branded products explicitly report zero only on the serving label.
+    # Require a known serving mass and never override a 1079 observation.
+    label = data.get('labelNutrients') or {}
+    serving = data.get('servingSize')
+    if (data.get('dataType') == 'Branded' and isinstance(label, dict)
+            and not any(o.nutrientId == '1079' and o.value is not None for o in observations)
+            and type(serving) in (float, int) and serving > 0
+            and str(data.get('servingSizeUnit')).lower() in ('g', 'grm')):
+        fiber = label.get('fiber')
+        value = fiber.get('value') if isinstance(fiber, dict) else None
+        if type(value) in (float, int) and value == 0:
+            nutrients['fiber'] = '0'
     # The legacy and current total-sugar IDs describe the same quantity.
     reported_sugars = {value for key in (1063, 2000) for value in candidates.get(key, [])}
     if len(reported_sugars) > 1:

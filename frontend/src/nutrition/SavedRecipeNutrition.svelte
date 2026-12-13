@@ -39,15 +39,20 @@
  <div class:sub class="nutrient-row">
    <dt>{label}{#if key==='carbs' && nutrition.carbComparison==='estimated'}<small>Procjena</small>{/if}</dt>
    <dd>
-     {#if !detail && (key==='fiber' || key==='sugars') && nutrition.partial[key] && nutrition.nutrients[key]!=null}
+     {#if !detail && (key==='fiber' && nutrition.fiberInfo?.withReferences==null || key==='sugars') && nutrition.partial[key] && nutrition.nutrients[key]!=null}
        <span aria-label="Najmanje">≥ </span>
      {/if}
      {#if key==='fiber'}
-       {fiberText(nutrition.nutrients.fiber,detail && nutrition.partial.fiber)}
+       {fiberText(nutrition.fiberInfo?.withReferences??nutrition.nutrients.fiber,detail && nutrition.partial.fiber && nutrition.fiberInfo?.withReferences==null,nutrition.fiberInfo?.withReferences!=null)}
      {:else}
        {amount(nutrition.nutrients[key],key==='kcal'?'kcal':'g',(detail || key!=='sugars') && nutrition.partial[key])}
      {/if}
-     {#if detail && key==='fiber' && nutrition.fiberInfo?.partial}
+     {#if detail && key==='fiber' && nutrition.fiberInfo?.withReferences!=null}
+       <small>USDA procjena · {nutrition.fiberInfo.references?.length} usporednih zapisa</small>
+       {#each nutrition.fiberInfo.references??[] as ref}
+         <small><a href={'https://fdc.nal.usda.gov/food-details/'+ref.fdcId+'/nutrients'} target="_blank" rel="noreferrer">{ref.name} · {fiberText(ref.fiber)} ↗</a></small>
+       {/each}
+     {:else if detail && key==='fiber' && nutrition.fiberInfo?.partial}
        <small>{nutrition.fiberInfo.covered}/{nutrition.fiberInfo.total} sastojaka</small>
      {/if}
    </dd>

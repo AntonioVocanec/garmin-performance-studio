@@ -4,6 +4,7 @@ from decimal import Decimal
 import json
 
 from .engine import decimal, nutrition_factor, text
+from .normalization import normalized_value
 
 
 def coverage(values, *, estimated=False, divisor=1):
@@ -90,21 +91,48 @@ def _ingredients(snapshot, recipes, batches):
     return Decimal(str(count)), [(food, quantity) for food, quantity, _ in recipe.values()]
 
 
-# Reviewed generic foods in USDA FoodData Central. Foundation ID -> exact source
-# description, SR Legacy ID and total dietary fiber (1079) in g/100 g raw.
-# These are secondary estimates, never values of a user's product declaration.
+def declared(nutrients, metadata):
+    """Recover a missing field only from the same frozen USDA record."""
+    value = nutrients.get('fiber')
+    if value is not None:
+        return value
+    source = metadata.get('usda')
+    if not source or metadata.get('basis') != '100g':
+        return None
+    observations = [x for x in metadata.get('originalValues') or []
+                    if str(x.get('nutrientId')) == '1079' and x.get('value') is not None]
+    values = {normalized_value(x['value'], x.get('unit', ''), 'fiber') for x in observations}
+    original = (source.get('nutrients') or {}).get('fiber')
+    if original is not None:
+        values.add(normalized_value(original, 'g', 'fiber'))
+    return next(iter(values)) if len(values) == 1 else None
+
+
+# FoodData Central, verified 2026-12-13. Exact ID, description and data type
+# -> generic SR Legacy comparison, nutrient 1079 in g/100 g. Estimates only.
 _FIBER_REFERENCES = {
+    '746784': ('Sugars, granulated', 169655, '0'),
+    '333281': ('Tomatoes, canned, red, ripe, diced', 170051, '1.9'),
     '2644283': ('Lentils, dry', 172420, '10.7'),
     '2346388': ('Lettuce, iceberg, raw', 169248, '1.2'),
     '2646170': ('Chicken, breast, boneless, skinless, raw', 171077, '0'),
+}
+
+_BRANDED_REFERENCES = {
+    '2021609': ('SUGAR', 169655, '0'),
+    '2120877': ('SALT', 173468, '0'),
+    '2542726': ('BUTTER', 173430, '0'),
+    '2493482': ('GARLIC POWDER', 171325, '9'),
+    '2076913': ('VEGETABLE BROTH', 171583, '0'),
 }
 
 
 def _reference(food, quantity, unit):
     data = food.get('nutritionData') or {}
     source = data.get('usda') or {}
-    ref = _FIBER_REFERENCES.get(str(food.get('sourceId')))
-    if (not ref or source.get('dataType') != 'Foundation'
+    refs = {'Foundation': _FIBER_REFERENCES, 'Branded': _BRANDED_REFERENCES}
+    ref = refs.get(source.get('dataType'), {}).get(str(food.get('sourceId')))
+    if (not ref or (food.get('nutrients') or {}).get('fiber') is not None
             or source.get('description') != ref[0] or unit != 'g'
             or food.get('state') == 'cooked' or data.get('state') == 'cooked'
             or ('dry' in (food.get('state'), data.get('state')) and ref[0] != 'Lentils, dry')
@@ -115,6 +143,23 @@ def _reference(food, quantity, unit):
         return None
     return dict(fdcId=ref[1], per100g=ref[2], grams=text(quantity),
                 fiber=text(Decimal(ref[2]) * quantity / 100))
+
+
+def recipe_references(foods, quantities, parts, portions):
+    """Only estimate when every gap has an audited match."""
+    refs = []
+    for food, quantity, part in zip(foods, quantities, parts, strict=True):
+        if part['fiber'] is not None:
+            continue
+        ref = _reference(food, quantity / portions, food['unit'])
+        if ref is None:
+            return {}
+        refs.append(dict(ref, name=food['name']))
+    if not refs:
+        return {}
+    known = sum((Decimal(part['fiber']) for part in parts if part['fiber'] is not None), Decimal(0))
+    projected = known / portions + sum(Decimal(ref['fiber']) for ref in refs)
+    return dict(withReferences=text(projected), references=refs)
 
 
 def _missing(name, reason, reference=None, **extra):
@@ -131,6 +176,11 @@ def annotate(db, entries, *, references=False):
         snapshot = entry['nutrients']
         estimated = bool(snapshot.get('photoEstimate') or snapshot.get('sourceKind') == 'estimate')
         value = snapshot.get('fiber')
+        if value is None and snapshot.get('sourceKind') == 'food' and not estimated and entry['unit'] == 'g':
+            source = snapshot.get('provenance') or {}
+            per100 = declared({}, source.get('nutritionData') or {})
+            if per100 is not None:
+                value = text(Decimal(str(per100)) * Decimal(str(entry['quantity'])) / 100)
         if value is not None:
             entry['fiberInfo'] = coverage([value], estimated=estimated)
             continue
@@ -149,7 +199,7 @@ def annotate(db, entries, *, references=False):
         values, missing = [], []
         for food, quantity in ingredients:
             factor = nutrition_factor(quantity, food)
-            fiber = food['nutrients'].get('fiber')
+            fiber = declared(food['nutrients'], food.get('nutritionData') or {})
             if factor is None or fiber is None:
                 reason = 'Nedostaje masa ili osnovica' if factor is None else 'Nedostaje podatak o vlaknima'
                 ref = None

@@ -1,9 +1,9 @@
 <script lang="ts">
- import {recordedIntake} from '../lib/nutritionTrends';
+ import {recordedIntake,type TrendDay} from '../lib/nutritionTrends';
  import {expenditure} from '../lib/energyBalance';
- import {fmt,type Diary,type Energy} from '../lib/nutritionApi';
+ import {fmt,type Energy} from '../lib/nutritionApi';
 
- let {date,energy,diary}:{date:string;energy:Energy|null;diary:Diary|null}=$props();
+ let {date,energy,diary}:{date:string;energy:Energy|null;diary:TrendDay|null}=$props();
  const day=$derived(energy?.date===date ? energy : null);
  const active=$derived(day?.activeCalories);
  const rest=$derived(day?.restingCalories);

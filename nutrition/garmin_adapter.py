@@ -225,11 +225,14 @@ def attach_energy_routes(router,core,service,run):
                         active = core.as_number(calories.get('burnedActive'))
                         resting = core.as_number(calories.get('burnedResting'))
                         total = core.as_number(calories.get('burnedTotal'))
-                        if sumComponents and active is not None and resting is not None and min(active, resting) >= 0:
+                        components = active is not None and resting is not None and min(active, resting) >= 0
+                        if sumComponents and components:
                             total = active + resting
-                        history[day] = total
+                        history[day] = {'totalCalories': total}
+                        if sumComponents and components:
+                            history[day].update(activeCalories=active, restingCalories=resting)
             status = 'available' if not failures else 'unavailable' if failures == chunks else 'partial'
-            return {'status': status, 'history': [{'date': day, 'totalCalories': value, 'provisional': day == today}
+            return {'status': status, 'history': [{'date': day, **value, 'provisional': day == today}
                                                   for day, value in sorted(history.items())]}
         return run(work)
 

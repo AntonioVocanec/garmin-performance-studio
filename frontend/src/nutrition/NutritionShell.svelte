@@ -16,7 +16,6 @@
  import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
- import TrendEnergy from './TrendEnergy.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
  import {readPhotoDraft,savePhotoDraft} from '../lib/mealPhotoDraft';
  import DailyMicronutrients from './DailyMicronutrients.svelte';
@@ -1384,11 +1383,10 @@
    {/if}
  </div>
  {:else if view==='trends' && date}
- <TrendEnergy {date} {energy} {diary}/>
  {#await import('./NutritionCharts.svelte')}
    <p role="status">Učitavam trendove…</p>
  {:then charts}
-   <charts.default {date} today={calendarDay} {energy} revision={trendsRevision} {sourceRefresh}/>
+   <charts.default {date} today={calendarDay} {energy} {diary} onDate={selectDiaryDate} revision={trendsRevision} {sourceRefresh}/>
  {:catch}
    <p role="alert">Trendove trenutačno nije moguće učitati.</p>
  {/await}

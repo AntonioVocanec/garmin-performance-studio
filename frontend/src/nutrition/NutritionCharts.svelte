@@ -1,22 +1,26 @@
 <script lang="ts">
  import {fiberText} from '../lib/fiber';
- import {onMount,onDestroy} from 'svelte';
- import {fmt,nutritionApi,type Energy,type WeightGoal} from '../lib/nutritionApi';
+ import {onMount,onDestroy,tick} from 'svelte';
+ import {fmt,nutritionApi,type Energy,type WeightGoal,type Diary} from '../lib/nutritionApi';
  import {averageEnergy,dailyEnergy,groupTrendDays,nutrientStatus,nutrientSummary,summarizeEnergy,visibleMetrics,isMicro,unitFor,type Grouping,type TrendMetricKey} from '../lib/nutritionTrends';
- import {weekSummary} from '../lib/energyWeek';
+ import {weekSummary,energySummary as energyStats} from '../lib/energyWeek';
  import {display} from '../lib/energyBalance';
  import TrendComparison from './TrendComparison.svelte';
  import {closed,diaryCarbs,type DiaryDay} from '../lib/trendComparison';
  import WeightGoals from './WeightGoals.svelte';
 
+ import TrendEnergy from './TrendEnergy.svelte';
+ import WeeklyEnergyTrend from './WeeklyEnergyTrend.svelte';
+ import MealSwap from './MealSwap.svelte';
  type Weight={date:string;weightKg:number};
  type TrendSource<T>={status:'available'|'partial'|'unavailable';history:T[]};
  type WeightSource=TrendSource<Weight>&{latest?:Weight|null;historyAvailable?:boolean};
  const periods=[{label:'7 dana',days:7,months:0},{label:'1 mjesec',months:1},
    {label:'3 mjeseca',months:3},{label:'6 mjeseci',months:6},{label:'1 godina',months:12}] as const;
- let {date,today,energy,revision,sourceRefresh}:{date:string;today:string;energy:Energy|null;revision:number;sourceRefresh:number}=$props();
+ let {date,today,energy,diary,onDate,revision,sourceRefresh}:{diary:Diary|null;onDate:(d:string)=>void;date:string;today:string;energy:Energy|null;revision:number;sourceRefresh:number}=$props();
  let periodIndex=$state(0),host:HTMLElement,mounted=$state(false);
  let metricKey=$state<TrendMetricKey>('carbs');
+ let loadedRange='';
  let sourceDays=$state.raw<DiaryDay[]|null>(null),diaryFailed=$state(false);
  let weightResponse=$state<{end:string;source:WeightSource}|null>(null);
  let expenditure=$state<TrendSource<NonNullable<Energy['history']>[number]>|null>(null);
@@ -40,7 +44,7 @@
    value.setUTCDate(Math.min(day,lastDay)+1);
    return value.toISOString().slice(0,10);
  }
- $effect(()=>{void date;void periodIndex;confirmed=false;omitted=null});
+ $effect(()=>{void date;void periodIndex;confirmed=false;omitted=null;selected='';fromSwap=false});
  const start=$derived(rangeStart(date,periodIndex));
  const period=$derived(periods[periodIndex]);
  const grouping=$derived<Grouping>(periodIndex<2?'day':periodIndex<4?'week':'month');
@@ -82,7 +86,9 @@
    const query=new URLSearchParams({start,end:date,summary:'true',trendDetails:'true'});
    const request=new AbortController();
    const requestRevision=revision;
-   sourceDays=null;
+   const range=query.toString();
+   if(range!==loadedRange)sourceDays=null;
+   loadedRange=range;
    diaryFailed=false;
    void nutritionApi<DiaryDay[]>('/analytics?'+query,'GET',undefined,request.signal).then(rows=>{
      if(!request.signal.aborted&&revision===requestRevision)sourceDays=rows;
@@ -113,7 +119,7 @@
    expenditure=null;
    if(periodIndex===0)return;
    const request=new AbortController();
-   const query=new URLSearchParams({start,end:date});
+   const query=new URLSearchParams({start,end:date,sumComponents:'true'});
    if(refresh!==lastExpenditureRefresh)query.set('force','true');
    lastExpenditureRefresh=refresh;
    void nutritionApi<TrendSource<NonNullable<Energy['history']>[number]>>('/trends/expenditure?'+query,'GET',undefined,request.signal)
@@ -122,7 +128,7 @@
    return()=>request.abort();
  });
  $effect(()=>{
-   if(!mounted)return;
+   if(!mounted||detail!=='mass'||!filteredWeight.length)return;
    const weightGoal=!showSingleReference&&chartGoal?{
      start:chartGoal.startedOn<start?start:chartGoal.startedOn,
      end:chartGoal.completedOn&&chartGoal.completedOn<date?chartGoal.completedOn:date,
@@ -130,7 +136,7 @@
      baseline:chartGoal.startedOn>=start?Number(chartGoal.startKg):undefined,
    }:undefined;
    charts?.renderNutritionSeries('nutrition-weight-chart',filteredWeight,[{key:'weightKg',label:'Tjelesna masa',color:'#69d7ef'}],
-     'kg','Garminova vaganja','records',{weightRange:{start,end:date},weightGoal});
+     'kg','Garminova vaganja','records',{allowSingle:true,weightRange:{start,end:date},weightGoal});
  });
  $effect(()=>{
    if(!mounted)return;
@@ -164,9 +170,6 @@
      ],intakeStack:{
        intakeKey:'intake',targetKey:'comparableExpenditure',aboveColor:'#ff9c9c',aboveLabel:'Iznad potrošnje',
      }}:{})});
-   charts?.renderNutritionSeries('nutrition-balance-chart',points,[{key:'balance',label:'Unos − potrošnja',color:'#69d7ef'},
-     {key:'budget',label:'Unos − cilj',color:'#b9a2fa',dashed:true}],
-     'kcal','Kalorijske razlike · potvrđeni dani','days',chartOptions);
  });
  function energySummary(average:number|null,kind:'balance'|'budget'){
    if(average===null)return 'Nema dovoljno podataka';
@@ -174,53 +177,179 @@
    const label=kind==='balance'?(average<0?'manje od potrošnje':'više od potrošnje'):(average<0?'ispod cilja':'iznad cilja');
    return fmt(Math.abs(average),0)+' kcal '+label+' dnevno';
  }
-</script>
 
-<div bind:this={host} class="nutrition-grid trends">
- <article class="panel nutrition-wide">
-   <header><h3>Tjelesna masa</h3>
-     {#if latest}<span>Garmin · <time datetime={latest.date}>{formatDate(latest.date)}</time></span>{/if}
-   </header>
-   {#if weight===null}
-     <p class="quiet" role="status">Učitavam Garminova vaganja…</p>
-   {:else if latest}
-     <div class="weight-summary">
-       <strong class="nutrition-value">{fmt(latest.weightKg,1)} <small>kg</small></strong>
-       {#if showSingleReference}
-         <span>{weight.historyAvailable===false?'Povijest za odabrano razdoblje trenutačno nije dostupna.':
-           latest.date<start?'Nema vaganja u odabranom razdoblju.':'Prikaz pojedinačnog mjerenja.'}</span>
-       {:else}
-         <span>Broj mjerenja: {filteredWeight.length}</span>
-         {#if change!==null}<span>{change>0?'+':''}{fmt(change,1)} kg u odnosu na prvo vaganje u razdoblju</span>{/if}
-       {/if}
-     </div>
-   {:else if weight.status!=='available'}
-     <p class="quiet">Garminova vaganja trenutačno nisu dostupna.</p>
-   {:else}
-     <p class="quiet">Nema spremljenih Garminovih vaganja do odabranog datuma.</p>
-   {/if}
-   <div hidden={!filteredWeight.length}><div id="nutrition-weight-chart"></div></div>
-   <WeightGoals bind:goals refresh={goalRefresh}/>
- </article>
- <div class="panel nutrition-wide range">
-   <fieldset aria-labelledby="trends-period">
-     <header>
-       <h3 id="trends-period">Razdoblje trendova</h3>
-       <span aria-live="polite">{formatDate(start)} – {formatDate(date)}</span>
-     </header>
-     <div class="periods">
-       {#each periods as option,index (option.label)}
-         <button type="button" class="btn" aria-pressed={periodIndex===index} onclick={()=>periodIndex=index}>{option.label.split(' ')[0]} <span>{option.label.split(' ')[1]}</span></button>
-       {/each}
-     </div>
-   </fieldset>
+ let detail=$state(''),selected=$state(''),fromSwap=$state(false);
+ const stats=$derived(energyStats(energyPoints));
+ const goalPoints=$derived(energyPoints.filter(d=>d.intake!==null&&d.goal!==null));
+ const avgGoal=$derived(goalPoints.length?goalPoints.reduce((a,d)=>a+d.goal!,0)/goalPoints.length:null);
+ const count=$derived(all.filter(d=>closed(d,today)).length);
+ const focus=$derived(days.find(d=>d.date===selected)??(confirmed||omitted===date?days.at(-1):days.find(d=>d.date===date)));
+ const selectedDay=$derived(focus?.date??date);
+ const daily=$derived.by(():Energy|null=>{
+   if(energy?.date===selectedDay)return energy;
+   const source=periodIndex===0?energy?.history:expenditure?.history;
+   const row=source?.find(r=>r.date===selectedDay);
+   if(!row&&!source)return null;
+   return {date:selectedDay,status:row?.totalCalories==null?'unavailable':'available',source:'Garmin',fetchedAt:null,
+     totalCalories:row?.totalCalories??null,activeCalories:row?.activeCalories??null,restingCalories:row?.restingCalories??null,
+     localEstimate:null,provisional:selectedDay===today||!!row?.provisional};
+ });
+ const shortFormat=new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'short',timeZone:'UTC'});
+ const short=(d:string)=>shortFormat.format(new Date(d+'T12:00Z'));
+ const rollTo=$derived([0,1,2,3,4].find(i=>historyThroughDate.filter(d=>d.date>=rangeStart(date,i)).length>=2));
+ function setFilter(v:boolean){confirmed=v;omitted=null;selected=''}
+ function toggle(id:string){detail=detail===id?'':id}
+ function step(i:number){if(focus)selected=days[days.indexOf(focus)+i]?.date??selected}
+ function jumpTo(selector:string){
+   const el=host.querySelector<HTMLElement>(selector);
+   el?.focus({preventScroll:true});el?.scrollIntoView({block:'start'});
+ }
+ async function viewDiary(day:string){selected=day;fromSwap=true;await tick();jumpTo('.day')}
+ const span=$derived(1+Math.round((Date.parse(date)-Date.parse(start))/86400000));
+ const oldEnd=$derived(shift(start,-1));
+ const oldStart=$derived(shift(start,-span));
+ function paired(points:ReturnType<typeof dailyEnergy>){
+   const x=energyStats(points.filter(p=>p.balance!==null));
+   return [x.intake,x.spent,x.count?x.cumulative!/x.count:null,x.count] as const;
+ }
+ const present=$derived(paired(energyPoints));
+ let prior=$state<ReturnType<typeof paired>|null>(null),priorFailed=$state(false);
+ const formatDiff=(n:number|null)=>n==null?'—':(Math.round(n)>0?'+':'')+fmt(n);
+ $effect(()=>{
+   if(detail!=='compare')return;
+   void revision;
+   prior=null;priorFailed=false;
+   const request=new AbortController();
+   const query=new URLSearchParams({start:oldStart,end:oldEnd});
+   const asOf=today;
+   void Promise.all([
+     nutritionApi<DiaryDay[]>('/analytics?'+query+'&summary=true&trendDetails=true','GET',undefined,request.signal),
+     nutritionApi<TrendSource<NonNullable<Energy['history']>[number]>>('/trends/expenditure?'+query+'&sumComponents=true','GET',undefined,request.signal)
+   ]).then(([rows,history])=>{
+     if(!request.signal.aborted)prior=paired(dailyEnergy(rows,history.history,null,{today:asOf,recordedOnly:true}));
+   }).catch(()=>{if(!request.signal.aborted)priorFailed=true});
+   return ()=>request.abort();
+ });
+</script>
+{#snippet arrow(dir:string)}
+ <svg class={'chev '+dir} width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+{/snippet}
+{#snippet icon(what:string)}
+ <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+ {#if what==='fire'}<path d="M12 22c4 0 7.5-2.9 7.5-7.5C19.5 9 15 4 11 2c1.3 5.2-3 6.8-3.1 10-1.6-.9-2.2-2-2.3-3.4C2 14 4 22 12 22Z"/><path d="M12 22a3.3 3.3 0 0 1-3.2-3.3c0-1.6 1.3-3.2 3.7-5.3.4 2.4 2.6 3.2 2.6 5.3A3.3 3.3 0 0 1 12 22Z"/>
+ {:else if what==='mass'}<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 8q5-4 10 0l-2 4H9Z M12 12l1-3"/>
+ {:else if what==='calendar'}<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v7m10-4v7M3 10h18"/>
+ {:else}<path d="M3 7h17l-4-4M21 17H4l4 4"/>{/if}
+ </svg>
+{/snippet}
+
+<div class="trends" bind:this={host}>
+ <div class="pagebar">
+  <button class="shortcut" onclick={()=>jumpTo('#zamjena')} disabled={!days.length}>Zamjena obroka {@render arrow('down')}</button>
+  <div class="datepick">
+   <button onclick={()=>onDate(shift(date,-1))} aria-label="Prethodni datum">{@render arrow('left')}</button>
+   <label>{@render icon('calendar')}{date===today?'Danas · ':''}{formatDate(date)}<input type="date" max={today} aria-label="Završni datum" value={date} onchange={e=>{const d=e.currentTarget.value;if(d&&d<=today)onDate(d);else e.currentTarget.value=date}}/></label>
+   <button onclick={()=>onDate(shift(date,1))} aria-label="Sljedeći datum" disabled={date>=today}>{@render arrow('right')}</button>
+  </div>
  </div>
- {#if diaryFailed}<p class="nutrition-wide error" role="alert">Dnevni zbrojevi trenutačno nisu dostupni.</p>
- {:else if sourceDays===null}<p class="nutrition-wide quiet" role="status">Učitavam dnevne zbrojeve…</p>{/if}
- <article class="panel nutrition-wide composition">
-   {#if sourceDays && !diaryFailed}
-   {#key start+date}<TrendComparison {all} {days} {subset} {subsetPoints} {reported} {today} points={energyPoints}
-     bind:metricKey bind:confirmed bind:omitted/>{/key}
+ <article class="panel composition" aria-labelledby="tit">
+   <div class="line title"><h3 id="tit">Energija i sastav prehrane</h3>
+   <div class="segments filter" role="group" aria-label="Obuhvat">
+    <button disabled={!count} aria-pressed={confirmed&&!!count} onclick={()=>setFilter(true)}>Potvrđeni · {count}</button>
+    <button aria-pressed={!confirmed||!count} onclick={()=>setFilter(false)}>Svi dani · {all.length}</button>
+   </div></div>
+   <div class="line mainrange">
+    <div class="periods segments" role="group" aria-label="Razdoblje trendova">
+     {#each periods as option,index (option.label)}
+       <button aria-pressed={periodIndex===index} onclick={()=>periodIndex=index}>{option.label.split(' ')[0]} <span>{option.label.split(' ')[1]}</span></button>
+     {/each}
+    </div>
+    <span class="dates" aria-live="polite">{short(start)} – {formatDate(date)}</span>
+   </div>
+   {#if diaryFailed}<p class="error" role="alert">Dnevni zbrojevi trenutačno nisu dostupni.</p>
+   {:else if sourceDays===null}<p class="quiet" role="status">Učitavam dnevne zbrojeve…</p>
+   {:else if !all.length}<p class="quiet">Nema zapisa za ovo razdoblje.</p>
+   {:else}
+   <WeeklyEnergyTrend week={stats}/>
+   <div class="line kpi-foot">
+    <button class="stat-note" aria-expanded={detail==='basis'} onclick={()=>toggle('basis')}>Prosječni cilj <b>{fmt(avgGoal)} kcal</b><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v7M10 6v.2"/></svg></button>
+    <button class="text-btn" aria-expanded={detail==='compare'} onclick={()=>toggle('compare')}>{@render icon('compare')}Usporedi razdoblja {@render arrow(detail==='compare'?'up':'down')}</button>
+   </div>
+   {#if detail==='basis'}
+    <div class="reveal compare">
+     <h3>Kako se računa sažetak?</h3>
+     <p>Prosječni cilj uzima u obzir kalorijski cilj koji je vrijedio svakog dana s evidentiranim unosom. Za unos i potrošnju broje se dostupni dani.</p>
+     <p>Bilanca je razlika unosa i potrošnje. Zbrajaju se samo završeni dani s potvrđenim dnevnikom i poznatom potrošnjom. Procjena za tekući dan ostaje odvojena.</p>
+    </div>
+   {/if}
+   {#if detail==='compare'}
+   <div class="reveal compare">
+     <h3>Usporedba dnevnih prosjeka</h3>
+     <p class="quiet">Samo završeni dani s potvrđenim unosom i potrošnjom. Oba razdoblja imaju po {span} dana.{omitted?' Odabrani dan privremeno je izuzet.':''}</p>
+     <div class="compare-dates"><span>Prije · {formatDate(oldStart)} – {formatDate(oldEnd)}</span><span>Odabir · {formatDate(start)} – {formatDate(date)}</span></div>
+     {#if priorFailed}<p role="alert">Usporedba nije dostupna.</p>
+     {:else if !prior}<p role="status">Učitavam prethodno razdoblje…</p>
+     {:else}
+     <div class="matrix">
+       <div><small>kcal/dan</small><span>Prije</span><b>Odabir</b><small>Razlika</small></div>
+       {#each ['Unos','Potrošnja','Bilanca'] as name,i}
+       <div><span>{name}</span><span>{i===2?formatDiff(prior[i]):fmt(prior[i])}</span><b>{i===2?formatDiff(present[i]):fmt(present[i])}</b><b>{formatDiff(prior[i]!=null&&present[i]!=null?present[i]!-prior[i]!:null)}</b></div>
+       {/each}
+       <div><small>Dana</small><span>{prior[3]}</span><span>{present[3]}</span><small></small></div>
+     </div>
+     {/if}
+   </div>
+   {/if}
+   {/if}
+   <div class="contexts">
+    <button class="context" aria-expanded={detail==='daily'} onclick={()=>toggle('daily')}>
+     <span class="ico">{@render icon('fire')}</span>
+     <span class="context-text"><b>Dnevna potrošnja</b><small>{selectedDay===today?'Danas · dosad':short(selectedDay)+(daily?.totalCalories==null?'':' · cijeli dan')}</small></span>
+     <span class="context-n">{fmt(daily?.totalCalories)} <small>kcal</small></span>{@render arrow(detail==='daily'?'up':'down')}
+    </button>
+   {#if detail==='daily'}
+    <div class="reveal">
+     <div class="line">
+      <h3>{selectedDay===today?'Danas · ':''}{formatDate(selectedDay)}</h3>
+      <div class="datepick">
+        <button aria-label="Prethodni dan potrošnje" disabled={!focus||focus===days[0]} onclick={()=>step(-1)}>{@render arrow('left')}</button>
+        <button disabled={selectedDay===today} onclick={()=>{onDate(today);setFilter(false)}}>Danas</button>
+        <button aria-label="Sljedeći dan potrošnje" disabled={focus===days.at(-1)} onclick={()=>step(1)}>{@render arrow('right')}</button>
+      </div>
+     </div>
+     <TrendEnergy date={selectedDay} energy={daily} diary={selectedDay===date?diary:focus??null}/>
+     <button class="text-btn" disabled={!focus} onclick={()=>jumpTo('.day')}>Prikaži obroke tog dana {@render arrow('down')}</button>
+    </div>
+   {/if}
+    <button class="context" aria-expanded={detail==='mass'} onclick={()=>toggle('mass')}>
+     <span class="ico">{@render icon('mass')}</span>
+     <span class="context-text"><b>Tjelesna masa</b><small>{latest?short(latest.date):weight?"Bez mjerenja":"Učitavam…"}{showSingleReference?' · izvan razdoblja':change!==null?' · '+(change>0?'+':'')+fmt(change,1)+' kg':latest?' · jedno vaganje':''}</small></span>
+     <span class="context-n">{fmt(latest?.weightKg,1)} <small>kg</small></span>{@render arrow(detail==='mass'?'up':'down')}
+    </button>
+   <div hidden={detail!=='mass'} class="reveal weight">
+    <div class="line"><h3>Vaganja · {period.label}</h3>{#if latest}<span class="quiet">Garmin · <time datetime={latest.date}>{formatDate(latest.date)}</time></span>{/if}</div>
+    {#if !weight}<p role="status">Učitavam Garminova vaganja…</p>
+    {:else if !latest}<p>{weight.status==='available'?'Nema spremljenih Garminovih vaganja do odabranog datuma.':'Garminova vaganja trenutačno nisu dostupna.'}</p>
+    {:else if weight.historyAvailable===false}<p><b>{fmt(latest.weightKg,1)} kg</b> · Povijest za odabrano razdoblje trenutačno nije dostupna.</p>
+    {:else if showSingleReference}
+     <p>Nema vaganja u odabranom razdoblju. Posljednja izmjerena masa iznosila je <b>{fmt(latest?.weightKg,1)} kg</b>.</p>
+     {#if rollTo!=null}<button class="text-btn" onclick={()=>periodIndex=rollTo!}>Prikaži razdoblje s vaganjima · {periods[rollTo].label} {@render arrow('right')}</button>{/if}
+    {:else}
+     <div class="mass-grid">
+      <span>Prvo vaganje<b>{fmt(filteredWeight[0].weightKg,1)} kg</b></span>
+      <span>Posljednje<b>{fmt(latest?.weightKg,1)} kg</b></span>
+      <span>Promjena<b>{change==null?'—':(change>0?'+':'')+fmt(change,1)+' kg'}</b></span>
+     </div>
+     <small>Broj mjerenja · {filteredWeight.length}{change==null?' · Za trend su potrebna barem dva vaganja.':''}</small>
+    {/if}
+    <div hidden={!filteredWeight.length}><div id="nutrition-weight-chart"></div></div>
+    <WeightGoals bind:goals refresh={goalRefresh}/>
+
+   </div>
+   </div>
+   {#if days.length}
+   <TrendComparison {all} {days} {subset} {subsetPoints} {reported} {today} points={energyPoints}
+     bind:metricKey bind:confirmed bind:omitted bind:selected backToPattern={fromSwap?()=>jumpTo('#zamjena'):null}/>
    {/if}
    <header class="chart-heading"><h3>{metric.label} · {period.label}</h3><span>{groupedLabel??'Po danima'} · {unitFor(metric.key)}</span></header>
    <div id="nutrition-macro-chart"></div>
@@ -246,42 +375,143 @@
        <p class="quiet">Usporedba za {balance.available} / {days.length} dana</p>
      </div>
    </div>
-   <details class="nutrition-details" open>
-     <summary>Graf kalorijskih razlika</summary>
-     <p class="quiet">Iznad nule unos je veći od cilja ili potrošnje. Ispod nule unos je manji. Privremena Garminova potrošnja ne ulazi u usporedbu.</p>
-     <div id="nutrition-balance-chart"></div>
-   </details>
    </section>
+   {#if days.length}
+    <MealSwap {days} points={energyPoints} {today} {omitted} {selectedDay} period={period.label} {viewDiary}
+     toTop={()=>jumpTo('.shortcut')} onDate={d=>selected=d} refreshKey={sourceRefresh}/>
+   {/if}
  </article>
 </div>
 
 <style>
- .trends {container-type:inline-size;font-variant-numeric:tabular-nums}
- header {display:flex;align-items:baseline;gap:.25rem .75rem;justify-content:space-between;flex-wrap:wrap;margin-bottom:.85rem}
- header h3 {margin:0}
- header span,.weight-summary span {font-size:var(--text-detail);color:var(--muted)}
- .weight-summary {display:flex;align-items:center;gap:.35rem 1rem;flex-wrap:wrap}
- .weight-summary strong {line-height:1.15;white-space:nowrap}
- .range fieldset {border:0;padding:0;margin:0;min-width:0}
- .periods {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:.25rem;gap:.2rem;background:var(--bg);border-radius:.9rem}
- .periods button {padding:.25rem .1rem;border:1px solid transparent;color:var(--muted);background:transparent;font-weight:600;line-height:1.25}
- .chart-heading {padding-top:1rem;border-top:1px solid var(--line);margin-top:1.5rem}
- .periods [aria-pressed=true] {
-   border-color:color-mix(in srgb,var(--cyan) 40%,var(--line));color:var(--cyan);
-   background:color-mix(in srgb,var(--cyan) 8%,var(--surface));box-shadow:inset 0 -2px var(--cyan)}
- .periods button:hover {border-color:var(--cyan)}
- .energy-comparison {margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}
- .energy-comparison h4,.energy-results h5,.energy-results p {margin:0}
- .energy-results {margin:.9rem 0;gap:1.2rem}
- .energy-results>div {display:grid;gap:.3rem;align-content:start;padding-left:.9rem;border-left:3px solid var(--cyan)}
- .energy-results>div+div {border-color:var(--mint)}
- .energy-results h5 {font-size:.9rem;color:var(--muted);font-weight:500}
- .energy-results strong {font-size:1.1rem;line-height:1.28}
- .energy-comparison details {border-top:1px solid var(--line)}
- .energy-comparison summary {align-items:center}
- .energy-comparison summary::after {content:'+';color:var(--cyan);font-size:1.2rem}
- .energy-comparison details[open] summary::after {content:'−'}
- .chart-key {margin-top:.7rem}
+button{min-height:44px;min-width:0;border:1px solid transparent;cursor:pointer;border-radius:10px;font:inherit;color:inherit;background:transparent}
+.line,.pagebar,.datepick,.datepick label,.text-btn,.chart-heading{display:flex;align-items:center;justify-content:space-between;gap:.45rem .8rem;flex-wrap:wrap}
+.pagebar{margin-bottom:13px;font-size:.85rem}
+.datepick{gap:1px;flex-wrap:nowrap}
+.datepick label,.datepick button{display:inline-flex;align-items:center;justify-content:center;position:relative;font-size:.83rem;border:1px solid transparent;gap:8px;font-weight:540}
+.datepick button{min-width:44px;padding:0 6px;color:var(--cyan)}
+.datepick label{padding:0 5px}
+.datepick label svg{width:17px;color:var(--cyan)}
+.datepick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.datepick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer}
+.chev{flex-shrink:0;color:var(--cyan)}.chev.down{transform:rotate(90deg)}.chev.left{transform:rotate(180deg)}.chev.up{transform:rotate(-90deg)}
+.segments{display:flex;background:var(--bg);border-radius:13px;gap:2px;padding:3px}
+.segments button{font-weight:560;font-size:.84rem;border-color:transparent;color:var(--muted);padding:4px 11px}
+.segments button[aria-pressed=true]{color:var(--cyan);background:#19303b;border-color:#2d4857}
+.segments.periods button[aria-pressed=true]{box-shadow:inset 0 -2px var(--cyan)}
+.mainrange{margin:14px 0 17px;border-bottom:1px solid var(--line);padding-bottom:16px}
+.periods{flex:1}
+.periods button{flex:1;white-space:nowrap;padding:4px 5px}
+.dates{margin-left:auto}
+.kpi-foot{font-size:.82rem;color:var(--muted);margin:3px 0 7px;gap:0 .5rem}
+.kpi-foot b{color:var(--text);font-weight:550}
+button.text-btn{color:var(--cyan);border-color:transparent;gap:6px;padding:3px 0;font-weight:570;font-size:.82rem}
+button.text-btn:hover{border-color:transparent;text-decoration:underline;background:transparent}
+.text-btn svg{width:16px}
+.contexts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.context{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;text-align:left;align-items:center;background:#101e26;min-height:70px;padding:10px 12px}
+.context[aria-expanded=true]{border-color:#51899b;background:#162c36}
+.context b,.context small{display:block}
+.context .ico{display:grid;place-items:center;color:var(--cyan)}
+.context:nth-of-type(2) .ico{color:var(--mint)}
+.context-text b{font-size:.9rem;font-weight:600}
+.context-text small{margin-top:2px;font-size:.78rem}
+.context-n{font-size:1.13rem;line-height:1.28;white-space:nowrap;letter-spacing:-.02em;font-weight:655;text-align:right}
+.context-n small{display:inline;font-size:.77rem;letter-spacing:0}
+.reveal{border-radius:12px;background:#0b161d;margin-top:8px;padding:clamp(12px,2cqi,19px);font-size:.9rem}
+.compare{margin:0 0 10px}
+.mass-grid{display:grid;grid-template-columns:repeat(3,1fr);margin:14px 0 3px;gap:4px}
+.mass-grid span{color:var(--muted);font-size:.8rem}
+.mass-grid b{display:block;font-size:1.08rem;color:var(--text)}
+.matrix>div{display:grid;grid-template-columns:1.1fr 1.4fr 1.4fr .88fr;gap:5px;text-align:right;padding:.55rem 0;align-items:center;border-bottom:1px solid var(--line);font-size:.89rem}
+.matrix>div>*:first-child{text-align:left}
+.matrix>div:first-child,.matrix>div:last-child{font-size:.78rem;color:var(--muted)}
+.matrix>div:last-child{border:0}
+.matrix>div b:last-child{color:var(--cyan)}
+.chart-heading{padding-top:1rem;border-top:1px solid var(--line);margin:1rem 0 .85rem}
+.chart-heading h3{font-size:1.13rem}
+.chart-heading span{font-size:.83rem;color:var(--muted)}
+.energy-comparison{border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
+.energy-results{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:14px}
+.energy-results>div{padding-left:12px;border-left:3px solid var(--cyan)}
+.energy-results>div+div{border-color:var(--mint)}
+.energy-results h5{font-size:.89rem;color:var(--muted);margin-bottom:3px}
+.energy-results strong{font-size:1.05rem}
+@container(max-width:50rem){
+ .mainrange{gap:6px}.dates{font-size:.79rem}
+ .periods button{font-size:.8rem}
+ .context{gap:8px;padding:10px}
+}
+@container(max-width:46rem){
+ .mainrange{display:grid;grid-template-columns:1fr}.dates{margin:0 auto}
+ .contexts{grid-template-columns:1fr;gap:6px}
+ .context{padding:8px 12px;min-height:62px;gap:12px}
+ .title{gap:10px}
+ .segments.filter{width:100%}.filter button{flex:1}
+}
+@container(max-width:38rem){
+ .pagebar{margin-bottom:7px;gap:0;font-size:.79rem}
+ .pagebar label{font-size:.77rem}
+ .mainrange{margin:8px 0 12px;padding-bottom:9px}
+ .composition{border-radius:14px}
+ .periods button{white-space:normal;line-height:1.2;padding:3px 1px}
+ .periods button span{display:block;font-size:.74rem}
+ .segments.filter button{padding:4px 2px;font-size:.81rem}
+ .energy-results{grid-template-columns:1fr}
+ .context-n{font-size:1.03rem}
+ .context-text small{font-size:.75rem}
+ .context-text b{font-size:.85rem}
+ .context{gap:7px;padding:8px 9px}
+ .context svg{width:18px}
+ .context .chev{width:14px}
+ .kpi-foot,.kpi-foot .text-btn{font-size:.75rem}
+ .kpi-foot{margin:5px 0 8px;gap:0}
+ .matrix>div{font-size:.79rem}.matrix>div:first-child,.matrix>div:last-child,.matrix small{font-size:.72rem}
+ .title h3{font-size:1.13rem}
+ .matrix>div{grid-template-columns:1.15fr 1fr 1fr .95fr}
+ .matrix>div:first-child>*{max-width:68px;justify-self:end}
+ .matrix>div:first-child>*:first-child{justify-self:start}
+ .chart-heading h3{font-size:1rem}
+ .reveal h3{font-size:.95rem}
+}
+@container(max-width:28rem){
+ .kpi-foot .text-btn svg:first-child{display:none}
+ .kpi-foot .text-btn{margin-left:auto}
+ .context-n small{display:block}
+ .mass-grid b{font-size:.93rem}
+ .matrix>div{gap:3px;overflow-wrap:anywhere}
+}
+@container(max-width:22rem){
+ .kpi-foot{margin:10px 0 2px}.kpi-foot .text-btn{margin:0 auto}
+ .context .ico{display:none}.context{grid-template-columns:1fr auto auto}
+ .context-text small{font-size:.72rem}
+ .reveal{padding:9px}
+ .datepick{gap:0}
+ .matrix>div{font-size:.74rem}
+ .title h3{font-size:1.03rem}
+ .dates{font-size:.73rem}
+}
+.trends{container-type:inline-size;font-variant-numeric:tabular-nums;min-width:0;--violet:#beafff;--mint:#86e2b9}
+.composition{display:block;min-width:0}
+.title h3{margin:0;font-size:clamp(1.05rem,3cqi,1.35rem)}
+.trends button:disabled{opacity:.5;cursor:default}
+.trends button:focus-visible,.datepick label:focus-within{outline:2px solid var(--cyan);outline-offset:2px}
+.shortcut,.stat-note{display:inline-flex;align-items:center;gap:6px;color:var(--cyan);padding:2px}
+.stat-note{color:var(--muted)}
+.stat-note b{color:var(--text)}
+.contexts .reveal{margin:0;grid-column:1/-1;min-width:0}
+.context[aria-expanded=true]{grid-row:1}
+.contexts .context{grid-row:1}
+.contexts .reveal :global(.daily-energy){background:transparent;padding:0;border:none}
+.contexts .reveal :global(.daily-energy .readings b),.contexts .reveal :global(.daily-energy .readings strong){font-size:1.2rem}
+.contexts .reveal :global(.daily-energy .forecast){padding:.75rem}
+.compare p,.weight p{margin:8px 0}
+.mainrange .dates,.weight small,.chart-heading span{font-size:var(--text-caption);color:var(--muted)}
+.periods{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));flex:1}
+.context{width:100%}
+.chart-key{margin-top:.7rem}
+@container(max-width:46rem){.contexts .context{grid-row:auto}}
+@container(max-width:28rem){.pagebar{justify-content:center}.pagebar .datepick{width:100%;justify-content:space-between}.shortcut{order:2}.segments button{overflow-wrap:anywhere}}
  /* Keep all four kcal columns together. Date and diary status head each day. */
  @container (max-width:44rem) {
   .weekly :global(.chart-data-table) {min-width:0;display:block;font-variant-numeric:tabular-nums}
@@ -293,13 +523,5 @@
   .weekly :global(td:nth-child(6)) {grid-column:3/5;grid-row:1;text-align:right;padding-right:.5rem;color:var(--muted)}
   .weekly :global(td:last-child) {grid-column:1/-1;text-align:left;padding-inline:.5rem}
   .weekly :global(td.empty-context) {display:none}
- }
- @container (max-width:36rem) {
-  .periods button {font-size:.87rem;display:block}
-  .periods button span {display:block;font-weight:500;font-size:.8rem}
- }
- @container (max-width:20rem) {
-  .periods {display:flex;flex-wrap:wrap}
-  .periods button {flex:1 1 30%}
  }
 </style>

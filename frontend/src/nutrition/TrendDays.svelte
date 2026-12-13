@@ -3,9 +3,9 @@
  import {display,percentage} from '../lib/energyBalance';
  import {byMeal,contributions,dayLabel,grams,metricNumber,metricText,type Summary} from '../lib/trendComparison';
 
- let {summary,today,selected=$bindable(),omitted,restore,omit,hasToday,onToday}:
+ let {summary,today,selected=$bindable(),omitted,restore,omit,hasToday,onToday,backToPattern}:
    {summary:Summary;today:string;selected:string;omitted:string|null;restore:()=>void;
-   omit:(date:string)=>void;hasToday:boolean;onToday:()=>void}=$props();
+   backToPattern:(()=>void)|null;omit:(date:string)=>void;hasToday:boolean;onToday:()=>void}=$props();
  let relative=$state(true);
  const rows=$derived(summary.rows);
  const day=$derived(rows.find(r=>r.date===selected)??rows.find(r=>r.date===today)??
@@ -89,8 +89,9 @@
    </button>
   {/each}
  </div>
- <div class="day">
+ <div tabindex="-1" class="day">
    <div class="top">
+    {#if backToPattern}<button type="button" onclick={backToPattern}>← Natrag na zamjenu obroka</button>{/if}
     <div><h4>{day.date===today?'Danas · ':''}{dateFormat.format(new Date(day.date+'T12:00Z'))}</h4>
      <small>{day.date===today?'Stanje dosad':day.date>today?'Budući dan':day.final?'Potvrđen dnevnik':'Nepotvrđen dnevnik'}{day.day.calorieGoalProvisional?' · privremeni cilj':''}</small></div>
     {#if day.date!==today&&hasToday}<button type="button" onclick={onToday}>Danas</button>{/if}

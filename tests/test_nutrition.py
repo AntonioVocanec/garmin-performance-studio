@@ -98,6 +98,50 @@ class NutritionTests(unittest.TestCase):
         return self.service.save_recipe(Recipe(name='Fiber example', portions=portions,
                                                ingredients=ingredients).model_dump())
 
+    def test_fiber_zero_and_same_usda_source(self):
+        from decimal import Decimal
+        from nutrition.fiber import declared, recipe_references
+        from nutrition.providers.usda import food_from_usda
+        base = dict(description='Food', fdcId=123, dataType='Branded', servingSize=20, servingSizeUnit='g')
+        label = dict(labelNutrients={'fiber': {'value': 0}})
+        def read(rows, **extra):
+            return food_from_usda(dict(base, foodNutrients=rows, **extra), 123, 'label').nutrients.fiber
+        zero = dict(nutrient=dict(id=1079, name='Fiber', unitName='g'), amount=0)
+        self.assertEqual(read([zero]), 0)
+        self.assertEqual(read([], **label), 0)
+        self.assertIsNone(read([]))
+        self.assertIsNone(read([zero, dict(zero, amount=3)], **label))
+        self.assertEqual(read([dict(zero, amount=3)], **label), 3)
+        info = dict(basis='100g', usda={'description':'SALT','dataType':'Branded'},
+                    originalValues=[dict(nutrientId='1079', value=0, unit='g')])
+        self.assertEqual(declared({}, info), '0')
+        food = dict(nutritionData=info, unit='g', name='Test', sourceId='2120877')
+        self.assertEqual(recipe_references([food], [Decimal(4)], [{'fiber':None}], 2), {})
+        info['originalValues'] = []
+        self.assertIsNone(declared({}, info))
+        estimate = recipe_references([food], [Decimal(4)], [{'fiber':None}], 2)
+        self.assertEqual(estimate['withReferences'], '0')
+        self.assertEqual(estimate['references'][0]['fdcId'], 173468)
+        self.assertEqual(recipe_references([dict(food, sourceId='111')], [Decimal(4)], [{'fiber':None}], 2), {})
+        self.assertEqual(recipe_references([food], [Decimal(4)], [{'fiber':'0'}], 2), {})
+
+    def test_fiber_zero_is_complete_in_meal_and_trends(self):
+        day = self.service.today()-timedelta(days=1)
+        recipe = self.fiber_recipe([0, 0], portions=2)
+        preview = recipe['nutritionPerPortion']
+        self.assertFalse(preview['partial']['fiber'])
+        self.assertEqual(preview['fiberInfo']['covered'], 2)
+        self.assertEqual(preview['nutrients']['fiber'], '0')
+        self.service.log('fiber-zero', Log(date=day,meal='lunch',kind='recipe',
+            quantity=1,sourceId=recipe['versionId'],consumeInventory=False).model_dump())
+        with self.connection() as db:
+            meal = self.service.diary(db,day)['mealFiber']['lunch']
+            point = self.service.trend_days(db,day,day,trend_details=True)[0]
+            self.assertEqual(meal['knownSum'], '0')
+            self.assertFalse(meal['partial'])
+            self.assertEqual(point['nutrients']['fiber'], '0')
+            self.assertEqual(point['items'][0]['missingFiber'], [])
+
     def test_fiber_frozen_recipe_edit_repeat_and_reversal(self):
         day = self.service.today()-timedelta(days=1)
         recipe = self.fiber_recipe([8,3,2,None])

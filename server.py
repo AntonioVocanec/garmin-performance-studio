@@ -4285,7 +4285,8 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "energyHistory": [
                 {"date": day.isoformat(),
                  "totalCalories": _summary_number(rows, "calories", "burnedTotal"),
-                 "activeCalories": _summary_number(rows, "calories", "burnedActive")}
+                 "activeCalories": _summary_number(rows, "calories", "burnedActive"),
+                 **({"restingCalories": rest} if (rest := _summary_number(rows, "calories", "burnedResting")) is not None else {})}
                 for day, rows in sorted(summary_rows.items())
             ],
             "healthSnapshot": health_snapshot,

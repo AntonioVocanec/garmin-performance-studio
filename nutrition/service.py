@@ -101,6 +101,7 @@ class NutritionService:
                 if n['nutrient'].startswith('micro:'):micros[n['nutrient'][6:]]={'value':text(decimal(n['value'])),'unit':n['unit']}
                 else:nutrients[n['nutrient']] = text(decimal(n['value']))
         metadata = json.loads(v[0]['metadata_json']) if v and v[0]['metadata_json'] else {}
+        nutrients['fiber'] = fiber.declared(nutrients, metadata)
         comparable, status = comparison(nutrients, metadata)
         return {'id': f['id'], 'name': f['name'], 'state': f['state'], 'unit': f['unit'], 'version': f['version'], 'gramsPerUnit': text(decimal(f['grams_per_unit'])) if f['grams_per_unit'] else None, 'minimumQuantity': text(decimal(f['minimum_quantity'])), 'allergens': json.loads(f['allergens_json']), 'allergensKnown':bool(f['allergens_known']),'dietaryTags':json.loads(f['dietary_tags_json']), 'micronutrients':micros, 'nutrients': nutrients, 'source': v[0]['source'] if v else None, 'sourceId': v[0]['source_id'] if v else None, 'nutritionVersionId': v[0]['id'] if v else None,'retrievedAt':v[0]['retrieved_at'] if v else None,
                 'nutritionData':metadata, 'comparableNutrients':comparable, 'carbComparison':status}
@@ -261,7 +262,8 @@ class NutritionService:
             quantity = Decimal(ingredient['quantity'])
             factor = nutrition_factor(quantity, food)
             micros = food_micros(food, quantity)
-            parts.append(scaled(food['nutrients'],factor) if factor is not None else {k:None for k in KEYS})
+            values = dict(food['nutrients'], fiber=fiber.declared(food['nutrients'], food.get('nutritionData') or {}))
+            parts.append(scaled(values,factor) if factor is not None else {k:None for k in KEYS})
             micro_parts.append(micros)
             detail_parts.append(recipe_detail_nutrients(food, factor, micros))
             comparable_parts.append(scaled(comparable_snapshot(food), factor) if factor is not None else {k:None for k in KEYS})
@@ -276,6 +278,8 @@ class NutritionService:
         comparable = total(comparable_parts)
         portions = Decimal(data['portions'])
         nutrition_per_portion = self._recipe_nutrition_preview(parts, comparable_parts, micro_parts, detail_parts, statuses, portions)
+        nutrition_per_portion['fiberInfo'].update(fiber.recipe_references(
+            foods, (Decimal(i['quantity']) for i in data['ingredients']), parts, portions))
         return {**data,'id':v['recipe_id'],'versionId':v['id'],'version':v['version_number'],'nutrients':nutrients,'perPortion':scaled(nutrients,1/Decimal(data['portions'])),'cost':text(cost) if cost_complete else None,'costPerPortion':text(cost/Decimal(data['portions'])) if cost_complete else None,'nutritionComplete':all(nutrients[k] is not None for k in ('kcal','protein','carbs','fat')),'priceSources':price_sources,
                 'ingredientSources': [ingredient_source(food) for food in foods],
                 'nutritionPerPortion': nutrition_per_portion,
@@ -504,6 +508,7 @@ class NutritionService:
 
     def recipe_portion_preview(self, db, ingredients, portions, automatic=None):
         parts, comparable_parts, micro_parts, detail_parts, statuses = [], [], [], [], []
+        foods = []
         for ingredient in ingredients:
             food = (automatic or {}).get(ingredient.foodId)
             if food:
@@ -513,13 +518,17 @@ class NutritionService:
                         'carbComparison': status}
             else:
                 food = self.food(db, ingredient.foodId)
+            foods.append(food)
             nutrients, comparable, micros, factor = self._food_nutrients(food, ingredient.quantity)
             parts.append(nutrients)
             comparable_parts.append(comparable)
             micro_parts.append(micros)
             detail_parts.append(recipe_detail_nutrients(food, factor, micros))
             statuses.append(food['carbComparison'] if factor is not None else 'unavailable')
-        return self._recipe_nutrition_preview(parts, comparable_parts, micro_parts, detail_parts, statuses, portions)
+        result = self._recipe_nutrition_preview(parts, comparable_parts, micro_parts, detail_parts, statuses, portions)
+        result['fiberInfo'].update(fiber.recipe_references(
+            foods, (i.quantity for i in ingredients), parts, portions))
+        return result
 
     @staticmethod
     def _recipe_nutrition_preview(parts, comparable_parts, micro_parts, detail_parts, statuses, portions):
@@ -991,6 +1000,8 @@ class NutritionService:
             summary = self._diary_totals(day, entries, day in completed, target)
             info = fiber.aggregate(by_date.get(day, []), summary['nutrients']['fiber'])
             summary['fiberInfo'] = info
+            if info['knownSum'] is not None and not info['partial']:
+                summary['nutrients']['fiber'] = info['knownSum']
             count = logged_counts.get(day, 0)
             if count != len(entries):
                 summary['recordedKcal'] = total(entries[:count])['kcal'] if count else None

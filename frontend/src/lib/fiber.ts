@@ -1,5 +1,7 @@
 export interface FiberInfo {
   knownSum: string | null;
+  withReferences?:string;
+  references?:{fdcId:number;name:string;fiber:string;grams:string;per100g:string}[];
   partial: boolean;
   estimated: boolean;
   covered: number;
