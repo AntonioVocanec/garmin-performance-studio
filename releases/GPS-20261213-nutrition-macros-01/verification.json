@@ -1,0 +1,89 @@
+{
+  "releaseId": "GPS-20261213-nutrition-macros-01",
+  "verifiedAt": "2026-12-13T08:59:09.595403+01:00",
+  "filesPerOrigin": 163,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3495,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 41,
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "browser": {
+    "loopback": {
+      "widths": [
+        862,
+        320,
+        390
+      ],
+      "daily": true,
+      "progress": true,
+      "details": true,
+      "meal": true,
+      "mealSummary": true,
+      "dates": true,
+      "trends": true,
+      "macrosMatched": true,
+      "errors": [],
+      "nutritionWrites": 0
+    },
+    "tailscale": {
+      "widths": [
+        862,
+        320,
+        390
+      ],
+      "daily": true,
+      "progress": true,
+      "details": true,
+      "meal": true,
+      "mealSummary": true,
+      "dates": true,
+      "trends": true,
+      "macrosMatched": true,
+      "errors": [],
+      "nutritionWrites": 0
+    }
+  },
+  "qa": {
+    "backend": 446,
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "testedAndDeployedHashesMatch": true,
+    "independentBuildMatches": true,
+    "chromiumDistinctPassed": 442,
+    "chromiumSharedSuite": 434,
+    "chromiumSharedPassed": 433,
+    "chromiumRetriedSuccessfully": 0,
+    "chromiumPassedSeparately": 1,
+    "chromiumSeparateDatabases": 6,
+    "chromiumScrollPassedSeparately": 2,
+    "targetedFirefox": 26,
+    "targetedWebKit": 6,
+    "targetedMacros": 2,
+    "physicalMobile": "OPEN"
+  },
+  "sqlite": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 44,
+    "missingPreviousKeys": 0
+  },
+  "verifiedSnapshot": true,
+  "fiberAggregationComparedAcrossOrigins": true,
+  "macroAggregationComparedAcrossOrigins": true,
+  "matchedCounts": {
+    "macroDays": 16,
+    "macroMeals": 42,
+    "macroEntries": 106
+  }
+}
