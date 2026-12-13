@@ -1,0 +1,41 @@
+{
+  "releaseId": "GPS-20261213-run-patterns-01",
+  "verifiedAt": "2026-12-13T12:10:32.296869+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3977,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 137,
+  "currentRouteCount": 137,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "904a9be51f287615c25d4ad876dad540ac68f93c",
+  "tests": {
+    "pythonPassed": 556,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 74,
+    "firefoxPassed": 38,
+    "webkitPassed": 38,
+    "productionReadOnlyTests": 8,
+    "productionReadOnlyChecks": [
+      "real run interpretation and saved questions",
+      "cohort, plan, graph and wind",
+      "interval selection and consent",
+      "accepted and conflicting section roles",
+      "watch transitions, strict comparison and purpose history",
+      "consented section weather",
+      "actual repetitions, streaks, active recovery, rest, watch and different protocols"
+    ],
+    "physicalDevicesTested": false
+  }
+}
