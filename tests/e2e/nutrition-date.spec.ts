@@ -275,7 +275,7 @@ test('catalog summary stays under the pointer when initial data arrives', async(
     await held.wait;
     await route.fulfill({json:{ok:true,data:[]}});
   });
-  const summary=page.locator('summary').filter({hasText:/^Nova namirnica$/});
+  const summary=page.locator('.catalog > summary');
   try{
     await page.goto('/#nutrition-catalog');
     await waiting;
@@ -288,7 +288,7 @@ test('catalog summary stays under the pointer when initial data arrives', async(
     held.open();
     await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
     await page.mouse.up();
-    const editor=page.locator('details').filter({has:summary});
-    await expect(editor.getByRole('textbox',{name:'Naziv',exact:true})).toBeVisible();
+    await expect(page.locator('details.catalog')).not.toHaveAttribute('open','');
+    await expect(page.getByRole('searchbox',{name:'Pretraži katalog'})).toBeHidden();
   }finally{held.open()}
 });

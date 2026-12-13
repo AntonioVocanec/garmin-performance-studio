@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {mockDashboardApi} from './fixtures';
+import {mockDashboardApi,openNewDiaryFood} from './fixtures';
 
 test('catalog searches a large local collection and opens only the selected declaration',async({page},info)=>{
   await mockDashboardApi(page);
@@ -144,13 +144,13 @@ test('catalog separates the first receipt settings from nutrition edits on mobil
   },headers:{'Idempotency-Key':crypto.randomUUID()}});
   expect(response.ok(),await response.text()).toBe(true);
   const saved=(await response.json()).data;
-  await page.goto('/#nutrition-catalog');
-  const create=page.locator('.catalog-tools details').filter({hasText:'Nova namirnica'}).first();
-  await create.locator('summary').first().click();
+  await page.goto('/#nutrition-overview');
+  const create=await openNewDiaryFood(page);
   await expect(create.getByLabel('Inventarna jedinica')).toBeVisible();
   await create.getByText('Postavke zaliha · opcionalno').click();
   await expect(create.getByLabel(/Prag niske zalihe/)).toBeVisible();
-  await create.locator('summary').first().click();
+  await create.getByRole('button',{name:'Zatvori',exact:true}).click();
+  await page.locator('.quick-nav [href="#nutrition-catalog"]').click();
   await page.getByRole('searchbox',{name:'Pretraži katalog'}).fill(name);
   await page.getByRole('button',{name:'Detalji namirnice · '+name}).click();
   await page.getByRole('button',{name:'Uredi deklaraciju'}).click();

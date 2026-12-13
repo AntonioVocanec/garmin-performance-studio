@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockDashboardApi, openNutritionSection, setRecipePortions, openRecipeIngredientPicker } from './fixtures';
+import { mockDashboardApi, openNewDiaryFood, openNutritionSection, setRecipePortions, openRecipeIngredientPicker } from './fixtures';
 
 async function setup(page: Page, section = 'overview') {
   await mockDashboardApi(page);
@@ -440,13 +440,12 @@ test('nutrition chart descriptions and tables preserve missing values and zero i
 
 test('nutrition complete user flow creates food receipt recipe batch diary and shopping on mobile', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await setup(page, 'catalog');
+  await setup(page);
   await page.locator('#date').fill('2018-05-07');
   await page.locator('#date').press('Tab');
   const name = 'UX namirnica ' + crypto.randomUUID();
-  const editor = page.locator('.nutrition details').filter({ has: page.locator('summary').filter({ hasText: /^Nova namirnica$/ }) });
-  await editor.locator(':scope > summary').click();
-  await editor.getByRole('button', { name: 'Spremi', exact: true }).click();
+  const editor = await openNewDiaryFood(page);
+  await editor.getByRole('button', { name: 'Spremi i odaberi', exact: true }).click();
   expect(await editor.getByLabel('Naziv', { exact: true }).evaluate(input => (input as HTMLInputElement).validity.valueMissing)).toBeTruthy();
   await editor.getByLabel('Naziv', { exact: true }).fill(name);
   await editor.getByLabel('Izvor podataka', { exact: true }).fill('Izmišljena deklaracija');
@@ -454,12 +453,14 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
     await editor.getByLabel(label + ' na 100 g', { exact: true }).fill(value);
   }
   await editor.getByLabel('Definicija ugljikohidrata').selectOption('eu_available');
-  await editor.getByRole('button', { name: 'Spremi', exact: true }).click();
-  await expect(page.getByRole('button',{name:'Detalji namirnice · '+name,exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Zaprimi namirnicu'}).click();
+  await editor.getByRole('button', { name: 'Spremi i odaberi', exact: true }).click();
+  await page.getByRole('dialog',{name:'Dodaj obrok'}).getByRole('button',{name:'Zatvori'}).click();
+  const diaryBefore=await (await request.get('/api/nutrition/diary?date=2018-05-07')).json();
+  expect(diaryBefore.data.entries.some((entry:{name:string})=>entry.name===name)).toBe(false);
+  await go(page,'catalog');
+  await page.getByRole('button',{name:'Dopuni zalihu · '+name,exact:true}).click();
   const receipt = page.getByRole('dialog', { name: 'Prijem namirnica' });
-  await expect(receipt.getByRole('combobox', { name: 'Namirnica', exact: true })).toContainText(name);
-  await receipt.getByRole('combobox', { name: 'Namirnica', exact: true }).selectOption({ label: name + ' · g' });
+  await expect(receipt).toContainText(name);
   await receipt.getByLabel('Količina za prijem · g', { exact: true }).fill('200');
   await receipt.getByLabel('Datum stvarnog primitka').fill('2018-05-06');
   await receipt.getByLabel('Nabavna cijena ukupno · EUR').fill('4');
@@ -480,7 +481,7 @@ test('nutrition complete user flow creates food receipt recipe batch diary and s
   await expect(edit.getByLabel('Proteini · g na 100 g', { exact: true })).toHaveValue('10');
   await edit.getByRole('button', { name: 'Spremi novu verziju' }).click();
   await expect(edit).toBeHidden();
-  await expect(page.locator('.nutrition summary').filter({ hasText: /^Nova namirnica$/ })).toBeVisible();
+  await expect(page.getByRole('button',{name:'Dopuni zalihu · '+name,exact:true})).toBeVisible();
   await go(page, 'recipes');
   await page.getByText('Novi recept',{exact:true}).click();
   const recipeName = 'UX recept ' + crypto.randomUUID();

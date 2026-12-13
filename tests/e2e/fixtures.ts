@@ -676,6 +676,16 @@ export async function mockDashboardApi(page: import("@playwright/test").Page, op
 }
 
 
+export async function openNewDiaryFood(page: Page) {
+  const add = page.getByRole('button', { name: 'Dodaj unos · Doručak', exact: true });
+  await expect(add).toBeVisible();
+  await expect(add).toBeEnabled();
+  // Keyboard activation stays on the button while the energy panel above it resizes.
+  await add.press('Enter');
+  await page.getByRole('dialog', { name: 'Dodaj obrok' }).getByRole('button', { name: 'Dodaj namirnicu ručno' }).click();
+  return page.getByRole('dialog', { name: 'Nova namirnica', exact: true });
+}
+
 export async function openNutritionSection(page: Page, section: string) {
   if (section === "prep" || section === "portions") {
     await page.goto("/#nutrition-" + section);

@@ -331,7 +331,7 @@
  <NutritionLabelScanner onread={applyScannedLabel} onback={()=>scanOpen=false}/>
 {:else}
 <form class="nutrition-form" class:declaration={mode==='food' && !!food} onsubmit={save}>
- {#if mode==='food' && !food}<p class="quiet">Nutritivne vrijednosti unesi na {basisLabel}. Količinu za zalihe unosiš zasebno u Prijemu namirnica.</p>{/if}
+ {#if mode==='food' && !food}<p class="quiet">Nutritivne vrijednosti unesi na {basisLabel}. Zalihu možeš dodati nakon spremanja namirnice.</p>{/if}
  {#if barcode}
    <p>Barkod {barcode.code}{barcode.product?.brand?' · '+barcode.product.brand:''}</p>
    {#if barcode.product}

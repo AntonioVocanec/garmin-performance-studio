@@ -184,7 +184,8 @@ test('scoped bottle selection, unit change and a shortage use the displayed meal
  const breakfast=page.getByRole('region',{name:'Doručak',exact:true});
  const lunch=page.getByRole('region',{name:'Ručak',exact:true});
  await breakfast.locator('summary').filter({hasText:'Dodaci prehrani'}).click();
- await breakfast.getByText('Raspored i proizvod',{exact:true}).click();
+ const scheduled=(name:string)=>breakfast.locator('.supplement-tiles > li').filter({hasText:name});
+ await scheduled('QA prva bočica').getByText('Raspored i proizvod',{exact:true}).click();
  await breakfast.getByRole('button',{name:'Promijeni bočicu'}).click();
  const picker=page.getByRole('dialog',{name:'Promijeni proizvod ili bočicu'});
  await picker.getByRole('button',{name:/QA novi brend/}).click();
@@ -195,7 +196,7 @@ test('scoped bottle selection, unit change and a shortage use the displayed meal
  let following=await page.request.get('/api/nutrition/supplements/day/'+next);
  expect((await following.json()).data.find((item:{slotId:string})=>item.slotId===slot).bottle.id).toBe(first.id);
 
- const breakfastActions=breakfast.getByText('Raspored i proizvod',{exact:true});
+ const breakfastActions=scheduled('QA novi brend').getByText('Raspored i proizvod',{exact:true});
  if(await breakfastActions.locator('..').getAttribute('open')===null) await breakfastActions.click();
  await breakfast.getByRole('button',{name:'Promijeni bočicu'}).click();
  await picker.getByRole('button',{name:/QA prah/}).click();
@@ -204,7 +205,7 @@ test('scoped bottle selection, unit change and a shortage use the displayed meal
  await picker.getByLabel('Od danas nadalje').check();
  await picker.getByRole('button',{name:'Spremi',exact:true}).click();
  await expect(breakfast.getByText(/QA prah/)).toBeVisible();
- const action=breakfast.getByText('Raspored i proizvod',{exact:true});
+ const action=scheduled('QA prah').getByText('Raspored i proizvod',{exact:true});
  if(await action.locator('..').getAttribute('open')===null)await action.click();
  await breakfast.getByRole('button',{name:'Premjesti u drugi obrok'}).click();
  const move=page.getByRole('dialog',{name:'Premjesti u drugi obrok'});
@@ -376,6 +377,6 @@ test('supplement catalog keeps two compact columns and links to food intake', as
  await expect(list.getByRole('button',{name:'Ažuriraj deklaraciju'})).toBeVisible();
  expect(await list.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
  await page.locator('.nutrition-subnav [href="#nutrition-catalog"]').click();
- await page.getByRole('button',{name:'Zaprimi namirnicu'}).click();
- await expect(page.getByRole('dialog',{name:'Prijem namirnica'})).toBeVisible();
+ await expect(page.getByRole('searchbox',{name:'Pretraži katalog'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Zaprimi namirnicu'})).toHaveCount(0);
 });

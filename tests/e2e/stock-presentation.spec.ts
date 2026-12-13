@@ -51,11 +51,7 @@ test('both inventory sections align, preserve touch targets and use the new reci
     const s=getComputedStyle(el);
     return [s.color,s.backgroundColor,s.borderRadius,s.borderColor,s.fontWeight,s.minHeight,s.padding];
   };
-  await page.goto('/#nutrition-catalog');
-  const expected=await page.getByRole('button',{name:'Zaprimi namirnicu'}).evaluate(actionStyle);
-  await page.locator('[href="#nutrition-catalog-supplements"]').click();
-  await expect(buttons).toHaveCount(2);
-  expect(await buttons.first().evaluate(actionStyle)).toEqual(expected);
+  const expected=await buttons.first().evaluate(actionStyle);
   expect(await buttons.nth(1).evaluate(actionStyle)).toEqual(expected);
   await page.goto('/#nutrition-recipes');
   await expect(page.locator('.new-recipe > summary')).toBeVisible();
@@ -70,7 +66,7 @@ test('inventory buttons and product previews return keyboard focus to the right 
   await showInventory(page);
   for(const [path,name,title] of [
     ['catalog-supplements','Fotografije · Magnezij','Magnezij'],['inventory','Detalji i radnje','Detalji zalihe'],
-    ['catalog','Zaprimi namirnicu','Prijem namirnica'],['catalog-supplements','Unesi ručno','Novi dodatak prehrani'],
+    ['catalog','Dopuni zalihu · Jaja','Prijem namirnica'],['catalog-supplements','Unesi ručno','Novi dodatak prehrani'],
   ]){
     await page.goto('/#nutrition-'+path);
     if(path==='inventory')await page.locator('.catalog-row .identity').first().click();

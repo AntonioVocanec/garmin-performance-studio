@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { mockDashboardApi, openNutritionSection } from './fixtures';
+import { mockDashboardApi, openNutritionSection, openNewDiaryFood } from './fixtures';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -105,9 +105,8 @@ for (const change of ['date', 'portions', 'navigation']) {
 }
 
 test('USDA ignores results for an edited query', async ({ page }) => {
-  await setup(page, 'catalog');
-  await page.locator('.nutrition summary').filter({ hasText: 'Provjereni nutritivni izvori' }).click();
-  await page.getByRole('button', {name:'Otvori USDA pretragu u obrascu'}).click();
+  await setup(page, 'overview');
+  await openNewDiaryFood(page);
   await page.getByLabel('Upit za USDA').fill('apple');
   const release = await defer(page, '**/api/nutrition/food-search?**', route => route.fulfill({ json: {
     ok: true, data: [{ sourceId: '123', name: 'ZASTARJELI USDA REZULTAT' }] } }));

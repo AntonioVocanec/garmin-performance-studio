@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import { mockDashboardApi, openNutritionSection, setRecipePortions, openRecipeIngredientPicker } from './fixtures';
+import { mockDashboardApi, openNewDiaryFood, openNutritionSection, setRecipePortions, openRecipeIngredientPicker } from './fixtures';
 
 test('nutrition AI budgets explain limits and save valid integers and cleared limits',async({page,request})=>{
  await mockDashboardApi(page);
@@ -182,14 +182,16 @@ test('nutrition profile starts configurable and shopping receipt is idempotent i
 
 test('nutrition catalogue and recipe editor create real local records without external providers',async({page})=>{
  await mockDashboardApi(page);await page.route('**/api/nutrition/energy**',r=>r.fulfill({json:{ok:true,data:{status:'unavailable',history:[]}}}));
- await page.goto('/#nutrition-catalog');
+ await page.goto('/#nutrition-overview');
  const name='Synthetic manual '+crypto.randomUUID();
- await page.locator('.nutrition summary').filter({hasText:'Nova namirnica'}).click();
+ const editor=await openNewDiaryFood(page);
  await page.getByRole('textbox',{name:'Naziv',exact:true}).fill(name);
  await page.getByRole('textbox',{name:'Izvor podataka',exact:true}).fill('Synthetic label');
  await page.getByRole('textbox',{name:'Energija · kcal na 100 g',exact:true}).fill('100');
- await page.getByRole('button',{name:'Spremi',exact:true}).click();
- await expect(page.locator('.nutrition')).toContainText(name);
+ await editor.getByRole('button',{name:'Spremi i odaberi',exact:true}).click();
+ await page.getByRole('dialog',{name:'Dodaj obrok'}).getByRole('button',{name:'Zatvori'}).click();
+ await openNutritionSection(page,'catalog');
+ await expect(page.getByRole('button',{name:'Dopuni zalihu · '+name,exact:true})).toBeVisible();
  await openNutritionSection(page, 'recipes');
  await page.locator('.nutrition summary').filter({hasText:'Novi recept'}).click();
  const recipeName='Synthetic edited '+crypto.randomUUID();

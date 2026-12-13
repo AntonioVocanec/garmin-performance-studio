@@ -99,12 +99,10 @@
    return changeLabels[change.reason]??change.reason.replace(/^waste: /,'Otpis · ');
  }
  let foodEdit=$state<Food|null>(null),recipeEdit=$state<Recipe|null>(null),search=$state(''),recipeFilter=$state('');
- let editorOpen=$state(false),editorVersion=$state(0),savingDeclaration=$state(false);
+ let savingDeclaration=$state(false);
  let catalogNotice=$state<{id:string;text:string}|null>(null);
  let receiptDialog:HTMLDialogElement;
- let presetReceipt=$state(false);
- let receiptOpened = $state(false);
- let receiptSearch=$state<HTMLInputElement>(),receiptAmount=$state<HTMLInputElement>();
+ let receiptAmount=$state<HTMLInputElement>();
  let recipeAction=$state('');
  let savingRecipe=$state(false);
  let recipeDialog=$state<HTMLDialogElement>(), recipeDialogTitle=$state<HTMLHeadingElement>();
@@ -121,8 +119,7 @@
  let savingIngredient=$state(false);
  let acceptIngredient:((food:Food)=>void)|undefined;
  let logRecipe=$state<Recipe|null>(null);
- let savingReceiptFood=$state(false);
- let receiptQuery=$state(''),receiptError=$state(''),receiptAddingFood=$state(false);
+ let receiptError=$state('');
  let receiptFood=$state(''),receiptQuantity=$state(''),receiptLocation=$state('pantry'),receiptCost=$state(''),receiptDate=$state('');
  let logKind=$state('food'),logSource=$state(''),logQuantity=$state(''),logMeal=$state('lunch');
  let recentFoods=$state<RecentFood[]>([]);
@@ -218,8 +215,6 @@
  const navigationLinks=$derived([navigationGroup.primary,...navigationGroup.secondary]);
  const activeNavigationLink=$derived(navigationLinks.find(link=>link.id===nutritionSection)??navigationGroup.primary);
  const inventoryLots=$derived(stockDate===receiptToday()?lots:[]);
- const matchingReceiptFoods=$derived(foods.filter(food=>
-   food.name.toLocaleLowerCase('hr').includes(receiptQuery.trim().toLocaleLowerCase('hr'))));
  const receiptItem=$derived(foods.find(f=>f.id===receiptFood));
  const receiptUnit=$derived(receiptItem?.unit==='piece'?'kom':receiptItem?.unit??'');
  function recipeChoices(frozen:{id:string;name:string}|null){
@@ -307,11 +302,17 @@
  function suggestedFoodQuantity(food:Food){
    return recentFoods.find(item=>item.foodId===food.id&&item.unit===food.unit)?.quantity??'';
  }
+ // A barcode lookup can finish before the recent-food request.
+ let pendingQuantityFood:Food|null=null;
+ function suggestLogQuantity(food?:Food){
+   logQuantity=food?suggestedFoodQuantity(food):'';
+   pendingQuantityFood=food&&!logQuantity?food:null;
+ }
  function chooseLogFood(food:Food, useRecent=false){
    logDraft=null;
    if(!foods.some(item=>item.id===food.id))foods=[...foods,food];
    logSource=food.id;
-   logQuantity=suggestedFoodQuantity(food);
+   suggestLogQuantity(food);
    shortageFor='';
    logReceiptNotice='';
    logQuery='';
@@ -815,37 +816,19 @@
      event.target.closest<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.focus({preventScroll:true});
    }
  }
- async function openReceipt(food?:Food){
-   receiptAddingFood=false;
+ async function openReceipt(food:Food){
    receiptError='';
-   presetReceipt=!!food;
-   receiptFood=food?.id??'';
+   receiptFood=food.id;
    catalogNotice=null;
-   receiptQuery='';
    receiptQuantity='';
    receiptLocation='pantry';
    receiptDate=receiptToday();
    receiptCost='';
-   receiptOpened = true;
    const revision = contextRevision;
    await tick();
-   if(!active || revision !== contextRevision || receiptDialog.open)return;
+   if(!active || revision !== contextRevision || receiptDialog.open || !receiptItem)return;
    receiptDialog.showModal();
-   if(food){await tick();receiptAmount?.focus()}
- }
- async function returnToReceipt(food?:Food){
-   if(!receiptDialog.open)return;
-   if(food){
-     if(!foods.some(item=>item.id===food.id))foods=[...foods,food];
-     receiptFood=food.id;
-     receiptQuery=food.name;
-   }
-   receiptAddingFood=false;
-   await tick();
-   if(receiptDialog.open){
-     if(food)receiptAmount?.focus();
-     else receiptSearch?.focus();
-   }
+   receiptAmount?.focus();
  }
  async function saveReceipt(e:SubmitEvent){
    e.preventDefault();
@@ -865,6 +848,7 @@
    }
  }
  async function loadMealSource(){
+   pendingQuantityFood=null;
    const request=++mealSourceRequest,kind=logKind,revision=contextRevision,day=date;
    const current=()=>request===mealSourceRequest&&revision===contextRevision&&active&&isDailyView&&day===date;
    mealSourcesLoading=true;
@@ -873,7 +857,13 @@
      if(kind==='food'){
        logStock=null;
        void api<RecentFood[]>(`/diary/recent-foods?date=${day}`).then(result=>{
-         if(current())recentFoods=result;
+         if(!current())return;
+         recentFoods=result;
+         const food=pendingQuantityFood;
+         pendingQuantityFood=null;
+         if(food&&food.id===logSource&&!logQuantity&&!editingEntry&&mealDialog.open){
+           logQuantity=suggestedFoodQuantity(food);
+         }
        }).catch(()=>{ /* The catalogue remains searchable without recent suggestions. */ });
        void api<Lot[]>(`/inventory?asOf=${day}`).then(lots=>{
          if(current())logStock=stockByFood(lots);
@@ -1187,11 +1177,6 @@
     onError:e=>{if(e instanceof DashboardApiError&&(e.status===409||e.status===422))prepPreview=null},
    });
  }
- async function openUsdaEditor(){
-  foodEdit=null;editorOpen=true;
-  await tick();
-  document.querySelector<HTMLInputElement>('.usda-picker input')?.focus();
- }
  function resetAi(){aiRevision++;aiPreview=null;aiConfirmed=false;aiRetry=false;aiDrafts=[];aiUndo=null}
  function applyDraftSubstitution(draft:AiRecipeDraft,index:number,option:AiSubstitutionOption){
    const original=draft.recipe;
@@ -1310,18 +1295,15 @@
        <span class="badge"><time datetime={date}>{date}</time></span>
      {/if}
    </div>
-   {#if view==='catalog'}
-     <button class="nutrition-create receipt-trigger" type="button" aria-haspopup="dialog"
-       onclick={()=>openReceipt()} disabled={loading||busy}>
-       <AddLabel label="Zaprimi namirnicu"/>
-     </button>
-   {:else if ['prep','portions','inventory-history'].includes(view)}
+   {#if ['prep','portions','inventory-history'].includes(view)}
      <div class="nutrition-section-actions">
        {@render nutritionActions(false)}
      </div>
    {/if}
    {#if view==='catalog' || view==='catalog-supplements'}
-     <p class="catalog-description">Pronađi {view==='catalog'?'namirnicu':'dodatak prehrani'}, provjeri stanje, dopuni zalihu ili uredi deklaraciju.</p>
+     <p class="catalog-description">{view==='catalog'
+       ? 'Ovdje dopuni zalihu ili uredi deklaraciju. Novu namirnicu dodaj u „Moj dan” preko „Dodaj unos”.'
+       : 'Pronađi dodatak prehrani, provjeri stanje, dopuni zalihu ili uredi deklaraciju.'}</p>
    {/if}
  </div>
  {#if error}<div class="nutrition-notice error" role="alert">{error}
@@ -1515,24 +1497,6 @@
    <p role="alert">Dodatke prehrani trenutačno nije moguće učitati.</p>
  {/await}
  {:else if view==='catalog'}
- <div class="catalog-tools">
-   <details class="panel nutrition-details" bind:open={editorOpen}>
-     <summary>Nova namirnica</summary>
-     {#key JSON.stringify([date,editorVersion])}
-       <CatalogEditor mode="food" {foods} showLookup={editorOpen} onexisting={f=>{foodEdit=f;catalogNotice=null}}
-         onrefresh={load} onchange={async saved=>{
-           editorVersion++;
-           if(saved){editorOpen=false;catalogNotice={id:saved.id,text:'Namirnica je spremljena.'}}
-           await load();
-         }}/>
-     {/key}
-   </details>
-   <details class="panel nutrition-details">
-     <summary><span><span class="source-caption">Provjereni nutritivni izvori · </span>USDA</span></summary>
-     <p>Pronađi izvor i pregledaj vrijednosti u obrascu prije spremanja.</p>
-     <button class="btn" onclick={openUsdaEditor}>Otvori USDA pretragu u obrascu</button>
-   </details>
- </div>
  {#if !error}
  <FoodCatalog {foods} {loading} {busy} lots={inventoryLots} stockKnown={stockDate===receiptToday()}
    save={lotAction} retry={()=>void load()} notice={catalogNotice} onreceive={openReceipt}
@@ -1774,61 +1738,39 @@
  {/if}
  {#if completionSummary}<DiaryCompletionDialog summary={completionSummary} onclose={closeCompletion}/>{/if}
  <dialog class="panel nutrition-dialog receipt-dialog" bind:this={receiptDialog}
-   onclose={()=>{if(!receiptDialog.open)receiptAddingFood=false}} oncancel={(e)=>{if(busy||savingReceiptFood)e.preventDefault()}} aria-labelledby="nutrition-receipt-title">
-   {#if receiptOpened}
+   onclose={()=>{if(!receiptDialog.open)receiptFood=''}} oncancel={(e)=>{if(busy)e.preventDefault()}} aria-labelledby="nutrition-receipt-title">
+   {#if receiptItem}
    <article>
-     {#if receiptAddingFood}
-       <h3 id="nutrition-receipt-title">Nova namirnica</h3>
-       <CatalogEditor mode="food" {foods} initialName={receiptQuery.trim()} showLookup bind:saving={savingReceiptFood}
-         onexisting={returnToReceipt} onchange={returnToReceipt} onrefresh={load}/>
-       <button class="btn" disabled={savingReceiptFood} onclick={()=>returnToReceipt()}>Natrag na primitak</button>
-     {:else}
-       <header class="receipt-heading">
-         <span class="receipt-icon">{@render receiptIcon()}</span>
-         <h3 id="nutrition-receipt-title">Prijem namirnica</h3>
-       </header>
-       <form class="nutrition-form" onsubmit={saveReceipt}>
-         <fieldset disabled={busy} class="nutrition-receipt-fields">
-           {#if view==='catalog' && presetReceipt && receiptItem}
-             <strong>{receiptItem.name}</strong>
-           {:else if view==='recipes' && receiptItem}
-             <strong>{receiptItem.name}</strong>
-             <p class="quiet">Upiši stvarno primljenu količinu. Količinu sastojka za recept unosiš zasebno.</p>
-           {:else}
-           <label>Pronađi namirnicu<input bind:this={receiptSearch} type="search" maxlength="150"
-             bind:value={receiptQuery} oninput={()=>{receiptFood=''}} placeholder="Npr. zobene pahuljice"/></label>
-           <div class="nutrition-actions receipt-selection">
-             <label>Namirnica<select required bind:value={receiptFood}>
-               <option value="">Odaberi</option>
-               {#each matchingReceiptFoods as food (food.id)}
-                 <option value={food.id}>{food.name} · {food.unit==='piece'?'kom':food.unit}</option>
-               {/each}
-             </select></label>
-             <button class="btn" type="button" onclick={()=>receiptAddingFood=true}>Nova namirnica</button>
-           </div>
-           {#if !matchingReceiptFoods.length}<p class="quiet">Nema podudaranja u katalogu. Možeš dodati novu namirnicu.</p>{/if}
-           {/if}
-           <div class="nutrition-fields">
-             <label>Količina za prijem{receiptUnit?' · '+receiptUnit:''}<input bind:this={receiptAmount} required
-               disabled={!receiptItem} inputmode="decimal" bind:value={receiptQuantity}/></label>
-             <label>Lokacija<select bind:value={receiptLocation}>{#each Object.entries(locationLabels) as [key,label]}
-               <option value={key}>{label}</option>
-             {/each}</select></label>
-             <label>Datum stvarnog primitka<input type="date" required max={calendarDay} bind:value={receiptDate}/></label>
+     <header class="receipt-heading">
+       <span class="receipt-icon">{@render receiptIcon()}</span>
+       <h3 id="nutrition-receipt-title">Prijem namirnica</h3>
+     </header>
+     <form class="nutrition-form" onsubmit={saveReceipt}>
+       <fieldset disabled={busy} class="nutrition-receipt-fields">
+         <strong>{receiptItem.name}</strong>
+         {#if view==='recipes'}
+           <p class="quiet">Upiši stvarno primljenu količinu. Količinu sastojka za recept unosiš zasebno.</p>
+         {/if}
+         <div class="nutrition-fields">
+           <label>Količina za prijem{receiptUnit?' · '+receiptUnit:''}<input bind:this={receiptAmount} required
+             inputmode="decimal" bind:value={receiptQuantity}/></label>
+           <label>Lokacija<select bind:value={receiptLocation}>{#each Object.entries(locationLabels) as [key,label]}
+             <option value={key}>{label}</option>
+           {/each}</select></label>
+           <label>Datum stvarnog primitka<input type="date" required max={calendarDay} bind:value={receiptDate}/></label>
 
-             <label>Nabavna cijena ukupno · EUR<input inputmode="decimal" bind:value={receiptCost} placeholder="Nepoznato"/></label>
-           </div>
-         </fieldset>
-         {#if receiptError}<p class="error" role="alert">{receiptError}</p>{/if}
-         <div class="nutrition-actions receipt-footer">
-           <button class="btn nutrition-primary" disabled={busy||!receiptItem}>Potvrdi prijem</button>
-           <button class="btn" type="button" disabled={busy} onclick={()=>receiptDialog.close()}>Odustani</button>
+           <label>Nabavna cijena ukupno · EUR<input inputmode="decimal" bind:value={receiptCost} placeholder="Nepoznato"/></label>
          </div>
-       </form>
-     {/if}
+       </fieldset>
+       {#if receiptError}<p class="error" role="alert">{receiptError}</p>{/if}
+       <div class="nutrition-actions receipt-footer">
+         <button class="btn nutrition-primary" disabled={busy}>Potvrdi prijem</button>
+         <button class="btn" type="button" disabled={busy} onclick={()=>receiptDialog.close()}>Odustani</button>
+       </div>
+     </form>
    </article>
-  {/if}
-  </dialog>
+   {/if}
+ </dialog>
  {#snippet recipeEditor(existing:Recipe|null,draft:AiRecipeDraft|null)}
    <CatalogEditor mode="recipe" bind:saving={savingRecipe} {foods} recipe={existing} recipeDraft={draft}
      categories={recipeCategories} onIngredientReceipt={openReceipt} stock={stockByFood(inventoryLots)}
@@ -1863,7 +1805,7 @@
  </dialog>
  {#snippet quantityInput(unit:string)}
    <label>Količina · {unit==='piece'?'kom':unit==='portion'?'porcija':unit}
-     <input required inputmode="decimal" bind:this={logQuantityInput} bind:value={logQuantity}/>
+     <input required inputmode="decimal" bind:this={logQuantityInput} bind:value={logQuantity} oninput={()=>pendingQuantityFood=null}/>
    </label>
  {/snippet}
  <dialog class="panel nutrition-dialog" class:meal-camera-dialog={!editingEntry}
@@ -1921,7 +1863,7 @@
        onback={()=>{logScanning=false;void tick().then(()=>logFoodSearch?.focus())}}/>
    {:else if logAddingFood}
      <CatalogEditor mode="food" {foods} initialDraft={logDraft} initialName={logQuery.trim()} bind:saving={savingLogFood}
-       barcode={logBarcode} savedLabel="Spremi i odaberi" suggestSimilar={!logBarcode} stock={logStock} onexisting={chooseLogFood}
+       barcode={logBarcode} showLookup={!logBarcode&&!logDraft} savedLabel="Spremi i odaberi" suggestSimilar={!logBarcode} stock={logStock} onexisting={chooseLogFood}
        onchange={async food=>{if(food)chooseLogFood(food)}} onrefresh={loadMealSource}/>
      <button class="btn" type="button" disabled={savingLogFood} onclick={returnFromLogCatalog}>Natrag na obrok</button>
    {:else if logReceiving && logFood}
@@ -2027,7 +1969,7 @@
            aria-describedby={logSourceError?'meal-source-error':undefined}
            onchange={()=>{
              const food=foods.find(item=>item.id===logSource);
-             if(logKind==='food')logQuantity=food?suggestedFoodQuantity(food):'';
+             if(logKind==='food')suggestLogQuantity(food);
              logSourceError='';logReceiptNotice='';shortageFor='';
            }}>
            <option value="">Odaberi</option>
@@ -2129,18 +2071,6 @@
 </div>
 
 <style>
- .catalog-tools {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
- .catalog-tools:has(details[open]) {grid-template-columns:minmax(0,1fr)}
- .catalog-tools details:not([open]) {padding:3px 14px}
- .catalog-tools summary {align-items:center;font-size:var(--text-detail)}
- .catalog-tools summary::after {content:"";flex:none;width:7px;height:7px;border:solid var(--cyan);
-   border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin-right:3px}
- .catalog-tools details[open] summary::after {transform:rotate(225deg)}
- @media(max-width:760px){
-   .catalog-tools:not(:has(details[open])) {grid-template-columns:minmax(0,1fr) minmax(0,.68fr)}
-   .catalog-tools details:not([open]) .source-caption {display:none}
- }
-
  .nutrition-section-actions {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
  .nutrition-toolbar:has(.catalog-description){row-gap:4px}
  .nutrition-toolbar:has(.catalog-description) .nutrition-heading{flex:1 1 auto}
@@ -2152,11 +2082,6 @@
  .receipt-heading h3 {margin:0}
  .receipt-icon {display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:9px;color:var(--cyan);background:var(--surface-hi)}
  .receipt-footer {justify-content:flex-end;padding-top:.7rem;border-top:1px solid var(--line)}
- @media (max-width:480px) {
-   .nutrition-toolbar button.receipt-trigger{padding-inline:9px;font-size:var(--text-detail);gap:4px}
-   .receipt-selection {display:grid;grid-template-columns:1fr}
-   .receipt-selection .btn {justify-self:start}
- }
  .refresh-caption {display:inline-grid}
  .refresh-caption > span {grid-area:1 / 1}
  .refresh-caption .concealed {visibility:hidden}

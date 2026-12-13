@@ -25,9 +25,9 @@ for (const width of [390, 1440]) {
     }}}));
     await page.goto('/#nutrition-catalog');
     const nutrition = page.locator('.nutrition');
-    await page.getByRole('button', { name: 'Zaprimi namirnicu' }).click();
+    await page.getByRole('button', { name: 'Dopuni zalihu · '+foodName, exact:true }).click();
     const receipt = page.getByRole('dialog', { name: 'Prijem namirnica' });
-    await receipt.getByRole('combobox', { name: 'Namirnica', exact: true }).selectOption(food.id);
+    await expect(receipt).toContainText(foodName);
     await receipt.getByLabel('Količina za prijem · g').fill('500');
     await receipt.screenshot({ path: info.outputPath('01-prijem.png') });
     await receipt.getByRole('button', { name: 'Potvrdi prijem' }).click();

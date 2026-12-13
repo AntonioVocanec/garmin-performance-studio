@@ -46,9 +46,30 @@ test('reviews a barcode declaration, logs 250 ml and reuses the local product', 
     name, unit:'ml', quantity:'250',
     nutrients:expect.objectContaining({kcal:'110', fiber:'0', protein:null}),
   }));
+  // Resolve the local product before the last used amount arrives.
+  let release!:()=>void;
+  let held=new Promise<void>(resolve=>release=resolve);
+  const recent='**/api/nutrition/diary/recent-foods?**';
+  await page.route(recent,async route=>{
+    const response=await route.fetch();
+    await held;
+    await route.fulfill({response});
+  });
+  const amount=dialog.getByLabel('Količina · ml');
   await findProduct();
   await expect(dialog.getByRole('heading', {name:'Dodaj obrok'})).toBeVisible();
-  await expect(dialog.getByLabel('Količina · ml')).toHaveValue('250');
+  await expect(amount).toHaveValue('');
+  release();
+  await expect(amount).toHaveValue('250');
+  await dialog.getByRole('button',{name:'Zatvori',exact:true}).click();
+
+  held=new Promise<void>(resolve=>release=resolve);
+  await findProduct();
+  await amount.fill('180');
+  const received=page.waitForResponse(recent);
+  release();
+  await (await received).finished();
+  await expect(amount).toHaveValue('180');
 });
 
 test('falls back to manual input when the camera and product source are unavailable', async ({page}) => {
