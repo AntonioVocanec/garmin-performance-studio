@@ -140,6 +140,17 @@
    ({nutrients,micros,source,foodState,unit,grams,carbDefinition,energyMethod,barcodeBasis}=beforeScan);
    beforeScan=null;scannedLabel=null;photo='';confirmed=false;error='';
  }
+ const scanCount=$derived(scannedLabel
+   ? Object.values(scannedLabel.nutrients).filter(v=>v!=null).length+Object.keys(scannedLabel.micronutrients).length : 0);
+ const scanWarnings=$derived(Object.entries(scannedLabel?.warnings??{}));
+ // Recheck the merged form, including retained fields and any manual changes.
+ const conflicts=$derived.by(()=>{
+   if(!scannedLabel)return [];
+   const pairs=[['addedSugars','sugars'],['sugars','carbs'],['addedSugars','carbs'],['saturatedFat','fat']];
+   if(carbDefinition==='total_including_fiber')pairs.push(['fiber','carbs']);
+   const amount=(key:string)=>Number(nutrients[key].replace(',','.'));
+   return pairs.filter(([part,total])=>nutrients[part].trim()&&nutrients[total].trim()&&amount(part)>amount(total));
+ });
  const microKey=(name:string)=>name.trim().toLocaleLowerCase('hr');
  const kept=$derived.by(()=>{
    if(!beforeScan||!scannedLabel)return [];
@@ -295,7 +306,7 @@
    }
    return captureOnBackground(key,capture);
  });
- async function save(e:SubmitEvent){e.preventDefault();if((scannedLabel&&food&&!confirmed)||saving || selectingUsda || (matches.length && !allowDuplicate))return;
+ async function save(e:SubmitEvent){e.preventDefault();if(conflicts.length||(scannedLabel&&food&&!confirmed)||saving || selectingUsda || (matches.length && !allowDuplicate))return;
  if(mode==='recipe'&&(!ingredients.length||unresolved)){
    error=unresolved?'Poveži deklaracije za sve sastojke ili ukloni sastojke koje ne želiš.':'Dodaj barem jedan sastojak.';
    return;
@@ -390,6 +401,22 @@
    {#if scannedLabel && beforeScan}
      <section class="label-review" aria-label="Pregled očitanja" tabindex="-1" bind:this={review}>
        <strong>Očitano na {basisLabel}</strong>
+       <p class="scan-summary" role="status">Broj očitanih vrijednosti · {scanCount}
+         {#if nutrients.carbs!==''}
+           · {carbDefinition==='eu_available'?'UH bez vlakana · EU':carbDefinition==='total_including_fiber'?'Ukupni UH uključuju vlakna':'Provjeri definiciju UH u postavkama izvora.'}
+         {/if}
+       </p>
+       {#if scanWarnings.length}
+         <div class="scan-warning">
+           <strong>Provjeri na ambalaži</strong>
+           {#each scanWarnings as [key,message]}
+             <p><b>{nutrientLabels[key]?.split(' · ')[0]??key.replace('micro:','')}</b> · {message}</p>
+           {/each}
+         </div>
+       {/if}
+       {#if scannedLabel.addedSugarsLine}
+         <p>Na deklaraciji · {scannedLabel.addedSugarsLine}</p>
+       {/if}
        {#if scannedLabel.serving}<p>Preračunato iz porcije od {fmt(scannedLabel.serving.quantity,3)} {scannedLabel.serving.unit}.</p>{/if}
        {#if scannedLabel.note}<p>{scannedLabel.note}</p>{/if}
        <FoodLabelImage src={'data:image/jpeg;base64,'+photo}/>
@@ -408,7 +435,6 @@
            {/each}
          </div>
        {/if}
-       <p>{carbDefinition==='eu_available'?'UH bez vlakana · EU':carbDefinition==='total_including_fiber'?'Ukupni UH uključuju vlakna':'Provjeri definiciju UH u postavkama izvora.'}</p>
        {#if food}<p>Nova verzija vrijedi za buduće unose. Stari obroci, spremljeni recepti i zalihe ostaju sačuvani.</p>{/if}
      </section>
    {:else if food?.nutritionData?.labelPhotoVersion}
@@ -442,7 +468,7 @@
          <label class="value" data-key={key}>
            <span>{label}</span>
            <span class="amount">
-             <input aria-label={title+' na '+basisLabel} inputmode="decimal" bind:value={nutrients[key]}
+             <input aria-label={title+' na '+basisLabel} aria-invalid={conflicts.some(([part])=>part===key)} inputmode="decimal" bind:value={nutrients[key]}
                oninput={()=>nutrientEdited(key)} placeholder="—"/>
              <span aria-hidden="true">{suffix}</span>
            </span>
@@ -504,7 +530,7 @@
     {#if (draft??food)?.usdaReference || (draft??food)?.declaredNutrients}<div>Dopune iz USDA izvora računaju se odvojeno od izvornih polja.</div>{/if}
    </div>
  {/if}
- {#each Object.keys(nutrients) as k}<label>{nutrientLabels[k]} na {basisLabel}<input inputmode="decimal" bind:value={nutrients[k]} oninput={()=>nutrientEdited(k)} placeholder="Nepoznato"/></label>{/each}
+ {#each Object.keys(nutrients) as k}<label>{nutrientLabels[k]} na {basisLabel}<input inputmode="decimal" aria-invalid={conflicts.some(([part])=>part===k)} bind:value={nutrients[k]} oninput={()=>nutrientEdited(k)} placeholder="Nepoznato"/></label>{/each}
  {@render dietaryInfo()}
  </div>
  {:else}
@@ -611,13 +637,20 @@
    <p class="quiet">Pri spremanju AI provjerava redoslijed koraka i dopunjava upute za pripremu.</p>
 
  {/if}
+ {#if conflicts.length}
+   <div class="scan-warning" role="alert">
+     {#each conflicts as [part,total]}
+       <p>Provjeri iznose prije spremanja. Polje „{nutrientLabels[part].split(' · ')[0]}” ima veću vrijednost od polja „{nutrientLabels[total].split(' · ')[0]}”.</p>
+     {/each}
+   </div>
+ {/if}
  {#if food&&scannedLabel}
    <label class="nutrition-check"><input type="checkbox" required bind:checked={confirmed}/>Provjerio sam proizvod, osnovicu i vrijednosti nove deklaracije.</label>
  {/if}
  {#if error}<p class="error" role="alert">{error}</p>{/if}
  <div class="nutrition-actions">
    {#if saving}<RecipeProgress status={mode==='food'?'Spremam namirnicu…':recipeDraft?'Spremam AI recept…':'AI provjerava pripremu i sprema recept…'}/>{/if}
-   <button class="btn nutrition-primary" disabled={saving || !!(food&&scannedLabel&&!confirmed) || selectingUsda || (matches.length>0 && !allowDuplicate)}>{food||recipe?'Spremi novu verziju':mode==='recipe'?'Spremi recept':savedLabel}</button>
+   <button class="btn nutrition-primary" disabled={saving || conflicts.length>0 || !!(food&&scannedLabel&&!confirmed) || selectingUsda || (matches.length>0 && !allowDuplicate)}>{food||recipe?'Spremi novu verziju':mode==='recipe'?'Spremi recept':savedLabel}</button>
    {#if mode==='recipe'&&!recipe}
      <button type="submit" value="log" class="btn" disabled={saving}>Spremi i evidentiraj porciju</button>
    {/if}
@@ -630,6 +663,10 @@
  .label-tools button{min-height:44px;white-space:normal}
  .label-review{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:var(--surface-hi);border-radius:12px;padding:12px;scroll-margin-block:6rem;overflow-wrap:anywhere}
  .label-review p,.comparison{margin:0;font-size:var(--text-caption)}
+ .declaration input[aria-invalid=true]{border-color:#efc46d}
+ .scan-summary{color:var(--cyan);font-variant-numeric:tabular-nums}
+ .scan-warning{border-inline-start:3px solid #efc46d;padding-inline-start:10px;font-size:var(--text-caption);overflow-wrap:anywhere}
+ .scan-warning p{margin:4px 0}
  .comparison{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(2,minmax(0,1fr));font-variant-numeric:tabular-nums}
  .comparison>*{padding-block:5px;border-bottom:1px solid var(--line);text-align:right}
  .comparison>:nth-child(3n+1){text-align:left}

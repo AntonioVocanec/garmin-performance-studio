@@ -23,6 +23,8 @@ export interface UsdaHit {
 export type CarbEvidence={kind:'survey'}|{kind:'us_label';gtin:string;serving:string;unit:'g'|'ml';total:string};
 export interface UsdaDraft {carbEvidence?:CarbEvidence;declaredNutrients?:Nutrients;usdaReference?:Food['usdaReference'];sourceId:string;source:string;nutrients:Nutrients;micronutrients:Record<string,{value:string;unit:string}>;nutritionData:NutritionData & {usda:UsdaSource}}
 export interface ScannedNutritionLabel {
+  warnings?:Record<string,string>;
+  addedSugarsLine?:string;
   basis:'100g'|'100ml';
   carbDefinition:'unknown'|'eu_available'|'total_including_fiber';
   column?:Record<string,number|null>;

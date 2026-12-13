@@ -24,7 +24,8 @@ test('scans an unknown barcode label, reviews editable nutrition and logs the dr
     expect(route.request().headers()['x-photo-consent']).toBe('1');
     expect(route.request().postDataBuffer()?.subarray(0,2)).toEqual(Buffer.from([0xff,0xd8]));
     return route.fulfill({json:{ok:true,data:{basis:'100ml',carbDefinition:'eu_available',
-      nutrients:{kcal:42,carbs:10,sugars:9,fat:0,protein:null},
+      nutrients:{kcal:42,carbs:10,sugars:9,fat:0,protein:null,addedSugars:null},
+      warnings:{addedSugars:'Dodani šećeri nemaju zasebno potvrđen iznos u gramima.'},
       micronutrients:{Sol:{value:0.2,unit:'g'},'Vitamin B6':{value:0.3,unit:'mg'}},note:null,
     }}});
   });
@@ -66,6 +67,17 @@ test('scans an unknown barcode label, reviews editable nutrition and logs the dr
   await expect(meal.getByLabel('Masti · g na 100 ml',{exact:true})).toHaveValue('0');
   await expect(meal.getByLabel('Proteini · g na 100 ml')).toHaveValue('');
   await expect(meal.getByLabel('Energija · kcal na 100 ml')).toHaveValue('42');
+  const review=meal.getByRole('region',{name:'Pregled očitanja'});
+  await expect(review).toContainText('Broj očitanih vrijednosti · 6');
+  await expect(review).toContainText('zasebno potvrđen iznos');
+  const added=meal.getByLabel('Dodani šećeri · g na 100 ml');
+  await expect(added).toHaveValue('');
+  await expect(meal.getByLabel('Ukupni šećeri · g na 100 ml')).toHaveValue('9');
+  await added.fill('9,5');
+  await expect(meal.getByRole('button',{name:'Spremi i odaberi'})).toBeDisabled();
+  await expect(meal.getByRole('alert')).toContainText('Ukupni šećeri');
+  await expect(added).toHaveAttribute('aria-invalid','true');
+  await added.fill('');
   const before=await request.get('/api/nutrition/diary?date='+day);
   expect((await before.json()).data.entries.some((entry:{name:string})=>entry.name===name)).toBe(false);
   await nameInput.fill(name);
@@ -78,7 +90,7 @@ test('scans an unknown barcode label, reviews editable nutrition and logs the dr
   const result=await request.get('/api/nutrition/diary?date='+day);
   expect((await result.json()).data.entries).toContainEqual(expect.objectContaining({
     name,meal:'lunch',unit:'ml',quantity:'250',
-    nutrients:expect.objectContaining({kcal:'100',fat:'0',protein:null}),
+    nutrients:expect.objectContaining({kcal:'100',fat:'0',protein:null,sugars:'22.5',addedSugars:null}),
     micronutrients:expect.arrayContaining([expect.objectContaining({value:'0.75',unit:'mg'})]),
   }));
   expect(scans).toBe(1);
@@ -98,7 +110,7 @@ test('photo to catalog preserves prior entries and unread fields, rejects anothe
     requests++;
     return route.fulfill({json:{ok:true,data:{basis,carbDefinition:'eu_available',
       serving:{quantity:50,unit:basis==='100ml'?'ml':'g'},column:{carbs:28,fiber:0},
-      nutrients:{carbs:56,protein:null,fiber:0},micronutrients:{'Vitamin B12':{value:2.5,unit:'ug'}},note:null}}});
+      addedSugarsLine:'Dodani šećeri 0 g',nutrients:{carbs:56,protein:null,fiber:0,addedSugars:0},micronutrients:{'Vitamin B12':{value:2.5,unit:'ug'}},note:null}}});
   });
   await page.goto('/#nutrition-catalog');
   await page.getByRole('searchbox',{name:'Pretraži katalog'}).fill(name);
@@ -127,6 +139,7 @@ test('photo to catalog preserves prior entries and unread fields, rejects anothe
   await scan();
   await expect(carbs).toHaveValue('56');
   await expect(dialog.getByRole('region',{name:'Pregled očitanja'})).toContainText(/28\s*→\s*56/);
+  await expect(dialog.getByRole('region',{name:'Pregled očitanja'})).toContainText('Dodani šećeri 0 g');
   await expect(dialog.getByRole('region',{name:'Pregled očitanja'})).toContainText('Iz prethodnog unosa · Proteini');
   for(const width of [320,390,862]){
     await page.setViewportSize({width,height:844});
@@ -143,7 +156,7 @@ test('photo to catalog preserves prior entries and unread fields, rejects anothe
   const food=await fetchFood();
   expect(food.version).toBe(old.version+1);
   expect(food.source).toContain('zadržana ranija polja');
-  expect(food.nutrients).toMatchObject({carbs:'57',protein:'15',fiber:'0',fat:'4'});
+  expect(food.nutrients).toMatchObject({carbs:'57',protein:'15',fiber:'0',fat:'4',addedSugars:'0'});
   expect(food.comparableNutrients.carbs).toBe('57');
   expect(food.micronutrients).toMatchObject({Kalcij:{value:'90'},'Vitamin B12':{value:'2.5',unit:'ug'}});
   expect(food.nutritionData.labelPhotoVersion).toBe(food.nutritionVersionId);

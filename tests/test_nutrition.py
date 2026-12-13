@@ -2364,7 +2364,8 @@ class NutritionTests(unittest.TestCase):
         self.service.save_profile(Profile(effectiveDate='2026-11-14',aiDailyRequests=1,aiDailyTokens=4000).model_dump())
         core=SimpleNamespace(archive_connection=self.connection,iso_today=self.service.today,
                              ENV={},OPENAI_API_KEY='synthetic')
-        draft={'basis':'100ml','carbDefinition':'eu_available','nutrients':{
+        draft={'energyLine':'42 kcal','addedSugarsLine':None,'sodiumLine':None,'saltLine':'Sol 0,12 g',
+               'basis':'100ml','carbDefinition':'eu_available','nutrients':{
             'kcal':42,'protein':None,'carbs':10.2,'fat':0,'fiber':None,
             'sugars':9.2,'addedSugars':None,'saturatedFat':0},
             'saltGrams':0.12,'sodiumMg':None,
@@ -2394,7 +2395,8 @@ class NutritionTests(unittest.TestCase):
     def test_scanned_label_normalizes_one_serving_without_inventing_zeros(self):
         from nutrition.label_scan import LabelDraft, request_label
         def read(basis, **values):
-            result = LabelDraft(basis=basis, carbDefinition='total_including_fiber',
+            result = LabelDraft(energyLine='152 kcal',addedSugarsLine=None,sodiumLine='Sodium 0 mg',saltLine=None,
+                basis=basis, carbDefinition='total_including_fiber',
                 nutrients=dict(dict.fromkeys(('protein','carbs','kcal','fat','sugars','saturatedFat','addedSugars','fiber')), **values),
                 saltGrams=None, sodiumMg=0, note=None,
                 micronutrients=[dict(name='Calcium', unit='mg', value=32),
@@ -2413,8 +2415,9 @@ class NutritionTests(unittest.TestCase):
             self.assertNotIn('Vitamin C',measured['micronutrients'])
             self.assertEqual(measured['micronutrients']['Kalcij']['value'],80)
             self.assertEqual(measured['micronutrients']['Natrij']['value'],0)
-        with self.assertRaises(DomainError):
-            read(dict(quantity=5,unit='g'),carbs=51)
+        invalid = read(dict(quantity=5,unit='g'),carbs=51)
+        self.assertIsNone(invalid['nutrients']['carbs'])
+        self.assertIn('carbs',invalid['warnings'])
         with self.assertRaises(DomainError):
             read(None,carbs=20)
 
