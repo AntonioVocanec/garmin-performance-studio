@@ -126,7 +126,7 @@
                 {#each Array(11) as _,i}<option value={i}>{i} / 10</option>{/each}
               </select>
             </label>
-            <p>Ocjena je vezana uz ovu aktivnost. Za uklanjanje odaberi „Bez ocjene” i isprazni bilješku.</p>
+            <p>RPE je tvoja procjena napora za ovu aktivnost, od 0 (bez napora) do 10 (najveći napor). Za uklanjanje odaberi „Bez ocjene” i isprazni bilješku.</p>
           {:else}
             <div class="label">Kako se osjećaš? <span>{mood?moods[mood-1]:'Bez odgovora'}</span></div>
             <div class="answers" role="group" aria-label="Raspoloženje">
@@ -144,7 +144,7 @@
           <label>Bilješka
             <textarea id="v1-note" rows="4" bind:value={notes} maxlength={activity?240:500} placeholder="Što želiš zabilježiti?"></textarea>
           </label>
-          {#if !activity}<p>Dnevna ocjena napora i bolnost ostaju sačuvane. Ponovni odabir raspoloženja uklanja ocjenu.</p>{/if}
+          {#if !activity}<p>Dnevni RPE opisuje napor cijelog dana. On i bolnost ostaju sačuvani. Ponovni odabir raspoloženja uklanja ocjenu.</p>{/if}
         </fieldset>
       {/if}
       {#if message}<p role="alert">{message}</p>{/if}

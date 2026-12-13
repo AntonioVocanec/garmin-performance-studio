@@ -37,7 +37,10 @@
     if (future) return plan ? (plan.km?plan.title+'. ':'')+'Provjeri raspored i prognozu za odabrani dan.' :
       'Usporedi raspored i prognozu. Mjerenja će se prikazati kad budu dostupna.';
     const planHint=plan ? (past?'U planu je bio trening ': 'U planu je ')+plan.title+(plan.time?' u '+plan.time:'')+'.' : '';
-    if (link) return link.text;
+    const waiting=s.payload.sources?.activities?.pending;
+    const warning=waiting?'Učitavam dnevne aktivnosti…':!t.available||t.partial?'Zapisi o aktivnostima su nepotpuni.':'';
+    if (link) return [link.text,warning].filter(Boolean).join(' ');
+    if (waiting) return warning;
     if (!t.available||t.partial) return [planHint,'Zapisi o aktivnostima su nepotpuni.'].filter(Boolean).join(' ');
     if (planHint) return (h.totalSeconds?'San · '+duration(h.totalSeconds)+'. ':'')+planHint+(plans.length>1?' Ukupno treninga u planu · '+plans.length+'.':'');
     return s.insight?.copy || (h.totalSeconds?'Zabilježeno trajanje sna · '+duration(h.totalSeconds)+'.':'Provjeri kada su izvori zadnji put osvježeni.');
@@ -62,7 +65,7 @@
       <button class="v1-link" onclick={()=>info.showModal()}><Mark name="info" size={16}/>O sažetku</button>
     </div>
     <a class="source" href="#data-sources"><i class:partial={!sources.length||complete<sources.length}></i>
-      {#if Number.isFinite(updated)}Dohvaćeno {new Date(updated).toLocaleDateString('hr-HR',{timeZone:'Europe/Zagreb',day:'numeric',month:'numeric'})} u {hhmm(updated)} · {/if}
+      {#if Number.isFinite(updated)}Dohvat izvora · {new Date(updated).toLocaleDateString('hr-HR',{timeZone:'Europe/Zagreb',day:'numeric',month:'numeric'})} u {hhmm(updated)} · {/if}
       {sources.length?complete+'/'+sources.length+' potpunih izvora':'Provjeri izvore'} <Mark name="right" size={14}/>
     </a>
   </div>
@@ -108,6 +111,9 @@
   .compare small{display:block;margin-top:3px}
   .compare strong{color:var(--mint)}
   :global(.v1[data-density=compact]) .landscape{min-height:245px}
+  :global(.v1[data-density=compact]) .summary-copy{padding-block:14px}
+  :global(.v1[data-density=compact]) .summary-copy h1{margin-top:8px}
+  :global(.v1[data-density=compact]) .summary-copy p{margin-bottom:10px}
   @container(max-width:670px){
     .landscape{min-height:282px}
     .landscape:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#102932 0%,#102932e8 40%,#10293220 96%);z-index:0}

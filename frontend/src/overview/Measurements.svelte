@@ -2,6 +2,7 @@
   import type {OverviewHealth} from '../lib/overviewHealth';
   import {duration,fmt,dateText,progress,type Snapshot} from './day';
   import {openIndicator} from './presentation';
+  import {sweatLoss} from './sweat';
   import Mark from './Mark.svelte';
 
   let {h,s}:{h:OverviewHealth;s?:Snapshot} = $props();
@@ -34,8 +35,9 @@
       ['Aktivna potrošnja','active',fmt(s.calories?.active,' kcal')],
       ['Intenzitet · 7 dana'+(s.movement?.partial?' · dio zapisa':''),'minutes',fmt(s.movement?.minutes,' min')]
     ]:[]),
-    ['Unos vode','hydrationMl',fmt(h.hydrationMl,' ml')],
-    ['Cilj hidratacije','hydrationGoalMl',fmt(h.hydrationGoalMl,' ml')],
+    ...(s?[['Procjena gubitka znojem','sweat',sweatLoss(s.payload).label]]:[
+      ['Unos vode','hydrationMl',fmt(h.hydrationMl,' ml')],
+      ['Cilj hidratacije','hydrationGoalMl',fmt(h.hydrationGoalMl,' ml')]]),
     ['Katovi gore','floorsAscended',fmt(h.floorsAscended)],
     ['Katovi dolje','floorsDescended',fmt(h.floorsDescended)],
     ['Body Battery · punjenje','bodyBatteryCharged',fmt(h.bodyBatteryCharged)],

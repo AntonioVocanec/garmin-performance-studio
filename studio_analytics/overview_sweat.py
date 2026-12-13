@@ -1,0 +1,43 @@
+"""Garmin Estimated Sweat Loss, in ml. No fluid intake or hydration target."""
+import math
+
+
+def estimate(row):
+    summary = row.get("summaryDTO")
+    for item in (row, summary):
+        if isinstance(item, dict):
+            value = item.get("waterEstimated")
+            if type(value) in (float, int) and 0 <= value < 2**53 and math.isfinite(value):
+                return value
+    return None
+
+
+def day_sweat(day, rows, detail=None):
+    """Use one activity per stable ID, preferring a multisport parent over its laps."""
+    items = {}
+    parents = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        stamp = str(row.get("startTimeLocal") or row.get("activityDate") or "")
+        if stamp[:10] != day:
+            continue
+        identity = str(row.get("activityId") or "")
+        name = str(row.get("activityName") or "")
+        kind = row.get("activityType")
+        if isinstance(kind, dict):
+            kind = kind.get("typeKey")
+        key = identity or (stamp, name, str(kind))
+        if row.get("parentId") or row.get("parentActivityId"):
+            parents[key] = str(row.get("parentId") or row.get("parentActivityId"))
+        amount = estimate(row)
+        if amount is None and identity and isinstance(detail, dict) and str(detail.get("activityId")) == identity:
+            amount = estimate(detail)
+        if key in items and items[key]["ml"] is not None:
+            continue
+        items[key] = dict(name=name or kind or "Aktivnost", time=stamp[11:16],
+                          sauna="sauna" in name.casefold() or str(kind).casefold() == "sauna", ml=amount)
+    entries = [item for key,item in items.items() if parents.get(key) not in items or parents.get(key) == key]
+    amounts = [entry["ml"] for entry in entries if entry["ml"] is not None]
+    return dict(date=day, entries=entries, covered=len(amounts),
+                ml=math.floor(math.fsum(amounts)+0.5) if amounts else None)

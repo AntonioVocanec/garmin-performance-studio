@@ -1,5 +1,7 @@
 # Kvaliteta podataka aktivnosti
 
+[Pregled V1.1](PREGLED_V1.md) računa procjenu gubitka znojem iz dostupnog polja `waterEstimated` po aktivnosti. Izostanak ima zaseban status. Dnevnik unosa vode ne dopunjuje tu vrijednost.
+
 ## Izvori i razlučivost
 
 | Izvor | Sadržaj i jedinice | Vrijeme, pohrana i ograničenja |

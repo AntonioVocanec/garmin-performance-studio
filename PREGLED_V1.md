@@ -1,10 +1,10 @@
-# Pregled V1 · sastav, ponašanje i tehnička referenca
+# Pregled V1.1 · sastav, ponašanje i tehnička referenca
 
-**Stanje 13. prosinca 2026.** Pregled V1 je početni dnevni prikaz Garmin Performance Studija. Dokument opisuje ugrađenu verziju nakon provjere stvarnih planova. Za odluke o sljedećim izmjenama služe [korisnička revizija i svih 11 nalaza](PREGLED_V1_REVIZIJA.md) i [prioriteti popravaka s kriterijima prihvata](PREGLED_V1_TODO.md). [Specifikacija V2.5](PREGLED_V2_5_SPECIFIKACIJA.md) opisuje raniji offline prototip i njegove ogledne podatke. Kad se razlikuju, za V1 vrijedi ova referenca.
+**Stanje 13. prosinca 2026.** Pregled V1.1 je početni dnevni prikaz Garmin Performance Studija. Dokument opisuje ugrađenu verziju nakon provjere stvarnih planova. Za odluke o sljedećim izmjenama služe [korisnička revizija i svih 11 nalaza](PREGLED_V1_REVIZIJA.md) i [prioriteti popravaka s kriterijima prihvata](PREGLED_V1_TODO.md). [Specifikacija V2.5](PREGLED_V2_5_SPECIFIKACIJA.md) opisuje raniji offline prototip i njegove ogledne podatke. Kad se razlikuju, za V1 vrijedi ova referenca.
 
 Korisnik bira datum, čita sažetak, pregledava plan, provjerava izvedbu i po želji bilježi osjećaj ili napor. U aplikaciji nema birača oglednih scenarija. Svih 15 primjera iz prototipa postoji u provjerama ponašanja.
 
-**Aktivno izdanje** `GPS-20261213-overview-v1-02` · kod `1e71efe` · [zapis provjere i povrata](releases/GPS-20261213-overview-v1-02/ACTIVATION.md).
+**Aktivno izdanje** `GPS-20261213-overview-v11-01` · [zapis provjere i povrata](releases/GPS-20261213-overview-v11-01/ACTIVATION.md).
 
 ## Sadržaj
 
@@ -20,6 +20,31 @@ Korisnik bira datum, čita sažetak, pregledava plan, provjerava izvedbu i po ž
 10. [Tehnologije i tok izvršavanja](#tehnologije-i-tok-izvršavanja)
 11. [Održavanje i ponovna provjera](#održavanje-i-ponovna-provjera)
 
+### Što je novo u V1.1
+
+| Područje | Pravilo u V1.1 |
+|---|---|
+| Sažetak | Najprije prikaži nejasnu vezu. Za povezani trening usporedi cilj i izvedbu. Kod više planova pokaži broj povezanih i ukupan broj. Dok traje dohvat razlikuj čekanje, nepotpunost i završeni odgovor. Dnevni kilometri uključuju i trčanja izvan plana. |
+| Svježina | „Dohvat izvora” označava vrijeme odgovora. „Zadnje mjerenje” ima vrijeme uzorka i u kompaktnom sažetku. Klik na izvor otvara pojedinačna stanja. |
+| Mobitel i tipkovnica | Kraće zaglavlje, vidljiv fokus i razmak do fiksne donje trake. Ostaju birač datuma, osvježavanje, strelice i povratak na danas. |
+| Tijek dana | Prikaži samo skupine koje imaju stavke. Sa samo jednom skupinom izostavi cijeli red filtara. |
+| Tumačenje | Objašnjenja ukupne dnevne potrošnje, ACWR-a i subjektivne ocjene napora u odgovarajućem detalju. |
+| Brzina | Brojčani i datumski format koriste već stvorene objekte Intl. Procjena znojenja ne traži novi Garmin poziv. |
+| Aktivnost i ciljevi | Zadržani koraci i minute intenziteta. Srednji prsten i Kretanje prikazuju procijenjeni gubitak znojem. U kompaktnom profilu skrivene su ponovljene trake. |
+
+### Garmin Estimated Sweat Loss
+
+[Poslužiteljski izračun](studio_analytics/overview_sweat.py) obrađuje potpuni raspoloživi popis aktivnosti za lokalni datum početka. [server.py](server.py) šalje ga u dnevnom odgovoru kroz `normalized.overviewSweat`. [Prikaz](frontend/src/overview/sweat.ts) prihvaća samo isti datum i uspješan izvor aktivnosti. Nema promjene sheme SQLite ni upisa u dnevnik prehrane.
+
+- Ulaz je `waterEstimated` u ml iz zapisa aktivnosti ili `summaryDTO`. Detalj posljednje aktivnosti može dopuniti popis samo uz isti identifikator. Ne koriste se potrošene kalorije, količina unesene vode ni zadani dnevni cilj.
+- Obrađuju se svi sportovi, uključujući stvarne zapise izvan Runna plana. U ukupni gubitak ulaze i Garminove procjene za saunu kad postoje. Sauna je izdvojena u detalju. Tjedno trajanje treninga i dalje izostavlja saunu.
+- Broji se po jedan zapis po identifikatoru. Bez identifikatora pomoćni ključ je kombinacija lokalnog početka, naziva i vrste. Ako su roditeljska aktivnost i njena dionica identificirane u istom danu, prednost ima roditelj.
+- Rezultat sadrži `date`, `entries`, `covered` i `ml`. Stavke imaju `name`, `time`, `sauna` i `ml`. Zbroj se zaokružuje tek nakon zbrajanja. Pojedinačni prikazi mogu odstupati za mililitar. Odsutnost svih procjena prikazuje se crticom, a izmjerena nula kao 0 ml. Nepotpuni prikaz navodi poznati iznos i obuhvat.
+- Boja srednjeg prstena je plava. Puni krug predstavlja najmanju cijelu litru koja pokriva iznos, uz minimalnu skalu 1 l. Za 1 216 ml skala je 2 l i obojeno je 60,8 % kruga. Zbog promjenjive skale pri usporedbi dana koristi broj u ml. Skala nema značenje cilja. Detalj sadrži pročitane procjene uz naziv i vrijeme aktivnosti.
+- Na primjer, 884 ml za trčanje i 332 ml za bicikl uz saunu bez procjene daje najmanje 1 216 ml, obuhvat 2/3. Dan bez zapisa, izostanak procjene, stariji odgovor i učitavanje imaju odvojene oznake.
+
+[Python testovi](tests/test_overview_v11.py) uključuju nedostupne vrijednosti, nulu, pogrešan datum, duplikate, 18 aktivnosti i višesportski zapis. [Testovi sučelja](tests/e2e/overview-v11.spec.ts) obuhvaćaju dodir, tipkovnicu, povećanje osnovnog teksta, prozore različitih širina i promjenu dana.
+
 ## Brza karta
 
 | Kartica i sidro | Odgovara na pitanje | Dostupne radnje | Uvjet prikaza |
@@ -28,7 +53,7 @@ Korisnik bira datum, čita sažetak, pregledava plan, provjerava izvedbu i po ž
 | Runna trening · `#day-runna` | Koji trening je na rasporedu i kako se izvedba uklapa? | Upute, dionice, raspored, uvjeti, odabir aktivnosti, potvrda ili poništavanje, analiza i ocjena napora | Postoji i kad plan nedostaje. Tekst ovisi o dostupnosti rasporeda i aktivnosti. |
 | Kalendar treninga · `#day-week` | Što je planirano, koliko je odrađeno i što preostaje? | Tri raspona, objašnjenje, sedam dana, dijalog jednog dana, izravan plan i analiza | Svaki datum. Neuspjeli zahtjev ima vlastiti ponovni pokušaj. |
 | Tijek dana · `#day-flow` | Kada se dogodila promjena i koja je aktivnost tada zabilježena? | Serije, odabir vremena, događaji, filteri, usporedba, analiza treninga | U budućnosti se na istom mjestu prikazuje raspored dana s poveznicama na trening i prognozu. |
-| Aktivnost i ciljevi · `#day-movement` | Kakav je napredak prema dostupnim ciljevima? | Prsteni, brojčani detalji, koraci, aktivnost | Danas ili u prošlosti uz barem jedan podatak o kretanju, vodi ili aktivnoj potrošnji. |
+| Aktivnost i ciljevi · `#day-movement` | Kakav je napredak prema dostupnim ciljevima? | Prsteni, brojčani detalji, koraci, aktivnost | Danas ili u prošlosti uz barem jedan podatak o kretanju, aktivnostima ili aktivnoj potrošnji. |
 | Mjerenja dana · `#day-measurements` | Koji su detalji sna, oporavka, kretanja i zona? | Četiri podkartice, dan ili sedam dana za zone, detalji i trendovi | Dostupna mjerenja ili kretanje. Nedostupne pojedinačne vrijednosti nose crticu. |
 | Vremenska prognoza · `#day-weather` | Kakvi su uvjeti za odabrani dan i sat? | Satnice, povratak na sada, izvorni detalj i ponovni pokušaj | Svaki datum, uz jasno stanje kad odabrani dan nema prognozu. |
 | Trenažno opterećenje · `#day-load` | Kakav je status treninga i što čini zadnjih sedam dana? | Poveznice na opterećenje, usporedbu i plan | Trenutačni ili raniji datum s raspoloživim statusom, opterećenjem ili trčanjima. |
@@ -82,7 +107,7 @@ Brzi obrazac je u [V1Journal.svelte](frontend/src/overview/V1Journal.svelte). Pu
 
 ## Ciljevi i trenažno opterećenje
 
-[V1Goals.svelte](frontend/src/overview/V1Goals.svelte) prikazuje korake i vodu za odabrani dan te minute intenziteta za sedam dana. Koraci, intenzitet i dostupnost dolaze iz [overviewActivity.ts](frontend/src/lib/overviewActivity.ts). Voda i cilj hidratacije čitaju se iz [overviewHealth.ts](frontend/src/lib/overviewHealth.ts). Klik na prsten ili pripadajući red otvara iznos, cilj, postotak i koliko još nedostaje. Ispuna staje na 100 %, a broj smije prijeći 100 %. Bez cilja izostaje postotak. Ograničenja pokrivenosti prikazuju se uz karticu.
+[V1Goals.svelte](frontend/src/overview/V1Goals.svelte) povezuje korake i minute intenziteta iz [overviewActivity.ts](frontend/src/lib/overviewActivity.ts) s procjenom gubitka znojem. Klik na prsten ili red prikazuje pripadajući detalj. Za korake i intenzitet prikaz ostaje ograničen na puni krug uz broj koji može prijeći 100 %. Srednji prsten prikazuje količinu prema gore opisanoj ljestvici. Potrošnja ima zasebno objašnjenje.
 
 [overviewTraining.ts](frontend/src/lib/overviewTraining.ts) čita status, naglasak, akutno i kronično opterećenje i njihov omjer ACWR iz odgovarajućeg datiranog odgovora. Drugi red sadrži broj trčanja, udaljenost i zabilježeno opterećenje kroz sedam dana. Prikaz ne dopunjuje nepoznate vrijednosti proizvoljnim pragovima. U detalje vode `#training-load`, `#running-comparison` i `#performance-plan`. Zbrojevi opterećenja i kalendar različito tretiraju obuhvat sportova, vrijeme i učitanost arhive. Za konkretan rezultat treba čitati oznaku razdoblja i pokrivenosti uz taj broj.
 
@@ -332,7 +357,7 @@ Poslužitelj pod `BEGIN IMMEDIATE` ponovno čita razdoblje i provjerava reviziju
 - Uvoz prepoznaje dostavljene pojedinačne događaje i njihove `RECURRENCE-ID` oznake. Samostalno proširenje pravila `RRULE` nije implementirano. Promjena datuma ili naslova bez stabilnog UID-a može izgledati kao novi trening. Procjenu ukupne udaljenosti intervala vrijedi provjeriti u izvornim uputama.
 - Jedna potvrda povezuje jedan plan s jednom aktivnošću. Spajanje dvaju Garmin zapisa u izvedbu jednog plana, dijeljenje iste aktivnosti među planovima i ručno povezivanje izvan susjednih datuma zasad nisu podržani.
 - Oznaka dovršenosti provjerava kilometražu. Sama po sebi ne govori jesu li odrađene sve faze, tempo ili ciljano trajanje. Za detalje služi **Analiza trčanja**.
-- [26 testova tjednog API-ja i arhive](tests/test_overview_week.py) obuhvaća kalendarske granice i promjene sata, više sportova i treninga, razlikovanje izvještaja o izvedbi od izvornog plana, ponovni uvoz i oporavak ranijih odluka, uklanjanje zastarjelih zapisa, promjene i otkazivanja plana, dug ID, konkurentne potvrde, ponovljeno slanje, poništavanje, povezivanje preko granice tjedna te prijenos stare arhive uz sigurnosnu kopiju.
+- [27 testova tjednog API-ja i arhive](tests/test_overview_week.py) obuhvaća kalendarske granice i promjene sata, više sportova i treninga, razlikovanje izvještaja o izvedbi od izvornog plana, ponovni uvoz i oporavak ranijih odluka, uklanjanje zastarjelih zapisa, promjene i otkazivanja plana, dug ID, konkurentne potvrde, ponovljeno slanje, poništavanje, povezivanje preko granice tjedna te prijenos stare arhive uz sigurnosnu kopiju.
 - [Pet scenarija u pregledniku](tests/e2e/overview-v1-training.spec.ts) provjerava navigaciju tipkovnicom, očuvanje datuma, odabir plana i faza, prognozu, ručnu potvrdu i poništavanje kroz razdoblja, ponovni pokušaj, izmijenjenu reviziju i otvaranje upravo drugog trčanja u Analizi.
 
 ## Mjerenja kroz dan i povijest
@@ -381,7 +406,7 @@ Izvedba se nalazi u [V1Signals.svelte](frontend/src/overview/V1Signals.svelte), 
 
 [Graf u komponenti V1Flow](frontend/src/overview/V1Flow.svelte) koristi SVG i zajedničku vremensku os od jedne zagrebačke ponoći do sljedeće. Zapis točno u sljedeću ponoć pripada sljedećem danu. U zoni `Europe/Zagreb` dan promjene sata može trajati 23 ili 25 sati. Oznake 00, 06, 12, 18 i 24 h prate proteklo vrijeme. Kad se lokalni sat ponavlja, prikaz navodi i pomak od UTC-a. Bez vremenske oznake prihvaća se samo jednoznačno lokalno vrijeme.
 
-Početno je uključena prva dostupna serija redom Body Battery, puls i stres. Moguće je prikazati sve tri. Zadnja uključena ostaje vidljiva. Ljestvica pulsa ide od nule do najmanje 180 bpm, odnosno do većeg maksimuma zaokruženog naviše na višekratnik od 20. Druge dvije serije imaju ljestvicu 0–100. Graf povijesti Body Battery prilagođava prikaz izmjerenom minimumu i maksimumu. Dodaje 22 % raspona, najmanje dvije jedinice, unutar granica od 0 do 100. U kompaktnom prikazu izostavljen je manji tekst ispod vrijednosti u sažetku. Satnice su dostupne na gumbima Tijek dana i u detaljima pokazatelja.
+Početno je uključena prva dostupna serija redom Body Battery, puls i stres. Moguće je prikazati sve tri. Zadnja uključena ostaje vidljiva. Ljestvica pulsa ide od nule do najmanje 180 bpm, odnosno do većeg maksimuma zaokruženog naviše na višekratnik od 20. Druge dvije serije imaju ljestvicu 0–100. Graf povijesti Body Battery prilagođava prikaz izmjerenom minimumu i maksimumu. Dodaje 22 % raspona, najmanje dvije jedinice, unutar granica od 0 do 100. U kompaktnom prikazu vremenski nizovi zadržavaju satnicu ispod vrijednosti. Satnice su dostupne na gumbima Tijek dana i u detaljima pokazatelja.
 
 **Zajednički pokazivač** bira najbliži trenutak u kojem barem jedna od dostupnih serija ima valjano mjerenje. Pri jednakom razmaku bira ranije vrijeme. Na početku i nakon povratka na zadnja mjerenja svaki pokazatelj prikazuje vlastitu posljednju vrijednost uz pripadajući sat. Zajedničko vrijeme primjenjuje se nakon ručnog odabira. Tada pojedine serije mogu ostati prazne.
 
@@ -451,7 +476,7 @@ Sučelje provjerava `date`, `windowStart`, `windowEnd`, `sampleStatus`, `sampleD
 
 - **San** prikazuje duboki san, REM, lagani san, budnost, drijemanje i prosječni puls u snu. Obojena traka zahtijeva podatke za sve četiri faze. Prečac Trend sna otvara sedam dana.
 - **Oporavak** uključuje HRV, puls u mirovanju, Body Battery, dnevni stres, vrijeme u odmoru, SpO₂ i disanje tijekom noći i dana, najniži i najviši puls te odstupanje temperature kože. Povijest HRV-a otvara 28 dana.
-- **Kretanje** uključuje korake, aktivnu potrošnju, sedmodnevni intenzitet, vodu i cilj, katove, punjenje i potrošnju Body Battery te posljednji datirani VO₂ max. Tijek energije otvara Body Battery.
+- **Kretanje** uključuje korake, aktivnu potrošnju, sedmodnevni intenzitet, procjenu gubitka znojem, katove, punjenje i potrošnju Body Battery te posljednji datirani VO₂ max. Tijek energije otvara Body Battery.
 - **Zone pulsa** prikazuju vrijeme trčanja u Z1–Z5 za odabrani dan ili sedam dana. `normalized.overviewZones` sadrži `date`, `dayRuns`, `runs` i `zones[]`. Za pojedinu zonu `daySeconds` i `seconds` daju trajanje, a `dayCovered` i `covered` broj obuhvaćenih trčanja. Nepotpuna pokrivenost označuje se uz rezultat. Udio koristi zbroj raspoloživog vremena. Nula potvrđenih trčanja ima zasebnu poruku. Ako cijeli objekt izostane, stariji `training.heartRateZones7d` može dati samo djelomičan tjedni prikaz. Trenutačni pragovi `heartRateZones.floors` prikazuju se samo za danas.
 
 ### Provjere mjerenja
@@ -524,6 +549,26 @@ Ove verzije odgovaraju kopiji u kojoj je provjeren kandidat. Verzija SQLite bibl
 
 ## Održavanje i ponovna provjera
 
+V1.1 uvodi izdvojene baze za svako pokretanje. Pokrenuti u razvojnoj kopiji nakon izgradnje. U glavnom Python okruženju ostaju postojeće produkcijske ovisnosti. Testni dodatak httpx2 sprječava upozorenje o zastarjelom klijentu Starlettea.
+
+```powershell
+py -3.14 -m pip install --target tmp/overview-test-http --upgrade httpx2==2.18.1
+$env:PYTHONPATH = Join-Path $PWD 'tmp/overview-test-http'
+$env:OVERVIEW_SCOPE = 'overview'
+foreach ($browser in 'chromium','firefox','webkit') {
+  $env:OVERVIEW_BROWSER = $browser
+  pnpm exec playwright test -c tests/overview.config.ts --workers=3 overview-v1 overview-training-model
+  if ($LASTEXITCODE) { throw 'Provjeri rezultat' }
+}
+$env:OVERVIEW_BROWSER = 'chromium'
+foreach ($group in 'wide','nutrition-calorie-goal','nutrition-meal-settings','nutrition-meal-text','nutrition') {
+  $env:OVERVIEW_SCOPE = $group
+  pnpm exec playwright test -c tests/overview.config.ts --workers=3
+  if ($LASTEXITCODE) { throw 'Provjeri rezultat' }
+}
+```
+
+
 Iz korijena odgovarajuće Git kopije, u pripremljenom Windows okruženju s instaliranim ovisnostima, osnovni prolaz može se ponoviti sljedećim naredbama. Baza i sigurnosne kopije moraju biti odvojene od korisničkih podataka.
 
 ```powershell
@@ -538,8 +583,8 @@ py -3.14 -m unittest discover -s tests -p 'test_*.py'
 pnpm exec playwright test overview-v1 overview-training-model.spec.ts weather-module.spec.ts --project=chromium
 ```
 
-[Playwright konfiguracija](playwright.config.ts) koristi lokalni testni poslužitelj na priključku 8878 i vlastitu testnu bazu. Za širi prolaz odvojiti scenarije koji uređuju isti profil i one koji ovise o praznom katalogu u zasebne baze. Tijekom ove isporuke odvojeni su `nutrition-calorie-goal.spec.ts`, `nutrition-meal-settings.spec.ts` i `nutrition-meal-text.spec.ts`. Firefox i WebKit pokrenuti su zasebnom lokalnom konfiguracijom. To nisu zadani projekti u glavnoj konfiguraciji.
+[Playwright konfiguracija](playwright.config.ts) koristi lokalni testni poslužitelj na priključku 8878 i vlastitu testnu bazu. Za širi prolaz odvojiti scenarije koji uređuju isti profil i one koji ovise o praznom katalogu u zasebne baze. Tijekom ove isporuke odvojeni su `nutrition-calorie-goal.spec.ts`, `nutrition-meal-settings.spec.ts` i `nutrition-meal-text.spec.ts`. Za Firefox i WebKit dostupna je [izolirana konfiguracija](tests/overview.config.ts). To nisu zadani projekti u glavnoj konfiguraciji.
 
 [Scenariji i zaštite V1](tests/e2e/overview-v1.spec.ts), [vrijeme i povijest](tests/e2e/overview-v1-signals.spec.ts), [trening i kalendar](tests/e2e/overview-v1-training.spec.ts), [zaštita upisa](tests/test_overview_writes.py), [integritet tjedna](tests/test_overview_week.py) i [zone](tests/test_overview_zones.py) čine osnovu regresijskog skupa. [Korisnička revizija](PREGLED_V1_REVIZIJA.md) objašnjava koji su zaključci dobiveni na stvarnom sustavu, a koji iz kontroliranih testova.
 
-Kod svake promjene provjeriti obuhvat po datumu, slučaj nule i izostanka podatka, stanje na sporoj mreži, otvaranje iz drugog taba, učinak na postojeće odluke i povratak kroz staru adresu. Pokretanje izgradnje u produkcijskom direktoriju zaobilazi provjeru izdanja. Postupak aktivacije i povrata vezan je uz [završni zapis izdanja](releases/GPS-20261213-overview-v1-02/ACTIVATION.md).
+Kod svake promjene provjeriti obuhvat po datumu, slučaj nule i izostanka podatka, stanje na sporoj mreži, otvaranje iz drugog taba, učinak na postojeće odluke i povratak kroz staru adresu. Pokretanje izgradnje u produkcijskom direktoriju zaobilazi provjeru izdanja. Postupak aktivacije i povrata vezan je uz [završni zapis izdanja](releases/GPS-20261213-overview-v11-01/ACTIVATION.md).

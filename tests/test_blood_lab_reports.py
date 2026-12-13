@@ -179,6 +179,7 @@ class BloodLabReportTests(unittest.TestCase):
 
     def test_explains_exhausted_credits_instead_of_suggesting_a_temporary_retry(self) -> None:
         error = HTTPError("https://api.openai.com/v1/responses", 429, "Too Many Requests", {}, BytesIO(json.dumps({"error": {"code": "credit_balance_exhausted", "type": "insufficient_quota"}}).encode()))
+        self.addCleanup(error.close)
         with patch.object(core, "OPENAI_API_KEY", "test-key"), patch.object(core, "urlopen", side_effect=error):
             with self.assertRaisesRegex(core.LabAnalysisError, "Dodaj kredite"):
                 core.analyze_blood_lab_pdfs([b"%PDF-1.7 test"])

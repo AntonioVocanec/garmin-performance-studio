@@ -3421,6 +3421,14 @@ def normalize_activity_details(
     }
 
 
+def overview_sweat(results, target):
+    from studio_analytics.overview_sweat import day_sweat
+    source = results.get("activities", {})
+    rows = records(source.get("data")) if source.get("ok") else []
+    detail = results.get("activityDetail", {})
+    return day_sweat(target.isoformat(), rows, detail.get("data") if detail.get("ok") else None)
+
+
 def normalize_activities(value: object, target: date) -> list[dict[str, object]]:
     items = records(value)
     normalized = [normalize_activity_item(item) for item in items if isinstance(item, dict)]
@@ -4308,6 +4316,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         source_status[name] = {
             "ok": bool(result.get("ok")),
             "partial": bool(result.get("partial")),
+            "pending": bool(result.get("_pending")),
             "status": result.get("status"),
             "message": result.get("message"),
             "count": source_count,
@@ -4427,6 +4436,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "sleepDebt": sleep_debt,
             "activity": activities[0] if activities else {},
             "activities": activities[:12],
+            "overviewSweat": overview_sweat(results, target),
             "activitiesOnDate": [item for item in activities if str(item["date"])[:10] == target.isoformat()],
             "activityDetail": activity_detail,
             "training": training,

@@ -33,7 +33,7 @@
   let revealed=$state<Card[]>([]);
   const agenda=$derived(planChoices(t,$calendar).filter(p=>p.date===day));
   const measurements=$derived(Object.values(h.coverage).some(v=>v!=='missing'));
-  const movement=$derived([s.movement?.steps,s.movement?.minutes,h.hydrationMl,s.calories?.active].some(v=>v!=null));
+  const movement=$derived([s.movement?.steps,s.movement?.minutes,(s.payload.normalized.overviewSweat as {entries?:unknown[]})?.entries?.length||null,s.calories?.active].some(v=>v!=null));
   const load=$derived(Boolean(t.status.label||t.status.focus||t.status.acute!=null||t.status.chronic!=null||t.status.ratio!=null||t.week.count));
   const eligible=(key:Card)=>{
     if(key==='ciljevi')return !future&&(movement||revealed.includes(key));
@@ -183,7 +183,7 @@
             <button class="v1-link" onclick={()=>jump('vrijeme')}>Provjeri uvjete <Mark name="down"/></button>
           {:else if !future}
             {#if key==='tijek'}<V1Flow {s}/>
-            {:else if key==='ciljevi'}<V1Goals {s} {h}/>
+            {:else if key==='ciljevi'}<V1Goals {s}/>
             {:else if key==='mjerenja'}
               <h2 class="v1-heading">Mjerenja dana</h2>
               <div class="ov"><Measurements {h} {s}/></div>
@@ -196,6 +196,9 @@
                 <div><dt>Kronično</dt><dd>{fmt(t.status.chronic)}</dd></div>
                 <div><dt>ACWR</dt><dd>{fmt(t.status.ratio,'',2)}</dd></div>
               </dl>
+              <details class="v1-note"><summary>Što znači ACWR?</summary>
+                Omjer kratkoročnog (akutnog) i dugoročnog (kroničnog) opterećenja prema Garminu. Vrijednost 1 znači da su jednaka.
+              </details>
               <p class="v1-note">Trčanje · 7 dana{t.partial?' · dio zapisa':''}</p>
               <dl class="v1-load">
                 <div><dt>Trčanja</dt><dd>{fmt(t.week.count)}</dd></div>

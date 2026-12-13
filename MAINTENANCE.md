@@ -1,5 +1,11 @@
 # Lokalna dijagnostika i oporavak
 
+## Pregled V1.1
+
+[Provjere i tehnologije](PREGLED_V1.md) · [Revizija](PREGLED_V1_REVIZIJA.md) · [Kontrolni popis](PREGLED_V1_TODO.md). Za dnevnu procjenu provjeriti obuhvat aktivnosti, izvorne procjene, stvarnu nulu i prikaz bez procjena. Za mjerenje učinka koristiti odvojeno prvo i ponovljeno otvaranje.
+
+**Čuvanje paketa.** Uvijek očuvati aktivni i prethodni manifest sa svim referenciranim datotekama. Starije datoteke ostaju dok se ne utvrdi koriste li ih drugi podržani povrati, otvorene kartice ili PWA predmemorije. Prije uklanjanja provjeriti sigurnosnu kopiju i dostupnost odgođenih modula. Ovaj prolaz ne briše starije resurse.
+
 ## Pregled nakon sedam dana normalnog korištenja
 
 Iz korijena aktivne instalacije pokrenuti ove naredbe u PowerShellu. Ako je baza premještena, koristiti odgovarajući direktorij uz bazu.

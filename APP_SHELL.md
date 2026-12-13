@@ -1,5 +1,11 @@
 # App Shell i navigacija
 
+## Zadani prikaz V1.1
+
+Za Pregled se koristi osam prilagodljivih kartica, uključujući `day-movement` s procjenom gubitka znojem. Na uskim zaslonima naziv aplikacije se sažima. Datum, osvježavanje i dnevni prečaci ostaju dostupni. Stari prikazi ostaju radi ranijih adresa.
+
+## Povijest koncepata
+
 Koncepti Pregleda provjereni su na polazištu `2ace9ac` s postojećom Analizom trčanja. Postupak pregleda koristi izolirani servis, privremene SQLite baze i sintetičke odgovore.
 
 ## Tri prikaza odabranog dana
@@ -10,7 +16,7 @@ Koncepti Pregleda provjereni su na polazištu `2ace9ac` s postojećom Analizom t
 | `/?pregled=tijek` | **B · Tijek dana** prikazuje noć i ostvarene aktivnosti po vremenu, uz odvojen nadolazeći plan. Na širokom zaslonu desno je interaktivni graf Body Batteryja. |
 | `/?pregled=trening` | **C · Trening** otvara izvorne upute i prognozu za termin treninga, uz ostvareno trčanje i Garminovo opterećenje. |
 
-Bez parametra ostaje postojeći redoslijed Pregleda. Ispod signala u odjeljku **Još mjerenja** dostupne su nove metrike i poveznice na tri koncepta. Prebacivanje među A, B i C u istom dokumentu čuva odabrani datum. U konceptima prečaci Aktivnost i Trening vode na `day-movement` i `day-runna`. Stara sidra otvaraju sklopljene izvorne prikaze.
+Bez parametra otvara se [Pregled V1.1](PREGLED_V1.md). Klasični raspored ostaje na `/?pregled=klasicni`. Adrese A, B i C služe usporedbi. Stara sidra otvaraju sklopljene izvorne prikaze.
 
 Sve varijante dijele podatke za isti datum. Model `overviewHealth` odvaja izostanak mjerenja, zabilježenu nulu, djelomičan i stariji zapis. Podaci za san, stres, disanje, SpO₂, hidrataciju, katove, puls, energiju i VO₂ max stižu iz postojećeg odgovora za dan. Temperatura kože i dnevni upitnik koriste postojeća zasebna čitanja. Polje `normalized.overviewZones` dodaje vrijeme po zoni i broj trčanja s podatkom, za dan i sedam dana. Računa se prije nego postojeći zbirni prikaz pretvori izostale vrijednosti u nulu.
 

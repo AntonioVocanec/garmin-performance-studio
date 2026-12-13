@@ -1,5 +1,7 @@
 # Garmin Performance Studio
 
+[Pregled V1.1](PREGLED_V1.md) koristi postojeći popis Garminovih aktivnosti i vrijednost `waterEstimated` za zbirnu procjenu gubitka znojem. Nova konfiguracija izvora nije potrebna.
+
 Dashboard prvo provjerava poslužiteljsku predmemoriju. Za dnevni san, puls i povijest koraka koristi lokalni Garmin MCP kada je sesija spremna. Putanju instaliranog programa za stdio postavi u `GARMIN_MCP_EXECUTABLE`. Ako alat ne odgovori ili vrati neupotrebljiv zapis, slijedi Garmin Connect Personal API. Aktivnosti, grupni povijesni upiti i sirovi uzorci za grafove i dalje koriste postojeće izvore. Napredne metrike koriste lokalnu Garmin Connect sesiju. Preglednik prima normalizirane sažetke.
 
 ## Garmin konfiguracija

@@ -1,5 +1,7 @@
 # Pregled V2.5 za Garmin Performance Studio
 
+> **Povijesna specifikacija prototipa.** Za implementiranu [verziju V1.1](PREGLED_V1.md) vrijede nova pravila sažetka, prikaz vremena mjerenja i srednji prsten s procijenjenim gubitkom znojem. Podaci i ciljevi vode u primjerima niže odnose se na izvornu demonstraciju.
+
 **Funkcionalna i tehnička specifikacija za plan implementacije** · 13. prosinca 2026. · revizija 1
 
 Cilj je u jednom tabu pokazati kakav je odabrani dan, što je na rasporedu, što je već odrađeno i gdje korisnik može provjeriti podatke. Polazište je spojeni prototip V2.1, V2.2, V2.3 i V2.5 sa svih 15 scenarija. **V2.4 je izričito izostavljen.** Postojeći tab Prehrana ostaje mjesto za upravljanje prehranom.

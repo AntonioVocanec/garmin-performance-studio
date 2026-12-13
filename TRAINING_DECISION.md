@@ -1,5 +1,7 @@
 # Današnji trening
 
+Kartica Runna u [Pregledu V1.1](PREGLED_V1.md) uspoređuje cilj i povezanu izvedbu. Izvještaj opisan niže ostaje dostupan kroz **Više → Izvještaj o treningu**. Gubitak znojem ne mijenja intenzitet treninga.
+
 ## Plan i osvrt na odabrani dan
 
 Aktualni Pregled šalje `workoutReview: true`. Pregled šalje i `runnaOnly: true`. Vrsta treninga dolazi iz jednoznačnog naslova jednog Runna termina na odabrani datum. Svi termini prikazuju se pojedinačno. Odluka koristi plan i dostupna mjerenja. Odrađene aktivnosti prikazuju se zasebno prema identifikatoru aktivnosti i lokalnom datumu.

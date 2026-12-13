@@ -32,8 +32,18 @@ export const skin = writable<{date:string;currentDeviationC?:number|null;partial
 export const checkIn = writable<{date:string;entry:JournalEntry|null;events?:LifeEvent[]} | null>(null);
 export const archived = writable<{date:string;plans:{title:string;distanceKm:number|null;durationMinSeconds:number|null;durationMaxSeconds:number|null;lastSeen?:string|null}[]} | null>(null);
 
+// Reuse locale formatters across signals, dates and frequently updated pointer labels.
+const numbers=new Map<number,Intl.NumberFormat>();
+function numberFormat(places:number) {
+  let formatter=numbers.get(places);
+  if(!formatter){
+    formatter=new Intl.NumberFormat('hr-HR',{maximumFractionDigits:places});
+    numbers.set(places,formatter);
+  }
+  return formatter;
+}
 export const fmt = (n: number | null | undefined, unit = '', places = 0) =>
-  n != null && Number.isFinite(n) ? n.toLocaleString('hr-HR',{maximumFractionDigits:places}) + unit : '—';
+  n != null && Number.isFinite(n) ? numberFormat(places).format(n) + unit : '—';
 export function duration(seconds: number | null) {
   if (seconds == null) return '—';
   if (seconds>0 && seconds<60) return fmt(seconds,' s');
@@ -45,9 +55,13 @@ export function pace(seconds: number | null) {
   const sec = Math.round(seconds);
   return Math.floor(sec/60) + ':' + String(sec%60).padStart(2,'0') + ' /km';
 }
-export const dateText = (date: string, long = false) => new Date(date+'T12:00Z').toLocaleDateString('hr-HR', {
+const weekdays=[false,true].map(long=>new Intl.DateTimeFormat('hr-HR',{
   timeZone:'Europe/Zagreb',weekday:long?'long':'short',day:'numeric',month:long?'long':'numeric'
-});
+}));
+export const dateText = (date: string, long = false) => {
+  const time=Date.parse(date+'T12:00Z');
+  return Number.isFinite(time)?weekdays[Number(long)].format(time):'—';
+};
 export function changeDate(day: string) {
   const input = document.querySelector<HTMLInputElement>('#date');
   if (input && input.value !== day) {

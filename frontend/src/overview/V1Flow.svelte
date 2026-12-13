@@ -16,6 +16,9 @@
   const sports=$derived(entries.filter(e=>!!e.workout));
   const bands=$derived(groups.map((group,i)=>({...group,i,events:entries.filter(e=>e.group===i&&e.start!=null)})).filter(b=>b.events.length));
   const filters=[['Sve',-1],['Aktivnosti',1],['Odmor',0],['Dnevnik',2],['Unosi',3]] as const;
+  let filter=$state(-1);
+  const availableFilters=$derived(filters.filter(([,v])=>v===-1||entries.some(e=>e.group===v)));
+  const activeFilter=$derived(availableFilters.length>2 && availableFilters.some(([,v])=>v===filter)?filter:-1);
   const ticks=$derived([0,...['06:00','12:00','18:00'].map(k=>clock.position(clock.at(k)!)),1]);
   const guides=$derived('M0 0H1000M0 50H1000M0 100H1000'+ticks.slice(1,-1).map(v=>'M'+1000*v+' 0V100').join(''));
   const traces=$derived(streams.map(k=>{
@@ -30,7 +33,7 @@
   const timeline=$derived([...new Set(valid.flatMap(d=>d.observed.map(p=>p.t)))].sort((a,b)=>a-b).map(t=>({t,v:null})));
   const hasMissing=$derived(valid.some(x=>x.gaps||x.partial));
   const stale=$derived(valid.filter(x=>x.stale).map(x=>x.label));
-  let chosen=$state<Stream[]>([]),cursor=$state<number|null>(null),filter=$state(-1),selected=$state('');
+  let chosen=$state<Stream[]>([]),cursor=$state<number|null>(null),selected=$state('');
   let markers=$state(false),hidden=$state<number[]>([]);
   let detail=$state<HTMLDivElement>();
   const visible=$derived(valid.some(d=>chosen.includes(d.key))?valid.filter(d=>chosen.includes(d.key)):valid.slice(0,1));
@@ -241,14 +244,16 @@
     </div>
   {/if}
   {#if entries.length}
+    {#if availableFilters.length>2}
     <div class="fl-filters" role="group" aria-label="Filtriraj događaje">
-      {#each filters as [name,value]}
-        <button aria-pressed={filter===value} disabled={value!==-1&&!entries.some(e=>e.group===value)}
+      {#each availableFilters as [name,value]}
+        <button aria-pressed={activeFilter===value}
           onclick={()=>{filter=value;if(active&&value!==-1&&active.group!==value)reset()}}>{name}</button>
       {/each}
     </div>
+    {/if}
     <div class="fl-list">
-      {#each entries.filter(e=>filter===-1||filter===e.group) as e (e.id)}
+      {#each entries.filter(e=>activeFilter===-1||activeFilter===e.group) as e (e.id)}
         <div class="fl-item" style:--fl-color={groups[e.group].color}>
           <button class="fl-event" data-action={e.id} aria-pressed={active?.id===e.id} onclick={()=>pick(e,true)}>
             <time>{readTime(e.time)}</time><i><Mark name={e.icon} size={16}/></i>

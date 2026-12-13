@@ -1,5 +1,7 @@
 # Zajednički pregled oporavka
 
+U [Pregledu V1.1](PREGLED_V1.md) razlikuju se vrijeme dohvata izvora i sat zadnjeg uzorka. Procjena gubitka znojem nema utjecaja na izračun oporavka.
+
 Metoda `daily-recovery-context-v1` čita jednu transakcijsku snimku lokalne arhive na izričito otvaranje odjeljka. Dostupna je u Pregledu uz doprinose oporavku i u Laboratoriju uz osobnu bazu. GET /api/analytics/recovery-context prihvaća završni lokalni datum end i 14 ili 28 dana. Povijest je kronološka, a zadnji datum uključen. Odabir pojedinog datuma u rezultatu koristi isti odgovor.
 
 ## Datum i izvor

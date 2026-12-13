@@ -99,6 +99,21 @@
   .v1-load dt{font-size:12px}
   .v1-card[data-card=opterecenje] .v1-actions{column-gap:12px}
 }
+/* Keep the native date picker, refresh and day navigation within two short rows. */
+@media(max-width:600px){
+  main.shell[data-active-view=overview]:has(.v1) .topbar{margin-bottom:4px;padding-block:0;gap:6px;flex-direction:row;align-items:center}
+  main.shell[data-active-view=overview]:has(.v1) .brand{display:none}
+  main.shell[data-active-view=overview]:has(.v1) .toolbar{display:flex;flex:1;min-width:0;gap:6px}
+  main.shell[data-active-view=overview]:has(.v1) .toolbar input{width:0;min-width:118px;flex:1;padding-inline:7px}
+  main.shell[data-active-view=overview]:has(.v1) #refresh{padding-inline:9px;font-size:13px;white-space:normal}
+  .v1-tools{padding-block:2px 8px;flex-wrap:wrap}
+  .v1-date{flex-wrap:wrap}
+  .v1-date time{font-size:13px}
+  .v1-tools .v1-icon{height:40px;width:36px}
+}
+@media(max-width:370px){main.shell[data-active-view=overview]:has(.v1) .brand-lockup{display:none}}
+.v1 :is(button,a,summary,input,textarea,select,[tabindex]){scroll-margin-block:18px 150px}
+.v1 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 @media(max-width:370px){.v1-tools .v1-actions .v1-icon{display:none}}
 @media(max-width:365px){
   .navigation-dock .quick-nav[data-v1] a{min-width:36px;font-size:12px;padding-inline:3px}

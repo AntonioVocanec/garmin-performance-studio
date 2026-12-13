@@ -175,6 +175,16 @@ class WeekTests(unittest.TestCase):
         self.assertEqual(day['planCoverage'], 'partial')
         self.assertNotIn('_sequence', day['plans'][0])
 
+    def test_two_reports_do_not_multiply_one_plan(self):
+        self.activities(activity())
+        self.schedule(scheduled())
+        for _ in range(2):
+            self.schedule(reported("first"), reported("second"))
+            data = self.fetch(D)
+            self.assertEqual(len(data["days"][0]["plans"]), 1)
+            self.assertEqual(data["totals"]["plannedKm"], 7)
+        self.assertFalse(is_report(dict(description="Zagrijavanje i 5 km lagano")))
+
     def test_completion_enriches_one_original_and_keeps_real_target_and_manual_undo(self):
         self.schedule(scheduled())
         self.activities(activity())

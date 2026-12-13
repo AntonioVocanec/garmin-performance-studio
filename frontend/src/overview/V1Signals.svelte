@@ -26,7 +26,7 @@
     const high=trace?.observed.length?Math.max(...trace.observed.map(p=>p.v)):null;
     const caption=k==='sleep'?model.h.sleepScore==null?'Nema ocjene':'Ocjena '+fmt(model.h.sleepScore,' / 100'):
       k==='steps'?target?'Cilj '+fmt(target):'Bez cilja':
-      trace?trace.latest?'Zadnje · '+model.clock.label(trace.latest.t):'Dnevni sažetak':
+      trace?trace.latest?'Zadnje mjerenje · '+model.clock.label(trace.latest.t):'Dnevni sažetak':
       ref?'Medijan '+measureLabel(k,ref.median):'Bez osobne baze';
     const coverage=model.h.coverage[{sleep:'totalSeconds',bb:'bodyBattery',hrv:'hrvLastNight',rhr:'restingHeartRate',
                                     hr:'hr',stress:'stress',steps:'steps'}[k]];
@@ -338,7 +338,7 @@
   .v1-metrics[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
   .v1-metrics[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
   :global(.v1[data-density=compact]) .metric{padding-block:11px;gap:3px}
-  :global(.v1[data-density=compact]) .metric-caption{display:none}
+  :global(.v1[data-density=compact]) .metric:not([data-health=bb],[data-health=stress],[data-health=hr]) .metric-caption{display:none}
   :global(.v1[data-density=compact]) .metric-value strong{font-size:21px}
   @container(max-width:670px){
     .v1-metrics[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}

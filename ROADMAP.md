@@ -39,7 +39,7 @@ Održavati jedan osobni Garmin pregled s jasnim dnevnim sažetkom, odvojenom ana
 - Prehrana · Moj dan samostalno učitava dnevnik i dohvaća katalog pri unosu obroka. Premještanje stare zalihe čuva njezinu raspoloživost, a plan povezan s kupovinom može se preskočiti uz očuvanje veze sa spremljenom listom.
 
 - Četiri pogleda: **Pregled**, **Trening & Load**, **Prehrana** i **Laboratorij**, s brzom navigacijom i sklopivim grupama sadržaja.
-- Pregled obuhvaća san, oporavak, Sleep debt, dnevnu aktivnost i sljedeći Runna trening.
+- [Pregled V1.1](PREGLED_V1.md) obuhvaća san, oporavak, dnevnu aktivnost, procjenu gubitka znojem, Runna raspored, izvedbu i tjedni kalendar. [Preostale provjere](PREGLED_V1_TODO.md).
 - Trening prikazuje load, kalendar, trkačke i višesportske trendove, plan i izvedbu, opremu te detalje aktivnosti.
 - Laboratorij sadrži zdravstvene trendove, temperaturu kože, mjerenja, korelacije, osobni dnevnik i izvore podataka.
 - Dostupnost i pokrivenost ovise o Garmin Personal API-ju, Garmin Connect sesiji, Runna feedu i lokalnoj arhivi.

@@ -117,13 +117,21 @@ export const trainingSummary=derived(calendar,c=>{
         'Provjeri kojem treningu pripada zabilježeno trčanje.';
     return {date:c.date,text,needsReview:true};
   }
-  const confirmed=day.plans.filter(p=>p.link.state==='confirmed');
+  const confirmed=day.plans.filter(p=>['confirmed','matched'].includes(p.link.state));
+  const pending=day.plans.length-confirmed.length;
+  if(confirmed.length && day.plans.length>1){
+    return {date:c.date,text:'Povezano s izvedbom · '+confirmed.length+' od '+day.plans.length+
+      (pending?'. Preostali treninzi bez veze · '+pending:'')+'.',needsReview:false};
+  }
   if(!confirmed.length) return null;
-  if(confirmed.length>1) return {date:c.date,text:'Ručno povezana trčanja · '+confirmed.length,needsReview:false};
   const item=confirmed[0];
   const actual=activityList(day,item).find(a=>a.id===item.link.activityId);
   const km=plan(item).km;
-  const text=actual?.km && km?'Ručno povezano · '+fmt(actual.km,'',2)+' od '+fmt(km,' km',2):'Trčanje je ručno povezano s planom.';
+  const difference=actual?.km!=null && km!=null?Math.round((actual.km-km)*1000):null;
+  const text=(item.link.state==='confirmed'?'Ručno povezano · ':'')+
+    (difference==null?'Trčanje je povezano s planom.':difference<0?
+      'Djelomično odrađeno · do cilja nedostaje '+fmt(-difference,' m')+'.':
+      'Odrađeno prema planu · '+fmt(km,' km',2)+(difference?' (+'+fmt(difference,' m')+')':'')+'.');
   return {date:c.date,text,needsReview:false};
 });
 

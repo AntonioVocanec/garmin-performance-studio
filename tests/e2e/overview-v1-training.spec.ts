@@ -15,7 +15,7 @@ const runs:WeekActivity[]=['1001',id].map((id,i)=>({
 const interval='2km at a conversational pace\n4 × (800m at 4:35/km + 200m easy jog)\n2km cool down';
 const dialog='dialog.training-dialog';
 
-async function setup(page:Page,opts:{conflict?:boolean;initialFailure?:boolean}={}) {
+async function setup(page:Page,opts:{conflict?:boolean;initialFailure?:boolean;lostReply?:boolean}={}) {
   await page.clock.setFixedTime(new Date(today+'T11:15:00Z'));
   await mockDashboardApi(page);
   const errors:string[]=[];
@@ -70,6 +70,7 @@ async function setup(page:Page,opts:{conflict?:boolean;initialFailure?:boolean}=
     if(opts.conflict || body.expectedVersion!==version)return route.fulfill({status:409,json:{ok:false}});
     state=body.action==='confirm'?'confirmed':'revoked';
     version++;
+    if(opts.lostReply && writes.length===1)return route.abort();
     return route.fulfill({json:week(body.start)});
   });
   const days=Array.from({length:8},(_,n)=>{
@@ -222,4 +223,15 @@ test('V1 calendar opens exactly the requested second run in the existing Analysi
   await expect(page.locator('#date')).toHaveValue(today);
   expect(writes).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('V1.1 • a lost acknowledgement can be checked without repeating the decision',async({page})=>{
+  const {writes}=await setup(page,{lostReply:true});
+  await page.locator('[data-rp-candidate]').selectOption(id);
+  await page.locator('.v1-runna [data-rp="match"]').click();
+  await expect(page.locator('.v1-runna')).toContainText('Spremanje nije potvrđeno');
+  await page.locator('.v1-runna').getByText('Osvježi raspored',{exact:true}).click();
+  await expect(page.locator('#day-summary')).toContainText('Djelomično odrađeno');
+  await expect(page.locator('#day-summary')).not.toContainText('U planu je');
+  expect(writes).toHaveLength(1);
 });

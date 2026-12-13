@@ -8,6 +8,7 @@ export interface DashboardSource {
   ok: boolean;
   configured?: boolean;
   partial?: boolean;
+  pending?: boolean;
   status?: number | null;
   count?: number;
   message?: string;
