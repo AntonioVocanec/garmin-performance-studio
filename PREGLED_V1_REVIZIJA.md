@@ -2,6 +2,10 @@
 
 **13. prosinca 2026.** · [Tehnička dokumentacija](PREGLED_V1.md) · [Dovršeni i otvoreni zadaci](PREGLED_V1_TODO.md) · [Dokaz produkcijske provjere](releases/GPS-20261213-overview-v11-01/verification.json)
 
+## Produkcijska provjera dorada V1.1
+
+[Aktivacija GPS-20261213-overview-v11-02](releases/GPS-20261213-overview-v11-02/ACTIVATION.md) zadržava najnovije promjene prehrane i analize intervala. Nakon usklađivanja prošlo je 549 Python testova i 84 provjere Pregleda u Chromiumu. Na obje adrese potvrđeni su zbroj procjena, prikaz u ml, dodir središta i otvaranje detalja bez probnih korisničkih upisa. V1.2 ostaje zaseban prototip.
+
 ## Ponovna lokalna provjera nakon dviju dorada prstena
 
 Ovaj prolaz odnosi se na radnu granu nakon izdanja `GPS-20261213-overview-v11-01`. Zapisi o ranijoj produkcijskoj aktivaciji niže ostaju povijesni.

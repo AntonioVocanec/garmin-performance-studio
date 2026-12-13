@@ -4,9 +4,9 @@
 
 Korisnik bira datum, čita sažetak, pregledava plan, provjerava izvedbu i po želji bilježi osjećaj ili napor. U aplikaciji nema birača oglednih scenarija. Svih 15 primjera iz prototipa postoji u provjerama ponašanja.
 
-**Aktivno izdanje** `GPS-20261213-overview-v11-01` · [zapis provjere i povrata](releases/GPS-20261213-overview-v11-01/ACTIVATION.md).
+**Aktivno izdanje** `GPS-20261213-overview-v11-02` · [zapis provjere i povrata](releases/GPS-20261213-overview-v11-02/ACTIVATION.md).
 
-**Lokalna dorada nakon revizije V1.1** obuhvaća čitljivost prstena i odvojene podatke o starosti i potpunosti procjene. Promjene opisane u nastavku još nisu dio navedenog produkcijskog izdanja.
+**Aktivirana dorada nakon revizije V1.1** obuhvaća čitljivost prstena i odvojene podatke o starosti i potpunosti procjene.
 
 ## Sadržaj
 
@@ -45,7 +45,7 @@ Korisnik bira datum, čita sažetak, pregledava plan, provjerava izvedbu i po ž
 - Boja srednjeg prstena je plava. Puni krug predstavlja najmanju cijelu litru koja pokriva iznos, uz minimalnu skalu 1 l. Za 1 216 ml skala je 2 l i obojeno je 60,8 % kruga. Zbog promjenjive skale pri usporedbi dana koristi broj u ml. Skala nema značenje cilja. Detalj sadrži pročitane procjene uz naziv i vrijeme aktivnosti.
 - Na primjer, 884 ml za trčanje i 332 ml za bicikl uz saunu bez procjene daje najmanje 1 216 ml, obuhvat 2/3. Dan bez zapisa, izostanak procjene, stariji odgovor i učitavanje imaju odvojene oznake.
 
-#### Dorada nakon revizije V1.1 · lokalno
+#### Dorada nakon revizije V1.1 · produkcija
 
 Središte prstena koristi isti iznos u ml kao red uz prsten. Dodir središta otvara podatak koji je trenutačno u njemu prikazan. Početni odabir je gubitak znojem. Promjer prikaza je 144 do 180 px. Kad je unutar kartice dostupno 310 px ili manje, popis se premješta ispod prstena. Dostupni su zasebni gumbi i pristupačan naziv s iznosom i obuhvatom.
 

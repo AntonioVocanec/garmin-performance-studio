@@ -1,6 +1,6 @@
 # Pregled V1.1 · završni pregled zadataka
 
-**13. prosinca 2026.** · [Sastav](PREGLED_V1.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Provjere izdanja](releases/GPS-20261213-overview-v11-01/verification.json)
+**13. prosinca 2026.** · [Sastav](PREGLED_V1.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Provjere izdanja](releases/GPS-20261213-overview-v11-02/verification.json)
 
 ## Osam preporuka za V1.1
 
@@ -36,7 +36,7 @@
 
 U dodatnoj simulaciji provjereno je spremanje dnevnika preko prijestupnog dana, obiju promjena sata i Nove godine. U sva četiri slučaja upis je zadržao izvorni datum.
 
-## Dorade nakon produkcijske revizije V1.1 · lokalno
+## Dorade nakon produkcijske revizije V1.1 · aktivirano
 
 - [x] Povećati središte prstena i prikazati iznos u ml. Provjeriti dodir središta, zasebne redove, povećanje osnovnog teksta i širine od 320 do 1.440 px.
 - [x] Razdvojiti stariji zapis, nepotpun popis i nedostajuće procjene. Provjeriti stariju potpunu kopiju, ponovljenu pogrešku, nedostupnu stranicu, izmjenu iznosa i uklanjanje aktivnosti. [Prsten](tests/e2e/overview-v11.spec.ts) · [izračun](tests/test_overview_v11.py)
