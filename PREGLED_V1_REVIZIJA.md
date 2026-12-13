@@ -1,0 +1,156 @@
+# Pregled V1 · korisnička revizija i verifikacija
+
+**13. prosinca 2026.** · aktivno izdanje `GPS-20261213-overview-v1-02` · [sastav i tehnologije](PREGLED_V1.md) · [popis rada](PREGLED_V1_TODO.md) · [provjera produkcije](releases/GPS-20261213-overview-v1-02/verification.json)
+
+**Zaključak za korisnika.** Na jednom mjestu mogu vidjeti što je planirano, koliko je odrađeno i kojim je mjerenjima pokriven taj dan. Najviše vremena štedi prijelaz iz plana ili vremenske crte u analizu točnog trčanja i natrag. Najveći preostali rizik za razumijevanje je razlika između vremena dohvata i vremena mjerenja. Posebno je vidljiva kad je trening već zapisan, a dnevni pokazatelji još nisu osvježeni.
+
+**Što bih dalje mijenjao.** Prvo bih precizirao poruku nakon završenog treninga i označio koji se podaci još učitavaju. Na malom zaslonu potom bih smanjio dvostruko zaglavlje i uklonio suvišne prikaze praznih filtara. Zadržao bih vidljiv ulaz u dnevnik, pristup svim detaljima i postojeći tab Prehrana.
+
+## Što je pokazao rad sa stvarnim zapisima
+
+Prva aktivacija `c431ac7` omogućila je pregled na stvarnom sustavu. Naknadne ispravke u `1e71efe` provjerio sam najprije na izdvojenim podacima, zatim u produkciji. Rezultati se odnose na trenutak provjere. Novi uvoz legitimno mijenja pokrivenost i raspored.
+
+| Problem pri prvom prolazu | Posljedica | Ispravak i potvrda |
+|---|---|---|
+| Kalendar 7.–13. prosinca prikazao je 13 planova jer je izvještaj s izvedbom mogao biti zaseban događaj. | Višak planova, nepotrebna provjera veze i nepouzdan zbroj. | Odvojeni su izvorni plan, izvještaj i eventualne upute. Nakon aktivacije tjedni 30. studenoga – 6. prosinca i 7.–13. prosinca imaju svaki po sedam planova s jednoznačnim automatskim podudaranjima. Za 14.–20. prosinca zabilježeno je pet planova. Aktivnosti budućih dana ne popunjavaju se nulama. |
+| Kod nedjeljnog cjelodnevnog plana nedostajao je izravno spremljen ukupni cilj. | Preuzimanje izmjerenih kilometara pogrešno bi izjednačilo cilj i izvedbu. | U ovom primjeru cilj potvrđuju dvije podudarne oznake iz naslova izvornog plana. Bez pouzdanog cilja prikazuje se nepoznata vrijednost. Testovi čuvaju izričito otkazivanje, stare odluke i odvojene stvarne treninge jednakog naziva. |
+| Poziv na provjeru veze uklanjao je prečac dnevnika. | Korisnik bi morao tražiti puni dnevnik ili odlučiti o treningu prije bilješke. | Dostupne su obje radnje. Scenarij 15 provjerava njihovu istodobnu dostupnost. U produkciji su provjereni otvaranje i izlazak bez spremanja. |
+| Graf se otvarao na jednoj satnici i kad zadnji uzorci nisu istodobni. | Crtice su izgledale kao nedostatak cijele serije. | Pri otvaranju i vraćanju na zadnja mjerenja svaka serija ima svoju vrijednost i vrijeme. Oba aktivna prikaza prošla su odabir triju serija, odlazak na kraj i povratak. Ručno odabrani zajednički trenutak i dalje poštuje stvarne praznine. |
+
+Nakon toga uočene su i manje nejasnoće. Dok stižu dnevni izvori, sažetak može navesti nepotpunost, a kalendar već imati povezanu izvedbu. Nakon završetka učitavanja na obje su adrese potvrđeni otrčana udaljenost u naslovu i završeni trening na kartici. Rečenica „U planu je…” i tada se može pročitati kao najava. Izmjena teksta i prikaza svježine prva je preporuka za sljedeću verziju.
+
+## Svih 11 nalaza iz pripreme implementacije
+
+Ovo je provjera odluka iz ranije stavke **3. Važni nalazi za buduću implementaciju**. Brojevi ispod označavaju konkretne nedostatke prototipa. Stupac s granicom opisuje očekivano ponašanje kad izvor nije dovoljan.
+
+| Br. | Nalaz | Rješenje u V1 i kako ga provjeriti | Granica |
+|---|---|---|---|
+| 1 | Prototip je imao umjetne nizove pulsa i stresa. | Normaliziraju se stvarni vremenski označeni uzorci Garmina. Tijek dana prikazuje praznine i pojedinačne točke. Dostupnost sva tri toka potvrđena je na aktivnom prikazu. | Prosječni dnevni stres i puls u mirovanju nisu zamjena za vremenske nizove. |
+| 2 | Ručna potvrda veze nestajala je nakon ponovnog učitavanja. | Lokalna SQLite povijest čuva plan, reviziju, ID aktivnosti, odluku i verziju. Provjereni su potvrda, ponovno čitanje, pokušaj sa starom verzijom i poništavanje. | Korisničke odluke u produkciji nisu mijenjane testovima. Nove ili nejasne veze traže provjeru. |
+| 3 | Kratki dnevnik mogao je prebrisati druge odgovore ili skratiti bilješku. | Djelomični upis čuva izostavljena polja. Test obuhvaća 450 znakova, umor 0, bolnost, dnevni RPE, istodobnu izmjenu i 409. Napor aktivnosti ima zasebnu provjeru ID-ja, datuma i prethodnog sadržaja. | Zaštita od istodobnog upisa ovisi o očekivanoj verziji koju šalje klijent. Odustajanje odbacuje otvorenu skicu. |
+| 4 | Jedan zbroj od sedam dana nije pokrivao sva tri razdoblja. | Tjedan sadrži ponedjeljak do nedjelje, prethodnih sedam završava odabranim datumom, idućih sedam kreće sutradan. Uspoređeni su prozori koji se preklapaju i datumi preko granica mjeseca i godine. | Broj `plan7d` pripada zasebnom rasporedu. |
+| 5 | Više aktivnosti i ponovljeni identifikatori mogli su dati pogrešnu izvedbu. | Tekstualni ID, sport, datum i pokrivenost određuju ulazak u zbroj. Trčanje, bicikl i šetnja provjereni su odvojeno. U naknadnoj provjeri uklonjen je i dvostruki prikaz Runna izvještaja kao plana. | Jedan plan s dvjema stvarnim snimkama ne spaja se sam. Dvije legitimne zasebne stavke istog naslova ostaju zasebne. |
+| 6 | Body Battery imao je proizvoljan referentni pojas. | Uklonjen je nepodržani pojas u skladu s odlukom O6. Dostupni su stvarna krivulja, zadnje mjerenje, vrijeme, maksimum kad ima uzoraka i povijest. | Usporedba za isti sat prethodnih dana ostaje buduća mogućnost ako se osigura odgovarajuća baza. |
+| 7 | Povijest od 90 dana prelazila je raspon dnevnog odgovora. | Koristi se analitička arhiva s izričitim početkom i završetkom. Ručna dopuna i pravilo svježine štite osvježeni stariji dan od zastarjelog dnevnog niza. | Prozor od 90 dana može sadržavati manje od 90 mjerenja. |
+| 8 | Zadnji budući dan i satni podaci često nisu bili dostupni. | Dohvat traži osam datuma uključujući danas. Provjereni su T+7, polovične satnice, nedostupan završetak, ograničenja polja i ponovni pokušaj poslije 503 i kvara modula. | Uvjeti ovise o vremenskom izvoru. Plan ostaje vidljiv i bez prognoze. |
+| 9 | Nije bilo jasno odnose li se zone na sva kretanja. | Naziv „Zone pulsa pri trčanju”, dva raspona, vrijeme u minutama i sekundama, ukupno, udjeli i oznake obuhvata. Test razlikuje izmjerenu nulu, nepoznatu zonu i razdoblje bez trčanja. | Trajanje svih aktivnosti u kalendaru ima drugačiji obuhvat. |
+| 10 | Prilagodba je bila ograničena na offline primjer. | Dva profila, poredak, skrivanje, sklapanje, odabir pokazatelja, gustoća, početni raspon, prečaci i smanjene animacije. Provjereni su reset, neispravna pohrana i privremeno otvaranje. | Postavke ostaju na istom uređaju i adresi. |
+| 11 | Novi prikaz se otvarao samo izborom koncepta. | Korijenska adresa otvara V1. Očuvani su A, B, C, klasični raspored, izravne poveznice i put povrata. Provjeren je prijelaz iz već otvorenih kartica. | Puni povrat aplikacije obuhvaća i datoteke poslužitelja. Adresa za klasični prikaz mijenja samo sučelje. |
+
+## Kako sam ga koristio
+
+Pregled je provjeren iz perspektive korisnika koji želi brzo odlučiti treba li otvoriti detalje. Ocjena koristi je stručna procjena prema broju koraka, jasnoći i mogućnosti poduzimanja radnje. Nema intervjua sa sportašima ni statistike učestalosti korištenja.
+
+| Zadatak ili značajka | Praktična korist | Ocjena i odluka |
+|---|---|---|
+| Odabir datuma, jučer i sutra | Brzo kretanje bez otvaranja izvornog birača datuma. | Visoka. Dodatni prikaz dugačkog datuma pomaže orijentaciji, ali dva reda zaglavlja na mobitelu troše prostor. |
+| Naslov i dnevna poruka | Usmjeravaju na izvedbu, potrebu za potvrdom ili plan. | Visoka. Ako naslov i prva rečenica ponove isti zahtjev, druga rečenica ima malu dodatnu vrijednost. |
+| O sažetku | Pokazuje razloge, medijane i veze na bazu. | Visoka za provjeru neuobičajenog dana. Zadani prikaz može ostati kratak. |
+| Potpuni izvori i vrijeme dohvata | Objašnjava zašto dio podataka kasni. | Srednja. Vrijeme posljednjeg dohvata i vrijeme posljednjeg mjerenja lako se zamijene. Preporuka je jasnije imenovati oba vremena. |
+| Ilustracija krajolika i noćna varijanta | Prepoznatljiv dnevni kontekst. | Dekorativna. Nema samostalnu analitičku korist. Zadržati uz mogućnost manjeg zaglavlja. |
+| Dnevnik i osjećaj | Kratak unos bez pomicanja do detalja. | Visoka. Korisnik treba imati pristup i kad plan čeka odluku. |
+| Napor aktivnosti | Povezuje subjektivnu težinu s točnim treningom. | Visoka. Treba jasno razlikovati dnevni RPE i RPE treninga. |
+| San, Body Battery, noćni HRV i puls u mirovanju | Najbrži ulaz u vrijednost i kontekst promjene. | Visoka. Nedostupna današnja vrijednost mora i dalje dopuštati pregled ranije povijesti. |
+| Koraci, zadnji puls i stres kao zamjene | Omogućuju da prvi red odgovara navikama korisnika. | Srednja do visoka. Kod neusklađenih vremena treba vidjeti vlastitu satnicu svakog izvora. |
+| Povijest 1, 7, 28 i 90 dana | Razlikuje dnevnu varijaciju, tjedan i duži trend. | Visoka kad je pokrivenost dobra. Prazna povijest bez objašnjenja bila bi slabo korisna. Ostaviti dopunu na zahtjev. |
+| Runna, upute i razlaganje dionica | Cilj se čita bez napuštanja Pregleda. | Visoka. Izvorni tekst ostaje nužan za složene i neprepoznate upute. |
+| Probni termin i uvjeti | Omogućuju provjeru vremenskih uvjeta bez pomicanja plana. | Visoka prije treninga. Poslije treninga prednost imaju izvedba i analiza. |
+| Odabir treninga i ručna veza | Korisnik razrješava izmijenjen ili dvosmislen plan. | Visoka uz više kandidata. Kod automatski podudarnih slučajeva dodatno potvrđivanje ne donosi korist. |
+| Raspored i tri tjedna raspona | Odgovaraju na pitanja o kalendarskom tjednu, nedavnom radu i sljedećim obvezama. | Visoka. Zadržati sva tri prozora s ispisanim granicama. |
+| Dijalog dana i Otvori cijeli dan | Brza provjera drugog datuma uz zadržavanje odabranog dana. | Visoka. Promjena datuma je zasebna i namjerna radnja. |
+| Tijek dana, više mjernih nizova i događaji | Veže aktivnosti i opažanja uz vrijeme bez izmišljanja vrijednosti između očitanja. | Visoka. Za prazne nizove bolje je zadržati korisne događaje od praznog velikog grafa. |
+| Usporedba prije, tijekom i nakon aktivnosti | Provjera stvarno dostupnih uzoraka uz aktivnost. | Uvjetna. Vrijedi samo uz dovoljno bliska mjerenja. Nedostupan uzorak treba ostaviti praznim. |
+| Filtri aktivnosti, odmora, dnevnika i unosa | Smanjuju dugi popis događaja. | Mala korist na dan bez događaja određene vrste. Onemogućene prazne filtre vrijedi skloniti kad ih je više od dostupnih. |
+| Analiza trčanja i povratak | Zadržava točan trening čak i za dva ista naziva. | Visoka. Jedno odredište za analizu uklanja potrebu za usporednim izvještajem u Pregledu. |
+| Ciljevi, prsteni i brojčani detalji | Pokazuju ostvareni dio i ostatak za korake, vodu i intenzitet. | Visoka za brojčane detalje. Prsteni i trake na istom malom zaslonu djelomično ponavljaju informaciju. |
+| Aktivna potrošnja | Omogućuje brz pogled na zabilježene kcal. | Uvjetna, posebno kod nepotpune sinkronizacije. Prehrambene odluke ostaju u Prehrani. |
+| Mjerenja i zone trčanja | Daju vrijeme, strukturu sna, oporavak i udjele po zonama. | Visoka za korisnike koji provjeravaju pojedini broj. Manja za potrebe prvog pogleda pa kartica ostaje prilagodljiva. |
+| Opterećenje i detalji treninga | Prikazuju sažetak i vode na dublju analizu. | Srednja do visoka. Omjer ACWR bez pojašnjenja može zbuniti početnika. |
+| Prognoza dana i prognoza uz plan | Prva pokriva slobodan izbor sata, druga točno trajanje treninga. | Obje su korisne ako je razlika jasna. Na dane bez plana ostaje dnevna prognoza. |
+| Postavke, sklopljenost i opcija Više | Omogućuju uklanjanje sadržaja koji se rijetko koristi i njegov privremeni povratak. | Visoka. Uređivanje drugog profila može biti nejasno bez upozorenja koje je sada uključeno. |
+| Stariji sklopivi blokovi | Čuvaju specijalizirane poveznice i ranije prikaze. | Djelomično ponavljanje bez nove koristi na nekim redovima. Evidentirati korištenje prije uklanjanja bilo koje funkcije. |
+| Vremenski nepotvrđeni obroci ili nasumično dodani markeri vode | Nema pouzdane koristi za usporedbu s grafom. | Izostavljeno. Datum ili vrijeme spremanja nije dovoljan dokaz trenutka konzumacije. |
+| Druge kartice aplikacije | Omogućuju promjenu zadatka bez gubitka konteksta. | Visoka. Zadržati postojeće vlasništvo Prehrane, Treninga & Load i Laboratorija. |
+
+## Odluke O1–O11 iz plana
+
+[Odjeljak 10.2 specifikacije](PREGLED_V2_5_SPECIFIKACIJA.md) postavio je i odvojena pitanja za planiranje. Ovo su pravila koja sada vrijede u kodu.
+
+| Odluka | Kako je provedena |
+|---|---|
+| O1 | Sva tri prozora polaze od otvorenog datuma. Za drugi datum nazivi se mijenjaju u „Odabrani tjedan”, „7 dana do datuma” i „7 dana poslije”. |
+| O2 | Klik otvara pregled dana. Tek „Otvori cijeli dan” mijenja datum cijele aplikacije. |
+| O3 | Veza određuje koje se trčanje uspoređuje. Za dovršenost po kilometraži treba dosegnuti cilj pojedinog plana. Nepoznat cilj može ostaviti omjer bez vrijednosti. |
+| O4 | Revizija i jedna aktivna veza po strani. Novi sadržaj traži provjeru. Dvije snimke istog treninga ostaju zasebne. |
+| O5 | Dnevnik i napor aktivnosti koriste postojeće rute. Djelomična izmjena, poništenje ocjene i brisanje cijelog sadržaja imaju odvojeno značenje. |
+| O6 | Tri stvarne vremenske serije. Osobni raspon postoji za san, HRV i puls u mirovanju. Za Body Battery nema dovoljno podloge za satni referentni pojas. |
+| O7 | Zone vrijede samo za trčanje. Tjedno trajanje obuhvaća sve sportske aktivnosti osim saune. Prednost ima proteklo vrijeme pa trajanje koje je prijavio izvor. |
+| O8 | Traži se današnji datum i još sedam. Nedostupne satnice ne uklanjaju plan iz kalendara. |
+| O9 | Dva lokalna profila po širini. Nema prijenosa postavki između adresa ili uređaja. |
+| O10 | Potvrđeni događaji s vremenom mogu na graf. Kofein i alkohol koriste događaje dnevnika. Nema izvedenih vremena obroka i vode ni novih funkcija Prehrane. |
+| O11 | V1 je početna inačica. Stare adrese i klasični raspored ostaju dostupni. |
+
+## Svih 15 situacija iz V2.5
+
+Svaki red ima zaseban test u [overview-v1.spec.ts](tests/e2e/overview-v1.spec.ts). Sat, dan, podaci sa sata i odgovori API-ja u tim su testovima kontrolirani. Provjeravaju se ključne posljedice odabira u stvarnim komponentama i eventualno prelijevanje sadržaja kartice. Širine se izmjenjuju po primjerima. Za šire tokove služe dodatni testovi. Svi primjeri prošli su u tri preglednička pogona.
+
+| Br. | Situacija | Ključna provjera | Razlika ili dopuna u aplikaciji |
+|---|---|---|---|
+| 01 | Jutro nakon dobrog sna | Prikaz 48 min duljeg sna. | Usporedba ovisi o osobnoj bazi. |
+| 02 | Kraći san | 1 h 42 min kraće od medijana. | Duži rasponi imaju zasebne provjere arhive. |
+| 03 | Odstupanje od baze | HRV ispod i puls iznad raspona. | Prikaz opisuje podatke bez medicinskog tumačenja. |
+| 04 | Lagano trčanje | Planirani sat 17:00. | Ako je trening cjelodnevni, nema izmišljenog termina. |
+| 05 | Intervalni trening | Tri segmenta i otvaranje središnjeg bloka. | Ponavljanja ostaju u bloku s izvornim uputama. |
+| 06 | Dužina | Tri dijela treninga od 20 km i izbor srednjeg. | Vrijeme uz trening ovisi o pokrivenosti satnicama. |
+| 07 | Prije treninga | Odbrojavanje 25 minuta. | Promjena probnog sata čuva izvorni početak. |
+| 08 | Nakon treninga | Odstupanje +220 m, oznaka izvora iz uputa, bez lažne satnice, RPE za točan ID. | Upis se provjerava u kontroliranom odgovoru, a zaštita spremanja i u Python testovima. |
+| 09 | Više aktivnosti | Sobni bicikl u događajima uz trčanje. | Zbrajanje pojedinih sportova dodatno provjerava poslužiteljski test. |
+| 10 | Odmor od trčanja | 32 minute šetnje ulaze u trajanje. | Nepotpun raspored sprečava zaključak o odmoru. |
+| 11 | Večernji sažetak | Noćni motiv i otvaranje cilja koraka. | Dnevnik u aplikaciji sprema stvarni zapis tek na zahtjev. |
+| 12 | Nepotpuni izvori | Vrijeme zadnjeg mjerenja 10:15. | Prekidi, jedan uzorak i nizovi različite duljine imaju zasebne provjere. |
+| 13 | Nema mjerenja | Obavijest o izostanku sna i dostupnost dnevnika. | Ulaz u povijest ostaje dostupan. Broj kartica može ovisiti o preostalim podacima. |
+| 14 | Sutrašnji trening | Pet kartica u zadanom profilu, raspored umjesto grafa, 20 km, bez današnjih mjerenja i upisa. | Za buduće dane prognoza može biti nedostupna. |
+| 15 | Promjena plana | Istodobno dostupni provjera veze i dnevnik. Zatvaranje dnevnika bez upisa. | Potvrda, poništavanje i pohrana provjeravaju se posebno u [testu sučelja treninga](tests/e2e/overview-v1-training.spec.ts) i [testovima tjedna](tests/test_overview_week.py). |
+
+## Provjere A01–A16 iz specifikacije
+
+„Provjereno” ovdje označava navedeni opseg. „Djelomično” znači da za dio kriterija nemamo izravnu potvrdu. Takve provjere ostaju na [popisu rada](PREGLED_V1_TODO.md). Od toga su odvojeni implementacijski nalazi 1–11 koji su riješeni.
+
+| ID | Provjereni put i ishod | Preostala provjera ili ograničenje |
+|---|---|---|
+| A01 | Izravni ulazi, navigacija, povratak iz analize i otvaranje detalja rade u testiranim tokovima. | Djelomično. Nema brojanja svakog zahtjeva pri povratku iz pozadine na stvarnom telefonu. |
+| A02 | Odabrani datum upravlja sažetkom i prozorima. Testovi odbacuju susjedni datum i kasni odgovor iz povijesti. | Djelomično. Proširiti namjerno promiješani redoslijed na svaki dodatni izvor i otvorenu skicu. |
+| A03 | Obje promjene sata u Zagrebu, ponovljeni sat i granice sedmodnevnog prozora imaju automatizirane provjere. | Djelomično. Ručno potvrditi ponoć uz suspendiranu aplikaciju i otvoren unos na telefonu. |
+| A04 | Razlikuju se nula, izostanak, pogreška i nepotpunost. Produkcijski prikaz provjeren na neispravne brojčane oznake. | Djelomično. Nisu iscrpljene sve kombinacije stanja svih vanjskih servisa. |
+| A05 | Osobne usporedbe traže dostatnu bazu. Testirani su nedostatna baza i odstupanje u oba smjera. | Djelomično. Dodati jedinstvenu tablicu provjera za svaki kvartil i proturječne vrijednosti istog datuma. |
+| A06 | Rasponi, praznine, stvarna vremena, različiti završeci nizova, dohvat na zahtjev i oporavak povijesti imaju testove. | Provjereno za podržane pokazatelje. Broj poznatih dana ovisi o arhivi. |
+| A07 | Više aktivnosti, ponovljeni ID, dva trčanja istog imena te analiza i povratak na točno trčanje. | Provjereno. Namjerno podijeljene snimke ostaju odvojene. |
+| A08 | Cjelodnevni termini, nepotpuni ciljevi, arhiva, promjene, otkazi, ponovljeni sažetak i dva istoimena plana. | Provjereno za podržani format. Dodati primjer kad se pojavi novi oblik Runna izvještaja. |
+| A09 | Spremanje odluke, ponavljanje, sukob, poništavanje i ponovna provjera nakon izmjene plana. | Djelomično. Potpuni gubitak odgovora poslije uspješnog spremanja na fizičkom uređaju ostaje za provjeru. |
+| A10 | Bilješka od 450 znakova, umor 0, čuvanje ostalih polja, sukob 409 i odvojena ocjena aktivnosti. | Provjereno na izoliranim podacima. |
+| A11 | Probni sat, prognoza do T+7, nepotpun kraj i nepromijenjen početak izvornog plana. | Provjereno u kontroliranim uvjetima. |
+| A12 | Oštećene ili blokirane postavke, neovisni profili, skrivanje i povratak na zadano. Na produkciji su provjerene i širine 999 i 1000 px. | Provjereno u pregledniku. Privremene postavke u memoriji nestaju zatvaranjem stranice. |
+| A13 | Tipkovnica, povratak fokusa nakon dijaloga, različite širine i programatski smanjene animacije. | Djelomično. Ostaju čitači zaslona, fizički dodir i povećanje teksta na uređaju. |
+| A14 | Ponovni pokušaji učitavanja, pogreška prognoze i odvojena greška povijesti. Provjeren je oporavak i nakon neuspjeha učitavanja modula. | Djelomično. Potrebna je objedinjena proba 410, 429 i 503 uz prekid mreže i povratak iz pozadine. |
+| A15 | Prelazak između tabova, stare adrese oporavka i povratak u Pregled. | Provjereno. V2.4 je izostavljen. |
+| A16 | Svih 15 scenarija ima automatiziranu provjeru glavnog ishoda. | Provjereno prema matrici. To ne podrazumijeva da je svaki broj ili svaki korak iz oglednog HTML-a prenesen u aplikaciju. |
+
+## Opseg provjera i dokazi
+
+| Faza | Rezultat | Koliko je zaključak širok |
+|---|---|---|
+| Šira provjera prije prve aktivacije | 514 Python testova, 501 Chromium test i osam testova Prehrane u odvojenim prolazima. | Testovi koji uređuju isti profil i isti katalog trebali su vlastite baze. Široki prolaz prethodio je posljednjoj doradi povratka fokusa u WebKitu. |
+| Prvo izdanje V1 | 32 ciljana testa u Chromiumu, 31 u Firefoxu i 31 u WebKitu. [Prva aktivacija](releases/GPS-20261213-overview-v1-01/ACTIVATION.md). | Zadržani su resursi prethodne verzije. Dodane su tri tablice. U trenutku usporedbe svih 49 ranijih tablica bilo je bez promjena. |
+| Ispravljena V1 | 522 Python testa. Svelte provjera bez grešaka i upozorenja. Uspješna izgradnja. 98 ciljanih provjera u Chromiumu, 40 u Firefoxu i 40 u WebKitu. | To su zasebna izvršavanja po pogonima. Dio slučajeva ponavlja se između pogona i između kandidata. Široki Chromium prolaz nije u cijelosti ponovljen nakon korekcija. |
+| Stvarni podaci u memoriji | Provjerena dva protekla tjedna te idući. Ponovna primjena usklađivanja ne proizvodi dodatne upise na već usklađenoj kopiji. | Ista arhiva na dan provjere. Podaci iz nje nisu pretvoreni u javne testne primjere. |
+| Druga aktivacija | Po 164 aktualne datoteke i 39 dodatnih datoteka prethodnog izdanja provjereno je na obje adrese. Oba ranije otvorena prozora prošla su odgođeno otvaranje modula i ponovno učitavanje. | Za provjeru starih kartica korišteni su stvarni resursi i kontrolirani odgovori API-ja. Stvarni API provjeren je zasebno. [Zapis izdanja](releases/GPS-20261213-overview-v1-02/ACTIVATION.md). |
+| SQLite pri drugoj aktivaciji | 52 tablice, 51 nepromijenjena, razlika samo u `overview_plan_history` s istim brojem redaka. Nema izgubljenih ključeva ni povreda stranih ključeva. Verzija sheme 21. | Usporedba za trenutak aktivacije. Kasniji redoviti dohvat podataka može osvježiti predmemoriju i vrijeme posljednjeg uvoza. |
+| Završna korisnička provjera | Chromium je uspješno izvršio 23 koraka lokalno i 22 kroz privatni HTTPS. Svih osam kartica, četiri pokazatelja i tri mjerna niza bila su dostupna. | Na širinama 320, 390, 836, 999, 1000, 1024 i 1440 px nije zabilježeno vodoravno prelijevanje provjerenih kartica i traka. Nema zabilježenih JS, API ili mrežnih pogrešaka pri učitavanju resursa u završnim prolazima. |
+
+**Što je stvarno otvoreno.** Objašnjenje sažetka, četiri pokazatelja, dodatni rasponi HRV-a na računalu, dnevnik, raspored i izvorne upute, tri tjedna raspona s dijalogom dana, vremenska crta, sva tri cilja, četiri podkartice mjerenja i tjedne zone, satna prognoza, postavke, sklapanje kartica i trake, izbornik kartica i detaljni blok. Na računalu je provjeren i prijelaz kroz sva četiri glavna taba.
+
+Oba su prikaza dodatno prošla zadnja mjerenja triju nizova, otvaranje i zatvaranje ocjene napora, analizu i povratak na isti ID, sutrašnji plan s prognozom i povratak na današnji sažetak. U prvoj dodatnoj skripti odabir je pretpostavio nepromjenjiv broj isključenih serija i postojanje padajućeg izbornika za samo jedno trčanje. To je zaustavilo i sljedeći korak. Nakon usklađivanja provjere s brojem aktivnosti i stalnim redoslijedom gumba oba su prolaza završila uspješno. Aplikacija nije mijenjana radi te provjere.
+
+**Brzina.** Od početka otvaranja do prvog prikaza sažetka i kalendara prošlo je oko 4,08 i 4,10 s lokalno, odnosno 0,93 i 0,94 s u sljedećem prolazu preko privatne adrese. To su dva uzastopna opažanja, s različitim širinama zaslona i mogućim utjecajem predmemorije. Iz njih se ne može pouzdano usporediti brzina veza niti zaključiti tipična latencija. Vite i dalje prijavljuje izlazne pakete veće od 500 kB. U Python provjeri ostaju upozorenja uz Starlette TestClient i čišćenje simulirane HTTP pogreške 429.
+
+**Granice i privatnost.** Provjere u produkciji blokirale su zahtjeve koji mijenjaju korisničke zapise. Čitanje izračuna odluke o treningu preko POST-a bilo je dopušteno. Nisu poslane probne bilješke, RPE, potvrde ni poništenja. Redoviti dohvat izvora i održavanje lokalne arhive mogu dovesti do internih upisa. Produkcijska je provjera izvedena u automatiziranom Chromiumu s blokiranim service workerom u odvojenom kontekstu. Mobilni prikaz je emuliran. Nisu provjereni fizički telefon, samostalna instalirana PWA s mrežom u prekidu, stvarni čitač zaslona ni ponašanje nakon višesatnog mirovanja. Snimke zaslona, sirovi odgovori, sigurnosne kopije i privatne adrese ostali su izvan Gita.
