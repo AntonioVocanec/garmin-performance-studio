@@ -80,6 +80,11 @@ class SupplementTests(unittest.TestCase):
         self.package('Revised', serving=1, amount='900', old=bottle)
         food = self.nutrition.save_food(Food(name='Oats', source='QA',
             micronutrients={'Magnesium, Mg': {'value': 200, 'unit': 'mg'}}).model_dump())
+        from nutrition.models import Recipe
+        recipe = self.nutrition.save_recipe(Recipe(name='Plan only', portions=1, ingredients=[
+            dict(foodId=food['id'], quantity=100)]).model_dump())
+        self.nutrition.save_plan(dict(date=day, meal='dinner', recipeVersionId=recipe['versionId'],
+                                      portions='1', status='planned'))
         self.nutrition.log('meal', Log(date=day, meal='lunch', kind='food', sourceId=food['id'],
                                        quantity=50, consumeInventory=False).model_dump())
         with self.connection() as db:
@@ -94,6 +99,10 @@ class SupplementTests(unittest.TestCase):
             expectedVersion=1, micronutrientGoals={}).model_dump())
         with self.connection() as db:
             expected = self.nutrition.diary(db,day,include_plans=False)['micronutrients']
+            diary = self.nutrition.diary(db, day)
+            self.assertEqual(diary['entries'][-1]['micronutrients'][0]['value'], '200')
+            self.assertEqual(diary['micronutrients'][0]['value'], '350')  # planner projection
+            self.assertEqual(diary['recorded']['micronutrients'], expected)
             queries = []
             db.set_trace_callback(queries.append)
             result = self.nutrition.trend_days(db, day-timedelta(days=1), tomorrow+timedelta(days=1),
@@ -189,6 +198,23 @@ class SupplementTests(unittest.TestCase):
         self.assertEqual(next(i for i in self.items() if i['id'] == new_dose['id'])['ingredients'][0]['amount'], '150')
         with self.assertRaises(DomainError):
             self.one('future', later, day=tomorrow)
+
+    def test_shared_food_and_dose_aliases_with_partial_and_unmatched_forms(self):
+        old = [dict(name='Zinc', group='other', unit='g', value='0.002', partial=False),
+               dict(name='Cink', group='minerals', unit='mg', value='2', partial=False)]
+        dose = dict(status='taken', meal='lunch', id='1', bottle={'declaration': {'name':'Test'}},
+                    ingredients=[dict(name='Zinc (as zinc gluconate)', amount='15', unit='mg'),
+                                 dict(name='Copper', amount='0', unit='mg'),
+                                 dict(name='Biotin', amount='0.04', unit='mg'),
+                                 dict(name='Vitamin B2', amount=None, unit='mg'),
+                                 dict(name='Zinc gluconate', amount='20', unit='mg')])
+        rows = {r['key']: r for r in diary_micros([old], [dose])}
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(rows['cink:mg']['value'], '17')
+        self.assertEqual(rows['cink:mg']['sources']['food'], '2')
+        self.assertEqual(rows['bakar:mg']['sources']['supplements'], '0')
+        self.assertEqual(rows['vitamin b7 (biotin):ug']['value'], '40')
+        self.assertTrue(rows['vitamin b2 (riboflavin):mg']['unknownAmount'])
 
     def test_unknown_micro_amount_merges_only_equivalent_values(self):
         source = [[dict(name='Magnezij', unit='mg', value='210', group='minerals', partial=False)]]

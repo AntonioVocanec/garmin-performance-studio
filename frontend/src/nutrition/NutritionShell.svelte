@@ -1340,7 +1340,7 @@
        <div role="tabpanel" id="nutrition-nutrient-panel-micros" aria-labelledby="nutrition-nutrient-tab-micros"
          tabindex="0" hidden={nutrientTab!=='micros'}>
          {#if diary && (nutrientTab==='micros' || openedMicrosDate===diary.date)}{#key diary.date}
-           <DailyMicronutrients goals={diary.micronutrientGoals} labels={diaryMealLabels} items={diary.micronutrients} entries={diary.entries}/>
+           <DailyMicronutrients goals={diary.micronutrientGoals} labels={diaryMealLabels} items={diary.recorded?.micronutrients ?? diary.micronutrients} entries={diary.entries.filter(entry=>!entry.plan)}/>
          {/key}{:else if loading && nutrientTab==='micros'}
            <DaySkeleton kind="micros" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
          {/if}

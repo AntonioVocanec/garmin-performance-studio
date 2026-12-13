@@ -981,6 +981,61 @@ class NutritionTests(unittest.TestCase):
             micros = {item['name']:item for item in self.service.diary(db, day)['micronutrients']}
             self.assertEqual((micros['Željezo']['value'], micros['Željezo']['partial']), ('0', False))
 
+    def test_legacy_piece_uses_only_the_matching_version_mass(self):
+        day = self.service.today()
+        food = self.service.save_food(Food(name='Piece', source='Test', unit='piece', gramsPerUnit=20,
+            micronutrients={'Calcium':{'value':0,'unit':'mg'},'Zinc':{'value':10,'unit':'mg'}}).model_dump())
+        self.service.log('piece', Log(date=day, meal='lunch', kind='food', sourceId=food['id'],
+                                     quantity=2, consumeInventory=False).model_dump())
+        self.service.save_profile(Profile(effectiveDate=day, micronutrientGoals={'zinc':10}).model_dump())
+        def check():
+            with self.connection() as db:
+                diary = self.service.diary(db,day)
+                trend, = self.service.trend_days(db,day,day,trend_details=True)
+                for items in (diary['micronutrients'], trend['goalMicros']):
+                    self.assertEqual({row['name']:row['value'] for row in items}, {'Cink':'4','Kalcij':'0'})
+        with self.connection() as db:
+            db.execute("UPDATE nutrition_food_log_entries SET snapshot_json=json_remove(snapshot_json,'$.micronutrients','$.provenance.gramsPerUnit')")
+        check()
+        self.service.save_recipe(Recipe(name='Version witness', portions=1, ingredients=[
+            dict(foodId=food['id'],quantity=1)]).model_dump())
+        self.service.save_food(Food(name='New piece', source='Test', unit='piece', gramsPerUnit=60,
+            expectedVersion=food['version']).model_dump(), food['id'])
+        check()
+
+    def test_usda_micros_restore_missing_fields_for_logged_food_and_recipe_without_edits(self):
+        from nutrition.providers.usda import food_from_usda
+        obs = [(1170, 'Pantothenic acid', 'mg', 1.5), (1176, 'Biotin', 'µg', 0),
+               (1100, 'Iodine, I', 'µg', 10), (1099, 'Fluoride, F', 'µg', 100),
+               (1186, 'Folic acid', 'µg', 4), (1190, 'Folate, DFE', 'µg', 45),
+               (1102, 'Molybdenum, Mo', 'µg', 3), (1102, 'Molybdenum, Mo', 'µg', 5)]
+        parsed = food_from_usda(dict(fdcId=123, description='QA', dataType='Foundation',
+            foodNutrients=[dict(nutrient=dict(id=i, name=n, unitName=u), amount=v)
+                           for i, n, u, v in obs]), 123, 'label')
+        self.assertEqual(parsed.micronutrients['Biotin'].value, 0)
+        self.assertNotIn('Molybdenum, Mo', parsed.micronutrients)
+        parsed.micronutrients.clear()  # Legacy import retained only the original observations.
+        food = self.service.save_food(parsed.model_dump())
+        recipe = self.service.save_recipe(Recipe(name='Test servings', portions=2, ingredients=[
+            dict(foodId=food['id'], quantity=100)]).model_dump())
+        day = self.service.today()
+        self.service.save_profile(Profile(effectiveDate=day, micronutrientGoals={'iodine':150}).model_dump())
+        for kind, source, quantity in [('recipe', recipe['versionId'], 1), ('food', food['id'], 50)]:
+            self.service.log(kind, Log(date=day, meal='lunch', kind=kind, sourceId=source,
+                                      quantity=quantity, consumeInventory=False).model_dump())
+        with self.connection() as db:
+            db.execute("UPDATE nutrition_food_log_entries SET snapshot_json=json_set(snapshot_json,'$.micronutrients',json('[]'))")
+            db.execute("UPDATE nutrition_food_log_entries SET snapshot_json=json_set(snapshot_json,'$.micronutrients',json(?)) WHERE unit='g'",
+                       (json.dumps([dict(name='Jod', value='0', unit='ug', partial=False, group='minerals')]),))
+            db.execute('PRAGMA query_only=ON')
+            diary = self.service.diary(db, day)
+            trend, = self.service.trend_days(db, day, day, trend_details=True)
+            expected = {'Jod':'5', 'Vitamin B7 (biotin)':'0', 'Vitamin B5 (pantotenska kiselina)':'1.5',
+                        'Folna kiselina':'4', 'Folat (DFE)':'45', 'Fluorid':'0.1'}
+            for readings in [diary['micronutrients'], trend['goalMicros']]:
+                self.assertEqual({row['name']:row['value'] for row in readings}, expected)
+                self.assertTrue(all(not row['partial'] for row in readings))
+
     def test_iodine_aliases_share_a_daily_total_without_rewriting_old_snapshots(self):
         day = self.service.today()
         food = self.service.save_food(Food(name='Iodine declaration', source='Test', micronutrients={
@@ -1107,6 +1162,7 @@ class NutritionTests(unittest.TestCase):
             report = self.service.diary(db,day)
             self.assertEqual(report['nutrients']['kcal'], '150')
             self.assertEqual(report['micronutrients'][0]['value'], '10')
+            self.assertEqual(report['recorded']['micronutrients'], [])
             self.assertEqual(len(report['entries']), 2)
             self.assertEqual(self.service.trend_days(db,day,day)[0]['nutrients'], report['nutrients'])
             self.assertEqual(db.execute('SELECT quantity FROM nutrition_inventory_lots').fetchone()[0],200000)

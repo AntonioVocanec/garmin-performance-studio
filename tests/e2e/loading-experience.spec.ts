@@ -303,6 +303,10 @@ test('returning to a nutrition subsection keeps its date and scroll at a small m
   await expectReady(page,today);
   await page.locator('#date').fill(first);
   await expectReady(page,first);
+  // A real user scroll cancels pending deep-link alignment after the date change.
+  await page.mouse.move(160,220);
+  await page.mouse.wheel(0,-120);
+  await page.evaluate(()=>new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   await page.evaluate(()=>document.getElementById('app-content')!.scrollTo(0,480));
   const position=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
   await page.locator('#dashboard-tab-overview').dispatchEvent('click');

@@ -39,11 +39,14 @@ for(const width of [320,360,390,1440]){
     await photo.getByLabel('Datoteka iz galerije',{exact:true}).setInputFiles(file);
     await expect(photo.getByRole('alert')).toBeVisible();await expect(thumbs).toHaveCount(0);
     await button('Pokušaj ponovno').click();await expect(photo).toBeHidden();await expect(thumbs).toHaveCount(1);
+    await expect(page.locator('dialog[aria-labelledby="meal-photo-title"]')).toHaveCount(0);
     const timings:{menu:number;gallery:number}[]=[];
     for(let i=0;i<20;i++){
       const start=performance.now();await menu.dispatchEvent('click');await expect(button('Pregledaj fotografije')).toBeVisible();const opened=performance.now();
       await button('Pregledaj fotografije').dispatchEvent('click');await photo.getByRole('img').evaluate((img:HTMLImageElement)=>img.decode());
       timings.push({menu:opened-start,gallery:performance.now()-opened});await photo.press('Escape');
+      // The native close event removes the dialog asynchronously. Wait before the next open.
+      await expect(page.locator('dialog[aria-labelledby="meal-photo-title"]')).toHaveCount(0);
     }
     fs.writeFileSync('tmp/menu-metrics-'+browserName+'-'+width+'.json',JSON.stringify(timings));
     await info.attach('interaction-times',{body:JSON.stringify(timings),contentType:'application/json'});

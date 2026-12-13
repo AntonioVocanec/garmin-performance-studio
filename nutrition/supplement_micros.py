@@ -4,12 +4,10 @@ import re
 from .engine import text
 from .micronutrients import MINERALS, LABELS, MASS_TO_UG, combine_micros, food_micros, identified_micros
 
-CANONICAL = {name.casefold(): name for name in LABELS.values()}
 FORM_UNITS = {'ug RAE': 'Vitamin A (RAE)', 'ug DFE': 'Folat (DFE)'}
 
 
 SUPPLEMENT_NAMES = {
-    'zinc': 'Cink', 'copper': 'Bakar', 'selenium': 'Selen', 'manganese': 'Mangan',
     'vitamin d3': 'Vitamin D (D2 + D3)', 'vitamin d2': 'Vitamin D (D2 + D3)',
     'vitamin d3 (as cholecalciferol)': 'Vitamin D (D2 + D3)',
     'vitamin k2': 'Vitamin K2', 'vitamin k2 (mk-7)': 'Vitamin K2 (MK-7)',
@@ -23,7 +21,7 @@ def nutrient_name(folded):
         return SUPPLEMENT_NAMES[folded]
     element = re.fullmatch(r'(.+) \(as [^()]+\)', folded)
     base = element[1] if element else folded
-    canonical = LABELS.get(base) or CANONICAL.get(base) or SUPPLEMENT_NAMES.get(base)
+    canonical = LABELS.get(base) or SUPPLEMENT_NAMES.get(base)
     return canonical if not element or canonical in MINERALS else None
 
 

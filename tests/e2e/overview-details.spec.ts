@@ -76,7 +76,8 @@ test('closed detail tools defer their reads and only load the currently selected
   await page.locator('#journal-sources-disclosure > summary').click();
   await expect(page.locator('#journal-form')).toBeVisible();
   await expect(page.locator('#daily-check-in')).toHaveAttribute('data-date',previous);
-  expect(dates).toEqual([current,previous,previous]);
+  // The cached form can already be visible before the disclosure's toggle event.
+  await expect.poll(()=>dates.slice()).toEqual([current,previous,previous]);
 });
 
 test('V1 summary and details share one journal read for the selected date', async ({page}) => {

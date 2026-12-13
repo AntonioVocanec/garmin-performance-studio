@@ -511,7 +511,9 @@ test('daily micronutrients distinguish zero, partial coverage and a day without 
   await page.locator('#date').dispatchEvent('change');
   await expect(panel.getByText('≥ 7 %',{exact:true})).toBeVisible();
   const showAll = panel.getByRole('button',{name:'Prikaži sve',exact:true});
-  if (await showAll.isVisible()) await showAll.click();
+  await showAll.evaluate(button=>button.scrollIntoView({block:'center',behavior:'instant'}));
+  await showAll.click();
+  await expect(panel.getByRole('button',{name:'Prikaži sažetak',exact:true})).toBeVisible();
   await expect(b12.locator('summary')).toContainText('2,501 µg / 2,499 µg');
   await expect(b12.getByText('> 100 %',{exact:true})).toBeVisible();
   await expect(panel.getByRole('listitem').filter({hasText:'Kalcij'}).getByText('100 %',{exact:true})).toBeVisible();

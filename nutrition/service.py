@@ -9,7 +9,7 @@ from .models import OPTIONAL_MEALS, RECIPE_DETAIL_FIELDS
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
 from .availability import lot_availability, available_lots
-from .micronutrients import food_micros, combine_micros, scale_micros, identified_micros, recipe_detail_nutrients
+from .micronutrients import food_micros, combine_micros, scale_micros, identified_micros, recipe_detail_nutrients, declared_micros
 
 
 def frozen_foods(db, recipe_version_id):
@@ -103,7 +103,7 @@ class NutritionService:
         metadata = json.loads(v[0]['metadata_json']) if v and v[0]['metadata_json'] else {}
         nutrients['fiber'] = fiber.declared(nutrients, metadata)
         comparable, status = comparison(nutrients, metadata)
-        return {'id': f['id'], 'name': f['name'], 'state': f['state'], 'unit': f['unit'], 'version': f['version'], 'gramsPerUnit': text(decimal(f['grams_per_unit'])) if f['grams_per_unit'] else None, 'minimumQuantity': text(decimal(f['minimum_quantity'])), 'allergens': json.loads(f['allergens_json']), 'allergensKnown':bool(f['allergens_known']),'dietaryTags':json.loads(f['dietary_tags_json']), 'micronutrients':micros, 'nutrients': nutrients, 'source': v[0]['source'] if v else None, 'sourceId': v[0]['source_id'] if v else None, 'nutritionVersionId': v[0]['id'] if v else None,'retrievedAt':v[0]['retrieved_at'] if v else None,
+        return {'id': f['id'], 'name': f['name'], 'state': f['state'], 'unit': f['unit'], 'version': f['version'], 'gramsPerUnit': text(decimal(f['grams_per_unit'])) if f['grams_per_unit'] else None, 'minimumQuantity': text(decimal(f['minimum_quantity'])), 'allergens': json.loads(f['allergens_json']), 'allergensKnown':bool(f['allergens_known']),'dietaryTags':json.loads(f['dietary_tags_json']), 'micronutrients':declared_micros(micros, metadata), 'nutrients': nutrients, 'source': v[0]['source'] if v else None, 'sourceId': v[0]['source_id'] if v else None, 'nutritionVersionId': v[0]['id'] if v else None,'retrievedAt':v[0]['retrieved_at'] if v else None,
                 'nutritionData':metadata, 'comparableNutrients':comparable, 'carbComparison':status}
 
     def foods(self, db):
@@ -456,36 +456,6 @@ class NutritionService:
             items = self._batch_micros(db, batch['recipe_version_id'], snapshot, decimal(batch['portions']))
         return scale_micros(items, quantity, Decimal(1))
 
-    def _entry_micros(self, db, entry, snapshot, quantity):
-        if 'micronutrients' in snapshot:
-            return snapshot['micronutrients']
-        provenance = snapshot.get('provenance', {})
-        kind = snapshot.get('sourceKind')
-        if kind == 'food' and entry['unit'] == 'g' and provenance.get('nutritionVersionId'):
-            records = rows(db, """
-                SELECT n.nutrient, n.value, n.unit FROM nutrition_nutrient_values n
-                JOIN nutrition_nutrition_versions v ON n.version_id=v.id
-                WHERE n.version_id=? AND v.food_id=? AND n.nutrient LIKE 'micro:%'
-            """, (provenance['nutritionVersionId'], snapshot.get('sourceId')))
-            return food_micros({'unit':'g', 'micronutrients':{
-                row['nutrient'][6:]:{'value':decimal(row['value']), 'unit':row['unit']} for row in records}}, quantity)
-        if kind == 'recipe' and provenance.get('recipeVersionId'):
-            version_id = provenance['recipeVersionId']
-            versions = rows(db, 'SELECT data_json FROM nutrition_recipe_versions WHERE id=?', (version_id,))
-            if versions:
-                recipe = json.loads(versions[0]['data_json'])
-                foods = frozen_foods(db, version_id)
-                if len(foods) == len(recipe['ingredients']):
-                    factor = quantity / Decimal(recipe['portions'])
-                    return combine_micros([food_micros(food, Decimal(ingredient['quantity'])*factor)
-                        for ingredient, food in zip(recipe['ingredients'], foods, strict=True)])
-        if kind == 'portion' and provenance.get('batchId'):
-            batches = rows(db, 'SELECT * FROM nutrition_prep_batches WHERE id=?', (provenance['batchId'],))
-            if batches:
-                batch = batches[0]
-                return self._portion_micros(db, batch, json.loads(batch['snapshot_json']), quantity)
-        return []
-
     def batches(self, db):
         batches = rows(db, 'SELECT * FROM nutrition_prep_batches ORDER BY created_at DESC LIMIT 100')
         for batch in batches:
@@ -719,6 +689,8 @@ class NutritionService:
             food=self.food(db,data['sourceId'])
             provenance={'nutritionVersionId':food['nutritionVersionId'],'source':food['source'],'state':food['state']}
             provenance.update(sourceId=food['sourceId'], nutritionData=food['nutritionData'])
+            if food['gramsPerUnit']:
+                provenance['gramsPerUnit'] = food['gramsPerUnit']
             nutrients, comparable, micros, factor = self._food_nutrients(food, quantity)
             status = food['carbComparison'] if factor is not None else 'unavailable'
             name=food['name'];unit=food['unit']
@@ -753,7 +725,9 @@ class NutritionService:
             provenance = original.get('provenance', {})
             status = original.get('carbComparison', 'unavailable')
             name, unit = previous['name'], previous['unit']
-            micros = scale_micros(self._entry_micros(db, previous, original, old_quantity), quantity, old_quantity)
+            logged = [dict(nutrients=original, unit=unit, quantity=old_quantity)]
+            self._recorded_micros(db, logged, fiber.frozen_data(db, logged, include_macros=True))
+            micros = scale_micros(logged[0]['micronutrients'], quantity, old_quantity)
         entry=uid()
         snapshot={**nutrients,'sourceKind':data['kind'],'sourceId':data['sourceId'],'recordedAt':now(),'provenance':provenance,
                   'comparableNutrients':comparable, 'carbComparison':status, 'stockShortages':shortages,
@@ -964,13 +938,12 @@ class NutritionService:
         resolved = self.resolve_targets(db, dict(self.target_periods(db, start, end)), garmin)
         micro_dates = {day for day, target in resolved.items()
                        if trend_details and target.get('micronutrientGoals')}
-        if micro_dates:
+        if micro_dates or recorded_only:
             from .supplements import taken_for_trends
             from .supplement_micros import diary_micros
-            doses = taken_for_trends(db, min(micro_dates), max(micro_dates))
+            doses = taken_for_trends(db, *bounds)
         snapshots = {}
         fiber_rows = []
-        legacy = []
         contributions = []
         for row in rows(db, '''SELECT entry_date, snapshot_json, quantity, unit, name, meal
                                FROM nutrition_food_log_entries
@@ -984,16 +957,18 @@ class NutritionService:
                     carbs=comparable_snapshot(snapshot).get('carbs'), recordedCarbs=snapshot.get('carbs'),
                     estimated=bool(snapshot.get('photoEstimate') or snapshot.get('sourceKind')=='estimate'),
                     carbsEstimated=snapshot.get('carbComparison')=='estimated'))
-            if (recorded_only or row['entry_date'] in micro_dates) and 'micronutrients' not in snapshot:
-                legacy.append((snapshot,decimal(row['quantity']),row['unit']))
-        if legacy:
-            self._archived_micros(db,legacy)
         logged_counts = {day: len(parts) for day, parts in snapshots.items()}
         for plan in (() if recorded_only or trend_details else self._diary_plans(db, start, end, active_only=True)):
             snapshots.setdefault(plan['entry_date'], []).append(plan['nutrients'])
             fiber_rows.append(plan)
-        if trend_details:
-            macros.annotate(db, fiber_rows)
+        if trend_details or recorded_only:
+            frozen = fiber.frozen_data(db, fiber_rows, include_macros=True)
+            if trend_details:
+                macros.annotate(db, fiber_rows, frozen=frozen)
+            else:
+                fiber.annotate(db, fiber_rows, frozen=frozen)
+            relevant = fiber_rows if recorded_only else [e for e in fiber_rows if e['entry_date'] in micro_dates]
+            self._recorded_micros(db, relevant, frozen)
         else:
             fiber.annotate(db, fiber_rows)
         by_date = {}
@@ -1024,10 +999,11 @@ class NutritionService:
             if trend_details:
                 summary['items'] = [self._trend_item(entry) for entry in by_date.get(day, [])]
                 summary['macroInfo'] = macros.aggregate([item['macroInfo'] for item in summary['items']])
+            if recorded_only or day in micro_dates:
+                totals = diary_micros([e['micronutrients'] for e in by_date.get(day, [])], doses.get(day, []))
             if day in micro_dates:
                 # Match the diary's units, forms and dose semantics. Keep the range payload
                 # compact. The client already owns the exact comparison rules for each goal.
-                totals = diary_micros([e.get('micronutrients', []) for e in entries], doses.get(day, []))
                 summary['goalMicros'] = []
                 for item in totals:
                     value = None if item.get('unknownAmount') else item['value']
@@ -1036,7 +1012,7 @@ class NutritionService:
                         partial=item['partial'], estimated=bool(item.get('estimated')),
                         food=sources.get('food', value), supplements=sources.get('supplements')))
             if recorded_only:
-                summary.update(self._recorded_quality(entries, summary))
+                summary.update(self._recorded_quality(entries, summary), micronutrients=totals)
                 summary['metrics']['fiber'].update(info)
                 if day == contribution_day:
                     summary['contributions'] = {
@@ -1048,36 +1024,86 @@ class NutritionService:
         return result
 
     @staticmethod
-    def _archived_micros(db, entries):
-        # Older logs contain the immutable food/recipe version instead of a micro snapshot.
-        versions = {key: sorted({s['provenance'][key] for s,_,_ in entries if (s.get('provenance') or {}).get(key)})
-                    for key in ('nutritionVersionId','recipeVersionId')}
-        foods, recipes = {}, {}
-        if versions['nutritionVersionId']:
+    def _archived_unit_masses(db, entries):
+        # A piece or ml may have changed mass since the log was saved.
+        needed = set()
+        for entry in entries:
+            snap = entry['nutrients']
+            source = snap.get('provenance') or {}
+            version = source.get('nutritionVersionId')
+            if (version and snap.get('sourceKind') == 'food' and entry['unit'] in ('piece', 'ml')
+                    and not source.get('gramsPerUnit')):
+                needed.add((version, snap.get('sourceId'), entry['unit']))
+        if not needed:
+            return {}
+        masses = {}
+        for version, food_id, unit, grams in db.execute("""
+                SELECT v.id, f.id, f.unit, f.grams_per_unit FROM nutrition_nutrition_versions v
+                JOIN nutrition_foods f ON f.id=v.food_id
+                WHERE v.id IN (SELECT value FROM json_each(?))
+                AND v.rowid=(SELECT MAX(rowid) FROM nutrition_nutrition_versions WHERE food_id=f.id)
+                AND f.grams_per_unit IS NOT NULL""", (json.dumps([k[0] for k in needed]),)):
+            masses[version, food_id, unit] = decimal(grams)
+        missing = needed - masses.keys()
+        if missing:
+            # Frozen recipe ingredients can still carry that exact version's conversion.
+            candidates = {}
+            for version, food_id, unit, grams in db.execute("""
+                    SELECT json_extract(food_snapshot_json, '$.nutritionVersionId'),
+                           json_extract(food_snapshot_json, '$.id'),
+                           json_extract(food_snapshot_json, '$.unit'),
+                           json_extract(food_snapshot_json, '$.gramsPerUnit')
+                    FROM nutrition_recipe_ingredients
+                    WHERE json_extract(food_snapshot_json, '$.nutritionVersionId') IN
+                          (SELECT value FROM json_each(?))""", (json.dumps([k[0] for k in missing]),)):
+                if grams is not None and (version, food_id, unit) in missing:
+                    candidates.setdefault((version, food_id, unit), set()).add(Decimal(str(grams)))
+            masses.update({key: next(iter(values)) for key, values in candidates.items() if len(values) == 1})
+        return masses
+
+    @staticmethod
+    def _recorded_micros(db, entries, frozen):
+        """One read path for diary entries and trends, always using the logged versions."""
+        masses = NutritionService._archived_unit_masses(db, entries)
+        versions = {(e['nutrients'].get('provenance') or {}).get('nutritionVersionId')
+                    for e in entries if 'micronutrients' not in e['nutrients']}
+        versions.discard(None)
+        foods = {}
+        if versions:
             for version, food_id, name, value, unit in db.execute("""
                     SELECT n.version_id,v.food_id,n.nutrient,n.value,n.unit FROM nutrition_nutrient_values n
                     JOIN nutrition_nutrition_versions v ON v.id=n.version_id
                     WHERE n.version_id IN (SELECT value FROM json_each(?)) AND n.nutrient LIKE 'micro:%'""",
-                    (json.dumps(versions['nutritionVersionId']),)):
-                foods.setdefault((version,food_id),{})[name[6:]] = dict(value=decimal(value),unit=unit)
-        if versions['recipeVersionId']:
-            for version,portions,quantity,unit,grams,basis,micros in db.execute("""
-                    SELECT i.version_id,json_extract(v.data_json,'$.portions'),i.quantity,
-                           json_extract(i.food_snapshot_json,'$.unit'),json_extract(i.food_snapshot_json,'$.gramsPerUnit'),
-                           json_extract(i.food_snapshot_json,'$.nutritionData.basis'),json_extract(i.food_snapshot_json,'$.micronutrients')
-                    FROM nutrition_recipe_ingredients i JOIN nutrition_recipe_versions v ON v.id=i.version_id
-                    WHERE i.version_id IN (SELECT value FROM json_each(?)) ORDER BY i.version_id,i.position""",
-                    (json.dumps(versions['recipeVersionId']),)):
-                recipes.setdefault(version,[]).append((Decimal(str(portions)),decimal(quantity),
-                    dict(unit=unit,gramsPerUnit=grams,nutritionData={'basis':basis},micronutrients=json.loads(micros or '{}'))))
-        for snapshot,quantity,unit in entries:
-            source = snapshot.get('provenance') or {}
-            if snapshot.get('sourceKind')=='food' and unit=='g':
-                micros = foods.get((source.get('nutritionVersionId'),snapshot.get('sourceId')), {})
-                snapshot['micronutrients'] = food_micros(dict(unit='g',micronutrients=micros),quantity)
-            elif snapshot.get('sourceKind')=='recipe':
-                ingredients = recipes.get(source.get('recipeVersionId'),[])
-                snapshot['micronutrients'] = combine_micros([food_micros(food,q*(quantity/p)) for p,q,food in ingredients])
+                    (json.dumps(sorted(versions)),)):
+                foods.setdefault((version, food_id), {})[name[6:]] = dict(value=decimal(value), unit=unit)
+
+        for entry in entries:
+            snap = entry['nutrients']
+            source = snap.get('provenance') or {}
+            quantity = Decimal(str(entry['quantity']))
+            stored = identified_micros(snap.get('micronutrients', []))
+            recovered = []
+            if snap.get('sourceKind') == 'food':
+                key = (source.get('nutritionVersionId'), snap.get('sourceId'))
+                grams = source.get('gramsPerUnit') or masses.get((*key, entry['unit']))
+                recovered = food_micros(dict(unit=entry['unit'], gramsPerUnit=grams, micronutrients=foods.get(key, {}),
+                                             nutritionData=source.get('nutritionData')), quantity)
+            elif entry['unit'] == 'portion':
+                parts = fiber.ingredients(snap, *frozen)
+                if parts:
+                    count, ingredients = parts
+                    recovered = scale_micros(combine_micros([food_micros(food, weight)
+                        for food, weight in ingredients]), quantity, count)
+            # Restore gaps only. An explicit snapshot (including zero) takes precedence.
+            values = {row['key']: row for row in stored}
+            for row in identified_micros(recovered):
+                old = values.get(row['key'])
+                if old is None or (old['partial'] and row.get('covered', 0) > old.get('covered', 0)):
+                    values[row['key']] = row
+            entry['micronutrients'] = list(values.values())
+            if snap.get('photoEstimate'):
+                for row in entry['micronutrients']:
+                    row['estimated'] = True
 
     @staticmethod
     def _recorded_quality(entries, summary):
@@ -1103,8 +1129,7 @@ class NutritionService:
         return dict(entryCount=len(entries),realized=sum(bool(e.get('planId')) for e in entries),
             sources=sorted({e.get('sourceKind') or 'unknown' for e in entries}),
             nutrientSources=sorted({str(e.get('provenance',{}).get('source') or 'unknown') for e in entries}),
-            estimates=estimates,metrics=metrics,
-            micronutrients=identified_micros(combine_micros([e.get('micronutrients',[]) for e in entries])))
+            estimates=estimates,metrics=metrics)
 
     @staticmethod
     def _diary_totals(day, snapshots, complete, targets):
@@ -1122,11 +1147,8 @@ class NutritionService:
         if not db.in_transaction:
             db.execute('BEGIN')
         entries=rows(db,'SELECT * FROM nutrition_food_log_entries WHERE entry_date=? AND voided=0 ORDER BY created_at',(str(day),))
-        micro_parts = []
         for e in entries:
             e['nutrients'] = json.loads(e.pop('snapshot_json'))
-            e['micronutrients'] = identified_micros(self._entry_micros(db, e, e['nutrients'], decimal(e['quantity'])))
-            micro_parts.append(e['micronutrients'])
             e['quantity'] = text(decimal(e['quantity']))
             kind = e['nutrients'].get('sourceKind')
             e['quantityEditable'] = bool(e['operation_id'] and (kind == 'estimate'
@@ -1141,7 +1163,6 @@ class NutritionService:
         for plan in (self._diary_plans(db, day, day) if include_plans else ()):
             if 'nutrients' in plan:
                 entries.append(plan)
-                micro_parts.append(plan['micronutrients'])
             elif plan['id'] not in realized_plans:
                 plan_history.append(plan)
         complete=rows(db,'SELECT complete FROM nutrition_diary_days WHERE entry_date=?',(str(day),))
@@ -1157,12 +1178,17 @@ class NutritionService:
         from .supplements import daily_supplements
         from .supplement_micros import diary_micros
         supplements = daily_supplements(db, day)
-        macros.annotate(db, entries)
+        frozen = fiber.frozen_data(db, entries, include_macros=True)
+        macros.annotate(db, entries, frozen=frozen)
+        self._recorded_micros(db, entries[:logged_count], frozen)
+        micro_parts = [e['micronutrients'] for e in entries[:logged_count]]
         # Keep the existing plan-inclusive contract for the planner, calendar and meals.
         if logged_count != len(entries):
             logged = entries[:logged_count]
             actual = self._diary_totals(day, [e['nutrients'] for e in logged], False, {})
             totals['recorded'] = {key: actual[key] for key in ('nutrients', 'comparableNutrients', 'carbComparison')}
+            totals['recorded']['micronutrients'] = diary_micros(micro_parts, supplements)
+            micro_parts.extend(e['micronutrients'] for e in entries[logged_count:])
             totals['recorded']['fiberInfo'] = fiber.aggregate(logged, actual['nutrients']['fiber'])
             totals['recorded']['mealFiber'] = fiber.meal_totals(logged)
             totals['recorded'].update(macros.diary_totals(logged))

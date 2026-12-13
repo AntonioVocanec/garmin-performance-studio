@@ -6,6 +6,15 @@ IODINE_NAMES = {'iodine, i', 'iodine', 'jod'}
 
 # Only equivalent names are grouped. IU, RAE, DFE and other forms stay distinct.
 LABELS = {
+    'zinc': 'Cink', 'copper': 'Bakar', 'selenium': 'Selen', 'manganese': 'Mangan',
+    'phosphorus': 'Fosfor', 'fluoride, f': 'Fluorid', 'fluoride': 'Fluorid',
+    'molybdenum, mo': 'Molibden', 'molybdenum': 'Molibden', 'chromium': 'Krom', 'chloride': 'Klorid',
+    'vitamin b1': 'Vitamin B1 (tiamin)', 'vitamin b2': 'Vitamin B2 (riboflavin)',
+    'vitamin b5': 'Vitamin B5 (pantotenska kiselina)', 'pantothenic acid': 'Vitamin B5 (pantotenska kiselina)',
+    'pantotenska kiselina': 'Vitamin B5 (pantotenska kiselina)',
+    'vitamin b7': 'Vitamin B7 (biotin)', 'biotin': 'Vitamin B7 (biotin)',
+    'folic acid': 'Folna kiselina', 'vitamin a (re)': 'Vitamin A (RE)',
+    'niacin equivalents': 'Niacinski ekvivalenti',
     **dict.fromkeys(IODINE_NAMES, 'Jod'),
     'calcium, ca': 'Kalcij', 'calcium': 'Kalcij', 'iron, fe': 'Željezo', 'iron': 'Željezo',
     'magnesium, mg': 'Magnezij', 'magnesium': 'Magnezij', 'phosphorus, p': 'Fosfor',
@@ -21,9 +30,70 @@ LABELS = {
     'folate, total': 'Folat (ukupno)', 'folate, dfe': 'Folat (DFE)',
     'vitamin b-12': 'Vitamin B12', 'vitamin b12': 'Vitamin B12',
 }
-MINERALS = {'Kalcij','Željezo','Magnezij','Fosfor','Kalij','Natrij','Cink','Selen','Bakar','Mangan','Jod'}
+MINERALS = {'Kalcij','Željezo','Magnezij','Fosfor','Kalij','Natrij','Cink','Selen','Bakar','Mangan','Jod','Fluorid','Molibden','Krom','Klorid'}
+LABELS.update({name.casefold(): name for name in LABELS.values()})
 PREFERRED = ('Željezo','Kalcij','Magnezij','Kalij','Vitamin C','Vitamin B12','Folat (ukupno)','Vitamin A (RAE)')
 MASS_TO_UG = {'g': 1000000, 'mg': 1000, 'ug': 1}
+
+
+# Additional forms supported by the diary. Never infer one form from another.
+USDA_FORMS = {
+    1099: 'Fluoride, F', 1100: 'Iodine, I', 1102: 'Molybdenum, Mo', 1104: 'Vitamin A, IU',
+    1170: 'Pantothenic acid', 1176: 'Biotin', 1186: 'Folic acid', 1190: 'Folate, DFE',
+}
+_USDA_NAMES = {str(key): name for key, name in USDA_FORMS.items()}
+
+
+def _reading(source, unit, value):
+    name = LABELS.get(' '.join(source.casefold().split()), source.strip())
+    group = 'minerals' if name in MINERALS else (
+        'vitamins' if name.casefold().startswith(('vitamin ', 'folat', 'folna kiselina', 'niacinski ekvivalenti')) else 'other')
+    unit = 'ug' if unit in ('mcg', 'µg', 'μg') else unit
+    amount = Decimal(str(value))
+    if unit in MASS_TO_UG:
+        target = 'ug' if name.startswith(('Vitamin A', 'Vitamin D', 'Vitamin K', 'Vitamin B12',
+            'Vitamin B7', 'Folat', 'Folna kiselina', 'Selen', 'Jod', 'Molibden', 'Krom')) else 'mg'
+        if unit != target:
+            amount = amount * MASS_TO_UG[unit] / MASS_TO_UG[target]
+        unit = target
+    return name, group, unit, amount
+
+
+def _usda_observations(data):
+    if not data.get('usda') or data.get('basis') != '100g':
+        return
+    for obs in data.get('originalValues') or []:
+        source = _USDA_NAMES.get(str(obs.get('nutrientId')))
+        if not source or obs.get('value') is None:
+            continue
+        unit = str(obs.get('unit')).strip().lower()
+        if unit not in ('mg', 'ug', 'µg', 'μg', 'mcg', 'g', 'iu') or (unit == 'iu') != (source == 'Vitamin A, IU'):
+            continue
+        row = _reading(source, 'IU' if unit == 'iu' else unit, obs['value'])
+        if row[3].is_finite() and row[3] >= 0:
+            yield row
+
+
+def declared_micros(micros, data):
+    """Expose the same additional USDA fields in the catalogue, in editable units."""
+    if not data.get('usda') or data.get('basis') != '100g':
+        return micros
+    declared = {LABELS.get(n.casefold(), n) for n in micros}
+    candidates = {}
+    for name, _, unit, amount in _usda_observations(data):
+        if name not in declared:
+            candidates.setdefault(name, set()).add((unit, amount))
+    result = dict(micros)
+    for name, values in candidates.items():
+        if len(values) != 1 or len(result) >= 50:
+            continue
+        unit, amount = next(iter(values))
+        # Stored declarations have three decimal places. Preserve smaller amounts in µg.
+        if amount != round(amount, 3) and unit == 'mg':
+            amount, unit = amount * 1000, 'ug'
+        if amount == round(amount, 3) and amount < 10**9:
+            result[name] = dict(unit=unit, value=text(amount))
+    return result
 
 
 def food_micros(food, quantity):
@@ -31,19 +101,14 @@ def food_micros(food, quantity):
     if factor is None:
         return []
     readings = {}
-    for source_name, reading in food.get('micronutrients', {}).items():
-        normalized = ' '.join(source_name.casefold().split())
-        name = LABELS.get(normalized, source_name.strip())
-        group = 'vitamins' if name.casefold().startswith(('vitamin ', 'folat')) else (
-            'minerals' if name.capitalize() in MINERALS else 'other')
-        unit = reading['unit']
-        amount = Decimal(reading['value'])
-        if unit in MASS_TO_UG:
-            amount *= MASS_TO_UG[unit]
-            unit = 'ug' if name.startswith(('Vitamin A', 'Vitamin D', 'Vitamin K', 'Vitamin B12', 'Folat', 'Selen', 'Jod')) else 'mg'
-            amount /= MASS_TO_UG[unit]
+    for source, item in food.get('micronutrients', {}).items():
+        name, group, unit, amount = _reading(source, item['unit'], item['value'])
+        readings.setdefault((name.casefold(), unit), []).append((name, group, amount))
+    declared = set(readings)
+    for name, group, unit, amount in _usda_observations(food.get('nutritionData') or {}):
         key = (name.casefold(), unit)
-        readings.setdefault(key, []).append((name, group, amount))
+        if key not in declared:
+            readings.setdefault(key, []).append((name, group, amount))
     # Conflicting aliases do not provide a reliable measurement.
     return [dict(name=values[0][0], group=values[0][1], unit=unit,
                  value=text(values[0][2]*factor), partial=False)
@@ -79,38 +144,34 @@ def scale_micros(items, quantity, base):
     return [{**item, 'value':text(Decimal(item['value'])*quantity/base)} for item in items]
 
 
-def _normalize_iodine(items):
-    """Read historical iodine aliases without updating stored snapshots."""
-    iodine = {}
+def _normalize_snapshot(items):
+    """Deduplicate equivalent names only within one immutable food observation."""
+    groups = {}
     for item in items:
-        if ' '.join(item['name'].casefold().split()) not in IODINE_NAMES:
-            yield item
+        name, group, unit, amount = _reading(item['name'], item['unit'], item['value'])
+        groups.setdefault((name, group, unit), []).append((amount, item))
+    for (name, group, unit), rows in groups.items():
+        if len({amount for amount, _ in rows}) > 1:
+            # Do not silently add conflicting aliases or discard historical observations.
+            for _, item in rows:
+                yield item
             continue
-        unit = item['unit']
-        if unit not in MASS_TO_UG:
-            yield {**item, 'name': 'Jod', 'group': 'minerals'}
-            continue
-        amount = Decimal(item['value']) * MASS_TO_UG[unit]
-        iodine.setdefault(amount, []).append(item)
-    # Equivalent labels within one snapshot can describe the same measurement.
-    # Keep conflicting historical observations visible under their original names.
-    if len(iodine) > 1:
-        for readings in iodine.values():
-            yield from readings
-    elif iodine:
-        amount, readings = next(iter(iodine.items()))
-        yield {**readings[0], 'name': 'Jod', 'group': 'minerals', 'unit': 'ug',
-               'value': text(amount), 'partial': any(item['partial'] for item in readings)}
+        amount, first = rows[0]
+        result = {**first, 'name':name, 'group':group, 'unit':unit, 'value':text(amount),
+                  'partial':any(row['partial'] for _, row in rows)}
+        if any(row.get('estimated') for _, row in rows):
+            result['estimated'] = True
+        yield result
 
 
 def identified_micros(items):
-    return [{**item, 'key': item['name'].casefold()+':'+item['unit']} for item in _normalize_iodine(items)]
+    return [{**item, 'key': item['name'].casefold()+':'+item['unit']} for item in _normalize_snapshot(items)]
 
 
 def combine_micros(parts):
     combined = {}
     for part in parts:
-        for item in _normalize_iodine(part):
+        for item in _normalize_snapshot(part):
             key = (item['name'].casefold(), item['unit'])
             if key not in combined:
                 combined[key] = {**item, 'value':Decimal(0), 'covered':0}

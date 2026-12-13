@@ -72,8 +72,8 @@ def recipe(ingredients, portions, quantity=Decimal(1)):
     return aggregate(parts, portions)
 
 
-def annotate(db, entries):
-    frozen = fiber.frozen_data(db, entries, include_macros=True)
+def annotate(db, entries, *, frozen=None):
+    frozen = frozen or fiber.frozen_data(db, entries, include_macros=True)
     fiber.annotate(db, entries, references=True, frozen=frozen)
     for entry in entries:
         snap = entry['nutrients']

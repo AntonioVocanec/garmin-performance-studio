@@ -8,10 +8,11 @@ from .. import models as m
 from ..normalization import normalized_value
 from ..engine import decimal, fixed
 from ..repository import DomainError
+from ..micronutrients import USDA_FORMS
 
 
 # Supported vitamin and mineral IDs. Other observations remain in originalValues.
-MICRO_IDS = {1087, 1089, 1090, 1091, 1092, 1093, 1095, 1098, 1101, 1103,
+MICRO_IDS = {*USDA_FORMS, 1087, 1089, 1090, 1091, 1092, 1093, 1095, 1098, 1101, 1103,
              1106, 1109, 1114, 1162, 1165, 1166, 1167, 1175, 1177, 1178, 1185}
 
 
@@ -32,10 +33,11 @@ def food_from_usda(data, source_id, state):
         observations.append(observation)
         nutrient_id = nutrient.get('id')
         target = ids.get(nutrient_id)
-        if nutrient_id in MICRO_IDS and observation.value is not None and 0 < len(observation.name) <= 80:
+        micro_name = USDA_FORMS.get(nutrient_id, observation.name)
+        if nutrient_id in MICRO_IDS and observation.value is not None and 0 < len(micro_name) <= 80:
             unit = observation.unit.lower().replace('µ', 'u').replace('μ', 'u')
-            if unit in ('mg', 'ug', 'g', 'iu'):
-                micro_candidates.setdefault(observation.name, set()).add(
+            if unit in ('mg', 'ug', 'g', 'iu') and (unit == 'iu') == (nutrient_id == 1104):
+                micro_candidates.setdefault(micro_name, set()).add(
                     (observation.value, 'IU' if unit == 'iu' else unit))
         if target:
             value = normalized_value(observation.value, observation.unit, target)

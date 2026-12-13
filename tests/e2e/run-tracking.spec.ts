@@ -95,9 +95,10 @@ test('a saved 15–20 km interval checks comparable dates, excludes conflicting 
   await expect(notice.getByRole('alert')).toContainText('prethodno učitane dionice');
   await expect(notice.locator('.result')).toHaveCount(2);
   await more.click();
+  // Loading and the previous result both expose a status until the batch settles.
+  await expect(more).toHaveCount(0);
   await expect(status).toContainText('Razlike idu protiv pretpostavke.');
   await expect(notice).toContainText('Podupire 1 · Protiv 1 · Neodređeno 1');
-  await expect(more).toHaveCount(0);
   expect(requests.map(q=>q.get('batch'))).toEqual(['0','1','1']);
   expect(weather).toBe(0);
   await notice.getByRole('button',{name:'Ukloni pitanje'}).click();
