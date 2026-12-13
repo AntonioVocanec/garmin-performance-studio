@@ -25,7 +25,7 @@ test('a late response for another day cannot replace today on a narrow screen',a
    if(d===delayDay){started();await gate}
    await route.fulfill({response:res}).catch(()=>{});
  });
- await page.goto('/');
+ await page.goto('/#training-decision');
  const box=page.locator('#training-decision'), date=page.locator('#date');
  await expect(box).toHaveJSProperty('open',true);
  await expect(box.locator('time').first()).toBeVisible();

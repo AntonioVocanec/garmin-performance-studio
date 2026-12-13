@@ -6,6 +6,7 @@
     activityList, headerDay, exactDuration, refreshCalendar, writeDecision, type PlanChoice} from './trainingV1';
   import {distancePhases,section} from './trainingV1Phases';
   import {asMinutes,forecastDay,forecastStages,forecastText,hourAt,trialTimes,zagrebClock} from './trainingV1Weather';
+  import {forecastRequest} from './trainingV1Forecast';
   import Mark from './Mark.svelte';
   import Sheet from './trainingV1Sheet.svelte';
   import RunActions from './trainingV1Actions.svelte';
@@ -206,6 +207,7 @@
                 {time!==atRun.time?'U '+atRun.time+' · ':''}{forecastText(atRun)}
               {:else if weather && !time}
                 {fmt(weather.low,'°')} do {fmt(weather.high,' °C')} · Oborine {fmt(weather.rainChance,' %')}
+              {:else if !weather && $forecastRequest.status==='pending'}Učitavam prognozu…
               {:else}Prognoza za ovaj termin nije dostupna{/if}
               {weather?.stale?' · Spremljena prognoza':''}
             </small>

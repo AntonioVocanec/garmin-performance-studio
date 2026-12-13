@@ -2,7 +2,8 @@
   import {viewIsActive} from './lib/dashboardViews';
   import { onMount } from 'svelte';
   import { dashboardSnapshot } from './lib/analyticsApi';
-  import { forecast as overviewForecast } from './overview/day';
+  import { forecast as overviewForecast, shift } from './overview/day';
+  import { forecastRequest } from './overview/trainingV1Forecast';
 
   type Metric = 'temp' | 'rain' | 'wind';
   interface Hour { time: string; temp: number | null; rain: number | null; wind: number | null; direction: number | null }
@@ -116,6 +117,8 @@
 
     function updateSummary(data: Forecast | null) {
       overviewForecast.set(data);
+      forecastRequest.set(!data ? {status:'unavailable', retry} :
+        data.stale ? {status:'stale', retry} : {status:'ready'});
       const observed = data?.current;
       if (summaryValue) summaryValue.textContent = quantity(observed?.temp ?? null, ' °C');
       if (!summaryContext) return;
@@ -133,6 +136,12 @@
     let requestedDay = '';
     let nextCheck = 0;
 
+    function retry() {
+      if (busy || controller.signal.aborted) return;
+      nextCheck = 0;
+      void refresh();
+    }
+
     async function refresh() {
       const today = localDate.format(new Date());
       if (today !== requestedDay) {
@@ -145,15 +154,20 @@
       if (busy || (today === requestedDay && Date.now() < nextCheck)) return;
       requestedDay = today;
       busy = true;
+      loading = !forecast;
+      forecastRequest.set({status:'pending'});
       try {
         const response = await fetch('/api/weather/forecast', { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error();
         const data: Forecast = await response.json();
-        if (![7, 8].includes(data.days?.length) || data.days[0].date !== today) throw new Error();
+        if (![7, 8].includes(data.days?.length) ||
+          !data.days.every((day,i)=>day?.date===shift(today,i))) throw new Error();
+        if (controller.signal.aborted || today !== localDate.format(new Date())) return;
         forecast = data;
         updateSummary(data);
         nextCheck = data.stale ? Date.now() + 300_000 : Date.parse(data.updatedAt) + 3_600_000;
       } catch {
+        if (controller.signal.aborted || today !== localDate.format(new Date())) return;
         if (forecast) forecast = { ...forecast, stale: true };
         updateSummary(forecast);
         nextCheck = Date.now() + 300_000;
@@ -188,6 +202,8 @@
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       controller.abort();
+      forecastRequest.set({status:'pending'});
+      overviewForecast.set(null);
       window.removeEventListener('dashboard:navigation', resume);
       window.removeEventListener('analytics:dashboard', receiveSchedule);
       clearTimeout(timer);

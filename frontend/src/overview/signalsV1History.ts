@@ -9,13 +9,21 @@ export function dailyRows(s:Snapshot,key:ArchiveKey,span:number,current:number|n
   const end=s.payload.date;
   const start=shift(end,1-span);
   const recent=s.payload.normalized.recoveryTrends;
-  const usable=archive?.start===start&&archive.end===end&&archive.coverage?.[field];
-  // Prefer valid readings in the active dashboard over a potentially older local copy.
-  for(const rows of [usable?archive?.rows:null,recent]) {
-    if(!Array.isArray(rows))continue;
-    for(const entry of rows) {
-      const r=row(entry),v=reading(key,r[field]);
-      if(typeof r.date==='string'&&v!=null)local.set(r.date,v);
+  if(Array.isArray(recent))for(const entry of recent){
+    const r=row(entry),v=reading(key,r[field]);
+    if(typeof r.date==='string'&&v!=null)local.set(r.date,v);
+  }
+  // An explicit history fetch updates the archive independently of the dashboard.
+  // Use the observation's own timestamp: a completed request may retain an older
+  // value for days where Garmin supplied nothing. Keep today's live value below.
+  if(archive?.ok&&archive.start===start&&archive.end===end&&archive.coverage?.[field]){
+    const snapshot=Date.parse(s.payload.generatedAt);
+    for(const entry of archive.rows) {
+      const r=row(entry),v=reading(key,r[field]),date=r.date;
+      if(typeof date!=='string'||date<start||date>end||v==null)continue;
+      const fetched=row(row(r.observations)[field]).fetchedAt;
+      const newer=typeof fetched==='string'&&/(Z|[+-]\d\d:\d\d)$/i.test(fetched)&&Date.parse(fetched)>=snapshot;
+      if(!local.has(date)||(date<end&&newer))local.set(date,v);
     }
   }
   return Array.from({length:span},(_,i)=>{

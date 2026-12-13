@@ -26,9 +26,13 @@ test('a failed weather module exposes a keyboard retry on the summary and restor
   const summary = page.locator('#weather-summary');
   try {
     await page.goto('/', {waitUntil:'domcontentloaded'});
+    await expect(page.locator('#day-weather')).toContainText('Učitavam prognozu');
     await expect(page.locator('.hero-main h1')).toContainText('Sleep Debt');
     await expect(toggle).toBeDisabled();
   } finally { release(); }
+  await expect(page.locator('#day-weather')).toContainText('Prikaz prognoze nije se učitao.');
+  await page.locator('#day-weather a[href="#weather-summary"]').click();
+  await expect(toggle).toBeVisible();
   await expect(summary.getByRole('status')).toHaveText('Prikaz prognoze nije se učitao.');
   await expect(page.locator('#training-weather')).toBeHidden();
   await expect(toggle).toHaveAccessibleName('Ponovno učitaj stranicu');
@@ -44,4 +48,5 @@ test('a failed weather module exposes a keyboard retry on the summary and restor
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded','true');
   await expect(page.locator('.forecast .day')).toHaveCount(7);
+  await expect(page.locator('#day-weather a[href="#weather-summary"]')).toHaveCount(0);
 });

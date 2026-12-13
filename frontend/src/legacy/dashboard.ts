@@ -1295,11 +1295,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   let activityDay=null, selectedRow=null;
   let activityResume=takeToday('training-activity');
   let rpeDraft=activityResume?.rpeDraft;
+  let rpeOriginal;
   captureToday('training-activity',()=>activityDay===dateInput.value ? {
     id:selectedActivityId, trace:selectedTraceMetric, rpeDraft
   } : null);
   $("activity-rpe-form").addEventListener("input",()=>{
-    if(selectedActivityId)rpeDraft={id:selectedActivityId,rpe:$("activity-rpe").value,note:$("activity-rpe-note").value};
+    if(selectedActivityId)rpeDraft={id:selectedActivityId,rpe:$("activity-rpe").value,note:$("activity-rpe-note").value,original:rpeOriginal};
   });
   const activityDetailCache=new Map();
   window.addEventListener("overview:check-rpe-draft",event=>{
@@ -1352,8 +1353,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("activity-date").textContent=fmtIsoDay(String(activity.date||"").slice(0,10));
     const localRpe=detail.localRpe||null;
     const draft=rpeDraft && String(activity.id)===rpeDraft.id ? rpeDraft : null;
+    rpeOriginal=draft?.original??{
+      expectedRpe:localRpe?.rpe??null, expectedNote:localRpe?.note??"",
+      expectedDate:String(activity.date||"").slice(0,10)||undefined
+    };
     $("activity-rpe").value=draft?.rpe??localRpe?.rpe??"";$("activity-rpe-note").value=draft?.note??localRpe?.note??"";
-    $("activity-rpe-save").disabled=!activity.id;
+    $("activity-rpe-save").disabled=!activity.id||loading;
     $("activity-rpe-status").textContent=activity.id?(localRpe?.updatedAt?`Spremljeno · ${fmtDateTime(localRpe.updatedAt)}`:"Procjena se sprema lokalno uz ovu aktivnost."):
       "Odaberi aktivnost za unos procjene.";
     const gear=detail.gear||{},gearItems=gear.items||[];
@@ -1819,7 +1824,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     button.disabled=true;$("activity-rpe-status").className="journal-status";$("activity-rpe-status").textContent="Spremam procjenu…";
     try{
       const submitted=rpeDraft;
-      const result=await saveActivityRpe(id,{rpe:$("activity-rpe").value===""?null:Number($("activity-rpe").value),note:$("activity-rpe-note").value});
+      const result=await saveActivityRpe(id,{rpe:$("activity-rpe").value===""?null:Number($("activity-rpe").value),note:$("activity-rpe-note").value,...rpeOriginal});
       if(rpeDraft===submitted)rpeDraft=null;
       const cached=activityDetailCache.get(id);if(cached){cached.detail={...cached.detail,localRpe:result.entry};if(selectedActivityId===id)renderActivityCard(cached.activity,cached.detail,cached.message)}
       else{$("activity-rpe-status").textContent=result.entry?.updatedAt?`Spremljeno · ${fmtDateTime(result.entry.updatedAt)}`:"Procjena je uklonjena."}

@@ -1,6 +1,15 @@
 import {test,expect,type Page} from '@playwright/test';
 import {dashboardPayload,mockDashboardApi} from './fixtures';
 
+async function showPanel(page:Page,label:string){
+ await page.locator('.ov-more > summary').filter({hasText:label}).click();
+}
+
+async function openBaseline(page:Page){
+ await showPanel(page,'Garminovi dnevni signali');
+ await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
+}
+
 async function openHistory(page:Page){
  await mockDashboardApi(page);
  const reads:string[]=[];
@@ -13,7 +22,7 @@ async function openHistory(page:Page){
    }}}});
  });
  await page.goto('/');
- await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
+ await openBaseline(page);
  const history=page.locator('#health-history-panel');
  await history.locator('> summary').click();
  await expect(history).toContainText('Ogledni HRV');
@@ -119,7 +128,7 @@ test('local recovery history follows the selected date and only loads on demand'
  await date.fill(earlier.toISOString().slice(0,10));await date.dispatchEvent('change');
  await date.fill(original);await date.dispatchEvent('change');
  await expect(panel.getByLabel('Datum mjerenja')).toHaveValue(original);
- await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
+ await openBaseline(page);
  const lab=page.locator('#lab-recovery-panel-baseline');
  await lab.getByText('Zajednički pregled oporavka',{exact:true}).click();
  await expect(lab.getByLabel('Datum mjerenja').locator('option')).toHaveCount(14);
@@ -144,6 +153,9 @@ test('a future plan remains available without querying recovery history and retu
      metrics:{},plans:[{title:'Planned Easy Run',distanceKm:5,durationMinSeconds:null,durationMaxSeconds:null}]}});
  });
  await page.goto('/');
+ await showPanel(page,'Garminovi dnevni signali');
+ await showPanel(page,'Ciljevi i potrošnja energije');
+ await showPanel(page,'Izvještaj, raspored i prognoza');
  const panel=page.locator('#recovery-root'),date=page.locator('#date');
  await panel.locator('.cover').click();
  const today=await date.inputValue();
@@ -155,12 +167,15 @@ test('a future plan remains available without querying recovery history and retu
  await expect(page.locator('#training-decision')).toContainText('Planned Easy Run');
  await expect(page.locator('#today-interpretation')).toContainText('Plan za');
  await expect(page.locator('#hero-plan-link')).toBeVisible();
+ await expect(page.locator('#day-summary').getByRole('button',{name:'Otvori plan'})).toBeVisible();
+ await expect(page.locator('#day-summary .v1-metrics')).toHaveCount(0);
  for(const selector of ['#daily-signals','#activity-goals .layout-3','#training-week-summary','.today-training-card','.health-deep-dive']){
    await expect(page.locator(selector)).toBeHidden();
  }
  await date.fill(today);
  await expect(panel.getByLabel('Datum mjerenja')).toHaveValue(today);
  await expect(page.locator('#daily-signals')).toBeVisible();
+ await expect(page.locator('#day-summary .v1-metrics')).toBeVisible();
  await expect(page.locator('#hero-plan-link')).toBeHidden();
  await expect(page.locator('#health-overview-coverage')).toHaveText('3/3');
  expect(reads).not.toContain(future);
@@ -175,6 +190,7 @@ test('the personal ranges link never requests a history window ending in the fut
  });
  const future='2099-04-04';
  await page.goto('/');
+ await showPanel(page,'Izvještaj, raspored i prognoza');
  const date=page.locator('#date'),today=await date.inputValue();
  await date.fill(future);
  await expect(page.locator('#training-decision .decision-date')).toHaveAttribute('datetime',future);
@@ -207,7 +223,7 @@ test('an open recovery panel refreshes the selected reading and defers updates f
  await refresh.click();
  await expect(reading).toHaveText('57 ms');
  await expect(panel.locator('.day').first()).toHaveAttribute('aria-pressed','true');
- await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
+ await openBaseline(page);
  await lab.locator('.cover').click();
  await expect(lab.locator('.reading').first()).toHaveText('57 ms');
  await page.locator('#lab-recovery-tab-sleep').click();

@@ -2,12 +2,14 @@
   import {type Snapshot,forecast,fmt,dateText,shift} from './day';
   import {overviewTraining} from '../lib/overviewTraining';
   import {forecastDay,hourAt,clockText} from './trainingV1Weather';
+  import {forecastRequest} from './trainingV1Forecast';
   import {calendar,planChoices} from './trainingV1';
   import Mark from './Mark.svelte';
 
   let {s}:{s:Snapshot}=$props();
   const date=$derived(s.payload.date);
-  const day=$derived(forecastDay($forecast,date));
+  const eligible=$derived(date>=s.today && date<=shift(s.today,7));
+  const day=$derived(eligible?forecastDay($forecast,date):null);
   const live=$derived(overviewTraining(s.payload,s.today));
   const workout=$derived(planChoices(live,$calendar).find(r=>r.date===date && r.time));
   let chosen=$state<{date:string;time:string}|null>(null);
@@ -56,8 +58,20 @@
     <p class="meta"><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo ↗</a>
       {day.stale?' · Zadnja dostupna prognoza':day.updated?' · Ažurirano':''}{day.updated?' u '+day.updated:''}
     </p>
+  {:else if !eligible}
+    <p>{date<s.today?'Prognoza ne obuhvaća prošle dane. Uvjete na ruti možeš provjeriti u analizi trčanja.':'Prognoza obuhvaća najviše sedam dana unaprijed.'}</p>
+  {:else if $forecastRequest.status==='pending'}
+    <p role="status">Učitavam prognozu…</p>
+  {:else if $forecastRequest.status==='module'}
+    <p role="status">Prikaz prognoze nije se učitao.</p>
+    <a class="retry" href="#weather-summary">Prikaži gumb za ponovno učitavanje <Mark name="arrow" size={16}/></a>
   {:else}
-    <p>{date<s.today?'Prognoza ne obuhvaća prošle dane. Uvjete na ruti možeš provjeriti u analizi trčanja.':'Prognoza za odabrani datum nije dostupna.'}</p>
+    <p role="status">Prognoza za odabrani datum nije dostupna.</p>
+  {/if}
+  {#if eligible && ($forecastRequest.status==='unavailable'||$forecastRequest.status==='stale')}
+    <button class="retry" type="button" onclick={$forecastRequest.retry}><Mark name="refresh" size={16}/> Osvježi prognozu</button>
+  {:else if day && $forecastRequest.status==='pending'}
+    <p role="status">Osvježavam prognozu…</p>
   {/if}
 </div>
 
@@ -69,6 +83,7 @@
   .v1-forecast h2,.v1-forecast .reset{color:#f7ce8c;font-size:13px;font-weight:650}
   .v1-forecast h2{text-transform:uppercase;letter-spacing:.06em;margin:0}
   .v1-forecast .reset{min-height:32px;background:transparent;border:0;padding:0 2px;color:var(--mint)}
+  .v1-forecast .retry{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:14px;color:var(--mint);font-weight:620}
   .reading{margin:12px 0}
   .reading strong{font-size:clamp(26px,8cqw,38px);letter-spacing:-.05em}
   .reading span,dt,.v1-forecast p{font-size:14px;color:var(--muted)}

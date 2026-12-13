@@ -47,17 +47,28 @@ export function sanitize(raw?:Partial<Preference>|null):Preference {
 export function normalize(raw?:Partial<Profiles>|null):Profiles {
   return {mobile:sanitize(raw?.mobile),desktop:sanitize(raw?.desktop)};
 }
-export function readProfiles():{profiles:Profiles;available:boolean} {
-  let text:string|null=null;
-  try { text=localStorage.getItem(storageKey); }
-  catch { return {profiles:normalize(),available:false}; }
-  try { return {profiles:normalize(text?JSON.parse(text):null),available:true}; }
-  catch { return {profiles:normalize(),available:true}; }
+// A change of day remounts Overview. Keep unsaved preferences for this document
+// even if reading localStorage works but writing it fails (e.g. quota exceeded).
+export function createProfileStore(storage:()=>Pick<Storage,'getItem'|'setItem'>) {
+  let temporary:Profiles|undefined;
+  function readProfiles():{profiles:Profiles;available:boolean} {
+    if(temporary)return {profiles:normalize(temporary),available:false};
+    let text:string|null;
+    try { text=storage().getItem(storageKey); }
+    catch { return {profiles:normalize(),available:false}; }
+    try { return {profiles:normalize(text?JSON.parse(text):null),available:true}; }
+    catch { return {profiles:normalize(),available:true}; }
+  }
+  function saveProfiles(data:Profiles):boolean {
+    const next=normalize(data);
+    try { storage().setItem(storageKey,JSON.stringify(next)); }
+    catch { temporary=next; return false; }
+    temporary=undefined;
+    return true;
+  }
+  return {readProfiles,saveProfiles};
 }
-export function saveProfiles(data:Profiles):boolean {
-  try { localStorage.setItem(storageKey,JSON.stringify(normalize(data)));return true; }
-  catch { return false; }
-}
+export const {readProfiles,saveProfiles}=createProfileStore(()=>localStorage);
 export function toggle<T>(items:T[],key:T) {
   return items.includes(key)?items.filter(t=>t!==key):[...items,key];
 }

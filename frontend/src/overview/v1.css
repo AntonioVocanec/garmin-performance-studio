@@ -100,4 +100,9 @@
   .v1-card[data-card=opterecenje] .v1-actions{column-gap:12px}
 }
 @media(max-width:370px){.v1-tools .v1-actions .v1-icon{display:none}}
+@media(max-width:365px){
+  .navigation-dock .quick-nav[data-v1] a{min-width:36px;font-size:12px;padding-inline:3px}
+  .navigation-dock .quick-nav[data-v1] .quick-nav-links{gap:0}
+  .quick-nav[data-v1] :is(.v1-all,.v1-collapse){min-width:31px;padding-inline:2px}
+}
 @media(prefers-reduced-motion:reduce){.v1 *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

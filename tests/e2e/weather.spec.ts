@@ -83,9 +83,12 @@ for (const width of [320, 390, 836, 1440]) {
 
 test('Garmin insight remains visible while forecast is pending or unavailable', async ({page}) => {
   await mockDashboardApi(page);
+  await page.clock.setFixedTime(new Date(response.updatedAt));
   let release!: () => void;
+  let requests=0;
   const gate = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/api/weather/forecast', async route => {
+    if (++requests>1) return route.fulfill({json:response});
     await gate;
     await route.fulfill({status:503,json:{ok:false}});
   });
@@ -94,6 +97,7 @@ test('Garmin insight remains visible while forecast is pending or unavailable', 
     await openSignals(page);
     await openForecast(page);
     await expect(page.locator('.forecast')).toContainText('Učitavam prognozu');
+    await expect(page.locator('#day-weather')).toContainText('Učitavam prognozu');
     await expect(page.locator('#day-summary h1')).toBeVisible();
     await expect(page.locator('.hero-main h1')).toBeVisible();
     await expect(page.locator('.hero-main h1')).toContainText('Sleep Debt');
@@ -105,6 +109,10 @@ test('Garmin insight remains visible while forecast is pending or unavailable', 
   await page.locator(weatherToggle).click();
   await expect(page.locator('#training-weather')).toBeHidden();
   await expect(page.locator('.hero-main h1')).toContainText('Sleep Debt');
+  await page.locator('#day-weather').getByRole('button',{name:'Osvježi prognozu'}).click();
+  await expect(page.locator('#day-weather')).toContainText('Ažurirano u 08:00');
+  await expect(page.locator('#day-weather')).not.toContainText('nije dostupna');
+  expect(requests).toBe(2);
 });
 
 test('cached forecast identifies the last update and source', async ({page}) => {
@@ -116,6 +124,9 @@ test('cached forecast identifies the last update and source', async ({page}) => 
   await openForecast(page);
   await expect(page.locator('.forecast .forecast-meta')).toContainText('Zadnja dostupna prognoza u 08:00');
   await expect(page.locator('.forecast a')).toHaveAttribute('href','https://open-meteo.com/');
+  await page.locator('#date').fill('2026-11-20');
+  await expect(page.locator('#day-weather')).toContainText('Prognoza ne obuhvaća prošle dane');
+  await expect(page.locator('#day-weather .retry')).toHaveCount(0);
 });
 
 test('an open overview refreshes at Zagreb midnight independently of the selected date', async ({page}) => {

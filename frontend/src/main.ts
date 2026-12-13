@@ -4,6 +4,7 @@ import App from './App.svelte';
 import { initializeDashboardViews, viewIsActive, whenDashboardView } from './lib/dashboardViews';
 import { watchDashboardDay } from './lib/dashboardDate';
 import { getDashboard } from './lib/api';
+import { forecastRequest } from './overview/trainingV1Forecast';
 import './analytics/analytics.css';
 
 export function mountDashboard(initial: InitialDashboard, first: FirstView) {
@@ -131,6 +132,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
             retry.textContent = 'Ponovno učitaj stranicu';
             retry.onclick = () => retryModule('weather-summary');
             retry.disabled = false;
+            forecastRequest.set({status:'module'});
             return;
           }
           if (view === 'nutrition') {

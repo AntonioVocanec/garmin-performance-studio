@@ -12,6 +12,8 @@ test('one prior night preserves the reading in the overview and its details',asy
     await route.fulfill({json:p});
   });
   await page.goto('/');
+  await page.locator('.ov-more > summary').filter({hasText:'Garminovi dnevni signali'}).click();
+  await expect(page.locator('#today-hrv')).toBeVisible();
   await expect(page.locator('#today-hrv')).toHaveText('55 ms');
   await expect(page.locator('#today-hrv-context')).toContainText('1 od potrebnih 7');
   await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
