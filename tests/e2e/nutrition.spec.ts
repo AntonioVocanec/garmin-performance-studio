@@ -1,5 +1,5 @@
 import {expect,test} from '@playwright/test';
-import { mockDashboardApi, openNewDiaryFood, openNutritionSection, setRecipePortions, openRecipeIngredientPicker } from './fixtures';
+import { dashboardPayload, mockDashboardApi, openNewDiaryFood, openNutritionSection, setRecipePortions, openRecipeIngredientPicker } from './fixtures';
 
 test('nutrition AI budgets explain limits and save valid integers and cleared limits',async({page,request})=>{
  await mockDashboardApi(page);
@@ -107,6 +107,15 @@ test('nutrition preserves Garmin navigation and completes local inventory cookin
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  await mockDashboardApi(page);
  await page.route('**/api/nutrition/energy**',r=>r.fulfill({json:{ok:true,data:{date:'2026-11-14',status:'unavailable',totalCalories:null,activeCalories:null,restingCalories:null,localEstimate:null,history:[]}}}));
+ // Supply intraday samples on the diary date. V1.1 ignores timestamps from a different day.
+ await page.route('**/api/dashboard?**',route=>{
+   const date=new URL(route.request().url()).searchParams.get('date')!;
+   const payload=dashboardPayload(date);
+   for(const point of payload.normalized.recovery.bodyBatteryHistory.points){
+     point.timestamp=Date.parse(date+'T'+point.time+':00Z');
+   }
+   return route.fulfill({json:payload});
+ });
  const name='Synthetic oats '+crypto.randomUUID();
  const call=async(path:string,body:unknown)=>{const result=await request.post('/api/nutrition'+path,{data:body,headers:{'Idempotency-Key':crypto.randomUUID()}});expect(result.ok(),await result.text()).toBeTruthy();return (await result.json()).data};
  const food=await call('/foods',{name,source:'Synthetic label',nutrients:{kcal:'400',protein:'10',carbs:'60',fat:'8',fiber:'5'}});
@@ -135,7 +144,7 @@ test('nutrition preserves Garmin navigation and completes local inventory cookin
  const dimensions=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width+1);
  await openNutritionSection(page, 'recipes');await expect(page.getByRole('heading',{name:'Moji recepti',exact:true})).toBeVisible();
  await page.goBack();await expect(page.getByRole('heading',{name:'Dnevnik prehrane',exact:true})).toBeVisible();
- await page.getByRole('tab',{name:'Pregled',exact:true}).click();await expect(page.locator('#today-energy')).toHaveText('70');
+ await page.getByRole('tab',{name:'Pregled',exact:true}).click();await expect(page.getByRole('button',{name:/^Body Battery · 70/})).toBeVisible();
  expect(errors).toEqual([]);
 });
 
