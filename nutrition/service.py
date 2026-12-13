@@ -154,6 +154,7 @@ class NutritionService:
         return self.repo.operation('usda_food_create', key, {**data, 'allowDuplicate':allow_duplicate}, write)
 
     def write_food(self, db, data, food_id=None):
+        old = None
         if food_id:
             old = self.food(db, food_id)
             if old['version'] != data['expectedVersion']:
@@ -167,7 +168,20 @@ class NutritionService:
             db.execute('INSERT INTO nutrition_foods (id,name,state,unit,grams_per_unit,minimum_quantity,allergens_json) VALUES (?,?,?,?,?,?,?)', (food_id, data['name'].strip(), data['state'], data['unit'], fixed(data['gramsPerUnit']) if data['gramsPerUnit'] else None, fixed(data['minimumQuantity']), dumps(data['allergens'])))
         version_id = uid()
         db.execute('UPDATE nutrition_foods SET allergens_known=?,dietary_tags_json=? WHERE id=?',(int(data.get('allergensKnown',False)),dumps(data.get('dietaryTags',[])),food_id))
-        db.execute('INSERT INTO nutrition_nutrition_versions (id,food_id,source,source_id,retrieved_at,metadata_json) VALUES (?,?,?,?,?,?)', (version_id, food_id, data['source'], data.get('sourceId'), now(), dumps(nutrition_metadata(data))))
+        metadata = nutrition_metadata(data)
+        image = data.get('labelPhoto')
+        if image:
+            if metadata.get('usda') or metadata.get('openFoodFacts'):
+                raise DomainError('Fotografiranu deklaraciju spremi kao zaseban izvor.', 422)
+            if old and metadata['basis'] != old['nutritionData'].get('basis', '100g'):
+                raise DomainError('Osnovica fotografije ne odgovara postojećoj deklaraciji.', 422)
+            metadata['labelPhotoVersion'] = version_id
+        elif old and old['nutritionData'].get('labelPhotoVersion') and data['source'] == old['source']:
+            metadata['labelPhotoVersion'] = old['nutritionData']['labelPhotoVersion']
+        db.execute('INSERT INTO nutrition_nutrition_versions (id,food_id,source,source_id,retrieved_at,metadata_json) VALUES (?,?,?,?,?,?)', (version_id, food_id, data['source'], data.get('sourceId'), now(), dumps(metadata)))
+        if image:
+            from .food_label_photos import attach
+            attach(db, version_id, image)
         for key, value in data['nutrients'].items():
             if value is not None:
                 db.execute('INSERT INTO nutrition_nutrient_values VALUES (?,?,?,?)', (version_id, key, fixed(value), 'kcal' if key == 'kcal' else 'g'))

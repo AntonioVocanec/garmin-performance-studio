@@ -2391,6 +2391,75 @@ class NutritionTests(unittest.TestCase):
             with self.assertRaisesRegex(DomainError,'100 g ili 100 ml'):
                 request_label('synthetic','synthetic',image.getvalue())
 
+    def test_scanned_label_normalizes_one_serving_without_inventing_zeros(self):
+        from nutrition.label_scan import LabelDraft, request_label
+        def read(basis, **values):
+            result = LabelDraft(basis=basis, carbDefinition='total_including_fiber',
+                nutrients=dict(dict.fromkeys(('protein','carbs','kcal','fat','sugars','saturatedFat','addedSugars','fiber')), **values),
+                saltGrams=None, sodiumMg=0, note=None,
+                micronutrients=[dict(name='Calcium', unit='mg', value=32),
+                                dict(name='Vitamin C', unit='mg', value=2),
+                                dict(name='Vitamin C', unit='mg', value=9)])
+            with patch('nutrition.label_scan.request_image',return_value=result):
+                return request_label('test','synthetic',b'')
+        for unit in ('g','ml'):
+            measured = read(dict(quantity=40,unit=unit),carbs=27, fiber=4, fat=0, kcal=152)
+            self.assertEqual(measured['basis'],'100'+unit)
+            self.assertEqual(measured['serving']['quantity'],40)
+            self.assertEqual(measured['nutrients']['carbs'],67.5)
+            self.assertEqual(measured['nutrients']['fiber'],10)
+            self.assertEqual(measured['nutrients']['fat'],0)
+            self.assertIsNone(measured['nutrients']['protein'])
+            self.assertNotIn('Vitamin C',measured['micronutrients'])
+            self.assertEqual(measured['micronutrients']['Kalcij']['value'],80)
+            self.assertEqual(measured['micronutrients']['Natrij']['value'],0)
+        with self.assertRaises(DomainError):
+            read(dict(quantity=5,unit='g'),carbs=51)
+        with self.assertRaises(DomainError):
+            read(None,carbs=20)
+
+    def test_food_label_photo_atomic_versions_keep_diary_stock_and_recipe(self):
+        from nutrition.food_label_photos import photo
+        from PIL import Image
+        import base64
+        image=BytesIO()
+        Image.new('RGB',(90,90)).save(image,'JPEG',comment=b'private marker')
+        data=Food(name=self.food['name'],source='Fotografirana deklaracija proizvoda',
+                  labelPhoto=base64.b64encode(image.getvalue()).decode(),
+                  nutrients=dict(kcal=392,protein=12,carbs=55,fiber=0,fat=9),
+                  nutritionData=dict(basis='100g',carbDefinition='eu_available')).model_dump()
+        self.receipt('photo-test',200)
+        day=self.service.today()
+        self.service.log('food-before',Log(date=day,meal='breakfast',kind='food',sourceId=self.food['id'],
+                                          quantity=50,consumeInventory=True).model_dump())
+        def snapshot():
+            with self.connection() as db:
+                return [db.execute('SELECT * FROM '+table).fetchall() for table in
+                        ('nutrition_food_log_entries','nutrition_inventory_lots','nutrition_recipe_ingredients')]
+        previous=snapshot()
+        with self.connection() as db:
+            self.assertIsNone(photo(db,self.food['nutritionVersionId']))
+        for invalid in [dict(labelPhoto='not-base64'),dict(labelPhoto='dGVzdA=='),dict(expectedVersion=4)]:
+            with self.assertRaises(DomainError):
+                self.service.save_food(data|invalid,self.food['id'])
+        saved=self.service.save_food(data,self.food['id'])
+        self.assertEqual(saved['version'],2)
+        version=saved['nutritionVersionId']
+        self.assertEqual(saved['nutritionData']['labelPhotoVersion'],version)
+        self.assertNotIn('labelPhoto',saved)
+        self.assertEqual(saved['comparableNutrients']['carbs'],'55')
+        later=self.service.save_food(data|dict(expectedVersion=2,labelPhoto=None),self.food['id'])
+        self.assertEqual(later['nutritionData']['labelPhotoVersion'],version)
+        with self.connection() as db:
+            jpeg=photo(db,version)
+            self.assertNotIn(b'private marker',jpeg)
+            self.assertEqual(Image.open(BytesIO(jpeg)).size,(90,90))
+            self.assertEqual(db.execute('SELECT count(*) FROM nutrition_label_photos_v1').fetchone()[0],1)
+            self.assertEqual(db.execute('SELECT count(*) FROM nutrition_nutrition_versions').fetchone()[0],3)
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(),[])
+            self.assertEqual(db.execute('PRAGMA integrity_check').fetchone()[0],'ok')
+        self.assertEqual(previous,snapshot())
+
     def ai_preview_for_oats(self):
         from nutrition.models import AIPreview
         from nutrition.routes import create_router

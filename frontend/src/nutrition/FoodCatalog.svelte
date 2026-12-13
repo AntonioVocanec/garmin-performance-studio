@@ -1,11 +1,12 @@
 <script lang="ts">
+  import FoodLabelImage from './FoodLabelImage.svelte';
   import {foodQuality} from '../lib/foodQuality';
   import {type Food,type Lot,fmt,fmtMicronutrient} from '../lib/nutritionApi';
   import {foodStateLabels,matchingFoods,normalizeSearchText} from '../lib/foodSearch';
   import FoodStockLots from './FoodStockLots.svelte';
   import CatalogFoodIcon from './CatalogFoodIcon.svelte';
 
-  let {foods,lots,stockKnown,save,retry,loading,busy,notice,onreceive,onedit}:{
+  let {foods,lots,stockKnown,save,retry,loading,busy,notice,onreceive,onedit,onphoto}:{
     foods:Food[];
     lots:Lot[];
     stockKnown:boolean;
@@ -16,6 +17,7 @@
     notice:{id:string;text:string}|null;
     onreceive:(food:Food)=>void;
     onedit:(food:Food)=>void;
+    onphoto:()=>void;
   }=$props();
   let query=$state('');
   let selected=$state('');
@@ -87,6 +89,7 @@
 
 <details class="panel nutrition-details catalog" open>
   <summary>Katalog namirnica · {foods.length}</summary>
+  <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={onphoto}>Dodaj iz fotografije deklaracije</button>
   <details class="quality">
     <summary>Kvaliteta nutritivnih podataka</summary>
     <div class="categories" role="group" aria-label="Kvaliteta u cijelom katalogu">
@@ -214,6 +217,9 @@
                 {/each}
               </dl>
             </details>
+          {/if}
+          {#if food.nutritionData?.labelPhotoVersion}
+            <FoodLabelImage src={'/api/nutrition/food-labels/'+food.nutritionData.labelPhotoVersion+'/photo'}/>
           {/if}
           <p>Jedinica zalihe · {unit} · {foodStateLabels[food.state]??food.state}</p>
           <p>{food.source}{#if food.retrievedAt && Number.isFinite(Date.parse(food.retrievedAt))} · {dateFormat.format(new Date(food.retrievedAt))}{/if}</p>

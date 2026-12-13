@@ -24,13 +24,15 @@ export type CarbEvidence={kind:'survey'}|{kind:'us_label';gtin:string;serving:st
 export interface UsdaDraft {carbEvidence?:CarbEvidence;declaredNutrients?:Nutrients;usdaReference?:Food['usdaReference'];sourceId:string;source:string;nutrients:Nutrients;micronutrients:Record<string,{value:string;unit:string}>;nutritionData:NutritionData & {usda:UsdaSource}}
 export interface ScannedNutritionLabel {
   basis:'100g'|'100ml';
-  carbDefinition:'unknown'|'eu_available';
+  carbDefinition:'unknown'|'eu_available'|'total_including_fiber';
+  column?:Record<string,number|null>;
+  serving?:{quantity:number;unit:'g'|'ml'};
   nutrients:Partial<Record<keyof Nutrients,number|null>>;
-  micronutrients:Record<string,{value:number;unit:string}>;
+  micronutrients:Record<string,{value:number;unit:string;aliases?:string[]}>;
   note:string|null;
 }
 export interface BarcodeProduct {name:string;brand:string;code:string;nutrients:Partial<Nutrients>;originalValues:NonNullable<NutritionData['originalValues']>}
-export interface NutritionData {usda?:UsdaSource;openFoodFacts?:{name:string;brand:string;code:string};schemaVersion?:number;basis?:string;carbDefinition?:string;energyMethod?:string;originalValues?:{nutrientId:string;value:string|null;unit:string;name?:string}[]}
+export interface NutritionData {labelPhotoVersion?:string;usda?:UsdaSource;openFoodFacts?:{name:string;brand:string;code:string};schemaVersion?:number;basis?:string;carbDefinition?:string;energyMethod?:string;originalValues?:{nutrientId:string;value:string|null;unit:string;name?:string}[]}
 export interface NutritionComparison {comparableNutrients?:Nutrients;carbComparison?:string}
 export const comparisonNutrients=(value:{nutrients:Nutrients}&NutritionComparison):Nutrients=>value.comparableNutrients??{...value.nutrients,carbs:null};
 export const carbExplanation=(status?:string):string=>status==='exact'?'UH prema potvrđenoj EU definiciji':status==='estimated'?'UH su procjena nakon oduzimanja potvrđenih vlakana; mogu odstupati od EU deklaracije.':'Usporedba UH s ciljem nije dostupna jer definicija ili podaci nisu potvrđeni.';

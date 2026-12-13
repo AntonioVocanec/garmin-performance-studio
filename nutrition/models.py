@@ -153,6 +153,7 @@ class Profile(Input):
 
 
 class Food(Input):
+    labelPhoto: str | None = Field(None, min_length=1, max_length=1398104, repr=False)
     name: str = Field(min_length=1, max_length=150)
     state: Literal['raw', 'cooked', 'dry', 'label'] = 'label'
     unit: Literal['g', 'ml', 'piece'] = 'g'

@@ -1,11 +1,12 @@
 <script lang="ts">
+ import PhotoSourceActions from './PhotoSourceActions.svelte';
  import {onDestroy} from 'svelte';
  import {requestJson} from '../lib/api';
  import {prepareMealImage} from '../lib/mealImage';
  import type {ScannedNutritionLabel} from '../lib/nutritionApi';
  import RecipeProgress from './RecipeProgress.svelte';
 
- let {onread,onback}:{onread:(label:ScannedNutritionLabel)=>void;onback:()=>void}=$props();
+ let {onread,onback,expected='',product=''}:{onread:(label:ScannedNutritionLabel,jpeg:string)=>void;onback:()=>void;expected?:string;product?:string}=$props();
  let image=$state<Blob|null>(null),preview=$state(''),consent=$state(false);
  let preparing=$state(false),loading=$state(false),error=$state('');
  let key='',revision=0,request:AbortController|undefined;
@@ -17,10 +18,7 @@
  }
  onDestroy(()=>{revision++;request?.abort();clearPreview()});
 
- async function choose(event:Event){
-   const input=event.currentTarget as HTMLInputElement;
-   const file=input.files?.[0];
-   input.value='';
+ async function choose(file:File){
    if(!file||loading)return;
    const selection=++revision;
    clearPreview();
@@ -48,10 +46,21 @@
    request=controller;
    try{
      const response=await requestJson<{ok:true;data:ScannedNutritionLabel}>('/api/nutrition/ai/nutrition-label',{
-       method:'POST',body:image,signal:controller.signal,
+       method:'POST',body:await image.arrayBuffer(),signal:controller.signal,
        headers:{'Content-Type':'image/jpeg','Idempotency-Key':key,'X-Photo-Consent':'1'},
      });
-     if(!controller.signal.aborted)onread(response.data);
+     if(controller.signal.aborted)return;
+     if(expected && expected!==response.data.basis){
+       error='Na slici je '+(response.data.basis==='100ml'?'100 ml':'100 g')+', a postojeća namirnica koristi '+(expected==='100ml'?'100 ml':'100 g')+'. Odaberi istu osnovicu ili dodaj novu namirnicu. Izvorni podaci su sačuvani.';
+       return;
+     }
+     const encoded=await new Promise<string>((resolve,reject)=>{
+       const reader=new FileReader();
+       reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+       reader.onerror=()=>reject(reader.error);
+       reader.readAsDataURL(image!);
+     });
+     if(!controller.signal.aborted)onread(response.data,encoded);
    }catch(problem){
      if(!controller.signal.aborted)error=problem instanceof Error?problem.message:'Očitavanje deklaracije nije uspjelo.';
    }finally{
@@ -61,13 +70,12 @@
 </script>
 
 <section class="nutrition-form" aria-label="Skeniraj nutritivnu deklaraciju">
- <p>Fotografiraj nutritivnu tablicu izbliza. Obuhvati naslov stupca <strong>100 g</strong> ili <strong>100 ml</strong> i sve redove koje želiš očitati.</p>
- <div class="nutrition-fields">
-   <label>Fotografiraj deklaraciju<input type="file" accept="image/*" capture="environment" disabled={loading} onchange={choose}/></label>
-   <label>Odaberi fotografiju deklaracije<input type="file" accept="image/*" disabled={loading} onchange={choose}/></label>
- </div>
+ {#if product}<strong>{product}</strong>{/if}
+ <p>Snimi cijelu nutritivnu tablicu s oznakom <strong>100 g</strong>, <strong>100 ml</strong> ili veličinom porcije u gramima ili mililitrima.</p>
+ <PhotoSourceActions label="Odaberi fotografiju deklaracije" onpick={choose} disabled={loading||preparing}/>
  {#if preview}
    <img src={preview} alt="Nutritivna deklaracija prije slanja"/>
+   <p class="quiet">Fotografija se sprema lokalno tek kad spremiš namirnicu.</p>
    <label class="nutrition-check">
      <input type="checkbox" bind:checked={consent} disabled={loading}/>Potvrđujem slanje fotografije deklaracije OpenAI-ju
    </label>
@@ -78,5 +86,6 @@
  <button class="btn" type="button" onclick={onback}>Nastavi ručno</button>
 </section>
 <style>
- img {display:block;max-width:100%;max-height:14rem;object-fit:contain}
+ img {display:block;width:100%;max-height:36dvh;object-fit:contain;border-radius:10px;background:var(--bg)}
+ p{margin:0;overflow-wrap:anywhere}
 </style>

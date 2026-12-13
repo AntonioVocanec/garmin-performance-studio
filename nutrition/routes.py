@@ -79,6 +79,8 @@ def create_router(core):
         if body.nutritionData and body.nutritionData.usda:
             original = body.nutritionData.usda.nutrients
             exclude['nutritionData'] = {'usda': {'nutrients': set(LABEL_KEYS) - original.model_fields_set}}
+        if body.labelPhoto is None:
+            exclude['labelPhoto'] = True
         return body.model_dump(exclude=exclude)
 
     def read_with_goals(start, end, action, completed_goals=None, *, interactive=False, force=False):
@@ -116,6 +118,9 @@ def create_router(core):
     def create_food(body: m.Food, allowDuplicate: bool = False,
                     idempotency_key: Annotated[str | None, Header(alias='Idempotency-Key')] = None):
         data = food_input(body)
+        if body.labelPhoto:
+            return run(lambda: service.repo.operation('food_label_create', idempotency_key, data,
+                                                       lambda db, _: service.write_food(db, data)))
         if body.nutritionData and body.nutritionData.usda:
             return run(lambda: service.create_reviewed_food(data, idempotency_key, allowDuplicate))
         return run(lambda: service.save_food(data))
@@ -124,6 +129,17 @@ def create_router(core):
     def update_food(food_id: str, body: m.Food):
         data = food_input(body)
         return run(lambda: service.save_food(data, food_id))
+
+    @router.get('/food-labels/{version_id}/photo')
+    def food_label_photo(version_id: str):
+        from .food_label_photos import photo
+        core.initialize_archive()
+        with core.archive_connection() as db:
+            jpeg = photo(db, version_id)
+        if jpeg is None:
+            raise HTTPException(404, 'Nema fotografije za ovu deklaraciju.')
+        return RawResponse(jpeg, media_type='image/jpeg',
+                           headers={'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff'})
 
     @router.get('/barcodes/{code}', response_model=Response)
     def barcode(code: str):

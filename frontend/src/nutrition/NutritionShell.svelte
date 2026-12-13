@@ -98,6 +98,7 @@
    if(change.operation_type==='adjustment')return 'Ispravak · '+change.reason;
    return changeLabels[change.reason]??change.reason.replace(/^waste: /,'Otpis · ');
  }
+ let photoFood=$state(false);
  let foodEdit=$state<Food|null>(null),recipeEdit=$state<Recipe|null>(null),search=$state(''),recipeFilter=$state('');
  let savingDeclaration=$state(false);
  let catalogNotice=$state<{id:string;text:string}|null>(null);
@@ -501,7 +502,7 @@
   photoMeal=null;
   mealDialog?.close();
   receiptDialog?.close();
-  foodEdit=null;catalogNotice=null;
+  photoFood=false;foodEdit=null;catalogNotice=null;
   ingredientDialog?.close();
   recipeDialog?.close();
   profileEditor?.closeSettings();
@@ -1505,13 +1506,14 @@
  {#if !error}
  <FoodCatalog {foods} {loading} {busy} lots={inventoryLots} stockKnown={stockDate===receiptToday()}
    save={lotAction} retry={()=>void load()} notice={catalogNotice} onreceive={openReceipt}
-   onedit={food=>{catalogNotice=null;foodEdit=food}}/>
+   onphoto={()=>{catalogNotice=null;foodEdit=null;photoFood=true}}
+   onedit={food=>{catalogNotice=null;photoFood=false;foodEdit=food}}/>
  {/if}
- {#if foodEdit}
-   <SupplementDialog title="Uredi deklaraciju" busy={savingDeclaration} close={()=>foodEdit=null}>
-     <CatalogEditor mode="food" {foods} food={foodEdit} bind:saving={savingDeclaration} onrefresh={load}
+ {#if foodEdit||photoFood}
+   <SupplementDialog title={photoFood?'Nova namirnica':'Uredi deklaraciju'} busy={savingDeclaration} close={()=>{foodEdit=null;photoFood=false}}>
+     <CatalogEditor mode="food" {foods} startPhoto={photoFood} food={foodEdit} bind:saving={savingDeclaration} onrefresh={load}
        onchange={async saved=>{
-         foodEdit=null;
+         foodEdit=null;photoFood=false;
          if(saved)catalogNotice={id:saved.id,text:'Deklaracija je spremljena.'};
          await load();
        }}/>
