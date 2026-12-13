@@ -4,18 +4,20 @@
  type Pattern={half:number;first:Half;last:Half;bands:{fast:number;slow:number;hit:number}|null;
   streaks:{band:string;start:number;end:number;count:number}[]};
  export type Actual={startMeters:number;endMeters:number;kind:string;seconds:number;pulse:number|null;pace:number|null;plannedEnd?:number;target?:number|null};
- export type Lap={startHR?:number|null;hr30?:number|null;hr60?:number|null;endHR?:number|null;secondsOff?:number;number:number;meters:number;seconds:number;pace:number;pulse:number|null;rest:number|null;drop:number|null;
+ export type Lap={pulseCoverage?:number|null;startHR?:number|null;hr30?:number|null;hr60?:number|null;endHR?:number|null;secondsOff?:number;number:number;meters:number;seconds:number;pace:number;pulse:number|null;rest:number|null;drop:number|null;
    target:number|null;planned:number|null;unit:string|null};
  type Trend={pattern?:Pattern;numbers:number[];pace:number;pulse:number|null;similarPace:boolean;similarPulse:boolean};
- export type Series={snapshot?:string;timing?:{plan?:number;pulse?:number};links?:Link[];chartState?:string;planState?:string;work:Lap[];trends:Trend[];protocol:unknown};
+ export type Series={retryAfter?:{plan?:number|null;pulse?:number|null};snapshot?:string;timing?:{plan?:number;pulse?:number};links?:Link[];chartState?:string;planState?:string;work:Lap[];trends:Trend[];protocol:unknown};
  export type Fuel={two?:number|null;sleep?:number|null;hrv?:number|null;load?:number|null;ascent?:number|null;day:string|null;grams:number|null};
- export type Earlier={links?:Link[];status?:string;planState?:string;day:string;id:string;count:number|null;match:string;food:Fuel;work:Lap[]};
+ export type Earlier={chartState?:string;retryAfter?:{plan?:number|null;pulse?:number|null};links?:Link[];status?:string;planState?:string;day:string;id:string;count:number|null;match:string;food:Fuel;work:Lap[]};
  type Page={rows:Earlier[];more:boolean;total:number};
 </script>
 <script lang="ts">
+ import RunIntervalVerdict from './RunIntervalVerdict.svelte';
+ import {issue} from '../lib/runVerdict';
  import RunTransitions from './RunTransitions.svelte';
  import RunSeriesHistory from './RunSeriesHistory.svelte';
- import {analytics,numberText as fmt} from '../lib/analyticsApi';
+ import {numberText as fmt} from '../lib/analyticsApi';
  import {formatPace} from '../lib/runProgression';
  import {shortDay} from '../lib/trainingFuel';
  import {DashboardApiError,requestJson} from '../lib/api';
@@ -26,7 +28,8 @@
  function showLap(n:number){group=-1;index=n-1;chart?.scrollIntoView({block:'center'})}
  function reason(item:Earlier){
   if(item.match==='different')return 'drukčiji raspored';
-  if(item.status&&item.status!=='ready')return 'zapis intervala nije potvrđen';
+  if(item.status&&item.status!=='ready')return issue[item.status]??'zapis intervala nije potvrđen';
+  if(item.planState&&issue[item.planState])return 'Plan · '+issue[item.planState];
   return item.planState==='unavailable'?'plan nije dohvaćen':item.planState==='mismatch'?'koraci odstupaju od plana':'raspored nije potvrđen';
  }
  let two=$state(false);
@@ -48,18 +51,36 @@
  const work=$derived(trend?series.work.filter(r=>trend.numbers.includes(r.number)):series.work);
  const lap=$derived(work[index]??work[0]);
  type Part='plan'|'pulse'|'terrain';
- type Terrain={number:number;head:number|null;ascent:number|null;coverage:number};
+ type Terrain={windCoverage?:number|null;elevationCoverage?:number|null;durationCoverage?:number|null;valid?:boolean;number:number;head:number|null;ascent:number|null;coverage:number};
  let terrain=$state.raw<Terrain[]>([]),reading=$state<Part|null>(null),notice=$state(''),expired=$state(false);
  let sourceCtrl:AbortController|undefined;
  const profile=$derived(terrain[lap.number-1]);
  let sourcesOpen=$state(untrack(()=>series.planState!=='ready'||series.chartState!=='ready'));
+ function percent(x?:number|null){return x==null?'—':fmt(100*x,1)+' %'}
+ const resumable=$derived(known&&$watched&&$watched.day<day&&shift(day,-90)<=$watched.day);
+ let waits=$state({plan:0,pulse:0});
+ let now=$state(Date.now());
+ const remaining=(part:'plan'|'pulse')=>Math.max(0,Math.ceil((waits[part]-now)/1000));
+ function postpone(part:'plan'|'pulse',delay?:number|null){
+    now=Date.now(); waits[part]=now+(delay??0)*1000;
+ }
+ onMount(()=>{postpone('plan',series.retryAfter?.plan);postpone('pulse',series.retryAfter?.pulse)});
+ $effect(()=>{
+   if(!remaining('plan')&&!remaining('pulse'))return;
+   const timer=setTimeout(()=>now=Date.now(),1000);
+   return ()=>clearTimeout(timer);
+ });
+ function search(){
+    if(priorOnly){history=[];page=-1;earlierId='';priorOnly=false;more=false}
+    opened=true;void load();
+ }
  const incomplete=$derived(series.work.filter(r=>(r.seconds>=30&&r.hr30==null)||(r.seconds>=60&&r.hr60==null)).length);
  async function refreshPart(source:Part){
    if(reading||loading||!series.snapshot)return;
    const snapshot=series.snapshot,c=sourceCtrl=new AbortController();
    reading=source;notice='';
    try{
-    const reply=await requestJson<{activityId:string;day:string;source:Part;previous:string;state:string;
+    const reply=await requestJson<{activityId:string;day:string;source:Part;previous:string;state:string;retryAfter?:number|null;
       elapsed:number;actual:Actual[];series:Series;terrain:Terrain[]}>('/api/analytics/run-review?'+
       new URLSearchParams({day,activityId:id,source}),{headers:{'X-Run-Snapshot':snapshot},signal:c.signal});
     if(c.signal.aborted||series.snapshot!==snapshot)return;
@@ -69,8 +90,9 @@
       terrain=reply.terrain;
       notice='Uspon · '+terrain.filter(x=>x.ascent!=null).length+'/'+terrain.length+' · Vjetar · '+terrain.filter(x=>x.head!=null).length+'/'+terrain.length;
     }else{
+      postpone(source,reply.retryAfter);
       if(reply.state!=='ready'){
-        notice=reply.state==='mismatch'?'Plan se ne podudara sa zapisom.':reply.state==='missing'?'Nema upotrebljivih podataka.':'Izvor nije dostupan. Prethodni prikaz je sačuvan.';
+        notice=(issue[reply.state]??'Izvor nije dostupan.')+' Prethodni prikaz je sačuvan.';
         return;
       }
       const updated=reply.series;
@@ -82,7 +104,7 @@
       }
       apply({...updated,timing:{...series.timing,[source]:reply.elapsed}},reply.actual);
       notice=source==='plan'?'Plan je ponovno učitan.':'Puls je ponovno učitan.';
-      if(different&&known&&updated.protocol&&$watched&&$watched.day<day&&shift(day,-90)<=$watched.day){
+      if((different||failed)&&known&&updated.protocol&&$watched&&$watched.day<day&&shift(day,-90)<=$watched.day){
         await tick();if(!c.signal.aborted&&$watched){reading=null;opened=true;void load($watched.id)}
       }
     }
@@ -125,7 +147,8 @@
    const c=ctrl=new AbortController();
    try{
     const query=new URLSearchParams({activityId:id,day,history:String(baseline?0:page+1),...(baseline?{baseline}:{}),...(repeat?{retry:"true"}:{})});
-    const data=await analytics<{day:string;activityId:string;history:Page;series:Series}>('/run-review?'+query,c.signal);
+    const data=await requestJson<{day:string;activityId:string;history:Page;series:Series}>('/api/analytics/run-review?'+query,
+      {signal:c.signal,headers:series.snapshot?{'X-Run-Snapshot':series.snapshot}:{}});
     if(c.signal.aborted)return;
     const h=data.history;
     if(data.day!==day||data.activityId!==id||JSON.stringify(data.series.protocol)!==JSON.stringify(series.protocol)||
@@ -139,12 +162,21 @@
     }
     history=[...history,...h.rows];more=h.more;page++;
     if(!earlierId)earlierId=history.find(x=>x.match==='same')?.id??'';
-   }catch{if(!c.signal.aborted)failed=true}
+   }catch(e){if(!c.signal.aborted){
+     failed=true;
+     if(e instanceof DashboardApiError&&e.status===409){expired=true;notice='Prikaz je istekao. Ponovno učitaj trening.'}
+   }}
    finally{if(!c.signal.aborted){loading=false;lastChecked=new Date().toLocaleTimeString('hr-HR')}}
  }
  onDestroy(()=>ctrl?.abort());
 </script>
 <section aria-label="Analiza intervala">
+ <RunIntervalVerdict {terrain} {series} {food} {history} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
+   loading={loading||!!reading||expired} {search} {openDiary}/>
+ {#if resumable&&!series.protocol&&series.snapshot&&!expired}
+  <p role="status">Praćenje ponavljanja #{$watched?.number} čeka potvrđen plan. Nakon dohvata plana provjera će se nastaviti.</p>
+  <button class="btn" disabled={!!reading||loading||remaining('plan')>0} onclick={()=>refreshPart('plan')}>Nastavi provjeru spremljenog para</button>
+ {/if}
  <div class="top"><b>Izvedba po zadatku</b><span>{series.work.length} ponavljanja</span></div>
  {#if !series.trends.length}
   <small>{series.planState==='unavailable'?'Plan trenutačno nije dohvaćen.':series.planState==='mismatch'?'Koraci i trajanja odstupaju od plana.':series.planState==='ready'?'Nema ponovljenog istovjetnog zadatka.':'Plan nije pouzdano povezan s ponavljanjima.'} Prikazane su izmjerene vrijednosti bez pretpostavke o cilju.</small>
@@ -179,19 +211,27 @@
  {#if series.snapshot}
   <details class="sources" bind:open={sourcesOpen}>
    <summary>Izvori i uvjeti po ponavljanju</summary>
+   {#each ['plan','pulse'] as part}
+    {@const state=part==='plan'?series.planState:series.chartState}
+    {@const seconds=remaining(part==='plan'?'plan':'pulse')}
+    {#if state&&state!=='ready'||seconds}
+     <small>{part==='plan'?'Plan':'Puls'} · {state&&state!=='ready'?issue[state]??'Nema potvrde.':''} {seconds?'Ponovni pokušaj za '+seconds+' s.':''}</small>
+    {/if}
+   {/each}
    <div class="values">
-    <button class="btn" disabled={!!reading||loading||expired} onclick={()=>refreshPart('plan')}>Ponovi dohvat plana</button>
-    <button class="btn" disabled={!!reading||loading||expired} onclick={()=>refreshPart('pulse')}>Ponovi dohvat pulsa</button>
+    <button class="btn" disabled={!!reading||loading||expired||remaining('plan')>0} onclick={()=>refreshPart('plan')}>Ponovi dohvat plana</button>
+    <button class="btn" disabled={!!reading||loading||expired||remaining('pulse')>0} onclick={()=>refreshPart('pulse')}>Ponovi dohvat pulsa</button>
    </div>
    <small>Plan · {series.planState==='ready'?'povezan':'nepotvrđen'} {series.timing?.plan??'—'} ms · Puls · {series.chartState==='ready'?'dostupan':'nedostupan'} {series.timing?.pulse??'—'} ms</small>
    {#if incomplete}<small>Nepotpuna očitanja na 30 ili 60 s · {incomplete}/{series.work.length} ponavljanja.</small>{/if}
    <p>Za procjenu vjetra Open-Meteo prima datum i područje zaokruženo na 0,1° bez GPS traga. Pozitivna vrijednost označava vjetar u prsa.</p>
    <button class="btn" disabled={!!reading||loading||expired} onclick={()=>refreshPart('terrain')}>{terrain.length?'Ponovi dohvat uvjeta':'Učitaj uspon i vjetar'}</button>
    {#if terrain.length}
-    <small>Najmanje 100 m, pet dijelova traga i 90 % pokrivenosti. Crtica označava nedostatne podatke. Odaberi redak za detalje.</small>
+    <small>Najmanje 100 m, pet dijelova traga i 90 % pokrivenosti. Visina i vjetar su udjeli zabilježenog traga, puls je udio vremena s mjerenjem u blizini. Vrijednosti vrijede za dionicu. Crtica označava nedostatne podatke.</small>
     {#each terrain as t}
      <button class="profile" aria-pressed={lap.number===t.number} onclick={()=>showLap(t.number)}>
       <b>#{t.number}</b><span>Uspon {fmt(t.ascent)} m</span><span>Vjetar {fmt(t.head)} km/h</span>
+      <small style="grid-column:1/-1">Duljina {percent(t.coverage)} · trajanje {percent(t.durationCoverage)} · visina {percent(t.elevationCoverage)} · vjetar {percent(t.windCoverage)} · puls {percent(series.work[t.number-1]?.pulseCoverage)}</small>
      </button>
     {/each}
    {/if}
@@ -229,8 +269,8 @@
      <div><small>{mark[0]}</small><b>{fmt(mark[1])}</b></div>
     {/each}
    </div>
-   <small>Puls u bpm · na 30 i 60 s medijan prethodnih 6 s. Crtica označava kratku dionicu, stanku ili nedovoljno očitanja.</small>
-   {#if profile}<small>Uspon {fmt(profile.ascent)} m · čeoni vjetar {fmt(profile.head)} km/h · trag {fmt(profile.coverage*100,0)} %</small>{/if}
+   <small>Puls u bpm · pokrivenost {percent(lap.pulseCoverage)} · na 30 i 60 s medijan prethodnih 6 s. Crtica označava kratku dionicu, stanku ili nedovoljno očitanja.</small>
+   {#if profile}<small>Uspon {fmt(profile.ascent)} m · čeoni vjetar {fmt(profile.head)} km/h · trag {fmt(profile.coverage*100,0)} % · visina {percent(profile.elevationCoverage)} · vjetar {percent(profile.windCoverage)}</small>{/if}
   {/if}
   {#if lap.target}<small>Od cilja {delta(lap.pace-lap.target)} s/km{#if lap.secondsOff!=null} · {delta(lap.secondsOff)} s na {fmt(lap.meters)} m{/if}</small>{/if}
   {#if lap.rest!=null}

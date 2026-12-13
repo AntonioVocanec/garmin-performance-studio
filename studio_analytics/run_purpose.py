@@ -196,6 +196,14 @@ def register_purpose(router, core, sections):
         if not report or report['anchor']['type'] not in OUTDOOR:
             raise HTTPException(404,'Trčanje na otvorenom nije pronađeno.')
         response.headers.update(_PRIVATE)
+        if snapshot and history is not None and not source:
+            from .run_repeats import cached_series
+            from .run_review import past
+            current = cached_series(sections,report['anchor'],snapshot)
+            if current is None:
+                raise HTTPException(409,'Prikaz je istekao. Ponovno otvori trening.',headers=_PRIVATE)
+            rows = past(core,sections,report,current,history,baseline,retry)
+            return dict(ok=True,activityId=activity_id,day=day,series=dict(protocol=current['protocol']),history=rows)
         if source is not None or snapshot is not None:
             from .run_repeats import repeat_source
             if not snapshot or not source or history is not None or retry or baseline:

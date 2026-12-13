@@ -275,7 +275,8 @@ def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
                for i,span in enumerate(spans)]
     last = windows.pop()
     reliable = not preview and len(dates)>=3 and not unknown and not info['partial']
-    timing=dict(sourceMs=round((acquired-started+weather_time)*1000),
+    timing=dict(anchorMs=context.get('anchorMs'),historyMs=context.get('historyMs'),
+                weatherMs=round(weather_time*1000),sourceMs=round((acquired-started+weather_time)*1000),
                 calculationMs=round((perf_counter()-acquired-weather_time)*1000))
     return dict(preview=preview,timing=timing,ok=True, day=report['day'], days=report['days'], activityId=anchor['id'],
                 step=step, totalMeters=total, wind=wind, section=info, matchRoles=match_roles,

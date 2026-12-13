@@ -30,9 +30,9 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   await tabs.nth(0).click();
   const links=dock.getByRole('link');
   await links.first().click();await dock.getByRole('link',{name:'Trening',exact:true}).click();
-  const heading=page.locator('#training-plan h2').first();
-  await expect(heading).toHaveText('Trening');
-  await expect(page.locator('#training-decision > summary')).toContainText('Trening za odabrani dan');
+  const heading=page.locator('#day-runna').first();
+  await expect(heading).toBeVisible();
+  await expect(heading).toContainText('Runna');
   if(width===390 || width===1366){
    await heading.scrollIntoViewIfNeeded();
    await page.screenshot({path:info.outputPath('trening-'+width+'.png'),animations:'disabled'});
@@ -49,7 +49,7 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   expect(await page.evaluate(()=>window.scrollY)).toBe(0);
   await expect(links.last()).toHaveAttribute('aria-current','location');
   await tabs.nth(1).click();await tabs.nth(0).click();
-  await expect(dock.getByRole('link',{name:'Detalji',exact:true})).toHaveAttribute('aria-current','location');
+  await expect(dock.getByRole('link',{name:'Ciljevi',exact:true})).toHaveAttribute('aria-current','location');
   await expect.poll(()=>page.locator('#app-content').evaluate(e=>e.scrollHeight-e.scrollTop-e.clientHeight)).toBeLessThan(2);
   const rect=await dock.boundingBox();
   expect(rect!.y+rect!.height).toBeLessThanOrEqual(height);
@@ -95,7 +95,8 @@ test('enlarged labels and rotating the viewport keep navigation reachable',async
  await mockDashboardApi(page);
  await page.goto('/?mode=qa#lab-recovery-panel-baseline');
  const root=page.locator('#app-content'),dock=page.locator('.navigation-dock');
- await expect(page.locator('#lab-recovery-tab-baseline')).toHaveAttribute('aria-selected','true');
+ await expect(page).toHaveURL(/#day-measurements$/);
+ await expect(page.locator('#day-measurements')).toBeVisible();
  await page.addStyleTag({content:'.navigation-dock :is(button,a){font-size:1.55rem!important}'});
  for(const viewport of [{width:320,height:740},{width:740,height:320}]){
   await page.setViewportSize(viewport);
@@ -105,7 +106,7 @@ test('enlarged labels and rotating the viewport keep navigation reachable',async
   for(const tab of await dock.getByRole('tab').all()) {
    expect(await tab.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   }
-  await dock.getByRole('link',{name:'Detalji'}).click();
-  await expect(dock.getByRole('link',{name:'Detalji'})).toBeInViewport({ratio:.98});
+  await dock.getByRole('link',{name:'Ciljevi'}).click();
+  await expect(dock.getByRole('link',{name:'Ciljevi'})).toBeInViewport({ratio:.98});
  }
 });

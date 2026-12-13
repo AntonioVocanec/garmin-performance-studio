@@ -22,7 +22,7 @@ export type Key='pulse'|'pace'|'ascent'|'head';
 export type Values=Record<Key|'movingPace'|'coverage'|'pulseCoverage'|'stoppedSeconds',number|null>;
 export type Interval=Block&{tail:boolean;reason:string|null;current:Values;reference:Values;delta:Values;
  roleConfirmed:boolean|null;sameRouteRuns:number;similarProfileRuns:number;windDays:number};
-export type Journey={preview?:boolean;timing?:{sourceMs:number;calculationMs:number};relevant?:string[];ok:boolean;day:string;activityId:string;step:Step;days:number;totalMeters:number;wind:boolean;
+export type Journey={preview?:boolean;timing?:{anchorMs?:number;historyMs?:number;weatherMs?:number;sourceMs:number;calculationMs:number};relevant?:string[];ok:boolean;day:string;activityId:string;step:Step;days:number;totalMeters:number;wind:boolean;
  matchRoles:boolean;planAvailable:boolean;section:SectionInfo&{windNextBatch:number|null;windRetryBatch:number|null;windLoadedRuns:number};
  cohort:{id:string;date:string;totalMeters:number}[];excluded:{reason:string;count:number}[];windows:Interval[];
  firstDeparture:{pace:number|null;pulse:number|null};finalQuarter:Interval};

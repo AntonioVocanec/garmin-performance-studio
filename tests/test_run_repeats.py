@@ -173,7 +173,7 @@ class Repeats(unittest.TestCase):
         self.assertEqual(updated['series']['work'][0]['hr30'],155)
         self.assertEqual(updated['actual'][0]['target'],240)
         reader.read.side_effect=[dict(ok=True,data={'activityId':'2'})]
-        self.assertEqual(repeat_source(reader,run,token,'pulse')['state'],'unavailable')
+        self.assertEqual(repeat_source(reader,run,token,'pulse')['state'],'identity')
         with patch('studio_analytics.run_repeats.monotonic',return_value=10**14):
             self.assertIsNone(repeat_source(reader,run,token,'plan'))
 
@@ -202,3 +202,49 @@ class Repeats(unittest.TestCase):
         reader.read.assert_called_once_with('plan',None)
         self.assertEqual(earlier['chartState'],'skipped')
         self.assertEqual(comparison(series(ref),earlier),'different')
+
+    def test_interrupted_sources_share_only_a_safe_reason_and_delay(self):
+        from studio_analytics.run_repeats import read_series,repeat_source,source_issue,delay
+        for data,reason in [({'status':429},'limited'),({'status':504},'timeout'),
+                            ({'ok':True,'freshness':'stale'},'stale'),({'status':503},'busy'),
+                            ({'status':404},'missing'),({'ok':True,'partial':True},'partial')]:
+            self.assertEqual(source_issue(data),reason)
+        from studio_analytics.run_review import watch
+        core=Mock()
+        core.run_intervals.side_effect=TimeoutError()
+        self.assertEqual(watch(core,{'id':'1'},[]),([],'timeout'))
+        self.assertEqual(delay({'retryAfter':'18'}),18)
+        for t in (True,0,'NaN',90000,'-1',None):
+            self.assertIsNone(delay(dict(retryAfter=t)))
+        run=dict(id='1',date='2025-01-03',intent='intervals')
+        reader=SectionReader(Mock(return_value=dict(ok=False,status=429,message='sensitive',retryAfter=25)),
+                             lambda key:dict(workouts=('plan',None),chart=('pulse',{})))
+        data=read_series(reader,run,laps(),with_recovery=True,remember=True)
+        self.assertEqual(data['planState'],'limited')
+        self.assertEqual(data['chartState'],'limited')
+        self.assertEqual(data['retryAfter'],dict(plan=25,pulse=25))
+        self.assertNotIn('sensitive',str(data))
+        part=repeat_source(reader,run,data['snapshot'],'pulse')
+        self.assertEqual(part['retryAfter'],25)
+        self.assertNotIn('sensitive',str(part))
+
+    def test_history_reuses_verified_anchor_and_isolated_coverage(self):
+        from studio_analytics.run_repeats import read_series,cached_series,pulse_coverage,terrain
+        from unittest.mock import patch
+        run=dict(id='1',date='2025-01-03',intent='intervals')
+        reader=SectionReader(Mock(return_value=dict(ok=True,data=steps())),lambda key:dict(workouts=('plan',None)))
+        data=read_series(reader,run,laps(),remember=True)
+        again=cached_series(reader,run,data['snapshot'])
+        self.assertEqual(again['protocol'],data['protocol'])
+        self.assertEqual(again['work'],data['work'])
+        self.assertIsNone(cached_series(reader,dict(run,id='2'),data['snapshot']))
+        self.assertEqual(reader.read.call_count,1)
+        pts=[SimpleNamespace(time=t,hr=130) for t in (2.5,2.5,7.5,20)]
+        self.assertEqual(pulse_coverage(pts,dict(_from=0,_to=20,seconds=20)),.5)
+        legs=[SimpleNamespace(start=t,end=t+10,meters=40,ascent=0 if t<80 else None) for t in range(0,100,10)]
+        rows=[dict(kind='active',_from=0,_to=100,seconds=100,startMeters=0,endMeters=400)]
+        with patch('studio_analytics.run_progression._projected_wind',return_value=[0]*9+[None]):
+            item=terrain(dict(legs=legs),rows)[0]
+            self.assertEqual((item['durationCoverage'],item['coverage'],item['windCoverage'],item['elevationCoverage']),(1,1,.9,.8))
+            self.assertIsNone(item['ascent'])
+            self.assertEqual(item['head'],0)

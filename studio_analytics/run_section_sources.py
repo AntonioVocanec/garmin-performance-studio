@@ -162,13 +162,15 @@ class SectionReader:
                                      loadedRuns=0, batchSize=BATCH, pendingRuns=0, failedRuns=0,
                                      partial=False, allowUnknown=False)
             return result
+        preview = _context is not None and _context.get('preview')
+        acquisition = monotonic()
         sources = {anchor['id']: self.load(anchor)}
         if sources[anchor['id']]['legs']:
-            anchor = enrich(anchor, self)
+            anchor = enrich(anchor, self, cached_only=bool(preview))
             report = dict(report, anchor=anchor)
         if _context is not None:
             # Private calculation input for progression, never part of a response.
-            _context.update(sources=sources, batches={r['id']:i//BATCH for i,r in enumerate(ordered)})
+            _context.update(anchorMs=round((monotonic()-acquisition)*1000),sources=sources, batches={r['id']:i//BATCH for i,r in enumerate(ordered)})
         # A trace may exist without a trustworthy pulse or ascent. Validate
         # this exact interval before triggering a single prior-run request.
         check = compare_sections(None, dict(report, candidates=[]), offset, length, sources=sources)
@@ -179,7 +181,7 @@ class SectionReader:
                                      loadedRuns=0, batchSize=BATCH, pendingRuns=len(ordered), failedRuns=0,
                                      partial=True, allowUnknown=unknown)
             return result
-        preview = _context is not None and _context.get('preview')
+        prior_start = monotonic()
         selected = [] if preview else ordered[batch*BATCH:(batch+1)*BATCH]
         enriched = {}
         if selected:
@@ -193,6 +195,8 @@ class SectionReader:
                 for r, source in pool.map(load_row, selected):
                     sources[r['id']] = source
                     enriched[r['id']] = r
+        if _context is not None:
+            _context['historyMs']=round((monotonic()-prior_start)*1000)
         for r in ordered:
             if r['id'] not in sources:
                 previous = self.cached(r)

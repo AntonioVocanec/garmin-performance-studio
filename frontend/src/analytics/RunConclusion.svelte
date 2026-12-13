@@ -5,9 +5,10 @@
  import {shortDay,type Group,type Run} from '../lib/trainingFuel';
  import type {SharedConditions} from './RunConditions.svelte';
 
+ import {issue} from '../lib/runVerdict';
  type Actual=Block&{seconds:number;pulse:number|null;pace:number|null;plannedEnd?:number;target?:number|null};
  type Pair={day:string;pulse:number;pace:number;ascent:number;sleep:number|null;load:number|null;diary:string|null;carbs:number|null};
- type Review={ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
+ type Review={retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
    start:number;end:number;partial:boolean;pairs?:{day:string;pulse:number;pace:number}[];wide?:{days:string[];pulse:number;pace:number;roles:number}|null;pair:Pair|null}};
  let {reviewNames,run,group,insight,refresh,sleep,load,carbGap,matchedDays,eligible,inspect,openDiary}:{
    reviewNames:(ids:string[])=>void;run:Run;group?:Group;insight:SharedConditions|null;refresh:number;sleep:number|null;load:number|null;
@@ -16,7 +17,7 @@
  const id=$derived(String(run.id)),day=$derived(run.date);
  let review=$state.raw<Review|null>(null),loading=$state(false),failed=$state(false),retry=$state(0);
  let sent=0;
- const sourceMessages:Record<string,string>={
+ const sourceMessages:Record<string,string>={...issue,
   unavailable:'Garmin trenutačno nije dostupan.',stale:'Zapis intervala je zastario.',
   partial:'Zapis intervala nije potpun ili prijelazi nisu neprekinuti.',
   totals:'Zbroj udaljenosti ili trajanja intervala odstupa od ukupnog treninga.',
@@ -46,10 +47,8 @@
  const easing=$derived(last?.plannedEnd!=null&&['easy','cooldown','recovery'].includes(last.kind)&&before?.kind==='fast'&&last.pace!=null&&before.pace!=null&&last.pace>before.pace+5);
  const finish=$derived(review?.finish),pair=$derived(finish?.pair);
  const title=$derived.by(()=>{
-   if(review?.series&&targets.length)return 'Unutar 5 s/km od cilja · '+hit.length+' od '+targets.length;
    if(targets.length&&hit.length===targets.length)return targets.length===1?'Ciljani tempo bloka je ostvaren':'Svi ciljani blokovi unutar 5 s/km';
    if(targets.length)return 'Ciljani tempo ostvaren u '+hit.length+' od '+targets.length+' blokova';
-   if(review?.series)return 'Kako se mijenjala izvedba kroz seriju?';
    if(run.plan?.intent==='undecided')return 'Za pouzdaniju usporedbu potvrdi namjenu';
    if(group?.notable&&group.delta!=null&&group.samePurpose===group.count){
      if(group.metric==='avgHeartRate')return group.delta>0?'Viši puls pri sličnom tempu':'Niži puls pri sličnom tempu';
@@ -63,15 +62,12 @@
 </script>
 <section aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak <span>{actual.length?'Prijelazi sa sata':loading?'Provjeravam blokove…':'Sažetak treninga'}</span></div>
- <h3>{title}</h3>
- {#if targets.length===1}
+ {#if !review?.series}<h3>{title}</h3>{/if}
+ {#if targets.length===1&&!review?.series}
   {@const t=targets[0]}
   <p>{extent(t)} · <b>{formatPace(t.pace!)} min/km</b> uz cilj {formatPace(t.target!)} min/km.{easing?' Usporavanje nakon tog bloka odgovara planu.':''}</p>
  {/if}
  {#if review?.series&&review.food}
-  {#if targets.length}
-   <p>Brže od raspona · {targets.filter(t=>t.pace!<t.target!-5).length} · Sporije od raspona · {targets.filter(t=>t.pace!>t.target!+5).length}</p>
-  {/if}
   <RunRepeats series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
     reload={()=>retry++} apply={(series,actual)=>{if(review)review={...review,series,actual}}}/>
  {/if}
@@ -110,7 +106,7 @@
  {:else if !review?.series&&insight?.pulseDelta!=null&&insight.paceDelta!=null}
   <p>Druga polovica · puls {signed(insight.pulseDelta)} bpm uz promjenu tempa {signed(insight.paceDelta)} s/km.{!insight.similarPace?' Tempo polovica se razlikuje.':''}</p>
  {/if}
- <p class="take">
+ {#if !review?.series}<p class="take">
  {#if carbGap!=null}
   Dan prije unio si <b>{fmt(Math.abs(carbGap))} g {carbGap<0?'manje':'više'} UH</b> od medijana {matchedDays?'prije sličnih trčanja':'svih potvrđenih dana u usporedbi'}.
  {/if}
@@ -118,7 +114,7 @@
   Unatoč nižem unosu održao si zadani tempo.
  {/if}
  {#if !eligible}Za procjenu veze UH i izvedbe nedostaju usporedivi zapisi.{:else}Usporedi i okolnosti na istim datumima. Povezanost ne utvrđuje uzrok.{/if}
- {#if pair?.diary}<a href="#nutrition-diary" onclick={()=>openDiary(pair!.diary!)}>Provjeri unos za {shortDay(pair.diary)}</a>{/if}</p>
+ {#if pair?.diary}<a href="#nutrition-diary" onclick={()=>openDiary(pair!.diary!)}>Provjeri unos za {shortDay(pair.diary)}</a>{/if}</p>{/if}
  {#if review?.relevant?.length}
   <button class="btn" onclick={()=>reviewNames(review!.relevant!)}>Provjeri namjene za završnicu · {review.relevant.length}</button>
  {/if}
@@ -151,7 +147,8 @@
   <small>Detalji izvedbe nisu dostupni. <button class="btn" onclick={()=>retry++}>Ponovi dohvat blokova</button></small>
  {:else if review}
   <small>{sourceMessages[review.sourceStatus??'none']??'Prijelazi nisu potvrđeni.'} Planirane granice nisu potvrda prijelaza.</small>
-  {#if review.sourceStatus&&review.sourceStatus!=='none'}<button class="btn" onclick={()=>retry++}>Ponovi dohvat blokova</button>{/if}
+  {#if review.retryAfter}<small>Preporučeni razmak do ponovnog pokušaja · {review.retryAfter} s.</small>{/if}
+  {#if review.sourceStatus&&review.sourceStatus!=='none'&&review.sourceStatus!=='missing'}<button class="btn" onclick={()=>retry++}>Ponovi dohvat blokova</button>{/if}
  {/if}
 </section>
 <style>

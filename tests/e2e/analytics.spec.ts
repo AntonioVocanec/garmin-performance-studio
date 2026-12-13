@@ -3,40 +3,56 @@ import {mockDashboardApi} from './fixtures';
 
 async function openHealthHistory(page:Page){
  await page.goto('/');
- await page.locator('details.ov-more:has(#daily-signals) > summary').click();
- await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
- await expect(page.locator('#lab-recovery-panel-baseline')).toBeVisible();
- await page.locator('#health-history-panel > summary').click();
+ await page.locator('.v1 [data-health="hrv"]').click();
+ const dialog=page.locator('dialog.v1-history');
+ await expect(dialog).toBeVisible();
+ return dialog;
 }
 
-test('health history loads a real selected range and exposes gaps and coverage on mobile',async({page})=>{
+test('health history uses dated HRV, exposes gaps and preserves keyboard access on mobile',async({page})=>{
  await page.setViewportSize({width:390,height:844});await mockDashboardApi(page);
- const ranges:string[]=[];
+ const spans:number[]=[];
  await page.route('**/api/analytics/health?**',async route=>{
-  const q=new URL(route.request().url()).searchParams;const start=q.get('start')!,end=q.get('end')!,metric=q.get('metrics')!;ranges.push(start);
-  await route.fulfill({json:{ok:true,start,end,rows:[{date:start,[metric]:50,observations:{}},{date:end,[metric]:null,observations:{}}],coverage:{[metric]:{label:'HRV',unit:'ms',source:'Synthetic Garmin',days:1,expectedDays:365,fetchedDays:365,availableStart:start,availableEnd:start,missingDates:[],stale:false}}}});
+  const q=new URL(route.request().url()).searchParams;
+  const start=q.get('start')!,end=q.get('end')!,metric=q.get('metrics')!;
+  spans.push(1+(Date.parse(end)-Date.parse(start))/86400000);
+  await route.fulfill({json:{ok:true,start,end,rows:[{date:start,[metric]:50},{date:end,[metric]:63}],
+    coverage:{[metric]:{missingDates:[beforeDay(end)]}}}});
  });
- await openHealthHistory(page);
- await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('365');
- await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');
- await expect.poll(()=>ranges.length).toBeGreaterThan(0);
- await expect(page.locator('#health-history-panel')).toContainText('prazni dani ostaju prazni');
+ const dialog=await openHealthHistory(page);
+ await dialog.locator('[data-hx-span="90"]').click();
+ await expect(dialog).toContainText('Za 1 od 90 dana');
+ expect(spans).toContain(90);
+ const plot=dialog.locator('.hx-plot');
+ await plot.press('Home');await expect(dialog.locator('.hx-top')).toContainText('50 ms');
+ await plot.press('ArrowRight');await expect(dialog.locator('.hx-top')).toContainText('Nema mjerenja');
+ await expect(dialog.locator('[data-hx-refresh]')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
 });
+function beforeDay(day:string){return new Date(Date.parse(day+'T12:00Z')-86400000).toISOString().slice(0,10)}
 
 test('overview presents daily signals once and opens visual ranges on demand',async({page})=>{
+ let calls=0;
  await mockDashboardApi(page);
+ await page.route('**/api/analytics/health?**',route=>{
+  calls++;
+  const q=new URL(route.request().url()).searchParams;
+  return route.fulfill({json:{ok:true,start:q.get('start'),end:q.get('end'),rows:[],coverage:{hrv:{missingDates:[]}}}});
+ });
  await page.goto('/');
  const overview=page.locator('#dashboard-view-overview');
  await expect(overview.locator('.v1-metrics [data-health]:visible')).toHaveCount(4);
- await expect(overview.locator('#daily-signals')).toBeHidden();
- await expect(overview.locator('#daily-signals article')).toHaveCount(4);
- await expect(overview.locator('#recovery-contributions')).toHaveCount(0);
- await overview.locator('.recovery > summary').click();
- await expect(overview.locator('.training-patterns')).toBeVisible();
- await expect(overview.locator('.recovery .technical')).toHaveCount(0);
- await expect(overview.locator('.recovery .cards article')).toHaveCount(3);
- await expect(overview.locator('.recovery .cards')).toBeVisible();
+ await expect(overview.locator('#daily-signals,#recovery-contributions')).toHaveCount(0);
+ await expect(overview.locator('.v1-metrics [data-health="hrv"]')).toHaveCount(1);
+ expect(calls).toBe(0);
+ await overview.locator('[data-health="hrv"]').click();
+ const dlg=overview.locator('dialog.v1-history');
+ await expect(dlg).toBeVisible();
+ await expect(dlg.locator('[data-hx-span]')).toHaveCount(4);
+ await dlg.locator('[data-hx-span="28"]').click();
+ await expect.poll(()=>calls).toBeGreaterThan(0);
+ await page.keyboard.press('Escape');
+ await expect(dlg).toBeHidden();
 });
 
 function trainingNutritionFixture(day:string, options:{missing?:boolean;mixed?:boolean;slower?:boolean;recordedCarbs?:{value:string;entries:number;comparable:number}}={}){
@@ -266,15 +282,27 @@ test('analytics HTTP contracts reject oversized ranges and duplicate IDs without
 });
 
 test('late health history responses cannot overwrite a newer range',async({page})=>{
- await mockDashboardApi(page);await page.route('**/api/analytics/health?**',async route=>{
+ await mockDashboardApi(page);
+ let release!:()=>void;
+ const wait=new Promise<void>(resolve=>release=resolve);
+ await page.route('**/api/analytics/health?**',async route=>{
   const q=new URL(route.request().url()).searchParams,start=q.get('start')!,end=q.get('end')!,metric=q.get('metrics')!;
-  const count=Math.round((Date.parse(end)-Date.parse(start))/86400000)+1;
-  await new Promise(resolve=>setTimeout(resolve,count===365?20:250));
-  await route.fulfill({json:{ok:true,start,end,rows:[{date:start,[metric]:60,observations:{}}],coverage:{[metric]:{label:'HRV',unit:'ms',source:'Synthetic',days:1,expectedDays:count,fetchedDays:count,missingDates:[],availableStart:start,availableEnd:start,stale:false}}}}).catch(()=>{});
+  const count=1+(Date.parse(end)-Date.parse(start))/86400000;
+  if(count===28)await wait;
+  await route.fulfill({json:{ok:true,start,end,rows:[{date:start,[metric]:count===90?66:44}],coverage:{[metric]:{missingDates:[]}}}}).catch(()=>{});
  });
- await openHealthHistory(page);
- await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('90');await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('365');
- await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');await page.waitForTimeout(350);await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');
+ const dlg=await openHealthHistory(page);
+ const slow=page.waitForRequest(r=>{
+   const q=new URL(r.url()).searchParams;
+   return r.url().includes('/analytics/health?')&&Date.parse(q.get('end')!)-Date.parse(q.get('start')!)===27*86400000;
+ });
+ await dlg.locator('[data-hx-span="28"]').click();await slow;
+ await dlg.locator('[data-hx-span="90"]').click();
+ await expect(dlg.locator('.hx-plot')).toHaveAttribute('aria-valuemax','90');
+ release();
+ await dlg.locator('.hx-plot').press('Home');
+ await expect(dlg.locator('.hx-top')).toContainText('66 ms');
+ await expect(dlg.locator('[data-hx-span="90"]')).toHaveAttribute('aria-pressed','true');
 });
 
 test('nutrition trends leave run analysis unloaded and preserve its date when the range changes',async({page})=>{

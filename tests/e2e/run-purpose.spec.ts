@@ -521,3 +521,75 @@ test('partial settings restore retries only unfinished stores',async({page})=>{
   await expect(result).toContainText('Praćenje ponavljanja · Spremljeno');
   expect(writes).toBe(2);
 });
+
+test('one interval verdict separates early and late repetitions from pace groups and uses complete shared fuel dates',async({page},info)=>{
+ const links=Array.from({length:7},(_,i)=>({easy:i*2+2,fast:i*2+3,off:i===0||i===2?0:-7,start:149,end:145,
+   nextStart:140+i,hr30:145+2*i,hr60:150+3*i,nextPace:243,nextOff:3,nextPulse:153,goal:240,easyGoal:290,length:400,unit:'DISTANCE'}));
+ const work=Array.from({length:16},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:i%2?282:242,pulse:151,
+   rest:null,drop:null,target:i%2?290:240,planned:400,startHR:145,hr30:151,hr60:155,endHR:159,pulseCoverage:.94}));
+ const series={work,links,planState:'ready',chartState:'ready',snapshot:'a'.repeat(32),protocol:['same'],trends:[]};
+ const rows=Array.from({length:11},(_,i)=>({day:before(i+1),id:String(300+i),match:'same',
+   food:{grams:i===9?null:200+10*i,two:i>=8?null:400+20*i},work:work.map(x=>({...x,hr60:i===10?null:140+i,pace:i>8?100:230+i}))}));
+ await page.route('**/api/analytics/run-review?**',route=>{
+   if(route.request().url().includes('history='))expect(route.request().headers()['x-run-snapshot']).toBe(series.snapshot);
+   return route.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,food:{grams:280,two:520},history:{rows,more:false,total:11}}});
+ });
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ const top=s.locator('.verdict');
+ await expect(top).toContainText('u svih 8 brzih dionica');
+ await expect(top).toContainText('12 bpm viši');
+ await expect(top).toContainText('Ne možemo razdvojiti');
+ await s.getByText('Provjeri UH na istom ponavljanju').click();
+ await expect(top).toContainText('istih 9 ranijih datuma');
+ await expect(top).toContainText('+40 g');
+ await expect(top).toContainText('+8 s/km');
+ await expect(top).toContainText('+11 bpm');
+ const common=s.locator('.common');
+ await common.locator('summary').click();
+ await expect(common).toContainText('Niži (3)');
+ await expect(common).toContainText('Viši (3)');
+ await expect(common).toContainText('nepotpun dnevnik UH');
+ await expect(common).toContainText('nedostaje puls');
+ for(const width of [320,390,862,1366]){
+   await page.setViewportSize({width,height:940});
+   await top.evaluate(e=>e.scrollIntoView({block:'start',behavior:'instant'}));
+   expect(await s.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+   if(width===390)await page.screenshot({path:info.outputPath('verdict7.png')});
+ }
+ await s.getByLabel('Unos UH prije intervala').selectOption({label:'UH prethodna dva dana'});
+ await expect(top).toContainText('istih 8 ranijih datuma');
+ await expect(common).not.toContainText('Niži (3)');
+ await s.getByText(/Aktivni oporavak ·/).click();
+ await expect(s.locator('.order')).toContainText('+12 bpm');
+ await expect(s).toContainText('medijan promjene od početka do 60 s +16 bpm');
+});
+
+test('limited plan waits for retry and resumes the saved comparison without polling',async({page})=>{
+ const work=Array.from({length:4},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:245,pulse:149,
+    rest:null,drop:null,target:240,planned:400,startHR:145,hr30:151,hr60:155,endHR:159}));
+ const empty={snapshot:'c'.repeat(32),work,trends:[],planState:'limited',chartState:'ready',retryAfter:{plan:2},protocol:null};
+ const ready={...empty,planState:'ready',snapshot:'d'.repeat(32),retryAfter:{},protocol:['test']};
+ const prev={id:'303',day:before(3),work,match:'same',food:{grams:240}};
+ const queries:string[]=[];
+ await page.addInitScript(v=>localStorage.setItem('gps.run.intervals.v1',JSON.stringify(v)),{day:prev.day,id:prev.id,number:3});
+ await page.route('**/api/analytics/run-review?**',route=>{
+   const args=new URL(route.request().url()).searchParams;
+   const source=args.get('source');
+   queries.push(source??(args.get('baseline')||'read'));
+   return route.fulfill({json:{ok:true,day,activityId,series:queries.length===1?empty:ready,actual:[],plan:[],food:{grams:300},
+      previous:empty.snapshot,state:'ready',source,elapsed:72,history:{rows:[prev],more:false,total:1}}});
+ });
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ await expect(s).toContainText('Privremeno ograničenje');
+ const resume=s.getByText('Nastavi provjeru spremljenog para');
+ await expect(resume).toBeDisabled();
+ await page.clock.setFixedTime(new Date(day+'T12:00:05Z'));
+ await expect(resume).toBeEnabled();
+ expect(queries).toEqual(['read']);
+ await resume.click();
+ await expect(s).toContainText('Raspored odgovara.');
+ await expect(s.getByLabel('Odaberi ponavljanje')).toHaveValue('2');
+ expect(queries).toEqual(['read','plan','303']);
+});

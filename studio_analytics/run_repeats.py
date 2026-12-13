@@ -108,7 +108,8 @@ def series(rows,samples=()):
         drop=None
         if pause and samples and '_from' in pause:
             drop=recovery(samples,pause['_from'],pause['_to'])
-        work.append(dict(hr30=checkpoint(samples,r,30),hr60=checkpoint(samples,r,60),
+        work.append(dict(pulseCoverage=pulse_coverage(samples,r) if samples else None,
+                         hr30=checkpoint(samples,r,30),hr60=checkpoint(samples,r,60),
                          startHR=edge(r,True),endHR=edge(r,False),number=len(work)+1,pace=r['pace'],pulse=r['pulse'],seconds=r['seconds'],
                          meters=round(r['endMeters']-r['startMeters'],2),target=r.get('target'),
                          unit=r.get('unit'),planned=r.get('planned'),
@@ -152,18 +153,54 @@ def checkpoint(samples, row, offset):
     return median(points.values())
 
 
+def source_issue(reply):
+    """Expose a bounded retry delay, never provider messages or identifiers."""
+    if not isinstance(reply, dict):
+        return 'unavailable'
+    status = reply.get('status')
+    if status == 429:
+        return 'limited'
+    if status in (408, 504):
+        return 'timeout'
+    if status == 503:
+        return 'busy'
+    if status == 404:
+        return 'missing'
+    if reply.get('freshness') == 'stale':
+        return 'stale'
+    if reply.get('partial'):
+        return 'partial'
+    return None if reply.get('ok') else 'unavailable'
+
+
+def delay(reply):
+    raw = reply.get('retryAfter') if isinstance(reply, dict) else None
+    if isinstance(raw, str) and raw.isascii() and raw.isdigit() and len(raw)<=6:
+        raw = int(raw)
+    return raw if type(raw) is int and 0 < raw <= 86400 else None
+
+
 def _plan(reader, run, rows, force=False):
     path = reader.paths(run['id']).get('workouts')
     if not path:
-        return 'unavailable'
+        return 'missing', None
     try:
         reply = reader.read(*path, True) if force else reader.read(*path)
-        if isinstance(reply, dict) and reply.get('ok') and not reply.get('partial') and reply.get('freshness') != 'stale':
-            steps = instructions(reply.get('data'), run['id'])
-            return 'ready' if resolve(rows, steps) else 'mismatch' if steps else 'missing'
+        issue = source_issue(reply)
+        if issue:
+            return issue, delay(reply)
+        data = reply.get('data')
+        if not data:
+            return 'missing', None
+        if isinstance(data, list) and any(isinstance(w,dict) and w.get('activityId') is not None
+                                          and str(w['activityId']) != str(run['id']) for w in data):
+            return 'identity', None
+        steps = instructions(data, run['id'])
+        return ('ready' if resolve(rows, steps) else 'mismatch' if steps else 'partial'), None
+    except TimeoutError:
+        return 'timeout', None
     except (OSError, ValueError, OverflowError):
-        pass
-    return 'unavailable'
+        return 'unavailable', None
 
 
 _Pulse = namedtuple('_Pulse', 'time hr')
@@ -172,20 +209,25 @@ _Pulse = namedtuple('_Pulse', 'time hr')
 def _pulse(reader, run, rows, force=False):
     from .run_conditions import _valid_source
     path = reader.paths(run['id']).get('chart')
-    if path:
-        try:
-            if force:
-                reply = reader.read(*path, True)
-                chart = _valid_source(reply) if isinstance(reply, dict) else {}
-            else:
-                chart = reader._source(*path)
-            if str(chart.get('activityId')) == str(run['id']):
-                samples = tuple(_Pulse(p.time, p.hr) for p in _chart_points(chart, rows[0]['_from'])
-                                if p.hr and 0 < p.hr < 260 and rows[0]['_from'] <= p.time < rows[-1]['_to'])
-                return ('ready' if samples else 'missing'), samples
-        except (ValueError, OSError, OverflowError):
-            pass
-    return 'unavailable', ()
+    if not path:
+        return 'missing', (), None
+    try:
+        reply = reader.read(*path, True) if force else reader.read(*path)
+        issue = source_issue(reply)
+        if issue:
+            return issue, (), delay(reply)
+        chart = _valid_source(reply)
+        if not chart or chart.get('pendingData'):
+            return 'partial', (), None
+        if str(chart.get('activityId')) != str(run['id']):
+            return 'identity', (), None
+        samples = tuple(_Pulse(p.time, p.hr) for p in _chart_points(chart, rows[0]['_from'])
+                        if p.hr and 0 < p.hr < 260 and rows[0]['_from'] <= p.time < rows[-1]['_to'])
+        return ('ready' if samples else 'missing'), samples, None
+    except TimeoutError:
+        return 'timeout', (), None
+    except (ValueError, OSError, OverflowError):
+        return 'unavailable', (), None
 
 
 def _identity(run):
@@ -215,25 +257,53 @@ def _snapshot(reader, run, token):
         return [dict(r) for r in saved[2]], *saved[3:]
 
 
+def cached_series(reader, run, token):
+    saved = _snapshot(reader, run, token)
+    if saved is None:
+        return None
+    rows, samples, plan, pulse = saved
+    current = series(rows, samples)
+    current.update(planState=plan, chartState=pulse)
+    return current
+
+
+def pulse_coverage(samples, row):
+    """Fraction of wall-clock seconds supported by a nearby pulse reading."""
+    if '_from' not in row:
+        return None
+    start, end = row['_from'], row['_to']
+    if end <= start or abs(end-start-row['seconds']) > 2:
+        return None
+    covered = 0.
+    cursor = start
+    for t in sorted({p.time for p in samples if start <= p.time < end and p.hr and 0 < p.hr < 260}):
+        left, right = max(cursor,t-2.5), min(end,t+2.5)
+        covered += max(0., right-left)
+        cursor = max(cursor,right)
+    return round(covered/(end-start),3)
+
+
 def read_series(reader, run, rows, *, with_recovery=False, reference=None, remember=False):
     if len(rows)<2 or sum(r['kind']=='active' for r in rows)<2:
         return None
     samples = ()
+    plan_wait = pulse_wait = None
     plan_state = chart_state = 'unavailable'
     begin = monotonic()
     if hasattr(reader,'paths'):
-        plan_state = _plan(reader, run, rows)
+        plan_state, plan_wait = _plan(reader, run, rows)
     planned = monotonic()
     if reference is not None:
         preview = series(rows)
         if comparison(reference, preview) != 'same':
-            preview.update(planState=plan_state, chartState='skipped')
+            preview.update(planState=plan_state, chartState='skipped', retryAfter=dict(plan=plan_wait))
             return preview
     if with_recovery and hasattr(reader, '_source'):
-        chart_state, samples = _pulse(reader, run, rows)
+        chart_state, samples, pulse_wait = _pulse(reader, run, rows)
     loaded = monotonic()
     result = series(rows, samples)
     result.update(planState=plan_state, chartState=chart_state,
+                  retryAfter=dict(plan=plan_wait, pulse=pulse_wait),
                   timing=dict(plan=round(1000*(planned-begin)), pulse=round(1000*(loaded-planned))))
     if remember and hasattr(reader, 'lock'):
         _remember(reader, run, rows, samples, result)
@@ -253,15 +323,15 @@ def repeat_source(reader, run, token, source):
         for row in rows:
             for field in ('unit', 'planned', 'target'):
                 row.pop(field, None)
-        plan = _plan(reader, run, rows, True)
+        plan, wait = _plan(reader, run, rows, True)
     elif source == 'pulse':
-        pulse, samples = _pulse(reader, run, rows, True)
+        pulse, samples, wait = _pulse(reader, run, rows, True)
     else:
         raise ValueError('unknown source')
     state = plan if source == 'plan' else pulse
     elapsed = round(1000*(monotonic()-start))
     if state != 'ready':
-        return dict(state=state, elapsed=elapsed)
+        return dict(state=state, elapsed=elapsed, retryAfter=wait)
     result = series(rows, samples)
     result.update(planState=plan, chartState=pulse)
     _remember(reader, run, rows, samples, result)
@@ -297,7 +367,11 @@ def terrain(source, rows):
                 wind_m += d
         valid = (count >= 5 and meters >= 100 and .90*meters <= distance <= 1.10*meters
                  and .90*row['seconds'] <= duration <= 1.10*row['seconds'])
-        result.append(dict(number=i, coverage=round(min(1,distance/meters),3) if meters else 0,
+        def fraction(n, base):
+            return round(min(1., n/base),3) if base > 0 else None
+        result.append(dict(number=i, durationCoverage=fraction(duration,row['seconds']),
+                           elevationCoverage=fraction(elevation_m,distance), windCoverage=fraction(wind_m,distance),
+                           valid=valid, coverage=round(min(1,distance/meters),3) if meters else 0,
                            ascent=round(climbed,2) if valid and elevation_m >= .90*distance else None,
                            head=round(head/wind_m,2) if valid and wind_m >= .90*distance else None))
     return result

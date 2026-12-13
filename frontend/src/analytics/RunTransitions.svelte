@@ -7,15 +7,8 @@
  import {formatPace} from '../lib/runProgression';
  import type {Earlier} from './RunRepeats.svelte';
  let {links,select,matching,more}:{matching:Earlier[];more:boolean;links:Link[];select:(n:number)=>void}=$props();
- const sets=$derived.by(()=>{
-  const map=new Map<string,Link[]>();
-  for(const x of links){
-   const key=JSON.stringify([x.goal,x.length,x.unit,x.easyGoal,x.easyLength,x.easyUnit]);
-   if(!map.has(key))map.set(key,[]);
-   map.get(key)!.push(x);
-  }
-  return [...map.values()];
- });
+ import {order,transitionSets,signed as change} from '../lib/runVerdict';
+ const sets=$derived(transitionSets(links));
  type Metric='nextStart'|'hr30'|'hr60'|'nextPace';
  const fields:Metric[]=['nextStart','hr30','hr60','nextPace'];
  const labels={nextStart:'Početak',hr30:'30 s',hr60:'60 s',nextPace:'Tempo'};
@@ -79,6 +72,17 @@
     <div>{#each fields.slice(0,3) as k}<span>{labels[k]}<b>{difference(quick,usual,k)} bpm</b></span>{/each}</div>
     <small>Razlika medijana iz potpunih skupina. Plus znači viši puls nakon bržeg lakšeg dijela.</small>
    </div>
+  {/if}
+  {@const sequence=order(rows)}
+  {#if sequence.n>=2}
+   <div class="delta order">
+    <strong>Redoslijed · zadnjih {sequence.n} prema prvih {sequence.n} prijelaza</strong>
+    <div>{#each fields.slice(0,3) as k,i}<span>{labels[k]}<b>{change(sequence.byTime[i])} bpm</b></span>{/each}</div>
+    <small>Razlika medijana. {rows.length%2?'Srednji prijelaz izostavljen.':''}</small>
+   </div>
+  {/if}
+  {#if sequence.count}
+   <small>Unutar iste brze dionice · medijan promjene od početka do 60 s {change(sequence.paired)} bpm ({sequence.count}/{rows.length}).</small>
   {/if}
   {#if quick.length&&usual.length&&Math.max(...usual.map(x=>rows.indexOf(x)))<Math.floor(rows.length/2)}
    <p class="caution">Svi lakši dijelovi u cilju bili su u prvoj polovici prijelaza. Viši puls kasnije može biti povezan i s dotadašnjim naporom.</p>

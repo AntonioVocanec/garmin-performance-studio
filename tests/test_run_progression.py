@@ -69,7 +69,8 @@ class RunProgressionTests(TestCase):
         self.assertEqual(set(key for key,_ in self.calls),{'1'})
         self.history.assert_not_called()
         self.assertIsNotNone(result['windows'][0]['current']['pace'])
-        self.assertEqual(set(result['timing']),{'sourceMs','calculationMs'})
+        self.assertEqual(set(result['timing']),{'sourceMs','calculationMs','anchorMs','historyMs','weatherMs'})
+        self.assertTrue(all(isinstance(value,int) and value>=0 for value in result['timing'].values()))
         self.assertFalse(any(result['firstDeparture'].values()))
         self.assertEqual(len(self.compare()['cohort']),1)
 

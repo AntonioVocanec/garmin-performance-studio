@@ -109,7 +109,8 @@
      <b>Zajednički datumi · {count}</b>
      <small>{#if info.eligibleRuns}Izmjereno {info.measuredRuns} od {info.eligibleRuns} treninga{:else}Nema odgovarajućih ranijih trčanja{/if}</small>
     </div>
-    {#if report.timing}<small>Priprema zapisa i uvjeta {report.timing.sourceMs} ms · izračun dionica {report.timing.calculationMs} ms</small>{/if}
+    {#if report.timing}<small>Priprema zapisa i uvjeta {report.timing.sourceMs} ms · izračun dionica {report.timing.calculationMs} ms</small>
+     {#if report.timing.historyMs!=null}<small>Odabrani trag {report.timing.anchorMs} ms · raniji tragovi i planovi {report.timing.historyMs} ms · vrijeme na ruti {report.timing.weatherMs} ms</small>{/if}{/if}
     {#if report.relevant?.length}<button class="btn" onclick={()=>reviewNames(report!.relevant!)}>Provjeri namjene za ovaj graf · {report.relevant.length}</button>{/if}
     {#if info.eligibleRuns>0}<progress aria-label="Obrađeni treninzi" value={info.loadedRuns} max={info.eligibleRuns}></progress>{/if}
     {#if info.pendingRuns||info.failedRuns}

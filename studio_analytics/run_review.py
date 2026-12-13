@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from math import floor
 from statistics import median
 from concurrent.futures import ThreadPoolExecutor
-from .run_repeats import read_series, fuel, comparison
+from .run_repeats import read_series, fuel, comparison, source_issue, delay
 from .health import finite
 from .run_structure import enrich
 
@@ -60,19 +60,22 @@ def execution(data, anchor, plan, *, timed=False):
     return result
 
 
-def watch(core, run, plan, retry=False):
+def watch(core, run, plan, retry=False, hints=None):
     if not hasattr(core,'run_intervals'):
         return [],'unavailable'
     try:
         data=core.run_intervals(run['id'],True) if retry else core.run_intervals(run['id'])
+    except TimeoutError:
+        return [],'timeout'
     except (OSError,ValueError,OverflowError):
         return [],'unavailable'
-    if not isinstance(data,dict) or not data.get('ok'):
-        return [],'unavailable'
-    if data.get('freshness')=='stale':
-        return [],'stale'
+    if hints is not None:
+        hints['retryAfter']=delay(data)
+    issue=source_issue(data)
+    if issue:
+        return [],issue
     raw=data.get('data')
-    if data.get('partial') or not isinstance(raw,dict) or not isinstance(raw.get('splits'),list):
+    if not isinstance(raw,dict) or not isinstance(raw.get('splits'),list):
         return [],'partial'
     if str(raw.get('activityId'))!=str(run['id']):
         return [],'identity'
@@ -104,6 +107,8 @@ def past(core,reader,report,current,batch,baseline,retry=False):
         prev=read_series(reader,run,laps,with_recovery=True,reference=current)
         state=comparison(current,prev)
         return dict(day=run['date'],id=run['id'],status=status,match=state,food=fuel(run),
+                         chartState=prev.get('chartState') if prev else None,
+                         retryAfter=prev.get('retryAfter') if prev else None,
                          planState=prev.get('planState') if prev else None,count=len(prev['work']) if prev else None,
                          links=prev['links'] if state=='same' else [],
                          work=prev['work'] if state=='same' else [])
@@ -118,14 +123,15 @@ def review(core, reader, report, *, history=None, retry=False, baseline=None):
     if anchor.get('intent') != 'intervals':
         anchor = enrich(anchor,reader)
     plan = anchor.get('blocks') or []
-    actual,status=watch(core,anchor,[] if anchor.get('intent')=='intervals' else plan,retry)
+    hints={}
+    actual,status=watch(core,anchor,[] if anchor.get('intent')=='intervals' else plan,retry,hints)
     intervals=read_series(reader,anchor,actual,with_recovery=True,remember=history is None) if anchor.get('intent') in ('intervals','undecided') else None
     for row in actual:
         row.pop('_from',None)
         row.pop('_to',None)
     total=anchor.get('distanceMeters') or 0
     result=dict(ok=True,day=anchor['date'],activityId=anchor['id'],actual=actual,plan=plan,
-                planReason=anchor.get('blockReason'),finish=None,sourceStatus=status,
+                planReason=anchor.get('blockReason'),finish=None,sourceStatus=status,retryAfter=hints.get('retryAfter'),
                 series=intervals,food=fuel(anchor),relevant=[])
     if intervals:
         if history is not None:
