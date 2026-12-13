@@ -460,3 +460,49 @@ test('missing anchor, wrong windows and unavailable sections never display whole
   await inquiry.getByRole('button',{name:'Cijela trčanja',exact:true}).click();
   await expect(inquiry.locator('.finding')).toContainText('148 bpm');
 });
+
+test.describe('section picker input',()=>{
+ test.use({hasTouch:true});
+ test('a displaced press selects once, dragging cancels, keyboard and touch still work',async({page})=>{
+  const offsets:number[]=[];
+  await page.route('**/api/analytics/run-evidence?**',async r=>{
+    await new Promise(resolve=>setTimeout(resolve,160));
+    await r.fulfill({json:evidence(28)});
+  });
+  await page.route('**/api/analytics/run-sections?**',async r=>{
+    const params=new URL(r.request().url()).searchParams;
+    const offsetMeters=Number(params.get('offsetMeters'));
+    offsets.push(offsetMeters);
+    const lengthMeters=5000-offsetMeters;
+    const report=evidence(28);
+    await r.fulfill({json:{...report,anchor:{...report.anchor,section:{totalMeters:5000},distanceMeters:lengthMeters},candidates:[],
+      section:{offsetMeters,lengthMeters,endMeters:5000,eligibleRuns:0,loadedRuns:0,measuredRuns:0,pendingRuns:0,failedRuns:0,batch:0,partial:false}}});
+  });
+  const {heading,panel}=await start(page);
+  await heading.click();
+  const pick=panel.getByRole('button',{name:'Od starta',exact:true});
+  await expect(panel.locator('.finding')).toContainText('148 bpm');
+  async function press(){
+    await pick.evaluate(b=>b.scrollIntoView({block:'center',behavior:'instant'}));
+    await pick.hover();
+    await page.mouse.down();
+  }
+  await press();
+  await page.mouse.move(10,12);
+  await page.mouse.up();
+  await expect(pick).toHaveAttribute('aria-pressed','false');
+  await press();
+  await page.locator('#app-content').evaluate(el=>el.scrollBy({top:-160,behavior:'instant'}));
+  await page.mouse.up();
+  await expect.poll(()=>offsets).toEqual([0]);
+  await expect(pick).toHaveAttribute('aria-pressed','true');
+  await panel.getByRole('button',{name:'Cijela trčanja',exact:true}).press('Enter');
+  await expect(pick).toHaveAttribute('aria-pressed','false');
+  await page.setViewportSize({width:390,height:844});
+  const after=panel.getByRole('button',{name:'Nakon 1. km',exact:true});
+  await after.evaluate(b=>b.scrollIntoView({block:'center',behavior:'instant'}));
+  await after.tap();
+  await expect.poll(()=>offsets).toEqual([0,1000]);
+  await expect(after).toHaveAttribute('aria-pressed','true');
+ });
+});

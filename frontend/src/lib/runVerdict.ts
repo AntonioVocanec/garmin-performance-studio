@@ -39,7 +39,7 @@ type Joined={day:string;grams:number;start:number;half:number;minute:number;pace
 function join(day:string,lap:Lap|undefined,food:Fuel,key:'grams'|'two',short:boolean){
  const grams=food[key];
  const final=short?lap?.hr30:lap?.hr60;
- if(grams==null||!lap||lap.startHR==null||lap.hr30==null||final==null||!Number.isFinite(lap.pace))return null;
+ if(grams==null||!lap||lap.seconds<(short?30:60)||lap.startHR==null||lap.hr30==null||final==null||!Number.isFinite(lap.pace))return null;
  return {day,grams,start:lap.startHR,half:lap.hr30,minute:final,pace:lap.pace,
    drop:lap.drop,hit:lap.target==null?null:Math.abs(lap.pace-lap.target)<=5};
 }
@@ -49,9 +49,9 @@ function summary(rows:Joined[]){
    hit:rows.every(r=>r.hit!=null)?rows.filter(r=>r.hit).length:null,
    drop:rows.every(r=>r.drop!=null)?median(rows.map(r=>r.drop!)):null};
 }
-export function intersection(history:Earlier[],lap:Lap,food:Fuel,day:string,two:boolean){
+export function intersection(history:Earlier[],lap:Lap,food:Fuel,day:string,two:boolean,point:30|60=lap.seconds<60?30:60){
  const key=two?'two':'grams';
- const short=lap.seconds<60;
+ const short=point===30;
  const now=join(day,lap,food,key,short);
  const diaries=new Map<string,string[]>(),matched=new Set<string>(),logged=new Set<string>(),measured=new Set<string>();
  const included:Joined[]=[],omitted:{day:string;reason:string}[]=[];
@@ -64,7 +64,7 @@ export function intersection(history:Earlier[],lap:Lap,food:Fuel,day:string,two:
    if(valid){
      matched.add(item.day);
      if(item.food[key]!=null)logged.add(item.day);
-     if(candidate.startHR!=null&&candidate.hr30!=null&&(short||candidate.hr60!=null)&&Number.isFinite(candidate.pace)){
+     if(candidate.seconds>=point&&candidate.startHR!=null&&candidate.hr30!=null&&(short||candidate.hr60!=null)&&Number.isFinite(candidate.pace)){
        measured.add(item.day);
        if(item.food[key]==null)diaries.set(item.day,missingDiaries(item.food,two));
      }
@@ -74,7 +74,7 @@ export function intersection(history:Earlier[],lap:Lap,food:Fuel,day:string,two:
    if(!valid)missing.push(item.match==='different'?'drukčiji raspored':'nepotvrđen raspored');
    else{
      if(item.food[key]==null)missing.push(two?'nedostaje jedan ili oba dnevnika':'nepotpun dnevnik UH');
-     if(candidate.startHR==null||candidate.hr30==null||(!short&&candidate.hr60==null))missing.push(candidate.seconds<(short?30:60)?'prekratka dionica':'nedostaje puls');
+     if(candidate.seconds<point||candidate.startHR==null||candidate.hr30==null||(!short&&candidate.hr60==null))missing.push(candidate.seconds<(short?30:60)?'prekratka dionica':'nedostaje puls');
      if(!Number.isFinite(candidate.pace))missing.push('nedostaje tempo');
    }
    omitted.push({day:item.day,reason:missing.join(' · ')||'datum već zastupljen'});
@@ -129,28 +129,6 @@ export const issue:Record<string,string>={
  unavailable:'Izvor nije dostupan.',skipped:'Dohvat je preskočen zbog različitog rasporeda.'
 };
 
-// Each earlier date contributes at most once to the same transition.
-// Orient all deltas fast recovery minus on-target, regardless of which day was fast.
-export function positionPairs(links:Link[],history:Earlier[],day:string,work:Lap[]){
- return links.flatMap(x=>{
-  const seconds=work[x.fast-1]?.seconds;
-  const checkpoint=seconds<60?'hr30':'hr60';
-  if(seconds<30||x[checkpoint]==null||x.nextStart==null||x.hr30==null||Math.abs(x.nextOff)>5||x.off>5)return [];
-  const seen=new Set<string>();
-  const pairs=history.flatMap(r=>{
-   if(r.day>=day||seen.has(r.day)||r.match!=='same')return [];
-   const y=r.links?.find(l=>l.fast===x.fast&&l.easy===x.easy&&l.goal===x.goal&&l.easyGoal===x.easyGoal);
-   if(!y||y.nextStart==null||y.hr30==null||y[checkpoint]==null||y.off>5||Math.abs(y.nextOff)>5||
-     Math.abs(x.nextPace-y.nextPace)>5||(x.off< -5)===(y.off< -5))return [];
-   seen.add(r.day);
-   const sign=x.off< -5?1:-1;
-   return [{day:r.day,delta:sign*(x[checkpoint]!-y[checkpoint]!),start:sign*(x.nextStart!-y.nextStart),
-     half:sign*(x.hr30!-y.hr30),pace:sign*(x.nextPace-y.nextPace)}];
-  });
-  return pairs.length?[{easy:x.easy,fast:x.fast,second:checkpoint==='hr30'?30:60,pairs,
-    difference:median(pairs.map(p=>p.delta))}]:[];
- });
-}
 export function missingDiaries(food:Fuel,two:boolean){
  if((two?food.two:food.grams)!=null)return [];
  return [food.grams==null?food.day:null,two&&food.secondGrams==null?food.secondDay:null].filter((x):x is string=>!!x);

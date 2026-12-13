@@ -58,29 +58,34 @@ class SectionReader:
             entry = self.cache.get(self.key(run))
             return entry[1] if entry else None
 
-    def _source(self, path, params):
+    def _source(self, path, params, issues=None):
         try:
             response = self.read(path, params)
         except (OSError, ValueError, OverflowError):
             return {}
+        if issues is not None and isinstance(response,dict) and response.get('status')==429:
+            issues.append('limited')
         return _valid_source(response) if isinstance(response, dict) else {}
 
     def _fetch(self, run):
         from .run_sections import prepare_source
 
         paths = self.paths(run['id'])
-        summary = self._source(*paths['summary'])
+        issues=[]
+        summary = self._source(*paths['summary'],issues=issues)
         if not summary or str(summary.get('activityId')) != run['id']:
-            return None
+            return {'legs':(), 'limited':bool(issues)}
         path, params = paths['chart']
-        chart = self._source(path, params)
+        chart = self._source(path, params,issues)
         if not chart or str(chart.get('activityId')) != run['id']:
-            return None
+            return {'legs':(), 'limited':bool(issues)}
         result = prepare_source(run, summary, chart)
         if chart.get('detailsAvailable') is not False and sum(x.meters for x in result['legs']) < .95*run['distanceMeters']:
-            geo = self._source(path, {**params, 'maxPolylineSize': 1200})
+            geo = self._source(path, {**params, 'maxPolylineSize': 1200},issues)
             if geo:
                 result = prepare_source(run, summary, chart, geo)
+        if issues:
+            result['limited']=True
         return result
 
     def load(self, run):
@@ -113,7 +118,7 @@ class SectionReader:
         # Remember a failed attempt when displaying a different batch. A click
         # requesting this batch again retries only failed or expired sources.
         if not result or not result['legs']:
-            result = {'legs': ()}
+            result = {'legs': (), 'limited':bool(result and result.get('limited'))}
         with self.lock:
             key = self.key(run)
             now = monotonic()
@@ -164,6 +169,7 @@ class SectionReader:
             return result
         preview = _context is not None and _context.get('preview')
         acquisition = monotonic()
+        reused={r['id'] for r in ordered if (self.cached(r) or {}).get('legs')} if _context is not None else set()
         sources = {anchor['id']: self.load(anchor)}
         if sources[anchor['id']]['legs']:
             anchor = enrich(anchor, self, cached_only=bool(preview))
@@ -228,6 +234,10 @@ class SectionReader:
         def following(batches):
             return next((n for n in batches if n > batch), batches[0] if batches else None)
 
+        if _context is not None:
+            result['section'].update(reusedRuns=sum(bool(sources.get(key,{}).get('legs')) for key in reused),
+                limitedRuns=sum(bool(src.get('limited')) for src in sources.values()),
+                requestedRuns=sum(r['id'] not in reused for r in selected))
         result['section'].update(batch=batch, nextBatch=batch if batch in pending else following(pending), retryBatch=following(failed),
                                  eligibleRuns=len(ordered), batchSize=BATCH, allowUnknown=unknown,
                                  loadedRuns=len(ordered)-len(pending)-len(failed),

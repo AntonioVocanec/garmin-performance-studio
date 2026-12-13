@@ -348,7 +348,7 @@ test('short repeats pair matching ordinals, support recovery, tracking and safe 
   await section.getByRole('button',{name:'Prati ponavljanje #10'}).click();
   await expect(section).toContainText('Prati se #10');
   expect(queries.every(q=>!q.has('history'))).toBeTruthy();
-  await section.locator('summary').click();
+  await section.locator('summary').filter({hasText:'Usporedi serije i UH'}).click();
   await section.getByText('Pronađi ranije serije').click();
   await expect(section).toContainText('Razlika UH −45 g');
   await expect(section).toContainText('+3 s/km · +1 bpm');
@@ -691,10 +691,54 @@ test('loading additional runs keeps the first results visible and prevents dupli
  const chart=panel.getByRole('region',{name:'Tijek trčanja po dionicama'});
  const more=chart.getByRole('button',{name:'Učitaj još trčanja'});
  await expect(chart).toContainText('Pregledano 5 od 6');
+ await chart.locator('.speed summary').click();
+ await expect(chart.locator('.speed')).toContainText('broj mjerenja 1');
  await more.click();
  await expect(more).toBeDisabled();
  await expect(chart).toContainText('Zajednički datumi · 3');
  finish();
  await expect(chart).toContainText('Izmjereno 6 od 6');
+ await expect(chart.locator('.speed')).toContainText('broj mjerenja 1');
+ await expect(chart.locator('.speed')).toContainText('dostupno 6/6');
  expect(requests).toBe(2);
+});
+
+test('audit isolates prior work, explains skipped pairs and offers a common checkpoint across a minute',async({page})=>{
+ const work=Array.from({length:3},(_,i)=>({number:i+1,unit:'DISTANCE',meters:250,seconds:i===1?70:61,pace:i===1?280:244,pulse:141+i,
+   rest:null,drop:null,target:i===1?290:244,planned:250,startHR:145,hr30:151,hr60:155,endHR:159}));
+ const x={easy:2,fast:3,off:-10,nextStart:145,hr30:151,hr60:155,nextPace:244,nextOff:0,goal:244,easyGoal:290,length:250,unit:'DISTANCE'};
+ const series={work,links:[x],planState:'ready',chartState:'ready',snapshot:'a'.repeat(32),protocol:['same'],trends:[]};
+ const rows=[{off:0},{off:0},{off:0},{off:-7},{off:0,nextPace:252,nextOff:8},{off:0,hr30:null}].map((delta,i)=>({
+    day:before(i+1),id:String(301+i),match:'same',food:{grams:205},work:work.map((r,j)=>j===2?{...r,seconds:59,hr30:i===5?null:148,hr60:null}:{...r,pulse:138}),
+    links:[{...x,hr30:148,hr60:null,...delta}]}));
+ await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,food:{grams:250},history:{rows,more:false,total:6}}}));
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ await s.getByText('Provjeri UH na istom ponavljanju').click();
+ const verdict=s.locator('.verdict');
+ await expect(verdict).toContainText('Prije #3 već si odradio 250 m rada');
+ await expect(verdict).toContainText('Za usporedbu na 30 s dostupno je još 3');
+ await verdict.locator('.audit > summary').click();
+ await expect(verdict.locator('.audit')).toContainText('dionica kraća od 60 s');
+ await expect(verdict.locator('.audit')).toContainText('razlika tempa veća od 5 s/km');
+ await expect(verdict.locator('.audit')).toContainText('isti raspon tempa oporavka');
+ await expect(verdict.locator('.audit')).toContainText('nedostaje puls na 30 s');
+ await s.getByLabel('Kontrolna točka usporedbe').selectOption({label:'Zajedničkih 30 s'});
+ await expect(verdict).toContainText('Broj različitih ranijih treninga · 3');
+ await expect(verdict.locator('.paired')).toContainText('+3 bpm na 30 s');
+ await verdict.locator('.item > summary').click();
+ await verdict.getByText(before(1)+' · usporedivo · otvori prijelaz').click();
+ await expect(verdict.locator('.item')).toContainText('medijan pulsa +3 bpm');
+ await expect(verdict.locator('.item')).toContainText('1 · 250 m');
+ await expect(verdict.locator('.item')).toContainText('Aktivni oporavak 1:10');
+ await verdict.getByText('Prikaži #3 na grafu').click();
+ await expect(s.locator('.effort > summary')).toContainText('Dotadašnji napor · prije #3');
+ await expect(verdict).toContainText('ponavljanju #3 prema medijanu istih 5');
+ for(const width of [320,390,862,1366]){
+   await page.setViewportSize({width,height:900});
+   expect(await s.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
+ }
+ await s.getByLabel('Kontrolna točka usporedbe').selectOption({label:'60 s gdje je moguće'});
+ await expect(verdict).toContainText('Za UH na 30 s dostupno je još 5');
+ await expect(verdict).toContainText('Potpuni datumi · 0');
 });

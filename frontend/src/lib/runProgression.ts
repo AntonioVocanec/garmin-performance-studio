@@ -23,7 +23,7 @@ export type Values=Record<Key|'movingPace'|'coverage'|'pulseCoverage'|'stoppedSe
 export type Interval=Block&{tail:boolean;reason:string|null;current:Values;reference:Values;delta:Values;
  roleConfirmed:boolean|null;sameRouteRuns:number;similarProfileRuns:number;windDays:number};
 export type Journey={preview?:boolean;timing?:{anchorMs?:number;historyMs?:number;weatherMs?:number;sourceMs:number;calculationMs:number};relevant?:string[];ok:boolean;day:string;activityId:string;step:Step;days:number;totalMeters:number;wind:boolean;
- matchRoles:boolean;planAvailable:boolean;section:SectionInfo&{windNextBatch:number|null;windRetryBatch:number|null;windLoadedRuns:number};
+ matchRoles:boolean;planAvailable:boolean;section:SectionInfo&{reusedRuns?:number;limitedRuns?:number;requestedRuns?:number;windNextBatch:number|null;windRetryBatch:number|null;windLoadedRuns:number};
  cohort:{id:string;date:string;totalMeters:number}[];excluded:{reason:string;count:number}[];windows:Interval[];
  firstDeparture:{pace:number|null;pulse:number|null};finalQuarter:Interval};
 export const names:Record<Key,string>={pulse:'Puls',pace:'Tempo',ascent:'Uspon',head:'Vjetar'};
@@ -52,4 +52,18 @@ export function description(plan:Plan){
   case 'unclassified':return 'Iz dostupnih uputa nije moguće prepoznati vrstu treninga.';
   default:return 'Povezanost s planom nije potvrđena.';
  }
+}
+// Anonymous, bounded page-local samples. No activity identifiers, diary values or dates.
+export type JourneySample={first?:number;graph?:number;five?:number;all?:number;limited:boolean;reused:number;loaded:number;eligible:number};
+const samples:JourneySample[]=[];
+export function recordJourney(sample:JourneySample,continuation:boolean){
+ if(!continuation||!samples.length)samples.push(sample);
+ else samples[samples.length-1]=sample;
+ if(samples.length>40)samples.shift();
+ const timing=(k:'first'|'graph'|'five'|'all')=>{
+  const a=samples.flatMap(s=>s[k]==null?[]:[s[k]!]).sort((a,b)=>a-b);
+  const mid=Math.floor(a.length/2);
+  return {n:a.length,ms:a.length?Math.round((a[mid]+a[Math.floor((a.length-1)/2)])/2):null};
+ };
+ return {n:samples.length,limited:samples.filter(s=>s.limited).length,first:timing('first'),graph:timing('graph'),five:timing('five'),all:timing('all')};
 }

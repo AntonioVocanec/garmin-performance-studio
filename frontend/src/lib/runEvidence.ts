@@ -341,3 +341,38 @@ export function evidenceFor(report:EvidenceReport,f:EvidenceFilters,weather:Reco
   return {anchor,rows,included:accepted,rejected,meals,carbs,kcal,delta,...history,weatherCandidates,
     context:contextFor(anchor,accepted),explanation,next};
 }
+
+ // WebKit can move the scroll container back to the initial fragment while
+ // a mouse button is down. Only recover a stationary press lost to that jump.
+export function guardPress(panel:HTMLElement){
+  let pending:AbortController|undefined;
+  function down(e:PointerEvent){
+   pending?.abort();
+   if(!(e.target instanceof Element))return;
+   const button=e.target.closest<HTMLElement>('button:enabled,summary');
+   if(!button||!panel.contains(button))return;
+   const root=button.closest<HTMLElement>('#app-content');
+   if(!root||e.pointerType!=='mouse'||!e.isPrimary||e.button!==0)return;
+   const top=root.scrollTop,hash=location.hash;
+   const controller=pending=new AbortController();
+   const options={signal:controller.signal,capture:true};
+   const cancel=()=>controller.abort();
+   const moved=(end:PointerEvent)=>Math.hypot(end.clientX-e.clientX,end.clientY-e.clientY)>4;
+   window.addEventListener('pointermove',ev=>{if(moved(ev))cancel()},options);
+   window.addEventListener('pointerdown',cancel,options);
+   window.addEventListener('blur',cancel,{signal:controller.signal});
+   for(const name of ['pointercancel','wheel','keydown','hashchange'])window.addEventListener(name,cancel,options);
+   window.addEventListener('pointerup',end=>{
+     cancel();
+     if(end.pointerId!==e.pointerId||end.button!==0||moved(end)||location.hash!==hash||
+        button.contains(end.target as Node)||!button.isConnected||!button.getClientRects().length||
+        Math.abs(root.scrollTop-top)<button.offsetHeight)return;
+     // A genuine wheel or drag has already cancelled this listener.
+     root.scrollTo({top,behavior:'instant'});
+     const hit=document.elementFromPoint(end.clientX,end.clientY);
+     if(hit&&button.contains(hit))button.click();
+   },options);
+  }
+  panel.addEventListener('pointerdown',down,true);
+  return ()=>{pending?.abort();panel.removeEventListener('pointerdown',down,true)};
+ }

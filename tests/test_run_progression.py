@@ -67,13 +67,26 @@ class RunProgressionTests(TestCase):
         first=self.compare(quick=True)['section']
         self.assertEqual((first['loadedRuns'],first['pendingRuns'],first['nextBatch']),(2,5,0))
         self.assertEqual(len(self.calls),6)
+        self.assertEqual((first['reusedRuns'],first['requestedRuns'],first['limitedRuns']),(0,2,0))
         second=self.compare(batch=first['nextBatch'])['section']
         self.assertEqual((second['loadedRuns'],second['pendingRuns'],second['nextBatch']),(5,2,1))
         self.assertEqual(len(self.calls),12)
+        self.assertEqual((second['reusedRuns'],second['requestedRuns']),(2,3))
         last=self.compare(batch=second['nextBatch'])['section']
         self.assertEqual((last['loadedRuns'],last['pendingRuns'],last['nextBatch']),(7,0,None))
         self.assertEqual(len(self.calls),16)
         self.history.assert_not_called()
+
+    def test_quota_is_counted_separately_and_clears_after_success(self):
+        self.anchor()
+        self.prior(27)
+        self.prior(26)
+        self.sections.read=lambda path,params: self.read(path,params) if path[0]=='1' else dict(ok=False,status=429 if path[0]=='2' else 503)
+        result=self.compare(quick=True)['section']
+        self.assertEqual((result['failedRuns'],result['limitedRuns']),(2,1))
+        self.sections.read=self.read
+        retry=self.compare(batch=result['retryBatch'])['section']
+        self.assertEqual((retry['loadedRuns'],retry['limitedRuns']),(2,0))
 
     def test_preview_uses_no_new_historical_tracks_or_weather(self):
         self.anchor()

@@ -1,23 +1,28 @@
 <script lang="ts">
  import type {Earlier,Fuel,Lap,Series} from './RunRepeats.svelte';
- import {taskChoices,mainTask,order,intersection,signed,positionPairs,missingDiaries,median} from '../lib/runVerdict';
+ import {taskChoices,mainTask,order,intersection,signed,missingDiaries} from '../lib/runVerdict';
+ import {previousWork} from '../lib/runPositions';
+ import RunPositionAudit from './RunPositionAudit.svelte';
  import {formatPace} from '../lib/runProgression';
  import {numberText as fmt} from '../lib/analyticsApi';
- let {group,choose,terrain,series,food,history,day,lap,two=$bindable(false),checked,more,loading,search,known,priorOnly,openDiary}:
-  {group:number;choose:(i:number)=>void;terrain:{ascent:number|null;head:number|null}[];series:Series;food:Fuel;history:Earlier[];day:string;lap:Lap;two:boolean;checked:boolean;more:boolean;loading:boolean;
+ let {group,choose,showLap,terrain,series,food,history,day,lap,two=$bindable(false),checked,more,loading,search,known,priorOnly,openDiary}:
+  {group:number;showLap:(n:number)=>void;choose:(i:number)=>void;terrain:{ascent:number|null;head:number|null}[];series:Series;food:Fuel;history:Earlier[];day:string;lap:Lap;two:boolean;checked:boolean;more:boolean;loading:boolean;
    search:()=>void;known:boolean;priorOnly:boolean;openDiary:(d:string)=>void}=$props();
  const choices=$derived(taskChoices(series));
  const task=$derived(mainTask(series,group));
- const pairs=$derived(positionPairs(task.focus??[],history,day,series.work));
- const sample=$derived(pairs.filter(p=>p.second===(mark===1?30:60)));
- const mark=$derived(task.focus?.every(x=>series.work[x.fast-1]?.seconds<60)?1:2);
+ let preferHalf=$state(false);
+ const mark=$derived(preferHalf||task.focus?.every(x=>series.work[x.fast-1]?.seconds<60)?1:2);
  const cutoff=$derived(mark===1?'30 s':'60 s');
+ const point=$derived(lap.seconds<60||preferHalf?30:60);
  const scope=$derived(group>=0?terrain.filter((_,i)=>choices[group]?.numbers.includes(i+1)):terrain);
  const stats=$derived(task.focus?order(task.focus):null);
- const fuel=$derived(intersection(history,lap,food,day,two));
+ const fuel=$derived(intersection(history,lap,food,day,two,point));
+ const extra=$derived(checked&&point===60?intersection(history,lap,food,day,two,30).included.length-fuel.included.length:0);
  const grams=$derived(two?food.two:food.grams);
  const ref=$derived(fuel.reference);
  const trend=$derived(task.pattern);
+ const keyLap=$derived(task.run?.band==='slow'?task.run.start:task.focus?.at(-1)?.fast);
+ const effort=$derived(keyLap&&keyLap>1?previousWork(series.work,series.links??[],keyLap):null);
  const conditions=$derived.by(()=>{
   const available=scope.filter(r=>r.head!=null&&r.ascent!=null);
   if(!available.length)return scope.length?'Za zajedničku procjenu uspona i vjetra nema dovoljno traga.':'';
@@ -67,19 +72,7 @@
    Svi oporavci u cilju bili su u prvoj polovici. Ne možemo razdvojiti učinak tempa oporavka od dotadašnjeg napora.
   {:else if stats.byPace[mark]!=null}Razlika ne dokazuje učinak tempa oporavka.{/if}</p>
   {#if checked}
-   {#if pairs.length}
-    <details class="paired">
-     <summary>Isto mjesto kroz treninge · {pairs.length}/{task.focus.length} prijelaza</summary>
-     <small>Isti raspored i redni broj. Obje brze dionice moraju biti u cilju i unutar 5 s/km jedna od druge. Plus označava viši puls nakon bržeg oporavka. Svaki datum ulazi jednom po mjestu.</small>
-     {#each pairs as p}
-      <strong>#{p.easy} → #{p.fast} · {signed(p.difference)} bpm na {p.second} s · broj parova {p.pairs.length}</strong>
-      {#each p.pairs as row}
-       <small>{row.day} · tempo {signed(row.pace)} s/km · puls na početku {signed(row.start)}, 30 s {signed(row.half)}{p.second===60?', 60 s '+signed(row.delta):''} bpm</small>
-      {/each}
-     {/each}
-    </details>
-    {#if sample.length}<small>Na istom mjestu nakon bržeg oporavka puls je bio {pulse(median(sample.map(p=>p.difference)))} na {sample[0].second} s (medijan razlika po mjestu). Isti treninzi mogu se ponavljati. Usporedba ne utvrđuje uzrok.</small>{/if}
-   {:else}<small>Nema para na istom mjestu s različitim oporavkom, sličnim brzim tempom i potpunim pulsom.</small>{/if}
+   <RunPositionAudit links={task.focus} {history} {day} {series} point={mark===1?30:60} choose={showLap}/>
   {/if}
  {:else if trend&&trend.half>=2}
   {@const pace=trend.last.pace-trend.first.pace}
@@ -87,6 +80,12 @@
    <b>{pace===0?'jednak':fmt(Math.abs(pace),2)+' s/km '+(pace>0?'sporiji':'brži')}</b> nego u prvih {trend.half}.
    {#if trend.first.pulse!=null&&trend.last.pulse!=null}Medijan pulsa bio je <b>{pulse(trend.last.pulse-trend.first.pulse)}</b>.{/if}</p>
  {:else if !series.protocol}<p>Mjerenja sa sata ostaju dostupna. Za procjenu cilja provjeri plan ispod zaključka.</p>{/if}
+ {#if effort&&effort.count&&effort.pace!=null}
+  <p class="prior">Prije #{keyLap} već si odradio <b>{fmt(effort.meters,0)} m</b> rada tempom {formatPace(effort.pace)} min/km{effort.pulse==null?'':', uz medijan pulsa '+fmt(effort.pulse)+' bpm'}.
+  {#if effort.active} Aktivni oporavak ukupno {fmt(effort.active/60)} min.{/if}
+  {#if effort.rest} Odmori ukupno {fmt(effort.rest/60)} min.{/if}
+  </p>
+ {/if}
  {#if conditions}<p class="route">{conditions}</p>{/if}
  <p class="food"><b>UH · {mode}</b> · {grams==null?'nema potpunog potvrđenog unosa':fmt(grams)+' g'}.
   {#if lap.seconds<30}
@@ -100,7 +99,8 @@
   {:else}Na odabranom treningu nedostaje dio podataka za zajedničku usporedbu.{/if}
   {#if more||priorOnly} Pregled je djelomičan.{/if}</p>
  {#if lap.seconds>=30}
-  {#if fuel.short}<small>Kratka dionica · zaseban uzorak do 30 s.</small>{/if}
+   {#if fuel.short}<small>{lap.seconds<60?'Kratka dionica':'Odabrana usporedba'} · zaseban uzorak do 30 s.</small>{/if}
+  {#if extra>0}<small>Za UH na 30 s dostupno je još {extra} ranijih datuma. Usporedbe na 30 i 60 s imaju zasebne uzorke.</small>{/if}
   {#each missingDiaries(food,two) as d}<button class="btn" onclick={()=>openDiary(d)}>{two?'Provjeri dnevnik '+d:'Provjeri prethodni dnevnik'}</button>{/each}
   {#if checked}
    <div class="readiness">
@@ -118,6 +118,12 @@
 </div>
 {#if known&&series.protocol&&lap.seconds>=30}
  <div class="tools">
+  {#if checked&&(lap.seconds>=60||task.focus?.some(x=>series.work[x.fast-1]?.seconds>=60))}
+   <select aria-label="Kontrolna točka usporedbe" bind:value={preferHalf}>
+    <option value={false}>60 s gdje je moguće</option>
+    <option value={true}>Zajedničkih 30 s</option>
+   </select>
+  {/if}
   <select aria-label="Unos UH prije intervala" bind:value={two}>
    <option value={false}>UH dan prije</option><option value={true}>UH prethodna dva dana</option>
   </select>
@@ -153,12 +159,11 @@
  {/if}
 {/if}
 <style>
- .picker,.readiness,.paired{display:grid;gap:.45rem;margin:.5rem 0;font-size:var(--text-detail)}
+ .picker,.readiness{display:grid;gap:.45rem;margin:.5rem 0;font-size:var(--text-detail)}
  .picker select{width:100%;min-width:0;max-width:100%}
  .readiness{border-top:1px solid var(--line);padding-top:.6rem}
- .readiness strong,.paired summary{color:var(--cyan)}
- .paired strong,.verdict small{display:block;margin:.4rem 0;color:var(--muted)}
- .paired summary{cursor:pointer}
+ .readiness strong{color:var(--cyan)}
+ .verdict small{display:block;margin:.4rem 0;color:var(--muted)}
 
  .verdict{border-left:3px solid var(--mint);border-radius:0 12px 12px 0;background:linear-gradient(110deg,rgba(86,223,174,.08),rgba(83,189,238,.035));padding:.85rem 1rem;margin:.5rem 0;overflow-wrap:anywhere}
  h3,p{margin:0}h3{font-size:1.13rem;line-height:1.35}p{margin-top:.55rem;line-height:1.55}.food{border-top:1px solid var(--line);padding-top:.6rem}b,strong{color:var(--mint)}

@@ -1,6 +1,7 @@
 <script lang="ts">
  import {onMount,untrack} from 'svelte';
  import './run-analysis.css';
+ import {guardPress} from '../lib/runEvidence';
  import {viewIsActive} from '../lib/dashboardViews';
  import {dailyRevision,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {analysisTarget} from '../lib/selectedRun';
@@ -98,9 +99,10 @@
    input.addEventListener('change',sync,{signal});
    window.addEventListener('dashboard:navigation',sync,{signal});
    window.addEventListener('analytics:dashboard',sync,{signal});
+   const stopGuard=guardPress(panel);
    const stop=onRemoteNutritionChange(sync);
    sync();
-   return ()=>{events.abort();stop()};
+   return ()=>{events.abort();stopGuard();stop()};
  });
 
  // The link in activity details can be clicked before this module is loaded.

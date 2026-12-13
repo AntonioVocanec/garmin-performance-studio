@@ -13,6 +13,7 @@
  type Page={rows:Earlier[];more:boolean;total:number};
 </script>
 <script lang="ts">
+ import RunPriorEffort from './RunPriorEffort.svelte';
  import RunIntervalVerdict from './RunIntervalVerdict.svelte';
  import {issue,taskChoices} from '../lib/runVerdict';
  import RunTransitions from './RunTransitions.svelte';
@@ -227,7 +228,7 @@
  onDestroy(()=>ctrl?.abort());
 </script>
 <section aria-label="Analiza intervala">
- <RunIntervalVerdict {group} choose={i=>{group=i;index=0}} {terrain} {series} {food} {history} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
+ <RunIntervalVerdict {showLap} {group} choose={i=>{group=i;index=0}} {terrain} {series} {food} {history} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
    loading={loading||!!reading||expired} {search} {openDiary}/>
  {#if resumable&&!series.protocol&&series.snapshot&&!expired}
   <p role="status">Praćenje ponavljanja #{$watched?.number} čeka potvrđen plan. Nakon dohvata plana provjera će se nastaviti.</p>
@@ -337,6 +338,14 @@
   {/if}
  </div>
  <small>{#if series.trends.length>1}Odaberi zadatak za izdvojeni prikaz.{/if} Usporedba prvog i zadnjeg ne opisuje nužno cijelu seriju. Odmor mjerimo razlikom medijana pulsa u prvih i posljednjih 8 s, ako su dostupna barem dva očitanja na oba kraja.</small>
+ {#if series.protocol&&lap.number>1}
+  <details class="effort">
+   <summary>Dotadašnji napor · prije #{lap.number}</summary>
+   <small>Rad uključuje prethodne radne dionice bez zagrijavanja i prepoznatih lakših prijelaza. Vrijeme je u minutama i sekundama.</small>
+   <RunPriorEffort work={series.work} links={series.links??[]} number={lap.number} title="Odabrani trening"/>
+   {#if prev&&prior}<RunPriorEffort work={prev.work} links={prev.links??[]} number={lap.number} title={prev.day}/>{/if}
+  </details>
+ {/if}
  {#if known&&series.protocol}
   {#if $watched}
    <small>Prati se #{$watched.number} · {$watched.day} <button class="btn" onclick={()=>track(true)}>Ukloni praćenje serije</button></small>
