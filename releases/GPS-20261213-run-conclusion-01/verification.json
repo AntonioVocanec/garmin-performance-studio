@@ -1,0 +1,40 @@
+{
+  "releaseId": "GPS-20261213-run-conclusion-01",
+  "verifiedAt": "2026-12-13T11:22:34.184153+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3738,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 135,
+  "currentRouteCount": 136,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "4bdc5083178f61d1c7c73cda4c5ec2cdb45f037a",
+  "tests": {
+    "pythonPassed": 531,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 70,
+    "firefoxPassed": 34,
+    "webkitPassed": 34,
+    "productionReadOnlyTests": 7,
+    "productionReadOnlyChecks": [
+      "real run interpretation and saved questions",
+      "cohort, plan, graph and wind",
+      "interval selection and consent",
+      "accepted and conflicting section roles",
+      "watch transitions, strict comparison and purpose history",
+      "consented section weather"
+    ],
+    "physicalDevicesTested": false
+  }
+}
