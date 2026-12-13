@@ -893,7 +893,12 @@ export function initializeDashboardViews(): void {
     details:Array.from(panels.get(activeView)!.querySelectorAll<HTMLDetailsElement>('details[id]'), el=>({id:el.id,open:el.open})),
     recoveryTab:activeView === 'overview' ? overviewPanel.querySelector<HTMLElement>('.lab-recovery-tab[aria-selected="true"]')?.id : undefined,
   });
-  const saved = takeCheckpoint<ReturnType<typeof captureView>>('navigation');
+  // A retry explicitly targets the forecast. After the module recovers the layout
+  // is taller, so the captured pixel position no longer identifies that control.
+  const checkpoint = takeCheckpoint<ReturnType<typeof captureView>>('navigation');
+  const retryingWeather = history.state?.weatherRetry && location.hash==='#weather-summary';
+  if(retryingWeather) history.replaceState({...history.state,weatherRetry:false},'',location.href);
+  const saved = retryingWeather ? undefined : checkpoint;
   const savedSection = saved?.section?.slice(1) || location.hash.slice(1);
   if (saved && views.some(v=>v.id===saved.view) && (!sectionViews[savedSection] || sectionViews[savedSection]===saved.view)) {
     activateView(saved.view);

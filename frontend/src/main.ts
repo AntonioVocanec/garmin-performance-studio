@@ -37,7 +37,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     // A failed native module can stay in the document's module map until reload.
     const url = new URL(location.href);
     if (anchor) url.hash = anchor;
-    history.replaceState(history.state, '', url);
+    history.replaceState(anchor==='weather-summary'?{...history.state, weatherRetry:true}:history.state, '', url);
     location.reload();
   }
 
