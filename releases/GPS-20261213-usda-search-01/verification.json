@@ -1,0 +1,130 @@
+{
+  "releaseId": "GPS-20261213-usda-search-01",
+  "verifiedAt": "2026-12-13T12:33:40.745199+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 4056,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "browser": {
+    "loopback": {
+      "widths": [
+        320,
+        390,
+        862
+      ],
+      "usda": true,
+      "originalProduct": true,
+      "daily": true,
+      "foodAndSupplements": true,
+      "sources": true,
+      "dates": true,
+      "trends": true,
+      "errors": [],
+      "nutritionWrites": 0
+    },
+    "tailscale": {
+      "widths": [
+        320,
+        390,
+        862
+      ],
+      "usda": true,
+      "originalProduct": true,
+      "daily": true,
+      "foodAndSupplements": true,
+      "sources": true,
+      "dates": true,
+      "trends": true,
+      "errors": [],
+      "nutritionWrites": 0
+    }
+  },
+  "usdaSearch": {
+    "queriesPerOrigin": 9,
+    "identicalPreviewsPerOrigin": 5,
+    "verifiedProductBarcode": true,
+    "rankingsAgree": true,
+    "primaryFdcIds": {
+      "whole milk": [
+        "2102008",
+        "171265"
+      ],
+      "sugar": [
+        "2021609",
+        "169655"
+      ],
+      "rolled oats": [
+        "2672932",
+        "173904"
+      ],
+      "041497097524": [
+        "2102008",
+        "2102008"
+      ],
+      "Pringles BBQ": [
+        "753436",
+        "753436"
+      ],
+      "energy gel": [
+        "2490817",
+        "2490817"
+      ],
+      "salt": [
+        "2162651",
+        "173468"
+      ]
+    }
+  },
+  "qa": {
+    "backend": 561,
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "testedAndDeployedHashesMatch": true,
+    "independentBuildMatches": true,
+    "chromiumDistinctPassed": 257,
+    "chromiumSharedSuite": 251,
+    "chromiumSharedPassed": 249,
+    "chromiumRetriedSuccessfully": 0,
+    "chromiumPassedSeparately": 1,
+    "offlineResumeIsolated": 1,
+    "chromiumSeparateDatabases": 6,
+    "chromiumScope": "nutrition*, *stock*, supplements, overview-v1*",
+    "targetedFirefox": 35,
+    "targetedWebKit": 12,
+    "targetedUsda": 1,
+    "physicalMobile": "OPEN"
+  },
+  "sqlite": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 52,
+    "unchanged": 45,
+    "missingPreviousKeys": 0
+  },
+  "verifiedSnapshot": true,
+  "knownTotalsUnchanged": true,
+  "micronutrientsComparedAcrossOrigins": true,
+  "matchedCounts": {
+    "dates": 23,
+    "entries": 107,
+    "dailyRows": 369,
+    "supplementContributions": 12,
+    "explicitZeros": 299,
+    "partial": 311,
+    "gaps": 5002,
+    "estimated": 1897,
+    "fillable": 22
+  }
+}
