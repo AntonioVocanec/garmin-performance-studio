@@ -1,4 +1,31 @@
-# Pregled V1.3 · funkcionalna i tehnička referenca
+# Pregled V1.3.1 · funkcionalna i tehnička referenca
+
+**13. prosinca 2026.** · [Aktivacija i provjere](releases/GPS-20261213-overview-v131-01/ACTIVATION.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Preostali rad](PREGLED_V1_TODO.md)
+
+Ova verzija zadržava osam kartica, odvojene postavke za računalo i mobitel, aktivni prsten gubitka znojem i isključene stare alate. Sljedeća pravila zamjenjuju odgovarajuće dijelove opisa V1.3.
+
+## A1 · Aktivnosti i gubitak znojem
+
+- [Poslužitelj](server.py) razrješava odnos višesportskog zapisa i njegovih dijelova prije grupiranja prema datumu početka. [Izračun](studio_analytics/overview_sweat.py) zadržava jednu procjenu po ID-u za dan. Zapis s popisa ima prednost, uključujući stvarnu nulu. Za izostalu procjenu može se koristiti i dostupan svjež detalj istoga ID-a iz predmemorije. Nema skupnog dohvata pojedinačnih detalja prilikom otvaranja Pregleda.
+- [Detalji prstena](frontend/src/overview/LossHistory.svelte) zbrajaju dostupne procjene svih odabranih aktivnosti i prikazuju pokrivenost za filtre 7, 28 i 90 dana. Nepotpun zbroj ima oznaku ≥. Kada nema nijedne dostupne vrijednosti prikazuje se crtica. Sauna, meditacija i disanje ostaju u ukupnom iznosu i prikazuju se odvojeno od treninga. Virtualna vožnja pripada biciklu.
+- Za usporedbu treba najmanje tri prethodne aktivnosti. Kriteriji su isti sport i poznato okruženje, trajanje ±25 %, temperatura ±6 °C ako obje aktivnosti imaju podatak i prosječni puls ±10 bpm ako je dostupan za odabranu aktivnost. To je približan pokazatelj sličnosti napora. Ako ga nema, prikaz to navodi. Podatak o lokaciji služi samo određivanju okruženja. Koordinate se ne šalju u prikazu gubitka znojem.
+
+## A2 · Body Battery prema satu ili od buđenja
+
+- [Tijek dana](frontend/src/overview/V1Flow.svelte) ima dva načina usporedbe. Od buđenja koristi stvarno protekle minute između buđenja i uzorka. Bez potvrđenog buđenja taj izbor nije dostupan. Ponovljeni lokalni sat bez jednoznačnog vremena izostavlja se iz usporedbe prema satu. Usporedba proteklog vremena koristi stvarne vremenske oznake.
+- Za svaki od 28 prethodnih dana [model](frontend/src/overview/personal13.ts) bira najbližu stvarnu točku unutar ±10 minuta. Za prikaz treba sedam različitih dana. Izolirane točke prikazuju se s rasponom bez spajanja preko praznina. Za odabrani uzorak vidljiv je broj usporedivih dana. Stariji klijenti i dalje dobivaju postojeći oblik podataka. Nova trajna arhiva intradnevnih točaka nije uvedena.
+
+## A3 · Radne dionice
+
+Na povezanom intervalnom treningu odabir **Usporedi radne dionice** koristi postojeći GET /api/analytics/run-review za datum i ID stvarnog trčanja. [Prikaz](frontend/src/overview/WorkSummary.svelte) se zatvara pri promjeni veze ili revizije. [Izračun](frontend/src/overview/work131.ts) provjerava izvor, datum, ID i redoslijed. Tempo rada je zbroj vremena radnih dionica podijeljen sa zbrojem njihovih kilometara. Za ciljeve treba potvrđeno podudaranje koraka. Broje se dionice unutar ±5 s/km prema pravilu Analize trčanja. Zajednički cilj ponderiran je udaljenošću i prikazuje se samo ako ga imaju sve dionice. Ostali treninzi zadržavaju ukupan prosjek.
+
+## A4 · Pouzdanost osobne usporedbe
+
+[Pokazatelji](frontend/src/overview/V1Signals.svelte) i [sažetak](frontend/src/overview/V1Summary.svelte) razlikuju početni raspon (7–13 dana), djelomičnu povijest (14–20) i dobru pokrivenost (21–28). Ispod sedam potvrđenih dana nema izračuna. Oznake opisuju broj dana s podacima. Različite vrijednosti na isti datum izostavljaju se iz izračuna. Stara ili nedostupna povijest ne stvara novu usporedbu. P20–P80 i starija provjerena referenca P25–P75 imaju različite oznake. Stres u trenutku mjerenja odvojen je od dnevnog prosjeka.
+
+---
+
+## Povijesna referenca · V1.3
 
 **13. prosinca 2026.** · [Aktivacija i provjere](releases/GPS-20261213-overview-v13-01/ACTIVATION.md) · [Otvorene dorade](PREGLED_V1_TODO.md)
 

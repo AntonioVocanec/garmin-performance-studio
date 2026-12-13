@@ -1,4 +1,27 @@
-# Pregled V1.3 · korisnička revizija
+# Pregled V1.3.1 · korisnička revizija
+
+**13. prosinca 2026.** · [Aktivacija i rezultati](releases/GPS-20261213-overview-v131-01/ACTIVATION.md) · [Otvorene dorade](PREGLED_V1_TODO.md)
+
+Privatna usporedba obuhvatila je prethodnih 90 dovršenih lokalnih dana i dodatnu povijest za izračun osobnih raspona. Korišteni su izvorni odgovori dostupni preko Garminove veze aplikacije, arhiva i izračuni Pregleda. Provjereni su datumi i identiteti, procjene po danu, točke energije i buđenja, izvršeni intervali te pokrivenost dnevnih mjerenja. Nakon ciljane dopune nedostajućeg razdoblja u arhivi provjerene su sve dostupne vrijednosti. Osobni izvještaj i CSV ostaju izvan Gita.
+
+Na stvarnim podacima provedena je 21 provjera lokalno i 20 preko privatne HTTPS adrese u Chromiumu.
+
+| Područje | Provjereno ponašanje |
+|---|---|
+| Sažetak i pokazatelji | Osam kartica, četiri glavna pokazatelja, objašnjenje sažetka, san, energija, HRV s osobnim rasponom i puls u mirovanju. Lokalno su otvoreni prikazi 7, 28 i 90 dana. |
+| Dnevnik i raspored | Dnevnik otvoren i zatvoren bez upisa. Provjereni su Runna raspored, izvorne upute i izbor dana u tri tjedna. |
+| Intervali | Odvojena provjera produkcijskog API-ja na stvarnom trčanju potvrdila je podudarnost redoslijeda, trajanja i udaljenosti svake radne dionice sa satom. Gumb i usporedba s ciljevima provjereni su s kontroliranim podacima u tri preglednika. |
+| Tijek dana | Odabir uzorka tipkovnicom, prikaz izoliranih točaka i promjena načina usporedbe u oba smjera rade na obje adrese. |
+| Aktivnost i ciljevi | Otvorena su sva tri prstena. Iznos u sredini i oznaka podudaraju se sa zbrojem dostupnih procjena. Provjereni su izbor aktivnosti, 90 dana, filtar bicikla, pokrivenost i povratak na sve aktivnosti. |
+| Ostale kontrole | Otvaranje mjerenja i opterećenja, izvori, prognoza, postavke, sažimanje, popis kartica i lokalni povratak iz ostalih tabova. Stari alati i dodatni moduli ostaju isključeni. |
+
+Na širinama 320, 390, 836, 999, 1000, 1024 i 1440 px nema otkrivenog vodoravnog prelijevanja provjerenih kartica i navigacije. Nema pogrešaka skripti, API-ja i statičkih datoteka ni probnih korisničkih upisa tijekom revizije. Testovi ranije otvorenih kartica koristili su stvarne datoteke i simulirani API.
+
+Granice provjere uključuju emulaciju mobilnih uređaja, kontrolirane upise dnevnika i kontrolirane primjere za slučajeve bez stvarnih zapisa. Fizički uređaji i čitači zaslona ostaju u V1.3.2.
+
+---
+
+## Povijesna revizija V1.3
 
 **13. prosinca 2026.** · [Aktivacija](releases/GPS-20261213-overview-v13-01/ACTIVATION.md) · [Prijedlog dorada](PREGLED_V1_TODO.md)
 

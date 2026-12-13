@@ -1,13 +1,15 @@
-# Pregled V1.3 · prijedlog sljedeće dorade
+# Pregled V1.3.1 · stanje dorada
 
 [Stanje izdanja](PREGLED_V1.md) · [Rezultati](PREGLED_V1_REVIZIJA.md)
 
-## V1.3.1 · Prvo provjeriti vjerodostojnost stvarnih podataka
+## V1.3.1 · provedeno 13. prosinca 2026.
 
-- [ ] Usporediti isti dan u Garminu i Pregledu za dva trčanja, saunu, multisport, kasnu korekciju i trening preko ponoći. Provjeriti da prethodnih 89 dana ima potpune procjene, posebno kada je iznos dostupan samo u detalju aktivnosti. Nepoznato okruženje i napor ne pretvarati u potvrđenu sličnost.
-- [ ] Provjeriti koliko povijesnih dana sadrži satne točke Body Batteryja, osobito nakon pomaka vremena i kasnijeg buđenja. Ako izvor šalje samo sažetke, razmotriti čuvanje stvarnih uzoraka pri sinkronizaciji uz pravilo brisanja. Prije odluke izmjeriti praznine i veličinu podataka.
-- [ ] Za intervale povezati potvrđene radne dionice iz postojeće analize sa sažetom usporedbom planiranog i ostvarenog tempa. Ne izvoditi tempo rada iz prosjeka cijelog trčanja.
-- [ ] Uskladiti prikaz izvora za san, HRV, stres i puls s nepotpunim ili starim povijesnim danima. Odvojiti mjerenje u točno vrijeme od dnevnog prosjeka. Provjeriti prijelaz između P20–P80 i starije reference P25–P75.
+- [x] A1 · Provjereni su dnevni zbrojevi Garminovih procjena za 90 dovršenih dana i dostupni pojedinačni detalji bez procjene. Ispravljeni su virtualne vožnje, prepoznavanje okruženja, odvajanje meditacije i disanja te odnos višesportskog zapisa i dijelova preko datuma. Prikazani su zbrojevi i pokrivenost filtra.
+- [x] A2 · Izmjerena je gustoća stvarnih povijesnih uzoraka. Dodane su vidljive izolirane točke, izbor između sata i vremena od buđenja, broj usporedivih dana i zaštita od dvostrukog sata. Trajno spremanje gušćih uzoraka ostaje moguća zasebna dorada.
+- [x] A3 · Radne dionice na zahtjev se čitaju iz Analize trčanja. Datum, ID, ciljevi i ukupni prosjek ostaju razdvojeni.
+- [x] A4 · Provjerena je pokrivenost prethodnih 28 dana, uključujući nedostupne izvore, različite vrijednosti na isti datum i označavanje P20–P80 odnosno P25–P75. Izvor dnevnog prosjeka stresa razlikuje se od pojedinačnog uzorka.
+
+Pri sljedećoj stvarnoj pojavi višesportskog zapisa, trčanja preko ponoći ili naknadne izmjene provjeriti ponašanje i na tim zapisima. Automatizirani testovi pokrivaju odgovarajuće kontrolirane primjere.
 
 ## V1.3.2 · Zatim dovršiti osobne tokove
 
@@ -16,7 +18,7 @@
 - [ ] Za dugotrajnije skice odlučiti o izričitom uključivanju, zaštiti sadržaja, roku i uklanjanju nakon odjave. Sadašnje skice traju do ponovnog učitavanja. Provjeriti sukob i stvarni gubitak odgovora na drugom uređaju bez dvostrukog upisa.
 - [ ] Na fizičkom iPhoneu i Androidu provjeriti graf, tipkovnicu, rotaciju, povratak iz analize i mirovanje instalirane aplikacije preko ponoći. Ponoviti uz VoiceOver, TalkBack i računalni čitač zaslona.
 
-Za sljedeću odluku prioritet imaju prve četiri provjere. Zadržati osam kartica i odgovornosti ostalih tabova. Povijesne alate ostaviti isključenima.
+Sljedeći predloženi korak je provjera V1.3.2 kroz sedam stvarnih dana. Zadržati osam kartica i odgovornosti ostalih tabova. Povijesne alate ostaviti isključenima.
 
 ---
 
