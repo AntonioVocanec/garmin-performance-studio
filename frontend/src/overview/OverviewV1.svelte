@@ -104,9 +104,16 @@
   }
   function foldBar(){profile.folded=!profile.folded;save()}
   function more(){menu.showModal();menu.scrollTop=0}
+  // A continuation that changed only unrelated health sources needs no new week.
+  const calendarKey=$derived.by(()=>{
+    const src=s.payload.sources;
+    const evidence=[src?.activities,src?.runna].map(v=>[v?.ok,v?.pending,v?.partial,v?.freshness,v?.fetchedAt,v?.count]);
+    return JSON.stringify([day,s.today,scope,evidence,
+      src?.activities?.fetchedAt&&src?.runna?.fetchedAt?null:s.payload.generatedAt]);
+  });
   $effect(()=>{
-    const snapshot=s;
-    return untrack(()=>connectTraining(snapshot));
+    void calendarKey;
+    return untrack(()=>connectTraining(s));
   });
   $effect(()=>{
     window.dispatchEvent(new CustomEvent('overview:bar',{detail:{

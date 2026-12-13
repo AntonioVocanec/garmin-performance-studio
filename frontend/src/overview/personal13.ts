@@ -43,6 +43,31 @@ export function trend(s:Snapshot,field:string,current:number|null){
 export function coverageLabel(n:number){
   return n<7?'Nedovoljno podataka':n<14?'Početni osobni raspon':n<21?'Djelomična povijest':'Dobra pokrivenost';
 }
+// Dashboard arrays are immutable snapshots. Build the time index once per series,
+// including dense days, instead of scanning the entire day at all 96 graph ticks.
+type Pair=[number,number];
+const indexes=new WeakMap<unknown[],Map<number,Pair[]>>();
+function nearestLevel(points:unknown[],column:number,target:number){
+  let index=indexes.get(points);
+  if(!index){index=new Map();indexes.set(points,index)}
+  let pairs=index.get(column);
+  if(!pairs){
+    pairs=[];
+    for(const p of points){
+      if(Array.isArray(p)&&Number.isFinite(p[column])&&Number.isFinite(p[1])&&p[1]>=0&&p[1]<=100)
+        pairs.push([p[column],p[1]]);
+    }
+    pairs.sort((a,b)=>a[0]-b[0]);index.set(column,pairs);
+  }
+  let lo=0,hi=pairs.length;
+  while(lo<hi){
+    const mid=(lo+hi)>>>1;
+    if(pairs[mid][0]<target)lo=mid+1;else hi=mid;
+  }
+  const a=pairs[lo-1],b=pairs[lo];
+  const nearest=!a?b:!b||target-a[0]<=b[0]-target?a:b;
+  return nearest&&Math.abs(nearest[0]-target)<=10?nearest[1]:null;
+}
 export function batteryComparison(s:Snapshot,time:string,elapsed?:number){
   const source=s.payload.normalized.overviewBatteryHistory;
   const empty={count:0,ref:null};
@@ -55,14 +80,8 @@ export function batteryComparison(s:Snapshot,time:string,elapsed?:number){
     if(!d||typeof d.date!=='string'||d.date<start||d.date>=s.payload.date)continue;
     const points=Array.isArray(d.samples)?d.samples:d.levels;
     if(!Array.isArray(points))continue;
-    let distance=Infinity;
-    for(const p of points){
-      if(!Array.isArray(p))continue;
-      const at=p[awake?2:0];
-      if(!Number.isFinite(at)||!Number.isFinite(p[1])||p[1]<0||p[1]>100)continue;
-      const delta=Math.abs(at-minute);
-      if(delta<=10&&delta<distance){values.set(d.date,p[1]);distance=delta}
-    }
+    const level=nearestLevel(points,awake?2:0,minute);
+    if(level!=null)values.set(d.date,level);
   }
   return {count:values.size,ref:distribution([...values.values()])};
 }

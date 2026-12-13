@@ -244,7 +244,7 @@
             <div class="label">Kako se osjećaš? <span>{mood?moods[mood-1]:'Bez odgovora'}</span></div>
             <div class="answers" role="group" aria-label="Raspoloženje">
               {#each moods as title,i}
-                <button type="button" aria-label={title} aria-pressed={i+1===mood} data-mood={i+1} onclick={()=>mood=mood===i+1?null:i+1}>{i+1}</button>
+                <button type="button" aria-label={(i+1)+' · '+title} aria-pressed={i+1===mood} data-mood={i+1} onclick={()=>mood=mood===i+1?null:i+1}>{i+1}</button>
               {/each}
             </div>
             <div class="label"><label for="v1-fatigue">Umor</label>

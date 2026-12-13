@@ -64,7 +64,7 @@ export async function persist(scope:string,slot:string,value:unknown,expected:st
   const id=scope+'/'+slot,iv=crypto.getRandomValues(new Uint8Array(12)),key=await secret(scope);
   const token=crypto.randomUUID();
   const data=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(id)},key,encoder.encode(JSON.stringify(value)));
-  const until=Date.now()+dayMs*(slot.startsWith('draft/')?7:14);
+  const until=Date.now()+dayMs*(slot.startsWith('draft/')?7:slot==='battery/28'?29:14);
   const ok=await transaction<boolean>((store,done)=>{
     const read=store.get(id),check=store.get(scope+'/key');
     check.onsuccess=()=>{

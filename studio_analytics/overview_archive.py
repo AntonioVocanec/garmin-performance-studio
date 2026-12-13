@@ -31,19 +31,22 @@ def inspect(core, now):
     ledger = {(r[0], r[1]): r for r in attempts}
     calendar = days(start, end)
     outstanding, empty, eligible = set(), {}, []
+    confirmed, newest = {}, None
     for source, metric in FIELDS.items():
         absent = 0
         for day in calendar:
             row = ledger.get((day, source))
             stamp = instant(row[3]) if row else None
-            if stamp and row[2] == 'available' and str(stamp.astimezone(core.LOCAL_TZ).date()) > day:
+            if stamp and stamp <= now and row[2] == 'available' and str(stamp.astimezone(core.LOCAL_TZ).date()) > day:
+                newest = max(newest, stamp) if newest else stamp
                 if (day, metric) not in values:
                     absent += 1
                 continue
             outstanding.add((source, day))
-            if not stamp or row[2] == 'available' or (now-stamp).total_seconds() >= 1800:
+            if not stamp or stamp > now or row[2] == 'available' or (now-stamp).total_seconds() >= 1800:
                 eligible.append((source, day))
         empty[metric] = absent
+        confirmed[metric] = len(calendar) - sum(src == source for src, _ in outstanding)
     job = None
     if eligible:
         source, first = min(eligible, key=lambda x: x[1])
@@ -55,6 +58,7 @@ def inspect(core, now):
         job = (date.fromisoformat(first), date.fromisoformat(last), [FIELDS[source]])
     report = dict(ok=True, start=str(start), end=str(end), pending=len(outstanding),
                   days=90-len({d for _, d in outstanding}), empty=empty,
+                  confirmed=confirmed, latestSuccess=newest.isoformat() if newest else None,
                   state='ready' if job else 'waiting' if outstanding else 'complete')
     return report, job
 

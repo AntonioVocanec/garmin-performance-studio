@@ -455,12 +455,23 @@ def cached_activity_sources(paths):
         return result
 
 
+# Avoid blocking the next dashboard on an optional, unavailable same-day stream.
+# The main Body Battery report and other dates are always independent.
+_missing_intraday = {}
+
 def safe_call(
     path: str,
     params: dict[str, object] | None = None,
     force_refresh: bool = False,
 ) -> dict[str, object]:
     cache_key = source_cache_key(path, params)
+
+    optional_stream = path.startswith("wellness-service/wellness/dailyStress/")
+    if optional_stream and not force_refresh:
+        with _data_cache_lock:
+            if _missing_intraday.get(cache_key, 0) > time.monotonic():
+                return {"ok": False, "status": 404, "freshness": "unavailable", "_noSourceRead": True,
+                        "message": "Detaljna mjerenja za ovaj datum još nisu dostupna."}
 
     def read_source():
         if not _external_reads.acquire(timeout=DASHBOARD_SOURCE_BUDGET):
@@ -487,7 +498,18 @@ def safe_call(
         finally:
             _external_reads.release()
 
-    return cached_call(cache_key, read_source, force_refresh)
+    result = cached_call(cache_key, read_source, force_refresh)
+    if optional_stream:
+        with _data_cache_lock:
+            if result.get("ok"):
+                _missing_intraday.pop(cache_key, None)
+            elif result.get("status") == 404:
+                now = time.monotonic()
+                for key in list(_missing_intraday):
+                    if _missing_intraday[key] <= now:
+                        _missing_intraday.pop(key)
+                _missing_intraday[cache_key] = now + 300
+    return result
 
 
 def run_intervals(activity_id, force_refresh=False):
@@ -1796,6 +1818,16 @@ def daily_sleep_debt(
     }
 
 
+def _movement_number(value, field="value"):
+    # Daily summaries include both legacy scalars and {value, goal, distanceInMeters}.
+    if isinstance(value, dict):
+        value = value.get(field)
+    elif field != "value":
+        return None
+    number = as_number(value)
+    return number if number is not None and number >= 0 else None
+
+
 def daily_trends(results: dict[str, dict[str, object]], sleep: dict[str, object]) -> list[dict[str, object]]:
     indexed: dict[str, dict[str, object]] = {}
 
@@ -1823,7 +1855,8 @@ def daily_trends(results: dict[str, dict[str, object]], sleep: dict[str, object]
         ):
             section = item.get(source_name)
             if isinstance(section, dict):
-                value = as_number(section.get(key))
+                value = (_movement_number(section.get(key)) if source_name == 'movement'
+                         else as_number(section.get(key)))
                 if value is not None:
                     row.setdefault(output_name, value)
     for observed, item in _dated_measurements(sleep.get("history", [])):
@@ -3758,17 +3791,28 @@ def _daily_summary(rows: dict[date, list[dict]], target: date) -> dict[str, obje
                 if amount is not None and 0 <= amount <= 24 * 60:
                     series[day] = amount
                     break
+    def movement(key, field="value"):
+        for record in current:
+            data = record.get("movement")
+            if isinstance(data, dict):
+                amount = _movement_number(data.get(key), field)
+                if amount is not None:
+                    return amount
+        return None
+
     step_goal = nested_number("movement", "stepGoal")
     if step_goal is None:
         step_goal = nested_number("movement", "stepsGoal")
     if step_goal is None:
         step_goal = _summary_number(current, None, "stepGoal")
+    if step_goal is None:
+        step_goal = movement("steps", "goal")
     return {
         "date": target.isoformat() if current else None,
-        "steps": nested_number("movement", "steps"),
+        "steps": movement("steps"),
         "stepGoal": step_goal,
-        "floorsAscended": nested_number("movement", "floorsAscended"),
-        "floorsDescended": nested_number("movement", "floorsDescended"),
+        "floorsAscended": movement("floorsAscended"),
+        "floorsDescended": movement("floorsDescended"),
         "activeCalories": nested_number("calories", "burnedActive"),
         "restingCalories": nested_number("calories", "burnedResting"),
         "previousDayRestingCalories": previous_day_resting_calories,

@@ -8,6 +8,7 @@
   import Mark from './Mark.svelte';
   import {observe,situation,restoreSnapshot,type Observation} from './day13';
   import {draftDays,scopeOf,persist,saved,forget,vaultReset} from './vault132';
+  import RhythmReview from './RhythmReview.svelte';
   import ArchiveStatus from './ArchiveStatus.svelte';
   import {sweatLoss} from './sweat';
   import {shift,changeDate,forecast} from './day';
@@ -79,7 +80,7 @@
   }
   let confirmClear=$state(false);
   async function clearPrivate(){
-    try{await forget();storageMessage='Lokalne skice i pregledane promjene su uklonjene.'}
+    try{await forget();storageMessage='Lokalne skice i pregledane promjene su uklonjene. Obrisani su uzorci energije i evidencija ritma.'}
     catch{storageMessage='Brisanje nije uspjelo. Provjeri dozvole preglednika.'}
     confirmClear=false;
   }
@@ -210,8 +211,9 @@
       {/each}
     {/if}
     <ArchiveStatus {s}/>
+    <RhythmReview {scope} {day} mode={moment.key} ready={!s.payload.continuation&&!s.payload.continuationDeferred&&$calendar.date===day&&!$calendar.loading.length&&!$calendar.failed.length&&!!headerDay($calendar)}/>
     <h3>Privatnost na ovom uređaju</h3>
-    <p>{local?'Pregledane promjene čuvaju se šifrirano do 14 dana u ovom pregledniku.':'Promjene se prate unutar ove sesije.'} Brisanje uklanja sve lokalne skice i usporedbe na ovoj adresi. Spremljeni dnevnik ostaje u aplikaciji.</p>
+    <p>{local?'Pregledane promjene čuvaju se šifrirano do 14 dana u ovom pregledniku.':'Promjene se prate unutar ove sesije.'} Tijek dana čuva šifrirane uzorke Body Batteryja za usporedbu s prethodnih 28 dana na ovom uređaju. Brisanje uklanja lokalne skice, usporedbe, uzorke energije i evidenciju ritma na ovoj adresi. Spremljeni dnevnik ostaje u aplikaciji.</p>
     {#if confirmClear}
       <button class="v1-link" onclick={clearPrivate}>Potvrdi brisanje lokalnih podataka</button>
       <button class="v1-link" onclick={()=>confirmClear=false}>Odustani</button>

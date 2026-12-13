@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {dailyLevel} from './battery133';
   import {trend,batteryAt,coverageLabel} from './personal13';
   import {hhmm} from './signalsV1';
   import {onMount,tick} from 'svelte';
@@ -23,6 +24,7 @@
   });
   const day=$derived(s.payload.date);
   const model=$derived(indicators(s));
+  const summaryLevel=$derived(dailyLevel(s));
   const times=$derived(sleepTimes(s,model.clock));
   const phases=$derived([
     ['Duboki',model.h.deepSeconds],['REM',model.h.remSeconds],['Lagani',model.h.lightSeconds]
@@ -72,7 +74,7 @@
   const intraday=$derived(span===1&&key==='bb'&&model.traces.bb.observed.length>0);
   const values=$derived(model.values);
   const rows=$derived(intraday?seriesRows(model.traces.bb,model.clock):
-    isArchive(key)?dailyRows(s,key,span,values[key],history):[{t:0,label:dateText(day),v:values[key],date:day}]);
+    isArchive(key)?dailyRows(s,key,span,key==='bb'&&span>1&&day<s.today?summaryLevel:values[key],history):[{t:0,label:dateText(day),v:values[key],date:day}]);
   const display=$derived(chart(rows,isArchive(key)?key:'bb',ref,intraday?model.traces.bb.gap:1));
   const index=$derived(Math.max(0,Math.min(rows.length-1,selected??(intraday?nearest(rows,model.traces.bb.latest!.t):rows.length-1))));
   const current=$derived(rows[index]);
@@ -138,19 +140,20 @@
         !Array.isArray(pending)||pending.some(d=>typeof d!=='string'||d<range.start||d>range.end))
         throw Error('Nevaljan raspon podataka.');
       if(!c.signal.aborted)history=result;
-      return [...pending].sort();
+      return [...new Set(pending)].sort();
     }
     try{
-      const pending=await read();
+      let pending=await read();
       if(c.signal.aborted||!refresh)return;
-      for(let i=0;i<pending.length;){
+      while(pending.length){
         if(!dialog?.open||document.hidden){notice='Dopuna je zaustavljena. Možeš je nastaviti kada želiš.';break}
-        const start=pending[i++],end=[range.end,shift(start,13)].sort()[0];
-        while(i<pending.length&&pending[i]<=end)i++;
+        const start=pending[0];
+        let end=start;
+        for(let i=1;i<Math.min(pending.length,14)&&pending[i]===shift(end,1);i++)end=pending[i];
         const result=await analytics<{rateLimited:boolean;sources:Record<string,{ok:boolean;partial:boolean}>}>(
           '/health/fetch',c.signal,{start,end,metrics:[metric]});
         if(c.signal.aborted)return;
-        await read();
+        pending=(await read()).filter(d=>d>end);
         if(c.signal.aborted)return;
         if(result.rateLimited){notice='Garmin je ograničio broj zahtjeva. Pokušaj kasnije.';break}
         if(Object.values(result.sources).some(src=>!src.ok||src.partial)){
@@ -188,7 +191,7 @@
       </button>
     {:else if c}
     <button type="button" class="metric" data-health={c.k} style:--tone={c.more.color}
-            aria-label={c.more.label+' · '+(c.v==null?'nema mjerenja':measureLabel(c.k,c.v))+' · otvori detalje'}
+            aria-haspopup="dialog"
             onclick={()=>open(c.k)}>
       <span class="metric-title"><Mark name={c.more.icon} size={17}/>{c.more.label}</span>
       <span class="metric-value">
@@ -296,11 +299,11 @@
         <h3>Sažetak razdoblja</h3>
         <dl><div><dt>Prosjek</dt><dd>{measureLabel(key,display.mean)}</dd></div>
           <div><dt>Dana s podacima</dt><dd>{display.vals.length} / {span}</dd></div></dl>
-        {#if key==='bb'}<p>Posljednja zabilježena vrijednost svakog dana. Sat očitanja može se razlikovati.</p>{/if}
+        {#if key==='bb'}<p>Dovršeni dani koriste Garminov dnevni sažetak. Za danas se prikazuje zadnji raspoloživi uzorak ili dnevni sažetak.</p>{/if}
         <div role="status">
           {#if busy}<p>Učitavam povijest mjerenja…</p>
           {:else if notice}<p class="hx-notice">{notice}</p>
-          {:else if missing.length}<p>Za {missing.length} od {span} dana arhiva nije osvježena.</p>{/if}
+          {:else if missing.length}<p>Za {missing.length} od {span} dana treba ponoviti provjeru svježine. Ranije potvrđeni podaci ostaju dostupni.</p>{/if}
         </div>
         {#if !busy&&(notice||missing.length)}
           <button class="more" type="button" data-hx-refresh onclick={()=>load(!!history)}>
@@ -342,6 +345,9 @@
           <div><dt>Najviše</dt><dd>{measureLabel(key,Math.max(...observed))}</dd></div>
           <div><dt>Broj uzoraka</dt><dd>{fmt(observed.length)}</dd></div>
         </dl>
+        {#if key==='bb'&&series.latest&&summaryLevel!=null&&series.latest.v!==summaryLevel}
+          <p data-battery-sources class="hx-notice">Zadnji uzorak u {hhmm(series.latest.t)} · {fmt(series.latest.v)}. Garminov dnevni sažetak · {fmt(summaryLevel)}. Višednevni graf za dovršene dane koristi dnevni sažetak.</p>
+        {/if}
         {#if series.gaps||series.partial}<p class="hx-notice">Dio uzoraka nedostaje. Crta se prekida gdje nema mjerenja.</p>{/if}
         {#if series.stale}<p class="hx-notice">Prikazani su ranije spremljeni uzorci.</p>{/if}
         <button class="more" type="button" onclick={jump}>Prikaži u Tijeku dana <Mark name="arrow"/></button>

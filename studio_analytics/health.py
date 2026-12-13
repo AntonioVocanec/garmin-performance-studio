@@ -193,7 +193,7 @@ def fetch_chunk(core,start,end,metrics):
 
 
 def store_activities(core,activities,source,start,end):
-    if source.get('freshness') == 'stale' or source.get('_noSourceRead'):
+    if not source.get('ok') or source.get('freshness') == 'stale' or source.get('_noSourceRead'):
         return
     stamp=source.get('_fetchedAt') or datetime.now(timezone.utc).isoformat(timespec='seconds')
     with core.archive_connection() as db:
@@ -203,7 +203,12 @@ def store_activities(core,activities,source,start,end):
                     DO UPDATE SET data_json=excluded.data_json,fetched_at=excluded.fetched_at
                     WHERE excluded.fetched_at>analytics_activity_snapshots.fetched_at OR (excluded.fetched_at=analytics_activity_snapshots.fetched_at
                     AND excluded.data_json IS NOT analytics_activity_snapshots.data_json)''',(str(item['id']),json.dumps(item,ensure_ascii=False),stamp))
+        # A partial page says nothing about omitted dates. Keep earlier complete
+        # snapshots of those days, but mark every day it actually touched partial.
+        touched = {str(item.get('date', ''))[:10] for item in activities}
         for day in days(start,end):
+            if source.get('partial') and day not in touched and day != str(end):
+                continue
             db.execute('''INSERT INTO analytics_activity_coverage VALUES (?,?,?) ON CONFLICT(activity_date)
                 DO UPDATE SET complete=excluded.complete,fetched_at=excluded.fetched_at
                 WHERE excluded.fetched_at>analytics_activity_coverage.fetched_at OR (excluded.fetched_at=analytics_activity_coverage.fetched_at

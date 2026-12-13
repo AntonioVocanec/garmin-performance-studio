@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {collect,withLocal,type LocalDay} from './battery133';
+  import {scopeOf,vaultReset} from './vault132';
   import {batteryComparison,batteryBand,coverageLabel} from './personal13';
   import {hhmm,sleepTimes} from './signalsV1';
   import {onMount,tick} from 'svelte';
@@ -15,7 +17,19 @@
   let relative=$state(false);
   const wake=$derived(s.payload.sources?.sleep?.freshness==='stale'?undefined:sleepTimes(s,clock)?.end);
   const origin=$derived(relative?wake:undefined);
-  const band=$derived(batteryBand(s,clock,origin));
+  let local=$state.raw<LocalDay[]>([]);
+  let noStorage=$state(false);
+  $effect(()=>{
+    const snapshot=s;
+    let live=true;
+    local=[];noStorage=false;
+    if(!$vaultReset&&scopeOf(snapshot)){
+      const handle=setTimeout(()=>void collect(snapshot,()=>live).then(days=>{if(live)local=days}).catch(()=>{if(live)noStorage=true}),400);
+      return ()=>{live=false;clearTimeout(handle)};
+    }
+  });
+  const comparisonData=$derived(withLocal(s,local));
+  const band=$derived(batteryBand(comparisonData,clock,origin));
   const training=$derived(overviewTraining(s.payload,s.today));
   const health=$derived(overviewHealth(day,s.payload,null,s.today));
   const entries=$derived(eventRows(s,clock,health,training.activities,$checkIn?.date===day?$checkIn.events??[]:[]));
@@ -56,7 +70,7 @@
     if(!observed||traces[0].stale)return null;
     const time=hhmm(observed.t);
     if(origin==null&&clock.at(time)==null)return null;
-    return batteryComparison(s,time,origin==null?undefined:(observed.t-origin)/60000);
+    return batteryComparison(comparisonData,time,origin==null?undefined:(observed.t-origin)/60000);
   });
   const at=$derived(comparison?.ref);
   const moments=$derived.by(()=>{
@@ -223,6 +237,9 @@
           <button data-basis="wake" aria-pressed={origin!=null} disabled={!wake} onclick={()=>relative=true}>Od buđenja</button>
         </div>
         <p class="v1-note" aria-live="polite">
+          {#if traces[0].gaps}<span data-battery-density>{traces[0].observed.length} uzoraka · razmaci bez mjerenja ostaju prazni. </span>{/if}
+          {#if noStorage}Lokalna dopuna usporedbe nije dostupna. {/if}
+          {#if comparisonData!==s&&local.some(d=>d.date<day)}Usporedba uključuje i spremljene uzorke s ovog uređaja. {/if}
           {#if !wake}Vrijeme buđenja nije potvrđeno.{/if}
           {#if band.line}Točke · osobni medijan. Raspon P20–P80 · {origin==null?'prema satu':'prema vremenu od buđenja'} (±10 min).{/if}
           {#if at}Medijan {fmt(at.median,'',1)} · raspon {fmt(at.low,'',1)}–{fmt(at.high,'',1)} · {coverageLabel(at.days)} ({at.days}/28).
@@ -232,7 +249,7 @@
           {#if point&&morning&&point.t>=morning.t}Od buđenja ({hhmm(morning.t)}) · {point.v>morning.v?'+':''}{fmt(point.v-morning.v)}.{/if}
         </p>
       {/if}
-      <div class="moments" aria-label="Vrijeme događaja">
+      <div class="moments" role="group" aria-label="Vrijeme događaja">
         {#each moments as event}
           {@const stamp=closestEventSample(timeline,event.t)}
           <button disabled={stamp==null} onclick={()=>{cursor=stamp;selected=''}}>

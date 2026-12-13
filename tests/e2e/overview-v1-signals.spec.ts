@@ -231,7 +231,8 @@ test('Indicator history honors profile, shows real gaps, and only fetches missin
   await expect(dlg.locator('[data-hx-refresh]')).toHaveCount(0);
   await expect(dlg.locator('[role=status]')).toHaveText('');
   await expect(dlg.locator('.hx-top')).toContainText('72 ms');
-  expect(requests).toEqual([{start:shift(day,-89),end:shift(day,-76),metrics:['hrv']}]);
+  // One stale date must not cause another thirteen verified days to be downloaded.
+  expect(requests).toEqual([{start:shift(day,-89),end:shift(day,-89),metrics:['hrv']}]);
   await dlg.locator('[data-hx-span="1"]').click();
   await dlg.locator('[data-hx-key="bb"]').click();
   await expect(dlg.locator('.hx-ref')).toHaveCount(0);
