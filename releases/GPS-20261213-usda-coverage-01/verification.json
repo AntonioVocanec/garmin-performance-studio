@@ -1,0 +1,90 @@
+{
+  "releaseId": "GPS-20261213-usda-coverage-01",
+  "verifiedAt": "2026-12-13T12:03:36.044511+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3937,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "browser": {
+    "loopback": {
+      "widths": [
+        320,
+        390,
+        862
+      ],
+      "daily": true,
+      "foodAndSupplements": true,
+      "sources": true,
+      "dates": true,
+      "trends": true,
+      "errors": [],
+      "nutritionWrites": 0
+    },
+    "tailscale": {
+      "widths": [
+        320,
+        390,
+        862
+      ],
+      "daily": true,
+      "foodAndSupplements": true,
+      "sources": true,
+      "dates": true,
+      "trends": true,
+      "errors": [],
+      "nutritionWrites": 0
+    }
+  },
+  "qa": {
+    "backend": 551,
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "testedAndDeployedHashesMatch": true,
+    "independentBuildMatches": true,
+    "chromiumDistinctPassed": 527,
+    "chromiumSharedSuite": 519,
+    "chromiumSharedPassed": 518,
+    "chromiumRetriedSuccessfully": 1,
+    "chromiumPassedSeparately": 1,
+    "offlineResumeIsolated": 1,
+    "chromiumSeparateDatabases": 6,
+    "chromiumScrollPassedSeparately": 2,
+    "targetedFirefox": 30,
+    "targetedWebKit": 10,
+    "targetedMicros": 2,
+    "physicalMobile": "OPEN"
+  },
+  "sqlite": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 52,
+    "unchanged": 47,
+    "missingPreviousKeys": 0
+  },
+  "verifiedSnapshot": true,
+  "knownTotalsUnchanged": true,
+  "micronutrientsComparedAcrossOrigins": true,
+  "matchedCounts": {
+    "dates": 23,
+    "entries": 106,
+    "dailyRows": 369,
+    "supplementContributions": 12,
+    "explicitZeros": 298,
+    "partial": 311,
+    "gaps": 4911,
+    "estimated": 1873,
+    "fillable": 22
+  }
+}
