@@ -2,11 +2,8 @@
  import {tick} from 'svelte';
  import {fmt, locationLabels, type Lot} from '../lib/nutritionApi';
  import SupplementDialog from './SupplementDialog.svelte';
- import {limitStockList} from './stockList';
- import FoodIcon from './FoodIcon.svelte';
- import './stock.css';
-
- let {lots, busy, save, focusAfterSave}:{
+ let {lots, busy, save, focusAfterSave, showNames=false}:{
+   showNames?:boolean;
    lots:Lot[];
    busy:boolean;
    save:(lot:Lot, data:FormData)=>Promise<string>;
@@ -43,31 +40,23 @@
  }
 </script>
 
-{#if lots.length>6}<small class="stock-hint">Pomakni popis za ostale namirnice</small>{/if}
-<ul class="stock-cards food-lots" use:limitStockList={6} class:limited={lots.length>6} aria-label="Namirnice na stanju">
+<ul class="food-lots" aria-label="Stanje po lokacijama">
  {#each lots as lot (lot.id)}
   <li>
-   <div class="stock-product" id={'stock-lot-'+lot.id}>
-    <span class="stock-image"><FoodIcon name={lot.name}/></span>
-    <div class="stock-identity">
-     <strong title={lot.name}>{lot.name}</strong>
-     <small>{locationLabels[lot.location]}</small>
-    </div>
-    <span class="balance">{fmt(lot.quantity,3)} {unitLabel(lot.unit)}</span>
+   <div class="lot" id={'stock-lot-'+lot.id}>
+    {#if showNames}<strong>{lot.name}</strong>{/if}
+    <span>{locationLabels[lot.location]} · <b>{fmt(lot.quantity,3)} {unitLabel(lot.unit)}</b></span>
+    {#if lot.availableQuantity==null || Number(lot.availableQuantity)!==Number(lot.quantity)}
+     <small>Raspoloživo {fmt(lot.availableQuantity,3)}{lot.availableQuantity==null?'':' '+unitLabel(lot.unit)}</small>
+    {/if}
+    <small>
+     {#if lot.receivedOn}
+      <span>Na zalihi od</span>
+      <time datetime={lot.receivedOn} title="Datum početka zalihe na ovoj lokaciji">{received(lot.receivedOn)}</time>
+     {:else}Datum nije poznat{/if}
+    </small>
    </div>
-   {#if lot.availableQuantity==null || Number(lot.availableQuantity)!==Number(lot.quantity)}
-    <small>Raspoloživo {fmt(lot.availableQuantity,3)}{lot.availableQuantity==null?'':' '+unitLabel(lot.unit)}</small>
-   {/if}
-   <small class="received stock-note">
-    {#if lot.receivedOn}
-     <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
-      <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>
-     </svg>
-     <span>Na zalihi od</span>
-     <time datetime={lot.receivedOn} title="Datum početka zalihe na ovoj lokaciji">{received(lot.receivedOn)}</time>
-    {:else}Datum nije poznat{/if}
-   </small>
-   <button type="button" class="stock-actions" aria-haspopup="dialog" aria-describedby={'stock-lot-'+lot.id}
+   <button type="button" class="btn stock-actions" aria-haspopup="dialog" aria-describedby={'stock-lot-'+lot.id}
      onclick={()=>open(lot)}>Detalji i radnje</button>
   </li>
  {/each}
@@ -114,11 +103,14 @@
 {/if}
 
 <style>
- .received{display:flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
- .received svg{flex:none}
- @container item (max-width:14rem){
-  .received span{display:none}
- }
+ .food-lots{list-style:none;padding:0;margin:0 0 14px}
+ .food-lots li{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;
+  flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}
+ .food-lots li:first-child{padding-top:0}
+ .lot{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+ .lot b{color:var(--cyan)}
+ .lot small{color:var(--muted);font-size:var(--text-detail)}
+ .stock-actions{font-size:var(--text-detail);min-height:44px}
  .lot-summary{display:grid;gap:4px;overflow-wrap:anywhere;color:var(--muted);font-size:.9rem;line-height:1.45}
  .lot-summary time{display:inline-block}
  .lot-summary strong{font-size:1rem;color:var(--text)}

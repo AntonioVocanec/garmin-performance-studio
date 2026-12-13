@@ -79,11 +79,9 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
  await page.getByRole('dialog',{name:'Uredi uzetu dozu'}).getByRole('button',{name:'Poništi unos'}).click();
  await expect(added).toHaveCount(0);
  await expect(micro).toContainText('Dodaci 100 mg');
- await page.locator('.quick-nav a[href="#nutrition-inventory"]').click();
- await expect(stock.getByText('58 kaps.',{exact:true})).toBeVisible();
- await expect(stock.getByRole('button',{name:/Dopuni|Ispravi stanje|Unesi ručno/})).toHaveCount(0);
- await page.locator('.nutrition-subnav [href="#nutrition-catalog"]').click();
+ await page.locator('.quick-nav a[href="#nutrition-catalog"]').click();
  await page.locator('[href="#nutrition-catalog-supplements"]').click();
+ await expect(stock.getByText('58 kaps.',{exact:true})).toBeVisible();
  await stock.getByRole('listitem').filter({hasText:'QA Multivitamin'}).locator('summary').click();
  await stock.getByRole('button',{name:'Ispravi stanje'}).click();
  const adjust=page.getByRole('dialog',{name:'Ispravi stanje'});
@@ -351,7 +349,7 @@ test('two supplementary doses fit on one row and keep the declaration available'
  }
 });
 
-test('stock limits the visible list, keeps two compact columns and groups food below it', async ({page})=>{
+test('supplement catalog keeps two compact columns and links to food intake', async ({page})=>{
  await mockDashboardApi(page);
  const catalogue=Array.from({length:9},(_,i)=>({
   id:'qa-'+i,productId:'qa-'+i,declarationId:'test-'+i,hasFront:false,hasLabel:false,stock:'119',
@@ -359,10 +357,9 @@ test('stock limits the visible list, keeps two compact columns and groups food b
    ingredients:[{name:i===0?'JakoDugačakNeprekinutiNazivSastojka':'Magnezij',amount:'15',unit:'mg'}]}
  }));
  await page.route('**/api/nutrition/supplements/catalogue',route=>route.fulfill({json:{ok:true,data:catalogue}}));
- await page.goto('/#nutrition-inventory');
+ await page.goto('/#nutrition-catalog-supplements');
  const list=page.getByRole('list',{name:'Spremljeni dodaci'});
- const food=page.getByRole('region',{name:'Namirnice',exact:true});
- await expect(food.getByRole('button',{name:'Zaprimi namirnicu'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Zaprimi namirnicu'})).toHaveCount(0);
  await expect(list.locator(':scope > li')).toHaveCount(9);
  for(const width of [320,360,390,430,768,1366,1920]){
   await page.setViewportSize({width,height:844});
@@ -376,7 +373,7 @@ test('stock limits the visible list, keeps two compact columns and groups food b
  }
  await list.locator('summary').last().click();
  await expect(list.getByText('Porcija i sastojci').last()).toBeVisible();
- await expect(list.getByRole('button',{name:'Ažuriraj deklaraciju'})).toHaveCount(0);
+ await expect(list.getByRole('button',{name:'Ažuriraj deklaraciju'})).toBeVisible();
  expect(await list.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
  await page.locator('.nutrition-subnav [href="#nutrition-catalog"]').click();
  await page.getByRole('button',{name:'Zaprimi namirnicu'}).click();

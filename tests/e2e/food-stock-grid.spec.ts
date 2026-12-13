@@ -29,36 +29,35 @@ async function openStock(page: Page) {
     return route.fulfill({status:404, json:{ok:false, error:'Neočekivan zahtjev'}});
   });
   await page.goto('/#nutrition-inventory');
-  const list = page.locator('.food-stock .food-lots');
-  const cards = list.locator(':scope > li');
+  const list = page.locator('.catalog');
+  const cards = list.locator('.catalog-row');
   await expect(cards).toHaveCount(9);
   return {list, cards, transfers};
 }
 
-test('food stock keeps pairs in two equal columns and distinguishes zero from missing availability', async ({page}) => {
+test('catalog groups physical stock by food and distinguishes zero from missing availability', async ({page}) => {
   const {list, cards} = await openStock(page);
   const oats = cards.filter({hasText:'Zob'});
   const rice = cards.filter({hasText:'Riža'});
   await expect(oats.getByText('Zob', {exact:true})).toBeVisible();
   await expect(oats).toContainText(/185,125\s*g/);
+  await oats.locator('.identity').click();
   await expect(oats).toContainText('Smočnica');
   await expect(oats).toContainText(/7\.\s*(11\.|stu\w*\.?)\s*2026/);
   await expect(oats).toContainText(/Raspoloživo\s*0\s*g/);
+  await rice.locator('.identity').click();
   await expect(rice).toContainText(/Raspoloživo\s*—/);
   await expect(rice).toContainText(/nepoznat|nije poznat/i);
-  await expect(list.getByRole('button',{name:/Detalji i radnje/})).toHaveCount(9);
+  await expect(list.getByRole('button',{name:/Detalji i radnje/})).toHaveCount(1);
   for (const width of [320, 390, 768, 1366, 1920]) {
     await page.setViewportSize({width, height:844});
     await expect.poll(() => list.evaluate(el => {
-      const boxes = Array.from(el.children, item => item.getBoundingClientRect());
+      const boxes = Array.from(el.querySelectorAll('.catalog-row'), item => item.getBoundingClientRect());
       return boxes.every((box,i) => {
-        const column = boxes[i % 2];
         return box.width > 0 && Math.abs(box.width - boxes[0].width) < 1 &&
-          Math.abs(box.left - column.left) < 1 &&
-          (i % 2 ? Math.abs(box.top - boxes[i-1].top) < 1 && box.left >= boxes[i-1].right
-                 : i === 0 || box.top >= boxes[i-2].bottom);
-      }) && boxes[6].top >= el.getBoundingClientRect().bottom - 1 &&
-        el.scrollHeight > el.clientHeight && [el, ...el.children, document.getElementById('app-content')!, document.documentElement]
+          // Firefox rounds adjacent DOMRect edges independently.
+          (i === 0 || box.top >= boxes[i-1].bottom - 0.01);
+      }) && [el, ...el.children, document.getElementById('app-content')!, document.documentElement]
         .every(node => node.scrollWidth <= node.clientWidth + 1);
     }), {message:'Food stock layout at '+width+'px'}).toBe(true);
   }
@@ -66,13 +65,14 @@ test('food stock keeps pairs in two equal columns and distinguishes zero from mi
   await page.evaluate(()=>document.documentElement.style.fontSize='125%');
   await expect.poll(()=>page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
   await expect(page.locator('#refresh')).toBeVisible();
-  expect(await cards.last().getByRole('button').evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  expect(await cards.last().locator('.replenish').evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
 });
 
 test('keyboard opens the right lot, Escape restores focus and an invalid transfer remains editable', async ({page}) => {
   await page.setViewportSize({width:320, height:700});
   const {cards, transfers} = await openStock(page);
   const beans = cards.filter({hasText:'Grah'});
+  await beans.locator('.identity').press('Enter');
   const trigger = beans.getByRole('button',{name:/Detalji i radnje/});
   await expect(trigger).toHaveAttribute('aria-haspopup','dialog');
   await trigger.press('Enter');
@@ -124,7 +124,11 @@ test('waste and correcting a second lot to zero affect only the chosen receipt',
   await page.setViewportSize({width:390,height:844});
   await mockDashboardApi(page);
   await page.goto('/#nutrition-inventory');
-  const cards=page.locator('.food-lots > li').filter({hasText:name});
+  const row=page.locator('.catalog-row').filter({hasText:name});
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('.balance')).toHaveText('Na zalihi 140,5 g');
+  await row.locator('.identity').click();
+  const cards=row.locator('.food-lots > li');
   const pantry=cards.filter({hasText:'Smočnica'});
   const fridge=cards.filter({hasText:'Hladnjak'});
   const dialog=page.getByRole('dialog',{name:'Detalji zalihe'});
@@ -143,11 +147,12 @@ test('waste and correcting a second lot to zero affect only the chosen receipt',
   await expect(pantry).toContainText('40,125 g');
   await change('adjustments','0');
   await expect(pantry).toHaveCount(0);
+  await expect(row.locator('.balance')).toHaveText('Na zalihi 100 g');
   await expect(fridge).toContainText('100 g');
-  await expect(page.locator('#food-stock-title')).toBeFocused();
+  await expect(page.locator('.catalog-row.expanded .identity')).toBeFocused();
 });
 
-test('removing the final lot focuses the food heading and shows the empty state',async({page})=>{
+test('removing the last receipt preserves the catalog row and returns focus to the food',async({page})=>{
   await mockDashboardApi(page);
   let lot=true;
   await page.route('**/api/nutrition/**', route=>{
@@ -157,12 +162,13 @@ test('removing the final lot focuses the food heading and shows the empty state'
       lot=false;
       return route.fulfill({json:{ok:true,data:{ok:true}}});
     }
-    const data=path.endsWith('/inventory')&&lot
-      ? [{id:'last',name:'Jaja',unit:'piece',quantity:'2',availableQuantity:'2',location:'fridge',receivedOn:'2026-01-02',version:4}]
+    const data=path.endsWith('/foods')?[{id:'eggs',name:'Jaja',unit:'piece'}]:path.endsWith('/inventory')&&lot
+      ? [{id:'last',food_id:'eggs',name:'Jaja',unit:'piece',quantity:'2',availableQuantity:'2',location:'fridge',receivedOn:'2026-01-02',version:4}]
       : [];
     return route.fulfill({json:{ok:true,data}});
   });
   await page.goto('/#nutrition-inventory');
+  await page.locator('.catalog-row .identity').click();
   await expect(page.locator('.food-lots')).toContainText('2 kom');
   await page.locator('.food-lots button').press('Enter');
   const dialog=page.getByRole('dialog',{name:'Detalji zalihe'});
@@ -175,8 +181,8 @@ test('removing the final lot focuses the food heading and shows the empty state'
   await dialog.locator('[name=reason]').fill('Prazno pakiranje');
   await dialog.getByRole('button',{name:'Potvrdi promjenu'}).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Nema namirnica na stanju.',{exact:false})).toBeVisible();
-  await expect(page.locator('#food-stock-title')).toBeFocused();
+  await expect(page.getByText('Bez zalihe',{exact:false})).toBeVisible();
+  await expect(page.locator('.catalog-row.expanded .identity')).toBeFocused();
 });
 
 test('stock and consumption share local food illustrations and the shopping selection at narrow widths', async ({page},info) => {
@@ -198,7 +204,7 @@ test('stock and consumption share local food illustrations and the shopping sele
     return route.fulfill({json:{ok:true,data:data[path]}});
   });
   await page.goto('/#nutrition-inventory');
-  const list=page.getByRole('list',{name:'Namirnice na stanju'});
+  const list=page.locator('.catalog');
   const report=page.getByRole('region',{name:'Potrošnja u 30 dana'});
   for(const scope of [list,report]){
     if(scope===report){

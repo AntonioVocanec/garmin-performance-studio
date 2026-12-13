@@ -9,7 +9,7 @@ async function post(request:APIRequestContext,path:string,data:object){
   return (await res.json()).data;
 }
 
-test('supplement catalog supports search, tracking and refill while stock only reads declarations',async({page,request},info)=>{
+test('supplement catalog supports search, tracking, refills and declarations in one place',async({page,request},info)=>{
   await mockDashboardApi(page);
   const name='Čisti cink QA';
   const product=await post(request,'supplements/catalogue',{
@@ -17,19 +17,18 @@ test('supplement catalog supports search, tracking and refill while stock only r
       ingredients:[{name:'Cink',amount:'20',unit:'mg'},{name:'Bakar',amount:'2',unit:'mg'}]},
     tracking:false,quantity:0,
   });
-  const inventory=page.locator('.nutrition-subnav [href="#nutrition-inventory"]');
+  const supplements=page.locator('.nutrition-subnav [href="#nutrition-catalog-supplements"]');
   const catalog=page.locator('.nutrition-subnav [href="#nutrition-catalog"]');
   const card=page.locator('.bottles > li').filter({hasText:name});
   await page.goto('/#nutrition-inventory');
+  await expect(catalog).toHaveAttribute('aria-current','page');
+  await supplements.click();
   await card.locator('summary').click();
   await expect(card).toContainText('Zaliha se ne prati');
   await expect(card).toContainText('10 mg po jedinici');
-  await expect(card.getByRole('button')).toHaveCount(0);
-  await expect(page.getByRole('button',{name:/Zaprimi namirnicu|Unesi ručno|Dodaj fotografije deklaracije/})).toHaveCount(0);
-  await catalog.click();
-  await page.locator('[href="#nutrition-catalog-supplements"]').click();
-  await expect(catalog).toHaveAttribute('aria-current','page');
-  await expect(page.locator('.quick-nav [aria-current=location]')).toHaveText('Zalihe');
+  await card.locator('summary').click();
+  await expect(supplements).toHaveAttribute('aria-current','page');
+  await expect(page.locator('.quick-nav [aria-current=location]')).toHaveText('Katalog');
   const search=page.getByRole('searchbox',{name:'Pretraži dodatke prehrani'});
   await search.fill('nepostojeci proizvod');
   await expect(page.getByText('Nema dodataka za tu pretragu.')).toBeVisible();
@@ -68,18 +67,22 @@ test('supplement catalog supports search, tracking and refill while stock only r
   await dialog.getByRole('button',{name:'Spremi proizvod'}).click();
   await expect(dialog).toBeHidden();
   await expect(card).toContainText('Primjer Plus');
-  await inventory.click();
+  await catalog.click();
+  await expect(card).toHaveCount(0);
+  await supplements.click();
   await expect(card).toContainText('Primjer Plus');
   await expect(card.locator('.balance')).toHaveText('12 kaps.');
-  await expect(refill).toHaveCount(0);
+  await expect(refill).toBeVisible();
   await post(request,'supplements/bottles/'+product.bottle.id+'/stock',{mode:'add',quantity:'1'});
   await page.getByRole('button',{name:'Osvježi podatke'}).click();
   await expect(card.locator('.balance')).toHaveText('13 kaps.');
   await page.goBack();
+  await expect(catalog).toHaveAttribute('aria-current','page');
+  await page.goForward();
   await expect(refill).toBeVisible();
   await page.reload();
   await expect(refill).toBeVisible();
-  await expect(catalog).toHaveAttribute('aria-current','page');
+  await expect(supplements).toHaveAttribute('aria-current','page');
 });
 
 test('failed refill can be closed and retried without losing the list',async({page})=>{
@@ -108,7 +111,9 @@ test('a transfer has one undo action in history and cannot itself be undone twic
   const food=await post(request,'foods',{name,source:'Testna deklaracija',nutrients:{kcal:'333'}});
   await post(request,'inventory/receipts',{foodId:food.id,quantity:'100',location:'pantry'});
   await page.goto('/#nutrition-inventory');
-  const cards=page.locator('.food-lots > li').filter({hasText:name});
+  const row=page.locator('.catalog-row').filter({hasText:name});
+  await row.locator('.identity').click();
+  const cards=row.locator('.food-lots > li');
   await cards.getByRole('button',{name:'Detalji i radnje'}).click();
   const dialog=page.getByRole('dialog',{name:'Detalji zalihe'});
   await dialog.locator('[name=kind]').selectOption('transfers');
@@ -128,8 +133,55 @@ test('a transfer has one undo action in history and cannot itself be undone twic
   await expect(rows.getByRole('button')).toHaveCount(0);
   await expect(rows.getByText('Poništeno',{exact:true})).toBeVisible();
   expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
-  await page.locator('.nutrition-subnav [href="#nutrition-inventory"]').click();
+  await page.locator('.nutrition-subnav [href="#nutrition-catalog"]').click();
+  await row.locator('.identity').click();
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText('100 g');
   await expect(cards).toContainText('Smočnica');
+});
+
+test('catalog retains search, separate prepared portions and unknown stock during a retry',async({page},info)=>{
+  await mockDashboardApi(page);
+  const foods=['Maslac','Mlijeko','Bademi'].map((name,i)=>({
+    id:'f'+i,name,unit:'g',minimumQuantity:'100',nutrients:{kcal:'172'},
+  }));
+  const lots=[
+    {id:'a',food_id:'f0',name:'Maslac',quantity:'230.833',availableQuantity:'230.833',unit:'g',location:'fridge',receivedOn:'2026-10-12'},
+    {id:'b',food_id:'f1',name:'Mlijeko',quantity:'80',unit:'g',location:'pantry'},
+    {id:'c',batch_id:'batch',name:'Zobena kaša',quantity:'2',availableQuantity:'2',unit:'portion',location:'fridge'},
+  ];
+  let unavailable=true;
+  await page.route('**/api/nutrition/foods',route=>route.fulfill({json:{ok:true,data:foods}}));
+  await page.route('**/api/nutrition/inventory',route=>unavailable
+    ?route.fulfill({status:503,json:{detail:'Privremeno nedostupno'}})
+    :route.fulfill({json:{ok:true,data:lots}}));
+  await page.goto('/#nutrition-catalog');
+  const search=page.getByRole('searchbox',{name:'Pretraži katalog'});
+  const rows=page.locator('.catalog-row');
+  await expect(page.getByText('Stanje zaliha nije dostupno.',{exact:false})).toBeVisible();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.locator('.balance,.low')).toHaveCount(0);
+  await expect(page.getByText('Bez zalihe')).toHaveCount(0);
+  await search.fill('maslac');
+  unavailable=false;
+  await page.getByRole('button',{name:'Pokušaj ponovno'}).click();
+  await expect(rows.locator('.balance')).toHaveText('Na zalihi 230,833 g');
+  await expect(search).toHaveValue('maslac');
+  await page.getByRole('button',{name:/Na zalihi 2/}).click();
+  await expect(rows).toHaveCount(1);
+  await search.clear();
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({hasText:'Mlijeko'})).toContainText('Raspoloživo —');
+  await expect(rows.locator('.low')).toHaveCount(0);
+  await page.getByRole('button',{name:/Ispod minimuma 1/}).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Bademi');
+  await page.getByRole('button',{name:/Sve 3/}).click();
+  await rows.first().locator('.identity').click();
+  if(info.project.name==='chromium')await page.screenshot({path:info.outputPath('combined-390.png'),fullPage:true});
+  await page.locator('.catalog .other summary').click();
+  const other=page.locator('.catalog .other');
+  await expect(other).toContainText('Zobena kaša');
+  await other.getByRole('button',{name:'Detalji i radnje'}).click();
+  await expect(page.getByRole('dialog')).toContainText('2 porcija');
 });

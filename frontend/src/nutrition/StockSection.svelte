@@ -1,22 +1,20 @@
 <script lang="ts">
  import type {Snippet} from 'svelte';
 
- let {kind, count, actions, children}:{
-  kind:'supplement'|'food';
+ let {count, actions, children}:{
   count:number|null;
-  actions?:Snippet;
+  actions:Snippet;
   children:Snippet;
  }=$props();
- const titleId=$derived(kind+'-stock-title');
 </script>
 
-<section class="panel stock-panel" class:supplement-stock={kind==='supplement'} class:food-stock={kind==='food'} aria-labelledby={titleId}>
+<section class="panel stock-panel supplement-stock" aria-labelledby="supplement-stock-title">
  <header>
   <div class="stock-title">
-   <h3 id={titleId} tabindex="-1">{kind==='supplement'?'Dodaci prehrani':'Namirnice'}</h3>
+   <h3 id="supplement-stock-title" tabindex="-1">Dodaci prehrani</h3>
    {#if count!==null}<span class="stock-count">{count}</span>{/if}
   </div>
-  {#if actions}<div class="stock-tools">{@render actions()}</div>{/if}
+  <div class="stock-tools">{@render actions()}</div>
  </header>
  {@render children()}
 </section>

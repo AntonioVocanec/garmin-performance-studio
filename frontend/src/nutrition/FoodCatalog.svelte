@@ -1,10 +1,15 @@
 <script lang="ts">
-  import {type Food,fmt} from '../lib/nutritionApi';
+  import {type Food,type Lot,fmt} from '../lib/nutritionApi';
   import {foodStateLabels,matchingFoods,normalizeSearchText} from '../lib/foodSearch';
+  import FoodStockLots from './FoodStockLots.svelte';
   import CatalogFoodIcon from './CatalogFoodIcon.svelte';
 
-  let {foods,loading,busy,notice,onreceive,onedit}:{
+  let {foods,lots,stockKnown,save,retry,loading,busy,notice,onreceive,onedit}:{
     foods:Food[];
+    lots:Lot[];
+    stockKnown:boolean;
+    save:(lot:Lot,data:FormData)=>Promise<string>;
+    retry:()=>void;
     loading:boolean;
     busy:boolean;
     notice:{id:string;text:string}|null;
@@ -14,7 +19,35 @@
   let query=$state('');
   let selected=$state('');
   let searchField:HTMLInputElement;
-  const results=$derived.by(()=>{
+  let filter=$state<'all'|'stock'|'low'>('all');
+  const inventory=$derived.by(()=>{
+    // Match the ledger's integer thousandths. Physical and available stock can differ.
+    const byFood=new Map(foods.map(food=>[food.id,{unit:food.unit,lots:[] as Lot[],physical:0,available:0}]));
+    const other:Lot[]=[];
+    for(const lot of lots){
+      const item=lot.food_id && !lot.batch_id && byFood.get(lot.food_id);
+      if(!item){
+        other.push(lot);
+        continue;
+      }
+      item.lots.push(lot);
+      // Keep legacy receipts accessible without adding incompatible units.
+      if(item.unit!==lot.unit){
+        item.physical=item.available=NaN;
+        continue;
+      }
+      item.physical+=Math.round(Number(lot.quantity)*1000);
+      item.available+=lot.availableQuantity==null?NaN:Math.round(Number(lot.availableQuantity)*1000);
+    }
+    const stock=new Set<string>(), low=new Set<string>();
+    for(const food of foods){
+      const item=byFood.get(food.id)!;
+      if(item.lots.length)stock.add(food.id);
+      if(item.available<Math.round(Number(food.minimumQuantity)*1000))low.add(food.id);
+    }
+    return {byFood,other,stock,low};
+  });
+  const matches=$derived.by(()=>{
     const text=normalizeSearchText(query);
     if(!text)return foods;
     const ranked=matchingFoods(foods,query);
@@ -23,6 +56,18 @@
       food.name,food.sourceId,food.nutritionData?.openFoodFacts?.code,food.nutritionData?.openFoodFacts?.brand,
     ].some(value=>value && normalizeSearchText(value).includes(text))));
   });
+  const options=$derived([
+    {key:'all',name:'Sve',count:foods.length},
+    {key:'stock',name:'Na zalihi',count:inventory.stock.size},
+    {key:'low',name:'Ispod minimuma',count:inventory.low.size},
+  ] as const);
+  const results=$derived(!stockKnown || filter==='all'?matches:matches.filter(food=>
+    filter==='stock'?inventory.stock.has(food.id):inventory.low.has(food.id)));
+  function restoreFocus(id:string){
+    if(!lots.some(lot=>lot.id===id)){
+      (document.getElementById('catalog-food-'+selected)??searchField)?.focus({preventScroll:true});
+    }
+  }
   const dateFormat=new Intl.DateTimeFormat('hr-HR',{dateStyle:'medium',timeZone:'Europe/Zagreb'});
   const nutrients=[['protein','Proteini'],['carbs','Ugljikohidrati'],['fat','Masti'],['fiber','Vlakna']] as const;
   function clearSearch(){
@@ -43,22 +88,56 @@
       <button type="button" class="clear" aria-label="Očisti pretragu" onclick={clearSearch}>×</button>
     {/if}
   </div>
+  {#if stockKnown}
+    <div class="filters" role="group" aria-label="Filtriraj po stanju">
+      {#each options.filter(option=>option.key!=='low'||option.count||filter==='low') as option}
+        <button type="button" class="btn" aria-pressed={filter===option.key}
+          onclick={()=>{filter=option.key;selected=''}}>
+          {option.name} <span>{option.count}</span>
+        </button>
+      {/each}
+    </div>
+    {#if inventory.other.length}
+      <details class="other">
+        <summary>Gotove porcije i ostale zalihe · {inventory.other.length}</summary>
+        <FoodStockLots lots={inventory.other} {busy} {save} focusAfterSave={restoreFocus} showNames/>
+      </details>
+    {/if}
+  {:else if !loading}
+    <p role="alert">Stanje zaliha nije dostupno. <button class="btn" type="button" onclick={retry}>Pokušaj ponovno</button></p>
+  {/if}
   <div class="meta">
-    <span>Dodirni ikonu za promjenu.</span>
-    <span role="status">{query.trim()?results.length+' / '+foods.length:''}</span>
+    <span role="status">{query.trim()||filter!=='all'?results.length+' / '+foods.length:''}</span>
   </div>
+  {#if notice && !results.some(food=>food.id===notice?.id)}
+    <p class="confirmation" role="status">{foods.find(food=>food.id===notice?.id)?.name} · {notice.text}</p>
+  {/if}
   {#each results as food (food.id)}
+    {@const item=inventory.byFood.get(food.id)!}
     {@const open=selected===food.id}
     {@const basis=food.nutritionData?.basis==='100ml'?'100 ml':'100 g'}
     {@const unit=food.unit==='piece'?'kom':food.unit}
     <div class="catalog-row" class:expanded={open}>
       <CatalogFoodIcon name={food.name}/>
-      <button type="button" class="identity" aria-expanded={open} aria-label={'Detalji namirnice · '+food.name}
-        onclick={()=>selected=open?'':food.id}>
+      <button type="button" class="identity" id={'catalog-food-'+food.id} aria-expanded={open} aria-label={'Detalji namirnice · '+food.name}
+        aria-describedby={'catalog-reading-'+food.id} onclick={()=>selected=open?'':food.id}>
         <strong>{food.name}</strong>
-        <small>
-          {#if food.nutrients.kcal!=null}{fmt(food.nutrients.kcal,1)} kcal / {basis}
-          {:else}{foodStateLabels[food.state]??food.state} · {unit}{/if}
+        <small class="reading" id={'catalog-reading-'+food.id}>
+          {#if stockKnown}
+            {#if !Number.isFinite(item.physical)}
+              <span class="balance">Na zalihi · različite jedinice</span>
+            {:else if item.physical>0}
+              <span class="balance">Na zalihi <span class="amount">{fmt(item.physical/1000,3)} {unit}</span></span>
+              {#if item.available!==item.physical}
+                <span>Raspoloživo {Number.isFinite(item.available)?fmt(item.available/1000,3)+' '+unit:'—'}</span>
+              {/if}
+            {:else}<span>Bez zalihe</span>{/if}
+            {#if inventory.low.has(food.id)}
+              <span class="low">Ispod minimuma od {fmt(food.minimumQuantity,3)} {unit}</span>
+            {/if}
+          {/if}
+          {#if food.nutrients?.kcal!=null}{fmt(food.nutrients.kcal,1)} kcal / {basis}
+          {:else if food.state}{foodStateLabels[food.state]??food.state}{/if}
         </small>
       </button>
       <button type="button" class="btn replenish" disabled={busy||loading} aria-haspopup="dialog"
@@ -68,10 +147,13 @@
       {#if notice?.id===food.id}<span class="confirmation" role="status">{notice.text}</span>{/if}
       {#if open}
         <div class="info">
+          {#if stockKnown && item.lots.length}
+            <FoodStockLots lots={item.lots} {busy} {save} focusAfterSave={restoreFocus}/>
+          {/if}
           <strong>Vrijednosti na {basis}</strong>
           <dl>
             {#each nutrients as [key,label]}
-              <div><dt>{label}</dt><dd>{food.nutrients[key]==null?'—':fmt(food.nutrients[key],3)+' g'}</dd></div>
+              <div><dt>{label}</dt><dd>{food.nutrients?.[key]==null?'—':fmt(food.nutrients[key],3)+' g'}</dd></div>
             {/each}
           </dl>
           <p>Jedinica zalihe · {unit} · {foodStateLabels[food.state]??food.state}</p>
@@ -83,7 +165,7 @@
       {/if}
     </div>
   {:else}
-    <p class="quiet">{loading?'Učitavam namirnice…':foods.length?'Nema rezultata za tu pretragu.':'Katalog je prazan.'}</p>
+    <p class="quiet">{loading?'Učitavam namirnice…':foods.length?(query.trim()?'Nema rezultata za tu pretragu.':'Nema namirnica za ovaj filtar.'):'Katalog je prazan.'}</p>
   {/each}
 </details>
 
@@ -95,7 +177,16 @@
   .search input::-webkit-search-cancel-button {display:none}
   .clear,.identity {border:none;background:none;cursor:pointer;color:inherit;font:inherit}
   .clear {position:absolute;right:2px;height:44px;width:44px;font-size:1.45rem;border-radius:10px}
-  .meta {display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;color:var(--muted);font-size:var(--text-detail);margin-block:10px 6px}
+  .filters,.reading {display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+  .filters {margin-top:10px;gap:6px}
+  .filters button {font-size:var(--text-detail);padding:6px 10px;min-height:44px}
+  .filters button[aria-pressed=true] {border-color:var(--cyan);background:var(--surface-hi);color:var(--cyan)}
+  .filters span {margin-left:3px;font-weight:650;font-variant-numeric:tabular-nums}
+  .amount {display:inline-block;max-width:100%}
+  .balance {font-weight:650;color:var(--cyan);font-variant-numeric:tabular-nums}
+  .low {color:var(--amber)}
+  .other {margin-block:12px}
+  .meta {color:var(--muted);font-size:var(--text-detail);margin-block:7px}
   .catalog-row {display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;
     padding-block:10px;border-top:1px solid var(--line);overflow-wrap:anywhere}
   .identity {display:grid;grid-template-columns:minmax(0,1fr) 10px;align-items:center;gap:3px 12px;
@@ -108,7 +199,7 @@
   small,.info p,dt {color:var(--muted)}
   .replenish {font-weight:600;white-space:nowrap}
   .confirmation,.info {grid-column:1/-1}
-  .confirmation {color:var(--cyan)}
+  .confirmation {color:var(--cyan);overflow-wrap:anywhere}
   .info {background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:12px}
   dl {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
   dd {margin:3px 0 0;font-weight:650;font-variant-numeric:tabular-nums}
@@ -120,7 +211,9 @@
     dl {grid-template-columns:repeat(2,minmax(0,1fr))}
   }
   @container(max-width:19rem){
+    .filters button {font-size:.8rem;padding:5px 7px}
     .replenish span {display:none}
     .identity {padding-inline-end:0;gap:4px}
+    .filters button:last-child:nth-child(3){flex:auto}
   }
 </style>

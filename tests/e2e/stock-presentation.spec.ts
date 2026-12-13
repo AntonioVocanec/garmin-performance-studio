@@ -23,28 +23,28 @@ async function showInventory(page:Page) {
     return key in data && request.method()==='GET' ? route.fulfill({json:{ok:true,data:data[key]}}) : route.fulfill({status:404});
   });
   await page.goto('/#nutrition-inventory');
-  await expect(page.locator('.stock-cards > li')).toHaveCount(4);
+  await expect(page.locator('.catalog-row')).toHaveCount(2);
 }
 
 test('both inventory sections align, preserve touch targets and use the new recipe action style',async({page})=>{
   await showInventory(page);
   const sections=page.locator('.stock-panel');
-  await expect(sections.locator('.stock-count')).toHaveText(['2','2']);
+  await expect(page.locator('.catalog-row .balance').first()).toHaveText(/230,833\s*g/);
+  await page.locator('[href="#nutrition-catalog-supplements"]').click();
+  await expect(sections.locator('.stock-count')).toHaveText('2');
   await expect(page.locator('.bottles .balance')).toHaveText(['0 tabl.','Zaliha se ne prati']);
-  await expect(page.locator('.food-lots .balance').first()).toHaveText(/230,833\s*g/);
   const buttons=sections.locator('header button');
-  await expect(buttons).toHaveCount(0);
   for(const width of [320,360,390,430,768,862,1152,1366,1920]){
     await page.setViewportSize({width,height:900});
     await expect.poll(()=>sections.evaluateAll(els=>{
-      const cards=els.map(el=>el.querySelector('.stock-cards > li')!.getBoundingClientRect());
-      const tools=els.flatMap(el=>Array.from(el.querySelectorAll('header button,summary,button.stock-actions')));
+      const cards=els.flatMap(el=>Array.from(el.querySelectorAll('.stock-cards > li'),c=>c.getBoundingClientRect()));
+      const tools=els.flatMap(el=>Array.from(el.querySelectorAll('header button,summary,button.replenish')));
       const img=els[0].querySelector('.preview img')!.getBoundingClientRect();
       const frame=els[0].querySelector('.preview')!.getBoundingClientRect();
       return Math.abs(cards[0].width-cards[1].width)<1 && img.top>=frame.top && img.bottom<=frame.bottom &&
         tools.every(el=>el.getBoundingClientRect().height>=44 && el.scrollWidth<=el.clientWidth+1) &&
         els.every(el=>el.scrollWidth<=el.clientWidth+1) &&
-        (innerWidth>=1366 ? Math.abs(cards[0].y-cards[1].y)<1 : cards[0].x===cards[1].x);
+        Math.abs(cards[0].y-cards[1].y)<1;
     }),{message:'inventory at '+width+'px'}).toBe(true);
   }
   const actionStyle=(el:Element)=>{
@@ -69,10 +69,11 @@ test('inventory buttons and product previews return keyboard focus to the right 
   await page.setViewportSize({width:390,height:844});
   await showInventory(page);
   for(const [path,name,title] of [
-    ['inventory','Fotografije · Magnezij','Magnezij'],['inventory','Detalji i radnje','Detalji zalihe'],
+    ['catalog-supplements','Fotografije · Magnezij','Magnezij'],['inventory','Detalji i radnje','Detalji zalihe'],
     ['catalog','Zaprimi namirnicu','Prijem namirnica'],['catalog-supplements','Unesi ručno','Novi dodatak prehrani'],
   ]){
     await page.goto('/#nutrition-'+path);
+    if(path==='inventory')await page.locator('.catalog-row .identity').first().click();
     const button=page.getByRole('button',{name,exact:true}).first();
     await button.focus();
     await button.press('Enter');

@@ -22,16 +22,17 @@ export const nutritionGroups = [
     ],
   },
   {
-    label: "Zalihe",
-    primary: { id: "nutrition-inventory", label: "Stanje zaliha" },
+    label: "Katalog",
+    primary: { id: "nutrition-catalog", label: "Namirnice" },
     secondary: [
-      { id: "nutrition-catalog", label: "Katalog" },
+      { id: "nutrition-catalog-supplements", label: "Dodaci prehrani" },
       { id: "nutrition-inventory-history", label: "Povijest" },
     ],
   },
 ];
 
 const sectionAliases: Record<string, string> = {
+  "nutrition-inventory": "nutrition-catalog",
   "nutrition-planner": "nutrition-consumption",
   "nutrition-shopping": "nutrition-consumption",
   "nutrition-diary": "nutrition-overview",
@@ -41,7 +42,6 @@ const legacyKitchenSections = ["nutrition-prep", "nutrition-portions"];
 
 export const nutritionSectionIds = [
   ...legacyKitchenSections,
-  "nutrition-catalog-supplements",
   ...nutritionGroups.flatMap(({ primary, secondary }) => [primary.id, ...secondary.map(({ id }) => id)]),
   ...Object.keys(sectionAliases),
 ];
@@ -52,12 +52,7 @@ export function nutritionViewForHash(hash: string) {
   return section.slice("nutrition-".length);
 }
 
-export function nutritionNavigationId(id: string) {
-  return id === "nutrition-catalog-supplements" ? "nutrition-catalog" : id;
-}
-
-export function nutritionGroupFor(id: string) {
-  const sectionId = nutritionNavigationId(id);
+export function nutritionGroupFor(sectionId: string) {
   const section = legacyKitchenSections.includes(sectionId) ? "nutrition-recipes" : sectionAliases[sectionId] ?? sectionId;
   return nutritionGroups.find(({ primary, secondary }) =>
     primary.id === section || secondary.some(({ id }) => id === section),

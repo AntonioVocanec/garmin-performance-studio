@@ -6,10 +6,10 @@ test.use({serviceWorkers:'block'});
 test('kitchen and stock deep links fetch only the resources each page needs',async({page})=>{
   await mockDashboardApi(page);
   const resources:Record<string,string[]>={
-    inventory:['foods','inventory','supplements/catalogue'],
+    inventory:['foods','inventory'],
     consumption:['inventory/consumption'],
     shopping:['inventory/consumption'],
-    catalog:['foods'],
+    catalog:['foods','inventory'],
     'catalog-supplements':['supplements/catalogue'],
     'inventory-history':['inventory/history'],
     recipes:['foods','recipes','inventory','profile'],
@@ -35,7 +35,7 @@ test('kitchen and stock deep links fetch only the resources each page needs',asy
     await page.goto('/?entry='+section+'#nutrition-'+section);
     await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
     if(section==='shopping')await expect(page.getByRole('region',{name:'Potrošnja u 30 dana'})).toBeVisible();
-    if(section==='inventory'||section==='catalog-supplements')await expect(page.getByText('Nema spremljenih dodataka.')).toBeVisible();
+    if(section==='catalog-supplements')await expect(page.getByText('Nema spremljenih dodataka.')).toBeVisible();
     await expect(page.locator('.nutrition [role=alert]:visible')).toHaveCount(0);
     expect([...calls].sort(),section).toEqual([...expected].sort());
   }
@@ -54,12 +54,12 @@ test('back navigation loads each list once and a manual refresh bypasses the sha
     await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
   };
   await page.goto('/#nutrition-catalog');
-  await ready('Katalog namirnica');
+  await ready('Katalog i zalihe');
   await page.locator('.nutrition-subnav [href="#nutrition-inventory-history"]').click();
-  await ready('Povijest inventara');
+  await ready('Povijest zaliha');
   await page.goBack();
-  await ready('Katalog namirnica');
-  expect(calls).toEqual(['foods','inventory/history','foods']);
+  await ready('Katalog i zalihe');
+  expect(calls.sort()).toEqual(['foods','foods','inventory','inventory','inventory/history']);
   await page.locator('.quick-nav [href="#nutrition-recipes"]').click();
   await ready('Recepti');
   await expect(page.getByRole('button',{name:'Osvježi prehranu'})).toHaveCount(0);
@@ -103,7 +103,9 @@ test('stock thresholds use exact thousandths today and portions use the selected
   await expect(card).toContainText('0 raspoloživih porcija');
   await expect(card).toContainText('Fizički na stanju sada 2');
   await expect(card.getByRole('link')).toHaveCount(0);
-  await page.locator('.quick-nav [href="#nutrition-inventory"]').click();
-  const warnings=page.locator('.nutrition-stock-alerts strong');
+  await page.locator('.quick-nav [href="#nutrition-catalog"]').click();
+  await expect(page.locator('.catalog-row .balance')).toHaveText('Na zalihi 4 g');
+  await page.getByRole('button',{name:/Ispod minimuma/}).click();
+  const warnings=page.locator('.catalog-row .identity strong');
   await expect(warnings).toHaveText(['Riža']);
 });

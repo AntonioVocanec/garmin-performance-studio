@@ -17,6 +17,7 @@ test('catalog searches a large local collection and opens only the selected decl
   Object.assign(foods[0],{nutritionData:{openFoodFacts:{brand:'Mljekara',code:'8881230456789'}}});
   foods[90].name='Lješnjaci i čokolada '+ 'proizvod'.repeat(12);
   Object.assign(foods[90],{nutritionData:{usda:{description:'Organic hazelnuts'}}});
+  await page.route('**/api/nutrition/inventory',route=>route.fulfill({json:{ok:true,data:[]}}));
   let reads=0;
   await page.route('**/api/nutrition/foods',route=>{
     reads++;
@@ -86,6 +87,7 @@ test('catalog replenishment and explicit edit change the selected food only, kee
   const search=page.getByRole('searchbox',{name:'Pretraži katalog'});
   await search.fill(prefix);
   const row=page.locator('.catalog-row').filter({hasText:second.name});
+  await page.getByRole('button',{name:/Ispod minimuma/}).click();
   await row.getByRole('button',{name:/Dopuni zalihu/}).click();
   const receipt=page.getByRole('dialog',{name:'Prijem namirnica'});
   await expect(receipt.getByRole('combobox',{name:'Namirnica',exact:true})).toHaveCount(0);
@@ -94,7 +96,12 @@ test('catalog replenishment and explicit edit change the selected food only, kee
   await receipt.getByLabel('Lokacija').selectOption('fridge');
   await receipt.getByRole('button',{name:'Potvrdi prijem'}).click();
   await expect(receipt).toBeHidden();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByText(/Zaprimljeno 250,5 ml/)).toBeVisible();
+  await page.getByRole('button',{name:/Na zalihi/}).click();
+  await expect(row.locator('.balance')).toHaveText('Na zalihi 250,5 ml');
   await expect(row).toContainText('Zaprimljeno 250,5 ml');
+  await page.locator('.filters button').first().click();
   await expect(search).toHaveValue(prefix);
   const inventory=(await (await request.get('/api/nutrition/inventory')).json()).data;
   expect(inventory.filter((lot:{food_id:string})=>[first.id,second.id].includes(lot.food_id)))

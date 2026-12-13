@@ -115,10 +115,10 @@ test('each nutrition subsection and each local recovery tab keeps its own select
   await expect(page.getByRole('button',{name:'Popisi za kupovinu'})).toHaveCount(0);
   for(const key of ['recipes','ai-recipes','inventory','catalog','catalog-supplements','inventory-history']){
     await page.goto('/#nutrition-'+key);
-    const current=page.locator((key==='catalog-supplements'?'.catalog-switch':'.nutrition-subnav')+' [aria-current=page]');
-    await expect(current).toHaveAttribute('href','#nutrition-'+key);
+    const current=page.locator('.nutrition-subnav'+' [aria-current=page]');
+    await expect(current).toHaveAttribute('href','#nutrition-'+(key==='inventory'?'catalog':key));
     await suspend(page);await resume(page);await page.reload();
-    await expect(current).toHaveAttribute('href','#nutrition-'+key);
+    await expect(current).toHaveAttribute('href','#nutrition-'+(key==='inventory'?'catalog':key));
   }
   await page.goto('/#view-lab');
   for(const key of ['sleep','recovery','stress','baseline']){

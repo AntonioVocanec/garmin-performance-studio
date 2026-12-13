@@ -681,7 +681,7 @@ export async function openNutritionSection(page: Page, section: string) {
     await page.goto("/#nutrition-" + section);
     return;
   }
-  const parent = ({ "ai-recipes": "recipes", catalog: "inventory", "inventory-history": "inventory" } as Record<string, string>)[section];
+  const parent = ({ "ai-recipes": "recipes", "catalog-supplements": "catalog", "inventory-history": "catalog" } as Record<string, string>)[section];
   if (parent) {
     const primary = page.locator(`.quick-nav a[href="#nutrition-${parent}"]`);
     if (await primary.getAttribute("aria-current") !== "location") await primary.click();

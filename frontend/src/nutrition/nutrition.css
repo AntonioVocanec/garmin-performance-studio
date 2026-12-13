@@ -143,23 +143,6 @@
   border: 0;
   padding: 0;
 }
-.nutrition-stock-alerts {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.nutrition-stock-alerts li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-  overflow-wrap: anywhere;
-}
-.nutrition-stock-alerts span {
-  color: var(--muted);
-}
 .nutrition-dialog {
   width: min(640px, calc(100% - 24px));
   max-height: calc(100% - 32px);

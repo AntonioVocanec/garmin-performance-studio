@@ -11,7 +11,7 @@
  import SupplementDialog from './SupplementDialog.svelte';
  import SupplementProductEditor from './SupplementProductEditor.svelte';
 
- let {catalog,sourceRefresh}:{catalog:boolean;sourceRefresh:number}=$props();
+ let {sourceRefresh}:{sourceRefresh:number}=$props();
  let query=$state(''), stockError=$state('');
  let bottles=$state<Bottle[]>([]), loading=$state(false), error=$state('');
  let editor=$state<{bottle?:Bottle;photos?:boolean}|null>(null);
@@ -21,7 +21,7 @@
  let frame=$state<HTMLDivElement>();
  const visible=$derived.by(()=>{
   const search=normalizeSearchText(query);
-  if(!catalog||!search)return bottles;
+  if(!search)return bottles;
   const terms=search.split(' ');
   return bottles.filter(({declaration:d})=>{
    const text=normalizeSearchText([d.name,d.brand,...d.ingredients.map(item=>item.name)].join(' '));
@@ -56,12 +56,11 @@
   finally{if(!signal.aborted)loading=false}
  }
  onMount(()=>{
-  if(catalog)editor=takeCheckpoint<NonNullable<typeof editor>>('supplement-editor')??null;
-  const stop=catalog?captureOnBackground('supplement-editor',()=>editor):undefined;
-  return ()=>{stop?.();request?.abort()};
+  editor=takeCheckpoint<NonNullable<typeof editor>>('supplement-editor')??null;
+  const stop=captureOnBackground('supplement-editor',()=>editor);
+  return ()=>{stop();request?.abort()};
  });
  $effect(()=>{
-  // The dashboard refresh updates both stock sections, including an open catalog.
   void sourceRefresh;
   void load();
  });
@@ -103,8 +102,8 @@
   <button class="nutrition-create" type="button" aria-haspopup="dialog" onclick={()=>editor={}}><AddLabel label="Unesi ručno"/></button>
 {/snippet}
 
-<StockSection kind="supplement" count={loading||error?null:visible.length} actions={catalog?createProduct:undefined}>
- {#if catalog && bottles.length}
+<StockSection count={loading||error?null:visible.length} actions={createProduct}>
+ {#if bottles.length}
   <input type="search" aria-label="Pretraži dodatke prehrani" placeholder="Naziv, brend ili sastojak" bind:value={query}/>
  {/if}
  {#if loading}<p role="status">Učitavam dodatke…</p>
@@ -136,14 +135,12 @@
       <span class="balance" class:untracked={bottle.stock===null} class:depleted={bottle.stock!==null&&Number(bottle.stock)===0}>{bottle.stock===null?'Zaliha se ne prati':fmt(bottle.stock,3)+' '+supplementUnits[bottle.declaration.unit]}</span>
      </div>
      <small class="stock-note">{supplementStrength(bottle.declaration)}</small>
-     {#if catalog}
-      <button class="btn replenish" type="button" aria-haspopup="dialog" aria-label={(bottle.stock===null?'Prati zalihu':'Dopuni zalihu')+' · '+bottle.declaration.name}
-        onclick={()=>openStock(bottle,bottle.stock===null?'enable':'add')}>
-       {bottle.stock===null?'Prati zalihu':'+ Dopuni'}
-      </button>
-     {/if}
+     <button class="btn replenish" type="button" aria-haspopup="dialog" aria-label={(bottle.stock===null?'Prati zalihu':'Dopuni zalihu')+' · '+bottle.declaration.name}
+       onclick={()=>openStock(bottle,bottle.stock===null?'enable':'add')}>
+      {bottle.stock===null?'Prati zalihu':'+ Dopuni'}
+     </button>
      <details class="stock-actions">
-      <summary>{catalog?'Detalji i radnje':'Deklaracija'}</summary>
+      <summary>Detalji i radnje</summary>
       <strong>Porcija i sastojci</strong>
       <p>Porcija {fmt(bottle.declaration.servingSize,3)} {supplementUnits[bottle.declaration.unit]} · količine {({unit:'po jedinici',serving:'po porciji','100g':'na 100 g','100ml':'na 100 ml'})[bottle.declaration.basis]}</p>
       <ul>
@@ -155,14 +152,12 @@
         </li>
        {/each}
       </ul>
-      {#if catalog}
-       <div class="actions">
-        {#if bottle.stock!==null}
-         <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>openStock(bottle,'set')}>Ispravi stanje</button>
-        {/if}
-        <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>editor={bottle}}>Ažuriraj deklaraciju</button>
-       </div>
-      {/if}
+      <div class="actions">
+       {#if bottle.stock!==null}
+        <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>openStock(bottle,'set')}>Ispravi stanje</button>
+       {/if}
+       <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>editor={bottle}}>Ažuriraj deklaraciju</button>
+      </div>
      </details>
     </li>
    {/each}
@@ -170,8 +165,8 @@
  {/if}
 </StockSection>
 
-{#if catalog && editor}<SupplementProductEditor initial={editor.bottle} photos={editor.photos} close={()=>editor=null} saved={bottle=>{if(!editor?.bottle)query='';update(bottle);editor=null}}/>{/if}
-{#if catalog && stock}
+{#if editor}<SupplementProductEditor initial={editor.bottle} photos={editor.photos} close={()=>editor=null} saved={bottle=>{if(!editor?.bottle)query='';update(bottle);editor=null}}/>{/if}
+{#if stock}
  <SupplementDialog title={stock.mode==='add'?'Dodaj na zalihu':stock.mode==='set'?'Ispravi stanje':'Prati zalihu'} {busy} close={()=>stock=null}>
   <p>{stock.bottle.declaration.name} · {stock.bottle.stock===null?'stanje nije praćeno':fmt(stock.bottle.stock,3)+' '+supplementUnits[stock.bottle.declaration.unit]}</p>
   <form class="nutrition-form" onsubmit={saveStock}>

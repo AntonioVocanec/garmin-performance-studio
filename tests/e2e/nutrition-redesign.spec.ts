@@ -74,8 +74,8 @@ for (const width of [390, 1440]) {
     expect(diary.entries.filter((entry: {name:string}) => entry.name === recipeName)).toHaveLength(1);
     await expect(nutrition.getByRole('heading', { name: 'Upozorenja zaliha' })).toHaveCount(0);
     await expect(nutrition.getByRole('heading', { name: 'Meal Prep i plan' })).toHaveCount(0);
-    await openNutritionSection(page, 'inventory');
-    const alerts = nutrition.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Upozorenja zaliha' }) });
+    await openNutritionSection(page, 'catalog');
+    const alerts = nutrition.locator('.catalog-row').filter({ has: page.locator('.low') });
     await expect(alerts.getByText(foodName, { exact: true })).toBeVisible();
     await page.locator('#date').fill('2020-01-01');
     await page.locator('#date').dispatchEvent('change');
@@ -103,10 +103,10 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
     ['prep','Kuhinja','Meal Prep'],
     ['portions','Kuhinja','Gotove porcije'],
     ['ai-recipes','Kuhinja','AI recepti'],
-    ['inventory','Zalihe','Zalihe'],
-    ['catalog','Zalihe','Katalog namirnica'],
-    ['catalog-supplements','Zalihe','Katalog dodataka'],
-    ['inventory-history','Zalihe','Povijest inventara'],
+    ['inventory','Katalog','Katalog i zalihe'],
+    ['catalog','Katalog','Katalog i zalihe'],
+    ['catalog-supplements','Katalog','Katalog i zalihe'],
+    ['inventory-history','Katalog','Povijest zaliha'],
     ['shopping','Potrošnja','Potrošnja zaliha'],
   ];
   for (const [section, group, title] of expected) {
@@ -117,7 +117,7 @@ test('nutrition navigation keeps legacy deep links and restores the correct grou
       await expect(page.locator('.nutrition-subnav')).toHaveCount(0);
     }
     if(section==='trends')await expect(page.locator('.nutrition-subnav')).toHaveCount(0);
-    await expect(navigation.getByRole('link')).toHaveText(['Moj dan','Trendovi','Potrošnja','Kuhinja','Zalihe']);
+    await expect(navigation.getByRole('link')).toHaveText(['Moj dan','Trendovi','Potrošnja','Kuhinja','Katalog']);
     await expect(navigation.getByRole('link', { name: group })).toHaveAttribute('aria-current','location');
   }
 

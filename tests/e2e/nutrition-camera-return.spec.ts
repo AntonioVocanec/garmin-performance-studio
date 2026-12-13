@@ -7,8 +7,7 @@ test('Cancelling the in-app camera leaves each photo flow open',async({page})=>{
  await mockDashboardApi(page);
  await mockCamera(page);
  await page.goto('/#nutrition-overview');
- await page.locator('.quick-nav a[href="#nutrition-inventory"]').click();
- await page.locator('.nutrition-subnav [href="#nutrition-catalog"]').click();
+ await page.locator('.quick-nav a[href="#nutrition-catalog"]').click();
  await page.locator('[href="#nutrition-catalog-supplements"]').click();
  await page.getByRole('button',{name:'Dodaj fotografije deklaracije'}).click();
  const supplement=page.getByRole('dialog',{name:'Novi dodatak prehrani'});
