@@ -131,7 +131,11 @@ export interface Recipe extends NutritionComparison {aiReviewNotes?:string|null;
 export interface Lot {availableQuantity?:string;receivedOn?:string|null;dateKnown?:boolean;id:string;food_id:string|null;batch_id:string|null;name:string;quantity:string;unit:string;location:string;version:number}
 export interface DiaryPlan {version:number;recipeVersionId:string;status:'planned'|'prepared'|'consumed'|'skipped';linkedToShopping:boolean}
 export interface PlanHistoryItem {id:string;name:string;meal:string;quantity:string;plan:DiaryPlan}
-export interface Entry {macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
+export interface MicroGap {
+  name:string; missing:string[]; fdcId?:string;
+  referenceId?:number; estimates?:Record<string,string>;
+}
+export interface Entry {microGaps?:MicroGap[];macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
 export interface Diary extends NutritionComparison {
   macroInfo?:MacroInfo; mealMacros?:Record<string,MacroInfo>;

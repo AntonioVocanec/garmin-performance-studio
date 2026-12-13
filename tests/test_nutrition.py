@@ -1003,6 +1003,46 @@ class NutritionTests(unittest.TestCase):
             expectedVersion=food['version']).model_dump(), food['id'])
         check()
 
+    def test_micro_gaps_trace_exact_ingredients_and_do_not_change_known_totals(self):
+        from nutrition.providers.usda import food_from_usda
+        milk = food_from_usda(dict(fdcId=2102008, description='WHOLE MILK', dataType='Branded',
+            foodNutrients=[dict(nutrient=dict(id=1089, name='Iron, Fe', unitName='mg'), amount=0)]), 2102008, 'label')
+        source = self.service.save_food(milk.model_dump())
+        known = self.service.save_food(Food(name='Declared', source='Test', micronutrients={
+            'Zinc': dict(value=4, unit='mg'), 'Iron': dict(value=2, unit='mg')}).model_dump())
+        recipe = self.service.save_recipe(Recipe(name='Two portions', portions=2, ingredients=[
+            dict(foodId=source['id'], quantity=160), dict(foodId=known['id'], quantity=100)]).model_dump())
+        day = self.service.today()
+        self.service.log('qa-recipe', Log(date=day, meal='lunch', kind='recipe', sourceId=recipe['versionId'],
+                                         quantity=1, consumeInventory=False).model_dump())
+        with self.connection() as db:
+            db.execute('PRAGMA query_only=ON')
+            diary = self.service.diary(db, day)
+            entry, = diary['entries']
+            gap, = entry['microGaps']
+            self.assertEqual(gap, dict(name='WHOLE MILK', fdcId='2102008', missing=['cink:mg'],
+                                       referenceId=171265, estimates={'cink:mg':'0.296'}))
+            self.assertEqual({r['name']:(r['value'], r['partial']) for r in diary['micronutrients']},
+                             {'Cink':('2', True), 'Željezo':('1', False)})
+            self.assertNotIn('microGaps', entry['nutrients'])
+            trend, = self.service.trend_days(db, day, day, recorded_only=True, trend_details=True)
+            self.assertEqual(trend['micronutrients'], diary['micronutrients'])
+
+    def test_micro_estimates_require_verified_identity_basis_and_unit(self):
+        from nutrition.micronutrients import explain_gaps
+        from decimal import Decimal
+        food = dict(name='SUGAR', sourceId='2021609', unit='g', nutritionData=dict(basis='100g',
+                    usda=dict(dataType='Branded', description='SUGAR')))
+        def gap(candidate):
+            e = dict(name='Test', nutrients={})
+            explain_gaps(e, {'magnezij:mg','cink:mg','jod:ug'}, [(candidate, Decimal(50), {'cink:mg'})])
+            return e['microGaps'][0]
+        self.assertEqual(gap(food)['estimates'], {'magnezij:mg':'0'})
+        for change in (dict(sourceId=None), dict(sourceId='999'), dict(unit='piece'), dict(unit='ml'),
+                       dict(state='cooked'), dict(nutritionData={}), dict(nutritionData=dict(
+                       basis='100g', usda=dict(dataType='Branded', description='Something else')))):
+            self.assertNotIn('referenceId', gap(food | change))
+
     def test_usda_micros_restore_missing_fields_for_logged_food_and_recipe_without_edits(self):
         from nutrition.providers.usda import food_from_usda
         obs = [(1170, 'Pantothenic acid', 'mg', 1.5), (1176, 'Biotin', 'µg', 0),

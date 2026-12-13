@@ -9,7 +9,7 @@ from .models import OPTIONAL_MEALS, RECIPE_DETAIL_FIELDS
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
 from .availability import lot_availability, available_lots
-from .micronutrients import food_micros, combine_micros, scale_micros, identified_micros, recipe_detail_nutrients, declared_micros
+from .micronutrients import food_micros, combine_micros, scale_micros, identified_micros, recipe_detail_nutrients, declared_micros, explain_gaps
 
 
 def frozen_foods(db, recipe_version_id):
@@ -1062,7 +1062,7 @@ class NutritionService:
         return masses
 
     @staticmethod
-    def _recorded_micros(db, entries, frozen):
+    def _recorded_micros(db, entries, frozen, *, explain=False):
         """One read path for diary entries and trends, always using the logged versions."""
         masses = NutritionService._archived_unit_masses(db, entries)
         versions = {(e['nutrients'].get('provenance') or {}).get('nutritionVersionId')
@@ -1077,23 +1077,33 @@ class NutritionService:
                     (json.dumps(sorted(versions)),)):
                 foods.setdefault((version, food_id), {})[name[6:]] = dict(value=decimal(value), unit=unit)
 
+        coverage = []
         for entry in entries:
             snap = entry['nutrients']
             source = snap.get('provenance') or {}
             quantity = Decimal(str(entry['quantity']))
+            components = []
             stored = identified_micros(snap.get('micronutrients', []))
             recovered = []
             if snap.get('sourceKind') == 'food':
                 key = (source.get('nutritionVersionId'), snap.get('sourceId'))
                 grams = source.get('gramsPerUnit') or masses.get((*key, entry['unit']))
-                recovered = food_micros(dict(unit=entry['unit'], gramsPerUnit=grams, micronutrients=foods.get(key, {}),
-                                             nutritionData=source.get('nutritionData')), quantity)
+                food = dict(unit=entry['unit'], gramsPerUnit=grams, micronutrients=foods.get(key, {}),
+                            nutritionData=source.get('nutritionData'), sourceId=source.get('sourceId'),
+                            state=source.get('state'), name=entry.get('name'))
+                recovered = food_micros(food, quantity)
+                if explain:
+                    components.append((food, quantity, set()))
             elif entry['unit'] == 'portion':
                 parts = fiber.ingredients(snap, *frozen)
                 if parts:
                     count, ingredients = parts
-                    recovered = scale_micros(combine_micros([food_micros(food, weight)
-                        for food, weight in ingredients]), quantity, count)
+                    readings = [food_micros(food, weight) for food, weight in ingredients]
+                    recovered = scale_micros(combine_micros(readings), quantity, count)
+                    if explain:
+                        for (food, weight), rows in zip(ingredients, readings):
+                            known = {row['key'] for row in identified_micros(rows)}
+                            components.append((food, weight * quantity / count, known))
             # Restore gaps only. An explicit snapshot (including zero) takes precedence.
             values = {row['key']: row for row in stored}
             for row in identified_micros(recovered):
@@ -1101,9 +1111,13 @@ class NutritionService:
                 if old is None or (old['partial'] and row.get('covered', 0) > old.get('covered', 0)):
                     values[row['key']] = row
             entry['micronutrients'] = list(values.values())
+            if explain:
+                coverage.append((entry, components, {k for k, row in values.items() if not row['partial']}))
             if snap.get('photoEstimate'):
                 for row in entry['micronutrients']:
                     row['estimated'] = True
+
+        return coverage
 
     @staticmethod
     def _recorded_quality(entries, summary):
@@ -1180,14 +1194,19 @@ class NutritionService:
         supplements = daily_supplements(db, day)
         frozen = fiber.frozen_data(db, entries, include_macros=True)
         macros.annotate(db, entries, frozen=frozen)
-        self._recorded_micros(db, entries[:logged_count], frozen)
+        coverage = self._recorded_micros(db, entries[:logged_count], frozen, explain=True)
         micro_parts = [e['micronutrients'] for e in entries[:logged_count]]
+        recorded_micros = diary_micros(micro_parts, supplements)
+        partial = {row['key'] for row in recorded_micros if row['partial']}
+        for entry, components, complete in coverage:
+            if partial - complete:
+                explain_gaps(entry, partial - complete, components)
         # Keep the existing plan-inclusive contract for the planner, calendar and meals.
         if logged_count != len(entries):
             logged = entries[:logged_count]
             actual = self._diary_totals(day, [e['nutrients'] for e in logged], False, {})
             totals['recorded'] = {key: actual[key] for key in ('nutrients', 'comparableNutrients', 'carbComparison')}
-            totals['recorded']['micronutrients'] = diary_micros(micro_parts, supplements)
+            totals['recorded']['micronutrients'] = recorded_micros
             micro_parts.extend(e['micronutrients'] for e in entries[logged_count:])
             totals['recorded']['fiberInfo'] = fiber.aggregate(logged, actual['nutrients']['fiber'])
             totals['recorded']['mealFiber'] = fiber.meal_totals(logged)
@@ -1201,7 +1220,7 @@ class NutritionService:
         return {**totals, **(macros.diary_totals(entries) if entries else {}),
                 'fiberInfo': fiber.aggregate(entries, totals['nutrients']['fiber']),
                 **({'mealFiber': meals} if meals else {}),
-                'entries': entries, 'micronutrients': diary_micros(micro_parts, supplements),
+                'entries': entries, 'micronutrients': recorded_micros if logged_count == len(entries) else diary_micros(micro_parts, supplements),
                 **({'supplements': supplements} if supplements else {}),
                 'mealPhotos': {meal: ids[0] for meal, ids in photos.items()}, 'mealPhotoGallery': photos, 'mealPhotoLimit': PHOTO_LIMIT,
                 **({'planHistory': plan_history} if plan_history else {})}

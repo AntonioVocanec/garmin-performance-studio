@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MicroGaps from './MicroGaps.svelte';
   import type {SupplementalMicronutrient} from '../lib/supplements';
   import {fmt, fmtMicronutrient, mealLabels, type Entry, type MicronutrientTotal} from '../lib/nutritionApi';
 
@@ -141,6 +142,9 @@
                 <span>Hrana <b>{item.sources.food===null?'—':amount({value:item.sources.food,unit:item.unit})}</b></span>
                 <span>Dodaci <b>{item.sources.supplements===null?(item.sources.supplementUnknown?'količina nepoznata':'—'):amount({value:item.sources.supplements,unit:item.unit})}{#if item.sources.supplements!==null && item.sources.supplementUnknown} + nepoznata količina{/if}</b></span>
               </div>
+            {/if}
+            {#if item.partial}
+              <MicroGaps {entries} nutrient={nutrientKey(item)} unit={item.unit} {labels} unknownDose={item.sources?.supplementUnknown}/>
             {/if}
             {#if forms.some(form=>form.sources?.products.length)}
               <div class="diary-sources">

@@ -1,6 +1,7 @@
 """Recorded micronutrient totals and coverage."""
 from decimal import Decimal
 from .engine import nutrition_factor, text
+from .usda_micro_references import PROFILES
 
 IODINE_NAMES = {'iodine, i', 'iodine', 'jod'}
 
@@ -138,6 +139,42 @@ def recipe_detail_nutrients(food, factor, micros):
     if sodium is not None:
         candidates['sodium'] = {Decimal(sodium['value'])}
     return {key: next(iter(values)) for key, values in candidates.items() if len(values) == 1}
+
+
+def explain_gaps(entry, missing, parts):
+    """Describe missing observations separately. References never enter recorded amounts."""
+    gaps = []
+    for food, quantity, known in parts:
+        keys = sorted(missing - known)
+        if not keys:
+            continue
+        data = food.get('nutritionData') or {}
+        usda = data.get('usda') or {}
+        source = str(food.get('sourceId') or '')
+        gap = dict(name=food['name'], missing=keys)
+        gaps.append(gap)
+        if not usda or not source.isascii() or not source.isdecimal():
+            continue
+        gap['fdcId'] = source
+        profile = PROFILES.get(source)
+        if (not profile or (usda.get('dataType'), usda.get('description')) != profile[:2]
+                or data.get('basis') != '100g' or quantity <= 0
+                or food['unit'] not in ('g', 'piece')
+                or any(state == 'cooked' or (state == 'dry' and source not in ('2644283', '2020713'))
+                       for state in (food.get('state'), data.get('state')))
+                or entry['nutrients'].get('photoEstimate')):
+            continue
+        factor = nutrition_factor(quantity, food)
+        if factor is None or factor <= 0:
+            continue
+        _, _, ref, values = profile
+        estimates = {key: text(Decimal(values[key]) * factor) for key in keys if key in values}
+        if estimates:
+            gap.update(referenceId=ref, estimates=estimates)
+    if not gaps and missing:
+        gaps.append(dict(name=entry['name'], missing=sorted(missing)))
+    if gaps:
+        entry['microGaps'] = gaps
 
 
 def scale_micros(items, quantity, base):

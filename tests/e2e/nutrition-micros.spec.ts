@@ -39,3 +39,35 @@ test('daily minerals use recorded food and the taken fraction of a serving only'
     await page.screenshot({path:info.outputPath('micros-'+width+'.png')});
   }
 });
+
+test('daily zinc explains USDA gaps without inflating the logged intake', async ({page},info)=>{
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/diary?*',route=>route.fulfill({json:{ok:true,data:{
+    date:new URL(route.request().url()).searchParams.get('date'),complete:false,targets:{},nutrients:{},
+    micronutrients:[{key:'cink:mg',name:'Cink',group:'minerals',value:'17',unit:'mg',partial:true,
+      sources:{food:'2',supplements:'15',products:[],supplementUnknown:false}}],
+    entries:[{id:'one',meal:'lunch',name:'Zob s mlijekom',quantity:'1',unit:'portion',nutrients:{},
+      microGaps:[{name:'Punomasno mlijeko',fdcId:'2102008',missing:['cink:mg'],referenceId:171265,
+        estimates:{'cink:mg':'0.296'}},{name:'Drugi sastojak',missing:['cink:mg']}]}]
+  }}}));
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('tab',{name:'Vitamini i minerali'}).click();
+  const row=page.locator('.reading summary').filter({hasText:'Cink'});
+  await row.click();
+  const group=page.getByRole('group',{name:'Izvori · Cink'});
+  const more=group.getByRole('button',{name:'Što nedostaje u zbroju?'});
+  await more.press('Enter');
+  await expect(group.getByText('Ručak · Zob s mlijekom')).toBeVisible();
+  await expect(group.getByText('Bez procjene')).toBeVisible();
+  await expect(group.getByRole('link',{name:/Punomasno/})).toHaveAttribute('href',/2102008\/nutrients/);
+  await expect(group.getByRole('link',{name:/0,296 mg/})).toHaveAttribute('href',/171265\/nutrients/);
+  await expect(row).toContainText('≥ 17 mg');
+  for(const width of [320,390,862]){
+    await page.setViewportSize({width,height:844});
+    await row.evaluate(el=>el.scrollIntoView({block:'start'}));
+    await expect.poll(()=>group.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:info.outputPath('gap-'+width+'.png')});
+  }
+  await more.click();
+  await expect(group.getByText('Bez procjene')).toBeHidden();
+});
