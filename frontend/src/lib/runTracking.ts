@@ -222,3 +222,32 @@ export function check(s:Saved,baseline:EvidenceRun,current:EvidenceRun,condition
   const verdict=supports?'Razlike su u skladu s pretpostavkom.':'Razlike idu protiv pretpostavke.';
   return {state:supports?'supports':'contrary',message:values+verdict+' Jedan par ne utvrđuje uzrok.'};
 }
+
+export function parseQuestions(questions:Saved[]){
+  return validate({revision:0,questions}).questions;
+}
+export async function mergeQuestions(questions:Saved[]){
+  const state=get(tracking);
+  if(state.busy||state.error)throw Error();
+  const next=new Map([...state.questions,...parseQuestions(questions)].map(q=>[questionKey(q),q]));
+  if(next.size>maximum)throw Error();
+  if(next.size>state.questions.length)await change('edit',[...next.values()]);
+  if(get(tracking).error)throw Error();
+}
+export type Watch={day:string;id:string;number:number};
+const watchKey='gps.run.intervals.v1';
+export function validWatch(x:Watch){
+  if(!x||typeof x.id!=='string'||!/^[1-9]\d{0,19}$/.test(x.id)||typeof x.day!=='string'||
+    !/^\d{4}-\d\d-\d\d$/.test(x.day)||shift(x.day,0)!==x.day||
+    !Number.isInteger(x.number)||x.number<1||x.number>150)throw Error();
+  return {id:x.id,day:x.day,number:x.number};
+}
+function loadWatch(){
+  try{const item=localStorage.getItem(watchKey);return item?validWatch(JSON.parse(item)):null}catch{return null}
+}
+export const watched=writable<Watch|null>(loadWatch());
+export function setWatch(value:Watch|null){
+  if(value)localStorage.setItem(watchKey,JSON.stringify(validWatch(value)));
+  else localStorage.removeItem(watchKey);
+  watched.set(value);
+}

@@ -1,4 +1,10 @@
 <script lang="ts">
+ import {tick} from 'svelte';
+ let ids=$state<string[]|null>(null),heading=$state<HTMLElement>();
+ export async function focusRuns(keys:string[]){
+  ids=keys;all=false;open=true;await tick();
+  heading?.focus({preventScroll:true});heading?.scrollIntoView({block:'start'});
+ }
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  import {requestJson,DashboardApiError} from '../lib/api';
  import {purposes} from '../lib/runProgression';
@@ -6,7 +12,7 @@
  type Row={id:string;day:string;name:string;title:string|null;distance:number|null;intent:string;manual:boolean;unavailable:boolean};
  let open=$state(false),all=$state(false),loading=$state(false),failed=$state(false),retry=$state(0);
  let rows=$state.raw<Row[]>([]),busy=$state(false),message=$state(''),draft=$state<Record<string,string>>({});
- const visible=$derived(rows.filter(r=>all||r.manual||r.intent==='undecided'));
+ const visible=$derived(rows.filter(r=>ids?ids.includes(r.id):all||r.manual||r.intent==='undecided'));
  $effect(()=>{
    refresh;retry;
    if(!open)return;
@@ -37,14 +43,15 @@
  }
 </script>
 <details bind:open class="prior-purpose">
- <summary>Namjena ranijih trčanja <span>90 dana</span></summary>
+ <summary bind:this={heading}>Namjena ranijih trčanja <span>90 dana</span></summary>
  {#if open}
-  <label><input type="checkbox" bind:checked={all}/> Prikaži i automatski prepoznate treninge</label>
+  {#if ids}<p>Odabrani raspon · {ids.length} <button class="btn" onclick={()=>ids=null}>Vrati cijeli popis</button></p>
+  {:else}<label><input type="checkbox" bind:checked={all}/> Prikaži i automatski prepoznate treninge</label>{/if}
   {#if message}<p role="status">{message}</p>{/if}
   {#if failed}<p role="alert">Popis nije dostupan. <button class="btn" onclick={()=>retry++}>Ponovi dohvat</button></p>
   {:else if loading}<p>Osvježavam ranija trčanja…</p>
   {:else}
-   <small>Nepotvrđena namjena · {rows.filter(r=>r.intent==='undecided').length} od {rows.length}. Potvrdi samo namjenu koju poznaješ. Raspored blokova ostaje nepromijenjen.</small>
+   <small>Nepotvrđena namjena · {(ids?visible:rows).filter(r=>r.intent==='undecided').length} od {ids?visible.length:rows.length}. Potvrdi samo namjenu koju poznaješ. Raspored blokova ostaje nepromijenjen.</small>
    {#each visible as r (r.id)}
     <article>
      <div><b>{r.day} · {r.distance==null?'—':fmt(r.distance/1000,2)+' km'}</b>

@@ -1,27 +1,37 @@
 <script lang="ts">
+ import RunRepeats,{type Series,type Fuel} from './RunRepeats.svelte';
  import {analytics,numberText as fmt,hoursMinutes} from '../lib/analyticsApi';
  import {roles,extent,formatPace,type Block} from '../lib/runProgression';
  import {shortDay,type Group,type Run} from '../lib/trainingFuel';
  import type {SharedConditions} from './RunConditions.svelte';
 
- type Actual=Block&{seconds:number;pulse:number|null;pace:number;plannedEnd?:number;target?:number|null};
+ type Actual=Block&{seconds:number;pulse:number|null;pace:number|null;plannedEnd?:number;target?:number|null};
  type Pair={day:string;pulse:number;pace:number;ascent:number;sleep:number|null;load:number|null;diary:string|null;carbs:number|null};
- type Review={ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];finish:null|{
-   start:number;end:number;partial:boolean;pair:Pair|null}};
- let {run,group,insight,refresh,sleep,load,carbGap,matchedDays,eligible,inspect,openDiary}:{
-   run:Run;group?:Group;insight:SharedConditions|null;refresh:number;sleep:number|null;load:number|null;
+ type Review={ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
+   start:number;end:number;partial:boolean;pairs?:{day:string;pulse:number;pace:number}[];wide?:{days:string[];pulse:number;pace:number;roles:number}|null;pair:Pair|null}};
+ let {reviewNames,run,group,insight,refresh,sleep,load,carbGap,matchedDays,eligible,inspect,openDiary}:{
+   reviewNames:(ids:string[])=>void;run:Run;group?:Group;insight:SharedConditions|null;refresh:number;sleep:number|null;load:number|null;
    carbGap:number|null;matchedDays:boolean;eligible:boolean;inspect:(start:number,len:number)=>void;openDiary:(day:string)=>void
  }=$props();
  const id=$derived(String(run.id)),day=$derived(run.date);
  let review=$state.raw<Review|null>(null),loading=$state(false),failed=$state(false),retry=$state(0);
+ let sent=0;
+ const sourceMessages:Record<string,string>={
+  unavailable:'Garmin trenutačno nije dostupan.',stale:'Zapis intervala je zastario.',
+  partial:'Zapis intervala nije potpun ili prijelazi nisu neprekinuti.',
+  totals:'Zbroj udaljenosti ili trajanja intervala odstupa od ukupnog treninga.',
+  identity:'Zapis ne pripada odabranom treningu.',none:'Sat nema više pouzdano odvojenih blokova.'
+ };
  const outdoor=$derived(['running','track_running','trail_running'].includes(run.type));
  $effect(()=>{
    refresh;retry;
+   const force=retry>0&&retry!==sent;
+   sent=retry;
    review=null;loading=false;failed=false;
    if(!outdoor||!/^\d+$/.test(id))return;
    const ctrl=new AbortController(),key=id,end=day;
    loading=true;
-   void analytics<Review>('/run-review?'+new URLSearchParams({day:end,activityId:key}),ctrl.signal).then(result=>{
+   void analytics<Review>('/run-review?'+new URLSearchParams({day:end,activityId:key,...(force?{retry:'true'}:{})}),ctrl.signal).then(result=>{
      if(ctrl.signal.aborted)return;
      if(!result.ok||result.activityId!==key||result.day!==end||!Array.isArray(result.actual)||
         !Array.isArray(result.plan)||result.finish?.pair&&result.finish.pair.day>=end)throw Error();
@@ -30,14 +40,16 @@
    return ()=>ctrl.abort();
  });
  const actual=$derived(review?.actual??[]);
- const targets=$derived(actual.filter(r=>r.target!=null));
- const hit=$derived(targets.filter(r=>Math.abs(r.pace-r.target!)<=5));
+ const targets=$derived(actual.filter(r=>r.target!=null&&r.pace!=null));
+ const hit=$derived(targets.filter(r=>Math.abs(r.pace!-r.target!)<=5));
  const last=$derived(actual.at(-1)),before=$derived(actual.at(-2));
- const easing=$derived(last?.plannedEnd!=null&&['easy','cooldown','recovery'].includes(last.kind)&&before?.kind==='fast'&&last.pace>before.pace+5);
+ const easing=$derived(last?.plannedEnd!=null&&['easy','cooldown','recovery'].includes(last.kind)&&before?.kind==='fast'&&last.pace!=null&&before.pace!=null&&last.pace>before.pace+5);
  const finish=$derived(review?.finish),pair=$derived(finish?.pair);
  const title=$derived.by(()=>{
+   if(review?.series&&targets.length)return 'Unutar 5 s/km od cilja · '+hit.length+' od '+targets.length;
    if(targets.length&&hit.length===targets.length)return targets.length===1?'Ciljani tempo bloka je ostvaren':'Svi ciljani blokovi unutar 5 s/km';
    if(targets.length)return 'Ciljani tempo ostvaren u '+hit.length+' od '+targets.length+' blokova';
+   if(review?.series)return 'Kako se mijenjala izvedba kroz seriju?';
    if(run.plan?.intent==='undecided')return 'Za pouzdaniju usporedbu potvrdi namjenu';
    if(group?.notable&&group.delta!=null&&group.samePurpose===group.count){
      if(group.metric==='avgHeartRate')return group.delta>0?'Viši puls pri sličnom tempu':'Niži puls pri sličnom tempu';
@@ -54,7 +66,13 @@
  <h3>{title}</h3>
  {#if targets.length===1}
   {@const t=targets[0]}
-  <p>{extent(t)} · <b>{formatPace(t.pace)} min/km</b> uz cilj {formatPace(t.target!)} min/km.{easing?' Usporavanje nakon tog bloka odgovara planu.':''}</p>
+  <p>{extent(t)} · <b>{formatPace(t.pace!)} min/km</b> uz cilj {formatPace(t.target!)} min/km.{easing?' Usporavanje nakon tog bloka odgovara planu.':''}</p>
+ {/if}
+ {#if review?.series&&review.food}
+  {#if targets.length}
+   <p>Brže od raspona · {targets.filter(t=>t.pace!<t.target!-5).length} · Sporije od raspona · {targets.filter(t=>t.pace!>t.target!+5).length}</p>
+  {/if}
+  <RunRepeats series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}/>
  {/if}
  {#if finish}
   <p><b>{fmt(finish.start/1000,3)}–{fmt(finish.end/1000,3)} km</b>
@@ -65,7 +83,30 @@
    {:else}· nema potvrđenog para pri sličnom tempu u obrađenim zapisima.{/if}
   </p>
   <small>{finish.partial?'Djelomičan pregled. ':''}Završni puni kilometri · do 90 dana · {pair?'jedan par blokova iste namjene':'isti zadatak nije potvrđen ili se tempo razlikuje'}.</small>
- {:else if insight?.pulseDelta!=null&&insight.paceDelta!=null}
+  {#if finish.wide&&pair&&finish.wide.days.length>1}
+   {@const wide=finish.wide}
+   {@const flip=wide.pulse*pair.pulse<0||wide.pace*pair.pace<0}
+   <div class="contrast">
+    <b>{flip?'Zašto se smjer razlike mijenja?':'Kako izbor trčanja mijenja rezultat'}</b>
+    <p>Širi uzorak iste dionice · puls {signed(wide.pulse)} bpm, tempo {signed(wide.pace)} s/km prema medijanu.</p>
+    <small>{wide.days.map(d=>shortDay(d)).join(' · ')} · {wide.roles} bez potvrđene iste uloge. Uži izbor traži i isti zadatak i sličan tempo u kretanju i na satu. Gore je najnoviji takav par.</small>
+   </div>
+  {/if}
+  {#if group?.metric==='avgHeartRate'&&group.delta!=null&&pair&&Math.abs(group.delta-pair.pulse)>=1}
+   <small>Cijela trčanja · {signed(group.delta)} bpm ({group.count}). Završnica · {signed(pair.pulse)} bpm (jedan par). Prosjek cijelog treninga uključuje i ranije blokove.</small>
+  {/if}
+  {#if finish.pairs?.length}
+   <details class="pairs">
+    <summary>Usporedivi parovi · {finish.pairs.length}</summary>
+    {#each finish.pairs as p}<small>{shortDay(p.day)} · {signed(p.pace)} s/km · {signed(p.pulse)} bpm</small>{/each}
+    {#if finish.pairs.length>1}
+     <small>Raspon pulsa {signed(Math.min(...finish.pairs.map(p=>p.pulse)))} do {signed(Math.max(...finish.pairs.map(p=>p.pulse)))} bpm</small>
+    {/if}
+   </details>
+  {/if}
+ {:else if review?.finishReason}
+  <small>Završnica nema potpuna mjerenja za usporedbu.</small>
+ {:else if !review?.series&&insight?.pulseDelta!=null&&insight.paceDelta!=null}
   <p>Druga polovica · puls {signed(insight.pulseDelta)} bpm uz promjenu tempa {signed(insight.paceDelta)} s/km.{!insight.similarPace?' Tempo polovica se razlikuje.':''}</p>
  {/if}
  <p class="take">
@@ -77,6 +118,9 @@
  {/if}
  {#if !eligible}Za procjenu veze UH i izvedbe nedostaju usporedivi zapisi.{:else}Usporedi i okolnosti na istim datumima. Povezanost ne utvrđuje uzrok.{/if}
  {#if pair?.diary}<a href="#nutrition-diary" onclick={()=>openDiary(pair!.diary!)}>Provjeri unos za {shortDay(pair.diary)}</a>{/if}</p>
+ {#if review?.relevant?.length}
+  <button class="btn" onclick={()=>reviewNames(review!.relevant!)}>Provjeri namjene za završnicu · {review.relevant.length}</button>
+ {/if}
  <div class="facts">
   {#if sleep!=null}<span>San <b>{hoursMinutes(sleep)}</b></span>{/if}
   {#if load!=null}<span>Opterećenje dan prije <b>{fmt(load)}</b></span>{/if}
@@ -94,9 +138,9 @@
     {@const length=Math.floor(Math.min(run.distanceMeters??0,r.endMeters))-start}
     <div class="row">
      <div><b>{role(r.kind)} · {extent(r)}</b>
-      <small>{formatPace(r.pace)} min/km · {r.pulse==null?'puls nedostaje':fmt(r.pulse)+' bpm'} · {fmt(r.seconds,0)} s</small>
+      <small>{r.pace==null?'Tempo —':formatPace(r.pace)+' min/km'} · {r.pulse==null?'puls nedostaje':fmt(r.pulse)+' bpm'} · {fmt(r.seconds,0)} s</small>
       {#if r.plannedEnd!=null}<small>Prijelaz prema planu {fmt(r.plannedEnd/1000,3)} km · razlika {signed(r.endMeters-r.plannedEnd)} m</small>{/if}
-      {#if r.target}<small>Cilj {formatPace(r.target)} min/km · {signed(r.pace-r.target)} s/km</small>{/if}
+      {#if r.target&&r.pace!=null}<small>Cilj {formatPace(r.target)} min/km · {signed(r.pace-r.target)} s/km</small>{/if}
      </div>
      {#if length>=1000}<button class="btn" aria-label={'Istraži izvedeni blok '+extent(r)} onclick={()=>inspect(start,length)}>Istraži</button>{/if}
     </div>
@@ -104,7 +148,10 @@
   </details>
  {:else if failed}
   <small>Detalji izvedbe nisu dostupni. <button class="btn" onclick={()=>retry++}>Ponovi dohvat blokova</button></small>
- {:else if review}<small>Sat nema više pouzdano odvojenih blokova. Planirane granice nisu potvrda prijelaza.</small>{/if}
+ {:else if review}
+  <small>{sourceMessages[review.sourceStatus??'none']??'Prijelazi nisu potvrđeni.'} Planirane granice nisu potvrda prijelaza.</small>
+  {#if review.sourceStatus&&review.sourceStatus!=='none'}<button class="btn" onclick={()=>retry++}>Ponovi dohvat blokova</button>{/if}
+ {/if}
 </section>
 <style>
  section{min-width:0;overflow-wrap:anywhere;border-bottom:1px solid var(--line);margin-bottom:.65rem;padding-bottom:.6rem}
@@ -114,5 +161,6 @@
  .facts{display:flex;justify-content:flex-start;margin:.45rem 0}.facts b{color:var(--text)}
  h3{margin:.35rem 0;font-size:1.2rem;line-height:1.3}p{margin:.32rem 0}.take,b{color:var(--text)}
  a,summary,button{color:var(--cyan);cursor:pointer}button,summary{min-height:44px;align-content:center;max-width:100%;white-space:normal}
+ .contrast{margin:.5rem 0;padding:.6rem .75rem;border-left:3px solid var(--cyan);background:rgba(60,163,190,.07);font-size:.92rem}
  .row{padding:.5rem 0;border-top:1px solid var(--line)}
 </style>

@@ -72,7 +72,56 @@ def _save(path, data):
         raise
 
 
+class PurposeBackup(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    choices: dict[str,Literal['easy','long','tempo','intervals','recovery']] = Field(max_length=10000)
+
+
 def register_purpose(router, core, sections):
+    @router.get('/run-purpose-backup')
+    def export_choices(response: Response):
+        response.headers.update(_PRIVATE)
+        with core.archive_connection() as db:
+            data,failed=choices(db)
+        if failed:
+            raise HTTPException(503,'Namjene nije moguće učitati.')
+        return dict(ok=True,choices=data)
+
+    @router.post('/run-purpose-backup')
+    def merge_choices(body: PurposeBackup, request: Request, response: Response):
+        from .training import read_activities
+        response.headers.update(_PRIVATE)
+        if request.headers.get('sec-fetch-site','same-origin')!='same-origin':
+            raise HTTPException(403,'Obnovi iz ove aplikacije.')
+        if request.headers.get('content-type','').partition(';')[0].strip().lower()!='application/json':
+            raise HTTPException(415,'Zahtjev zahtijeva JSON.')
+        try:
+            days=[]
+            for key in body.choices:
+                if not re.fullmatch(r'\d{4}-\d\d-\d\d/[1-9][0-9]{0,19}',key):
+                    raise ValueError()
+                days.append(date.fromisoformat(key[:10]))
+            if not days or min(days).year<2 or max(days)>core.iso_today():
+                raise ValueError()
+        except ValueError:
+            raise HTTPException(422,'Neispravni datumi ili oznake trčanja.') from None
+        with core.archive_connection() as db:
+            path=_path(db)
+            allowed={str(r['date'])+'/'+str(r['id']) for r in read_activities(db,min(days),max(days))
+                     if r['isRun'] and not r['isSauna']}
+        if not path or any(path.resolve().is_relative_to((Path(core.ROOT)/d).resolve()) for d in ('dist','public')):
+            raise HTTPException(503,'Spremanje namjene nije dostupno.')
+        with _LOCK:
+            try:
+                current=_read(path)
+                new={k:v for k,v in body.choices.items() if k in allowed and k not in current}
+                if new:
+                    _save(path,{**current,**new})
+            except (OSError,ValueError):
+                raise HTTPException(503,'Nije moguće obnoviti namjene.') from None
+        return dict(ok=True,added=len(new),skipped=len(body.choices)-len(new))
+
+
     @router.put('/run-purpose')
     def set_purpose(body: PurposeChange, request: Request, response: Response):
         response.headers.update(_PRIVATE)
@@ -132,7 +181,8 @@ def register_purpose(router, core, sections):
                     for r in sorted(runs,key=lambda r:r['date'],reverse=True)])
 
     @router.get('/run-review')
-    def review_selected(response: Response, day: date, activity_id: str = Query(alias='activityId',pattern=_ID)):
+    def review_selected(response: Response, day: date, activity_id: str = Query(alias='activityId',pattern=_ID),
+                        history: int | None = Query(None,ge=0,le=100), retry: bool=False, baseline: str | None=Query(None,pattern=_ID)):
         from .run_evidence import run_evidence
         from .run_review import review
         from .run_section_sources import OUTDOOR
@@ -144,7 +194,7 @@ def register_purpose(router, core, sections):
         if not report or report['anchor']['type'] not in OUTDOOR:
             raise HTTPException(404,'Trčanje na otvorenom nije pronađeno.')
         response.headers.update(_PRIVATE)
-        return review(core,sections,report)
+        return review(core,sections,report,history=history,retry=retry,baseline=baseline)
 
     @router.get('/run-structure')
     def structure(response: Response, day: date, activity_id: str = Query(alias='activityId',pattern=_ID)):

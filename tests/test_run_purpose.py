@@ -236,6 +236,17 @@ class PurposeApiTests(unittest.TestCase):
     def save(self, intent, previous=None, **extra):
         return self.client.put(PURPOSE, json={**PARAMS, 'intent': intent, 'previous': previous, **extra})
 
+    def test_import_only_adds_verified_missing_choices(self):
+        path=PURPOSE+'-backup'
+        self.assertEqual(self.client.get(path).json()['choices'],{})
+        data={DAY+'/123':'intervals',DAY+'/777':'easy'}
+        self.assertEqual(self.client.post(path,json={'choices':data},headers={'sec-fetch-site':'cross-site'}).status_code,403)
+        self.assertEqual(self.client.post(path,json={'choices':{'invalid':'long'}}).status_code,422)
+        self.assertEqual(self.client.post(path,json={'choices':data}).json(),dict(ok=True,added=1,skipped=1))
+        data[DAY+'/123']='long'
+        self.assertEqual(self.client.post(path,json={'choices':data}).json()['added'],0)
+        self.assertEqual(self.client.get(path).json()['choices'],{DAY+'/123':'intervals'})
+
     def test_prior_intents_are_reversible_without_changing_selected_date(self):
         def history():
             res=self.client.get(PURPOSE,params={'day':DAY})

@@ -3,6 +3,7 @@ import re
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
+from concurrent.futures import Future
 from time import monotonic
 
 from .run_conditions import _valid_source
@@ -43,6 +44,7 @@ class SectionReader:
         self.paths = paths
         self.cache = OrderedDict()
         self.lock = Lock()
+        self.inflight = {}
 
     @staticmethod
     def key(run):
@@ -82,6 +84,28 @@ class SectionReader:
         return result
 
     def load(self, run):
+        found = self.cached(run)
+        if found and found['legs']:
+            return found
+        key = self.key(run)
+        with self.lock:
+            pending = self.inflight.get(key)
+            if pending is None:
+                self.inflight[key] = future = Future()
+        if pending is not None:
+            return pending.result()
+        try:
+            result = self._load_once(run)
+            future.set_result(result)
+            return result
+        except BaseException as exc:
+            future.set_exception(exc)
+            raise
+        finally:
+            with self.lock:
+                self.inflight.pop(key, None)
+
+    def _load_once(self, run):
         found = self.cached(run)
         if found and found['legs']:
             return found

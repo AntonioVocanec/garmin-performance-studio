@@ -9,8 +9,8 @@
  import RunEvidence from './RunEvidence.svelte';
  import RunFollowup from './RunFollowup.svelte';
 
- let {day,id,total,outdoor,treadmill,metric,revision,sourceRefresh,insight,onMetric,openDiary}:{
-   day:string;id:string;total:number;outdoor:boolean;treadmill:boolean;metric:string;revision:number;sourceRefresh:number;
+ let {reviewNames,day,id,total,outdoor,treadmill,metric,revision,sourceRefresh,insight,onMetric,openDiary}:{
+   reviewNames:(ids:string[])=>void;day:string;id:string;total:number;outdoor:boolean;treadmill:boolean;metric:string;revision:number;sourceRefresh:number;
    insight:SharedConditions|null;onMetric:(key:string)=>void;openDiary:(day:string)=>void;
  }=$props();
  let panel=$state<RunEvidence>();
@@ -149,7 +149,7 @@
  }
 </script>
 
-<RunEvidence bind:this={panel} {section} {total} {outdoor} {selectSection} {report} {analysis} {loading} {error} {days} {filters} {onDays} {onOpen}
+<RunEvidence {reviewNames} bind:this={panel} {section} {total} {outdoor} {selectSection} {report} {analysis} {loading} {error} {days} {filters} {onDays} {onOpen}
  onFilters={configure} retry={()=>retry++} {weatherBusy} {weatherCount} {partial} {loadWeather} {openDiary}/>
 {#if weatherFailed}<p role="status">Za dio trčanja dohvat uvjeta nije uspio ({weatherFailed}). Pokušaj ponovno u prikazu usporedbe.</p>{/if}
 {#key section?section.offset+'-'+(section.length??'end'):'whole'}

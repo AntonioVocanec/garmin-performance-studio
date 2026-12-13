@@ -270,6 +270,8 @@ def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
     reliable = len(dates)>=3 and not unknown and not info['partial']
     return dict(ok=True, day=report['day'], days=report['days'], activityId=anchor['id'],
                 step=step, totalMeters=total, wind=wind, section=info, matchRoles=match_roles,
+                relevant=[r['id'] for r in initial['candidates'] if r['reason']=='unknownPurpose'
+                          and r['intent']=='undecided' and r['date']<anchor['date']],
                 planAvailable=bool(blocks), cohort=list(cohort.values()), windows=windows,
                 excluded=[dict(reason=reason,count=count) for reason,count in exclusions.most_common()],
                 finalQuarter=last, firstDeparture=_departure(windows, reliable))

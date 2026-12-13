@@ -1,5 +1,8 @@
 """Weather for a consented, exact distance window. Never reuse whole-run values."""
 from collections import defaultdict
+from threading import Lock
+
+_WEATHER_LOCK=Lock()
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from . import run_weather
@@ -54,13 +57,18 @@ def attach(report, sources, selected):
         source=sources.get(key)
         if row.get('reason') or not source or not source['legs']:
             return
-        cache=source.get('_intervalWeather')
-        if cache and cache[:2]==(start,end):
-            result=cache[2]
+        with _WEATHER_LOCK:
+            cache=source.get('_intervalWeather',{}).get((start,end))
+        if cache:
+            result=cache
         elif key in selected:
             result=conditions(source,start,end)
             if result and None not in result.values():
-                source['_intervalWeather']=(start,end,result)
+                with _WEATHER_LOCK:
+                    saved=source.setdefault('_intervalWeather',{})
+                    saved[(start,end)]=result
+                    if len(saved)>12:
+                        saved.pop(next(iter(saved)))
         else:
             return
         row['section']['weather']=result

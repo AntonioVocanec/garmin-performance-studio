@@ -8,6 +8,7 @@
  import {overviewTraining} from '../lib/overviewTraining';
  import {diaryCarbContrast} from '../lib/diaryCarbContrast';
  import RunContext from './RunContext.svelte';
+ import RunBackup from './RunBackup.svelte';
  import RunPurposeHistory from './RunPurposeHistory.svelte';
  import RunPurpose from './RunPurpose.svelte';
  import RunJourney from './RunJourney.svelte';
@@ -31,6 +32,8 @@
  let date=$state(selectedDate()),revision=$state(dailyRevision()),sourceRefresh=$state(0);
  let open=$state(true),report=$state<Report|null>(null), error=$state(false), retry=$state(0);
  let inquiry=$state<RunInquiry>();
+ let prior=$state<RunPurposeHistory>();
+ function reviewNames(ids:string[]){void prior?.focusRuns(ids)}
  let journey=$state<RunJourney>();
  let insight=$state.raw<SharedConditions|null>(null);
  let updating=$state(false);
@@ -214,7 +217,7 @@
      {/snippet}
    </WorkoutSummary>
    {#if !beltOff}
-    <RunInterpretation refresh={sourceRefresh+revision} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
+    <RunInterpretation {reviewNames} refresh={sourceRefresh+revision} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
       priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} openDiary={selectDay} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
       food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}
       load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
@@ -227,12 +230,13 @@
       inspect={(start,len)=>inquiry?.openInterval(start,len)}/>
     {/if}
     {#if ['running','track_running','trail_running'].includes(selected.run.type)&&(selected.run.distanceMeters??0)>=1000}
-     <RunJourney bind:this={journey} id={runId} day={reportDay} total={selected.run.distanceMeters!}
+     <RunJourney {reviewNames} bind:this={journey} id={runId} day={reportDay} total={selected.run.distanceMeters!}
       intent={selected.run.plan?.intent??'undecided'} refresh={sourceRefresh}
       inspect={(start,len,options)=>inquiry?.openInterval(start,len,options)}/>
     {/if}
    {/key}
-   {#key reportDay}<RunPurposeHistory day={reportDay} refresh={sourceRefresh} changed={()=>sourceRefresh++}/>{/key}
+   {#key runId+reportDay}<RunPurposeHistory bind:this={prior} day={reportDay} refresh={sourceRefresh} changed={()=>sourceRefresh++}/>{/key}
+   <RunBackup changed={()=>sourceRefresh++}/>
    <RunConditions activityId={runId} activityType={runType??''} revision={sourceRefresh} onReport={acceptConditions}/>
    {#if selected.run.type==='treadmill_running'}
     <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
@@ -290,7 +294,7 @@
    {/if}
    {#if !beltOff}
     {#key selected.run.id}
-     <RunInquiry total={selected.run.distanceMeters??0} outdoor={["running","trail_running","track_running"].includes(selected.run.type)} bind:this={inquiry} day={reportDay} id={runId} treadmill={requestBelt}
+     <RunInquiry {reviewNames} total={selected.run.distanceMeters??0} outdoor={["running","trail_running","track_running"].includes(selected.run.type)} bind:this={inquiry} day={reportDay} id={runId} treadmill={requestBelt}
        metric={metric||comparison?.metric||'avgHeartRate'} onMetric={next=>metric=next}
        {revision} {sourceRefresh} {insight} openDiary={selectDay}/>
     {/key}

@@ -1,11 +1,13 @@
 """Private execution evidence for the selected run. Never infer laps from pace changes."""
 from datetime import UTC, datetime
 from math import floor
+from statistics import median
+from .run_repeats import read_series, fuel, comparison
 from .health import finite
 from .run_structure import enrich
 
 
-def execution(data, anchor, plan):
+def execution(data, anchor, plan, *, timed=False):
     if not isinstance(data, dict) or str(data.get('activityId')) != str(anchor['id']):
         return []
     raw = data.get('splits')
@@ -24,7 +26,7 @@ def execution(data, anchor, plan):
         except (ValueError, KeyError, AttributeError, OSError, OverflowError):
             return []
         distance, seconds, pulse = (finite(r.get(k)) for k in ('distance','duration','averageHR'))
-        if not distance or distance<0 or not seconds or seconds<0 or b<a or seconds>b-a+3:
+        if distance is None or distance<0 or (not distance and kind not in ('INTERVAL_REST','INTERVAL_RECOVERY')) or not seconds or seconds<0 or b<a or seconds>b-a+3:
             return []
         rows.append((a,b,distance,seconds,pulse,kind))
     total, timer = anchor.get('distanceMeters'),anchor.get('durationSeconds')
@@ -42,7 +44,9 @@ def execution(data, anchor, plan):
         role = {'INTERVAL_WARMUP':'warmup','INTERVAL_COOLDOWN':'cooldown',
                 'INTERVAL_RECOVERY':'recovery','INTERVAL_REST':'recovery'}.get(kind,'active')
         result.append(dict(startMeters=round(start,3),endMeters=round(start+d,3),seconds=s,
-                           pulse=hr if hr and 0<hr<260 else None, pace=1000*s/d,kind=role))
+                           pulse=hr if hr and 0<hr<260 else None, pace=1000*s/d if d else None,kind=role))
+        if timed:
+            result[-1].update(_from=a,_to=b)
         start+=d
     # Match the entire sequence, never shift an instruction across a missing lap.
     def compatible(step, actual):
@@ -55,45 +59,110 @@ def execution(data, anchor, plan):
     return result
 
 
-def review(core, reader, report):
+def watch(core, run, plan, retry=False):
+    if not hasattr(core,'run_intervals'):
+        return [],'unavailable'
+    try:
+        data=core.run_intervals(run['id'],True) if retry else core.run_intervals(run['id'])
+    except (OSError,ValueError,OverflowError):
+        return [],'unavailable'
+    if not isinstance(data,dict) or not data.get('ok'):
+        return [],'unavailable'
+    if data.get('freshness')=='stale':
+        return [],'stale'
+    raw=data.get('data')
+    if data.get('partial') or not isinstance(raw,dict) or not isinstance(raw.get('splits'),list):
+        return [],'partial'
+    if str(raw.get('activityId'))!=str(run['id']):
+        return [],'identity'
+    rows=execution(raw,run,plan,timed=True)
+    if rows:
+        return rows,'ready'
+    parts=[r for r in raw['splits'] if isinstance(r,dict) and str(r.get('type')).startswith('INTERVAL_')]
+    if len(parts)<2:
+        return [],'none' if all(isinstance(r,dict) for r in raw['splits']) else 'partial'
+    for k,field,minimum,ratio in [('distance','distanceMeters',3,.001),('duration','durationSeconds',4,.01)]:
+        total=run.get(field)
+        values=[finite(r.get(k)) for r in parts]
+        if None in values:
+            return [],'partial'
+        if total and abs(sum(values)-total)>max(minimum,total*ratio):
+            return [],'totals'
+    return [],'partial'
+
+
+def past(core,reader,report,current,batch,baseline):
+    anchor=report['anchor']
+    eligible=[r for r in report['candidates'] if r['type']==anchor['type'] and
+              r['intent']==anchor['intent']=='intervals' and r['date']<anchor['date']]
+    if baseline:
+        eligible=[r for r in eligible if r['id']==baseline]
+    eligible.sort(key=lambda r:r['date'],reverse=True)
+    rows=[]
+    for run in eligible[batch*4:batch*4+4]:
+        laps,status=watch(core,run,[])
+        prev=read_series(reader,run,laps)
+        state=comparison(current,prev)
+        rows.append(dict(day=run['date'],id=run['id'],status=status,match=state,food=fuel(run),
+                         count=len(prev['work']) if prev else None,
+                         work=prev['work'] if state=='same' else []))
+    return dict(rows=rows,total=len(eligible),more=(batch+1)*4<len(eligible))
+
+
+def review(core, reader, report, *, history=None, retry=False, baseline=None):
     anchor = enrich(report['anchor'],reader)
     plan = anchor.get('blocks') or []
-    actual = []
-    if hasattr(core,'run_intervals'):
-        data = core.run_intervals(anchor['id'])
-        if data.get('ok') and data.get('freshness')!='stale' and not data.get('partial'):
-            actual = execution(data.get('data'),anchor,plan)
+    actual,status=watch(core,anchor,[] if anchor.get('intent')=='intervals' else plan,retry)
+    intervals=read_series(reader,anchor,actual,with_recovery=True) if anchor.get('intent') in ('intervals','undecided') else None
+    for row in actual:
+        row.pop('_from',None)
+        row.pop('_to',None)
     total=anchor.get('distanceMeters') or 0
     result=dict(ok=True,day=anchor['date'],activityId=anchor['id'],actual=actual,plan=plan,
-                planReason=anchor.get('blockReason'),finish=None)
+                planReason=anchor.get('blockReason'),finish=None,sourceStatus=status,
+                series=intervals,food=fuel(anchor),relevant=[])
+    if intervals:
+        if history is not None:
+            result['history']=past(core,reader,report,intervals,history,baseline)
+        return result
     if total<10000 or anchor['intent']=='undecided':
         return result
     last=(actual or plan or [None])[-1]
-    # Choose the last complete kilometres of the last block before reading outcomes.
     end=floor(total/1000)*1000
     start=max(end-6000, int((last['startMeters']+0.999999)) if last else end-5000)
     if end-start<1000:
         return result
-    comparison=reader.compare(report,start,end-start,0,False)
+    result['relevant']=[r['id'] for r in report['candidates'] if r['intent']=='undecided'
+                        and r['type']==anchor['type'] and (r.get('distanceMeters') or 0)>=end
+                        and r['date']<anchor['date']]
+    # Read once. The wider sample keeps other block roles for an explicit contrast only.
+    comparison=reader.compare(report,start,end-start,0,False,match_roles=False)
     current=comparison['anchor']
     if current.get('reason'):
+        result['finishReason']=current['reason']
         return result
-    earlier=next((r for r in comparison['candidates'] if not r['reason']
-                  and r['section']['roleConfirmed'] is True and r['date']<anchor['date']
-                  and r['section']['movingPace'] is not None and current['section']['movingPace'] is not None
-                  and abs(current['section']['movingPace']-r['section']['movingPace'])<=10
-                  and abs(current['paceSecondsPerKm']-r['paceSecondsPerKm'])<=10),None)
-    out=result['finish']=dict(start=start,end=end,partial=comparison['section']['partial'],pair=None)
-    if earlier:
-        def known(row):
-            food=row['food'][0]
-            return food['carbs'] if food['complete'] and food['entries'] and not food['estimated'] else None
+    broad=[r for r in comparison['candidates'] if not r['reason'] and r['date']<anchor['date']]
+    accepted=[r for r in broad if r['section']['roleConfirmed'] is True
+              and r['section']['movingPace'] is not None and current['section']['movingPace'] is not None
+              and abs(current['section']['movingPace']-r['section']['movingPace'])<=10
+              and abs(current['paceSecondsPerKm']-r['paceSecondsPerKm'])<=10]
+    def deltas(row):
+        return dict(day=row['date'],pulse=current['avgHeartRate']-row['avgHeartRate'],
+                    pace=current['paceSecondsPerKm']-row['paceSecondsPerKm'])
+    out=result['finish']=dict(start=start,end=end,partial=comparison['section']['partial'],pair=None,
+                              pairs=[deltas(r) for r in accepted],wide=None)
+    if broad:
+        out['wide']=dict(days=[r['date'] for r in broad],
+                         pulse=current['avgHeartRate']-median(r['avgHeartRate'] for r in broad),
+                         pace=current['paceSecondsPerKm']-median(r['paceSecondsPerKm'] for r in broad),
+                         roles=sum(r['section']['roleConfirmed'] is not True for r in broad))
+    if accepted:
+        earlier=max(accepted,key=lambda r:r['date'])
         def delta(k):
             a,b=current.get(k),earlier.get(k)
             return a-b if a is not None and b is not None and all(k not in r['retained'] for r in (current,earlier)) else None
-        a,b=known(current),known(earlier)
-        out['pair']=dict(day=earlier['date'],pulse=delta('avgHeartRate'),pace=delta('paceSecondsPerKm'),
-                         sleep=delta('sleepSeconds'),load=delta('load'),ascent=delta('elevationGain'),
-                         carbs=a-b if a is not None and b is not None else None,
-                         diary=earlier['food'][0]['date'] if b is None else None)
+        a,b=fuel(current),fuel(earlier)
+        out['pair']=dict(**deltas(earlier),sleep=delta('sleepSeconds'),load=delta('load'),ascent=delta('elevationGain'),
+                         carbs=a['grams']-b['grams'] if None not in (a['grams'],b['grams']) else None,
+                         diary=b['day'] if b['grams'] is None else None)
     return result

@@ -8,9 +8,9 @@
  import {shortDay} from '../lib/trainingFuel';
  import {initialFilters,type SectionChoice,type EvidenceFilters,type EvidenceReport,type EvidenceResult,type EvidenceRow} from '../lib/runEvidence';
 
- let {section,total,outdoor,selectSection,report,loading,error,days,filters,analysis,onFilters,onDays,onOpen,retry,
+ let {reviewNames,section,total,outdoor,selectSection,report,loading,error,days,filters,analysis,onFilters,onDays,onOpen,retry,
    weatherBusy,weatherCount,partial,loadWeather,openDiary}:{
-   section:SectionChoice|null;total:number;outdoor:boolean;selectSection:(s:SectionChoice|null)=>void;
+   reviewNames:(ids:string[])=>void;section:SectionChoice|null;total:number;outdoor:boolean;selectSection:(s:SectionChoice|null)=>void;
    report:EvidenceReport|null;loading:boolean;error:boolean;days:number;filters:EvidenceFilters;
    analysis:EvidenceResult|null;onFilters:(filters:EvidenceFilters)=>void;onDays:(days:number)=>void;
    onOpen:()=>void;retry:()=>void;weatherBusy:boolean;weatherCount:number;partial:number;loadWeather:()=>void;
@@ -137,6 +137,10 @@
   <section aria-label="Istraživanje izvedbe" aria-busy={loading}>
    {#if outdoor && total>=1000}
     <RunSectionPicker {total} choice={section} info={report?.section} {loading} onChange={selectSection}/>
+    {#if section&&report?.section&&!loading&&!error}
+     {@const candidates=report.candidates.filter(r=>r.reason==='unknownPurpose'&&r.intent==='undecided').map(r=>r.id)}
+     {#if candidates.length}<button class="btn" onclick={()=>reviewNames(candidates)}>Provjeri namjene za dionicu · {candidates.length}</button>{/if}
+    {/if}
    {/if}
    <div class="toolbar-row">
     <label>Pokazatelj

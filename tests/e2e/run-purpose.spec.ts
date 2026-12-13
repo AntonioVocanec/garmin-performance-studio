@@ -21,11 +21,11 @@ const anchor={id:activityId,date:day,name:'Test dužina',type:'running',distance
   hrv:65,restingHeartRate:51,retained:[],reason:null,food:[nutrition(1),nutrition(2)]};
 
 type Change={day:string;activityId:string;intent:string|null;previous:string|null};
-async function setup(page:Page,opts:{known?:boolean;missing?:boolean;unavailable?:boolean;conflict?:boolean}={}){
+async function setup(page:Page,opts:{intervals?:boolean;known?:boolean;missing?:boolean;unavailable?:boolean;conflict?:boolean}={}){
   await page.clock.setFixedTime(new Date(day+'T12:00:00Z'));
   await mockDashboardApi(page);
   let manual:string|null=null;
-  const automatic=opts.known?'long':'undecided';
+  const automatic=opts.intervals?'intervals':opts.known?'long':'undecided';
   const status=opts.known?'matched':opts.missing?'missing':'unverified';
   const writes:Change[]=[],evidence:string[]=[];
   await page.route('**/api/analytics/run-purpose',route=>{
@@ -317,4 +317,82 @@ test('unified conclusion reads watch transitions, preserves selected run and rev
     for(const box of [result,old])expect(await box.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
     if(width===390)await page.screenshot({path:info.outputPath('conclusion.png')});
   }
+});
+
+test('short repeats pair matching ordinals, support recovery, tracking and safe import',async({page},info)=>{
+  const work=Array.from({length:10},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:93+i,pace:233+i,pulse:146+i,
+    rest:60,drop:31-i,target:235,planned:400}));
+  const series={work,trends:[{numbers:work.map(x=>x.number),pace:9,pulse:9,similarPace:true,similarPulse:false}],protocol:['test']};
+  const previous={day:before(7),id:'1123',count:10,match:'same',food:{day:before(8),grams:310},
+    work:work.map(x=>({...x,pace:x.pace-3,pulse:x.pulse-1}))};
+  const queries:URLSearchParams[]=[];
+  await page.route('**/api/analytics/run-review?**',route=>{
+    queries.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,food:{day:before(1),grams:265},
+      history:{rows:[previous],total:1,more:false}}});
+  });
+  const choices={[before(7)+'/1123']:'intervals'};
+  let restores=0;
+  await page.route('**/api/analytics/run-purpose-backup',route=>{
+    if(route.request().method()==='POST'){
+      expect(route.request().postDataJSON()).toEqual({choices});restores++;
+    }
+    return route.fulfill({json:{ok:true,choices,added:1,skipped:0}});
+  });
+  const {panel}=await setup(page,{known:true,intervals:true});
+  const section=panel.getByRole('region',{name:'Analiza intervala'});
+  await expect(section).toContainText('Viši puls pri sličnom tempu');
+  await section.getByLabel('Mjera ponavljanja').selectOption('rest');
+  await section.getByLabel('Odaberi ponavljanje').selectOption('9');
+  await expect(section).toContainText('−22 bpm');
+  await section.getByRole('button',{name:'Prati ponavljanje #10'}).click();
+  await expect(section).toContainText('Prati se #10');
+  expect(queries.every(q=>!q.has('history'))).toBeTruthy();
+  await section.locator('summary').click();
+  await section.getByText('Pronađi ranije serije').click();
+  await expect(section).toContainText('Razlika UH −45 g');
+  await expect(section).toContainText('+3 s/km · +1 bpm');
+  for(const width of [320,390,862,1366]){
+    await page.setViewportSize({width,height:915});
+    await section.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    expect(await section.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+    if(width===390)await page.screenshot({path:info.outputPath('repeats.png')});
+  }
+  await panel.getByText('Sigurnosna kopija postavki').click();
+  const download=page.waitForEvent('download');
+  await panel.getByText('Izvezi postavke').click();
+  const file=await download;
+  await section.getByText('Ukloni praćenje serije').click();
+  const input=panel.getByLabel('Uvezi kopiju');
+  await input.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')});
+  await expect(panel).toContainText('Neispravna ili prevelika');
+  await input.setInputFiles((await file.path())!);
+  await expect(panel.getByText('Obnovi postavke')).toBeDisabled();
+  expect(restores).toBe(0);
+  await panel.getByLabel(/Dopuštam obnovu/).check();
+  await panel.getByText('Obnovi postavke').click();
+  await expect.poll(()=>restores).toBe(1);
+  await expect(section).toContainText('Prati se #10');
+});
+
+test('retry distinguishes source failure and explains a reversal with relevant dates only',async({page})=>{
+  await page.route('**/api/analytics/run-review?**',route=>{
+    const retry=new URL(route.request().url()).searchParams.has('retry');
+    return route.fulfill({json:{ok:true,day,activityId,actual:[],plan:[],sourceStatus:retry?'none':'totals',
+      relevant:retry?['1234']:[],finish:retry?{start:14000,end:20000,partial:false,
+       wide:{days:[before(7),before(14)],pulse:-4,pace:20,roles:1},
+       pair:{day:before(7),pulse:2,pace:1,sleep:null,carbs:null},pairs:[{day:before(7),pulse:2,pace:1}]}:null}});
+  });
+  await page.route('**/api/analytics/run-purpose?**',route=>route.fulfill({json:{ok:true,day,runs:['1234','4567'].map((id,i)=>({
+    id,day:before(2+i),name:'Test '+id,manual:false,intent:'undecided',distance:20400}))}}));
+  const {panel}=await setup(page,{known:true});
+  await expect(panel).toContainText('Zbroj udaljenosti ili trajanja intervala');
+  await panel.getByText('Ponovi dohvat blokova').click();
+  await expect(panel).toContainText('Zašto se smjer razlike mijenja?');
+  await panel.getByText(/Provjeri namjene za završnicu/).click();
+  const old=panel.locator('.prior-purpose');
+  await expect(old.locator('article')).toHaveCount(1);
+  await expect(old).toContainText('Test 1234');
+  await old.getByText('Vrati cijeli popis').click();
+  await expect(old.locator('article')).toHaveCount(2);
 });

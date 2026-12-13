@@ -488,7 +488,7 @@ def safe_call(
     return cached_call(cache_key, read_source, force_refresh)
 
 
-def run_intervals(activity_id):
+def run_intervals(activity_id, force_refresh=False):
     """Read only the ordered interval fields needed for completed-run review."""
     def fetch():
         if not _external_reads.acquire(timeout=DASHBOARD_SOURCE_BUDGET):
@@ -503,7 +503,7 @@ def run_intervals(activity_id):
             return {"ok": False, "status": 503}
         finally:
             _external_reads.release()
-    return cached_call("garmin-connect-intervals:" + str(activity_id), fetch)
+    return cached_call("garmin-connect-intervals:" + str(activity_id), fetch, force_refresh)
 
 
 def _native_limit(exc):

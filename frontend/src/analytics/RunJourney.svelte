@@ -4,8 +4,8 @@
  import {shortDay} from '../lib/trainingFuel';
  import {distance,roles,reasons,names,extent,value,delta,type Journey,type Step,type Key,type IntervalOptions} from '../lib/runProgression';
  import RunJourneyChart from './RunJourneyChart.svelte';
- let {id,day,total,intent,refresh,inspect}:{
-   id:string;day:string;total:number;intent:string;refresh:number;
+ let {reviewNames,id,day,total,intent,refresh,inspect}:{
+   reviewNames:(ids:string[])=>void;id:string;day:string;total:number;intent:string;refresh:number;
    inspect:(offset:number,length:number,options:IntervalOptions)=>void
  }=$props();
  const steps:Step[]=[1000,2000,5000,'plan'];
@@ -87,6 +87,8 @@
      <b>Zajednički datumi · {count}</b>
      <small>{#if info.eligibleRuns}Izmjereno {info.measuredRuns} od {info.eligibleRuns} treninga{:else}Nema odgovarajućih ranijih trčanja{/if}</small>
     </div>
+    {#if report.relevant?.length}<button class="btn" onclick={()=>reviewNames(report!.relevant!)}>Provjeri namjene za ovaj graf · {report.relevant.length}</button>{/if}
+    {#if info.eligibleRuns>0}<progress aria-label="Obrađeni treninzi" value={info.loadedRuns} max={info.eligibleRuns}></progress>{/if}
     {#if info.pendingRuns||info.failedRuns}
      <small>Privremena usporedba · preostalo {info.pendingRuns} · nedostupno {info.failedRuns}</small>
      <div class="actions">
