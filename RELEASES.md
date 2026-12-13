@@ -199,3 +199,7 @@ Usporedba prethodnog i novog izdanja obuhvatila je 320 mjerenja nad istim probni
 ## GPS-20261209-unified-diary-plan-01
 
 Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dana prema spremljenoj verziji recepta. Realizacija zamjenjuje plan evidentiranim porcijama u jednoj transakciji. [Manifest](releases/GPS-20261209-unified-diary-plan-01/release-manifest.json) · [Provjera aktivacije](releases/GPS-20261209-unified-diary-plan-01/local-activation.json)
+
+## GPS-20261213-overview-v11-01
+
+13. prosinca 2026. · Pregled V1.1 · `bb3f425` · SQLite 21. [Aktivacija](releases/GPS-20261213-overview-v11-01/ACTIVATION.md) · [Revizija](PREGLED_V1_REVIZIJA.md).

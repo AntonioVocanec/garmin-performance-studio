@@ -1,4 +1,71 @@
-# Pregled V1 · korisnička revizija i verifikacija
+# Pregled V1.1 · korisnička revizija
+
+**13. prosinca 2026.** · [Tehnička dokumentacija](PREGLED_V1.md) · [Dovršeni i otvoreni zadaci](PREGLED_V1_TODO.md) · [Dokaz produkcijske provjere](releases/GPS-20261213-overview-v11-01/verification.json)
+
+## Korisnički zadaci nakon aktivacije
+
+| Što želim kao korisnik | Procjena nakon nadogradnje | Korist i ograničenje |
+|---|---|---|
+| Razumjeti današnje stanje | Naslov s izvedbom i status plana čine jednu poruku. Potvrđena izvedba ima prednost nad najavom. | Visoka. Dok izvor još stiže, prikaz može prijeći iz stanja učitavanja u potpun odgovor. |
+| Razlikovati dob mjerenja i dohvata | Vrijeme izvora je zasebno. Body Battery, puls i stres pokazuju svoje zadnje očitanje. | Visoka. Nov dohvat može sadržavati stariji uzorak. |
+| Otvoriti dnevnik ili ocijeniti težinu treninga | Oba dijaloga imaju svoju ulogu. Ocjena aktivnosti odnosi se samo na točno određenu aktivnost. | Visoka. U reviziji se izlazi bez spremanja. |
+| Provjeriti koji trening treba odraditi | Izvorne upute i raspored ostaju povezani s odabranim datumom. | Visoka. Kada nema pouzdanog vremena početka, ne prikazivati izmišljeni sat. |
+| Pogledati jučer ili sutra | Odabir dana, tri prozora kalendara, sažetak pojedinog dana, povratak na danas. | Visoka. Sutra je dostupna prognoza uz plan bez današnjih mjerenja. |
+| Provjeriti kontinuitet mjerenja | Četiri početna pokazatelja, vremenska crta, satnice i duži rasponi. | Visoka. Praznine su vidljive. Duža povijest ovisi o lokalnoj arhivi. |
+| Otvoriti baš odabrano trčanje | Analiza bira isti ID i vraća korisnika na događaj. | Visoka. Sačuvana je zasebna nadogradnja Analize trčanja. |
+| Saznati procjenu gubitka znojem | Plavi prsten, iznos u ml, obuhvat, stavke treninga i zasebno označena sauna. | Visoka nakon aktivnosti. Za usporedbu različitih dana koristiti ml jer se skala prilagođava iznosu. |
+| Provjeriti korake i minute intenziteta | Dva cilja imaju detalje. Količina znojenja ne računa se kao sportski cilj. | Visoka. U kompaktnom prikazu izostaju ponovljene horizontalne trake. |
+| Razumjeti aktivne kalorije | Objašnjenje razdvaja dnevni zbroj od pojedinačne aktivnosti. | Srednja. Nema potrebe ponavljati prehrambeni saldo u Pregledu. |
+| Provjeriti san, oporavak, kretanje i zone | Četiri podkartice i zone za dan ili sedam dana. | Visoka za provjeru pojedinosti. Zone se odnose na trčanje. |
+| Provjeriti prognozu i uvjete treninga | Dnevna prognoza i vremenski prozor treninga imaju odvojene namjene. | Visoka prije treninga. Poslije treninga prednost ima izvedba. |
+| Razumjeti ACWR | Otvaranje objašnjenja uz akutno i kronično opterećenje. | Srednja. Detaljna procjena ostaje u Treningu & Load. |
+| Prilagoditi ekran | Profili, sklapanje i skrivanje, izbor pokazatelja i prečaci. | Visoka. Odvojene adrese zadržavaju zasebne postavke. |
+
+Ovo je praktična procjena tokova i dostupnih radnji. Nema intervjua sa sportašima ni zaključaka o učestalosti upotrebe.
+
+## Koji stariji dijelovi još imaju svrhu
+
+| Prikaz | Što se ponavlja | Odluka |
+|---|---|---|
+| Garminovi dnevni signali | Dio brojki sažetka i Mjerenja dana | Zadržati duboke adrese i osobne usporedbe. Sažetak je glavni ulaz. |
+| Ciljevi i potrošnja energije | Koraci i aktivna potrošnja | Brojevi u Pregledu dovoljni su za prvi pogled. Detalji razdoblja i izvora ostaju u sklopivom bloku. |
+| Izvještaj, raspored i prognoza | Plan i dnevna satnica | Zadržati izvještaj s obrazloženjem, izvorne upute i detaljnu prognozu. |
+| Puni dnevnik | Raspoloženje, umor i bilješka | Zadržati zbog dnevnog RPE-a, bolnosti, povijesti i događaja koji nisu svi u brzom obrascu. |
+| Koncepti A/B/C i klasični raspored | Isti datum i izvori | Nema nove analitičke koristi u svakodnevnom radu. Sačuvani su za usporedbu i ranije adrese. |
+| Ilustracija, ponovljeni filtri i trake | Vizualni kontekst, ponovljene radnje | Ilustracija je dekorativna. Smanjena je u kompaktnom prikazu. Uklonjene su prazne kategorije i ponovljene trake u kompaktnom profilu. |
+
+## Mjerenje otvaranja
+
+Na prvom kandidatu V1.1 s istim oglednim podacima provedeno je deset parova otvaranja na svakoj širini, ukupno 40. Chromium, lokalni poslužitelj, kontrolirani API, service worker isključen. Brojevi u ćeliji su medijan i 90. percentil. Prvo otvaranje koristi novi kontekst, ponovljeno isti kontekst. Mrežno presretanje u Playwrightu utječe na HTTP predmemoriju. Ovo nije mjerenje brzine Garminovih servisa ili usporedba s V1.
+
+| Širina i ulaz | Sažetak (ms) | Kalendar (ms) | Otvaranje detalja prstena (ms) | Zahtjevi | Prijenos (B) |
+|---|---:|---:|---:|---:|---:|
+| 390 · prvi | 960 / 1 173 | 996 / 1 200 | 107 / 123 | 33 / 33 | 294 967 / 296 439 |
+| 390 · ponovljeni | 483 / 679 | 520 / 706 | 85 / 98 | 33 / 33 | 294 967 / 296 441 |
+| 1440 · prvi | 1 024 / 1 339 | 1 066 / 1 370 | 134 / 151 | 33 / 33 | 294 967 / 296 441 |
+| 1440 · ponovljeni | 485 / 598 | 517 / 632 | 102 / 115 | 33 / 33 | 294 967 / 294 967 |
+
+Prijenos je zbroj preglednikovih `transferSize` iz navigacije i resursa do otvaranja detalja. Broj zahtjeva uključuje lokalno simulirane odgovore. Iznosi ne predstavljaju ukupni promet cjelodnevnog korištenja. ECharts je najveći zasebni paket oko 617 kB prije sažimanja prijenosa. V1.1 za prsten koristi postojeći SVG bez uvoza dodatne biblioteke.
+
+## Provjere i nalazi V1.1
+
+- [Aktivacija i povrat](releases/GPS-20261213-overview-v11-01/ACTIVATION.md) evidentiraju produkcijski kod `bb3f425`. Uspješna je provjera obaju izvora i svih 52 tablica bez promjene podataka pri aktivaciji.
+- Neovisnim čitanjem Garminova popisa za današnji dan dobiven je isti datum, broj aktivnosti, broj procjena i zaokruženi zbroj kao u novom dnevnom API-ju. Usporedio sam ga i s prikazom na zaslonu. Osobni iznosi i snimke ostaju izvan Gita.
+- U završnom Chromium prolazu lokalno je prošlo 25 koraka, a preko privatne adrese 24. Sažetak i kalendar u prvoj su provjeri postali vidljivi nakon 3,68 i 3,73 s, u sljedećoj nakon 0,91 i 0,92 s. Riječ je o dva različita učitavanja. Nema temelja za uspoređivanje brzine tih veza.
+- Provjereni su otvaranje sva tri prstena i pojedinosti znojenja, četiri pokazatelja, tri raspona kalendara, analiza i povratak na isti trening, sutrašnji plan i prognoza, dnevnik i RPE bez spremanja, Tijek dana, ciljevi i potrošnja, zone, objašnjenje ACWR-a, uređivanje rasporeda bez spremanja, sklapanje i povratak iz drugih tabova. Na širinama 320, 390, 836, 999, 1000, 1024 i 1440 px nema otkrivenog vodoravnog prelijevanja provjerenih kartica i traka. Nije bilo pogrešaka resursa, API-ja i JavaScripta. Zahtjevi za promjene korisničkih zapisa su blokirani. Nije bilo pokušaja takvog upisa.
+- Usporedba mobilnih prikaza 390 px prije i poslije pokazuje da je početak sažetka pomaknut približno 72 px naviše. Na zaslonu 390 × 844 sada se vidi i početak kartice Runna. Plavi prsten na uskom zaslonu ima vrlo malen središnji natpis. Pripadajući red s većim iznosom u ml ostaje glavni način čitanja.
+- Prvo lokalno učitavanje privremeno je prikazalo zadnji poznati zbroj s oznakom starijeg izvora. Sljedeći prolaz imao je svjež izvor i istu vrijednost. Poznat broj procjena u spremljenom popisu nije jamstvo da su stigle sve nove aktivnosti. Preporuka je u idućoj doradi zasebno označiti starost i manjak pojedinačnih procjena, tako da oznaka „≥” ostane samo uz nepotpun zbroj.
+- Prvi široki Chromium prolaz imao je 501 uspješan od 504 testa. Test profila prehrane i dva vremenski ograničena testa Treninga prošli su na zasebnim ponavljanjima. Tri izdvojene skupine Prehrane prošle su dodatnih osam slučajeva. Jedno pokretanje probnog poslužitelja isteklo je prije testiranja i ponovljeno je. Firefox i WebKit prošli su svaki po 43 ciljane provjere, uključujući svih 15 scenarija. Nakon integracije najnovije Analize trčanja ponovljeni su izgradnja, provjera Sveltea, svih 536 Python testova i 68 ciljanih Chromium provjera. Široki skup i druga dva pogona odrađeni su na kandidatu prije integracije te zasebne nadogradnje.
+- Četiri dodatna prolaza sa simuliranim satom i presretnutim upisom potvrdila su zadržavanje datuma dnevnika preko prijestupnog dana, proljetne i jesenske promjene sata u Zagrebu te prijelaza godine. Stvarna višesatna suspenzija aplikacije i rad čitača zaslona ostaju otvoreni.
+- U [kontrolnom popisu](PREGLED_V1_TODO.md) razdvojeni su provedeni zahvati i provjere koje traže uređaj ili dodatnu simulaciju.
+
+---
+
+# Povijesna revizija V1
+
+Sljedeći dio čuva izvorne nalaze izdanja V1-02 i svih 15 primjera za usporedbu. Spominjanje vode, praznih filtara i ostalih ranijih ponašanja u tom dijelu odnosi se na V1 prije izmjena opisanih iznad.
+
+## Pregled V1 · korisnička revizija i verifikacija
 
 **13. prosinca 2026.** · aktivno izdanje `GPS-20261213-overview-v1-02` · [sastav i tehnologije](PREGLED_V1.md) · [popis rada](PREGLED_V1_TODO.md) · [provjera produkcije](releases/GPS-20261213-overview-v1-02/verification.json)
 
