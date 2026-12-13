@@ -1,0 +1,84 @@
+{
+  "releaseId": "GPS-20261213-daily-fiber-01",
+  "verifiedAt": "2026-12-13T07:49:19.486492+01:00",
+  "filesPerOrigin": 161,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3292,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 39,
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "browser": {
+    "loopback": {
+      "widths": [
+        862,
+        320,
+        390
+      ],
+      "daily": true,
+      "progress": true,
+      "details": true,
+      "meal": true,
+      "mealSummary": true,
+      "dates": true,
+      "trends": true,
+      "errors": [],
+      "nutritionWrites": 0
+    },
+    "tailscale": {
+      "widths": [
+        390,
+        320,
+        390
+      ],
+      "daily": true,
+      "progress": true,
+      "details": true,
+      "meal": true,
+      "mealSummary": true,
+      "dates": true,
+      "trends": true,
+      "errors": [],
+      "nutritionWrites": 0
+    }
+  },
+  "qa": {
+    "backend": 413,
+    "typecheck": "0 errors, 0 warnings",
+    "productionBuild": "passed",
+    "testedAndDeployedHashesMatch": true,
+    "independentBuildMatches": true,
+    "chromiumDistinctPassed": 431,
+    "chromiumSharedSuite": 425,
+    "chromiumSharedPassed": 424,
+    "chromiumRetriedSuccessfully": 0,
+    "chromiumPassedSeparately": 1,
+    "chromiumSeparateDatabases": 6,
+    "targetedFirefox": 25,
+    "targetedWebKit": 4,
+    "finalFiberReruns": {
+      "chromium": 2,
+      "firefox": 2,
+      "webkit": 2
+    },
+    "physicalMobile": "OPEN"
+  },
+  "sqlite": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 49,
+    "unchanged": 46,
+    "missingPreviousKeys": 0
+  },
+  "verifiedSnapshot": true,
+  "fiberAggregationComparedAcrossOrigins": true
+}
