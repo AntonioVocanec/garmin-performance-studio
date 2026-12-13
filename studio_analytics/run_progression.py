@@ -204,7 +204,7 @@ def _departure(windows, reliable):
 
 
 def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
-                same_route=False, profile=False, match_roles=True, preview=False):
+                same_route=False, profile=False, match_roles=True, preview=False, quick=False):
     """Acquire one explicit batch, then compute every interval from that snapshot."""
     from .run_structure import enrich
 
@@ -233,7 +233,7 @@ def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
         core = [0]
     if not core:
         raise ValueError('sectionPlan')
-    context = dict(preview=preview)
+    context = dict(preview=preview,quick=quick and not batch and not wind and not preview)
     initial = sections.compare(report, 0, max(covered, MIN_LENGTH), batch, unknown,
                                match_roles=match_roles, _context=context)
     acquired=perf_counter()

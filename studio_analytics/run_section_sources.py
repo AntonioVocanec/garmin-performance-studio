@@ -183,6 +183,10 @@ class SectionReader:
             return result
         prior_start = monotonic()
         selected = [] if preview else ordered[batch*BATCH:(batch+1)*BATCH]
+        # On first open, acquire at most one pair of uncached traces. Keep the
+        # original page numbering so the user can finish that same page.
+        if _context and _context.get('quick'):
+            selected = [r for r in selected if not self.cached(r)][:2]
         enriched = {}
         if selected:
             # Keep both the track and its optional workout lookup within
@@ -224,7 +228,7 @@ class SectionReader:
         def following(batches):
             return next((n for n in batches if n > batch), batches[0] if batches else None)
 
-        result['section'].update(batch=batch, nextBatch=following(pending), retryBatch=following(failed),
+        result['section'].update(batch=batch, nextBatch=batch if batch in pending else following(pending), retryBatch=following(failed),
                                  eligibleRuns=len(ordered), batchSize=BATCH, allowUnknown=unknown,
                                  loadedRuns=len(ordered)-len(pending)-len(failed),
                                  pendingRuns=len(pending), failedRuns=len(failed),

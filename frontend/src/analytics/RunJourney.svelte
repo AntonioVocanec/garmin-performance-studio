@@ -22,7 +22,8 @@
  const portion=$derived(current?Math.floor(current.endMeters)-Math.ceil(current.startMeters):0);
  const departure=$derived(metric==='pace'||metric==='pulse'?report?.firstDeparture[metric]:null);
  let options=$state(false);
- function reload(n=0){batch=n;repeat++}
+ let continuing=$state(false);
+ function reload(n=0,keep=false){continuing=keep;batch=n;repeat++}
  function chooseStep(s:Step){step=s;slot=0;reload()}
  export async function openPlan(){
    open=true;chooseStep('plan');await tick();
@@ -34,10 +35,13 @@
    const ctrl=new AbortController();
    const requested={day,activityId:id,step:String(step),days:String(days),batch:String(batch),
     wind:String(wind),matchRoles:String(matchRoles),sameRoute:String(sameRoute),profile:String(profile),unknown:String(unknown)};
-   loading=true;failure=false;report=null;early=null;
+   const keep=continuing&&untrack(()=>!!report&&report.day===day&&report.activityId===id);
+   if(!keep)report=null;
+   loading=true;failure=false;early=null;
    const quick=new AbortController();
    // Only ask for a provisional view when the full trace batch is slow.
    const timer=setTimeout(async()=>{
+     if(keep)return;
      try{
        const params=new URLSearchParams({...requested,wind:'false',preview:'true'});
        const part=await analytics<Journey>('/run-progression?'+params,quick.signal);
@@ -47,7 +51,7 @@
      }catch{/* The full request owns the error state. */}
    },650);
    function cancelPreview(){clearTimeout(timer);quick.abort()}
-   void analytics<Journey>('/run-progression?'+new URLSearchParams(requested),ctrl.signal).then(result=>{
+   void analytics<Journey>('/run-progression?'+new URLSearchParams({...requested,...(!keep&&total<10000&&!wind?{quick:'true'}:{})}),ctrl.signal).then(result=>{
      if(ctrl.signal.aborted)return;
      if(!result.ok||result.day!==requested.day||result.activityId!==requested.activityId||
        String(result.step)!==requested.step||String(result.days)!==requested.days||
@@ -100,10 +104,12 @@
       {/each}
      </div>
     {/if}
-   {:else if failure}
+   {/if}
+   {#if failure}
     <p role="alert">{step==='plan'?'Ne mogu pouzdano odrediti granice plana. Provjeri upute ili odaberi podjelu po kilometrima.':'Dionice se nisu mogle učitati. Provjeri dostupnost zapisa.'}</p>
-    <button class="btn" onclick={()=>reload()}>Ponovi dohvat dionica</button>
-   {:else if report&&current}
+    <button class="btn" onclick={()=>reload(batch,!!report)}>Ponovi dohvat dionica</button>
+   {/if}
+   {#if report&&current}
     {@const info=report.section}
     <div class="statusline">
      <b>Zajednički datumi · {count}</b>
@@ -114,10 +120,11 @@
     {#if report.relevant?.length}<button class="btn" onclick={()=>reviewNames(report!.relevant!)}>Provjeri namjene za ovaj graf · {report.relevant.length}</button>{/if}
     {#if info.eligibleRuns>0}<progress aria-label="Obrađeni treninzi" value={info.loadedRuns} max={info.eligibleRuns}></progress>{/if}
     {#if info.pendingRuns||info.failedRuns}
+     <small>Pregledano {(info.loadedRuns??info.measuredRuns)+info.failedRuns} od {info.eligibleRuns} · zajednički datumi {count}</small>
      <small>Privremena usporedba · preostalo {info.pendingRuns} · nedostupno {info.failedRuns}</small>
      <div class="actions">
-      {#if info.nextBatch!=null}<button class="btn" onclick={()=>reload(info.nextBatch!)}>Učitaj još trčanja</button>{/if}
-      {#if info.retryBatch!=null}<button class="btn" onclick={()=>reload(info.retryBatch!)}>Ponovi neuspjele dohvate</button>{/if}
+      {#if info.nextBatch!=null}<button class="btn" disabled={loading} onclick={()=>reload(info.nextBatch!,true)}>Učitaj još trčanja</button>{/if}
+      {#if info.retryBatch!=null}<button class="btn" disabled={loading} onclick={()=>reload(info.retryBatch!,true)}>Ponovi neuspjele dohvate</button>{/if}
      </div>
     {/if}
     {#if !count&&matchRoles&&report.excluded.some(r=>r.reason==='sectionRole')}
@@ -135,8 +142,8 @@
     {:else}
      {#if metric==='head'}
       <small>Pozitivne vrijednosti znače vjetar u prsa, negativne u leđa. Procjena na temelju vremenskog modela.</small>
-      {#if info.windNextBatch!=null}<button class="btn" onclick={()=>reload(info.windNextBatch!)}>Učitaj još podataka o vjetru</button>{/if}
-      {#if info.windRetryBatch!=null}<button class="btn" onclick={()=>reload(info.windRetryBatch!)}>Ponovi dohvat vjetra</button>{/if}
+      {#if info.windNextBatch!=null}<button class="btn" disabled={loading} onclick={()=>reload(info.windNextBatch!,true)}>Učitaj još podataka o vjetru</button>{/if}
+      {#if info.windRetryBatch!=null}<button class="btn" disabled={loading} onclick={()=>reload(info.windRetryBatch!,true)}>Ponovi dohvat vjetra</button>{/if}
      {/if}
      <RunJourneyChart windows={report.windows} {metric} selected={slot} choose={i=>slot=i}/>
      {#if metric==='pulse'||metric==='pace'}

@@ -180,7 +180,7 @@ function chartData(query:URLSearchParams){
   }
   return {ok:true,activityId,day,days:Number(query.get('days')),step:step==='plan'?step:Number(step),
     totalMeters:20500,wind,matchRoles:query.get('matchRoles')==='true',planAvailable:true,
-    section:{batch,measuredRuns:batch?6:5,eligibleRuns:6,pendingRuns:batch?0:1,failedRuns:0,partial:!batch,nextBatch:batch?null:1},
+    section:{batch,loadedRuns:batch?6:5,measuredRuns:batch?6:5,eligibleRuns:6,pendingRuns:batch?0:1,failedRuns:0,partial:!batch,nextBatch:batch?null:1},
     windows:ranges.map(section),finalQuarter:section({kind:'mixed',startMeters:15375,endMeters:20500},2),
     cohort:[1,2,3].map(i=>({date:before(i),id:String(i),totalMeters:22000})),
     firstDeparture:{pulse:batch?0:null,pace:null},excluded:[{reason:'sectionShort',count:3}]};
@@ -592,4 +592,109 @@ test('limited plan waits for retry and resumes the saved comparison without poll
  await expect(s).toContainText('Raspored odgovara.');
  await expect(s.getByLabel('Odaberi ponavljanje')).toHaveValue('2');
  expect(queries).toEqual(['read','plan','303']);
+});
+
+test('mixed tasks use separate 30 second samples and only actionable diary days',async({page})=>{
+ const work=Array.from({length:6},(_,i)=>({number:i+1,unit:'DISTANCE',meters:i%2?200:400,seconds:i%2?46:98,pace:i%2?230:245,
+   pulse:145+i,rest:60,drop:20,target:i%2?230:240,planned:i%2?200:400,startHR:140,hr30:152,hr60:i%2?null:159,endHR:160}));
+ const series={snapshot:'a'.repeat(32),work,trends:[[1,3,5],[2,4,6]].map(numbers=>({numbers,pace:1,pulse:1})),planState:'ready',chartState:'ready',protocol:['mixed']};
+ const rows=Array.from({length:6},(_,i)=>({id:String(300+i),day:before(i+1),count:6,match:i===5?'different':'same',
+   food:{grams:i>2?null:210+i,day:before(i+2),secondDay:before(i+3),secondGrams:i===2?null:150,two:i>=2?null:360+i},
+   work:i===5?[]:work.map(x=>({...x,hr30:i===4?null:145+i,hr60:null}))}));
+ await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,food:{grams:210,two:420},history:{rows,more:false,total:6}}}));
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ await s.getByText('Provjeri UH na istom ponavljanju').click();
+ await expect(s.locator('.readiness')).toContainText('do medijana nedostaje 3');
+ await s.getByLabel('Zadatak za zaključak').selectOption('1');
+ await expect(s.locator('.verdict')).toContainText('zaseban uzorak do 30 s');
+ await expect(s.locator('.verdict')).toContainText('+6 bpm na 30 s');
+ await expect(s.locator('.readiness')).toContainText('medijan dostupan');
+ await expect(s.locator('.readiness button')).toHaveCount(1);
+ await expect(s.locator('.readiness button')).toContainText(before(5));
+ await s.getByLabel('Unos UH prije intervala').selectOption({label:'UH prethodna dva dana'});
+ await expect(s.locator('.readiness')).toContainText('do medijana nedostaje 1');
+ await expect(s.locator('.readiness button')).toHaveCount(1);
+ await s.locator('.common > summary').click();
+ for(const width of [320,390,862,1366]){
+   await page.setViewportSize({width,height:900});
+   expect(await s.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
+ }
+ await s.getByLabel('Zadatak za zaključak').selectOption('0');
+ await expect(s.locator('.readiness button')).toHaveCount(0);
+});
+
+test('same position compares opposite recovery bands once per day with matched next pace',async({page})=>{
+ const work=Array.from({length:3},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:i===1?282:242,pulse:151,
+   rest:null,drop:null,target:i===1?290:240,planned:400,startHR:145,hr30:151,hr60:155,endHR:159}));
+ const x={easy:2,fast:3,off:-8,nextStart:150,hr30:154,hr60:159,nextPace:243,nextOff:3,goal:240,easyGoal:290,length:400,unit:'DISTANCE'};
+ const series={work,links:[x],planState:'ready',chartState:'ready',snapshot:'a'.repeat(32),protocol:['same'],trends:[]};
+ const rows=[{off:0,hr60:153},{off:2,hr60:171},{off:-9},{off:0,nextPace:236,nextOff:-4},{off:0,hr30:null},{off:0,fast:5}].map((delta,i)=>({
+    day:before(Math.max(i,1)),id:String(301+i),match:'same',food:{grams:205},work,links:[{...x,...delta}]}));
+ await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,food:{grams:250},history:{rows,more:false,total:6}}}));
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ await s.getByText('Provjeri UH na istom ponavljanju').click();
+ await s.locator('.paired summary').click();
+ await expect(s.locator('.paired')).toContainText('#2 → #3 · +6 bpm na 60 s · broj parova 1');
+ await expect(s.locator('.paired')).not.toContainText(before(3));
+});
+
+test('earlier source repair preserves other dates and waits out block limits',async({page})=>{
+ const work=Array.from({length:3},(_,i)=>({number:i+1,unit:'TIME',seconds:90,meters:400,pace:225,target:225,planned:90,startHR:143,hr30:148,hr60:154,rest:60,drop:25,pulse:150}));
+ const series={work,trends:[],planState:'ready',chartState:'ready',snapshot:'a'.repeat(32),protocol:['same']};
+ const row={count:3,day:before(2),id:'903',match:'same',status:'ready',planState:'ready',chartState:'ready',food:{grams:210},work,snapshot:'d'.repeat(32)};
+ const rows=[{...row,match:'unverified',planState:'limited',chartState:'skipped',work:[],snapshot:'b'.repeat(32),retryAfter:{plan:2}},
+   {...row,id:'904',day:before(3)}];
+ const calls:string[]=[];
+ await page.route('**/api/analytics/run-review?**',r=>{
+   const args=new URL(r.request().url()).searchParams;
+   const source=args.get('source');
+   const base={ok:true,activityId,day,plan:[],actual:[],food:{grams:230}};
+   calls.push(source??(args.has('history')?'history':args.has('retry')?'retry':'first'));
+   if(calls.length===1)return r.fulfill({json:{...base,sourceStatus:'limited',retryAfter:2}});
+   if(source){
+    expect(r.request().headers()['x-prior-snapshot']).toBe((source==='plan'?'b':'c').repeat(32));
+    expect(r.request().headers()['x-run-snapshot']).toBe(series.snapshot);
+    return r.fulfill({json:{...base,source,baseline:'903',state:'ready',row:source==='plan'?{...row,chartState:'skipped',snapshot:'c'.repeat(32),work:work.map(l=>({...l,hr30:null}))}:row}});
+   }
+   return r.fulfill({json:{...base,series,history:{rows,total:2,more:false}}});
+ });
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const retry=panel.getByText('Ponovi dohvat blokova');
+ await expect(retry).toBeDisabled();
+ await page.clock.setFixedTime(new Date(day+'T12:00:04Z'));
+ await retry.click();
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ await s.getByText('Provjeri UH na istom ponavljanju').click();
+ const plan=s.getByText('Obnovi plan · '+before(2));
+ await expect(plan).toBeDisabled();
+ await page.clock.setFixedTime(new Date(day+'T12:00:09Z'));
+ await plan.click();
+ await s.getByText('Obnovi puls · '+before(2)).click();
+ await expect(s.locator('.readiness')).toContainText('Potpuni datumi · 2');
+ expect(calls).toEqual(['first','retry','history','plan','pulse']);
+});
+
+test('loading additional runs keeps the first results visible and prevents duplicate loads',async({page})=>{
+ let finish!:()=>void;
+ const gate=new Promise<void>(resolve=>finish=resolve);
+ let requests=0;
+ await page.route('**/api/analytics/run-progression?**',async r=>{
+  const params=new URL(r.request().url()).searchParams;
+  requests++;
+  if(params.get('batch')==='1')await gate;
+  await r.fulfill({json:chartData(params)});
+ });
+ const {panel}=await setup(page,{known:true});
+ await panel.locator('.journey > summary').click();
+ const chart=panel.getByRole('region',{name:'Tijek trčanja po dionicama'});
+ const more=chart.getByRole('button',{name:'Učitaj još trčanja'});
+ await expect(chart).toContainText('Pregledano 5 od 6');
+ await more.click();
+ await expect(more).toBeDisabled();
+ await expect(chart).toContainText('Zajednički datumi · 3');
+ finish();
+ await expect(chart).toContainText('Izmjereno 6 od 6');
+ expect(requests).toBe(2);
 });

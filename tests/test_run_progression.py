@@ -60,6 +60,21 @@ class RunProgressionTests(TestCase):
     def rows(self, key='1'):
         return self.sources[key]['chart']['activityDetailMetrics']
 
+    def test_quick_batches_keep_existing_traces_and_resume_the_same_page(self):
+        self.anchor()
+        for d in range(27,20,-1):
+            self.prior(d)
+        first=self.compare(quick=True)['section']
+        self.assertEqual((first['loadedRuns'],first['pendingRuns'],first['nextBatch']),(2,5,0))
+        self.assertEqual(len(self.calls),6)
+        second=self.compare(batch=first['nextBatch'])['section']
+        self.assertEqual((second['loadedRuns'],second['pendingRuns'],second['nextBatch']),(5,2,1))
+        self.assertEqual(len(self.calls),12)
+        last=self.compare(batch=second['nextBatch'])['section']
+        self.assertEqual((last['loadedRuns'],last['pendingRuns'],last['nextBatch']),(7,0,None))
+        self.assertEqual(len(self.calls),16)
+        self.history.assert_not_called()
+
     def test_preview_uses_no_new_historical_tracks_or_weather(self):
         self.anchor()
         self.prior(27)

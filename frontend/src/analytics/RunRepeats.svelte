@@ -8,13 +8,13 @@
    target:number|null;planned:number|null;unit:string|null};
  type Trend={pattern?:Pattern;numbers:number[];pace:number;pulse:number|null;similarPace:boolean;similarPulse:boolean};
  export type Series={retryAfter?:{plan?:number|null;pulse?:number|null};snapshot?:string;timing?:{plan?:number;pulse?:number};links?:Link[];chartState?:string;planState?:string;work:Lap[];trends:Trend[];protocol:unknown};
- export type Fuel={two?:number|null;sleep?:number|null;hrv?:number|null;load?:number|null;ascent?:number|null;day:string|null;grams:number|null};
- export type Earlier={chartState?:string;retryAfter?:{plan?:number|null;pulse?:number|null};links?:Link[];status?:string;planState?:string;day:string;id:string;count:number|null;match:string;food:Fuel;work:Lap[]};
+ export type Fuel={secondDay?:string|null;secondGrams?:number|null;two?:number|null;sleep?:number|null;hrv?:number|null;load?:number|null;ascent?:number|null;day:string|null;grams:number|null};
+ export type Earlier={snapshot?:string;chartState?:string;retryAfter?:{watch?:number|null;plan?:number|null;pulse?:number|null};links?:Link[];status?:string;planState?:string;day:string;id:string;count:number|null;match:string;food:Fuel;work:Lap[]};
  type Page={rows:Earlier[];more:boolean;total:number};
 </script>
 <script lang="ts">
  import RunIntervalVerdict from './RunIntervalVerdict.svelte';
- import {issue} from '../lib/runVerdict';
+ import {issue,taskChoices} from '../lib/runVerdict';
  import RunTransitions from './RunTransitions.svelte';
  import RunSeriesHistory from './RunSeriesHistory.svelte';
  import {numberText as fmt} from '../lib/analyticsApi';
@@ -47,7 +47,7 @@
  let index=$state(0),mode=$state('pace'),group=$state(-1);
  let page=$state(-1),history=$state.raw<Earlier[]>([]),loading=$state(false),failed=$state(false),more=$state(false);
  let earlierId=$state(''),ctrl:AbortController|undefined;
- const trend=$derived(series.trends[group]);
+ const trend=$derived(taskChoices(series)[group]);
  const work=$derived(trend?series.work.filter(r=>trend.numbers.includes(r.number)):series.work);
  const lap=$derived(work[index]??work[0]);
  type Part='plan'|'pulse'|'terrain';
@@ -73,6 +73,58 @@
  function search(){
     if(priorOnly){history=[];page=-1;earlierId='';priorOnly=false;more=false}
     opened=true;void load();
+ }
+ type PriorPart='watch'|'plan'|'pulse';
+ let priorWait=$state<Record<string,number>>({}),priorNotice=$state(''),priorNow=$state(Date.now());
+ const priorRemaining=(r:Earlier,k:PriorPart)=>Math.max(0,Math.ceil(((priorWait[r.id+k]??0)-priorNow)/1000));
+ function priorDelay(r:Earlier){
+  priorNow=Date.now();
+  for(const k of ['watch','plan','pulse'] as const)priorWait[r.id+k]=priorNow+(r.retryAfter?.[k]??0)*1000;
+ }
+ $effect(()=>{
+  if(!Object.values(priorWait).some(v=>v>priorNow))return;
+  const timer=setTimeout(()=>priorNow=Date.now(),1000);
+  return ()=>clearTimeout(timer);
+ });
+ function priorPart(r:Earlier):PriorPart|null{
+   if(r.status&&r.status!=='ready')return r.status==='none'?null:'watch';
+   if(r.planState&&r.planState!=='ready')return r.snapshot?'plan':'watch';
+   if(r.match==='same'&&r.chartState&&r.chartState!=='ready')return r.snapshot?'pulse':'watch';
+   return null;
+ }
+ async function repair(r:Earlier,k:PriorPart){
+   if(loading||reading||expired||!series.snapshot||priorRemaining(r,k))return;
+   const c=ctrl=new AbortController();
+   loading=true;priorNotice='';
+   const params=new URLSearchParams({activityId:id,day,baseline:r.id});
+   const headers:Record<string,string>={'X-Run-Snapshot':series.snapshot};
+   if(k==='watch'){params.set('history','0');params.set('retry','true')}
+   else if(r.snapshot){params.set('source',k);headers['X-Prior-Snapshot']=r.snapshot}
+   try{
+    const reply=await requestJson<{activityId:string;day:string;baseline?:string;source?:string;state?:string;
+      retryAfter?:number;row?:Earlier;history?:Page;series?:Series}>('/api/analytics/run-review?'+params,{headers,signal:c.signal});
+    if(c.signal.aborted)return;
+    if(reply.activityId!==id||reply.day!==day||(k==='watch'?JSON.stringify(reply.series?.protocol)!==JSON.stringify(series.protocol):
+       reply.baseline!==r.id||reply.source!==k))throw Error();
+    if(k!=='watch'&&reply.state!=='ready'){
+      priorNow=Date.now();priorWait[r.id+k]=priorNow+(reply.retryAfter??0)*1000;
+      priorNotice=issue[reply.state??'unavailable']??'Izvor još nije dostupan.';return;
+    }
+    const next=k==='watch'?reply.history?.rows[0]:reply.row;
+    if(!next||next.id!==r.id||next.day!==r.day||next.match==='same'&&next.work.length!==series.work.length)throw Error();
+    priorDelay(next);
+    history=history.map(x=>x.id===r.id?next:x);
+    if(!history.some(x=>x.id===earlierId&&x.match==='same'))earlierId=history.find(x=>x.match==='same')?.id??'';
+    if(priorOnly&&$watched?.id===next.id){
+     pairResult=next.match==='same'?'Raspored odgovara.':reason(next);
+     if(next.match==='same'){group=-1;index=Math.max(0,series.work.findIndex(l=>l.number===$watched?.number))}
+    }
+    priorNotice=next.day+' · '+(priorPart(next)?'Provjeri preostali izvor.':next.match==='same'?'Usporedba je obnovljena.':reason(next));
+   }catch(e){
+    if(c.signal.aborted)return;
+    expired=e instanceof DashboardApiError&&e.status===409;
+    priorNotice=expired?'Usporedba je istekla.':'Dohvat nije uspio. Prethodna mjerenja su sačuvana.';
+   }finally{if(!c.signal.aborted)loading=false}
  }
  const incomplete=$derived(series.work.filter(r=>(r.seconds>=30&&r.hr30==null)||(r.seconds>=60&&r.hr60==null)).length);
  async function refreshPart(source:Part){
@@ -116,6 +168,10 @@
  }
  onDestroy(()=>sourceCtrl?.abort());
  const prev=$derived(history.find(x=>x.id===earlierId));
+ const savedWait=$derived.by(()=>{
+   const row=history.find(x=>x.id===$watched?.id);
+   return row?Math.max(...(['watch','plan','pulse'] as const).map(k=>priorRemaining(row,k))):0;
+ });
  const matching=$derived(history.filter(x=>x.match==='same'));
  const prior=$derived(prev?.work[lap.number-1]);
  let chart=$state<HTMLElement>();
@@ -142,8 +198,7 @@
  async function load(baseline?:string,repeat=false){
    if(loading||reading)return;
    loading=true;failed=false;lastAttempt=baseline;
-   if(baseline){history=[];page=-1;earlierId='';priorOnly=false}
-   if(baseline)pairResult='';
+   priorNotice='';
    const c=ctrl=new AbortController();
    try{
     const query=new URLSearchParams({activityId:id,day,history:String(baseline?0:page+1),...(baseline?{baseline}:{}),...(repeat?{retry:"true"}:{})});
@@ -160,6 +215,7 @@
      pairResult=h.rows[0]?(h.rows[0].match==='same'?'Raspored odgovara.':reason(h.rows[0])):'Nema potvrđenog para ove namjene.';
      if(h.rows[0]?.match==='same'){group=-1;index=Math.max(0,series.work.findIndex(r=>r.number===$watched?.number))}
     }
+    h.rows.forEach(priorDelay);
     history=[...history,...h.rows];more=h.more;page++;
     if(!earlierId)earlierId=history.find(x=>x.match==='same')?.id??'';
    }catch(e){if(!c.signal.aborted){
@@ -171,7 +227,7 @@
  onDestroy(()=>ctrl?.abort());
 </script>
 <section aria-label="Analiza intervala">
- <RunIntervalVerdict {terrain} {series} {food} {history} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
+ <RunIntervalVerdict {group} choose={i=>{group=i;index=0}} {terrain} {series} {food} {history} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
    loading={loading||!!reading||expired} {search} {openDiary}/>
  {#if resumable&&!series.protocol&&series.snapshot&&!expired}
   <p role="status">Praćenje ponavljanja #{$watched?.number} čeka potvrđen plan. Nakon dohvata plana provjera će se nastaviti.</p>
@@ -291,7 +347,7 @@
   {#if $watched&&$watched.day<day}
    <small role="status">{$watched.day} → {day} · {loading?'Provjeravam…':failed?'Dohvat nije uspio.':pairResult||'Nema aktivne provjere.'} {lastChecked}</small>
    {#if shift(day,-90)<=$watched.day}
-    <button class="btn" disabled={loading||!!reading} onclick={()=>{opened=true;void load($watched!.id,true)}}>Ponovi provjeru para</button>
+    <button class="btn" disabled={expired||loading||!!reading||savedWait>0} onclick={()=>{opened=true;void load($watched!.id,true)}}>Ponovi provjeru para</button>
    {:else}<small>Isteklo je razdoblje od 90 dana.</small>{/if}
   {/if}
   {#if savedError}<small>Preglednik ne može spremiti promjenu.</small>{/if}
@@ -309,9 +365,22 @@
    {/if}
    {#if page>=0}
     <p>Jednak raspored · {matching.length} od {history.length} pregledanih.</p>
-    {#each history.filter(x=>x.match!=='same') as item}
+    {#each history.filter(x=>x.match!=='same'&&(!series.snapshot||!priorPart(x))) as item}
      <small>{shortDay(item.day)} · {item.count??'—'} ponavljanja · {reason(item)}</small>
     {/each}
+    {#each history as r}
+     {@const k=priorPart(r)}
+     {#if k&&series.snapshot}
+      {@const wait=priorRemaining(r,k)}
+      {@const status=k==='plan'?r.planState:k==='pulse'?r.chartState:r.status}
+      <div class="prior-source">
+       <small>{r.day} · {issue[status??'unavailable']??reason(r)} {wait?'Ponovni pokušaj za '+wait+' s.':''}</small>
+       <button class="btn" disabled={expired||loading||!!reading||wait>0} onclick={()=>repair(r,k)}>Obnovi {k==='watch'?'blokove':k==='plan'?'plan':'puls'} · {r.day}</button>
+      </div>
+     {/if}
+    {/each}
+    {#if priorNotice}<small role="status">{priorNotice}</small>{/if}
+    {#if expired}<button class="btn" onclick={reload}>Ponovno otvori trening</button>{/if}
     {#if matching.length}
      {#if series.links?.length}<small>Za usporedbu na istom mjestu u seriji otvori „Aktivni oporavak” i odaberi prijelaz.</small>{/if}
      <RunSeriesHistory bind:two {matching} {food} {lap} {day} {id} {more}/>
@@ -334,6 +403,7 @@
  </details>
 </section>
 <style>
+ .prior-source{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;justify-content:space-between;padding:.5rem 0}
  .sources{border-block:1px solid var(--line);font-size:var(--text-detail)}
  .marks{display:grid;grid-template-columns:repeat(4,1fr);margin:.5rem 0;text-align:center;background:var(--surface);border-radius:8px;padding:.5rem 0}
  .marks small{display:block;color:var(--muted)}.marks b{color:var(--mint)}

@@ -184,6 +184,7 @@ def register_purpose(router, core, sections):
     def review_selected(response: Response, day: date, activity_id: str = Query(alias='activityId',pattern=_ID),
                         history: int | None = Query(None,ge=0,le=100), retry: bool=False, baseline: str | None=Query(None,pattern=_ID),
                         source: Literal['plan','pulse','terrain'] | None=None,
+                        previous: str | None=Header(None,alias='X-Prior-Snapshot',pattern=r'^[a-f0-9]{32}$'),
                         snapshot: str | None=Header(None,alias='X-Run-Snapshot',pattern=r'^[a-f0-9]{32}$')):
         from .run_evidence import run_evidence
         from .run_review import review
@@ -196,6 +197,16 @@ def register_purpose(router, core, sections):
         if not report or report['anchor']['type'] not in OUTDOOR:
             raise HTTPException(404,'Trčanje na otvorenom nije pronađeno.')
         response.headers.update(_PRIVATE)
+        if previous:
+            from .run_repeats import cached_series
+            from .run_review import prior_source
+            if not snapshot or not baseline or retry or history is not None or source not in ('plan','pulse'):
+                raise HTTPException(422,'Odaberi raniji trening i jedan izvor.')
+            current=cached_series(sections,report['anchor'],snapshot)
+            result=prior_source(sections,report,current,baseline,previous,source) if current else None
+            if not result:
+                raise HTTPException(409,'Usporedba je istekla. Ponovno otvori trening.',headers=_PRIVATE)
+            return dict(ok=True,activityId=activity_id,day=day,baseline=baseline,source=source,**result)
         if snapshot and history is not None and not source:
             from .run_repeats import cached_series
             from .run_review import past
@@ -237,7 +248,7 @@ def register_purpose(router, core, sections):
                 days: int = 90, step: Literal['1000','2000','5000','plan']='5000',
                 batch: int = Query(0,ge=0,le=100), unknown: bool=False, wind: bool=False,
                 same_route: bool=Query(False,alias='sameRoute'), profile: bool=False,
-                match_roles: bool=Query(True,alias='matchRoles'), preview: bool=False):
+                match_roles: bool=Query(True,alias='matchRoles'), preview: bool=False, quick: bool=False):
         from .run_evidence import run_evidence
         from .run_progression import progression
         verify(day)
@@ -252,6 +263,6 @@ def register_purpose(router, core, sections):
             raise HTTPException(404,'Trčanje nije pronađeno za odabrani datum.')
         try:
             return progression(sections,report,step=step if step=='plan' else int(step),batch=batch,
-                               unknown=unknown,wind=wind,same_route=same_route,profile=profile,match_roles=match_roles,preview=preview)
+                               unknown=unknown,wind=wind,same_route=same_route,profile=profile,match_roles=match_roles,preview=preview,quick=quick)
         except ValueError as exc:
             raise HTTPException(422, 'Provjeri odabrane dionice i dostupnost plana.') from exc

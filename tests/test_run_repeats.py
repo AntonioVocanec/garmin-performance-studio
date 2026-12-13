@@ -24,6 +24,43 @@ def laps(n=400):
 
 
 class Repeats(unittest.TestCase):
+    def test_history_repair_binds_date_and_only_reads_missing_source(self):
+        from studio_analytics.run_review import prior_source
+        from studio_analytics.run_repeats import read_series
+        run=dict(id='1',date='2026-01-02',type='running',intent='intervals')
+        anchor=dict(run,id='2',date='2026-01-05')
+        report=dict(anchor=anchor,candidates=[run])
+        reader=SectionReader(Mock(return_value=dict(ok=False,status=429,retryAfter=5)),
+                             lambda key:dict(workouts=('plan',None),chart=('pulse',{})))
+        rows=laps()
+        self.assertTrue(resolve(rows,instructions(steps(),'2')))
+        current=series(rows)
+        old=read_series(reader,run,laps(),reference=current,with_recovery=True,remember=True)
+        token=old['snapshot']
+        self.assertEqual(old['chartState'],'skipped')
+        reader.read.reset_mock()
+        for which,part in [('1','pulse'),('2','plan'),('3','plan')]:
+            self.assertIsNone(prior_source(reader,report,current,which,token,part))
+        reader.read.assert_not_called()
+        failed=prior_source(reader,report,current,'1',token,'plan')
+        self.assertEqual((failed['state'],failed['retryAfter']),('limited',5))
+        reader.read.reset_mock()
+        reader.read.return_value=dict(ok=True,data=steps())
+        restored=prior_source(reader,report,current,'1',token,'plan')['row']
+        reader.read.assert_called_once_with('plan',None,True)
+        self.assertEqual((restored['match'],restored['chartState']),('same','skipped'))
+        reader.read.reset_mock()
+        reader.read.return_value=dict(ok=False,status=504)
+        self.assertEqual(prior_source(reader,report,current,'1',restored['snapshot'],'pulse')['state'],'timeout')
+        reader.read.assert_called_once_with('pulse',{},True)
+        self.assertIsNone(prior_source(reader,dict(report,anchor=run),current,'1',token,'plan'))
+
+    def test_second_diary_identity_and_zero_are_kept(self):
+        a=dict(date='2026-01-04',complete=True,entries=1,carbs=0)
+        b=dict(a,date='2026-01-03',complete=False)
+        food=fuel(dict(food=[a,b]))
+        self.assertEqual((food['secondDay'],food['secondGrams'],food['grams'],food['two']),('2026-01-03',None,0,None))
+
     def test_timed_repeats_keep_actual_distances(self):
         work=laps()
         work[0]['endMeters']=320

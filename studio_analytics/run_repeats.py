@@ -85,7 +85,8 @@ def fuel(run):
     other=(run.get('food') or [])[1:2]
     g=grams(food)
     earlier=grams(other[0]) if other else None
-    return dict(day=food.get('date'),grams=g,two=g+earlier if None not in (g,earlier) else None,
+    return dict(day=food.get('date'),secondDay=other[0].get('date') if other else None,
+                secondGrams=earlier,grams=g,two=g+earlier if None not in (g,earlier) else None,
                 sleep=valid('sleepSeconds'),hrv=valid('hrv'),load=valid('load'),ascent=valid('elevationGain'))
 
 
@@ -297,6 +298,8 @@ def read_series(reader, run, rows, *, with_recovery=False, reference=None, remem
         preview = series(rows)
         if comparison(reference, preview) != 'same':
             preview.update(planState=plan_state, chartState='skipped', retryAfter=dict(plan=plan_wait))
+            if remember and hasattr(reader, 'lock'):
+                _remember(reader, run, rows, (), preview)
             return preview
     if with_recovery and hasattr(reader, '_source'):
         chart_state, samples, pulse_wait = _pulse(reader, run, rows)

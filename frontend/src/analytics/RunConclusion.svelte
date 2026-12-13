@@ -40,6 +40,18 @@
    }).catch(()=>{if(!ctrl.signal.aborted)failed=true}).finally(()=>{if(!ctrl.signal.aborted)loading=false});
    return ()=>ctrl.abort();
  });
+ let wait=$state(0);
+ $effect(()=>{
+   const seconds=review?.retryAfter??0;
+   wait=seconds;
+   if(!seconds)return;
+   const until=Date.now()+seconds*1000;
+   const timer=setInterval(()=>{
+     wait=Math.max(0,Math.ceil((until-Date.now())/1000));
+     if(!wait)clearInterval(timer);
+   },1000);
+   return ()=>clearInterval(timer);
+ });
  const actual=$derived(review?.actual??[]);
  const targets=$derived(actual.filter(r=>r.target!=null&&r.pace!=null));
  const hit=$derived(targets.filter(r=>Math.abs(r.pace!-r.target!)<=5));
@@ -147,8 +159,8 @@
   <small>Detalji izvedbe nisu dostupni. <button class="btn" onclick={()=>retry++}>Ponovi dohvat blokova</button></small>
  {:else if review}
   <small>{sourceMessages[review.sourceStatus??'none']??'Prijelazi nisu potvrđeni.'} Planirane granice nisu potvrda prijelaza.</small>
-  {#if review.retryAfter}<small>Preporučeni razmak do ponovnog pokušaja · {review.retryAfter} s.</small>{/if}
-  {#if review.sourceStatus&&review.sourceStatus!=='none'&&review.sourceStatus!=='missing'}<button class="btn" onclick={()=>retry++}>Ponovi dohvat blokova</button>{/if}
+  {#if wait}<small>Ponovni pokušaj za {wait} s.</small>{/if}
+  {#if review.sourceStatus&&review.sourceStatus!=='none'&&review.sourceStatus!=='missing'}<button class="btn" disabled={wait>0} onclick={()=>retry++}>Ponovi dohvat blokova</button>{/if}
  {/if}
 </section>
 <style>

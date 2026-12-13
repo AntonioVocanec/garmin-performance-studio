@@ -95,6 +95,36 @@ def watch(core, run, plan, retry=False, hints=None):
     return [],'partial'
 
 
+def history_row(run,current,prev,status,wait=None):
+    state=comparison(current,prev)
+    delays=dict(prev.get('retryAfter') or {}) if prev else {}
+    if wait:
+        delays['watch']=wait
+    return dict(day=run['date'],id=run['id'],status=status,match=state,food=fuel(run),
+                snapshot=prev.get('snapshot') if prev else None,
+                chartState=prev.get('chartState') if prev else None,retryAfter=delays,
+                planState=prev.get('planState') if prev else None,count=len(prev['work']) if prev else None,
+                links=prev['links'] if state=='same' else [],
+                work=prev['work'] if state=='same' else [])
+
+
+def prior_source(reader,report,current,baseline,token,source):
+    from .run_repeats import cached_series, repeat_source
+    anchor=report['anchor']
+    run=next((r for r in report['candidates'] if r['type']==anchor['type'] and
+              r['intent']==anchor['intent']=='intervals' and r['date']<anchor['date']
+              and r['id']==baseline),None)
+    if run is None or source not in ('plan','pulse'):
+        return None
+    existing=cached_series(reader,run,token)
+    if not existing or (source=='pulse' and comparison(current,existing)!='same'):
+        return None
+    result=repeat_source(reader,run,token,source)
+    if not result or result['state']!='ready':
+        return result
+    return dict(state='ready',row=history_row(run,current,result['series'],'ready'))
+
+
 def past(core,reader,report,current,batch,baseline,retry=False):
     anchor=report['anchor']
     eligible=[r for r in report['candidates'] if r['type']==anchor['type'] and
@@ -103,15 +133,10 @@ def past(core,reader,report,current,batch,baseline,retry=False):
         eligible=[r for r in eligible if r['id']==baseline]
     eligible.sort(key=lambda r:r['date'],reverse=True)
     def earlier(run):
-        laps,status=watch(core,run,[],bool(retry and baseline))
-        prev=read_series(reader,run,laps,with_recovery=True,reference=current)
-        state=comparison(current,prev)
-        return dict(day=run['date'],id=run['id'],status=status,match=state,food=fuel(run),
-                         chartState=prev.get('chartState') if prev else None,
-                         retryAfter=prev.get('retryAfter') if prev else None,
-                         planState=prev.get('planState') if prev else None,count=len(prev['work']) if prev else None,
-                         links=prev['links'] if state=='same' else [],
-                         work=prev['work'] if state=='same' else [])
+        hints={}
+        laps,status=watch(core,run,[],bool(retry and baseline),hints)
+        prev=read_series(reader,run,laps,with_recovery=True,reference=current,remember=True)
+        return history_row(run,current,prev,status,hints.get('retryAfter'))
     selected=eligible[batch*4:batch*4+4]
     with ThreadPoolExecutor(max_workers=2) as pool:
         rows=list(pool.map(earlier, selected))
