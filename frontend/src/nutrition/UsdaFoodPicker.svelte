@@ -120,11 +120,12 @@
  {:else}<strong>Rezultati iz USDA-e</strong>{/if}
  {#if translating||loading}<RecipeProgress status={translating?'Prevodim naziv namirnice…':'Dohvaćam USDA podatke…'}/>
  {:else if notice}<p role="status">{notice}</p>{/if}
+ {#if results.length>1}<p class="quiet">Za isti oblik namirnice biraj potpuniji sastav. Za konkretan proizvod provjeri brend i barkod.</p>{/if}
  {#each results as hit (hit.sourceId)}
    <div class="nutrition-row"><span>{hit.name} · {hit.dataType || 'Nepoznat tip'} · FDC {hit.sourceId}{hit.brand?' · '+hit.brand:''}
      {#if hit.gtinUpc}<br/><small>Barkod {hit.gtinUpc}</small>{/if}
      {#if hit.micronutrientCount!=null}
-       <br/><small class="quiet">Mikronutrijenti u pretrazi · {hit.micronutrientCount}{hit.hasFiber?' · Vlakna':''}</small>
+       <br/><small class="quiet">Mikronutrijenti u pretrazi · {hit.micronutrientCount}{hit.hasFiber?' · Vlakna':''}{#if hit.macroCount!=null} · Osnovni podaci {hit.macroCount}/4{/if}</small>
      {/if}
    </span>
      <button type="button" class="btn" aria-label={'Pregledaj '+hit.name} aria-pressed={preview?.sourceId===hit.sourceId} onclick={()=>lookup(hit)}>Pregledaj</button></div>

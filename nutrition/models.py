@@ -609,6 +609,7 @@ class UsdaReference(BaseModel):
 
 
 class FoodResponse(BaseModel):
+    declaredNutrients: Nutrients | None = Field(default=None, exclude_if=lambda value: value is None)
     usdaReference: UsdaReference | None = Field(default=None, exclude_if=lambda value: value is None)
     id: str
     name: str

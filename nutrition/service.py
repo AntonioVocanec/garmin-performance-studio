@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_DOWN
 from .engine import KEYS, LABEL_KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
 from .cooking import cooking_plan
 from . import fiber, macros
+from .usda_quality import resolved_food
 from .models import OPTIONAL_MEALS, RECIPE_DETAIL_FIELDS
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
@@ -109,9 +110,7 @@ class NutritionService:
 
         if f['barcode_linked']:
             food['barcodeLinked'] = True
-        elif reference := catalogue_reference(food):
-            food['usdaReference'] = reference
-        return food
+        return resolved_food(food)
 
     def foods(self, db):
         return [self.food(db, f['id']) for f in rows(db, 'SELECT id FROM nutrition_foods WHERE archived=0 ORDER BY name')]
@@ -161,7 +160,7 @@ class NutritionService:
                 raise DomainError('Namirnica je u međuvremenu izmijenjena.')
             if old['unit'] != data['unit']:
                 raise DomainError('Za drugu inventarnu jedinicu kreiraj novu namirnicu.')
-            data = {**data, 'nutrients': {**{field: old['nutrients'][field] for field in LABEL_KEYS}, **data['nutrients']}}
+            data = {**data, 'nutrients': {**{field: old.get('declaredNutrients', old['nutrients'])[field] for field in LABEL_KEYS}, **data['nutrients']}}
             db.execute('UPDATE nutrition_foods SET name=?,state=?,grams_per_unit=?,minimum_quantity=?,allergens_json=?,version=version+1 WHERE id=?', (data['name'].strip(), data['state'], fixed(data['gramsPerUnit']) if data['gramsPerUnit'] else None, fixed(data['minimumQuantity']), dumps(data['allergens']), food_id))
         else:
             food_id = uid()
@@ -493,8 +492,8 @@ class NutritionService:
             if food:
                 metadata = nutrition_metadata(food)
                 comparable_values, status = comparison(food['nutrients'], metadata)
-                food = {**food, 'nutritionData': metadata, 'comparableNutrients': comparable_values,
-                        'carbComparison': status}
+                food = resolved_food({**food, 'nutritionData': metadata, 'comparableNutrients': comparable_values,
+                                      'carbComparison': status})
             else:
                 food = self.food(db, ingredient.foodId)
             foods.append(food)
@@ -696,6 +695,8 @@ class NutritionService:
             food=self.food(db,data['sourceId'])
             provenance={'nutritionVersionId':food['nutritionVersionId'],'source':food['source'],'state':food['state']}
             provenance.update(sourceId=food['sourceId'], nutritionData=food['nutritionData'])
+            if food.get('declaredNutrients'):
+                provenance['macroReference'] = 172336
             if food['gramsPerUnit']:
                 provenance['gramsPerUnit'] = food['gramsPerUnit']
             nutrients, comparable, micros, factor = self._food_nutrients(food, quantity)
@@ -1138,10 +1139,11 @@ class NutritionService:
                     if entry['unit'] == 'portion' and row.get('usdaRefs'):
                         # Preserve the logged subtotal, including explicit zero. Only add
                         # contributions absent from the original ingredient coverage.
-                        if old.get('usdaRefs') or old.get('total') != row['total']:
+                        if old.get('total') != row['total']:
                             continue
                         estimates = [Decimal(r['value']) for part in readings for r in part
-                                     if r.get('usdaRefs') and (r['name'], r['unit']) == (row['name'], row['unit'])]
+                                     if r.get('usdaRefs') and not set(r['usdaRefs']).intersection(old.get('usdaRefs', []))
+                                     and (r['name'], r['unit']) == (row['name'], row['unit'])]
                         expected = old.get('covered', 0) + len(estimates)
                         if expected > row['covered']:
                             continue

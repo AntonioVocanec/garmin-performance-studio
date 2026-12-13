@@ -33,6 +33,12 @@ test('catalogue links a generic ingredient without replacing the label or a bran
     await page.setViewportSize({width,height:844});
     expect(await row.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
   }
+  await page.getByText('Kvaliteta nutritivnih podataka',{exact:true}).click();
+  const linked=page.getByRole('group',{name:'Kvaliteta u cijelom katalogu'}).getByRole('button',{name:/S dopunama/});
+  await linked.click();
+  await search.fill(brand.name);
+  await expect(page.locator('.catalog-row')).toHaveCount(0);
+  await linked.click();
   await search.fill(brand.name);
   await page.locator('.catalog-row .identity').click();
   await expect(page.getByText(/USDA dopuna/)).toHaveCount(0);
@@ -44,7 +50,7 @@ test('historical USDA contributions are labelled in the meal and never treated a
     const date=new URL(route.request().url()).searchParams.get('date');
     const entries=[{id:'archived',name:'Piletina',meal:'lunch',quantity:'50',unit:'g',
       nutrients:{micronutrients:[]},micronutrients:[reading]}];
-    return route.fulfill({json:{ok:true,data:{date,complete:true,entries,targets:{},nutrients:{},micronutrients:[reading]}}});
+    return route.fulfill({json:{ok:true,data:{date,complete:true,entries,targets:{},nutrients:{},micronutrients:[{...reading,sources:{food:'11.4',supplements:null,supplementUnknown:false,products:[]}}]}}});
   });
   await page.goto('/#nutrition-overview');
   await page.locator('#date').fill('2026-11-09');
@@ -56,6 +62,8 @@ test('historical USDA contributions are labelled in the meal and never treated a
   await row.press('Enter');
   const source=panel.getByRole('group',{name:'Izvori · Selen'});
   await expect(source.getByText(/Zbroj uključuje USDA procjene/)).toBeVisible();
+  await expect(source.getByText('Najveći poznati doprinos hrane')).toBeVisible();
+  await expect(source.locator('.reading-sources')).not.toContainText('Dodaci —');
   await expect(source.locator('.contribution')).toContainText('11,4 µg · procjena');
   await expect(source.getByRole('link',{name:/USDA · 171077/})).toHaveAttribute('href',/\/171077\/nutrients$/);
   for(const width of [320,390,862]){

@@ -18,9 +18,9 @@ export interface CookingPreview {
 export interface UsdaSource {description:string;dataType:string;nutrients:Nutrients;carbDefinition:string;energyMethod:string}
 export interface UsdaHit {
  sourceId:string;name:string;dataType?:string;brand?:string;gtinUpc?:string;
- micronutrientCount?:number;hasFiber?:boolean;
+ macroCount?:number;micronutrientCount?:number;hasFiber?:boolean;
 }
-export interface UsdaDraft {sourceId:string;source:string;nutrients:Nutrients;micronutrients:Record<string,{value:string;unit:string}>;nutritionData:NutritionData & {usda:UsdaSource}}
+export interface UsdaDraft {declaredNutrients?:Nutrients;usdaReference?:Food['usdaReference'];sourceId:string;source:string;nutrients:Nutrients;micronutrients:Record<string,{value:string;unit:string}>;nutritionData:NutritionData & {usda:UsdaSource}}
 export interface ScannedNutritionLabel {
   basis:'100g'|'100ml';
   carbDefinition:'unknown'|'eu_available';
@@ -34,6 +34,7 @@ export interface NutritionComparison {comparableNutrients?:Nutrients;carbCompari
 export const comparisonNutrients=(value:{nutrients:Nutrients}&NutritionComparison):Nutrients=>value.comparableNutrients??{...value.nutrients,carbs:null};
 export const carbExplanation=(status?:string):string=>status==='exact'?'UH prema potvrđenoj EU definiciji':status==='estimated'?'UH su procjena nakon oduzimanja potvrđenih vlakana; mogu odstupati od EU deklaracije.':'Usporedba UH s ciljem nije dostupna jer definicija ili podaci nisu potvrđeni.';
 export interface Food extends NutritionComparison {
+  declaredNutrients?:Nutrients;
   usdaReference?:{fdcId:number;items:{name:string;value:string;unit:string}[]};
   nutritionData?:NutritionData;id:string;name:string;state:string;unit:string;version:number;gramsPerUnit:string|null;minimumQuantity:string;nutrients:Nutrients;source:string;sourceId:string|null;retrievedAt?:string|null;allergens:string[];allergensKnown:boolean;dietaryTags:string[];micronutrients?:Record<string,{value:string;unit:string}>}
 export const recipeMethodLabels = { other:'Ostalo',instant_pot:'Instant Pot',one_pot:'One-pot',oven:'Pećnica',air_fryer:'Air fryer' };

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {composition} from '../lib/foodQuality';
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import { onMount, onDestroy, tick, untrack } from 'svelte';
  import {foodEnergyForQuantity, foodStockLabel, matchingFoods} from '../lib/foodSearch';
@@ -188,7 +189,7 @@
     foodState='label'; grams=''; allergens=''; tags='';
   }
   draft=next; allowDuplicate=false; source=next.source; known=false;
-  nutrients=labelFields(next.nutrients);
+  nutrients=labelFields(next.declaredNutrients??next.nutrients);
   micros=[...micros.filter(m=>!Object.hasOwn(next.micronutrients,m.name) && !Object.hasOwn(previous?.micronutrients??{},m.name)),
          ...Object.entries(next.micronutrients).map(([name,m])=>({name,...m}))];
   carbDefinition=next.nutritionData.carbDefinition??'unknown';
@@ -224,7 +225,7 @@
    tags=food.dietaryTags.join(', ');
    known=food.allergensKnown;
    micros=Object.entries(food.micronutrients??{}).map(([name,m])=>({name,value:m.value,unit:m.unit}));
-   nutrients=labelFields(food.nutrients);
+   nutrients=labelFields(food.declaredNutrients??food.nutrients);
  }else if(mode==='food'&&!barcode){
    name=initialDraft?'':initialName;
    if(initialDraft){const seed=initialDraft;untrack(()=>applyDraft(seed))}
@@ -414,6 +415,15 @@
  <label class="nutrition-check"><input type="checkbox" bind:checked={allowDuplicate}/>Želim spremiti zasebnu namirnicu s istim FDC zapisom</label>{/if}</div>
  {/if}
  {@render foodDetails()}
+ {#if name.trim() || provenance?.usda}
+   {@const check=composition(nutrients,carbDefinition,basis)}
+   <div class="nutrition-wide nutrition-notice">
+    <strong>Provjera sastava</strong> · Osnovni podaci {check.count}/4 · Vlakna {check.fiber?'poznata':'bez podatka'} · Mikronutrijenti {micros.filter(m=>m.name.trim()&&m.value.trim()).length}
+    {#each check.warnings as warning}<div>{warning}</div>{/each}
+    {#if provenance?.usda?.dataType==='Branded'}<div>Usporedi s deklaracijom konkretnog proizvoda. Nepoznate vrijednosti ostavi prazne.</div>{/if}
+    {#if (draft??food)?.usdaReference || (draft??food)?.declaredNutrients}<div>Dopune iz USDA izvora računaju se odvojeno od izvornih polja.</div>{/if}
+   </div>
+ {/if}
  {#each Object.keys(nutrients) as k}<label>{nutrientLabels[k]} na {basisLabel}<input inputmode="decimal" bind:value={nutrients[k]} oninput={()=>nutrientEdited(k)} placeholder="Nepoznato"/></label>{/each}
  {@render dietaryInfo()}
  </div>

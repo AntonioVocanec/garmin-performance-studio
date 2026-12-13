@@ -194,6 +194,12 @@ def annotate(db, entries, *, references=False, frozen=None):
         snapshot = entry['nutrients']
         estimated = bool(snapshot.get('photoEstimate') or snapshot.get('sourceKind') == 'estimate')
         value = snapshot.get('fiber')
+        if (snapshot.get('provenance') or {}).get('macroReference'):
+            estimated = True
+        if entry['unit']=='portion' and value is not None:
+            components = ingredients(snapshot, recipes, batches)
+            if components and any(f.get('declaredNutrients') for f, _ in components[1]):
+                estimated = True
         if value is None and snapshot.get('sourceKind') == 'food' and not estimated and entry['unit'] == 'g':
             source = snapshot.get('provenance') or {}
             per100 = declared({}, source.get('nutritionData') or {})
@@ -229,5 +235,6 @@ def annotate(db, entries, *, references=False, frozen=None):
                 values.append(None)
             else:
                 values.append(Decimal(str(fiber)) * factor * Decimal(str(entry['quantity'])))
+        estimated = estimated or any(f.get('declaredNutrients') for f, _ in components)
         info = coverage(values, estimated=estimated, divisor=portions)
         entry['fiberInfo'] = _with_references(info, missing) | {'missing': missing}

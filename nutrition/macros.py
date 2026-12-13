@@ -65,7 +65,9 @@ def recipe(ingredients, portions, quantity=Decimal(1)):
         part = {key: _amount(values.get(key)) for key in KEYS}
         part['carbs'] = _carbs(values.get('carbs'), (food.get('comparableNutrients') or {}).get('carbs'),
                                food.get('carbComparison'), data, known)
-        for row in part.values():
+        for key, row in part.items():
+            if food.get('declaredNutrients') and food['declaredNutrients'].get(key) is None and row['value'] is not None:
+                row['estimated'] = True
             if row['value'] is not None:
                 row['value'] = text(Decimal(row['value']) * factor * quantity)
         parts.append(part)
@@ -87,6 +89,10 @@ def annotate(db, entries, *, frozen=None):
                                snap.get('carbComparison'), data, known.get('withReferences', known['knownSum']))
         if photo and info['carbs']['value'] is not None:
             info['carbs']['estimated'] = True
+        if source.get('macroReference'):
+            for key in ('protein', 'fat', 'carbs', 'sugars'):
+                if info[key]['value'] is not None:
+                    info[key]['estimated'] = True
         parts = fiber.ingredients(snap, *frozen) if entry['unit'] == 'portion' else None
         if parts and not photo:
             count, ingredients = parts
@@ -96,6 +102,8 @@ def annotate(db, entries, *, frozen=None):
                 if info[key]['value'] is None or (info[key].get('reported') and
                         row['value'] is not None and not row.get('partial')):
                     info[key] = row
+                elif row.get('estimated') and any(f.get('declaredNutrients') for f, _ in ingredients):
+                    info[key]['estimated'] = True
         entry['macroInfo'] = info
 
 

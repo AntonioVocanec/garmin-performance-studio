@@ -231,6 +231,7 @@ def automatic_usda_foods(core, ingredients, profile):
     from concurrent.futures import ThreadPoolExecutor
     from fastapi import HTTPException
     from .providers.usda import fetch_usda, food_from_usda
+    from .usda_quality import preview_food
 
     def signature(name):
         return sorted(normalized_food_name(name).replace('-', ' ').split())
@@ -254,7 +255,7 @@ def automatic_usda_foods(core, ingredients, profile):
             if signature(detail['description']) != words or detail.get('dataType') not in ('Foundation', 'SR Legacy'):
                 return None
             food = food_from_usda(detail, source_id, state).model_dump()
-            if food['nutrients']['kcal'] is None:
+            if preview_food(food)['nutrients']['kcal'] is None:
                 return None
             check_food_restrictions(food, profile)
             return f'usda:{source_id}:{state}', food

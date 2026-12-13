@@ -82,9 +82,21 @@
     return display + ' ' + (item.unit === 'ug' ? 'µg' : item.unit);
   }
 
-  function summaryAmount(item: SupplementalMicronutrient, comparable: ReturnType<typeof matchMicronutrientReference>) {
+  const largest=$derived.by(()=>{
+    const top=new Map<string,{id:string,value:number}>();
+    for(const entry of entries) for(const row of entry.micronutrients??[]){
+      const key=nutrientKey(row);
+      if(Number(row.value)>(top.get(key)?.value??0)) top.set(key,{id:entry.id,value:Number(row.value)});
+    }
+    return top;
+  });
+
+  function summaryAmount(item: SupplementalMicronutrient, comparable: ReturnType<typeof matchMicronutrientReference>, goal:number) {
     if (item.unknownAmount) return 'Količina nepoznata';
-    const text = amount(comparable ? {value:String(comparable.amount),unit:comparable.reference.unit} : item);
+    const raw=comparable?.amount??Number(item.value);
+    const rounded=item.partial?Math.floor(Number((raw*10).toPrecision(15)))/10:Number(raw.toFixed(1));
+    const compact=raw>=10 && Math.sign(raw-goal)===Math.sign(rounded-goal);
+    const text=amount({value:String(compact?rounded:raw),unit:comparable?.reference.unit??item.unit});
     if (!item.partial) return text;
     // The formatting threshold applies only to the recorded part of an incomplete total.
     return (text.startsWith('<') ? 'Poznato ' : '≥ ') + text;
@@ -121,9 +133,9 @@
             <span class="nutrient-symbol" aria-hidden="true">{symbol}</span>
             <span class="reading-name">{name}</span>
             <span class="reading-amount">
-              <strong>{summaryAmount(item, progress ? match : null)}</strong>
+              <strong>{summaryAmount(item, progress ? match : null, goal)}</strong>
               {#if progress && match} / <span>{amount({value: String(goal), unit: match.reference.unit})}</span>{/if}
-              {#if item.estimated} · procjena{/if}
+              {#if item.estimated}<span title="Uključuje procjenu"> ≈<span class="sr-only"> procjena</span></span>{/if}
             </span>
             {#if progress}
               <span class="reference-track" aria-hidden="true">
@@ -140,7 +152,9 @@
             {#if item.sources}
               <div class="reading-sources">
                 <span>Hrana <b>{item.sources.food===null?'—':amount({value:item.sources.food,unit:item.unit})}</b></span>
+                {#if item.sources.supplements!==null || item.sources.supplementUnknown}
                 <span>Dodaci <b>{item.sources.supplements===null?(item.sources.supplementUnknown?'količina nepoznata':'—'):amount({value:item.sources.supplements,unit:item.unit})}{#if item.sources.supplements!==null && item.sources.supplementUnknown} + nepoznata količina{/if}</b></span>
+                {/if}
               </div>
             {/if}
             {#if item.partial}
@@ -198,6 +212,7 @@
                           {#each contributions as contribution (nutrientKey(contribution))}
                             <span class="meal-contribution">
                               {contribution.partial ? 'Najmanje ' : ''}{amount(contribution)}{contribution.estimated ? ' · procjena' : ''}
+                              {#if largest.get(nutrientKey(contribution))?.id===entry.id}<small>Najveći poznati doprinos hrane</small>{/if}
                               {#each contribution.usdaRefs ?? [] as id}
                                 <small><a href={'https://fdc.nal.usda.gov/food-details/'+id+'/nutrients'} target="_blank" rel="noreferrer">USDA · {id} ↗</a></small>
                               {/each}
@@ -246,6 +261,7 @@
     </div>
     <div id="nutrition-micro-help" hidden={!showHelp}>
       <p>Postotak uspoređuje unos s osobnim ciljem ili EU referentnom vrijednošću za odrasle. Traka se puni do 100 %.</p>
+      <p><b>≈</b> označava procjenu. Detalji prikazuju izvore i preciznije iznose. Postotak se računa prije zaokruživanja.</p>
       <p><b>≥</b> znači „najmanje”. Zbroj uključuje samo poznate količine.</p>
       <p><b>—</b> znači da usporedba nije dostupna. Otvori redak za pojedinosti i izvore unosa.</p>
     </div>

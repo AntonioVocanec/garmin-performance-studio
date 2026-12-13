@@ -9,6 +9,7 @@ from pydantic import Field, StringConstraints
 
 from . import models as m
 from .ai import check_ai_budget, request_ai_output
+from .usda_quality import preview_food
 from .providers.usda import fetch_usda, food_from_usda
 from .repository import DomainError, digest, dumps, now, rows, uid
 
@@ -111,7 +112,7 @@ def save_meal(core, service, body, key):
             declaration = food_from_usda(payload, source, 'label').model_dump()
         except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError) as error:
             raise DomainError('USDA deklaracija više nije dostupna za odabranu namirnicu.', 422) from error
-        if declaration['nutrients']['kcal'] is None:
+        if preview_food(declaration)['nutrients']['kcal'] is None:
             raise DomainError('Odabrana USDA deklaracija nema podatak o kalorijama.', 422)
         return str(source), declaration
 

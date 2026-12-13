@@ -140,7 +140,7 @@ def ranked_results(query, primary, extra, staple, micro_ids):
                 rank = (0,)
             result = dict(sourceId=str(hit['fdcId']), name=hit['description'], dataType=hit.get('dataType'),
                           brand=hit.get('brandName') or hit.get('brandOwner'), nutrients=hit.get('foodNutrients', []),
-                          source='USDA FoodData Central', micronutrientCount=micros, hasFiber=fiber)
+                          source='USDA FoodData Central', micronutrientCount=micros, hasFiber=fiber, macroCount=macros)
             if gtin.isdecimal():
                 result['gtinUpc'] = gtin
             results.append((rank, match, result, (macros, fiber, micros)))

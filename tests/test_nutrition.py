@@ -1003,6 +1003,66 @@ class NutritionTests(unittest.TestCase):
             expectedVersion=food['version']).model_dump(), food['id'])
         check()
 
+    def test_quality_branded_signature_and_historical_mixed_recipe(self):
+        from nutrition.providers.usda import food_from_usda
+        from nutrition.micronutrients import catalogue_reference
+        records = [(1008, 'Energy', 'kcal', 375), (1003, 'Protein', 'g', 0),
+                   (1004, 'Total lipid (fat)', 'g', 0), (1005, 'Carbohydrate, by difference', 'g', 100),
+                   (1093, 'Sodium, Na', 'mg', 0), (1095, 'Zinc, Zn', 'mg', 0)]
+        parsed = food_from_usda(dict(fdcId=2021609, description='SUGAR', dataType='Branded',
+            foodNutrients=[dict(nutrient=dict(id=i, name=n, unitName=u), amount=v)
+                           for i, n, u, v in records]), 2021609, 'label')
+        day = self.service.today()
+        with patch('nutrition.micronutrients.BRANDED_SIGNATURES', {}):
+            food = self.service.save_food(parsed.model_dump())
+            self.assertNotIn('usdaReference', food)
+            chicken = self._usda_chicken()
+            recipe = self.service.save_recipe(Recipe(name='Coverage', portions=2, ingredients=[
+                dict(foodId=f['id'], quantity=100) for f in (chicken, food)]).model_dump())
+            self.service.log('mixed', Log(date=day, meal='lunch', kind='recipe',
+                sourceId=recipe['versionId'], quantity=1, consumeInventory=False).model_dump())
+        ref = catalogue_reference(food)
+        self.assertEqual(ref['fdcId'], 169655)
+        values = {row['name']:row['value'] for row in ref['items']}
+        self.assertEqual(values['Bakar'], '0.007')
+        self.assertEqual(values['Magnezij'], '0')
+        self.assertNotIn('Cink', values)
+        self.assertIsNone(catalogue_reference(dict(food, barcodeLinked=True)))
+        changed = dict(food['nutritionData'])
+        changed['originalValues'] = [dict(o, value='1') if str(o['nutrientId'])=='1093' else o
+                                     for o in changed['originalValues']]
+        self.assertIsNone(catalogue_reference(dict(food, nutritionData=changed)))
+        with self.connection() as db:
+            db.execute('pragma query_only=ON')
+            diary = self.service.diary(db, day)
+            trend, = self.service.trend_days(db, day, day, recorded_only=True, trend_details=True)
+            for rows in (diary['micronutrients'], trend['micronutrients']):
+                selenium, = [r for r in rows if r['name']=='Selen']
+                self.assertEqual(Decimal(selenium['value']), Decimal('11.7'))
+                self.assertFalse(selenium['partial'])
+                self.assertEqual(set(selenium['usdaRefs']), {171077, 169655})
+
+    def test_quality_canola_distinguishes_nlea_and_total_lipids(self):
+        from nutrition.providers.usda import food_from_usda
+        from nutrition.usda_quality import resolved_food
+        parsed = food_from_usda(dict(fdcId=748278, description='Oil, canola', dataType='Foundation',
+            foodNutrients=[dict(nutrient=dict(id=1085, name='Fatty acids, total NLEA', unitName='g'),
+                                amount=94.5)]), 748278, 'label')
+        food = self.service.save_food(parsed.model_dump())
+        self.assertEqual(food['nutrients']['fat'], '100')
+        self.assertIsNone(food['declaredNutrients']['fat'])
+        raw = dict(food, nutrients=dict(food['declaredNutrients'], fat='0'))
+        self.assertEqual(resolved_food(raw)['nutrients']['fat'], '0')
+        day = self.service.today()
+        self.service.log('oil', Log(date=day, meal='lunch', kind='food', sourceId=food['id'],
+                                   quantity=10, consumeInventory=False).model_dump())
+        with self.connection() as db:
+            self.assertIsNone(self.service.food(db, food['id'])['declaredNutrients']['kcal'])
+            row, = self.service.diary(db, day)['entries']
+            self.assertEqual(Decimal(row['nutrients']['kcal']), Decimal('88.4'))
+            self.assertTrue(row['macroInfo']['fat']['estimated'])
+            self.assertTrue(row['fiberInfo']['estimated'])
+
     def _usda_chicken(self):
         from nutrition.providers.usda import food_from_usda
         parsed = food_from_usda(dict(fdcId=2646170, description='Chicken, breast, boneless, skinless, raw',

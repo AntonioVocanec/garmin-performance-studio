@@ -1,6 +1,6 @@
 """USDA FoodData Central, checked 2026-12-13. Generic gaps are estimated separately from original declarations.
 
-Each public source maps to an SR Legacy comparison. Store only missing nutrients,
+Audited sources map to SR Legacy estimates for gaps only. Store only missing nutrients,
 in the diary units shown in each key, per 100 g. Omit added vitamin D for milk.
 """
 
@@ -216,6 +216,69 @@ PROFILES = {
     "2710260": ('Survey (FNDDS)', 'Sugar, brown', 168833, {
         'mangan:mg': '0.064', 'vitamin a (iu):IU': '0', 'vitamin b5 (pantotenska kiselina):mg': '0.132',
     }),
+    # Tomatoes, red, ripe, canned, packed in tomato juice
+    "333281": ('Foundation', 'Tomatoes, canned, red, ripe, diced', 170051, {
+        'fluorid:mg': '0.0051', 'folat (dfe):ug': '8', 'folat (ukupno):ug': '8', 'folna kiselina:ug': '0',
+        'selen:ug': '0.7', 'vitamin a (iu):IU': '408', 'vitamin a (rae):ug': '20',
+        'vitamin b1 (tiamin):mg': '0.575', 'vitamin b12:ug': '0', 'vitamin b2 (riboflavin):mg': '0.055',
+        'vitamin b3 (niacin):mg': '0.712', 'vitamin b5 (pantotenska kiselina):mg': '0.117',
+        'vitamin b6:mg': '0.111', 'vitamin c:mg': '12.6', 'vitamin d (d2 + d3):ug': '0',
+        'vitamin e (alfa-tokoferol):mg': '0.59', 'vitamin k1 (filokinon):ug': '2.6',
+    }),
+    # Spices, garlic powder
+    "2493482": ('Branded', 'GARLIC POWDER', 171325, {
+        'bakar:mg': '0.533', 'cink:mg': '2.99', 'folat (dfe):ug': '47', 'folat (ukupno):ug': '47',
+        'folna kiselina:ug': '0', 'fosfor:mg': '414', 'kalcij:mg': '79', 'kalij:mg': '1193',
+        'magnezij:mg': '77', 'mangan:mg': '0.979', 'selen:ug': '23.9', 'vitamin a (iu):IU': '0',
+        'vitamin a (rae):ug': '0', 'vitamin b1 (tiamin):mg': '0.435', 'vitamin b12:ug': '0',
+        'vitamin b2 (riboflavin):mg': '0.141', 'vitamin b3 (niacin):mg': '0.796',
+        'vitamin b5 (pantotenska kiselina):mg': '0.743', 'vitamin b6:mg': '1.654', 'vitamin c:mg': '1.2',
+        'vitamin d (d2 + d3):ug': '0', 'vitamin e (alfa-tokoferol):mg': '0.67',
+        'vitamin k1 (filokinon):ug': '0.4', 'željezo:mg': '5.65',
+    }),
+    # Tomato products, canned, puree, without salt added
+    "2685582": ('Foundation', 'Tomato, puree, canned', 170460, {
+        'folat (dfe):ug': '11', 'folat (ukupno):ug': '11', 'folna kiselina:ug': '0', 'selen:ug': '0.7',
+        'vitamin a (iu):IU': '510', 'vitamin a (rae):ug': '26', 'vitamin b1 (tiamin):mg': '0.025',
+        'vitamin b12:ug': '0', 'vitamin b2 (riboflavin):mg': '0.08', 'vitamin b3 (niacin):mg': '1.466',
+        'vitamin b5 (pantotenska kiselina):mg': '0.44', 'vitamin b6:mg': '0.126',
+        'vitamin d (d2 + d3):ug': '0', 'vitamin e (alfa-tokoferol):mg': '1.97',
+        'vitamin k1 (filokinon):ug': '3.4',
+    }),
+    # Leavening agents, yeast, baker's, active dry · NDB 18375
+    "2710005": ('Survey (FNDDS)', 'Yeast', 175043, {
+        'mangan:mg': '0.312', 'vitamin a (iu):IU': '0', 'vitamin b5 (pantotenska kiselina):mg': '13.5',
+    }),
+    # Chocolate-flavored hazelnut spread · NDB 19125
+    "2710289": ('Survey (FNDDS)', 'Chocolate hazelnut spread', 168000, {
+        'mangan:mg': '0.868', 'vitamin a (iu):IU': '3', 'vitamin b5 (pantotenska kiselina):mg': '0.357',
+    }),
+    # Candies, semisweet chocolate · NDB 19080
+    "2710333": ('Survey (FNDDS)', 'Chocolate chips', 167976, {
+        'mangan:mg': '0.8', 'vitamin a (iu):IU': '0', 'vitamin b5 (pantotenska kiselina):mg': '0.105',
+    }),
+    # Alcoholic beverage, wine, table, white · NDB 14106
+    "2710689": ('Survey (FNDDS)', 'Wine, white', 174837, {
+        'fluorid:mg': '0.202', 'mangan:mg': '0.117', 'vitamin a (iu):IU': '0',
+        'vitamin b5 (pantotenska kiselina):mg': '0.045',
+    }),
+    # Alcoholic beverage, rice (sake) · NDB 43479
+    "2710691": ('Survey (FNDDS)', 'Wine, rice', 167723, {
+        'vitamin a (iu):IU': '0',
+    }),
+    # Beverages, water, tap, drinking · NDB 14411
+    "2710707": ('Survey (FNDDS)', 'Water, tap', 173647, {
+        'fluorid:mg': '0.0712', 'mangan:mg': '0', 'vitamin a (iu):IU': '0',
+        'vitamin b5 (pantotenska kiselina):mg': '0',
+    }),
+    # Beverages, ABBOTT, EAS whey protein powder · NDB 14033
+    "2710731": ('Survey (FNDDS)', 'Nutritional powder mix (EAS Whey Protein Powder)', 173167, {
+        'vitamin a (iu):IU': '54',
+    }),
+    # Beverages, Energy Drink, Monster, fortified with vitamins C, B2, B3, B6, B12 · NDB 14627
+    "2710747": ('Survey (FNDDS)', 'Energy drink (Monster)', 171935, {
+        'mangan:mg': '0.005', 'vitamin a (iu):IU': '0', 'vitamin b5 (pantotenska kiselina):mg': '0',
+    }),
 }
 
 # Verified catalogue links only. Other profiles are display-only comparisons.
@@ -224,4 +287,19 @@ CATALOG_SOURCES = frozenset({
     '2346394', '2512380', '2644283', '2646170', '2685568', '2685580',
     '2705423', '2707172', '2709224', '2709614', '2709643', '2709782',
     '2709786', '2709795', '2709797', '2709800', '2710186', '2710260',
+    # Single-ingredient FNDDS recipes verified against their 100 g NDB component.
+    '2710333', '2710289', '2710747', '2710731', '2710707', '2710691', '2710689', '2710005',
+    # Canned tomatoes. Puree uses only fields shared by both salt variants.
+    '2685582', '333281',
 })
+
+# Audited label per 100 g. Only missing micros qualify, never replace declared macros.
+# Compare the original USDA observations as well as the product ID and description.
+BRANDED_SIGNATURES = {
+    '2020713': {'1004': '6.25', '1093': '0.0', '1005': '67.5', '1003': '12.5', '1008': '375.0'},
+    '2021609': {'1093': '0.0', '1004': '0.0', '1005': '100.0', '1003': '0.0', '1008': '375.0'},
+    '2120877': {'1003': '0.0', '1008': '0.0', '1005': '0.0', '1004': '0.0', '1093': '39333.0'},
+    '2157235': {'1005': '166.67', '1003': '0.0', '1093': '0.0', '1008': '0.0', '1004': '0.0'},
+    '2493482': {'1093': '0.0', '1003': '0.0', '1004': '0.0', '1008': '0.0', '1005': '125.0'},
+    '2542726': {'1008': '714.0', '1003': '0.0', '1093': '0.0', '1005': '0.0', '1004': '78.57'},
+}

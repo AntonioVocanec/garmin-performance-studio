@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {foodQuality} from '../lib/foodQuality';
   import {type Food,type Lot,fmt,fmtMicronutrient} from '../lib/nutritionApi';
   import {foodStateLabels,matchingFoods,normalizeSearchText} from '../lib/foodSearch';
   import FoodStockLots from './FoodStockLots.svelte';
@@ -47,7 +48,13 @@
     }
     return {byFood,other,stock,low};
   });
-  const matches=$derived.by(()=>{
+  const categories=[
+    ['review','Za provjeru'],['noFiber','Vlakna bez podatka'],['noMicro','Bez mikronutritivnih podataka'],
+    ['linked','S dopunama'],['brand','Proizvodi s brendom'],
+  ] as const;
+  let quality=$state<''|typeof categories[number][0]>('');
+  const reports=$derived(new Map(foods.map(food=>[food.id,foodQuality(food)])));
+  const searched=$derived.by(()=>{
     const text=normalizeSearchText(query);
     if(!text)return foods;
     const ranked=matchingFoods(foods,query);
@@ -61,6 +68,7 @@
     {key:'stock',name:'Na zalihi',count:inventory.stock.size},
     {key:'low',name:'Ispod minimuma',count:inventory.low.size},
   ] as const);
+  const matches=$derived(searched.filter(food=>!quality||reports.get(food.id)?.[quality]));
   const results=$derived(!stockKnown || filter==='all'?matches:matches.filter(food=>
     filter==='stock'?inventory.stock.has(food.id):inventory.low.has(food.id)));
   function restoreFocus(id:string){
@@ -79,6 +87,19 @@
 
 <details class="panel nutrition-details catalog" open>
   <summary>Katalog namirnica · {foods.length}</summary>
+  <details class="quality">
+    <summary>Kvaliteta nutritivnih podataka</summary>
+    <div class="categories" role="group" aria-label="Kvaliteta u cijelom katalogu">
+      {#each categories as [key,title]}
+        <button type="button" class="btn" aria-pressed={quality===key}
+          onclick={()=>{quality=quality===key?'':key;selected='';filter='all';query=''}}>
+          <span>{title}</span><b>{foods.filter(food=>reports.get(food.id)?.[key]).length}</b>
+        </button>
+      {/each}
+    </div>
+    <p>Skupine se mogu preklapati. Provjera obuhvaća energiju, proteine, ugljikohidrate, masti i definiciju UH. Nula je poznata vrijednost. Dopune ostaju odvojene od deklaracije.</p>
+  </details>
+  {#if quality}<button class="btn" type="button" onclick={()=>{quality='';selected=''}}>{categories.find(c=>c[0]===quality)?.[1]} · Ukloni filtar ×</button>{/if}
   <div class="search">
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
@@ -107,7 +128,7 @@
     <p role="alert">Stanje zaliha nije dostupno. <button class="btn" type="button" onclick={retry}>Pokušaj ponovno</button></p>
   {/if}
   <div class="meta">
-    <span role="status">{query.trim()||filter!=='all'?results.length+' / '+foods.length:''}</span>
+    <span role="status">{quality||query.trim()||filter!=='all'?results.length+' / '+foods.length:''}</span>
   </div>
   {#if notice && !results.some(food=>food.id===notice?.id)}
     <p class="confirmation" role="status">{foods.find(food=>food.id===notice?.id)?.name} · {notice.text}</p>
@@ -136,7 +157,7 @@
               <span class="low">Ispod minimuma od {fmt(food.minimumQuantity,3)} {unit}</span>
             {/if}
           {/if}
-          {#if food.nutrients?.kcal!=null}{fmt(food.nutrients.kcal,1)} kcal / {basis}
+          {#if food.nutrients?.kcal!=null}{food.declaredNutrients?'≈ ':''}{fmt(food.nutrients.kcal,1)} kcal / {basis}
           {:else if food.state}{foodStateLabels[food.state]??food.state}{/if}
         </small>
       </button>
@@ -146,6 +167,7 @@
       </button>
       {#if notice?.id===food.id}<span class="confirmation" role="status">{notice.text}</span>{/if}
       {#if open}
+        {@const report=reports.get(food.id)!}
         <div class="info">
           {#if stockKnown && item.lots.length}
             <FoodStockLots lots={item.lots} {busy} {save} focusAfterSave={restoreFocus}/>
@@ -153,9 +175,20 @@
           <strong>Vrijednosti na {basis}</strong>
           <dl>
             {#each nutrients as [key,label]}
-              <div><dt>{label}</dt><dd>{food.nutrients?.[key]==null?'—':fmt(food.nutrients[key],3)+' g'}</dd></div>
+              <div><dt>{label}</dt><dd>{food.nutrients?.[key]==null?'—':(food.declaredNutrients?'≈ ':'')+fmt(food.nutrients[key],3)+' g'}</dd></div>
             {/each}
           </dl>
+          <div class="coverage">
+            <strong>Izvorni sastav</strong> · Osnovni podaci {report.count}/4 · Vlakna {report.fiber?'poznata':'bez podatka'} · Mikronutrijenti {report.micros}
+            {#each report.warnings as warning}<div>{warning}</div>{/each}
+            {#if report.brand}<div>Vrijedi deklaracija proizvoda. Eventualne procjene dopunjuju samo prazna polja u izračunu.</div>{/if}
+            {#if food.declaredNutrients}
+              <div>≈ Procjena energije, makronutrijenata i šećera prema <a href="https://fdc.nal.usda.gov/food-details/172336/nutrients" target="_blank" rel="noreferrer">USDA 172336</a>. Izvorni podatak o mastima po metodi NLEA (94,5 g) ostaje zaseban.</div>
+            {/if}
+            {#if food.sourceId==='2490817' && food.nutritionData?.usda?.description==='ENERGY GEL' && report.brand && food.nutrients.kcal==='294' && food.nutrients.carbs==='79.41' && food.nutrients.protein==='0' && food.nutrients.fat==='0' && food.nutritionData.originalValues?.some(o=>o.nutrientId==='1170' && o.value===null)}
+              <div>Vitamin B5 · <a href="https://fdc.nal.usda.gov/food-details/2364690/nutrients" target="_blank" rel="noreferrer">raniji zapis USDA</a> navodi 2,941 mg / 100 g. Aktualni izvor to ne potvrđuje. Provjeri pakiranje prije dopune.</div>
+            {/if}
+          </div>
           {#if food.usdaReference}
             <details class="linked">
               <summary>USDA dopuna · {food.usdaReference.items.length} procjena</summary>
@@ -183,6 +216,14 @@
 </details>
 
 <style>
+  .quality,.coverage {margin:8px 0 12px;color:var(--muted);font-size:var(--text-detail);overflow-wrap:anywhere}
+  .quality summary {cursor:pointer;min-height:44px;align-content:center;color:var(--text)}
+  .categories {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr));gap:6px;margin-bottom:8px}
+  .categories button {display:flex;align-items:center;justify-content:space-between;text-align:left;white-space:normal;gap:6px;font-size:inherit;min-height:44px}
+  .categories b,.coverage a {color:var(--cyan)}
+  .categories button[aria-pressed=true] {border-color:var(--cyan);background:var(--surface-hi);box-shadow:inset 0 -2px var(--cyan)}
+  .coverage div {margin-top:4px}
+
   .catalog {container-type:inline-size}
   .search {margin-top:10px;position:relative;display:flex;align-items:center;color:var(--muted)}
   .search svg {position:absolute;left:14px;pointer-events:none}

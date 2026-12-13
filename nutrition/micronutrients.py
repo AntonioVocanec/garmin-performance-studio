@@ -1,7 +1,7 @@
 """Recorded micronutrient totals and coverage."""
 from decimal import Decimal
 from .engine import nutrition_factor, text
-from .usda_micro_references import PROFILES, CATALOG_SOURCES
+from .usda_micro_references import PROFILES, CATALOG_SOURCES, BRANDED_SIGNATURES
 
 IODINE_NAMES = {'iodine, i', 'iodine', 'jod'}
 
@@ -97,15 +97,34 @@ def declared_micros(micros, data):
     return result
 
 
+def _matches_label(data, signature):
+    # Tiny serving sizes can yield surprising rounded macros. Compare the public
+    # observations, including units, without deriving a dose from those macros.
+    observations = {}
+    for item in data.get('originalValues') or []:
+        field = str(item.get('nutrientId'))
+        if field in signature:
+            unit = {'1008':'kcal', '1093':'mg'}.get(field, 'g')
+            if str(item.get('unit')).lower() != unit or item.get('value') is None:
+                return False
+            if Decimal(str(item['value'])) != Decimal(signature[field]):
+                return False
+            observations[field] = True
+    return observations.keys() == signature.keys()
+
+
 def catalogue_reference(food):
-    """Match only audited generic FDC identities. Never turn estimates into editable label values."""
+    """Link only audited FDC identities, keeping estimates outside the editable declaration."""
     source = str(food.get('sourceId') or '')
-    if source not in CATALOG_SOURCES or food.get('barcodeLinked'):
+    signature = BRANDED_SIGNATURES.get(source)
+    if (source not in CATALOG_SOURCES and not signature) or food.get('barcodeLinked'):
         return None
     data = food.get('nutritionData') or {}
     usda = data.get('usda') or {}
     kind, description, ref, values = PROFILES[source]
-    if (kind not in ('Foundation', 'Survey (FNDDS)') or food.get('source') != 'USDA FoodData Central · /100 g'
+    if signature and (kind != 'Branded' or not _matches_label(data, signature)):
+        return None
+    if (food.get('source') != 'USDA FoodData Central · /100 g'
             or (usda.get('dataType'), usda.get('description')) != (kind, description)
             or data.get('openFoodFacts') or data.get('basis') != '100g' or not data.get('originalValues')
             or food.get('state') != 'label' or data.get('state') != 'label'

@@ -11,6 +11,7 @@ from ..normalization import normalized_value
 from ..engine import decimal, fixed
 from ..repository import DomainError
 from ..micronutrients import USDA_FORMS
+from ..usda_quality import preview_food
 from .usda_search import search_terms, ranked_results
 
 
@@ -132,7 +133,7 @@ def attach_food_routes(router, core, service, run):
 
     @router.get('/food-imports/{source_id}/preview')
     def preview(source_id: int = Path(gt=0)):
-        return run(lambda: detail(source_id, 'label').model_dump())
+        return run(lambda: preview_food(detail(source_id, 'label').model_dump()))
 
     @router.post('/food-imports')
     def import_food(body: m.FoodImport):
