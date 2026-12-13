@@ -125,10 +125,15 @@ def prior_source(reader,report,current,baseline,token,source):
     return dict(state='ready',row=history_row(run,current,result['series'],'ready'))
 
 
-def past(core,reader,report,current,batch,baseline,retry=False):
+def earlier_intervals(report):
     anchor=report['anchor']
     eligible=[r for r in report['candidates'] if r['type']==anchor['type'] and
               r['intent']==anchor['intent']=='intervals' and r['date']<anchor['date']]
+    return eligible
+
+
+def past(core,reader,report,current,batch,baseline,retry=False):
+    eligible=earlier_intervals(report)
     if baseline:
         eligible=[r for r in eligible if r['id']==baseline]
     eligible.sort(key=lambda r:r['date'],reverse=True)
@@ -159,6 +164,10 @@ def review(core, reader, report, *, history=None, retry=False, baseline=None):
                 planReason=anchor.get('blockReason'),finish=None,sourceStatus=status,retryAfter=hints.get('retryAfter'),
                 series=intervals,food=fuel(anchor),relevant=[])
     if intervals:
+        # Only the local archive. Fetching watch laps still requires a user action.
+        if history is None and anchor.get('intent') == 'intervals':
+            result['diaries'] = [dict(id=r['id'], day=r['date'], food=fuel(r))
+                                 for r in earlier_intervals(report)]
         if history is not None:
             result['history']=past(core,reader,report,intervals,history,baseline,retry)
         return result

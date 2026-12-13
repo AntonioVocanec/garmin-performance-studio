@@ -1,4 +1,6 @@
 <script lang="ts">
+ import RunFactors from './RunFactors.svelte';
+ import {untrack} from 'svelte';
  import RunRepeats,{type Series,type Fuel} from './RunRepeats.svelte';
  import {analytics,numberText as fmt,hoursMinutes} from '../lib/analyticsApi';
  import {roles,extent,formatPace,type Block} from '../lib/runProgression';
@@ -8,15 +10,21 @@
  import {issue} from '../lib/runVerdict';
  type Actual=Block&{seconds:number;pulse:number|null;pace:number|null;plannedEnd?:number;target?:number|null};
  type Pair={day:string;pulse:number;pace:number;ascent:number;sleep:number|null;load:number|null;diary:string|null;carbs:number|null};
- type Review={retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
+ type Review={diaries?:import('./RunRepeats.svelte').DiaryCandidate[];retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
    start:number;end:number;partial:boolean;pairs?:{day:string;pulse:number;pace:number}[];wide?:{days:string[];pulse:number;pace:number;roles:number}|null;pair:Pair|null}};
- let {reviewNames,run,group,insight,refresh,sleep,load,carbGap,matchedDays,eligible,inspect,openDiary}:{
+ let {recovery,loads,food,usual,reviewNames,run,group,insight,refresh,sleep,load,carbGap,matchedDays,eligible,inspect,openDiary}:{
+   recovery:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
+   food:import('../lib/trainingFuel').Food;usual?:import('../lib/trainingFuel').Usual;
    reviewNames:(ids:string[])=>void;run:Run;group?:Group;insight:SharedConditions|null;refresh:number;sleep:number|null;load:number|null;
    carbGap:number|null;matchedDays:boolean;eligible:boolean;inspect:(start:number,len:number)=>void;openDiary:(day:string)=>void
  }=$props();
  const id=$derived(String(run.id)),day=$derived(run.date);
  let review=$state.raw<Review|null>(null),loading=$state(false),failed=$state(false),retry=$state(0);
  let sent=0;
+ let version=$state(0),replaced=$state(false),stale=$state(false);
+ function shape(s:Series){
+   return JSON.stringify([s.protocol,s.work.map(r=>[r.number,r.meters,r.seconds,r.target,r.planned,r.unit])]);
+ }
  const sourceMessages:Record<string,string>={...issue,
   unavailable:'Garmin trenutačno nije dostupan.',stale:'Zapis intervala je zastario.',
   partial:'Zapis intervala nije potpun ili prijelazi nisu neprekinuti.',
@@ -28,7 +36,9 @@
    refresh;retry;
    const force=retry>0&&retry!==sent;
    sent=retry;
-   review=null;loading=false;failed=false;
+   const previous=untrack(()=>review);
+   loading=false;failed=false;stale=false;
+   if(!previous?.series||previous.day!==day||previous.activityId!==id||!outdoor)review=null;
    if(!outdoor||!/^\d+$/.test(id))return;
    const ctrl=new AbortController(),key=id,end=day;
    loading=true;
@@ -36,6 +46,16 @@
      if(ctrl.signal.aborted)return;
      if(!result.ok||result.activityId!==key||result.day!==end||!Array.isArray(result.actual)||
         !Array.isArray(result.plan)||result.finish?.pair&&result.finish.pair.day>=end)throw Error();
+     const current=review?.series;
+     if(current&&result.series&&result.food){
+       // A late background response must not undo a successful manual repair.
+       if(current!==previous?.series&&!force)return;
+       if(current.protocol&&!result.series.protocol&&result.series.planState!=='mismatch'){stale=true;return}
+       if(shape(current)!==shape(result.series)){version++;replaced=true}
+       else replaced=false;
+     }else if(current&&!result.actual.length&&result.sourceStatus!=='none'){
+       stale=true;return;
+     }
      review=result;
    }).catch(()=>{if(!ctrl.signal.aborted)failed=true}).finally(()=>{if(!ctrl.signal.aborted)loading=false});
    return ()=>ctrl.abort();
@@ -72,6 +92,9 @@
  function signed(n:number){return (Math.abs(n)<.05?'':n>0?'+':'−')+fmt(Math.abs(n))}
  function role(k:string){return roles[k]??'Aktivni dio'}
 </script>
+{#snippet factors()}
+ <RunFactors {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
+{/snippet}
 <section aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak <span>{actual.length?'Prijelazi sa sata':loading?'Provjeravam blokove…':'Sažetak treninga'}</span></div>
  {#if !review?.series}<h3>{title}</h3>{/if}
@@ -80,9 +103,14 @@
   <p>{extent(t)} · <b>{formatPace(t.pace!)} min/km</b> uz cilj {formatPace(t.target!)} min/km.{easing?' Usporavanje nakon tog bloka odgovara planu.':''}</p>
  {/if}
  {#if review?.series&&review.food}
-  <RunRepeats series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
+  {#if replaced}<small role="status">Promijenio se raspored dionica. Odabir je vraćen na početak.</small>{/if}
+  {#if failed||stale}<small role="status">Obnova nije uspjela. Zadržan je prethodni prikaz.</small><button class="btn" onclick={()=>retry++}>Ponovi obnovu</button>{/if}
+  {#key version}
+  <RunRepeats {factors} diaries={review.diaries} series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
     reload={()=>retry++} apply={(series,actual)=>{if(review)review={...review,series,actual}}}/>
+  {/key}
  {/if}
+ {#if !review?.series}{@render factors()}{/if}
  {#if finish}
   <p><b>{fmt(finish.start/1000,3)}–{fmt(finish.end/1000,3)} km</b>
    {#if pair}

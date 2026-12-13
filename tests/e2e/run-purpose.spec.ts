@@ -1,5 +1,5 @@
 import {test,expect,type Page} from '@playwright/test';
-import {mockDashboardApi} from './fixtures';
+import {dashboardPayload,mockDashboardApi} from './fixtures';
 
 test.use({serviceWorkers:'block',reducedMotion:'reduce'});
 const day='2026-10-31',activityId='9001';
@@ -299,7 +299,7 @@ test('unified conclusion reads watch transitions, preserves selected run and rev
   await expect(result).toContainText('Usporavanje nakon tog bloka odgovara planu');
   await expect(result).toContainText('40 min kraći');
   await expect(result).toContainText('Za ovaj par nema dva potpuna');
-  await result.locator('summary').click();
+  await result.locator('summary').filter({hasText:'Izvedeni blokovi'}).click();
   await expect(result.getByRole('button',{name:/Istraži izvedeni blok/})).toHaveCount(3);
   const old=panel.locator('.prior-purpose');
   await old.locator('summary').click();
@@ -539,6 +539,12 @@ test('one interval verdict separates early and late repetitions from pace groups
  const top=s.locator('.verdict');
  await expect(top).toContainText('u svih 8 brzih dionica');
  await expect(top).toContainText('12 bpm viši');
+ await expect(top).toContainText('Razlika u promjeni pulsa do 60 s iznosi +6 bpm');
+ await top.locator('.robust summary').click();
+ await expect(top.locator('.robust')).toContainText('Prvih 3 · 0 bpm (1 prema 2)');
+ await expect(top.locator('.robust')).toContainText('Zadnjih 3 · nema obiju skupina');
+ await top.locator('.evaluation summary').click();
+ await expect(top.locator('.evaluation')).toContainText('Nedovoljno podataka');
  await expect(top).toContainText('Ne možemo razdvojiti');
  await s.getByText('Provjeri UH na istom ponavljanju').click();
  await expect(top).toContainText('istih 9 ranijih datuma');
@@ -741,4 +747,73 @@ test('audit isolates prior work, explains skipped pairs and offers a common chec
  await s.getByLabel('Kontrolna točka usporedbe').selectOption({label:'60 s gdje je moguće'});
  await expect(verdict).toContainText('Za UH na 30 s dostupno je još 5');
  await expect(verdict).toContainText('Potpuni datumi · 0');
+});
+
+test('refresh preserves the current interval during a saved pair retry',async({page})=>{
+ const work=Array.from({length:4},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:245,pulse:149,
+    rest:null,drop:null,target:240,planned:400,startHR:145,hr30:151,hr60:155,endHR:159}));
+ const empty={snapshot:'c'.repeat(32),work,trends:[],planState:'limited',chartState:'ready',retryAfter:{plan:2},protocol:null};
+ const ready={...empty,planState:'ready',snapshot:'d'.repeat(32),retryAfter:{},protocol:['test']};
+ const prev={id:'303',day:before(3),work,match:'same',food:{grams:240}};
+ let resume!:()=>void;
+ const paused=new Promise<void>(resolve=>resume=resolve);
+ let changed=false,reads=0,attempts=0;
+ let refresh=0;
+ await page.addInitScript(v=>localStorage.setItem('gps.run.intervals.v1',JSON.stringify(v)),{day:prev.day,id:prev.id,number:3});
+ await page.route('**/api/analytics/run-review?**',async route=>{
+   const args=new URL(route.request().url()).searchParams;
+   const source=args.get('source');
+   if(args.has('retry')){attempts++;await paused}
+   if(!args.has('history'))reads++;
+
+   return route.fulfill({json:{ok:true,day,activityId,series:changed?{...ready,protocol:['new']}:ready,actual:[],plan:[],food:{grams:300},
+      previous:empty.snapshot,state:'ready',source,elapsed:72,history:{rows:[prev],more:false,total:1}}});
+ });
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+
+ await expect(s).toContainText('Raspored odgovara.');
+
+ await page.route('**/api/dashboard**',r=>r.fulfill({json:{...dashboardPayload(day),generatedAt:day+'T09:00:0'+(++refresh)+'Z'}}));
+ const pick=s.getByLabel('Odaberi ponavljanje');
+ await pick.selectOption('0');
+ await s.getByLabel('Mjera ponavljanja').selectOption('hr30');
+ await s.getByLabel('Kontrolna točka usporedbe').selectOption({label:'Zajedničkih 30 s'});
+ await s.locator('.evaluation summary').click();
+ const done=page.waitForResponse(r=>r.url().includes('retry=true'));
+ await s.getByText('Ponovi provjeru para').click();
+ await expect.poll(()=>attempts).toBe(1);
+ const count=reads;
+ await page.locator('#refresh').click();
+ await expect.poll(()=>reads).toBeGreaterThan(count);
+ resume();
+ expect((await done).ok()).toBeTruthy();
+ await expect(s.getByText('Ponovi provjeru para')).toBeEnabled();
+ await expect(pick).toHaveValue('0');
+ await expect(s.getByLabel('Mjera ponavljanja')).toHaveValue('hr30');
+ await expect(s.getByLabel('Kontrolna točka usporedbe').locator('option:checked')).toHaveText('Zajedničkih 30 s');
+ await expect(s.locator('.evaluation details')).toHaveAttribute('open','');
+ expect(attempts).toBe(1);
+ changed=true;
+ await page.locator('#refresh').click();
+ await expect(panel).toContainText('Promijenio se raspored dionica');
+});
+
+test('missing first graph and aborted graph requests remain visible after retry',async({page})=>{
+ let calls=0;
+ let release!:()=>void;
+ const delayed=new Promise<void>(resolve=>release=resolve);
+ await page.route('**/api/analytics/run-progression?**',async r=>{
+   if(++calls===1)await delayed;
+   return r.fulfill({status:429,json:{detail:'limited'}});
+ });
+ const {panel}=await setup(page,{known:true});
+ const pane=panel.locator('.journey');
+ await pane.locator(':scope > summary').click();
+ await expect.poll(()=>calls).toBeGreaterThan(0);
+ await pane.getByRole('button',{name:'1 km',exact:true}).click();
+ release();
+ await expect(pane).toContainText('bez rezultata 1 · prekinuto 1 · ograničeno 1');
+ await pane.getByText('Ponovi dohvat dionica').click();
+ await expect(pane).toContainText('bez rezultata 2 · prekinuto 1 · ograničeno 2');
 });

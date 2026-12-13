@@ -1,5 +1,7 @@
 """Describe a recorded run and the intake preceding its actual reference runs."""
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
+from .health import finite
 from statistics import median
 
 from nutrition.service import NutritionService
@@ -205,11 +207,56 @@ def context_contrast(current, references):
     return result
 
 
+def preceding_load(anchor, activities, coverage):
+    """Count activity starts in elapsed hours, never a partial archive as rest."""
+    local = ZoneInfo('Europe/Zagreb')
+
+    def start(row):
+        raw = row.get('startedAt')
+        if not isinstance(raw, str) or len(raw) < 16 or raw[:10] != row['date']:
+            return None
+        try:
+            value = datetime.fromisoformat(raw)
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=local)
+                if value.utcoffset() != value.replace(fold=1).utcoffset():
+                    return None
+            return value.astimezone(UTC)
+        except (ValueError, OverflowError):
+            return None
+
+    end = start(anchor)
+    if end is None:
+        return []
+    entries = [(row, start(row)) for row in activities
+               if not row['isSauna'] and str(row['id']) != str(anchor['id'])]
+    result = []
+    for hours in (24, 48, 72):
+        begin = end - timedelta(hours=hours)
+        first = begin.astimezone(local).date()
+        last = end.astimezone(local).date()
+        complete = all(coverage.get(str(first + n*DAY)) for n in range((last-first).days+1))
+        loads = []
+        for row, at in entries:
+            if at is None:
+                if str(first) <= row['date'] <= str(last):
+                    complete = False
+            elif begin <= at < end:
+                load = finite(row.get('trainingLoad'))
+                if load is None or load < 0:
+                    complete = False
+                loads.append(load)
+        result.append(dict(hours=hours, load=sum(loads) if complete else None,
+                           count=len(loads) if complete else None))
+    return result
+
+
 def training_nutrition_day(db, end, today, treadmill=False, window=None, confirmed=False):
     enhanced = window is not None
     limit = WINDOWS[-1] if window == 'auto' else int(window or WINDOW)
     first = end-limit*DAY
-    records = [row for row in read_activities(db, first,end) if row['isRun'] and not row['isSauna']]
+    activities = read_activities(db, first,end)
+    records = [row for row in activities if row['isRun'] and not row['isSauna']]
     if enhanced:
         annotate_runs(db, records, first, end)
     by_id = {str(row['id']):row for row in records}
@@ -286,7 +333,8 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None, confirm
         workouts.append(dict(run=activity(anchor),groups=groups,
             mixed=outcome=='mixed' if enhanced else len(directions)==2,method=report['method'],
             treadmillContext=report.get('treadmillContext'),
-            **(dict(verdict=outcome,windowDays=length,windowReason=report['windowReason'],
+            **(dict(precedingLoad=preceding_load(anchor, activities, coverage),
+                    verdict=outcome,windowDays=length,windowReason=report['windowReason'],
                     start=report['start'],coverage=covered(length),
                     planExcluded=excluded,priorRuns=len(prior),longerRuns=longer) if enhanced else {})))
     result = dict(ok=True,method='training-nutrition-day-v2' if enhanced else 'training-nutrition-day-v1',

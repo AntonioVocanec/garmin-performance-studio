@@ -186,6 +186,9 @@ class SectionReader:
             result['section'].update(batch=batch, nextBatch=None, retryBatch=retry, eligibleRuns=len(ordered),
                                      loadedRuns=0, batchSize=BATCH, pendingRuns=len(ordered), failedRuns=0,
                                      partial=True, allowUnknown=unknown)
+            if _context is not None:
+                result['section'].update(requestedRuns=0, reusedRuns=0,
+                    limitedRuns=int(bool(sources[anchor['id']].get('limited'))))
             return result
         prior_start = monotonic()
         selected = [] if preview else ordered[batch*BATCH:(batch+1)*BATCH]

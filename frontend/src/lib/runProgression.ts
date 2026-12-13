@@ -54,6 +54,22 @@ export function description(plan:Plan){
  }
 }
 // Anonymous, bounded page-local samples. No activity identifiers, diary values or dates.
+type Attempt={ms:number;long:boolean;outcome:'error'|'cancel'|'missing'|'ok';limited:boolean;cached?:boolean;initial:boolean};
+const attempts:Attempt[]=[];
+export function recordAttempt(attempt:Attempt){
+ attempts.push(attempt);
+ if(attempts.length>40)attempts.shift();
+ const rows=attempts.filter(x=>x.long===attempt.long);
+ const failures=rows.filter(x=>x.outcome==='error'||x.outcome==='missing');
+ function duration(cached:boolean){
+   const times=rows.filter(x=>x.initial&&x.outcome==='ok'&&x.cached===cached).map(x=>x.ms).sort((a,b)=>a-b);
+   const i=Math.floor(times.length/2);
+   return times.length?Math.round((times[i]+times[Math.floor((times.length-1)/2)])/2):null;
+ }
+ return {n:rows.length,long:attempt.long,failed:failures.length,last:failures.at(-1)?.ms,
+   cancelled:rows.filter(x=>x.outcome==='cancel').length,limited:rows.filter(x=>x.limited).length,
+   cached:duration(true),fresh:duration(false)};
+}
 export type JourneySample={first?:number;graph?:number;five?:number;all?:number;limited:boolean;reused:number;loaded:number;eligible:number};
 const samples:JourneySample[]=[];
 export function recordJourney(sample:JourneySample,continuation:boolean){

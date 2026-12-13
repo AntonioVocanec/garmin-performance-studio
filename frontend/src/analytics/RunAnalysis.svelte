@@ -26,7 +26,7 @@
  import {carbContrast, bestComparison, shortDay,
    type Metric, type Food, type Run, type Context, type Group, type Usual} from '../lib/trainingFuel';
 
- type Workout={priorRuns?:number;longerRuns?:number;verdict?:string;start?:string;windowDays?:number;windowReason?:string;coverage?:Report['coverage'];planExcluded?:number;run:Run;groups:Group[];mixed:boolean;method:string};
+ type Workout={precedingLoad?:import("../lib/runStability").LoadWindow[];priorRuns?:number;longerRuns?:number;verdict?:string;start?:string;windowDays?:number;windowReason?:string;coverage?:Report['coverage'];planExcluded?:number;run:Run;groups:Group[];mixed:boolean;method:string};
  type Report={date:string;latestRunDate?:string|null;start:string;windowDays:number;food:Food;usual?:Usual;runDayFood?:Food;context:Context;workouts:Workout[];
    coverage:{completeDays:number;expectedDays:number;selectedDayComplete:boolean}};
 
@@ -199,7 +199,8 @@
 
 <div class="analysis" aria-busy={updating}>
  {#if open}<RunTrackingNotice {date} {revision} {sourceRefresh}/>{/if}
- {#if error}
+ {#if error&&report}<p role="alert">Obnova nije uspjela. Zadržani su prethodni podaci. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>{/if}
+ {#if error&&!report}
   <p role="alert">Pregled trenutačno nije dostupan. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>
  {:else if open&&!report}
   <p role="status">Učitavanje lokalnih podataka…</p>
@@ -219,7 +220,7 @@
      {/snippet}
    </WorkoutSummary>
    {#if !beltOff}
-    <RunInterpretation {reviewNames} refresh={sourceRefresh+revision} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
+    <RunInterpretation recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
       priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} openDiary={selectDay} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
       food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}
       load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>

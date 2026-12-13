@@ -9,6 +9,7 @@
  type Trend={pattern?:Pattern;numbers:number[];pace:number;pulse:number|null;similarPace:boolean;similarPulse:boolean};
  export type Series={retryAfter?:{plan?:number|null;pulse?:number|null};snapshot?:string;timing?:{plan?:number;pulse?:number};links?:Link[];chartState?:string;planState?:string;work:Lap[];trends:Trend[];protocol:unknown};
  export type Fuel={secondDay?:string|null;secondGrams?:number|null;two?:number|null;sleep?:number|null;hrv?:number|null;load?:number|null;ascent?:number|null;day:string|null;grams:number|null};
+ export type DiaryCandidate={id:string;day:string;food:Fuel};
  export type Earlier={snapshot?:string;chartState?:string;retryAfter?:{watch?:number|null;plan?:number|null;pulse?:number|null};links?:Link[];status?:string;planState?:string;day:string;id:string;count:number|null;match:string;food:Fuel;work:Lap[]};
  type Page={rows:Earlier[];more:boolean;total:number};
 </script>
@@ -44,7 +45,7 @@
    opened=true;void load($watched.id);
   }
  });
- let {series,food,id,day,known,openDiary,apply,reload}:{apply:(s:Series,a:Actual[])=>void;reload:()=>void;series:Series;food:Fuel;id:string;day:string;known:boolean;openDiary:(d:string)=>void}=$props();
+ let {factors,diaries,series,food,id,day,known,openDiary,apply,reload}:{factors:import('svelte').Snippet;diaries?:DiaryCandidate[];apply:(s:Series,a:Actual[])=>void;reload:()=>void;series:Series;food:Fuel;id:string;day:string;known:boolean;openDiary:(d:string)=>void}=$props();
  let index=$state(0),mode=$state('pace'),group=$state(-1);
  let page=$state(-1),history=$state.raw<Earlier[]>([]),loading=$state(false),failed=$state(false),more=$state(false);
  let earlierId=$state(''),ctrl:AbortController|undefined;
@@ -136,7 +137,7 @@
     const reply=await requestJson<{activityId:string;day:string;source:Part;previous:string;state:string;retryAfter?:number|null;
       elapsed:number;actual:Actual[];series:Series;terrain:Terrain[]}>('/api/analytics/run-review?'+
       new URLSearchParams({day,activityId:id,source}),{headers:{'X-Run-Snapshot':snapshot},signal:c.signal});
-    if(c.signal.aborted||series.snapshot!==snapshot)return;
+    if(c.signal.aborted)return;
     if(reply.activityId!==id||reply.day!==day||reply.source!==source||reply.previous!==snapshot)throw Error();
     if(source==='terrain'){
       if(!Array.isArray(reply.terrain)||reply.terrain.length!==series.work.length||reply.terrain.some((r,i)=>r.number!==i+1))throw Error();
@@ -168,12 +169,25 @@
    }finally{if(!c.signal.aborted)reading=null}
  }
  onDestroy(()=>sourceCtrl?.abort());
- const prev=$derived(history.find(x=>x.id===earlierId));
+ let lastSnapshot=untrack(()=>series.snapshot);
+ $effect(()=>{
+   const token=series.snapshot;
+   if(token!==lastSnapshot){
+     lastSnapshot=token;
+     expired=false;
+     untrack(()=>{postpone('plan',series.retryAfter?.plan);postpone('pulse',series.retryAfter?.pulse)});
+   }
+ });
+ const currentHistory=$derived(diaries?history.flatMap(r=>{
+   const fresh=diaries.find(d=>d.id===r.id&&d.day===r.day);
+   return fresh?[{...r,food:fresh.food}]:[];
+ }):history);
+ const prev=$derived(currentHistory.find(x=>x.id===earlierId));
  const savedWait=$derived.by(()=>{
    const row=history.find(x=>x.id===$watched?.id);
    return row?Math.max(...(['watch','plan','pulse'] as const).map(k=>priorRemaining(row,k))):0;
  });
- const matching=$derived(history.filter(x=>x.match==='same'));
+ const matching=$derived(currentHistory.filter(x=>x.match==='same'));
  const prior=$derived(prev?.work[lap.number-1]);
  let chart=$state<HTMLElement>();
  $effect(()=>{
@@ -214,7 +228,7 @@
      if(h.rows[0]?.match==='same'&&!h.rows[0].work.some(x=>x.number===$watched?.number))throw Error();
      history=[];page=-1;earlierId='';priorOnly=true;
      pairResult=h.rows[0]?(h.rows[0].match==='same'?'Raspored odgovara.':reason(h.rows[0])):'Nema potvrđenog para ove namjene.';
-     if(h.rows[0]?.match==='same'){group=-1;index=Math.max(0,series.work.findIndex(r=>r.number===$watched?.number))}
+     if(!repeat&&h.rows[0]?.match==='same'){group=-1;index=Math.max(0,series.work.findIndex(r=>r.number===$watched?.number))}
     }
     h.rows.forEach(priorDelay);
     history=[...history,...h.rows];more=h.more;page++;
@@ -228,7 +242,7 @@
  onDestroy(()=>ctrl?.abort());
 </script>
 <section aria-label="Analiza intervala">
- <RunIntervalVerdict {showLap} {group} choose={i=>{group=i;index=0}} {terrain} {series} {food} {history} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
+ <RunIntervalVerdict {factors} {diaries} {showLap} {group} choose={i=>{group=i;index=0}} {terrain} {series} {food} history={currentHistory} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
    loading={loading||!!reading||expired} {search} {openDiary}/>
  {#if resumable&&!series.protocol&&series.snapshot&&!expired}
   <p role="status">Praćenje ponavljanja #{$watched?.number} čeka potvrđen plan. Nakon dohvata plana provjera će se nastaviti.</p>
@@ -369,15 +383,15 @@
   {:else if !series.protocol}<p>Nedostaje pouzdan raspored zadataka i odmora.</p>
   {:else}
    <small>Tražimo jednak redoslijed, duljinu ili trajanje, ciljeve i odmore. Različite serije ostaju izvan usporedbe. Odaberi broj ponavljanja iznad za usporedbu na istom mjestu u seriji.</small>
-   {#if priorOnly}<small>Provjera spremljene serije. {history.length?'':'Usporedna serija više nije dostupna s istom namjenom.'}</small>
+   {#if priorOnly}<small>Provjera spremljene serije. {currentHistory.length?'':'Usporedna serija više nije dostupna s istom namjenom.'}</small>
     <button class="btn" disabled={loading||!!reading} onclick={()=>{priorOnly=false;page=-1;history=[];earlierId='';void load()}}>Pregledaj sve serije</button>
    {/if}
    {#if page>=0}
-    <p>Jednak raspored · {matching.length} od {history.length} pregledanih.</p>
-    {#each history.filter(x=>x.match!=='same'&&(!series.snapshot||!priorPart(x))) as item}
+    <p>Jednak raspored · {matching.length} od {currentHistory.length} pregledanih.</p>
+    {#each currentHistory.filter(x=>x.match!=='same'&&(!series.snapshot||!priorPart(x))) as item}
      <small>{shortDay(item.day)} · {item.count??'—'} ponavljanja · {reason(item)}</small>
     {/each}
-    {#each history as r}
+    {#each currentHistory as r}
      {@const k=priorPart(r)}
      {#if k&&series.snapshot}
       {@const wait=priorRemaining(r,k)}

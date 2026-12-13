@@ -1,12 +1,13 @@
 <script lang="ts">
  import type {Earlier,Fuel,Lap,Series} from './RunRepeats.svelte';
  import {taskChoices,mainTask,order,intersection,signed,missingDiaries} from '../lib/runVerdict';
+ import {recoveryTest,sensitivity} from '../lib/runStability';
  import {previousWork} from '../lib/runPositions';
  import RunPositionAudit from './RunPositionAudit.svelte';
  import {formatPace} from '../lib/runProgression';
  import {numberText as fmt} from '../lib/analyticsApi';
- let {group,choose,showLap,terrain,series,food,history,day,lap,two=$bindable(false),checked,more,loading,search,known,priorOnly,openDiary}:
-  {group:number;showLap:(n:number)=>void;choose:(i:number)=>void;terrain:{ascent:number|null;head:number|null}[];series:Series;food:Fuel;history:Earlier[];day:string;lap:Lap;two:boolean;checked:boolean;more:boolean;loading:boolean;
+ let {factors,diaries,group,choose,showLap,terrain,series,food,history,day,lap,two=$bindable(false),checked,more,loading,search,known,priorOnly,openDiary}:
+  {factors:import('svelte').Snippet;diaries?:import('./RunRepeats.svelte').DiaryCandidate[];group:number;showLap:(n:number)=>void;choose:(i:number)=>void;terrain:{ascent:number|null;head:number|null}[];series:Series;food:Fuel;history:Earlier[];day:string;lap:Lap;two:boolean;checked:boolean;more:boolean;loading:boolean;
    search:()=>void;known:boolean;priorOnly:boolean;openDiary:(d:string)=>void}=$props();
  const choices=$derived(taskChoices(series));
  const task=$derived(mainTask(series,group));
@@ -18,6 +19,17 @@
  const stats=$derived(task.focus?order(task.focus):null);
  const fuel=$derived(intersection(history,lap,food,day,two,point));
  const extra=$derived(checked&&point===60?intersection(history,lap,food,day,two,30).included.length-fuel.included.length:0);
+ const available=$derived.by(()=>{
+   const dates=new Set<string>(),complete=new Set<string>();
+   for(const r of diaries??[]){
+     if(r.day>=day)continue;
+     dates.add(r.day);
+     if((two?r.food.two:r.food.grams)!=null)complete.add(r.day);
+   }
+   return {dates:dates.size,complete:complete.size};
+ });
+ const test=$derived(task.focus?recoveryTest(task.focus,series.work,series.links??[],mark===1?30:60):null);
+ const joined=$derived(fuel.now?sensitivity(fuel.included.map(r=>fuel.now!.minute-r.minute)):null);
  const grams=$derived(two?food.two:food.grams);
  const ref=$derived(fuel.reference);
  const trend=$derived(task.pattern);
@@ -28,6 +40,11 @@
   if(!available.length)return scope.length?'Za zajedničku procjenu uspona i vjetra nema dovoljno traga.':'';
   const wind=available.map(r=>r.head!),rise=available.map(r=>r.ascent!);
   return 'Na '+available.length+' od '+scope.length+' dionica procijenjeni čeoni vjetar bio je od '+fmt(Math.min(...wind))+' do '+fmt(Math.max(...wind))+' km/h, a uspon od '+fmt(Math.min(...rise))+' do '+fmt(Math.max(...rise))+' m. Minus označava vjetar u leđa.';
+ });
+ const easy=$derived.by(()=>{
+   if(!task.focus)return [];
+   const x=task.focus[0];
+   return series.work.filter(r=>r.target===x.easyGoal&&r.planned===x.easyLength&&r.unit===x.easyUnit);
  });
  const mode=$derived(two?'prethodna dva dana':'dan prije');
  const title=$derived.by(()=>{
@@ -59,9 +76,10 @@
   <small>Zaključak o tempu obuhvaća {task.chosen.length} od {series.work.length} dionica. Izvan odabira · {series.work.length-task.chosen.length}.</small>
  {/if}
  {#if stats&&task.focus}
-  <p>{#if task.sets>1}Odabrani prijelaz · {formatPace(task.focus[0].easyGoal)} → {formatPace(task.focus[0].goal)} min/km. {/if}
-  {#if stats.byPace[mark]!=null}
-   Kad si lakši dio trčao brže od plana, puls nakon {cutoff} sljedeće brze dionice bio je <b>{pulse(stats.byPace[mark]!)}</b> nego kad si se držao plana ({stats.fastCount} prema {stats.goalCount}).
+  <p>{#if easy.length}Brže od plana za više od 5 s/km · {easy.filter(x=>x.pace<x.target!-5).length} od {easy.length} lakših dionica. {/if}{#if task.sets>1}Odabrani prijelaz · {formatPace(task.focus[0].easyGoal)} → {formatPace(task.focus[0].goal)} min/km. {/if}
+  {#if test?.total}
+   Kad si lakši dio trčao brže od plana, puls nakon {cutoff} sljedeće brze dionice bio je <b>{pulse(test.total.end)}</b> nego kad si se držao plana ({test.total.a} prema {test.total.b}).
+   Na početku je bio <b>{pulse(test.total.start)}</b>. Razlika u promjeni pulsa do {cutoff} iznosi <b>{signed(test.total.rise)} bpm</b>.
   {:else}
    Za usporedbu pulsa na {cutoff} nakon bržeg i ciljanog oporavka nema dviju potpunih skupina.
   {/if}
@@ -70,7 +88,21 @@
   {/if}
   {#if stats.earlyOnly&&stats.fastCount}
    Svi oporavci u cilju bili su u prvoj polovici. Ne možemo razdvojiti učinak tempa oporavka od dotadašnjeg napora.
-  {:else if stats.byPace[mark]!=null}Razlika ne dokazuje učinak tempa oporavka.{/if}</p>
+  {:else if test?.total}Razlika ne dokazuje učinak tempa oporavka.{/if}</p>
+  {#if test?.total}
+   {#if test.unstable}<small>Smjer razlike ovisi o odabiru prijelaza. Oporavak nije moguće izdvojiti kao razlog.</small>
+   {:else if !stats.earlyOnly&&(!test.early||!test.late||!test.matched)}<small>Nemamo obje skupine u svakom dijelu serije uz sličan prethodni rad.</small>{/if}
+   <details class="robust">
+    <summary>Koliko je usporedba pouzdana? · {test.unstable?'smjer se mijenja':!test.early||!test.late||!test.matched||test.fragile?'ograničen uzorak':'oba dijela serije'}</summary>
+    <small>Razlika pulsa na {cutoff} nakon bržeg i ciljanog oporavka. Za promjenu prvo oduzimamo početni puls u svakoj dionici pa uspoređujemo medijane. Izostavljeno zbog trajanja ili pulsa · {test.missing}.</small>
+    {#each [test.early,test.late,test.matched] as part,i}
+     <small>{i===2?'Sličan rad':(i?'Zadnjih ':'Prvih ')+test.half} · {part?signed(part.end)+' bpm ('+part.a+' prema '+part.b+')':'nema obiju skupina'}</small>
+    {/each}
+    <small>Prethodno vrijeme rada razlikovalo se za {signed(test.total.work,1)} s. Za sličan rad tražimo drugu skupinu unutar 10 % i vremena i udaljenosti rada. Kod neparnog broja prijelaza srednji izostavljamo iz polovica.</small>
+    {#if test.range}<small>Bez po jednog prijelaza · {signed(test.range[0])} do {signed(test.range[1])} bpm. Bez najvećeg odstupanja od medijana · {test.trimmed?signed(test.trimmed.end)+' bpm':'nedovoljno podataka'}.</small>{/if}
+    {#if test.fragile}<small>Uklanjanjem jednog prijelaza nestaje cijela skupina.</small>{/if}
+   </details>
+  {/if}
   {#if checked}
    <RunPositionAudit links={task.focus} {history} {day} {series} point={mark===1?30:60} choose={showLap}/>
   {/if}
@@ -86,12 +118,21 @@
   {#if effort.rest} Odmori ukupno {fmt(effort.rest/60)} min.{/if}
   </p>
  {/if}
+ {#if task.focus}
+   <p class="next">Sljedeći put usporedi puls na početku i nakon {cutoff} uz planirani oporavak od {formatPace(task.focus[0].easyGoal)} min/km u oba dijela serije.</p>
+ {:else if task.run?.band==='slow'}
+   <p class="next">Na sljedećoj istoj seriji provjeri počinje li usporavanje ponovno kod ponavljanja #{task.run.start}.</p>
+ {:else if series.protocol}
+   <p class="next">Na sljedećem istom zadatku usporedi tempo i puls na ponavljanju #{lap.number}.</p>
+ {/if}
+ {@render factors()}
  {#if conditions}<p class="route">{conditions}</p>{/if}
  <p class="food"><b>UH · {mode}</b> · {grams==null?'nema potpunog potvrđenog unosa':fmt(grams)+' g'}.
   {#if lap.seconds<30}
    Ponavljanje #{lap.number} traje manje od 30 s. Nema usporedbe pulsa i UH.
   {:else if !checked}
    Razlike unutar jednog treninga ne pokazuju učinak prethodnog unosa.
+   {#if diaries&&known} Potpuni UH prije ranijih intervala · {available.complete}/{available.dates} datuma. {available.dates?'Raspored i puls provjeri zasebno.':'U 90 dana nema ranijih intervala iste vrste.'}{/if}
   {:else if !ref}
    Ponavljanje #{lap.number} · {fuel.included.length} ranijih datuma s jednakim rasporedom i potpunim mjerenjima. Za usporedbu trebaju najmanje tri.
   {:else if fuel.now}
@@ -103,6 +144,9 @@
   {#if extra>0}<small>Za UH na 30 s dostupno je još {extra} ranijih datuma. Usporedbe na 30 i 60 s imaju zasebne uzorke.</small>{/if}
   {#each missingDiaries(food,two) as d}<button class="btn" onclick={()=>openDiary(d)}>{two?'Provjeri dnevnik '+d:'Provjeri prethodni dnevnik'}</button>{/each}
   {#if checked}
+   {#if joined}
+    <small>Bez po jednog datuma · razlika pulsa {signed(joined.min)} do {signed(joined.max)} bpm. Bez najvećeg odstupanja · {signed(joined.trimmed)} bpm. {joined.changes?'Smjer nije stabilan.':''}</small>
+   {/if}
    <div class="readiness">
     <strong>Potpuni datumi · {fuel.included.length} {fuel.included.length<3?'· do medijana nedostaje '+(3-fuel.included.length):'· medijan dostupan'}</strong>
     <small>Isti raspored {fuel.matched} · potvrđeni UH {fuel.logged} · tempo i puls {fuel.measured}</small>
@@ -159,6 +203,8 @@
  {/if}
 {/if}
 <style>
+ .next{color:var(--mint);font-size:var(--text-detail)}
+ .robust{font-size:var(--text-detail);line-height:1.55}
  .picker,.readiness{display:grid;gap:.45rem;margin:.5rem 0;font-size:var(--text-detail)}
  .picker select{width:100%;min-width:0;max-width:100%}
  .readiness{border-top:1px solid var(--line);padding-top:.6rem}
