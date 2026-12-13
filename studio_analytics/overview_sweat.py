@@ -12,7 +12,7 @@ def estimate(row):
     return None
 
 
-def day_sweat(day, rows, detail=None):
+def day_sweat(day, rows, detail=None, *, details=None):
     """Use one activity per stable ID, preferring a multisport parent over its laps."""
     items = {}
     parents = {}
@@ -32,8 +32,9 @@ def day_sweat(day, rows, detail=None):
         if row.get("parentId") or row.get("parentActivityId"):
             parents[key] = str(row.get("parentId") or row.get("parentActivityId"))
         amount = estimate(row)
-        if amount is None and identity and isinstance(detail, dict) and str(detail.get("activityId")) == identity:
-            amount = estimate(detail)
+        extra = (details or {}).get(identity, detail)
+        if amount is None and identity and isinstance(extra, dict) and str(extra.get("activityId")) == identity:
+            amount = estimate(extra)
             if amount is not None and (key not in items or items[key]["ml"] is None):
                 from_detail.add(key)
         if key in items and items[key]["ml"] is not None:
@@ -45,11 +46,16 @@ def day_sweat(day, rows, detail=None):
         if type(temp) not in (int, float) or not -80 <= temp <= 75:
             temp = None
         sport = str(kind or "").lower()
+        pulse = row.get('averageHR')
+        if type(pulse) not in (int, float) or not 0 < pulse < 260:
+            pulse = None
         indoor = row.get('indoor')
         if type(indoor) is not bool:
-            indoor = (True if 'indoor' in sport or 'treadmill' in sport else
-                      False if sport in ('running', 'cycling', 'trail_running', 'walking') else None)
-        items[key] = dict(id=identity, sport=sport, seconds=seconds, temp=temp, indoor=indoor,
+            indoor = (True if 'indoor' in sport or 'treadmill' in sport or sport == 'virtual_ride' else
+                      False if all(type(row.get(k)) in (int, float) and math.isfinite(row[k])
+                                   for k in ('startLatitude', 'startLongitude'))
+                      and (row['startLatitude'] or row['startLongitude']) else None)
+        items[key] = dict(id=identity, sport=sport, pulse=pulse, seconds=seconds, temp=temp, indoor=indoor,
                           name=name or kind or "Aktivnost", time=stamp[11:16],
                           sauna="sauna" in name.casefold() or str(kind).casefold() == "sauna", ml=amount)
     included = [key for key in items if parents.get(key) not in items or parents.get(key) == key]

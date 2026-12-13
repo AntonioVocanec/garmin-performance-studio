@@ -9,6 +9,7 @@
   import {forecastRequest} from './trainingV1Forecast';
   import Mark from './Mark.svelte';
   import Sheet from './trainingV1Sheet.svelte';
+  import WorkSummary from './WorkSummary.svelte';
   import RunActions from './trainingV1Actions.svelte';
 
   let {s}:{s:Snapshot}=$props();
@@ -118,8 +119,13 @@
         <strong>{linked?delta==null?'Bez usporedive udaljenosti':(delta>0?'+':'')+fmt(delta,' m'):'Usporedba nakon potvrde'}</strong>
         <span>{[pace(result.pace),result.heartRate?fmt(result.heartRate,' bpm'):'',result.calories!=null?fmt(result.calories,' kcal'):''].filter(Boolean).join(' · ')}</span>
       </div>
-      {#if linked&&phases.some(x=>x.repeats.length)}
+      {#if linked&&(phases.some(x=>x.repeats.length)||p.intervalKm||/\b(?:intervals?|reps?|repeats?|fartlek|\d+[sm])\b|\d+\s*[x×]/i.test([p.title,...p.steps].join(' ')))}
         <p class="note">Prosječni tempo prikazan je za cijelo trčanje. Radne dionice i oporavke provjeri u Analizi trčanja.</p>
+        {#if linked.canAnalyse&&linked.id&&linked.date&&!uncertain&&day?.activityCoverage==='complete'&&day.planCoverage!=='stale'}
+          {#key [p.key,linked.id,linked.date,linked.seconds,linked.km].join(':')}
+            <WorkSummary id={linked.id} day={linked.date}/>
+          {/key}
+        {/if}
         {#each phases.filter(x=>x.repeats.length) as phase}<p class="note">Plan · {phase.explanation}</p>{/each}
       {/if}
       {#if linked}<p class="note">{source?.link.state==='confirmed'?'Ručno povezano':'Povezano prema planu'} · {label(linked)}</p>{/if}

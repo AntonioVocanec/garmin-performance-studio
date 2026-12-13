@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {batteryAt,batteryBand} from './personal13';
+  import {batteryComparison,batteryBand,coverageLabel} from './personal13';
   import {hhmm,sleepTimes} from './signalsV1';
   import {onMount,tick} from 'svelte';
   import {overviewTraining,openOverviewAnalysis,openOverviewActivity,type OverviewWorkout} from '../lib/overviewTraining';
@@ -12,7 +12,10 @@
   let {s}:{s:Snapshot}=$props();
   const day=$derived(s.payload.date);
   const clock=$derived(dayClock(day));
-  const band=$derived(batteryBand(s,clock));
+  let relative=$state(false);
+  const wake=$derived(s.payload.sources?.sleep?.freshness==='stale'?undefined:sleepTimes(s,clock)?.end);
+  const origin=$derived(relative?wake:undefined);
+  const band=$derived(batteryBand(s,clock,origin));
   const training=$derived(overviewTraining(s.payload,s.today));
   const health=$derived(overviewHealth(day,s.payload,null,s.today));
   const entries=$derived(eventRows(s,clock,health,training.activities,$checkIn?.date===day?$checkIn.events??[]:[]));
@@ -48,8 +51,14 @@
   const anchor=$derived(cursor??visible[0]?.latest?.t);
   const index=$derived(anchor==null?-1:nearest(timeline,anchor));
   const current=$derived(timeline[index]?.t??null);
-  const at=$derived.by(()=>{const observed=sample(traces[0]);return observed?batteryAt(s,hhmm(observed.t)):null});
-  const wake=$derived(sleepTimes(s,clock)?.end);
+  const comparison=$derived.by(()=>{
+    const observed=sample(traces[0]);
+    if(!observed||traces[0].stale)return null;
+    const time=hhmm(observed.t);
+    if(origin==null&&clock.at(time)==null)return null;
+    return batteryComparison(s,time,origin==null?undefined:(observed.t-origin)/60000);
+  });
+  const at=$derived(comparison?.ref);
   const moments=$derived.by(()=>{
     const list=wake?[{t:wake,title:'Buđenje'}]:[];
     for(const e of sports){
@@ -168,6 +177,10 @@
               <path d={guides} fill="none" stroke="var(--fl-rule)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>
               {#if d.key==='bb'&&band.line}
                 <path d={band.area} fill="#b9a4ff" opacity=".19"/>
+                {#each band.dots as dot}
+                  <path d={'M'+dot.x+' '+dot.high+'V'+dot.low} stroke="#ded3ff" opacity=".58" stroke-width="2" vector-effect="non-scaling-stroke"/>
+                  <path d={'M'+dot.x+' '+dot.y+'h.01'} stroke="#ded3ff" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+                {/each}
                 <path d={band.line} stroke="#ded3ff" stroke-dasharray="5 5" vector-effect="non-scaling-stroke" fill="none"/>
               {/if}
               <path d={d.path.fill} fill={'url(#fl-fill-'+d.key+')'}/>
@@ -205,8 +218,17 @@
     </div>
       {#if visible.some(d=>d.key==='bb')}
         {@const point=sample(traces[0])}
-        <p class="v1-note">{#if band.line}Sjena · P20–P80 u istom satu. Isprekidano · medijan prethodnih 28 dana.{/if}
-          {#if at}Medijan {fmt(at.median,'',1)} · raspon {fmt(at.low,'',1)}–{fmt(at.high,'',1)} ({at.days}/28).{:else}Nedovoljno mjerenja u istom satu za usporedbu.{/if}
+        <div class="moments" role="group" aria-label="Usporedba energije">
+          <button data-basis="clock" aria-pressed={origin==null} onclick={()=>relative=false}>Prema satu</button>
+          <button data-basis="wake" aria-pressed={origin!=null} disabled={!wake} onclick={()=>relative=true}>Od buđenja</button>
+        </div>
+        <p class="v1-note" aria-live="polite">
+          {#if !wake}Vrijeme buđenja nije potvrđeno.{/if}
+          {#if band.line}Točke · osobni medijan. Raspon P20–P80 · {origin==null?'prema satu':'prema vremenu od buđenja'} (±10 min).{/if}
+          {#if at}Medijan {fmt(at.median,'',1)} · raspon {fmt(at.low,'',1)}–{fmt(at.high,'',1)} · {coverageLabel(at.days)} ({at.days}/28).
+          {:else if point&&origin!=null&&point.t<origin}Odabrani uzorak prethodi buđenju.
+          {:else if comparison}Nedovoljno mjerenja za usporedbu · {comparison.count}/28 dana, potrebno 7.
+          {:else}Nema potvrđenog uzorka za usporedbu.{/if}
           {#if point&&morning&&point.t>=morning.t}Od buđenja ({hhmm(morning.t)}) · {point.v>morning.v?'+':''}{fmt(point.v-morning.v)}.{/if}
         </p>
       {/if}
@@ -320,6 +342,7 @@
 .fl-title,.fl-shortcuts,.fl-filters,.fl-analysis,.fl-reset,.fl-metric span,.fl-shortcuts button{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .fl-title{justify-content:space-between;gap:2px 6px}
 .fl-title h2{margin:0}
+.moments button[data-basis][aria-pressed=true]{color:var(--mint);border-color:var(--mint)}
 :where(.flow button){cursor:pointer;line-height:1.35;text-align:inherit;background:none;border:none;padding:0}
 .flow>.fl-title{padding-right:40px}
 .flow a{text-decoration:none}

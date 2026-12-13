@@ -136,17 +136,19 @@ export function plot(dots:Dot[],x:(t:number)=>number,y:(v:number)=>number,gap:nu
 
 export function reference(s:Snapshot,key:SignalKey) {
   if(key==='bb'||!isArchive(key))return null;
-  const fresh=trend(s,archiveField[key],null).ref;
-  if(fresh)return {...fresh,percent:60};
+  const result=trend(s,archiveField[key],null);
+  if(result.stale)return null;
+  if(result.ref)return {...result.ref,percent:60,partial:result.partial||result.conflict};
+  if(result.conflict||result.partial)return null;
   const base=row(s.payload.normalized.personalRecoveryBaseline);
   const r=row(base[{sleep:'sleep',hrv:'hrv',rhr:'restingHeartRate'}[key]]);
-  if(r.date!==s.payload.date||r.sampleStatus==='insufficient'||!numeric(r.sampleDays)||r.sampleDays<7)return null;
+  if(r.date!==s.payload.date||r.sampleStatus==='insufficient'||!numeric(r.sampleDays)||r.sampleDays<7||r.sampleDays>28||!Number.isInteger(r.sampleDays)||r.freshness==='stale')return null;
   if(r.windowEnd!==shift(s.payload.date,-1)||r.windowStart!==shift(s.payload.date,-28))return null;
   const median=reading(key,r.median28d);
   if(median==null||!Array.isArray(r.typical))return null;
   const low=reading(key,r.typical[0]),high=reading(key,r.typical[1]);
   if(low==null||high==null||low>median||high<median)return null;
-  return {median,low,high,days:r.sampleDays,percent:50};
+  return {median,low,high,days:r.sampleDays,percent:50,partial:false};
 }
 export type Reference=ReturnType<typeof reference>;
 

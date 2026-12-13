@@ -11,28 +11,32 @@
     const measured=rows.filter(known);
     return measured.length?(partial||measured.length<rows.length?'≥ ':'')+fmt(measured.reduce((n,e)=>n+e.ml!,0),' ml'):'—'
   }
-  const filters=['Sve aktivnosti','Trčanje','Bicikl','Snaga','Sauna'];
+  const filters=['Sve aktivnosti','Trčanje','Bicikl','Snaga','Sauna','Meditacija i disanje'];
   function group(e:Entry){
     const key=e.sport||'';
-    return e.sauna?4:/running/.test(key)?1:/cycling|biking/.test(key)?2:/strength/.test(key)?3:0
+    return e.sauna?4:/^(meditation|breathwork)$/.test(key)?5:/running/.test(key)?1:/cycling|biking|virtual_ride/.test(key)?2:/strength/.test(key)?3:0
   }
   const list=$derived([...sweat.history,{date,entries:sweat.entries}].filter(d=>d.date>=shift(date,1-span)&&d.date<=date)
     .map(d=>({...d,entries:d.entries.filter(e=>!kind||group(e)===kind)})).filter(d=>d.entries.length).reverse());
-  const focus=$derived(sweat.entries.find(e=>e.id&&e.id===selected)??sweat.entries.find(e=>!e.sauna)??sweat.entries[0]);
+  const filtered=$derived(list.flatMap(d=>d.entries));
+  const measured=$derived(filtered.filter(known).length);
+  const focus=$derived(sweat.entries.find(e=>e.id&&e.id===selected)??sweat.entries.find(e=>!e.sauna&&group(e)!==5)??sweat.entries[0]);
   const peers=$derived.by(()=>{
     const a=focus;
-    if(!a?.sport||!a.id||a.sauna||!a.seconds||a.indoor==null||rate(a)==null||sweat.stale||sweat.incomplete)return [];
+    if(!a?.sport||!a.id||a.sauna||group(a)===5||!a.seconds||a.indoor==null||rate(a)==null||sweat.stale||sweat.incomplete)return [];
+    const seen=new Set<string>();
     return sweat.history.filter(d=>d.date<date&&d.date>=shift(date,-89)).flatMap(d=>d.entries)
       .filter(e=>e.id&&e.id!==a.id&&!e.sauna&&e.sport===a.sport&&e.indoor===a.indoor&&e.seconds&&
-        Math.abs(e.seconds/a.seconds!-1)<=.25&&(e.temp==null||a.temp==null||Math.abs(e.temp-a.temp)<=6))
+        Math.abs(e.seconds/a.seconds!-1)<=.25&&(a.pulse==null||(e.pulse!=null&&Math.abs(e.pulse-a.pulse)<=10))&&(e.temp==null||a.temp==null||Math.abs(e.temp-a.temp)<=6))
+      .filter(e=>!!e.id&&!seen.has(e.id)&&rate(e)!=null&&seen.add(e.id))
       .map(rate).filter((v):v is number=>v!=null).sort((a,b)=>a-b)
   });
   const median=$derived(peers.length>=3?(peers[Math.floor((peers.length-1)/2)]+peers[Math.floor(peers.length/2)])/2:null);
 </script>
-{#each [false,true] as sauna}
-  {@const rows=sweat.entries.filter(e=>e.sauna===sauna)}
+{#each ['Treninzi','Sauna · uključeno u zbroj','Meditacija i disanje · uključeno u zbroj'] as title,i}
+  {@const rows=sweat.entries.filter(e=>(e.sauna?1:group(e)===5?2:0)===i)}
   {#if rows.length}
-    <h3>{sauna?'Sauna · uključeno u zbroj':'Treninzi'} · {total(rows,sweat.incomplete)}</h3>
+    <h3>{title} · {total(rows,sweat.incomplete)}</h3>
     {#each rows as row}
       <button class="burn" disabled={!row.id} aria-pressed={focus===row} onclick={()=>selected=row.id||''}>
         <span>{row.time} · {row.name}<small>{exactDuration(row.seconds??null)}{row.id?' · ID '+row.id:''}</small></span>
@@ -48,17 +52,21 @@
       <button onclick={e=>{e.currentTarget.closest('dialog')?.close();jumpTraining('tijek',focus.id)}}>Na Tijek dana</button>
     {/if}
     {#if focus.sauna}<p>Sauna je izdvojena iz sportskih usporedbi.</p>
-    {:else if median!=null}<p>Medijan {peers.length} sličnih aktivnosti · {fmt(median,' ml/h')} · razlika {fmt(rate(focus)!-median,' ml/h')}.</p>
+    {:else if group(focus)===5}<p>Ova aktivnost ne ulazi u sportske usporedbe.</p>
+    {:else if median!=null}<p>Medijan {peers.length} aktivnosti · {fmt(median,' ml/h')} · razlika {fmt(rate(focus)!-median,' ml/h')}.</p>
     {:else}<p>{sweat.stale||sweat.incomplete?'Za usporedbu treba osvježen potpun popis.':focus.indoor==null?'Nije poznato je li trening bio u zatvorenom.':rate(focus)==null?'Nedostaje trajanje ili procjena.':'Premalo usporedbi · '+peers.length+' od najmanje 3.'}</p>{/if}
-    {#if !focus.sauna}<small>Isti sport i okruženje · trajanje ±25 % · temperatura ±6 °C ako je dostupna. Prethodnih 89 dana.</small>{/if}
+    {#if !focus.sauna&&group(focus)!==5}<small>Isti sport i okruženje · trajanje ±25 % · temperatura ±6 °C ako je dostupna. {focus.pulse==null?'Bez usporedbe intenziteta.':'Prosječni puls '+fmt(focus.pulse,' bpm')+' ±10 bpm kao približna mjera napora.'} Prethodnih 89 dana.</small>{/if}
   </section>
 {/if}
 <h3>Povijest gubitka znojem</h3>
 <div class="opts">{#each [7,28,90] as n}<button aria-pressed={span===n} onclick={()=>span=n}>{n} dana</button>{/each}</div>
 <div class="opts">{#each filters as name,i}<button aria-pressed={kind===i} onclick={()=>kind=i}>{name}</button>{/each}</div>
 <small>Do {dateText(date)} · prikazani su samo dani s aktivnostima. Crtica označava izostanak procjene.</small>
+{#if filtered.length}
+  <p data-loss-coverage aria-live="polite">{total(filtered,sweat.incomplete)} · procjena za {measured}/{filtered.length} aktivnosti · {list.length} dana s aktivnostima.</p>
+{/if}
 {#each list as d}
-  <details><summary>{dateText(d.date)} · {total(d.entries,sweat.incomplete)}</summary>
+  <details><summary>{dateText(d.date)} · {total(d.entries,sweat.incomplete)} · {d.entries.filter(known).length}/{d.entries.length}</summary>
     {#each d.entries as e}<p>{e.time} · {e.name} · {fmt(e.ml,' ml')} · {fmt(rate(e),' ml/h')}</p>{/each}
   </details>
 {:else}<p>Nema dostupnih aktivnosti za ovaj odabir.</p>{/each}

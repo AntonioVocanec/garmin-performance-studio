@@ -3456,11 +3456,36 @@ def normalize_activity_details(
 
 
 def overview_sweat(results, target):
-    from studio_analytics.overview_sweat import day_sweat
+    from studio_analytics.overview_sweat import day_sweat, estimate
     source = results.get("activities", {})
     rows = records(source.get("data")) if source.get("ok") else []
     detail = results.get("activityDetail", {})
-    day = day_sweat(target.isoformat(), rows, detail.get("data") if detail.get("ok") else None)
+    # Identify parents across midnight before partitioning the list by local start date.
+    rows = [r for r in rows if isinstance(r, dict)]
+    identities = {str(r["activityId"]) for r in rows if r.get("activityId")}
+    def child(r):
+        parent = str(r.get("parentId") or r.get("parentActivityId") or "")
+        return parent in identities and parent != str(r.get("activityId"))
+    rows = [r for r in rows if not child(r)]
+    details = {}
+    cutoff = (target - timedelta(days=89)).isoformat()
+    for row in rows:
+        identity = str(row.get("activityId") or "")
+        stamp = str(row.get("startTimeLocal") or row.get("activityDate") or "")[:10]
+        if not (identity.isdecimal() and cutoff <= stamp <= target.isoformat() and estimate(row) is None):
+            continue
+        key = source_cache_key(f"activity-service/activity/{identity}", None)
+        with _data_cache_lock:
+            entry = _data_cache.get(key)
+            if entry and time.monotonic() - entry[0] < _source_ttl(key):
+                cached = entry[1]
+                if cached.get("ok") and cached.get("freshness") != "stale" and not cached.get("partial"):
+                    details[identity] = cached.get("data")
+    if detail.get("ok") and not detail.get("partial") and detail.get("freshness") != "stale":
+        raw = detail.get("data")
+        if isinstance(raw, dict):
+            details[str(raw.get("activityId"))] = raw
+    day = day_sweat(target.isoformat(), rows, details=details)
     day["incomplete"] = bool(source.get("_incomplete", source.get("partial")))
     # Reuse the already paginated raw response. Do not fetch 90 individual days.
     start = (target - timedelta(days=89)).isoformat()
@@ -3470,7 +3495,7 @@ def overview_sweat(results, target):
             key = str(item.get("startTimeLocal") or item.get("activityDate") or "")[:10]
             if start <= key < day["date"]:
                 groups.setdefault(key, []).append(item)
-    day["history"] = [day_sweat(key, groups[key]) for key in sorted(groups)]
+    day["history"] = [day_sweat(key, groups[key], details=details) for key in sorted(groups)]
     return day
 
 
@@ -3492,6 +3517,8 @@ def overview_battery_history(results, target):
     if not source.get("ok") or source.get("freshness") == "stale":
         return []
     history = {}
+    sleep = results.get("sleepHistory", {})
+    nights = _sleep_nights(sleep["data"], target) if sleep.get("ok") and sleep.get("freshness") != "stale" else {}
     for observed, record in _dated_measurements(source.get("data")):
         if target - timedelta(days=34) <= observed < target:
             values = _battery_points(record, observed.isoformat(), detailed=False)
@@ -3500,16 +3527,26 @@ def overview_battery_history(results, target):
     result = []
     for key, values in sorted(history.items()):
         minutes = {}
+        observed = date.fromisoformat(key)
+        wake = sleep_interval(nights[observed], observed, LOCAL_TZ).get("endAt") if observed in nights else None
+        samples = []
         for stamp, item in sorted(values.items()):
             clock = datetime.fromtimestamp(stamp / 1000, LOCAL_TZ)
-            minutes.setdefault(clock.hour * 60 + clock.minute, item['level'])
+            # A repeated autumn hour is ambiguous on a wall clock, but elapsed time is unique.
+            minute = clock.hour * 60 + clock.minute if clock.replace(fold=0).utcoffset() == clock.replace(fold=1).utcoffset() else None
+            if minute is not None:
+                minutes.setdefault(minute, item['level'])
+            samples.append([minute, item['level'], round((stamp-wake)/60000, 3) if wake else None])
+        if not minutes:
+            result.append(dict(date=key, levels=[], samples=samples))
+            continue
         times = sorted(minutes)
         levels = []
         for slot in range(0, 1440, 15):
             pos = bisect_left(times, slot)
             nearest = min(times[max(0, pos-1):pos+1], key=lambda t: abs(t-slot))
             levels.append([nearest, minutes[nearest]] if abs(nearest-slot) <= 10 else None)
-        result.append(dict(date=key, levels=levels))
+        result.append(dict(date=key, levels=levels, samples=samples))
     return result
 
 

@@ -1,7 +1,7 @@
 import type {DashboardPayload} from '../lib/api';
 import {fmt} from './day';
 
-export type Entry = {id?:string;sport?:string;seconds?:number|null;temp?:number|null;indoor?:boolean|null;name:string;time:string;sauna:boolean;ml:number|null};
+export type Entry = {id?:string;sport?:string;pulse?:number|null;seconds?:number|null;temp?:number|null;indoor?:boolean|null;name:string;time:string;sauna:boolean;ml:number|null};
 type Day = {history?:Day[];date:string;ml:number|null;covered:number;entries:Entry[];incomplete?:boolean;usedDetail?:boolean};
 
 export function sweatLoss(payload:DashboardPayload){

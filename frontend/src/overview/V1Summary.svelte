@@ -11,7 +11,7 @@
   import {shift,changeDate,forecast} from './day';
   import {forecastDay,hourAt} from './trainingV1Weather';
   import {pickedPlan} from './trainingV1';
-  import {trend} from './personal13';
+  import {trend,coverageLabel} from './personal13';
   import V1Ridge from './V1Ridge.svelte';
 
   let {s,h,t,time,write}:{s:Snapshot;h:OverviewHealth;t:OverviewTraining;time:string;write:()=>void}=$props();
@@ -138,16 +138,16 @@
       {#if s.insight?.hrv}<p>{s.insight.hrv}</p>{/if}
       <h3>Osobna usporedba</h3>
       <p>Medijan se računa iz prethodnih 28 dana uz najmanje 7 dana s podacima. U Tijeku dana Body Battery se uspoređuje u istom satu kada ima dovoljno uzoraka.</p>
-      {#each [['sleepScore','Sleep Score',h.sleepScore],['stress','Dnevni stres',null]] as item}
+      {#each [['sleepScore','Sleep Score',h.sleepScore],['stress','Dnevni prosjek stresa',null]] as item}
         {@const rows=s.payload.normalized.recoveryTrends}
         {@const v=typeof item[2]==='number'?item[2]:Array.isArray(rows)?rows.find(r=>r.date===day)?.[String(item[0])]:null}
         {@const a=trend(s,String(item[0]),v)}
-        <p><b>{item[1]} · {fmt(v)}</b><br/>{a.ref?'Medijan '+fmt(a.ref.median,'',1)+' · P20–P80 '+fmt(a.ref.low,'',1)+'–'+fmt(a.ref.high,'',1)+' · '+a.count+'/28 dana. ':''}{a.description}</p>
+        <p><b>{item[1]} · {fmt(a.stale||v<0||v>100?null:v)}</b><br/>{a.ref?'Medijan '+fmt(a.ref.median,'',1)+' · P20–P80 '+fmt(a.ref.low,'',1)+'–'+fmt(a.ref.high,'',1)+' · '+coverageLabel(a.count)+' · '+a.count+'/28 dana. ':''}{a.description}</p>
       {/each}
       {#each measures as [key,value]}
         {@const base=reference(s,key)}
         <button class="compare" onclick={()=>{info.close();openIndicator(key)}}>
-          <span>{indicators[key][0]}<small>{base?'Medijan '+measureLabel(key,base.median)+' · '+base.days+' dana':'Nema pouzdane usporedbe'}</small></span>
+          <span>{indicators[key][0]}<small>{base?'Medijan '+measureLabel(key,base.median)+' · '+base.days+'/28 dana · '+(base.percent===60?'P20–P80':'P25–P75'):'Nema pouzdane usporedbe'}</small></span>
           <strong>{measureLabel(key,value)}</strong><Mark name="right"/>
         </button>
       {/each}

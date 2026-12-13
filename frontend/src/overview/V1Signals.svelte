@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {trend,batteryAt} from './personal13';
+  import {trend,batteryAt,coverageLabel} from './personal13';
   import {hhmm} from './signalsV1';
   import {onMount,tick} from 'svelte';
   import {analytics,healthHistory,type HealthHistory} from '../lib/analyticsApi';
@@ -42,7 +42,7 @@
     if(k==='bb'&&trace?.latest){
       const wake=times?.end;
       const start=wake?trace.observed.filter(p=>Math.abs(p.t-wake)<=600000).sort((a,b)=>Math.abs(a.t-wake)-Math.abs(b.t-wake))[0]:null;
-      const b=batteryAt(s,hhmm(trace.latest.t)),delta=b?trace.latest.v-b.median:null;
+      const b=trace.stale||model.clock.at(hhmm(trace.latest.t))==null?null:batteryAt(s,hhmm(trace.latest.t)),delta=b?trace.latest.v-b.median:null;
       caption=[start?fmt(trace.latest.v-start.v)+' od buđenja':'Nema uzorka buđenja',delta==null?'Nema usporedbe':fmt(delta,'',1)+' prema medijanu',caption,
         fmt(Math.min(...trace.observed.map(p=>p.v)))+' – '+fmt(high)+' · min / maks'][detail.bb];
     }
@@ -282,10 +282,11 @@
         <div><dt>Osobni medijan</dt><dd>{measureLabel(key,ref.median)}</dd></div>
         <div><dt>Uobičajeni raspon</dt><dd>{measureLabel(key,ref.low)} – {measureLabel(key,ref.high)}</dd></div>
       </dl>
-      <p>Baza za {dateText(day)} · {ref.days} od prethodnih 28 dana · srednjih {ref.percent} % mjerenja.</p>
-      {#if isArchive(key)&&key!=='bb'}<p>{trend(s,archiveField[key],model.values[key]).description}</p>{/if}
+      <p data-reference>{coverageLabel(ref.days)} · {ref.days} od prethodnih 28 dana · {ref.percent===60?'P20–P80':'P25–P75 (ranija referenca)'}. Baza za {dateText(day)}.{ref.partial?' Dio povijesti nedostaje ili se zapisi razlikuju.':''}</p>
+      {#if ref.percent===60&&isArchive(key)&&key!=='bb'}<p>{trend(s,archiveField[key],model.values[key]).description}</p>{/if}
     {:else if isArchive(key)&&key!=='bb'}
-      <p>Nema dovoljno potvrđenih podataka za osobnu usporedbu. Dostupno {trend(s,archiveField[key],model.values[key]).count}/28 dana.</p>
+      {@const info=trend(s,archiveField[key],model.values[key])}
+      <p>{info.stale?'Povijesni izvor nije osvježen.':'Nema dovoljno potvrđenih podataka za osobnu usporedbu. Dostupno '+info.count+'/28 dana.'}</p>
     {/if}
     {#if !display.vals.length&&!busy}
       <p class="hx-notice">Za odabrano razdoblje nema mjerenja.</p>
@@ -346,6 +347,14 @@
         <button class="more" type="button" onclick={jump}>Prikaži u Tijeku dana <Mark name="arrow"/></button>
       </div>
     {:else if key==='bb'&&values.bb!=null}<p>Dostupan je dnevni sažetak bez pojedinačnih uzoraka.</p>{/if}
+    {#if key==='stress'}
+      {@const daily=s.payload.normalized.recoveryTrends}
+      {@const value=Array.isArray(daily)?daily.find(r=>r.date===day)?.stress:null}
+      {@const stress=trend(s,'stress',value)}
+      <p>Dnevni prosjek stresa · {stress.stale||typeof value!=='number'||value<0||value>100?'—':fmt(value)}.
+        {#if stress.ref}Medijan dnevnih prosjeka · {fmt(stress.ref.median,'',1)} · {coverageLabel(stress.count)} ({stress.count}/28).{/if}
+        Pojedinačni uzorak prikazuje stres u trenutku mjerenja.</p>
+    {/if}
     <p class="hx-source">Garmin · {dateText(day,true)}{span>1?' · raspoloživi dnevni zapisi':''}</p>
   </div>
 </dialog>

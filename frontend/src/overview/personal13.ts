@@ -10,10 +10,15 @@ export function distribution(values:number[]):Ref|null{
 export function trend(s:Snapshot,field:string,current:number|null){
   const day=s.payload.date, values=new Map<string,number>();
   const rows=s.payload.normalized.recoveryTrends;
+  const source=s.payload.sources?.[({hrv:'hrv',restingHeartRate:'dailySummaries',sleepScore:'sleepHistory',sleepSeconds:'sleepHistory',stress:'stress'} as Record<string,string>)[field]];
+  const stale=source?.freshness==='stale'||source?.ok===false||!!source?.pending;
+  const conflicts=new Set<string>();
   const valid=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&
     (field==='sleepSeconds'?v>0&&v<=86400:field==='hrv'||field==='restingHeartRate'?v>0:v<=100);
-  if(Array.isArray(rows))for(const r of rows){
-    if(typeof r?.date==='string'&&r.date<day&&valid(r[field]))values.set(r.date,r[field]);
+  if(!stale&&Array.isArray(rows))for(const r of rows){
+    if(typeof r?.date!=='string'||!/^\d{4}-\d\d-\d\d$/.test(r.date)||r.date>=day||!valid(r[field])||conflicts.has(r.date))continue;
+    if(values.has(r.date)&&values.get(r.date)!==r[field]){values.delete(r.date);conflicts.add(r.date)}
+    else values.set(r.date,r[field]);
   }
   if(valid(current))values.set(day,current);
   const scope=(end:string)=>{
@@ -31,35 +36,51 @@ export function trend(s:Snapshot,field:string,current:number|null){
   let streak=0;
   if(dir)for(const state of [...states].reverse()){if(state!==dir)break;streak++}
   const out=states.filter(x=>x===1||x===-1).length;
-  return {ref,count:last.length,n,out,dir,streak,average:series.length?series.reduce((a,b)=>a+b)/series.length:null,
-    description:dir==null?'Ograničena povijest · '+last.length+'/28 dana.':dir===0?'U rasponu · izvan njega '+out+' od '+n+' valjanih dana.':
+  return {ref,stale,conflict:conflicts.size>0,partial:!!source?.partial,count:last.length,n,out,dir,streak,average:series.length?series.reduce((a,b)=>a+b)/series.length:null,
+    description:stale?'Povijesni izvor nije osvježen.':dir==null?'Ograničena povijest · '+last.length+'/28 dana.':dir===0?'U rasponu · izvan njega '+out+' od '+n+' valjanih dana.':
     (dir<0?'Ispod':'Iznad')+' raspona '+states.filter(x=>x===dir).length+' od '+n+' valjanih dana u zadnjih 7. Niz · '+streak+(streak===1?' dan.':' dana.')};
 }
-export function batteryAt(s:Snapshot,time:string){
+export function coverageLabel(n:number){
+  return n<7?'Nedovoljno podataka':n<14?'Početni osobni raspon':n<21?'Djelomična povijest':'Dobra pokrivenost';
+}
+export function batteryComparison(s:Snapshot,time:string,elapsed?:number){
   const source=s.payload.normalized.overviewBatteryHistory;
-  if(!Array.isArray(source)||!/^\d\d:\d\d$/.test(time))return null;
-  const minute=+time.slice(0,2)*60+ +time.slice(3,5);
+  const empty={count:0,ref:null};
+  const awake=elapsed!=null;
+  if(!Array.isArray(source)||(!awake&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))||
+    (awake&&(!Number.isFinite(elapsed)||elapsed<0)))return empty;
+  const minute=elapsed??(+time.slice(0,2)*60+ +time.slice(3,5));
   const values=new Map<string,number>(),start=shift(s.payload.date,-28);
   for(const d of source){
-    if(!d||d.date<start||d.date>=s.payload.date||!Array.isArray(d.levels))continue;
-    const i=Math.floor(minute/15);
-    const hit=d.levels.slice(Math.max(0,i-1),i+2).filter((p:unknown)=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0]-minute)<=10)
-      .sort((a:number[],b:number[])=>Math.abs(a[0]-minute)-Math.abs(b[0]-minute))[0];
-    if(hit)values.set(d.date,hit[1])
+    if(!d||typeof d.date!=='string'||d.date<start||d.date>=s.payload.date)continue;
+    const points=Array.isArray(d.samples)?d.samples:d.levels;
+    if(!Array.isArray(points))continue;
+    let distance=Infinity;
+    for(const p of points){
+      if(!Array.isArray(p))continue;
+      const at=p[awake?2:0];
+      if(!Number.isFinite(at)||!Number.isFinite(p[1])||p[1]<0||p[1]>100)continue;
+      const delta=Math.abs(at-minute);
+      if(delta<=10&&delta<distance){values.set(d.date,p[1]);distance=delta}
+    }
   }
-  return distribution([...values.values()])
+  return {count:values.size,ref:distribution([...values.values()])};
 }
-export function batteryBand(s:Snapshot,clock:{at:(time:string)=>number|null;position:(t:number)=>number}){
+export function batteryAt(s:Snapshot,time:string){return batteryComparison(s,time).ref}
+export function batteryBand(s:Snapshot,clock:{at:(time:string)=>number|null;position:(t:number)=>number},wake?:number){
   let line='',area='',prev:{x:number;top:number;bottom:number;t:number}|undefined;
+  const dots:{x:number;y:number;high:number;low:number}[]=[];
   for(let m=0;m<1440;m+=15){
     const time=String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-    const r=batteryAt(s,time),t=clock.at(time);
+    const t=clock.at(time);
+    const r=t==null?null:batteryComparison(s,time,wake==null?undefined:(t-wake)/60000).ref;
     if(!r||t==null){prev=undefined;continue}
     const x=clock.position(t)*1000,top=100-r.high,bottom=100-r.low;
+    dots.push({x,y:100-r.median,high:top,low:bottom});
     const cont=prev&&t-prev.t===900000;
     line+=(cont?'L':'M')+x+' '+(100-r.median);
     if(prev&&cont)area+='M'+prev.x+' '+prev.top+'L'+x+' '+top+'L'+x+' '+bottom+'L'+prev.x+' '+prev.bottom+'Z';
     prev={x,top,bottom,t};
   }
-  return {line,area};
+  return {line,area,dots};
 }
