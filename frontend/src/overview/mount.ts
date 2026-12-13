@@ -2,15 +2,16 @@ import {mount} from 'svelte';
 import {chosenConcept, useOverviewV1} from './day';
 import Overview from './Overview.svelte';
 
-// Keep each existing renderer and its event handlers alive. Details are folded
-// only in concept mode, with the original IDs still reachable from the dock.
 export function mountOverview() {
   const concept = chosenConcept();
   const panel = document.getElementById('dashboard-view-overview')!;
   const today = document.getElementById('overview-today')!;
   const target = document.createElement('div');
   target.id = 'day-studio';
-  if (concept || useOverviewV1()) {
+  if (useOverviewV1()) {
+    panel.dataset.concept = 'v1';
+    today.prepend(target);
+  } else if (concept) {
     panel.dataset.concept = concept ?? 'v1';
     today.prepend(target);
     for (const [id,label] of [

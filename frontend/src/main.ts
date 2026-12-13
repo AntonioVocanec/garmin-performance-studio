@@ -5,6 +5,8 @@ import { initializeDashboardViews, viewIsActive, whenDashboardView } from './lib
 import { watchDashboardDay } from './lib/dashboardDate';
 import { getDashboard } from './lib/api';
 import { forecastRequest } from './overview/trainingV1Forecast';
+import { useOverviewV1 } from './overview/day';
+import { startOverviewForecast } from './overview/forecast';
 import './analytics/analytics.css';
 
 export function mountDashboard(initial: InitialDashboard, first: FirstView) {
@@ -167,22 +169,26 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
       first.diary = null;
     };
   });
-  mountOnOpen('overview', 'weather-root', async () => {
-    const {default: component} = await import('./WeatherForecast.svelte');
-    return target => mount(component, {target});
-  });
-  mountOnOpen('overview', 'training-decision-root', async () => {
-    const {default: component} = await import('./analytics/TrainingDecision.svelte');
-    return target => mount(component, {target});
-  }, true);
-  mountOnOpen('overview', 'recovery-root', async () => {
-    const {default: component} = await import('./analytics/RecoveryContext.svelte');
-    return target => mount(component, {target, props:{view:"overview"}});
-  }, true);
-  mountOnOpen('overview', 'lab-recovery-panel-baseline', async () => {
-    const {default: component} = await import('./analytics/HealthHistory.svelte');
-    return target => mount(component, {target});
-  });
+  if (useOverviewV1()) {
+    whenDashboardView('overview', startOverviewForecast);
+  } else {
+    mountOnOpen('overview', 'weather-root', async () => {
+      const {default: component} = await import('./WeatherForecast.svelte');
+      return target => mount(component, {target});
+    });
+    mountOnOpen('overview', 'training-decision-root', async () => {
+      const {default: component} = await import('./analytics/TrainingDecision.svelte');
+      return target => mount(component, {target});
+    }, true);
+    mountOnOpen('overview', 'recovery-root', async () => {
+      const {default: component} = await import('./analytics/RecoveryContext.svelte');
+      return target => mount(component, {target, props:{view:"overview"}});
+    }, true);
+    mountOnOpen('overview', 'lab-recovery-panel-baseline', async () => {
+      const {default: component} = await import('./analytics/HealthHistory.svelte');
+      return target => mount(component, {target});
+    });
+  }
   mountOnOpen('performance', 'run-comparison-root', async () => {
     const {default: component} = await import('./analytics/RunComparison.svelte');
     return target => mount(component, {target});

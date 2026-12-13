@@ -64,10 +64,10 @@
       {/if}
       <button class="v1-link" onclick={()=>info.showModal()}><Mark name="info" size={16}/>O sažetku</button>
     </div>
-    <a class="source" href="#data-sources"><i class:partial={!sources.length||complete<sources.length}></i>
+    <span class="source"><i class:partial={!sources.length||complete<sources.length}></i>
       {#if Number.isFinite(updated)}Dohvat izvora · {new Date(updated).toLocaleDateString('hr-HR',{timeZone:'Europe/Zagreb',day:'numeric',month:'numeric'})} u {hhmm(updated)} · {/if}
-      {sources.length?complete+'/'+sources.length+' potpunih izvora':'Provjeri izvore'} <Mark name="right" size={14}/>
-    </a>
+      {sources.length?complete+'/'+sources.length+' potpunih izvora':'Izvori nisu dostupni'}
+    </span>
   </div>
 </div>
 
@@ -88,10 +88,8 @@
           <strong>{measureLabel(key,value)}</strong><Mark name="right"/>
         </button>
       {/each}
-      <a href="#lab-recovery-panel-baseline" class="v1-link" onclick={()=>info.close()}>Osobna baza <Mark name="arrow"/></a>
     {/if}
     <p>Plan dolazi iz Runne, a mjerenja i aktivnosti iz Garmina. Vrijeme dohvata označava posljednji uspješan dohvat među izvorima. Pojedini uzorci mogu biti stariji.</p>
-    <a class="v1-link" href="#data-sources" onclick={()=>info.close()}>Dostupnost izvora <Mark name="arrow"/></a>
   </div>
 </dialog>
 <style>

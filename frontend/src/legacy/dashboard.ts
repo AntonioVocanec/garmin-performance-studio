@@ -14,7 +14,7 @@ import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLab
 import { delayedDayFeedback } from "../lib/dayLoading";
 import { whenDashboardView } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
-import {daily, skin, checkIn} from '../overview/day';
+import {useOverviewV1, daily, skin, checkIn} from '../overview/day';
 import {mountOverview} from '../overview/mount';
 
 function batteryFetchNote(history) {
@@ -140,6 +140,7 @@ const renderWeeklyVolume=chartRenderer('renderWeeklyVolume');
 const renderHeartRateZoneComparison=chartRenderer('renderHeartRateZoneComparison');
 
 export function startLegacyDashboard(initial, initialGate, takeLinkedRun) {
+  const v1 = useOverviewV1();
   whenDashboardView("overview",mountOverview);
 const $=id=>document.getElementById(id), dateInput=$("date");
   const chartColors={cyan:"#69d7ef",blue:"#78bce8",sky:"#8eb0ee",violet:"#b9a2fa",plum:"#c79be8",slate:"#91aebb",teal:"#5bb6d0"};
@@ -401,6 +402,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     skin.set(null);
     const controller=new AbortController();skinTemperatureController=controller;
     const chart=$("skin-temperature-chart");
+    if (!v1) {
     $("skin-temperature-date").textContent=fmtIsoDay(target);
     $("skin-temperature-date").removeAttribute("title");
     $("skin-temperature-period").textContent="—";
@@ -408,6 +410,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("skin-temperature-current-note").textContent="Dohvaćam Garminov zapis…";
     $("skin-temperature-calibration").textContent="Dohvaćam podatke o osobnoj Garminovoj bazi…";
     chart.innerHTML='<div class="loading">Učitavam Garminovu povijest temperature kože…</div>';
+    }
     try{
       const result=await getSkinTemperature(target,forceRefresh,controller.signal);
       if(controller.signal.aborted||dateInput.value!==target){
@@ -417,6 +420,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const data=result.data||{},history=data.history||[],available=Number(data.nightsAvailable)||0,current=data.currentDeviationC;
       latestSkinTemperature=data;
       skin.set({...data,partial:result.partial});
+      if (v1) return;
       $("skin-temperature-period").textContent=`${fmtDate(data.periodStart)} – ${fmtDate(data.periodEnd)}`;
       $("skin-temperature-current").textContent=skinDeviation(current);
       $("skin-temperature-current-note").textContent=current==null?"Nema noćnog mjerenja za odabrani datum.":`${fmtIsoDay(target)} · noćni zapis`;
@@ -446,6 +450,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       if(skinTemperatureController===controller && secondaryDates.get("skin")===target)secondaryDates.delete("skin");
       if(error.name==="AbortError"||controller.signal.aborted)return;
       if(dateInput.value!==target)return;
+      if (v1) return;
       $("skin-temperature-date").textContent="Nedostupno";
       $("skin-temperature-current-note").textContent=error.message||"Garmin Connect nije dostupan.";
       $("skin-temperature-calibration").textContent="Provjeri lokalnu Garmin Connect sesiju i pokušaj ponovno osvježiti podatke.";
@@ -540,15 +545,17 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("personal-records-count").textContent=`${num(records.length)} prihvaćenih rekorda`;
     $("personal-records-grid").innerHTML=records.length?records.map(item=>`<article class="personal-record"><span>${escapeHtml(item.label)}</span><b>${item.distanceKm!=null?`${num(item.distanceKm,2)} km`:raceTime(item.timeSeconds)}</b><small>${escapeHtml(item.activityName||"Garmin aktivnost")}${item.date?` · ${escapeHtml(fmtDate(item.date))}`:""}</small></article>`).join(""):'<div class="empty-chart">Nema prihvaćenih Garminovih rekorda u trčanju.</div>';
 
-    const body=data.bodyComposition||{},history=body.history||[],latest=body.latest;
-    $("weight-latest").textContent=latest?.weightKg==null?"—":`${num(latest.weightKg,1)} kg`;
-    $("weight-date").textContent=latest?.date?fmtDate(latest.date):"Garmin Connect";
-    $("weight-change").textContent=body.changeKg==null?"":`${Number(body.changeKg)>0?"+":Number(body.changeKg)<0?"−":""}${num(Math.abs(Number(body.changeKg)),1)} kg od prethodnog vaganja`;
-    $("weight-context").textContent=latest?`${num(body.sampleCount)} vaganja u dostupnoj povijesti${body.previous?.date?` · prethodno ${fmtDate(body.previous.date)}`:""}`:"Garmin nema spremljena vaganja u ovom razdoblju.";
-    const weightChart=$("weight-chart");disposeChartsInside(weightChart);
-    if(history.filter(row=>row.weightKg!=null).length>=2)renderLineChart("weight-chart",history,"weightKg",{color:"#69d7ef",unit:" kg",height:150,dateKey:"date",formatValue:value=>num(value,1),ariaLabel:"Garminova spremljena vaganja kroz dostupnu povijest",sourceLabel:"Garmin Connect"},"Tjelesna masa");
-    else weightChart.innerHTML=history.length?'<div class="empty-chart">Dostupno je jedno vaganje; trend će se prikazati nakon sljedećeg.</div>':'<div class="empty-chart">Garmin nema vaganja za odabrano razdoblje.</div>';
-    $("weight-history").innerHTML=history.length?history.slice(-6).reverse().map(row=>`<div class="weight-history-item"><span>${escapeHtml(fmtDate(row.date))}</span><b>${row.weightKg==null?"—":`${num(row.weightKg,1)} kg`}</b></div>`).join(""):'<div class="quiet">Nema dodatnih mjerenja.</div>';
+  if (!v1) {
+      const body=data.bodyComposition||{},history=body.history||[],latest=body.latest;
+      $("weight-latest").textContent=latest?.weightKg==null?"—":`${num(latest.weightKg,1)} kg`;
+      $("weight-date").textContent=latest?.date?fmtDate(latest.date):"Garmin Connect";
+      $("weight-change").textContent=body.changeKg==null?"":`${Number(body.changeKg)>0?"+":Number(body.changeKg)<0?"−":""}${num(Math.abs(Number(body.changeKg)),1)} kg od prethodnog vaganja`;
+      $("weight-context").textContent=latest?`${num(body.sampleCount)} vaganja u dostupnoj povijesti${body.previous?.date?` · prethodno ${fmtDate(body.previous.date)}`:""}`:"Garmin nema spremljena vaganja u ovom razdoblju.";
+      const weightChart=$("weight-chart");disposeChartsInside(weightChart);
+      if(history.filter(row=>row.weightKg!=null).length>=2)renderLineChart("weight-chart",history,"weightKg",{color:"#69d7ef",unit:" kg",height:150,dateKey:"date",formatValue:value=>num(value,1),ariaLabel:"Garminova spremljena vaganja kroz dostupnu povijest",sourceLabel:"Garmin Connect"},"Tjelesna masa");
+      else weightChart.innerHTML=history.length?'<div class="empty-chart">Dostupno je jedno vaganje; trend će se prikazati nakon sljedećeg.</div>':'<div class="empty-chart">Garmin nema vaganja za odabrano razdoblje.</div>';
+      $("weight-history").innerHTML=history.length?history.slice(-6).reverse().map(row=>`<div class="weight-history-item"><span>${escapeHtml(fmtDate(row.date))}</span><b>${row.weightKg==null?"—":`${num(row.weightKg,1)} kg`}</b></div>`).join(""):'<div class="quiet">Nema dodatnih mjerenja.</div>';
+  }
 
     const ecg=data.ecg||{},readings=ecg.readings||[],latestEcg=ecg.latest;
     ecgSelectionController?.abort();ecgReadingsById=new Map(readings.filter(row=>row.id!=null).map(row=>[String(row.id),row]));ecgDetailsById.clear();selectedEcgId=null;
@@ -567,9 +574,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("gear-inventory-summary").innerHTML='<div class="loading">Učitavam Garminovu opremu…</div>';
     $("gear-active-list").innerHTML="";$("race-predictions-grid").innerHTML='<div class="loading">Učitavam procjene…</div>';
     $("personal-records-grid").innerHTML='<div class="loading">Učitavam Garminove rekorde…</div>';
-    $("weight-latest").textContent="—";$("ecg-rhythm").textContent="Učitavam ECG očitanja…";
+    $("ecg-rhythm").textContent="Učitavam ECG očitanja…";
+    if (!v1) {
+      $("weight-latest").textContent="—";
     $("weight-date").textContent="—";$("weight-change").textContent="";$("weight-context").textContent="Učitavam vaganja…";
     $("weight-history").replaceChildren();disposeChartsInside($("weight-chart"));$("weight-chart").replaceChildren();
+    }
     $("ecg-count").textContent="Garmin Connect";$("ecg-date").textContent="";
     $("ecg-heart-rate").textContent="—";$("ecg-hrv").textContent="—";$("ecg-sample-count").textContent="";
     disposeChartsInside($("ecg-waveform-chart"));$("ecg-waveform-chart").replaceChildren();
@@ -588,7 +598,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       $("gear-active-list").innerHTML="";$("race-predictions-grid").innerHTML='<div class="empty-chart">Garminove procjene trenutačno nisu dostupne.</div>';
       $("personal-records-grid").innerHTML='<div class="empty-chart">Osobni rekordi trenutačno nisu dostupni.</div>';
       $("running-economy-chart").innerHTML='<div class="empty-chart">Running Economy trenutačno nije dostupan.</div>';
-      $("weight-latest").textContent="—";$("weight-context").textContent="Garminova vaganja trenutačno nisu dostupna.";
+      if (!v1) { $("weight-latest").textContent="—";$("weight-context").textContent="Garminova vaganja trenutačno nisu dostupna."; }
       $("ecg-rhythm").textContent="ECG trenutačno nije dostupan";$("ecg-date").textContent=error.message||"Provjeri lokalnu Garmin Connect sesiju.";
       $("ecg-waveform-chart").innerHTML='<div class="empty-chart">Nije moguće učitati Garminova ECG očitanja.</div>';
     }
@@ -1510,26 +1520,29 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("correlation-note").textContent=pairs.length<7?`Za Pearson r potrebno je najmanje 7 zajedničkih dana; pronađeno je ${num(pairs.length)}. Prazni dani nisu nadomješteni.`:coefficient==null?"Pearson r nije izračunat jer jedna od odabranih metrika nema varijaciju u zajedničkim zapisima.":`Pearson r = ${coefficient>0?"+":""}${num(coefficient,2)} na ${num(pairs.length)} zajedničkih dana. Povezanost je opisna i sama po sebi ne pokazuje uzrok.`;
     renderCorrelationScatter("correlation-chart",pairs,{xLabel:xMetric.label,yLabel:yMetric.label,xUnit:xMetric.unit,yUnit:yMetric.unit,xColor:xMetric.color,yColor:yMetric.color,xFormat:xMetric.format,yFormat:yMetric.format,regression:coefficient==null||varianceX===0?null:{slope:covariance/varianceX,intercept:meanY-covariance/varianceX*meanX},sourceLabel:"Garmin Connect + osobni dnevnik"});
   };
-  $("correlation-x").addEventListener("change",()=>{selectedCorrelationX=$("correlation-x").value;if(selectedCorrelationX===selectedCorrelationY)selectedCorrelationY=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationX)?.key||selectedCorrelationY;renderCorrelationEngine()});
-  $("correlation-y").addEventListener("change",()=>{selectedCorrelationY=$("correlation-y").value;if(selectedCorrelationY===selectedCorrelationX)selectedCorrelationX=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationY)?.key||selectedCorrelationX;renderCorrelationEngine()});
+  if (!v1) {
+    $("correlation-x").addEventListener("change",()=>{selectedCorrelationX=$("correlation-x").value;if(selectedCorrelationX===selectedCorrelationY)selectedCorrelationY=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationX)?.key||selectedCorrelationY;renderCorrelationEngine()});
+    $("correlation-y").addEventListener("change",()=>{selectedCorrelationY=$("correlation-y").value;if(selectedCorrelationY===selectedCorrelationX)selectedCorrelationX=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationY)?.key||selectedCorrelationX;renderCorrelationEngine()});
+  }
   const journalSection=$("daily-check-in");
-  let journalDraft=takeToday('journal-form');
+  let journalDraft=v1 ? null : takeToday('journal-form');
   let journalVersion=null;
-  window.addEventListener("overview:check-draft",event=>{
+  if (!v1) window.addEventListener("overview:check-draft",event=>{
     if(journalDraft?.date===event.detail?.date||$("journal-save").disabled)event.preventDefault();
   });
   window.addEventListener("overview:journal-saved",event=>{
     if(event.detail?.date!==dateInput.value)return;
     journalController?.abort();
-    renderJournal(event.detail);
+    if (v1) checkIn.set(event.detail);
+    else renderJournal(event.detail);
   });
   const journalFields=['rpe','fatigue','soreness','mood','notes'];
-  $("journal-form").addEventListener("input",()=>{
+  if (!v1) $("journal-form").addEventListener("input",()=>{
     journalDraft={date:dateInput.value,version:journalVersion,fields:Object.fromEntries(journalFields.map(key=>[key,$("journal-"+key).value]))};
   });
-  captureToday('journal-form',()=>journalDraft?.date===dateInput.value ? journalDraft : null);
+  if (!v1) captureToday('journal-form',()=>journalDraft?.date===dateInput.value ? journalDraft : null);
   let eventDraft=null;
-  $("life-event-form").addEventListener("input",()=>{
+  if (!v1) $("life-event-form").addEventListener("input",()=>{
     const fields=Object.fromEntries(["time","category","impact","note"].map(key=>[key,$("life-event-"+key).value]));
     eventDraft={date:journalSection.dataset.date,fields};
   });
@@ -1598,6 +1611,15 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const today=zagrebToday(),future=payload.date>today;
     let movement=null,insight=null,calories=null;
     $("dashboard-view-overview").toggleAttribute("data-future",future);
+    if (v1) {
+      if (!future) {
+        movement=overviewActivity(payload.date,r,n.dailySummary||{},sources.dailySummaries);
+        if (sources.dailySummaries?.ok!==false && (!n.dailySummary?.date || n.dailySummary.date===payload.date))
+          calories=calorieBreakdown(n.dailySummary||{},payload.date);
+      }
+      daily.set({payload,today,movement,calories,insight:null});
+      return;
+    }
     $("hero-plan-link").hidden=!future;
     $("activity-goals").querySelector(".section-note").textContent=future
       ?"Mjerenja će biti dostupna nakon početka odabranog dana."
@@ -1766,8 +1788,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     journalController?.abort();
     const controller=new AbortController();
     journalController=controller;
-    if(journalSection.dataset.date!==target)journalSection.setAttribute("aria-busy","true");
-    $("journal-load-error").hidden=true;
+    if (!v1) {
+      if(journalSection.dataset.date!==target)journalSection.setAttribute("aria-busy","true");
+      $("journal-load-error").hidden=true;
+    }
     try{
       const data=await getJournal(target,controller.signal);
       if(controller.signal.aborted || dateInput.value!==target){
@@ -1775,50 +1799,54 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         return;
       }
       if(data.date!==target)throw new Error("Datum dnevnika ne odgovara odabranom danu.");
-      renderJournal(data);
+      if (v1) checkIn.set({date:data.date,entry:data.entry??null,events:data.events??[]});
+      else renderJournal(data);
     }catch{
       if(journalController===controller && secondaryDates.get("journal")===target)secondaryDates.delete("journal");
       if(controller.signal.aborted || dateInput.value!==target)return;
+      if (v1) { checkIn.set(null); return; }
       journalSection.setAttribute("aria-busy","false");
       $("journal-load-error").hidden=false;
     }
   };
-  $("journal-retry").onclick=()=>void loadJournal(dateInput.value);
-  $("journal-form").addEventListener("submit",async event=>{
-    event.preventDefault();const button=$("journal-save"),target=dateInput.value;
-    if(journalSection.dataset.date!==target)return;
-    const numberInput=id=>$(id).value===""?null:Number($(id).value);
-    const payload={date:target,rpe:numberInput("journal-rpe"),fatigue:numberInput("journal-fatigue"),soreness:numberInput("journal-soreness"),mood:numberInput("journal-mood"),notes:$("journal-notes").value};
-    button.disabled=true;$("journal-status").className="journal-status";$("journal-status").textContent="Spremam lokalno…";
-    if(journalController)journalController.abort();
-    try{
-      const submitted=journalDraft;
-      const data=await saveJournal({...payload,expectedUpdatedAt:journalVersion});
-      if(journalDraft===submitted)journalDraft=null;
-      else if(journalDraft?.date===target)journalDraft.version=data.entry?.updatedAt??null;
-      if(dateInput.value===target)renderJournal(data);else await loadJournal(dateInput.value);
-    }catch(error){$("journal-status").className="journal-status error";$("journal-status").textContent=error.message}
-    finally{button.disabled=false}
-  });
-  $("life-event-form").addEventListener("submit",async event=>{
-    event.preventDefault();const button=$("life-event-save"),target=dateInput.value;
-    if(journalSection.dataset.date!==target)return;
-    const submitted=eventDraft;
-    button.disabled=true;$("life-event-status").className="journal-status";$("life-event-status").textContent="Spremam događaj…";
-    try{
-      const data=await saveLifeEvent({date:target,time:$("life-event-time").value||null,category:$("life-event-category").value,impact:Number($("life-event-impact").value),note:$("life-event-note").value});
-      if(eventDraft===submitted)eventDraft=null;
-      if(dateInput.value!==target)return;
-      $("life-event-time").value="";$("life-event-note").value="";renderJournal(data);$("life-event-status").textContent="Događaj je spremljen lokalno.";
-    }catch(error){$("life-event-status").className="journal-status error";$("life-event-status").textContent=error.message}
-    finally{button.disabled=false}
-  });
-  $("life-event-list").addEventListener("click",async event=>{
-    const button=event.target.closest(".life-event-delete");if(!button)return;
-    button.disabled=true;
-    try{await deleteLifeEvent(button.dataset.eventId);await loadJournal(dateInput.value)}
-    catch(error){$("life-event-status").className="journal-status error";$("life-event-status").textContent=error.message;button.disabled=false}
-  });
+  if (!v1) {
+    $("journal-retry").onclick=()=>void loadJournal(dateInput.value);
+    $("journal-form").addEventListener("submit",async event=>{
+      event.preventDefault();const button=$("journal-save"),target=dateInput.value;
+      if(journalSection.dataset.date!==target)return;
+      const numberInput=id=>$(id).value===""?null:Number($(id).value);
+      const payload={date:target,rpe:numberInput("journal-rpe"),fatigue:numberInput("journal-fatigue"),soreness:numberInput("journal-soreness"),mood:numberInput("journal-mood"),notes:$("journal-notes").value};
+      button.disabled=true;$("journal-status").className="journal-status";$("journal-status").textContent="Spremam lokalno…";
+      if(journalController)journalController.abort();
+      try{
+        const submitted=journalDraft;
+        const data=await saveJournal({...payload,expectedUpdatedAt:journalVersion});
+        if(journalDraft===submitted)journalDraft=null;
+        else if(journalDraft?.date===target)journalDraft.version=data.entry?.updatedAt??null;
+        if(dateInput.value===target)renderJournal(data);else await loadJournal(dateInput.value);
+      }catch(error){$("journal-status").className="journal-status error";$("journal-status").textContent=error.message}
+      finally{button.disabled=false}
+    });
+    $("life-event-form").addEventListener("submit",async event=>{
+      event.preventDefault();const button=$("life-event-save"),target=dateInput.value;
+      if(journalSection.dataset.date!==target)return;
+      const submitted=eventDraft;
+      button.disabled=true;$("life-event-status").className="journal-status";$("life-event-status").textContent="Spremam događaj…";
+      try{
+        const data=await saveLifeEvent({date:target,time:$("life-event-time").value||null,category:$("life-event-category").value,impact:Number($("life-event-impact").value),note:$("life-event-note").value});
+        if(eventDraft===submitted)eventDraft=null;
+        if(dateInput.value!==target)return;
+        $("life-event-time").value="";$("life-event-note").value="";renderJournal(data);$("life-event-status").textContent="Događaj je spremljen lokalno.";
+      }catch(error){$("life-event-status").className="journal-status error";$("life-event-status").textContent=error.message}
+      finally{button.disabled=false}
+    });
+    $("life-event-list").addEventListener("click",async event=>{
+      const button=event.target.closest(".life-event-delete");if(!button)return;
+      button.disabled=true;
+      try{await deleteLifeEvent(button.dataset.eventId);await loadJournal(dateInput.value)}
+      catch(error){$("life-event-status").className="journal-status error";$("life-event-status").textContent=error.message;button.disabled=false}
+    });
+  }
   $("activity-rpe-form").addEventListener("submit",async event=>{
     event.preventDefault();const id=selectedActivityId,button=$("activity-rpe-save");if(!id)return;
     button.disabled=true;$("activity-rpe-status").className="journal-status";$("activity-rpe-status").textContent="Spremam procjenu…";
@@ -1847,7 +1875,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     // A masked journal from a closed disclosure cannot satisfy a later return
     // to the same date from the dashboard cache.
     if(secondaryDates.get("journal")!==target)secondaryDates.delete("journal");
-    const detailsVisible=view==="overview" && $("overview-details").open;
+    const detailsVisible=!v1 && view==="overview" && $("overview-details").open;
     const concept=$("dashboard-view-overview").hasAttribute("data-concept");
     if(view==="overview")jobs.push(["skin",loadSkinTemperature]);
     if(view==="performance" || view==="lab" || (detailsVisible && $("measurements-disclosure").open))jobs.push(["profile",loadGarminProfile]);
@@ -1865,7 +1893,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(!renderers[view] || payload.date!==dateInput.value)return;
     if(lastDashboardPayload!==payload) {
       lastDashboardPayload=payload;
-      latestJournalHistory=journalSection.dataset.date===payload.date?latestJournalHistory:[];
+      if (!v1) latestJournalHistory=journalSection.dataset.date===payload.date?latestJournalHistory:[];
       baseChartAnnotations=makeDashboardAnnotations(payload);
       dashboardChartAnnotations=[...baseChartAnnotations];updateChartAnnotations();
       publishDashboard(payload);
@@ -1890,7 +1918,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     dayMessage.textContent=message;
     dayNotice.hidden=!message;
     retryDay.hidden=state!=="error" && state!=="stale";
-    if(state==="stale"){
+    if(!v1 && state==="stale"){
       $("api-status").textContent=navigator.onLine?"Posljednji poznati podaci":"Izvan mreže";
       $("api-status").className="status error";
     }
@@ -1939,7 +1967,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const changingDay=!snapshot && !(startup && initialGate);
     let showedSkeleton=false, stopFeedback;
     if(changingDay){
-      if(journalSection.dataset.date!==target){
+      if(!v1 && journalSection.dataset.date!==target){
         journalSection.setAttribute("aria-busy","true");
         $("journal-load-error").hidden=true;
         latestJournalHistory=[];
@@ -1953,7 +1981,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(snapshot)showDayState("refreshing","Osvježavam podatke za odabrani dan…");
     const button=$("refresh");
     button.disabled=true;
-    if(!changingDay && !startup && !recover){
+    if(!v1 && !changingDay && !startup && !recover){
       $("api-status").innerHTML='<i class="dot"></i>Osvježavanje';
       $("api-status").className="status";
     }
@@ -1993,6 +2021,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       if(changingDay)showDayState("error","Podaci za odabrani dan nisu dostupni.");
       // The error text below replaces overview content. A cached return must render it again.
       presented.delete("overview");
+      if (v1) return;
       $("source-warning")?.setAttribute("hidden","");const offline=!navigator.onLine,message=offline?"Poveži se s kućnim računalom putem Tailscalea pa osvježi.":error.message;$("api-status").textContent=offline?"Izvan mreže":"Pogreška pri učitavanju";$("api-status").className="status error";$("today-interpretation").textContent="Pregled zdravlja nije dostupan";$("hero-executive-copy").textContent=message;$("hero-hrv-meaning").hidden=true;$("hero-weekly-link").hidden=true;$("hero-check-in-link").hidden=true;$("health-overview-title").textContent="Pregled zdravlja nije dostupan";$("health-overview-summary").textContent=message;$("health-overview-coverage").textContent="—";$("health-weekly-trends").innerHTML="";$("training-week-summary").textContent="";$("schedule").innerHTML=`<div class="error">${offline?"Dashboard je izvan mreže.":"Provjeri Garmin ključ i API pristup."}</div>`}
     finally{stopFeedback?.();if(activeController===controller){activeTarget=null;button.disabled=false;button.textContent="Osvježi podatke"}}
   };
@@ -2335,7 +2364,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(shell.dataset.activeView!=="nutrition")void load(event.detail?.forceRefresh === true);
   });
   function flushVisibleCharts(){for(const id of pendingCharts.keys())flushChart(id)}
-  document.addEventListener("toggle",event=>{
+  if (!v1) document.addEventListener("toggle",event=>{
     if(event.target.open && shell.dataset.activeView==="overview" &&
         ["overview-details","measurements-disclosure","journal-sources-disclosure","advanced-analytics-disclosure"].includes(event.target.id)){
       loadSecondary("overview",dateInput.value);
@@ -2345,7 +2374,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   }, true);
   window.addEventListener("resize", flushVisibleCharts);
   window.addEventListener("dashboard:navigation", ()=>{
-    renderCorrelationEngine();
+    if (!v1) renderCorrelationEngine();
     flushVisibleCharts();
   });
   document.getElementById("app-content").addEventListener("focusin",event=>{

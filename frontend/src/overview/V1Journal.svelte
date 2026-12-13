@@ -37,7 +37,6 @@
   function stop(){
     controller?.abort(); generation++;
   }
-  const inProgress=()=>!window.dispatchEvent(new CustomEvent('overview:check-draft',{cancelable:true,detail:{date}}));
   const editingRpe=()=>!window.dispatchEvent(new CustomEvent('overview:check-rpe-draft',{cancelable:true,detail:activity}));
   export function open(target:Target|null=null){
     if(busy)return;
@@ -52,7 +51,7 @@
     controller=new AbortController();
     const signal=controller.signal;
     ready=false;message='';conflict=false;entry=null;original=null;
-    hasDraft=activity?editingRpe():inProgress();
+    hasDraft=Boolean(activity&&editingRpe());
     if(hasDraft){loading=false;return}
     loading=true;
     try{
@@ -76,8 +75,8 @@
     event.preventDefault();
     if(!ready||busy||conflict)return;
     if(activity&&editingRpe()){message='Napor se uređuje u detaljima aktivnosti. Tamo dovrši zapis.';return}
-    if(!activity&&(inProgress()||document.querySelector<HTMLInputElement>('#date')?.value!==date)){
-      message='Odabrani dan ili skica su se promijenili. Provjeri dnevnik i pokušaj ponovno.';return;
+    if(!activity&&(document.querySelector<HTMLInputElement>('#date')?.value!==date)){
+      message='Odabrani dan se promijenio. Provjeri dnevnik i pokušaj ponovno.';return;
     }
     busy=true;message='';
     try{
@@ -112,9 +111,6 @@
       {#if hasDraft&&activity}
         <p>U detaljima aktivnosti već uređuješ ocjenu napora. Tamo dovrši zapis.</p>
         <a class="v1-link" href="#activity-details" onclick={close}>Otvori detalje aktivnosti <Mark name="arrow"/></a>
-      {:else if hasDraft}
-        <p>U detaljnom dnevniku već uređuješ ovaj dan. Tamo dovrši zapis kako bi sve promjene ostale sačuvane.</p>
-        <a class="v1-link" href="#daily-check-in" onclick={close}>Otvori skicu dnevnika <Mark name="arrow"/></a>
       {:else if loading}
         <p role="status">Učitavam zapis…</p>
       {:else if ready}

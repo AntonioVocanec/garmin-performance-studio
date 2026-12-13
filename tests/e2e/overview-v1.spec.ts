@@ -139,6 +139,12 @@ for(const [i,name] of title.entries()){
 test('V1 · journal keeps the complete note, zero fatigue and concurrent draft',async({page})=>{
   await arrange(page);
   const notes='x'.repeat(450);
+  await page.addInitScript(()=>{
+    window.addEventListener('overview:journal-saved',e=>{
+      const {soreness,rpe}=(e as CustomEvent).detail.entry;
+      document.body.dataset.savedJournal=JSON.stringify({soreness,rpe});
+    });
+  });
   let conflict=true;
   const writes:Record<string,unknown>[]=[];
   await page.route('**/api/journal**',r=>{
@@ -164,8 +170,8 @@ test('V1 · journal keeps the complete note, zero fatigue and concurrent draft',
   await page.locator('#v1-save-entry').click();
   await expect(page.locator('#v1-entry')).toBeHidden();
   expect(writes).toEqual(Array(2).fill({date:today,notes,mood:5,fatigue:0,expectedUpdatedAt:today+'T09:00:00Z'}));
-  await expect(page.locator('#journal-soreness')).toHaveValue('3');
-  await expect(page.locator('#journal-rpe')).toHaveValue('8');
+  await expect(page.locator('body')).toHaveAttribute('data-saved-journal',JSON.stringify({soreness:3,rpe:8}));
+  await expect(page.locator('#journal-soreness,#journal-rpe')).toHaveCount(0);
 });
 
 test('V1 · independent layout, hidden jump, collapse, metric, reset and fallback',async({page})=>{

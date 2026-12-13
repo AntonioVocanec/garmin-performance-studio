@@ -77,14 +77,16 @@
     {@render item('Prosječni puls u snu','sleepHeartRate',fmt(h.sleepHeartRate,' bpm'))}
     </dl>
     {#if s}<button class="v1-link" onclick={()=>openIndicator('sleep',7)}>Trend sna <Mark name="right"/></button>{/if}
-    <a href="#lab-recovery-panel-sleep">Struktura noći i dug sna <Mark name="arrow"/></a>
+    {#if !s}<a href="#lab-recovery-panel-sleep">Struktura noći i dug sna <Mark name="arrow"/></a>{/if}
   {:else if active===1}
     <dl>{#each body as row}{@render item(row[0],row[1],row[2])}{/each}</dl>
     <div class="ov-links">
       {#if s}<button class="v1-link" onclick={()=>openIndicator('hrv',28)}>Povijest HRV-a <Mark name="right"/></button>{/if}
+      {#if !s}
       <a href="#lab-recovery-panel-stress">Stres <Mark name="arrow"/></a>
       <a href="#skin-temperature">Temperatura kože <Mark name="arrow"/></a>
       <a href="#lab-recovery-panel-baseline">Osobna baza <Mark name="arrow"/></a>
+      {/if}
     </div>
   {:else if active===2}
     <dl>{#each movement as row}{@render item(row[0],row[1],row[2])}{/each}</dl>
@@ -106,7 +108,7 @@
         <b>{zoneTime(z[zoneKey])}{#if totalZone&&z[zoneKey]!=null} · {fmt(progress(z[zoneKey],totalZone),' %')}{/if}</b>
       </div>
     {/each}
-    <div class="ov-links"><a href="#running-zones">Pragovi pulsa <Mark name="arrow"/></a><a href="#training-load">Opterećenje <Mark name="arrow"/></a></div>
+    <div class="ov-links">{#if !s}<a href="#running-zones">Pragovi pulsa <Mark name="arrow"/></a>{/if}<a href="#training-load">Opterećenje <Mark name="arrow"/></a></div>
   {/if}
   <small>Crta (—) označava da nema podatka za odabrano razdoblje.</small>
 </div>

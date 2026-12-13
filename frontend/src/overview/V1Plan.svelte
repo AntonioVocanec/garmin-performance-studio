@@ -228,7 +228,7 @@
   {:else}
     <h2>{cover?'Nema zakazanog trčanja':$calendar.loading.length?'Provjeravam raspored…':'Raspored nije dostupan'}</h2>
     {#if !cover && !$calendar.loading.length}<p class="note">Za odabrani dan nema pouzdanog zapisa plana.</p>{/if}
-    <div class="row"><a href="#data-sources">Izvori podataka ↗</a><a href="#performance-plan">Plan i izvedba ↗</a></div>
+    <div class="row"><a href="#performance-plan">Plan i izvedba ↗</a></div>
   {/if}
 
   {#if otherRuns.length && (!selected || selected.date===date || !onDate.length)}

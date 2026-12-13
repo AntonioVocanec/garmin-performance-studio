@@ -48,10 +48,6 @@
   let menu:HTMLDialogElement;
   let note=$state('');
   let dismiss:number;
-  const moreLinks=[
-    ['overview-details','Detalji i oporavak'],['training-decision','Izvještaj o treningu'],
-    ['daily-check-in','Dnevnik i životni događaji'],['data-sources','Izvori i osvježavanje']
-  ];
   const slots=$derived.by(()=>{
     const result=new Map<Card,{column:string;row:string}>();
     let row=1;
@@ -225,9 +221,6 @@
         <button onclick={()=>{menu.close();jump(key)}}><Mark name={catalog[key][1]}/>{titleOf(key)}
           {#if !visible.includes(key)}<small>Privremeno prikaži</small>{:else if profile.collapsed.includes(key)}<small>Otvori</small>{/if}<Mark name="right"/>
         </button>
-      {/each}
-      {#each moreLinks as [id,title]}
-        {#if !future||id==='data-sources'}<a href={'#'+id} onclick={()=>menu.close()}>{title}<Mark name="arrow"/></a>{/if}
       {/each}
     </div>
     <footer class="v1-modal-foot"><button class="v1-link" onclick={()=>{menu.close();editor.open()}}><Mark name="sliders"/>Prilagodi Pregled</button></footer>

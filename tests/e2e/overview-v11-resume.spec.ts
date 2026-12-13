@@ -93,13 +93,12 @@ test('V1.1 • rapid date changes with delayed responses, '+order+' first',async
   await mockDashboardApi(page);
   const dates=Array.from({length:7},(_,i)=>shift(day,-i*8));
   const pending=new Map<string,()=>void>();
-  const sources=['journal','skin-temperature','overview-week','forecast','training-decision'];
+  const sources=['journal','skin-temperature','overview-week','forecast'];
   const finished=new Set<string>();
-  await page.route(/\/api\/(dashboard|journal|skin-temperature|analytics\/overview-week|weather\/forecast|analytics\/training-decision)(\?|$)/,async route=>{
+  await page.route(/\/api\/(dashboard|journal|skin-temperature|analytics\/overview-week|weather\/forecast)(\?|$)/,async route=>{
     const url=new URL(route.request().url());
     const kind=url.pathname.split('/').at(-1)!;
-    const d=url.searchParams.get('date')||url.searchParams.get('start')||
-      (kind==='training-decision'?route.request().postDataJSON().day:day);
+    const d=url.searchParams.get('date')||url.searchParams.get('start')||day;
     const i=dates.indexOf(d);
     const key=kind+d;
     const hold=!pending.has(key) && (kind==='dashboard'?[1,3,5].includes(i):d>=dates[4] && d<=day);
@@ -115,7 +114,6 @@ test('V1.1 • rapid date changes with delayed responses, '+order+' first',async
         const days=Array.from({length:7},(_,n)=>({date:shift(d,n),plans:[],activities:[],planCoverage:'complete',activityCoverage:'complete'}));
         return await route.fulfill({json:{ok:true,today:day,start:d,end:days[6].date,days,totals:{planned:0,plannedKm:0,actualKm:0,completed:0,seconds:0}}});
       }
-      if(kind==='training-decision')return await route.fulfill({status:503,json:{ok:false}});
       return await route.fallback();
     }finally{if(hold)finished.add(key)}
   });

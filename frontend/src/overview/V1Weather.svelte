@@ -64,7 +64,7 @@
     <p role="status">Učitavam prognozu…</p>
   {:else if $forecastRequest.status==='module'}
     <p role="status">Prikaz prognoze nije se učitao.</p>
-    <a class="retry" href="#weather-summary">Prikaži gumb za ponovno učitavanje <Mark name="arrow" size={16}/></a>
+    <button class="retry" onclick={()=>location.reload()}>Ponovno učitaj</button>
   {:else}
     <p role="status">Prognoza za odabrani datum nije dostupna.</p>
   {/if}

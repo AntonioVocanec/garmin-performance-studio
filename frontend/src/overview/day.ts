@@ -8,12 +8,15 @@ export const variants = [
   {id:'tijek', name:'Tijek dana',key:'B'},
   {id:'trening', name:'Trening',key:'C'}
 ] as const;
+// Historical layouts stay in source only. URL parameters must never reactivate them.
+const legacyOverviewEnabled = false;
 export function chosenConcept(): Concept | undefined {
+  if (!legacyOverviewEnabled) return;
   const hint = new URLSearchParams(location.search).get('pregled') ?? document.documentElement.dataset.overviewPreview;
   return variants.find(v => v.id === hint)?.id;
 }
-/** Legacy and the three comparison layouts are explicit opt-ins. */
 export function useOverviewV1() {
+  if (!legacyOverviewEnabled) return true;
   const choice = new URLSearchParams(location.search).get('pregled') ?? document.documentElement.dataset.overviewPreview;
   return choice !== 'klasicni' && !chosenConcept();
 }

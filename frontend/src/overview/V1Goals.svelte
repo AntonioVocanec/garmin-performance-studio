@@ -80,7 +80,6 @@
         {/if}
       {/each}
       {#if sweat.partial}<p>{sweat.ml!=null?'Znak ≥ označava poznati dio zbroja. ':''}Aktivnosti bez procjene označene su crticom.</p>{/if}
-      <a class="v1-link" href="#data-sources" onclick={()=>dlg.close()}>Provjeri izvore <Mark name="arrow"/></a>
     {:else}
     <strong>{fmt(selected.value,selected.unit)} / {fmt(selected.target,selected.unit)}</strong>
     <p>{selected.note}</p>
@@ -89,8 +88,6 @@
     {:else}<p>Za izračun napretka potrebni su mjerenje i cilj.</p>{/if}
     {#if current===0}
       <button class="v1-link" onclick={()=>{dlg.close();openIndicator('steps')}}>Detalji koraka <Mark name="right"/></button>
-    {:else}
-      <a class="v1-link" href="#activity-goals" onclick={()=>dlg.close()}>Detalji aktivnosti <Mark name="arrow"/></a>
     {/if}
     {/if}
   </div>

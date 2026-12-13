@@ -301,6 +301,7 @@ export function initializeDashboardViews(): void {
   }
 
   const overviewPanel = panels.get("overview")!;
+  const v1 = useOverviewV1();
   function initializeOverviewDetails() {
     if (skinTemperaturePanel) overviewPanel.append(skinTemperaturePanel);
     const measurements = overviewPanel.querySelector<HTMLElement>("#garmin-measurements");
@@ -311,6 +312,17 @@ export function initializeDashboardViews(): void {
       panels.get("lab")!.append(ecg);
       measurements.querySelector(".section-note")!.textContent = "Vaganja iz Garmin Connecta";
       measurements.querySelector(".layout-2")?.classList.remove("layout-2");
+    }
+
+    if (v1) {
+      // These historical analytics were moved here from the performance template.
+      panels.get("performance")?.querySelectorAll(".monthly-review-panel, .performance-dynamics, .sport-balance-panel, .hr-zone-comparison-panel")
+        .forEach(panel => panel.remove());
+      const today = document.createElement('div');
+      today.id = today.dataset.navGroup = 'overview-today';
+      today.className = 'tool-group';
+      overviewPanel.replaceChildren(today);
+      return;
     }
 
     const sleepRecoverySection = overviewPanel.querySelector<HTMLElement>("#sleep-recovery");
@@ -531,7 +543,7 @@ export function initializeDashboardViews(): void {
     }
   }
   initializeOverviewDetails();
-  arrangeGroups("overview");
+  if (!v1) arrangeGroups("overview");
   arrangeGroups("lab");
   for (const view of views) {
     const panel = panels.get(view.id);
@@ -539,10 +551,9 @@ export function initializeDashboardViews(): void {
   }
 
   quickNavLinks.replaceChildren();
-  const v1=useOverviewV1();
   const mainLinks=[
     {id:'overview-today',label:'Pregled'}, {id:'day-runna',label:'Trening'},
-    {id:'day-week',label:'Tjedan'}, {id:'day-flow',label:'Tijek'}, {id:'overview-details',label:'Detalji'}
+    {id:'day-week',label:'Tjedan'}, {id:'day-flow',label:'Tijek'}, {id:'day-movement',label:'Ciljevi'}
   ];
   const conceptTargets:Record<string,string> = chosenConcept()
     ? {"training-plan":"day-runna","activity-goals":"day-movement"} : {};
@@ -840,12 +851,21 @@ export function initializeDashboardViews(): void {
     tabButtons.get(next.id)?.focus();
   });
 
+  function currentTarget(id: string) {
+    if (!v1 || sectionViews[id] !== 'overview' || id === 'overview-today' || cards.some(k => catalog[k][2] === id)) return id;
+    if (id === 'activity-goals') return 'day-movement';
+    if (id === 'training-plan' || id === 'training-decision') return 'day-runna';
+    if (id === 'weather-summary' || id === 'training-weather') return 'day-weather';
+    if (id === 'body-battery-day') return 'day-flow';
+    if (/sleep|temperature|lab-recovery|running-zones|measurements/.test(id)) return 'day-measurements';
+    return 'overview-today';
+  }
   document.addEventListener("click", (event) => {
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
     const anchor = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
     if (!anchor) return;
     const rawId = decodeURIComponent(anchor.hash.slice(1));
-    const targetId = rawId === "nutrition-training-context" ? "run-analysis" : rawId;
+    const targetId = rawId === "nutrition-training-context" ? "run-analysis" : currentTarget(rawId);
     const nextView = sectionViews[targetId];
     if (!nextView) return;
     event.preventDefault();
@@ -863,6 +883,11 @@ export function initializeDashboardViews(): void {
   const restoreLocation = () => {
     let targetId = "";
     try { targetId = decodeURIComponent(location.hash.slice(1)); } catch { targetId = location.hash.slice(1); }
+    const redirect = currentTarget(targetId);
+    if (redirect !== targetId) {
+      targetId = redirect;
+      history.replaceState(history.state, "", "#" + targetId);
+    }
     if (targetId === "nutrition-training-context") {
       targetId = "run-analysis";
       history.replaceState(history.state, "", "#" + targetId);
@@ -900,7 +925,7 @@ export function initializeDashboardViews(): void {
   if(retryingWeather) history.replaceState({...history.state,weatherRetry:false},'',location.href);
   const saved = retryingWeather ? undefined : checkpoint;
   const savedSection = saved?.section?.slice(1) || location.hash.slice(1);
-  if (saved && views.some(v=>v.id===saved.view) && (!sectionViews[savedSection] || sectionViews[savedSection]===saved.view)) {
+  if (saved && currentTarget(savedSection) === savedSection && currentTarget(location.hash.slice(1)) === location.hash.slice(1) && views.some(v=>v.id===saved.view) && (!sectionViews[savedSection] || sectionViews[savedSection]===saved.view)) {
     activateView(saved.view);
     const panel = panels.get(saved.view)!;
     const remaining = new Map(saved.details.map(({id,open})=>[id,open]));

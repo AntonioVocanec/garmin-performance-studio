@@ -23,7 +23,7 @@ test('V1.1 • retain measured zero, reject the wrong date, missing estimates an
   expect(read(123).ml).toBeNull();
 });
 
-test('V1.1 • touch, keyboard, 200% text and a date change keep sweat and goals distinct',async({page,browserName})=>{
+test('V1.1 • touch, keyboard, 200% text and a date change keep sweat and goals distinct',async({page})=>{
   await page.clock.setFixedTime(new Date(day+'T18:00:00+01:00'));
   await mockDashboardApi(page);
   await page.route('**/api/dashboard?**',async r=>{
@@ -42,17 +42,8 @@ test('V1.1 • touch, keyboard, 200% text and a date change keep sweat and goals
   await ring.press('Enter');
   const close=goals.getByRole('button',{name:'Zatvori cilj'});
   await expect(close).toBeFocused();
-  const sources=goals.getByRole('link',{name:/Provjeri izvore/});
-  if(browserName==='webkit'){
-    // WebKit's default keyboard settings skip links during tab navigation.
-    await sources.focus();
-    await expect(sources).toBeFocused();
-  }else{
-    await page.keyboard.press('Tab');
-    await expect(sources).toBeFocused();
-    await page.keyboard.press('Shift+Tab');
-    await expect(close).toBeFocused();
-  }
+  await expect(goals.locator('dialog a')).toHaveCount(0);
+  await expect(goals.locator('dialog button:visible')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(ring).toBeFocused();
   await expect(goals).not.toContainText('Voda');
