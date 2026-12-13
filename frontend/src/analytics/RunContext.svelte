@@ -1,9 +1,9 @@
 <script module lang="ts">
+ import {purposes,type Plan} from '../lib/runProgression';
  export type RunDetails = {
-   plan?:{intent:string;status:string;title:string|null};
+   plan?:Plan;
    review?:{rpe:number|null;feel:number|null;rpeSource:string|null;feelSource:string|null};
  };
- const purposes:Record<string,string>={easy:'Lagano trčanje',long:'Dužina',tempo:'Tempo trening',intervals:'Intervali',recovery:'Oporavak'};
  const source=(value:string|null)=>value==='manual'?'ručno':value;
 </script>
 <script lang="ts">
@@ -15,7 +15,7 @@
 {#if plan || review}
  <div class="run-details" class:compact>
   {#if plan?.status==='matched'}
-   <span title={plan.title??''}>Runna · <b>{purposes[plan.intent]}</b></span>
+   <span title={plan.title??''}>{plan.manual?'Ručno':'Runna'} · <b>{purposes[plan.intent]}</b></span>
   {:else if plan && !compact}
    <span>{plan.status==='missing'?'Nema Runna plana za ovaj datum.':plan.status==='unclassified'?'Runna · vrsta treninga nije prepoznata.':'Runna plan nije jednoznačno povezan s trčanjem.'}</span>
   {/if}

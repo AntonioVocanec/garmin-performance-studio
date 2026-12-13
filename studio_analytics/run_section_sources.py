@@ -18,7 +18,7 @@ def eligible(anchor, r, end_m, allow_unknown):
         return 'subtype'
     if r['distanceMeters'] is None or r['distanceMeters'] + 1e-8 < end_m:
         return 'sectionShort'
-    if 'undecided' in (r['intent'], anchor['intent']):
+    if 'undecided' in (r.get('intent') or 'undecided', anchor.get('intent') or 'undecided'):
         if not allow_unknown:
             return 'unknownPurpose'
     elif r['intent'] != anchor['intent']:
@@ -32,7 +32,7 @@ def priority(r):
     # No selection by pace, heart rate or by the magnitude of the carbohydrate intake.
     food = r['food'][0]
     complete = food['complete'] and food['entries'] and food['carbs'] is not None and not food['estimated']
-    return r['intent'] == 'undecided', not complete
+    return (r.get('intent') or 'undecided') == 'undecided', not complete
 
 
 class SectionReader:
@@ -102,41 +102,82 @@ class SectionReader:
                 self.cache.popitem(last=False)
         return result
 
-    def compare(self, report, offset, length, batch, unknown):
+    def compare(self, report, offset, length, batch, unknown, *, future=False, match_roles=True,
+                _context=None):
         from .run_sections import compare_sections, section_window
+        from .run_structure import enrich
 
         anchor = report['anchor']
         if anchor['type'] not in OUTDOOR:
             raise ValueError('sectionIndoor')
         offset, length = section_window(report, offset, length)
-        prior = [r for r in report['candidates'] if r['date'] < report['day'] and r['id'] != anchor['id']]
+        if future:
+            unknown = False
+        prior = [r for r in report['candidates'] if r['id'] != anchor['id']
+                 and (r['date'] > report['day'] if future else r['date'] < report['day'])]
+        if future:
+            prior.sort(key=lambda r:r['date'])
+            report = dict(report, candidates=prior)
         reasons = {r['id']: eligible(anchor, r, offset+length, unknown) for r in prior}
-        ordered = sorted((r for r in prior if not reasons[r['id']]), key=priority)
-        if batch < 0 or (batch and batch*BATCH >= len(ordered)):
+        # Keep a stable batch order when loading additional block information.
+        # Role conflicts are assessed after the relevant five traces are loaded.
+        ordered = [r for r in prior if not reasons[r['id']]]
+        if not future:
+            ordered.sort(key=priority)
+        if type(batch) is not int or batch < 0 or (batch and batch*BATCH >= len(ordered)):
             raise ValueError('sectionBatch')
+        if future and not ordered:
+            # A saved comparison with no compatible later date needs no Garmin
+            # request, including for the anchor. Never substitute whole-run pace.
+            result = compare_sections(None, report, offset, length, future=True)
+            result['anchor']['reason'] = ('unknownPurpose' if (anchor.get('intent') or 'undecided')=='undecided'
+                                          else 'sectionPending')
+            for row in result['candidates']:
+                row['reason'] = reasons[row['id']]
+            result['section'].update(batch=0, nextBatch=None, retryBatch=None, eligibleRuns=0,
+                                     loadedRuns=0, batchSize=BATCH, pendingRuns=0, failedRuns=0,
+                                     partial=False, allowUnknown=False)
+            return result
         sources = {anchor['id']: self.load(anchor)}
+        if sources[anchor['id']]['legs']:
+            anchor = enrich(anchor, self)
+            report = dict(report, anchor=anchor)
+        if _context is not None:
+            # Private calculation input for progression, never part of a response.
+            _context.update(sources=sources, batches={r['id']:i//BATCH for i,r in enumerate(ordered)})
         # A trace may exist without a trustworthy pulse or ascent. Validate
         # this exact interval before triggering a single prior-run request.
         check = compare_sections(None, dict(report, candidates=[]), offset, length, sources=sources)
         if check['anchor']['reason']:
-            result = compare_sections(None, report, offset, length, sources=sources)
+            result = compare_sections(None, report, offset, length, sources=sources, future=future)
             retry = batch if result['anchor']['reason'] == 'sectionMissing' else None
             result['section'].update(batch=batch, nextBatch=None, retryBatch=retry, eligibleRuns=len(ordered),
                                      loadedRuns=0, batchSize=BATCH, pendingRuns=len(ordered), failedRuns=0,
                                      partial=True, allowUnknown=unknown)
             return result
         selected = ordered[batch*BATCH:(batch+1)*BATCH]
+        enriched = {}
         if selected:
-            # A click requests at most five new prior activities.
+            # Keep both the track and its optional workout lookup within
+            # the same two-worker limit, for at most five activity IDs.
+            def load_row(row):
+                source = self.load(row)
+                return (enrich(row, self) if source['legs'] else row), source
+
             with ThreadPoolExecutor(max_workers=2) as pool:
-                for r, source in zip(selected, pool.map(self.load, selected)):
+                for r, source in pool.map(load_row, selected):
                     sources[r['id']] = source
+                    enriched[r['id']] = r
         for r in ordered:
             if r['id'] not in sources:
                 previous = self.cached(r)
                 if previous:
                     sources[r['id']] = previous
-        result = compare_sections(None, report, offset, length, sources=sources)
+                    if previous['legs']:
+                        enriched[r['id']] = enrich(r, self, cached_only=True)
+        candidates = [enriched.get(r['id'], r) for r in prior]
+        result = compare_sections(None, dict(report, candidates=candidates), offset, length,
+                                  sources=sources, future=future, match_roles=match_roles)
         for row in result['candidates']:
             key = row['id']
             if reasons[key]:

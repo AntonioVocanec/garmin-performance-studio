@@ -45,12 +45,20 @@ class TrackingFilters(_Input):
         return value
 
 
+class TrackingSection(_Input):
+    """Fixed distances only. The observed performance is never part of a saved question."""
+    offsetMeters: int = Field(ge=0, le=500000)
+    lengthMeters: int = Field(ge=1000, le=500000)
+    sameRoute: bool
+
+
 class TrackingQuestion(_Input):
     id: str = Field(pattern=r'^[1-9][0-9]{0,19}$')
     day: str = Field(min_length=10, max_length=10)
     question: Literal['carbs', 'sleep', 'load', 'heat', 'wind', 'hrv', 'rest', 'effort', 'drift']
     filters: TrackingFilters
     treadmill: bool = False
+    section: TrackingSection | None = None
 
     @field_validator('day')
     @classmethod
@@ -60,10 +68,13 @@ class TrackingQuestion(_Input):
         return value
 
     @model_validator(mode='after')
-    def check_indoor(self):
+    def check_scope(self):
         if self.treadmill and (self.filters.weather or self.filters.profile
                                or self.question in ('heat', 'wind', 'drift')):
             raise ValueError('Za traku odaberi provjeru bez uvjeta na ruti.')
+        if self.section is not None and (self.treadmill or self.filters.weather
+                                        or self.question in ('heat', 'wind', 'drift')):
+            raise ValueError('Za dionicu odaberi trčanje na otvorenom bez filtra vremena i promjene pulsa.')
         return self
 
 
@@ -115,7 +126,7 @@ def _save(path, state):
         raise HTTPException(503, 'Spremanje provjera nije uspjelo.', headers=_PRIVATE) from None
 
 
-def register_tracking(router, core):
+def register_tracking(router, core, sections=None):
     @router.get('/run-tracking')
     def get_tracking(response: Response):
         response.headers.update(_PRIVATE)
@@ -147,10 +158,18 @@ def register_tracking(router, core):
     @router.get('/run-followups')
     def get_followups(response: Response, day: date, end: date,
                       activity_id: str = Query(alias='activityId', pattern=r'^[1-9][0-9]{0,19}$'),
-                      treadmill: bool = False):
+                      treadmill: bool = False,
+                      offset: int | None = Query(None, alias='offsetMeters', ge=0, le=500000),
+                      length: int | None = Query(None, alias='lengthMeters', ge=1000, le=500000),
+                      batch: int = Query(0, ge=0, le=100)):
         today = core.iso_today()
         if day.year < 2 or not day <= end <= today:
             raise HTTPException(422, 'Provjeri razdoblje praćenja trčanja.', headers=_PRIVATE)
+        if ((offset is None) != (length is None) or (batch and offset is None)
+                or (offset is not None and treadmill)):
+            raise HTTPException(422, 'Za dionicu zadaj početak i duljinu na otvorenom.', headers=_PRIVATE)
+        if offset is not None and sections is None:
+            raise HTTPException(503, 'Izvor dionica nije dostupan.', headers=_PRIVATE)
         with core.archive_connection() as db:
             if not db.in_transaction:
                 db.execute('BEGIN')
@@ -159,4 +178,14 @@ def register_tracking(router, core):
         if report is None:
             raise HTTPException(404, 'Polazno trčanje nije pronađeno za taj datum.', headers=_PRIVATE)
         response.headers.update(_PRIVATE)
-        return report
+        if offset is None:
+            return report
+
+        # A fixed interval never falls back to session averages. The reader
+        # runs after closing SQLite, shares the manual comparison cache, and
+        # only checks later activities of confirmed matching intent. Each
+        # saved question can then filter the same data by route or profile.
+        try:
+            return sections.compare(report, offset, length, batch, False, future=True)
+        except ValueError as exc:
+            raise HTTPException(422, 'Provjeri duljinu i početak spremljene dionice.', headers=_PRIVATE) from exc

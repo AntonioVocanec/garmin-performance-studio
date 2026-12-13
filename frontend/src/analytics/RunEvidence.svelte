@@ -114,6 +114,9 @@
   {#if row.run.section}
    {@const sec=row.run.section}
    <small>Cijelo trčanje · {amount(sec.totalMeters,'m')}{sec.routeCoverage!=null?' · podudaranje trase '+fmt(100*sec.routeCoverage)+' %':''}</small>
+   {#if row.run.id!==report?.anchor.id && !row.run.reason}
+    <small>{sec.roleConfirmed?'Potvrđena ista uloga dionice u planu.':'Uloga dionice u planu nije potvrđena.'}</small>
+   {/if}
   {/if}
   <small>{row.run.section?'Odabrana dionica · ':''}{amount(row.run.distanceMeters===null?null:row.run.distanceMeters/1000,'km')} · {paceText(row.run.paceSecondsPerKm)} · {amount(row.run.avgHeartRate,'bpm')}</small>
   <small>San {row.run.sleepSeconds==null?'—':hoursMinutes(row.run.sleepSeconds)} · opterećenje {fmt(row.run.load)}</small>
@@ -194,10 +197,18 @@
       {/each}
      {/if}
      <RunVerdict {result} {filters} {report} {openDiary}/>
+     {#if section && result.included.length}
+      {@const known=result.included.filter(row=>row.run.section?.roleConfirmed===true).length}
+      <small>Potvrđena ista uloga dionice u planu · {known} od {result.included.length} ranijih datuma.
+       {#if known<result.included.length}Bez te potvrde usporedba je opisna.{/if}</small>
+     {/if}
      <p>{result.next}</p>
      {#if filters.exposure===2}<small>Oba dnevnika moraju biti potpuna. Isti se dan unosa ne koristi dvaput.</small>{/if}
     </div>
 
+    {#if section}
+     <button type="button" class="btn" onclick={follow}>Prati odabranu dionicu</button>
+    {/if}
     <RunQuestions {result} {filters} {weatherBusy} {loadWeather} canLoad={!noWeather&&available>weatherCount}/>
     <details bind:open={panels.filters} class="options">
      <summary>Prilagodi uvjete usporedbe <small>· {filtersList.filter(([key])=>filters[key]).length+Number(!!filters.sectionRoute)} aktivno</small></summary>
@@ -375,7 +386,7 @@
       <button class="btn" type="button" onclick={()=>{reason='';onDays(90)}}>Provjeri zadnjih 90 dana</button>
      {/if}
      {#if section}
-      <p>Automatski pratimo cijela trčanja. Za spremanje pitanja vrati se na cijela trčanja.</p>
+      <p>Dionice i cijela trčanja prate se odvojeno. Za novu provjeru odaberi što želiš usporediti.</p>
       <button type="button" class="btn" onclick={()=>selectSection(null)}>Natrag na cijela trčanja</button>
      {:else}
       <button type="button" class="btn" onclick={follow}>Otvori praćenje sljedećeg trčanja</button>

@@ -70,7 +70,7 @@ def _reason(anchor, run, structural, treadmill):
 
 def _next_plan(db, day, anchor, today):
     """A tentative calendar match. Never equate a planned event with a completed run."""
-    from .training_decision import plan_intent
+    from .run_structure import distance_hint, _intent
 
     intent = anchor['plan']['intent']
     distance = measured(anchor, 'distanceMeters')
@@ -83,10 +83,10 @@ def _next_plan(db, day, anchor, today):
                                  WHERE activity_date=event_date AND is_run=1)
                GROUP BY event_date HAVING count(*)=1 ORDER BY event_date''',
             (str(max(day,today-DAY)), str(day+90*DAY))):
-        km = finite(raw_km)
+        km, _ = distance_hint(title, raw_km)
         if (km is not None and km > 0 and valid_day(when)
                 and abs(km*1000-distance) <= distance*DISTANCE_FRACTION + 1e-8
-                and plan_intent(title) == intent):
+                and _intent(title) == intent):
             return dict(date=when, distanceKm=km, intent=intent)
     return None
 
@@ -112,6 +112,8 @@ def run_evidence(db, day, activity_id, days, today, treadmill=False, *, followup
         return dict(id=str(run['id']), date=run['date'], name=run['name'] or '', type=run['type'] or '',
                     durationSeconds=measured(run, 'durationSeconds'),
                     intent=run['plan']['intent'], planStatus=run['plan']['status'],
+                    blocks=run['plan'].get('blocks', []),
+                    blockSource='runna' if run['plan'].get('blocks') else None,
                     rpe=run['review']['rpe'], feel=run['review']['feel'],
                     **{key: measured(run, key) for key in REQUIRED},
                     **{key: value['reference']['current'] for key, value in metrics.items()},

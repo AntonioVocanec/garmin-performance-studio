@@ -3,7 +3,7 @@ import {DashboardApiError,requestJson} from './api';
 import {numberText as fmt,shift} from './analyticsApi';
 import {mealLabels} from './nutritionApi';
 import type {SharedConditions} from '../analytics/RunConditions.svelte';
-import {distinctCarbs,matchingReason,structuralReason,intake,type EvidenceFilters,
+import {distinctCarbs,matchingReason,movingConfirms,structuralReason,intake,type EvidenceFilters,
   type EvidenceRun,type EvidenceRow} from './runEvidence';
 
 export const titles={
@@ -12,9 +12,32 @@ export const titles={
   effort:'Veći osjećaj napora',drift:'Veći porast pulsa u drugoj polovici'
 };
 export type Question=keyof typeof titles;
-export type Saved={day:string;id:string;question:Question;filters:EvidenceFilters;treadmill?:boolean};
+export type SavedSection={offsetMeters:number;lengthMeters:number;sameRoute:boolean};
+export type Saved={day:string;id:string;question:Question;filters:EvidenceFilters;treadmill?:boolean;section?:SavedSection};
 export const questionText=(q:Question,m:string)=>titles[q]+' i '+(m==='avgHeartRate'?'viši puls pri sličnom tempu':'sporiji tempo pri sličnom pulsu');
 export const weatherQuestion=(q:Question)=>q==='heat'||q==='wind'||q==='drift';
+export function intervalLabel(section?:SavedSection){
+  if(!section)return 'Cijela trčanja';
+  return 'Dionica '+fmt(section.offsetMeters/1000,3)+' – '+fmt((section.offsetMeters+section.lengthMeters)/1000,3)+' km';
+}
+export function validSection(section:SavedSection){
+  return Number.isInteger(section.offsetMeters)&&section.offsetMeters>=0&&section.offsetMeters<=500000&&
+    Number.isInteger(section.lengthMeters)&&section.lengthMeters>=1000&&section.lengthMeters<=500000&&
+    typeof section.sameRoute==='boolean';
+}
+export function measurementIssue(run:EvidenceRun,range:SavedSection){
+  if(!run.intent||run.intent==='undecided')return 'Nepotvrđena namjena treninga';
+  const reason=structuralReason(run,false);
+  if(reason)return reason;
+  const part=run.section;
+  if(!part||run.distanceMeters==null||Math.floor(run.distanceMeters)!==range.lengthMeters||
+     part.totalMeters==null||part.totalMeters+1e-8<range.offsetMeters+range.lengthMeters)
+    return 'Nije potvrđena cijela odabrana dionica';
+  if(part.coverage==null||part.coverage<.95||part.pulseCoverage==null||part.pulseCoverage<.95||
+     run.avgHeartRate==null||run.paceSecondsPerKm==null||run.elevationGain==null)
+    return 'Nedostaje pouzdan zapis tempa, pulsa ili uspona na dionici';
+  return null;
+}
 
 const legacyKey='gps.run.followup.v1',key='gps.run.followup.v2';
 const url='/api/analytics/run-tracking';
@@ -33,8 +56,11 @@ export function clean(s:Saved):Saved{
     typeof s.question!=='string'||!Object.hasOwn(titles,s.question)||![1,2].includes(f?.exposure)||
     !['avgHeartRate','paceSecondsPerKm'].includes(f.metric)||typeof f.meal!=='string'||
     !(f.meal==='all'||Object.hasOwn(mealLabels,f.meal))||flags.some(k=>typeof f[k]!=='boolean'))throw Error();
+  const part=s.section;
+  if(part!==undefined&&(!part||!validSection(part)||s.treadmill||weatherQuestion(s.question)||f.weather))throw Error();
   return {day:s.day,id:s.id,question:s.question,filters:{metric:f.metric,exposure:f.exposure,meal:f.meal,
     sleep:f.sleep,load:f.load,energy:f.energy,weather:f.weather,profile:f.profile,allowUnknown:false},
+    ...(part?{section:{offsetMeters:part.offsetMeters,lengthMeters:part.lengthMeters,sameRoute:part.sameRoute}}:{}),
     ...(s.treadmill===true?{treadmill:true}:{})};
 }
 export function questionKey(item:Saved){return JSON.stringify(clean(item))}
@@ -126,13 +152,25 @@ export function watchTracking(){
 export type Conditions=Record<string,SharedConditions>;
 export const pairConditions=writable<Conditions>({});
 export type Outcome={state:'blocked'|'conditions'|'neutral'|'supports'|'contrary';message:string};
-export function check(s:Saved,baseline:EvidenceRun,current:EvidenceRun,conditions:Conditions):Outcome{
+export function check(s:Saved,baseline:EvidenceRun,current:EvidenceRun,conditions:Conditions,backward=false):Outcome{
   const reject=(message:string):Outcome=>({state:'blocked',message});
   if(baseline.id!==s.id||baseline.date!==s.day||current.date<=s.day||current.date>shift(s.day,90)||current.id===s.id)
     return reject('Potrebno je drugo trčanje u sljedećih 90 dana.');
   if(baseline.intent==='undecided'||current.intent==='undecided')return reject('Nepotvrđena namjena treninga.');
   if(current.type==='treadmill_running'&&!s.treadmill)return reject('Usporedba na traci nije uključena.');
   const q=s.question,f={...s.filters,allowUnknown:false};
+  // Route similarity is attached to the candidate, which is the older run in a manual comparison.
+  const candidate=backward?baseline:current;
+  if(s.section){
+    if(weatherQuestion(q)||f.weather||baseline.type==='treadmill_running')return reject('Ovo pitanje zahtijeva cijelo trčanje na otvorenom.');
+    // With no eligible later workout, the server intentionally leaves the
+    // anchor unloaded. Retain the candidate's specific reason in that case.
+    const issue=measurementIssue(candidate,s.section)??measurementIssue(backward?current:baseline,s.section);
+    if(issue)return reject(issue+'.');
+    if(s.section.sameRoute&&candidate.section?.sameRoute!==true)
+      return reject(candidate.section?.sameRoute===false?'Druga trasa dionice.':'Trasa dionice nije potvrđena.');
+    if(candidate.section?.roleConfirmed===false)return reject('Dionice imaju različitu namjenu u planu.');
+  }else if(baseline.section||current.section)return reject('Za ovo pitanje odaberi cijela trčanja.');
   if(q==='sleep')f.sleep=false;
   if(q==='load')f.load=false;
   if(q==='heat'||q==='wind')f.weather=false;
@@ -147,7 +185,7 @@ export function check(s:Saved,baseline:EvidenceRun,current:EvidenceRun,condition
   if((q==='carbs'||f.energy)&&f.exposure===2&&current.food[1].date===baseline.food[0].date)
     return reject('Dvodnevni unosi dijele isti dnevnik. Odaberi kasnije trčanje.');
 
-  if((weatherQuestion(q)||f.weather||f.profile)&&(!a.conditions||!b.conditions))
+  if(!s.section&&(weatherQuestion(q)||f.weather||f.profile)&&(!a.conditions||!b.conditions))
     return {state:'conditions',message:'Za provjeru učitaj uvjete obaju trčanja.'};
   const reason=matchingReason(b,a,f);
   if(reason)return reject(reason+'.');
@@ -167,12 +205,16 @@ export function check(s:Saved,baseline:EvidenceRun,current:EvidenceRun,condition
   const scale=q==='sleep'?60:1;
   const values=fmt(y/scale)+' → '+fmt(x/scale)+' '+unit+' · '+(diff>0?'+':'')+fmt(diff)+(pulse?' bpm. ':' s/km. ');
   const neutral=(message:string):Outcome=>({state:'neutral',message:values+message});
+  if(s.section&&candidate.section?.roleConfirmed!==true)
+    return neutral('Opisna usporedba. Ista namjena ove dionice u planu nije potvrđena.');
   if(q==='carbs'&&!distinctCarbs(x,y))return neutral('Unosi UH previše su slični za provjeru pretpostavke.');
   if(((q==='heat'||q==='wind')&&Math.abs(x-y)<=3)||(q==='sleep'&&Math.abs(x-y)<=3600)||
     (q==='load'&&Math.abs(x-y)<=.1*(x+y)))
     return neutral('Razlika je unutar raspona sličnosti za taj čimbenik. Pretpostavka ostaje otvorena.');
   if(fmt(x/scale)===fmt(y/scale))return neutral('Odabrani pokazatelj nije se promijenio na prikazanoj preciznosti.');
   if(Math.abs(diff)<(pulse?3:5))return neutral('Razlika izvedbe je premala za isticanje.');
+  if(s.section&&!pulse&&!movingConfirms(diff,current.section?.movingPace,baseline.section?.movingPace))
+    return neutral('Tempo u kretanju ne potvrđuje razliku od barem 5 s/km u istom smjeru. Provjeri zaustavljanja na dionici.');
   const sign=['carbs','sleep','hrv'].includes(q)?-1:1;
   const supports=(x-y)*sign*diff>0;
   const verdict=supports?'Razlike su u skladu s pretpostavkom.':'Razlike idu protiv pretpostavke.';

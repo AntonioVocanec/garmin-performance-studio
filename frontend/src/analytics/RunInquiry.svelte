@@ -3,6 +3,8 @@
  import {analytics} from '../lib/analyticsApi';
  import {requestJson} from '../lib/api';
  import {initialFilters,evidenceFor,type EvidenceFilters,type EvidenceReport,type SectionChoice} from '../lib/runEvidence';
+ import type {Saved} from '../lib/runTracking';
+ import type {IntervalOptions} from '../lib/runProgression';
  import type {SharedConditions} from './RunConditions.svelte';
  import RunEvidence from './RunEvidence.svelte';
  import RunFollowup from './RunFollowup.svelte';
@@ -31,6 +33,29 @@
  }
  export function showSections(){
    selectSection({offset:0,batch:0,unknown:false});
+   return showComparisons();
+ }
+ export function openInterval(offset:number,length:number,options?:IntervalOptions){
+   days=options?.days??90;
+   sameRoute=options?.sameRoute??false;
+   similarProfile=options?.profile??false;
+   if(options?.metric==='pace'||options?.metric==='pulse')
+     onMetric(options.metric==='pace'?'paceSecondsPerKm':'avgHeartRate');
+   selectSection({offset,length,batch:0,unknown:options?.unknown??false});
+   return showComparisons();
+ }
+ function restore(item:Saved){
+   const part=item.section;
+   if(part){
+     choices={...choices,metric:item.filters.metric,meal:item.filters.meal,exposure:item.filters.exposure,
+       sleep:item.filters.sleep,load:item.filters.load,energy:item.filters.energy};
+     sameRoute=part.sameRoute;similarProfile=item.filters.profile;
+     selectSection({offset:part.offsetMeters,length:part.lengthMeters,batch:0,unknown:false});
+   }else{
+     selectSection(null);
+     choices=outdoor?{...item.filters}:{...item.filters,weather:false,profile:false};
+   }
+   onMetric(item.filters.metric);
    return showComparisons();
  }
  const conditions=$derived(insight?.activityId===id?{...weather,[id]:insight}:weather);
@@ -123,7 +148,7 @@
 <RunEvidence bind:this={panel} {section} {total} {outdoor} {selectSection} {report} {analysis} {loading} {error} {days} {filters} {onDays} {onOpen}
  onFilters={configure} retry={()=>retry++} {weatherBusy} {weatherCount} {partial} {loadWeather} {openDiary}/>
 {#if weatherFailed}<p role="status">Za dio trčanja dohvat uvjeta nije uspio ({weatherFailed}). Pokušaj ponovno u prikazu usporedbe.</p>{/if}
-{#if !section}
+{#key section?section.offset+'-'+(section.length??'end'):'whole'}
 <RunFollowup {day} {id} {report} {analysis} {filters} {conditions} {loading} {error} {days}
-  {onOpen} {onDays} onFilters={configure} retry={()=>retry++} {showComparisons}/>
-{/if}
+  {onOpen} {onDays} {section} {total} {outdoor} {restore} retry={()=>retry++}/>
+{/key}

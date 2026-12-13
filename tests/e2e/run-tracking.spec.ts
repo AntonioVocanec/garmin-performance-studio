@@ -39,6 +39,118 @@ function followups(candidates:unknown[]){
   return {ok:true,day:original.date,days:8,start:before(7),end:date,anchor:original,candidates};
 }
 
+const sectionQuestion={...saved('carbs'),section:{offsetMeters:15000,lengthMeters:5000,sameRoute:true},
+  filters:{...filters,profile:true}};
+function segment(n:number,pulse=135,carbs=320){
+  return {...run(n,pulse,carbs),section:{totalMeters:21000,coverage:1,pulseCoverage:.99,profile:[0,0,0,0],
+    sameRoute:true,routeCoverage:1,similarProfile:true,roleConfirmed:true,stoppedSeconds:0,movingPace:321}};
+}
+function segmentReport(batch:number){
+  const first=segment(7,150,180),different=segment(6,140,225),uncertain=segment(5,140,245);
+  const wrongRole=segment(4,148,185),later=segment(2,128,220);
+  return {...followups([
+    {...first,id:'801',section:{...first.section,sameRoute:false}},
+    first,{...first,id:'802',avgHeartRate:122},
+    {...different,section:{...different.section,profile:[0,2,0,0]}},
+    {...uncertain,section:{...uncertain.section,roleConfirmed:null}},
+    {...wrongRole,reason:'sectionRole',section:{...wrongRole.section,roleConfirmed:false}},
+    {...segment(3),reason:'sectionShort'},
+    batch?later:{...later,reason:'sectionPending',avgHeartRate:null},
+  ]),anchor:segment(8),section:{offsetMeters:15000,lengthMeters:5000,endMeters:20000,
+    measuredRuns:batch?7:5,eligibleRuns:7,loadedRuns:batch?7:5,partial:!batch,pendingRuns:batch?0:2,failedRuns:0,
+    batch,batchSize:5,nextBatch:batch?null:1,retryBatch:null,allowUnknown:false}};
+}
+
+test('a saved 15–20 km interval checks comparable dates, excludes conflicting roles and loads more only on request',async({page})=>{
+  await page.addInitScript(questions=>localStorage.setItem('gps.run.followup.v2',
+    JSON.stringify({revision:0,questions,sync:false})),[sectionQuestion]);
+  const requests:URLSearchParams[]=[];
+  let weather=0;
+  page.on('request',req=>{if(req.url().includes('/conditions'))weather++});
+  await page.route('**/api/analytics/run-followups?**',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    requests.push(params);
+    if(requests.length===2)return route.fulfill({status:503,json:{ok:false}});
+    return route.fulfill({json:segmentReport(Number(params.get('batch')))});
+  });
+  const panel=await setup(page,true);
+  const notice=panel.getByRole('region',{name:'Praćenje pretpostavki'});
+  const status=notice.getByRole('status');
+  await expect(status).toContainText('Dionica 15 – 20 km');
+  await expect(status).toContainText('djelomičan pregled');
+  await expect(status).toContainText('Opisna usporedba');
+  await notice.getByText(/Povijest provjera/).click();
+  await expect(notice).toContainText('Podupire 1 · Protiv 0 · Neodređeno 1');
+  await expect(notice.locator('.result')).toHaveCount(2);
+  await notice.getByText(/Zašto su trčanja izostavljena/).click();
+  for(const reason of ['Druga trasa dionice','Datum već uključen','Različit profil staze',
+    'Različita namjena dionice','Trčanje završava prije kraja dionice']){
+    await expect(notice).toContainText(reason);
+  }
+  expect(requests).toHaveLength(1);
+  expect(Object.fromEntries(requests[0])).toEqual({day:original.date,activityId:original.id,end:date,
+    offsetMeters:'15000',lengthMeters:'5000',batch:'0'});
+  const more=notice.getByRole('button',{name:'Provjeri još dionica'});
+  await more.click();
+  await expect(notice.getByRole('alert')).toContainText('prethodno učitane dionice');
+  await expect(notice.locator('.result')).toHaveCount(2);
+  await more.click();
+  await expect(status).toContainText('Razlike idu protiv pretpostavke.');
+  await expect(notice).toContainText('Podupire 1 · Protiv 1 · Neodređeno 1');
+  await expect(more).toHaveCount(0);
+  expect(requests.map(q=>q.get('batch'))).toEqual(['0','1','1']);
+  expect(weather).toBe(0);
+  await notice.getByRole('button',{name:'Ukloni pitanje'}).click();
+  await expect(notice).toHaveCount(0);
+  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('gps.run.followup.v2')!).questions)).toEqual([]);
+});
+
+test('a stopped interval cannot support a pace hypothesis or hide a different moving pace',async({page})=>{
+  const pace={...sectionQuestion,filters:{...sectionQuestion.filters,metric:'paceSecondsPerKm'}};
+  await page.addInitScript(questions=>localStorage.setItem('gps.run.followup.v2',
+    JSON.stringify({revision:0,questions,sync:false})),[pace,sectionQuestion]);
+  const stopped=segment(6,135,210),faster=segment(7,150,210);
+  const complete=segmentReport(1);
+  const report={...complete,section:{...complete.section,batch:0,measuredRuns:2,eligibleRuns:2,loadedRuns:2},candidates:[
+    {...faster,section:{...faster.section,stoppedSeconds:60,movingPace:309}},
+    {...stopped,paceSecondsPerKm:327,section:{...stopped.section,stoppedSeconds:30}},
+  ]};
+  await page.route('**/api/analytics/run-followups?**',route=>route.fulfill({json:report}));
+  const panel=await setup(page,true);
+  const notice=panel.getByRole('region',{name:'Praćenje pretpostavki'});
+  await expect(notice.getByRole('status')).toContainText('Tempo u kretanju ne potvrđuje');
+  await notice.getByText(/Povijest provjera/).click();
+  await expect(notice).not.toContainText('Razlike su u skladu s pretpostavkom');
+  await expect(notice).toContainText('Razlika tempa u kretanju veća od 10 s/km');
+});
+
+test('a fixed interval refuses whole averages, wrong windows and incomplete anchor pulse',async({page})=>{
+  await page.addInitScript(questions=>localStorage.setItem('gps.run.followup.v2',
+    JSON.stringify({revision:0,questions,sync:false})),[sectionQuestion]);
+  let requests=0;
+  await page.route('**/api/analytics/run-followups?**',route=>{
+    const report=segmentReport(0);
+    requests++;
+    if(requests===1)return route.fulfill({json:followups([run(5,150,180)])});
+    if(requests===2)report.section.offsetMeters=5000;
+    else report.anchor.section.pulseCoverage=.35;
+    return route.fulfill({json:report});
+  });
+  const panel=await setup(page,true);
+  const notice=panel.getByRole('region',{name:'Praćenje pretpostavki'});
+  await expect(notice.getByRole('status')).toContainText('trenutačno nije dostupna');
+  await notice.getByText(/Povijest provjera/).click();
+  const retry=notice.getByRole('button',{name:'Ponovi dohvat provjera'});
+  await retry.click();
+  await expect.poll(()=>requests).toBe(2);
+  await expect(notice.getByRole('status')).toContainText('trenutačno nije dostupna');
+  await retry.click();
+  await expect(notice.getByRole('status')).toContainText('Polazna dionica nije potvrđena');
+  await expect(notice).toContainText('Nedostaje pouzdan zapis tempa, pulsa ili uspona');
+  await expect(notice.locator('.result')).toHaveCount(0);
+  await expect(notice).not.toContainText('Podupire');
+});
+
 test('a rest day automatically checks the first comparable run and keeps contrary results in history',async({page})=>{
   await page.addInitScript(item=>localStorage.setItem('gps.run.followup.v1',JSON.stringify(item)),saved('carbs'));
   let writes=0,reads=0;

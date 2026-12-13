@@ -2804,6 +2804,8 @@ def persist_runna_plan(events: list[dict[str, object]]) -> int:
                  duration_max_seconds=excluded.duration_max_seconds,last_seen=excluded.last_seen""",
             rows,
         )
+    from studio_analytics.run_structure import remember_plans
+    remember_plans(events)
     return len(rows)
 
 

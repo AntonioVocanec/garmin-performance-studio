@@ -4,7 +4,9 @@ The caller supplies snapshots for its selected activities. No fetches, database
 writes or coordinate-bearing fields in the response. A prepared source is
 private, in-memory input and can be reused for another window.
 """
+from bisect import bisect_left, bisect_right
 from math import asin, ceil, cos, radians, sin, sqrt
+from operator import attrgetter
 
 from . import run_track
 from .health import finite
@@ -15,16 +17,59 @@ MIN_LENGTH = 1000
 ROUTE_RADIUS = 75
 ROUTE_FRACTION = .90
 _OUTDOOR = ('running', 'trail_running', 'track_running')
+_ROLES = frozenset(('warmup','easy','steady','fast','recovery','cooldown','progression','long'))
+_OFFSET = attrgetter('offset')
 
 
-def section_window(report, offset_m, length_m=None):
+def plan_blocks(run):
+    """Ordered nonoverlapping planned roles only, without plan text or guesses."""
+    blocks = run.get('blocks')
+    if not isinstance(blocks, list) or len(blocks) > 500:
+        return []
+    result = []
+    for block in blocks:
+        if not isinstance(block, dict):
+            return []
+        left, right = finite(block.get('startMeters')), finite(block.get('endMeters'))
+        kind = block.get('kind')
+        if (left is None or right is None or not 0 <= left < right
+                or not isinstance(kind, str) or kind not in _ROLES
+                or (result and left < result[-1][1]-1e-8)):
+            return []
+        result.append((left, right, kind))
+    return result
+
+
+def role_confirmed(anchor, candidate, start, end):
+    """True for full agreement, False for a known conflict, None for missing roles."""
+    first, second = plan_blocks(anchor), plan_blocks(candidate)
+    if not first or not second:
+        return None
+    i = j = 0
+    covered = 0.
+    while i < len(first) and j < len(second):
+        a, b, x = first[i]
+        c, d, y = second[j]
+        overlap = min(b,d,end)-max(a,c,start)
+        if overlap > 1e-8:
+            if x != y:
+                return False
+            covered += overlap
+        if b <= d:
+            i += 1
+        if d <= b:
+            j += 1
+    return True if covered+1e-8 >= end-start else None
+
+
+def section_window(report, offset_m, length_m=None, *, _minimum=MIN_LENGTH):
     """Validate limits before requesting any historical detail."""
     total = measured(report['anchor'], 'distanceMeters')
     offset = finite(offset_m)
     if total is None or offset is None or offset < 0:
         raise ValueError('sectionRange')
     length = total-offset if length_m is None else finite(length_m)
-    if length is None or length < MIN_LENGTH or offset+length > total+1e-8:
+    if length is None or length < _minimum or offset+length > total+1e-8:
         raise ValueError('sectionRange')
     return offset, length
 
@@ -44,7 +89,8 @@ def prepare_source(run, summary, chart, geo=None):
         if sum(x.meters for x in alternative) > sum(x.meters for x in legs):
             legs = alternative
     timer = finite(summary['summaryDTO'].get('duration')) if interval else None
-    return dict(legs=tuple(legs), timer=timer, identity=_identity(run),
+    return dict(legs=tuple(legs), timer=timer, recordedSeconds=sum(leg.seconds for leg in legs),
+                identity=_identity(run),
                 start=interval[0] if interval else None, end=interval[1] if interval else None,
                 duration=interval[1]-interval[0] if interval else None)
 
@@ -79,9 +125,16 @@ def _empty(run, length):
     # Whole-run averages have no place in a partial-window comparison.
     section = dict(totalMeters=measured(run, 'distanceMeters'), coverage=None, pulseCoverage=None,
                    movingPace=None, stoppedSeconds=None, profile=None, sameRoute=None,
-                   routeCoverage=None, similarProfile=None)
+                   routeCoverage=None, similarProfile=None, roleConfirmed=None)
     return dict(run, distanceMeters=length, avgHeartRate=None, paceSecondsPerKm=None,
                 elevationGain=None, reason=None, section=section)
+
+
+def leg_range(legs, start, end):
+    """Include one neighbour on each side so gaps and stop boundaries stay observable."""
+    left = max(0, bisect_left(legs, start, key=_OFFSET)-1)
+    right = min(len(legs), bisect_right(legs, end, key=_OFFSET)+1)
+    return left, right
 
 
 def _measure(row, source, offset, length):
@@ -99,9 +152,8 @@ def _measure(row, source, offset, length):
     climbs, observed = [0.]*4, [0.]*4
     metrics = _Section()
     before, after = source.get('start'), source.get('end')
-    recorded_time = 0.
-    for leg in legs:
-        recorded_time += leg.seconds
+    left_index, right_index = leg_range(legs, offset, finish)
+    for leg in legs[left_index:right_index]:
         start, end = leg.offset, leg.offset+leg.meters
         if not leg.meters:
             # Stops belong to the following interval, except at the actual finish.
@@ -152,6 +204,9 @@ def _measure(row, source, offset, length):
     missing = max(0., after-before-metrics.seconds) if before is not None and after is not None else None
     timer = finite(source.get('timer'))
     if timer is not None:
+        recorded_time = source.get('recordedSeconds')
+        if recorded_time is None:
+            recorded_time = sum(leg.seconds for leg in legs)
         residual = max(0., timer-recorded_time)
         missing = min(missing, residual) if missing is not None else residual
     if missing and metrics.seconds+1e-8 < MIN_COVERAGE*(metrics.seconds+missing):
@@ -172,13 +227,14 @@ def _measure(row, source, offset, length):
     return None, samples
 
 
-def compare_sections(db, report, offset_m, length_m=None, *, sources=None):
+def compare_sections(db, report, offset_m, length_m=None, *, sources=None, future=False,
+                     match_roles=True, _minimum=MIN_LENGTH):
     """Rebuild the evidence report for a fixed distance, preserving diary context.
 
     The SQLite catalog has activity summaries, not GPS samples. Only supplied
     detail sources can support a section. A missing source stays explicit.
     """
-    offset, length = section_window(report, offset_m, length_m)
+    offset, length = section_window(report, offset_m, length_m, _minimum=_minimum)
     sources = sources or {}
     anchor_run = report['anchor']
 
@@ -206,7 +262,8 @@ def compare_sections(db, report, offset_m, length_m=None, *, sources=None):
                    measuredRuns=0, sameRouteRuns=0, similarProfileRuns=0)
     candidates = []
     for run in report['candidates']:
-        if run['date'] >= report['day'] or run['id'] == anchor['id']:
+        relevant = run['date'] > report['day'] if future else run['date'] < report['day']
+        if not relevant or run['id'] == anchor['id']:
             continue
         if anchor['reason']:
             row = _empty(run, length)
@@ -222,9 +279,12 @@ def compare_sections(db, report, offset_m, length_m=None, *, sources=None):
                 if p and q:
                     section['similarProfile'] = all(abs(x-y) <= 1+1e-8 for x,y in zip(p,q))
                     summary['similarProfileRuns'] += int(section['similarProfile'])
-                if abs(anchor['elevationGain']-row['elevationGain']) > ASCENT_METERS+1e-8:
+                section['roleConfirmed'] = role_confirmed(anchor, row, offset, offset+length)
+                if match_roles and section['roleConfirmed'] is False:
+                    row['reason'] = 'sectionRole'
+                elif abs(anchor['elevationGain']-row['elevationGain']) > ASCENT_METERS+1e-8:
                     row['reason'] = 'ascent'
-                elif 'undecided' in (anchor['intent'], row['intent']):
+                elif 'undecided' in (anchor.get('intent') or 'undecided', row.get('intent') or 'undecided'):
                     row['reason'] = 'unknownPurpose'
                 elif anchor['intent'] != row['intent']:
                     row['reason'] = 'purpose'

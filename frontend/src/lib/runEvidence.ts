@@ -11,6 +11,7 @@ export type SectionInfo={
   batch:number;nextBatch:number|null;retryBatch:number|null;allowUnknown:boolean
 };
 export type SectionResult={
+  roleConfirmed?:boolean|null;
   totalMeters:number|null;coverage:number|null;pulseCoverage:number|null;movingPace:number|null;
   stoppedSeconds:number|null;profile:number[]|null;sameRoute:boolean|null;similarProfile:boolean|null;
   routeCoverage:number|null
@@ -69,6 +70,7 @@ const reasonLabels:Record<string,string>={
   missingMeasurement:'Nedostaje mjerenje aktivnosti',distance:'Razlika udaljenosti veća od 10 %',
   ascent:'Razlika uspona veća od 20 m',purpose:'Druga namjena treninga',
   unknownPurpose:'Nepotvrđena namjena treninga',
+  sectionRole:'Različita namjena dionice',duplicateDate:'Datum već uključen',
   sectionIndoor:'Dionice su dostupne samo za trčanje na otvorenom',
   sectionShort:'Trčanje završava prije kraja dionice',sectionMissing:'Nema valjanog zapisa dionice',
   sectionCoverage:'Nedovoljno pokrivena udaljenost ili vrijeme',sectionPulse:'Nepotpun puls na dionici',
@@ -110,6 +112,12 @@ function observation(run:EvidenceRun,metric:string){
   return metric==='avgHeartRate'?run.avgHeartRate:run.paceSecondsPerKm;
 }
 const absent=(x:number|null|undefined)=>x==null||!Number.isFinite(x);
+// Stops count on the active timer. A pace difference must also be present
+// while moving before a section can contribute to a directional finding.
+export function movingConfirms(delta:number,current?:number|null,reference?:number|null){
+  return current!=null&&reference!=null&&Number.isFinite(current)&&Number.isFinite(reference)&&
+    (current-reference)*Math.sign(delta)>=5-1e-8;
+}
 const within=(a:number,b:number,fraction:number)=>Math.abs(a-b)<=fraction*(a+b)/2+1e-8;
 export function matchingReason(a:EvidenceRow,b:EvidenceRow,f:EvidenceFilters){
   return matchReasons(a,b,f)[0]??null;
@@ -163,6 +171,11 @@ export function matchReasons(a:EvidenceRow,b:EvidenceRow,f:EvidenceFilters){
   if(f.metric==='avgHeartRate'){
     if(x.paceSecondsPerKm!=null&&y.paceSecondsPerKm!=null&&Math.abs(x.paceSecondsPerKm-y.paceSecondsPerKm)>10)
       reasons.push('Razlika tempa veća od 10 s/km');
+    if(x.section||y.section){
+      const m=x.section?.movingPace,n=y.section?.movingPace;
+      if(m==null||n==null||!Number.isFinite(m)||!Number.isFinite(n))reasons.push('Nedostaje tempo u kretanju na dionici');
+      else if(Math.abs(m-n)>10+1e-8)reasons.push('Razlika tempa u kretanju veća od 10 s/km');
+    }
   }else if(x.avgHeartRate!=null&&y.avgHeartRate!=null&&Math.abs(x.avgHeartRate-y.avgHeartRate)>5)
     reasons.push('Razlika pulsa veća od 5 bpm');
   return reasons;
@@ -203,8 +216,13 @@ function historicPairs(pool:EvidenceRow[],f:EvidenceFilters){
     }
   }
   const threshold=f.metric==='avgHeartRate'?3:5;
-  const positive=pairs.filter(p=>p.delta>=threshold).length;
-  const negative=pairs.filter(p=>p.delta<=-threshold).length;
+  // Keep the measured pairs in the denominator, even when a stop explains
+  // their difference. Do not select only the pairs with a favourable outcome.
+  const confirmed=pairs.filter(({lower,higher,delta})=>f.metric==='avgHeartRate'||
+    (!lower.run.section&&!higher.run.section)||
+    movingConfirms(delta,lower.run.section?.movingPace,higher.run.section?.movingPace));
+  const positive=confirmed.filter(p=>p.delta>=threshold).length;
+  const negative=confirmed.filter(p=>p.delta<=-threshold).length;
   const consistent=Math.max(positive,negative);
   const dates=[...used].sort();
   const pairSpan=dates.length?(Date.parse(dates[dates.length-1])-Date.parse(dates[0]))/86400000:0;
@@ -289,17 +307,27 @@ export function evidenceFor(report:EvidenceReport,f:EvidenceFilters,weather:Reco
     const spread=middle(accepted.map(row=>Math.abs(observation(row.run,f.metric)!-ref!)))??0;
     const strong=accepted.length>=3&&!f.allowUnknown&&Math.abs(delta)>spread&&Math.abs(delta)>=(pulse?3:5);
     const contrast=distinctCarbs(anchor.carbs,carbs);
+    const moving=report.section&&!pulse?accepted.map(r=>r.run.section?.movingPace):[];
+    const movingMedian=moving.every((n):n is number=>n!=null&&Number.isFinite(n))?middle(moving):null;
     const perf=Math.abs(delta)<.05?(pulse?'jednak puls':'jednak tempo'):
       fmt(Math.abs(delta))+(pulse?' bpm '+(delta>0?'viši puls':'niži puls'):' s/km '+(delta>0?'sporiji tempo':'brži tempo'));
     const nutrition=contrast?fmt(Math.abs(diff))+' g '+(diff>0?'više':'manje')+' UH':'sličan unos UH';
     explanation='U odnosu na medijan odabranih datuma bilježiš '+nutrition+' i '+perf+'.';
     if(f.allowUnknown)next='Uključene su i moguće nepotvrđene namjene. Rezultat je samo opisni. Ponovi bez te opcije.';
     else if(accepted.length<3)next='Mali uzorak. Za isticanje odstupanja potrebna su barem tri različita referentna datuma.';
+    else if(report.section&&!pulse&&Math.abs(delta)>=5&&!movingConfirms(delta,anchor.run.section?.movingPace,movingMedian))
+      next='Tempo u kretanju ne potvrđuje razliku od barem 5 s/km u istom smjeru. Provjeri zaustavljanja na dionici.';
     else if(!contrast)next='Ovdje nema izražene razlike u UH. Provjeri san, opterećenje i uvjete na ruti.';
     else if(!strong)next='Promjena izvedbe ne prelazi prag i uobičajeno rasipanje rezultata. Usporedi i sljedeće slično trčanje.';
     else if(delta>0&&diff<0)next='Niži unos prati slabiju izvedbu. Provjeri vidiš li isti smjer u ranijim parovima i uz sličnu energiju.';
     else if(delta>0)next='Ovaj dnevnik ne podupire pretpostavku o manjem unosu UH. Pregledaj druge razlike među treninzima.';
     else next='U ovom primjeru nema pada izvedbe. Provjeri ponavlja li se razlika u ranijim parovima.';
+  }
+  if(report.section && (accepted.some(row=>row.run.section?.roleConfirmed!==true)||
+     history.pairs.some(pair=>pair.lower.run.section?.roleConfirmed!==true||pair.higher.run.section?.roleConfirmed!==true))){
+    history.pairDirection=null;
+    if(accepted.length>=3&&!anchor.reason)
+      next='Namjena dijelova plana nije potvrđena na svim datumima. Usporedba je samo opisna.';
   }
   if(report.section?.partial){
     history.pairDirection=null;

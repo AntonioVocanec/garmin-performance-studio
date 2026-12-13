@@ -7,6 +7,10 @@
    onChange:(value:SectionChoice|null)=>void;
  }=$props();
  let offset=$state<number|undefined>(0),length=$state<number|undefined>(undefined);
+ $effect(()=>{
+   offset=choice?.offset??0;
+   length=choice?.length;
+ });
  const valid=$derived(offset!=null&&offset>=0&&Number.isInteger(offset)&&
    (length==null||Number.isInteger(length)&&length>=1000)&&offset+(length??1000)<=total);
  const start=(n:number,len?:number)=>onChange({offset:n,length:len,batch:0,unknown:choice?.unknown??false});

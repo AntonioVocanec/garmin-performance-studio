@@ -6,6 +6,8 @@
  import {analysisTarget} from '../lib/selectedRun';
  import {diaryCarbContrast} from '../lib/diaryCarbContrast';
  import RunContext from './RunContext.svelte';
+ import RunPurpose from './RunPurpose.svelte';
+ import RunJourney from './RunJourney.svelte';
  import RunTrackingNotice from './RunTrackingNotice.svelte';
  import RunInquiry from './RunInquiry.svelte';
  import RunConditions,{type SharedConditions} from './RunConditions.svelte';
@@ -26,6 +28,7 @@
  let date=$state(selectedDate()),revision=$state(dailyRevision()),sourceRefresh=$state(0);
  let open=$state(true),report=$state<Report|null>(null), error=$state(false), retry=$state(0);
  let inquiry=$state<RunInquiry>();
+ let journey=$state<RunJourney>();
  let insight=$state.raw<SharedConditions|null>(null);
  let updating=$state(false);
  function acceptConditions(value:SharedConditions|null){insight=value}
@@ -73,13 +76,13 @@
    panel.addEventListener('pointerdown',stopAutoScroll,{signal,capture:true,passive:true});
    panel.addEventListener('keydown',stopAutoScroll,{signal,capture:true});
    panel.addEventListener('mousedown',event=>{
-     // WebKit can focus the enclosing tab panel and scroll the pressed button
-     // out from under the pointer. Preserve the click and focus its button.
+     // WebKit can focus the enclosing tab panel and scroll a pressed button
+     // or disclosure out from under the pointer before the click arrives.
      if(event.button!==0||event.defaultPrevented||!(event.target instanceof Element))return;
-     const button=event.target.closest('button');
-     if(!button||button.disabled)return;
+     const control=event.target.closest<HTMLElement>('button,summary,a,input,select,textarea');
+     if(!control?.matches('button:enabled,summary'))return;
      event.preventDefault();
-     button.focus({preventScroll:true});
+     control.focus({preventScroll:true});
    },{signal});
    input.addEventListener('change',sync,{signal});
    window.addEventListener('dashboard:navigation',sync,{signal});
@@ -205,6 +208,18 @@
       load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
    {/if}
    <RunContext run={selected.run}/>
+   {#key selected.run.id}
+    {#if selected.run.plan && ['running','track_running','trail_running'].includes(selected.run.type)}
+     <RunPurpose id={runId} day={reportDay} plan={selected.run.plan} total={selected.run.distanceMeters??0}
+      refresh={sourceRefresh} changed={()=>sourceRefresh++} showPlan={()=>journey?.openPlan()}
+      inspect={(start,len)=>inquiry?.openInterval(start,len)}/>
+    {/if}
+    {#if ['running','track_running','trail_running'].includes(selected.run.type)&&(selected.run.distanceMeters??0)>=1000}
+     <RunJourney bind:this={journey} id={runId} day={reportDay} total={selected.run.distanceMeters!}
+      intent={selected.run.plan?.intent??'undecided'} refresh={sourceRefresh}
+      inspect={(start,len,options)=>inquiry?.openInterval(start,len,options)}/>
+    {/if}
+   {/key}
    <RunConditions activityId={runId} activityType={runType??''} revision={sourceRefresh} onReport={acceptConditions}/>
    {#if selected.run.type==='treadmill_running'}
     <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
@@ -257,7 +272,7 @@
    {#if !beltOff}
     {#key selected.run.id}
      <RunInquiry total={selected.run.distanceMeters??0} outdoor={["running","trail_running","track_running"].includes(selected.run.type)} bind:this={inquiry} day={reportDay} id={runId} treadmill={requestBelt}
-       metric={comparison?.metric??(metric||'avgHeartRate')} onMetric={next=>metric=next}
+       metric={metric||comparison?.metric||'avgHeartRate'} onMetric={next=>metric=next}
        {revision} {sourceRefresh} {insight} openDiary={selectDay}/>
     {/key}
    {/if}
@@ -319,7 +334,7 @@
     {@const group=comparison}
     <p class="quiet">Referentna vrijednost {metricValue(group.reference,group.unit)} · {group.count} trčanja. Medijan apsolutnih odstupanja {metricValue(group.mad,group.unit)}.</p>
     {#if group.samePurpose!=null}
-     <p>Trčanja iste prepoznate svrhe prema Runni: {group.samePurpose}/{group.count}. Ostalima svrha nije potvrđena.</p>
+     <p>Trčanja iste potvrđene namjene · {group.samePurpose}/{group.count}. Ostalima namjena nije potvrđena.</p>
     {/if}
     {#if group.references.length}<ul class="reference-list">{#each group.references as item (item.run.id)}
      <li><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:item.run}))}>{item.run.name || 'Trčanje'}</a> · {item.run.date} · {pace(item.run.paceSecondsPerKm)} · {metricValue(item.run.avgHeartRate,'bpm')}

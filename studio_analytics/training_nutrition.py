@@ -21,7 +21,8 @@ WINDOWS = (7, 28, 56, 84)
 def annotate_runs(db, records, start, end):
     """Use only the dated plan and cached reviews. Never request a watch sync."""
     from collections import Counter, defaultdict
-    from .training_decision import plan_intent
+    from .run_structure import attribution
+    from .run_purpose import choices
 
     bounds = (str(start), str(end))
     counts = Counter(r['date'] for r in records)
@@ -34,19 +35,13 @@ def annotate_runs(db, records, start, end):
                     coalesce(v.manual_rpe,r.rpe),v.manual_feel FROM activities a
                     LEFT JOIN activity_reviews v USING(activity_id) LEFT JOIN activity_rpe r USING(activity_id)
                     WHERE a.activity_date BETWEEN ? AND ?""", bounds)}
+    overrides, unavailable = choices(db)
     for run in records:
         day = run['date']
-        status, intent, title = 'missing', 'undecided', None
-        if plans[day]:
-            status = 'ambiguous'
-            if counts[day] == len(plans[day]) == 1:
-                title, km = plans[day][0]
-                distance = run.get('distanceMeters')
-                status = 'unverified'
-                if km and km > 0 and distance and abs(distance/1000 - km) <= km*.1 + 1e-8:
-                    intent = plan_intent(title)
-                    status = 'matched' if intent != 'undecided' else 'unclassified'
-        run['plan'] = dict(status=status, intent=intent, title=title)
+        override = overrides.get(day+'/'+str(run['id']))
+        run['plan'] = attribution(run, plans[day], counts[day], override)
+        if unavailable:
+            run['plan']['settingsUnavailable'] = True
         watch, feel, manual, manual_feel = reviews.get(str(run['id']), (None,)*4)
         run['review'] = dict(rpe=watch if watch is not None else manual,
                              rpeSource='Garmin' if watch is not None else 'manual' if manual is not None else None,

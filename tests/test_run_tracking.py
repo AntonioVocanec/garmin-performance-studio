@@ -72,6 +72,24 @@ class RunTrackingTests(unittest.TestCase):
         self.assertEqual(winner.json()['revision'], 1)
         self.assertEqual(self.client.get(URL).json(), winner.json())
 
+    def test_section_tracks_exact_integer_distance_and_selected_profile(self):
+        first = dict(offsetMeters=0, lengthMeters=3000, sameRoute=False)
+        second = dict(offsetMeters=1000, lengthMeters=2000, sameRoute=True)
+        filters = {**saved()['filters'], 'profile': True}
+        questions = [saved(), saved(section=first, filters=filters), saved(section=second)]
+        result = self.save(*questions)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(self.client.get(URL).json()['questions'], questions)
+        self.assertNotIn('section', result.json()['questions'][0])
+        for field in [dict(offsetMeters=-1), dict(lengthMeters=999), dict(sameRoute=1),
+                      dict(lengthMeters=500001), dict(offsetMeters=1000.5), dict(lengthMeters=True),
+                      dict(idealPulse=130)]:
+            self.assertEqual(self.save(saved(section={**first, **field}), revision=1).status_code, 422)
+        for item in [saved('heat', section=first), saved('wind', section=first), saved('drift', section=first),
+                     saved(treadmill=True, section=first), saved(section=first, filters={**filters,'weather': True})]:
+            self.assertEqual(self.save(item, revision=1).status_code, 422)
+        self.assertEqual(self.client.get(URL).json()['questions'], questions)
+
     def test_allowlist_and_wrong_origins(self):
         for invalid in [saved('other'), saved(day='2026-03-31'), saved(day='2026-02-29'),
                         saved(id='0'), saved(id='A'), saved(id=99), saved(hrv=77),

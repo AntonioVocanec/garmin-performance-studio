@@ -1,7 +1,7 @@
 <script lang="ts">
  import {hoursMinutes,numberText as fmt} from '../lib/analyticsApi';
  import {shortDay} from '../lib/trainingFuel';
- import {matchingReason,middle,structuralReason,type EvidenceFilters,type EvidenceResult,type EvidenceRow} from '../lib/runEvidence';
+ import {matchingReason,middle,movingConfirms,structuralReason,type EvidenceFilters,type EvidenceResult,type EvidenceRow} from '../lib/runEvidence';
 
  let {result,filters,weatherBusy,loadWeather,canLoad}:{
   result:EvidenceResult;filters:EvidenceFilters;weatherBusy:boolean;loadWeather:()=>void;canLoad:boolean
@@ -43,8 +43,16 @@
  }
  const note=$derived.by(()=>{
    if(current==null||reference==null)return 'Nema dovoljno istovrsnih mjerenja za izravnu usporedbu.';
+   if(result.anchor.run.section&&matches.some(r=>r.run.section?.roleConfirmed!==true))
+     return 'Opisna usporedba. Ista uloga dionice u planu nije potvrđena za sve uključene datume.';
    if(matches.length<3||filters.allowUnknown)return 'Opisna usporedba. Za isticanje trebaju barem tri datuma s poznatom namjenom.';
    if(delta==null||Math.abs(delta)<(pulse?3:5))return 'Za ove datume nema izraženog odstupanja izvedbe.';
+   if(!pulse&&result.anchor.run.section){
+     const moving=matches.map(r=>r.run.section?.movingPace);
+     const median=moving.every((n):n is number=>n!=null&&Number.isFinite(n))?middle(moving):null;
+     if(!movingConfirms(delta,result.anchor.run.section.movingPace,median))
+       return 'Tempo u kretanju ne potvrđuje razliku sa sata. Provjeri zaustavljanja na dionici.';
+   }
    const typical=middle(matches.map(r=>Math.abs(read(r,key)!-reference!)))!;
    if(value(current)===value(reference)||Math.abs(current-reference)<=typical)
      return 'Odabrani pokazatelj nije se izdvojio iz uobičajenog rasipanja vrijednosti.';
@@ -69,7 +77,10 @@
   {/if}
   <p>{note}</p>
  </div>
- {#if !result.anchor.run.section && result.anchor.run.intent!=='undecided'}
+ {#if key==='effort' && result.anchor.run.section}
+  <small>Osjećaj napora opisuje cijelo trčanje. Tempo i puls odnose se na odabranu dionicu.</small>
+ {/if}
+ {#if result.anchor.run.intent!=='undecided'}
   <button class="btn" type="button" onclick={()=>window.dispatchEvent(new CustomEvent('run:track-question',{detail:key==='temperature'?'heat':key}))}>Prati ovaj čimbenik</button>
  {/if}
  {#if needsConditions && canLoad}

@@ -28,8 +28,10 @@ function evidence(days:number){
 }
 async function openFilters(inquiry:Locator){
   const summary=inquiry.getByText(/Prilagodi uvjete usporedbe/);
-  await summary.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-  await expect(summary).toBeInViewport();
+  await expect(async()=>{
+    await summary.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await expect(summary).toBeInViewport({timeout:500});
+  }).toPass({timeout:5000});
   await summary.click();
   await expect(inquiry.getByRole('checkbox',{name:'San',exact:true})).toBeVisible();
 }
@@ -247,7 +249,10 @@ test('retry does not display mismatched data and no small difference can generat
   const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
   await expect(inquiry.getByRole('alert')).toContainText('Usporedbe nisu dostupne');
   await expect(inquiry.locator('.finding')).toHaveCount(0);
-  await inquiry.getByRole('button',{name:'Pokušaj ponovno'}).click();
+  const retry=inquiry.getByRole('button',{name:'Pokušaj ponovno'});
+  await retry.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+  await expect(retry).toBeInViewport();
+  await retry.click();
   await expect(inquiry.locator('.finding')).toContainText('sličan unos UH');
   const pairs=inquiry.getByRole('region',{name:'Povijesni parovi'});
   await expect(pairs).toContainText('Nema parova');
@@ -287,7 +292,10 @@ for(const previousPulse of [142,154]){
     const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
     await inquiry.getByLabel('Obrok za usporedbu').selectOption('dinner');
     await expect(inquiry.locator('.finding')).toContainText('190 g');
-    await inquiry.getByRole('button',{name:'Otvori praćenje sljedećeg trčanja'}).click();
+    const showTracking=inquiry.getByRole('button',{name:'Otvori praćenje sljedećeg trčanja'});
+    await showTracking.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+    await expect(showTracking).toBeInViewport();
+    await showTracking.click();
     const tracking=panel.locator('#run-followup');
     await expect(tracking.locator('summary')).toBeFocused();
     await tracking.getByRole('button',{name:'Prati sljedeće slično trčanje'}).click();
@@ -307,6 +315,32 @@ for(const previousPulse of [142,154]){
   });
 }
 
+test('stops alone cannot establish a pace pattern in section medians or paired diaries',async({page})=>{
+  const sectionRun=(n:number,stopped:boolean)=>({
+    ...run(2*n,stopped?200:340),paceSecondsPerKm:stopped?327:321,
+    section:{totalMeters:5100,coverage:1,pulseCoverage:1,profile:[0,0,0,0],sameRoute:true,
+      routeCoverage:1,similarProfile:true,roleConfirmed:true,stoppedSeconds:stopped?30:0,movingPace:321}
+  });
+  const candidates=Array.from({length:11},(_,i)=>sectionRun(i+1,i%2===1));
+  await page.route('**/api/analytics/run-evidence?**',route=>route.fulfill({json:evidence(28)}));
+  await page.route('**/api/analytics/run-sections?**',route=>route.fulfill({json:{
+    ...evidence(28),anchor:sectionRun(0,true),candidates,
+    section:{offsetMeters:0,lengthMeters:5000,endMeters:5000,measuredRuns:11,sameRouteRuns:11,
+      similarProfileRuns:11,eligibleRuns:11,loadedRuns:11,partial:false,pendingRuns:0,failedRuns:0,
+      batch:0,batchSize:5,nextBatch:null,retryBatch:null,allowUnknown:false}
+  }}));
+  const {heading,panel}=await start(page);
+  await heading.click();
+  const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+  await inquiry.getByRole('button',{name:'Od starta'}).click();
+  await expect(inquiry.locator('.finding')).toContainText('11 / 11');
+  await inquiry.getByLabel('Pokazatelj usporedbe').selectOption('paceSecondsPerKm');
+  await expect(inquiry.locator('.finding')).toContainText('Tempo u kretanju ne potvrđuje');
+  const pairs=inquiry.getByRole('region',{name:'Povijesni parovi'});
+  await expect(pairs).toContainText('Smjer nije dovoljno dosljedan');
+  await expect(pairs).toContainText('Upareno · 5');
+});
+
 test('equal distance and warm-up choices keep course, gradient and entire workouts separate',async({page},info)=>{
   let calls=0;
   await page.route('**/api/analytics/run-evidence?**',route=>route.fulfill({json:evidence(28)}));
@@ -319,7 +353,7 @@ test('equal distance and warm-up choices keep course, gradient and entire workou
     const report=evidence(Number(params.get('days')));
     const chunk=(r:ReturnType<typeof run>,n:number)=>({...r,distanceMeters:lengthMeters,avgHeartRate:n?138:151,
       section:{totalMeters:n?10100:5000,coverage:1,pulseCoverage:.99,profile:n===1?[2,0,0,0]:[0,0,0,0],
-        sameRoute:n===2?false:true,routeCoverage:n===2?0.4:1,similarProfile:n!==1,stoppedSeconds:0}});
+        sameRoute:n===2?false:true,routeCoverage:n===2?0.4:1,similarProfile:n!==1,stoppedSeconds:0,movingPace:r.paceSecondsPerKm}});
     const measuredRuns=batch?10:5;
     const candidates=report.candidates.slice(0,10).map((r,i)=>{
       const item=chunk(r,i+1);
@@ -342,7 +376,8 @@ test('equal distance and warm-up choices keep course, gradient and entire workou
   await expect(finding).toContainText('151 bpm');
   await expect(finding).toContainText('Rezultat je privremen');
   await expect(inquiry.getByText('Prva dionica')).toHaveCount(0);
-  await expect(panel.locator('#run-followup')).toHaveCount(0);
+  const tracking=panel.locator('#run-followup');
+  await expect(tracking).toHaveCount(1);
   await inquiry.getByRole('button',{name:'Učitaj sljedeće dionice'}).click();
   await expect(finding).toContainText('10 / 10');
   await inquiry.getByText('Izmjerene vrijednosti za usporedbu izvedbe').click();
@@ -366,8 +401,25 @@ test('equal distance and warm-up choices keep course, gradient and entire workou
   await inquiry.getByRole('button',{name:'Usporedi dionicu',exact:true}).click();
   await expect(finding).toContainText('3 / 10');
   await expect(inquiry).toContainText('500 – 2.500 m');
+  await inquiry.getByRole('button',{name:'Prati odabranu dionicu'}).click();
+  const question=tracking.getByLabel('Što želiš provjeriti?');
+  await expect(question.locator('option')).toHaveCount(6);
+  await expect(tracking).toContainText('Dionica 0,5 – 2,5 km');
+  await question.selectOption('effort');
+  await expect(tracking).toContainText('Osjećaj napora opisuje cijelo trčanje');
+  await question.selectOption('carbs');
+  const save=tracking.getByRole('button',{name:'Spremi praćenje dionice'});
+  await expect(save).toBeDisabled();
+  await tracking.getByRole('checkbox',{name:'Dopusti automatsku provjeru dionice'}).check();
+  await save.click();
+  await expect(tracking).toContainText('već se prati');
+  const [stored]=await page.evaluate(()=>JSON.parse(localStorage.getItem('gps.run.followup.v2')!).questions);
+  expect(stored.section).toEqual({offsetMeters:500,lengthMeters:2000,sameRoute:true});
+  expect(stored.filters).toMatchObject({profile:true,weather:false,allowUnknown:false});
+  expect(stored.filters).not.toHaveProperty('sectionRoute');
   for(const width of [320,390,862,1366]){
     await page.setViewportSize({width,height:890});
+    expect(await tracking.evaluate(n=>n.scrollWidth<=n.clientWidth+1)).toBe(true);
     expect(await inquiry.evaluate(n=>[n,...n.querySelectorAll('details,button,.pick,.answer')].every(e=>e.scrollWidth<=e.clientWidth+1))).toBe(true);
     const stats=inquiry.locator('.section-stats');
     expect(await stats.getByRole('button').first().evaluate(el=>el.clientWidth)).toBeGreaterThan(120);
@@ -381,6 +433,13 @@ test('equal distance and warm-up choices keep course, gradient and entire workou
   await expect(finding).toContainText('148 bpm');
   await expect(panel.locator('#run-followup')).toHaveCount(1);
   expect(calls).toBe(4);
+  await tracking.locator('summary').click();
+  await expect(tracking.getByRole('button',{name:'Prati sljedeće slično trčanje'})).toBeEnabled();
+  await tracking.getByRole('button',{name:'Otvori spremljene filtre'}).click();
+  await expect(inquiry).toContainText('500 – 2.500 m');
+  await expect(inquiry.getByLabel('Podudarna trasa')).toBeChecked();
+  await expect(inquiry.getByLabel('Sličan profil dionice')).toBeChecked();
+  expect(calls).toBe(5);
 });
 
 test('missing anchor, wrong windows and unavailable sections never display whole averages as segments',async({page})=>{

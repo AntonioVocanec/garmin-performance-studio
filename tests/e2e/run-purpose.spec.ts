@@ -1,0 +1,275 @@
+import {test,expect,type Page} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+
+test.use({serviceWorkers:'block',reducedMotion:'reduce'});
+const day='2026-10-31',activityId='9001';
+const before=(n:number)=>new Date(Date.parse(day+'T12:00Z')-86400000*n).toISOString().slice(0,10);
+const blocks=[
+  {kind:'warmup',startMeters:0,endMeters:1000},
+  {kind:'steady',startMeters:1000,endMeters:15000},
+  {kind:'fast',startMeters:15000,endMeters:20000,targetPace:285},
+  {kind:'cooldown',startMeters:20000,endMeters:20500}
+];
+const nutrition=(n:number)=>({date:before(n),carbs:290,kcal:2300,entries:4,estimated:false,complete:true,meals:{}});
+const metric=(value:string,unit:string)=>({value,knownSum:value,estimated:false,unit,covered:4,total:4});
+const food={date:before(1),complete:true,entryCount:4,
+  metrics:{carbs:{...metric('290','g'),recorded:metric('290','g')},kcal:metric('2300','kcal')},targets:{}};
+const context={metrics:{sleepSeconds:{reference:{current:27000,median28d:26500,unit:'s'}}},
+  previousTraining:{date:before(1),load:45,activityCoverage:true,activityCount:1}};
+const anchor={id:activityId,date:day,name:'Test dužina',type:'running',distanceMeters:20500,
+  elevationGain:95,paceSecondsPerKm:321,avgHeartRate:145,rpe:5,feel:100,sleepSeconds:27000,load:45,
+  hrv:65,restingHeartRate:51,retained:[],reason:null,food:[nutrition(1),nutrition(2)]};
+
+type Change={day:string;activityId:string;intent:string|null;previous:string|null};
+async function setup(page:Page,opts:{known?:boolean;missing?:boolean;unavailable?:boolean;conflict?:boolean}={}){
+  await page.clock.setFixedTime(new Date(day+'T12:00:00Z'));
+  await mockDashboardApi(page);
+  let manual:string|null=null;
+  const automatic=opts.known?'long':'undecided';
+  const status=opts.known?'matched':opts.missing?'missing':'unverified';
+  const writes:Change[]=[],evidence:string[]=[];
+  await page.route('**/api/analytics/run-purpose',route=>{
+    const change=route.request().postDataJSON() as Change;
+    writes.push(change);
+    if(route.request().method()!=='PUT')return route.abort();
+    if(opts.conflict){
+      manual='tempo';
+      return route.fulfill({status:409,json:{ok:false}});
+    }
+    manual=change.intent;
+    return route.fulfill({json:{ok:true,activityId,day,intent:manual}});
+  });
+  await page.route('**/api/analytics/training-nutrition?**',route=>{
+    const plan={status:manual?'matched':status,intent:manual??automatic,manual:manual!==null,
+      automaticIntent:automatic,settingsUnavailable:!!opts.unavailable,source:manual?'manual':'title',
+      title:opts.missing?null:'Test Runna',distanceKm:opts.known?20.5:null,
+      reason:opts.known?null:opts.missing?'missing':'missingDistance'};
+    return route.fulfill({json:{ok:true,date:day,start:before(28),windowDays:28,food,context,
+      coverage:{completeDays:28,expectedDays:28,selectedDayComplete:true},
+      workouts:[{run:{...anchor,isRun:true,plan},groups:[],mixed:false,verdict:'unavailable'}]}});
+  });
+  await page.route('**/api/analytics/run-evidence?**',route=>{
+    const intent=manual??automatic;
+    evidence.push(intent);
+    return route.fulfill({json:{ok:true,day,days:28,start:before(28),end:before(1),candidates:[],
+      anchor:{...anchor,intent,planStatus:manual?'matched':status}}});
+  });
+  await page.goto('/#run-analysis');
+  const panel=page.locator('#run-analysis-panel');
+  const purpose=panel.locator('details.purpose');
+  const summary=purpose.locator('summary');
+  await expect(summary).toContainText('Namjena i plan treninga');
+  return {purpose,panel,summary,writes,evidence};
+}
+
+test('unverified run purpose unlocks the open inquiry on manual confirmation and restores automatic matching',async({page})=>{
+  const requests:URLSearchParams[]=[];
+  await page.route('**/api/analytics/run-structure?**',route=>{
+    requests.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({json:{ok:true,day,activityId,blocks:[],source:null,reason:'timed'}});
+  });
+  const {purpose,panel,summary,writes,evidence}=await setup(page);
+  await expect(summary).toContainText('Provjeri namjenu');
+  expect(requests).toHaveLength(0);
+  await summary.focus();
+  await summary.press('Enter');
+  await expect(purpose).toContainText('Nema jednoznačne ukupne udaljenosti u planu');
+  await expect(purpose).toContainText('Plan ima vremenske korake');
+  await expect(purpose.getByRole('button',{name:/Istraži blok|Usporedi blokove/})).toHaveCount(0);
+  expect(Object.fromEntries(requests[0])).toEqual({day,activityId});
+  const followup=panel.locator('#run-followup');
+  await followup.locator('summary').click();
+  await expect(followup).toContainText('potrebna potvrđena namjena oba treninga');
+  const select=purpose.getByLabel('Namjena trčanja');
+  const save=purpose.getByRole('button',{name:'Potvrdi namjenu'});
+  await expect(save).toBeDisabled();
+  await select.selectOption('long');
+  expect(writes).toEqual([]);
+  await save.click();
+  await expect(summary).toContainText('Ručno potvrđeno');
+  await expect(purpose).toContainText('Ručni odabir · Dužina');
+  await expect(save).toBeDisabled();
+  await expect(followup.getByLabel('Što želiš provjeriti?')).toBeVisible();
+  expect(writes).toEqual([{day,activityId,intent:'long',previous:null}]);
+  await purpose.getByRole('button',{name:'Vrati automatski'}).click();
+  await expect(summary).toContainText('Provjeri namjenu');
+  await expect(select).toHaveValue('');
+  await expect(followup).toContainText('potrebna potvrđena namjena oba treninga');
+  expect(writes).toEqual([{day,activityId,intent:'long',previous:null},{day,activityId,intent:null,previous:'long'}]);
+  expect(evidence).toEqual(['undecided','long','undecided']);
+});
+
+test('planned blocks open the exact 15–20 km interval, preserve effort context and exclude short tails',async({page})=>{
+  await page.route('**/api/analytics/run-structure?**',route=>route.fulfill({json:{
+    ok:true,day,activityId,blocks,source:'runna',reason:null}}));
+  const reads:URLSearchParams[]=[];
+  await page.route('**/api/analytics/run-sections?**',route=>{
+    reads.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({json:{ok:true,day,days:90,start:before(90),end:before(1),candidates:[],
+      anchor:{...anchor,distanceMeters:5000,paceSecondsPerKm:288,avgHeartRate:156,elevationGain:7,
+        intent:'long',planStatus:'matched',section:{totalMeters:20500,coverage:1,pulseCoverage:1,
+          profile:[0,0,0,0],sameRoute:null,roleConfirmed:null}},
+      section:{offsetMeters:15000,lengthMeters:5000,endMeters:20000,batch:0,allowUnknown:false,
+        eligibleRuns:0,measuredRuns:0,loadedRuns:0,pendingRuns:0,failedRuns:0,nextBatch:null,retryBatch:null,
+        sameRouteRuns:0,similarProfileRuns:0,batchSize:5,partial:false}}});
+  });
+  const {purpose,panel,summary,writes}=await setup(page,{known:true});
+  await summary.click();
+  await expect(purpose).toContainText('Blokovi plana · Runna');
+  await expect(purpose).toContainText('Ciljani tempo 4:45 min/km');
+  await expect(purpose).toContainText('Rastrčavanje');
+  await expect(purpose.getByRole('button',{name:/Istraži blok/})).toHaveCount(3);
+  await expect(purpose.getByRole('button',{name:'Usporedi blokove plana'})).toBeVisible();
+  await page.setViewportSize({width:320,height:820});
+  expect(await purpose.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  expect(reads).toHaveLength(0);
+  await purpose.getByRole('button',{name:'Istraži blok 15–20 km'}).click();
+  const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+  await expect(inquiry.locator('.finding')).toContainText('156 bpm');
+  expect(Object.fromEntries(reads[0])).toMatchObject({day,activityId,days:'90',offsetMeters:'15000',lengthMeters:'5000',
+    batch:'0',unknown:'false'});
+  await inquiry.getByText('Provjeri druge čimbenike i bez dnevnika').click();
+  await inquiry.getByLabel('Čimbenik izvedbe').selectOption('effort');
+  await expect(inquiry).toContainText('Osjećaj napora opisuje cijelo trčanje');
+  await inquiry.getByRole('button',{name:'Prati ovaj čimbenik'}).click();
+  const tracking=panel.locator('#run-followup');
+  await expect(tracking.getByLabel('Što želiš provjeriti?')).toHaveValue('effort');
+  await expect(tracking.getByRole('button',{name:'Spremi praćenje dionice'})).toBeDisabled();
+  expect(writes).toEqual([]);
+});
+
+test('missing plans do not fabricate blocks and read-only settings prevent purpose changes',async({page})=>{
+  let attempts=0;
+  await page.route('**/api/analytics/run-structure?**',route=>route.fulfill({json:{
+    ok:true,day,activityId:++attempts===1?'9999':activityId,blocks:attempts===1?blocks:[],source:null,reason:'missing'}}));
+  const {purpose,summary,writes}=await setup(page,{missing:true,unavailable:true});
+  await summary.click();
+  await expect(purpose).toContainText('Za ovaj datum nema Runna plana');
+  await expect(purpose).toContainText('Ručne postavke trenutačno nisu dostupne');
+  await expect(purpose.getByLabel('Namjena trčanja')).toHaveCount(0);
+  await expect(purpose).toContainText('Upute za trening nisu dostupne');
+  await purpose.getByRole('button',{name:'Ponovi dohvat plana'}).click();
+  await expect(purpose).toContainText('Nema pouzdanih uputa po udaljenosti');
+  await expect(purpose.getByRole('button',{name:/Istraži blok|Usporedi blokove/})).toHaveCount(0);
+  expect(writes).toHaveLength(0);
+});
+
+test('a concurrent edit reports a conflict and refreshes the saved purpose without retrying the write',async({page})=>{
+  await page.route('**/api/analytics/run-structure?**',route=>route.fulfill({json:{
+    ok:true,day,activityId,blocks:[],source:null,reason:'missing'}}));
+  const {purpose,summary,writes}=await setup(page,{conflict:true});
+  await summary.click();
+  await purpose.getByLabel('Namjena trčanja').selectOption('easy');
+  await purpose.getByRole('button',{name:'Potvrdi namjenu'}).click();
+  await expect(purpose).toContainText('Namjena je već promijenjena');
+  await purpose.getByRole('button',{name:'Osvježi namjenu'}).click();
+  await expect(purpose).toContainText('Ručni odabir · Tempo trening');
+  await expect(purpose.getByLabel('Namjena trčanja')).toHaveValue('tempo');
+  expect(writes).toEqual([{day,activityId,intent:'easy',previous:null}]);
+});
+
+function chartData(query:URLSearchParams){
+  const step=query.get('step')!,batch=Number(query.get('batch')),wind=query.get('wind')==='true';
+  const ranges=step==='plan'?blocks:Array.from({length:Math.ceil(20500/Number(step))},(_,i)=>({
+    startMeters:i*Number(step),endMeters:Math.min((i+1)*Number(step),20500),kind:'distance'}));
+  function section(r:{kind:string;startMeters:number;endMeters:number},i:number){
+    const current={pulse:132+i,pace:317+i,ascent:8+i,head:wind?2+i:null,stoppedSeconds:0};
+    const reference={pulse:128+i,pace:315+i,ascent:6+i,head:wind?1:null,stoppedSeconds:0};
+    return {...r,tail:r.endMeters===20500,reason:null,current,reference,delta:{pulse:4,pace:2,ascent:2,head:wind?1+i:null},
+      roleConfirmed:i!==1,sameRouteRuns:1,similarProfileRuns:2,windDays:wind?3:0};
+  }
+  return {ok:true,activityId,day,days:Number(query.get('days')),step:step==='plan'?step:Number(step),
+    totalMeters:20500,wind,matchRoles:query.get('matchRoles')==='true',planAvailable:true,
+    section:{batch,measuredRuns:batch?6:5,eligibleRuns:6,pendingRuns:batch?0:1,failedRuns:0,partial:!batch,nextBatch:batch?null:1},
+    windows:ranges.map(section),finalQuarter:section({kind:'mixed',startMeters:15375,endMeters:20500},2),
+    cohort:[1,2,3].map(i=>({date:before(i),id:String(i),totalMeters:22000})),
+    firstDeparture:{pulse:batch?0:null,pace:null},excluded:[{reason:'sectionShort',count:3}]};
+}
+
+test('progression stays on demand, compares fixed dates, handles keyboard, quarter and explicit route wind',async({page},info)=>{
+  const calls:URLSearchParams[]=[];
+  await page.route('**/api/analytics/run-progression?**',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    calls.push(params);
+    return route.fulfill({json:chartData(params)});
+  });
+  const {panel}=await setup(page,{known:true});
+  await page.setViewportSize({width:390,height:900});
+  const summary=panel.locator('.journey > summary');
+  const chart=panel.getByRole('region',{name:'Tijek trčanja po dionicama'});
+  expect(calls).toHaveLength(0);
+  await summary.click();
+  await expect(chart).toContainText('Privremena usporedba');
+  const more=chart.getByRole('button',{name:'Učitaj još trčanja'});
+  await more.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+  await expect(more).toBeInViewport();
+  await more.click();
+  await expect(chart).toContainText('Viši puls pri sličnom tempu od 0 km');
+  const graph=chart.getByRole('group',{name:/Dionice na grafikonu/});
+  await graph.getByRole('button').first().press('ArrowRight');
+  await expect(chart).toContainText('Različiti blokovi plana.');
+  await expect(chart.locator('.detail')).toContainText('5–10 km');
+  await chart.getByRole('button',{name:'Zadnja četvrtina'}).click();
+  await expect(chart.locator('.detail')).toContainText('15,375–20,5 km');
+  await chart.getByRole('button',{name:'Tempo',exact:true}).click();
+  await expect(chart.locator('.detail')).toContainText('5:19 min/km');
+  await chart.getByRole('button',{name:'Vjetar',exact:true}).click();
+  await expect(chart).toContainText('Open-Meteo');
+  expect(calls.map(q=>q.get('wind'))).toEqual(['false','false']);
+  await chart.getByRole('button',{name:'Učitaj vjetar po dionicama'}).click();
+  await expect(chart.locator('.detail')).toContainText('4 km/h');
+  expect(calls.at(-1)?.get('wind')).toBe('true');
+  await chart.getByRole('button',{name:'Puls',exact:true}).click();
+  await chart.getByRole('button',{name:'1 km',exact:true}).click();
+  await expect(graph.getByRole('button')).toHaveCount(21);
+  await graph.getByRole('button').first().press('End');
+  await expect(chart.locator('.detail')).toContainText('20–20,5 km');
+  await expect(chart.getByRole('button',{name:'Istraži i prati dionicu'})).toHaveCount(0);
+  await chart.getByRole('button',{name:'5 km',exact:true}).click();
+  await expect(graph.getByRole('button')).toHaveCount(5);
+  for(const width of [320,390,768,862,1366]){
+    await page.setViewportSize({width,height:900});
+    await summary.evaluate(e=>e.scrollIntoView({block:'start',behavior:'instant'}));
+    await expect.poll(()=>chart.evaluate(el=>[el,...el.querySelectorAll('.data,.detail,.seg,.top,button')].every(e=>e.scrollWidth<=e.clientWidth+1))).toBe(true);
+    if(width===390||width===862)await page.screenshot({path:info.outputPath('progress-'+width+'.png')});
+  }
+  await chart.getByText('Uvjeti za odabir trčanja',{exact:false}).first().click();
+  await chart.getByLabel('Isključi različite blokove plana').check();
+  await expect.poll(()=>calls.at(-1)?.get('matchRoles')).toBe('true');
+  await chart.getByLabel('Razdoblje za tijek trčanja').selectOption('28');
+  await expect.poll(()=>calls.at(-1)?.get('days')).toBe('28');
+});
+
+test('plan to progression to inquiry transfers the measured interval and rejects mismatched payloads',async({page})=>{
+  let stale=true;
+  const queries:URLSearchParams[]=[];
+  await page.route('**/api/analytics/run-structure?**',route=>route.fulfill({json:{day,activityId,ok:true,source:'garmin',blocks}}));
+  await page.route('**/api/analytics/run-progression?**',route=>{
+    const data=chartData(new URL(route.request().url()).searchParams);
+    if(stale)data.activityId='wrong';
+    return route.fulfill({json:data});
+  });
+  await page.route('**/api/analytics/run-sections?**',route=>{
+    queries.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({status:503,json:{ok:false}});
+  });
+  const {panel,purpose,summary}=await setup(page,{known:true});
+  await summary.click();
+  await purpose.getByRole('button',{name:'Usporedi blokove plana'}).click();
+  const chart=panel.getByRole('region',{name:'Tijek trčanja po dionicama'});
+  await expect(chart.getByRole('alert')).toBeVisible();
+  await expect(chart.locator('.detail')).toHaveCount(0);
+  stale=false;
+  await chart.getByRole('button',{name:'Ponovi dohvat dionica'}).click();
+  await chart.getByLabel('Odaberi dio tijeka trčanja').selectOption('2');
+  await expect(chart.locator('.detail')).toContainText('Brzi blok · 15–20 km');
+  await chart.getByRole('button',{name:'Tempo',exact:true}).click();
+  await chart.getByRole('button',{name:'Istraži i prati dionicu'}).click();
+  await expect.poll(()=>queries.length).toBe(1);
+  expect(Object.fromEntries(queries[0])).toMatchObject({offsetMeters:'15000',lengthMeters:'5000',days:'90',activityId,day});
+  const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+  await expect(inquiry.getByLabel('Pokazatelj usporedbe')).toHaveValue('paceSecondsPerKm');
+  await inquiry.getByText('Odaberi vlastitu dionicu').click();
+  await expect(inquiry.getByLabel('Početak (m)')).toHaveValue('15000');
+  await expect(inquiry.getByLabel('Duljina (m)')).toHaveValue('5000');
+});
