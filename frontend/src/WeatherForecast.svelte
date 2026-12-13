@@ -149,7 +149,7 @@
         const response = await fetch('/api/weather/forecast', { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error();
         const data: Forecast = await response.json();
-        if (data.days?.length !== 7 || data.days[0].date !== today) throw new Error();
+        if (![7, 8].includes(data.days?.length) || data.days[0].date !== today) throw new Error();
         forecast = data;
         updateSummary(data);
         nextCheck = data.stale ? Date.now() + 300_000 : Date.parse(data.updatedAt) + 3_600_000;
@@ -262,7 +262,7 @@
       <div class="strip" role="region" aria-label="Sedmodnevna vremenska prognoza" tabindex="0"
         onscroll={hidePlan}>
         <ol>
-          {#each forecast.days as day, index (day.date)}
+          {#each forecast.days.slice(0,7) as day, index (day.date)}
             {@const weather = condition(day.code)}
             <li>
               <button type="button" class="day" aria-pressed={selected === index}

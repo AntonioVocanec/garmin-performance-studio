@@ -74,6 +74,7 @@ for(const module of ['overview','performance','nutrition','lab']){
     const links=dock.locator('a:visible');
     await expect(links).toHaveCount(({overview:5,performance:7,nutrition:4,lab:2})[module]!);
     const ids=await links.evaluateAll(list=>list.map(el=>el.getAttribute('href')!));
+    if(module==='overview')expect(ids).toEqual(['#overview-today','#day-runna','#day-week','#day-flow','#overview-details']);
     for(const id of ids){
       await dock.locator('a[href="'+id+'"]').click();
       const before=await page.locator('#date').inputValue();

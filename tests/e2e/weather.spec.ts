@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { dashboardPayload, mockDashboardApi } from './fixtures';
 
 const days = Array.from({ length: 7 }, (_, i) => ({
@@ -7,6 +7,16 @@ const days = Array.from({ length: 7 }, (_, i) => ({
 }));
 const response = { days, updatedAt: '2026-11-21T08:00:00+01:00', stale: false };
 const weatherToggle = '#weather-toggle';
+
+async function openSignals(page:Page) {
+  await page.locator('.ov-more > summary').filter({hasText:'Garminovi dnevni signali'}).click();
+  await expect(page.locator('#daily-signals')).toBeVisible();
+}
+
+async function openForecast(page:Page) {
+  await page.locator('.ov-more > summary').filter({hasText:'Izvještaj, raspored i prognoza'}).click();
+  await page.locator(weatherToggle).click();
+}
 
 for (const width of [320, 390, 836, 1440]) {
   test('one overview header and reachable weather days at ' + width, async ({ page }) => {
@@ -18,7 +28,7 @@ for (const width of [320, 390, 836, 1440]) {
       calls++;
       return route.fulfill({json: response});
     });
-    await page.goto('/');
+    await page.goto('/?pregled=klasicni');
     await expect(page.locator('#dashboard-view-overview > .dashboard-view-heading')).toHaveCount(0);
     await expect(page.locator('.hero-main h1')).toContainText('Sleep Debt');
     const overview = page.locator('#dashboard-view-overview');
@@ -80,12 +90,16 @@ test('Garmin insight remains visible while forecast is pending or unavailable', 
     await route.fulfill({status:503,json:{ok:false}});
   });
   await page.goto('/', {waitUntil:'domcontentloaded'});
-  await page.locator(weatherToggle).click();
   try {
+    await openSignals(page);
+    await openForecast(page);
     await expect(page.locator('.forecast')).toContainText('Učitavam prognozu');
+    await expect(page.locator('#day-summary h1')).toBeVisible();
+    await expect(page.locator('.hero-main h1')).toBeVisible();
     await expect(page.locator('.hero-main h1')).toContainText('Sleep Debt');
   } finally { release(); }
   await expect(page.locator('.forecast')).toContainText('Prognoza trenutačno nije dostupna');
+  await expect(page.locator('#day-weather')).toContainText('Prognoza za odabrani datum nije dostupna');
   await expect(page.locator('#overview-weather-context')).toHaveText('Trenutačno vrijeme nije dostupno.');
   await expect(page.locator(weatherToggle)).toHaveAccessibleName('Sklopi prognozu');
   await page.locator(weatherToggle).click();
@@ -98,7 +112,8 @@ test('cached forecast identifies the last update and source', async ({page}) => 
   await page.clock.setFixedTime(new Date('2026-11-21T12:00:00+01:00'));
   await page.route('**/api/weather/forecast', route => route.fulfill({json:{...response,stale:true}}));
   await page.goto('/');
-  await page.locator(weatherToggle).click();
+  await expect(page.locator('#day-weather')).toContainText('Zadnja dostupna prognoza u 08:00');
+  await openForecast(page);
   await expect(page.locator('.forecast .forecast-meta')).toContainText('Zadnja dostupna prognoza u 08:00');
   await expect(page.locator('.forecast a')).toHaveAttribute('href','https://open-meteo.com/');
 });
@@ -114,7 +129,7 @@ test('an open overview refreshes at Zagreb midnight independently of the selecte
     return route.fulfill({json:{days:rows,updatedAt:tomorrow ? '2026-11-22T00:00:00+01:00' : evening,stale:false}});
   });
   await page.goto('/');
-  await page.locator(weatherToggle).click();
+  await openForecast(page);
   const first = page.locator('.forecast time').first();
   await expect(first).toHaveAttribute('datetime', '2026-11-21');
   await page.locator('#date').fill('2026-10-01');
@@ -134,7 +149,7 @@ test('selects a forecast day and switches its temperature, rain and wind', async
   await page.route('**/api/weather/forecast',route=>route.fulfill({json:{...response,days:detailed,
     current:{time:days[0].date+'T08:00',code:0,daylight:1,temp:4,humidity:96,wind:6,rain:0}}}));
   await page.goto('/');
-  await page.locator(weatherToggle).click();
+  await openForecast(page);
   const panel=page.locator('.forecast');
   await expect(panel.locator('.summary')).toContainText('Vlažnost 96 %');
   await panel.locator('.day').nth(1).click();
@@ -167,9 +182,9 @@ test('shows the Runna plan for the hovered or focused forecast day', async ({ pa
     return route.fulfill({ json: payload });
   });
   await page.goto('/');
-  await page.locator(weatherToggle).click();
+  await openForecast(page);
   const buttons = page.locator('.forecast button.day');
-  const tip = page.getByRole('tooltip');
+  const tip = page.locator('.forecast').getByRole('tooltip');
   await buttons.first().hover();
   await expect(tip).toContainText('Jutarnje trčanje');
   await expect(tip).toContainText('09:00 · 6 km · 35 min');
@@ -217,6 +232,7 @@ test('daily signals ignore a delayed date and link to the matching Overview deta
     await route.fulfill({ json: payload });
   });
   await page.goto('/#view-overview');
+  await openSignals(page);
   await expect(page.locator('#today-energy')).toHaveText('70');
   const date = page.getByLabel('Datum pregleda');
   try {
@@ -231,13 +247,13 @@ test('daily signals ignore a delayed date and link to the matching Overview deta
   }
   await expect(page.locator('#schedule')).toContainText('Runna kalendar trenutačno nije dostupan.');
   await expect(page.locator('#schedule-context')).toBeHidden();
-  await page.getByRole('link', { name: 'Tijek dana' }).click();
+  await page.locator('#daily-signals').getByRole('link', {name:'Tijek dana'}).click();
   await expect(page).toHaveURL(/#body-battery-day$/);
   await expect(page.locator('#lab-recovery-tab-recovery')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#body-battery-day')).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('tab', { name: 'Pregled', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await page.getByRole('link', { name: 'Osobna baza HRV-a' }).click();
+  await page.locator('#daily-signals').getByRole('link', {name:'Osobna baza HRV-a'}).click();
   await expect(page.locator('#lab-recovery-tab-baseline')).toHaveAttribute('aria-selected', 'true');
 });
 
@@ -245,12 +261,13 @@ test('daily signals ignore a delayed date and link to the matching Overview deta
 test('daily and weekly sleep links select Sleep even after another recovery tab was active', async ({page}) => {
   await mockDashboardApi(page);
   await page.goto('/');
+  await openSignals(page);
   const overview = page.getByRole('tab', {name:'Pregled', exact:true});
   const sleepTab = page.locator('#lab-recovery-tab-sleep');
-  await page.getByRole('link', {name:'Osobna baza HRV-a'}).click();
+  await page.locator('#daily-signals').getByRole('link', {name:'Osobna baza HRV-a'}).click();
   await expect(page.locator('#lab-recovery-tab-baseline')).toHaveAttribute('aria-selected', 'true');
   await overview.click();
-  await page.getByRole('link', {name:'Detalji sna'}).click();
+  await page.locator('#daily-signals').getByRole('link', {name:'Detalji sna'}).click();
   await expect(page).toHaveURL(/#lab-recovery-panel-sleep$/);
   await expect(sleepTab).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('#lab-recovery-panel-sleep')).toBeVisible();
@@ -258,7 +275,7 @@ test('daily and weekly sleep links select Sleep even after another recovery tab 
   await page.locator('#lab-recovery-tab-stress').click();
   await expect(page.locator('#lab-recovery-tab-stress')).toHaveAttribute('aria-selected', 'true');
   await overview.click();
-  await page.getByRole('link', {name:'Oporavak', exact:true}).click();
+  await page.locator('#health-overview .health-deep-summary').click();
   await page.locator('#health-weekly-trends').getByRole('link', {name:/Trajanje sna/}).click();
   await expect(page).toHaveURL(/#lab-recovery-panel-sleep$/);
   await expect(sleepTab).toHaveAttribute('aria-selected', 'true');
@@ -299,6 +316,7 @@ test('daily insight names the key signal, provides context and gates weekly and 
   });
   await page.setViewportSize({width:320,height:850});
   await page.goto('/#view-overview');
+  await openSignals(page);
   const title=page.locator('#today-interpretation'),copy=page.locator('#hero-executive-copy');
   const weekly=page.getByRole('link',{name:'Pogledaj tjedni trend'}),checkIn=page.getByRole('link',{name:'Kako se osjećaš danas?'});
   await expect(title).toHaveText('Puls u mirovanju je iznad osobne baze');

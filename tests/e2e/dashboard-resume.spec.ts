@@ -99,12 +99,17 @@ test('switching to Lab during a slow continuation reuses the day and loads its o
     await expect(page.locator('#startup-status')).toHaveCount(0);
     const date=await page.locator('#date').inputValue();
     await expect.poll(()=>requests.dashboard).toBe(2);
+    // The V1 summary and timeline consume the journal on entry. Lab still owns
+    // the profile, and neither switching tabs nor opening details repeats a read.
+    await expect.poll(()=>[requests.journal,requests.profile]).toEqual([1,0]);
 
     await page.locator('#dashboard-tab-lab').click();
     await expect(page.locator('#dashboard-view-lab')).toHaveAttribute('data-rendered-date',date,{timeout:3500});
-    await expect.poll(()=>[requests.journal,requests.profile]).toEqual([0,1]);
+    await expect.poll(()=>[requests.journal,requests.profile]).toEqual([1,1]);
     await page.locator('#dashboard-tab-overview').click();
+    await page.locator('details.ov-more:has(#hero-check-in-link) > summary').click();
     await page.locator('#hero-check-in-link').click();
+    await expect(page.locator('#journal-form')).toBeVisible();
     await expect.poll(()=>[requests.journal,requests.profile]).toEqual([1,1]);
     expect(requests).toEqual({dashboard:2,journal:1,profile:1,skin:1});
 

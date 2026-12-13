@@ -16,6 +16,12 @@ async function openDisclosure(page: Page, id: string) {
   await expect(disclosure).toHaveAttribute("open", "");
 }
 
+async function openOverviewDetails(page:Page, child:'daily-signals'|'activity-goals'|'training-plan') {
+  const disclosure=page.locator('details.ov-more').filter({has:page.locator('#'+child)});
+  if (await disclosure.getAttribute('open')===null) await disclosure.locator(':scope > summary').click();
+  await expect(page.locator('#'+child)).toBeVisible();
+}
+
 async function expectActiveViewCentered(page: Page) {
   const bounds = await page.locator(".dashboard-view:not([hidden])").evaluate((view) => {
     const rect = view.getBoundingClientRect();
@@ -34,6 +40,9 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
 
   await expect(page).toHaveTitle("Garmin Performance Studio");
   await expect(page.getByRole("tab", { name: "Pregled" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('#day-summary [data-health="sleep"]')).toContainText('6 h 30 min');
+  await expect(page.locator('#day-runna')).toBeVisible();
+  await openOverviewDetails(page,'daily-signals');
   await expect(page.locator("#today-energy")).toHaveText("70");
   await expect(page.locator("#today-interpretation")).toHaveText("Sleep Debt · 1 h 30 min manjka sna");
   await expect(page.locator("#hero-executive-copy")).toContainText("Prosjek sna zadnjih 7 dana je 7 h 00 min");
@@ -46,12 +55,14 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#today-hrv")).toHaveText("64 ms");
   await expect(page.locator("#today-hrv-context")).toContainText("−2 ms prema medijanu 66 ms");
   await expect(page.getByText("Ostale dnevne metrike",{exact:true})).toHaveCount(0);
+  await openOverviewDetails(page,'activity-goals');
   await expect(page.locator("#activity-goals .layout-3")).toBeVisible();
   await expect(page.locator("#health-overview .health-deep-dive")).not.toHaveAttribute("open", "");
   await expect(page.locator("#training-week-summary a")).toHaveAttribute("href","#training-load");
   const linkBottoms = await page.locator("#daily-signals .today-hero-link").evaluateAll(links =>
     links.map(link => link.getBoundingClientRect().bottom));
   expect(Math.max(...linkBottoms) - Math.min(...linkBottoms)).toBeLessThanOrEqual(1);
+  await openOverviewDetails(page,'training-plan');
   const scheduleRows = page.locator("#schedule .schedule-row");
   await expect(scheduleRows).toHaveCount(3);
   await expect(scheduleRows.nth(0)).toBeVisible();
@@ -201,6 +212,7 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
 test("refreshes the selected date and labels Runna data as current", async ({ page }) => {
   const { dashboardDates } = await mockDashboardApi(page);
   await page.goto("/");
+  await openOverviewDetails(page,'training-plan');
   const calendar = page.locator("#schedule #schedule-context");
   await expect(calendar).toHaveText(/Runna · aktualni raspored · Od \d/);
   const currentLabel = await calendar.innerText();
@@ -405,6 +417,7 @@ test("saves the subjective check-in through the JSON API", async ({ page }) => {
 test("keeps sleep and HRV explanations readable across viewport sizes", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/");
+  await openOverviewDetails(page,'daily-signals');
   for (const width of [390, 836, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const selector of ["#today-sleep-context", "#today-sleep-baseline", "#today-hrv-context"]) {
@@ -476,7 +489,7 @@ for (const width of [390, 1440]) {
     await page.goto("/");
     await expect(page.locator("#today-hrv")).toHaveText("64 ms");
     const nav = page.locator('.quick-nav-links a[data-dashboard-view="overview"]');
-    const order = ["Danas", "Aktivnost", "Trening", "Oporavak", "Detalji"];
+    const order = ["Pregled", "Trening", "Tjedan", "Tijek", "Detalji"];
     await expect(nav).toHaveText(order);
     const root = page.locator("#app-content");
     await page.mouse.move(100, 200);
@@ -503,7 +516,11 @@ for (const width of [390, 1440]) {
 test("shows daily activity from quick navigation and resolves the former daily summary link to daily signals", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/");
-  await page.locator('.quick-nav-links a[href="#activity-goals"]').click();
+  await page.locator('.quick-nav .v1-all').click();
+  await page.locator('.v1-more').getByRole('button',{name:'Aktivnost i ciljevi'}).click();
+  await expect(page.locator('#day-movement [data-goal="0"]')).toBeInViewport();
+  // Saved links to the previous goal card and signals still resolve and expand their details.
+  await page.goto("/#activity-goals");
   await expect(page).toHaveURL(/#activity-goals$/);
   await expect(page.locator("#activity-goals .layout-3")).toBeVisible();
   await page.goto("/#daily-summary");

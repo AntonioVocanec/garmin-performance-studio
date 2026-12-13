@@ -50,7 +50,8 @@ test('closed detail tools defer their reads and only load the currently selected
     const url=new URL(req.url());
     if(url.pathname==='/api/journal')dates.push(url.searchParams.get('date')!);
   });
-  await page.goto('/#overview-details');
+  // The classic layout has no visible diary state and can defer this read in full.
+  await page.goto('/?pregled=klasicni#overview-details');
   const current=await page.locator('#date').inputValue();
   await expect(page.locator('#overview-details')).toHaveJSProperty('open',true);
   expect(dates).toEqual([]);
@@ -76,6 +77,31 @@ test('closed detail tools defer their reads and only load the currently selected
   await expect(page.locator('#journal-form')).toBeVisible();
   await expect(page.locator('#daily-check-in')).toHaveAttribute('data-date',previous);
   expect(dates).toEqual([current,previous,previous]);
+});
+
+test('V1 summary and details share one journal read for the selected date', async ({page}) => {
+  await mockDashboardApi(page);
+  const dates:string[]=[];
+  page.on('request',req=>{
+    const url=new URL(req.url());
+    if(url.pathname==='/api/journal')dates.push(url.searchParams.get('date')!);
+  });
+  await page.goto('/');
+  const current=await page.locator('#date').inputValue();
+  await expect(page.locator('#v1-write')).toBeVisible();
+  await expect(page.locator('#overview-details')).toHaveJSProperty('open',false);
+  await expect(page.locator('#daily-check-in')).toHaveAttribute('data-date',current);
+  await page.locator('.quick-nav-links a[href="#overview-details"]').click();
+  await page.locator('#journal-sources-disclosure > summary').click();
+  await expect(page.locator('#journal-form')).toBeVisible();
+  expect(dates).toEqual([current]);
+  await page.locator('#overview-details > summary').click();
+  const previous=new Date(Date.parse(current+'T12:00Z')-86400000).toISOString().slice(0,10);
+  await page.locator('#date').fill(previous);
+  await expect(page.locator('#daily-check-in')).toHaveAttribute('data-date',previous);
+  await page.locator('#overview-details > summary').click();
+  await expect(page.locator('#journal-form')).toBeVisible();
+  expect(dates).toEqual([current,previous]);
 });
 
 test('open detail tools never display a future snapshot as a measurement', async ({page}) => {

@@ -53,7 +53,9 @@ test('weekly coverage and goal rings agree for missing, zero, partial and fallba
     return route.fulfill({json:payload});
   });
   await page.goto('/');
+  await page.locator('.ov-more > summary').filter({hasText:'Ciljevi i potrošnja energije'}).click();
   const steps = page.locator('#steps-goal-ring'), minutes = page.locator('#exercise-goal-ring');
+  await expect(steps).toBeVisible();
   const coverage = page.locator('#health-overview-coverage');
   await expect(coverage).toHaveText('2/3');
   await expect(page.locator('.health-overview-coverage')).toContainText('San, oporavak i aktivnost');

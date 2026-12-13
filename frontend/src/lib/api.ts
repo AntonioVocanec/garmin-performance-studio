@@ -111,7 +111,8 @@ export interface LifeEvent {
   createdAt: string;
 }
 
-export type JournalInput = Omit<JournalEntry, "updatedAt">;
+export type JournalInput = Pick<JournalEntry, "date"> &
+  Partial<Omit<JournalEntry, "date" | "updatedAt">> & {expectedUpdatedAt?:string | null};
 
 export class DashboardApiError extends Error {
   constructor(message: string, readonly status?: number, readonly details?: unknown) {
@@ -323,7 +324,9 @@ export interface ActivityRpeEntry {
   updatedAt: string;
 }
 
-export function saveActivityRpe(activityId: string, entry: { rpe: number | null; note: string }): Promise<{
+export function saveActivityRpe(activityId: string, entry: {
+  rpe: number | null; note: string; expectedRpe?:number|null; expectedNote?:string; expectedDate?:string
+}): Promise<{
   ok: true;
   activityId: string;
   date: string;

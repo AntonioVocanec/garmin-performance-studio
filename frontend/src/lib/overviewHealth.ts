@@ -104,7 +104,11 @@ export function overviewHealth(day: string, payload: DashboardPayload | null | u
   const vo2 = row(selected(n.garminTraining).vo2Max);
   const vo2Date = isoDay(vo2.date) && vo2.date <= day ? vo2.date : null;
   const vo2Max = from('vo2Max', vo2Date ? positive(vo2.value) : null, sources.garminTraining);
+  const summary=row(n.overviewZones);
+  const zoneCount=(field:string)=>summary.date===day && quality(sources.activities)==='available'
+    && sources.activities?.ok===true ? measured(summary[field]) : null;
   return {
+    zoneDayRuns:zoneCount('dayRuns'),zoneWeekRuns:zoneCount('runs'),
     totalSeconds: historyTime('totalSeconds'),
     deepSeconds: sleepTime('deepSeconds'),
     remSeconds: sleepTime('remSeconds'),

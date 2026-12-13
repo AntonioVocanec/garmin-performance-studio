@@ -25,7 +25,7 @@ test('same-day return reads the selected history anchor and treadmill policy',as
    if(delay&&body.anchor==='101'){started();await gate}
    await route.fulfill({json}).catch(()=>{});
  });
- await page.goto('/?scope=decision');
+ await page.goto('/?scope=decision#training-decision');
  const box=page.locator('#training-decision'),overview=page.locator('#dashboard-tab-overview'),training=page.locator('#dashboard-tab-performance');
  await expect(box).toHaveJSProperty('open',true);await expect(box.locator('time').first()).toBeVisible();
  const day=await page.locator('#date').inputValue();
@@ -69,7 +69,7 @@ test('published dashboard replaces a local read, coalesces events and stays lazy
    json.plans=[{title:'Snimka '+rev,distanceKm:null,durationMinSeconds:null,lastSeen:body.day}];
    await route.fulfill({json}).catch(()=>{});
  });
- await page.goto('/');const box=page.locator('#training-decision'),summary=box.locator(':scope > summary');
+ await page.goto('/#training-decision');const box=page.locator('#training-decision'),summary=box.locator(':scope > summary');
  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state','ready');
  await expect(box).toContainText('Snimka 1');
  expect(reads).toHaveLength(1);
@@ -98,7 +98,7 @@ test('open decision rechecks freshness and midnight without advancing the select
    json.status=['context_available','insufficient','retrospective'][count-1];
    await route.fulfill({json});
  });
- await page.goto('/');const box=page.locator('#training-decision'),date=page.locator('#date');
+ await page.goto('/#training-decision');const box=page.locator('#training-decision'),date=page.locator('#date');
  await expect(date).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
  const day=await date.inputValue();await expect(box).toHaveJSProperty('open',true);
  await expect(box.locator('.assessment')).toHaveAttribute('data-outcome','context_available');
@@ -117,7 +117,7 @@ test('a retained dashboard still publishes the source attempt to the open local 
  });
  let attempts=0;
  page.on('request',req=>{if(new URL(req.url()).pathname==='/api/analytics/training-decision')attempts++});
- await page.setViewportSize({width:320,height:740});await page.goto('/');
+ await page.setViewportSize({width:320,height:740});await page.goto('/#training-decision');
  const box=page.locator('#training-decision');
  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state','ready');
  await expect(box).toHaveJSProperty('open',true);await expect(box.locator('.assessment')).toBeVisible();

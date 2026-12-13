@@ -1,9 +1,10 @@
 <script lang="ts">
   import type {OverviewHealth} from '../lib/overviewHealth';
-  import {duration,fmt,dateText,progress} from './day';
+  import {duration,fmt,dateText,progress,type Snapshot} from './day';
+  import {openIndicator} from './presentation';
   import Mark from './Mark.svelte';
 
-  let {h}:{h:OverviewHealth} = $props();
+  let {h,s}:{h:OverviewHealth;s?:Snapshot} = $props();
   let active = $state(0);
   let week = $state(false);
   const tabs = ['San','Oporavak','Kretanje','Zone pulsa'];
@@ -14,6 +15,9 @@
     ['Budnost','awakeSeconds',h.awakeSeconds,'#f3bf80']
   ] as const);
   const body = $derived([
+    ['HRV tijekom noći','hrvLastNight',fmt(h.hrvLastNight,' ms')],
+    ['Puls u mirovanju','restingHeartRate',fmt(h.restingHeartRate,' bpm')],
+    ['Body Battery','bodyBattery',fmt(h.bodyBattery,' / 100')],
     ['Stres','stressLevel',fmt(h.stressLevel,' / 100')],
     ['Vrijeme u odmoru','restStressSeconds',duration(h.restStressSeconds)],
     ['Noćni SpO₂','sleepSpO2',fmt(h.sleepSpO2,' %',1)],
@@ -25,6 +29,11 @@
     ['Odstupanje temperature kože','skinDeviationC',(h.skinDeviationC!=null&&h.skinDeviationC>0?'+':'')+fmt(h.skinDeviationC,' °C',1)]
   ]);
   const movement = $derived([
+    ...(s?[
+      ['Koraci','steps',fmt(s.movement?.steps)],
+      ['Aktivna potrošnja','active',fmt(s.calories?.active,' kcal')],
+      ['Intenzitet · 7 dana'+(s.movement?.partial?' · dio zapisa':''),'minutes',fmt(s.movement?.minutes,' min')]
+    ]:[]),
     ['Unos vode','hydrationMl',fmt(h.hydrationMl,' ml')],
     ['Cilj hidratacije','hydrationGoalMl',fmt(h.hydrationGoalMl,' ml')],
     ['Katovi gore','floorsAscended',fmt(h.floorsAscended)],
@@ -34,7 +43,10 @@
     ['VO₂ max'+(h.vo2Date?' · '+dateText(h.vo2Date):''),'vo2Max',fmt(h.vo2Max,' ml/kg/min',1)]
   ]);
   const zoneKey = $derived(week?'seconds':'daySeconds');
-  const maxZone = $derived(Math.max(1,...h.zones.map(z=>z[zoneKey]??0)));
+  const totalZone = $derived(h.zones.some(z=>z[zoneKey]!=null)
+    ? h.zones.reduce((sum,z)=>sum+(z[zoneKey]??0),0) : null);
+  const zoneTime=(n:number|null)=>n==null?'—':Math.floor(Math.round(n)/60)+' min '+Math.round(n)%60+' s';
+  const zoneRuns=$derived(week?h.zoneWeekRuns:h.zoneDayRuns);
   const quality = (id:string) => h.coverage[id]==='stale'?'zadnji zapis':h.coverage[id]==='partial'?'djelomično':'';
 </script>
 
@@ -62,28 +74,34 @@
     {@render item('Drijemanje','napSeconds',duration(h.napSeconds))}
     {@render item('Prosječni puls u snu','sleepHeartRate',fmt(h.sleepHeartRate,' bpm'))}
     </dl>
+    {#if s}<button class="v1-link" onclick={()=>openIndicator('sleep',7)}>Trend sna <Mark name="right"/></button>{/if}
     <a href="#lab-recovery-panel-sleep">Struktura noći i dug sna <Mark name="arrow"/></a>
   {:else if active===1}
     <dl>{#each body as row}{@render item(row[0],row[1],row[2])}{/each}</dl>
     <div class="ov-links">
+      {#if s}<button class="v1-link" onclick={()=>openIndicator('hrv',28)}>Povijest HRV-a <Mark name="right"/></button>{/if}
       <a href="#lab-recovery-panel-stress">Stres <Mark name="arrow"/></a>
       <a href="#skin-temperature">Temperatura kože <Mark name="arrow"/></a>
       <a href="#lab-recovery-panel-baseline">Osobna baza <Mark name="arrow"/></a>
     </div>
   {:else if active===2}
     <dl>{#each movement as row}{@render item(row[0],row[1],row[2])}{/each}</dl>
-    <a href="#body-battery-day">Tijek energije <Mark name="arrow"/></a>
+    {#if s}<button class="v1-link" onclick={()=>openIndicator('bb')}>Tijek energije <Mark name="right"/></button>
+    {:else}<a href="#body-battery-day">Tijek energije <Mark name="arrow"/></a>{/if}
   {:else}
     <div class="ov-switch" role="group" aria-label="Razdoblje zona">
       <button type="button" aria-pressed={!week} onclick={()=>week=false}>Odabrani dan</button>
       <button type="button" aria-pressed={week} onclick={()=>week=true}>7 dana</button>
     </div>
-    <p>Trčanje · vrijeme u zonama pulsa {quality(week?'zoneSeconds7d':'zoneSeconds')}{#if quality('zoneFloors')} · pragovi {quality('zoneFloors')}{/if}</p>
+    <p>Zone pulsa pri trčanju · {zoneTime(totalZone)} {quality(week?'zoneSeconds7d':'zoneSeconds')}{#if quality('zoneFloors')} · pragovi {quality('zoneFloors')}{/if}</p>
+    {#if zoneRuns===0}<p>Nema zabilježenih trčanja za ovo razdoblje.</p>
+    {:else if totalZone==null}<p>Trajanja po zonama nisu dostupna.</p>
+    {:else if zoneRuns!=null}<p>Broj trčanja · {zoneRuns}. Udio je izračunat iz dostupnog vremena u zonama.</p>{/if}
     {#each h.zones as z,i}
       <div class="ov-zone"><strong>Z{z.zone}</strong>
         <span>{z.floor!=null?'od '+z.floor+' bpm':''}</span>
-        <div><i style:background={['#70c7d7','#83e1b4','#cae878','#f4be74','#fe8f89'][i]} style:width={progress(z[zoneKey],maxZone)+'%'}></i></div>
-        <b>{duration(z[zoneKey])}</b>
+        <div><i style:background={['#70c7d7','#83e1b4','#cae878','#f4be74','#fe8f89'][i]} style:width={progress(z[zoneKey],totalZone)+'%'}></i></div>
+        <b>{zoneTime(z[zoneKey])}{#if totalZone&&z[zoneKey]!=null} · {fmt(progress(z[zoneKey],totalZone),' %')}{/if}</b>
       </div>
     {/each}
     <div class="ov-links"><a href="#running-zones">Pragovi pulsa <Mark name="arrow"/></a><a href="#training-load">Opterećenje <Mark name="arrow"/></a></div>

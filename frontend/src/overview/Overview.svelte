@@ -6,7 +6,8 @@
   import './overview.css';
   import {overviewHealth} from '../lib/overviewHealth';
   import Measurements from './Measurements.svelte';
-  let {concept}:{concept?:Concept}=$props();
+  import OverviewV1 from './OverviewV1.svelte';
+  let {concept,versionOne=false}:{concept?:Concept;versionOne?:boolean}=$props();
   let mode=$state<Concept>(chosenConcept()??'dan');
   function choose(id:Concept) {
     mode=id;
@@ -29,7 +30,11 @@
   {@const snapshot=$daily}
   {@const h=overviewHealth(snapshot.payload.date,snapshot.payload,$skin,snapshot.today)}
   {@const date=snapshot.payload.date}
-  {#if concept}
+  {#if versionOne}
+    {#key date}
+      <OverviewV1 s={snapshot} {h}/>
+    {/key}
+  {:else if concept}
     <div class="ov" data-mode={mode}>
       <div class="ov-controls">
         <div class="ov-switch" role="group" aria-label="Koncept Pregleda">

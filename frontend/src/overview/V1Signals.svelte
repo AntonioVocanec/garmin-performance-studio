@@ -1,0 +1,453 @@
+<script lang="ts">
+  import {onMount,tick} from 'svelte';
+  import {analytics,healthHistory,type HealthHistory} from '../lib/analyticsApi';
+  import {dateText,duration,fmt,shift,type Snapshot} from './day';
+  import Mark from './Mark.svelte';
+  import {
+    archivedKeys,archiveField,comparison,eventFraction,indicators,isArchive,isSignal,measureLabel,
+    metadata,nearest,reference,sleepTimes,sliderKeys,type SignalKey
+  } from './signalsV1';
+  import {chart,dailyRows,seriesRows,spark} from './signalsV1History';
+
+  let {s,metrics,days}:{s:Snapshot;metrics:string[];days:number}=$props();
+  const day=$derived(s.payload.date);
+  const model=$derived(indicators(s));
+  const times=$derived(sleepTimes(s,model.clock));
+  const phases=$derived([
+    ['Duboki',model.h.deepSeconds],['REM',model.h.remSeconds],['Lagani',model.h.lightSeconds]
+  ] as const);
+  const cards=$derived(metrics.filter(isSignal).map(k=>{
+    const v=model.values[k];
+    const ref=reference(s,k);
+    const trace=k==='bb'||k==='stress'||k==='hr'?model.traces[k]:null;
+    const dots=trace?.points??(isArchive(k)?dailyRows(s,k,7,v,null):[]);
+    const more=metadata[k];
+    const target=s.movement?.stepGoal;
+    const high=trace?.observed.length?Math.max(...trace.observed.map(p=>p.v)):null;
+    const caption=k==='sleep'?model.h.sleepScore==null?'Nema ocjene':'Ocjena '+fmt(model.h.sleepScore,' / 100'):
+      k==='steps'?target?'Cilj '+fmt(target):'Bez cilja':
+      trace?trace.latest?'Zadnje · '+model.clock.label(trace.latest.t):'Dnevni sažetak':
+      ref?'Medijan '+measureLabel(k,ref.median):'Bez osobne baze';
+    const coverage=model.h.coverage[{sleep:'totalSeconds',bb:'bodyBattery',hrv:'hrvLastNight',rhr:'restingHeartRate',
+                                    hr:'hr',stress:'stress',steps:'steps'}[k]];
+    const tag=coverage==='stale'||trace?.stale?'Spremljeno':
+      coverage==='partial'||trace?.partial?'Dio zapisa':
+      k==='sleep'?comparison(k,v,ref)||'Povijest ↗':
+      k==='steps'&&target&&v!=null?fmt(Math.round(100*v/target),' % cilja'):
+      k==='bb'&&high!=null?'Najviše '+fmt(high):
+      trace?'Tijek dana ↗':
+      ref&&v!=null?v<ref.low?'Ispod raspona':v>ref.high?'Iznad raspona':'Unutar raspona':'Detalji ↗';
+    return {k,v,more,caption,tag,warn:!!(ref&&v!=null&&(v<ref.low||v>ref.high)),spark:spark(dots,trace?.gap??1)};
+  }));
+
+  let dialog:HTMLDialogElement;
+  let key=$state<SignalKey>('sleep'),span=$state(1),selected=$state<number|null>(null);
+  let history=$state.raw<HealthHistory|null>(null);
+  let busy=$state(false),notice=$state(''),readingDay=$state('');
+  let request:AbortController|undefined;
+  const active=$derived(metadata[key]);
+  const ref=$derived(reference(s,key));
+  const intraday=$derived(span===1&&key==='bb'&&model.traces.bb.observed.length>0);
+  const values=$derived(model.values);
+  const rows=$derived(intraday?seriesRows(model.traces.bb,model.clock):
+    isArchive(key)?dailyRows(s,key,span,values[key],history):[{t:0,label:dateText(day),v:values[key],date:day}]);
+  const display=$derived(chart(rows,isArchive(key)?key:'bb',ref,intraday?model.traces.bb.gap:1));
+  const index=$derived(Math.max(0,Math.min(rows.length-1,selected??(intraday?nearest(rows,model.traces.bb.latest!.t):rows.length-1))));
+  const current=$derived(rows[index]);
+  const missing=$derived(isArchive(key)&&history?history.coverage[archiveField[key]]?.missingDates??[]:[]);
+  const series=$derived(key==='hr'||key==='stress'||key==='bb'?model.traces[key]:null);
+  const observed=$derived(series?.observed.map(p=>p.v)??[]);
+
+  function cancel(){
+    request?.abort();
+    request=undefined;
+    busy=false;
+  }
+  function close(){
+    cancel();
+    readingDay='';
+    if(dialog?.open)dialog.close();
+  }
+  $effect(()=>{if(readingDay&&readingDay!==day)close()});
+  onMount(()=>{
+    const target=document.getElementById('v1-dialog-root');
+    const mounted=dialog;
+    target?.appendChild(mounted);
+    function show(event:Event) {
+      const detail=(event as CustomEvent).detail;
+      if(isSignal(detail?.key))void open(detail.key,detail.days);
+    }
+    window.addEventListener('overview:indicator',show);
+    return ()=>{
+      cancel();
+      window.removeEventListener('overview:indicator',show);
+      if(mounted.open)mounted.close();
+      if(target)mounted.remove();
+    };
+  });
+
+  async function open(k:SignalKey,preferred=days) {
+    if(day>s.today)return;
+    readingDay=day;
+    change(k,[1,7,28,90].includes(preferred)?preferred:1);
+    await tick();
+    if(readingDay===day&&dialog?.isConnected&&!dialog.open)dialog.showModal();
+  }
+  function change(k:SignalKey,count:number) {
+    cancel();
+    key=k;
+    span=isArchive(k)?count:1;
+    selected=null;
+    history=null;
+    notice='';
+    if(dialog)dialog.scrollTop=0;
+    if(span>1)void load();
+  }
+  async function load(refresh=false){
+    if(!isArchive(key)||span===1)return;
+    cancel();
+    const c=request=new AbortController();
+    const metric=archiveField[key],range={start:shift(day,1-span),end:day};
+    busy=true;notice='';
+    async function read(){
+      const result=await healthHistory(range,metric,c.signal);
+      const pending=result.coverage?.[metric]?.missingDates;
+      if(!result.ok||result.start!==range.start||result.end!==range.end||!Array.isArray(result.rows)||
+        !Array.isArray(pending)||pending.some(d=>typeof d!=='string'||d<range.start||d>range.end))
+        throw Error('Nevaljan raspon podataka.');
+      if(!c.signal.aborted)history=result;
+      return [...pending].sort();
+    }
+    try{
+      const pending=await read();
+      if(c.signal.aborted||!refresh)return;
+      for(let i=0;i<pending.length;){
+        if(!dialog?.open||document.hidden){notice='Dopuna je zaustavljena. Možeš je nastaviti kada želiš.';break}
+        const start=pending[i++],end=[range.end,shift(start,13)].sort()[0];
+        while(i<pending.length&&pending[i]<=end)i++;
+        const result=await analytics<{rateLimited:boolean;sources:Record<string,{ok:boolean;partial:boolean}>}>(
+          '/health/fetch',c.signal,{start,end,metrics:[metric]});
+        if(c.signal.aborted)return;
+        await read();
+        if(c.signal.aborted)return;
+        if(result.rateLimited){notice='Garmin je ograničio broj zahtjeva. Pokušaj kasnije.';break}
+        if(Object.values(result.sources).some(src=>!src.ok||src.partial)){
+          notice='Dostupan je samo dio povijesti. Spremljeni podaci ostaju vidljivi.';break
+        }
+      }
+    }catch{
+      if(!c.signal.aborted)notice='Povijest nije učitana u cijelosti. Prikazani su dostupni zapisi.';
+    }finally{
+      if(request===c)busy=false;
+    }
+  }
+  function pointer(e:PointerEvent&{currentTarget:HTMLDivElement}){
+    if(e.type==='pointerdown'){
+      if(e.button!==0)return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      e.currentTarget.focus({preventScroll:true});
+    }else if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
+    selected=nearest(rows,rows[0].t+eventFraction(e)*(rows.at(-1)!.t-rows[0].t));
+  }
+  function jump(){
+    close();
+    window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:key==='steps'?'ciljevi':'tijek',metric:key}}));
+  }
+</script>
+
+<div class="v1-metrics" data-count={cards.length}>
+  {#each cards as c (c.k)}
+    <button type="button" class="metric" data-health={c.k} style:--tone={c.more.color}
+            aria-label={c.more.label+' · '+(c.v==null?'nema mjerenja':measureLabel(c.k,c.v))+' · otvori detalje'}
+            onclick={()=>open(c.k)}>
+      <span class="metric-title"><Mark name={c.more.icon} size={17}/>{c.more.label}</span>
+      <span class="metric-value">
+        <strong>{measureLabel(c.k,c.v,false)}{#if c.v!=null&&c.more.unit}<small>{c.more.unit}</small>{/if}</strong>
+        {#if c.v!=null&&c.spark}
+          <svg class="spark" viewBox="0 0 100 34" aria-hidden="true">
+            <path d={c.spark.line} fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+            {#each c.spark.isolated as p}<circle cx={p.x} cy={p.y} r="1.8" fill="currentColor"/>{/each}
+          </svg>
+        {/if}
+      </span>
+      <span class="metric-caption">{c.v==null?'Nema mjerenja':c.caption}</span>
+      <span class="metric-state" class:attention={c.warn}>{c.v==null?isArchive(c.k)?'Povijest ↗':'Detalji ↗':c.tag}</span>
+    </button>
+  {/each}
+</div>
+
+<dialog bind:this={dialog} class="v1-history" aria-labelledby="signals-title"
+        onclose={()=>{if(!dialog?.open)close()}}
+        onclick={e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()}}}>
+  <header>
+    <h2 id="signals-title">{isArchive(key)?'Mjerenja i trendovi':active.label}</h2>
+    <button class="dismiss" type="button" aria-label="Zatvori mjerenja" onclick={close}><Mark name="close" size={21}/></button>
+  </header>
+  <div class="hx-wrap" style:--hx-main={active.color}>
+    {#if isArchive(key)}
+      <div class="hx-modes" role="group" aria-label="Pokazatelj">
+        {#each archivedKeys as k}
+          <button type="button" data-hx-key={k} style:--hx-c={metadata[k].color} aria-pressed={key===k} onclick={()=>change(k,span)}>
+            <Mark name={metadata[k].icon} size={17}/>{metadata[k].label}
+          </button>
+        {/each}
+      </div>
+      <div class="hx-periods" role="group" aria-label="Razdoblje">
+        {#each [1,7,28,90] as count}
+          <button type="button" data-hx-span={count} aria-pressed={span===count} onclick={()=>change(key,count)}>
+            {count===1?(day===s.today?'Danas':'Dan'):count+' dana'}
+          </button>
+        {/each}
+      </div>
+    {/if}
+    <div class="hx-top" aria-live="polite" aria-atomic="true">
+      <div><small>{current.label}</small><strong>{measureLabel(key,current.v)}</strong></div>
+      <div>
+        <small>{key==='bb'&&span===1&&intraday?'Vrijeme uzorka':active.label}</small>
+        <b>{current.v==null?'Nema mjerenja':comparison(key,current.v,ref)||(intraday?'Body Battery':span===1&&series?.latest?model.clock.label(series.latest.t):'')}</b>
+      </div>
+    </div>
+    {#if rows.length>1&&display.vals.length}
+      <div class="hx-chart">
+        <div class="hx-plot" role="slider" tabindex="0" aria-label={intraday?'Vrijeme uzorka':'Dan mjerenja'}
+             aria-valuemin={1} aria-valuemax={rows.length} aria-valuenow={index+1}
+             aria-valuetext={current.label+' · '+(current.v==null?'nema mjerenja':measureLabel(key,current.v))}
+             onpointerdown={pointer} onpointermove={pointer}
+             onkeydown={e=>{const i=sliderKeys(e,index,rows.length,7);if(i!=null)selected=i}}>
+          <svg width="100%" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true">
+            {#if ref}
+              <rect y={display.y(ref.high)} width="600" height={display.y(ref.low)-display.y(ref.high)} fill="currentColor" opacity=".12"/>
+              {#each [ref.low,ref.high] as v}<path d={'M0 '+display.y(v)+'H600'} opacity=".28" stroke="currentColor"/>{/each}
+              <path d={'M0 '+display.y(ref.median)+'H600'} opacity=".55" stroke="currentColor" stroke-dasharray="4 4"/>
+            {/if}
+            <path d={display.graph.line} stroke="currentColor" fill="none" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>
+          </svg>
+          {#each display.graph.isolated as dot}
+            <i class="hx-dot" style:left={dot.x/6+'%'} style:top={dot.y/1.6+'%'}></i>
+          {/each}
+          {#if rows.length<=7}{#each rows as r}
+            {#if r.v!=null}<i class="hx-dot" style:left={display.x(r.t)/6+'%'} style:top={display.y(r.v)/1.6+'%'}></i>{/if}
+          {/each}{/if}
+          <span class="hx-guide" style:left={display.x(current.t)/6+'%'}>
+            {#if current.v!=null}<i style:top={display.y(current.v)/1.6+'%'}></i>{/if}
+          </span>
+        </div>
+        <div class="hx-axis"><span>{rows[0].label}</span><span>{rows.at(-1)?.label}</span></div>
+      </div>
+      <div class="hx-chart-actions">
+        <button type="button" data-hx-jump="-1" aria-label="Prethodno mjerenje" disabled={index===0} onclick={()=>selected=index-1}><Mark name="left"/></button>
+        {#if ref}<div class="hx-legend"><span>Osobni raspon</span><span>Medijan</span></div>{:else}<small>{intraday?'Vrijeme uzorka':'Dnevne vrijednosti'}</small>{/if}
+        <button type="button" data-hx-jump="1" aria-label="Sljedeće mjerenje" disabled={index===rows.length-1} onclick={()=>selected=index+1}><Mark name="right"/></button>
+      </div>
+    {:else if ref&&current.v!=null}
+      <div class="hx-meter" aria-hidden="true">
+        <span style:left={display.ratio(ref.low)+'%'} style:width={display.ratio(ref.high)-display.ratio(ref.low)+'%'}></span>
+        <b style:left={display.ratio(ref.median)+'%'}></b><i style:left={display.ratio(current.v)+'%'}></i>
+      </div>
+    {/if}
+
+    {#if ref}
+      <dl class="hx-ref">
+        <div><dt>Osobni medijan</dt><dd>{measureLabel(key,ref.median)}</dd></div>
+        <div><dt>Uobičajeni raspon</dt><dd>{measureLabel(key,ref.low)} – {measureLabel(key,ref.high)}</dd></div>
+      </dl>
+      <p>Baza za {dateText(day)} · {ref.days} od prethodnih 28 dana · srednjih 50 % mjerenja.</p>
+    {:else if isArchive(key)&&key!=='bb'}
+      <p>Nema dovoljno potvrđenih podataka za osobnu usporedbu.</p>
+    {/if}
+    {#if !display.vals.length&&!busy}
+      <p class="hx-notice">Za odabrano razdoblje nema mjerenja.</p>
+    {/if}
+    {#if span>1}
+      <div class="hx-detail">
+        <h3>Sažetak razdoblja</h3>
+        <dl><div><dt>Prosjek</dt><dd>{measureLabel(key,display.mean)}</dd></div>
+          <div><dt>Dana s podacima</dt><dd>{display.vals.length} / {span}</dd></div></dl>
+        {#if key==='bb'}<p>Posljednja zabilježena vrijednost svakog dana. Sat očitanja može se razlikovati.</p>{/if}
+        <div role="status">
+          {#if busy}<p>Učitavam povijest mjerenja…</p>
+          {:else if notice}<p class="hx-notice">{notice}</p>
+          {:else if missing.length}<p>Za {missing.length} od {span} dana arhiva nije osvježena.</p>{/if}
+        </div>
+        {#if !busy&&(notice||missing.length)}
+          <button class="more" type="button" data-hx-refresh onclick={()=>load(!!history)}>
+            <Mark name="refresh" size={16}/> {notice?'Pokušaj ponovno':'Dopuni povijest'}
+          </button>
+        {/if}
+      </div>
+    {:else if key==='sleep'&&values.sleep!=null}
+      <div class="hx-detail">
+        <h3>Noćni san</h3>
+        {#if phases.every(p=>p[1]!=null)}
+          <div class="hx-phases" aria-hidden="true">
+            {#each phases as phase}<i style:flex={phase[1]??0}></i>{/each}
+          </div>
+        {/if}
+        <dl class="hx-stages">{#each phases as [name,v]}<div><dt>{name}</dt><dd>{duration(v)}</dd></div>{/each}</dl>
+        <p>Ocjena sna <strong>{fmt(model.h.sleepScore,' / 100')}</strong> · Buđenje <strong>{times?model.clock.label(times.end):'—'}</strong></p>
+      </div>
+    {:else if key==='hrv'||key==='rhr'}
+      {@const other=key==='rhr'?'hrv':'rhr'}
+      <div class="hx-detail">
+        <h3>Ista noć</h3>
+        <dl><div><dt>San</dt><dd>{duration(values.sleep)}</dd></div>
+          <div><dt>{metadata[other].label}</dt><dd>{measureLabel(other,values[other])}</dd></div></dl>
+      </div>
+    {:else if key==='steps'&&values.steps!=null}
+      {@const goal=s.movement?.stepGoal}
+      <dl>
+        <div><dt>Dnevni cilj</dt><dd>{fmt(goal)}</dd></div>
+        <div><dt>Ostvareno</dt><dd>{goal?fmt(values.steps*100/goal,' %',1):'—'}</dd></div>
+        <div><dt>Do cilja</dt><dd>{goal?fmt(Math.max(0,goal-values.steps)):'—'}</dd></div>
+      </dl>
+      <button class="more" type="button" onclick={jump}>Aktivnost i ciljevi <Mark name="arrow"/></button>
+    {:else if series&&observed.length}
+      <div class="hx-detail">
+        <h3>Mjerenja tijekom dana</h3>
+        <dl>
+          <div><dt>Najniže</dt><dd>{measureLabel(key,Math.min(...observed))}</dd></div>
+          <div><dt>Najviše</dt><dd>{measureLabel(key,Math.max(...observed))}</dd></div>
+          <div><dt>Broj uzoraka</dt><dd>{fmt(observed.length)}</dd></div>
+        </dl>
+        {#if series.gaps||series.partial}<p class="hx-notice">Dio uzoraka nedostaje. Crta se prekida gdje nema mjerenja.</p>{/if}
+        {#if series.stale}<p class="hx-notice">Prikazani su ranije spremljeni uzorci.</p>{/if}
+        <button class="more" type="button" onclick={jump}>Prikaži u Tijeku dana <Mark name="arrow"/></button>
+      </div>
+    {:else if key==='bb'&&values.bb!=null}<p>Dostupan je dnevni sažetak bez pojedinačnih uzoraka.</p>{/if}
+    <p class="hx-source">Garmin · {dateText(day,true)}{span>1?' · raspoloživi dnevni zapisi':''}</p>
+  </div>
+</dialog>
+<style>
+
+  .v1-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid #334d54;background:#11242d}
+  .v1-metrics .metric{display:flex;flex-direction:column;justify-content:center;align-items:stretch;gap:5px;text-align:left;position:relative;container-type:inline-size;border:none;box-shadow:none;background:transparent;color:#f1f8fb;min-width:0;padding:18px clamp(12px,1.16vw,20px);line-height:1.35;border-radius:0}
+  .metric+.metric:before{content:'';position:absolute;inset:15% auto 15% 0;width:1px;background:#2e454e}
+  .v1-metrics .metric:hover{background:#173039}
+  .v1-metrics .metric:focus-visible{outline:2px solid var(--tone);outline-offset:-3px}
+  .metric-title,.metric-value{display:flex;align-items:center;gap:6px;min-width:0}
+  .metric-title{font-size:13px;font-weight:600;line-height:1.3}
+  .metric-title :global(svg),.spark{color:var(--tone)}
+  .metric-value{gap:4px;width:100%;margin:1px 0;justify-content:space-between}
+  .metric-value strong{font-size:clamp(20px,1.67vw,28px);line-height:1.25;letter-spacing:-.046em;white-space:nowrap;flex:none}
+  .metric-value small{margin-left:4px;font-size:12px;font-weight:530;letter-spacing:0;color:var(--muted)}
+  .metric-caption,.metric-state{font-size:12px;color:var(--muted);font-weight:500;overflow-wrap:anywhere;white-space:normal}
+  .metric-state{color:#9edbce}
+  .metric-state.attention{color:#ffcb8f}
+  .metric .spark{width:31%;max-width:74px;min-width:0;flex-shrink:1}.metric:first-child .spark{width:23%}
+  .v1-metrics[data-count="1"]{grid-template-columns:1fr}
+  .v1-metrics[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .v1-metrics[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  :global(.v1[data-density=compact]) .metric{padding-block:11px;gap:3px}
+  :global(.v1[data-density=compact]) .metric-caption{display:none}
+  :global(.v1[data-density=compact]) .metric-value strong{font-size:21px}
+  @container(max-width:670px){
+    .v1-metrics[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .v1-metrics[data-count="4"] .metric:nth-child(n+3){border-top:1px solid var(--line)}
+    .v1-metrics[data-count="4"] .metric:nth-child(3):before{display:none}
+  }
+  @container(max-width:500px){
+    .v1-metrics[data-count="3"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .v1-metrics[data-count="3"] .metric:last-child{grid-column:span 2;border-top:1px solid var(--line)}
+    .v1-metrics[data-count="3"] .metric:last-child:before{display:none}
+  }
+  @container(max-width:144px){.metric .spark{display:none}.metric .metric-title{font-size:12px}}
+  @container(max-width:130px){.v1-metrics .metric-value strong{font-size:clamp(16px,21cqw,21px)}.metric-title,.metric-caption,.metric-state{font-size:11px}}
+  .v1-history{width:min(760px,calc(100vw - 24px));max-width:none;max-height:min(90dvh,960px);padding:0;border:1px solid #34515d;border-radius:21px;color:#f1f8fb;background:#101f28;box-shadow:0 20px 70px #0009;overscroll-behavior:contain}
+  .v1-history::backdrop{background:#030b0ed9;backdrop-filter:blur(5px)}
+  .v1-history header{position:sticky;z-index:2;top:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 20px;background:#13252e;border-bottom:1px solid var(--line)}
+  .v1-history header h2{margin:0;color:inherit;font-size:21px;letter-spacing:-.03em}
+  .v1-history .dismiss{display:grid;place-items:center;flex:none;width:40px;height:40px;background:#1a3039;border-radius:12px;padding:0;border:1px solid #2f464f;box-shadow:none;color:var(--muted)}
+  .v1-history .hx-wrap{padding:16px 22px 22px;overflow-wrap:anywhere}
+  .hx-wrap button.more{background:#203e45;color:var(--mint);padding:10px 15px;margin-top:12px}
+  @media(max-width:500px){
+    .v1-history .hx-wrap{padding:12px 14px 18px}
+    .v1-history header{padding:9px 14px}
+    .v1-history header h2{font-size:19px}
+    .v1-metrics .metric{padding:13px 10px}
+  }
+.hx-wrap {
+  --hx-border:var(--line,#30434b);
+  --hx-mid:var(--muted,#aec4ce);
+  container-type:inline-size;
+  font-variant-numeric:tabular-nums;
+  line-height:1.4;
+  color:#ecf6f7;
+  margin-top:5px;
+  min-width:0;
+}
+.hx-wrap *{min-width:0;box-sizing:border-box}
+.hx-wrap button{appearance:none;display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;background:transparent;color:var(--hx-mid);font:inherit;font-size:14px;font-weight:600;line-height:1.2;padding:7px;cursor:pointer;border:1px solid transparent;border-radius:10px;box-shadow:none}
+.hx-wrap button:hover:not(:disabled){background:#ffffff0b}
+.hx-wrap button:disabled{opacity:.35;cursor:default}
+.hx-wrap :is(button,.hx-plot):focus-visible{outline:2px solid var(--hx-main);outline-offset:3px}
+.hx-modes,.hx-periods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.hx-wrap .hx-modes button{border-color:var(--hx-border);padding-inline:3px}
+.hx-wrap .hx-modes button :global(svg){flex:none;color:var(--hx-c)}
+.hx-wrap .hx-modes button[aria-pressed=true]{border-color:var(--hx-c);color:var(--hx-c);background:color-mix(in srgb,var(--hx-c) 8%,transparent)}
+.hx-periods{background:#0003;gap:2px;padding:3px;border-radius:12px;margin:12px 0 15px}
+.hx-wrap .hx-periods button{font-size:13px;padding:4px 1px}
+.hx-wrap .hx-periods button[aria-pressed=true]{color:#10202a;background:var(--hx-main)}
+.hx-top,.hx-axis,.hx-chart-actions,.hx-legend,.hx-legend span{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hx-top{min-height:66px}
+.hx-top div:last-child{text-align:right}
+.hx-top small,.hx-axis,.hx-legend,.hx-wrap dt,.hx-wrap p{font-size:13px;color:var(--hx-mid);line-height:1.5}
+.hx-top small,.hx-top strong,.hx-top b{display:block}
+.hx-top strong{font-size:clamp(25px,6cqi,36px);line-height:1.15;letter-spacing:-.04em;color:var(--hx-main);font-weight:680;white-space:nowrap}
+.hx-top b{font-size:15px;font-weight:620}
+.hx-chart{margin:12px 7px 0}
+.hx-plot{height:clamp(124px,28cqi,169px);position:relative;cursor:crosshair;touch-action:pan-y;color:var(--hx-main);user-select:none;border-block:1px solid var(--hx-border);border-radius:1px}
+.hx-plot svg{display:block;width:100%;height:100%;overflow:visible}
+.hx-axis{margin-block:5px}
+.hx-guide,.hx-guide i,.hx-dot,.hx-meter>*{position:absolute;pointer-events:none}
+.hx-guide{background:var(--hx-main);width:1px;top:0;bottom:0}
+.hx-dot,.hx-guide i,.hx-meter i{width:7px;height:7px;background:var(--hx-main);border-radius:50%;transform:translate(-50%,-50%)}
+
+.hx-guide i,.hx-meter i{height:13px;width:13px;background:#10232c;border:3px solid var(--hx-main);box-shadow:0 0 0 4px color-mix(in srgb,var(--hx-main) 15%,transparent)}
+.hx-chart-actions{margin-top:-2px}
+.hx-chart-actions button{width:44px;border:1px solid var(--hx-border);color:var(--hx-main)}
+.hx-legend{gap:16px;flex-wrap:wrap;justify-content:center}
+.hx-legend span{gap:5px;line-height:1.15}
+.hx-legend span:before{content:'';width:14px;display:inline-block}
+.hx-legend span:first-child:before{background:color-mix(in srgb,var(--hx-main) 28%,transparent);height:10px;border-radius:2px}
+.hx-legend span:last-child:before{border-top:1px dashed var(--hx-main)}
+.hx-meter{position:relative;margin:20px 4px 22px;height:8px;border-radius:6px;background:#ffffff12}
+.hx-meter span{border-radius:6px;height:100%;background:color-mix(in srgb,var(--hx-main) 36%,transparent)}
+.hx-meter b{height:16px;top:-4px;width:1px;background:var(--hx-main)}
+.hx-meter i{top:50%}
+.hx-wrap dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:12px 0;gap:12px}
+.hx-wrap dd,.hx-wrap dt{margin:0;padding:0}
+.hx-wrap dd{margin-top:3px;font-size:16px;line-height:1.4;font-weight:650;letter-spacing:-.02em}
+.hx-wrap dd,.hx-wrap h3,.hx-detail strong{color:#f1f8fb}
+.hx-wrap p{margin:7px 0 0}
+.hx-wrap .hx-notice{margin:15px 0;color:#ffdc9f}
+.hx-detail{border-top:1px solid var(--hx-border);padding-top:16px;margin-top:18px}
+.hx-wrap h3{margin:0;font-size:16px;letter-spacing:-.015em}
+.hx-wrap .hx-phases{display:flex;gap:4px;height:9px;margin:12px 0 0}
+.hx-wrap .hx-phases i{border-radius:3px}
+.hx-wrap .hx-stages{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.hx-wrap .hx-stages dt:before{display:inline-block;content:'';width:8px;height:8px;border-radius:50%;margin-right:5px}
+.hx-phases i:nth-child(1),.hx-stages div:nth-child(1) dt:before{background:#9486f9}
+.hx-phases i:nth-child(2),.hx-stages div:nth-child(2) dt:before{background:#72d2f3}
+.hx-phases i:nth-child(3),.hx-stages div:nth-child(3) dt:before{background:#bac5ff}
+.hx-wrap .hx-source{margin-top:17px;font-size:12px}
+@container(max-width:570px){
+  .hx-modes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hx-wrap .hx-modes button{font-size:13px;gap:5px}
+  .hx-top b{font-size:14px}
+  .hx-top small,.hx-wrap dt,.hx-legend,.hx-axis{font-size:12px}
+  .hx-wrap dd{font-size:14px}
+  .hx-legend{gap:5px 12px}
+}
+@container(max-width:350px){
+  .hx-wrap .hx-periods button,.hx-wrap .hx-modes button{font-size:12px}
+  .hx-wrap .hx-modes button{padding-inline:1px;gap:3px}
+  .hx-wrap .hx-modes button :global(svg){width:14px}
+  .hx-wrap .hx-stages dd{font-size:12px}
+  .hx-top b{font-size:12px}
+  .hx-top strong{font-size:22px}
+  .hx-top div:first-child{min-width:43%}
+  .hx-wrap .hx-legend{flex-direction:column;align-items:start}
+  .hx-wrap dt,.hx-top small,.hx-axis{font-size:11.5px}
+  .hx-wrap .hx-ref{gap:7px}
+}
+</style>

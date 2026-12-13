@@ -21,6 +21,7 @@ from contextlib import closing, contextmanager
 from concurrent.futures import Future, ThreadPoolExecutor
 from functools import lru_cache, partial
 from garmin_reads import dashboard_reads
+from studio_analytics.overview_series import intraday, sleep_interval
 from datetime import date, datetime, time as datetime_time, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -1494,6 +1495,7 @@ def normalize_sleep(single: object, history: object, *, target: date | None = No
         "date": observed.isoformat() if observed else None,
         "score": score,
         "sleepTargetMinutes": sleep_target_minutes,
+        **sleep_interval(record, observed, LOCAL_TZ),
         "totalSeconds": total,
         "napSeconds": sleep_nap_seconds(record),
         "deepSeconds": seconds_from(record, {"deepsleepseconds", "deepsleep"}),
@@ -1660,6 +1662,7 @@ def normalize_recovery(results: dict[str, dict[str, object]], target: str) -> di
     goal_record = record_for_date(steps, target, prefer={"stepgoal"})
 
     detail = results.get("bodyBatteryIntraday", {})
+    stress_detail = record_for_date(detail.get("data"), target, single_day=True)
     body_battery_history = body_battery_day_series(body_record, target, detail.get("data"))
     origin = body_battery_history["latestSource"]
     evidence = detail if origin == "bodyBatteryIntraday" else results.get("bodyBattery", {}).get("_selectedDay", results.get("bodyBattery", {}))
@@ -1670,6 +1673,8 @@ def normalize_recovery(results: dict[str, dict[str, object]], target: str) -> di
     return {
         "bodyBattery": body_level,
         "bodyBatteryHistory": body_battery_history,
+        "heartRateHistory": intraday(heart_record, results.get("heartRate", {}), target, LOCAL_TZ, "hr"),
+        "stressHistory": intraday(stress_detail, detail, target, LOCAL_TZ, "stress"),
         "bodyBatteryCharged": as_number(find_value(body_record, {"charged"})),
         "bodyBatteryDrained": as_number(find_value(body_record, {"drained"})),
         "hrvLastNight": as_number(find_value(hrv_record, {"lastnightavg"})),
@@ -1963,12 +1968,14 @@ def run_distance_details(title: str, description: str) -> dict[str, object]:
     return {"distanceKm": distinct[0], "intervalDistanceKm": None, "distanceStatus": "single_distance"}
 
 
-def parse_runna_ical(text: str, now: datetime | None = None) -> dict[str, object]:
+def parse_runna_ical(text: str, now: datetime | None = None, *, for_archive: bool = False) -> dict[str, object]:
     now = now or datetime.now(LOCAL_TZ)
-    events: list[dict[str, object]] = []
+    occurrences = {}
+    incomplete = "END:VCALENDAR" not in text.upper()
     current: dict[str, str] | None = None
     for line in unfold_ical(text):
         if line == "BEGIN:VEVENT":
+            incomplete |= current is not None
             current = {}
             continue
         if line == "END:VEVENT":
@@ -1977,8 +1984,10 @@ def parse_runna_ical(text: str, now: datetime | None = None) -> dict[str, object
             start_line = current.get("DTSTART")
             start, all_day = parse_ical_datetime(start_line or "")
             if start is None:
+                incomplete = True
                 current = None
                 continue
+            incomplete |= 'RRULE' in current or 'EXDATE' in current
             summary = unescape_ical(current.get("SUMMARY", "Runna training"))
             description = unescape_ical(current.get("DESCRIPTION", ""))
             location = unescape_ical(current.get("LOCATION", ""))
@@ -2018,8 +2027,14 @@ def parse_runna_ical(text: str, now: datetime | None = None) -> dict[str, object
                 **distance_details,
                 "isRun": is_run,
             }
-            if (all_day and start.date() >= now.date()) or start >= now:
-                events.append(event)
+            recurrence = current.get("RECURRENCE-ID")
+            identity = (event["uid"], recurrence) if event["uid"] else (None, event["start"], summary)
+            sequence = current.get("SEQUENCE", "0")
+            version = int(sequence) if sequence.isascii() and sequence.isdigit() and len(sequence) < 12 else 0
+            if identity not in occurrences or occurrences[identity][0] <= version:
+                cancelled = current.get("STATUS", "").upper() == "CANCELLED"
+                upcoming = (all_day and start.date() >= now.date()) or start >= now
+                occurrences[identity] = (version, event, recurrence, cancelled, upcoming)
             current = None
             continue
         if current is None or ":" not in line:
@@ -2027,6 +2042,7 @@ def parse_runna_ical(text: str, now: datetime | None = None) -> dict[str, object
         key, value = line.split(":", 1)
         property_name = key.split(";", 1)[0].upper()
         current[property_name] = line if property_name in {"DTSTART", "DTEND"} else value
+    events = [event for _, event, _, cancelled, upcoming in occurrences.values() if upcoming and not cancelled]
     events.sort(key=lambda event: str(event["start"]))
     runs = [event for event in events if event["isRun"]]
     def plan_summary(days: int) -> dict[str, object]:
@@ -2046,6 +2062,10 @@ def parse_runna_ical(text: str, now: datetime | None = None) -> dict[str, object
         "plan7d": plan_summary(7),
         "plan14d": plan_summary(14),
         "allUpcomingRuns": runs,
+        **({"_overviewEvents": [
+            {**event, "recurrenceId": recurrence, "cancelled": cancelled, "sequence": version}
+            for version, event, recurrence, cancelled, _ in occurrences.values()
+        ], "_overviewComplete": not incomplete and current is None} if for_archive else {}),
     }
 
 
@@ -2120,7 +2140,10 @@ def initialize_archive() -> None:
         if had_database:
             with closing(sqlite3.connect(ARCHIVE_PATH, timeout=15)) as current:
                 current_version = int(current.execute("PRAGMA user_version").fetchone()[0])
-            if current_version < _ARCHIVE_SCHEMA_VERSION:
+                needs_overview = not current.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='overview_plan_history'"
+                ).fetchone()
+            if current_version < _ARCHIVE_SCHEMA_VERSION or (current_version == _ARCHIVE_SCHEMA_VERSION and needs_overview):
                 backup_archive()
 
         db = sqlite3.connect(ARCHIVE_PATH, timeout=15)
@@ -2145,6 +2168,12 @@ def initialize_archive() -> None:
                 db.execute(f"PRAGMA user_version={next_version}")
                 db.commit()
                 version = next_version
+            # Additive extension. Older releases can continue reading their own
+            # tables with the same PRAGMA user_version when rolling back the UI.
+            from studio_analytics.overview_calendar import install as install_overview
+            db.execute("BEGIN IMMEDIATE")
+            install_overview(db)
+            db.commit()
         except Exception:
             db.rollback()
             raise
@@ -2637,15 +2666,23 @@ def delete_life_event(event_id: str) -> bool:
         return cursor.rowcount > 0
 
 
+def _activity_rating(db, activity_id: str):
+    return db.execute(
+        """SELECT coalesce(v.manual_rpe,r.rpe),coalesce(r.note,''),r.updated_at
+             FROM activities a LEFT JOIN activity_reviews v USING(activity_id)
+             LEFT JOIN activity_rpe r USING(activity_id)
+            WHERE a.activity_id=? AND coalesce(v.manual_rpe,r.rpe) IS NOT NULL""",
+        (activity_id,),
+    ).fetchone()
+
+
 def read_activity_rpe(activity_id: str) -> dict[str, object]:
     initialize_archive()
     with archive_connection() as db:
         activity = db.execute(
             "SELECT activity_date,name FROM activities WHERE activity_id=?", (activity_id,)
         ).fetchone()
-        row = db.execute(
-            "SELECT rpe,note,updated_at FROM activity_rpe WHERE activity_id=?", (activity_id,)
-        ).fetchone()
+        row = _activity_rating(db, activity_id)
     if activity is None:
         raise KeyError("Aktivnost nije pronađena u lokalnoj arhivi.")
     entry = None if row is None else {
@@ -2706,11 +2743,24 @@ def save_activity_rpe(activity_id: str, payload: object) -> dict[str, object]:
         raise ValueError("Bilješka uz aktivnost mora imati najviše 240 znakova.")
     note = note.strip()
     with archive_connection() as db:
+        db.execute("BEGIN IMMEDIATE")
         activity = db.execute(
             "SELECT activity_date,name FROM activities WHERE activity_id=?", (activity_id,)
         ).fetchone()
         if activity is None:
             raise KeyError("Aktivnost nije pronađena u lokalnoj arhivi.")
+        stored = _activity_rating(db, activity_id)
+        old_rpe, old_note = (stored[0],stored[1]) if stored else (None,"")
+        for key, actual in (("expectedRpe",old_rpe),("expectedNote",old_note),("expectedDate",activity[0])):
+            if key in payload and payload[key] != actual:
+                raise JournalChanged("Zapis aktivnosti se promijenio. Ponovno otvori ocjenu napora.")
+        if "note" not in payload:
+            note = old_note
+        if "rpe" not in payload:
+            rpe = old_rpe
+        # Manual ratings in the workout review and in activity details are one
+        # user decision. Never modify device ratings or the independent feel.
+        db.execute("UPDATE activity_reviews SET manual_rpe=? WHERE activity_id=?", (rpe, activity_id))
         if rpe is None and not note:
             db.execute("DELETE FROM activity_rpe WHERE activity_id=?", (activity_id,))
         else:
@@ -2724,6 +2774,10 @@ def save_activity_rpe(activity_id: str, payload: object) -> dict[str, object]:
                 (activity_id, activity[0], int(rpe), note, updated_at),
             )
     return read_activity_rpe(activity_id)
+
+
+class JournalChanged(Exception):
+    """Another editor changed this day after the form was opened."""
 
 
 def save_daily_journal(payload: object) -> dict[str, object]:
@@ -2756,10 +2810,25 @@ def save_daily_journal(payload: object) -> dict[str, object]:
         raise ValueError("Bilješka mora imati najviše 500 znakova.")
     notes = notes.strip()
     with archive_connection() as db:
+        # A quick check-in edits just three fields. Read, compare and merge in
+        # one write transaction. Only an explicit null clears a hidden rating.
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute(
+            "SELECT rpe,fatigue,soreness,mood,notes,updated_at FROM daily_journal WHERE entry_date=?",
+            (target.isoformat(),),
+        ).fetchone()
+        if "expectedUpdatedAt" in payload and payload["expectedUpdatedAt"] != (previous[5] if previous else None):
+            raise JournalChanged("Dnevnik je u međuvremenu izmijenjen. Učitaj noviji zapis prije spremanja.")
+        if previous:
+            rpe, fatigue, soreness, mood, notes = (
+                value if key in payload else old
+                for key, value, old in zip(("rpe", "fatigue", "soreness", "mood", "notes"),
+                                            (rpe, fatigue, soreness, mood, notes), previous)
+            )
         if all(value is None for value in (rpe, fatigue, soreness, mood)) and not notes:
             db.execute("DELETE FROM daily_journal WHERE entry_date=?", (target.isoformat(),))
         else:
-            updated_at = datetime.now(LOCAL_TZ).isoformat(timespec="seconds")
+            updated_at = datetime.now(LOCAL_TZ).isoformat(timespec="microseconds")
             db.execute(
                 """INSERT INTO daily_journal(entry_date,rpe,fatigue,soreness,mood,notes,updated_at)
                    VALUES(?,?,?,?,?,?,?)
@@ -2770,7 +2839,7 @@ def save_daily_journal(payload: object) -> dict[str, object]:
     return read_daily_journal(target)
 
 
-def persist_runna_plan(events: list[dict[str, object]]) -> int:
+def persist_runna_plan(events: list[dict[str, object]], *, snapshot=None, complete=True) -> int:
     now = datetime.now(LOCAL_TZ).isoformat(timespec="seconds")
     rows = []
     for event in events:
@@ -2790,9 +2859,13 @@ def persist_runna_plan(events: list[dict[str, object]]) -> int:
             1 if event.get("allDay") else 0,
             as_number(event.get("distanceKm")), as_number(low), as_number(high), now, now,
         ))
-    if not rows:
+    if not rows and snapshot is None:
         return 0
     with archive_connection() as db:
+        from studio_analytics.overview_calendar import observe_plans
+        db.execute("BEGIN IMMEDIATE")
+        observe_plans(db, snapshot if snapshot is not None else events, now,
+                      snapshot=snapshot is not None, complete=complete)
         db.executemany(
             """INSERT INTO runna_plan
                (event_key,runna_uid,title,event_date,start_time,all_day,distance_km,
@@ -3030,7 +3103,7 @@ def fetch_runna_schedule() -> dict[str, object]:
         calendar_text = content.decode("utf-8-sig", "replace")
         if "BEGIN:VCALENDAR" not in calendar_text.upper():
             return {"configured": True, "ok": False, "message": "URL nije vratio iCalendar podatke. Provjeri Runna feed URL.", "nextRun": None, "upcomingRuns": []}
-        return parse_runna_ical(calendar_text)
+        return parse_runna_ical(calendar_text, for_archive=True)
     except HTTPError as exc:
         return {"configured": True, "ok": False, "message": f"Runna kalendar nije dostupan (HTTP {exc.code}).", "nextRun": None, "upcomingRuns": []}
     except (URLError, TimeoutError, OSError):
@@ -3039,15 +3112,25 @@ def fetch_runna_schedule() -> dict[str, object]:
 
 def cached_runna_schedule(force_refresh: bool = False) -> dict[str, object]:
     reference_date = iso_today().isoformat()
-    cache_key = "runna:" + hashlib.sha256(RUNNA_ICAL_URL.encode("utf-8")).hexdigest()
+    cache_key = "runna:" + reference_date + ":" + hashlib.sha256(RUNNA_ICAL_URL.encode("utf-8")).hexdigest()
 
     def fetch_payload() -> dict[str, object]:
         schedule = fetch_runna_schedule()
         if not schedule.get("ok"):
+            if _archive_schema_ready:
+                try:
+                    with archive_connection() as db:
+                        db.execute("UPDATE overview_plan_coverage SET complete=-1 WHERE day>=? AND complete=1",
+                                   (reference_date,))
+                except sqlite3.Error:
+                    schedule["archiveWriteOk"] = False
             return {"ok": False, "schedule": schedule}
         all_runs = schedule.pop("allUpcomingRuns", schedule.get("upcomingRuns", []))
+        snapshot = schedule.pop("_overviewEvents", None)
+        complete = schedule.pop("_overviewComplete", False)
         try:
-            schedule["archiveWriteOk"] = persist_runna_plan(all_runs if isinstance(all_runs, list) else []) >= 0
+            schedule["archiveWriteOk"] = persist_runna_plan(all_runs if isinstance(all_runs, list) else [],
+                                                           snapshot=snapshot, complete=complete) >= 0
         except sqlite3.Error:
             schedule["archiveWriteOk"] = False
         return {"ok": True, "data": schedule}

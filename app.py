@@ -123,6 +123,7 @@ class JournalInput(BaseModel):
     soreness: float | None = Field(default=None, ge=0, le=10)
     mood: int | None = Field(default=None, ge=1, le=5)
     notes: str = Field(default="", max_length=500)
+    expectedUpdatedAt: str | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
     def validate_date(self) -> JournalInput:
@@ -152,6 +153,9 @@ class ActivityRpeInput(BaseModel):
 
     rpe: int | None = Field(default=None, ge=0, le=10)
     note: str = Field(default="", max_length=240)
+    expectedRpe: int | None = Field(default=None, ge=0, le=10)
+    expectedNote: str | None = Field(default=None, max_length=240)
+    expectedDate: date | None = None
 
 
 class BloodLabResult(BaseModel):
@@ -433,7 +437,9 @@ def get_journal(date_query: Annotated[str | None, Query(alias="date")] = None) -
 @app.post("/api/journal", tags=["journal"])
 def post_journal(payload: JournalInput) -> dict[str, object]:
     try:
-        return core.save_daily_journal(payload.model_dump(mode="json"))
+        return core.save_daily_journal(payload.model_dump(mode="json", exclude_unset=True))
+    except core.JournalChanged as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except sqlite3.Error as exc:
@@ -479,7 +485,9 @@ def post_activity_rpe(activity_id: str, payload: ActivityRpeInput) -> dict[str, 
     if not activity_id.isascii() or not activity_id.isdigit() or len(activity_id) > 20:
         raise HTTPException(status_code=400, detail="ID aktivnosti nije valjan.")
     try:
-        return core.save_activity_rpe(activity_id, payload.model_dump(mode="json"))
+        return core.save_activity_rpe(activity_id, payload.model_dump(mode="json", exclude_unset=True))
+    except core.JournalChanged as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

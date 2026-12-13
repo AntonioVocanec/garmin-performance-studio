@@ -160,7 +160,7 @@ test('dashboard date change keeps the shell, masks stale cards and retries a fai
   });
   await page.locator('#date').fill(first);
   await expect(page.locator('main.shell')).toHaveAttribute('data-day-load','visible');
-  await expect(page.locator('#today-sleep-duration')).toBeHidden();
+  await expect(page.locator('#day-summary [data-health=sleep]')).toBeHidden();
   await expect(page.locator('.topbar')).toBeVisible();
   await expect(page.getByRole('tab',{name:'Pregled',exact:true})).toBeVisible();
   await expect(page.locator('.dashboard-day-feedback [role=status]')).toBeVisible({timeout:6000});
@@ -169,7 +169,7 @@ test('dashboard date change keeps the shell, masks stale cards and retries a fai
   await expect(retry).toBeVisible();
   fail=false;
   await retry.click();
-  await expect(page.locator('#today-sleep-duration')).toBeVisible();
+  await expect(page.locator('#day-summary [data-health=sleep]')).toBeVisible();
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('aria-busy','false');
 });
 
@@ -281,6 +281,9 @@ test('a same-day stale overview stays visible on refresh failure and retries loc
   await overview.click();
   const shell=page.locator('main.shell');
   await expect(shell).toHaveAttribute('data-day-load','stale');
+  await expect(panel.locator('[data-health=hrv]')).toBeVisible();
+  await expect(panel.locator('[data-health=hrv]')).toContainText('64');
+  await panel.locator('details.ov-more:has(#daily-signals) > summary').click();
   await expect(panel.locator('#today-energy')).toBeVisible();
   await expect(panel.locator('#today-energy')).toHaveText('70');
   await expect(page.locator('#startup-status')).toHaveCount(0);

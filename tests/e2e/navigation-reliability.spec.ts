@@ -33,7 +33,7 @@ test('date and tab changed during dashboard import mount only the current day', 
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
   await page.locator('#dashboard-tab-overview').click();
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state', /ready|stale/);
-  await expect(page.locator('#today-sleep-duration')).toBeVisible();
+  await expect(page.locator('#day-summary [data-health=sleep]')).toBeVisible();
   await expect(page.locator('#date')).toHaveValue('2026-12-05');
   await page.locator('#dashboard-tab-nutrition').click();
   await expect(page.locator('#nutrition-root .nutrition')).toHaveCount(1);
@@ -56,7 +56,7 @@ test('retrying a failed dashboard module starts a new document on today', async 
   await page.locator('.dashboard-day-feedback button').click();
   await expect(page.locator('#startup-status')).toHaveCount(0, {timeout:15000});
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state', /ready|stale/);
-  await expect(page.locator('#today-sleep-duration')).toBeVisible();
+  await expect(page.locator('#day-summary [data-health=sleep]')).toBeVisible();
   await expect(page.locator('#date')).toHaveValue('2026-12-10');
 });
 
@@ -83,6 +83,7 @@ test('closed reports download only when opened and mount just once',async ({page
   await expect.poll(()=>comparisonAssets().filter(a=>a.endsWith('.js')).length).toBe(1);
   await page.locator('#dashboard-tab-overview').click();
   expect(assets.filter(a=>a.includes('/HealthHistory-'))).toHaveLength(0);
+  await page.locator('details.ov-more:has(#daily-signals) > summary').click();
   await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
   await expect(page.locator('#health-history-panel')).toBeVisible();
   await page.locator('#dashboard-tab-performance').click();
@@ -101,7 +102,7 @@ test('HTTP timeout on the selected day can be retried in the same tab',async ({p
   await page.locator('#dashboard-tab-overview').click();
   await page.locator('.dashboard-day-feedback button').click();
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state', /ready|stale/);
-  await expect(page.locator('#today-sleep-duration')).toBeVisible();
+  await expect(page.locator('#day-summary [data-health=sleep]')).toBeVisible();
   await expect(page.locator('main.shell')).not.toHaveAttribute('data-day-load','error');
 });
 

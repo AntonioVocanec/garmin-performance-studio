@@ -1302,6 +1302,17 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(selectedActivityId)rpeDraft={id:selectedActivityId,rpe:$("activity-rpe").value,note:$("activity-rpe-note").value};
   });
   const activityDetailCache=new Map();
+  window.addEventListener("overview:check-rpe-draft",event=>{
+    const id=event.detail?.id;
+    if(id&&(rpeDraft?.id===id||selectedActivityId===id&&$("activity-rpe-save").disabled))event.preventDefault();
+  });
+  window.addEventListener("overview:rpe-saved",event=>{
+    const {activityId:id,entry}=event.detail||{};
+    const cached=activityDetailCache.get(id);
+    if(!cached)return;
+    cached.detail={...cached.detail,localRpe:entry};
+    if(selectedActivityId===id)renderActivityCard(cached.activity,cached.detail,cached.message);
+  });
   let activityRender=0;
   const range=activityRange($("session-pace-pulse"),()=>{
     const row=activityDetailCache.get(selectedActivityId);
@@ -1498,9 +1509,18 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   $("correlation-y").addEventListener("change",()=>{selectedCorrelationY=$("correlation-y").value;if(selectedCorrelationY===selectedCorrelationX)selectedCorrelationX=correlationMetricDefs.find(metric=>metric.key!==selectedCorrelationY)?.key||selectedCorrelationX;renderCorrelationEngine()});
   const journalSection=$("daily-check-in");
   let journalDraft=takeToday('journal-form');
+  let journalVersion=null;
+  window.addEventListener("overview:check-draft",event=>{
+    if(journalDraft?.date===event.detail?.date||$("journal-save").disabled)event.preventDefault();
+  });
+  window.addEventListener("overview:journal-saved",event=>{
+    if(event.detail?.date!==dateInput.value)return;
+    journalController?.abort();
+    renderJournal(event.detail);
+  });
   const journalFields=['rpe','fatigue','soreness','mood','notes'];
   $("journal-form").addEventListener("input",()=>{
-    journalDraft={date:dateInput.value,fields:Object.fromEntries(journalFields.map(key=>[key,$("journal-"+key).value]))};
+    journalDraft={date:dateInput.value,version:journalVersion,fields:Object.fromEntries(journalFields.map(key=>[key,$("journal-"+key).value]))};
   });
   captureToday('journal-form',()=>journalDraft?.date===dateInput.value ? journalDraft : null);
   let eventDraft=null;
@@ -1510,7 +1530,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   });
   const renderJournal=data=>{
     if(data?.date!==dateInput.value)return;
-    checkIn.set({date:data.date,entry:data.entry??null});
+    checkIn.set({date:data.date,entry:data.entry??null,events:data.events??[]});
     if (journalSection.dataset.date !== data.date) {
       $("life-event-form").reset();
       $("life-event-status").textContent="";
@@ -1525,6 +1545,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     latestJournalHistory=history;renderCorrelationEngine();
     $("journal-date-label").textContent=fmtIsoDay(data?.date||dateInput.value);
     const fields=journalDraft?.date===data.date ? journalDraft.fields : entry;
+    journalVersion=journalDraft?.date===data.date && 'version' in journalDraft ? journalDraft.version : entry.updatedAt??null;
     for(const key of journalFields)$("journal-"+key).value=fields[key]??"";
     const status=$("journal-status");status.className="journal-status";status.textContent=entry.updatedAt?"Spremljeno lokalno · "+fmtDateTime(entry.updatedAt):"Za ovaj datum nema unosa. Prazno spremanje briše zapis.";
     renderPairLineChart("journal-fatigue-chart",history,"fatigue","soreness",chartColors.blue,chartColors.plum,"Umor","Bolnost","Dnevnička ocjena umora i bolnosti",{sourceLabel:"Dnevnik",unit:"ocjena"});
@@ -1767,8 +1788,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(journalController)journalController.abort();
     try{
       const submitted=journalDraft;
-      const data=await saveJournal(payload);
+      const data=await saveJournal({...payload,expectedUpdatedAt:journalVersion});
       if(journalDraft===submitted)journalDraft=null;
+      else if(journalDraft?.date===target)journalDraft.version=data.entry?.updatedAt??null;
       if(dateInput.value===target)renderJournal(data);else await loadJournal(dateInput.value);
     }catch(error){$("journal-status").className="journal-status error";$("journal-status").textContent=error.message}
     finally{button.disabled=false}
@@ -1821,7 +1843,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     // to the same date from the dashboard cache.
     if(secondaryDates.get("journal")!==target)secondaryDates.delete("journal");
     const detailsVisible=view==="overview" && $("overview-details").open;
-    const concept=$("dashboard-view-overview").hasAttribute("data-concept") || new URLSearchParams(location.search).has("pregled");
+    const concept=$("dashboard-view-overview").hasAttribute("data-concept");
     if(view==="overview")jobs.push(["skin",loadSkinTemperature]);
     if(view==="performance" || view==="lab" || (detailsVisible && $("measurements-disclosure").open))jobs.push(["profile",loadGarminProfile]);
     if((view==="overview" && concept) || (detailsVisible && ($("journal-sources-disclosure").open || $("advanced-analytics-disclosure").open)))jobs.push(["journal",loadJournal]);

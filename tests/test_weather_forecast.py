@@ -80,3 +80,48 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(result["current"]["daylight"], 0)
         self.assertEqual(result["days"][1]["hours"][0]["direction"], 180)
         self.assertIsNone(result["days"][0]["hours"][0]["temp"])
+
+    def test_eighth_day_and_extended_forecast_keep_partial_hourly_data(self):
+        data = sample(self.start)
+        last = (self.start + timedelta(days=7)).isoformat()
+        for field, values in data["daily"].items():
+            values.append(last if field == "time" else 0)
+        data["hourly"] = {
+            "time": [last+"T09:00", last+"T10:00", last+"T11:00"],
+            "wind_gusts_10m": [19, -1], "relative_humidity_2m": [89, 200, 0],
+            "apparent_temperature": [-4, None, 2],
+        }
+        data["current"] = {"time": self.start.isoformat()+"T09:30", "wind_gusts_10m": 0}
+        self.http.side_effect = lambda *a, **kw: BytesIO(json.dumps(data).encode())
+        result = self.cache.get()
+        url = self.http.call_args.args[0]
+        self.assertIn("forecast_days=8", url)
+        for name in ("relative_humidity_2m", "apparent_temperature", "wind_gusts_10m"):
+            self.assertIn(name, url)
+        self.assertEqual(len(result["days"]), 8)
+        self.assertEqual(result["days"][7]["date"], last)
+        self.assertEqual(result["current"]["gust"], 0)
+        self.assertEqual([(h['feels'], h['humidity'], h['gust']) for h in result["days"][7]["hours"]],
+                         [(-4, 89, 19), (None, None, None), (2, 0, None)])
+
+    def test_last_day_must_follow_previous_date(self):
+        data = sample(self.start)
+        for values in data["daily"].values():
+            values.append(values[-1])
+        self.http.side_effect = lambda *a, **kw: BytesIO(json.dumps(data).encode())
+        with self.assertRaises(weather.ForecastUnavailable):
+            self.cache.get()
+
+    def test_repeated_hour_never_overwrites_current_rain_with_an_ambiguous_value(self):
+        self.at(2, 15, day=25)
+        data = sample(self.start + timedelta(days=1))
+        data["current"] = {"time": "2026-10-25T02:15", "temperature_2m": 10}
+        data["hourly"] = {
+            "time": ["2026-10-25T02:00", "2026-10-25T02:00", "2026-10-25T03:00",
+                     "2026-10-25T24:00", "2026-10-25T11:99", "2026-10-25"],
+            "precipitation_probability": [12, 17, 0, 80, 90, 99],
+        }
+        self.http.side_effect = lambda *a, **kw: BytesIO(json.dumps(data).encode())
+        result = self.cache.get()
+        self.assertIsNone(result["current"]["rain"])
+        self.assertEqual([hour["rain"] for hour in result["days"][0]["hours"]], [12, 17, 0])

@@ -1,0 +1,225 @@
+<script lang="ts">
+  import {onMount,tick,untrack} from 'svelte';
+  import {type Snapshot, archived,changeDate,dateText,fmt,shift} from './day';
+  import type {OverviewHealth} from '../lib/overviewHealth';
+  import {overviewTraining} from '../lib/overviewTraining';
+  import {cards,catalog,readProfiles,saveProfiles,layoutQuery,toggle,jump,type Card,type Device,type Profiles} from './presentation';
+  import {hhmm} from './signalsV1';
+  import {connectTraining,calendar,planChoices,pickedPlan,headerDay,durationRange} from './trainingV1';
+  import V1Journal from './V1Journal.svelte';
+  import V1Preferences from './V1Preferences.svelte';
+  import V1Summary from './V1Summary.svelte';
+  import V1Signals from './V1Signals.svelte';
+  import V1Plan from './V1Plan.svelte';
+  import V1Goals from './V1Goals.svelte';
+  import V1Week from './V1Week.svelte';
+  import V1Flow from './V1Flow.svelte';
+  import V1Weather from './V1Weather.svelte';
+  import Measurements from './Measurements.svelte';
+  import Mark from './Mark.svelte';
+  import './v1.css';
+
+  let {s,h}:{s:Snapshot;h:OverviewHealth}=$props();
+  const day=$derived(s.payload.date);
+  const t=$derived(overviewTraining(s.payload,s.today,$archived));
+  const future=$derived(day>s.today);
+  const media=window.matchMedia(layoutQuery);
+  const initial=readProfiles();
+  let time=$state(hhmm(Date.now()));
+  let profiles=$state<Profiles>(initial.profiles);
+  let persisted=$state(initial.available);
+  let device=$state<Device>(media.matches?'mobile':'desktop');
+  const profile=$derived(profiles[device]);
+  let revealed=$state<Card[]>([]);
+  const agenda=$derived(planChoices(t,$calendar).filter(p=>p.date===day));
+  const measurements=$derived(Object.values(h.coverage).some(v=>v!=='missing'));
+  const movement=$derived([s.movement?.steps,s.movement?.minutes,h.hydrationMl,s.calories?.active].some(v=>v!=null));
+  const load=$derived(Boolean(t.status.label||t.status.focus||t.status.acute!=null||t.status.chronic!=null||t.status.ratio!=null||t.week.count));
+  const eligible=(key:Card)=>{
+    if(key==='ciljevi')return !future&&(movement||revealed.includes(key));
+    if(key==='mjerenja')return !future&&(measurements||movement||revealed.includes(key));
+    if(key==='opterecenje')return !future&&(load||revealed.includes(key));
+    return true;
+  };
+  const titleOf=(key:Card)=>future&&key==='tijek'?'Raspored dana':catalog[key][0];
+  const visible=$derived(profile.order.filter(k=>eligible(k)&&(!profile.hidden.includes(k)||revealed.includes(k))));
+  let editor:V1Preferences;
+  let journal:V1Journal;
+  let menu:HTMLDialogElement;
+  let note=$state('');
+  let dismiss:number;
+  const moreLinks=[
+    ['overview-details','Detalji i oporavak'],['training-decision','Izvještaj o treningu'],
+    ['daily-check-in','Dnevnik i životni događaji'],['data-sources','Izvori i osvježavanje']
+  ];
+  const slots=$derived.by(()=>{
+    const result=new Map<Card,{column:string;row:string}>();
+    let row=1;
+    for(let i=0;i<visible.length;i++){
+      const key=visible[i];
+      const next=visible[i+1];
+      if(key==='tijek'&&!future&&h.batteryPoints.length>1&&!profile.collapsed.includes(key)&&next&&visible.slice(i+1).every(k=>['ciljevi','mjerenja','vrijeme','opterecenje'].includes(k))){
+        result.set(key,{column:'1',row:row+' / span '+(visible.length-i-1)});
+        for(const v of visible.slice(i+1))result.set(v,{column:'2',row:String(row++)});
+        break;
+      }
+      if(!next||key==='tjedan'||next==='tjedan'||profile.collapsed.includes(key)||profile.collapsed.includes(next)){
+        result.set(key,{column:'1 / -1',row:String(row++)});
+      }else{
+        result.set(key,{column:'1',row:String(row)});
+        result.set(next,{column:'2',row:String(row++)}); i++;
+      }
+    }
+    return result;
+  });
+  const notify=(text:string)=>{
+    clearTimeout(dismiss);note=text;
+    dismiss=window.setTimeout(()=>note='',4200);
+  };
+  function save(){
+    persisted=saveProfiles(profiles);
+    if(!persisted)notify('Pohrana nije dostupna. Raspored vrijedi do ponovnog učitavanja.');
+  }
+  function apply(next:Profiles){
+    profiles=next;revealed=[];save();
+    if(persisted)notify('Raspored Pregleda je spremljen.');
+  }
+  function fold(key:Card){
+    profile.collapsed=toggle(profile.collapsed,key);
+    if(profile.remember)save();
+  }
+  async function reveal(e:Event){
+    const detail=(e as CustomEvent).detail;
+    const k=detail?.key as Card;
+    if(!cards.includes(k)||(future&&!eligible(k)))return;
+    if(!visible.includes(k))revealed=[...revealed,k];
+    if(profile.collapsed.includes(k))fold(k);
+    await tick();
+    if(!detail.nav)document.getElementById(catalog[k][2])?.scrollIntoView({block:'start',behavior:profile.reduce?'instant':'auto'});
+  }
+  function foldBar(){profile.folded=!profile.folded;save()}
+  function more(){menu.showModal();menu.scrollTop=0}
+  $effect(()=>{
+    const snapshot=s;
+    return untrack(()=>connectTraining(snapshot));
+  });
+  $effect(()=>{
+    window.dispatchEvent(new CustomEvent('overview:bar',{detail:{
+      folded:profile.folded,hidden:cards.filter(k=>!visible.includes(k)).map(k=>catalog[k][2]),reduce:profile.reduce
+    }}));
+  });
+  onMount(()=>{
+    const resize=()=>{device=media.matches?'mobile':'desktop';revealed=[]};
+    media.addEventListener('change',resize);
+    window.addEventListener('overview:jump',reveal);
+    window.addEventListener('overview:more',more);
+    window.addEventListener('overview:fold',foldBar);
+    const timer=window.setInterval(()=>time=hhmm(Date.now()),15000);
+    const key=cards.find(k=>location.hash==='#'+catalog[k][2]);
+    if(key)jump(key);
+    return ()=>{
+      clearInterval(timer);clearTimeout(dismiss);
+      media.removeEventListener('change',resize);
+      window.removeEventListener('overview:jump',reveal);
+      window.removeEventListener('overview:more',more);
+      window.removeEventListener('overview:fold',foldBar);
+    };
+  });
+</script>
+
+<div class="v1" data-density={profile.density} data-device={device} class:reduce={profile.reduce}>
+  <div id="v1-dialog-root" style="display:contents"></div>
+  <div class="v1-tools">
+    <div class="v1-date">
+      <button class="v1-icon" aria-label="Prethodni dan" onclick={()=>changeDate(shift(day,-1))}><Mark name="left"/></button>
+      <time datetime={day}>{dateText(day,true)}</time>
+      <button class="v1-icon" aria-label="Sljedeći dan" onclick={()=>changeDate(shift(day,1))}><Mark name="right"/></button>
+      {#if day===s.today}<small>{time}</small>{:else}<button class="v1-link" onclick={()=>changeDate(s.today)}>Danas</button>{/if}
+    </div>
+    <div class="v1-actions">
+      <button id="v1-prefs" aria-label="Prilagodi Pregled" class="v1-link" onclick={()=>editor.open()}><Mark name="sliders"/><span>Prilagodi</span></button>
+      <button class="v1-icon" aria-label="Sve kartice i detalji" onclick={more}><Mark name="more"/></button>
+    </div>
+  </div>
+  {#if !visible.length}<button class="v1-link" onclick={more}>Odaberi karticu za prikaz <Mark name="right"/></button>{/if}
+  <div class="v1-grid">
+    {#each profile.order as key (key)}
+      {@const [,icon,id]=catalog[key]}
+      {@const title=titleOf(key)}
+      {@const closed=profile.collapsed.includes(key)}
+      {@const place=slots.get(key)}
+      <div {id} data-card={key} data-nav-group={id} hidden={!place} class="v1-card" class:closed
+        style:grid-row={place?.row} style:grid-column={place?.column}>
+        <button class="v1-fold" aria-label={(closed?'Otvori · ':'Sklopi · ')+title} aria-expanded={!closed} aria-controls={id+'-panel'} onclick={()=>fold(key)}>
+          {#if closed}<span><Mark name={icon}/>{title}</span>{/if}
+          <Mark name={closed?'down':'up'}/>
+        </button>
+        <article class="v1-body" id={id+'-panel'} aria-label={title} hidden={closed}>
+          {#if key==='sazetak'}
+            <V1Summary {s} {h} {t} {time} write={()=>journal.open()}/>
+            {#if !future}<V1Signals {s} metrics={profile.metrics} days={profile.days}/>{/if}
+          {:else if key==='trening'}<V1Plan {s}/>
+          {:else if key==='tjedan'}<V1Week {s}/>
+          {:else if key==='vrijeme'}<V1Weather {s}/>
+          {:else if future&&key==='tijek'}
+            <h2 class="v1-heading">Raspored dana</h2>
+            <p class="v1-note">{dateText(day,true)} · Runna</p>
+            {#each agenda as entry}
+              <button class="v1-agenda" onclick={()=>{pickedPlan.set(entry.key);jump('trening')}}>
+                <strong>{entry.time||'Bez satnice'}</strong>
+                <span>{entry.title}<small>{[entry.km?fmt(entry.km,' km',2):'',entry.minSeconds?durationRange(entry):''].filter(Boolean).join(' · ')}</small></span><Mark name="right"/>
+              </button>
+            {:else}
+              <p>{headerDay($calendar)?.planCoverage==='complete'?'Za odabrani dan nema zakazanih treninga.':'Za odabrani dan nema potvrđenog rasporeda.'}</p>
+            {/each}
+            <button class="v1-link" onclick={()=>jump('vrijeme')}>Provjeri uvjete <Mark name="down"/></button>
+          {:else if !future}
+            {#if key==='tijek'}<V1Flow {s}/>
+            {:else if key==='ciljevi'}<V1Goals {s} {h}/>
+            {:else if key==='mjerenja'}
+              <h2 class="v1-heading">Mjerenja dana</h2>
+              <div class="ov"><Measurements {h} {s}/></div>
+            {:else if key==='opterecenje'}
+              <div class="v1-kicker"><Mark name="flag"/>Trenažno opterećenje</div>
+              <h2 class="v1-heading">{t.status.label||'Status nije dostupan'}</h2>
+              {#if t.status.focus}<p class="v1-note">{t.status.focus}</p>{/if}
+              <dl class="v1-load">
+                <div><dt>Akutno</dt><dd>{fmt(t.status.acute)}</dd></div>
+                <div><dt>Kronično</dt><dd>{fmt(t.status.chronic)}</dd></div>
+                <div><dt>ACWR</dt><dd>{fmt(t.status.ratio,'',2)}</dd></div>
+              </dl>
+              <p class="v1-note">Trčanje · 7 dana{t.partial?' · dio zapisa':''}</p>
+              <dl class="v1-load">
+                <div><dt>Trčanja</dt><dd>{fmt(t.week.count)}</dd></div>
+                <div><dt>Udaljenost</dt><dd>{fmt(t.week.km,' km',2)}</dd></div>
+                <div><dt>Opterećenje</dt><dd>{fmt(t.week.load)}</dd></div>
+              </dl>
+              <div class="v1-actions">
+                <a class="v1-link" href="#training-load">Trening &amp; Load <Mark name="arrow"/></a>
+                <a class="v1-link" href="#running-comparison">Usporedba <Mark name="arrow"/></a>
+                <a class="v1-link" href="#performance-plan">Plan <Mark name="arrow"/></a>
+              </div>
+            {/if}
+          {/if}
+        </article>
+      </div>
+    {/each}
+  </div>
+  <V1Preferences bind:this={editor} {profiles} current={device} {persisted} save={apply}/>
+  <V1Journal bind:this={journal} date={day} {notify}/>
+  <dialog class="v1-sheet" bind:this={menu} aria-labelledby="v1-more-heading">
+    <header class="v1-modal-head"><h2 id="v1-more-heading">Sve kartice i detalji</h2><button class="v1-icon" aria-label="Zatvori popis" onclick={()=>menu.close()}><Mark name="close"/></button></header>
+    <div class="v1-modal-body v1-more">
+      {#each profile.order.filter(eligible) as key}
+        <button onclick={()=>{menu.close();jump(key)}}><Mark name={catalog[key][1]}/>{titleOf(key)}
+          {#if !visible.includes(key)}<small>Privremeno prikaži</small>{:else if profile.collapsed.includes(key)}<small>Otvori</small>{/if}<Mark name="right"/>
+        </button>
+      {/each}
+      {#each moreLinks as [id,title]}
+        {#if !future||id==='data-sources'}<a href={'#'+id} onclick={()=>menu.close()}>{title}<Mark name="arrow"/></a>{/if}
+      {/each}
+    </div>
+    <footer class="v1-modal-foot"><button class="v1-link" onclick={()=>{menu.close();editor.open()}}><Mark name="sliders"/>Prilagodi Pregled</button></footer>
+  </dialog>
+  <div class="v1-toast" role="status" hidden={!note}>{note}</div>
+</div>

@@ -1,5 +1,5 @@
 import {mount} from 'svelte';
-import {chosenConcept} from './day';
+import {chosenConcept, useOverviewV1} from './day';
 import Overview from './Overview.svelte';
 
 // Keep each existing renderer and its event handlers alive. Details are folded
@@ -10,8 +10,8 @@ export function mountOverview() {
   const today = document.getElementById('overview-today')!;
   const target = document.createElement('div');
   target.id = 'day-studio';
-  if (concept) {
-    panel.dataset.concept = concept;
+  if (concept || useOverviewV1()) {
+    panel.dataset.concept = concept ?? 'v1';
     today.prepend(target);
     for (const [id,label] of [
       ['overview-hero','Garminovi dnevni signali'],
@@ -31,5 +31,5 @@ export function mountOverview() {
       if ((hash && section.contains(hash)) || (id==='training-plan' && location.hash==='#training-decision')) disclosure.open = true;
     }
   } else today.append(target);
-  mount(Overview, {target, props:{concept}});
+  mount(Overview, {target, props:{concept, versionOne: useOverviewV1()}});
 }

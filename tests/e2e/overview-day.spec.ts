@@ -126,7 +126,9 @@ test('Garmin training status distinguishes unproductive and productive feedback'
    return route.fulfill({json:payload});
  });
  await page.goto('/');
+ await page.locator('.ov-more > summary').filter({hasText:'Izvještaj, raspored i prognoza'}).click();
  const status=page.locator('#today-training-status');
+ await expect(status).toBeVisible();
  const statusColor=()=>status.evaluate(el=>getComputedStyle(el).color);
  await expect(status).toHaveText('Neproduktivan');
  await expect(status).toHaveAttribute('data-tone','watch');
@@ -153,7 +155,9 @@ test('weekly imbalance does not imply direction or override missing data',async(
    return route.fulfill({json:payload});
  });
  await page.goto('/');
+ await page.locator('.ov-more > summary').filter({hasText:'Garminovi dnevni signali'}).click();
  const copy=page.locator('#hero-hrv-meaning');
+ await expect(copy).toBeVisible();
  await expect(copy).toContainText('izašao je iz osobnog raspona');
  await expect(copy).not.toContainText(/ispod|iznad/);
  status='LOW';

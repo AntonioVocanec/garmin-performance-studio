@@ -1,5 +1,6 @@
 import {captureOnBackground, takeCheckpoint} from './tabResume';
-import {chosenConcept} from '../overview/day';
+import {chosenConcept,useOverviewV1} from '../overview/day';
+import {cards,catalog} from '../overview/presentation';
 import { nutritionGroups, nutritionGroupFor, nutritionSectionIds } from "./nutritionViews";
 import "./overviewDetails.css";
 
@@ -38,7 +39,8 @@ export function whenDashboardView(view: ViewId, initialize: () => void) {
   checkView();
 }
 
-const scrollBehavior = (): ScrollBehavior => window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+const scrollBehavior = (): ScrollBehavior => window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+  document.querySelector('.quick-nav[data-v1][data-reduce]') ? "instant" : "smooth";
 
 const views: Array<{
   id: ViewId;
@@ -150,6 +152,7 @@ for (const view of views) {
 Object.assign(sectionViews, {
   "training-decision": "overview", "history-window-control": "performance",
 });
+if(useOverviewV1())for(const key of cards)sectionViews[catalog[key][2]]="overview";
 
 export function contentScrollRoot(): HTMLElement {
   return document.getElementById("app-content")!;
@@ -536,10 +539,16 @@ export function initializeDashboardViews(): void {
   }
 
   quickNavLinks.replaceChildren();
+  const v1=useOverviewV1();
+  const mainLinks=[
+    {id:'overview-today',label:'Pregled'}, {id:'day-runna',label:'Trening'},
+    {id:'day-week',label:'Tjedan'}, {id:'day-flow',label:'Tijek'}, {id:'overview-details',label:'Detalji'}
+  ];
   const conceptTargets:Record<string,string> = chosenConcept()
     ? {"training-plan":"day-runna","activity-goals":"day-movement"} : {};
   for (const view of views) {
-    view.links.forEach(link => {
+    const links=v1&&view.id==='overview'?mainLinks:view.links;
+    links.forEach(link => {
       const anchor = document.createElement("a");
       anchor.href = '#' + (conceptTargets[link.id] ?? link.id);
       anchor.dataset.dashboardView = view.id;
@@ -549,9 +558,33 @@ export function initializeDashboardViews(): void {
   }
 
 
+  if(v1){
+    const more=document.createElement('button'),fold=document.createElement('button');
+    more.type=fold.type='button';
+    more.textContent='Više';
+    more.className='v1-all';
+    fold.className='v1-collapse';
+    more.addEventListener('click',()=>window.dispatchEvent(new Event('overview:more')));
+    fold.addEventListener('click',()=>window.dispatchEvent(new Event('overview:fold')));
+    window.addEventListener('overview:bar',e=>{
+      const {hidden,folded,reduce}=(e as CustomEvent).detail;
+      quickNav.toggleAttribute('data-folded',folded);
+      quickNav.toggleAttribute('data-reduce',reduce);
+      fold.setAttribute('aria-expanded',String(!folded));
+      fold.setAttribute('aria-label',folded?'Otvori prečace':'Sklopi prečace');
+      for(const a of quickNavLinks.querySelectorAll<HTMLAnchorElement>('a[data-dashboard-view=overview]')){
+        a.toggleAttribute('data-v1-hidden',hidden.includes(a.hash.slice(1)));
+      }
+      quickNav.append(more,fold);
+    });
+  }
   const revealCollapsedTarget = (targetId: string) => {
     const target = document.getElementById(targetId);
     if (!target) return;
+    if (v1&&target.dataset.card){
+      window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:target.dataset.card,nav:true}}));
+      return;
+    }
     const tabPanel = target.closest<HTMLElement>(".lab-recovery-panel");
     if (tabPanel?.hidden) {
       const tabId = tabPanel.getAttribute("aria-labelledby");
@@ -747,6 +780,7 @@ export function initializeDashboardViews(): void {
     if (activeView !== viewId && main.dataset.activeView) positions.set(activeView, scrollRoot.scrollTop);
     userScrollIntent = false;
     activeView = viewId;
+    quickNav.toggleAttribute('data-v1',v1&&viewId==='overview');
     if (viewId === "performance") initializeDetailViews();
     for (const view of views) {
       const selected = view.id === activeView;

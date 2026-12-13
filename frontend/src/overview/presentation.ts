@@ -1,0 +1,76 @@
+export const catalog = {
+  sazetak: ['Dnevni sažetak', 'home', 'day-summary'],
+  trening: ['Runna trening', 'run', 'day-runna'],
+  tjedan: ['Kalendar treninga', 'calendar', 'day-week'],
+  tijek: ['Tijek dana', 'graph', 'day-flow'],
+  ciljevi: ['Aktivnost i ciljevi', 'dial', 'day-movement'],
+  mjerenja: ['Mjerenja dana', 'pulse', 'day-measurements'],
+  vrijeme: ['Vremenska prognoza', 'sun', 'day-weather'],
+  opterecenje: ['Trenažno opterećenje', 'flag', 'day-load'],
+} as const;
+export type Card = keyof typeof catalog;
+export const indicators = {
+  sleep:['San','moon'], bb:['Body Battery','bolt'], hrv:['Noćni HRV','pulse'],
+  rhr:['Puls u mirovanju','heart'], steps:['Koraci','walk'], stress:['Stres','pulse'], hr:['Zadnji puls','heart']
+} as const;
+export type Indicator = keyof typeof indicators;
+export const cards = Object.keys(catalog) as Card[];
+export const signals = Object.keys(indicators) as Indicator[];
+export type Device = 'mobile' | 'desktop';
+export interface Preference {
+  order:Card[]; hidden:Card[]; metrics:Indicator[]; density:'standard'|'compact';
+  days:number; folded:boolean; collapsed:Card[]; remember:boolean; reduce:boolean;
+}
+export type Profiles = Record<Device,Preference>;
+export const defaultProfile = ():Preference => ({
+  order:[...cards], hidden:[], metrics:signals.slice(0,4), density:'standard', days:1,
+  folded:false, collapsed:[], remember:true, reduce:false
+});
+export const storageKey='performance-studio.overview.v1.layout';
+export const layoutQuery = '(max-width:999px)';
+const allowed = <T>(raw:unknown,keys:T[]):T[] =>
+  Array.isArray(raw) ? [...new Set(raw.filter(key=>keys.includes(key)))] : [];
+export function sanitize(raw?:Partial<Preference>|null):Preference {
+  const keys=allowed(raw?.order,cards);
+  const hidden=allowed(raw?.hidden,cards);
+  const metrics=allowed(raw?.metrics,signals).slice(0,4);
+  return {
+    order:keys.concat(cards.filter(k=>!keys.includes(k))),
+    hidden:hidden.length===cards.length?[]:hidden,
+    metrics:metrics.length?metrics:signals.slice(0,4),
+    density:raw?.density==='compact'?'compact':'standard',
+    days:raw?.days && [1,7,28,90].includes(raw.days)?raw.days:1,
+    folded:raw?.folded===true,remember:raw?.remember!==false,
+    collapsed:raw?.remember===false?[]:allowed(raw?.collapsed,cards), reduce:raw?.reduce===true
+  };
+}
+export function normalize(raw?:Partial<Profiles>|null):Profiles {
+  return {mobile:sanitize(raw?.mobile),desktop:sanitize(raw?.desktop)};
+}
+export function readProfiles():{profiles:Profiles;available:boolean} {
+  let text:string|null=null;
+  try { text=localStorage.getItem(storageKey); }
+  catch { return {profiles:normalize(),available:false}; }
+  try { return {profiles:normalize(text?JSON.parse(text):null),available:true}; }
+  catch { return {profiles:normalize(),available:true}; }
+}
+export function saveProfiles(data:Profiles):boolean {
+  try { localStorage.setItem(storageKey,JSON.stringify(normalize(data)));return true; }
+  catch { return false; }
+}
+export function toggle<T>(items:T[],key:T) {
+  return items.includes(key)?items.filter(t=>t!==key):[...items,key];
+}
+export function move<T>(items:T[],key:T,to:number) {
+  const from=items.indexOf(key);
+  if(from<0 || to<0 || to>=items.length || to===from)return items;
+  const next=items.slice();
+  next.splice(from,1);next.splice(to,0,key);
+  return next;
+}
+export function jump(key:Card){
+  window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key}}));
+}
+export function openIndicator(key:Indicator,days?:number) {
+  window.dispatchEvent(new CustomEvent('overview:indicator',{detail:{key,days}}));
+}

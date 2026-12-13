@@ -1,6 +1,14 @@
 import {test,expect,type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
+async function openHealthHistory(page:Page){
+ await page.goto('/');
+ await page.locator('details.ov-more:has(#daily-signals) > summary').click();
+ await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
+ await expect(page.locator('#lab-recovery-panel-baseline')).toBeVisible();
+ await page.locator('#health-history-panel > summary').click();
+}
+
 test('health history loads a real selected range and exposes gaps and coverage on mobile',async({page})=>{
  await page.setViewportSize({width:390,height:844});await mockDashboardApi(page);
  const ranges:string[]=[];
@@ -8,7 +16,7 @@ test('health history loads a real selected range and exposes gaps and coverage o
   const q=new URL(route.request().url()).searchParams;const start=q.get('start')!,end=q.get('end')!,metric=q.get('metrics')!;ranges.push(start);
   await route.fulfill({json:{ok:true,start,end,rows:[{date:start,[metric]:50,observations:{}},{date:end,[metric]:null,observations:{}}],coverage:{[metric]:{label:'HRV',unit:'ms',source:'Synthetic Garmin',days:1,expectedDays:365,fetchedDays:365,availableStart:start,availableEnd:start,missingDates:[],stale:false}}}});
  });
- await page.goto('/');await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();await page.locator('#health-history-panel > summary').click();
+ await openHealthHistory(page);
  await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('365');
  await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');
  await expect.poll(()=>ranges.length).toBeGreaterThan(0);
@@ -20,6 +28,8 @@ test('overview presents daily signals once and opens visual ranges on demand',as
  await mockDashboardApi(page);
  await page.goto('/');
  const overview=page.locator('#dashboard-view-overview');
+ await expect(overview.locator('.v1-metrics [data-health]:visible')).toHaveCount(4);
+ await expect(overview.locator('#daily-signals')).toBeHidden();
  await expect(overview.locator('#daily-signals article')).toHaveCount(4);
  await expect(overview.locator('#recovery-contributions')).toHaveCount(0);
  await overview.locator('.recovery > summary').click();
@@ -262,7 +272,7 @@ test('late health history responses cannot overwrite a newer range',async({page}
   await new Promise(resolve=>setTimeout(resolve,count===365?20:250));
   await route.fulfill({json:{ok:true,start,end,rows:[{date:start,[metric]:60,observations:{}}],coverage:{[metric]:{label:'HRV',unit:'ms',source:'Synthetic',days:1,expectedDays:count,fetchedDays:count,missingDates:[],availableStart:start,availableEnd:start,stale:false}}}}).catch(()=>{});
  });
- await page.goto('/');await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();await page.locator('#health-history-panel > summary').click();
+ await openHealthHistory(page);
  await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('90');await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('365');
  await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');await page.waitForTimeout(350);await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');
 });

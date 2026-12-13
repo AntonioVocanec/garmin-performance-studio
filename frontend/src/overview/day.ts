@@ -1,5 +1,5 @@
 import {writable} from 'svelte/store';
-import type {DashboardPayload, JournalEntry} from '../lib/api';
+import type {DashboardPayload, JournalEntry, LifeEvent} from '../lib/api';
 import type {overviewActivity} from '../lib/overviewActivity';
 
 export type Concept = 'dan' | 'tijek' | 'trening';
@@ -11,6 +11,11 @@ export const variants = [
 export function chosenConcept(): Concept | undefined {
   const hint = new URLSearchParams(location.search).get('pregled') ?? document.documentElement.dataset.overviewPreview;
   return variants.find(v => v.id === hint)?.id;
+}
+/** Legacy and the three comparison layouts are explicit opt-ins. */
+export function useOverviewV1() {
+  const choice = new URLSearchParams(location.search).get('pregled') ?? document.documentElement.dataset.overviewPreview;
+  return choice !== 'klasicni' && !chosenConcept();
 }
 
 export type Snapshot = {
@@ -24,7 +29,7 @@ export type Snapshot = {
 export const daily = writable<Snapshot | null>(null);
 export const forecast = writable<unknown>(null);
 export const skin = writable<{date:string;currentDeviationC?:number|null;partial?:boolean} | null>(null);
-export const checkIn = writable<{date:string;entry:JournalEntry|null} | null>(null);
+export const checkIn = writable<{date:string;entry:JournalEntry|null;events?:LifeEvent[]} | null>(null);
 export const archived = writable<{date:string;plans:{title:string;distanceKm:number|null;durationMinSeconds:number|null;durationMaxSeconds:number|null;lastSeen?:string|null}[]} | null>(null);
 
 export const fmt = (n: number | null | undefined, unit = '', places = 0) =>

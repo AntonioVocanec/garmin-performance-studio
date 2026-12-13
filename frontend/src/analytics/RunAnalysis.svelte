@@ -4,6 +4,8 @@
  import {viewIsActive} from '../lib/dashboardViews';
  import {dailyRevision,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {analysisTarget} from '../lib/selectedRun';
+ import {daily,useOverviewV1} from '../overview/day';
+ import {overviewTraining} from '../lib/overviewTraining';
  import {diaryCarbContrast} from '../lib/diaryCarbContrast';
  import RunContext from './RunContext.svelte';
  import RunPurpose from './RunPurpose.svelte';
@@ -42,6 +44,11 @@
  const runId=$derived(selected?.run.id??'');
  const runType=$derived(selected?.run.type);
  const reportDay=$derived(report?.date??'');
+ const inOverview=$derived(useOverviewV1() && !!runId && reportDay===date && $daily?.payload.date===reportDay &&
+   overviewTraining($daily.payload,$daily.today).activities.some(w=>w.canAnalyse && w.id===String(runId)));
+ function showInFlow(){
+   window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'tijek',date:reportDay,activityId:String(runId),nav:true}}));
+ }
  let metric=$state('');
  const beltOff=$derived(selected?.run.type==='treadmill_running' && !requestBelt);
  const groups=$derived(beltOff?[]:selected?.groups??[]);
@@ -199,7 +206,10 @@
    <WorkoutSummary name={selected.run.name || 'Trčanje'} date={report.date}
      tempo={pace(selected.run.paceSecondsPerKm)} pulse={metricValue(selected.run.avgHeartRate,'bpm')}
      effort={selected.run.review || selected.run.rpe===null?null:fmt(selected.run.rpe)}>
-     {#snippet action()}<a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:selected!.run}))}>Otvori detalje aktivnosti</a>{/snippet}
+     {#snippet action()}
+      <a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:selected!.run}))}>Otvori detalje aktivnosti</a>
+      {#if inOverview}<a href="#day-flow" style="margin-inline-start:1rem" onclick={showInFlow}>Prikaži u Tijeku dana</a>{/if}
+     {/snippet}
    </WorkoutSummary>
    {#if !beltOff}
     <RunInterpretation showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}

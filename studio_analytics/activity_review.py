@@ -1,5 +1,6 @@
 """Persistent post-workout ratings for one archived activity."""
 from time import time
+from datetime import datetime, timezone
 from fastapi import HTTPException
 
 
@@ -27,6 +28,14 @@ def review(core, key, day, manual=None):
             db.execute("""INSERT INTO activity_reviews(activity_id,manual_rpe,manual_feel) VALUES(?,?,?)
                 ON CONFLICT(activity_id) DO UPDATE SET manual_rpe=coalesce(excluded.manual_rpe,manual_rpe),
                 manual_feel=coalesce(excluded.manual_feel,manual_feel)""",(key,manual.rpe,manual.feel))
+            if manual.rpe is not None:
+                # Preserve the activity note and keep the weekly report in sync.
+                stamp = datetime.now(timezone.utc).isoformat()
+                updated = db.execute("UPDATE activity_rpe SET rpe=?,updated_at=? WHERE activity_id=?",
+                                     (manual.rpe,stamp,key))
+                if not updated.rowcount:
+                    db.execute("INSERT INTO activity_rpe(activity_id,activity_date,rpe,updated_at) VALUES(?,?,?,?)",
+                               (key,str(day),manual.rpe,stamp))
             db.commit()
             return read(db,key,day)
     now = int(time())

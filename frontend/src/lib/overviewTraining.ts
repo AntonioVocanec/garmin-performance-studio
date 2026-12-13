@@ -23,7 +23,7 @@ const sport:Record<string,string> = {
   walking:'Hodanje', cycling:'Biciklizam', indoor_cycling:'Sobni bicikl', hiking:'Planinarenje', strength_training:'Snaga',
 };
 
-function workout(a: Row) {
+export function workout(a: Row) {
   const type = text(a.type).toLowerCase();
   const isSauna = a.isSauna === true || /sauna/i.test(text(a.name) + ' ' + type);
   const isRun = !isSauna && a.isRun !== false && running.has(type);
@@ -93,7 +93,7 @@ function runnaLink(input: unknown) {
   return '';
 }
 
-function plan(raw: Row, archiveDay?: string) {
+export function plan(raw: Row, archiveDay?: string) {
   const date = archiveDay ?? dayOf(raw.date);
   const title = text(raw.title);
   const description = text(raw.description);
