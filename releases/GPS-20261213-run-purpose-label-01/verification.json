@@ -1,0 +1,45 @@
+{
+  "releaseId": "GPS-20261213-run-purpose-label-01",
+  "verifiedAt": "2026-12-13T09:12:22.600357+01:00",
+  "filesPerOrigin": 163,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 3618,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 133,
+  "currentRouteCount": 133,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "4b6cbfafd9d853d91e3466c86bf6f4fcf8c1a0dc",
+  "tests": {
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 9,
+    "firefoxPassed": 9,
+    "webkitPassed": 9,
+    "productionReadOnlyTests": 5,
+    "productionReadOnlyChecks": [
+      "whole-run interpretation and purpose coverage",
+      "fixed cohort, course, weather and profile",
+      "planned interval, restore and local removal",
+      "automatic checks on matching and conflicting blocks",
+      "whole-run question after reload"
+    ],
+    "chromiumViewportWidths": [
+      320,
+      390,
+      768,
+      862,
+      1366
+    ],
+    "physicalDevicesTested": false
+  }
+}
