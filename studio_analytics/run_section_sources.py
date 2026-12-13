@@ -103,7 +103,7 @@ class SectionReader:
         return result
 
     def compare(self, report, offset, length, batch, unknown, *, future=False, match_roles=True,
-                _context=None):
+                _context=None, weather=False):
         from .run_sections import compare_sections, section_window
         from .run_structure import enrich
 
@@ -184,6 +184,9 @@ class SectionReader:
                 row['reason'] = reasons[key]
             elif key not in sources:
                 row['reason'] = 'sectionPending'
+        if weather:
+            from .run_section_weather import attach
+            attach(result,sources,{anchor['id'],*(r['id'] for r in selected)})
         pending = [i//BATCH for i,r in enumerate(ordered) if r['id'] not in sources]
         failed = [i//BATCH for i,r in enumerate(ordered)
                   if r['id'] in sources and not sources[r['id']]['legs']]

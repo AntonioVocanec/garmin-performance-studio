@@ -273,3 +273,48 @@ test('plan to progression to inquiry transfers the measured interval and rejects
   await expect(inquiry.getByLabel('Početak (m)')).toHaveValue('15000');
   await expect(inquiry.getByLabel('Duljina (m)')).toHaveValue('5000');
 });
+
+test('unified conclusion reads watch transitions, preserves selected run and revises historical purpose',async({page},info)=>{
+  let oldIntent:string|null=null;
+  const queries:URLSearchParams[]=[];
+  await page.route('**/api/analytics/run-review?**',route=>route.fulfill({json:{ok:true,activityId,day,
+    actual:[{startMeters:0,endMeters:5000,plannedEnd:5000,kind:'easy',seconds:1600,pace:320,pulse:130},
+      {startMeters:5000,endMeters:15000,plannedEnd:15000,kind:'fast',seconds:2800,pace:280,target:280,pulse:145},
+      {startMeters:15000,endMeters:20500,plannedEnd:20500,kind:'easy',seconds:1760,pace:320,pulse:131}],
+    plan:[],finish:{start:15000,end:20000,partial:false,pair:{day:before(7),pulse:2,pace:1,sleep:-2400,
+      load:2,ascent:0,carbs:null,diary:before(8)}}}}));
+  await page.route('**/api/analytics/run-purpose?**',route=>route.fulfill({json:{ok:true,day,runs:[
+    {id:'123456',name:'Ranija dužina',distance:20700,day:before(7),manual:!!oldIntent,intent:oldIntent??'undecided'}]}}));
+  page.on('request',req=>{if(req.url().includes('training-nutrition?'))queries.push(new URL(req.url()).searchParams)});
+  const {panel}=await setup(page,{known:true});
+  await page.route('**/api/analytics/run-purpose',route=>{
+    const change=route.request().postDataJSON();
+    expect(change.activityId).toBe('123456');
+    expect(change.previous).toBe(oldIntent);
+    oldIntent=change.intent;
+    return route.fulfill({json:{...change,ok:true}});
+  });
+  const result=panel.getByRole('region',{name:'Zaključak o trčanju'});
+  await expect(result).toContainText('Ciljani tempo bloka je ostvaren');
+  await expect(result).toContainText('Usporavanje nakon tog bloka odgovara planu');
+  await expect(result).toContainText('40 min kraći');
+  await expect(result).toContainText('Za ovaj par nema dva potpuna');
+  await result.locator('summary').click();
+  await expect(result.getByRole('button',{name:/Istraži izvedeni blok/})).toHaveCount(3);
+  const old=panel.locator('.prior-purpose');
+  await old.locator('summary').click();
+  await old.getByRole('combobox').selectOption('long');
+  await old.getByRole('button',{name:'Potvrdi',exact:true}).click();
+  await expect(old.locator('article')).toContainText('ručno potvrđeno');
+  await expect(page.locator('#date')).toHaveValue(day);
+  await panel.getByLabel('Samo potvrđene namjene u sažetku').check();
+  await expect.poll(()=>queries.at(-1)?.get('confirmed')).toBe('true');
+  await old.getByRole('button',{name:'Vrati automatski'}).click();
+  await expect(old).toContainText('Nepotvrđena namjena · 1 od 1');
+  for(const width of [320,390,862,1366]){
+    await page.setViewportSize({width,height:950});
+    await result.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+    for(const box of [result,old])expect(await box.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
+    if(width===390)await page.screenshot({path:info.outputPath('conclusion.png')});
+  }
+});

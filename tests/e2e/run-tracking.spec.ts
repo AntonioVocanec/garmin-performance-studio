@@ -284,3 +284,26 @@ test('sync is opt-in, merges local questions, handles conflicts and stops withou
   expect(remote.questions).toHaveLength(2);
   expect(writes).toHaveLength(3);
 });
+
+test('wind and heat share only consented exact interval data and never substitute full route weather',async({page})=>{
+  const questions=['heat','wind'].map(question=>({...sectionQuestion,question,section:{...sectionQuestion.section,weatherConsent:true}}));
+  await page.addInitScript(saved=>localStorage.setItem('gps.run.followup.v2',JSON.stringify({revision:0,questions:saved,sync:false})),questions);
+  let count=0;
+  await page.route('**/api/analytics/run-followups?**',route=>{
+    expect(new URL(route.request().url()).searchParams.get('sectionWeather')).toBe('true');
+    const data=segmentReport(0);
+    const later=segment(5,145);
+    count++;
+    return route.fulfill({json:{...data,anchor:{...data.anchor,section:{...data.anchor.section,weather:{head:-2,temp:0}}},
+      candidates:[{...later,section:{...later.section,weather:count===1?{head:4,temp:7}:null}}]}});
+  });
+  const panel=await setup(page,true);
+  const notice=panel.getByRole('region',{name:'Praćenje pretpostavki'});
+  await notice.getByText(/Povijest provjera/).click();
+  await expect(notice).toContainText('0 → 7 °C');
+  await expect(notice).toContainText('2 → 4 km/h');
+  expect(count).toBe(1);
+  await notice.getByRole('button',{name:'Osvježi uvjete dionice'}).first().click();
+  await expect(notice).toContainText('Nedostaje procjena uvjeta na točnoj dionici');
+  await expect(notice).not.toContainText('0 → 7 °C');
+});

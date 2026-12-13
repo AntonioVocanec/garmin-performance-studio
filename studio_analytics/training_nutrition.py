@@ -70,7 +70,7 @@ def _diary_dates_for_runs(db, first, end):
         """, (str(first-DAY), str(end-2*DAY)))}
 
 
-def select_window(anchor, records, requested, treadmill, diary_dates=frozenset()):
+def select_window(anchor, records, requested, treadmill, diary_dates=frozenset(), confirmed=False):
     # A recorded zero ascent must not bypass the treadmill opt-in.
     if anchor['type'] == 'treadmill_running' and not treadmill:
         records = []
@@ -79,7 +79,8 @@ def select_window(anchor, records, requested, treadmill, diary_dates=frozenset()
     for length in options:
         first = str(date.fromisoformat(anchor['date'])-length*DAY)
         candidates = [r for r in records if r['date'] >= first]
-        matched = [r for r in candidates if compatible_plan(anchor, r)]
+        matched = [r for r in candidates if compatible_plan(anchor, r) and
+                   (not confirmed or all(x.get('plan',{}).get('intent','undecided')!='undecided' for x in (anchor,r)))]
         report = explain(anchor, matched, window=length, treadmill=treadmill)
         dates = [{r['date'] for r in g['accepted']} for g in report['groups']]
         # Compare performance coverage first, then D−1 diary coverage on the
@@ -204,7 +205,7 @@ def context_contrast(current, references):
     return result
 
 
-def training_nutrition_day(db, end, today, treadmill=False, window=None):
+def training_nutrition_day(db, end, today, treadmill=False, window=None, confirmed=False):
     enhanced = window is not None
     limit = WINDOWS[-1] if window == 'auto' else int(window or WINDOW)
     first = end-limit*DAY
@@ -215,7 +216,7 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None):
     anchors = sorted((r for r in records if r['date']==str(end)),
                      key=lambda r:(r.get('startedAt') or '',str(r['id'])),reverse=True)
     diary_dates = _diary_dates_for_runs(db, first, end) if window == 'auto' and anchors else set()
-    results = [select_window(anchor,records,window or WINDOW,treadmill,diary_dates) for anchor in anchors]
+    results = [select_window(anchor,records,window or WINDOW,treadmill,diary_dates,confirmed) for anchor in anchors]
     # Only read nutrition and recovery for the windows actually used.
     span = max((item[0] for item in results), default=WINDOW if window == 'auto' else limit)
     first = end-span*DAY

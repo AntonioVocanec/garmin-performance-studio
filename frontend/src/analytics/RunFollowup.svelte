@@ -17,7 +17,8 @@
  }=$props();
  let open=$state(false),question=$state<Question>('carbs');
  let choice=$state<HTMLSelectElement>();
- let consent=$state(false);
+ let consent=$state(false),weatherConsent=$state(false);
+ const needsWeather=$derived(!!section&&(question==='heat'||question==='wind'));
  const active=$derived($tracking.questions.some(s=>s.id===id&&s.day===day));
  const later=$derived($tracking.questions.some(s=>s.day<day));
  const indoor=$derived(report?.anchor.type==='treadmill_running');
@@ -26,7 +27,7 @@
    sameRoute:!!filters.sectionRoute
  }:undefined);
  const proposed=$derived<Saved>({id,day,question,filters:{...filters,allowUnknown:false},
-   ...(part?{section:part}:{}),...(indoor?{treadmill:true}:{})});
+   ...(part?{section:{...part,...(needsWeather?{weatherConsent:true}:{})}}:{}),...(indoor?{treadmill:true}:{})});
  const validId=$derived(/^[1-9]\d{0,19}$/.test(id));
  const duplicate=$derived(validId&&(!part||validSection(part)&&!weatherQuestion(question)&&!indoor)&&
    $tracking.questions.some(s=>questionKey(s)===questionKey(proposed)));
@@ -55,14 +56,14 @@
    return !item.section||outdoor&&item.section.offsetMeters+item.section.lengthMeters<=total;
  }
  function save(){
-   if(part&&(!consent||issue))return;
+   if(part&&(!consent||issue||(needsWeather&&!weatherConsent)))return;
    void addQuestion(proposed);
-   consent=false;
+   consent=false;weatherConsent=false;
  }
  onMount(()=>{
    async function select(event:Event){
      const key=(event as CustomEvent<Question>).detail;
-     if(!Object.hasOwn(titles,key)||((indoor||part)&&weatherQuestion(key)))return;
+     if(!Object.hasOwn(titles,key)||(indoor&&weatherQuestion(key))||(part&&key==='drift'))return;
      question=key;
      open=true;
      onOpen();
@@ -81,6 +82,7 @@
    <article>
     <p><b>{questionText(s.question,s.filters.metric)}</b> · spremljeno za {s.day}.</p>
     <small>{intervalLabel(s.section)}{s.section?.sameRoute?' · podudarna trasa':''}{s.filters.profile?' · sličan profil':''}</small>
+    {#if s.section?.weatherConsent}<small>Procjena vremena na dionici uključena je do uklanjanja pitanja.</small>{/if}
     {#if s.section&&s.question==='effort'}<small>Osjećaj napora odnosi se na cijelo trčanje.</small>{/if}
     {#if s.question==='carbs'}
      <small>{s.filters.exposure===1?'Dan prije':'Dva prethodna dana'} · {mealLabels[s.filters.meal]??'Svi obroci'}</small>
@@ -122,9 +124,9 @@
     <p>Za praćenje je potrebna potvrđena namjena oba treninga. Za ovaj datum namjena nije poznata.</p>
    {:else}
     <label>Što želiš provjeriti?
-     <select bind:value={question} bind:this={choice}>
+     <select bind:value={question} bind:this={choice} onchange={()=>{weatherConsent=false;consent=false}}>
       {#each Object.entries(titles) as [k,title]}
-       {#if !(indoor||part)||!weatherQuestion(k as Question)}<option value={k}>{title}</option>{/if}
+       {#if !(indoor&&weatherQuestion(k as Question))&&!(part&&k==='drift')}<option value={k}>{title}</option>{/if}
       {/each}
      </select>
     </label>
@@ -147,11 +149,16 @@
      <p>Već se prati {maximum} pitanja. Ukloni staru provjeru za dodavanje nove.</p>
     {:else}
      {#if part}
+      {#if needsWeather}
+       <label class="consent"><input type="checkbox" bind:checked={weatherConsent} aria-label="Dopusti procjenu vremena na dionici"/>
+        <span>Dopuštam da za ovu provjeru Open-Meteo automatski primi datume i područja zaokružena na 0,1°. GPS trag ostaje u Studiju. Uklanjanjem pitanja prestaje dohvat.</span>
+       </label>
+      {/if}
       <label class="consent"><input type="checkbox" bind:checked={consent} aria-label="Dopusti automatsku provjeru dionice"/>
        <span>Dopuštam da Studio pri otvaranju ili osvježavanju analize automatski učita Garminove zapise za ovu dionicu i prvu skupinu kasnijih trčanja. Dodatne zapise učitavam po izboru.</span>
       </label>
      {/if}
-     <button class="btn" disabled={$tracking.busy||!!part&&!consent} onclick={save}>{part?'Spremi praćenje dionice':'Prati sljedeće slično trčanje'}</button>
+     <button class="btn" disabled={$tracking.busy||!!part&&!consent||needsWeather&&!weatherConsent} onclick={save}>{part?'Spremi praćenje dionice':'Prati sljedeće slično trčanje'}</button>
     {/if}
    {/if}
   {/if}

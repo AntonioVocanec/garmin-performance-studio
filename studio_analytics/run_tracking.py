@@ -50,6 +50,7 @@ class TrackingSection(_Input):
     offsetMeters: int = Field(ge=0, le=500000)
     lengthMeters: int = Field(ge=1000, le=500000)
     sameRoute: bool
+    weatherConsent: bool = False
 
 
 class TrackingQuestion(_Input):
@@ -72,8 +73,9 @@ class TrackingQuestion(_Input):
         if self.treadmill and (self.filters.weather or self.filters.profile
                                or self.question in ('heat', 'wind', 'drift')):
             raise ValueError('Za traku odaberi provjeru bez uvjeta na ruti.')
-        if self.section is not None and (self.treadmill or self.filters.weather
-                                        or self.question in ('heat', 'wind', 'drift')):
+        if self.section and self.section.weatherConsent != (self.question in ('heat','wind')):
+            raise ValueError('Za praćenje uvjeta na dionici potrebna je posebna privola.')
+        if self.section is not None and (self.treadmill or self.filters.weather or self.question == 'drift'):
             raise ValueError('Za dionicu odaberi trčanje na otvorenom bez filtra vremena i promjene pulsa.')
         return self
 
@@ -161,11 +163,11 @@ def register_tracking(router, core, sections=None):
                       treadmill: bool = False,
                       offset: int | None = Query(None, alias='offsetMeters', ge=0, le=500000),
                       length: int | None = Query(None, alias='lengthMeters', ge=1000, le=500000),
-                      batch: int = Query(0, ge=0, le=100)):
+                      batch: int = Query(0, ge=0, le=100), sectionWeather: bool = False):
         today = core.iso_today()
         if day.year < 2 or not day <= end <= today:
             raise HTTPException(422, 'Provjeri razdoblje praćenja trčanja.', headers=_PRIVATE)
-        if ((offset is None) != (length is None) or (batch and offset is None)
+        if ((offset is None) != (length is None) or ((batch or sectionWeather) and offset is None)
                 or (offset is not None and treadmill)):
             raise HTTPException(422, 'Za dionicu zadaj početak i duljinu na otvorenom.', headers=_PRIVATE)
         if offset is not None and sections is None:
@@ -186,6 +188,6 @@ def register_tracking(router, core, sections=None):
         # only checks later activities of confirmed matching intent. Each
         # saved question can then filter the same data by route or profile.
         try:
-            return sections.compare(report, offset, length, batch, False, future=True)
+            return sections.compare(report, offset, length, batch, False, future=True, **({"weather":True} if sectionWeather else {}))
         except ValueError as exc:
             raise HTTPException(422, 'Provjeri duljinu i početak spremljene dionice.', headers=_PRIVATE) from exc

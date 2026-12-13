@@ -72,6 +72,12 @@ class RunTrackingTests(unittest.TestCase):
         self.assertEqual(winner.json()['revision'], 1)
         self.assertEqual(self.client.get(URL).json(), winner.json())
 
+    def test_section_weather_must_be_separately_authorized(self):
+        section=dict(offsetMeters=200,lengthMeters=1000,sameRoute=False,weatherConsent=True)
+        for q in ['carbs','drift']:
+            self.assertEqual(self.save(saved(q,section=section)).status_code,422)
+        self.assertEqual(self.save(saved('heat',section=section),saved('wind',section=section)).status_code,200)
+
     def test_section_tracks_exact_integer_distance_and_selected_profile(self):
         first = dict(offsetMeters=0, lengthMeters=3000, sameRoute=False)
         second = dict(offsetMeters=1000, lengthMeters=2000, sameRoute=True)

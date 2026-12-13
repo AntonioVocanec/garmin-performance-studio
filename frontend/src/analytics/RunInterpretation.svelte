@@ -2,10 +2,12 @@
  import {hoursMinutes,numberText as fmt} from '../lib/analyticsApi';
  import {carbContrast,linkedPerformance,logged,shortDay,type Group,type Food,type Usual,type Run,type ContextContrast} from '../lib/trainingFuel';
 
+ import RunConclusion from './RunConclusion.svelte';
  import {distinctCarbs} from '../lib/runEvidence';
  import type {SharedConditions} from './RunConditions.svelte';
 
- let {showComparisons,showSections,priorRuns,longerRuns,days,openDiary,group,food,usual,sleep,load,covered,mixed,run,insight}:{
+ let {refresh,inspect,showComparisons,showSections,priorRuns,longerRuns,days,openDiary,group,food,usual,sleep,load,covered,mixed,run,insight}:{
+   refresh:number;inspect:(start:number,len:number)=>void;
    showSections:()=>void;priorRuns?:number;longerRuns?:number;days:number;openDiary:(day:string)=>void;
    showComparisons:()=>void;run:Run;insight:SharedConditions|null;group?:Group;food:Food;usual?:Usual;sleep:number|null;
    load:number|null;covered:boolean;mixed:boolean;
@@ -62,8 +64,12 @@
 </script>
 
 <aside aria-label="Zajedničko tumačenje">
+ {#key run.id}
+  <RunConclusion {run} {group} {refresh} {inspect} {openDiary} {sleep} load={covered?load:null} insight={halves}
+    carbGap={contrast&&!estimated?baseline?.delta??null:null} matchedDays={comparable} eligible={!!linked&&comparable&&!estimated}/>
+ {/key}
  <div aria-live="polite" aria-atomic="true">
-  <div class="fuel-label">UH dan prije · {shortDay(food.date)} <span>{pace?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu'}</span></div>
+  <div class="fuel-label">Cijela trčanja · UH dan prije · {shortDay(food.date)} <span>{pace?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu'}</span></div>
   <h4>{headline}</h4>
   {#if baseline?.reference!=null && baseline.delta!=null}
    <p><b>{fmt(amount.value)} g</b> · {#if above || below}<b>{fmt(Math.abs(baseline.delta))} g {above?'više':'manje'} od medijana</b>{:else}jednako medijanu{/if}

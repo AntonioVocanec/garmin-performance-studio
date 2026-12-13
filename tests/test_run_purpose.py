@@ -236,6 +236,22 @@ class PurposeApiTests(unittest.TestCase):
     def save(self, intent, previous=None, **extra):
         return self.client.put(PURPOSE, json={**PARAMS, 'intent': intent, 'previous': previous, **extra})
 
+    def test_prior_intents_are_reversible_without_changing_selected_date(self):
+        def history():
+            res=self.client.get(PURPOSE,params={'day':DAY})
+            self.assertIn('no-store',res.headers['cache-control'])
+            return res.json()['runs']
+        self.assertEqual([r['id'] for r in history()],['121'])
+        args=dict(day='2026-03-29',activityId='121',intent='long',previous=None)
+        self.assertEqual(self.client.put(PURPOSE,json=args).status_code,200)
+        self.assertEqual(history()[0]['intent'],'long')
+        self.assertFalse(self.plan()['manual'])
+        self.assertEqual(self.client.put(PURPOSE,json=dict(args,intent=None,previous='long')).status_code,200)
+        self.assertEqual(history()[0]['intent'],'tempo')
+        result=self.client.get('/api/analytics/run-review',params=PARAMS)
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json()['actual'],[])
+
     def test_manual_override_survives_reload_filters_history_and_restores_original(self):
         remember()
         original = self.plan()

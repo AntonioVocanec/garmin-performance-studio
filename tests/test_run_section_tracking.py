@@ -74,6 +74,16 @@ class FollowupSectionTests(unittest.TestCase):
         return self.client.get('/api/analytics/run-followups',
                                params={k:v for k,v in query.items() if v is not None})
 
+    def test_section_weather_is_bounded_and_opt_in(self):
+        with patch('studio_analytics.run_section_weather.conditions',return_value=dict(temp=0,head=-2)) as air:
+            self.get()
+            air.assert_not_called()
+            self.assertEqual(self.get(sectionWeather=True,offsetMeters=None,lengthMeters=None).status_code,422)
+            data=self.get(sectionWeather=True).json()
+            self.assertEqual(data['anchor']['section']['weather'],dict(temp=0,head=-2))
+            self.assertLessEqual(air.call_count,6)
+            self.assertNotIn('weather',self.get().json()['anchor']['section'])
+
     def test_exact_window_shorter_total_no_whole_averages_and_batch_cache(self):
         response = self.get()
         self.assertEqual(response.status_code, 200)

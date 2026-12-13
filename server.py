@@ -488,6 +488,24 @@ def safe_call(
     return cached_call(cache_key, read_source, force_refresh)
 
 
+def run_intervals(activity_id):
+    """Read only the ordered interval fields needed for completed-run review."""
+    def fetch():
+        if not _external_reads.acquire(timeout=DASHBOARD_SOURCE_BUDGET):
+            return {"ok": False, "status": 503}
+        try:
+            response = _get_garmin_connect_client().get_activity_typed_splits(activity_id)
+            keys = ("startTimeGMT", "endTimeGMT", "type", "distance", "duration", "averageHR")
+            rows = [{key: row.get(key) for key in keys} for row in response["splits"]]
+            return {"ok": True, "data": {"activityId": response["activityId"], "splits": rows}}
+        except Exception as exc:
+            _native_limit(exc)
+            return {"ok": False, "status": 503}
+        finally:
+            _external_reads.release()
+    return cached_call("garmin-connect-intervals:" + str(activity_id), fetch)
+
+
 def _native_limit(exc):
     response = getattr(exc, "response", None)
     if getattr(exc, "status", None) == 429 or getattr(response, "status_code", None) == 429 or "TooManyRequests" in type(exc).__name__:

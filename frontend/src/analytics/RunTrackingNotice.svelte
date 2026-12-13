@@ -20,6 +20,7 @@
  const tracked=$derived($tracking.questions.filter(s=>s.day<end));
  function query(s:Saved){
    return String(new URLSearchParams({day:s.day,activityId:s.id,end,...(s.treadmill?{treadmill:'true'}:{}),
+     ...(s.section?.weatherConsent?{sectionWeather:'true'}:{}),
      ...(s.section?{offsetMeters:String(s.section.offsetMeters),lengthMeters:String(s.section.lengthMeters)}:{})}));
  }
  // One archive read per baseline, including when several questions share the same run.
@@ -176,6 +177,12 @@
     <article>
      <b>{questionText(s.question,s.filters.metric)}?</b>
      <small>{intervalLabel(s.section)}{s.section?.sameRoute?' · podudarna trasa':''}{s.filters.profile?' · sličan profil':''}</small>
+     {#if s.section?.weatherConsent}
+      <small>Open-Meteo · procjena za dionicu. Pozitivni vjetar puše u prsa, negativni u leđa. Uklanjanjem pitanja prestaje automatski dohvat.</small>
+      {#if report?.section}
+       <button class="btn" disabled={batchState[entry.search]==='busy'} onclick={()=>more(entry.search,report!.section!.batch)}>Osvježi uvjete dionice</button>
+      {/if}
+     {/if}
      {#if s.section&&s.question==='effort'}<small>Osjećaj napora opisuje cijelo trčanje. Tempo i puls odnose se na dionicu.</small>{/if}
      <small>Polazište {s.day} · {end>=entry.until?'završeno':'prati se'} do {entry.until}</small>
      {#if s.question==='carbs'}

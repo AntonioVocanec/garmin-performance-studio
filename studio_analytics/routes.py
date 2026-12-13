@@ -177,7 +177,7 @@ def create_router(core,detail_loader=None,detail_paths=None):
             return recovery_history(db,end,days,core.iso_today())
 
     @router.get('/training-nutrition')
-    def training_nutrition(day:date,treadmill:bool=False,window:str|None=None):
+    def training_nutrition(day:date,treadmill:bool=False,window:str|None=None,confirmed:bool=False):
         if window not in (None, 'auto', '7', '28', '56', '84'):
             raise HTTPException(422,'Odaberi automatsko razdoblje ili 7, 28, 56 ili 84 dana.')
         check(day)
@@ -185,7 +185,7 @@ def create_router(core,detail_loader=None,detail_paths=None):
         from .training_nutrition import training_nutrition_day
         with core.archive_connection() as db:
             if not db.in_transaction: db.execute('BEGIN')
-            return training_nutrition_day(db,day,core.iso_today(),treadmill,window)
+            return training_nutrition_day(db,day,core.iso_today(),treadmill,window,confirmed)
 
     @router.get('/run-evidence')
     def run_evidence_history(response: Response, day: date,
@@ -209,7 +209,7 @@ def create_router(core,detail_loader=None,detail_paths=None):
                      activity_id: str = Query(alias='activityId', pattern=r'^[1-9][0-9]{0,19}$'),
                      days: int = 28, offset: int = Query(0, alias='offsetMeters', ge=0, le=500000),
                      length: int | None = Query(None, alias='lengthMeters', ge=1000, le=500000),
-                     batch: int = Query(0, ge=0, le=100), unknown: bool = False):
+                     batch: int = Query(0, ge=0, le=100), unknown: bool = False, sectionWeather: bool = False):
         check(day)
         if days not in (28, 90) or day.year < 2:
             raise HTTPException(422, 'Odaberi 28 ili 90 dana i valjani datum trčanja.')
@@ -225,7 +225,7 @@ def create_router(core,detail_loader=None,detail_paths=None):
             raise HTTPException(404, 'Odabrano trčanje nije pronađeno za taj datum.')
         response.headers['Cache-Control'] = 'private, no-store'
         try:
-            return sections.compare(report, offset, length, batch, unknown)
+            return sections.compare(report, offset, length, batch, unknown, **({"weather":True} if sectionWeather else {}))
         except ValueError as exc:
             raise HTTPException(422, 'Provjeri duljinu i početak odabrane dionice.') from exc
 

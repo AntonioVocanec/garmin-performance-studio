@@ -12,7 +12,7 @@ export const titles={
   effort:'Veći osjećaj napora',drift:'Veći porast pulsa u drugoj polovici'
 };
 export type Question=keyof typeof titles;
-export type SavedSection={offsetMeters:number;lengthMeters:number;sameRoute:boolean};
+export type SavedSection={offsetMeters:number;lengthMeters:number;sameRoute:boolean;weatherConsent?:boolean};
 export type Saved={day:string;id:string;question:Question;filters:EvidenceFilters;treadmill?:boolean;section?:SavedSection};
 export const questionText=(q:Question,m:string)=>titles[q]+' i '+(m==='avgHeartRate'?'viši puls pri sličnom tempu':'sporiji tempo pri sličnom pulsu');
 export const weatherQuestion=(q:Question)=>q==='heat'||q==='wind'||q==='drift';
@@ -57,10 +57,11 @@ export function clean(s:Saved):Saved{
     !['avgHeartRate','paceSecondsPerKm'].includes(f.metric)||typeof f.meal!=='string'||
     !(f.meal==='all'||Object.hasOwn(mealLabels,f.meal))||flags.some(k=>typeof f[k]!=='boolean'))throw Error();
   const part=s.section;
-  if(part!==undefined&&(!part||!validSection(part)||s.treadmill||weatherQuestion(s.question)||f.weather))throw Error();
+  if(part!==undefined&&(!part||!validSection(part)||s.treadmill||s.question==='drift'||f.weather||
+    (part.weatherConsent??false)!==weatherQuestion(s.question)))throw Error();
   return {day:s.day,id:s.id,question:s.question,filters:{metric:f.metric,exposure:f.exposure,meal:f.meal,
     sleep:f.sleep,load:f.load,energy:f.energy,weather:f.weather,profile:f.profile,allowUnknown:false},
-    ...(part?{section:{offsetMeters:part.offsetMeters,lengthMeters:part.lengthMeters,sameRoute:part.sameRoute}}:{}),
+    ...(part?{section:{offsetMeters:part.offsetMeters,lengthMeters:part.lengthMeters,sameRoute:part.sameRoute,...(part.weatherConsent?{weatherConsent:true}:{})}}:{}),
     ...(s.treadmill===true?{treadmill:true}:{})};
 }
 export function questionKey(item:Saved){return JSON.stringify(clean(item))}
@@ -162,7 +163,7 @@ export function check(s:Saved,baseline:EvidenceRun,current:EvidenceRun,condition
   // Route similarity is attached to the candidate, which is the older run in a manual comparison.
   const candidate=backward?baseline:current;
   if(s.section){
-    if(weatherQuestion(q)||f.weather||baseline.type==='treadmill_running')return reject('Ovo pitanje zahtijeva cijelo trčanje na otvorenom.');
+    if(q==='drift'||(weatherQuestion(q)&&!s.section.weatherConsent)||f.weather||baseline.type==='treadmill_running')return reject('Ovo pitanje zahtijeva cijelo trčanje na otvorenom.');
     // With no eligible later workout, the server intentionally leaves the
     // anchor unloaded. Retain the candidate's specific reason in that case.
     const issue=measurementIssue(candidate,s.section)??measurementIssue(backward?current:baseline,s.section);
@@ -193,13 +194,14 @@ export function check(s:Saved,baseline:EvidenceRun,current:EvidenceRun,condition
   const diff=pulse?current.avgHeartRate!-baseline.avgHeartRate!:current.paceSecondsPerKm!-baseline.paceSecondsPerKm!;
   const factor=(r:EvidenceRow)=>{
     const recorded=(k:'hrv'|'restingHeartRate'|'sleepSeconds')=>r.run.retained.includes(k)?null:r.run[k];
-    return {carbs:r.carbs,sleep:recorded('sleepSeconds'),load:r.run.load,heat:r.conditions?.temp,
-      wind:r.conditions?.head,hrv:recorded('hrv'),rest:recorded('restingHeartRate'),
+    const air=s.section?r.run.section?.weather:r.conditions;
+    return {carbs:r.carbs,sleep:recorded('sleepSeconds'),load:r.run.load,heat:air?.temp,
+      wind:air?.head,hrv:recorded('hrv'),rest:recorded('restingHeartRate'),
       effort:r.run.rpe,drift:r.conditions?.similarPace?r.conditions.pulseDelta:null}[q];
   };
   const x=factor(a),y=factor(b);
   if(x==null||y==null||![x,y,diff].every(Number.isFinite))
-    return reject(q==='drift'?'Za obje aktivnosti treba poznat puls uz sličan tempo polovica.':
+    return reject(s.section&&weatherQuestion(q)?'Nedostaje procjena uvjeta na točnoj dionici. Ponovi dohvat u povijesti.':q==='drift'?'Za obje aktivnosti treba poznat puls uz sličan tempo polovica.':
       'Za odabranu provjeru nedostaju usporediva mjerenja.');
   const unit={carbs:'g',sleep:'min',load:'bod.',heat:'°C',wind:'km/h',hrv:'ms',rest:'bpm',effort:'/10',drift:'bpm'}[q];
   const scale=q==='sleep'?60:1;

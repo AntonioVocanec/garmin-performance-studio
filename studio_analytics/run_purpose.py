@@ -1,5 +1,5 @@
 """Local, reversible per-activity purpose and read-only planned block comparisons."""
-from datetime import date
+from datetime import date, timedelta
 import json
 import os
 from pathlib import Path
@@ -113,6 +113,38 @@ def register_purpose(router, core, sections):
             raise HTTPException(422, 'Odaberi datum obavljenog trčanja.')
         if sections is None:
             raise HTTPException(503, 'Izvor dionica nije dostupan.')
+
+    @router.get('/run-purpose')
+    def history(response: Response, day: date):
+        from .training import read_activities
+        from .training_nutrition import annotate_runs
+        verify(day)
+        first,last=day-timedelta(days=90),day-timedelta(days=1)
+        with core.archive_connection() as db:
+            if not db.in_transaction:
+                db.execute('BEGIN')
+            runs=[r for r in read_activities(db,first,last) if r['isRun'] and not r['isSauna']]
+            annotate_runs(db,runs,first,last)
+        response.headers.update(_PRIVATE)
+        return dict(ok=True,day=str(day),runs=[dict(id=str(r['id']),day=r['date'],name=r.get('name'),
+                    distance=r.get('distanceMeters'),intent=r['plan']['intent'],manual=r['plan']['manual'],
+                    title=r['plan'].get('title'),unavailable=r['plan'].get('settingsUnavailable',False))
+                    for r in sorted(runs,key=lambda r:r['date'],reverse=True)])
+
+    @router.get('/run-review')
+    def review_selected(response: Response, day: date, activity_id: str = Query(alias='activityId',pattern=_ID)):
+        from .run_evidence import run_evidence
+        from .run_review import review
+        from .run_section_sources import OUTDOOR
+        verify(day)
+        with core.archive_connection() as db:
+            if not db.in_transaction:
+                db.execute('BEGIN')
+            report=run_evidence(db,day,activity_id,90,core.iso_today())
+        if not report or report['anchor']['type'] not in OUTDOOR:
+            raise HTTPException(404,'Trčanje na otvorenom nije pronađeno.')
+        response.headers.update(_PRIVATE)
+        return review(core,sections,report)
 
     @router.get('/run-structure')
     def structure(response: Response, day: date, activity_id: str = Query(alias='activityId',pattern=_ID)):

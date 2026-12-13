@@ -8,6 +8,7 @@
  import {overviewTraining} from '../lib/overviewTraining';
  import {diaryCarbContrast} from '../lib/diaryCarbContrast';
  import RunContext from './RunContext.svelte';
+ import RunPurposeHistory from './RunPurposeHistory.svelte';
  import RunPurpose from './RunPurpose.svelte';
  import RunJourney from './RunJourney.svelte';
  import RunTrackingNotice from './RunTrackingNotice.svelte';
@@ -34,7 +35,7 @@
  let insight=$state.raw<SharedConditions|null>(null);
  let updating=$state(false);
  function acceptConditions(value:SharedConditions|null){insight=value}
- let period=$state('auto');
+ let period=$state('auto'),confirmed=$state(false);
  let id=$state('');
  let selectionDay=$state('');
  let treadmill=$state(false);
@@ -122,6 +123,7 @@
    if(!open)return;
    const controller=new AbortController();
    const query=new URLSearchParams({day,window:period});
+   if(confirmed)query.set('confirmed','true');
    if(belt)query.set('treadmill','true');
    void analytics<Report>('/training-nutrition?'+query,controller.signal).then(result=>{
      if(controller.signal.aborted)return;
@@ -212,7 +214,7 @@
      {/snippet}
    </WorkoutSummary>
    {#if !beltOff}
-    <RunInterpretation showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
+    <RunInterpretation refresh={sourceRefresh+revision} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
       priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} openDiary={selectDay} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
       food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}
       load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
@@ -230,6 +232,7 @@
       inspect={(start,len,options)=>inquiry?.openInterval(start,len,options)}/>
     {/if}
    {/key}
+   {#key reportDay}<RunPurposeHistory day={reportDay} refresh={sourceRefresh} changed={()=>sourceRefresh++}/>{/key}
    <RunConditions activityId={runId} activityType={runType??''} revision={sourceRefresh} onReport={acceptConditions}/>
    {#if selected.run.type==='treadmill_running'}
     <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
@@ -259,6 +262,8 @@
  {#if open && report && !error}
   {#if selected}
    {#if !beltOff}
+    <label class="belt"><input type="checkbox" bind:checked={confirmed}/> Samo potvrđene namjene u sažetku</label>
+    {#if confirmed&&selected.run.plan?.intent==='undecided'}<small>Potvrdi namjenu odabranog trčanja za strogu usporedbu.</small>{/if}
     {#if groups.length}
      <div class="performance" role="group" aria-label="Odaberi pokazatelj za analizu UH">
       {#each groups as group (group.metric)}
@@ -325,7 +330,7 @@
    <p>Šira usporedba svih sličnih trčanja od {selected?.start??report.start} · {coverage?.completeDays} od {coverage?.expectedDays} dana s potvrđenom pokrivenošću arhive. Raniji trening istog dana ulazi kad je redoslijed poznat.</p>
    <p>Isti Garmin podtip, udaljenost ±10 % i razlika uspona do 20 m (osim pri izričitoj usporedbi na traci). Za tempo dopuštamo razliku pulsa do 5 bpm, za puls razliku tempa do 10 s/km.</p>
    <p>Za isticanje trebaju tri referentna datuma, razlika od najmanje 5 s/km ili 3 bpm i više od medijana apsolutnih odstupanja. Uspoređujemo prosjeke cijelih treninga.</p>
-   <p>Runna · povezuje se jedan plan s jednim trčanjem istog datuma uz odstupanje udaljenosti do 10 %. Nepoznata svrha ostaje označena. Isključeno zbog različite poznate svrhe: {selected?.planExcluded??0}.</p>
+   <p>Runna · povezuje se jedan plan s jednim trčanjem istog datuma uz odstupanje udaljenosti do 10 %. Nepoznata svrha ostaje označena. Isključeno po namjeni · {selected?.planExcluded??0}.</p>
    <p>Trasa, podloga i vrijeme mogu utjecati na ovu usporedbu. Podaci opisuju zabilježene razlike.</p>
   {/if}
    {#if report.food.contributions}

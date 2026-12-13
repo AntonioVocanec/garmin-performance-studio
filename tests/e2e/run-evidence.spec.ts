@@ -403,7 +403,12 @@ test('equal distance and warm-up choices keep course, gradient and entire workou
   await expect(inquiry).toContainText('500 – 2.500 m');
   await inquiry.getByRole('button',{name:'Prati odabranu dionicu'}).click();
   const question=tracking.getByLabel('Što želiš provjeriti?');
-  await expect(question.locator('option')).toHaveCount(6);
+  await expect(question.locator('option')).toHaveCount(8);
+  await question.selectOption('wind');
+  await tracking.getByLabel('Dopusti automatsku provjeru dionice').check();
+  await expect(tracking.getByRole('button',{name:'Spremi praćenje dionice'})).toBeDisabled();
+  await tracking.getByLabel('Dopusti procjenu vremena na dionici').check();
+  await expect(tracking.getByRole('button',{name:'Spremi praćenje dionice'})).toBeEnabled();
   await expect(tracking).toContainText('Dionica 0,5 – 2,5 km');
   await question.selectOption('effort');
   await expect(tracking).toContainText('Osjećaj napora opisuje cijelo trčanje');

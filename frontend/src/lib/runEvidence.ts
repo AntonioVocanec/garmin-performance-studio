@@ -12,6 +12,7 @@ export type SectionInfo={
 };
 export type SectionResult={
   roleConfirmed?:boolean|null;
+  weather?:{head:number|null;temp:number|null}|null;
   totalMeters:number|null;coverage:number|null;pulseCoverage:number|null;movingPace:number|null;
   stoppedSeconds:number|null;profile:number[]|null;sameRoute:boolean|null;similarProfile:boolean|null;
   routeCoverage:number|null

@@ -22,11 +22,13 @@
  const attempted=new Set<string>();
  let weatherController:AbortController|undefined;
  let section=$state.raw<SectionChoice|null>(null);
+ let intervalWeather=$state(false);
  let sameRoute=$state(false),similarProfile=$state(false);
  const filters=$derived(section?{...choices,metric,weather:false,profile:similarProfile,
    sectionRoute:sameRoute,allowUnknown:section.unknown}:{...choices,metric});
  function selectSection(next:SectionChoice|null){
    if(section===next && next)retry++;
+   intervalWeather=false;
    section=next;
    weatherController?.abort();
    weatherBusy=false;weatherFailed=0;
@@ -51,6 +53,7 @@
        sleep:item.filters.sleep,load:item.filters.load,energy:item.filters.energy};
      sameRoute=part.sameRoute;similarProfile=item.filters.profile;
      selectSection({offset:part.offsetMeters,length:part.lengthMeters,batch:0,unknown:false});
+     intervalWeather=!!part.weatherConsent;
    }else{
      selectSection(null);
      choices=outdoor?{...item.filters}:{...item.filters,weather:false,profile:false};
@@ -89,6 +92,7 @@
    const target=section;
    if(target){
      query.delete('treadmill');
+     if(intervalWeather)query.set('sectionWeather','true');
      query.set('offsetMeters',String(target.offset));
      if(target.length!=null)query.set('lengthMeters',String(target.length));
      query.set('batch',String(target.batch));
