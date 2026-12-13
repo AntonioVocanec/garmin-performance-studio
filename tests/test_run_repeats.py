@@ -99,3 +99,32 @@ class Repeats(unittest.TestCase):
             release.set()
             self.assertEqual([x.result()['legs'] for x in jobs],[(1,)]*4)
         reader._fetch.assert_called_once()
+
+    def test_halves_and_first_sustained_miss_by_task(self):
+        from studio_analytics.run_repeats import pattern
+        group=[dict(number=i*2+1,meters=400,pace=p,pulse=141+i,target=240)
+               for i,p in enumerate((239,247,240,240,246,247,251))]
+        stats=pattern(group)
+        self.assertEqual(stats['half'],3)
+        self.assertEqual(stats['first']['pace'],240)
+        self.assertEqual(stats['last']['pace'],247)
+        self.assertEqual(stats['streaks'][0]['count'],1)
+        self.assertEqual(stats['streaks'][1],dict(start=9,end=13,count=3,band='slow'))
+        self.assertAlmostEqual(group[-1]['secondsOff'],4.4)
+
+    def test_links_need_same_task_both_sides_without_rest(self):
+        from studio_analytics.run_repeats import transitions
+        work=[dict(number=i,rest=None,planned=400,unit='DISTANCE',target=p,pace=p-3,
+                   startHR=140,endHR=141,pulse=141) for i,p in enumerate((230,260,230,260),1)]
+        self.assertEqual(len(transitions(work)),1)
+        for k,v in [('rest',60),('planned',500),('target',None)]:
+            copy=[dict(x) for x in work]
+            copy[0][k]=v
+            self.assertEqual(transitions(copy),[])
+
+    def test_two_days_never_impute_missing_or_estimated(self):
+        f=dict(complete=True,entries=1,estimated=False,carbs=100)
+        self.assertEqual(fuel(dict(food=[f,f]))['two'],200)
+        for food in [[f],[f,dict(f,estimated=True)],[dict(f,complete=False),f]]:
+            self.assertIsNone(fuel(dict(food=food))['two'])
+        self.assertIsNone(fuel(dict(food=[f],retained=['hrv'],hrv=51))['hrv'])

@@ -91,7 +91,7 @@ def watch(core, run, plan, retry=False):
     return [],'partial'
 
 
-def past(core,reader,report,current,batch,baseline):
+def past(core,reader,report,current,batch,baseline,retry=False):
     anchor=report['anchor']
     eligible=[r for r in report['candidates'] if r['type']==anchor['type'] and
               r['intent']==anchor['intent']=='intervals' and r['date']<anchor['date']]
@@ -100,11 +100,11 @@ def past(core,reader,report,current,batch,baseline):
     eligible.sort(key=lambda r:r['date'],reverse=True)
     rows=[]
     for run in eligible[batch*4:batch*4+4]:
-        laps,status=watch(core,run,[])
-        prev=read_series(reader,run,laps)
+        laps,status=watch(core,run,[],bool(retry and baseline))
+        prev=read_series(reader,run,laps,with_recovery=True)
         state=comparison(current,prev)
         rows.append(dict(day=run['date'],id=run['id'],status=status,match=state,food=fuel(run),
-                         count=len(prev['work']) if prev else None,
+                         planState=prev.get('planState') if prev else None,count=len(prev['work']) if prev else None,
                          work=prev['work'] if state=='same' else []))
     return dict(rows=rows,total=len(eligible),more=(batch+1)*4<len(eligible))
 
@@ -123,7 +123,7 @@ def review(core, reader, report, *, history=None, retry=False, baseline=None):
                 series=intervals,food=fuel(anchor),relevant=[])
     if intervals:
         if history is not None:
-            result['history']=past(core,reader,report,intervals,history,baseline)
+            result['history']=past(core,reader,report,intervals,history,baseline,retry)
         return result
     if total<10000 or anchor['intent']=='undecided':
         return result

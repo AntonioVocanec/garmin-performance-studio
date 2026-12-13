@@ -396,3 +396,52 @@ test('retry distinguishes source failure and explains a reversal with relevant d
   await old.getByText('Vrati cijeli popis').click();
   await expect(old.locator('article')).toHaveCount(2);
 });
+
+test('series audit separates streaks, transitions and per-date repeat statistics',async({page},info)=>{
+  const work=Array.from({length:6},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:245,pulse:146+i,
+    rest:null,drop:null,target:240,planned:400,secondsOff:2}));
+  const row=(n:number,p:number)=>({day:before(n),id:String(300+n),count:6,match:'same',food:{day:before(n+1),grams:300,two:n===3?null:580},
+    work:work.map(x=>({...x,pace:p,pulse:145,drop:30}))});
+  const pattern={half:3,first:{pace:240,pulse:146},last:{pace:248,pulse:151},
+    bands:{fast:0,slow:3,hit:3},streaks:[{start:4,end:6,band:'slow',count:3}]};
+  const link={easy:2,fast:3,off:-7,start:154,end:146,nextStart:147,nextPace:243,nextOff:3,nextPulse:150,goal:240,easyGoal:290};
+  const series={work,trends:[{pattern,numbers:work.map(x=>x.number),pace:9,pulse:9,similarPace:true,similarPulse:false}],protocol:['test'],links:[link]};
+  await page.route('**/api/analytics/run-review?**',route=>route.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,
+    food:{day:before(1),grams:265,two:565},history:{rows:[row(3,240),row(7,250),row(14,230)],more:false,total:3}}}));
+  const {panel}=await setup(page,{known:true,intervals:true});
+  const s=panel.getByRole('region',{name:'Analiza intervala'});
+  await expect(s).toContainText('Od #4 do #6 · 3 zaredom sporije');
+  await s.getByText(/Aktivni oporavak ·/).click();
+  await s.getByText('Otvori #3').click();
+  await expect(s).toContainText('Prati ponavljanje #3');
+  await s.getByText('Usporedi serije i UH · 90 dana').click();
+  await s.getByText('Pronađi ranije serije').click();
+  const stats=s.getByRole('region',{name:'Osobna povijest ponavljanja'});
+  await expect(stats).toContainText('4:00 · 3/3');
+  await stats.getByLabel('Razdoblje UH za serije').selectOption({label:'UH prethodna dva dana'});
+  await expect(stats).toContainText('580 · 2/3');
+  await expect(stats).toContainText('Potpuni dnevnici UH · 2/3');
+  for(const width of [320,390,862,1366]){
+    await page.setViewportSize({width,height:920});
+    await stats.evaluate(e=>e.scrollIntoView({block:'start',behavior:'instant'}));
+    expect(await s.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+    if(width===390)await page.screenshot({path:info.outputPath('history.png')});
+  }
+});
+
+test('provisional splits never replace a settled chart',async({page})=>{
+  let finish!:()=>void;
+  const gate=new Promise<void>(resolve=>finish=resolve);
+  await page.route('**/api/analytics/run-progression?**',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const preview=params.has('preview');
+    if(!preview)await gate;
+    return route.fulfill({json:{...chartData(params),preview,timing:{sourceMs:125,calculationMs:11}}});
+  });
+  const {panel}=await setup(page,{known:true});
+  await panel.locator('.journey > summary').click();
+  await expect(panel).toContainText('Prvi rezultati · odabrano trčanje');
+  finish();
+  await expect(panel).toContainText('izračun dionica 11 ms');
+  await expect(panel).not.toContainText('Prvi rezultati');
+});

@@ -8,6 +8,7 @@ this module. A missing tail never changes the reference set mid-chart.
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from statistics import median
+from time import perf_counter
 
 from . import run_weather
 from .run_conditions import MIN_COVERAGE, _project
@@ -203,10 +204,13 @@ def _departure(windows, reliable):
 
 
 def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
-                same_route=False, profile=False, match_roles=True):
+                same_route=False, profile=False, match_roles=True, preview=False):
     """Acquire one explicit batch, then compute every interval from that snapshot."""
     from .run_structure import enrich
 
+    started=perf_counter()
+    if preview:
+        wind=False
     anchor = report['anchor']
     if anchor['type'] not in OUTDOOR:
         raise ValueError('sectionIndoor')
@@ -229,9 +233,10 @@ def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
         core = [0]
     if not core:
         raise ValueError('sectionPlan')
-    context = {}
+    context = dict(preview=preview)
     initial = sections.compare(report, 0, max(covered, MIN_LENGTH), batch, unknown,
                                match_roles=match_roles, _context=context)
+    acquired=perf_counter()
     info = initial['section']
     # Restore the actual total lengths before cutting new windows. Only the
     # preceding aggregate was clipped; all other source measurements are reused.
@@ -263,12 +268,16 @@ def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
             continue
         dates.add(row['date'])
         cohort[row['id']] = dict(id=row['id'], date=row['date'], totalMeters=row['distanceMeters'])
+    before_weather=perf_counter()
     series = _weather(info, context, anchor['id'], cohort, spans, wind)
+    weather_time=perf_counter()-before_weather
     windows = [_window(span, blocks, results[i], cohort, series, i, same_route, profile, unknown)
                for i,span in enumerate(spans)]
     last = windows.pop()
-    reliable = len(dates)>=3 and not unknown and not info['partial']
-    return dict(ok=True, day=report['day'], days=report['days'], activityId=anchor['id'],
+    reliable = not preview and len(dates)>=3 and not unknown and not info['partial']
+    timing=dict(sourceMs=round((acquired-started+weather_time)*1000),
+                calculationMs=round((perf_counter()-acquired-weather_time)*1000))
+    return dict(preview=preview,timing=timing,ok=True, day=report['day'], days=report['days'], activityId=anchor['id'],
                 step=step, totalMeters=total, wind=wind, section=info, matchRoles=match_roles,
                 relevant=[r['id'] for r in initial['candidates'] if r['reason']=='unknownPurpose'
                           and r['intent']=='undecided' and r['date']<anchor['date']],

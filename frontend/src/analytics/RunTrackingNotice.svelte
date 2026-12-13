@@ -11,6 +11,7 @@
 
  let {date,revision,sourceRefresh}:{date:string;revision:number;sourceRefresh:number}=$props();
  let reports=$state.raw<Record<string,EvidenceReport|null>>({});
+ let checked=$state.raw<Record<string,string>>({});
  let batchState=$state.raw<Record<string,'busy'|'error'|undefined>>({});
  let archiveController:AbortController|undefined;
  let retry=$state(0),busy=$state(false),failed=$state(false);
@@ -52,6 +53,7 @@
      if(!meta||meta.batch!==batch||meta.allowUnknown!==false||meta.offsetMeters!==Number(params.get('offsetMeters'))||
        meta.lengthMeters!==Number(params.get('lengthMeters'))||meta.endMeters!==meta.offsetMeters+meta.lengthMeters)throw Error();
    }else if(meta)throw Error();
+   checked={...checked,[search]:new Date().toLocaleTimeString('hr-HR')};
    reports={...reports,[search]:report};
  }
  async function more(search:string,batch:number){
@@ -66,7 +68,7 @@
  $effect(()=>{
    revision;sourceRefresh;retry;
    const pending=queries?queries.split('\n'):[];
-   reports={};batchState={};
+   reports={};batchState={};checked={};
    if(!pending.length)return;
    const controller=archiveController=new AbortController();
    const worker=async()=>{
@@ -185,6 +187,12 @@
      {/if}
      {#if s.section&&s.question==='effort'}<small>Osjećaj napora opisuje cijelo trčanje. Tempo i puls odnose se na dionicu.</small>{/if}
      <small>Polazište {s.day} · {end>=entry.until?'završeno':'prati se'} do {entry.until}</small>
+     {#if report}
+      <small>Zadnja provjera · {checked[entry.search]} · pregledano {report.candidates.length} · prihvaćeno {entry.accepted.length} · odbijeno {entry.blocked.length}</small>
+      {#if entry.accepted.length}<small>Zadnji usporediv trening · {entry.accepted.at(-1)!.run.date}</small>{/if}
+      <button class="btn" disabled={batchState[entry.search]==='busy'} onclick={()=>more(entry.search,report?.section?.batch??0)}>Ponovi provjeru pitanja</button>
+      {#if !report.section&&batchState[entry.search]}<small>{batchState[entry.search]==='busy'?'Provjeravam…':'Neuspjelo osvježavanje. Prikazan je prethodni rezultat.'}</small>{/if}
+     {:else if report===undefined}<small>Provjeravam ranije pitanje…</small>{/if}
      {#if s.question==='carbs'}
       <small>{s.filters.exposure===1?'Dan prije':'Dva prethodna dana'} · {mealLabels[s.filters.meal]??'Svi obroci'}</small>
      {/if}

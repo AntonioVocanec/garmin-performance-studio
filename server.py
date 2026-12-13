@@ -2204,6 +2204,31 @@ def initialize_archive() -> None:
         _archive_schema_ready = True
 
 
+def _backup_run_settings(destination: Path) -> None:
+    """Companion file in the same format as the manual import, server data only."""
+    from studio_analytics import run_purpose, run_tracking
+    purpose = ARCHIVE_PATH.with_name(ARCHIVE_PATH.name + "-run-purpose.json")
+    tracking = ARCHIVE_PATH.with_name(ARCHIVE_PATH.name + "-run-tracking.json")
+    with run_purpose._LOCK, run_tracking._WRITER:
+        if not purpose.exists() and not tracking.exists():
+            return
+        if tracking.is_symlink() or purpose.is_symlink():
+            raise ValueError("Invalid run settings path")
+        state = run_tracking._load(tracking)
+        data = dict(version=1, choices=run_purpose._read(purpose), watch=None,
+                    questions=state.model_dump(mode="json",exclude_unset=True)["questions"])
+    settings = destination.with_suffix(".run-settings.json")
+    pending = settings.with_suffix(".json.tmp")
+    try:
+        with pending.open("x", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(pending,settings)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
 def backup_archive() -> Path:
     started = time.monotonic()
     if not ARCHIVE_PATH.is_file():
@@ -2230,6 +2255,13 @@ def backup_archive() -> Path:
             target.close()
             source.close()
         os.replace(temporary, destination)
+    # A damaged optional sidecar must not prevent a pre-migration SQLite backup.
+    try:
+        _backup_run_settings(destination)
+    except Exception:
+        import warnings
+        warnings.warn("SQLite kopija je spremljena bez postavki trčanja. Provjeri datoteke postavki.",
+                      RuntimeWarning, stacklevel=2)
     diag.observe("database backup", time.monotonic()-started)
     return destination
 

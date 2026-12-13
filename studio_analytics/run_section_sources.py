@@ -179,7 +179,8 @@ class SectionReader:
                                      loadedRuns=0, batchSize=BATCH, pendingRuns=len(ordered), failedRuns=0,
                                      partial=True, allowUnknown=unknown)
             return result
-        selected = ordered[batch*BATCH:(batch+1)*BATCH]
+        preview = _context is not None and _context.get('preview')
+        selected = [] if preview else ordered[batch*BATCH:(batch+1)*BATCH]
         enriched = {}
         if selected:
             # Keep both the track and its optional workout lookup within

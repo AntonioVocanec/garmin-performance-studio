@@ -60,6 +60,19 @@ class RunProgressionTests(TestCase):
     def rows(self, key='1'):
         return self.sources[key]['chart']['activityDetailMetrics']
 
+    def test_preview_uses_no_new_historical_tracks_or_weather(self):
+        self.anchor()
+        self.prior(27)
+        result=self.compare(preview=True,wind=True)
+        self.assertTrue(result['preview'])
+        self.assertEqual(result['section']['pendingRuns'],1)
+        self.assertEqual(set(key for key,_ in self.calls),{'1'})
+        self.history.assert_not_called()
+        self.assertIsNotNone(result['windows'][0]['current']['pace'])
+        self.assertEqual(set(result['timing']),{'sourceMs','calculationMs'})
+        self.assertFalse(any(result['firstDeparture'].values()))
+        self.assertEqual(len(self.compare()['cohort']),1)
+
     def test_reference_dates_hold_through_last_full_interval_and_never_shrink_on_tail(self):
         self.anchor(22020)
         self.prior(27, 20000)

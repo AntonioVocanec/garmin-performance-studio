@@ -77,6 +77,26 @@ class ArchiveMigrationTests(unittest.TestCase):
             self.assertEqual(verified.execute("PRAGMA quick_check").fetchone()[0], "ok")
 
 
+    def test_archive_has_importable_private_settings_companion(self):
+        import json
+        core.initialize_archive()
+        path=Path(str(core.ARCHIVE_PATH)+'-run-purpose.json')
+        data={'version':1,'choices':{'2025-01-03/921':'intervals'}}
+        path.write_text(json.dumps(data))
+        tracking=Path(str(core.ARCHIVE_PATH)+'-run-tracking.json')
+        filters=dict(metric='avgHeartRate',meal='all',exposure=1,allowUnknown=False,
+                     profile=False,sleep=False,load=False,weather=False,energy=False)
+        q=dict(day='2025-01-03',id='921',question='sleep',filters=filters)
+        tracking.write_text(json.dumps(dict(revision=1,questions=[q])))
+        out=core.backup_archive()
+        self.assertEqual(json.loads(out.with_suffix('.run-settings.json').read_bytes()),
+                         dict(data,questions=[q],watch=None))
+        path.write_text('broken')
+        with self.assertWarns(RuntimeWarning):
+            out=core.backup_archive()
+        self.assertTrue(out.exists())
+        self.assertFalse(out.with_suffix('.run-settings.json').exists())
+
     def test_v14_upgrade_adds_weight_goal_storage_and_preserves_every_existing_table(self) -> None:
         core.initialize_archive()
         def contents(db):

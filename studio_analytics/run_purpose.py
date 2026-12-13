@@ -219,7 +219,7 @@ def register_purpose(router, core, sections):
                 days: int = 90, step: Literal['1000','2000','5000','plan']='5000',
                 batch: int = Query(0,ge=0,le=100), unknown: bool=False, wind: bool=False,
                 same_route: bool=Query(False,alias='sameRoute'), profile: bool=False,
-                match_roles: bool=Query(True,alias='matchRoles')):
+                match_roles: bool=Query(True,alias='matchRoles'), preview: bool=False):
         from .run_evidence import run_evidence
         from .run_progression import progression
         verify(day)
@@ -234,6 +234,6 @@ def register_purpose(router, core, sections):
             raise HTTPException(404,'Trčanje nije pronađeno za odabrani datum.')
         try:
             return progression(sections,report,step=step if step=='plan' else int(step),batch=batch,
-                               unknown=unknown,wind=wind,same_route=same_route,profile=profile,match_roles=match_roles)
+                               unknown=unknown,wind=wind,same_route=same_route,profile=profile,match_roles=match_roles,preview=preview)
         except ValueError as exc:
             raise HTTPException(422, 'Provjeri odabrane dionice i dostupnost plana.') from exc

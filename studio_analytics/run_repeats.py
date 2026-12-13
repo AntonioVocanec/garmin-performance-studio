@@ -75,11 +75,24 @@ def recovery(samples, start, end):
 
 def fuel(run):
     food=(run.get('food') or [{}])[0]
-    return dict(day=food.get('date'),grams=food.get('carbs') if food.get('complete') and
-                food.get('entries') and not food.get('estimated') else None)
+    def grams(d):
+        return d.get('carbs') if d.get('complete') and d.get('entries') and not d.get('estimated') else None
+    def valid(k):
+        return run.get(k) if k not in run.get('retained',[]) else None
+    other=(run.get('food') or [])[1:2]
+    g=grams(food)
+    earlier=grams(other[0]) if other else None
+    return dict(day=food.get('date'),grams=g,two=g+earlier if None not in (g,earlier) else None,
+                sleep=valid('sleepSeconds'),hrv=valid('hrv'),load=valid('load'),ascent=valid('elevationGain'))
 
 
 def series(rows,samples=()):
+    def edge(r,first):
+        if not samples or '_from' not in r or r['seconds']<20:
+            return None
+        a=r['_from'] if first else r['_to']-8
+        values={p.time:p.hr for p in samples if a<=p.time<a+8 and p.hr and 0<p.hr<260}
+        return median(values.values()) if len(values)>=2 else None
     work=[]
     signature=[]
     for i,r in enumerate(rows):
@@ -92,7 +105,7 @@ def series(rows,samples=()):
         drop=None
         if pause and samples and '_from' in pause:
             drop=recovery(samples,pause['_from'],pause['_to'])
-        work.append(dict(number=len(work)+1,pace=r['pace'],pulse=r['pulse'],seconds=r['seconds'],
+        work.append(dict(startHR=edge(r,True),endHR=edge(r,False),number=len(work)+1,pace=r['pace'],pulse=r['pulse'],seconds=r['seconds'],
                          meters=round(r['endMeters']-r['startMeters'],2),target=r.get('target'),
                          unit=r.get('unit'),planned=r.get('planned'),
                          rest=pause['seconds'] if pause else None,drop=drop))
@@ -114,32 +127,38 @@ def series(rows,samples=()):
         a,b=group[0],group[-1]
         dp=b['pace']-a['pace']
         dh=b['pulse']-a['pulse'] if a['pulse'] is not None and b['pulse'] is not None else None
-        trends.append(dict(numbers=[x['number'] for x in group],pace=dp,pulse=dh,
+        trends.append(dict(pattern=pattern(group),numbers=[x['number'] for x in group],pace=dp,pulse=dh,
                            similarPace=abs(dp)<=10,similarPulse=dh is not None and abs(dh)<=5))
-    return dict(work=work,trends=trends,protocol=signature if groups else None)
+    return dict(work=work,trends=trends,links=transitions(work),protocol=signature if groups else None)
 
 
 def read_series(reader,run,rows,*,with_recovery=False):
     if len(rows)<2 or sum(r['kind']=='active' for r in rows)<2:
         return None
     samples=[]
+    plan_state=chart_state='unavailable'
     if hasattr(reader,'paths'):
         paths=reader.paths(run['id'])
         if paths.get('workouts'):
             try:
                 reply=reader.read(*paths['workouts'])
                 if reply.get('ok') and not reply.get('partial') and reply.get('freshness')!='stale':
-                    resolve(rows,instructions(reply.get('data'),run['id']))
+                    steps=instructions(reply.get('data'),run['id'])
+                    plan_state='ready' if resolve(rows,steps) else 'mismatch' if steps else 'missing'
             except (OSError,ValueError,OverflowError):
                 pass
-        if with_recovery and paths.get('chart') and any(r['kind']=='recovery' for r in rows):
+        if with_recovery and paths.get('chart') and hasattr(reader,'_source'):
             try:
                 chart=reader._source(*paths['chart'])
                 if str(chart.get('activityId'))==str(run['id']):
                     samples=_chart_points(chart,rows[0]['_from'])
+                    chart_state='ready' if any(p.hr for p in samples) else 'missing'
             except (ValueError,OSError,OverflowError):
                 pass
-    return series(rows,samples)
+    result=series(rows,samples)
+    if result:
+        result.update(planState=plan_state,chartState=chart_state)
+    return result
 
 
 def comparison(current,older):
@@ -148,3 +167,47 @@ def comparison(current,older):
     if current['protocol']!=older['protocol']:
         return 'different'
     return 'same'
+
+
+def pattern(group):
+    """Equal-sized ends, omitting the centre of an odd series. Never infer goals."""
+    half=len(group)//2
+    first,last=group[:half],group[-half:]
+    def middle(items,k):
+        values=[x[k] for x in items if x[k] is not None]
+        return median(values) if len(values)==len(items) else None
+    def describe(items):
+        return dict(pace=middle(items,'pace'),pulse=middle(items,'pulse'))
+    result=dict(half=half,first=describe(first),last=describe(last),bands=None,streaks=[])
+    if not group[0]['target']:
+        return result
+    bands={'fast':0,'slow':0,'hit':0}
+    sections=[]
+    for r in group:
+        delta=r['pace']-r['target']
+        band='fast' if delta < -5 else 'slow' if delta>5 else 'hit'
+        bands[band]+=1
+        if not sections or sections[-1]['band']!=band:
+            sections.append(dict(band=band,start=r['number'],count=0))
+        part=sections[-1]
+        part.update(end=r['number'],count=part['count']+1)
+        # Actual length, including variable-length timed repetitions.
+        r['secondsOff']=delta*r['meters']/1000
+    result.update(bands=bands,streaks=[s for s in sections if s['band']!='hit'])
+    return result
+
+
+def transitions(work):
+    """Only explicit fast / easier / same fast tasks, with no rest in between."""
+    links=[]
+    for a,b,c in zip(work,work[1:],work[2:]):
+        if not all(x['target'] for x in (a,b,c)) or b['target']<=a['target']:
+            continue
+        if a['rest'] is not None or b['rest'] is not None or not all(a[k]==c[k] for k in ('target','planned','unit')):
+            continue
+        links.append(dict(easy=b['number'],fast=c['number'],off=b['pace']-b['target'],
+                          start=b['startHR'],end=b['endHR'],nextStart=c['startHR'],
+                          nextPace=c['pace'],nextOff=c['pace']-c['target'],
+                          nextPulse=c['pulse'],goal=c['target'],length=c['planned'],unit=c['unit'],
+                          easyGoal=b['target'],easyLength=b['planned'],easyUnit=b['unit']))
+    return links

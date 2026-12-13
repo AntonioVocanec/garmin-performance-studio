@@ -15,6 +15,7 @@
  let days=$state<28|90>(90),batch=$state(0),repeat=$state(0),wind=$state(false);
  let matchRoles=$state(false),sameRoute=$state(false),profile=$state(false),unknown=$state(false);
  let metric=$state<Key>('pulse'),slot=$state(0);
+ let early=$state.raw<Journey|null>(null);
  let loading=$state(false),failure=$state(false),report=$state.raw<Journey|null>(null);
  const current=$derived(report?(slot<0?report.finalQuarter:report.windows[slot]):undefined);
  const count=$derived(report?.cohort.length??0);
@@ -33,7 +34,19 @@
    const ctrl=new AbortController();
    const requested={day,activityId:id,step:String(step),days:String(days),batch:String(batch),
     wind:String(wind),matchRoles:String(matchRoles),sameRoute:String(sameRoute),profile:String(profile),unknown:String(unknown)};
-   loading=true;failure=false;report=null;
+   loading=true;failure=false;report=null;early=null;
+   const quick=new AbortController();
+   // Only ask for a provisional view when the full trace batch is slow.
+   const timer=setTimeout(async()=>{
+     try{
+       const params=new URLSearchParams({...requested,wind:'false',preview:'true'});
+       const part=await analytics<Journey>('/run-progression?'+params,quick.signal);
+       if(quick.signal.aborted||!part.preview||part.day!==requested.day||part.activityId!==requested.activityId||
+          String(part.step)!==requested.step||!part.windows?.length)return;
+       early=part;
+     }catch{/* The full request owns the error state. */}
+   },650);
+   function cancelPreview(){clearTimeout(timer);quick.abort()}
    void analytics<Journey>('/run-progression?'+new URLSearchParams(requested),ctrl.signal).then(result=>{
      if(ctrl.signal.aborted)return;
      if(!result.ok||result.day!==requested.day||result.activityId!==requested.activityId||
@@ -45,8 +58,8 @@
      if(slot>=result.windows.length)slot=0;
      report=result;
    }).catch(()=>{if(!ctrl.signal.aborted)failure=true})
-    .finally(()=>{if(!ctrl.signal.aborted)loading=false});
-   return ()=>ctrl.abort();
+    .finally(()=>{cancelPreview();if(!ctrl.signal.aborted)loading=false});
+   return ()=>{ctrl.abort();cancelPreview()};
  });
 </script>
 <details class="journey" bind:open>
@@ -78,6 +91,15 @@
    {/if}
    {#if loading}
     <p role="status">Učitavam zapise s Garmina i uspoređujem dionice…</p>
+    {#if early}
+     <div class="detail">
+      <b>Prvi rezultati · odabrano trčanje</b>
+      <small>Usporedba još traje. Dostupni raniji zapisi · {early.section.loadedRuns}/{early.section.eligibleRuns}</small>
+      {#each early.windows.slice(0,4) as w}
+       <div class="top"><span>{extent(w)}</span><b>{value('pace',w.current.pace)}</b><span>{value('pulse',w.current.pulse)}</span></div>
+      {/each}
+     </div>
+    {/if}
    {:else if failure}
     <p role="alert">{step==='plan'?'Ne mogu pouzdano odrediti granice plana. Provjeri upute ili odaberi podjelu po kilometrima.':'Dionice se nisu mogle učitati. Provjeri dostupnost zapisa.'}</p>
     <button class="btn" onclick={()=>reload()}>Ponovi dohvat dionica</button>
@@ -87,6 +109,7 @@
      <b>Zajednički datumi · {count}</b>
      <small>{#if info.eligibleRuns}Izmjereno {info.measuredRuns} od {info.eligibleRuns} treninga{:else}Nema odgovarajućih ranijih trčanja{/if}</small>
     </div>
+    {#if report.timing}<small>Priprema zapisa i uvjeta {report.timing.sourceMs} ms · izračun dionica {report.timing.calculationMs} ms</small>{/if}
     {#if report.relevant?.length}<button class="btn" onclick={()=>reviewNames(report!.relevant!)}>Provjeri namjene za ovaj graf · {report.relevant.length}</button>{/if}
     {#if info.eligibleRuns>0}<progress aria-label="Obrađeni treninzi" value={info.loadedRuns} max={info.eligibleRuns}></progress>{/if}
     {#if info.pendingRuns||info.failedRuns}
