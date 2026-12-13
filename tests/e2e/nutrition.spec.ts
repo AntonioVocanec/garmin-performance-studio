@@ -94,12 +94,13 @@ test('nutrition distinguishes reported carbs from comparable EU targets and unkn
  const unknown=await call('/foods',{name:'Synthetic unknown '+crypto.randomUUID(),source:'Synthetic',nutrients:{carbs:5}});
  await call('/diary/entries',{date,meal:'lunch',kind:'food',sourceId:unknown.id,quantity:100,consumeInventory:false});
  await page.getByRole('button',{name:'Osvježi prehranu'}).click();
- await expect(carbs.getByText('75 / 200 g')).toBeVisible();
+ await expect(carbs.getByText('65 / 200 g')).toBeVisible();
  await expect(carbs).not.toContainText('prema zapisima');
- await expect(carbs.getByRole('progressbar')).toHaveAttribute('value','75');
+ await expect(carbs.getByRole('progressbar')).toHaveAttribute('value','65');
  await expect(carbs.getByRole('progressbar')).toHaveAttribute('max','200');
- await expect(page.getByRole('region',{name:'Ručak',exact:true})).toContainText('75 g ugljikohidrata');
- await expect(macros).toContainText('usporedba s ciljem okvirna');
+ await expect(page.getByRole('region',{name:'Ručak',exact:true})).toContainText('65 g ugljikohidrata');
+ await expect(macros).toContainText('usporedba s ciljem približna');
+ await expect(macros).toContainText('Ugljikohidrati na deklaracijama · 75 g');
 });
 
 test('nutrition preserves Garmin navigation and completes local inventory cooking diary flow on mobile',async({page,request})=>{

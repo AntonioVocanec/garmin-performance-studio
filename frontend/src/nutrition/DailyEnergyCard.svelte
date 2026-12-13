@@ -21,7 +21,7 @@
   };
   const workoutType = (type:string|null)=>type ? (workoutTypes[type]??type.replaceAll('_',' ')) : 'Trening';
   const macros = $derived(comparisonNutrients(diary));
-  const useReportedCarbs = $derived(macros.carbs == null && diary.nutrients.carbs != null);
+  const useReportedCarbs = $derived(diary.macroInfo?.carbs?.reported ?? (macros.carbs == null && diary.nutrients.carbs != null));
   let showFiber=$state(false);
   const fiber=$derived(diary.fiberInfo);
 </script>
@@ -70,14 +70,14 @@
             <button type="button" class="fiber-toggle" aria-label="Prikaži doprinose vlaknima" aria-expanded={showFiber} aria-controls="fiber-details"
               onclick={()=>showFiber=!showFiber}>{label}<span aria-hidden="true">{showFiber?'⌃':'⌄'}</span></button>
           {:else}<span>{label}</span>{/if}
-          <strong>{key==='fiber'?compactFiber(fiber,grams):macroGrams(grams,reported)}{goal !== null ? ' / '+macroGrams(goal) : ''} g</strong>
+          <strong>{key==='fiber'?compactFiber(fiber,grams):(partial?'≥ ':'')+macroGrams(grams,reported)}{goal !== null ? ' / '+macroGrams(goal) : ''} g</strong>
           {#if goal && ratio!==null && grams!==null}
             <div class="scale" class:overflow={ratio>200}>
               <progress aria-label={label} aria-valuetext={percentage(ratio)+' cilja'} value={Math.min(grams,goal)} max={goal}></progress>
               <i style:width={Math.min(50,Math.max(0,(ratio-100)/2))+'%'}></i>
             </div>
           {/if}
-          <small>{#if ratio!==null}{partial?'≥ ':row.approximate?'≈ ':''}{percentage(ratio)} cilja · {/if}{grams===null?'Nema podatka':goal===null?'Bez cilja':partial && grams<goal?'Još najviše '+macroGrams(goal-grams)+' g':row.delta}</small>
+          <small>{#if ratio!==null}{partial?'≥ ':row.approximate?'≈ ':''}{partial?Math.floor(ratio)+' %':percentage(ratio)} cilja · {/if}{grams===null?'Nema podatka':goal===null?'Bez cilja':partial && grams<goal?'Još najviše '+Math.ceil(goal-grams)+' g':row.delta}</small>
         </div>
       {/each}
     </div>
@@ -112,9 +112,10 @@
       <p>Procjena sastava računa 4 kcal po gramu proteina ili ugljikohidrata i 9 kcal po gramu masti. Sredina trake označava 100 %, a desni rub 200 % cilja.</p>
       {#if garmin?.provisional || garmin?.status==='partial'}<p>Garminov podatak obuhvaća dosad sinkroniziranu aktivnost.</p>{/if}
       {#if diary.entries.length}
-        <p>{useReportedCarbs ? 'Zbroj ugljikohidrata dolazi iz evidentiranih obroka. Zapisi mogu različito računati vlakna, pa je usporedba s ciljem okvirna.' : diary.entries.some(entry=>entry.nutrients.sourceKind==='estimate' && entry.nutrients.carbs!=null)
-          ? 'Zbroj ugljikohidrata uključuje procjene sa slike.' : carbExplanation(diary.carbComparison)}</p>
-        <p>Ugljikohidrati na deklaracijama · {fmt(diary.nutrients.carbs,1)} g. Energija prema izvornoj deklaraciji.</p>
+        <p>{useReportedCarbs ? 'UH se računaju po sastojku. Vlakna oduzimamo samo kad su uključena u ukupne UH. Za sastojke bez pouzdane pretvorbe koristimo izvorne grame, pa je usporedba s ciljem približna.' : diary.entries.some(entry=>entry.nutrients.sourceKind==='estimate' && entry.nutrients.carbs!=null)
+          ? 'Zbroj ugljikohidrata uključuje procjene sa slike.' : diary.macroInfo?.carbs?.estimated && diary.carbComparison==='unavailable' ? 'UH su procjena uz USDA podatke o vlaknima.' : carbExplanation(diary.carbComparison)}</p>
+        {#if diary.nutrients.carbs!=null}<p>Ugljikohidrati na deklaracijama · {fmt(diary.nutrients.carbs,1)} g. Energija prema izvornoj deklaraciji.</p>{/if}
+        {#if rows.some(r=>r.key!=='fiber'&&r.partial)}<p>≥ označava poznati dio unosa. Nedostaje količina za barem jedan sastojak.</p>{/if}
       {/if}
     </details>
   </section>

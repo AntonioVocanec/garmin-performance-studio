@@ -151,8 +151,8 @@
      <summary>Namirnice i recepti</summary>
      {#each parts as p}
       <div class="entry"><span>{p.item.name}<br/><small>{p.meal} · {fmt(p.item.nutrients.kcal)} kcal
-       {#if p.partial} · bez zapisa vlakana za {p.item.missingFiber.map(g=>g.name).join(', ')}{:else if p.value===null} · nepoznato{/if}</small></span>
-       <b>{p.partial&&p.value!==null&&p.value>=.1?'≥ ':''}{p.item.estimated&&p.value!==null?'≈ ':''}{grams(p.value,p.partial)} g</b></div>
+       {#if p.partial && day.key==='fiber'} · bez zapisa vlakana za {p.item.missingFiber.map(g=>g.name).join(', ')}{:else if p.partial} · poznati dio{:else if p.value===null} · nepoznato{/if}</small></span>
+       <b>{p.partial&&p.value!==null&&p.value>=.1?'≥ ':''}{p.estimated&&p.value!==null?'≈ ':''}{grams(p.value,p.partial)} g</b></div>
      {/each}
     </details>
    {:else if day.tracked&&!day.micro&&day.day.items}<p>Nema evidentiranih unosa.</p>{/if}

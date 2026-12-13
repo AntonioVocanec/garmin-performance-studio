@@ -1,4 +1,4 @@
-import type {Recipe} from './nutritionApi';
+import {macroAmount,type Recipe} from './nutritionApi';
 import type {DiaryDay} from './trendComparison';
 import {closed} from './trendComparison';
 import {amount} from './energyBalance';
@@ -10,19 +10,22 @@ type Point=ReturnType<typeof dailyEnergy>[number];
 type Values<T> = Record<Key,T|null>;
 type Intake={value:number;total:number;target:number|null;estimated:boolean};
 export type Comparison=Intake & {delta:number;after:number;beforeGap:number|null;afterGap:number|null};
-export type Option=Pick<Recipe,'id'|'iconId'|'category'|'name'> & Values<number> & {estimatedFiber:boolean};
+export type Option=Pick<Recipe,'id'|'iconId'|'category'|'name'> & Values<number> & {estimatedFiber:boolean;estimatedCarbs?:boolean};
 
 export function portion(recipe:Recipe):Option {
   const {id,iconId,category,name,nutritionPerPortion:info,perPortion}=recipe;
   const values={} as Values<number>;
-  // The trend diary uses reported carbohydrate amounts. Never subtract an EU-adjusted portion.
+  // Use the same per-ingredient amounts as the diary on both sides of the swap.
   for(const key of keys){
-    values[key]=info?.partial[key]?null:amount(perPortion[key]);
+    const row=info&&macroAmount(info,key);
+    values[key]=row?.partial||info?.partial[key]?null:amount(row?row.value:
+      key==='carbs'?recipe.perPortionComparable?.carbs??perPortion.carbs:perPortion[key]);
   }
   const estimate=amount(info?.fiberInfo?.withReferences);
   const estimatedFiber=values.fiber===null&&estimate!==null;
   if(estimatedFiber)values.fiber=estimate;
-  return {id,iconId,category,name,...values,estimatedFiber};
+  const carbs=info?.macroInfo?.carbs;
+  return {id,iconId,category,name,...values,estimatedFiber,estimatedCarbs:!!(carbs?.estimated||carbs?.reported)};
 }
 
 export function readMeal(day:DiaryDay|undefined,meal:string,point:Point|undefined){
@@ -33,15 +36,20 @@ export function readMeal(day:DiaryDay|undefined,meal:string,point:Point|undefine
   if(!entries.length)return null;
   const nutrients={} as Values<Intake>;
   for(const k of keys){
-    const list=all.map(e=>amount(e.nutrients[k]));
-    let total=amount(k==='kcal'?point.intake:day.nutrients[k]);
-    let value=entries.reduce((a,e)=>a+(amount(e.nutrients[k])??0),0);
+    const info=macroAmount(day,k);
+    const read=(e:typeof all[number])=>{
+      const row=macroAmount(e,k);
+      return amount(row?row.value:e.nutrients[k]);
+    };
+    const list=all.map(read);
+    let total=amount(k==='kcal'?point.intake:info?info.value:day.nutrients[k]);
+    let value=entries.reduce((a,e)=>a+(read(e)??0),0);
     const gaps=k==='fiber'?all.flatMap(e=>e.missingFiber??[]):[];
     if(gaps.length){
       total=amount(day.partialNutrients?.fiber??day.fiberInfo?.knownSum)??0;
     }
     const missing=list.some((v,i)=>v===null&&!(k==='fiber'&&all[i].missingFiber?.length));
-    if(total===null||missing||gaps.some(g=>amount(g.reference?.fiber)===null)
+    if(total===null||info?.partial||all.some(e=>macroAmount(e,k)?.partial)||missing||gaps.some(g=>amount(g.reference?.fiber)===null)
        ||Math.abs(list.reduce<number>((a,v)=>a+(v??0),0)-total)>.01){
       nutrients[k]=null; continue;
     }
@@ -55,7 +63,7 @@ export function readMeal(day:DiaryDay|undefined,meal:string,point:Point|undefine
       }
     }
     const target=amount(k==='kcal'?point.goal:day.targets?.[k]);
-    nutrients[k]={value,total,target:target!==null&&target>0?target:null,estimated:gaps.length>0||all.some(r=>r.estimated)};
+    nutrients[k]={value,total,target:target!==null&&target>0?target:null,estimated:!!info?.estimated||!!info?.reported||gaps.length>0||all.some(r=>r.estimated)};
   }
   return {entries,nutrients,provisional:!!day.calorieGoalProvisional};
 }
@@ -81,7 +89,7 @@ export function preview(meal:Meal,recipe:Option|null,q:number|null){
     const delta=per*q-n.value;
     const after=n.total+delta;
     out[k]={...n,after,delta:Math.abs(delta)<1e-8?0:delta,
-     estimated:n.estimated||k==='fiber'&&recipe.estimatedFiber,
+     estimated:n.estimated||k==='fiber'&&recipe.estimatedFiber||k==='carbs'&&!!recipe.estimatedCarbs,
      beforeGap:n.target===null?null:n.target-n.total, afterGap:n.target===null?null:n.target-after};
   }
   return out;

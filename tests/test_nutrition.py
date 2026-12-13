@@ -98,6 +98,54 @@ class NutritionTests(unittest.TestCase):
         return self.service.save_recipe(Recipe(name='Fiber example', portions=portions,
                                                ingredients=ingredients).model_dump())
 
+    def test_macro_display_stays_additive_for_mixed_definitions_and_plans(self):
+        day = self.service.today()
+        def ingredient(name, definition, carbs, fiber, protein, fat):
+            return self.service.save_food(Food(name=name, source='Test',
+                nutrients={'carbs': carbs,'fiber':fiber,'protein':protein,'fat':fat,'kcal':300},
+                nutritionData={'basis':'100g','carbDefinition':definition}).model_dump())['id']
+        a = ingredient('Total', 'total_including_fiber', 70, 10, 4, 0)
+        b = ingredient('EU', 'eu_available', 15, 5, 0, 3)
+        c = ingredient('Unknown', 'unknown', 5, 2, None, 2)
+        recipe = self.service.save_recipe(Recipe(name='Mixed', portions=2, ingredients=[
+            dict(foodId=i,quantity=100) for i in [a,b,c]]).model_dump())
+        self.service.save_plan(dict(date=day,meal='dinner',recipeVersionId=recipe['versionId'],
+                                    portions='1',status='planned'))
+        with self.connection() as db:
+            planned = self.service.diary(db,day)
+            displayed = {**planned, **planned['recorded']}
+            self.assertEqual(planned['macroInfo']['carbs']['value'],'40')
+            self.assertEqual(displayed['macroInfo'],{})
+            self.assertEqual(displayed['mealMacros'],{})
+            self.assertIsNone(displayed['nutrients']['carbs'])
+        for food, meal in [(a,'lunch'),(b,'lunch'),(c,'dinner')]:
+            self.service.log('mixed-'+food,Log(date=day,meal=meal,kind='food',sourceId=food,
+                quantity=100,consumeInventory=False).model_dump())
+        with self.connection() as db:
+            db.execute('PRAGMA query_only=ON')
+            diary = self.service.diary(db,day)
+            logged = diary['recorded']
+            trend = self.service.trend_days(db,day,day,recorded_only=True,trend_details=True)[0]
+            self.assertEqual(logged['macroInfo'],trend['macroInfo'])
+            self.assertEqual(logged['macroInfo']['carbs']['value'],'80')
+            self.assertTrue(logged['macroInfo']['carbs']['reported'])
+            self.assertEqual(logged['mealMacros']['lunch']['carbs']['value'],'75')
+            self.assertEqual(logged['mealMacros']['dinner']['carbs']['value'],'5')
+            self.assertEqual(logged['macroInfo']['protein']['value'],'4')
+            self.assertTrue(logged['macroInfo']['protein']['partial'])
+            self.assertEqual(logged['macroInfo']['fat']['value'],'5')
+            self.assertFalse(logged['macroInfo']['fat'].get('partial'))
+            self.assertEqual(logged['nutrients']['carbs'],'90')
+            self.assertIsNone(logged['comparableNutrients']['carbs'])
+            self.assertIsNone(trend['metrics']['carbs']['value'])
+            self.assertEqual(trend['metrics']['carbs']['recorded']['value'],'90')
+            self.assertEqual(diary['macroInfo']['carbs']['value'],'120')
+            self.assertEqual(recipe['nutritionPerPortion']['macroInfo']['carbs']['value'],'40')
+            self.assertEqual(diary['entries'][-1]['macroInfo'],recipe['nutritionPerPortion']['macroInfo'])
+            body = self.cooking_body(recipe)
+            self.assertEqual(Decimal(self.service.preview_cook(db,body)['macroInfo']['carbs']['value']),
+                             40 * Decimal(str(body['portions'])))
+
     def test_fiber_zero_and_same_usda_source(self):
         from decimal import Decimal
         from nutrition.fiber import declared, recipe_references
@@ -253,6 +301,12 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(diary['recorded']['mealFiber'], logged['mealFiber'])
             self.assertEqual(logged['fiberInfo']['knownSum'], '1.5')
             self.assertEqual(logged['fiberInfo']['withReferences'], '16.48')
+            # Only the lentil carbohydrate totals include the missing fiber (10.7 g/100 g).
+            self.assertEqual(logged['mealMacros']['dinner']['carbs']['value'],'14.65')
+            self.assertTrue(logged['mealMacros']['dinner']['carbs']['estimated'])
+            self.assertIsNone(logged['mealMacros']['breakfast']['protein']['value'])
+            self.assertEqual(logged['mealMacros']['snack']['carbs']['value'],'32')
+            self.assertEqual(logged['macroInfo'],trend['macroInfo'])
             self.assertIsNone(logged['nutrients']['fiber'])
             self.assertIsNone(logged['comparableNutrients']['carbs'])
             self.assertEqual(diary['fiberInfo']['withReferences'], '23.9')

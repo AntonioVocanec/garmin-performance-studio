@@ -1,4 +1,4 @@
-import {comparisonNutrients,type Diary,type Energy,type Nutrients} from './nutritionApi';
+import {macroAmount,comparisonNutrients,type Diary,type Energy,type Nutrients} from './nutritionApi';
 import {matchMicronutrientReference,micronutrientReferences} from '../nutrition/micronutrientReferences';
 
 type GoalMicro={name:string;unit:string;value:string|null;partial:boolean;estimated:boolean;food:string|null;supplements:string|null};
@@ -77,6 +77,10 @@ export function nutrientSummary(days:TrendDay[],key:TrendMetricKey,diaryBasis=fa
     }
     if(optIn(key)&&targetFor(day,key)===null)
       return {value:null,target:null,partial:false,estimated:false,reported:false,comparable:false};
+    const info=macroAmount(day,key);
+    if(info)return {value:reading(info.value),target:reading(day.targets?.[key]),
+      comparable:info.value!=null&&!info.partial&&!info.reported,reported:!!info.reported,
+      partial:!!info.partial,estimated:!!info.estimated};
     const nutrition:Nutrients=key==='carbs'?comparisonNutrients(day):day.nutrients;
     const normalized=key==='carbs'&&diaryBasis?null:reading(nutrition[key]);
     const reported=normalized===null&&key==='carbs'?reading(day.nutrients.carbs):null;

@@ -99,7 +99,7 @@
      <p>≥ označava poznati dio. Ako on pokriva cilj, nedostajuće vrijednosti to ne mijenjaju. Manji nepotpuni zbroj ne znači da je unos bio ispod cilja.</p>
      <p>Za USDA zapise bez podatka o vlaknima koristimo usporedivu namirnicu iz baze SR Legacy. Računamo samo nedostajući dio, prema masi i udjelu porcije. Tu procjenu ne upisujemo u dnevnik.</p>
     {:else if current.key==='carbs'&&reported}
-     <p>Za sve dane odabira koristimo izvorne grame UH iz dnevnika. Ako nedostaje količina u pojedinom unosu, za taj dan ne određujemo razliku prema cilju.</p>
+     <p>UH računamo po sastojku kao u prikazu Moj dan. Vlakna oduzimamo samo kad su uključena u ukupne UH. Kad to nije potvrđeno, zadržavamo grame s deklaracije. Dan bez potpune količine izostavljamo iz usporedbe s ciljem.</p>
     {/if}
     {#if entries.length}<p>Potpun podatak za {completed} od {entries.length} unosa u potvrđenim dnevnicima.</p>{/if}
     {#if missing.length}

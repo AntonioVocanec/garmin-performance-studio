@@ -36,8 +36,9 @@
 </script>
 
 {#snippet macro(key:keyof Nutrients, label:string, sub=false, detail=false)}
+ {@const info=nutrition.macroInfo?.[key]}
  <div class:sub class="nutrient-row">
-   <dt>{label}{#if key==='carbs' && nutrition.carbComparison==='estimated'}<small>Procjena</small>{/if}</dt>
+   <dt>{label}</dt>
    <dd>
      {#if !detail && (key==='fiber' && nutrition.fiberInfo?.withReferences==null || key==='sugars') && nutrition.partial[key] && nutrition.nutrients[key]!=null}
        <span aria-label="Najmanje">≥ </span>
@@ -45,9 +46,11 @@
      {#if key==='fiber'}
        {fiberText(nutrition.fiberInfo?.withReferences??nutrition.nutrients.fiber,detail && nutrition.partial.fiber && nutrition.fiberInfo?.withReferences==null,nutrition.fiberInfo?.withReferences!=null)}
      {:else}
-       {amount(nutrition.nutrients[key],key==='kcal'?'kcal':'g',(detail || key!=='sugars') && nutrition.partial[key])}
+       {amount(info?info.value:nutrition.nutrients[key],key==='kcal'?'kcal':'g',(detail || key!=='sugars') && nutrition.partial[key])}
      {/if}
-     {#if detail && key==='fiber' && nutrition.fiberInfo?.withReferences!=null}
+     {#if key==='carbs' && (info?.estimated||info?.reported||nutrition.carbComparison==='estimated')}
+       <small>{info?.reported?'Prema deklaraciji':'Procjena'}</small>
+     {:else if detail && key==='fiber' && nutrition.fiberInfo?.withReferences!=null}
        <small>USDA procjena · {nutrition.fiberInfo.references?.length} usporednih zapisa</small>
        {#each nutrition.fiberInfo.references??[] as ref}
          <small><a href={'https://fdc.nal.usda.gov/food-details/'+ref.fdcId+'/nutrients'} target="_blank" rel="noreferrer">{ref.name} · {fiberText(ref.fiber)} ↗</a></small>
@@ -142,12 +145,12 @@
  .summary-grid {display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);border:1px solid var(--line);border-radius:.7rem;overflow:hidden}
  .energy {display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:.18rem;padding:clamp(.65rem,2vw,1.05rem);border-inline-end:1px solid var(--line);background:var(--surface);min-width:0}
  .energy strong {font-size:clamp(1.9rem,5vw,3rem);line-height:1.04;color:var(--cyan);overflow-wrap:anywhere;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
- .energy small,.energy span:last-child,.summary-nutrients .sub,dt small {color:var(--muted)}
+ .energy small,.energy span:last-child,.summary-nutrients .sub {color:var(--muted)}
  .summary-nutrients {padding:.55rem .65rem}
  .nutrient-row {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.15rem .65rem;padding:.25rem 0}
  .sub {padding-inline-start:.55rem;font-size:.92em}
  .nutrient-row dt,.nutrient-row dd {min-width:0;overflow-wrap:anywhere}
- dt small, dd small {display:block;color:var(--muted);font-weight:400}
+ dd small {display:block;color:var(--muted);font-weight:400}
  .summary-nutrients dd {margin-inline-start:auto}
  @container (max-width: 24rem) {
    .summary-grid {grid-template-columns:1fr}

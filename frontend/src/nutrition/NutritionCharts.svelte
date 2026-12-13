@@ -142,7 +142,7 @@
    if(!mounted)return;
    const points=buckets.map(bucket=>{
      const summary=nutrientSummary(bucket.days,metric.key,reported);
-     const note=[(metric.key==='fiber'||isMicro(metric.key)) && summary.estimated?'Procjena':'',summary.partial?'Djelomičan unos':'',summary.reported?'Prema zapisima':''].filter(Boolean).join(' · ');
+     const note=[summary.estimated?'Procjena':'',summary.partial?'Djelomičan unos':'',summary.reported?'Prema zapisima':''].filter(Boolean).join(' · ');
      return {date:bucket.date,end:bucket.end,
        fiberLabel:metric.key==='fiber'?fiberText(summary.value,summary.partial>0):undefined,
        intake:summary.value,target:summary.target,

@@ -44,11 +44,11 @@ def meal_totals(entries):
     return {key: aggregate(group) for key, group in groups.items()}
 
 
-def _frozen_data(db, entries):
+def frozen_data(db, entries, *, include_macros=False):
     versions, batch_ids = set(), set()
     for entry in entries:
         snapshot = entry['nutrients']
-        if snapshot.get('fiber') is not None:
+        if not include_macros and snapshot.get('fiber') is not None:
             continue
         version, batch = _ids(snapshot)
         if version:
@@ -84,7 +84,7 @@ def _ids(snapshot):
     return None, None
 
 
-def _ingredients(snapshot, recipes, batches):
+def ingredients(snapshot, recipes, batches):
     version, batch = _ids(snapshot)
     recipe = recipes.get(version)
     if not recipe:
@@ -187,9 +187,9 @@ def _missing(name, reason, reference=None, **extra):
     return item
 
 
-def annotate(db, entries, *, references=False):
+def annotate(db, entries, *, references=False, frozen=None):
     """Attach ingredient coverage to response rows only, never to saved snapshots."""
-    recipes, batches = _frozen_data(db, entries)
+    recipes, batches = frozen or frozen_data(db, entries)
     for entry in entries:
         snapshot = entry['nutrients']
         estimated = bool(snapshot.get('photoEstimate') or snapshot.get('sourceKind') == 'estimate')
@@ -202,7 +202,7 @@ def annotate(db, entries, *, references=False):
         if value is not None:
             entry['fiberInfo'] = coverage([value], estimated=estimated)
             continue
-        parts = _ingredients(snapshot, recipes, batches) if entry['unit'] == 'portion' else None
+        parts = ingredients(snapshot, recipes, batches) if entry['unit'] == 'portion' else None
         if not parts:
             reason = 'Nedostaje podatak o vlaknima'
             if snapshot.get('sourceKind') in ('recipe', 'portion'):
@@ -214,9 +214,9 @@ def annotate(db, entries, *, references=False):
             entry['fiberInfo'] = _with_references(coverage([None]), missing) | {'missing': missing}
             continue
 
-        portions, ingredients = parts
+        portions, components = parts
         values, missing = [], []
-        for food, quantity in ingredients:
+        for food, quantity in components:
             factor = nutrition_factor(quantity, food)
             fiber = declared(food['nutrients'], food.get('nutritionData') or {})
             if factor is None or fiber is None:

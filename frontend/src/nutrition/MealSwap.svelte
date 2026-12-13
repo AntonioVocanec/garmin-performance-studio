@@ -204,7 +204,7 @@
       {:else}<span class="na">{chosen![key]==null?'Nepotpun podatak u receptu':'Nepotpun podatak u dnevniku'}</span>{/if}
      </div>
     {/each}
-    <p class="note">Računamo samo s evidentiranim unosima. Od dnevnog zbroja oduzimamo cijeli odabrani obrok i dodajemo prikazanu količinu recepta. Ugljikohidrati su prema zapisima. Znak ≈ uključuje procjenu. Vlakna se dopunjuju samo uz uparenu USDA referencu za svaki nedostajući sastojak. Ako dnevniku ili receptu nedostaje dio podatka, razliku za taj nutrijent izostavljamo.</p>
+    <p class="note">Računamo samo s evidentiranim unosima. Od dnevnog zbroja oduzimamo cijeli odabrani obrok i dodajemo prikazanu količinu recepta. UH računamo po sastojku kao u prikazu Moj dan. Znak ≈ uključuje procjenu. Vlakna se dopunjuju samo uz uparenu USDA referencu za svaki nedostajući sastojak. Ako dnevniku ili receptu nedostaje dio podatka, razliku za taj nutrijent izostavljamo.</p>
     <button class="link" onclick={()=>viewDiary(selectedDay)}>Otvori izvorni dan {@render arrow()}</button>
    </details>
   {:else if !chosen||chosen.kcal==null||chosen.protein==null}

@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
 from .engine import KEYS, LABEL_KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
 from .cooking import cooking_plan
-from . import fiber
+from . import fiber, macros
 from .models import OPTIONAL_MEALS, RECIPE_DETAIL_FIELDS
 from .repository import DomainError, Repository, dumps, now, one, rows, uid
 from .normalization import nutrition_metadata, comparison, comparable_snapshot, combined_status
@@ -278,6 +278,8 @@ class NutritionService:
         comparable = total(comparable_parts)
         portions = Decimal(data['portions'])
         nutrition_per_portion = self._recipe_nutrition_preview(parts, comparable_parts, micro_parts, detail_parts, statuses, portions)
+        nutrition_per_portion['macroInfo'] = macros.recipe(
+            [(food, Decimal(i['quantity'])) for food, i in zip(foods, data['ingredients'], strict=True)], portions)
         nutrition_per_portion['fiberInfo'].update(fiber.recipe_references(
             foods, (Decimal(i['quantity']) for i in data['ingredients']), parts, portions))
         return {**data,'id':v['recipe_id'],'versionId':v['id'],'version':v['version_number'],'nutrients':nutrients,'perPortion':scaled(nutrients,1/Decimal(data['portions'])),'cost':text(cost) if cost_complete else None,'costPerPortion':text(cost/Decimal(data['portions'])) if cost_complete else None,'nutritionComplete':all(nutrients[k] is not None for k in ('kcal','protein','carbs','fat')),'priceSources':price_sources,
@@ -526,6 +528,8 @@ class NutritionService:
             detail_parts.append(recipe_detail_nutrients(food, factor, micros))
             statuses.append(food['carbComparison'] if factor is not None else 'unavailable')
         result = self._recipe_nutrition_preview(parts, comparable_parts, micro_parts, detail_parts, statuses, portions)
+        result['macroInfo'] = macros.recipe(
+            [(food, i.quantity) for food, i in zip(foods, ingredients, strict=True)], portions)
         result['fiberInfo'].update(fiber.recipe_references(
             foods, (i.quantity for i in ingredients), parts, portions))
         return result
@@ -947,7 +951,7 @@ class NutritionService:
         snap = entry['nutrients']
         info = entry['fiberInfo']
         # The primary sum always excludes reference estimates.
-        return dict(name=entry['name'], meal=entry['meal'],
+        return dict(name=entry['name'], meal=entry['meal'], macroInfo=entry['macroInfo'],
                     nutrients={**{key: snap.get(key) for key in KEYS}, 'fiber': info['knownSum']},
                     euCarbs=comparable_snapshot(snap).get('carbs'),
                     estimated=bool(snap.get('photoEstimate') or snap.get('sourceKind') == 'estimate'),
@@ -988,7 +992,10 @@ class NutritionService:
         for plan in (() if recorded_only or trend_details else self._diary_plans(db, start, end, active_only=True)):
             snapshots.setdefault(plan['entry_date'], []).append(plan['nutrients'])
             fiber_rows.append(plan)
-        fiber.annotate(db, fiber_rows, references=trend_details)
+        if trend_details:
+            macros.annotate(db, fiber_rows)
+        else:
+            fiber.annotate(db, fiber_rows)
         by_date = {}
         for entry in fiber_rows:
             by_date.setdefault(entry['entry_date'], []).append(entry)
@@ -1016,6 +1023,7 @@ class NutritionService:
                 summary['partialNutrients'] = known
             if trend_details:
                 summary['items'] = [self._trend_item(entry) for entry in by_date.get(day, [])]
+                summary['macroInfo'] = macros.aggregate([item['macroInfo'] for item in summary['items']])
             if day in micro_dates:
                 # Match the diary's units, forms and dose semantics. Keep the range payload
                 # compact. The client already owns the exact comparison rules for each goal.
@@ -1149,7 +1157,7 @@ class NutritionService:
         from .supplements import daily_supplements
         from .supplement_micros import diary_micros
         supplements = daily_supplements(db, day)
-        fiber.annotate(db, entries, references=True)
+        macros.annotate(db, entries)
         # Keep the existing plan-inclusive contract for the planner, calendar and meals.
         if logged_count != len(entries):
             logged = entries[:logged_count]
@@ -1157,13 +1165,15 @@ class NutritionService:
             totals['recorded'] = {key: actual[key] for key in ('nutrients', 'comparableNutrients', 'carbComparison')}
             totals['recorded']['fiberInfo'] = fiber.aggregate(logged, actual['nutrients']['fiber'])
             totals['recorded']['mealFiber'] = fiber.meal_totals(logged)
+            totals['recorded'].update(macros.diary_totals(logged))
         if resolved_targets.get('calorieGoalMode') == 'garmin' and garmin and day in garmin:
             goal = garmin[day]
             if goal.get('targetCalories') is not None and not db.execute(
                     'SELECT 1 FROM nutrition_final_garmin_targets WHERE entry_date=?', (str(day),)).fetchone():
                 totals['goalParts'] = {key: goal.get(key) for key in ('restingCalories', 'activeCalories', 'daysUsed')}
         meals = fiber.meal_totals(entries)
-        return {**totals, 'fiberInfo': fiber.aggregate(entries, totals['nutrients']['fiber']),
+        return {**totals, **(macros.diary_totals(entries) if entries else {}),
+                'fiberInfo': fiber.aggregate(entries, totals['nutrients']['fiber']),
                 **({'mealFiber': meals} if meals else {}),
                 'entries': entries, 'micronutrients': diary_micros(micro_parts, supplements),
                 **({'supplements': supplements} if supplements else {}),

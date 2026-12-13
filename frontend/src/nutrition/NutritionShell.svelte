@@ -205,7 +205,7 @@
    dessert:'Desert',
  });
  const dayMeals=$derived(mealChoices.map(meal=>({
-   ...meal, fiberInfo:diary?.mealFiber?.[meal.key], targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
+   ...meal, macroInfo:diary?.mealMacros?.[meal.key], fiberInfo:diary?.mealFiber?.[meal.key], targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
    history:diary?.planHistory?.filter(entry=>entry.meal===meal.key)??[],
  })).filter(meal=>meal.enabled||meal.entries.length||meal.history.length||diary?.mealPhotos?.[meal.key]||diary?.supplements?.some(item=>item.meal===meal.key)));
  const selectedPortion=$derived(logKind==='portion'?mealPortions.find(l=>l.id===logSource):undefined);
@@ -1650,7 +1650,13 @@
          {#each prepPreview.ingredients as ingredient}<p>{ingredient.name} · potrebno {ingredient.quantity} {ingredient.unit}</p>{/each}
          {#each prepPreview.missing as item}<p>{item.name} · nedostaje {item.quantity} {item.unit}</p>{/each}
        {/if}
-       <p>{fmt(prepPreview.nutrients.kcal,0)} kcal · proteini {fmt(prepPreview.nutrients.protein)} g · UH {fmt(prepPreview.nutrients.carbs)} g · masti {fmt(prepPreview.nutrients.fat)} g</p>
+       <p>{fmt(prepPreview.nutrients.kcal,0)} kcal
+         {#each ['protein','carbs','fat'] as key}
+           {@const k=key as 'protein'|'carbs'|'fat'}
+           {@const amount=prepPreview.macroInfo?.[k]}
+           · {k==='protein'?'proteini':k==='carbs'?'UH':'masti'} {amount?.partial?'≥ ':''}{amount?.estimated||amount?.reported?'≈ ':''}{fmt(amount?amount.value:prepPreview.nutrients[k])} g
+         {/each}
+       </p>
        <p>Trošak utrošenih zaliha {fmt(prepPreview.cost,2)} EUR · masa po porciji {fmt(prepPreview.massPerPortion,3)} g</p>
        <button class="btn nutrition-primary" disabled={busy||!prepPreview.feasible||prepPreview.fingerprint!==JSON.stringify(prepBody)}
          onclick={commitPrep}>Potvrdi kuhanje i potrošnju sastojaka</button>

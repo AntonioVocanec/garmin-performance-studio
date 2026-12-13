@@ -2,10 +2,10 @@
   import {tick, type Snippet} from 'svelte';
   import DiaryEntryRow from './DiaryEntryRow.svelte';
   import {compactFiber} from '../lib/fiber';
-  import {fmt, macroGrams, type Entry, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
+  import {fmt, macroGrams, type Entry, type MacroInfo, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
 
   let {meal, busy, loading, showStockShortages, photos, limit, onquick, onclear, onphoto, onadd, onentry, onremove, supplements, hasSupplements=false}: {
-    meal: {fiberInfo?:import('../lib/fiber').FiberInfo; key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
+    meal: {macroInfo?:MacroInfo; fiberInfo?:import('../lib/fiber').FiberInfo; key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
     supplements?:Snippet; hasSupplements?:boolean; busy:boolean; loading:boolean; showStockShortages:boolean; photos:string[]; limit:number; onphoto:(id:string|null)=>void;
     onquick:(action:'barcode'|'ai',trigger:HTMLButtonElement)=>void; onclear:(entries:Entry[])=>Promise<void>;
     onadd:(trigger:HTMLButtonElement)=>void; onentry:(entry:Entry,trigger:HTMLButtonElement)=>void; onremove:(entry:Entry,trigger:HTMLButtonElement)=>void;
@@ -43,11 +43,16 @@
   }
   const comparableCarbs = $derived(total('carbs'));
   const reportedCarbs = $derived(comparableCarbs === null ? total('carbs',true) : null);
+  function compact(key:'protein'|'fat'|'carbs') {
+    const row=meal.macroInfo?.[key];
+    if(row)return (row.partial?'≥ ':'')+macroGrams(row.value,row.reported);
+    return key==='carbs'?macroGrams(comparableCarbs ?? reportedCarbs, reportedCarbs !== null):macroGrams(total(key));
+  }
   const macros = $derived([
-    [macroGrams(total('protein')), 'proteina'],
-    [macroGrams(comparableCarbs ?? reportedCarbs, reportedCarbs !== null), 'ugljikohidrata'],
+    [compact('protein'), 'proteina'],
+    [compact('carbs'), 'ugljikohidrata'],
     [compactFiber(meal.fiberInfo,total('fiber')), 'vlakana'],
-    [macroGrams(total('fat')), 'masti'],
+    [compact('fat'), 'masti'],
   ] as const);
 </script>
 

@@ -334,7 +334,7 @@
          <p>Prema deklaraciji · {fmt(calculated.nutrients.kcal)} kcal</p>
          <p class="quiet">
            {#each Object.entries(macroLabels) as [key,label],i}
-             {i?' · ':''}{label} {#if key==='fiber'}{fiberText(calculated.nutrients.fiber)}{:else}{fmt(calculated.comparableNutrients[key as keyof typeof macroLabels])} g{/if}
+             {i?' · ':''}{label} {#if key==='fiber'}{fiberText(calculated.nutrients.fiber)}{:else}{fmt(calculated.comparableNutrients[key as MacroKey]??calculated.nutrients[key as MacroKey])} g{/if}
            {/each}
          </p>
          <details>

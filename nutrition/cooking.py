@@ -1,6 +1,7 @@
 """One read-only cooking calculation shared by preview and transactional commit."""
 import json
 from decimal import Decimal
+from . import macros
 from .availability import available_lots
 from .engine import KEYS, MIN_QUANTITY, decimal, fixed, nutrition_factor, per_portion, quantity_units, scaled, text, total
 from .normalization import combined_status, comparable_snapshot
@@ -96,5 +97,8 @@ def cooking_plan(service, db, data):
     result['costPerPortion'] = text(cost/portions) if result['cost'] is not None else None
     result['previewToken'] = digest({'request':{k:v for k,v in data.items() if k != 'previewToken'},
                                      'plan':result, 'inventory':inventory, 'schedule':schedule})
+    # Read-only presentation, outside the transactional preview token.
+    result['macroInfo'] = macros.recipe(
+        [(foods[i['position']], Decimal(i['quantity'])) for i in ingredients], Decimal(1))
     result['ingredientAvailability'] = availability
     return result

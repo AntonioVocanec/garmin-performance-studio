@@ -1,11 +1,11 @@
 import type {FiberGap} from './fiber';
-import {fmt,fmtMicronutrient,mealLabels,type Nutrients} from './nutritionApi';
+import {macroAmount,type MacroInfo,fmt,fmtMicronutrient,mealLabels,type Nutrients} from './nutritionApi';
 import {amount,display} from './energyBalance';
 import {mean,isMicro,microReading,optIn,targetFor,unitFor,trendMetrics,type TrendDay,type TrendMetricKey as Key,type dailyEnergy} from './nutritionTrends';
 
 type EnergyPoint=ReturnType<typeof dailyEnergy>[number];
 
-export type TrendItem={name:string;meal:string;nutrients:Nutrients;euCarbs:string|null;estimated:boolean;missingFiber:FiberGap[]};
+export type TrendItem={macroInfo?:MacroInfo;name:string;meal:string;nutrients:Nutrients;euCarbs:string|null;estimated:boolean;missingFiber:FiberGap[]};
 export type DiaryDay=TrendDay & {items?:TrendItem[]};
 export const closed=(day:TrendDay,today:string)=>day.complete&&day.date<today;
 const shortDate=new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'numeric',timeZone:'UTC'});
@@ -33,33 +33,35 @@ export function sum(values:(number|null)[]){
   return known.length?known.reduce((a,b)=>a+b,0):null;
 }
 
-// A period always uses a single carbohydrate basis, including its meal breakdown.
+// Period-wide flag for the explanatory note and older responses only.
 export function diaryCarbs(days:DiaryDay[]){
-  return days.some(d=>amount(d.partialNutrients?.carbs)!==null||
+  return days.some(d=>d.macroInfo?.carbs?!!d.macroInfo.carbs.reported:amount(d.partialNutrients?.carbs)!==null||
     amount(d.nutrients.carbs)!==null&&amount(d.comparableNutrients?.carbs)===null);
 }
 export function itemAmount(item:TrendItem,key:Key,reported:boolean){
   if(isMicro(key))return null;
-  return amount(key==='carbs'&&!reported?item.euCarbs:item.nutrients[key]);
+  const info=macroAmount(item,key);
+  return amount(info?info.value:key==='carbs'&&!reported?item.euCarbs:item.nutrients[key]);
 }
 export function observe(day:DiaryDay,point:EnergyPoint,key:Key,today:string,diaryBasis:boolean){
-  const reported=key==='carbs'&&diaryBasis;
+  const info=macroAmount(day,key);
+  const reported=key==='carbs'&&(info?!!info.reported:diaryBasis);
   const goal=targetFor(day,key);
   const tracked=!optIn(key)||goal!==null;
   const micro=isMicro(key)?microReading(day,key):null;
   const items=tracked&&!micro?day.items??[]:[];
   const fiber=key==='fiber';
   const full=!tracked||isMicro(key)?null:amount(key==='carbs'&&!reported?day.comparableNutrients?.carbs:day.nutrients[key]);
-  const value=isMicro(key)?micro?.value??null:!tracked?null:
+  const value=isMicro(key)?micro?.value??null:!tracked?null:info?amount(info.value):
     full??amount(day.partialNutrients?.[key])??(fiber?amount(day.fiberInfo?.knownSum):null);
   const gaps=fiber?items.flatMap(item=>item.missingFiber):[];
   const references=gaps.flatMap(g=>g.reference?[g.reference]:[]);
   // Keep the addition and the label sum separate, including a real reported zero.
   const extra=sum(references.map(ref=>amount(ref.fiber)));
   const projected=extra===null?null:amount(day.fiberInfo?.withReferences)??(extra+(value??0));
-  const done=items.filter(item=>itemAmount(item,key,reported)!==null&&(!fiber||!item.missingFiber.length)).length;
-  const partial=micro?micro.partial:value!==null&&(full===null||done<items.length||fiber&&!!day.fiberInfo?.partial);
-  const estimated=micro?micro.estimated:items.some(item=>item.estimated&&itemAmount(item,key,reported)!==null)
+  const done=items.filter(item=>itemAmount(item,key,reported)!==null&&!macroAmount(item,key)?.partial&&(!fiber||!item.missingFiber.length)).length;
+  const partial=micro?micro.partial:value!==null&&(done<items.length||(info?!!info.partial:full===null||fiber&&!!day.fiberInfo?.partial));
+  const estimated=micro?micro.estimated:!!info?.estimated||items.some(item=>item.estimated&&itemAmount(item,key,reported)!==null)
     ||(fiber&&!!day.fiberInfo?.estimated)||(key==='carbs'&&!reported&&day.carbComparison==='estimated');
   const final=closed(day,today);
   const gap=(final||day.date===today)&&goal!==null&&value!==null&&!partial?value-goal:null;
@@ -113,7 +115,8 @@ export function summarize(days:DiaryDay[],points:EnergyPoint[],key:Key,today:str
 export type Summary=ReturnType<typeof summarize>;
 export function contributions(rows:Observation[]){
   return rows.flatMap(r=>r.items.map(item=>({item,value:itemAmount(item,r.key,r.reported),
-    partial:r.key==='fiber'&&item.missingFiber.length>0,meal:mealLabels[item.meal]??item.meal})))
+    partial:!!macroAmount(item,r.key)?.partial||r.key==='fiber'&&item.missingFiber.length>0,
+    estimated:item.estimated||!!macroAmount(item,r.key)?.estimated||!!macroAmount(item,r.key)?.reported,meal:mealLabels[item.meal]??item.meal})))
     .sort((a,b)=>(b.value??-1)-(a.value??-1));
 }
 export function byMeal(rows:Observation[]){
@@ -123,7 +126,7 @@ export function byMeal(rows:Observation[]){
     const group=parts.filter(p=>p.item.meal===id);
     return group.length?[{label:group[0].meal,value:sum(group.map(p=>p.value)),
       kcal:sum(group.map(p=>amount(p.item.nutrients.kcal))),
-      partial:group.some(p=>p.partial||p.value===null),estimated:group.some(p=>p.item.estimated)}]:[];
+      partial:group.some(p=>p.partial||p.value===null),estimated:group.some(p=>p.estimated)}]:[];
   });
 }
 

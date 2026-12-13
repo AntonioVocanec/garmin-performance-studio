@@ -22,9 +22,12 @@ test('partial recipe fiber survives portions, dates and trend grouping', async (
   const tile=page.locator('.nutrition-day-summary .macro.fiber');
   const date=page.locator('#date');
   await date.fill('2023-12-31');
+  // Finish date editing before scrolling. WebKit commits a focused date on pointerdown.
+  await date.blur();
   await date.dispatchEvent('change');
   await expect(tile.locator('strong')).toHaveText(/^13( \/ \d+)? g$/);
   await tile.getByRole('button').click();
+  await expect(tile.getByRole('button')).toHaveAttribute('aria-expanded','true');
   const panel=page.locator('#fiber-details');
   await expect(panel).toContainText('Sastojak 4 · Nedostaje podatak o vlaknima');
   await expect(panel).toContainText('3 od 4 sastojaka');

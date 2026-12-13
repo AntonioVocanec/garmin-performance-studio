@@ -1,6 +1,6 @@
 <script lang="ts">
  import {fiberReading} from '../lib/fiber';
-  import {fmt, fmtMicronutrient, type Entry} from '../lib/nutritionApi';
+  import {fmt, fmtMicronutrient, type Entry, type Nutrients} from '../lib/nutritionApi';
 
   let {entry}:{entry:Entry}=$props();
   const nutrients=$derived(entry.nutrients);
@@ -10,17 +10,21 @@
     {key:'other',label:'Ostale vrijednosti'},
   ].map(group=>({...group,items:entry.micronutrients?.filter(item=>item.group===group.key)??[]}))
     .filter(group=>group.items.length));
-  const carbs=$derived(nutrients.comparableNutrients?.carbs ?? nutrients.carbs);
+  function macro(label:string,key:keyof Nutrients,optional=false){
+    const row=entry.macroInfo?.[key];
+    const comparable=key==='carbs'?nutrients.comparableNutrients?.carbs:null;
+    return {label,value:row?row.value:comparable??nutrients[key],unit:key==='kcal'?'kcal':'g',optional,
+      partial:row?.partial,estimated:row?row.estimated||row.reported:comparable!=null&&nutrients.carbComparison==='estimated'};
+  }
   const macros=$derived([
-    {label:'Energija',value:nutrients.kcal,unit:'kcal'},
-    {label:'Proteini',value:nutrients.protein,unit:'g'},
-    {label:nutrients.comparableNutrients?.carbs==null?'Ugljikohidrati prema zapisu':'Ugljikohidrati',
-      value:carbs,unit:'g',estimated:nutrients.comparableNutrients?.carbs!=null&&nutrients.carbComparison==='estimated'},
-    {label:'Masti',value:nutrients.fat,unit:'g'},
-    {label:'Vlakna',value:nutrients.fiber,unit:'g'},
-    {label:'Ukupni šećeri',value:nutrients.sugars,unit:'g',optional:true},
-    {label:'Dodani šećeri',value:nutrients.addedSugars,unit:'g',optional:true},
-    {label:'Zasićene masti',value:nutrients.saturatedFat,unit:'g',optional:true},
+    macro('Energija','kcal'),
+    macro('Proteini','protein'),
+    macro('Ugljikohidrati','carbs'),
+    macro('Masti','fat'),
+    macro('Vlakna','fiber'),
+    macro('Ukupni šećeri','sugars',true),
+    macro('Dodani šećeri','addedSugars',true),
+    macro('Zasićene masti','saturatedFat',true),
   ]);
 </script>
 
@@ -33,7 +37,7 @@
   <dl>
     {#each macros as item (item.label)}
       {#if item.value!=null||!item.optional}
-        <div><dt>{item.label}</dt><dd>{#if item.label==='Vlakna'}{fiberReading(entry.fiberInfo,nutrients.fiber)}{:else}{item.value==null?'—':(item.estimated?'≈ ':'')+fmt(item.value)+' '+item.unit}{/if}</dd></div>
+        <div><dt>{item.label}</dt><dd>{#if item.label==='Vlakna'}{fiberReading(entry.fiberInfo,nutrients.fiber)}{:else}{item.value==null?'—':(item.partial?'≥ ':'')+(item.estimated?'≈ ':'')+fmt(item.value)+' '+item.unit}{/if}</dd></div>
       {/if}
     {/each}
   </dl>

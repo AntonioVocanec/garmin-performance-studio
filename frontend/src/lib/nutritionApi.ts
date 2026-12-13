@@ -2,7 +2,13 @@ import type {SupplementItem} from './supplements';
 import { DashboardApiError, requestJson } from './api';
 export type LabelNutrient = 'sugars'|'addedSugars'|'saturatedFat';
 export type Nutrients = Record<'kcal'|'protein'|'carbs'|'fat'|'fiber', string|null> & Partial<Record<LabelNutrient,string|null>>;
+export type MacroAmount = {value:string|null; partial?:boolean; estimated?:boolean; reported?:boolean};
+export type MacroInfo = Partial<Record<keyof Nutrients,MacroAmount>>;
+export function macroAmount(source:{macroInfo?:MacroInfo},key:string) {
+  return source.macroInfo?.[key as keyof Nutrients];
+}
 export interface CookingPreview {
+ macroInfo?:MacroInfo;
  portions:string;feasible:boolean;previewToken:string;nutrients:Nutrients;cost:string|null;massPerPortion:string|null;
  ingredients:{position:number;name:string;quantity:string;unit:string}[];
  ingredientAvailability?:{foodId:string;name:string;unit:string;required:string;available:string;missing:string}[];
@@ -115,7 +121,7 @@ export interface AiRecipeDraft {
 }
 export interface RecentFood {foodId:string;quantity:string;unit:string;meals:Record<string,string>}
 export type RecipeDetailNutrient='sodium'|'transFat'|'monounsaturatedFat'|'polyunsaturatedFat';
-export interface RecipeNutrition {fiberInfo?:import('./fiber').FiberInfo;additional?:Partial<Record<RecipeDetailNutrient,{value:string;partial:boolean}>>;nutrients:Nutrients;partial:Record<keyof Nutrients,boolean>;carbComparison:string;micronutrients:MicronutrientTotal[]}
+export interface RecipeNutrition {macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;additional?:Partial<Record<RecipeDetailNutrient,{value:string;partial:boolean}>>;nutrients:Nutrients;partial:Record<keyof Nutrients,boolean>;carbComparison:string;micronutrients:MicronutrientTotal[]}
 export interface CookingIngredient {name:string;nameEn?:string|null;nameHr?:string|null;quantity:string;unit:string;optional:boolean}
 export function recipeIngredientName(english:string|null|undefined,croatian:string|null|undefined){
   if(english&&croatian&&english.toLowerCase()!==croatian.toLowerCase())return english+' ('+croatian+')';
@@ -125,10 +131,11 @@ export interface Recipe extends NutritionComparison {aiReviewNotes?:string|null;
 export interface Lot {availableQuantity?:string;receivedOn?:string|null;dateKnown?:boolean;id:string;food_id:string|null;batch_id:string|null;name:string;quantity:string;unit:string;location:string;version:number}
 export interface DiaryPlan {version:number;recipeVersionId:string;status:'planned'|'prepared'|'consumed'|'skipped';linkedToShopping:boolean}
 export interface PlanHistoryItem {id:string;name:string;meal:string;quantity:string;plan:DiaryPlan}
-export interface Entry {fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
+export interface Entry {macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
 export interface Diary extends NutritionComparison {
-  recorded?:Pick<Diary,'nutrients'|'comparableNutrients'|'carbComparison'|'fiberInfo'|'mealFiber'>;
+  macroInfo?:MacroInfo; mealMacros?:Record<string,MacroInfo>;
+  recorded?:Pick<Diary,'nutrients'|'comparableNutrients'|'carbComparison'|'fiberInfo'|'mealFiber'|'macroInfo'|'mealMacros'>;
   goalParts?:{restingCalories:number;activeCalories:number;daysUsed:number};
   fiberInfo?:import('./fiber').FiberInfo;mealFiber?:Record<string,import('./fiber').FiberInfo>;supplements?:SupplementItem[];planHistory?:PlanHistoryItem[];mealPhotos?:Record<string,string>;mealPhotoGallery?:Record<string,string[]>;mealPhotoLimit?:number;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
 export interface MealSetting {name:string;enabled:boolean}
