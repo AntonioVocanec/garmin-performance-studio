@@ -8,6 +8,7 @@ from fastapi import HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .overview_calendar import number
+from .overview_runna import visible_plan
 
 DAY = timedelta(days=1)
 
@@ -90,8 +91,9 @@ def _read_plans(db, days, today):
     for key, revision, payload, day, stamp, previous, changed in rows:
         if day not in days:
             continue
-        plan = json.loads(payload)
-        plan.pop('_sequence', None)
+        plan = visible_plan(json.loads(payload))
+        if plan is None or (day > today and plan.get('planSource') == 'completedInstructions'):
+            continue
         plan.update(id=key, revision=revision, changed=bool(changed), previousKm=previous,
                     lastSeen=stamp, archived=day < today or stamp[:10] < today)
         days[day]['plans'].append(plan)

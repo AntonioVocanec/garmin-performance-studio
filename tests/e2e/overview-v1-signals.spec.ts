@@ -150,6 +150,45 @@ test('Tijek dana compares measured points by activity ID and leaves missing data
   expect(errors).toEqual([]);
 });
 
+test('Tijek dana starts on each latest reading and End still shows the real gaps at the last pulse',async({page})=>{
+  const errors=await arrange(page);
+  const p=payload();
+  const times=['08:31','08:33','08:35','08:37'];
+  const points=times.map(time=>({time,timestamp:timestamp(time)}));
+  Object.assign(p.normalized.recovery,{
+    bodyBatteryHistory:{date:day,points:points.slice(0,3).map((pt,i)=>({...pt,level:74-i}))},
+    stressHistory:{date:day,points:points.slice(0,3).map((pt,i)=>({...pt,value:22-i}))},
+    heartRateHistory:{date:day,points:points.map((pt,i)=>({...pt,value:83+i}))}
+  });
+  await page.route('**/api/dashboard?**',r=>r.fulfill({json:p}));
+  await page.goto('/');
+  const flow=page.locator('.v1 .flow'),plot=flow.locator('.fl-plot');
+  const bb=flow.locator('[data-metric="bb"]'),hr=flow.locator('[data-metric="hr"]');
+  const stress=flow.locator('[data-metric="stress"]');
+  const lane=flow.locator('[data-lane="bb"]');
+  await expect(page.locator('.v1 [data-health="bb"]')).toContainText('72');
+  await expect(bb).toContainText(/72.*08:35/);
+  await expect(stress).toContainText(/20.*08:35/);
+  await expect(hr).toContainText(/86.*08:37/);
+  await expect(plot).toHaveAttribute('aria-valuenow','3');
+  await expect(plot).toHaveAttribute('aria-valuetext',/Body Battery 72.*08:35.*Puls 86.*08:37/);
+  await expect(lane.locator('.fl-dot')).toBeVisible();
+  expect(await lane.locator('.fl-cross').evaluate(el=>(el as HTMLElement).style.left))
+    .toBe(await lane.locator('.fl-dot').evaluate(el=>(el as HTMLElement).style.left));
+  await hr.click();
+  await expect(flow.locator('.fl-dot')).toHaveCount(2);
+  await plot.press('End');
+  await expect(plot).toHaveAttribute('aria-valuetext',/08:37.*Body Battery nema mjerenja.*Puls 86.*Stres nema mjerenja/);
+  await expect(bb.locator('strong')).toContainText('—');
+  await expect(stress.locator('strong')).toContainText('—');
+  await expect(lane.locator('.fl-dot')).toHaveCount(0);
+  await flow.locator('.fl-title .fl-reset').click();
+  await expect(bb).toContainText(/72.*08:35/);
+  await expect(lane.locator('.fl-dot')).toBeVisible();
+  await expect(hr).toContainText(/86.*08:37/);
+  expect(errors).toEqual([]);
+});
+
 test('Indicator history honors profile, shows real gaps, and only fetches missing data on demand',async({page})=>{
   const errors=await arrange(page);
   await page.setViewportSize({width:320,height:780});

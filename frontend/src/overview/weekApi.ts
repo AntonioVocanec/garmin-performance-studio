@@ -19,6 +19,7 @@ export type WeekPlan = {
   distanceKm: number | null;
   intervalDistanceKm: number | null;
   distanceStatus: string;
+  planSource?: 'completedInstructions';
   durationRangeSeconds: [number, number] | null;
   durationSeconds: number | null;
   runnaUrl: string | null;

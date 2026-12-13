@@ -91,9 +91,14 @@ def decision(db, day, today, intent='undecided', feeling='unknown', anchor=None,
     now = now or datetime.now(timezone.utc)
     mode = 'current' if day == today else 'retrospective' if day < today else 'future'
     cols = ('title', 'distanceKm', 'durationMinSeconds', 'durationMaxSeconds', 'lastSeen')
+    from .overview_runna import archived_target, legacy_reports
+    excluded = legacy_reports(db, day, day)
     plans = [dict(zip(cols, r)) for r in db.execute(
-        'SELECT title,distance_km,duration_min_seconds,duration_max_seconds,last_seen FROM runna_plan '
-        'WHERE event_date=? ORDER BY start_time,event_key', (str(day),))]
+        'SELECT title,distance_km,duration_min_seconds,duration_max_seconds,last_seen,start_time FROM runna_plan '
+        'WHERE event_date=? ORDER BY start_time,event_key', (str(day),))
+        if (str(day), r[0], r[5]) not in excluded]
+    for training in plans:
+        training['distanceKm'] = archived_target(training['title'], training['distanceKm'])
     if runna_only:
         intent = 'undecided'
     activities = []

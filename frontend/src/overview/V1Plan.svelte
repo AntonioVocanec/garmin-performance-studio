@@ -91,6 +91,9 @@
       <p class="note">{cover?'Danas nema zakazanog trčanja.':'Za danas nema potvrđenog plana.'} Slijedi idući trening.</p>
     {/if}
     <h2>{p.title}</h2>
+    {#if p.source?.planSource==='completedInstructions'}
+      <p class="note">Plan iz uputa završenog treninga. Izvorna satnica i trajanje plana nisu dostupni.</p>
+    {/if}
     {#if day?.planCoverage==='stale'}<p class="alert">Runna raspored nije osvježen.</p>{/if}
     {#if day && p.date<=s.today && day.activityCoverage!=='complete'}
       <p class="alert">{day.activityCoverage==='stale'?'Garminovi podaci nisu osvježeni.':'Garminovi podaci za taj dan nisu potpuni.'}</p>
@@ -257,7 +260,7 @@
       {#each options.filter(r=>r.date>=date) as entry,i}
         <button type="button" class="pick" data-rp-index={i} aria-pressed={entry===selected} onclick={()=>choose(entry.key)}>
           <span>
-            <small>{when(entry)}{entry.archived?' · Arhiva':''}
+            <small>{when(entry)}{entry.archived?' · Arhiva':''}{entry.source?.planSource==='completedInstructions'?' · Iz uputa završenog treninga':''}
               {entry.source && needsReview(entry.source)?' · Provjeri vezu':entry.source?.link.activityId?' · Povezano':''}</small>
             <b>{entry.title}</b>
             <small>{[entry.km?fmt(entry.km,' km',2):'',durationRange(entry)].filter(Boolean).join(' · ')}</small>
@@ -270,6 +273,7 @@
   {:else if mode==='details' && selected}
     <Sheet title="Izvorne upute Runna" close={()=>mode=null}>
       <p class="lead">{selected.title} · {when(selected)}</p>
+      {#if selected.source?.planSource==='completedInstructions'}<p class="note">Upute su preuzete iz opisa završenog treninga. Izmjerene dionice nisu korištene za određivanje cilja.</p>{/if}
       {#each phases as part}
         <div class="line"><b>{section(part.start,part.end)} · {part.instruction}</b>
           {#if part.explanation}<p class="note">{part.explanation}</p>{/if}

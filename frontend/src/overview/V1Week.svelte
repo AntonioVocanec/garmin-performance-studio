@@ -179,6 +179,7 @@
         {@const delta=actual?.km && plan.km?Math.round((actual.km-plan.km)*1000):null}
         <section>
           <h3>{plan.title||'Runna trening'}</h3>
+          {#if raw.planSource==='completedInstructions'}<p class="wk-note">Plan iz uputa završenog treninga.</p>{/if}
           <p>{['Runna',plan.archived?'Arhiva':'',plan.time||'Bez satnice',fmt(plan.km,' km',2),durationRange(plan)].filter(Boolean).join(' · ')}</p>
           {#if actual}
             <p>{raw.link.state==='confirmed'?'Ručno povezano':'Povezano'} · {caption(actual.date)} {actual.time} · {actual.name}</p>

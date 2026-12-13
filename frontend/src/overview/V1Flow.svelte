@@ -4,7 +4,7 @@
   import {overviewHealth} from '../lib/overviewHealth';
   import {checkIn,fmt,type Snapshot} from './day';
   import Mark from './Mark.svelte';
-  import {dayClock,eventFraction,metadata,near,nearest,plot,series,sliderKeys,streams,type Stream} from './signalsV1';
+  import {dayClock,eventFraction,metadata,near,nearest,plot,series,sliderKeys,streams,type Series,type Stream} from './signalsV1';
   import {around,closestEventSample,eventRows,groups,type FlowEntry} from './signalsV1Events';
 
   let {s}:{s:Snapshot}=$props();
@@ -37,11 +37,15 @@
   const active=$derived(entries.find(e=>e.id===selected));
   const comparisons=$derived(active?around(timeline,active):[]);
   const stamp=$derived(active?closestEventSample(timeline,active.time):null);
-  const index=$derived(cursor==null?timeline.length-1:nearest(timeline,cursor));
+  // Sources finish at different times. Until the user picks a shared instant,
+  // each lane shows its last measured point. Keyboard navigation starts in the first visible lane.
+  const anchor=$derived(cursor??visible[0]?.latest?.t);
+  const index=$derived(anchor==null?-1:nearest(timeline,anchor));
   const current=$derived(timeline[index]?.t??null);
-  const latest=$derived(timeline.at(-1)?.t??null);
-  const ariaText=$derived(current==null?'Nema mjerenja':clock.label(current)+' · '+valid.map(d=>{
-    const p=near(d,current);
+  const separateTimes=$derived(cursor==null&&valid.some(d=>d.latest?.t!==current));
+  function sample(d:Series){return cursor==null?d.latest:near(d,current)}
+  const ariaText=$derived(current==null?'Nema mjerenja':(separateTimes?'Zadnja mjerenja':clock.label(current))+' · '+valid.map(d=>{
+    const p=sample(d);
     return d.label+' '+(p?fmt(p.v,' '+metadata[d.key].unit)+' u '+clock.label(p.t):'nema mjerenja');
   }).join(' · '));
 
@@ -99,21 +103,22 @@
 <div class="flow">
   <div class="fl-title">
     <h2>Tijek dana</h2>
-    {#if latest!=null}
-      <button class="fl-reset" title="Povratak na posljednje mjerenje" onclick={reset}>
-        <Mark name="refresh" size={15}/> {current===latest?'Zadnje':'Odabrano'} · {readTime(current)}
+    {#if current!=null}
+      <button class="fl-reset" title="Povratak na zadnje mjerenje svakog pokazatelja" onclick={reset}>
+        <Mark name="refresh" size={15}/>
+        {#if separateTimes}Zadnja mjerenja{:else}{cursor==null?'Zadnje':'Odabrano'} · {readTime(current)}{/if}
       </button>
     {/if}
   </div>
   {#if timeline.length}
     <div class="fl-switch" role="group" aria-label="Pokazatelji na grafu">
       {#each traces as d (d.key)}
-        {@const point=near(d,current)}
+        {@const point=sample(d)}
         <button class="fl-metric" style:--fl-color={d.color} data-metric={d.key} aria-pressed={visible.includes(d)}
           disabled={!d.observed.length} onclick={()=>showMetric(d.key)}>
           <span><Mark name={metadata[d.key].icon} size={16}/>{d.label}</span>
           <strong>{point?fmt(point.v):'—'} <small>{metadata[d.key].unit}</small></strong>
-          {#if point&&point.t!==current}<small>u {readTime(point.t)}</small>
+          {#if point}<small>u {readTime(point.t)}</small>
           {:else if !point&&d.latest}<small>Zadnje u {readTime(d.latest.t)}</small>{/if}
         </button>
       {/each}
@@ -124,7 +129,8 @@
         onpointerdown={pointer} onpointermove={pointer}
         onkeydown={e=>{const i=sliderKeys(e,index,timeline.length,4);if(i!=null)cursor=timeline[i].t}}>
         {#each visible as d (d.key)}
-          {@const point=near(d,current)}
+          {@const point=sample(d)}
+          {@const lineAt=cursor==null?point?.t:current}
           <div class="fl-lane" data-lane={d.key} style:--fl-color={d.color} aria-hidden="true">
             <span class="fl-scale">{d.max}</span><span class="fl-scale">0</span>
             {#if visible.length>1}<span class="fl-name">{d.label}</span>{/if}
@@ -146,7 +152,7 @@
                 <i class="fl-span" class:fl-on={active?.id===e.id} style:left={clock.position(e.start)*100+'%'} style:width={(clock.position(e.end)-clock.position(e.start))*100+'%'}></i>
               {/if}
             {/each}
-            {#if current!=null}<i class="fl-cross" style:left={clock.position(current)*100+'%'}></i>{/if}
+            {#if lineAt!=null}<i class="fl-cross" style:left={clock.position(lineAt)*100+'%'}></i>{/if}
             {#if point}<i class="fl-dot" style:left={clock.position(point.t)*100+'%'} style:top={d.y(point.v)+'%'}></i>{/if}
           </div>
         {/each}

@@ -55,8 +55,9 @@
     <div class="summary-buttons">
       {#if future || link?.needsReview}
         <button class="v1-primary" onclick={()=>jump('trening')}><Mark name="run"/>{future?'Otvori plan':'Provjeri trening'}</button>
-      {:else}
-        <button class="v1-primary" id="v1-write" onclick={write}><Mark name="pen"/>{hasEntry?'Moj dnevnik':'Kako se osjećaš?'}</button>
+      {/if}
+      {#if !future}
+        <button class={link?.needsReview?'v1-link':'v1-primary'} id="v1-write" onclick={write}><Mark name="pen"/>{link?.needsReview?'Dnevnik':hasEntry?'Moj dnevnik':'Kako se osjećaš?'}</button>
       {/if}
       <button class="v1-link" onclick={()=>info.showModal()}><Mark name="info" size={16}/>O sažetku</button>
     </div>

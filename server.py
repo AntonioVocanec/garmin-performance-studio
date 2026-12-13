@@ -1969,6 +1969,7 @@ def run_distance_details(title: str, description: str) -> dict[str, object]:
 
 
 def parse_runna_ical(text: str, now: datetime | None = None, *, for_archive: bool = False) -> dict[str, object]:
+    from studio_analytics.overview_runna import is_report
     now = now or datetime.now(LOCAL_TZ)
     occurrences = {}
     incomplete = "END:VCALENDAR" not in text.upper()
@@ -2042,7 +2043,8 @@ def parse_runna_ical(text: str, now: datetime | None = None, *, for_archive: boo
         key, value = line.split(":", 1)
         property_name = key.split(";", 1)[0].upper()
         current[property_name] = line if property_name in {"DTSTART", "DTEND"} else value
-    events = [event for _, event, _, cancelled, upcoming in occurrences.values() if upcoming and not cancelled]
+    events = [event for _, event, _, cancelled, upcoming in occurrences.values()
+              if upcoming and not cancelled and not is_report(event)]
     events.sort(key=lambda event: str(event["start"]))
     runs = [event for event in events if event["isRun"]]
     def plan_summary(days: int) -> dict[str, object]:
@@ -2840,9 +2842,12 @@ def save_daily_journal(payload: object) -> dict[str, object]:
 
 
 def persist_runna_plan(events: list[dict[str, object]], *, snapshot=None, complete=True) -> int:
+    from studio_analytics.overview_runna import is_report
     now = datetime.now(LOCAL_TZ).isoformat(timespec="seconds")
     rows = []
     for event in events:
+        if is_report(event):
+            continue
         start = str(event.get("start") or "")
         event_date = str(event.get("date") or "")[:10]
         title = str(event.get("title") or "Runna training")
@@ -2937,10 +2942,12 @@ def runna_history_coverage(target: date, archive_start: object, days: int = 30) 
 
 
 def plan_actual_summary(target: date) -> dict[str, object]:
+    from studio_analytics.overview_runna import archived_target, legacy_reports
     window_start = target - timedelta(days=55)
     window_end = target + timedelta(days=13)
     with archive_connection() as db:
         db.row_factory = sqlite3.Row
+        excluded = legacy_reports(db, window_start, window_end)
         plan_rows = db.execute(
             "SELECT * FROM runna_plan WHERE event_date BETWEEN ? AND ? AND substr(first_seen,1,10)<=? ORDER BY event_date,event_key",
             (window_start.isoformat(), window_end.isoformat(), target.isoformat()),
@@ -2952,7 +2959,10 @@ def plan_actual_summary(target: date) -> dict[str, object]:
         first_seen = db.execute("SELECT MIN(substr(first_seen,1,10)) FROM runna_plan").fetchone()[0]
         archive_count = db.execute("SELECT COUNT(*) FROM runna_plan").fetchone()[0]
 
-    planned = [dict(row) for row in plan_rows]
+    planned = [dict(row) for row in plan_rows
+               if (row['event_date'], row['title'], row['start_time']) not in excluded]
+    for training in planned:
+        training['distance_km'] = archived_target(training['title'], training['distance_km'])
     actual = [dict(row) for row in actual_rows]
     matched: dict[str, dict[str, object]] = {}
     used_events: set[str] = set()

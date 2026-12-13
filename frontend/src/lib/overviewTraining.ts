@@ -117,16 +117,31 @@ export function plan(raw: Row, archiveDay?: string) {
 }
 export type OverviewPlan = ReturnType<typeof plan>;
 
+// A cached feed may still contain Runna's post-run report with the same title,
+// start and duration as the original workout. Only the report header identifies it.
+function isRunnaReport(item:Row) {
+  return /^(?:📊\uFE0F?\s*)?Summary\s*:\s*Distance\s*:[\s\S]{1,60}?\bTime\s*:[\s\S]{1,60}?\b(?:Avg\.?|Average)\s+Pace\s*:/iu
+    .test(text(item.description));
+}
+
 function scheduleFor(payload: DashboardPayload,today:string,report:unknown) {
   const schedule = row(payload.normalized.runnaSchedule);
   const source = payload.sources?.runnaCalendar;
   const start = dayOf(schedule.referenceDate) || today;
   const scheduleAvailable = schedule.ok === true && schedule.configured !== false && source?.ok !== false
     && source?.configured !== false && start === today;
-  const listed = scheduleAvailable ? rows(schedule.upcomingRuns).filter(r => dayOf(r.date) >= today) : [];
+  const cachedReports = new Set<string>();
+  const eligible = (item:Row) => {
+    const date=dayOf(item.date);
+    if (date<today) return false;
+    if (!isRunnaReport(item)) return true;
+    cachedReports.add(date);
+    return false;
+  };
+  const listed = scheduleAvailable ? rows(schedule.upcomingRuns).filter(eligible) : [];
   // nextRun is the first of the (at most eight) listed runs, sometimes with fuller instructions.
   const first = row(schedule.nextRun);
-  if (scheduleAvailable && dayOf(first.date) >= today) {
+  if (scheduleAvailable && eligible(first)) {
     if (listed.length && first.date === listed[0].date && first.title === listed[0].title) listed[0] = {...listed[0],...first};
     else listed.unshift(first);
   }
@@ -134,9 +149,12 @@ function scheduleFor(payload: DashboardPayload,today:string,report:unknown) {
   const live = upcoming.filter(r => r.date === payload.date);
   const archive = row(report);
   const selectedPlans = live.length || archive.date !== payload.date || archive.ok === false
-    ? live : rows(archive.plans).filter(r => matches(r,payload.date)).map(r => plan(r,payload.date));
+    ? live : rows(archive.plans).filter(r => matches(r,payload.date) && !isRunnaReport(r)).map(r => plan(r,payload.date));
   function summary(days:7|14) {
     if (!scheduleAvailable) return null;
+    // The limited list cannot reconstruct an aggregate that counted a completion.
+    const end = shift(start,days-1);
+    if ([...cachedReports].some(date=>date<=end)) return null;
     const stats = row(schedule['plan'+days+'d']);
     const runCount = value(stats.runCount);
     const distanceCoverage = value(stats.distanceCoverage);
@@ -144,7 +162,7 @@ function scheduleFor(payload: DashboardPayload,today:string,report:unknown) {
     const knownDistanceKm = value(stats.knownDistanceKm);
     return overviewWindow({runCount,knownDistanceKm,distanceCoverage}, listed.map(r => ({
       title:text(r.title), description:text(r.description), date:dayOf(r.date), distanceKm:positive(r.distanceKm),
-    })), start, shift(start,days-1));
+    })), start, end);
   }
   return {scheduleAvailable, upcoming, next:upcoming.at(0) ?? null, plan7d:summary(7), plan14d:summary(14),
     selectedPlans, plannedKm:sumKm(selectedPlans)};

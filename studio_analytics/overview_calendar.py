@@ -5,6 +5,8 @@ import json
 import re
 import sqlite3
 
+from .overview_runna import enrich, from_instructions, is_report, reconcile
+
 
 def number(value, *, positive=False):
     if (isinstance(value, (int, float)) and not isinstance(value, bool)
@@ -50,6 +52,8 @@ def _plan_data(event):
 
 
 def _same_definition(old, new):
+    if is_report(old) or is_report(new):
+        return is_report(old) and is_report(new) and from_instructions(old) == from_instructions(new)
     # Compare persisted fields of older legacy plans only. Filling in previously
     # unavailable instructions/URLs is not a plan change.
     keys = ['date', 'start', 'allDay', 'title', 'distanceKm', 'durationRangeSeconds']
@@ -63,6 +67,8 @@ def _same_definition(old, new):
 def _observe(db, event, stamp, *, removed=False):
     plan_id = _key(event)
     data = _plan_data(event)
+    if removed:
+        data['_withdrawn'] = True
     cur = db.execute(
         'SELECT revision, payload, removed FROM overview_plan_history WHERE plan_id=? AND current=1',
         (plan_id,)).fetchone()
@@ -72,7 +78,18 @@ def _observe(db, event, stamp, *, removed=False):
         if data['_sequence'] < prior.get('_sequence', 0):
             # A delayed feed cannot resurrect an earlier version of this UID.
             return None
+        if not removed and not cur[2] and is_report(data) and not is_report(prior):
+            # Some calendars reuse the scheduled UID for a result. Never
+            # replace the plan's target or start time with recorded values.
+            if prior['date'] == data['date']:
+                enrich(prior, data)
+                db.execute('UPDATE overview_plan_history SET payload=? WHERE revision=?',
+                           (json.dumps(prior, ensure_ascii=False), cur[0]))
+            return plan_id
         if _same_definition(prior, data) and cur[2] == removed:
+            for name in ('_hiddenReport', '_instructions', '_workoutUrl'):
+                if name in prior:
+                    data[name] = prior[name]
             db.execute('UPDATE overview_plan_history SET last_seen=?, payload=? WHERE revision=?',
                        (stamp, json.dumps(data, ensure_ascii=False), cur[0]))
             return plan_id
@@ -119,6 +136,7 @@ def install(db: sqlite3.Connection):
         for day, uid, start, all_day, title, km, low, high, stamp in rows:
             _observe(db, dict(date=day, uid=uid, start=start, allDay=all_day, title=title,
                               distanceKm=km, durationRangeSeconds=[low, high]), stamp)
+    reconcile(db)
 
 
 def observe_plans(db, events, stamp, *, snapshot=False, complete=True):
@@ -144,6 +162,7 @@ def observe_plans(db, events, stamp, *, snapshot=False, complete=True):
             complete = False
         else:
             seen.add(observed)
+    seen.update(reconcile(db))
     if not snapshot:
         return
     if complete:

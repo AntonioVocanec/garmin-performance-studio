@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 import server as core
 from studio_analytics.health import store_activities
 from studio_analytics.overview_calendar import observe_plans
+from studio_analytics.overview_runna import is_report
 from studio_analytics.overview_week import WeekDecision, read_week, register_week, save_link
 
 DAY = timedelta(days=1)
@@ -31,6 +32,17 @@ def plan(key='run', km=7, offset=0, title=None):
 def activity(ident=LONG_ID, meters=7220, duration=2320, offset=0, sport='running', **more):
     return dict(id=ident, date=f'{D + offset * DAY} 07:30:00', name='Ogledna aktivnost', type=sport,
                 isRun=sport == 'running', distanceMeters=meters, durationSeconds=duration, **more)
+
+
+def scheduled(key='scheduled', title='🏃 7km Easy Run', km=7):
+    return {**plan(key, km, title=title+' • 7km'), 'allDay':True, 'start':str(D)+'T00:00:00+01:00'}
+
+
+def reported(key='summary', title='🏃 7km Easy Run', text='7km easy run at a conversational pace'):
+    return {**plan(key, None, title=title), 'durationSeconds':2320, 'durationRangeSeconds':None,
+            'description':('📊 Summary: Distance: 7.22km Time: 38:40 Avg Pace: 5:21 /km\n'
+                           '📋 Description: '+text+'\n♻️ Laps: 7.22 km @ 5:21 /km 📲 View in the Runna app:'),
+            'runnaUrl':'https://club.runna.com/workouts/example', 'distanceStatus':'ambiguous'}
 
 
 class WeekTests(unittest.TestCase):
@@ -162,6 +174,144 @@ class WeekTests(unittest.TestCase):
         self.assertEqual(day['plans'][0]['distanceKm'], 10)
         self.assertEqual(day['planCoverage'], 'partial')
         self.assertNotIn('_sequence', day['plans'][0])
+
+    def test_completion_enriches_one_original_and_keeps_real_target_and_manual_undo(self):
+        self.schedule(scheduled())
+        self.activities(activity())
+        initial = self.fetch(D)['days'][0]['plans'][0]
+        self.change(initial, start=D)
+        for _ in range(2):
+            self.schedule(reported())
+            week = self.fetch(D)
+            self.assertEqual(week['totals']['planned'], 1)
+            self.assertEqual(week['totals']['plannedKm'], 7)
+            self.assertEqual(week['totals']['actualKm'], 7.22)
+            self.assertFalse(week['totals']['partial'])
+            item, = week['days'][0]['plans']
+            self.assertEqual(item['id'], initial['id'])
+            self.assertEqual(item['revision'], initial['revision'])
+            self.assertEqual(item['durationRangeSeconds'], [1800,2100])
+            self.assertIsNone(item['durationSeconds'])
+            self.assertEqual(item['link']['state'], 'confirmed')
+            self.assertEqual(item['description'], '7km easy run at a conversational pace')
+            self.assertFalse(any(k.startswith('_') for k in item))
+        self.change(item, action='revoke', start=D)
+        self.schedule(reported())
+        self.assertEqual(self.fetch(D)['days'][0]['plans'][0]['link']['state'], 'revoked')
+
+    def test_standalone_prescription_is_labelled_and_never_uses_recorded_distance_or_time(self):
+        self.activities()
+        self.schedule({**reported(), 'distanceKm':7.22, 'intervalDistanceKm':3.5})
+        day = self.fetch(D)['days'][0]
+        item, = day['plans']
+        self.assertEqual(item['planSource'], 'completedInstructions')
+        self.assertEqual(item['distanceKm'], 7)
+        self.assertEqual(item['link']['state'], 'none')
+        for key in ('start','durationSeconds','durationRangeSeconds','intervalDistanceKm'):
+            self.assertIsNone(item[key])
+        self.schedule(reported(title='🏃 Repeats 400m', text='Repeat 6x 400m at target pace'))
+        self.assertIsNone(self.fetch(D)['days'][0]['plans'][0]['distanceKm'])
+        self.schedule(reported(text=''))
+        self.assertEqual(self.fetch(D)['days'][0]['plans'], [])
+        self.assertEqual(self.fetch(D)['totals']['actualKm'], 0)
+
+    def test_separate_same_title_sessions_and_ambiguous_real_plans_are_not_collapsed(self):
+        a = scheduled('a')
+        b = scheduled('b')
+        c = dict(plan('c',None,title='Distance intervals'), description='Distance: 1km per repetition, Time: 4:00')
+        self.schedule(a,b,c,reported())
+        self.activities(activity(),activity('5',7450))
+        today = self.fetch(D)['days'][0]
+        self.assertEqual(len(today['plans']),3)
+        self.assertEqual(len(today['activities']),2)
+        self.assertEqual([p['link']['state'] for p in today['plans']],['needsReview']*3)
+        self.assertEqual(self.fetch(D)['totals']['actualKm'],14.67)
+        self.assertTrue(all(not is_report(p) for p in today['plans']))
+        self.assertEqual(sum(p['distanceKm']==7 for p in today['plans']),2)
+
+    def test_v1_migration_recovers_silently_removed_original_and_rehomes_old_confirmation(self):
+        # Simulate the earlier V1 import in which the full feed dropped the all-day
+        # plan and carried the completion under a different UID.
+        original = scheduled(title='🏃 7km Test Long Run', km=None)
+        done = reported(title='🏃 7km Test Long Run', text='1km at an easy pace 6km at race pace')
+        self.schedule(original)
+        self.activities(activity())
+        first, = self.fetch(D)['days'][0]['plans']
+        with patch('studio_analytics.overview_calendar.reconcile',return_value=set()):
+            self.schedule(done)
+        old, = self.fetch(D)['days'][0]['plans']
+        self.assertNotEqual(first['id'],old['id'])
+        self.change(old,start=D)
+        for _ in range(2):
+            core._archive_schema_ready=False
+            core.initialize_archive()
+            self.schedule(done)
+            week=self.fetch(D)
+            restored, = week['days'][0]['plans']
+            self.assertEqual(restored['id'],first['id'])
+            self.assertEqual(restored['distanceStatus'],'planned_title')
+            self.assertEqual(restored['distanceKm'],7)
+            self.assertEqual(restored['link']['state'],'confirmed')
+            self.assertEqual(week['totals']['remainingKm'],0)
+        with self.assertRaises(HTTPException):
+            self.change(old,start=D)
+        undone = self.change(restored,start=D,action='revoke')
+        self.assertEqual(undone['days'][0]['plans'][0]['link']['state'],'revoked')
+        with core.archive_connection() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM overview_link_history WHERE current=1').fetchone()[0],1)
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
+    def test_completion_same_uid_does_not_replace_schedule_or_explicit_cancellation(self):
+        self.schedule(scheduled())
+        old, = self.fetch(D)['days'][0]['plans']
+        self.schedule(reported(key='scheduled'))
+        plan_now, = self.fetch(D)['days'][0]['plans']
+        self.assertEqual(plan_now['revision'],old['revision'])
+        self.assertEqual(plan_now['distanceKm'],7)
+        self.assertEqual(plan_now['durationRangeSeconds'],[1800,2100])
+        self.schedule({**scheduled(),'cancelled':True})
+        self.schedule(reported())
+        self.assertEqual(self.fetch(D)['days'][0]['plans'], [])
+
+    def test_contradictory_targets_and_nonprescriptive_notes_do_not_invent_planned_distance(self):
+        self.schedule(reported(title='🏃 7km Easy Run • 10km'))
+        self.assertIsNone(self.fetch(D)['days'][0]['plans'][0]['distanceKm'])
+        self.schedule(reported(text='Recorded 7.22km without an assigned workout'))
+        self.assertFalse(self.fetch(D)['days'][0]['plans'])
+        self.schedule({**reported(), 'date':str(D+DAY), 'start':str(D+DAY)+'T07:30:00+01:00'})
+        self.assertFalse(self.fetch(D)['days'][1]['plans'])
+
+    def test_old_undo_survives_silent_retirement_and_matching_report(self):
+        self.schedule(scheduled())
+        self.activities(activity())
+        old, = self.fetch(D)['days'][0]['plans']
+        self.change(old,start=D,action='revoke')
+        self.schedule()
+        self.assertEqual(self.fetch(D)['days'][0]['plans'], [])
+        self.schedule(reported())
+        self.assertEqual(self.fetch(D)['days'][0]['plans'][0]['link']['state'],'revoked')
+
+    def test_dashboard_and_legacy_archive_exclude_report_while_preserving_ambiguous_real_event(self):
+        summary = reported()['description'].replace('\n','\\n')
+        ical=('BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:report\nDTSTART:20261214T070000\n'
+              'SUMMARY:7km Easy Run\nDESCRIPTION:'+summary+'\nEND:VEVENT\n'
+              'BEGIN:VEVENT\nUID:plan\nDTSTART:20261214T100000\n'
+              'SUMMARY:Easy Run\nDESCRIPTION:7km or 8km\nEND:VEVENT\nEND:VCALENDAR')
+        result=core.parse_runna_ical(ical, NOW, for_archive=True)
+        self.assertEqual(result['nextRun']['uid'],'plan')
+        self.assertEqual(result['nextRun']['distanceStatus'],'ambiguous')
+        self.assertEqual(len(result['upcomingEvents']),1)
+        self.assertEqual(result['plan7d']['runCount'],1)
+        self.assertEqual(result['plan14d']['runCount'],1)
+        self.assertEqual(len(result['_overviewEvents']),2)
+        with core.archive_connection() as db:
+            from studio_analytics.overview_runna import legacy_reports
+            from studio_analytics.training_decision import decision
+            db.execute('INSERT INTO runna_plan VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                       ('legacy','report',reported()['title'],str(D),reported()['start'],0,7.22,None,None,str(D),str(D)))
+            observe_plans(db,[reported(),scheduled()],NOW.isoformat(),snapshot=True)
+            self.assertEqual(legacy_reports(db,D,D),{(str(D),reported()['title'],reported()['start'])})
+            self.assertEqual(decision(db,D,D,runna_only=True)['plans'],[])
 
     def test_changed_date_requires_review_of_prior_explicit_decision(self):
         self.seed()

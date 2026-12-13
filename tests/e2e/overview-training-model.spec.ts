@@ -113,6 +113,43 @@ test('Dated archive, live instructions, Runna coverage and safe links stay separ
   expect(overviewTraining(data,today).next).toBeNull();
 });
 
+test('A cached Runna completion cannot replace its original plan or count as a second workout', () => {
+  const data = payload();
+  const original = {...plan,title:'22km Block Long Run',distanceKm:22,
+    description:'5km warm up\n12km at 5:00/km\n5km cool down'};
+  const report = {...original,distanceKm:null,distanceStatus:'ambiguous',
+    description:'📊 Summary:\nDistance: 21.8km\nTime: 2:00:00\nAvg Pace: 5:30/km\n📋 Description: 5km warm up\n♻️ Laps: 1km'};
+  const totals = {runCount:2,distanceCoverage:1,knownDistanceKm:22};
+  for (const [nextRun,upcomingRuns] of [
+    [report,[original,report]], [original,[report,original]], [report,[original]]
+  ] as const) {
+    data.normalized.runnaSchedule = {ok:true,nextRun,upcomingRuns,plan7d:totals,plan14d:totals};
+    const t = overviewTraining(data,today);
+    expect(t.upcoming).toHaveLength(1);
+    expect(t.selectedPlans).toHaveLength(1);
+    expect(t.next).toMatchObject({km:22,steps:original.description.split('\n')});
+    expect(t).toMatchObject({plannedKm:22,actualKm:5,plan7d:null,plan14d:null});
+  }
+  data.normalized.runnaSchedule = {ok:true,nextRun:report,upcomingRuns:[report]};
+  expect(overviewTraining(data,today,{date:today,plans:[report]}))
+    .toMatchObject({upcoming:[],selectedPlans:[],plannedKm:null,next:null});
+  expect(overviewTraining(data,today,{date:today,plans:[original]}).selectedPlans[0])
+    .toMatchObject({archived:true,km:22});
+});
+
+test('Runna keeps ambiguous workouts, duplicate starts and regular instructions that mention pace', () => {
+  const data = payload();
+  const first = {...plan,title:'Block Long Run',distanceStatus:'ambiguous',description:'Summary: 3km warm up and 4km at pace'};
+  const second = {...first,description:'Distance: 4km. Time: 25m. Avg Pace: 6:15/km'};
+  const later = {...plan,date:'2026-04-08',description:' Summary: Distance: 5km Time: 25m Average Pace: 5:00/km'};
+  const stats = {runCount:2,distanceCoverage:0,knownDistanceKm:null};
+  data.normalized.runnaSchedule={ok:true,nextRun:first,upcomingRuns:[first,second,later],plan7d:stats,plan14d:stats};
+  const t=overviewTraining(data,today);
+  expect(t.upcoming.map(p=>p.steps.join(' '))).toEqual([first.description,second.description]);
+  expect(t.selectedPlans).toHaveLength(2);
+  expect(t).toMatchObject({plannedKm:null,plan7d:stats,plan14d:null});
+});
+
 test('Runna uses Bjelovar local time across the DST switch and never borrows a different forecast day', () => {
   const t = overviewTraining(payload(),today);
   const forecast = {

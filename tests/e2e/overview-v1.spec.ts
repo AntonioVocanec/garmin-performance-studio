@@ -27,6 +27,7 @@ async function arrange(page:Page,n=1) {
       interval?'2km at a conversational pace\n4 × (800m at 4:35/km + 200m easy jog)\n2km cool down':'7km easy run',
     distanceKm:d,distanceStatus:'known',durationSeconds:long?7200:2400,durationRangeSeconds:null,
     archived:false,changed:n===15,previousKm:n===15?7:null,
+    ...(n===8?{start:null,durationSeconds:null,planSource:'completedInstructions'}:{}),
     link:{version:0,state:n===15?'needsReview':sports.length?'matched':'none',candidates:sports.length?['1001']:[],
       activityId:n===15||!sports.length?null:'1001'}};
   const plans=d?[plan]:[];
@@ -94,6 +95,8 @@ for(const [i,name] of title.entries()){
     if(n===7)await expect(plan).toContainText('Početak za 25 min');
     if(n===8){
       await expect(plan).toContainText('+220 m');
+      await expect(plan).toContainText('Plan iz uputa završenog treninga');
+      await expect(plan).toContainText('Bez satnice');
       await plan.locator('[data-rp=rpe]').first().click();
       await expect(page.locator('#v1-note')).toHaveValue('Zapis aktivnosti');
       await page.locator('#v1-rpe').selectOption({label:'6 / 10'});
@@ -120,7 +123,14 @@ for(const [i,name] of title.entries()){
       await expect(hero.locator('#v1-write,[data-health]')).toHaveCount(0);
       await expect(plan).toContainText('20 km');
     }
-    if(n===15)await expect(hero).toContainText('Provjeri vezu');
+    if(n===15){
+      await expect(hero).toContainText('Provjeri vezu');
+      await hero.locator('#v1-write').click();
+      await expect(page.locator('#v1-note')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(hero.getByText('Provjeri trening',{exact:true})).toBeVisible();
+      expect(api.journalWrites).toHaveLength(0);
+    }
     expect(await page.locator('.v1-card:visible').evaluateAll(nodes=>nodes.filter(el=>el.clientWidth+1<el.scrollWidth).map(el=>el.id))).toEqual([]);
     expect(errors).toEqual([]);
   });
