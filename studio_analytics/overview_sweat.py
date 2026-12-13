@@ -38,7 +38,19 @@ def day_sweat(day, rows, detail=None):
                 from_detail.add(key)
         if key in items and items[key]["ml"] is not None:
             continue
-        items[key] = dict(name=name or kind or "Aktivnost", time=stamp[11:16],
+        seconds = row.get("duration")
+        if type(seconds) not in (int, float) or not 0 < seconds < 31536000 or not math.isfinite(seconds):
+            seconds = None
+        temp = row.get("averageTemperature")
+        if type(temp) not in (int, float) or not -80 <= temp <= 75:
+            temp = None
+        sport = str(kind or "").lower()
+        indoor = row.get('indoor')
+        if type(indoor) is not bool:
+            indoor = (True if 'indoor' in sport or 'treadmill' in sport else
+                      False if sport in ('running', 'cycling', 'trail_running', 'walking') else None)
+        items[key] = dict(id=identity, sport=sport, seconds=seconds, temp=temp, indoor=indoor,
+                          name=name or kind or "Aktivnost", time=stamp[11:16],
                           sauna="sauna" in name.casefold() or str(kind).casefold() == "sauna", ml=amount)
     included = [key for key in items if parents.get(key) not in items or parents.get(key) == key]
     entries = [items[key] for key in included]

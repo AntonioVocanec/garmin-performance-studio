@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {options13} from './day13';
+  const extraKeys=['bb','hrv','loss'] as const;
   import Mark from './Mark.svelte';
   import {catalog, cards, indicators, signals, defaultProfile, move, toggle, normalize,
     type Device,type Profiles,type Card,type Indicator} from './presentation';
@@ -63,6 +65,8 @@
       <p class="notice">Uređuješ drugi raspored. Ovaj prozor trenutačno koristi profil „{current==='desktop'?'Računalo':'Mobitel'}”.</p>
     {/if}
     {#if tab===0}
+      <div class="segment"><button aria-pressed={!profile.auto} onclick={()=>profile.auto=false}>Ručni raspored</button><button aria-pressed={profile.auto} onclick={()=>profile.auto=true}>Prema danu</button></div>
+      {#if profile.auto}<p>Redoslijed prati stanje pri otvaranju dana. Ručni poredak ostaje sačuvan.</p>{/if}
       <p>{current==='desktop'?'Povuci karticu ili je pomakni strelicama.':'Promijeni redoslijed strelicama.'} Prekidačem je možeš sakriti. Dostupnost ovisi o odabranom danu.</p>
     {:else if tab===1}
       <p>Odaberi do četiri pokazatelja za dnevni sažetak i poredaj ih strelicama. <b>{profile.metrics.length} / 4</b></p>
@@ -103,6 +107,13 @@
             {/if}
             <button class="switch" role="switch" aria-label={'Prikaži · '+name} aria-checked={i>=0} data-toggle-metric={k} disabled={i>=0&&profile.metrics.length===1} onclick={()=>changeMetric(k)}><i></i></button>
           </div>
+        {/each}
+        {#each extraKeys as key}
+          <label class="row config">{indicators[key][0]}
+            <select style="max-width:60%;padding:8px;background:#10252c;color:inherit" data-extra={key} bind:value={profile.detail[key]}>
+              {#each options13[key] as option,i}<option value={i}>{option}</option>{/each}
+            </select>
+          </label>
         {/each}
       {:else}
         {#each options as [key,title,description]}

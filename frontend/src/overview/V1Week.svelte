@@ -12,7 +12,7 @@
   import Sheet from './trainingV1Sheet.svelte';
   import Mark from './Mark.svelte';
 
-  let {s}:{s:Snapshot}=$props();
+  let {s,time}:{s:Snapshot;time:string}=$props();
   const date=$derived(s.payload.date);
   const ranges=$derived(date===s.today?['Ovaj tjedan','Zadnjih 7 dana','Sljedećih 7 dana']:
     ['Odabrani tjedan','7 dana do datuma','7 dana poslije']);
@@ -28,10 +28,20 @@
   })));
   const cards=$derived(days.map(describeDay));
   const totals=$derived(week?.totals);
+  const split=$derived.by(()=>{
+    const ids=new Set(days.flatMap(d=>d.plans.filter(p=>['confirmed','matched'].includes(p.link.state)).map(p=>p.link.activityId)));
+    const runs=days.flatMap(d=>d.activities.filter(a=>a.isRun&&!a.isSauna));
+    const known=days.every(d=>['complete','future'].includes(d.activityCoverage)&&d.planCoverage==='complete')&&runs.every(a=>a.distanceMeters!=null);
+    const sum=(matched:boolean)=>known?runs.filter(a=>ids.has(a.id)===matched).reduce((n,a)=>n+a.distanceMeters!,0)/1000:null;
+    const pending=days.flatMap(d=>d.plans.filter(p=>(p.date>s.today||p.date===s.today&&(!weekChoice(p,d).time||weekChoice(p,d).time>=time))&&p.link.state==='none'));
+    const future=days.every(d=>d.planCoverage==='complete'&&!d.plans.some(needsReview))&&pending.every(p=>p.distanceKm!=null)
+      ?pending.reduce((n,p)=>n+p.distanceKm!,0):null;
+    return {linked:sum(true),extra:sum(false),future};
+  });
   const stats=$derived([
     ['Planirano',fmt(totals?.plannedKm,' km',2)],
     ['Otrčano',fmt(totals?.actualKm,' km',2)],
-    ['Preostalo',fmt(totals?.remainingKm,' km',2)],
+    ['Do cilja',fmt(totals?.remainingKm,' km',2)],
     ['Trčanja po planu',totals?.completed!=null && totals?.planned?totals.completed+' / '+totals.planned:'—'],
     ['Sve aktivnosti',exactDuration(totals?.seconds??null)]
   ]);
@@ -132,6 +142,9 @@
   <dl class="wk-stats" aria-live="polite">
     {#each stats as [key,value]}<div><dt>{key}</dt><dd>{value}</dd></div>{/each}
   </dl>
+  {#if week}
+    <p class="wk-note" data-v13-totals>Povezano · {fmt(split.linked,' km',2)}　Izvan veze · {fmt(split.extra,' km',2)}　Preostali termini · {fmt(split.future,' km',2)}</p>
+  {/if}
   {#if failed}
     <p class="wk-note" role="status"><Mark name="info" size={16}/>{week?'Prikazan je prethodni raspored. Osvježavanje nije uspjelo.':'Kalendar nije dostupan.'}
       <button type="button" onclick={()=>refreshCalendar()}>Pokušaj ponovno</button></p>
@@ -148,7 +161,8 @@
       <p>{ranges[range]} · {span}</p>
       <h3>Planirano i otrčano</h3>
       <p>Plan zbraja kilometre iz rasporeda. Otrčano uključuje sve zabilježene kilometre trčanja u ovom razdoblju, čak i kad povezivanje s planom čeka potvrdu.</p>
-      <h3>Preostalo</h3>
+      <h3>Preostalo · do cilja i budući termini</h3>
+      <p>Preostali termini prikazuju planirane kilometre od sada, uključujući današnje nepovezane treninge bez zadane satnice. Izvan veze uključuje i trčanja koja čekaju potvrdu. Do cilja uključuje i nedovršene kilometre prošlih treninga.</p>
       <p>Za svako trčanje zbraja se samo ono što nedostaje do njegove planirane udaljenosti. Ako otrčiš 5,12 km umjesto 5 km, idući trening i dalje ostaje pune duljine.</p>
       <h3>Trčanja po planu</h3>
       <p>Prvi broj pokazuje koliko je povezanih trčanja dosegnulo planiranu udaljenost. Drugi je ukupan broj trčanja u rasporedu.</p>

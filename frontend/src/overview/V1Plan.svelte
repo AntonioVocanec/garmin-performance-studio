@@ -118,6 +118,10 @@
         <strong>{linked?delta==null?'Bez usporedive udaljenosti':(delta>0?'+':'')+fmt(delta,' m'):'Usporedba nakon potvrde'}</strong>
         <span>{[pace(result.pace),result.heartRate?fmt(result.heartRate,' bpm'):'',result.calories!=null?fmt(result.calories,' kcal'):''].filter(Boolean).join(' · ')}</span>
       </div>
+      {#if linked&&phases.some(x=>x.repeats.length)}
+        <p class="note">Prosječni tempo prikazan je za cijelo trčanje. Radne dionice i oporavke provjeri u Analizi trčanja.</p>
+        {#each phases.filter(x=>x.repeats.length) as phase}<p class="note">Plan · {phase.explanation}</p>{/each}
+      {/if}
       {#if linked}<p class="note">{source?.link.state==='confirmed'?'Ručno povezano':'Povezano prema planu'} · {label(linked)}</p>{/if}
     {:else}
       <div class="values">
@@ -200,7 +204,9 @@
       {:else}
         <p class="note">Za ovaj trening nema dodatnih uputa.</p>
       {/if}
-      {#if p.date>=s.today}
+      {#if p.date>=s.today&&/\b(treadmill|indoor|dvorana|traka)\b/i.test(p.title)}
+        <p class="note">Trening u zatvorenom · vanjska prognoza je u kartici Vremenska prognoza.</p>
+      {:else if p.date>=s.today}
         <button type="button" class="weather" data-rp="weather" onclick={openWeather}>
           <Mark name="sun" size={22}/>
           <span>

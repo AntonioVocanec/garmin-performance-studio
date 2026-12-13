@@ -1,3 +1,4 @@
+import {trend} from './personal13';
 import type {Snapshot} from './day';
 import {shift, fmt, duration} from './day';
 import {overviewHealth} from '../lib/overviewHealth';
@@ -135,6 +136,8 @@ export function plot(dots:Dot[],x:(t:number)=>number,y:(v:number)=>number,gap:nu
 
 export function reference(s:Snapshot,key:SignalKey) {
   if(key==='bb'||!isArchive(key))return null;
+  const fresh=trend(s,archiveField[key],null).ref;
+  if(fresh)return {...fresh,percent:60};
   const base=row(s.payload.normalized.personalRecoveryBaseline);
   const r=row(base[{sleep:'sleep',hrv:'hrv',rhr:'restingHeartRate'}[key]]);
   if(r.date!==s.payload.date||r.sampleStatus==='insufficient'||!numeric(r.sampleDays)||r.sampleDays<7)return null;
@@ -143,7 +146,7 @@ export function reference(s:Snapshot,key:SignalKey) {
   if(median==null||!Array.isArray(r.typical))return null;
   const low=reading(key,r.typical[0]),high=reading(key,r.typical[1]);
   if(low==null||high==null||low>median||high<median)return null;
-  return {median,low,high,days:r.sampleDays};
+  return {median,low,high,days:r.sampleDays,percent:50};
 }
 export type Reference=ReturnType<typeof reference>;
 

@@ -3462,6 +3462,15 @@ def overview_sweat(results, target):
     detail = results.get("activityDetail", {})
     day = day_sweat(target.isoformat(), rows, detail.get("data") if detail.get("ok") else None)
     day["incomplete"] = bool(source.get("_incomplete", source.get("partial")))
+    # Reuse the already paginated raw response. Do not fetch 90 individual days.
+    start = (target - timedelta(days=89)).isoformat()
+    groups = {}
+    for item in rows:
+        if isinstance(item, dict):
+            key = str(item.get("startTimeLocal") or item.get("activityDate") or "")[:10]
+            if start <= key < day["date"]:
+                groups.setdefault(key, []).append(item)
+    day["history"] = [day_sweat(key, groups[key]) for key in sorted(groups)]
     return day
 
 
@@ -3474,6 +3483,34 @@ def normalize_activities(value: object, target: date) -> list[dict[str, object]]
     ]
     normalized.sort(key=lambda item: str(item.get("date") or ""), reverse=True)
     return normalized
+
+
+def overview_battery_history(results, target):
+    """One real observation per prior day per local 15-minute slot. No extrapolation."""
+    from bisect import bisect_left
+    source = results.get("bodyBattery", {})
+    if not source.get("ok") or source.get("freshness") == "stale":
+        return []
+    history = {}
+    for observed, record in _dated_measurements(source.get("data")):
+        if target - timedelta(days=34) <= observed < target:
+            values = _battery_points(record, observed.isoformat(), detailed=False)
+            if values:
+                history.setdefault(observed.isoformat(), {}).update(values)
+    result = []
+    for key, values in sorted(history.items()):
+        minutes = {}
+        for stamp, item in sorted(values.items()):
+            clock = datetime.fromtimestamp(stamp / 1000, LOCAL_TZ)
+            minutes.setdefault(clock.hour * 60 + clock.minute, item['level'])
+        times = sorted(minutes)
+        levels = []
+        for slot in range(0, 1440, 15):
+            pos = bisect_left(times, slot)
+            nearest = min(times[max(0, pos-1):pos+1], key=lambda t: abs(t-slot))
+            levels.append([nearest, minutes[nearest]] if abs(nearest-slot) <= 10 else None)
+        result.append(dict(date=key, levels=levels))
+    return result
 
 
 def overview_running_zones(value: object, target: date) -> dict[str, object]:
@@ -4474,6 +4511,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "activity": activities[0] if activities else {},
             "activities": activities[:12],
             "overviewSweat": overview_sweat(results, target),
+            "overviewBatteryHistory": overview_battery_history(results, target),
             "activitiesOnDate": [item for item in activities if str(item["date"])[:10] == target.isoformat()],
             "activityDetail": activity_detail,
             "training": training,

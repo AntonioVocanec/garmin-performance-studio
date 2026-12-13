@@ -1,8 +1,8 @@
 import type {DashboardPayload} from '../lib/api';
 import {fmt} from './day';
 
-type Entry = {name:string;time:string;sauna:boolean;ml:number|null};
-type Day = {date:string;ml:number|null;covered:number;entries:Entry[];incomplete?:boolean;usedDetail?:boolean};
+export type Entry = {id?:string;sport?:string;seconds?:number|null;temp?:number|null;indoor?:boolean|null;name:string;time:string;sauna:boolean;ml:number|null};
+type Day = {history?:Day[];date:string;ml:number|null;covered:number;entries:Entry[];incomplete?:boolean;usedDetail?:boolean};
 
 export function sweatLoss(payload:DashboardPayload){
   const source=payload.sources?.activities;
@@ -30,5 +30,5 @@ export function sweatLoss(payload:DashboardPayload){
   const summary=label+(status==='Garmin'?'':' · '+status);
   const center=ml==null?'—':(partial?'≥':'')+fmt(ml);
   const scale=ml==null?null:Math.max(1,Math.ceil(ml/1000))*1000;
-  return {entries,ml,count,covered,partial,label,scale,status,stale,summary,center};
+  return {incomplete:!!incomplete,history:valid&&Array.isArray(day.history)?day.history:[],entries,ml,count,covered,partial,label,scale,status,stale,summary,center};
 }

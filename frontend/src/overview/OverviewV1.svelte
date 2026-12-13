@@ -6,6 +6,7 @@
   import {cards,catalog,readProfiles,saveProfiles,layoutQuery,toggle,jump,type Card,type Device,type Profiles} from './presentation';
   import {hhmm} from './signalsV1';
   import {connectTraining,calendar,planChoices,pickedPlan,headerDay,durationRange} from './trainingV1';
+  import {situation,arrange} from './day13';
   import V1Journal from './V1Journal.svelte';
   import V1Preferences from './V1Preferences.svelte';
   import V1Summary from './V1Summary.svelte';
@@ -42,7 +43,10 @@
     return true;
   };
   const titleOf=(key:Card)=>future&&key==='tijek'?'Raspored dana':catalog[key][0];
-  const visible=$derived(profile.order.filter(k=>eligible(k)&&(!profile.hidden.includes(k)||revealed.includes(k))));
+  const initialMode=untrack(()=>situation(s,t,agenda,time,!agenda.length&&s.payload.sources?.runna?.ok===true).key);
+  const order=$derived(profile.auto?arrange(profile.order,initialMode):profile.order);
+  let goals=$state<V1Goals>();
+  const visible=$derived(order.filter(k=>eligible(k)&&(!profile.hidden.includes(k)||revealed.includes(k))));
   let editor:V1Preferences;
   let journal:V1Journal;
   let menu:HTMLDialogElement;
@@ -147,7 +151,7 @@
   </div>
   {#if !visible.length}<button class="v1-link" onclick={more}>Odaberi karticu za prikaz <Mark name="right"/></button>{/if}
   <div class="v1-grid">
-    {#each profile.order as key (key)}
+    {#each order as key (key)}
       {@const [,icon,id]=catalog[key]}
       {@const title=titleOf(key)}
       {@const closed=profile.collapsed.includes(key)}
@@ -161,9 +165,9 @@
         <article class="v1-body" id={id+'-panel'} aria-label={title} hidden={closed}>
           {#if key==='sazetak'}
             <V1Summary {s} {h} {t} {time} write={()=>journal.open()}/>
-            {#if !future}<V1Signals {s} metrics={profile.metrics} days={profile.days}/>{/if}
+            {#if !future}<V1Signals {s} detail={profile.detail} openLoss={async()=>{if(!visible.includes('ciljevi')||profile.collapsed.includes('ciljevi')){window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'ciljevi',nav:true}}));await tick()}goals?.showLoss()}} metrics={profile.metrics} days={profile.days}/>{/if}
           {:else if key==='trening'}<V1Plan {s}/>
-          {:else if key==='tjedan'}<V1Week {s}/>
+          {:else if key==='tjedan'}<V1Week {s} {time}/>
           {:else if key==='vrijeme'}<V1Weather {s}/>
           {:else if future&&key==='tijek'}
             <h2 class="v1-heading">Raspored dana</h2>
@@ -179,7 +183,7 @@
             <button class="v1-link" onclick={()=>jump('vrijeme')}>Provjeri uvjete <Mark name="down"/></button>
           {:else if !future}
             {#if key==='tijek'}<V1Flow {s}/>
-            {:else if key==='ciljevi'}<V1Goals {s}/>
+            {:else if key==='ciljevi'}<V1Goals {s} bind:this={goals}/>
             {:else if key==='mjerenja'}
               <h2 class="v1-heading">Mjerenja dana</h2>
               <div class="ov"><Measurements {h} {s}/></div>
@@ -217,7 +221,7 @@
   <dialog class="v1-sheet" bind:this={menu} aria-labelledby="v1-more-heading">
     <header class="v1-modal-head"><h2 id="v1-more-heading">Sve kartice i detalji</h2><button class="v1-icon" aria-label="Zatvori popis" onclick={()=>menu.close()}><Mark name="close"/></button></header>
     <div class="v1-modal-body v1-more">
-      {#each profile.order.filter(eligible) as key}
+      {#each order.filter(eligible) as key}
         <button onclick={()=>{menu.close();jump(key)}}><Mark name={catalog[key][1]}/>{titleOf(key)}
           {#if !visible.includes(key)}<small>Privremeno prikaži</small>{:else if profile.collapsed.includes(key)}<small>Otvori</small>{/if}<Mark name="right"/>
         </button>

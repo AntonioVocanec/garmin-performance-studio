@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LossHistory from './LossHistory.svelte';
   import {sweatLoss} from './sweat';
   import {type Snapshot,progress,fmt} from './day';
   import Mark from './Mark.svelte';
@@ -14,6 +15,7 @@
   const description=$derived('Gubitak znojem · '+sweat.summary.replace('≥ ','najmanje ')+
     (sweat.count?' · procjena za '+sweat.covered+' od '+sweat.count+' aktivnosti':''));
   let dlg:HTMLDialogElement;
+  export function showLoss(){current=1;dlg.showModal()}
   let selected=$derived(goals[current]);
 </script>
 <div class="v1-kicker"><Mark name="dial"/>Aktivnost i ciljevi</div>
@@ -72,13 +74,7 @@
       <p role="status">{sweat.status}{sweat.count?' · procjena za '+sweat.covered+' od '+sweat.count+' aktivnosti.':''}</p>
       {#if sweat.stale}<p>Prikazan je zadnji dostupan zapis. Nakon osvježavanja zbroj se može smanjiti ili povećati.</p>{/if}
       {#if sweat.scale}<p>Puni krug predstavlja {sweat.scale/1000} l. Ljestvica se prilagođava zbroju. Procjena pokazuje gubitak znojem i ne određuje koliko treba popiti.</p>{/if}
-      {#each [false,true] as sauna}
-        {@const rows=sweat.entries.filter(e=>e.sauna===sauna)}
-        {#if rows.length}
-          <h3>{sauna?'Sauna · uključeno u zbroj':'Treninzi'}</h3>
-          {#each rows as row}<div class="burn"><span>{row.time} · {row.name}</span><b>{fmt(row.ml,' ml')}</b></div>{/each}
-        {/if}
-      {/each}
+      <LossHistory {sweat} date={s.payload.date}/>
       {#if sweat.partial}<p>{sweat.ml!=null?'Znak ≥ označava poznati dio zbroja. ':''}Aktivnosti bez procjene označene su crticom.</p>{/if}
     {:else}
     <strong>{fmt(selected.value,selected.unit)} / {fmt(selected.target,selected.unit)}</strong>
@@ -95,11 +91,11 @@
 <style>
   .goals-list small{width:100%;text-align:left;color:var(--muted);font-size:12px}
   .loss{display:grid;gap:4px;color:#70cffb}.loss strong{font-size:26px}
-  .burn span{overflow-wrap:anywhere;flex:1}
+
   .energy{color:var(--muted);font-size:14px}.energy summary{cursor:pointer;padding:9px 0}
-  .v1-modal-body h3{margin-top:16px;font-size:15px}
+
   :global(.v1[data-density=compact]) .goals-list i{display:none}
-  .goals,.burn,.goals-list button,.goals-list span{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+  .goals,.goals-list button,.goals-list span{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
   .goals{margin:18px 0 14px;gap:6%}
   .rings{width:clamp(144px,38%,180px);position:relative;aspect-ratio:1}
   .rings .center{inset:24%}
@@ -111,8 +107,8 @@
   .goals-list button{position:relative;width:100%;padding:13px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--muted)}
   .goals-list i{position:absolute;height:2px;bottom:-1px;background:var(--tone)}
   .goals-list span:first-child{color:var(--tone);font-weight:550}
-  .goals-list b,.burn b{color:#f7fbff}
-  .burn{font-size:14px;color:var(--muted);padding-top:8px}
+  .goals-list b{color:#f7fbff}
+
   .v1-modal-body p{margin-block:14px}
   @container(max-width:425px){.goals{gap:4%}.goals-list button{font-size:13px;padding-block:10px}.goals-list span :global(svg){display:none}}
   @container(max-width:310px){.goals{flex-direction:column;gap:8px}.goals-list{width:100%}}

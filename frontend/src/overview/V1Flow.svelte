@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {batteryAt,batteryBand} from './personal13';
+  import {hhmm,sleepTimes} from './signalsV1';
   import {onMount,tick} from 'svelte';
   import {overviewTraining,openOverviewAnalysis,openOverviewActivity,type OverviewWorkout} from '../lib/overviewTraining';
   import {overviewHealth} from '../lib/overviewHealth';
@@ -10,6 +12,7 @@
   let {s}:{s:Snapshot}=$props();
   const day=$derived(s.payload.date);
   const clock=$derived(dayClock(day));
+  const band=$derived(batteryBand(s,clock));
   const training=$derived(overviewTraining(s.payload,s.today));
   const health=$derived(overviewHealth(day,s.payload,null,s.today));
   const entries=$derived(eventRows(s,clock,health,training.activities,$checkIn?.date===day?$checkIn.events??[]:[]));
@@ -45,6 +48,25 @@
   const anchor=$derived(cursor??visible[0]?.latest?.t);
   const index=$derived(anchor==null?-1:nearest(timeline,anchor));
   const current=$derived(timeline[index]?.t??null);
+  const at=$derived.by(()=>{const observed=sample(traces[0]);return observed?batteryAt(s,hhmm(observed.t)):null});
+  const wake=$derived(sleepTimes(s,clock)?.end);
+  const moments=$derived.by(()=>{
+    const list=wake?[{t:wake,title:'Buđenje'}]:[];
+    for(const e of sports){
+      if(e.start!=null)list.push({t:e.start,title:e.title+' · početak'});
+      if(e.end!=null&&e.end<clock.end)list.push({t:e.end,title:e.title+' · kraj'});
+    }
+    const last=timeline.at(-1);
+    if(last)list.push({t:last.t,title:'Zadnji uzorak'});
+    return list.sort((a,b)=>a.t-b.t)
+  });
+  const offset=(stamp:number,t:number)=>{
+    const diff=Math.round((stamp-t)/60000);
+    return readTime(stamp)+' · '+(stamp===t?'točno':diff===0?'< 1 min':(diff>0?'+':'')+diff+' min')
+  };
+  $effect(()=>{if(selected&&!active){reset();removed=true}});
+  let removed=$state(false);
+  const morning=$derived(wake?traces[0].observed.filter(p=>Math.abs(p.t-wake!)<=600000).sort((a,b)=>Math.abs(a.t-wake!)-Math.abs(b.t-wake!))[0]:null);
   const separateTimes=$derived(cursor==null&&valid.some(d=>d.latest?.t!==current));
   function sample(d:Series){return cursor==null?d.latest:near(d,current)}
   const ariaText=$derived(current==null?'Nema mjerenja':(separateTimes?'Zadnja mjerenja':clock.label(current))+' · '+valid.map(d=>{
@@ -61,7 +83,7 @@
   }
   async function pick(e:FlowEntry,fromList=false,ensure=false) {
     if(selected===e.id&&!ensure){reset();return}
-    selected=e.id;
+    removed=false;selected=e.id;
     cursor=closestEventSample(timeline,e.time);
     if(cursor==null&&e.workout)cursor=around(timeline,e)[1]?.at??null;
     if(filter!==e.group)filter=-1;
@@ -144,6 +166,10 @@
                 </linearGradient>
               </defs>
               <path d={guides} fill="none" stroke="var(--fl-rule)" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>
+              {#if d.key==='bb'&&band.line}
+                <path d={band.area} fill="#b9a4ff" opacity=".19"/>
+                <path d={band.line} stroke="#ded3ff" stroke-dasharray="5 5" vector-effect="non-scaling-stroke" fill="none"/>
+              {/if}
               <path d={d.path.fill} fill={'url(#fl-fill-'+d.key+')'}/>
               <path d={d.path.line} fill="none" stroke="currentColor" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
               {#each d.path.isolated as pt}
@@ -177,6 +203,22 @@
         </div>
       {/if}
     </div>
+      {#if visible.some(d=>d.key==='bb')}
+        {@const point=sample(traces[0])}
+        <p class="v1-note">{#if band.line}Sjena · P20–P80 u istom satu. Isprekidano · medijan prethodnih 28 dana.{/if}
+          {#if at}Medijan {fmt(at.median,'',1)} · raspon {fmt(at.low,'',1)}–{fmt(at.high,'',1)} ({at.days}/28).{:else}Nedovoljno mjerenja u istom satu za usporedbu.{/if}
+          {#if point&&morning&&point.t>=morning.t}Od buđenja ({hhmm(morning.t)}) · {point.v>morning.v?'+':''}{fmt(point.v-morning.v)}.{/if}
+        </p>
+      {/if}
+      <div class="moments" aria-label="Vrijeme događaja">
+        {#each moments as event}
+          {@const stamp=closestEventSample(timeline,event.t)}
+          <button disabled={stamp==null} onclick={()=>{cursor=stamp;selected=''}}>
+            {event.title} · {readTime(event.t)}
+            <small>{stamp==null?'Bez uzorka ±15 min':offset(stamp,event.t)}</small>
+          </button>
+        {/each}
+      </div>
     {#if markers}
       <div class="fl-legend">
         {#each bands as b (b.i)}
@@ -192,6 +234,7 @@
   {:else}
     <p class="fl-note">{day>s.today?'Mjerenja će biti dostupna nakon sinkronizacije.':'Za ovaj dan nema mjerenja s vremenom.'}</p>
   {/if}
+  {#if removed}<p class="fl-note" role="status">Odabrani događaj više nije dostupan. Prikazano je zadnje mjerenje.</p>{/if}
   <div class="fl-toggles">
     <div class="fl-shortcuts">
       {#each sports as e (e.id)}
@@ -269,6 +312,10 @@
   {/if}
 </div>
 <style>
+  .moments{display:flex;flex-wrap:wrap;gap:6px;margin-block:10px}
+  .moments button{border:1px solid var(--divider);border-radius:10px;padding:8px;max-width:100%;font-size:13px;text-align:left;overflow-wrap:anywhere}
+  .moments small{display:block;color:var(--muted)}
+
 .flow{container-type:inline-size;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;--fl-rule:#384556}
 .fl-title,.fl-shortcuts,.fl-filters,.fl-analysis,.fl-reset,.fl-metric span,.fl-shortcuts button{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .fl-title{justify-content:space-between;gap:2px 6px}

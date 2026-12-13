@@ -43,7 +43,8 @@ test('V1.1 • touch, keyboard, 200% text and a date change keep sweat and goals
   const close=goals.getByRole('button',{name:'Zatvori cilj'});
   await expect(close).toBeFocused();
   await expect(goals.locator('dialog a')).toHaveCount(0);
-  await expect(goals.locator('dialog button:visible')).toHaveCount(1);
+  await expect(goals.getByRole('button',{name:'90 dana',exact:true})).toBeVisible();
+  await expect(goals.getByRole('button',{name:'Sve aktivnosti',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.keyboard.press('Escape');
   await expect(ring).toBeFocused();
   await expect(goals).not.toContainText('Voda');

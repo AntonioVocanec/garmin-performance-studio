@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {trend,batteryAt} from './personal13';
+  import {hhmm} from './signalsV1';
   import {onMount,tick} from 'svelte';
   import {analytics,healthHistory,type HealthHistory} from '../lib/analyticsApi';
   import {dateText,duration,fmt,shift,type Snapshot} from './day';
@@ -9,7 +11,16 @@
   } from './signalsV1';
   import {chart,dailyRows,seriesRows,spark} from './signalsV1History';
 
-  let {s,metrics,days}:{s:Snapshot;metrics:string[];days:number}=$props();
+  import {observe} from './day13';
+  import {sweatLoss} from './sweat';
+  import type {Preference} from './presentation';
+  let {s,metrics,days,detail,openLoss}:{s:Snapshot;metrics:string[];days:number;detail:Preference['detail'];openLoss:()=>void}=$props();
+  const loss=$derived(sweatLoss(s.payload));
+  const lossCaption=$derived.by(()=>{
+    const delta=observe(s,model.values.bb).delta;
+    const last=[...loss.entries].sort((a,b)=>a.time.localeCompare(b.time)).at(-1);
+    return ['Ukupno · '+loss.label,loss.count?loss.covered+'/'+loss.count+' aktivnosti':loss.status,delta==null?'Nema usporedbe':(delta>0?'+':'')+fmt(delta,' ml'),last?last.name+' · '+fmt(last.ml,' ml'):'Nema aktivnosti'][detail.loss]
+  });
   const day=$derived(s.payload.date);
   const model=$derived(indicators(s));
   const times=$derived(sleepTimes(s,model.clock));
@@ -24,10 +35,21 @@
     const more=metadata[k];
     const target=s.movement?.stepGoal;
     const high=trace?.observed.length?Math.max(...trace.observed.map(p=>p.v)):null;
-    const caption=k==='sleep'?model.h.sleepScore==null?'Nema ocjene':'Ocjena '+fmt(model.h.sleepScore,' / 100'):
+    let caption=k==='sleep'?model.h.sleepScore==null?'Nema ocjene':'Ocjena '+fmt(model.h.sleepScore,' / 100'):
       k==='steps'?target?'Cilj '+fmt(target):'Bez cilja':
       trace?trace.latest?'Zadnje mjerenje · '+model.clock.label(trace.latest.t):'Dnevni sažetak':
       ref?'Medijan '+measureLabel(k,ref.median):'Bez osobne baze';
+    if(k==='bb'&&trace?.latest){
+      const wake=times?.end;
+      const start=wake?trace.observed.filter(p=>Math.abs(p.t-wake)<=600000).sort((a,b)=>Math.abs(a.t-wake)-Math.abs(b.t-wake))[0]:null;
+      const b=batteryAt(s,hhmm(trace.latest.t)),delta=b?trace.latest.v-b.median:null;
+      caption=[start?fmt(trace.latest.v-start.v)+' od buđenja':'Nema uzorka buđenja',delta==null?'Nema usporedbe':fmt(delta,'',1)+' prema medijanu',caption,
+        fmt(Math.min(...trace.observed.map(p=>p.v)))+' – '+fmt(high)+' · min / maks'][detail.bb];
+    }
+    if(k==='hrv'){
+      const a=trend(s,'hrv',v);
+      caption=[comparison(k,v,ref)||'Bez osobne baze',a.average==null?'Nema prosjeka':'Prosjek 7 d · '+fmt(a.average,' ms',1),ref&&v!=null?v<ref.low?'Ispod raspona':v>ref.high?'Iznad raspona':'Unutar raspona':'Nema usporedbe',a.n?a.out+'/'+a.n+' izvan raspona':'Nema usporedbe'][detail.hrv];
+    }
     const coverage=model.h.coverage[{sleep:'totalSeconds',bb:'bodyBattery',hrv:'hrvLastNight',rhr:'restingHeartRate',
                                     hr:'hr',stress:'stress',steps:'steps'}[k]];
     const tag=coverage==='stale'||trace?.stale?'Spremljeno':
@@ -155,8 +177,16 @@
   }
 </script>
 
-<div class="v1-metrics" data-count={cards.length}>
-  {#each cards as c (c.k)}
+<div class="v1-metrics" data-count={metrics.length}>
+  {#each metrics as name (name)}
+    {@const c=cards.find(item=>item.k===name)}
+    {#if name==='loss'}
+      <button type="button" class="metric" data-health="loss" style="--tone:#70cffb" onclick={openLoss}>
+        <span class="metric-title"><Mark name="drop" size={17}/>Gubitak znojem</span>
+        <span class="metric-value"><strong>{loss.label}</strong></span>
+        <span class="metric-caption">{lossCaption}</span><span class="metric-state">{loss.status}</span>
+      </button>
+    {:else if c}
     <button type="button" class="metric" data-health={c.k} style:--tone={c.more.color}
             aria-label={c.more.label+' · '+(c.v==null?'nema mjerenja':measureLabel(c.k,c.v))+' · otvori detalje'}
             onclick={()=>open(c.k)}>
@@ -173,6 +203,7 @@
       <span class="metric-caption">{c.v==null?'Nema mjerenja':c.caption}</span>
       <span class="metric-state" class:attention={c.warn}>{c.v==null?isArchive(c.k)?'Povijest ↗':'Detalji ↗':c.tag}</span>
     </button>
+    {/if}
   {/each}
 </div>
 
@@ -251,9 +282,10 @@
         <div><dt>Osobni medijan</dt><dd>{measureLabel(key,ref.median)}</dd></div>
         <div><dt>Uobičajeni raspon</dt><dd>{measureLabel(key,ref.low)} – {measureLabel(key,ref.high)}</dd></div>
       </dl>
-      <p>Baza za {dateText(day)} · {ref.days} od prethodnih 28 dana · srednjih 50 % mjerenja.</p>
+      <p>Baza za {dateText(day)} · {ref.days} od prethodnih 28 dana · srednjih {ref.percent} % mjerenja.</p>
+      {#if isArchive(key)&&key!=='bb'}<p>{trend(s,archiveField[key],model.values[key]).description}</p>{/if}
     {:else if isArchive(key)&&key!=='bb'}
-      <p>Nema dovoljno potvrđenih podataka za osobnu usporedbu.</p>
+      <p>Nema dovoljno potvrđenih podataka za osobnu usporedbu. Dostupno {trend(s,archiveField[key],model.values[key]).count}/28 dana.</p>
     {/if}
     {#if !display.vals.length&&!busy}
       <p class="hx-notice">Za odabrano razdoblje nema mjerenja.</p>
@@ -338,7 +370,7 @@
   .v1-metrics[data-count="2"]{grid-template-columns:repeat(2,minmax(0,1fr))}
   .v1-metrics[data-count="3"]{grid-template-columns:repeat(3,minmax(0,1fr))}
   :global(.v1[data-density=compact]) .metric{padding-block:11px;gap:3px}
-  :global(.v1[data-density=compact]) .metric:not([data-health=bb],[data-health=stress],[data-health=hr]) .metric-caption{display:none}
+  :global(.v1[data-density=compact]) .metric:not([data-health=bb],[data-health=hrv],[data-health=loss],[data-health=stress],[data-health=hr]) .metric-caption{display:none}
   :global(.v1[data-density=compact]) .metric-value strong{font-size:21px}
   @container(max-width:670px){
     .v1-metrics[data-count="4"]{grid-template-columns:repeat(2,minmax(0,1fr))}

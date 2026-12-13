@@ -1,4 +1,10 @@
+<script module lang="ts">
+  type NoteDraft={mood:number|null;fatigue:number|null;notes:string;version:string|null};
+  // This dashboard has one local profile. Keep private notes in memory only.
+  const drafts=new Map<string,NoteDraft>();
+</script>
 <script lang="ts">
+  import {draftDays} from './day13';
   import Mark from './Mark.svelte';
   import {onMount} from 'svelte';
   import {dateText} from './day';
@@ -14,7 +20,23 @@
   let rpe=$state<number|null>(null);
   let original=$state<ActivityRpeEntry|null>(null);
   let entry=$state<JournalEntry|null>(null);
+  let newer=$state<JournalEntry|null|undefined>(undefined);
   let busy=$state(false);
+  function drop(){
+    drafts.delete(date);draftDays.set([...drafts.keys()]);
+  }
+  function keep(){
+    if(!activity&&ready){
+      drafts.set(date,{mood,fatigue,notes,version:entry?.updatedAt??null});
+      draftDays.set([...drafts.keys()]);
+    }
+  }
+  function useMine(){
+    if(newer===undefined)return;
+    entry=newer;conflict=false;newer=undefined;
+    message='Provjeri svoju verziju i zatim potvrdi spremanje.';
+    keep()
+  }
   let ready=$state(false);
   let loading=$state(false);
   let conflict=$state(false);
@@ -50,7 +72,7 @@
     const id=generation;
     controller=new AbortController();
     const signal=controller.signal;
-    ready=false;message='';conflict=false;entry=null;original=null;
+    ready=false;message='';conflict=false;entry=null;original=null;newer=undefined;
     hasDraft=Boolean(activity&&editingRpe());
     if(hasDraft){loading=false;return}
     loading=true;
@@ -66,6 +88,15 @@
         if(generation!==id)return;
         if(result.date!==date)throw Error('Dnevnik nije za odabrani dan.');
         entry=result.entry;mood=entry?.mood??null;fatigue=entry?.fatigue??null;notes=entry?.notes??'';
+        const draft=drafts.get(date);
+        if(draft){
+          const changed=draft.version!==(entry?.updatedAt??null);
+          if(changed&&draft.notes===notes&&draft.mood===mood&&draft.fatigue===fatigue){drop()}
+          else {
+            if(changed){newer=entry;conflict=true;message='Spremljeni zapis je promijenjen. Usporedi ga sa skicom.'}
+            mood=draft.mood;fatigue=draft.fatigue;notes=draft.notes;
+          }
+        }
       }
       ready=true;
     }catch(error){if(generation===id)message=error instanceof Error?error.message:'Zapis trenutno nije dostupan.'}
@@ -89,13 +120,21 @@
       }else{
         const saved=await saveJournal({date,mood,fatigue,notes,expectedUpdatedAt:entry?.updatedAt??null});
         if(saved.date!==date)throw Error('Provjeri datum spremljenog dnevnika.');
+        drop();
         window.dispatchEvent(new CustomEvent('overview:journal-saved',{detail:saved}));
         notify(saved.entry?'Dnevnik je spremljen.':'Dnevni zapis je uklonjen.');
       }
       dialog.close();
     }catch(error){
+      if(!activity)keep();
       conflict=error instanceof DashboardApiError&&error.status===409;
       message=error instanceof Error?error.message:'Spremanje nije uspjelo. Pokušaj ponovno.';
+      if(conflict&&!activity){
+        try{
+          const latest=await getJournal(date,controller?.signal);
+          if(latest.date===date)newer=latest.entry;
+        }catch{message+=' Novija verzija trenutno nije dostupna.'}
+      }
     }finally{busy=false}
   }
 </script>
@@ -143,9 +182,20 @@
           {#if !activity}<p>Dnevni RPE opisuje napor cijelog dana. On i bolnost ostaju sačuvani. Ponovni odabir raspoloženja uklanja ocjenu.</p>{/if}
         </fieldset>
       {/if}
+      {#if !activity&&ready}
+        <p>Skica ostaje samo u ovoj otvorenoj stranici. Ponovno učitavanje je briše.</p>
+        {#if !conflict}
+          <button type="button" class="v1-link" disabled={busy} onclick={()=>{keep();message='Skica sačuvana u ovoj sesiji.'}}>Sačuvaj skicu</button>
+          {#if $draftDays.includes(date)}<button type="button" disabled={busy} class="v1-link" onclick={()=>{drop();void read()}}>Odbaci skicu i učitaj spremljeno</button>{/if}
+        {:else if newer!==undefined}
+          <p>Novija verzija · raspoloženje {newer?.mood??'—'} · umor {newer?.fatigue??'—'}</p>
+          <p style="white-space:pre-wrap;overflow-wrap:anywhere">{newer?.notes||'Bez bilješke'}</p>
+          <button type="button" disabled={busy} class="v1-link" onclick={useMine}>Zadrži moje za provjeru</button>
+        {/if}
+      {/if}
       {#if message}<p role="alert">{message}</p>{/if}
       {#if conflict||(!loading&&!hasDraft&&!ready)}
-        <button type="button" class="v1-link" onclick={read}><Mark name="refresh"/>{conflict?'Odbaci ovu skicu i učitaj spremljeno':'Pokušaj ponovno'}</button>
+        <button type="button" class="v1-link" disabled={busy} onclick={()=>{if(conflict&&!activity)drop();void read()}}><Mark name="refresh"/>{conflict?'Odbaci ovu skicu i učitaj spremljeno':'Pokušaj ponovno'}</button>
       {/if}
     </div>
     {#if ready}

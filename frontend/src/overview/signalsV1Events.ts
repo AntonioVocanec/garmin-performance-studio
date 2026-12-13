@@ -65,7 +65,7 @@ export function eventRows(s:Snapshot,clock:Clock,h:OverviewHealth,activities:Ove
 export function closestEventSample(times:Dot[],at:number|null) {
   if(at==null||!times.length)return null;
   const point=times[nearest(times,at)];
-  return Math.abs(at-point.t)<=30*minute?point.t:null;
+  return Math.abs(at-point.t)<=15*minute?point.t:null;
 }
 
 export function around(times:Dot[],event:FlowEntry) {
