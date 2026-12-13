@@ -1,4 +1,26 @@
-# Pregled V1.1 · završni pregled zadataka
+# Pregled V1.3 · prijedlog sljedeće dorade
+
+[Stanje izdanja](PREGLED_V1.md) · [Rezultati](PREGLED_V1_REVIZIJA.md)
+
+## V1.3.1 · Prvo provjeriti vjerodostojnost stvarnih podataka
+
+- [ ] Usporediti isti dan u Garminu i Pregledu za dva trčanja, saunu, multisport, kasnu korekciju i trening preko ponoći. Provjeriti da prethodnih 89 dana ima potpune procjene, posebno kada je iznos dostupan samo u detalju aktivnosti. Nepoznato okruženje i napor ne pretvarati u potvrđenu sličnost.
+- [ ] Provjeriti koliko povijesnih dana sadrži satne točke Body Batteryja, osobito nakon pomaka vremena i kasnijeg buđenja. Ako izvor šalje samo sažetke, razmotriti čuvanje stvarnih uzoraka pri sinkronizaciji uz pravilo brisanja. Prije odluke izmjeriti praznine i veličinu podataka.
+- [ ] Za intervale povezati potvrđene radne dionice iz postojeće analize sa sažetom usporedbom planiranog i ostvarenog tempa. Ne izvoditi tempo rada iz prosjeka cijelog trčanja.
+- [ ] Uskladiti prikaz izvora za san, HRV, stres i puls s nepotpunim ili starim povijesnim danima. Odvojiti mjerenje u točno vrijeme od dnevnog prosjeka. Provjeriti prijelaz između P20–P80 i starije reference P25–P75.
+
+## V1.3.2 · Zatim dovršiti osobne tokove
+
+- [ ] Provjeriti dnevni sažetak ujutro, između treninga i navečer kroz sedam stvarnih dana. Ako dva naslova govore istu stvar, skratiti drugi. Procijeniti razmake od 75, 120 i 100 minuta.
+- [ ] Odvojiti pregledane promjene Runna plana po njegovoj verziji. Dogovoriti rok i mjesto čuvanja zadnje snimke između posjeta uz identitet profila. Pokriti promjenu profila i povratak nakon prekida.
+- [ ] Za dugotrajnije skice odlučiti o izričitom uključivanju, zaštiti sadržaja, roku i uklanjanju nakon odjave. Sadašnje skice traju do ponovnog učitavanja. Provjeriti sukob i stvarni gubitak odgovora na drugom uređaju bez dvostrukog upisa.
+- [ ] Na fizičkom iPhoneu i Androidu provjeriti graf, tipkovnicu, rotaciju, povratak iz analize i mirovanje instalirane aplikacije preko ponoći. Ponoviti uz VoiceOver, TalkBack i računalni čitač zaslona.
+
+Za sljedeću odluku prioritet imaju prve četiri provjere. Zadržati osam kartica i odgovornosti ostalih tabova. Povijesne alate ostaviti isključenima.
+
+---
+
+## Povijesni pregled zadataka V1.1
 
 **13. prosinca 2026.** · [Sastav](PREGLED_V1.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Provjere izdanja](releases/GPS-20261213-overview-v11-03/verification.json)
 

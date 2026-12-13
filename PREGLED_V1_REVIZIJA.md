@@ -1,4 +1,25 @@
-# Pregled V1.1 · korisnička revizija
+# Pregled V1.3 · korisnička revizija
+
+**13. prosinca 2026.** · [Aktivacija](releases/GPS-20261213-overview-v13-01/ACTIVATION.md) · [Prijedlog dorada](PREGLED_V1_TODO.md)
+
+Na lokalnoj i privatnoj adresi provjeren je isti Pregled s osam kartica i četiri glavna pokazatelja. Prošlo je 20 koraka lokalno i 19 preko privatne adrese. Povratak iz drugih tabova dodatno je provjeren lokalno.
+
+| Radnja | Rezultat |
+| --- | --- |
+| Otvaranje sažetka, sna, Body Batteryja, HRV-a i pulsa | Otvaraju se objašnjenje i pojedinačni detalji. Na obje adrese ima povijesnih uzoraka i graf prikazuje osobnu referencu Body Batteryja. |
+| Provjera Runna rasporeda i tjedna | Otvoreni su raspored, detalji plana i dan u svakom od tri tjedna. |
+| Provjera aktivnosti | Vrijednost prstena i tekst odgovaraju zbroju dostupnih procjena u dnevnom odgovoru. Povijest je dostupna i otvoren je filtar od 90 dana. Usporedba s izvornim zapisima Garmin Connecta za sve dane ostaje otvorena. |
+| Čitanje dnevnika | Prozor se otvara i zatvara. Ponašanje skice i sukoba verzija testirano je s kontroliranim podacima, bez promjene stvarnih bilješki. |
+| Tijek dana, mjerenja, energija, vrijeme, postavke | Provjereni su graf, izbori, proširivanje i sažimanje kartica te izbornik prikaza. Stari alati i njihovi dodatni moduli ostali su isključeni. |
+| Prikaz na manjim zaslonima | Na 320, 390, 836, 999, 1000, 1024 i 1440 px nema otkrivenog vodoravnog prelijevanja provjerenih kartica i navigacije. Korištena je emulacija. |
+
+Nije bilo pogrešaka skripti, API-ja i statičkih datoteka ni probnih korisničkih upisa. Ranije otvorene kartice provjerene su uz simulirani API i stvarne datoteke oba izdanja. Obje su nakon promjene učitale odgođeni modul, a nakon osvježavanja novi Pregled.
+
+Četrdeset scenarija ostaje u offline prikazu. Ova provjera obuhvaća dostupno stanje u produkciji. Fizički uređaji, čitači zaslona, stvarni istodobni unos s dva uređaja i višednevna provjera još su otvoreni.
+
+---
+
+## Povijesna korisnička revizija V1.1
 
 **13. prosinca 2026.** · [Tehnička dokumentacija](PREGLED_V1.md) · [Dovršeni i otvoreni zadaci](PREGLED_V1_TODO.md) · [Dokaz produkcijske provjere](releases/GPS-20261213-overview-v11-03/verification.json)
 

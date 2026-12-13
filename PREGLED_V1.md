@@ -1,4 +1,38 @@
-# Pregled V1.1 · sastav, ponašanje i tehnička referenca
+# Pregled V1.3 · funkcionalna i tehnička referenca
+
+**13. prosinca 2026.** · [Aktivacija i provjere](releases/GPS-20261213-overview-v13-01/ACTIVATION.md) · [Otvorene dorade](PREGLED_V1_TODO.md)
+
+Početni prikaz i dalje ima osam kartica, zasebne postavke za računalo i mobitel te isključene povijesne alate. Offline prototip V1.3 A+B+C+D sa 40 oglednih scenarija ostaje zasebna demonstracija. Aplikacija koristi API dnevnog pregleda, stvarno povezivanje Runna treninga i postojeći dnevnik. Nema demonstracijskih zapisa, promjene plana ni cilja unosa vode.
+
+## A · Sažetak
+
+[day13.ts](frontend/src/overview/day13.ts) i [V1Summary.svelte](frontend/src/overview/V1Summary.svelte) povezuju datum, sat u Zagrebu, buđenje, raspored, završene aktivnosti, stanje izvora i skice. Prvo se odvajaju prošli i budući datum. Za današnji datum prednost ima termin u sljedećih 75 minuta, zatim razdoblje između treninga, do 120 minuta od završetka, večer nakon 20 sati, potvrđen odmor, do 100 minuta od buđenja i ostatak dana. Neodređen termin nema odbrojavanje. Postavke prozora su početne vrijednosti za korisničku provjeru.
+
+Prioritet imaju problemi izvora, promjena plana, provjera veze, sljedeći trening, odstupanja i nedovršena skica. Preostale informacije otvara O sažetku. Snimka aktivnosti, energije i koraka traje u memoriji otvorene stranice s najviše 14 datuma. Satnice i revizije plana dolaze iz postojećeg kalendara. Potvrda ažurira polazište. Nepotpun, stariji ili još nedovršen popis ne potvrđuje brisanje. Dugotrajna povijest promjena nakon zatvaranja stranice ostaje otvorena.
+
+## B · Osobni rasponi i Sweat Loss
+
+- [personal13.ts](frontend/src/overview/personal13.ts) koristi najviše jednu vrijednost po lokalnom datumu iz prethodnih 28 dana. Početni minimum je sedam. P20, P50 i P80 računaju se linearnom interpolacijom na položaju (n−1) × p. Odstupanja u posljednjih sedam dana uspoređuju se sa zasebnim prethodnim prozorima. Kod nedostatnih dnevnih redaka može biti dostupan raniji provjereni raspon P25–P75. U detalju je označena širina 60 % ili 50 %. Osobne usporedbe nemaju medicinsku klasifikaciju.
+- Satne usporedbe u [V1Flow.svelte](frontend/src/overview/V1Flow.svelte) koriste dostupne Garminove povijesne točke preko overviewBatteryHistory. Poslužitelj zadržava najbližu stvarnu točku unutar 10 minuta od četvrt sata po danu. Pregled pri izboru vremena ponovno provjerava odmak do 10 minuta. Za prikaz treba sedam dana u istom dijelu dana. Bez uzoraka nema nacrtane reference. Graf ne predviđa buduća mjerenja.
+- [overview_sweat.py](studio_analytics/overview_sweat.py) i server.py obrađuju postojeći dohvat. Prikaz 90 dana ne pokreće 90 dodatnih poziva Garminu. Aktivnost pripada lokalnom datumu početka. Roditeljski zapis potiskuje dijelove. Dnevna procjena zadržava provjeru detalja kad je dostupan odgovarajući ID. Povijest čita iznose s popisa, bez zasebnih poziva za pojedinačne detalje.
+- [LossHistory.svelte](frontend/src/overview/LossHistory.svelte) prikazuje međuzbroj sporta i saune, ID, trajanje, ml i ml/h. Stopa se računa iz procjene i pozitivnog trajanja u sekundama. Filtar obuhvaća 7, 28 ili 90 dana uključujući odabrani datum. Prazni dani bez aktivnosti nisu nule. Usporedba zahtijeva barem tri ranije aktivnosti iste vrste i okruženja, trajanje ±25 % i temperaturu ±6 °C ako je dostupna. Sauna, današnja aktivnost i nepouzdani popisi izostaju iz usporedbe. Procjena u prstenu nije cilj hidratacije.
+
+## C · Plan i događaji
+
+Kartice Runna i Kalendar zadržavaju stvarne identitete, potvrđivanje, zabranu prepisivanja promijenjene verzije plana, izvorne upute i odvojene vremenske termine. Kod intervala se radne dionice čitaju iz potvrđenih uputa, a ukupni tempo odnosi se na cijelu snimku. Detaljna procjena ponavljanja ostaje u Analizi trčanja. Tjedan razlikuje kilometre povezane s planom i izvan veza. Do cilja uključuje manjak po pojedinim planovima, dok Preostali termini prikazuje zbroj još nepovezanih budućih termina i neraspoređenih današnjih planova. Na Tijeku dana su dostupne stvarne vremenske oznake i odmak najbližeg uzorka za događaje do 15 minuta. Usporedba prije i poslije aktivnosti ima zasebno označene prozore od 30 minuta.
+
+## D · Personalizacija i skice
+
+Zadržan je ključ postavki V1.1. Zadani je način „Ručno”, a „Prema danu” koristi stanje pri otvaranju datuma. Osvježavanje ne mijenja poredak. U četiri glavna pokazatelja dostupan je i Gubitak znojem. Dodatne informacije energije, HRV-a i znojenja neovisne su po uređaju. Postojeće dijaloge i povratak u Analizu trčanja provjeravaju aktivni testovi.
+
+[V1Journal.svelte](frontend/src/overview/V1Journal.svelte) koristi 500 znakova za dnevni osjećaj, razlikuje prazno i 0 i čuva postojeći RPE i bolnost. Ručno sačuvana skica i neuspjeli pokušaj ostaju u memoriji otvorene stranice uz izvorni datum za ovu instalaciju s jednim profilom. Pri sukobu se učitava noviji sadržaj i zadržavanje vlastitog teksta traži zasebno spremanje s provjerenom verzijom. Ponovno učitavanje stranice briše memorijsku skicu. Privatni tekst ne upisuje se automatski u lokalnu pohranu.
+
+---
+
+# Povijesna referenca · V1.1
+
+
+## Sastav, ponašanje i tehnička referenca V1.1
 
 **Stanje 13. prosinca 2026.** Pregled V1.1 je početni dnevni prikaz Garmin Performance Studija. Dokument opisuje ugrađenu verziju nakon provjere stvarnih planova. Za odluke o sljedećim izmjenama služe [korisnička revizija i svih 11 nalaza](PREGLED_V1_REVIZIJA.md) i [prioriteti popravaka s kriterijima prihvata](PREGLED_V1_TODO.md). [Specifikacija V2.5](PREGLED_V2_5_SPECIFIKACIJA.md) opisuje raniji offline prototip i njegove ogledne podatke. Kad se razlikuju, za V1 vrijedi ova referenca.
 
