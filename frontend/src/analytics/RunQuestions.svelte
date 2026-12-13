@@ -24,11 +24,11 @@
  const matches=$derived.by(()=>{
    // This is a separate, descriptive check. Do not select by the value of the
    // suspected factor, the nutrition log, or the direction of performance.
-   const f={...filters,sleep:false,load:false,energy:false,profile:false,weather:false};
+   const f={...filters,sleep:false,load:false,energy:false,profile:!!result.anchor.run.section&&filters.profile,weather:false};
    const byDate=new Map<string,EvidenceRow>();
    for(const row of result.rows){
      if(byDate.has(row.run.date)||structuralReason(row.run,f.allowUnknown)||
-       matchingReason(result.anchor,row,f)||read(row,key)==null)continue;
+       (filters.sectionRoute&&row.run.section?.sameRoute!==true)||matchingReason(result.anchor,row,f)||read(row,key)==null)continue;
      byDate.set(row.run.date,row);
    }
    return Array.from(byDate.values());
@@ -55,7 +55,11 @@
  <summary>Provjeri druge čimbenike i bez dnevnika</summary>
  <label>Što želiš usporediti?
   <select bind:value={key} aria-label="Čimbenik izvedbe">
-   {#each Object.entries(names) as [k,label]}<option value={k}>{label}</option>{/each}
+   {#each Object.entries(names) as [k,label]}
+    {#if !((result.anchor.run.section||result.anchor.run.type==='treadmill_running')&&['wind','temperature','drift'].includes(k))}
+     <option value={k}>{label}</option>
+    {/if}
+   {/each}
   </select>
  </label>
  <div aria-live="polite">
@@ -65,6 +69,9 @@
   {/if}
   <p>{note}</p>
  </div>
+ {#if !result.anchor.run.section && result.anchor.run.intent!=='undecided'}
+  <button class="btn" type="button" onclick={()=>window.dispatchEvent(new CustomEvent('run:track-question',{detail:key==='temperature'?'heat':key}))}>Prati ovaj čimbenik</button>
+ {/if}
  {#if needsConditions && canLoad}
   <small>Po odabiru Open-Meteo prima datume i područja zaokružena na 0,1° za do osam ranijih trčanja.</small>
   <button class="btn" disabled={weatherBusy} onclick={loadWeather}>{weatherBusy?'Učitavam…':'Dohvati podatke za ovaj čimbenik'}</button>

@@ -6,6 +6,7 @@
  import {analysisTarget} from '../lib/selectedRun';
  import {diaryCarbContrast} from '../lib/diaryCarbContrast';
  import RunContext from './RunContext.svelte';
+ import RunTrackingNotice from './RunTrackingNotice.svelte';
  import RunInquiry from './RunInquiry.svelte';
  import RunConditions,{type SharedConditions} from './RunConditions.svelte';
  import RunInterpretation from './RunInterpretation.svelte';
@@ -15,10 +16,10 @@
 
  import RunFuel from './RunFuel.svelte';
  import {mealLabels} from '../lib/nutritionApi';
- import {carbContrast, bestComparison, missingDiary, shortDay,
+ import {carbContrast, bestComparison, shortDay,
    type Metric, type Food, type Run, type Context, type Group, type Usual} from '../lib/trainingFuel';
 
- type Workout={verdict?:string;start?:string;windowDays?:number;windowReason?:string;coverage?:Report['coverage'];planExcluded?:number;run:Run;groups:Group[];mixed:boolean;method:string};
+ type Workout={priorRuns?:number;longerRuns?:number;verdict?:string;start?:string;windowDays?:number;windowReason?:string;coverage?:Report['coverage'];planExcluded?:number;run:Run;groups:Group[];mixed:boolean;method:string};
  type Report={date:string;latestRunDate?:string|null;start:string;windowDays:number;food:Food;usual?:Usual;runDayFood?:Food;context:Context;workouts:Workout[];
    coverage:{completeDays:number;expectedDays:number;selectedDayComplete:boolean}};
 
@@ -43,7 +44,7 @@
  const groups=$derived(beltOff?[]:selected?.groups??[]);
  const comparison=$derived(bestComparison(groups,metric));
  const coverage=$derived(selected?.coverage??report?.coverage);
- const missing=$derived(report && comparison && missingDiary(report.food,[comparison]));
+
  const nutrients=[['carbs','Ugljikohidrati'],['kcal','Energija']] as const;
  const reasonLabels:Record<string,string>={subtype:'vrsta treninga',distance:'udaljenost',ascent:'uspon',pulse:'puls',pace:'tempo',missingMeasurement:'nedostaje mjerenje',chronology:'redoslijed',duplicate:'duplikat',invalidId:'identifikator',invalidDate:'datum'};
  const healthNames:Record<string,string>={hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna'};
@@ -59,12 +60,27 @@
      open=panel.open;
      if(!open)return;
      const day=selectedDate();
-     if(snapshot!==dashboardSnapshot && snapshot?.date===day && dashboardSnapshot?.date===day)sourceRefresh++;
+     if(snapshot!==dashboardSnapshot && snapshot?.date===day && dashboardSnapshot?.date===day &&
+        (!snapshot.generatedAt || snapshot.generatedAt!==dashboardSnapshot.generatedAt))sourceRefresh++;
      snapshot=dashboardSnapshot;
      date=day;
      revision=dailyRevision();
    }
    panel.addEventListener('toggle',sync,{signal});
+   // Once the runner interacts with the analysis, late dashboard updates must
+   // no longer scroll the deep link back to its heading between press and click.
+   const stopAutoScroll=()=>window.dispatchEvent(new Event('dashboard:restore-scroll'));
+   panel.addEventListener('pointerdown',stopAutoScroll,{signal,capture:true,passive:true});
+   panel.addEventListener('keydown',stopAutoScroll,{signal,capture:true});
+   panel.addEventListener('mousedown',event=>{
+     // WebKit can focus the enclosing tab panel and scroll the pressed button
+     // out from under the pointer. Preserve the click and focus its button.
+     if(event.button!==0||event.defaultPrevented||!(event.target instanceof Element))return;
+     const button=event.target.closest('button');
+     if(!button||button.disabled)return;
+     event.preventDefault();
+     button.focus({preventScroll:true});
+   },{signal});
    input.addEventListener('change',sync,{signal});
    window.addEventListener('dashboard:navigation',sync,{signal});
    window.addEventListener('analytics:dashboard',sync,{signal});
@@ -165,6 +181,7 @@
 
 
 <div class="analysis" aria-busy={updating}>
+ {#if open}<RunTrackingNotice {date} {revision} {sourceRefresh}/>{/if}
  {#if error}
   <p role="alert">Pregled trenutačno nije dostupan. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>
  {:else if open&&!report}
@@ -182,7 +199,8 @@
      {#snippet action()}<a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:selected!.run}))}>Otvori detalje aktivnosti</a>{/snippet}
    </WorkoutSummary>
    {#if !beltOff}
-    <RunInterpretation showComparisons={()=>inquiry?.showComparisons()} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
+    <RunInterpretation showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
+      priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} openDiary={selectDay} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
       food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}
       load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
    {/if}
@@ -238,7 +256,7 @@
    {/if}
    {#if !beltOff}
     {#key selected.run.id}
-     <RunInquiry bind:this={inquiry} day={reportDay} id={runId} treadmill={requestBelt}
+     <RunInquiry total={selected.run.distanceMeters??0} outdoor={["running","trail_running","track_running"].includes(selected.run.type)} bind:this={inquiry} day={reportDay} id={runId} treadmill={requestBelt}
        metric={comparison?.metric??(metric||'avgHeartRate')} onMetric={next=>metric=next}
        {revision} {sourceRefresh} {insight} openDiary={selectDay}/>
     {/key}
@@ -250,12 +268,6 @@
      <button class="btn widen" onclick={()=>period='84'}>Potraži slična trčanja do 84 dana unatrag</button>
     {/if}
    </div>
-   {#if missing}
-    <p class="next">
-     <span>Za trčanje {shortDay(missing.run.date)} {#if !missing.food.entryCount}nema unosa dan prije.{:else if !missing.food.complete}nedostaje potvrda prethodnog dnevnika.{:else}nedostaju podaci o unosu dan prije.{/if}</span>
-     <a href="#nutrition-diary" onclick={()=>selectDay(missing!.food.date)}>Provjeri dnevnik za {shortDay(missing.food.date)}</a>
-    </p>
-   {/if}
    <details class="intake">
     <summary>Dnevnik i izvori UH · {shortDay(report.food.date)} – {shortDay(report.date)}</summary>
     <RunFuel food={report.food} usual={report.usual} runDay={report.runDayFood} openDiary={selectDay}/>

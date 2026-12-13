@@ -51,7 +51,7 @@ def _reason(anchor, run, structural, treadmill):
         return structural
     if anchor['type'] == 'treadmill_running' and not treadmill:
         return 'treadmillOff'
-    if structural:
+    if structural and structural != 'distance':
         return structural
     if not compatible_plan(anchor, run):
         return 'purpose'
@@ -59,6 +59,10 @@ def _reason(anchor, run, structural, treadmill):
         status = compare_conditions(anchor, run)['status']
         if status != 'confirmed':
             return 'treadmillDifferent' if status == 'different' else 'treadmillUnknown'
+    # The client may need to re-evaluate distance from the saved, older
+    # baseline. A distance flag must not hide an unverified treadmill.
+    if structural:
+        return structural
     if 'undecided' in (anchor['plan']['intent'], run['plan']['intent']):
         return 'unknownPurpose'
     return None
@@ -87,16 +91,16 @@ def _next_plan(db, day, anchor, today):
     return None
 
 
-def run_evidence(db, day, activity_id, days, today, treadmill=False):
-    """Keep the anchor separate from all earlier dates, including other runs today."""
-    start = day-days*DAY
-    records = [r for r in read_activities(db, start, day) if r['isRun'] and not r['isSauna']]
+def run_evidence(db, day, activity_id, days, today, treadmill=False, *, followups=False):
+    """Keep the anchor separate. Follow-ups look forward from the original run."""
+    start, end = (day, day+days*DAY) if followups else (day-days*DAY, day)
+    records = [r for r in read_activities(db, start, end) if r['isRun'] and not r['isSauna']]
     anchor = next((r for r in records if r['date'] == str(day) and str(r['id']) == activity_id), None)
     if anchor is None:
         return None
-    annotate_runs(db, records, start, day)
-    diaries = _diaries(db, start, day)
-    recovery = {r['date']: r for r in recovery_history(db, day, days+1, today)['rows']}
+    annotate_runs(db, records, start, end)
+    diaries = _diaries(db, start, end)
+    recovery = {r['date']: r for r in recovery_history(db, end, days+1, today)['rows']}
 
     def diary(key):
         return diaries[key] if key in diaries else dict(date=key, complete=False, meals={}, **_recorded([]))
@@ -106,6 +110,7 @@ def run_evidence(db, day, activity_id, days, today, treadmill=False):
         context = recovery[run['date']]
         metrics = context['metrics']
         return dict(id=str(run['id']), date=run['date'], name=run['name'] or '', type=run['type'] or '',
+                    durationSeconds=measured(run, 'durationSeconds'),
                     intent=run['plan']['intent'], planStatus=run['plan']['status'],
                     rpe=run['review']['rpe'], feel=run['review']['feel'],
                     **{key: measured(run, key) for key in REQUIRED},
@@ -116,12 +121,16 @@ def run_evidence(db, day, activity_id, days, today, treadmill=False):
 
     # classify handles the same calendar bounds, measurements and route
     # tolerances as the main reference groups. Never include a same-day run.
-    prior = [r for r in reversed(records) if r['date'] < str(day)]
+    # Keep follow-ups chronological so a later result cannot displace the first
+    # eligible run. Always scale distance tolerance to the saved anchor.
+    ordered = records if followups else reversed(records)
+    others = [r for r in ordered if r['date'] != str(day)]
     candidates = []
-    for run, pace_reason, pulse_reason in classify(anchor, prior, window=days, treadmill=treadmill):
+    for run, pace_reason, pulse_reason in classify(anchor, others, window=days, treadmill=treadmill, future=followups):
         structural = pace_reason if pace_reason == pulse_reason else None
         candidates.append(row(run, _reason(anchor, run, structural, treadmill)))
     disabled = anchor['type'] == 'treadmill_running' and not treadmill
-    return dict(ok=True, day=str(day), days=days, start=str(start), end=str(day-DAY),
-                nextPlan=_next_plan(db, day, anchor, today),
+    return dict(ok=True, day=str(day), days=days, start=str(day+DAY if followups else start),
+                end=str(end if followups else day-DAY),
+                nextPlan=None if followups else _next_plan(db, day, anchor, today),
                 anchor=row(anchor, 'treadmillOff' if disabled else None), candidates=candidates)

@@ -278,6 +278,13 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None):
                 group['samePurpose'] = sum(anchor['plan']['intent'] != 'undecided' and
                     r['run']['plan']['intent'] == anchor['plan']['intent'] for r in group['references'])
             groups.append(group)
+        # Counts describe the chosen calendar window, not the longer independent inquiry.
+        prior = [r for r in records if str(end-length*DAY) <= r['date'] < str(end)]
+        longer = sum(r['type'] == anchor['type'] and anchor['plan']['intent'] != 'undecided'
+                     and r['plan']['intent'] == anchor['plan']['intent']
+                     and bool(anchor.get('distanceMeters'))
+                     and (r.get('distanceMeters') or 0) > anchor['distanceMeters']
+                     for r in prior) if enhanced else 0
         directions = {group['direction'] for group in groups if group['direction'] in ('lower','higher')}
         outcome = verdict(groups)
         workouts.append(dict(run=activity(anchor),groups=groups,
@@ -285,7 +292,7 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None):
             treadmillContext=report.get('treadmillContext'),
             **(dict(verdict=outcome,windowDays=length,windowReason=report['windowReason'],
                     start=report['start'],coverage=covered(length),
-                    planExcluded=excluded) if enhanced else {})))
+                    planExcluded=excluded,priorRuns=len(prior),longerRuns=longer) if enhanced else {})))
     result = dict(ok=True,method='training-nutrition-day-v2' if enhanced else 'training-nutrition-day-v1',
         intakeMethod='recorded-intake-v1',date=str(end),start=str(first),windowDays=span,
         food=food_context(food, include_goal_status=enhanced) | {'pending':pending,'contributions':food['contributions']},

@@ -106,11 +106,13 @@ def compare_conditions(anchor, member):
     return dict(status=status, fields=right, differingFields=differing)
 
 
-def classify(reference, candidates, window=7, treadmill=False):
+def classify(reference, candidates, window=7, treadmill=False, *, future=False):
     """One reason per rejected row, independently for each matching rule."""
     if not reference.get('isRun') or reference.get('isSauna'):
         return
-    first = str(date.fromisoformat(reference['date']) - timedelta(days=window))
+    anchor = date.fromisoformat(reference['date'])
+    first = str(anchor if future else anchor - timedelta(days=window))
+    last = str(anchor + timedelta(days=window) if future else anchor)
     on_belt = treadmill and reference.get('type') == 'treadmill_running'
     required = REQUIRED[:3] if on_belt else REQUIRED
     values = [measured(reference, k) for k in required]
@@ -128,7 +130,7 @@ def classify(reference, candidates, window=7, treadmill=False):
             reason = 'duplicate'
         elif not isinstance(day, str) or not valid_day(day):
             reason = 'invalidDate'
-        elif not first <= day <= reference['date'] or day == reference['date'] and not earlier_today(row, reference):
+        elif not first <= day <= last or day == reference['date'] and (future or not earlier_today(row, reference)):
             reason = 'chronology'
         elif not row.get('isRun') or row.get('isSauna') or not reference.get('isRun') or not reference.get('type') or row.get('type') != reference['type']:
             reason = 'subtype'

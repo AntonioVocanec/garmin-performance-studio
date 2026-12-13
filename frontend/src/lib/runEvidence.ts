@@ -3,15 +3,29 @@ import {numberText as fmt} from './analyticsApi';
 
 export type MealTotal={carbs:number|null;kcal:number|null;estimated:boolean;entries:number};
 export type FoodDay=MealTotal & {date:string;complete:boolean;meals:Record<string,MealTotal>};
+export type SectionChoice={offset:number;length?:number;batch:number;unknown:boolean};
+export type SectionInfo={
+  partial:boolean;failedRuns:number;
+  offsetMeters:number;lengthMeters:number;endMeters:number;measuredRuns:number;sameRouteRuns:number;
+  similarProfileRuns:number;eligibleRuns:number;loadedRuns:number;pendingRuns:number;batchSize:number;
+  batch:number;nextBatch:number|null;retryBatch:number|null;allowUnknown:boolean
+};
+export type SectionResult={
+  totalMeters:number|null;coverage:number|null;pulseCoverage:number|null;movingPace:number|null;
+  stoppedSeconds:number|null;profile:number[]|null;sameRoute:boolean|null;similarProfile:boolean|null;
+  routeCoverage:number|null
+};
 export type EvidenceRun={
+  section?:SectionResult;
   id:string;date:string;name:string;type:string;intent:string;planStatus:string;
   distanceMeters:number|null;elevationGain:number|null;paceSecondsPerKm:number|null;avgHeartRate:number|null;
   rpe:number|null;feel:number|null;sleepSeconds:number|null;load:number|null;hrv:number|null;restingHeartRate:number|null;
   retained:string[];reason:string|null;food:[FoodDay,FoodDay]
 };
-export type EvidenceReport={ok:true;day:string;days:number;start:string;end:string;anchor:EvidenceRun;candidates:EvidenceRun[];
+export type EvidenceReport={ok:true;section?:SectionInfo;day:string;days:number;start:string;end:string;anchor:EvidenceRun;candidates:EvidenceRun[];
   nextPlan?:{date:string;distanceKm:number;intent:string}|null};
 export type EvidenceFilters={
+  sectionRoute?:boolean;
   metric:string; // avgHeartRate or paceSecondsPerKm
   exposure:1|2;
   meal:string; // 'all' for whole days, else meal code
@@ -23,6 +37,7 @@ export type EvidenceRow={
   run:EvidenceRun; carbs:number|null; kcal:number|null; // selected exposure carbs, whole exposure energy
   reason:string|null; // Croatian exclusion reason; null = included
   conditions?:SharedConditions;
+  reasons?:string[];
 };
 export type EvidencePair={lower:EvidenceRow;higher:EvidenceRow;delta:number;carbGap:number}; // lower intake result minus higher
 export type EvidenceResult={
@@ -53,7 +68,12 @@ const reasonLabels:Record<string,string>={
   treadmillUnknown:'Nepoznati uvjeti na traci',treadmillDifferent:'Različiti uvjeti na traci',
   missingMeasurement:'Nedostaje mjerenje aktivnosti',distance:'Razlika udaljenosti veća od 10 %',
   ascent:'Razlika uspona veća od 20 m',purpose:'Druga namjena treninga',
-  unknownPurpose:'Nepotvrđena namjena treninga'
+  unknownPurpose:'Nepotvrđena namjena treninga',
+  sectionIndoor:'Dionice su dostupne samo za trčanje na otvorenom',
+  sectionShort:'Trčanje završava prije kraja dionice',sectionMissing:'Nema valjanog zapisa dionice',
+  sectionCoverage:'Nedovoljno pokrivena udaljenost ili vrijeme',sectionPulse:'Nepotpun puls na dionici',
+  sectionAltitude:'Nedostaje visinski zapis dionice',sectionAnchor:'Nedostaje valjana odabrana dionica',
+  sectionPending:'Dionica još nije učitana'
 };
 export function middle(values:number[]){
   const sorted=[...values].sort((a,b)=>a-b);
@@ -92,45 +112,60 @@ function observation(run:EvidenceRun,metric:string){
 const absent=(x:number|null|undefined)=>x==null||!Number.isFinite(x);
 const within=(a:number,b:number,fraction:number)=>Math.abs(a-b)<=fraction*(a+b)/2+1e-8;
 export function matchingReason(a:EvidenceRow,b:EvidenceRow,f:EvidenceFilters){
+  return matchReasons(a,b,f)[0]??null;
+}
+
+// The first reason drives the counts. Keep all other independently observable failures.
+export function matchReasons(a:EvidenceRow,b:EvidenceRow,f:EvidenceFilters){
   const x=a.run,y=b.run;
-  if(x.type!==y.type)return reasonLabels.subtype;
-  if(x.intent!=='undecided'&&y.intent!=='undecided'&&x.intent!==y.intent)return reasonLabels.purpose;
+  const reasons:string[]=[];
+  if(x.type!==y.type)reasons.push(reasonLabels.subtype);
+  if(x.intent!=='undecided'&&y.intent!=='undecided'&&x.intent!==y.intent)reasons.push(reasonLabels.purpose);
   if(x.distanceMeters==null||y.distanceMeters==null||x.paceSecondsPerKm==null||y.paceSecondsPerKm==null||
-    x.avgHeartRate==null||y.avgHeartRate==null)return reasonLabels.missingMeasurement;
-  if(Math.abs(x.distanceMeters-y.distanceMeters)>x.distanceMeters*.1+1e-8)return reasonLabels.distance;
+    x.avgHeartRate==null||y.avgHeartRate==null)reasons.push(reasonLabels.missingMeasurement);
+  if(x.distanceMeters!=null&&y.distanceMeters!=null&&Math.abs(x.distanceMeters-y.distanceMeters)>x.distanceMeters*.1+1e-8)
+    reasons.push(reasonLabels.distance);
   if(x.type!=='treadmill_running'){
-    if(x.elevationGain==null||y.elevationGain==null)return 'Nepoznat uspon';
-    if(Math.abs(x.elevationGain-y.elevationGain)>20)return reasonLabels.ascent;
+    if(x.elevationGain==null||y.elevationGain==null)reasons.push('Nepoznat uspon');
+    else if(Math.abs(x.elevationGain-y.elevationGain)>20)reasons.push(reasonLabels.ascent);
   }
+  if(f.sectionRoute&&y.section&&y.section.sameRoute!==true)
+    reasons.push(y.section.sameRoute===false?'Druga trasa dionice':'Trasa dionice nije potvrđena');
   if(f.sleep){
-    if(x.sleepSeconds==null||y.sleepSeconds==null)return 'Nepoznato trajanje sna';
-    if(x.retained.includes('sleepSeconds')||y.retained.includes('sleepSeconds'))return 'San iz ranijeg očitanja';
-    if(Math.abs(x.sleepSeconds-y.sleepSeconds)>3600)return 'Razlika sna veća od 1 h';
+    if(x.sleepSeconds==null||y.sleepSeconds==null)reasons.push('Nepoznato trajanje sna');
+    else if(x.retained.includes('sleepSeconds')||y.retained.includes('sleepSeconds'))reasons.push('San iz ranijeg očitanja');
+    else if(Math.abs(x.sleepSeconds-y.sleepSeconds)>3600)reasons.push('Razlika sna veća od 1 h');
   }
   if(f.load){
-    if(x.load==null||y.load==null)return 'Nepoznato prethodno opterećenje';
-    if(!within(x.load,y.load,.2))return 'Razlika opterećenja veća od 20 %';
+    if(x.load==null||y.load==null)reasons.push('Nepoznato prethodno opterećenje');
+    else if(!within(x.load,y.load,.2))reasons.push('Razlika opterećenja veća od 20 %');
   }
   if(f.energy){
-    if(a.kcal==null||b.kcal==null)return 'Nepotpuna ili procijenjena energija';
-    if(!within(a.kcal,b.kcal,.1))return 'Razlika energije veća od 10 %';
+    if(a.kcal==null||b.kcal==null)reasons.push('Nepotpuna ili procijenjena energija');
+    else if(!within(a.kcal,b.kcal,.1))reasons.push('Razlika energije veća od 10 %');
   }
   if(f.weather){
     const c=a.conditions,d=b.conditions;
-    if(!c||!d)return 'Uvjeti nisu učitani';
-    if([c.temp,d.temp,c.head,d.head,c.cross,d.cross].some(absent))return 'Nepotpuni uvjeti na ruti';
-    if(Math.abs(c.temp!-d.temp!)>3)return 'Razlika temperature veća od 3 °C';
-    if(Math.abs(c.head!-d.head!)>3||Math.abs(c.cross!-d.cross!)>3)return 'Razlika vjetra veća od 3 km/h';
+    if(!c||!d)reasons.push('Uvjeti nisu učitani');
+    else if([c.temp,d.temp,c.head,d.head,c.cross,d.cross].some(absent))reasons.push('Nepotpuni uvjeti na ruti');
+    else{
+      if(Math.abs(c.temp!-d.temp!)>3)reasons.push('Razlika temperature veća od 3 °C');
+      if(c.halfWind && d.halfWind && c.halfWind.some((v,i)=>Math.abs(v-d.halfWind![i])>3))
+        reasons.push('Razlika vjetra po polovicama veća od 3 km/h');
+      if(Math.abs(c.head!-d.head!)>3||Math.abs(c.cross!-d.cross!)>3)reasons.push('Razlika vjetra veća od 3 km/h');
+    }
   }
   if(f.profile){
-    const first=a.conditions?.profile,second=b.conditions?.profile;
-    if(first?.length!==4||second?.length!==4||[...first,...second].some(absent))return 'Nedostaje profil staze';
-    if(first.some((n,i)=>Math.abs(n-second[i])>1))return 'Različit profil staze';
+    const first=x.section?x.section.profile:a.conditions?.profile,second=y.section?y.section.profile:b.conditions?.profile;
+    if(first?.length!==4||second?.length!==4||[...first,...second].some(absent))reasons.push('Nedostaje profil staze');
+    else if(first.some((n,i)=>Math.abs(n-second[i])>1+1e-8))reasons.push('Različit profil staze');
   }
   if(f.metric==='avgHeartRate'){
-    if(Math.abs(x.paceSecondsPerKm-y.paceSecondsPerKm)>10)return 'Razlika tempa veća od 10 s/km';
-  }else if(Math.abs(x.avgHeartRate-y.avgHeartRate)>5)return 'Razlika pulsa veća od 5 bpm';
-  return null;
+    if(x.paceSecondsPerKm!=null&&y.paceSecondsPerKm!=null&&Math.abs(x.paceSecondsPerKm-y.paceSecondsPerKm)>10)
+      reasons.push('Razlika tempa veća od 10 s/km');
+  }else if(x.avgHeartRate!=null&&y.avgHeartRate!=null&&Math.abs(x.avgHeartRate-y.avgHeartRate)>5)
+    reasons.push('Razlika pulsa veća od 5 bpm');
+  return reasons;
 }
 function summarize(reasons:string[]){
   const counts=new Map<string,number>();
@@ -202,26 +237,33 @@ function contextFor(anchor:EvidenceRow,rows:EvidenceRow[]){
 }
 
 export function evidenceFor(report:EvidenceReport,f:EvidenceFilters,weather:Record<string,SharedConditions>):EvidenceResult{
-  const make=(run:EvidenceRun):EvidenceRow=>{
+  const make=(run:EvidenceRun)=>{
     const values=intake(run,f);
-    return {run,...values,conditions:weather[run.id],reason:structuralReason(run,f.allowUnknown)??values.reason};
+    const structural=structuralReason(run,f.allowUnknown);
+    return {run,...values,conditions:run.section?undefined:weather[run.id],reason:structural??values.reason,
+      reasons:[structural,values.reason].filter((r):r is string=>!!r)};
   };
   const anchor=make(report.anchor);
   const candidates=report.candidates.filter(r=>r.date<report.day&&r.id!==report.anchor.id);
-  const weatherCandidates=candidates.filter(r=>!structuralReason(r,f.allowUnknown) && r.type!=='treadmill_running');
+  const weatherCandidates=report.section?[]:candidates.filter(r=>!structuralReason(r,f.allowUnknown) && r.type!=='treadmill_running');
   const pool=candidates.map(make);
   const accepted:EvidenceRow[]=[];
   const rows=pool.map(candidate=>{
-    let reason=candidate.reason??(anchor.reason?'Odabrano trčanje · '+anchor.reason:null)??matchingReason(anchor,candidate,f);
+    const reasons=candidate.reasons.slice();
+    if(anchor.reason)reasons.push('Odabrano trčanje · '+anchor.reason);
+    if(!candidate.run.section || !candidate.run.reason || candidate.run.reason==='unknownPurpose')
+      reasons.push(...matchReasons(anchor,candidate,f));
+    let reason:string|null=reasons[0]??null;
     if(!reason && f.exposure===2 && candidate.run.food[0].date===anchor.run.food[1].date)reason='Dnevnik se preklapa s odabranim';
     if(!reason && accepted.some(r=>r.run.date===candidate.run.date))reason='Datum već uključen';
     if(!reason && f.exposure===2 && accepted.some(r=>r.run.food[1].date===candidate.run.food[0].date))reason='Dnevnik već uključen';
-    const row={...candidate,reason};
+    if(reason)reasons.push(reason);
+    const row={...candidate,reason,reasons:[...new Set(reasons)]};
     if(!reason)accepted.push(row);
     return row;
   });
   const rejected=summarize(rows.flatMap(r=>r.reason?[r.reason]:[]));
-  const history=historicPairs(pool.filter(row=>!row.reason && (f.exposure===1 || row.run.food[0].date!==anchor.run.food[1].date)),f);
+  const history=historicPairs(pool.filter(row=>!row.reason && (!f.sectionRoute||row.run.section?.sameRoute===true) && (f.exposure===1 || row.run.food[0].date!==anchor.run.food[1].date)),f);
   const carbs=middle(accepted.map(r=>r.carbs!));
   const energy=accepted.flatMap(r=>r.kcal==null?[]:[r.kcal]);
   const kcal=energy.length===accepted.length?middle(energy):null;
@@ -238,7 +280,7 @@ export function evidenceFor(report:EvidenceReport,f:EvidenceFilters,weather:Reco
   let explanation='',next='';
   if(anchor.reason){
     explanation='Odabrano trčanje · '+anchor.reason+'.';
-    next='Provjeri izvorne zapise za odabrane dane. Za procjenu nisu korištene zamjenske nule.';
+    next=report.section && report.anchor.reason?'Promijeni granice dionice ili se vrati na cijela trčanja.':'Provjeri izvorne zapise za odabrane dane. Za procjenu nisu korištene zamjenske nule.';
   }else if(delta==null || carbs==null || anchor.carbs==null){
     explanation='Nema ranijeg trčanja koje zadovoljava sve odabrane uvjete.';
     next='Pogledaj razloge isključenja. Promijeni jedan filtar i provjeri koji se treninzi vraćaju u usporedbu.';
@@ -258,6 +300,14 @@ export function evidenceFor(report:EvidenceReport,f:EvidenceFilters,weather:Reco
     else if(delta>0&&diff<0)next='Niži unos prati slabiju izvedbu. Provjeri vidiš li isti smjer u ranijim parovima i uz sličnu energiju.';
     else if(delta>0)next='Ovaj dnevnik ne podupire pretpostavku o manjem unosu UH. Pregledaj druge razlike među treninzima.';
     else next='U ovom primjeru nema pada izvedbe. Provjeri ponavlja li se razlika u ranijim parovima.';
+  }
+  if(report.section?.partial){
+    history.pairDirection=null;
+    if(!report.anchor.reason){
+      if(report.section.pendingRuns||report.section.failedRuns)
+        next='Rezultat je privremen. Učitaj preostale dionice ili ponovi dohvat prije tumačenja.';
+      else next+=' Neke dionice nemaju dovoljno kvalitetan zapis.';
+    }
   }
   return {anchor,rows,included:accepted,rejected,meals,carbs,kcal,delta,...history,weatherCandidates,
     context:contextFor(anchor,accepted),explanation,next};

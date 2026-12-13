@@ -1,0 +1,180 @@
+import {get, writable} from 'svelte/store';
+import {DashboardApiError,requestJson} from './api';
+import {numberText as fmt,shift} from './analyticsApi';
+import {mealLabels} from './nutritionApi';
+import type {SharedConditions} from '../analytics/RunConditions.svelte';
+import {distinctCarbs,matchingReason,structuralReason,intake,type EvidenceFilters,
+  type EvidenceRun,type EvidenceRow} from './runEvidence';
+
+export const titles={
+  carbs:'Manje UH',sleep:'Kraći san',load:'Veće prethodno opterećenje',heat:'Viša temperatura',
+  wind:'Jači vjetar u prsa',hrv:'Niži noćni HRV',rest:'Viši puls u mirovanju',
+  effort:'Veći osjećaj napora',drift:'Veći porast pulsa u drugoj polovici'
+};
+export type Question=keyof typeof titles;
+export type Saved={day:string;id:string;question:Question;filters:EvidenceFilters;treadmill?:boolean};
+export const questionText=(q:Question,m:string)=>titles[q]+' i '+(m==='avgHeartRate'?'viši puls pri sličnom tempu':'sporiji tempo pri sličnom pulsu');
+export const weatherQuestion=(q:Question)=>q==='heat'||q==='wind'||q==='drift';
+
+const legacyKey='gps.run.followup.v1',key='gps.run.followup.v2';
+const url='/api/analytics/run-tracking';
+export const maximum=12;
+type Data={questions:Saved[];revision:number};
+type State=Data & {sync:boolean;busy:boolean;error:string};
+const empty:State={questions:[],revision:0,sync:false,busy:false,error:''};
+const flags=['sleep','load','energy','weather','profile','allowUnknown'] as const;
+
+// Reconstruct the allowlisted shape before sharing a local question with the server.
+export function clean(s:Saved):Saved{
+  const f=s?.filters;
+  if(!s||typeof s.day!=='string'||!/^\d{4}-\d\d-\d\d$/.test(s.day)||!Number.isFinite(Date.parse(s.day))||
+    shift(s.day,0)!==s.day||typeof s.id!=='string'||!/^[1-9]\d{0,19}$/.test(s.id)||
+    (s.treadmill!==undefined&&typeof s.treadmill!=='boolean')||
+    typeof s.question!=='string'||!Object.hasOwn(titles,s.question)||![1,2].includes(f?.exposure)||
+    !['avgHeartRate','paceSecondsPerKm'].includes(f.metric)||typeof f.meal!=='string'||
+    !(f.meal==='all'||Object.hasOwn(mealLabels,f.meal))||flags.some(k=>typeof f[k]!=='boolean'))throw Error();
+  return {day:s.day,id:s.id,question:s.question,filters:{metric:f.metric,exposure:f.exposure,meal:f.meal,
+    sleep:f.sleep,load:f.load,energy:f.energy,weather:f.weather,profile:f.profile,allowUnknown:false},
+    ...(s.treadmill===true?{treadmill:true}:{})};
+}
+export function questionKey(item:Saved){return JSON.stringify(clean(item))}
+function validate(data:Data):Data{
+  if(!Array.isArray(data?.questions)||data.questions.length>maximum||!Number.isSafeInteger(data.revision)||data.revision<0)throw Error();
+  const questions=data.questions.map(clean);
+  if(new Set(questions.map(questionKey)).size!==questions.length)throw Error();
+  return {questions,revision:data.revision};
+}
+function readLocal():State{
+  try{
+    const previous=localStorage.getItem(key);
+    if(previous){
+      const data=JSON.parse(previous);
+      return {...empty,...validate(data),sync:data.sync===true};
+    }
+    const legacy=localStorage.getItem(legacyKey);
+    return legacy?{...empty,questions:[clean(JSON.parse(legacy))]}:empty;
+  }catch{return {...empty,error:'Spremljene provjere nisu dostupne u ovom pregledniku.'}}
+}
+export const tracking=writable<State>(readLocal());
+function persist(data:Data,sync:boolean){
+  const next={...empty,...data,sync};
+  try{
+    localStorage.setItem(key,JSON.stringify({...data,sync}));
+    localStorage.removeItem(legacyKey);
+  }catch{
+    next.error=sync?'Provjere su na poslužitelju. Ovaj preglednik ne može zapamtiti postavku.':
+      'Preglednik ne može spremiti promjenu. Vrijedi samo do ponovnog učitavanja.';
+  }
+  tracking.set(next);
+}
+async function remote(questions?:Saved[],revision?:number):Promise<Data>{
+  const options=questions?{method:'PUT',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({revision,questions})}:{};
+  return validate(await requestJson<Data>(url,{...options,signal:AbortSignal.timeout(12000)}));
+}
+async function change(mode:'enable'|'refresh'|'edit',questions?:Saved[]){
+  const state=get(tracking);
+  if(state.busy||mode==='refresh'&&!state.sync)return;
+  if(mode==='edit'&&!state.sync&&questions){
+    persist({revision:0,questions},false);
+    return;
+  }
+  tracking.set({...state,busy:true,error:''});
+  try{
+    let next=await remote(questions,state.revision);
+    if(mode==='enable'){
+      const all=new Map([...next.questions,...state.questions].map(q=>[questionKey(q),q]));
+      if(all.size>maximum){
+        tracking.set({...state,error:'Za spajanje treba najviše 12 različitih provjera. Ukloni suvišne i pokušaj ponovno.'});
+        return;
+      }
+      if(all.size>next.questions.length)next=await remote(Array.from(all.values()),next.revision);
+    }
+    persist(next,true);
+  }catch(error){
+    const conflict=error instanceof DashboardApiError&&error.status===409;
+    tracking.set({...state,error:conflict?'Provjere su izmijenjene na drugom uređaju. Osvježi ih i ponovi promjenu.':
+      'Sinkronizacija nije uspjela. Prikazan je zadnji lokalni popis. Pokušaj ponovno.'});
+  }
+}
+export function enableSync(){return change('enable')}
+export function refreshSync(){return change('refresh')}
+export function stopSync(){
+  const state=get(tracking);
+  if(!state.busy)persist({questions:state.questions,revision:0},false);
+}
+export function addQuestion(s:Saved){
+  const {questions}=get(tracking);
+  if(questions.length>=maximum||questions.some(item=>questionKey(item)===questionKey(s)))return;
+  return change('edit',[...questions,clean(s)]);
+}
+export function removeQuestion(s:Saved){
+  return change('edit',get(tracking).questions.filter(item=>questionKey(item)!==questionKey(s)));
+}
+export function watchTracking(){
+  const events=new AbortController();
+  const {signal}=events;
+  window.addEventListener('storage',e=>{
+    if((e.key===key||e.key===null)&&!get(tracking).busy)tracking.set(readLocal());
+  },{signal});
+  window.addEventListener('focus',()=>void refreshSync(),{signal});
+  if(!get(tracking).busy)tracking.set(readLocal());
+  void refreshSync();
+  return ()=>events.abort();
+}
+
+export type Conditions=Record<string,SharedConditions>;
+export const pairConditions=writable<Conditions>({});
+export type Outcome={state:'blocked'|'conditions'|'neutral'|'supports'|'contrary';message:string};
+export function check(s:Saved,baseline:EvidenceRun,current:EvidenceRun,conditions:Conditions):Outcome{
+  const reject=(message:string):Outcome=>({state:'blocked',message});
+  if(baseline.id!==s.id||baseline.date!==s.day||current.date<=s.day||current.date>shift(s.day,90)||current.id===s.id)
+    return reject('Potrebno je drugo trčanje u sljedećih 90 dana.');
+  if(baseline.intent==='undecided'||current.intent==='undecided')return reject('Nepotvrđena namjena treninga.');
+  if(current.type==='treadmill_running'&&!s.treadmill)return reject('Usporedba na traci nije uključena.');
+  const q=s.question,f={...s.filters,allowUnknown:false};
+  if(q==='sleep')f.sleep=false;
+  if(q==='load')f.load=false;
+  if(q==='heat'||q==='wind')f.weather=false;
+  const item=(run:EvidenceRun):EvidenceRow=>({run,...intake(run,f),conditions:conditions[run.id]});
+  const a=item(current),b=item(baseline);
+  // A backward lookup applies 10% to the newer distance. Always apply it to
+  // the saved baseline in matchingReason, as the automatic check does.
+  const disqualify=structuralReason(current,false)??(baseline.reason==='distance'?null:structuralReason(baseline,false))??
+    matchingReason(b,a,{...f,weather:false,profile:false});
+  if(disqualify)return reject(disqualify+'.');
+  if(q==='carbs'&&(a.reason||b.reason))return reject('Provjeri dnevnike. '+(a.reason??b.reason)+'.');
+  if((q==='carbs'||f.energy)&&f.exposure===2&&current.food[1].date===baseline.food[0].date)
+    return reject('Dvodnevni unosi dijele isti dnevnik. Odaberi kasnije trčanje.');
+
+  if((weatherQuestion(q)||f.weather||f.profile)&&(!a.conditions||!b.conditions))
+    return {state:'conditions',message:'Za provjeru učitaj uvjete obaju trčanja.'};
+  const reason=matchingReason(b,a,f);
+  if(reason)return reject(reason+'.');
+  const pulse=f.metric==='avgHeartRate';
+  const diff=pulse?current.avgHeartRate!-baseline.avgHeartRate!:current.paceSecondsPerKm!-baseline.paceSecondsPerKm!;
+  const factor=(r:EvidenceRow)=>{
+    const recorded=(k:'hrv'|'restingHeartRate'|'sleepSeconds')=>r.run.retained.includes(k)?null:r.run[k];
+    return {carbs:r.carbs,sleep:recorded('sleepSeconds'),load:r.run.load,heat:r.conditions?.temp,
+      wind:r.conditions?.head,hrv:recorded('hrv'),rest:recorded('restingHeartRate'),
+      effort:r.run.rpe,drift:r.conditions?.similarPace?r.conditions.pulseDelta:null}[q];
+  };
+  const x=factor(a),y=factor(b);
+  if(x==null||y==null||![x,y,diff].every(Number.isFinite))
+    return reject(q==='drift'?'Za obje aktivnosti treba poznat puls uz sličan tempo polovica.':
+      'Za odabranu provjeru nedostaju usporediva mjerenja.');
+  const unit={carbs:'g',sleep:'min',load:'bod.',heat:'°C',wind:'km/h',hrv:'ms',rest:'bpm',effort:'/10',drift:'bpm'}[q];
+  const scale=q==='sleep'?60:1;
+  const values=fmt(y/scale)+' → '+fmt(x/scale)+' '+unit+' · '+(diff>0?'+':'')+fmt(diff)+(pulse?' bpm. ':' s/km. ');
+  const neutral=(message:string):Outcome=>({state:'neutral',message:values+message});
+  if(q==='carbs'&&!distinctCarbs(x,y))return neutral('Unosi UH previše su slični za provjeru pretpostavke.');
+  if(((q==='heat'||q==='wind')&&Math.abs(x-y)<=3)||(q==='sleep'&&Math.abs(x-y)<=3600)||
+    (q==='load'&&Math.abs(x-y)<=.1*(x+y)))
+    return neutral('Razlika je unutar raspona sličnosti za taj čimbenik. Pretpostavka ostaje otvorena.');
+  if(fmt(x/scale)===fmt(y/scale))return neutral('Odabrani pokazatelj nije se promijenio na prikazanoj preciznosti.');
+  if(Math.abs(diff)<(pulse?3:5))return neutral('Razlika izvedbe je premala za isticanje.');
+  const sign=['carbs','sleep','hrv'].includes(q)?-1:1;
+  const supports=(x-y)*sign*diff>0;
+  const verdict=supports?'Razlike su u skladu s pretpostavkom.':'Razlike idu protiv pretpostavke.';
+  return {state:supports?'supports':'contrary',message:values+verdict+' Jedan par ne utvrđuje uzrok.'};
+}

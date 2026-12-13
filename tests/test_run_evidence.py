@@ -217,6 +217,16 @@ class RunEvidenceTests(unittest.TestCase):
         first = report['workouts'][0]
         self.assertEqual((first['windowDays'], first['windowReason']), (28, 'performance'))
 
+    def test_distance_does_not_mask_unverified_belt_for_a_saved_followup(self):
+        belt = dict(inclinePercent=1, equipmentId='A', calibration='verified',
+                    speedSource='belt', distanceSource='belt')
+        self.activity(0, '1', belt=belt, kind='treadmill_running', km=4.5)
+        self.activity(1, '2', kind='treadmill_running', km=5)
+        self.activity(2, '3', belt=belt, kind='treadmill_running', km=5)
+        self.readonly()
+        self.assertEqual([r['reason'] for r in self.report(treadmill=True)['candidates']],
+                         ['treadmillUnknown', 'distance'])
+
     def test_treadmill_needs_opt_in_and_explicit_machine_conditions(self):
         common = dict(kind='treadmill_running', ascent=0)
         belt = dict(inclinePercent=1, equipmentId='A', calibration='verified',
@@ -285,6 +295,99 @@ class RunEvidenceTests(unittest.TestCase):
                          (self.when(28), self.when(26), 200, 140))
         self.assertEqual(report['start'], self.when(27))
         self.assertEqual(report['coverage']['confirmed'], 1)
+
+    def test_followup_uses_anchor_tolerance_and_only_later_days(self):
+        self.activity(96, '1')
+        self.activity(97, '2')
+        self.activity(95, '3', km=5.52)  # within 10% of itself, outside anchor's 5 km ± 10%.
+        self.activity(93, '4', km=4.5)
+        self.activity(90, '5', plan='Tempo Run')
+        self.activity(6, '6')
+        self.activity(5, '7')
+        self.log(97, 'dinner', 220, 1000)
+        self.log(98, 'dinner', 240, 1100)
+        self.log(94, 'dinner', 120, 800)
+        self.log(95, 'dinner', 140, 900)
+        self.readonly()
+        core = SimpleNamespace(archive_connection=lambda: self.db, iso_today=lambda: self.day)
+        api = FastAPI()
+        api.include_router(create_router(core))
+        with TestClient(api) as client:
+            def fetch(**values):
+                return client.get('/api/analytics/run-followups', params={
+                    'day':self.when(96), 'end':self.when(0), 'activityId':'1', **values})
+
+            response = fetch()
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers['cache-control'], 'private, no-store')
+            self.assertNotIn('secret-marker', response.text)
+            report = response.json()
+            self.assertEqual((report['day'], report['start'], report['end'], report['days']),
+                             (self.when(96), self.when(95), self.when(6), 90))
+            self.assertEqual([(r['id'], r['reason']) for r in report['candidates']],
+                             [('3', 'distance'), ('4', None), ('5', 'purpose'), ('6', None)])
+            self.assertEqual([d['carbs'] for d in report['anchor']['food']], [220, 240])
+            self.assertEqual([d['carbs'] for d in report['candidates'][1]['food']], [120, 140])
+            self.assertEqual(fetch(end=self.when(96)).json()['candidates'], [])
+            self.assertEqual(len(fetch(end=self.when(94)).json()['candidates']), 1)
+            self.assertEqual(fetch(activityId='3').status_code, 404)
+            for value in (dict(end=self.when(-1)), dict(end=self.when(97)), dict(activityId='x'),
+                          dict(activityId='9'*21), dict(day='0001-01-01')):
+                self.assertEqual(fetch(**value).status_code, 422)
+
+    def test_followup_rejects_other_same_day_runs_and_requires_treadmill_permission(self):
+        belt = dict(inclinePercent=1, equipmentId='A', calibration='verified',
+                    speedSource='belt', distanceSource='belt')
+        for offset, key in [(5,'1'), (5,'2'), (4,'3')]:
+            self.activity(offset, key, kind='treadmill_running', ascent=0, belt=belt)
+        self.activity(3, '4', kind='treadmill_running', ascent=0)
+        self.readonly()
+        for opted in (True, False):
+            result = run_evidence(self.db, self.day-5*DAY, '1', 5, self.day,
+                                  treadmill=opted, followups=True)
+            self.assertEqual([r['id'] for r in result['candidates']], ['3', '4'])
+            self.assertEqual([r['reason'] for r in result['candidates']],
+                             ['unknownPurpose','treadmillUnknown'] if opted else ['treadmillOff']*2)
+
+    def test_section_route_validates_range_before_bounded_reads_and_keeps_raw_track_private(self):
+        from test_run_sections import example
+        self.activity(0, '1', km=3)
+        self.activity(2, '2', km=6)
+        self.activity(4, '3', km=5, plan='Intervals')
+        self.activity(7, '4', km=1)
+        self.db.execute('UPDATE activities SET duration_seconds=900 WHERE activity_id=?', ('1',))
+        self.db.execute('UPDATE activities SET duration_seconds=1440 WHERE activity_id=?', ('2',))
+        self.readonly()
+        sources = {'1': example(1, 30, 3000)[1], '2': example(2, 28, 6000)[1]}
+        calls = []
+
+        def read(key, kind):
+            calls.append((key, kind))
+            return dict(ok=True, data=sources[key][kind])
+
+        core = SimpleNamespace(archive_connection=lambda: self.db, iso_today=lambda: self.day, safe_call=read)
+        api = FastAPI()
+        api.include_router(create_router(core, detail_paths=lambda i: dict(summary=(i, 'summary'), chart=(i, 'chart'))))
+        with TestClient(api) as client:
+            def fetch(**values):
+                args = dict(day=str(self.day), activityId='1', days=28)
+                return client.get('/api/analytics/run-sections', params={**args, **values})
+            for args in [dict(batch=-1), dict(batch=2), dict(days=365), dict(activityId='x'),
+                         dict(offsetMeters=2001), dict(lengthMeters=800), dict(offsetMeters=-10)]:
+                self.assertEqual(fetch(**args).status_code, 422)
+            self.assertEqual(fetch(activityId='2').status_code, 404)
+            self.assertEqual(calls, [])
+            response = fetch()
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('no-store', response.headers['cache-control'])
+            item = response.json()
+            self.assertEqual(item['section']['measuredRuns'], 1)
+            self.assertEqual(item['candidates'][0]['section']['totalMeters'], 6000)
+            self.assertEqual(item['candidates'][0]['paceSecondsPerKm'], 300)
+            for raw in ('directLatitude', 'activityDetailMetrics', 'legs', 'longitude', 'summaryDTO'):
+                self.assertNotIn(raw, response.text)
+            self.assertEqual(fetch(offsetMeters=1000, lengthMeters=1200).json()['section']['lengthMeters'], 1200)
+            self.assertEqual(len(calls), 4)
 
     def test_read_only_http_validation_and_no_store(self):
         self.activity(0, '1')

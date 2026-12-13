@@ -5,7 +5,8 @@
  import {distinctCarbs} from '../lib/runEvidence';
  import type {SharedConditions} from './RunConditions.svelte';
 
- let {showComparisons,group,food,usual,sleep,load,covered,mixed,run,insight}:{
+ let {showComparisons,showSections,priorRuns,longerRuns,days,openDiary,group,food,usual,sleep,load,covered,mixed,run,insight}:{
+   showSections:()=>void;priorRuns?:number;longerRuns?:number;days:number;openDiary:(day:string)=>void;
    showComparisons:()=>void;run:Run;insight:SharedConditions|null;group?:Group;food:Food;usual?:Usual;sleep:number|null;
    load:number|null;covered:boolean;mixed:boolean;
  }=$props();
@@ -29,6 +30,16 @@
  const slower=$derived(pace?'sporiji tempo':'viši puls');
  const faster=$derived(pace?'brži tempo':'niži puls');
  const linked=$derived(group && linkedPerformance(group,food,run));
+ const issues=$derived.by(()=>{
+   const items=new Map<string,string>();
+   for(const {food:d} of group?.references??[]){
+     if(d.date>=food.date)continue;
+     const c=logged(d.metrics.carbs);
+     const reason=!d.entryCount?'bez unosa':!d.complete?'nepotvrđen':c.value==null||c.covered!==d.entryCount?'nepotpuni UH':c.estimated?'procjena':'';
+     if(reason)items.set(d.date,reason);
+   }
+   return Array.from(items).sort(([a],[b])=>b.localeCompare(a));
+ });
  const headline=$derived.by(()=>{
    if(!food.entryCount)return 'Nema zapisa o unosu UH dan prije trčanja';
    if(!food.complete)return 'Prethodni dnevnik još nije potvrđen.';
@@ -85,8 +96,26 @@
    {#if linked.delta>0 && below}Niži unos UH vrijedi provjeriti na drugim sličnim trčanjima.{:else if linked.delta>0}Dnevnik ne upućuje na manji unos UH kao objašnjenje za {slower}.{:else}Provjeri ponavlja li se {faster} uz sličan unos.{/if}
    Jedna usporedba ne dokazuje uzrok.</p>
   {/if}
+  {#if group && priorRuns!=null && !comparable && validDay}
+   <p class="reading">U {days} dana · ranijih trčanja {priorRuns} · za usporedbu {pace?'tempa':'pulsa'} {group.references.filter(r=>r.run.date<run.date).length}.
+    {#if baseline && !below && !estimated}Dnevnik ne upućuje na manji unos UH od uobičajenog.{/if}
+    {#if group.delta!=null}
+     {pace?'Tempo':'Puls'} {Math.abs(group.delta)<.05?'odgovara referenci':(pace?'je '+fmt(Math.abs(group.delta))+' s/km '+(group.delta>0?'sporiji':'brži'):'je '+fmt(Math.abs(group.delta))+' bpm '+(group.delta>0?'viši':'niži'))}.
+     {#if group.distinctDates<3}Premalo datuma za pouzdan zaključak.{/if}
+    {/if}
+   </p>
+  {/if}
+  {#if validDay && issues.length && !comparable}
+   <div class="fix">{#each issues.slice(0,2) as [date,why]}
+    <a href="#nutrition-diary" onclick={()=>openDiary(date)}>Provjeri dnevnik za {shortDay(date)} · {why}</a>
+   {/each}</div>
+  {/if}
   {#if mixed}<p class="limit">Mješovit rezultat · tempo i puls promijenili su se u suprotnim smjerovima.</p>{/if}
  </div>
+ {#if longerRuns && run.type!=='treadmill_running' && (run.distanceMeters??0)>=1000}
+  <p class="limit">Duljih treninga iste namjene u tom razdoblju · {longerRuns}. Možeš usporediti jednake dionice iz Garminovih zapisa.</p>
+  <button class="btn" onclick={showSections}>Usporedi dionice duljih trčanja</button>
+ {/if}
  <button class="btn" onclick={showComparisons}>Provjeri ponavlja li se razlika</button>
  <details>
   <summary>San, opterećenje i promjena pulsa</summary>
@@ -111,7 +140,11 @@
  aside{border-inline-start:3px solid var(--mint);background:var(--surface-hi);border-radius:.7rem;padding:.85rem 1rem .25rem;margin:.6rem 0}
  .fuel-label{display:flex;gap:.15rem .65rem;flex-wrap:wrap;justify-content:space-between;font-size:var(--text-detail);font-weight:650;color:var(--mint);margin-bottom:.22rem}
  .fuel-label span{color:var(--muted);font-weight:500}
- button{margin-top:.7rem;min-height:44px;white-space:normal;color:var(--cyan)}
+ .fix{display:flex;flex-wrap:wrap;column-gap:1rem}
+ .fix a{display:inline-flex;align-items:center;min-height:44px;font-size:var(--text-detail)}
+ .reading{border-top:1px solid var(--line);padding-top:.5rem;font-size:var(--text-detail)}
+ button+button{margin-inline-start:.25rem}
+ button{max-width:98%;margin-top:.7rem;min-height:44px;white-space:normal;color:var(--cyan)}
  summary{cursor:pointer;min-height:44px;align-content:center;color:var(--muted);font-size:var(--text-detail)}
  h4,p{margin:0}h4{font-size:clamp(1.05rem,2vw,1.2rem);line-height:1.35}p{margin-top:.35rem}
  .context{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem;border-top:1px solid var(--line);margin:.7rem 0 0;padding-top:.7rem}

@@ -1,13 +1,16 @@
 <script lang="ts">
  import {tick} from 'svelte';
+ import RunSectionPicker from './RunSectionPicker.svelte';
+ import RunVerdict from './RunVerdict.svelte';
  import RunQuestions from './RunQuestions.svelte';
  import {hoursMinutes,numberText as fmt} from '../lib/analyticsApi';
  import {mealLabels} from '../lib/nutritionApi';
  import {shortDay} from '../lib/trainingFuel';
- import {initialFilters,type EvidenceFilters,type EvidenceReport,type EvidenceResult,type EvidenceRow} from '../lib/runEvidence';
+ import {initialFilters,type SectionChoice,type EvidenceFilters,type EvidenceReport,type EvidenceResult,type EvidenceRow} from '../lib/runEvidence';
 
- let {report,loading,error,days,filters,analysis,onFilters,onDays,onOpen,retry,
+ let {section,total,outdoor,selectSection,report,loading,error,days,filters,analysis,onFilters,onDays,onOpen,retry,
    weatherBusy,weatherCount,partial,loadWeather,openDiary}:{
+   section:SectionChoice|null;total:number;outdoor:boolean;selectSection:(s:SectionChoice|null)=>void;
    report:EvidenceReport|null;loading:boolean;error:boolean;days:number;filters:EvidenceFilters;
    analysis:EvidenceResult|null;onFilters:(filters:EvidenceFilters)=>void;onDays:(days:number)=>void;
    onOpen:()=>void;retry:()=>void;weatherBusy:boolean;weatherCount:number;partial:number;loadWeather:()=>void;
@@ -78,6 +81,10 @@
  }
  function selectRun(row:EvidenceRow){
    const {id,date,name,type,distanceMeters,elevationGain,paceSecondsPerKm,avgHeartRate}=row.run;
+   if(row.run.section){
+     document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:{id,date,name,type,isRun:true,distanceMeters:row.run.section.totalMeters}}));
+     return;
+   }
    document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:{
      id,date,name,type,distanceMeters,elevationGain,paceSecondsPerKm,avgHeartRate,isRun:true
    }}));
@@ -101,7 +108,14 @@
  <li>
   <div class="row-title">{@render dateLink(row)} <b>{row.run.name||'Trčanje'}</b></div>
   {#if row.reason}<span class="why">{row.reason}</span>{/if}
-  <small>{amount(row.run.distanceMeters===null?null:row.run.distanceMeters/1000,'km')} · {paceText(row.run.paceSecondsPerKm)} · {amount(row.run.avgHeartRate,'bpm')}</small>
+  {#if (row.reasons?.length??0)>1}
+   <small>Ostali razlozi · {row.reasons!.filter(r=>r!==row.reason).join(' · ')}</small>
+  {/if}
+  {#if row.run.section}
+   {@const sec=row.run.section}
+   <small>Cijelo trčanje · {amount(sec.totalMeters,'m')}{sec.routeCoverage!=null?' · podudaranje trase '+fmt(100*sec.routeCoverage)+' %':''}</small>
+  {/if}
+  <small>{row.run.section?'Odabrana dionica · ':''}{amount(row.run.distanceMeters===null?null:row.run.distanceMeters/1000,'km')} · {paceText(row.run.paceSecondsPerKm)} · {amount(row.run.avgHeartRate,'bpm')}</small>
   <small>San {row.run.sleepSeconds==null?'—':hoursMinutes(row.run.sleepSeconds)} · opterećenje {fmt(row.run.load)}</small>
   <small>UH {dates(row)} · {amount(row.carbs,'g')} · energija {amount(row.kcal,'kcal')}</small>
   {#if row.conditions}<small>{amount(row.conditions.temp,'°C')} · uzdužni vjetar {amount(row.conditions.head,'km/h')} · bočni {amount(row.conditions.cross,'km/h')}</small>{/if}
@@ -118,6 +132,9 @@
  <summary bind:this={heading}>Istraži prehranu i izvedbu</summary>
  {#if open}
   <section aria-label="Istraživanje izvedbe" aria-busy={loading}>
+   {#if outdoor && total>=1000}
+    <RunSectionPicker {total} choice={section} info={report?.section} {loading} onChange={selectSection}/>
+   {/if}
    <div class="toolbar-row">
     <label>Pokazatelj
      <select aria-label="Pokazatelj usporedbe" value={filters.metric} onchange={event=>update({metric:event.currentTarget.value})}>
@@ -145,7 +162,7 @@
    {#if error}
     <p role="alert">Usporedbe nisu dostupne. <button class="btn" type="button" onclick={retry}>Pokušaj ponovno</button></p>
    {:else if loading || !analysis || !report}
-    <p role="status">Tražim usporedive treninge…</p>
+    <p role="status">{section?'Obrađujem Garminove zapise za odabranu dionicu…':'Tražim usporedive treninge…'}</p>
    {:else}
     {@const result=analysis}
     <div class="finding" aria-live="polite" aria-atomic="true">
@@ -167,28 +184,35 @@
       </div>
       <div>
        <dt>Uključeno</dt>
-       <dd>{result.included.length} / {result.rows.length}</dd>
+       <dd>{#if result.rows.length}{result.included.length} / {result.rows.length}{:else}Nema ranijih trčanja{/if}</dd>
        <dd>Ranija trčanja</dd>
       </div>
      </dl>
-     {#if result.anchor.reason}
+     {#if result.anchor.reason && !report.anchor.reason}
       {#each result.anchor.run.food.slice(0,filters.exposure) as food}
        <a class="diary" href="#nutrition-diary" onclick={()=>openDiary(food.date)}>Provjeri unos za {shortDay(food.date)}</a>
       {/each}
      {/if}
+     <RunVerdict {result} {filters} {report} {openDiary}/>
      <p>{result.next}</p>
      {#if filters.exposure===2}<small>Oba dnevnika moraju biti potpuna. Isti se dan unosa ne koristi dvaput.</small>{/if}
     </div>
 
     <RunQuestions {result} {filters} {weatherBusy} {loadWeather} canLoad={!noWeather&&available>weatherCount}/>
     <details bind:open={panels.filters} class="options">
-     <summary>Prilagodi uvjete usporedbe <small>· {filtersList.filter(([key])=>filters[key]).length} aktivno</small></summary>
+     <summary>Prilagodi uvjete usporedbe <small>· {filtersList.filter(([key])=>filters[key]).length+Number(!!filters.sectionRoute)} aktivno</small></summary>
      <fieldset>
       <legend>Što treba biti slično?</legend>
       <div class="checks">
-       {#each filtersList as [key,title,note]}
+       {#if section}
+       <label><input type="checkbox" checked={!!filters.sectionRoute} aria-label="Podudarna trasa"
+        onchange={e=>update({sectionRoute:e.currentTarget.checked})}/><span>Podudarna trasa<small>90 % uzoraka do 75 m</small></span></label>
+       <label><input type="checkbox" checked={filters.profile} aria-label="Sličan profil dionice"
+        onchange={e=>update({profile:e.currentTarget.checked})}/><span>Sličan profil dionice<small>Nagib u 4 dijela</small></span></label>
+      {/if}
+      {#each filtersList as [key,title,note]}
         {@const needsWeather=key==='weather'||key==='profile'}
-        {#if !needsWeather || !noWeather}
+        {#if !needsWeather || (!noWeather && !section)}
          <label>
           <input type="checkbox" checked={filters[key]} aria-label={title} disabled={needsWeather && !weatherCount && !filters[key]}
            onchange={event=>update({[key]:event.currentTarget.checked})}/>
@@ -199,15 +223,17 @@
       </div>
      </fieldset>
      <small>Za energiju se uspoređuje ukupni unos tijekom odabranih dana, neovisno o obroku. Postoci se računaju u odnosu na prosjek dviju vrijednosti.</small>
-     {#if !noWeather}
+      {#if section}
+      <small>Točke na istoj udaljenosti od starta moraju biti unutar 75 m za najmanje 90 % uzoraka. Profil uspoređuje prosječni nagib svake četvrtine s dopuštenom razlikom od jednog postotnog boda. Vjetar i temperatura cijelog trčanja ne pripisuju se dionici. Uključivanje nepoznate svrhe učitava dodatne zapise s Garmina.</small>
+     {:else if !noWeather}
       <div class="weather">
-       <p>Uvjeti ranijih trčanja · <b>{weatherCount}/{available}</b></p>
+       <p>Uvjeti ranijih trčanja · <b>{available?weatherCount+'/'+available:'nema usporedivih trčanja'}</b></p>
        {#if partial}<small>Nepotpuni podaci o vremenu ili profilu rute · {partial}</small>{/if}
        {#if available>weatherCount || partial}
         <small>Po odabiru se dohvaća do osam trčanja. Open-Meteo prima datume i područja zaokružena na 0,1°. GPS trag ostaje u aplikaciji.</small>
         <button type="button" class="btn" disabled={weatherBusy} onclick={loadWeather}>{weatherBusy?'Učitavam uvjete…':available>weatherCount?'Učitaj uvjete sličnih trčanja':'Ponovi dohvat nepotpunih uvjeta'}</button>
        {/if}
-       <small>Temperatura se smije razlikovati do 3 °C, uzdužna i bočna komponenta vjetra do 3 km/h, a nagib u svakoj četvrtini do jednog postotnog boda. Sličan profil ne potvrđuje istu trasu.</small>
+       <small>Temperatura se smije razlikovati do 3 °C, uzdužna i bočna komponenta vjetra do 3 km/h, a nagib u svakoj četvrtini do jednog postotnog boda. Ako su dostupni podaci za obje polovice, provjeravamo vjetar i u svakoj polovici. Sličan profil ne potvrđuje istu trasu.</small>
       </div>
      {/if}
      <button type="button" class="btn" onclick={()=>update({...initialFilters,metric:filters.metric})}>Vrati zadane uvjete</button>
@@ -224,7 +250,7 @@
           onclick={()=>update({meal:filters.meal===m.key?'all':m.key})}>
          <span>{mealLabels[m.key]??m.key}</span>
          <b>{amount(m.current,'g')}</b>
-         <span>{amount(m.reference,'g')}<small>{m.count}/{result.included.length} dana</small></span>
+         <span>{#if result.included.length}{amount(m.reference,'g')}<small>{m.count}/{result.included.length} dana</small>{:else}<small>Nema usporedivih dana</small>{/if}</span>
         </button>
        {/each}
       </div>
@@ -271,7 +297,7 @@
      {/if}
      {#if result.rejected.length}
       <h5>Zašto su ostala trčanja izostavljena?</h5>
-      <small>Prikazan je prvi neispunjeni uvjet. Odaberi razlog za pregled pojedinih trčanja.</small>
+      <small>Brojimo prvi neispunjeni uvjet. Odaberi razlog za pregled trčanja i dodatnih prepreka koje je moguće provjeriti.</small>
       <div class="reasons">
        {#each result.rejected as r}
         <button type="button" aria-pressed={selectedReason===r.reason}
@@ -348,13 +374,18 @@
      {#if days===28 && (result.pairs.length<5||result.included.length<3)}
       <button class="btn" type="button" onclick={()=>{reason='';onDays(90)}}>Provjeri zadnjih 90 dana</button>
      {/if}
-     <button type="button" class="btn" onclick={follow}>Otvori praćenje sljedećeg trčanja</button>
+     {#if section}
+      <p>Automatski pratimo cijela trčanja. Za spremanje pitanja vrati se na cijela trčanja.</p>
+      <button type="button" class="btn" onclick={()=>selectSection(null)}>Natrag na cijela trčanja</button>
+     {:else}
+      <button type="button" class="btn" onclick={follow}>Otvori praćenje sljedećeg trčanja</button>
+     {/if}
     </section>
 
     <details bind:open={panels.help}>
      <summary>Kako čitati usporedbe?</summary>
      <p>Uzimamo potpun i potvrđen unos iz dnevnika bez procjena. Izvori mogu različito računati vlakna. Za dva dana trebaju potpuni podaci za oba datuma. Dnevnik ne utvrđuje vrijeme obroka.</p>
-     <p>Trčanja trebaju biti iste vrste i namjene, unutar 10 % udaljenosti i {noWeather?'uz usporedive uvjete na traci':'uz najviše 20 m razlike u usponu'}. {pace?'Puls se smije razlikovati do 5 bpm.':'Tempo se smije razlikovati do 10 s/km.'}</p>
+     <p>Trčanja trebaju biti iste vrste i namjene, {section?'uz istu dionicu od starta':'unutar 10 % udaljenosti'} i {noWeather?'uz usporedive uvjete na traci':'uz najviše 20 m razlike u usponu'}. {pace?'Puls se smije razlikovati do 5 bpm.':'Tempo se smije razlikovati do 10 s/km.'}</p>
      <p>Za ranije parove tražimo trčanja slična odabranom prema vrsti, namjeni i udaljenosti. Pri uparivanju provjeravamo dodatne uvjete između članova para. Razmak je najviše sedam dana, a svaki datum ulazi u najviše jedan par.</p>
      <p>Razliku UH izdvajamo tek kada dosegne 5 g i 10 % prosjeka obaju unosa. To je pravilo prikaza. Obrazac ističemo uz najmanje pet parova u rasponu od 14 ili više dana, kada se razlika od najmanje {pace?'5 s/km':'3 bpm'} ponovi u istom smjeru u barem 80 % parova.</p>
      <p>Povezanost ne dokazuje uzrok. Uključivanje nepoznate svrhe daje orijentacijsku usporedbu bez isticanja obrasca.</p>

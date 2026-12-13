@@ -1,0 +1,162 @@
+"""Opt-in dashboard preferences and read-only checks against later activities."""
+
+import os
+from datetime import date
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Lock
+from typing import Literal
+
+from fastapi import HTTPException, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+from nutrition.models import Meal
+
+from .running import valid_day
+from .run_evidence import run_evidence
+
+
+_PRIVATE = {'Cache-Control': 'private, no-store'}
+# The dashboard has one server process. Serialize compare-and-replace across
+# FastAPI worker threads without acquiring the Garmin archive lock.
+_WRITER = Lock()
+
+
+class _Input(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True, frozen=True)
+
+
+class TrackingFilters(_Input):
+    metric: Literal['avgHeartRate', 'paceSecondsPerKm']
+    exposure: int = Field(ge=1, le=2)
+    meal: Meal | Literal['all']
+    sleep: bool
+    load: bool
+    energy: bool
+    weather: bool
+    profile: bool
+    allowUnknown: bool
+
+    @field_validator('allowUnknown')
+    @classmethod
+    def require_intent(cls, value):
+        if value:
+            raise ValueError('Za praćenje je potrebna poznata namjena treninga.')
+        return value
+
+
+class TrackingQuestion(_Input):
+    id: str = Field(pattern=r'^[1-9][0-9]{0,19}$')
+    day: str = Field(min_length=10, max_length=10)
+    question: Literal['carbs', 'sleep', 'load', 'heat', 'wind', 'hrv', 'rest', 'effort', 'drift']
+    filters: TrackingFilters
+    treadmill: bool = False
+
+    @field_validator('day')
+    @classmethod
+    def check_day(cls, value):
+        if not valid_day(value) or value < '0002-01-01':
+            raise ValueError('Provjeri datum trčanja.')
+        return value
+
+    @model_validator(mode='after')
+    def check_indoor(self):
+        if self.treadmill and (self.filters.weather or self.filters.profile
+                               or self.question in ('heat', 'wind', 'drift')):
+            raise ValueError('Za traku odaberi provjeru bez uvjeta na ruti.')
+        return self
+
+
+class TrackingState(_Input):
+    revision: int = Field(ge=0, le=2**53-1)
+    questions: list[TrackingQuestion] = Field(max_length=12)
+
+    @field_validator('questions')
+    @classmethod
+    def distinct(cls, values):
+        if len(set(values)) != len(values):
+            raise ValueError('Svaku provjeru spremi samo jednom.')
+        return values
+
+
+def _settings_path(core):
+    archive = Path(core.ARCHIVE_PATH)
+    path = archive.with_name(archive.name + '-run-tracking.json')
+    # A custom archive path must never make this file a public dashboard asset.
+    root = Path(core.ROOT)
+    if path.is_symlink() or any(path.resolve().is_relative_to((root / d).resolve())
+                                for d in ('dist', 'public')):
+        raise HTTPException(503, 'Lokacija postavki praćenja nije dostupna.', headers=_PRIVATE)
+    return path
+
+
+def _load(path):
+    try:
+        return TrackingState.model_validate_json(path.read_bytes())
+    except FileNotFoundError:
+        return TrackingState(revision=0, questions=[])
+    except (OSError, ValidationError):
+        # A corrupt file must not masquerade as an empty list and be overwritten.
+        raise HTTPException(503, 'Postavke praćenja nije moguće učitati.', headers=_PRIVATE) from None
+
+
+def _save(path, state):
+    temp = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, prefix=path.name+'-', delete=False) as out:
+            temp = Path(out.name)
+            out.write(state.model_dump_json(exclude_unset=True).encode('utf-8'))
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temp, path)
+    except OSError:
+        if temp:
+            temp.unlink(missing_ok=True)
+        raise HTTPException(503, 'Spremanje provjera nije uspjelo.', headers=_PRIVATE) from None
+
+
+def register_tracking(router, core):
+    @router.get('/run-tracking')
+    def get_tracking(response: Response):
+        response.headers.update(_PRIVATE)
+        with _WRITER:
+            current = _load(_settings_path(core))
+        return dict(ok=True, **current.model_dump(exclude_unset=True))
+
+    @router.put('/run-tracking')
+    def save_tracking(request: Request, response: Response, body: TrackingState):
+        response.headers.update(_PRIVATE)
+        if request.headers.get('sec-fetch-site', 'same-origin') != 'same-origin':
+            raise HTTPException(403, 'Spremi provjere iz ove aplikacije.', headers=_PRIVATE)
+        if request.headers.get('content-type', '').partition(';')[0].strip().lower() != 'application/json':
+            raise HTTPException(415, 'Zahtjev zahtijeva JSON.', headers=_PRIVATE)
+        today = str(core.iso_today())
+        if any(q.day > today for q in body.questions):
+            raise HTTPException(422, 'Datum trčanja ne može biti u budućnosti.', headers=_PRIVATE)
+        with _WRITER:
+            path = _settings_path(core)
+            current = _load(path)
+            if body.revision != current.revision:
+                raise HTTPException(409, 'Provjere su promijenjene. Osvježi ih i pokušaj ponovno.',
+                                    headers=_PRIVATE)
+            if body.questions != current.questions:
+                current = TrackingState(revision=current.revision+1, questions=body.questions)
+                _save(path, current)
+        return dict(ok=True, **current.model_dump(exclude_unset=True))
+
+    @router.get('/run-followups')
+    def get_followups(response: Response, day: date, end: date,
+                      activity_id: str = Query(alias='activityId', pattern=r'^[1-9][0-9]{0,19}$'),
+                      treadmill: bool = False):
+        today = core.iso_today()
+        if day.year < 2 or not day <= end <= today:
+            raise HTTPException(422, 'Provjeri razdoblje praćenja trčanja.', headers=_PRIVATE)
+        with core.archive_connection() as db:
+            if not db.in_transaction:
+                db.execute('BEGIN')
+            report = run_evidence(db, day, activity_id, min((end-day).days, 90), today,
+                                  treadmill, followups=True)
+        if report is None:
+            raise HTTPException(404, 'Polazno trčanje nije pronađeno za taj datum.', headers=_PRIVATE)
+        response.headers.update(_PRIVATE)
+        return report

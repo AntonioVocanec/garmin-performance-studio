@@ -1,4 +1,4 @@
-import {test, expect, type Page} from '@playwright/test';
+import {test, expect, type Locator, type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
 test.use({serviceWorkers:'block',reducedMotion:'reduce'});
@@ -26,6 +26,14 @@ function evidence(days:number){
     candidates:[...candidates,{...run(22),distanceMeters:11000,reason:'distance'},
       {...run(24),intent:'tempo',reason:'purpose'}]};
 }
+async function openFilters(inquiry:Locator){
+  const summary=inquiry.getByText(/Prilagodi uvjete usporedbe/);
+  await summary.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await expect(summary).toBeInViewport();
+  await summary.click();
+  await expect(inquiry.getByRole('checkbox',{name:'San',exact:true})).toBeVisible();
+}
+
 async function start(page:Page,weatherRequests?:string[]){
   await page.clock.setFixedTime(new Date(date+'T12:00:00Z'));
   await mockDashboardApi(page);
@@ -33,7 +41,7 @@ async function start(page:Page,weatherRequests?:string[]){
     const activityId=new URL(route.request().url()).pathname.split('/')[3];
     weatherRequests.push(activityId);
     const insight={activityId,temp:activityId==='3003'?23:12,humidity:59,wind:6,head:3,cross:1,coverage:1,
-      pulseDelta:3,paceDelta:0,similarPace:true,ascent:9,profile:activityId==='3005'?[3,0,0,0]:[0,0,0,0]};
+      pulseDelta:3,paceDelta:0,similarPace:true,ascent:9,halfWind:activityId==='3007'?[8,1,-2,1]:[3,1,3,1],profile:activityId==='3005'?[3,0,0,0]:[0,0,0,0]};
     return route.fulfill({json:{ok:true,activityId,reason:null,segments:[],insight,
       weather:{status:'available',source:'Open-Meteo',temp:insight.temp,humidity:59,rain:0,wind:6,direction:32,gust:10},
       wind:{status:'available',coverage:1,headMeters:5000,tailMeters:0,crossMeters:0}}});
@@ -81,7 +89,10 @@ test('the run inquiry isolates earlier pairs, combines complete days, filters wh
   await expect(finding).toContainText('230 g');
   await expect(pairs).toContainText('viši puls u 5 od 5 parova');
   await expect(pairs).toContainText('9 bpm viši puls');
+  await pairs.evaluate(p=>p.scrollIntoView({block:'center',behavior:'instant'}));
+  await expect(pairs.getByText(/Pregled parova/)).toBeInViewport();
   await pairs.getByText(/Pregled parova/).click();
+  await expect(pairs.locator('ol li').first()).toBeVisible();
   await expect(pairs.locator('ol li')).toHaveCount(5);
   await expect(pairs.getByRole('link',{name:'Otvori trčanje '+date})).toHaveCount(0);
   await expect(pairs.locator('ol li').first()).toContainText('105 g manje');
@@ -103,7 +114,7 @@ test('the run inquiry isolates earlier pairs, combines complete days, filters wh
   await expect(finding).toContainText('Tempo i UH');
   await expect(finding).toContainText('5:21 min/km');
   await expect(finding).toContainText('5 / 12');
-  await inquiry.getByText(/Prilagodi uvjete usporedbe/).click();
+  await openFilters(inquiry);
   await inquiry.getByRole('checkbox',{name:'Energija'}).check();
   await inquiry.getByText('Oporavak i uvjeti na istim datumima').click();
   await expect(inquiry).toContainText('Noćni HRV');
@@ -141,7 +152,7 @@ test('missing second diary stays unknown, recorded zero stays zero and incomplet
   const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
   const finding=inquiry.locator('.finding');
   await expect(finding).toContainText('8 / 12');
-  await inquiry.getByText(/Prilagodi uvjete usporedbe/).click();
+  await openFilters(inquiry);
   await inquiry.getByRole('checkbox',{name:'San',exact:true}).uncheck();
   await expect(finding).toContainText('9 / 12');
   await inquiry.getByRole('checkbox',{name:'Opterećenje',exact:true}).uncheck();
@@ -171,7 +182,7 @@ test('historical weather is opt-in and batches at most eight comparable runs bef
   await heading.click();
   const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
   const finding=inquiry.locator('.finding');
-  await inquiry.getByText(/Prilagodi uvjete usporedbe/).click();
+  await openFilters(inquiry);
   const weather=inquiry.getByRole('checkbox',{name:'Temperatura i vjetar'});
   const profile=inquiry.getByRole('checkbox',{name:'Profil rute'});
   await expect(weather).toBeDisabled();
@@ -185,12 +196,13 @@ test('historical weather is opt-in and batches at most eight comparable runs bef
   await expect(inquiry).toContainText('10/10');
   expect(new Set(weatherRequests).size).toBe(11);
   await weather.check();
-  await expect(finding).toContainText('9 / 12');
-  await profile.check();
   await expect(finding).toContainText('8 / 12');
+  await profile.check();
+  await expect(finding).toContainText('7 / 12');
   await inquiry.getByText('Koja su trčanja ušla u usporedbu?').click();
   await expect(inquiry).toContainText('Razlika temperature veća od 3 °C');
   await expect(inquiry).toContainText('Različit profil staze');
+  await expect(inquiry).toContainText('Razlika vjetra po polovicama veća od 3 km/h');
   await inquiry.getByText('Oporavak i uvjeti na istim datumima').click();
   await expect(inquiry).toContainText('Promjena pulsa pri sličnom tempu');
   await inquiry.getByRole('button',{name:'Vrati zadane uvjete'}).click();
@@ -210,7 +222,7 @@ test('missing weather does not starve older dates and partial responses can be r
   });
   await heading.click();
   const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
-  await inquiry.getByText(/Prilagodi uvjete usporedbe/).click();
+  await openFilters(inquiry);
   const load=inquiry.getByRole('button',{name:'Učitaj uvjete sličnih trčanja'});
   await load.click();
   await expect(inquiry).toContainText('8/10');
@@ -252,7 +264,7 @@ for(const previousPulse of [142,154]){
       const report=evidence(28);
       return route.fulfill({json:selected===prior.date?
         {...report,anchor:prior,day:prior.date,start:previous(30),end:previous(3),candidates:[]}:
-        {...report,candidates:[prior]}});
+        {...report,anchor:{...report.anchor,distanceMeters:4500},candidates:[{...prior,reason:'distance'}]}});
     });
     const {heading,panel}=await start(page);
     await page.route('**/api/analytics/training-nutrition?**',route=>{
@@ -294,3 +306,93 @@ for(const previousPulse of [142,154]){
     await expect(tracking).not.toContainText('spremljeno za');
   });
 }
+
+test('equal distance and warm-up choices keep course, gradient and entire workouts separate',async({page},info)=>{
+  let calls=0;
+  await page.route('**/api/analytics/run-evidence?**',route=>route.fulfill({json:evidence(28)}));
+  await page.route('**/api/analytics/run-sections?**',route=>{
+    calls++;
+    const params=new URL(route.request().url()).searchParams;
+    const offsetMeters=Number(params.get('offsetMeters'));
+    const lengthMeters=Number(params.get('lengthMeters'))||5000-offsetMeters;
+    const batch=Number(params.get('batch'));
+    const report=evidence(Number(params.get('days')));
+    const chunk=(r:ReturnType<typeof run>,n:number)=>({...r,distanceMeters:lengthMeters,avgHeartRate:n?138:151,
+      section:{totalMeters:n?10100:5000,coverage:1,pulseCoverage:.99,profile:n===1?[2,0,0,0]:[0,0,0,0],
+        sameRoute:n===2?false:true,routeCoverage:n===2?0.4:1,similarProfile:n!==1,stoppedSeconds:0}});
+    const measuredRuns=batch?10:5;
+    const candidates=report.candidates.slice(0,10).map((r,i)=>{
+      const item=chunk(r,i+1);
+      return i<measuredRuns?item:{...item,reason:'sectionPending',avgHeartRate:null};
+    });
+    return route.fulfill({json:{...report,anchor:chunk(report.anchor,0),candidates,
+      section:{offsetMeters,lengthMeters,endMeters:offsetMeters+lengthMeters,measuredRuns,
+       sameRouteRuns:measuredRuns-1,similarProfileRuns:measuredRuns-1,eligibleRuns:10,loadedRuns:measuredRuns,
+       partial:!batch,pendingRuns:10-measuredRuns,failedRuns:0,batch,batchSize:5,nextBatch:batch?null:1,
+       retryBatch:null,allowUnknown:false}}});
+  });
+  const {heading,panel}=await start(page);
+  await heading.click();
+  const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+  const finding=inquiry.locator('.finding');
+  await expect(finding).toContainText('148 bpm');
+  expect(calls).toBe(0);
+  await inquiry.getByRole('button',{name:'Od starta'}).click();
+  await expect(finding).toContainText('5 / 10');
+  await expect(finding).toContainText('151 bpm');
+  await expect(finding).toContainText('Rezultat je privremen');
+  await expect(inquiry.getByText('Prva dionica')).toHaveCount(0);
+  await expect(panel.locator('#run-followup')).toHaveCount(0);
+  await inquiry.getByRole('button',{name:'Učitaj sljedeće dionice'}).click();
+  await expect(finding).toContainText('10 / 10');
+  await inquiry.getByText('Izmjerene vrijednosti za usporedbu izvedbe').click();
+  await expect(inquiry.locator('.record')).toHaveCount(11);
+  await openFilters(inquiry);
+  await inquiry.getByLabel('Podudarna trasa').check();
+  await expect(finding).toContainText('9 / 10');
+  await inquiry.getByLabel('Sličan profil dionice').check();
+  await expect(finding).toContainText('8 / 10');
+  await expect(finding).toContainText('Potpun unos UH ima 8 od 8');
+  await expect(inquiry.getByLabel('Temperatura i vjetar')).toHaveCount(0);
+  expect(calls).toBe(2);
+  await inquiry.getByRole('button',{name:'Nakon 1. km'}).click();
+  await expect(finding).toContainText('3 / 10');
+  await inquiry.getByText('Odaberi vlastitu dionicu').click();
+  await inquiry.getByLabel('Početak (m)').fill('500');
+  const length=inquiry.getByLabel('Duljina (m)');
+  await length.fill('999');
+  await expect(inquiry.getByRole('button',{name:'Usporedi dionicu',exact:true})).toBeDisabled();
+  await length.fill('2000');
+  await inquiry.getByRole('button',{name:'Usporedi dionicu',exact:true}).click();
+  await expect(finding).toContainText('3 / 10');
+  await expect(inquiry).toContainText('500 – 2.500 m');
+  for(const width of [320,390,862,1366]){
+    await page.setViewportSize({width,height:890});
+    expect(await inquiry.evaluate(n=>[n,...n.querySelectorAll('details,button,.pick,.answer')].every(e=>e.scrollWidth<=e.clientWidth+1))).toBe(true);
+    const stats=inquiry.locator('.section-stats');
+    expect(await stats.getByRole('button').first().evaluate(el=>el.clientWidth)).toBeGreaterThan(120);
+    expect(await stats.locator('b').first().evaluate(el=>el.clientHeight)).toBeLessThan(80);
+    if(width===390){
+      await inquiry.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+      await page.screenshot({path:info.outputPath('sections.png'),animations:'disabled'});
+    }
+  }
+  await inquiry.getByRole('button',{name:'Cijela trčanja',exact:true}).click();
+  await expect(finding).toContainText('148 bpm');
+  await expect(panel.locator('#run-followup')).toHaveCount(1);
+  expect(calls).toBe(4);
+});
+
+test('missing anchor, wrong windows and unavailable sections never display whole averages as segments',async({page})=>{
+  const data=evidence(28);
+  await page.route('**/api/analytics/run-evidence?**',route=>route.fulfill({json:data}));
+  await page.route('**/api/analytics/run-sections?**',route=>route.fulfill({json:data}));
+  const {heading,panel}=await start(page);
+  await heading.click();
+  const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+  await inquiry.getByRole('button',{name:'Nakon 1. km'}).click();
+  await expect(inquiry.getByRole('alert')).toContainText('Usporedbe nisu dostupne');
+  await expect(inquiry.locator('.finding')).toHaveCount(0);
+  await inquiry.getByRole('button',{name:'Cijela trčanja',exact:true}).click();
+  await expect(inquiry.locator('.finding')).toContainText('148 bpm');
+});

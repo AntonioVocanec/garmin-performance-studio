@@ -1,102 +1,72 @@
 <script lang="ts">
- import {onMount} from 'svelte';
+ import {onMount,tick} from 'svelte';
  import {shortDay} from '../lib/trainingFuel';
+ import {zagrebToday} from '../lib/api';
  import {numberText as fmt} from '../lib/analyticsApi';
  import {mealLabels} from '../lib/nutritionApi';
- import type {SharedConditions} from './RunConditions.svelte';
- import {distinctCarbs,matchingReason,structuralReason,intake,type EvidenceFilters,
-   type EvidenceReport,type EvidenceResult,type EvidenceRow} from '../lib/runEvidence';
+ import type {EvidenceFilters,EvidenceReport,EvidenceResult} from '../lib/runEvidence';
+ import {tracking,pairConditions,check,titles,questionText,questionKey,weatherQuestion,enableSync,stopSync,
+   refreshSync,addQuestion,removeQuestion,maximum,type Saved,type Question,type Conditions} from '../lib/runTracking';
 
  let {day,id,report,analysis,filters,conditions,loading,error,days,onOpen,onDays,onFilters,retry,showComparisons}:{
    day:string;id:string;report:EvidenceReport|null;analysis:EvidenceResult|null;filters:EvidenceFilters;
-   conditions:Record<string,SharedConditions>;loading:boolean;error:boolean;days:number;
+   conditions:Conditions;loading:boolean;error:boolean;days:number;
    onOpen:()=>void;onDays:(n:number)=>void;onFilters:(f:EvidenceFilters)=>void;retry:()=>void;showComparisons:()=>void;
  }=$props();
- const titles={carbs:'Manje UH',sleep:'Kraći san',load:'Veće prethodno opterećenje',heat:'Viša temperatura',wind:'Jači vjetar u prsa'};
- type Question=keyof typeof titles;
- type Saved={day:string;id:string;question:Question;filters:EvidenceFilters};
- const key='gps.run.followup.v1';
- let open=$state(false),question=$state<Question>('carbs'),saved=$state<Saved|null>(null),storageError=$state(false);
+ let open=$state(false),question=$state<Question>('carbs');
+ let choice=$state<HTMLSelectElement>();
+ const active=$derived($tracking.questions.some(s=>s.id===id&&s.day===day));
+ const later=$derived($tracking.questions.some(s=>s.day<day));
+ const indoor=$derived(report?.anchor.type==='treadmill_running');
+ const proposed=$derived<Saved>({id,day,question,filters:{...filters,allowUnknown:false},...(indoor?{treadmill:true}:{})});
+ const validId=$derived(/^[1-9]\d{0,19}$/.test(id));
+ const duplicate=$derived(validId&&$tracking.questions.some(s=>questionKey(s)===questionKey(proposed)));
  onMount(()=>{
-   try{
-     const raw=localStorage.getItem(key);
-     if(!raw)return;
-     const s:Saved=JSON.parse(raw);
-     if(!s || !/^\d{4}-\d{2}-\d{2}$/.test(s.day) || !Number.isFinite(Date.parse(s.day)) ||
-       !/^\d+$/.test(s.id)||!Object.hasOwn(titles,s.question)||![1,2].includes(s.filters?.exposure)||
-       !['avgHeartRate','paceSecondsPerKm'].includes(s.filters.metric)||
-       !(s.filters.meal==='all'||Object.hasOwn(mealLabels,s.filters.meal)))return;
-     saved=s;
-   }catch{storageError=true}
+   async function select(event:Event){
+     const key=(event as CustomEvent<Question>).detail;
+     if(!Object.hasOwn(titles,key)||(indoor&&weatherQuestion(key)))return;
+     question=key;
+     open=true;
+     onOpen();
+     await tick();
+     choice?.focus({preventScroll:true});
+     choice?.scrollIntoView({block:'center'});
+   }
+   window.addEventListener('run:track-question',select);
+   return ()=>window.removeEventListener('run:track-question',select);
  });
- function store(next:Saved|null){
-   try{
-     if(next)localStorage.setItem(key,JSON.stringify(next));else localStorage.removeItem(key);
-     saved=next;storageError=false;
-   }catch{storageError=true}
- }
- const active=$derived(saved?.id===id && saved.day===day);
- const later=$derived(saved!=null && saved.day<day);
- const needsRange=$derived(later && saved && report && saved.day<report.start && days===28);
- const requiresWeather=(s:Saved)=>s.filters.weather||s.filters.profile||s.question==='heat'||s.question==='wind';
- const result=$derived.by(()=>{
-   if(!report||!saved||!later)return '';
-   const s=saved;
-   const f={...s.filters,allowUnknown:false};
-   if(s.question==='sleep')f.sleep=false;
-   if(s.question==='load')f.load=false;
-   if(s.question==='heat'||s.question==='wind')f.weather=false;
-   const row=report.candidates.find(r=>r.id===s.id&&r.date===s.day);
-   if(!row)return s.day<report.start?'Raniji trening je izvan odabranog razdoblja.':'Trening za usporedbu nije pronađen u arhivi.';
-   const item=(run:typeof row):EvidenceRow=>({run,...intake(run,f),conditions:conditions[run.id]});
-   const a=item(report.anchor),b=item(row);
-   const reason=structuralReason(row,false)??matchingReason(a,b,f);
-   if(reason)return 'Usporedba još nije moguća. '+reason+'.';
-   if(s.question==='carbs'&&(a.reason||b.reason))return 'Provjeri dnevnike. '+(a.reason??b.reason)+'.';
-   if(s.question==='carbs'&&f.exposure===2&&a.run.food[1].date===b.run.food[0].date)return 'Dvodnevni unosi dijele isti dnevnik. Odaberi kasnije trčanje.';
-   const pulse=f.metric==='avgHeartRate';
-   const diff=pulse?a.run.avgHeartRate!-b.run.avgHeartRate!:a.run.paceSecondsPerKm!-b.run.paceSecondsPerKm!;
-   const factor=(r:EvidenceRow)=>({
-     carbs:r.carbs,sleep:r.run.retained.includes('sleepSeconds')?null:r.run.sleepSeconds,
-     load:r.run.load,heat:r.conditions?.temp,wind:r.conditions?.head
-   })[s.question];
-   const x=factor(a),y=factor(b);
-   if(x==null||y==null)return 'Za odabranu provjeru nedostaju usporediva mjerenja.';
-   if(s.question==='carbs'&&!distinctCarbs(x,y))return 'Unosi UH previše su slični za provjeru pretpostavke.';
-   if(((s.question==='heat'||s.question==='wind')&&Math.abs(x-y)<=3) ||
-      (s.question==='sleep'&&Math.abs(x-y)<=3600) ||
-      (s.question==='load'&&Math.abs(x-y)<=.1*(x+y)))
-     return 'Razlika je unutar raspona sličnosti za taj čimbenik. Pretpostavka ostaje otvorena.';
-   const unit={carbs:'g',sleep:'min',load:'bod.',heat:'°C',wind:'km/h'}[s.question];
-   const scale=s.question==='sleep'?60:1;
-   if(fmt(x/scale)===fmt(y/scale))return 'Odabrani pokazatelj nije se promijenio na prikazanoj preciznosti.';
-   const sign=['carbs','sleep'].includes(s.question)?-1:1;
-   const message=Math.abs(diff)<(pulse?3:5)?'Razlika izvedbe je premala za isticanje.':
-     (x-y)*sign*diff>0?'Razlike su u skladu s pretpostavkom.':'Razlike idu protiv pretpostavke.';
-   return fmt(y/scale)+' → '+fmt(x/scale)+' '+unit+' · '+(diff>0?'+':'')+fmt(diff)+(pulse?' bpm. ':' s/km. ')+message+' Jedan par ne utvrđuje uzrok.';
- });
- const questionText=(q:Question,m:string)=>titles[q]+' i '+(m==='avgHeartRate'?'viši puls pri sličnom tempu':'sporiji tempo pri sličnom pulsu');
 </script>
 <details id="run-followup" bind:open ontoggle={event=>{if(event.currentTarget.open)onOpen()}}>
- <summary>Provjera na sljedećem trčanju{saved?' · '+(active?'prati se':later?'usporedi':'spremljeno'):''}</summary>
+ <summary>Provjera na sljedećem trčanju{$tracking.questions.length?' · '+(active?'prati se':later?'usporedi':'spremljeno')+' ('+$tracking.questions.length+')':''}</summary>
  {#if open}
-  {#if saved}
-    <p><b>{questionText(saved.question,saved.filters.metric)}</b> · spremljeno za {saved.day}.</p>
-    {#if saved.question==='carbs'}
-     <small>{saved.filters.exposure===1?'Dan prije':'Dva prethodna dana'} · {mealLabels[saved.filters.meal]??'Svi obroci'}</small>
+  {#each $tracking.questions as s (questionKey(s))}
+   <article>
+    <p><b>{questionText(s.question,s.filters.metric)}</b> · spremljeno za {s.day}.</p>
+    {#if s.question==='carbs'}
+     <small>{s.filters.exposure===1?'Dan prije':'Dva prethodna dana'} · {mealLabels[s.filters.meal]??'Svi obroci'}</small>
     {/if}
-    {#if !later}
-      <p>Otvori sljedeće trčanje iste namjene i slične duljine. Provjera ostaje spremljena do brisanja ili zamjene.</p>
-    {:else if needsRange}
+    {#if s.day===day&&id===s.id}
+     <p>Prati se sljedećih 90 dana. Rezultati se prikazuju pri otvaranju analize i nakon osvježavanja.</p>
+    {:else if s.day<day && report}
+     {@const baseline=report.candidates.find(r=>r.id===s.id&&r.date===s.day)}
+     {#if s.day<report.start && days===28}
       <button class="btn" onclick={()=>onDays(90)}>Provjeri prethodnih 90 dana</button>
-    {:else if report}
-      <p aria-live="polite">{result}</p>
-      {#if requiresWeather(saved)&&!conditions[saved.id]}
-       <p>U usporedbi učitaj uvjete ranijeg treninga ako je među sličnim trčanjima.</p>
+     {:else if !baseline}
+      <p>{s.day<report.start?'Raniji trening je izvan odabranog razdoblja.':'Trening za usporedbu nije pronađen u arhivi.'}</p>
+     {:else}
+      {@const outcome=check(s,baseline,report.anchor,{...conditions,...$pairConditions})}
+      <p aria-live="polite">{outcome.message}</p>
+      {#if outcome.state==='conditions'}
+       <small>Otvori povijest provjera iznad analize da učitaš uvjete za ovaj par.</small>
       {/if}
-      <button class="btn" onclick={()=>{onFilters({...saved!.filters});showComparisons()}}>Otvori spremljene filtre</button>
+     {/if}
     {/if}
-    <button class="btn" onclick={()=>store(null)}>Ukloni praćenje</button>
+    <button class="btn" onclick={()=>{onFilters({...s.filters});showComparisons()}}>Otvori spremljene filtre</button>
+    <button class="btn" disabled={$tracking.busy} onclick={()=>removeQuestion(s)}>Ukloni praćenje</button>
+   </article>
+  {/each}
+  {#if active&&!later&&day<zagrebToday()}
+   <button class="btn" onclick={()=>window.dispatchEvent(new Event('run:check-through-today'))}>Provjeri do danas</button>
   {/if}
   {#if loading}<p role="status">Učitavanje usporedbe…</p>
   {:else if error}<button class="btn" onclick={retry}>Ponovi dohvat</button>
@@ -104,28 +74,43 @@
    {#if report.nextPlan}
     <p>Sljedeći sličan plan prema Runni · <b>{shortDay(report.nextPlan.date)} · {fmt(report.nextPlan.distanceKm)} km</b>. Usporedivost se provjerava nakon treninga.</p>
    {/if}
-   {#if report.anchor.intent==='undecided'}
+   {#if !validId}
+    <p>Za ovaj zapis nedostaje valjana oznaka trčanja.</p>
+   {:else if report.anchor.intent==='undecided'}
     <p>Za praćenje je potrebna potvrđena namjena oba treninga. Za ovaj datum namjena nije poznata.</p>
    {:else}
     <label>Što želiš provjeriti?
-     <select bind:value={question}>
+     <select bind:value={question} bind:this={choice}>
       {#each Object.entries(titles) as [k,title]}
-       {#if report.anchor.type!=='treadmill_running'||(k!=='heat'&&k!=='wind')}
-        <option value={k}>{title}</option>
-       {/if}
+       {#if !indoor||!weatherQuestion(k as Question)}<option value={k}>{title}</option>{/if}
       {/each}
      </select>
     </label>
     <p>{questionText(question,filters.metric)}?</p>
-    <small>Provjera koristi odabrani pokazatelj i filtre, osim filtra za čimbenik koji ispituješ. Sprema se jedna provjera u ovom pregledniku, bez vrijednosti iz dnevnika.</small>
+    <small>Uspoređuju se cijela trčanja poznate namjene uz odabrane filtre. Filtar čimbenika koji ispituješ izostavlja se. Uvjete na ruti učitavaš po izboru.</small>
     {#if question==='carbs' && analysis.anchor.reason}
      <p>Za praćenje UH potreban je potpun, potvrđen unos bez procjene.</p>
+    {:else if duplicate}
+     <p role="status">Ovo pitanje s odabranim filtrima već se prati.</p>
+    {:else if $tracking.questions.length>=maximum}
+     <p>Već se prati {maximum} pitanja. Ukloni staru provjeru za dodavanje nove.</p>
     {:else}
-     <button class="btn" onclick={()=>store({id,day,question,filters:{...filters,allowUnknown:false}})}>{saved?'Zamijeni spremljenu provjeru':'Prati sljedeće slično trčanje'}</button>
+     <button class="btn" disabled={$tracking.busy} onclick={()=>addQuestion(proposed)}>Prati sljedeće slično trčanje</button>
     {/if}
    {/if}
   {/if}
-  {#if storageError}<p role="alert">Provjera nije spremljena. Lokalna pohrana preglednika nije dostupna.</p>{/if}
+  <div class="sync">
+   {#if $tracking.sync}
+    <small>Sinkronizacija je uključena. Promjene i brisanja vrijede na svim povezanim uređajima. Isključivanje zadržava postojeći popis na ovom uređaju i na poslužitelju.</small>
+    <button class="btn" disabled={$tracking.busy} onclick={refreshSync}>Osvježi provjere</button>
+    <button class="btn" disabled={$tracking.busy} onclick={stopSync}>Isključi sinkronizaciju</button>
+   {:else}
+    <small>Pitanja se spremaju samo u ovaj preglednik. Sinkronizacija spaja pitanja na uređajima koji koriste isti Studio. Šalju se datum, oznaka aktivnosti, pitanje i filtri. Vrijednosti iz dnevnika ostaju izvan postavki.</small>
+    <button class="btn" disabled={$tracking.busy} onclick={enableSync}>Uključi sinkronizaciju provjera</button>
+   {/if}
+   {#if $tracking.busy}<small role="status">Usklađujem provjere…</small>{/if}
+   {#if $tracking.error}<p role="alert">{$tracking.error}</p>{/if}
+  </div>
  {/if}
 </details>
 <style>
@@ -133,5 +118,7 @@
  small,label{font-size:var(--text-detail);color:var(--muted)}
  small{display:block}
  label{display:grid;gap:.3rem;margin-top:.75rem;max-width:22rem}
- button{white-space:normal;margin:.6rem .4rem 0 0;min-height:44px}
+ button{white-space:normal;margin:.6rem .4rem 0 0;min-height:44px;max-width:100%}
+ article{padding:.25rem 0 .75rem;border-bottom:1px solid var(--line)}
+ .sync{margin-top:1rem}
 </style>

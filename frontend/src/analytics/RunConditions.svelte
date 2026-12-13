@@ -1,6 +1,6 @@
 <script module lang="ts">
  export type SharedConditions={
-   activityId:string; temp:number|null; humidity:number|null; wind:number|null;
+   halfWind?:number[]; activityId:string; temp:number|null; humidity:number|null; wind:number|null;
    head:number|null; cross:number|null; coverage:number; pulseDelta:number|null;
    paceDelta:number|null; similarPace:boolean; ascent:number|null; profile:number[]|null;
  };

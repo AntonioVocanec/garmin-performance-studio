@@ -2,13 +2,13 @@
  import {onDestroy} from 'svelte';
  import {analytics} from '../lib/analyticsApi';
  import {requestJson} from '../lib/api';
- import {initialFilters,evidenceFor,type EvidenceFilters,type EvidenceReport} from '../lib/runEvidence';
+ import {initialFilters,evidenceFor,type EvidenceFilters,type EvidenceReport,type SectionChoice} from '../lib/runEvidence';
  import type {SharedConditions} from './RunConditions.svelte';
  import RunEvidence from './RunEvidence.svelte';
  import RunFollowup from './RunFollowup.svelte';
 
- let {day,id,treadmill,metric,revision,sourceRefresh,insight,onMetric,openDiary}:{
-   day:string;id:string;treadmill:boolean;metric:string;revision:number;sourceRefresh:number;
+ let {day,id,total,outdoor,treadmill,metric,revision,sourceRefresh,insight,onMetric,openDiary}:{
+   day:string;id:string;total:number;outdoor:boolean;treadmill:boolean;metric:string;revision:number;sourceRefresh:number;
    insight:SharedConditions|null;onMetric:(key:string)=>void;openDiary:(day:string)=>void;
  }=$props();
  let panel=$state<RunEvidence>();
@@ -19,7 +19,20 @@
  let weatherBusy=$state(false),weatherFailed=$state(0);
  const attempted=new Set<string>();
  let weatherController:AbortController|undefined;
- const filters=$derived({...choices,metric});
+ let section=$state.raw<SectionChoice|null>(null);
+ let sameRoute=$state(false),similarProfile=$state(false);
+ const filters=$derived(section?{...choices,metric,weather:false,profile:similarProfile,
+   sectionRoute:sameRoute,allowUnknown:section.unknown}:{...choices,metric});
+ function selectSection(next:SectionChoice|null){
+   if(section===next && next)retry++;
+   section=next;
+   weatherController?.abort();
+   weatherBusy=false;weatherFailed=0;
+ }
+ export function showSections(){
+   selectSection({offset:0,batch:0,unknown:false});
+   return showComparisons();
+ }
  const conditions=$derived(insight?.activityId===id?{...weather,[id]:insight}:weather);
  const analysis=$derived(report?evidenceFor(report,filters,conditions):null);
  const weatherCount=$derived(analysis?.weatherCandidates.filter(r=>weather[r.id]).length??0);
@@ -32,10 +45,14 @@
    return panel?.showComparisons();
  }
  function configure(f:EvidenceFilters){
-   choices=report?.anchor.type==='treadmill_running'?{...f,weather:false,profile:false}:{...f};
+   if(section){
+     similarProfile=f.profile;sameRoute=!!f.sectionRoute;
+     if(section.unknown!==f.allowUnknown)section={...section,unknown:f.allowUnknown,batch:0};
+     choices={...choices,metric:f.metric,meal:f.meal,exposure:f.exposure,sleep:f.sleep,load:f.load,energy:f.energy};
+   }else choices=report?.anchor.type==='treadmill_running'?{...f,weather:false,profile:false}:{...f};
    onMetric(f.metric);
  }
- function onDays(n:number){days=n}
+ function onDays(n:number){days=n;if(section)section={...section,batch:0}}
  function onOpen(){requested=true}
  $effect(()=>{
    revision;sourceRefresh;retry;
@@ -44,10 +61,24 @@
    const controller=new AbortController();
    loading=true;error=false;report=null;
    const query=new URLSearchParams({day:end,activityId:runId,days:String(range),treadmill:String(belt)});
-   void analytics<EvidenceReport>('/run-evidence?'+query,controller.signal).then(result=>{
+   const target=section;
+   if(target){
+     query.delete('treadmill');
+     query.set('offsetMeters',String(target.offset));
+     if(target.length!=null)query.set('lengthMeters',String(target.length));
+     query.set('batch',String(target.batch));
+     query.set('unknown',String(target.unknown));
+   }
+   void analytics<EvidenceReport>((target?'/run-sections?':'/run-evidence?')+query,controller.signal).then(result=>{
      if(controller.signal.aborted)return;
      if(!result.ok||result.anchor.id!==runId||result.day!==end||result.days!==range||
         result.anchor.date!==end||!Array.isArray(result.candidates))throw new Error();
+     if(target){
+       const meta=result.section;
+       if(!meta || !result.anchor.section || meta.batch!==target.batch || meta.offsetMeters!==target.offset ||
+          meta.allowUnknown!==target.unknown || (target.length!=null && meta.lengthMeters!==target.length) ||
+          result.candidates.some(r=>!r.section || r.date>=end))throw new Error();
+     }else if(result.section)throw new Error();
      report=result;
    }).catch(()=>{if(!controller.signal.aborted)error=true})
      .finally(()=>{if(!controller.signal.aborted)loading=false});
@@ -89,8 +120,10 @@
  }
 </script>
 
-<RunEvidence bind:this={panel} {report} {analysis} {loading} {error} {days} {filters} {onDays} {onOpen}
+<RunEvidence bind:this={panel} {section} {total} {outdoor} {selectSection} {report} {analysis} {loading} {error} {days} {filters} {onDays} {onOpen}
  onFilters={configure} retry={()=>retry++} {weatherBusy} {weatherCount} {partial} {loadWeather} {openDiary}/>
 {#if weatherFailed}<p role="status">Za dio trčanja dohvat uvjeta nije uspio ({weatherFailed}). Pokušaj ponovno u prikazu usporedbe.</p>{/if}
+{#if !section}
 <RunFollowup {day} {id} {report} {analysis} {filters} {conditions} {loading} {error} {days}
   {onOpen} {onDays} onFilters={configure} retry={()=>retry++} {showComparisons}/>
+{/if}

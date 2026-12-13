@@ -227,6 +227,8 @@ def _segments(report, legs, hours, total, timer=None):
     if total < 1000:
         return
     first, second = report['halves'] = [h.metrics(total/2) for h in halves]
+    if complete and all(h.covered >= MIN_COVERAGE*total/2 for h in halves):
+        insight['halfWind'] = [_rounded(v/h.covered) for h in halves for v in (h.head, h.cross)]
     if timer_coverage is not None and timer_coverage < MIN_COVERAGE:
         return
     if first['pace'] is not None and second['pace'] is not None:

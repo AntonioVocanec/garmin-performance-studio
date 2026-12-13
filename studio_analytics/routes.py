@@ -46,8 +46,12 @@ class RunComparison(BaseModel):
     sameRouteConfirmed:bool=False
 
 
-def create_router(core,detail_loader=None):
+def create_router(core,detail_loader=None,detail_paths=None):
     router=APIRouter(prefix='/api/analytics',tags=['analytics'])
+    from .run_section_sources import SectionReader
+    from .run_tracking import register_tracking
+    register_tracking(router, core)
+    sections = SectionReader(core.safe_call, detail_paths) if detail_paths else None
 
     def check(end):
         if end>core.iso_today(): raise HTTPException(422,'Razdoblje ne može završiti u budućnosti.')
@@ -195,6 +199,31 @@ def create_router(core,detail_loader=None):
             raise HTTPException(404, 'Odabrano trčanje nije pronađeno za taj datum.')
         response.headers['Cache-Control'] = 'private, no-store'
         return report
+
+    @router.get('/run-sections')
+    def run_sections(response: Response, day: date,
+                     activity_id: str = Query(alias='activityId', pattern=r'^[1-9][0-9]{0,19}$'),
+                     days: int = 28, offset: int = Query(0, alias='offsetMeters', ge=0, le=500000),
+                     length: int | None = Query(None, alias='lengthMeters', ge=1000, le=500000),
+                     batch: int = Query(0, ge=0, le=100), unknown: bool = False):
+        check(day)
+        if days not in (28, 90) or day.year < 2:
+            raise HTTPException(422, 'Odaberi 28 ili 90 dana i valjani datum trčanja.')
+        if not sections:
+            raise HTTPException(503, 'Izvor dionica nije dostupan.')
+        from .run_evidence import run_evidence
+        # Release the SQLite read snapshot before any Garmin requests.
+        with core.archive_connection() as db:
+            if not db.in_transaction:
+                db.execute('BEGIN')
+            report = run_evidence(db, day, activity_id, days, core.iso_today())
+        if report is None:
+            raise HTTPException(404, 'Odabrano trčanje nije pronađeno za taj datum.')
+        response.headers['Cache-Control'] = 'private, no-store'
+        try:
+            return sections.compare(report, offset, length, batch, unknown)
+        except ValueError as exc:
+            raise HTTPException(422, 'Provjeri duljinu i početak odabrane dionice.') from exc
 
     @router.get('/nutrition-patterns')
     def nutrition_pattern_history(end:date,days:int=28,subtype:str|None=Query(default=None,max_length=64),treadmill:bool=False,context:bool=False):
