@@ -35,7 +35,7 @@
       ['Aktivna potrošnja','active',fmt(s.calories?.active,' kcal')],
       ['Intenzitet · 7 dana'+(s.movement?.partial?' · dio zapisa':''),'minutes',fmt(s.movement?.minutes,' min')]
     ]:[]),
-    ...(s?[['Procjena gubitka znojem','sweat',sweatLoss(s.payload).label]]:[
+    ...(s?[['Procjena gubitka znojem','sweat',sweatLoss(s.payload).summary]]:[
       ['Unos vode','hydrationMl',fmt(h.hydrationMl,' ml')],
       ['Cilj hidratacije','hydrationGoalMl',fmt(h.hydrationGoalMl,' ml')]]),
     ['Katovi gore','floorsAscended',fmt(h.floorsAscended)],

@@ -209,6 +209,18 @@ class WeekTests(unittest.TestCase):
         self.schedule(reported())
         self.assertEqual(self.fetch(D)['days'][0]['plans'][0]['link']['state'], 'revoked')
 
+    def test_supported_pace_headings_preserve_instructions(self):
+        self.activities()
+        for heading in ("Average Pace", "Avg. Pace", "Avg Pace"):
+            with self.subTest(heading=heading):
+                report = reported()
+                report["description"] = report["description"].replace("Avg Pace", heading)
+                self.schedule(report)
+                plan, = self.fetch(D)["days"][0]["plans"]
+                self.assertEqual(plan["planSource"], "completedInstructions")
+                self.assertEqual(plan["distanceKm"], 7)
+                self.assertEqual(plan["description"], "7km easy run at a conversational pace")
+
     def test_standalone_prescription_is_labelled_and_never_uses_recorded_distance_or_time(self):
         self.activities()
         self.schedule({**reported(), 'distanceKm':7.22, 'intervalDistanceKm':3.5})

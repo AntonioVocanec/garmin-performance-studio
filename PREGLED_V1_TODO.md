@@ -36,14 +36,20 @@
 
 U dodatnoj simulaciji provjereno je spremanje dnevnika preko prijestupnog dana, obiju promjena sata i Nove godine. U sva četiri slučaja upis je zadržao izvorni datum.
 
-## Kontrolni popis za preostale provjere
+## Dorade nakon produkcijske revizije V1.1 · lokalno
 
-- [ ] Nakon produkcijske revizije V1.1 povećati čitljivost središta prstena na malom zaslonu i dodatno razlikovati stariji potpuni popis od popisa kojem nedostaju procjene. Kod starijeg izvora provjeriti utjecaj naknadne izmjene aktivnosti na prikazani zbroj.
+- [x] Povećati središte prstena i prikazati iznos u ml. Provjeriti dodir središta, zasebne redove, povećanje osnovnog teksta i širine od 320 do 1.440 px.
+- [x] Razdvojiti stariji zapis, nepotpun popis i nedostajuće procjene. Provjeriti stariju potpunu kopiju, ponovljenu pogrešku, nedostupnu stranicu, izmjenu iznosa i uklanjanje aktivnosti. [Prsten](tests/e2e/overview-v11.spec.ts) · [izračun](tests/test_overview_v11.py)
+- [x] U Chromiumu na zasebnoj bazi potvrditi događaje zamrzavanja i nastavka rada s aktivnim service workerom, bez mreže preko zagrebačke ponoći. Provjeriti skicu nakon neuspjeha i datum nakon ponovnog spremanja. [Provjera životnog ciklusa](tests/e2e/overview-v11-resume.spec.ts)
+- [x] Ubrzano promijeniti šest datuma uz dva redoslijeda zakašnjelih odgovora. Provjeriti odabrani datum, tjedan, zbroj i detalj aktivnosti. Uključeni su dnevni odgovor, dnevnik, temperatura kože, tjedan, prognoza i izvještaj o treningu.
+- [x] Automatizirati dodir grafa, promjenu orijentacije prozora, unos i odustajanje bez upisa te povratak iz analize na odabrano trčanje. Provjeriti pristupačne nazive, status, tipkovnicu i povrat fokusa. [Tijek dana i analiza](tests/e2e/overview-v1-signals.spec.ts)
+- [x] Proširiti [sintetičke Runna provjere](tests/test_overview_week.py) za postojeće oblike Avg Pace, Avg. Pace i Average Pace. Provjeriti da izmjerena udaljenost ne zamijeni planiranu.
 
-- [ ] Na iPhoneu u Safariju i Androidu u Chromeu isprobati okretanje zaslona, dodir grafa, tipkovnicu, odustajanje i povratak iz analize. Ponoviti u instaliranoj PWA.
+## Preostale provjere na uređajima i uz nove ulaze
+
+- [ ] Na fizičkom iPhoneu u Safariju i Androidu u Chromeu isprobati okretanje zaslona, dodir grafa, zaslonsku tipkovnicu, odustajanje i povratak iz analize. U instaliranoj PWA ponoviti i mirovanje preko ponoći bez mreže. Zasebno zabilježiti ako sustav ugasi proces umjesto privremene suspenzije.
 - [ ] Uz VoiceOver ili TalkBack i računalni čitač zaslona proći dijalog, redoslijed fokusa, prsten, status pokrivenosti i graf. Zabilježiti uređaj, verziju sustava, rezultat i mjesto eventualnog gubitka fokusa.
-- [ ] Na izdvojenoj bazi provjeriti suspendiranu PWA preko zagrebačke ponoći uz otvoren unos i nedostupnu mrežu. Nakon povratka zapis mora ostati na izvornom datumu. Ispitati česte brze promjene datuma uz različite redoslijede kašnjenja svih izvora.
-- [ ] Pri prvoj promjeni formata Runna izvještaja dodati sintetički test tog formata. Ne spremati privatne kalendarske adrese i odgovore u Git.
+- [ ] Pri prvoj stvarnoj promjeni formata Runna izvještaja dodati sintetički test tog formata. Ne spremati privatne kalendarske adrese i odgovore u Git.
 
 ## Granice
 

@@ -11,6 +11,8 @@
     {name:'Intenzitet · 7 dana',icon:'bolt',value:s.movement?.minutes??null,target:s.movement?.goal??null,unit:' min',color:'#c6b3ff',note:'Minute intenziteta u posljednjih sedam dana do odabranog datuma. '+(s.movement?.partial?'Dostupan je dio zapisa.':'')}
   ]);
   let current=$state(1);
+  const description=$derived('Gubitak znojem · '+sweat.summary.replace('≥ ','najmanje ')+
+    (sweat.count?' · procjena za '+sweat.covered+' od '+sweat.count+' aktivnosti':''));
   let dlg:HTMLDialogElement;
   let selected=$derived(goals[current]);
 </script>
@@ -19,15 +21,15 @@
   <div class="rings">
     <svg viewBox="0 0 160 160" aria-hidden="true">
     {#each goals as g,i}
-      <circle cx="80" cy="80" r={70-i*17} fill="none" stroke="#ffffff13" stroke-width="12"/>
+      <circle cx="80" cy="80" r={73-i*13} fill="none" stroke="#ffffff13" stroke-width="9"/>
       {#if progress(g.value,g.target)>0}
-        <circle cx="80" cy="80" r={70-i*17} fill="none" stroke={g.color} stroke-width="12" stroke-linecap="round"
+        <circle cx="80" cy="80" r={73-i*13} fill="none" stroke={g.color} stroke-width="9" stroke-linecap="round"
           pathLength="100" stroke-dasharray={progress(g.value,g.target)+' 100'} transform="rotate(-90 80 80)"/>
       {/if}
     {/each}
       {#if current===1}
-        <text x="80" y="81" fill={selected.color} text-anchor="middle" font-size="14" font-weight="700">{sweat.ml==null?'—':fmt(sweat.ml/1000,'',3)}</text>
-        <text x="80" y="96" fill="currentColor" text-anchor="middle" font-size="11">{sweat.partial?'l · dio':'l'}</text>
+        <text x="80" y="80" fill={selected.color} text-anchor="middle" font-size={Math.min(23,122/sweat.center.length)} font-weight="700">{sweat.center}</text>
+        <text x="80" y="100" fill="currentColor" text-anchor="middle" font-size="16">ml</text>
       {:else}
       <text x="80" y="85" fill={selected.color} text-anchor="middle" font-size="15" font-weight="680">
         {selected.target&&selected.value!=null?fmt(selected.value/selected.target*100,'%'):'—'}
@@ -35,17 +37,19 @@
       {/if}
     </svg>
     {#each goals as g,i}
-      <button style:inset={i*10.6+'%'} aria-label={'Prsten · '+g.name} title={g.name}
+      <button style:inset={1+i*8.125+'%'} aria-label={'Prsten · '+(i===1?description:g.name)} title={g.name}
         onclick={()=>{current=i;dlg.showModal()}}></button>
     {/each}
+    <button class="center" tabindex="-1" aria-label={'Detalji · '+selected.name} title={selected.name}
+      onclick={()=>dlg.showModal()}></button>
   </div>
   <div class="goals-list">
     {#each goals as g,i}
-      <button style:--tone={g.color} data-goal={i} onclick={()=>{current=i;dlg.showModal()}}>
+      <button style:--tone={g.color} data-goal={i} aria-label={i===1?description:undefined} onclick={()=>{current=i;dlg.showModal()}}>
         <span><Mark name={g.icon} size={16}/>{g.name}</span>
         {#if i===1}
           <b>{sweat.label}</b>
-          <small>{sweat.status}{sweat.count?' · '+sweat.covered+'/'+sweat.count+' aktivnosti':''}{sweat.scale?' · skala '+sweat.scale/1000+' l':''}</small>
+          <small>{sweat.status}{sweat.count?' · '+sweat.covered+'/'+sweat.count+'\u00a0aktivnosti':''}{sweat.scale?' · skala\u00a0'+sweat.scale/1000+'\u00a0L':''}</small>
         {:else}
           <span><b>{fmt(g.value)}</b> / {fmt(g.target)}{g.unit}</span>
           <i style:width={progress(g.value,g.target)+'%'}></i>
@@ -65,7 +69,8 @@
   <div class="v1-modal-body">
     {#if current===1}
       <div class="loss"><strong>{sweat.label}</strong><small>{selected.note}</small></div>
-      <p>{sweat.status} · procjena za {sweat.covered} od {sweat.count} aktivnosti na odabrani datum.</p>
+      <p role="status">{sweat.status}{sweat.count?' · procjena za '+sweat.covered+' od '+sweat.count+' aktivnosti.':''}</p>
+      {#if sweat.stale}<p>Prikazan je zadnji dostupan zapis. Nakon osvježavanja zbroj se može smanjiti ili povećati.</p>{/if}
       {#if sweat.scale}<p>Puni krug predstavlja {sweat.scale/1000} l. Ljestvica se prilagođava zbroju. Procjena pokazuje gubitak znojem i ne određuje koliko treba popiti.</p>{/if}
       {#each [false,true] as sauna}
         {@const rows=sweat.entries.filter(e=>e.sauna===sauna)}
@@ -74,7 +79,7 @@
           {#each rows as row}<div class="burn"><span>{row.time} · {row.name}</span><b>{fmt(row.ml,' ml')}</b></div>{/each}
         {/if}
       {/each}
-      {#if sweat.partial}<p>Prikazan je samo poznati dio. Aktivnosti bez procjene označene su crticom.</p>{/if}
+      {#if sweat.partial}<p>{sweat.ml!=null?'Znak ≥ označava poznati dio zbroja. ':''}Aktivnosti bez procjene označene su crticom.</p>{/if}
       <a class="v1-link" href="#data-sources" onclick={()=>dlg.close()}>Provjeri izvore <Mark name="arrow"/></a>
     {:else}
     <strong>{fmt(selected.value,selected.unit)} / {fmt(selected.target,selected.unit)}</strong>
@@ -99,7 +104,9 @@
   :global(.v1[data-density=compact]) .goals-list i{display:none}
   .goals,.burn,.goals-list button,.goals-list span{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
   .goals{margin:18px 0 14px;gap:6%}
-  .rings{width:30%;max-width:180px;position:relative;aspect-ratio:1}
+  .rings{width:clamp(144px,38%,180px);position:relative;aspect-ratio:1}
+  .rings .center{inset:24%}
+  .rings button:focus-visible{outline:2px solid white;outline-offset:1px}
   .rings svg{width:100%;display:block}
   .rings button{position:absolute;background:transparent;border-radius:100%}
   .rings button:hover{box-shadow:inset 0 0 0 2px #d8fbff75}
@@ -110,6 +117,6 @@
   .goals-list b,.burn b{color:#f7fbff}
   .burn{font-size:14px;color:var(--muted);padding-top:8px}
   .v1-modal-body p{margin-block:14px}
-  @container(max-width:425px){.goals{gap:4%}.rings{width:25%}.goals-list button{font-size:13px;padding-block:10px}.goals-list span :global(svg){display:none}}
-  @container(max-width:330px){.goals-list button{display:grid;justify-items:start}}
+  @container(max-width:425px){.goals{gap:4%}.goals-list button{font-size:13px;padding-block:10px}.goals-list span :global(svg){display:none}}
+  @container(max-width:310px){.goals{flex-direction:column;gap:8px}.goals-list{width:100%}}
 </style>

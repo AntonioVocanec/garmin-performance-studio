@@ -2,6 +2,33 @@
 
 **13. prosinca 2026.** · [Tehnička dokumentacija](PREGLED_V1.md) · [Dovršeni i otvoreni zadaci](PREGLED_V1_TODO.md) · [Dokaz produkcijske provjere](releases/GPS-20261213-overview-v11-01/verification.json)
 
+## Ponovna lokalna provjera nakon dviju dorada prstena
+
+Ovaj prolaz odnosi se na radnu granu nakon izdanja `GPS-20261213-overview-v11-01`. Zapisi o ranijoj produkcijskoj aktivaciji niže ostaju povijesni.
+
+| Radnja | Opažanje |
+|---|---|
+| Pročitati iznos na uskom zaslonu | Na 390 px iznos i jedinica u središtu imaju dovoljno mjesta, a na 320 px popis se premješta ispod prstena. Dodir prikazanog iznosa otvara njegov detalj. |
+| Razlikovati staru kopiju od nepotpunog zbroja | Ogledna 1.216 ml uz 2/2 i starije vrijeme dohvata prikazana su bez znaka ≥. Kod 2/3 isti je poznati iznos označen s ≥. Starost i nedostatak podataka mogu se pojaviti zajedno. |
+| Izmijeniti ili ukloniti zapis pa osvježiti | U kontroliranom odgovoru zbroj od 1.216 ml pao je na 832 ml nakon promjene jedne procjene. Uklanjanjem svih zapisa prikaz se vratio na „Bez aktivnosti”. |
+| Otvoriti dnevnik pa izgubiti mrežu preko ponoći | Chromium je potvrdio zamrzavanje stranice prije ponoći i nastavak poslije nje. Bio je aktivan service worker. Prvi pokušaj spremanja pokazao je grešku i sačuvao tekst. Nakon povratka veze ručno spremanje upisalo je bilješku samo na izvorni datum u izdvojenoj bazi. Birač je prešao na novi dan. |
+| Brzo promijeniti šest datuma | U oba redoslijeda zakašnjelih odgovora ostali su usklađeni datum zaglavlja, odabrana pločica kalendara, količina i popis u dijalogu. |
+| Koristiti dodir i tipkovnicu | Provjereni su dodir grafa, promjena dimenzija prozora, pisanje i odustajanje bez upisa te povratak iz analize na odabrano trčanje. Provjereni su naziv prstena, obuhvat, stanje dijaloga i povrat fokusa. Za poveznicu u WebKitu korišten je izravan fokus. Chromium i Firefox prošli su Tab i Shift+Tab. |
+
+Izgradnja je prošla uz postojeće upozorenje o veličini izlaznih paketa. Svelte je prijavio 0 pogrešaka i 0 upozorenja. Prošlo je svih **539 Python testova**, među njima 65 za Pregled.
+
+U Playwrightu je prošlo **180 provjera**. U ciljanom skupu Chromium je prošao 49, WebKit i Firefox po 48, uključujući svih 15 scenarija u svakom pogonu. U Chromiumu je dodatno prošlo 35 provjera starijih prikaza, izvora, osvježavanja i poveznica. Zamrzavanje preko protokola Chromium DevTools dostupno je samo u Chromiumu pa je taj slučaj preskočen u druga dva pogona. [Provjera datuma](tests/e2e/overview-v11-resume.spec.ts) zahtijeva [izoliranu konfiguraciju](tests/overview.config.ts). Vrijeme je simulirano. Fizički uređaji, instalirana PWA, prekid procesa i stvarni govor čitača zaslona ostaju na [popisu](PREGLED_V1_TODO.md).
+
+## Prijedlog prioriteta za V1.2 · još nije implementirano
+
+1. **Što još imam danas?** U postojećem sažetku istaknuti prvi preostali trening ili potrebnu provjeru veze. Za dvije sesije prikazati dovršenu i preostalu s vremenom kad je potvrđeno. Kad je sve gotovo, ponuditi sutrašnji plan.
+2. **Što se promijenilo nakon osvježavanja?** Objasniti promjenu iznosa ili plana jednim kratkim retkom samo kad postoje usporedivi zapisi istog datuma. Bez pouzdanog identifikatora prikazati promjenu zbroja bez nagađanja o uzroku.
+3. **Gubitak znojem po aktivnosti.** U postojećem dijalogu prikazati međuzbrojeve treninga i saune. Kad postoje pouzdano trajanje i procjena, prikazati ml/h za pojedinu aktivnost. Za usporedbu sa sličnim treninzima istaknuti sport, broj uzoraka i obuhvat.
+4. **Tijek dana bez traženja točke na grafu.** Uz postojeći graf ponuditi tekstualni popis odabranih mjerenja oko treninga. Zadržati vrijeme, jedinicu i vidljive praznine. Omogućiti prolazak čitačem zaslona i tipkovnicom.
+5. **Skica dnevnika nakon zatvaranja aplikacije.** Ponuditi izričit izbor lokalnog čuvanja, datum, rok i brisanje. Pri povratku provjeriti postoji li noviji zapis. Spremanje ostaviti korisniku.
+
+Prehrana ostaje zaseban tab. Procjena znojenja ne postaje cilj unosa tekućine.
+
 ## Korisnički zadaci nakon aktivacije
 
 | Što želim kao korisnik | Procjena nakon nadogradnje | Korist i ograničenje |

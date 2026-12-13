@@ -44,3 +44,30 @@ class SweatLossTests(TestCase):
                 self.assertEqual(reference(key,D,x,rows+[rows[0]])["position"],position)
             self.assertEqual(reference(key,D,0,rows)["position"],"below" if key=="sleepSeconds" else None)
             self.assertEqual(reference(key,D,10,rows+[(rows[0][0],999)])["sampleDays"],6)
+
+    def test_retained_snapshot_preserves_original_coverage_even_after_repeated_failures(self):
+        from unittest.mock import patch
+        import time
+
+        for incomplete in (True, False):
+            page = dict(ok=True, partial=incomplete, data=[item(1, 150)])
+            with patch.object(server, "_data_cache", {}) as cache:
+                for _ in range(2):
+                    cache["test"] = (time.monotonic(), page, 0)
+                    page = server._cached_snapshot("test", {"status": 503})
+                    result = server._activity_pages(D, D, lambda *_: page)
+                    self.assertTrue(result["partial"])
+                    self.assertEqual(result["freshness"], "stale")
+                    day = server.overview_sweat({"activities": result}, D)
+                    self.assertEqual((day["ml"], day["incomplete"]), (150, incomplete))
+
+    def test_stale_first_page_with_missing_second_page_is_incomplete(self):
+        pages = iter([dict(ok=True, partial=True, freshness="stale", _incomplete=False,
+                           data=[item(i, 10) for i in range(1, 101)]), dict(ok=False, status=503)])
+        result = server._activity_pages(D, D, lambda *_: next(pages))
+        day = server.overview_sweat({"activities": result}, D)
+        self.assertEqual((day["ml"], day["incomplete"]), (1000, True))
+        detail = dict(activityId=3, waterEstimated=60)
+        self.assertTrue(day_sweat(str(D), [item(3)], detail)["usedDetail"])
+        self.assertFalse(day_sweat(str(D), [item(3, 35)], detail)["usedDetail"])
+        self.assertFalse(day_sweat(str(D), [item(3, parentId=1),item(1,30)], detail)["usedDetail"])

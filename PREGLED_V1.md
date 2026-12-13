@@ -6,6 +6,8 @@ Korisnik bira datum, čita sažetak, pregledava plan, provjerava izvedbu i po ž
 
 **Aktivno izdanje** `GPS-20261213-overview-v11-01` · [zapis provjere i povrata](releases/GPS-20261213-overview-v11-01/ACTIVATION.md).
 
+**Lokalna dorada nakon revizije V1.1** obuhvaća čitljivost prstena i odvojene podatke o starosti i potpunosti procjene. Promjene opisane u nastavku još nisu dio navedenog produkcijskog izdanja.
+
 ## Sadržaj
 
 1. [Brza karta](#brza-karta)
@@ -42,6 +44,21 @@ Korisnik bira datum, čita sažetak, pregledava plan, provjerava izvedbu i po ž
 - Rezultat sadrži `date`, `entries`, `covered` i `ml`. Stavke imaju `name`, `time`, `sauna` i `ml`. Zbroj se zaokružuje tek nakon zbrajanja. Pojedinačni prikazi mogu odstupati za mililitar. Odsutnost svih procjena prikazuje se crticom, a izmjerena nula kao 0 ml. Nepotpuni prikaz navodi poznati iznos i obuhvat.
 - Boja srednjeg prstena je plava. Puni krug predstavlja najmanju cijelu litru koja pokriva iznos, uz minimalnu skalu 1 l. Za 1 216 ml skala je 2 l i obojeno je 60,8 % kruga. Zbog promjenjive skale pri usporedbi dana koristi broj u ml. Skala nema značenje cilja. Detalj sadrži pročitane procjene uz naziv i vrijeme aktivnosti.
 - Na primjer, 884 ml za trčanje i 332 ml za bicikl uz saunu bez procjene daje najmanje 1 216 ml, obuhvat 2/3. Dan bez zapisa, izostanak procjene, stariji odgovor i učitavanje imaju odvojene oznake.
+
+#### Dorada nakon revizije V1.1 · lokalno
+
+Središte prstena koristi isti iznos u ml kao red uz prsten. Dodir središta otvara podatak koji je trenutačno u njemu prikazan. Početni odabir je gubitak znojem. Promjer prikaza je 144 do 180 px. Kad je unutar kartice dostupno 310 px ili manje, popis se premješta ispod prstena. Dostupni su zasebni gumbi i pristupačan naziv s iznosom i obuhvatom.
+
+| Stanje odabranog dana | Iznos u oglednom primjeru | Što se može zaključiti |
+|---|---|---|
+| Stariji popis, obje procjene dostupne | 1.216 ml | Zadnji poznati zbroj za 2/2. Oznaka „Stariji zapis” navodi datum i vrijeme dohvata kad su poznati. |
+| Svježi popis, jedna od tri procjene nedostaje | ≥ 1.216 ml | Poznati dio za 2/3. U detalju je uz aktivnost bez procjene crtica. |
+| Stariji popis s nepotpunim dohvatom | ≥ 1.216 ml | Vide se i „Stariji zapis” i „Nepotpun popis”. Omjer pokriva samo primljene zapise. |
+| Nijedna procjena nije dostupna | — | Zasebni statusi za prazan popis, nedostupnu procjenu i neuspješan dohvat. |
+
+Polje `incomplete` u `normalized.overviewSweat` čuva nepotpunost popisa neovisno o statusu izvora. Poslužitelj pri ponovljenim greškama zadržava stvarni obuhvat spremljenog odgovora. Ako nedostaje stranica ili je dosegnut limit stranica, popis se smatra nepotpunim. Oznaka `usedDetail` uključuje starost detalja aktivnosti samo kad njegova procjena sudjeluje u zbroju. `sources.activities.partial` zadržava dosadašnje značenje za ostale potrošače.
+
+Prsten i Kretanje koriste isti model. Starost proizlazi iz `freshness`, a vrijeme iz najstarijeg relevantnog starog dohvata `fetchedAt` u zoni Europe/Zagreb. Samo čekanje na osvježavanje ne dodaje znak ≥. Novi odgovor zamjenjuje cijeli dnevni zbroj, uključujući naknadno izmijenjene ili uklonjene aktivnosti.
 
 [Python testovi](tests/test_overview_v11.py) uključuju nedostupne vrijednosti, nulu, pogrešan datum, duplikate, 18 aktivnosti i višesportski zapis. [Testovi sučelja](tests/e2e/overview-v11.spec.ts) obuhvaćaju dodir, tipkovnicu, povećanje osnovnog teksta, prozore različitih širina i promjenu dana.
 

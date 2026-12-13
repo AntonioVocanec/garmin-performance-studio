@@ -343,6 +343,8 @@ def _cached_snapshot(key, failure=None):
         snapshot = {**copy.deepcopy(entry[1]), "_cacheHit": True, "_cacheAgeSeconds": int(age)}
     if failure:
         diag.observe("source stale fallback")
+        # Preserve the coverage of the retained observation across repeated failures.
+        snapshot.setdefault("_incomplete", bool(snapshot.get("partial")))
         snapshot.update(partial=True, freshness="stale", status=failure.get("status"),
                         message=failure.get("message"), retryAfter=failure.get("retryAfter"))
     return snapshot
@@ -3426,7 +3428,9 @@ def overview_sweat(results, target):
     source = results.get("activities", {})
     rows = records(source.get("data")) if source.get("ok") else []
     detail = results.get("activityDetail", {})
-    return day_sweat(target.isoformat(), rows, detail.get("data") if detail.get("ok") else None)
+    day = day_sweat(target.isoformat(), rows, detail.get("data") if detail.get("ok") else None)
+    day["incomplete"] = bool(source.get("_incomplete", source.get("partial")))
+    return day
 
 
 def normalize_activities(value: object, target: date) -> list[dict[str, object]]:
@@ -3760,6 +3764,7 @@ def _activity_pages(target, since, read_page):
         "ok": bool(page_results),
         "data": items,
         "partial": partial or any(item.get("partial") for item in page_results),
+        "_incomplete": partial or any(item.get("_incomplete", item.get("partial")) for item in page_results),
         "status": failed.get("status") or next((item["status"] for item in page_results if item.get("status")), None),
         "message": message,
         "_fetchedAt": min((item.get("_fetchedAt") for item in page_results if item.get("_fetchedAt")), default=None),

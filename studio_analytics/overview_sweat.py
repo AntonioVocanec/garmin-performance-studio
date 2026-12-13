@@ -16,6 +16,7 @@ def day_sweat(day, rows, detail=None):
     """Use one activity per stable ID, preferring a multisport parent over its laps."""
     items = {}
     parents = {}
+    from_detail = set()
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -33,11 +34,14 @@ def day_sweat(day, rows, detail=None):
         amount = estimate(row)
         if amount is None and identity and isinstance(detail, dict) and str(detail.get("activityId")) == identity:
             amount = estimate(detail)
+            if amount is not None and (key not in items or items[key]["ml"] is None):
+                from_detail.add(key)
         if key in items and items[key]["ml"] is not None:
             continue
         items[key] = dict(name=name or kind or "Aktivnost", time=stamp[11:16],
                           sauna="sauna" in name.casefold() or str(kind).casefold() == "sauna", ml=amount)
-    entries = [item for key,item in items.items() if parents.get(key) not in items or parents.get(key) == key]
+    included = [key for key in items if parents.get(key) not in items or parents.get(key) == key]
+    entries = [items[key] for key in included]
     amounts = [entry["ml"] for entry in entries if entry["ml"] is not None]
-    return dict(date=day, entries=entries, covered=len(amounts),
+    return dict(date=day, entries=entries, covered=len(amounts), usedDetail=not from_detail.isdisjoint(included),
                 ml=math.floor(math.fsum(amounts)+0.5) if amounts else None)

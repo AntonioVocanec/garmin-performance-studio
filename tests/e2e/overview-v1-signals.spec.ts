@@ -6,7 +6,7 @@ import {createProfileStore, storageKey} from '../../frontend/src/overview/presen
 import {dailyRows} from '../../frontend/src/overview/signalsV1History';
 import type {HealthHistory} from '../../frontend/src/lib/analyticsApi';
 
-test.use({serviceWorkers:'block',reducedMotion:'reduce'});
+test.use({serviceWorkers:'block',reducedMotion:'reduce',hasTouch:true});
 const day='2026-12-12';
 const timestamp=(time:string)=>Date.parse(day+'T'+time+':00+01:00');
 const labels=['07:55','08:00','08:05','08:10','08:15','08:20','08:25','08:30','08:35'];
@@ -283,14 +283,45 @@ test('A run selected inside analysis returns to its own timeline row when names 
     weather:{status:'unavailable'},wind:{status:'unavailable'}
   }}));
   await page.goto('/');
-  await page.locator('.fl-list [data-ana="1002"]').click();
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('.fl-list [data-ana="1002"]').tap();
   await expect(page).toHaveURL(/#run-analysis$/);
   const select=page.locator('#run-analysis').getByRole('combobox',{name:'Odaberi trčanje'});
   await expect(select).toHaveValue('1002');
   await select.selectOption('1001');
-  await page.locator('#run-analysis [href="#day-flow"]').click();
+  await page.setViewportSize({width:844,height:390});
+  await page.locator('#run-analysis [href="#day-flow"]').tap();
   await expect(page).toHaveURL(/#day-flow$/);
   await expect(page.locator('.fl-context [data-ana="1001"]')).toBeVisible();
   await expect(page.locator('.fl-shortcuts [data-activity-id="1001"]')).toHaveAttribute('aria-pressed','true');
+  expect(errors).toEqual([]);
+});
+
+test('V1.1 • a touch selection survives rotation and cancelling the keyboard editor makes no write',async({page})=>{
+  const errors=await arrange(page);
+  const writes:string[]=[];
+  page.on('request',req=>{if(req.method()==='POST' && req.url().endsWith('/api/journal'))writes.push(req.url())});
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  const plot=page.getByRole('slider',{name:'Mjerenja tijekom dana'});
+  await plot.press('End');
+  const last=await plot.getAttribute('aria-valuetext');
+  await plot.tap({position:{x:10,y:15}});
+  await expect(plot).toBeFocused();
+  await expect(plot).not.toHaveAttribute('aria-valuetext',last!);
+  const reading=await plot.getAttribute('aria-valuetext');
+  await page.setViewportSize({width:844,height:390});
+  await expect(plot).toHaveAttribute('aria-valuetext',reading!);
+  await plot.press('Home');
+  await expect(plot).toHaveAttribute('aria-valuetext',/07:55/);
+  await page.locator('#v1-write').tap();
+  const note=page.locator('#v1-note');
+  await note.tap();
+  await page.keyboard.type('Test');
+  await page.setViewportSize({width:390,height:520});
+  await expect(note).toHaveValue('Test');
+  await page.locator('#v1-entry').getByRole('button',{name:'Odustani'}).tap();
+  await expect(page.locator('#v1-entry')).toBeHidden();
+  expect(writes).toEqual([]);
   expect(errors).toEqual([]);
 });
