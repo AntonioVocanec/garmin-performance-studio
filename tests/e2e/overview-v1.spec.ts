@@ -72,8 +72,12 @@ for(const [i,name] of title.entries()){
     const {api,errors}=await arrange(page,n);
     await page.setViewportSize({width:[320,390,836,1024,1440][i%5],height:840});
     await page.goto('/');
-    if(n===14)await page.locator('#date').fill(tomorrow);
     await expect(page.locator('.v1')).toBeVisible();
+    if(n===14){
+      await page.locator('#date').fill(tomorrow);
+      await page.locator('#date').blur();
+      await expect(page.locator('.v1-date time')).toHaveAttribute('datetime',tomorrow);
+    }
     await expect(page.locator('.wk-stats')).toBeVisible();
     const hero=page.locator('#day-summary'),plan=page.locator('#day-runna');
     if(n===1||n===2)await expect(hero.locator('[data-health=sleep]')).toContainText(n===1?'48 min dulje':'1 h 42 min kraće');

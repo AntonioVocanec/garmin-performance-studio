@@ -110,6 +110,13 @@
   });
   onMount(()=>{
     const resize=()=>{device=media.matches?'mobile':'desktop';revealed=[]};
+    // WebKit can leave the document body focused after a pointer click.
+    // Give native dialogs a real return target before their click handler runs.
+    const rememberTrigger=(e:MouseEvent)=>{
+      const trigger=e.target instanceof Element?e.target.closest<HTMLButtonElement>('.v1 button, .quick-nav .v1-all'):null;
+      if(trigger&&trigger!==document.activeElement&&!trigger.disabled)trigger.focus({preventScroll:true});
+    };
+    document.addEventListener('click',rememberTrigger,true);
     media.addEventListener('change',resize);
     window.addEventListener('overview:jump',reveal);
     window.addEventListener('overview:more',more);
@@ -119,6 +126,7 @@
     if(key)jump(key);
     return ()=>{
       clearInterval(timer);clearTimeout(dismiss);
+      document.removeEventListener('click',rememberTrigger,true);
       media.removeEventListener('change',resize);
       window.removeEventListener('overview:jump',reveal);
       window.removeEventListener('overview:more',more);
