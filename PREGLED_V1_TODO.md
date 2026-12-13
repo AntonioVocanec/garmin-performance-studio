@@ -1,6 +1,9 @@
 # Pregled V1.1 · završni pregled zadataka
 
-**13. prosinca 2026.** · [Sastav](PREGLED_V1.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Provjere izdanja](releases/GPS-20261213-overview-v11-02/verification.json)
+**13. prosinca 2026.** · [Sastav](PREGLED_V1.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Provjere izdanja](releases/GPS-20261213-overview-v11-03/verification.json)
+
+- [x] Isključiti povijesne alate, ukloniti njihove prečace i odvojiti prognozu, dnevnik i mjerenja. Sačuvati povijesni kod i podatke. Buduće dorade vezati uz V1 kartice.
+- [x] Provjeriti da parametri starih rasporeda i izravne adrese ne mogu vratiti stare alate. V1.2 A+B+C ostaje zaseban offline prototip.
 
 ## Osam preporuka za V1.1
 

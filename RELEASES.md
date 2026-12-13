@@ -207,3 +207,7 @@ Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dan
 ## GPS-20261213-overview-v11-02
 
 13. prosinca 2026. · Pregled V1.1 · Čitljivost prstena i neovisne oznake starosti i obuhvata · `9ef716a` · SQLite 21. [Aktivacija](releases/GPS-20261213-overview-v11-02/ACTIVATION.md) · [Revizija](PREGLED_V1_REVIZIJA.md).
+
+## GPS-20261213-overview-v11-03
+
+13. prosinca 2026. · Pregled V1.1 · Isključeni povijesni alati i stari ulazi · `66267eb` · SQLite 21. [Aktivacija](releases/GPS-20261213-overview-v11-03/ACTIVATION.md) · [Revizija](PREGLED_V1_REVIZIJA.md).

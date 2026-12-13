@@ -1,6 +1,10 @@
 # Pregled V1.1 · korisnička revizija
 
-**13. prosinca 2026.** · [Tehnička dokumentacija](PREGLED_V1.md) · [Dovršeni i otvoreni zadaci](PREGLED_V1_TODO.md) · [Dokaz produkcijske provjere](releases/GPS-20261213-overview-v11-01/verification.json)
+**13. prosinca 2026.** · [Tehnička dokumentacija](PREGLED_V1.md) · [Dovršeni i otvoreni zadaci](PREGLED_V1_TODO.md) · [Dokaz produkcijske provjere](releases/GPS-20261213-overview-v11-03/verification.json)
+
+## Aktivni Pregled bez starih alata
+
+[Izdanje GPS-20261213-overview-v11-03](releases/GPS-20261213-overview-v11-03/ACTIVATION.md) prošlo je 54 ciljane provjere u Chromiumu i 27 u WebKitu. Produkcijska provjera uključila je 20 koraka lokalno i 19 preko privatne adrese, bez probnih upisa. Provjereni su prsten, čitanje dnevnika, prognoza, kalendar, prečaci i odsutnost starih modula. Mobilni prikaz je emuliran. Ranije revizije i prijedlozi niže opisuju stanje prije isključenja.
 
 ## Produkcijska provjera dorada V1.1
 
@@ -54,7 +58,7 @@ Prehrana ostaje zaseban tab. Procjena znojenja ne postaje cilj unosa tekućine.
 
 Ovo je praktična procjena tokova i dostupnih radnji. Nema intervjua sa sportašima ni zaključaka o učestalosti upotrebe.
 
-## Koji stariji dijelovi još imaju svrhu
+## Povijesna usporedba alata prije isključenja
 
 | Prikaz | Što se ponavlja | Odluka |
 |---|---|---|

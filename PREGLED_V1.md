@@ -4,7 +4,7 @@
 
 Korisnik bira datum, čita sažetak, pregledava plan, provjerava izvedbu i po želji bilježi osjećaj ili napor. U aplikaciji nema birača oglednih scenarija. Svih 15 primjera iz prototipa postoji u provjerama ponašanja.
 
-**Aktivno izdanje** `GPS-20261213-overview-v11-02` · [zapis provjere i povrata](releases/GPS-20261213-overview-v11-02/ACTIVATION.md).
+**Aktivno izdanje** `GPS-20261213-overview-v11-03` · [zapis provjere i povrata](releases/GPS-20261213-overview-v11-03/ACTIVATION.md).
 
 **Aktivirana dorada nakon revizije V1.1** obuhvaća čitljivost prstena i odvojene podatke o starosti i potpunosti procjene.
 
@@ -27,7 +27,7 @@ Korisnik bira datum, čita sažetak, pregledava plan, provjerava izvedbu i po ž
 | Područje | Pravilo u V1.1 |
 |---|---|
 | Sažetak | Najprije prikaži nejasnu vezu. Za povezani trening usporedi cilj i izvedbu. Kod više planova pokaži broj povezanih i ukupan broj. Dok traje dohvat razlikuj čekanje, nepotpunost i završeni odgovor. Dnevni kilometri uključuju i trčanja izvan plana. |
-| Svježina | „Dohvat izvora” označava vrijeme odgovora. „Zadnje mjerenje” ima vrijeme uzorka i u kompaktnom sažetku. Klik na izvor otvara pojedinačna stanja. |
+| Svježina | „Dohvat izvora” označava vrijeme odgovora. „Zadnje mjerenje” ima vrijeme uzorka i u kompaktnom sažetku. Broj potpunih izvora prikazan je uz vrijeme dohvata. |
 | Mobitel i tipkovnica | Kraće zaglavlje, vidljiv fokus i razmak do fiksne donje trake. Ostaju birač datuma, osvježavanje, strelice i povratak na danas. |
 | Tijek dana | Prikaži samo skupine koje imaju stavke. Sa samo jednom skupinom izostavi cijeli red filtara. |
 | Tumačenje | Objašnjenja ukupne dnevne potrošnje, ACWR-a i subjektivne ocjene napora u odgovarajućem detalju. |
@@ -72,7 +72,7 @@ Prsten i Kretanje koriste isti model. Starost proizlazi iz `freshness`, a vrijem
 | Tijek dana · `#day-flow` | Kada se dogodila promjena i koja je aktivnost tada zabilježena? | Serije, odabir vremena, događaji, filteri, usporedba, analiza treninga | U budućnosti se na istom mjestu prikazuje raspored dana s poveznicama na trening i prognozu. |
 | Aktivnost i ciljevi · `#day-movement` | Kakav je napredak prema dostupnim ciljevima? | Prsteni, brojčani detalji, koraci, aktivnost | Danas ili u prošlosti uz barem jedan podatak o kretanju, aktivnostima ili aktivnoj potrošnji. |
 | Mjerenja dana · `#day-measurements` | Koji su detalji sna, oporavka, kretanja i zona? | Četiri podkartice, dan ili sedam dana za zone, detalji i trendovi | Dostupna mjerenja ili kretanje. Nedostupne pojedinačne vrijednosti nose crticu. |
-| Vremenska prognoza · `#day-weather` | Kakvi su uvjeti za odabrani dan i sat? | Satnice, povratak na sada, izvorni detalj i ponovni pokušaj | Svaki datum, uz jasno stanje kad odabrani dan nema prognozu. |
+| Vremenska prognoza · `#day-weather` | Kakvi su uvjeti za odabrani dan i sat? | Satnice, povratak na sada, ponovni pokušaj | Svaki datum, uz jasno stanje kad odabrani dan nema prognozu. |
 | Trenažno opterećenje · `#day-load` | Kakav je status treninga i što čini zadnjih sedam dana? | Poveznice na opterećenje, usporedbu i plan | Trenutačni ili raniji datum s raspoloživim statusom, opterećenjem ili trčanjima. |
 
 Ovo je zadani redoslijed. Broj kartica ovisi o dostupnosti podataka i korisnikovim postavkama. Sažetak i plan na širem zaslonu čine prvi red. Kalendar zauzima cijelu širinu. Tijek dana dijeli donji dio s manjim karticama. Kad nema krivulje Body Battery, kartice se mogu složiti u parove kako bi se izbjegao velik prazan stupac.
@@ -82,17 +82,17 @@ Ovo je zadani redoslijed. Broj kartica ovisi o dostupnosti podataka i korisnikov
 - Prehrana ostaje mjesto za obroke, namirnice, kalorijske ciljeve, recepte i zalihe. V2.4 je izostavljen. Aktivna potrošnja u Pregledu prikazuje Garminove kcal. Nema novog uređivača unosa ni računanja prehrambenog salda.
 - Trening & Load zadržava svoju analizu i upravljanje aktivnostima. Odabir iz Pregleda otvara postojeći izvještaj s identitetom trčanja. Dodatna poveznica u analizi vraća na događaj kad postoji odgovarajuća aktivnost istog dana.
 - Laboratorij sadrži nalaze i EKG. Detalji oporavka, osobne baze i povijesti pripadaju Pregledu. Prefiks `lab-` na nekim starim sidrima održava kompatibilnost ranijih adresa.
-- Na dnu Pregleda ostaju sklopivi blokovi **Garminovi dnevni signali**, **Ciljevi i potrošnja energije** i **Izvještaj, raspored i prognoza**. Detalji sadrže dnevnik, mjerenja, analitiku i izvore. [Postojeći raspored i vlasništvo detalja](APP_SHELL.md) i [navigacija](frontend/src/lib/dashboardViews.ts) opisuju pozadinu starijih sidara. Za prečace novog vrha vrijedi donja tablica.
+- **Isključeno od izdanja GPS-20261213-overview-v11-03.** Garminovi dnevni signali, Ciljevi i potrošnja energije, Izvještaj, raspored i prognoza, Oporavak i zdravlje, Nakon treninga i kroz tjedan, Zajednički pregled oporavka, Kako se tjedan promijenio te Detalji i postavke ostaju u povijesnom kodu. Daljnji razvoj koristi osam V1 kartica. Stari paneli, njihovi obrasci, grafovi i izvještaji više se ne pokreću.
+- [Navigacija](frontend/src/lib/dashboardViews.ts) izdvaja EKG u Laboratorij prije uklanjanja starih dijelova predloška. [Dnevni podaci](frontend/src/legacy/dashboard.ts) i dalje opslužuju kartice, uključujući dnevnik i temperaturu kože. Dnevnik iz sažetka i RPE ostaju aktivni. Nema prijenosa starih alata u druge tabove.
 
 | Ulaz | Radnja |
 |---|---|
 | `/` i `/?pregled=v1` | Produkcijski Pregled V1. |
-| `/?pregled=klasicni` | Klasični raspored bez zamjene poslužitelja ili baze. To je način prikaza. Potpuni povrat izdanja ima zasebne upute. |
-| `/?pregled=dan`, `/?pregled=tijek`, `/?pregled=trening` | Zadržani koncepti A, B i C iz ranije faze. |
-| Pregled, Trening, Tjedan, Tijek, Detalji | Prečaci vode na `#overview-today`, `#day-runna`, `#day-week`, `#day-flow` i `#overview-details`. Dinamički se izostavljaju skrivene kartice. „Trening” unutar tih prečaca ostaje u Pregledu. |
-| Više ili tri točke | Katalog dostupnih kartica, uključujući privremeno otvaranje skrivenih. Poveznice na detalje, izvještaj, dnevnik, izvore i prilagodbu. |
+| Parametri `pregled=klasicni`, `dan`, `tijek` i `trening` | Otvaraju aktualni V1.1. Stari rasporedi ostaju samo u izvornom kodu. |
+| Pregled, Trening, Tjedan, Tijek, Ciljevi | Prečaci vode na `#overview-today`, `#day-runna`, `#day-week`, `#day-flow` i `#day-movement`. Dinamički se izostavljaju skrivene kartice. „Trening” unutar tih prečaca ostaje u Pregledu. |
+| Više ili tri točke | Dostupne kartice, privremeno otvaranje skrivenih i prilagodba prikaza. |
 | Strelica pokraj Više | Sklapa samo prečace Pregleda. Četiri glavna taba ostaju dostupna. |
-| Stare poveznice | Npr. `#activity-goals`, `#training-plan`, `#daily-check-in`, `#training-decision`, `#weather-summary` i `#lab-recovery-panel-baseline` otvaraju pripadajući sklopivi blok. Kod ponavljanja učitavanja modula prognoze eksplicitno sidro ima prednost nad starim položajem pomaka. |
+| Ranija sidra | Aktivnost vodi na Ciljeve, plan i izvještaj na Runna trening, vrijeme na prognozu, Body Battery na Tijek, a san, temperatura i zone na Mjerenja. Ostala registrirana povijesna sidra Pregleda vode na početak. |
 
 ## Dnevni sažetak
 
@@ -144,7 +144,7 @@ Oznaka **D** predstavlja datum u zaglavlju, a **T** današnji datum u zoni `Euro
 | **Otvori cijeli dan** | Dostupno u pregledu drugog dana ili njegovim izvornim uputama. | Funkcija `changeDate` mijenja zajednički `#date` i šalje događaj `change`. |
 | **Analiza trčanja** | Otvara postojeći izvještaj odabranog trčanja prema ID-ju. | Ako je trčanje drugog datuma, analiza prelazi na datum aktivnosti. |
 
-Sastav kartica određuje [OverviewV1.svelte](frontend/src/overview/OverviewV1.svelte). [day.ts](frontend/src/overview/day.ts) dijeli dnevne podatke, arhivu i prognozu. [trainingV1.ts](frontend/src/overview/trainingV1.ts) povezuje Svelte spremišta `calendar`, `pickedPlan`, `trainingSummary`, `linking` i `linkMessage`. [trainingV1Sheet.svelte](frontend/src/overview/trainingV1Sheet.svelte) koristi izvorni HTML `dialog` i `showModal()`.
+Sastav kartica određuje [OverviewV1.svelte](frontend/src/overview/OverviewV1.svelte). [day.ts](frontend/src/overview/day.ts) dijeli dnevne podatke i prognozu. [trainingV1.ts](frontend/src/overview/trainingV1.ts) povezuje Svelte spremišta `calendar`, `pickedPlan`, `trainingSummary`, `linking` i `linkMessage`. [trainingV1Sheet.svelte](frontend/src/overview/trainingV1Sheet.svelte) koristi izvorni HTML `dialog` i `showModal()`.
 
 ### Kako Runna kartica bira plan
 
@@ -154,7 +154,7 @@ Sastav kartica određuje [OverviewV1.svelte](frontend/src/overview/OverviewV1.sv
 |---|---|
 | `GET /api/analytics/overview-week?start=YYYY-MM-DD` | Planovi s `id` i `revision` imaju prednost za svaki dan koji ih sadrži. Učitani tjedni spajaju se prema datumu. Kod preklapanja prednost ima aktivno razdoblje. Prazan dan s `planCoverage = complete` ostaje prazan. |
 | `GET /api/dashboard?date=YYYY-MM-DD` | `normalized.runnaSchedule` daje `referenceDate`, `nextRun`, `upcomingRuns` i `plan7d`. Prikaz provjerava `ok`, konfiguraciju, `sources.runnaCalendar` i pripada li referentni datum današnjem danu. Ako datum nedostaje, koristi se T. Prvi zapis s istim datumom i naslovom dopunjava se iz `nextRun`. |
-| `POST /api/analytics/training-decision` | [TrainingDecision.svelte](frontend/src/analytics/TrainingDecision.svelte) dijeli arhivske planove. Koriste se za odgovarajući D kad nema aktivnog plana iz dnevnog odgovora. Plan iz zamjenskog izvora bez verzioniranog kalendarskog zapisa može se pregledati. Za potvrdu veze potrebni su `id` i `revision`. |
+| Povijesni izvještaj | Pregled više ne poziva `POST /api/analytics/training-decision`. Planovi dolaze iz dnevnog odgovora i kalendara. |
 
 Planovi su poredani po datumu i satnici. Ključ za odabir verzioniranog plana sastoji se od `id` i `revision`. Promjena datuma u zaglavlju ili današnjeg dana briše taj privremeni odabir. Popis **Raspored** ograničen je na učitane podatke. Poveznica **Cijeli plan i izvedba** vodi na `#performance-plan`.
 
@@ -231,9 +231,9 @@ Za poznatu dulju procjenu `S` u sekundama prikazuju se početak, sredina nakon `
 
 #### Svježina i oporavak od pogreške
 
-[WeatherForecast.svelte](frontend/src/WeatherForecast.svelte) vodi zajednički dohvat. Poslužitelj provjerava starost podataka nakon jednog sata i poništava prethodni dan u zagrebačku ponoć. Ako osvježavanje ne uspije, može vratiti zadnji rezultat istoga dana s oznakom `stale`. Bez upotrebljivog rezultata ruta odgovara s HTTP 503. Prikaz provjerava vidljivost Pregleda i vrijeme sljedećeg pokušaja, uz odgodu od pet minuta nakon pogreške ili zastarjelog odgovora.
+[forecast.ts](frontend/src/overview/forecast.ts) vodi zajednički dohvat. Poslužitelj provjerava starost podataka nakon jednog sata i poništava prethodni dan u zagrebačku ponoć. Ako osvježavanje ne uspije, može vratiti zadnji rezultat istoga dana s oznakom `stale`. Bez upotrebljivog rezultata ruta odgovara s HTTP 503. Prikaz provjerava vidljivost Pregleda i vrijeme sljedećeg pokušaja, uz odgodu od pet minuta nakon pogreške ili zastarjelog odgovora.
 
-[trainingV1Forecast.ts](frontend/src/overview/trainingV1Forecast.ts) razlikuje učitavanje, spremne podatke, starije podatke, nedostupan odgovor i pogrešku učitavanja modula. **Osvježi prognozu** ponavlja HTTP zahtjev bez ponovnog učitavanja cijele stranice. Ako se sam modul nije učitao, [main.ts](frontend/src/main.ts) priprema postojeći gumb **Ponovno učitaj stranicu**. Poveznica **Prikaži gumb za ponovno učitavanje** otvara `#weather-summary`. Na povijesni datum i datume izvan dosega prognoze primjenjuje se objašnjenje pokrivenosti.
+[trainingV1Forecast.ts](frontend/src/overview/trainingV1Forecast.ts) dijeli stanje između prognoze i Runna kartice. **Osvježi prognozu** ponavlja HTTP zahtjev. Za povijesne datume i dane izvan dosega prognoze prikazuje se objašnjenje pokrivenosti.
 
 ### Provjere za održavanje
 
@@ -241,7 +241,7 @@ Za poznatu dulju procjenu `S` u sekundama prikazuju se početak, sredina nakon `
 |---|---|
 | [overview-v1-training.spec.ts](tests/e2e/overview-v1-training.spec.ts) | Tri razdoblja, tipkovnica i granice dijaloga, T + 7, dionice, izolacija probnog termina, povezivanje, poništavanje, sukob revizije i otvaranje drugog trčanja s dugim ID-jem. |
 | [overview-training-model.spec.ts](tests/e2e/overview-training-model.spec.ts) i [overview-run-analysis.spec.ts](tests/e2e/overview-run-analysis.spec.ts) | Odabir datuma i aktivnosti, valjanost ID-ja, arhivski i aktualni plan, ljetno računanje vremena i postojeći put do analize. |
-| [weather.spec.ts](tests/e2e/weather.spec.ts) i [weather-module.spec.ts](tests/e2e/weather-module.spec.ts) | Stanja učitavanja, pogreška HTTP zahtjeva i oporavak, nedostupan modul, ponovni pokušaj tipkovnicom, starost, ponoć, povijesni datum i detaljna prognoza. |
+| [Aktivni ulazi](tests/e2e/overview-v11-current.spec.ts) | Provjera starih URL-ova, odsutnosti starih modula i povratka s drugih tabova. Testovi predloška WeatherForecast pripadaju povijesnom sučelju. |
 | [test_weather_forecast.py](tests/test_weather_forecast.py) | Sedam ili osam uzastopnih dana, valjane nule, neispravne vrijednosti, djelomična satna polja, ponovljeni sat, istek predmemorije i prijelaz u novi dan. |
 
 Automatizirane provjere koriste i kontrolirane odgovore izvora. Dostupnost uputa, satnih podataka i poveznice na analizu za pojedini datum ovisi o stvarno uvezenim zapisima.
