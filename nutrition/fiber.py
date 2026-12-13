@@ -15,6 +15,17 @@ def coverage(values, *, estimated=False, divisor=1):
                 estimated=estimated and bool(known))
 
 
+def _with_references(info, gaps):
+    """Add only audited gaps, leaving strict coverage and comparison inputs intact."""
+    refs = [gap['reference'] for gap in gaps if 'reference' in gap]
+    if refs:
+        known = Decimal(info['knownSum']) if info['knownSum'] is not None else Decimal(0)
+        info['withReferences'] = text(known + sum(Decimal(ref['fiber']) for ref in refs))
+        if len(refs) < len(gaps):
+            info['referencesPartial'] = True
+    return info
+
+
 def aggregate(entries, empty=None):
     if not entries:
         return coverage([]) | {'knownSum': empty}
@@ -23,7 +34,14 @@ def aggregate(entries, empty=None):
                       estimated=any(info['estimated'] for info in infos))
     result['incomplete'] = sum(info['partial'] for info in infos)
     result['partial'] |= result['incomplete'] > 0
-    return result
+    return _with_references(result, [gap for info in infos for gap in info.get('missing', [])])
+
+
+def meal_totals(entries):
+    groups = defaultdict(list)
+    for entry in entries:
+        groups[entry['meal']].append(entry)
+    return {key: aggregate(group) for key, group in groups.items()}
 
 
 def _frozen_data(db, entries):
@@ -192,7 +210,8 @@ def annotate(db, entries, *, references=False):
             ref = None
             if references and snapshot.get('sourceKind') == 'food' and not estimated:
                 ref = _reference(snapshot.get('provenance') or {}, Decimal(str(entry['quantity'])), entry['unit'])
-            entry['fiberInfo'] = coverage([None]) | {'missing': [_missing(entry['name'], reason, ref)]}
+            missing = [_missing(entry['name'], reason, ref)]
+            entry['fiberInfo'] = _with_references(coverage([None]), missing) | {'missing': missing}
             continue
 
         portions, ingredients = parts
@@ -211,4 +230,4 @@ def annotate(db, entries, *, references=False):
             else:
                 values.append(Decimal(str(fiber)) * factor * Decimal(str(entry['quantity'])))
         info = coverage(values, estimated=estimated, divisor=portions)
-        entry['fiberInfo'] = info | {'missing': missing}
+        entry['fiberInfo'] = _with_references(info, missing) | {'missing': missing}

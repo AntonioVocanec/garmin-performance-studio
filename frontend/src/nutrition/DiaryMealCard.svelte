@@ -1,6 +1,7 @@
 <script lang="ts">
   import {tick, type Snippet} from 'svelte';
   import DiaryEntryRow from './DiaryEntryRow.svelte';
+  import {compactFiber} from '../lib/fiber';
   import {fmt, macroGrams, type Entry, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
 
   let {meal, busy, loading, showStockShortages, photos, limit, onquick, onclear, onphoto, onadd, onentry, onremove, supplements, hasSupplements=false}: {
@@ -45,7 +46,7 @@
   const macros = $derived([
     [macroGrams(total('protein')), 'proteina'],
     [macroGrams(comparableCarbs ?? reportedCarbs, reportedCarbs !== null), 'ugljikohidrata'],
-    [macroGrams(meal.fiberInfo ? meal.fiberInfo.knownSum ?? 0 : total('fiber')), 'vlakana'],
+    [compactFiber(meal.fiberInfo,total('fiber')), 'vlakana'],
     [macroGrams(total('fat')), 'masti'],
   ] as const);
 </script>

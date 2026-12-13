@@ -1,4 +1,5 @@
 import {comparisonNutrients, fmt, type Diary, type Energy} from './nutritionApi';
+import {dailyFiber} from './fiber';
 import {reading} from './nutritionTrends';
 
 export type Mode = 'target' | 'balance';
@@ -39,17 +40,19 @@ const definitions=[
 
 export function macroRows(diary:Diary) {
   const values=comparisonNutrients(diary);
+  const fiber=dailyFiber(diary.fiberInfo,diary.nutrients.fiber);
   return definitions.map(([key,name,color,factor])=>{
     const reported=key==='carbs' && values.carbs==null && diary.nutrients.carbs!=null;
-    const grams=amount(key==='fiber'?diary.fiberInfo?.knownSum??diary.nutrients.fiber:
+    const grams=amount(key==='fiber'?fiber.grams:
       reported?diary.nutrients.carbs:values[key]);
     const goal=amount(diary.targets[key]);
     const ratio=percent(grams,goal);
     const gap=grams!==null && goal!==null ? grams-goal : null;
-    const partial=key==='fiber' && !!diary.fiberInfo?.partial;
+    const partial=key==='fiber' && fiber.partial;
+    const approximate=reported || (key==='fiber' && fiber.estimated);
     const delta=gap===null?'':gap===0?'Na cilju':
       (Math.abs(gap)<.5?'< 1':fmt(Math.abs(gap)))+' g '+(gap>0?'iznad cilja':'do cilja');
-    return {key,name,color,grams,goal,reported,partial,ratio,delta,
+    return {key,name,color,grams,goal,reported,partial,approximate,ratio,delta,
       kcal:grams!==null && factor?amount(grams*factor):null};
   });
 }

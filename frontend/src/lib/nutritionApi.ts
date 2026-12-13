@@ -128,7 +128,7 @@ export interface PlanHistoryItem {id:string;name:string;meal:string;quantity:str
 export interface Entry {fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
 export interface Diary extends NutritionComparison {
-  recorded?:Pick<Diary,'nutrients'|'comparableNutrients'|'carbComparison'|'fiberInfo'>;
+  recorded?:Pick<Diary,'nutrients'|'comparableNutrients'|'carbComparison'|'fiberInfo'|'mealFiber'>;
   goalParts?:{restingCalories:number;activeCalories:number;daysUsed:number};
   fiberInfo?:import('./fiber').FiberInfo;mealFiber?:Record<string,import('./fiber').FiberInfo>;supplements?:SupplementItem[];planHistory?:PlanHistoryItem[];mealPhotos?:Record<string,string>;mealPhotoGallery?:Record<string,string[]>;mealPhotoLimit?:number;micronutrientGoals?:Record<string,string>;calorieGoalProvisional?:boolean;micronutrients?:MicronutrientTotal[];date:string;entries:Entry[];nutrients:Nutrients;complete:boolean;targets:Record<string,string|null>}
 export interface MealSetting {name:string;enabled:boolean}

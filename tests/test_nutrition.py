@@ -214,6 +214,60 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual({p['reference']['fdcId']: p['reference']['fiber'] for p in gaps if 'reference' in p},
                              {172420:'9.63',169248:'3'})
             self.assertEqual(normal,self.service.trend_days(db,day,day)[0])
+            mixed = self.service.diary(db,day,include_plans=False)['fiberInfo']
+            self.assertEqual(mixed['withReferences'],'14.13')
+            self.assertTrue(mixed['referencesPartial'])
+
+    def test_diary_fiber_uses_same_frozen_references_as_trend_details(self):
+        from nutrition.providers.usda import food_from_usda
+
+        def food(fdc, name, fiber=None):
+            nutrients = [{'nutrient': {'id': 1005, 'unitName': 'g'}, 'amount': 40}]
+            if fiber is not None:
+                nutrients.append({'nutrient': {'id': 1079, 'unitName': 'g'}, 'amount': fiber})
+            item = food_from_usda(dict(fdcId=fdc, description=name, dataType='Foundation',
+                                      foodNutrients=nutrients), fdc, 'label')
+            return self.service.save_food(item.model_dump())['id']
+
+        day = self.service.today()
+        lentils = food(2644283, 'Lentils, dry')
+        sugar = food(746784, 'Sugars, granulated')
+        zero = food(2346388, 'Lettuce, iceberg, raw', 0)
+        recipe = self.service.save_recipe(Recipe(name='Reference portions', portions=2, ingredients=[
+            dict(foodId=lentils, quantity=120), dict(foodId=self.food['id'], quantity=40)
+        ]).model_dump())
+        self.service.save_plan(dict(date=day, meal='lunch', recipeVersionId=recipe['versionId'],
+                                    portions='1', status='planned'))
+        for meal, source, kind, amount in [('lunch',recipe['versionId'],'recipe',1.5),
+                                           ('dinner',lentils,'food',50),
+                                           ('breakfast',sugar,'food',10), ('snack',zero,'food',80)]:
+            self.service.log('test-'+source, Log(date=day, meal=meal, kind=kind, sourceId=source,
+                             quantity=amount, consumeInventory=False).model_dump())
+        with self.connection() as db:
+            db.execute('PRAGMA query_only=ON')
+            diary = self.service.diary(db,day)
+            logged = self.service.diary(db,day,include_plans=False)
+            trend = self.service.trend_days(db,day,day,recorded_only=True,trend_details=True)[0]
+            self.assertEqual(logged['fiberInfo'], trend['fiberInfo'])
+            self.assertEqual(diary['recorded']['fiberInfo'], logged['fiberInfo'])
+            self.assertEqual(diary['recorded']['mealFiber'], logged['mealFiber'])
+            self.assertEqual(logged['fiberInfo']['knownSum'], '1.5')
+            self.assertEqual(logged['fiberInfo']['withReferences'], '16.48')
+            self.assertIsNone(logged['nutrients']['fiber'])
+            self.assertIsNone(logged['comparableNutrients']['carbs'])
+            self.assertEqual(diary['fiberInfo']['withReferences'], '23.9')
+            self.assertEqual(diary['mealFiber']['lunch']['withReferences'], '18.55')
+            meals = logged['mealFiber']
+            self.assertEqual(meals['lunch']['withReferences'], '11.13')
+            self.assertEqual(meals['dinner']['withReferences'], '5.35')
+            self.assertEqual(meals['breakfast']['withReferences'], '0')
+            self.assertIsNone(meals['breakfast']['knownSum'])
+            self.assertEqual(meals['snack']['knownSum'], '0')
+            self.assertNotIn('withReferences', meals['snack'])
+            self.assertFalse(meals['snack']['partial'])
+            entry = next(e for e in logged['entries'] if e['meal']=='lunch')
+            self.assertEqual(entry['fiberInfo']['withReferences'], '11.13')
+            self.assertIsNone(entry['nutrients']['fiber'])
 
     def test_trend_reference_never_matches_by_name_or_unverified_basis(self):
         from nutrition.fiber import _reference

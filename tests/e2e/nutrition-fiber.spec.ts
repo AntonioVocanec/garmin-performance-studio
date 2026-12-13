@@ -43,6 +43,7 @@ test('partial recipe fiber survives portions, dates and trend grouping', async (
   await expect(panel).toContainText('Najmanje 6,5 g');
   const breakfast=page.locator('section.nutrition-meal').filter({hasText:'Zobena kaša s voćem'});
   await expect(breakfast.locator('.macros')).toContainText('7 g vlakana');
+  await breakfast.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   await breakfast.getByRole('button',{name:/Radnje obroka/}).click();
   await breakfast.getByText('Sažetak obroka',{exact:true}).click();
   await expect(page.getByRole('dialog')).toContainText('7 g vlakana');

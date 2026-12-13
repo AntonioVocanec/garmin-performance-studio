@@ -1149,23 +1149,22 @@ class NutritionService:
         from .supplements import daily_supplements
         from .supplement_micros import diary_micros
         supplements = daily_supplements(db, day)
-        fiber.annotate(db, entries)
+        fiber.annotate(db, entries, references=True)
         # Keep the existing plan-inclusive contract for the planner, calendar and meals.
         if logged_count != len(entries):
             logged = entries[:logged_count]
             actual = self._diary_totals(day, [e['nutrients'] for e in logged], False, {})
             totals['recorded'] = {key: actual[key] for key in ('nutrients', 'comparableNutrients', 'carbComparison')}
             totals['recorded']['fiberInfo'] = fiber.aggregate(logged, actual['nutrients']['fiber'])
+            totals['recorded']['mealFiber'] = fiber.meal_totals(logged)
         if resolved_targets.get('calorieGoalMode') == 'garmin' and garmin and day in garmin:
             goal = garmin[day]
             if goal.get('targetCalories') is not None and not db.execute(
                     'SELECT 1 FROM nutrition_final_garmin_targets WHERE entry_date=?', (str(day),)).fetchone():
                 totals['goalParts'] = {key: goal.get(key) for key in ('restingCalories', 'activeCalories', 'daysUsed')}
-        meals = {}
-        for entry in entries:
-            meals.setdefault(entry['meal'], []).append(entry)
+        meals = fiber.meal_totals(entries)
         return {**totals, 'fiberInfo': fiber.aggregate(entries, totals['nutrients']['fiber']),
-                **({'mealFiber': {key: fiber.aggregate(group) for key, group in meals.items()}} if meals else {}),
+                **({'mealFiber': meals} if meals else {}),
                 'entries': entries, 'micronutrients': diary_micros(micro_parts, supplements),
                 **({'supplements': supplements} if supplements else {}),
                 'mealPhotos': {meal: ids[0] for meal, ids in photos.items()}, 'mealPhotoGallery': photos, 'mealPhotoLimit': PHOTO_LIMIT,

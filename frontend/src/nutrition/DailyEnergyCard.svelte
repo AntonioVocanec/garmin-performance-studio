@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {fiberReading} from '../lib/fiber';
+  import {compactFiber, fiberReading, fiberText} from '../lib/fiber';
   import ActivityIcon from './ActivityIcon.svelte';
   import type {Snippet} from 'svelte';
   import {fmt, macroGrams, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
@@ -70,34 +70,36 @@
             <button type="button" class="fiber-toggle" aria-label="Prikaži doprinose vlaknima" aria-expanded={showFiber} aria-controls="fiber-details"
               onclick={()=>showFiber=!showFiber}>{label}<span aria-hidden="true">{showFiber?'⌃':'⌄'}</span></button>
           {:else}<span>{label}</span>{/if}
-          <strong>{macroGrams(grams,reported)}{goal !== null ? ' / '+macroGrams(goal) : ''} g</strong>
+          <strong>{key==='fiber'?compactFiber(fiber,grams):macroGrams(grams,reported)}{goal !== null ? ' / '+macroGrams(goal) : ''} g</strong>
           {#if goal && ratio!==null && grams!==null}
             <div class="scale" class:overflow={ratio>200}>
               <progress aria-label={label} aria-valuetext={percentage(ratio)+' cilja'} value={Math.min(grams,goal)} max={goal}></progress>
               <i style:width={Math.min(50,Math.max(0,(ratio-100)/2))+'%'}></i>
             </div>
           {/if}
-          <small>{#if ratio!==null}{partial?'≥ ':reported?'≈ ':''}{percentage(ratio)} cilja · {/if}{grams===null?'Nema podatka':goal===null?'Bez cilja':partial && grams<goal?'Još najviše '+macroGrams(goal-grams)+' g':row.delta}</small>
+          <small>{#if ratio!==null}{partial?'≥ ':row.approximate?'≈ ':''}{percentage(ratio)} cilja · {/if}{grams===null?'Nema podatka':goal===null?'Bez cilja':partial && grams<goal?'Još najviše '+macroGrams(goal-grams)+' g':row.delta}</small>
         </div>
       {/each}
     </div>
     <div id="fiber-details" hidden={!showFiber}>
       {#if fiber && fiber.total}
         <p>Vlakna · {fiberReading(fiber,diary.nutrients.fiber,Number(diary.targets.fiber))}</p>
-        {#if fiber.covered < fiber.total || fiber.incomplete}
+        {#if fiber.withReferences!=null}
+          <small>{fiber.knownSum!=null?'Evidentirano '+fiberText(fiber.knownSum)+'. ':''}Zbroj uključuje USDA procjenu za sastojke bez podatka o vlaknima.{fiber.referencesPartial?' Za ostale nedostaju podaci.':''}</small>
+        {:else if fiber.covered < fiber.total || fiber.incomplete}
           <small>Potpuni podaci za {fiber.covered-(fiber.incomplete??0)} od {fiber.total} unosa. Zbroj uključuje samo poznate količine. Crtica označava da nema poznate količine.</small>
         {/if}
       {/if}
       {#each Object.entries(diary.mealFiber??{}) as [key,info]}
         <div class="fiber-meal">
-          <strong>{mealLabels[key]??key}{original.recorded ? '' : ' · '+fiberReading(info)}</strong>
+          <strong>{mealLabels[key]??key} · {fiberReading(info)}</strong>
           {#each diary.entries.filter(entry=>entry.meal===key) as entry}
             <div>{entry.name}{entry.plan?' (plan)':''} · {fiberReading(entry.fiberInfo,entry.nutrients.fiber)}</div>
-            {#if entry.fiberInfo?.missing?.length && entry.fiberInfo.total>1}
+            {#if entry.fiberInfo?.missing?.length && entry.fiberInfo.total>1 && entry.fiberInfo.withReferences==null}
               <small>Vlakna poznata za {entry.fiberInfo.covered} od {entry.fiberInfo.total} sastojaka</small>
             {/if}
             {#each entry.fiberInfo?.missing??[] as item}
-              <small>{item.name===entry.name?'':item.name+' · '}{item.reason}</small>
+              <small>{item.name===entry.name?'':item.name+' · '}{#if item.reference}USDA {item.reference.fdcId} · {fiberText(item.reference.fiber,false,true)}{:else}{item.reason}{/if}</small>
             {/each}
           {/each}
         </div>

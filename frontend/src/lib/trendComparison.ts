@@ -1,9 +1,10 @@
+import type {FiberGap} from './fiber';
 import {fmt,fmtMicronutrient,mealLabels,type Nutrients} from './nutritionApi';
 import {amount,display} from './energyBalance';
 import {mean,isMicro,microReading,optIn,targetFor,unitFor,trendMetrics,type TrendDay,type TrendMetricKey as Key,type dailyEnergy} from './nutritionTrends';
 
 type EnergyPoint=ReturnType<typeof dailyEnergy>[number];
-type FiberGap={name:string;reason:string;reference?:{fdcId:number;grams:string;per100g:string;fiber:string}};
+
 export type TrendItem={name:string;meal:string;nutrients:Nutrients;euCarbs:string|null;estimated:boolean;missingFiber:FiberGap[]};
 export type DiaryDay=TrendDay & {items?:TrendItem[]};
 export const closed=(day:TrendDay,today:string)=>day.complete&&day.date<today;
@@ -55,7 +56,7 @@ export function observe(day:DiaryDay,point:EnergyPoint,key:Key,today:string,diar
   const references=gaps.flatMap(g=>g.reference?[g.reference]:[]);
   // Keep the addition and the label sum separate, including a real reported zero.
   const extra=sum(references.map(ref=>amount(ref.fiber)));
-  const projected=extra===null?null:extra+(value??0);
+  const projected=extra===null?null:amount(day.fiberInfo?.withReferences)??(extra+(value??0));
   const done=items.filter(item=>itemAmount(item,key,reported)!==null&&(!fiber||!item.missingFiber.length)).length;
   const partial=micro?micro.partial:value!==null&&(full===null||done<items.length||fiber&&!!day.fiberInfo?.partial);
   const estimated=micro?micro.estimated:items.some(item=>item.estimated&&itemAmount(item,key,reported)!==null)
