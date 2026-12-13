@@ -1,4 +1,26 @@
-# Pregled V1.3.2 · stanje dorada
+# Pregled V1.3.3 · stanje dorada
+
+[Dokumentacija](PREGLED_V1.md) · [Revizija](PREGLED_V1_REVIZIJA.md)
+
+## Završeno 14. prosinca 2026.
+
+- [x] C1 · Obnoviti 90-dnevni prozor, prikazati stanje po izvorima, vrijeme dohvata i dane bez mjerenja. Provjeriti promjenu dana, pogrešan raspon, prekid veze i ograničenu dopunu.
+- [x] C2 · Usporediti aktivnosti, znoj, dnevne signale, kalorije, planove i dnevnik. Ispraviti korake, cilj, katove i gubitak prethodne pokrivenosti pri neuspješnom čitanju aktivnosti.
+- [x] C3 · Izmjeriti razmake, dostupnost oko aktivnosti i buđenja, odvojiti zadnji uzorak od dnevnog sažetka i omogućiti šifriranu lokalnu dopunu usporedbi.
+- [x] C4 · Uvesti lokalnu sedmodnevnu evidenciju prikaza, razloga i dobrovoljne ocjene, pauzu i brisanje. Provjeriti ponašanje nakon osvježavanja i promjene profila.
+- [x] C5 · Ispraviti pristupačne nazive i provjeriti emulirani dodir, rotaciju, rad tipkovnicom i dostupne dijaloge.
+- [x] C6 · Izmjeriti učitavanje, povratak, otvaranje detalja, zahtjeve i memoriju. Smanjiti ponavljanja i indeksirati vremenske usporedbe.
+
+## Preostale provjere
+
+- [ ] 21. prosinca ocijeniti sedam dana korištenja od 14. do 20. prosinca. Odvojiti dnevnu provjeru arhive od privatnih ocjena vremena na uređaju. Zadržati zadane pragove dok korisnik ne procijeni vrijeme prikaza.
+- [ ] Na fizičkom iPhoneu i Androidu provjeriti tipkovnicu, rotaciju, povratak iz analize i mirovanje instalirane aplikacije preko ponoći. Provjeriti VoiceOver, TalkBack i računalni čitač zaslona.
+- [ ] Kada detaljniji izvor Body Batteryja postane dostupan, ponoviti provjeru gustoće i razmaka. Kod prve stvarne višesportske aktivnosti i treninga preko ponoći ponoviti usporedbu s Garminom.
+- [ ] Ako se uvede prijava u aplikaciju, povezati odjavu s događajem `overview:logout` i provjeriti promjenu korisnika.
+
+---
+
+## Povijesna evidencija · V1.3.2
 
 [Stanje izdanja](PREGLED_V1.md) · [Rezultati](PREGLED_V1_REVIZIJA.md)
 

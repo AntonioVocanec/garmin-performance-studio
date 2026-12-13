@@ -1,4 +1,41 @@
-# Pregled V1.3.2 · korisnička revizija
+# Pregled V1.3.3 · korisnička revizija
+
+**14. prosinca 2026.** · [Aktivacija i rezultati](releases/GPS-20261214-overview-v133-01/ACTIVATION.md) · [Otvorene provjere](PREGLED_V1_TODO.md)
+
+### Prije aktivacije
+
+- Prozor od 15. rujna do 13. prosinca počeo je s 89/90 provjerenih dana. Učitavanje stvarnog Pregleda završilo je s 90/90, bez zasebnog POST zahtjeva iz kontroliranog preglednika. Svaki od četiriju izvora ima 90 provjerenih dana. Prazna mjerenja ostaju prazna. Kontrolirani testovi obuhvaćaju i nedostupnu vezu, krivi raspon, usporednu dopunu, ograničenja i lokalnu ponoć.
+- Uspoređeni su odgovori Garminove veze aplikacije, funkcije za prikaz i zasebna kopija produkcijske baze. Usklađeni su identiteti, trajanja, udaljenosti, kalorije, koraci, cilj, katovi, dnevne zdravstvene vrijednosti i datumi zapisa. Uparivanja Runna plana provjerena su bez automatskog odlučivanja o dvojbenim vezama. Aktivnosti bez procjene znojenja dodatno su provjerene pojedinačno.
+- Provjereni su gustoća i razmaci točaka Body Batteryja, buđenja te prozori oko aktivnosti. Pojedinačni dohvat na šest datuma nije povećao gustoću. Dodatni izvor detaljnijih mjerenja vratio je HTTP 404. Osnovni dnevni izvještaj je dostupan. U kontroliranom primjeru provjerene su i guste serije, duplikati, prvenstvo Garminovih ispravaka te izostavljanje istog dana iz usporedbe.
+- Na sintetičkim podacima provjereni su ocjena prikaza, ponovno učitavanje, pauza, promjena profila, šifriranje i brisanje. Automatizirana provjera pristupačnosti otkrila je nepodudarnost teksta i naziva na četiri pokazatelja i pet ocjena raspoloženja. Nakon popravka na provjerenim prikazima nema prijavljenih kršenja.
+
+### Produkcijska revizija
+
+Lokalno je prošlo 27 koraka i preko privatnog HTTPS-a 26. Provjereni su prikazi na širinama 320, 390, 836, 999, 1000, 1024 i 1440 px, osam kartica i četiri signala. Nije bilo vodoravnog prelijevanja, pogrešaka JavaScripta, neuspjelih zahtjeva na API aplikacije, nedostupnih datoteka ni upisa preko obrasca.
+
+- Dnevni sažetak, san, Body Battery, HRV i puls u mirovanju. Prikaz broja provjera po izvorima, vremena dohvata i evidencije dnevnog ritma. Skice i otvaranje dnevnika bez promjene zapisa.
+- Runna raspored, izvorne upute, uvjeti, tri kalendarska raspona, graf, rad tipkovnicom i usporedba od buđenja. Otvoren je i prethodni dan s treninzima pa je provjeren povratak na danas.
+- Sva tri prstena, stanje prije prvog današnjeg treninga, iznos prethodnog dana u odnosu na API, povijest do 90 dana i filtar biciklizma. Mjerenja, izvori, opterećenje, vrijeme, prilagodba, sklapanje i imenik. Povijesni alati ostali su isključeni. Lokalno je provjeren i povratak iz ostalih tabova.
+- iPhone 13 u WebKitu i Pixel 5 u Chromiumu provjereni su emulacijom. Prošli su dodir, rotacija, pristupačni nazivi, promjena osnove usporedbe, fokus i zatvaranje dnevnika te postavke. U dodatnom testu axe-core 4.14.1 provjereni su glavni Pregled, O sažetku, dnevnik, prilagodba i Body Battery prema primjenjivim automatiziranim pravilima WCAG 2.0 i 2.1 A/AA. Provjera čitačima zaslona i fizičkim uređajima ostaje otvorena.
+
+### Brzina u lokalnom Chromiumu
+
+| Širina | Prikaz uz raspoloživu predmemoriju poslužitelja | Povratak iz Laboratorija, 4 mjerenja | Medijan otvaranja O sažetku, 31 mjerenje |
+|---|---:|---:|---:|
+| 1440 px | 567 ms | 48–51 ms | 74 ms |
+| 390 px | 896 ms | 49–51 ms | 42 ms |
+
+U zasebnoj prvoj reviziji nakon aktivacije do prikaza je trebalo 3494 ms lokalno i 889 ms preko privatnog HTTPS-a. To su pojedinačna opažanja pri različitim stanjima predmemorije. Prvo učitavanje uz vanjske izvore može trajati dulje od sekunde. U ponovljenim mjerenjima nisu se ponavljali jednaki API zahtjevi. Broj DOM čvorova ostao je jednak nakon 31 otvaranja. Između 10. i 30. otvaranja memorija JavaScripta nakon čišćenja ostala je stabilna u oba profila.
+
+### Baza i nastavak provjera
+
+Neposredno nakon aktivacije svih 52 tablice bilo je nepromijenjeno. Nakon revizije u sedam tablica promijenjena su samo vremena dohvata ili posljednjeg viđenja. Nema razlike u broju redaka, izmjerenim vrijednostima i dnevniku. Integritet je uredan.
+
+Sedmodnevna evidencija na uređaju od 14. do 20. prosinca i stvarne ocjene vremena prikaza ostaju otvorene do završetka razdoblja. Rezultati iz testnih preglednika ne mjere korisnikove osobne preferencije.
+
+---
+
+## Povijesna revizija V1.3.2
 
 **13. prosinca 2026.** · [Aktivacija i rezultati](releases/GPS-20261213-overview-v132-01/ACTIVATION.md) · [Otvorene provjere](PREGLED_V1_TODO.md)
 

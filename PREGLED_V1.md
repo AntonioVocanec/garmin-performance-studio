@@ -1,4 +1,40 @@
-# Pregled V1.3.2 · dnevni ritam, kontinuitet i arhiva
+# Pregled V1.3.3 · arhiva i svakodnevno korištenje
+
+**14. prosinca 2026.** · [Aktivacija](releases/GPS-20261214-overview-v133-01/ACTIVATION.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Preostalo](PREGLED_V1_TODO.md)
+
+Ostaje osam kartica, srednji prsten za Garmin Estimated Sweat Loss, odvojena Prehrana, zasebna Analiza trčanja i isključeni stari alati. U izdanju su sačuvane prethodne dorade Prehrane i Analize trčanja.
+
+## C1 · Stanje prethodnih 90 dovršenih dana
+
+[API arhive](studio_analytics/overview_archive.py) proširuje odgovor GET i POST /api/analytics/overview-archive poljima `confirmed` po pokazatelju i `latestSuccess` za najnoviji potvrđeni dohvat unutar razdoblja. Datum se zatvara nakon ponoći u Europi/Zagrebu. Budući datum dohvata nije dokaz uspjeha. [Detalj arhive](frontend/src/overview/ArchiveStatus.svelte) u izborniku **O sažetku** prikazuje pokrivenost i potvrđene dane bez mjerenja zasebno. Pod dnevnim sažecima prikazuje se puls u mirovanju.
+
+[Provjera](frontend/src/overview/archive132.ts) validira prozor i broj provjera prije dopune. Razlikuje prekid veze, neuspjeh API-ja i čekanje. Arhiva se i dalje dopunjava pri otvorenom današnjem Pregledu. Nema novog servisa na računalu. Ručna dopuna pojedinog pokazatelja šalje samo nizove susjednih datuma koje treba osvježiti, najviše 14 po zahtjevu. Svježina za ručno osvježavanje i dokaz uspješnog dohvata nakon kraja dana imaju različite kriterije.
+
+## C2 · Usklađenost izvora
+
+[Poslužitelj](server.py) prepoznaje broj i objekt u Garminovu polju `movement`. Čita `steps.value`, `steps.goal` i `floorsAscended.value` odnosno `floorsDescended.value`. Nula se zadržava, udaljenost se ne uzima kao broj koraka. Zasebni izvor koraka ima prednost u prikazu. Dnevni trend koristi isti način čitanja.
+
+[Pohrana aktivnosti](studio_analytics/health.py) čuva potvrđene snimke ako noviji pokušaj ne uspije. Kod djelomičnog popisa označava obuhvaćene datume i završni dan kao djelomične. Nepokriveni stariji datumi zadržavaju prethodni status. Potpun noviji popis može potvrditi stvarno uklanjanje. Korisničke veze i datum dnevnika ne mijenjaju se automatski.
+
+## C3 · Body Battery
+
+[Detalji](frontend/src/overview/V1Signals.svelte) razdvajaju posljednju točku s vremenom i dnevni sažetak kada se razlikuju. Višednevni graf koristi dnevni sažetak za dovršene dane. [Tijek dana](frontend/src/overview/V1Flow.svelte) prikazuje broj uzoraka kod praznina. Dnevni graf se ne dopunjava interpolacijom.
+
+[Lokalna povijest](frontend/src/overview/battery133.ts) sprema dostupne svježe uzorke sa stvarnim vremenom na otvorenim datumima, za odabrani profil, preglednik i adresu. Dopunjava samo referencu Tijeka dana za prethodnih 28 dana. Uzorci istog vremena iz Garminove povijesti imaju prednost. Izbor od buđenja traži potvrđeno vrijeme buđenja. Svaki datum ima najviše jedan glas. Nije moguća retroaktivna rekonstrukcija nepoznatih mjerenja. IndexedDB, Web Crypto i AES-GCM koriste isti mehanizam kao skice. Paket istječe nakon 29 dana od zadnjeg spremanja, a prozor se skraćuje pri obradi. Može se ukloniti kroz privatnost u **O sažetku**.
+
+## C4 · Provjera ritma
+
+**O sažetku → Ritam sažetka** prikazuje ograničenu provjeru od 14. do 20. prosinca 2026. [Komponenta](frontend/src/overview/RhythmReview.svelte) nakon učitavanja i kratkog vidljivog prikaza sprema samo prvi sat i minutu za pojedini način toga dana, šifru načina i eventualnu dobrovoljnu ocjenu. Tekst razloga dolazi iz [pravila prikaza](frontend/src/overview/rhythm133.ts). Dostupne su ocjene **Prerano**, **Odgovara** i **Prekasno** te pauza i nastavak. Vrijeme prvog prikaza ne dokazuje da je korisnik pročitao tekst.
+
+Evidencija ostaje šifrirana na tom uređaju do 14 dana od zadnje promjene. Dostupna je otključanom profilu preglednika. Nema pozadinskog prijenosa ocjena ni sadržaja dnevnika. Brisanje lokalnih podataka na adresi uklanja i evidenciju. Nakon završetka razdoblja ostaje dostupan samo pregled sačuvanih rezultata do isteka.
+
+## C5 i C6 · Pristupačnost i brzina
+
+Nazivi kontrola uključuju vidljive vrijednosti i ocjene raspoloženja. Pregled koristi indeks vremena za pretraživanje uzoraka oko 96 točaka grafa. Nastavak učitavanja bez promjene relevantnih izvora ne pokreće nepotrebno ponovno spajanje kalendara. HTTP 404 za neobvezni detaljni tok smanjuje ponovljene pokušaje za isti datum tijekom pet minuta. Ručno osvježavanje može odmah pokušati ponovno. Glavni Garminov izvještaj ostaje neovisan.
+
+---
+
+## Povijesna referenca · V1.3.2
 
 **13. prosinca 2026.** · [Aktivacija i provjere](releases/GPS-20261213-overview-v132-01/ACTIVATION.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Preostali rad](PREGLED_V1_TODO.md)
 
