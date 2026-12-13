@@ -500,3 +500,30 @@ test('USDA sastojak zadržava deklaraciju i odvojene količine za prijem, recept
     .toEqual([expect.objectContaining({quantity:'100',meal:'lunch'})]);
   expect([searches,previews]).toEqual([2,1]);
 });
+
+test('USDA differentiates search coverage from a selected product label on mobile',async({page})=>{
+  await page.setViewportSize({width:320,height:740});
+  const editor=await openEditor(page);
+  const {hit,draft}=fixture();
+  const ids:string[]=[];
+  await page.route('**/api/nutrition/food-search?**',r=>r.fulfill({json:{ok:true,data:[
+    {sourceId:'1234',name:'Oats, raw',dataType:'Foundation',micronutrientCount:25,hasFiber:true},
+    {...hit,gtinUpc:'1234567890123',micronutrientCount:0,hasFiber:false},
+  ]}}));
+  await page.route('**/api/nutrition/food-imports/*/preview',r=>{
+    ids.push(r.request().url().split('/').at(-2)!);
+    return r.fulfill({json:{ok:true,data:draft}});
+  });
+  await editor.getByLabel('Upit za USDA').fill('oats');
+  await editor.getByRole('button',{name:'Pretraži USDA',exact:true}).click();
+  const picker=editor.locator('.usda-picker');
+  await expect(picker.getByText('Mikronutrijenti u pretrazi · 25 · Vlakna')).toBeVisible();
+  await expect(picker.getByText('Mikronutrijenti u pretrazi · 0',{exact:true})).toBeVisible();
+  await expect(picker.getByText('Barkod 1234567890123')).toBeVisible();
+  expect(await picker.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  expect(ids).toEqual([]);
+  await picker.getByRole('button',{name:'Pregledaj '+hit.name}).click();
+  await expect(editor.getByLabel('Energija · kcal na 100 g')).toHaveValue('300');
+  await expect(editor.getByLabel('Vlakna · g na 100 g')).toHaveValue('');
+  expect(ids).toEqual([hit.sourceId]);
+});

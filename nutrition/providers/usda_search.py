@@ -1,0 +1,154 @@
+"""Rank USDA search hits. No values are copied between foods or sent to import."""
+import re
+import unicodedata
+from decimal import Decimal, InvalidOperation
+
+
+def fold(value):
+    decomposed = unicodedata.normalize('NFD', value.casefold())
+    return ' '.join(re.findall(r'[^\W_]+', ''.join(c for c in decomposed if not unicodedata.combining(c))))
+
+
+# Only a whole, unqualified query can request a second page of staple candidates.
+# These are search terms and allowed descriptions, not replacement FDC records.
+_STAPLES = [
+    ('milk|mlijeko', 'milk', 'milk whole 3.25% milkfat', r'milk (whole|lowfat|reduced fat|nonfat)( .*)?'),
+    ('whole milk|punomasno mlijeko', 'whole milk', 'milk whole 3.25% milkfat', r'milk whole( .*)?'),
+    ('sugar|granulated sugar|secer|bijeli secer', 'sugar', 'sugars granulated', r'sugars?( granulated)?'),
+    ('salt|table salt|sol|kuhinjska sol', 'salt', 'salt table', r'salt( table)?'),
+    ('butter|maslac', 'butter', 'butter', r'butter( stick)?( salted| unsalted| without salt)?'),
+    ('unsalted butter|neslani maslac', 'unsalted butter', 'butter without salt', r'butter( stick)? (unsalted|without salt)'),
+    ('oats|zob|rolled oats|zobene pahuljice|ovsene pahuljice', 'rolled oats', 'cereals oats regular quick dry',
+     r'(cereals oats regular and quick not fortified dry|oats whole grain rolled old fashioned|rolled oats|oats raw)'),
+    ('egg|eggs|jaja|jaje', 'eggs', 'egg whole raw fresh', r'eggs? (grade a large egg )?whole( raw fresh)?'),
+    ('spinach|spinat', 'spinach', 'spinach raw', r'spinach( raw)?'),
+    ('carrot|carrots|mrkva', 'carrots', 'carrots raw', r'carrots?( raw)?'),
+    ('broccoli|brokula', 'broccoli', 'broccoli raw', r'broccoli( raw)?'),
+    ('strawberry|strawberries|jagoda|jagode', 'strawberries', 'strawberries raw', r'strawberries( raw)?'),
+    ('potato|potatoes|krumpir', 'potatoes', 'potatoes flesh and skin raw', r'potatoes( flesh and skin raw)?'),
+    ('banana|banane|bananas', 'banana', 'bananas raw', r'bananas?( raw)?'),
+    ('apple|apples|jabuka|jabuke', 'apple', 'apples raw with skin', r'apples?( raw( with skin.*)?| with skin raw)?'),
+    ('greek yogurt|grcki jogurt', 'greek yogurt', 'yogurt greek plain', r'yogurt greek plain( lowfat| nonfat| whole milk)?'),
+    ('lentils|leca|suha leca|dry lentils', 'lentils', 'lentils raw', r'lentils( raw| dry)?'),
+    ('chicken breast|chicken breast raw|raw chicken breast|pileca prsa|sirova pileca prsa',
+     'chicken breast raw', 'chicken breast skinless boneless raw',
+     r'chicken (broilers? or fryers )?breast (boneless skinless|skinless boneless)( meat only)? raw'),
+    ('olive oil|maslinovo ulje', 'olive oil', 'olive oil salad or cooking', r'oil olive( salad or cooking| extra virgin)?'),
+    ('black pepper|crni papar', 'black pepper', 'black pepper', r'spices pepper black'),
+    ('rice|white rice|riza|bijela riza', 'rice', 'rice white raw', r'rice white .* raw'),
+    ('cooked white rice|kuhana bijela riza', 'cooked white rice', 'rice white cooked', r'rice white .* cooked.*'),
+    ('wheat flour|psenicno brasno|bijelo brasno', 'wheat flour', 'wheat flour white', r'wheat flour white all purpose.*'),
+]
+STAPLES = {alias: (term, lookup, re.compile(pattern)) for aliases, term, lookup, pattern in _STAPLES
+           for alias in aliases.split('|')}
+
+
+ENGLISH_TERMS = {term for _, term, _, _ in _STAPLES} | {
+    'carrot', 'potato', 'strawberry', 'granulated sugar', 'table salt', 'oats', 'egg', 'bananas', 'apples', 'dry lentils',
+    'chicken breast', 'raw chicken breast', 'white rice',
+}
+
+
+def search_terms(query):
+    staple = STAPLES.get(fold(query))
+    if not staple:
+        return query, None
+    term, lookup, pattern = staple
+    # Keep more specific English search terms as entered.
+    return (query if fold(query) in ENGLISH_TERMS else term), (lookup, pattern)
+
+
+def coverage(hit, micro_ids):
+    """Count unique usable observations, including measured zero. Ignore conflicting duplicates."""
+    fields = {}
+    core = {1003, 1004, 1005, 1079, 1008, 2047, 2048}
+    mass = {'g': 1000000, 'mg': 1000, 'ug': 1, 'mcg': 1}
+    rows = hit.get('foodNutrients')
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            nutrient = int(str(row.get('nutrientId')))
+            if nutrient not in micro_ids and nutrient not in core:
+                continue
+            value = Decimal(str(row.get('value')))
+            if not value.is_finite() or not 0 <= value < 10**12:
+                continue
+            unit = str(row.get('unitName')).lower().strip().replace('µ', 'u').replace('μ', 'u')
+            if nutrient == 1104:
+                if unit != 'iu':
+                    continue
+            elif nutrient in (1008, 2047, 2048):
+                if unit not in ('kcal', 'kj'):
+                    continue
+                if unit == 'kj':
+                    value /= Decimal('4.184')
+            elif unit in mass:
+                value *= mass[unit]
+            else:
+                continue
+            fields.setdefault(nutrient, set()).add(value)
+        except (ValueError, InvalidOperation):
+            continue
+    known = {key for key, values in fields.items() if len(values) == 1}
+    macros = len(known & {1003, 1004, 1005}) + bool(known & {1008, 2047, 2048})
+    return macros, 1079 in known, len(known & micro_ids)
+
+
+def generic(hit):
+    return hit.get('dataType') in ('Foundation', 'SR Legacy', 'Survey (FNDDS)') and not (
+        hit.get('gtinUpc') or hit.get('brandName') or hit.get('brandOwner'))
+
+
+def ranked_results(query, primary, extra, staple, micro_ids):
+    term = fold(query)
+    code = re.sub(r'[\s-]', '', query)
+    barcode = code.isdecimal() and len(code) in (8, 12, 13, 14)
+    # Also recognise a plain commodity in the primary page, e.g. "spinach" → "Spinach, raw".
+    brand_terms = {word for hit in primary if isinstance(hit, dict)
+                   for key in ('brandName', 'brandOwner') for word in fold(str(hit.get(key) or '')).split()}
+    simple = term.isalpha() and len(term) >= 3 and term not in brand_terms
+    seen, results = set(), []
+    for additional, hits in ((False, primary), (True, extra)):
+        for hit in hits:
+            if not isinstance(hit, dict) or type(hit.get('fdcId')) is not int or hit['fdcId'] <= 0 or not (
+                    isinstance(hit.get('description'), str) and hit['description'].strip()):
+                if additional:
+                    continue
+                raise ValueError('Invalid USDA search result')
+            if hit['fdcId'] in seen:
+                continue
+            name = fold(hit['description'])
+            match = generic(hit) and (name == term or
+                (staple and staple[1].fullmatch(name)) or
+                (simple and not staple and name in (term + ' raw', term + 's raw')))
+            if additional and not match:
+                continue
+            macros, fiber, micros = coverage(hit, micro_ids)
+            if additional and macros != 4:
+                continue
+            seen.add(hit['fdcId'])
+            gtin = str(hit.get('gtinUpc') or '')
+            brand = fold(str(hit.get('brandName') or hit.get('brandOwner') or ''))
+            if barcode:
+                rank = (int(gtin.isdecimal() and code.zfill(14) == gtin.zfill(14)),)
+            elif brand and not staple and term in (brand, brand + ' ' + name, name + ' ' + brand):
+                rank = (2,)
+            elif match and (staple or simple) and macros == 4:
+                rank = (1, fiber, micros)
+            else:
+                rank = (0,)
+            result = dict(sourceId=str(hit['fdcId']), name=hit['description'], dataType=hit.get('dataType'),
+                          brand=hit.get('brandName') or hit.get('brandOwner'), nutrients=hit.get('foodNutrients', []),
+                          source='USDA FoodData Central', micronutrientCount=micros, hasFiber=fiber)
+            if gtin.isdecimal():
+                result['gtinUpc'] = gtin
+            results.append((rank, match, result, (macros, fiber, micros)))
+    if not staple and not simple and not barcode:
+        # Keep product order and positions. Only compare identically named generic foods.
+        slots = [i for i, row in enumerate(results) if row[1]]
+        choices = sorted((results[i] for i in slots), key=lambda row: row[3], reverse=True)
+        for i, choice in zip(slots, choices):
+            results[i] = choice
+    results.sort(key=lambda row: row[0], reverse=True)
+    return [row[2] for row in results[:15]]

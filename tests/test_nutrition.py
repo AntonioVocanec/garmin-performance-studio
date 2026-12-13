@@ -1762,10 +1762,11 @@ class NutritionTests(unittest.TestCase):
                 self.assertEqual(error.exception.status_code,422)
         from urllib.parse import parse_qs, urlsplit
         hit = {'fdcId':123, 'description':'Oats', 'dataType':'Branded', 'brandOwner':'Test brand'}
-        with patch('nutrition.providers.usda.urlopen',return_value=BytesIO(json.dumps({'foods':[hit]}).encode())) as network:
+        with patch('nutrition.providers.usda.urlopen',side_effect=[BytesIO(json.dumps({'foods':[hit]}).encode()), TimeoutError()]) as network:
             result=search('rolled oats')['data'][0]
             self.assertEqual((result['sourceId'],result['dataType'],result['brand']),('123','Branded','Test brand'))
-            query=parse_qs(urlsplit(network.call_args.args[0]).query)
+            self.assertEqual(network.call_count,2)
+            query=parse_qs(urlsplit(network.call_args_list[0].args[0]).query)
             self.assertEqual(set(query),{'query','pageSize','api_key'})
             self.assertEqual(query['query'],['rolled oats'])
         with patch('nutrition.providers.usda.urlopen',side_effect=TimeoutError):

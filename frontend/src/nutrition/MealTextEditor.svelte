@@ -130,7 +130,7 @@
      const hits=await nutritionApi<UsdaHit[]>(`/food-search?q=${encodeURIComponent(row.query.trim())}`,'GET',undefined,controller.signal);
      if(controller.signal.aborted)return;
      row.hits=[...new Map(hits.map(hit=>[hit.sourceId,hit])).values()];
-     const exact=row.hits.filter(hit=>normal(hit.name)===normal(row.query)&&!hit.brand);
+     const exact=row.hits.filter(hit=>normal(hit.name)===normal(row.query)&&!hit.brand&&!hit.gtinUpc&&hit.dataType!=='Branded');
      if(exact.length===1)await loadDeclaration(row,exact[0].sourceId,controller);
      if(!hits.length)row.error='Nema podudaranja. Promijeni USDA upit i pokušaj ponovno.';
    }catch(problem){
@@ -233,7 +233,7 @@
            <select value={row.sourceId} onchange={event=>void select(row,event.currentTarget.value)}>
              <option value="">Odaberi deklaraciju</option>
              {#each row.hits.slice(0,15) as hit (hit.sourceId)}
-               <option value={hit.sourceId}>{hit.name}{hit.brand?' · '+hit.brand:''}</option>
+               <option value={hit.sourceId}>{hit.name}{hit.brand?' · '+hit.brand:''}{hit.gtinUpc?' · '+hit.gtinUpc:''}{hit.micronutrientCount!=null?' · Mikronutrijenti u pretrazi: '+hit.micronutrientCount+' · FDC '+hit.sourceId:''}</option>
              {/each}
            </select>
          </label>

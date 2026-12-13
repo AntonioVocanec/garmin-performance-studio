@@ -16,7 +16,10 @@ export interface CookingPreview {
  issues:{code:string;message:string}[];warnings:string[];
 }
 export interface UsdaSource {description:string;dataType:string;nutrients:Nutrients;carbDefinition:string;energyMethod:string}
-export interface UsdaHit {sourceId:string;name:string;dataType?:string;brand?:string}
+export interface UsdaHit {
+ sourceId:string;name:string;dataType?:string;brand?:string;gtinUpc?:string;
+ micronutrientCount?:number;hasFiber?:boolean;
+}
 export interface UsdaDraft {sourceId:string;source:string;nutrients:Nutrients;micronutrients:Record<string,{value:string;unit:string}>;nutritionData:NutritionData & {usda:UsdaSource}}
 export interface ScannedNutritionLabel {
   basis:'100g'|'100ml';

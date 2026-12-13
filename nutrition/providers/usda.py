@@ -1,5 +1,7 @@
 import json
 import os
+from threading import Lock
+from time import monotonic
 from http.client import HTTPException as HttpProtocolError
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -9,6 +11,7 @@ from ..normalization import normalized_value
 from ..engine import decimal, fixed
 from ..repository import DomainError
 from ..micronutrients import USDA_FORMS
+from .usda_search import search_terms, ranked_results
 
 
 # Supported vitamin and mineral IDs. Other observations remain in originalValues.
@@ -98,6 +101,28 @@ def fetch_usda(core, path, params, timeout=15):
         raise HTTPException(503, 'USDA trenutačno nije dostupan. Pokušaj ponovno ili nastavi ručno.') from exc
 
 def attach_food_routes(router, core, service, run):
+    # Cache only the fixed public staple queries, never user or barcode searches.
+    staple_cache = {}
+    cache_lock = Lock()
+
+    def supplemental(lookup):
+        with cache_lock:
+            until, foods = staple_cache.get(lookup, (0, []))
+            if until > monotonic():
+                return foods
+        try:
+            page = fetch_usda(core, 'foods/search', {'query': lookup, 'pageSize': 12,
+                              'dataType': 'Foundation,SR Legacy'}, timeout=4)
+        except HTTPException:
+            return []
+        foods = page.get('foods') if isinstance(page, dict) else None
+        if not isinstance(foods, list):
+            return []
+        if foods:
+            with cache_lock:
+                staple_cache[lookup] = (monotonic() + 3600, foods)
+        return foods
+
     def detail(source_id, state):
         data = fetch_usda(core, f'food/{source_id}', {})
         try:
@@ -118,18 +143,13 @@ def attach_food_routes(router, core, service, run):
         if provider != 'usda':
             raise HTTPException(503, 'Odabrani izvor nije dostupan.')
         def work():
-            data = fetch_usda(core, 'foods/search', {'query': q, 'pageSize': 15})
+            term, staple = search_terms(q.strip())
+            data = fetch_usda(core, 'foods/search', {'query': term, 'pageSize': 15})
             try:
                 if not isinstance(data['foods'], list):
                     raise ValueError()
-                results = []
-                for f in data['foods']:
-                    if not isinstance(f['fdcId'], int) or f['fdcId'] <= 0 or not isinstance(f['description'], str) or not f['description'].strip():
-                        raise ValueError()
-                    results.append({'sourceId': str(f['fdcId']), 'name': f['description'],
-                        'dataType': f.get('dataType'), 'brand': f.get('brandName') or f.get('brandOwner'),
-                        'nutrients': f.get('foodNutrients', []), 'source': 'USDA FoodData Central'})
-                return results
+                extra = supplemental(staple[0]) if staple else []
+                return ranked_results(term, data['foods'], extra, staple, MICRO_IDS)
             except (KeyError, TypeError, ValueError) as exc:
                 raise HTTPException(502, 'USDA je vratio neispravne rezultate. Pokušaj ponovno.') from exc
         return run(work)

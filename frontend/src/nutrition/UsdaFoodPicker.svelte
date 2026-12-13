@@ -121,7 +121,12 @@
  {#if translating||loading}<RecipeProgress status={translating?'Prevodim naziv namirnice…':'Dohvaćam USDA podatke…'}/>
  {:else if notice}<p role="status">{notice}</p>{/if}
  {#each results as hit (hit.sourceId)}
-   <div class="nutrition-row"><span>{hit.name} · {hit.dataType || 'Nepoznat tip'} · FDC {hit.sourceId}{hit.brand?' · '+hit.brand:''}</span>
+   <div class="nutrition-row"><span>{hit.name} · {hit.dataType || 'Nepoznat tip'} · FDC {hit.sourceId}{hit.brand?' · '+hit.brand:''}
+     {#if hit.gtinUpc}<br/><small>Barkod {hit.gtinUpc}</small>{/if}
+     {#if hit.micronutrientCount!=null}
+       <br/><small class="quiet">Mikronutrijenti u pretrazi · {hit.micronutrientCount}{hit.hasFiber?' · Vlakna':''}</small>
+     {/if}
+   </span>
      <button type="button" class="btn" aria-label={'Pregledaj '+hit.name} aria-pressed={preview?.sourceId===hit.sourceId} onclick={()=>lookup(hit)}>Pregledaj</button></div>
  {/each}
  {#if preview && !automatic}
@@ -131,3 +136,7 @@
      onclick={()=>{if(preview)void translateName(preview)}}>Prevedi naziv</button>
  {/if}
 </section>
+
+<style>
+ .nutrition-row > span { min-width:0; overflow-wrap:anywhere; }
+</style>
