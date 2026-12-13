@@ -10,7 +10,7 @@
  type Form = Omit<Declaration,'unit'|'basis'> & {unit:Declaration['unit']|'';basis:Declaration['basis']|''};
  type Draft = Partial<Omit<Declaration,'ingredients'>> & {ingredients:(Omit<Ingredient,'unit'> & {unit:Ingredient['unit']|null})[]; needsReview:string[]};
  type Review = {draft:Draft; verified:boolean; corrections:{field:string;original:string|null;corrected:string|null}[]};
- let {initial=null, photos=false, close, saved}: {initial?:Bottle|null;photos?:boolean;close:()=>void;saved:(bottle:Bottle)=>void} = $props();
+ let {initial=null, photos=false, draftKey='supplement-draft', close, saved}: {initial?:Bottle|null;photos?:boolean;draftKey?:string;close:()=>void;saved:(bottle:Bottle)=>void} = $props();
  const blank=():Ingredient=>({name:'',amount:null,unit:'mg'});
  let draft=$state<Form>(untrack(()=>initial?structuredClone($state.snapshot(initial.declaration)):
    {name:'',brand:'',unit:'capsule',servingSize:'1',basis:'serving',ingredients:[blank()]}));
@@ -20,9 +20,9 @@
  let reviewing=$state(false);
  const captureDraft=()=>({draft:$state.snapshot(draft),showPhotos,tracking,stock,extraBottle,checked,result:$state.snapshot(result)});
  onMount(()=>{
-   const saved=takeCheckpoint<ReturnType<typeof captureDraft>>('supplement-draft');
+   const saved=takeCheckpoint<ReturnType<typeof captureDraft>>(draftKey);
    if(saved)({draft,showPhotos,tracking,stock,extraBottle,checked,result}=saved);
-   return captureOnBackground('supplement-draft',captureDraft);
+   return captureOnBackground(draftKey,captureDraft);
  });
  const needsUnit=$derived(draft.ingredients.some(row=>!!row.amount&&!row.unit));
  const bases:Record<Declaration['basis'],string>={serving:'Po porciji',unit:'Po jednoj jedinici','100g':'Na 100 g','100ml':'Na 100 ml'};
@@ -99,7 +99,7 @@
 </script>
 
 <SupplementDialog title={initial?'Ažuriraj deklaraciju':'Novi dodatak prehrani'} {busy} {close}>
- {#if !showPhotos}<button type="button" class="btn" onclick={()=>showPhotos=true}>Fotografiraj deklaraciju</button>{/if}
+ {#if !showPhotos}<button type="button" class="btn" onclick={()=>showPhotos=true}>Dodaj fotografije deklaracije</button>{/if}
  {#if showPhotos}
   <div class="photos">
    <div><strong>Prednja strana</strong>

@@ -7,14 +7,13 @@
  import {limitStockList} from './stockList';
  import './stock.css';
  import StockSection from './StockSection.svelte';
- import AddLabel from './AddLabel.svelte';
  import SupplementDialog from './SupplementDialog.svelte';
  import SupplementProductEditor from './SupplementProductEditor.svelte';
 
  let {sourceRefresh}:{sourceRefresh:number}=$props();
  let query=$state(''), stockError=$state('');
  let bottles=$state<Bottle[]>([]), loading=$state(false), error=$state('');
- let editor=$state<{bottle?:Bottle;photos?:boolean}|null>(null);
+ let editor=$state<Bottle|null>(null);
  let photo=$state<Bottle|null>(null), zoom=$state(100);
  let stock=$state<{bottle:Bottle;mode:'add'|'set'|'enable'}|null>(null), quantity=$state(''), busy=$state(false);
  let side=$state<'front'|'label'>('front'), original=$state(false), failed=$state(false);
@@ -56,8 +55,8 @@
   finally{if(!signal.aborted)loading=false}
  }
  onMount(()=>{
-  editor=takeCheckpoint<NonNullable<typeof editor>>('supplement-editor')??null;
-  const stop=captureOnBackground('supplement-editor',()=>editor);
+  editor=takeCheckpoint<{bottle?:Bottle}>('supplement-editor')?.bottle??null;
+  const stop=captureOnBackground('supplement-editor',()=>editor?{bottle:editor}:null);
   return ()=>{stop();request?.abort()};
  });
  $effect(()=>{
@@ -90,19 +89,7 @@
  }
 </script>
 
-{#snippet createProduct()}
-  <button class="nutrition-create stock-camera" type="button" aria-haspopup="dialog" aria-label="Dodaj fotografije deklaracije"
-    title="Dodaj fotografije deklaracije" onclick={()=>editor={photos:true}}>
-   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
-    <path d="M4.5 6.5H7l2-3h6l2 3h2.5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Z"/>
-    <circle cx="12" cy="13" r="4"/>
-   </svg>
-   <span>Fotografije</span>
-  </button>
-  <button class="nutrition-create" type="button" aria-haspopup="dialog" onclick={()=>editor={}}><AddLabel label="Unesi ručno"/></button>
-{/snippet}
-
-<StockSection count={loading||error?null:visible.length} actions={createProduct}>
+<StockSection count={loading||error?null:visible.length}>
  {#if bottles.length}
   <input type="search" aria-label="Pretraži dodatke prehrani" placeholder="Naziv, brend ili sastojak" bind:value={query}/>
  {/if}
@@ -156,7 +143,7 @@
        {#if bottle.stock!==null}
         <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>openStock(bottle,'set')}>Ispravi stanje</button>
        {/if}
-       <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>editor={bottle}}>Ažuriraj deklaraciju</button>
+       <button class="btn" type="button" aria-haspopup="dialog" onclick={()=>editor=bottle}>Ažuriraj deklaraciju</button>
       </div>
      </details>
     </li>
@@ -165,7 +152,7 @@
  {/if}
 </StockSection>
 
-{#if editor}<SupplementProductEditor initial={editor.bottle} photos={editor.photos} close={()=>editor=null} saved={bottle=>{if(!editor?.bottle)query='';update(bottle);editor=null}}/>{/if}
+{#if editor}<SupplementProductEditor initial={editor} close={()=>editor=null} saved={bottle=>{update(bottle);editor=null}}/>{/if}
 {#if stock}
  <SupplementDialog title={stock.mode==='add'?'Dodaj na zalihu':stock.mode==='set'?'Ispravi stanje':'Prati zalihu'} {busy} close={()=>stock=null}>
   <p>{stock.bottle.declaration.name} · {stock.bottle.stock===null?'stanje nije praćeno':fmt(stock.bottle.stock,3)+' '+supplementUnits[stock.bottle.declaration.unit]}</p>

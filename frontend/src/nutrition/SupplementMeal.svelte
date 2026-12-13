@@ -1,4 +1,8 @@
 <script lang="ts">
+ import {onMount} from 'svelte';
+ import {captureToday,takeToday} from '../lib/tabResume';
+ import AddLabel from './AddLabel.svelte';
+ import SupplementProductEditor from './SupplementProductEditor.svelte';
  import {fmt, nutritionApi} from '../lib/nutritionApi';
  import {bottlePhoto, supplementUnits, type Bottle, type DoseResult, type SupplementItem} from '../lib/supplements';
  import SupplementBottlePicker from './SupplementBottlePicker.svelte';
@@ -12,6 +16,10 @@
  let start=$state(''), weekdays=$state<number[]>([]);
  let busy=$state(false), loading=$state(false), error=$state('');
  let explanations=$state<Record<string,{explanation:string|null;sources:string[];error?:string}|undefined>>({});
+ let creating=$state<'manual'|'photos'|null>(null);
+ let createdId=$state('');
+ let expanded=$state(false);
+ let catalogueRequest:AbortController|undefined;
  let explaining=$state('');
  const dayNames=['Pon','Uto','Sri','Čet','Pet','Sub','Ned'];
  const titles:Record<Mode,string>={once:'Dodaj suplement',schedule:'Raspored dodatka',switch:'Promijeni proizvod ili bočicu',
@@ -21,6 +29,17 @@
  const simpleAmount=(v:string,unit:string|null)=>fmt(v,6)+' '+(unit==='ug'?'µg':unit??'');
  const stockLabel=(b:Bottle)=>b.stock===null?'Zaliha se ne prati':'Na zalihi '+fmt(b.stock,3)+' '+supplementUnits[b.declaration.unit];
  const itemName=(b:Bottle)=>[b.declaration.brand,b.declaration.name].filter(Boolean).join(' · ');
+ onMount(()=>{
+  const key='supplement-create:'+meal;
+  const draft=takeToday<'manual'|'photos'>(key);
+  if(draft&&enabled&&canLog){
+   expanded=true;
+   void open('once');
+   creating=draft;
+  }
+  const stop=captureToday(key,()=>creating);
+  return ()=>{stop();catalogueRequest?.abort()};
+ });
  function scheduleDefault(date:string){
   return (new Date(date+'T12:00:00Z').getUTCDay()+6)%7;
  }
@@ -32,13 +51,24 @@
   if(next==='once'||next==='schedule'||next==='switch')await loadCatalogue();
  }
  async function loadCatalogue(){
-  loading=true;
-  const currentMode=mode;
+  catalogueRequest?.abort();
+  catalogueRequest=new AbortController();
+  const {signal}=catalogueRequest;
+  loading=true;error='';
   try{
-   const result=await nutritionApi<Bottle[]>('/supplements/catalogue');
-   if(mode===currentMode)options=result;
-  }catch(e){if(mode===currentMode)error=e instanceof Error?e.message:'Katalog nije dostupan.'}
-  finally{loading=false}
+   const result=await nutritionApi<Bottle[]>('/supplements/catalogue','GET',undefined,signal);
+   if(!signal.aborted)options=result;
+  }catch(e){if(!signal.aborted)error=e instanceof Error?e.message:'Katalog nije dostupan.'}
+  finally{if(!signal.aborted)loading=false}
+ }
+ function productSaved(created:Bottle){
+  // Saving a product prepares a dose. Only the meal form records it.
+  catalogueRequest?.abort();
+  loading=false;error='';creating=null;
+  options=[created,...options.filter(item=>item.id!==created.id)];
+  bottle=created;
+  quantity=created.declaration.servingSize;
+  createdId=created.id;
  }
  function choose(next:Bottle){
   if(bottle?.id===next.id)return;
@@ -48,6 +78,8 @@
   bottle=next;
  }
  function close(){
+  catalogueRequest?.abort();
+  creating=null;createdId='';loading=false;
   mode=null;active=null;bottle=null;options=[];error='';
  }
  function fail(e:unknown){error=e instanceof Error?e.message:'Promjena nije spremljena.'}
@@ -122,7 +154,7 @@
 </script>
 
 {#if items.length||enabled}
-<details class="meal-supplements">
+<details class="meal-supplements" bind:open={expanded}>
  <summary class="supplements-summary">
   <span>Dodaci prehrani</span>
   {#if items.length}<small>{items.length}{#if plannedCount} · {plannedCount} planirano{/if}</small>{/if}
@@ -135,7 +167,7 @@
     <div class="row-title">
      {#if item.bottle.hasFront}<img src={bottlePhoto(item.bottle,'thumbnail')} alt="" loading="lazy"/>{/if}
      <div>
-      {#if item.status==='taken'}<button type="button" class="taken-title" aria-label={itemName(item.bottle)} disabled={busy} onclick={()=>open('edit',item)}>{item.bottle.declaration.name}</button>
+      {#if item.status==='taken'}<button type="button" class="taken-title" aria-label={itemName(item.bottle)} aria-haspopup="dialog" disabled={busy} onclick={()=>open('edit',item)}>{item.bottle.declaration.name}</button>
       {:else}<strong>{item.bottle.declaration.name}</strong>{/if}
       {#if item.bottle.declaration.brand}<small>{item.bottle.declaration.brand}</small>{/if}
       <small>{item.status==='taken'?'Uzeto':item.status==='skipped'?'Preskočeno':'Planirano'} · {fmt(item.quantity,3)} {supplementUnits[item.bottle.declaration.unit]}</small>
@@ -147,18 +179,18 @@
       <button class="btn" type="button" disabled={busy} onclick={()=>planned(item,'taken')}>{item.status==='skipped'?'Označi kao uzeto':'Uzeto'}</button>
       {#if item.status==='planned'}<button class="btn" type="button" disabled={busy} onclick={()=>planned(item,'skipped')}>Preskoči</button>{/if}
      {/if}
-     <button class="btn" type="button" disabled={busy} onclick={()=>open('explain',item)}>Čemu služi</button>
+     <button class="btn" type="button" aria-haspopup="dialog" disabled={busy} onclick={()=>open('explain',item)}>Čemu služi</button>
      {#if item.slotId&&item.status!=='taken'}
       <details>
        <summary>Raspored i proizvod</summary>
        <div class="actions">
-        <button class="btn" type="button" disabled={busy} onclick={()=>open('switch',item)}>Promijeni bočicu</button>
-        <button class="btn" type="button" disabled={busy} onclick={()=>open('move',item)}>Premjesti u drugi obrok</button>
-        <button class="btn" type="button" disabled={busy} onclick={()=>open('end',item)}>Završi raspored</button>
+        <button class="btn" type="button" aria-haspopup="dialog" disabled={busy} onclick={()=>open('switch',item)}>Promijeni bočicu</button>
+        <button class="btn" type="button" aria-haspopup="dialog" disabled={busy} onclick={()=>open('move',item)}>Premjesti u drugi obrok</button>
+        <button class="btn" type="button" aria-haspopup="dialog" disabled={busy} onclick={()=>open('end',item)}>Završi raspored</button>
        </div>
       </details>
      {:else if item.slotId}
-      <button class="btn" type="button" disabled={busy} onclick={()=>open('end',item)}>Završi raspored</button>
+      <button class="btn" type="button" aria-haspopup="dialog" disabled={busy} onclick={()=>open('end',item)}>Završi raspored</button>
      {/if}
     </div>
    </li>
@@ -167,8 +199,8 @@
  {/if}
  {#if enabled}
   <div class="actions">
-   {#if canLog}<button class="btn" type="button" disabled={busy} onclick={()=>open('once')}>Dodaj suplement</button>{/if}
-   <button class="btn" type="button" disabled={busy} onclick={()=>open('schedule')}>Rasporedi dodatak</button>
+   {#if canLog}<button class="btn" type="button" aria-haspopup="dialog" disabled={busy} onclick={()=>open('once')}>Dodaj suplement</button>{/if}
+   <button class="btn" type="button" aria-haspopup="dialog" disabled={busy} onclick={()=>open('schedule')}>Rasporedi dodatak</button>
   </div>
  {/if}
  {#if error&&!mode}<p role="alert">{error}</p>{/if}
@@ -206,10 +238,36 @@
      </label>
     {/if}
     {#if mode==='once'||mode==='schedule'||mode==='switch'}
+     {#if mode==='once'}
+      <section class="new-product" aria-label="Novi suplement">
+       <strong>Novi suplement</strong>
+       <div class="create-actions">
+        <button class="nutrition-create" type="button" aria-haspopup="dialog" aria-label="Dodaj fotografije deklaracije"
+          title="Dodaj fotografije deklaracije" onclick={()=>creating='photos'}>
+         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4.5 6.5H7l2-3h6l2 3h2.5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2Z"/>
+          <circle cx="12" cy="13" r="4"/>
+         </svg>
+         <span>Fotografije</span>
+        </button>
+        <button class="nutrition-create" type="button" aria-haspopup="dialog" onclick={()=>creating='manual'}><AddLabel label="Unesi ručno"/></button>
+       </div>
+      </section>
+     {/if}
      {#if loading}<p role="status">Učitavam spremljene proizvode…</p>
      {:else}
-      <SupplementBottlePicker bottles={options} selected={bottle?.id??''} onchange={choose}/>
-      {#if !options.length}<a href="#nutrition-catalog-supplements" onclick={close}>Otvori katalog dodataka</a>{/if}
+      {#if options.length}
+       {#key createdId}
+        <SupplementBottlePicker bottles={options} selected={bottle?.id??''} onchange={choose}/>
+       {/key}
+       {#if createdId&&bottle?.id===createdId}<small role="status">Suplement je spremljen. Doza još nije evidentirana.</small>{/if}
+      {:else if error}
+       <button class="btn" type="button" onclick={loadCatalogue}>Pokušaj ponovno</button>
+      {:else if mode==='once'}
+       <small>Nema spremljenih dodataka.</small>
+      {:else}
+       <p>Za novi proizvod odaberi „Dodaj suplement” uz obrok u odjeljku „Moj dan”.</p>
+      {/if}
      {/if}
     {/if}
     {#if bottle&&['once','schedule','switch','edit'].includes(mode)}
@@ -237,18 +295,30 @@
     {/if}
     {#if mode==='end'}<label>Prvi datum bez planirane doze<input type="date" bind:value={start} required/></label>{/if}
     {#if error}<p role="alert">{error}</p>{/if}
+    {#if mode!=='once'||bottle}
     <div class="actions">
       <button class="btn" disabled={busy||loading||(['once','schedule','switch'].includes(mode)&&(!bottle||!options.length))||(mode==='schedule'&&!weekdays.length)}>
-       {mode==='edit'?'Spremi količinu':mode==='end'?'Završi raspored':mode==='shortage'?'Ispravi stanje':'Spremi'}
+       {mode==='once'?'Evidentiraj dozu':mode==='edit'?'Spremi količinu':mode==='end'?'Završi raspored':mode==='shortage'?'Ispravi stanje':'Spremi'}
       </button>
       {#if mode==='edit'}<button class="btn" type="button" disabled={busy} onclick={undo}>Poništi unos</button>{/if}
     </div>
+    {/if}
    </form>
   {/if}
  </SupplementDialog>
 {/if}
 
+{#if creating}
+ <SupplementProductEditor draftKey={'supplement-draft:'+day+':'+meal} photos={creating==='photos'} close={()=>creating=null} saved={productSaved}/>
+{/if}
+
 <style>
+ .new-product{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
+ .create-actions{display:grid;gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+ @media(max-width:540px){
+  .create-actions{width:100%;gap:6px}
+  .create-actions button.nutrition-create{font-size:var(--text-detail);padding-inline:4px;gap:4px}
+ }
  .supplements-content,form,fieldset,.meal-supplements li{display:grid;gap:8px;min-width:0}
  .meal-supplements{margin-top:6px;border-top:1px solid var(--line);min-width:0}
  .meal-supplements > .supplements-summary{padding:0 2px;color:var(--muted);font-size:var(--text-detail)}

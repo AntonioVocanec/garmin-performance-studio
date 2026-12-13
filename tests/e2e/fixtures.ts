@@ -676,6 +676,17 @@ export async function mockDashboardApi(page: import("@playwright/test").Page, op
 }
 
 
+export async function openSupplementPicker(page: Page, meal = 'Doručak') {
+  const section = page.getByRole('region', { name: meal, exact: true });
+  const trigger = section.getByRole('button', { name: 'Dodaj suplement', exact: true });
+  await section.locator('summary').filter({ hasText: 'Dodaci prehrani' }).press('Enter');
+  await expect(trigger).toBeVisible();
+  await trigger.press('Enter');
+  const picker = page.getByRole('dialog', { name: 'Dodaj suplement', exact: true });
+  await expect(picker).toBeVisible();
+  return picker;
+}
+
 export async function openNewDiaryFood(page: Page) {
   const add = page.getByRole('button', { name: 'Dodaj unos · Doručak', exact: true });
   await expect(add).toBeVisible();

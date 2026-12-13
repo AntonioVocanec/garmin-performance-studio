@@ -26,14 +26,16 @@ async function showInventory(page:Page) {
   await expect(page.locator('.catalog-row')).toHaveCount(2);
 }
 
-test('both inventory sections align, preserve touch targets and use the new recipe action style',async({page})=>{
+test('supplement catalog preserves touch targets without duplicate creation tools',async({page})=>{
   await showInventory(page);
   const sections=page.locator('.stock-panel');
   await expect(page.locator('.catalog-row .balance').first()).toHaveText(/230,833\s*g/);
   await page.locator('[href="#nutrition-catalog-supplements"]').click();
   await expect(sections.locator('.stock-count')).toHaveText('2');
   await expect(page.locator('.bottles .balance')).toHaveText(['0 tabl.','Zaliha se ne prati']);
-  const buttons=sections.locator('header button');
+  await expect(sections.locator('header button')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:/Unesi ručno|Dodaj fotografije deklaracije/})).toHaveCount(0);
+  await expect(page.locator('.catalog-description')).toContainText('Dodaj suplement');
   for(const width of [320,360,390,430,768,862,1152,1366,1920]){
     await page.setViewportSize({width,height:900});
     await expect.poll(()=>sections.evaluateAll(els=>{
@@ -47,18 +49,12 @@ test('both inventory sections align, preserve touch targets and use the new reci
         Math.abs(cards[0].y-cards[1].y)<1;
     }),{message:'inventory at '+width+'px'}).toBe(true);
   }
-  const actionStyle=(el:Element)=>{
-    const s=getComputedStyle(el);
-    return [s.color,s.backgroundColor,s.borderRadius,s.borderColor,s.fontWeight,s.minHeight,s.padding];
-  };
-  const expected=await buttons.first().evaluate(actionStyle);
-  expect(await buttons.nth(1).evaluate(actionStyle)).toEqual(expected);
   await page.goto('/#nutrition-recipes');
   await expect(page.locator('.new-recipe > summary')).toBeVisible();
   const recipe=page.locator('.new-recipe > summary');
-  expect(await recipe.evaluate(actionStyle)).toEqual(expected);
+  expect(await recipe.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   await page.setViewportSize({width:390,height:844});
-  expect(await recipe.evaluate(actionStyle)).toEqual(expected);
+  expect(await recipe.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
 });
 
 test('inventory buttons and product previews return keyboard focus to the right card',async({page})=>{
@@ -66,7 +62,7 @@ test('inventory buttons and product previews return keyboard focus to the right 
   await showInventory(page);
   for(const [path,name,title] of [
     ['catalog-supplements','Fotografije · Magnezij','Magnezij'],['inventory','Detalji i radnje','Detalji zalihe'],
-    ['catalog','Dopuni zalihu · Jaja','Prijem namirnica'],['catalog-supplements','Unesi ručno','Novi dodatak prehrani'],
+    ['catalog','Dopuni zalihu · Jaja','Prijem namirnica'],['catalog-supplements','Dopuni zalihu · Magnezij','Dodaj na zalihu'],
   ]){
     await page.goto('/#nutrition-'+path);
     if(path==='inventory')await page.locator('.catalog-row .identity').first().click();

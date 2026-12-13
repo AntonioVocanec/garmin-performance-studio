@@ -810,9 +810,10 @@
    input.value=day;
    input.dispatchEvent(new Event('change',{bubbles:true}));
  }
- function focusStockOpener(event:MouseEvent){
+ function focusDialogOpener(event:MouseEvent){
    // WebKit can leave the search field focused when a dialog button is tapped.
-   if((view==='catalog'||view==='catalog-supplements') && event.target instanceof Element){
+   if(!(event.target instanceof Element))return;
+   if(view==='catalog'||view==='catalog-supplements'||event.target.closest('.meal-supplements,.new-product')){
      event.target.closest<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.focus({preventScroll:true});
    }
  }
@@ -1278,7 +1279,7 @@
 {/snippet}
 
 <div class="day-announcement" role="status" aria-atomic="true">{active && isDailyView && loading && dayFeedback!=='quiet' ? (dayFeedback==='slow'?slowDayMessage:'Pripremamo odabrani dan.') : ''}</div>
-<div class="nutrition" onclickcapture={focusStockOpener} class:daily-layout={isDailyView} data-day-saving={busy||savingRecipe?true:undefined} aria-busy={loading||busy}>
+<div class="nutrition" onclickcapture={focusDialogOpener} class:daily-layout={isDailyView} data-day-saving={busy||savingRecipe?true:undefined} aria-busy={loading||busy}>
  {#if active && navigationGroup.secondary.length}
  <nav class="nutrition-subnav" aria-label={'Odjeljci · '+navigationGroup.label}>
    {#each navigationLinks as link (link.id)}
@@ -1303,7 +1304,7 @@
    {#if view==='catalog' || view==='catalog-supplements'}
      <p class="catalog-description">{view==='catalog'
        ? 'Ovdje dopuni zalihu ili uredi deklaraciju. Novu namirnicu dodaj u „Moj dan” preko „Dodaj unos”.'
-       : 'Pronađi dodatak prehrani, provjeri stanje, dopuni zalihu ili uredi deklaraciju.'}</p>
+       : 'Ovdje dopuni zalihu ili uredi deklaraciju. Novi suplement dodaj u „Moj dan” preko „Dodaj suplement”.'}</p>
    {/if}
  </div>
  {#if error}<div class="nutrition-notice error" role="alert">{error}
