@@ -4516,6 +4516,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         "restingHeartRate": normalized_recovery.get("restingHeartRate") if normalized_recovery.get("restingHeartRate") is not None else daily_summary.get("summaryRestingHeartRate"),
     })
     trends = daily_trends(results, sleep)
+    from studio_analytics.overview_archive import profile_scope
     from studio_analytics.recovery import contributions, dated_inputs
     heart_date = str(target) if record_for_date(results.get("heartRate", {}).get("data", {}), str(target)) else None
     contribution_sleep, contribution_recovery = dated_inputs(target, sleep, normalized_recovery, trends, heart_date)
@@ -4547,6 +4548,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "sleepDebt": sleep_debt,
             "activity": activities[0] if activities else {},
             "activities": activities[:12],
+            "overviewScope": profile_scope(results.get("profile", {}), ARCHIVE_PATH),
             "overviewSweat": overview_sweat(results, target),
             "overviewBatteryHistory": overview_battery_history(results, target),
             "activitiesOnDate": [item for item in activities if str(item["date"])[:10] == target.isoformat()],

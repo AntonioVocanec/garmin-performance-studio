@@ -18,11 +18,13 @@ export const cards = Object.keys(catalog) as Card[];
 export const signals = Object.keys(indicators) as Indicator[];
 export type Device = 'mobile' | 'desktop';
 export interface Preference {
+  timing:{before:number;after:number;wake:number;evening:number};
   auto:boolean; detail:{bb:number;hrv:number;loss:number};order:Card[]; hidden:Card[]; metrics:Indicator[]; density:'standard'|'compact';
   days:number; folded:boolean; collapsed:Card[]; remember:boolean; reduce:boolean;
 }
 export type Profiles = Record<Device,Preference>;
 export const defaultProfile = ():Preference => ({
+  timing:{before:75,after:120,wake:100,evening:1200},
   auto:false,detail:{bb:2,hrv:0,loss:1},order:[...cards], hidden:[], metrics:signals.slice(0,4), density:'standard', days:1,
   folded:false, collapsed:[], remember:true, reduce:false
 });
@@ -32,10 +34,13 @@ const allowed = <T>(raw:unknown,keys:T[]):T[] =>
   Array.isArray(raw) ? [...new Set(raw.filter(key=>keys.includes(key)))] : [];
 export function sanitize(raw?:Partial<Preference>|null):Preference {
   const option=(raw:unknown,fallback:number)=>typeof raw==='number'&&[0,1,2,3].includes(raw)?raw:fallback;
+  const minute=(v:unknown,choices:number[],fallback:number)=>typeof v==='number'&&choices.includes(v)?v:fallback;
   const keys=allowed(raw?.order,cards);
   const hidden=allowed(raw?.hidden,cards);
   const metrics=allowed(raw?.metrics,signals).slice(0,4);
   return {
+    timing:{before:minute(raw?.timing?.before,[30,60,75,90,120],75),after:minute(raw?.timing?.after,[45,60,90,120,180],120),
+      wake:minute(raw?.timing?.wake,[45,60,90,100,120],100),evening:minute(raw?.timing?.evening,[1080,1140,1200,1260,1320],1200)},
     auto:raw?.auto===true,detail:{bb:option(raw?.detail?.bb,2),hrv:option(raw?.detail?.hrv,0),loss:option(raw?.detail?.loss,1)},
     order:keys.concat(cards.filter(k=>!keys.includes(k))),
     hidden:hidden.length===cards.length?[]:hidden,

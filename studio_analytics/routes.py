@@ -60,6 +60,18 @@ def create_router(core,detail_loader=None,detail_paths=None):
     def check(end):
         if end>core.iso_today(): raise HTTPException(422,'Razdoblje ne može završiti u budućnosti.')
 
+    @router.get('/overview-archive')
+    def overview_archive(response: Response):
+        from .overview_archive import maintain
+        response.headers['Cache-Control'] = 'private, no-store'
+        return maintain(core)
+
+    @router.post('/overview-archive')
+    def repair_overview_archive(response: Response):
+        from .overview_archive import maintain
+        response.headers['Cache-Control'] = 'private, no-store'
+        return maintain(core, repair=True)
+
     @router.get('/health')
     def health(start:date,end:date,metrics:str='hrv,restingHeartRate,sleepSeconds'):
         check(end)

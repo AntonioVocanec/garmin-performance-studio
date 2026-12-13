@@ -6,7 +6,9 @@
   import {trainingSummary,calendar,planChoices,headerDay} from './trainingV1';
   import type {OverviewTraining} from '../lib/overviewTraining';
   import Mark from './Mark.svelte';
-  import {observe,situation,draftDays} from './day13';
+  import {observe,situation,restoreSnapshot,type Observation} from './day13';
+  import {draftDays,scopeOf,persist,saved,forget,vaultReset} from './vault132';
+  import ArchiveStatus from './ArchiveStatus.svelte';
   import {sweatLoss} from './sweat';
   import {shift,changeDate,forecast} from './day';
   import {forecastDay,hourAt} from './trainingV1Weather';
@@ -14,7 +16,7 @@
   import {trend,coverageLabel} from './personal13';
   import V1Ridge from './V1Ridge.svelte';
 
-  let {s,h,t,time,write}:{s:Snapshot;h:OverviewHealth;t:OverviewTraining;time:string;write:()=>void}=$props();
+  let {s,h,t,time,write,timing}:{timing:import('./presentation').Preference['timing'];s:Snapshot;h:OverviewHealth;t:OverviewTraining;time:string;write:()=>void}=$props();
   const day=$derived(s.payload.date);
   const future=$derived(day>s.today);
   const past=$derived(day<s.today);
@@ -25,12 +27,62 @@
   const plan=$derived(plans[0]);
   const rest=$derived(!plans.length&&$calendar.date===day&&headerDay($calendar)?.planCoverage==='complete');
   const measures=$derived([['sleep',h.totalSeconds],['hrv',h.hrvLastNight],['rhr',h.restingHeartRate]] as const);
-  const moment=$derived(situation(s,t,plans,time,rest));
+  const moment=$derived(situation(s,t,plans,time,rest,timing));
   const part=$derived(moment.label);
   const tomorrow=$derived(planChoices(t,$calendar).find(p=>p.date===shift(day,1)));
   const loss=$derived(sweatLoss(s.payload));
   let revision=$state(0);
-  const observation=$derived.by(()=>{void revision;return observe(s,h.bodyBattery)});
+  const scope=$derived(scopeOf(s));
+  const minutesAsleep=$derived(h.totalSeconds!=null?Math.round(h.totalSeconds/60):null);
+  const observation=$derived.by(()=>{
+    void revision;void $vaultReset;
+    return observe(s,h.bodyBattery,false,[],minutesAsleep,h.hrvLastNight);
+  });
+  const changed=$derived(plans.filter(p=>p.source?.changed&&!observation.marked.includes(p.key)));
+  let token=$state<string|null>(null),loaded=$state(false),local=$state(false),saving=$state(false);
+  let storageMessage=$state('');
+  const slot=$derived('seen/'+day);
+  $effect(()=>{
+    void $vaultReset;
+    const id=scope,key=slot;
+    let cancelled=false;
+    loaded=false;local=false;token=null;started='';
+    void saved<Observation>(id,key).then(data=>{
+      if(cancelled)return;
+      if(data){restoreSnapshot(id+'/'+day,data.value);token=data.token;revision++}
+      local=!!id;loaded=true;
+    }).catch(()=>{if(!cancelled)loaded=true});
+    return ()=>{cancelled=true};
+  });
+  let started=$state('');
+  $effect(()=>{
+    if(loaded&&observation.valid&&started!==observation.key&&$vaultReset===0){
+      started=observation.key;
+      if(!token&&!observation.changes.length)void mark(false);
+    }
+  });
+  async function mark(ack:boolean){
+    if(saving||!loaded||!observation.valid)return;
+    saving=true;
+    const snap=observe(s,h.bodyBattery,false,ack?changed.map(p=>p.key):[],minutesAsleep,h.hrvLastNight);
+    const id=scope;
+    try{
+      if(local)token=await persist(id,slot,snap.current,token);
+      if(scope!==id)return;
+      restoreSnapshot(snap.key,snap.current);revision++;
+      storageMessage=ack?'Promjene su označene kao pregledane.':'';
+    }catch{
+      local=false;
+      restoreSnapshot(snap.key,snap.current);revision++;
+      storageMessage='Druga kartica ili ograničenje pohrane spriječili su spremanje. Promjene vrijede u ovoj sesiji.';
+    }finally{saving=false}
+  }
+  let confirmClear=$state(false);
+  async function clearPrivate(){
+    try{await forget();storageMessage='Lokalne skice i pregledane promjene su uklonjene.'}
+    catch{storageMessage='Brisanje nije uspjelo. Provjeri dozvole preglednika.'}
+    confirmClear=false;
+  }
   const emphasis=$derived(['before','between','wake'].includes(moment.key)&&moment.upcoming);
   const conditions=$derived(moment.upcoming&&!/\b(treadmill|indoor|dvorana|traka)\b/i.test(moment.upcoming.title)?
     hourAt(forecastDay($forecast,day),moment.upcoming.time):null);
@@ -39,9 +91,8 @@
   }));
   const priority=$derived([
     !future&&(loss.partial||loss.stale||!t.available||t.partial||s.payload.sources?.activities?.pending)?'Provjeri izvore · '+loss.status:!future&&oldMeasurements?'Dio mjerenja nedostaje ili je stariji':'',
-    plans.some(p=>p.source?.changed)?'Runna · promjena plana':'',
-    link?.needsReview?'Potvrdi vezu aktivnosti i plana':'',
-    moment.upcoming&&!future&&!past?'Preostaje · '+moment.upcoming.title+' u '+moment.upcoming.time:'',
+    changed.length?'Runna · promjena plana':'',
+    moment.upcoming&&!future&&!past&&!emphasis?'Preostaje · '+moment.upcoming.title+' u '+moment.upcoming.time:'',
     !future&&measures.some(([key,v])=>{const r=reference(s,key);return r&&v!=null&&(v<r.low||v>r.high)})?'Mjerenje izvan osobnog raspona':'',
     $draftDays.includes(day)?'Nedovršena skica dnevnika':$draftDays.length?'Skica s drugog datuma':''
   ].filter(Boolean));
@@ -51,9 +102,13 @@
   const hasEntry=$derived($checkIn?.date===day&&$checkIn.entry);
   const heading=$derived.by(()=>{
     if (link?.needsReview) return 'Provjeri vezu s planom';
+    if(moment.key==='before'&&moment.next===moment.now)return 'Vrijeme je za trening';
     if(moment.key==='before')return 'Još '+(moment.next!-moment.now)+' min do treninga';
     if(moment.key==='between')return 'Još jedan trening danas';
+    if(moment.key==='wake'&&h.totalSeconds)return 'San · '+duration(h.totalSeconds);
+    if(moment.key==='after'&&moment.training.length>1)return 'Završeno treninga · '+moment.training.length;
     if (t.actualKm) return 'Otrčano '+fmt(t.actualKm,' km',2);
+    if(moment.key==='rest')return 'Danas bez planiranog treninga';
     if (t.activities.length) return 'Zabilježene aktivnosti · '+t.activities.length;
     if (plan?.km) return (past?'Planirano ': 'Na rasporedu ')+fmt(plan.km,' km',2);
     if (plan) return plan.title;
@@ -68,10 +123,11 @@
     const planHint=plan ? (past?'U planu je bio trening ': 'U planu je ')+plan.title+(plan.time?' u '+plan.time:'')+'.' : '';
     const waiting=s.payload.sources?.activities?.pending;
     const warning=waiting?'Učitavam dnevne aktivnosti…':!t.available||t.partial?'Zapisi o aktivnostima su nepotpuni.':'';
+    if(moment.key==='wake')return [h.bodyBattery!=null?'Body Battery '+fmt(h.bodyBattery)+'.':'',planHint|| (rest?'Danas nema planiranog treninga.':''),warning].filter(Boolean).join(' ')||'Provjeri jutarnja mjerenja.';
     if(moment.key==='rest')return [h.bodyBattery!=null?'Body Battery '+fmt(h.bodyBattery)+'.':'',s.movement?.steps!=null?fmt(s.movement.steps,' koraka.'):'',tomorrow?'Sutra · '+tomorrow.title:''].filter(Boolean).join(' ')||'Provjeri oporavak i kretanje.';
     if (emphasis&&moment.key!=='wake')return [link?.text|| (t.actualKm?fmt(t.actualKm,' km',2)+' ostvareno.':''),emphasis.title+' u '+emphasis.time+'.',conditions?.temp!=null?'Prognoza · '+fmt(conditions.temp,' °C')+'.':'',warning].filter(Boolean).join(' ');
     if(moment.key==='evening'&&tomorrow)return [link?.text,'Sutra · '+tomorrow.title+' '+tomorrow.time,warning].filter(Boolean).join(' ');
-    if(moment.key==='after'&&loss.ml!=null)return [link?.text,duration(t.activities.reduce((total,a)=>total+(a.seconds||0),0))+' · Procjena znojenja '+loss.label+'.',warning].filter(Boolean).join(' ');
+    if(moment.key==='after'&&loss.ml!=null)return [link?.text,duration(moment.training.reduce((total,a)=>total+(a.seconds||0),0))+' treninga · Dnevna procjena znojenja '+loss.label+'.',warning].filter(Boolean).join(' ');
     if (link) return [link.text,warning].filter(Boolean).join(' ');
     if (waiting) return warning;
     if (!t.available||t.partial) return [planHint,'Zapisi o aktivnostima su nepotpuni.'].filter(Boolean).join(' ');
@@ -128,10 +184,11 @@
       <button class="v1-link" onclick={()=>{info.close();changeDate(d)}}>Otvori dan sa skicom · {d}</button>
     {/each}
     {#each priority as item}<p>{item}</p>{/each}
-    {#if observation.changes.length}
-      <h3>Od posljednjeg otvaranja · ova sesija</h3>
+    {#if observation.changes.length||changed.length}
+      <h3>Od posljednje potvrde{local?'':' · ova sesija'}</h3>
+      {#each changed as p}<p>Runna · {p.title} · {p.time||'Bez satnice'}{p.km!=null?' · '+fmt(p.km,' km',2):''}</p>{/each}
       {#each observation.changes as text}<p>{text}</p>{/each}
-      {#if observation.valid}<button class="v1-link" onclick={()=>{observe(s,h.bodyBattery,true);revision++}}>Označi pregledano</button>{/if}
+      {#if observation.valid}<button class="v1-link" disabled={!loaded||saving} onclick={()=>mark(true)}>Označi pregledano</button>{/if}
     {/if}
     {#if !future}
       {#if s.insight?.copy && primary!==s.insight.copy}<p>{s.insight.copy}</p>{/if}
@@ -152,6 +209,16 @@
         </button>
       {/each}
     {/if}
+    <ArchiveStatus {s}/>
+    <h3>Privatnost na ovom uređaju</h3>
+    <p>{local?'Pregledane promjene čuvaju se šifrirano do 14 dana u ovom pregledniku.':'Promjene se prate unutar ove sesije.'} Brisanje uklanja sve lokalne skice i usporedbe na ovoj adresi. Spremljeni dnevnik ostaje u aplikaciji.</p>
+    {#if confirmClear}
+      <button class="v1-link" onclick={clearPrivate}>Potvrdi brisanje lokalnih podataka</button>
+      <button class="v1-link" onclick={()=>confirmClear=false}>Odustani</button>
+    {:else}
+      <button class="v1-link" onclick={()=>confirmClear=true}>Obriši lokalne skice i usporedbe</button>
+    {/if}
+    {#if storageMessage}<p role="status">{storageMessage}</p>{/if}
     <p>Plan dolazi iz Runne, a mjerenja i aktivnosti iz Garmina. Vrijeme dohvata označava posljednji uspješan dohvat među izvorima. Pojedini uzorci mogu biti stariji.</p>
   </div>
 </dialog>

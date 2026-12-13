@@ -30,5 +30,5 @@ export function sweatLoss(payload:DashboardPayload){
   const summary=label+(status==='Garmin'?'':' · '+status);
   const center=ml==null?'—':(partial?'≥':'')+fmt(ml);
   const scale=ml==null?null:Math.max(1,Math.ceil(ml/1000))*1000;
-  return {incomplete:!!incomplete,history:valid&&Array.isArray(day.history)?day.history:[],entries,ml,count,covered,partial,label,scale,status,stale,summary,center};
+  return {valid:!!valid,incomplete:!!incomplete,history:valid&&Array.isArray(day.history)?day.history:[],entries,ml,count,covered,partial,label,scale,status,stale,summary,center};
 }

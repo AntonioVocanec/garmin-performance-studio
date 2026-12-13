@@ -7,6 +7,8 @@
   import {hhmm} from './signalsV1';
   import {connectTraining,calendar,planChoices,pickedPlan,headerDay,durationRange} from './trainingV1';
   import {situation,arrange} from './day13';
+  import {scopeOf} from './vault132';
+  import {watchArchive} from './archive132';
   import V1Journal from './V1Journal.svelte';
   import V1Preferences from './V1Preferences.svelte';
   import V1Summary from './V1Summary.svelte';
@@ -22,6 +24,9 @@
 
   let {s,h}:{s:Snapshot;h:OverviewHealth}=$props();
   const day=$derived(s.payload.date);
+  const scope=$derived(scopeOf(s));
+  const monitor=$derived(scope&&day===s.today&&!s.payload.continuation&&!s.payload.continuationDeferred?day:'');
+  $effect(()=>{if(monitor)return watchArchive(monitor)});
   const t=$derived(overviewTraining(s.payload,s.today,$archived));
   const future=$derived(day>s.today);
   const media=window.matchMedia(layoutQuery);
@@ -43,12 +48,12 @@
     return true;
   };
   const titleOf=(key:Card)=>future&&key==='tijek'?'Raspored dana':catalog[key][0];
-  const initialMode=untrack(()=>situation(s,t,agenda,time,!agenda.length&&s.payload.sources?.runna?.ok===true).key);
+  const initialMode=untrack(()=>situation(s,t,agenda,time,!agenda.length&&s.payload.sources?.runna?.ok===true,profile.timing).key);
   const order=$derived(profile.auto?arrange(profile.order,initialMode):profile.order);
   let goals=$state<V1Goals>();
   const visible=$derived(order.filter(k=>eligible(k)&&(!profile.hidden.includes(k)||revealed.includes(k))));
   let editor:V1Preferences;
-  let journal:V1Journal;
+  let journal=$state<V1Journal>();
   let menu:HTMLDialogElement;
   let note=$state('');
   let dismiss:number;
@@ -121,10 +126,15 @@
     window.addEventListener('overview:jump',reveal);
     window.addEventListener('overview:more',more);
     window.addEventListener('overview:fold',foldBar);
-    const timer=window.setInterval(()=>time=hhmm(Date.now()),15000);
+    const updateTime=()=>time=hhmm(Date.now());
+    document.addEventListener('visibilitychange',updateTime);
+    window.addEventListener('pageshow',updateTime);
+    const timer=window.setInterval(updateTime,15000);
     const key=cards.find(k=>location.hash==='#'+catalog[k][2]);
     if(key)jump(key);
     return ()=>{
+      document.removeEventListener('visibilitychange',updateTime);
+      window.removeEventListener('pageshow',updateTime);
       clearInterval(timer);clearTimeout(dismiss);
       document.removeEventListener('click',rememberTrigger,true);
       media.removeEventListener('change',resize);
@@ -164,7 +174,7 @@
         </button>
         <article class="v1-body" id={id+'-panel'} aria-label={title} hidden={closed}>
           {#if key==='sazetak'}
-            <V1Summary {s} {h} {t} {time} write={()=>journal.open()}/>
+            <V1Summary {s} {h} {t} {time} timing={profile.timing} write={()=>journal?.open()}/>
             {#if !future}<V1Signals {s} detail={profile.detail} openLoss={async()=>{if(!visible.includes('ciljevi')||profile.collapsed.includes('ciljevi')){window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'ciljevi',nav:true}}));await tick()}goals?.showLoss()}} metrics={profile.metrics} days={profile.days}/>{/if}
           {:else if key==='trening'}<V1Plan {s}/>
           {:else if key==='tjedan'}<V1Week {s} {time}/>
@@ -217,7 +227,7 @@
     {/each}
   </div>
   <V1Preferences bind:this={editor} {profiles} current={device} {persisted} save={apply}/>
-  <V1Journal bind:this={journal} date={day} {notify}/>
+  {#key scope}<V1Journal bind:this={journal} date={day} {scope} {notify}/>{/key}
   <dialog class="v1-sheet" bind:this={menu} aria-labelledby="v1-more-heading">
     <header class="v1-modal-head"><h2 id="v1-more-heading">Sve kartice i detalji</h2><button class="v1-icon" aria-label="Zatvori popis" onclick={()=>menu.close()}><Mark name="close"/></button></header>
     <div class="v1-modal-body v1-more">

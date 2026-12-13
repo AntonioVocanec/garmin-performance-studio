@@ -16,6 +16,10 @@
   let feedback=$state('');
   let source=$state<Card|null>(null);
   let target=$state<Card|null>(null);
+  const periods=[
+    ['wake','Nakon buđenja',[45,60,90,100,120]],['before','Prije treninga',[30,60,75,90,120]],
+    ['after','Nakon treninga',[45,60,90,120,180]],['evening','Večernji sažetak',[1080,1140,1200,1260,1320]]
+  ] as const;
   const options = [
     ['remember','Zapamti sklopljene kartice','Zadrži sklopljene i otvorene kartice pri povratku.'],
     ['folded','Sklopi navigaciju Pregleda','Ostavi dostupne glavne tabove aplikacije.'],
@@ -116,6 +120,15 @@
           </label>
         {/each}
       {:else}
+        <h3>Ritam dnevnog sažetka</h3>
+        {#each periods as [key,title,values]}
+          <label class="row config">{title}
+            <select style="padding:9px;background:#10252c;color:inherit;border-radius:8px" data-timing={key} bind:value={profile.timing[key]}>
+              {#each values as n}<option value={n}>{key==='evening'?n/60+':00':n+' min'}</option>{/each}
+            </select>
+          </label>
+        {/each}
+        <p>Za trening bez satnice nema odbrojavanja. Završeni trening ima prednost pred večernjim sažetkom.</p>
         {#each options as [key,title,description]}
           <div class="row config">
             <b>{title}<small>{description}</small></b>
