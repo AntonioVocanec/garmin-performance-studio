@@ -25,7 +25,7 @@ for (const width of [320, 390, 836, 1440]) {
     const order = await overview.locator(':scope > [data-nav-group]').evaluateAll(
       items => items.map(item => item.getAttribute("data-nav-group")),
     );
-    expect(order).toEqual(['overview-today', 'activity-goals', 'training-plan', 'health-overview']);
+    expect(order).toEqual(['overview-today', 'activity-goals', 'training-plan', 'health-overview', 'overview-details']);
     const cards = overview.locator('#daily-signals .today-hero-kicker');
     await expect(cards).toHaveText(['San', 'Body Battery', 'Noćni HRV', 'Puls u mirovanju']);
     const signalColumns = await page.locator('#daily-signals').evaluate(element => getComputedStyle(element).gridTemplateColumns.split(' ').length);
@@ -200,7 +200,7 @@ test('shows the Runna plan for the hovered or focused forecast day', async ({ pa
 });
 
 
-test('daily signals ignore a delayed date and link to the matching Lab details', async ({ page }) => {
+test('daily signals ignore a delayed date and link to the matching Overview details', async ({ page }) => {
   await mockDashboardApi(page);
   await page.clock.setFixedTime(new Date(response.updatedAt));
   let release = () => {};
@@ -242,7 +242,7 @@ test('daily signals ignore a delayed date and link to the matching Lab details',
 });
 
 
-test('daily and weekly sleep links select Sleep even after another Lab tab was active', async ({page}) => {
+test('daily and weekly sleep links select Sleep even after another recovery tab was active', async ({page}) => {
   await mockDashboardApi(page);
   await page.goto('/');
   const overview = page.getByRole('tab', {name:'Pregled', exact:true});

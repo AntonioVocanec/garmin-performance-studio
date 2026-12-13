@@ -14,6 +14,8 @@ import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLab
 import { delayedDayFeedback } from "../lib/dayLoading";
 import { whenDashboardView } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
+import {daily, skin, checkIn} from '../overview/day';
+import {mountOverview} from '../overview/mount';
 
 function batteryFetchNote(history) {
   const value = Date.parse(history.fetchedAt);
@@ -138,6 +140,7 @@ const renderWeeklyVolume=chartRenderer('renderWeeklyVolume');
 const renderHeartRateZoneComparison=chartRenderer('renderHeartRateZoneComparison');
 
 export function startLegacyDashboard(initial, initialGate, takeLinkedRun) {
+  whenDashboardView("overview",mountOverview);
 const $=id=>document.getElementById(id), dateInput=$("date");
   const chartColors={cyan:"#69d7ef",blue:"#78bce8",sky:"#8eb0ee",violet:"#b9a2fa",plum:"#c79be8",slate:"#91aebb",teal:"#5bb6d0"};
   // The navigation shell owns the selected date, including during module import.
@@ -386,12 +389,16 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const batteryFormatter=value=>num(value,0);batteryFormatter.label="Body Battery";
     $("health-weekly-range").textContent=`${fmtIsoDay(recentStart)}–${fmtIsoDay(end)}`;
     $("health-weekly-trends").innerHTML=[compare(weekly.sleep,hoursFormatter),compare(weekly.hrv,numberFormatter," ms","lab-recovery-panel-baseline"),compare(weekly.rhr,rhrFormatter," bpm","lab-recovery-panel-baseline"),compare(weekly.battery,batteryFormatter,"","body-battery-day")].join("");
+    return {title:insightTitle,copy:insightCopy,hrv:hrvMeaning?hrvMeaning+nightNote:"",status:hrvStatusLabel,
+      sleepMedian:sleepBase?.value??null,hrvMedian:hrvBase?.value??null,restingMedian:rhrBase?.value??null,
+      week:!$("hero-weekly-link").hidden};
   };
   let skinTemperatureController=null;
   const skinDeviation=value=>value==null||!Number.isFinite(Number(value))?"—":`${Number(value)>0?"+":Number(value)<0?"−":""}${num(Math.abs(Number(value)),1)} °C`;
   const loadSkinTemperature=async(target,forceRefresh=false)=>{
     skinTemperatureController?.abort();
     latestSkinTemperature=null;
+    skin.set(null);
     const controller=new AbortController();skinTemperatureController=controller;
     const chart=$("skin-temperature-chart");
     $("skin-temperature-date").textContent=fmtIsoDay(target);
@@ -409,6 +416,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       }
       const data=result.data||{},history=data.history||[],available=Number(data.nightsAvailable)||0,current=data.currentDeviationC;
       latestSkinTemperature=data;
+      skin.set({...data,partial:result.partial});
       $("skin-temperature-period").textContent=`${fmtDate(data.periodStart)} – ${fmtDate(data.periodEnd)}`;
       $("skin-temperature-current").textContent=skinDeviation(current);
       $("skin-temperature-current-note").textContent=current==null?"Nema noćnog mjerenja za odabrani datum.":`${fmtIsoDay(target)} · noćni zapis`;
@@ -560,6 +568,11 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("gear-active-list").innerHTML="";$("race-predictions-grid").innerHTML='<div class="loading">Učitavam procjene…</div>';
     $("personal-records-grid").innerHTML='<div class="loading">Učitavam Garminove rekorde…</div>';
     $("weight-latest").textContent="—";$("ecg-rhythm").textContent="Učitavam ECG očitanja…";
+    $("weight-date").textContent="—";$("weight-change").textContent="";$("weight-context").textContent="Učitavam vaganja…";
+    $("weight-history").replaceChildren();disposeChartsInside($("weight-chart"));$("weight-chart").replaceChildren();
+    $("ecg-count").textContent="Garmin Connect";$("ecg-date").textContent="";
+    $("ecg-heart-rate").textContent="—";$("ecg-hrv").textContent="—";$("ecg-sample-count").textContent="";
+    disposeChartsInside($("ecg-waveform-chart"));$("ecg-waveform-chart").replaceChildren();
     try{
       const result=await getGarminProfile(target,forceRefresh,controller.signal);
       if(controller.signal.aborted||dateInput.value!==target){
@@ -1497,6 +1510,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   });
   const renderJournal=data=>{
     if(data?.date!==dateInput.value)return;
+    checkIn.set({date:data.date,entry:data.entry??null});
     if (journalSection.dataset.date !== data.date) {
       $("life-event-form").reset();
       $("life-event-status").textContent="";
@@ -1555,7 +1569,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   };
   function renderOverview(payload) {
     const n=payload.normalized||{}, r=n.recovery||{}, sources=payload.sources||{};
-    const future=payload.date>zagrebToday();
+    const today=zagrebToday(),future=payload.date>today;
+    let movement=null,insight=null,calories=null;
     $("dashboard-view-overview").toggleAttribute("data-future",future);
     $("hero-plan-link").hidden=!future;
     $("activity-goals").querySelector(".section-note").textContent=future
@@ -1568,8 +1583,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       $("hero-weekly-link").hidden=true;
       $("hero-check-in-link").hidden=true;
     }else{
-      const movement=overviewActivity(payload.date,r,n.dailySummary||{},sources.dailySummaries);
-      renderHealthOverview(payload,movement);
+      movement=overviewActivity(payload.date,r,n.dailySummary||{},sources.dailySummaries);
+      insight=renderHealthOverview(payload,movement);
+      if(sources.dailySummaries?.ok!==false&&(!n.dailySummary?.date||n.dailySummary.date===payload.date))
+        calories=calorieBreakdown(n.dailySummary||{},payload.date);
       renderActivityGoals(movement,n.dailySummary||{},payload.date);
       renderTrainingWeek(payload);
     }
@@ -1578,7 +1595,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("last-updated").textContent=timestamps.length ? "Zadnji dohvat · "+new Date(Math.max(...timestamps)).toLocaleString("hr-HR",{day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}) : "";
     $("api-status").innerHTML='<i class="dot"></i>Garmin povezan';$("api-status").className="status";const sourceVals=Object.values(sources).filter(x=>x.configured!==false),good=sourceVals.filter(x=>x.ok&&!x.partial).length;if(!hasGarminSources(payload)){$("api-status").textContent="Garmin trenutačno nije dostupan";$("api-status").className="status error"}renderSourceAvailability(sources);$("data-quality").textContent=`${good}/${sourceVals.length} izvora`;
     renderSchedule(n.runnaSchedule,sources.runnaCalendar?.fetchedAt);
+    daily.set({payload,today,movement,calories,insight});
     renderBaseline(n,r,n.sleep||{});
+    prepareSection("overview-details",payload,()=>renderOverviewDetails(payload));
   }
   const deferredSections=new Map();
   function prepareSection(id, payload, render) {
@@ -1631,8 +1650,22 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
 
 
   }
-  function renderLab(payload) {
+  function renderOverviewDetails(payload) {
     const n=payload.normalized||{}, r=n.recovery||{}, s=n.sleep||{}, d=n.sleepDebt||{}, t=n.training||{}, sources=payload.sources||{};
+    // Future days can carry a historical Garmin snapshot. Keep the date controls
+    // and source list usable without representing those readings as observations.
+    const future=payload.date>zagrebToday();
+    for (const grid of $("overview-details").querySelectorAll(".lab-recovery-grid, #skin-temperature, #garmin-measurements, #advanced-analytics-disclosure-content")) {
+      let note=grid.previousElementSibling;
+      if(!note?.classList.contains("overview-future-note")){
+        note=document.createElement("p");
+        note.className="overview-future-note quiet";
+        grid.before(note);
+      }
+      note.textContent="Za "+fmtIsoYearDay(payload.date)+" još nema mjerenja.";
+      note.hidden=!future;
+      grid.hidden=future;
+    }
     const sleepTime=duration(s.totalSeconds), hrv=r.hrvLastNight, hs=n.healthSnapshot||{};
     const dayCalories=calorieBreakdown(n.dailySummary||{},payload.date);
     prepareSection("advanced-analytics-disclosure",payload,()=>{
@@ -1641,7 +1674,6 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       renderZoneComparison(t,sources.activities);
       renderDynamics(t,payload.range,sources.activities);
     });
-    renderBaseline(n,r,s);
     const debt=d.debtSeconds;
     $("sleep-debt").textContent=debt==null?"—":duration(debt);
     $("debt-source").textContent=`${num(d.daysAvailable)}/${num(d.daysExpected||14)} noći · prozor`;
@@ -1777,16 +1809,22 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   const dayMessage=dayNotice.querySelector("[role=status]");
   const retryDay=dayNotice.querySelector("button");
   const dashboardPanels=shell.querySelectorAll(".dashboard-view:not(#dashboard-view-nutrition)");
-  const renderers={overview:renderOverview,performance:renderTraining,lab:renderLab};
+  // Results use their own archive and ECG uses the Garmin profile, independently of daily metrics.
+  const renderers={overview:renderOverview,performance:renderTraining,lab:()=>{}};
   const presented=new Map();
   const secondaryDates=new Map();
   const secondaryReadAt=new Map();
   let activeTarget=null;
   function loadSecondary(view, target, force=false) {
     const jobs=[];
-    if(view==="overview" || view==="lab")jobs.push(["skin",loadSkinTemperature]);
-    if(view==="performance" || view==="lab")jobs.push(["profile",loadGarminProfile]);
-    if(view==="lab")jobs.push(["journal",loadJournal]);
+    // A masked journal from a closed disclosure cannot satisfy a later return
+    // to the same date from the dashboard cache.
+    if(secondaryDates.get("journal")!==target)secondaryDates.delete("journal");
+    const detailsVisible=view==="overview" && $("overview-details").open;
+    const concept=$("dashboard-view-overview").hasAttribute("data-concept") || new URLSearchParams(location.search).has("pregled");
+    if(view==="overview")jobs.push(["skin",loadSkinTemperature]);
+    if(view==="performance" || view==="lab" || (detailsVisible && $("measurements-disclosure").open))jobs.push(["profile",loadGarminProfile]);
+    if((view==="overview" && concept) || (detailsVisible && ($("journal-sources-disclosure").open || $("advanced-analytics-disclosure").open)))jobs.push(["journal",loadJournal]);
     for(const [key,read] of jobs) {
       const ttl=key==="skin"?300_000:key==="profile"?3_600_000:Infinity;
       if(!force && secondaryDates.get(key)===target && Date.now()-secondaryReadAt.get(key)<ttl)continue;
@@ -2271,6 +2309,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   });
   function flushVisibleCharts(){for(const id of pendingCharts.keys())flushChart(id)}
   document.addEventListener("toggle",event=>{
+    if(event.target.open && shell.dataset.activeView==="overview" &&
+        ["overview-details","measurements-disclosure","journal-sources-disclosure","advanced-analytics-disclosure"].includes(event.target.id)){
+      loadSecondary("overview",dateInput.value);
+    }
     if(event.target.id==="advanced-analytics-disclosure" && event.target.open)renderCorrelationEngine();
     flushVisibleCharts();
   }, true);

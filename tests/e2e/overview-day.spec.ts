@@ -75,7 +75,7 @@ test('open training and segmented instructions fit narrow and wide layouts',asyn
  }
 });
 
-test('previous-day recovery uses only matching watch ratings and leaves technical details in Lab',async({page},info)=>{
+test('previous-day recovery uses only matching watch ratings and keeps technical details outside the summary',async({page},info)=>{
  await page.setViewportSize({width:390,height:844});
  await mockDashboardApi(page);
  let prior='',reads=0;

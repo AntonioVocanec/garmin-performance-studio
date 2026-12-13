@@ -1,7 +1,7 @@
 import {test, expect} from '@playwright/test';
 import {mockDashboardApi,dashboardPayload} from './fixtures';
 
-test('one prior night preserves the reading in the overview and laboratory',async({page})=>{
+test('one prior night preserves the reading in the overview and its details',async({page})=>{
   await mockDashboardApi(page);
   await page.route('**/api/dashboard**',async route=>{
     const day=new URL(route.request().url()).searchParams.get('date')!;
@@ -14,8 +14,7 @@ test('one prior night preserves the reading in the overview and laboratory',asyn
   await page.goto('/');
   await expect(page.locator('#today-hrv')).toHaveText('55 ms');
   await expect(page.locator('#today-hrv-context')).toContainText('1 od potrebnih 7');
-  await page.getByRole('tab',{name:'Laboratorij',exact:true}).click();
-  await page.locator('#lab-recovery-tab-baseline').click();
+  await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
   await expect(page.locator('#baseline-hrv')).toContainText('55 ms');
   await expect(page.locator('#baseline-hrv-delta')).toContainText('1 od potrebnih 7');
 });

@@ -8,8 +8,7 @@ test('health history loads a real selected range and exposes gaps and coverage o
   const q=new URL(route.request().url()).searchParams;const start=q.get('start')!,end=q.get('end')!,metric=q.get('metrics')!;ranges.push(start);
   await route.fulfill({json:{ok:true,start,end,rows:[{date:start,[metric]:50,observations:{}},{date:end,[metric]:null,observations:{}}],coverage:{[metric]:{label:'HRV',unit:'ms',source:'Synthetic Garmin',days:1,expectedDays:365,fetchedDays:365,availableStart:start,availableEnd:start,missingDates:[],stale:false}}}});
  });
- await page.goto('/');await page.getByRole('tab',{name:'Laboratorij',exact:true}).click();
- await page.locator('#lab-recovery-tab-baseline').click();await page.locator('#health-history-panel > summary').click();
+ await page.goto('/');await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();await page.locator('#health-history-panel > summary').click();
  await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('365');
  await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');
  await expect.poll(()=>ranges.length).toBeGreaterThan(0);
@@ -263,7 +262,7 @@ test('late health history responses cannot overwrite a newer range',async({page}
   await new Promise(resolve=>setTimeout(resolve,count===365?20:250));
   await route.fulfill({json:{ok:true,start,end,rows:[{date:start,[metric]:60,observations:{}}],coverage:{[metric]:{label:'HRV',unit:'ms',source:'Synthetic',days:1,expectedDays:count,fetchedDays:count,missingDates:[],availableStart:start,availableEnd:start,stale:false}}}}).catch(()=>{});
  });
- await page.goto('/');await page.getByRole('tab',{name:'Laboratorij',exact:true}).click();await page.locator('#lab-recovery-tab-baseline').click();await page.locator('#health-history-panel > summary').click();
+ await page.goto('/');await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();await page.locator('#health-history-panel > summary').click();
  await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('90');await page.getByLabel('Razdoblje zdravstvene povijesti').selectOption('365');
  await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');await page.waitForTimeout(350);await expect(page.locator('#health-history-panel')).toContainText('1/365 dana s mjerenjem');
 });

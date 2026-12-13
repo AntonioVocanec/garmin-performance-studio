@@ -207,7 +207,7 @@ test('a late check-in cannot expose or save the preceding date while the dashboa
   delayed = true;
   await input.fill(first);
   try {
-    await expect(page.locator('#dashboard-view-lab')).toHaveAttribute('aria-busy','false');
+    await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('aria-busy','false');
     await expect(checkIn).toHaveAttribute('aria-busy','true');
     await expect(page.locator('#journal-notes')).toBeHidden();
   } finally { hold.release(); }

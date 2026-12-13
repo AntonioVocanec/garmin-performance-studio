@@ -49,7 +49,7 @@ for (const [width,height] of [[320,740],[360,800],[390,844],[430,932],[768,1024]
   expect(await page.evaluate(()=>window.scrollY)).toBe(0);
   await expect(links.last()).toHaveAttribute('aria-current','location');
   await tabs.nth(1).click();await tabs.nth(0).click();
-  await expect(dock.getByRole('link',{name:'Oporavak',exact:true})).toHaveAttribute('aria-current','location');
+  await expect(dock.getByRole('link',{name:'Detalji',exact:true})).toHaveAttribute('aria-current','location');
   await expect.poll(()=>page.locator('#app-content').evaluate(e=>e.scrollHeight-e.scrollTop-e.clientHeight)).toBeLessThan(2);
   const rect=await dock.boundingBox();
   expect(rect!.y+rect!.height).toBeLessThanOrEqual(height);
@@ -105,7 +105,7 @@ test('enlarged labels and rotating the viewport keep navigation reachable',async
   for(const tab of await dock.getByRole('tab').all()) {
    expect(await tab.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   }
-  await dock.getByRole('link',{name:'Zone i izvori'}).click();
-  await expect(dock.getByRole('link',{name:'Zone i izvori'})).toBeInViewport({ratio:.98});
+  await dock.getByRole('link',{name:'Detalji'}).click();
+  await expect(dock.getByRole('link',{name:'Detalji'})).toBeInViewport({ratio:.98});
  }
 });

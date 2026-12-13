@@ -1,0 +1,44 @@
+/* Keep the optional tools light and avoid stacking card borders on small screens. */
+#overview-details > summary .section-disclosure-title {
+  font-size: 1rem;
+}
+#overview-details .overview-future-note[hidden],
+#overview-details .overview-future-note + [hidden] {
+  display: none !important;
+}
+#overview-details-content {
+  min-width: 0;
+  padding-bottom: .45rem;
+}
+#overview-details-content > .section-disclosure {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+#overview-details-content > .section-disclosure > summary {
+  padding-inline: .125rem;
+  min-height: 3.25rem;
+}
+#overview-details-content > .section-disclosure[open] > summary {
+  color: var(--cyan);
+}
+#overview-details-content .section-disclosure-content {
+  padding-inline: 0;
+}
+#overview-details :is(.lab-recovery-tab, .journal-actions .btn) {
+  min-height: 44px;
+}
+#overview-details :is(.section-head, .source-name, .source-state, .section-disclosure-heading) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  #overview-details-content > .section-disclosure > summary .section-note {
+    display: none;
+  }
+  #overview-details .source {
+    flex-wrap: wrap;
+  }
+}

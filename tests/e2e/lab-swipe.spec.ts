@@ -14,10 +14,15 @@ async function openSleepChart(page: Page) {
     await route.fulfill({ json: payload });
   });
   await page.goto('/#lab-recovery-panel-sleep');
+  // The deep link follows its anchor while cards above it are still loading.
+  // A real navigation key takes over scrolling before we position the chart.
+  await expect(page.locator('#lab-recovery-panel-sleep')).toBeInViewport();
+  await page.locator('#app-content').press('PageDown');
   await page.locator('#sleep-chart').scrollIntoViewIfNeeded();
   const label = page.locator('[data-chart-context-for="sleep-chart"] span').filter({ hasText: 'Medijan' });
   await expect(label).toBeVisible();
-  await label.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
+  await label.evaluate(el => el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
+  await expect(label).toBeInViewport({ratio: 1});
   return label;
 }
 
@@ -53,17 +58,26 @@ test('swiping the sleep panel keeps it aligned while content and subnavigation s
   const label = await openSleepChart(page);
   const root = page.locator('#app-content');
   const touch = await page.context().newCDPSession(page);
-  const box = (await label.boundingBox())!;
-  const y = box.y + box.height / 2;
-  await swipe(touch, 300, y, -230, 0);
+  const chartY = async () => {
+    await expect(label).toBeInViewport({ratio: 1});
+    const box = (await label.boundingBox())!;
+    return box.y + box.height / 2;
+  };
+  await swipe(touch, 300, await chartY(), -230, 0);
   expect(await root.evaluate(el => el.scrollLeft)).toBe(0);
   const top = await root.evaluate(el => el.scrollTop);
-  await swipe(touch, 220, y, -15, -140);
+  await swipe(touch, 220, await chartY(), -15, -140);
   await expect.poll(() => root.evaluate(el => el.scrollTop)).toBeGreaterThan(top);
   const strip = page.locator('.navigation-dock .quick-nav-links');
+  // Enlarge the five Overview shortcuts so the strip actually overflows.
+  await page.addStyleTag({content:'.quick-nav-links a {min-width:120px!important}'});
+  await expect.poll(() => strip.evaluate(el => el.scrollWidth-el.clientWidth)).toBeGreaterThan(0);
   const nav = (await strip.boundingBox())!;
-  await swipe(touch, 300, nav.y + nav.height / 2, -230, 0);
-  await expect.poll(() => strip.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+  const [left, range] = await strip.evaluate(el => [el.scrollLeft, el.scrollWidth-el.clientWidth]);
+  // The selected shortcut can already be aligned at the right edge.
+  const fromEnd = left > range/2;
+  await swipe(touch, fromEnd ? 60 : 300, nav.y + nav.height / 2, fromEnd ? 230 : -230, 0);
+  await expect.poll(() => strip.evaluate(el => el.scrollLeft).then(x => fromEnd ? left-x : x-left)).toBeGreaterThan(0);
   await expect(page.locator('#lab-recovery-tab-sleep')).toHaveAttribute('aria-selected', 'true');
   expect(await root.evaluate(el => el.scrollLeft)).toBe(0);
 });

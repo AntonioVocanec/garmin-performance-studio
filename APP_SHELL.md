@@ -1,6 +1,22 @@
 # App Shell i navigacija
 
-Razvojni kandidat polazi od GPS-20261210-decision-freshness-01 (izvor `23047b64f480`, verifikacija `7d597c97c7eb`). Postupak pregleda koristi izolirani servis, privremene SQLite baze i sintetičke odgovore.
+Koncepti Pregleda provjereni su na polazištu `2ace9ac` s postojećom Analizom trčanja. Postupak pregleda koristi izolirani servis, privremene SQLite baze i sintetičke odgovore.
+
+## Tri prikaza odabranog dana
+
+| Adresa | Redoslijed i namjena |
+|---|---|
+| `/?pregled=dan` | **A · Moj dan** otvara Garminov uvid i četiri signala. Ispod njih slijede Runna, prognoza, plan i izvedba, ciljevi te kretanje energije. |
+| `/?pregled=tijek` | **B · Tijek dana** prikazuje noć i ostvarene aktivnosti po vremenu, uz odvojen nadolazeći plan. Na širokom zaslonu desno je interaktivni graf Body Batteryja. |
+| `/?pregled=trening` | **C · Trening** otvara izvorne upute i prognozu za termin treninga, uz ostvareno trčanje i Garminovo opterećenje. |
+
+Bez parametra ostaje postojeći redoslijed Pregleda. Ispod signala u odjeljku **Još mjerenja** dostupne su nove metrike i poveznice na tri koncepta. Prebacivanje među A, B i C u istom dokumentu čuva odabrani datum. U konceptima prečaci Aktivnost i Trening vode na `day-movement` i `day-runna`. Stara sidra otvaraju sklopljene izvorne prikaze.
+
+Sve varijante dijele podatke za isti datum. Model `overviewHealth` odvaja izostanak mjerenja, zabilježenu nulu, djelomičan i stariji zapis. Podaci za san, stres, disanje, SpO₂, hidrataciju, katove, puls, energiju i VO₂ max stižu iz postojećeg odgovora za dan. Temperatura kože i dnevni upitnik koriste postojeća zasebna čitanja. Polje `normalized.overviewZones` dodaje vrijeme po zoni i broj trčanja s podatkom, za dan i sedam dana. Računa se prije nego postojeći zbirni prikaz pretvori izostale vrijednosti u nulu.
+
+`overviewTraining` odvaja aktualni raspored od arhiviranog plana i ostvarenih aktivnosti. Ako postoji termin, prognoza za Bjelovar uzima pripadajući sat. Za buduće dane prikazuju se plan i dostupna prognoza. Izvedba, uvjeti na ruti, prehrana i oporavak za konkretno trčanje otvaraju se kroz postojeći mehanizam `analyseRun` i sidro `run-analysis`. Prijenos uključuje ID, vrstu i datum odabranog trčanja. Drugi sportovi vode samo na svoje detalje.
+
+Stare adrese s prefiksom `lab-recovery-` otvaraju detalje Pregleda i čuvaju postojeće oznake stranica. Laboratorij sadrži nalaze i EKG pretrage. Arhiva nalaza dohvaća se tek nakon otvaranja Laboratorija.
 
 ## Karta alata i dubokih poveznica
 
@@ -10,26 +26,30 @@ ID u zadnjem stupcu može se dodati adresi iza znaka `#`. Poveznice na cijeli mo
 |---|---|---|
 | Pregled · Danas | Sažetak odabranog dana, san, Body Battery, noćni HRV, RHR, datumi, izvori i svježina | `overview-today`, `daily-signals` |
 | Pregled · Trening | Današnji trening, namjera i potvrda osjećaja, pravila, izvori i prethodni dani, datirani Runna plan, sljedeći i ostali treninzi, izvorne upute i lokalna prognoza | `training-plan`, `training-decision` |
-| Pregled · Oporavak | Doprinosi oporavku, zajednički dnevni pregled, kratkoročna zdravstvena usporedba, mjesečne osobne reference, tjedni trendovi, kontekst kože i ostali dnevni sažeci | `health-overview`, `health-weekly-trends`, `daily-summary`. Poveznice vode u odgovarajući detalj Laboratorija |
+| Pregled · Oporavak | Doprinosi oporavku, zajednički dnevni pregled, kratkoročna zdravstvena usporedba, mjesečne osobne reference, tjedni trendovi, kontekst kože i ostali dnevni sažeci | `health-overview`, `health-weekly-trends`, `daily-summary`. Poveznice otvaraju pojedinačne detalje u Pregledu |
 | Pregled · Aktivnost | Koraci, intenzivne minute, aktivne kalorije i njihovi ciljevi | `activity-goals` |
+| Pregled · Detalji i postavke | Sklopljena skupina dodatnih alata. Poveznica otvara odabrani alat i odgovarajuću podkarticu | `overview-details` |
+| Pregled · Detalji · San i oporavak | San i Sleep Debt, struktura noći, signali oporavka, dnevni Body Battery, stres, Osobna baza, zdravstvena povijest i zajednički pregled oporavka | `sleep-recovery`, `body-battery-day`, `lab-recovery-panel-sleep`, `lab-recovery-panel-recovery`, `lab-recovery-panel-stress`, `lab-recovery-panel-baseline` |
+| Pregled · Detalji · Dnevnik | Osjećaj, umor, dnevni kontekst, događaji, osobni obrasci i trend check-ina | `daily-check-in`, `journal-sources-disclosure` |
+| Pregled · Detalji · Mjerenja | Tjelesna masa i noćna temperatura kože s pokrivenošću | `lab-measurements`, `measurements-disclosure`, `garmin-measurements`, `skin-temperature` |
+| Pregled · Detalji · Analize | Korelacije, tablice, mjesečni osobni izvještaj, usporedba četverotjednih razdoblja, sportski miks i intenzitet | `correlation-lab`, `lab-deep-dive`, `advanced-analytics-disclosure` |
+| Pregled · Detalji · Zone i izvori | Postavke trkačkih zona, status i podrijetlo dostupnih izvora | `running-zones`, `data-sources` |
 | Trening & Load · Plan | Plan i izvedba, proteklih 30 i sljedećih 14 dana, Runna arhiva i tjedni plan, kalendar trčanja, ritam, monotonija i strain | `performance-plan`, `plan-and-execution`, `training-patterns` |
 | Trening & Load · Aktivnosti | Popis i odabir treninga, detalji, oprema aktivnosti, RPE i bilješke, pokrivenost, grafovi, izvedeni krugovi i koraci, tempo i puls, cijeli trening, ručni raspon i prijedlog ujednačenog tempa | `activity-details`, `gear-activity-disclosure`. Lokalne kontrole ostaju uz otvorenu aktivnost |
 | Trening & Load · Opterećenje | Training Status, akutno i kronično opterećenje, Running Tolerance, tjedna udaljenost prema sportu, vrijeme u HR zonama, Load Focus, Endurance Score, VO₂ max | `training-load` |
 | Trening & Load · Usporedbe | Pretraživanje i ručni odabir trčanja, automatske usporedbe 7/28 dana, uključivanje trake, povijest 84 dana, promjene izvedbe i dinamike te povratak iz referentne aktivnosti | `running-comparison`. Jedna instanca komponente montira se pri prvom otvaranju |
 | Trening & Load · Trendovi | Tjedni osvrt, odgovor na trening, Trendovi i forma, treninzi kroz vrijeme, Race Predictor, Running Economy, dob kondicije i osobni rekordi | `training-trends`, `weekly-review`, `weekly-plan-disclosure`, `performance-trends`, `performance-trends-disclosure`, `garmin-performance-profile`, `history-window-control` |
 | Trening & Load · Oprema | Aktivna i povučena oprema, kilometraža, istrošenost i evidentirani pragovi | `gear-overview` |
-| Laboratorij · Oporavak | San i Sleep Debt, struktura noći, signali oporavka, dnevni Body Battery, stres, Osobna baza, zdravstvena povijest i zajednički pregled oporavka | `sleep-recovery`, `body-battery-day`, `lab-recovery-panel-sleep`, `lab-recovery-panel-recovery`, `lab-recovery-panel-stress`, `lab-recovery-panel-baseline`. Izravna poveznica otvara podkarticu |
-| Laboratorij · Dnevnik | Osjećaj, umor, dnevni kontekst, događaji, osobni obrasci i trend check-ina | `daily-check-in`, `journal-sources-disclosure` |
-| Laboratorij · Mjerenja | Tjelesna masa, ECG i noćna temperatura kože s pokrivenošću | `lab-measurements`, `measurements-disclosure`, `garmin-measurements`, `skin-temperature` |
 | Laboratorij · Nalazi | Unos i uvoz, pregled prije spremanja, arhiva, usporedba i objašnjenja laboratorijskih nalaza | `blood-labs` |
-| Laboratorij · Analize | Korelacije, tablice, mjesečni osobni izvještaj, usporedba četverotjednih razdoblja, sportski miks i intenzitet | `correlation-lab`, `lab-deep-dive`, `advanced-analytics-disclosure` |
-| Laboratorij · Zone i izvori | Postavke trkačkih zona, status i podrijetlo dostupnih izvora | `running-zones`, `data-sources` |
+| Laboratorij · ECG pretrage | Garminova ECG očitanja, odabir zapisa i prikaz signala | `ecg-exams` |
 | Prehrana · Moj dan | Energija, makronutrijenti, vitamini i minerali, dnevnik, unos obroka, fotografije, potvrda potpunosti, trendovi i zajednička analiza prehrane, oporavka i izvedbe | `nutrition-overview`, `nutrition-diary`, `nutrition-trends` |
 | Prehrana · Potrošnja | Dnevna potrošnja, Garminovi energetski podaci, lokalni trendovi i kontekst ciljeva | `nutrition-consumption`, `nutrition-planner` |
 | Prehrana · Kuhinja | Recepti, uređivanje i odabir ikone, priprema, porcije, kuhanje i AI recepti | `nutrition-recipes`, `nutrition-prep`, `nutrition-portions`, `nutrition-ai-recipes` |
 | Prehrana · Zalihe | Stanje, kupovina, katalog i povijest kretanja zaliha | `nutrition-inventory`, `nutrition-shopping`, `nutrition-catalog`, `nutrition-inventory-history` |
 
 ## Vlasništvo nad prikazom
+
+Pregled ima pet prečaca. Zadnji, „Detalji”, otvara dodatne alate. Identifikatori koji počinju s `lab-` zadržani su radi starih poveznica. Ti alati sada pripadaju Pregledu. Za pregled sažetka, povijesti, upitnika, temperatura i izvora podataka ne traže se laboratorijski nalazi. Povijest se učitava tek kada je njezin panel otvoren. Laboratorij i dalje zasebno dohvaća nalaze pri približavanju arhivi. ECG i tjelesna masa koriste zajednički odgovor Garminova profila.
 
 `dashboardViews.ts` zadržava module, hash, podsekcije, tipkovničke naredbe i pozicije po modulu. Postojeće čvorove grupira u redoslijedu sekundarne navigacije. `main.shell.dataset.activeView` i dalje objavljuje aktivni modul. `main.ts` montira Svelte komponente na postojeća odredišta u skladu s njihovom vidljivošću. Premješteni „Današnji trening” ima jednu instancu. Događaji promjene izvora i navigacije i dalje se objavljuju na prozoru.
 

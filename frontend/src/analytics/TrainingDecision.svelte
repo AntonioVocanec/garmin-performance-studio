@@ -6,6 +6,7 @@
  import {analytics,hoursMinutes,selectedDate,numberText,type PersonalReference} from '../lib/analyticsApi';
  import {viewIsActive} from '../lib/dashboardViews';
  import {decisionAnchor} from '../lib/decisionAnchor';
+ import {archived} from '../overview/day';
 
  type Metric={reference:PersonalReference;attemptStatus:string;retained:boolean;aligned?:boolean};
  type Load={load:number|null;restDays:number;duration:number|null};
@@ -63,6 +64,7 @@
  }
  function invalidate(clear=false){
    cancel();dirty=true;pending=true;error='';
+   archived.set(null);
    if(clear)report=null;
    queue();
  }
@@ -83,6 +85,7 @@
      if(c.signal.aborted||selectedDate()!==d||($decisionAnchor?.id??null)!==id||($decisionAnchor?.treadmill??false)!==belt)return;
      if(r.date!==d||r.anchorId!==id||r.treadmill!==belt)throw Error('Mismatched decision response');
      report=r;
+     archived.set({date:r.date,plans:r.plans??[]});
      if(r.nextReviewAt){
        const delay=Date.parse(r.nextReviewAt)-Date.parse(r.calculatedAt)-(performance.now()-started);
        expiry=setTimeout(()=>invalidate(),Math.max(100,delay+50));

@@ -1,0 +1,102 @@
+import {expect, test, type Page} from '@playwright/test';
+import {dashboardPayload, mockDashboardApi} from './fixtures';
+
+test.use({serviceWorkers:'block',reducedMotion:'reduce'});
+
+async function analysisApi(page:Page, date:string, runs:Record<string,unknown>[]) {
+  const missing = {value:null,knownSum:null,total:0,covered:0,estimated:false};
+  const food = {date:'2026-10-30',complete:false,entryCount:0,targets:{},
+    metrics:{carbs:{...missing,unit:'g',recorded:missing},kcal:{...missing,unit:'kcal'}}};
+  const context = {metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},
+    previousTraining:{date:food.date,load:null,activityCoverage:false,activityCount:0}};
+  const workouts = runs.map(run => ({
+    run:{...run,date,rpe:null},groups:[],mixed:false,verdict:'unavailable',
+  }));
+  const requested:string[] = [];
+  await page.route('**/api/analytics/training-nutrition?**', r => {
+    requested.push(new URL(r.request().url()).searchParams.get('day') ?? '');
+    return r.fulfill({json:{ok:true,date,start:'2026-10-24',windowDays:7,food,context,workouts,
+      coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true}}});
+  });
+  return requested;
+}
+
+test('Overview opens the chosen second run in Analysis on the first click and changes selection on a cached return', async ({page}) => {
+  const date = '2026-10-31';
+  await page.clock.setFixedTime(new Date(date+'T15:00:00Z'));
+  await mockDashboardApi(page);
+  const errors:string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  const data = dashboardPayload(date);
+  const twoRuns = [[1001,'Popodnevno trčanje','14:30'],[1004,'Jutarnje trčanje','08:20']].map(([id,name,time]) => ({
+    id:String(id),name,type:'running',isRun:true,date:date+'T'+time+':00',
+    durationSeconds:1620,distanceMeters:5000,paceSecondsPerKm:324,avgHeartRate:141,trainingLoad:48,
+  }));
+  const sauna = {id:'1000',name:'Sauna',type:'indoor_cardio',isSauna:true,isRun:false,date:date+'T14:59:00'};
+  const activities = [sauna,...twoRuns];
+  Object.assign(data.normalized,{activity:sauna,activities,activitiesOnDate:activities});
+  await page.route('**/api/dashboard?**', r => r.fulfill({json:data}));
+  const requested = await analysisApi(page,date,twoRuns);
+  const conditions:string[] = [];
+  await page.route('**/api/activities/*/conditions', r => {
+    const activityId = new URL(r.request().url()).pathname.split('/')[3];
+    conditions.push(activityId);
+    return r.fulfill({json:{ok:true,activityId,reason:'Nema podataka',segments:[],
+      weather:{status:'unavailable'},wind:{status:'unavailable'}}});
+  });
+
+  await page.goto('/?pregled=dan');
+  const sessions = page.locator('#day-studio .ov-session');
+  const second = sessions.filter({hasText:'Jutarnje trčanje'});
+  const first = sessions.filter({hasText:'Popodnevno trčanje'});
+  const analysis = 'a[href="#run-analysis"]';
+  const details = 'a[href="#activity-details"]';
+  await expect(sessions.locator(analysis)).toHaveCount(2);
+  await expect(sessions.filter({hasText:'Sauna'}).locator(analysis)).toHaveCount(0);
+  expect(requested).toEqual([]);
+  await second.locator(analysis).click();
+  await expect(page).toHaveURL(/#run-analysis$/);
+  const selected = page.locator('#run-analysis').getByRole('combobox',{name:'Odaberi trčanje'});
+  await expect(selected).toHaveValue('1004');
+  await expect(page.locator('#date')).toHaveValue(date);
+  await expect.poll(() => conditions.at(-1)).toBe('1004');
+  expect(requested).toEqual([date]);
+
+  await page.goBack();
+  await first.locator(analysis).click();
+  await expect(selected).toHaveValue('1001');
+  await expect.poll(() => conditions.at(-1)).toBe('1001');
+  await page.goBack();
+  await second.locator(details).click();
+  await expect(page).toHaveURL(/#activity-details$/);
+  await expect(page.locator('.activity-select[aria-pressed="true"]')).toHaveAttribute('data-activity-id','1004');
+  await expect(page.locator('#activity-name')).toHaveText('Run');
+  await page.goBack();
+  await first.locator(details).click();
+  await expect(page.locator('.activity-select[aria-pressed="true"]')).toHaveAttribute('data-activity-id','1001');
+  await expect(page.locator('#activity-name')).toHaveText('Easy run');
+  expect(errors).toEqual([]);
+});
+
+test('Overview rest day opens the latest run on its own date without borrowing results from today', async ({page}) => {
+  await page.clock.setFixedTime(new Date('2026-11-01T10:00:00Z'));
+  await mockDashboardApi(page);
+  const date = '2026-10-31';
+  const run = {id:'1004',type:'trail_running',isRun:true,date:date+'T18:00:00',
+    name:'Večernje trčanje',distanceMeters:5800,paceSecondsPerKm:304,avgHeartRate:133};
+  await page.route('**/api/dashboard?**', r => {
+    const day = new URL(r.request().url()).searchParams.get('date')!;
+    const payload = dashboardPayload(day);
+    Object.assign(payload.normalized,{activity:run,activities:[run],activitiesOnDate:day === date ? [run] : []});
+    return r.fulfill({json:payload});
+  });
+  const requested = await analysisApi(page,date,[{...run,id:'1001',name:'Rano trčanje'},run]);
+  await page.goto('/?pregled=dan');
+  await expect(page.locator('#date')).toHaveValue('2026-11-01');
+  await expect(page.locator('#day-studio .ov-session')).toHaveCount(0);
+  await page.locator('#day-studio').getByRole('link',{name:/Analiza zadnjeg trčanja/}).click();
+  await expect(page).toHaveURL(/#run-analysis$/);
+  await expect(page.locator('#date')).toHaveValue(date);
+  await expect(page.locator('#run-analysis').getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('1004');
+  expect(new Set(requested)).toEqual(new Set([date]));
+});

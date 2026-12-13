@@ -71,7 +71,8 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#overview-skin-context")).toContainText("0,4 °C");
   await page.locator('.health-skin-context a').click();
   await expect(page).toHaveURL(/#skin-temperature$/);
-  await showView(page, "Laboratorij");
+  await expect(page.locator("#dashboard-tab-overview")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#skin-temperature")).toBeVisible();
   await expect(page.locator("#skin-temperature-current")).toHaveText("+0,4 °C");
   await expect(page.locator("#skin-temperature-median")).toHaveText("+0,2 °C");
   await expect(page.locator("#skin-temperature-coverage")).toHaveText("22/28");
@@ -105,12 +106,17 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#running-economy-score")).toHaveText("211");
   await expect(page.locator("#running-economy-classification")).toContainText("Utrenirano");
   await expect(page.locator("#personal-records-grid")).toContainText("Najbrži 1 km");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
+  await openDisclosure(page, "sleep-disclosure");
+  await openDisclosure(page, "sources-disclosure");
   await openDisclosure(page, "measurements-disclosure");
   await expect(page.locator("#sources .source").filter({ hasText: "Hidratacija" })).toContainText("Nema zapisa");
   await expect(page.locator("#weight-latest")).toHaveText("72,4 kg");
+  await showView(page, "Laboratorij");
   await expect(page.locator("#ecg-rhythm")).toHaveText("Sinusni ritam");
   await expect(page.locator("#ecg-waveform-chart canvas")).toBeVisible();
+  await showView(page, "Pregled");
   await expect(page.locator("#sleep-debt")).toHaveText("1 h 30 min");
   await page.locator("#sleep-recovery").getByRole("tab", { name: "Oporavak" }).click();
   await expect(page.locator("#body-battery-start")).toHaveText("34");
@@ -138,7 +144,9 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(archivedWeek.nth(1)).toHaveText("Nije u arhivi");
   await expect(archivedWeek.nth(2)).toHaveText("—");
   await expect(archivedWeek.nth(3)).toContainText("Nije usporedivo");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
+  await openDisclosure(page, "sleep-disclosure");
   await expect(page.locator("#bedtime-variability")).toHaveText("±18 / ±22 min");
   await expect(page.locator("#bedtime-variability")).toHaveAttribute("title", /13\/14 noći · buđenje 14\/14 noći/);
   await showView(page, "Pregled");
@@ -168,7 +176,9 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#performance-timeline-chart")).toHaveAttribute("aria-label", /prosječni tempo/);
   await page.locator("#performance-timeline").getByRole("button", { name: "Opterećenje", exact: true }).click();
   await expect(page.locator("#performance-timeline-chart canvas")).toBeVisible();
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
+  await openDisclosure(page, "sleep-disclosure");
   await openDisclosure(page, "advanced-analytics-disclosure");
   await expect(page.locator("#training-balance-rows")).toContainText("Biciklizam");
   await expect(page.locator("#training-balance-coverage")).toContainText("4/4 trajanje");
@@ -205,7 +215,9 @@ test("refreshes the selected date and labels Runna data as current", async ({ pa
 test("opens a chart data table with event context and exports the visible range to CSV", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
+  await openDisclosure(page, "sleep-disclosure");
   await page.locator("#sleep-chart").scrollIntoViewIfNeeded();
   const inspector = page.locator('details.chart-data-inspector[data-chart-inspector-for="sleep-chart"]');
   await expect(inspector.locator("summary")).toHaveText("San · 2 zapisa");
@@ -222,7 +234,9 @@ test("opens a chart data table with event context and exports the visible range 
 test("shows hover details only on the chart under the pointer", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
+  await openDisclosure(page, "sleep-disclosure");
   await page.locator("#sleep-recovery").getByRole("tab", { name: "Oporavak" }).click();
 
   const visibleTips = page.locator(".dashboard-chart-tooltip:visible");
@@ -240,7 +254,9 @@ test("shows hover details only on the chart under the pointer", async ({ page })
 test("navigates chart dates with the keyboard and opens the selected day", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
+  await openDisclosure(page, "sleep-disclosure");
 
   const chart = page.locator("#sleep-chart");
   await expect(chart).toHaveAttribute("tabindex", "0");
@@ -255,7 +271,8 @@ test("navigates chart dates with the keyboard and opens the selected day", async
 test("compares the morning after tagged events with days that have no event log", async ({ page }) => {
   await mockDashboardApi(page, { eventPatternFixture: true });
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
   await openDisclosure(page, "journal-sources-disclosure");
 
   const patterns = page.locator("#life-event-pattern-results");
@@ -275,7 +292,8 @@ test("shows a covered 28-day personal report against the preceding 28 days", asy
   await page.goto("/");
   await showView(page, "Trening & Load");
 
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
   await openDisclosure(page, "advanced-analytics-disclosure");
   const report = page.locator("#monthly-review-grid");
   await expect(page.locator("#monthly-review-range")).toContainText("Prethodno");
@@ -314,7 +332,8 @@ test("shows Garmin VO₂ max with its sparse ninety-day history", async ({ page 
 test("correlates two metrics only on shared dates and exposes the paired records", async ({ page }) => {
   await mockDashboardApi(page, { eventPatternFixture: true });
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
   await openDisclosure(page, "advanced-analytics-disclosure");
 
   await expect(page.locator("#correlation-x")).toHaveValue("sleepHours");
@@ -340,7 +359,7 @@ test("selects an ECG reading and loads that reading's own signal", async ({ page
   const { ecgDetailRequests } = await mockDashboardApi(page);
   await page.goto("/");
   await showView(page, "Laboratorij");
-  await openDisclosure(page, "measurements-disclosure");
+  await page.locator(".navigation-dock").getByRole("link", { name: "ECG pretrage" }).click();
 
   const readings = page.locator("#ecg-readings .ecg-reading-row");
   await expect(readings).toHaveCount(2);
@@ -361,7 +380,8 @@ test("selects an ECG reading and loads that reading's own signal", async ({ page
 test("saves the subjective check-in through the JSON API", async ({ page }) => {
   const { journalWrites } = await mockDashboardApi(page);
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
   await openDisclosure(page, "journal-sources-disclosure");
   await page.locator("#journal-rpe").fill("6");
   await page.locator("#journal-fatigue").fill("4");
@@ -416,7 +436,8 @@ test("keeps the mobile layout within the viewport", async ({ page }) => {
   await page.locator("#performance-timeline").screenshot({ path: "tmp/phase-3-timeline-card.png" });
   await page.locator("#activity-visualization").screenshot({ path: "tmp/phase-3-activity-trace-card.png" });
   await page.screenshot({ path: "tmp/phase-3-performance-mobile.png", fullPage: true });
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
   await expectActiveViewCentered(page);
   await openDisclosure(page, "advanced-analytics-disclosure");
   await openDisclosure(page, "journal-sources-disclosure");
@@ -455,7 +476,7 @@ for (const width of [390, 1440]) {
     await page.goto("/");
     await expect(page.locator("#today-hrv")).toHaveText("64 ms");
     const nav = page.locator('.quick-nav-links a[data-dashboard-view="overview"]');
-    const order = ["Danas", "Aktivnost", "Trening", "Oporavak"];
+    const order = ["Danas", "Aktivnost", "Trening", "Oporavak", "Detalji"];
     await expect(nav).toHaveText(order);
     const root = page.locator("#app-content");
     await page.mouse.move(100, 200);
@@ -512,7 +533,9 @@ test("switches the sleep and recovery subtabs accessibly and resizes their chart
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDashboardApi(page);
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
+  await openDisclosure(page, "sleep-disclosure");
   await expectActiveViewCentered(page);
 
   const tabs = page.locator("#sleep-recovery [role=tablist]");
@@ -586,17 +609,21 @@ test("switches dashboard views accessibly and resizes charts when a view opens",
   await performanceTab.focus();
   await page.keyboard.press("End");
   await expect(labTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#sleep-recovery")).toBeVisible();
+  await expect(page.locator("#sleep-recovery")).toBeHidden();
+  await expect(page.locator("#blood-labs")).toBeVisible();
+  await expect(page.locator("#ecg-exams")).toBeVisible();
+  await overviewTab.click();
+  await page.locator(".navigation-dock").getByRole("link", { name: "Detalji", exact: true }).click();
+  await expect(page.locator("#overview-details")).toHaveAttribute("open", "");
   await expect(page.locator("#measurements-disclosure")).not.toHaveAttribute("open", "");
   await expect(page.locator("#advanced-analytics-disclosure")).not.toHaveAttribute("open", "");
   await expect(page.locator("#journal-sources-disclosure")).not.toHaveAttribute("open", "");
-  await page.getByRole("navigation", { name: "Brza navigacija po dashboardu" }).getByRole("link", { name: "Mjerenja" }).click();
+  await openDisclosure(page, "measurements-disclosure");
   await expect(page.locator("#measurements-disclosure")).toHaveAttribute("open", "");
   await expect(page.locator("#garmin-measurements")).toBeVisible();
-  await page.getByRole("navigation", { name: "Brza navigacija po dashboardu" }).getByRole("link", { name: "Analize" }).click();
+  await openDisclosure(page, "advanced-analytics-disclosure");
   await expect(page.locator("#advanced-analytics-disclosure")).toHaveAttribute("open", "");
-  await expect(page.locator("#lab-deep-dive")).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Brza navigacija po dashboardu" }).getByRole("link", { name: "Mjerenja" })).toBeVisible();
+  await expect(page.locator("#dashboard-view-overview #lab-deep-dive")).toBeVisible();
 
   await overviewTab.click();
   await page.locator("#health-overview .health-deep-summary").click();
@@ -605,7 +632,7 @@ test("switches dashboard views accessibly and resizes charts when a view opens",
   await expect(health.locator("#health-overview-summary")).not.toContainText(/Body Battery|koraci|82\/100/);
   await expect(health.locator(".health-trend").first()).toContainText(/\/7 sada · .*\/7 prije/);
   await health.getByRole('link', {name: /Trajanje sna/}).click();
-  await expect(labTab).toHaveAttribute("aria-selected", "true");
+  await expect(overviewTab).toHaveAttribute("aria-selected", "true");
   await expect(page).toHaveURL(/#lab-recovery-panel-sleep$/);
   await expect(page.locator('#lab-recovery-tab-sleep')).toHaveAttribute('aria-selected', 'true');
 });
@@ -792,7 +819,8 @@ test("distinguishes missing Runna history from future workouts awaiting executio
 test("explains recorded heart-rate coverage in the 28-day running comparison", async ({ page }) => {
   await mockDashboardApi(page);
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
   await openDisclosure(page, "advanced-analytics-disclosure");
 
   const row = page.locator("#performance-dynamics tr").filter({ hasText: "Prosječni puls" });
@@ -884,7 +912,8 @@ test("opens calendar activity details and scrolls to the selected activity on de
 test("saves contextual life events and an RPE assessment for the selected activity", async ({ page }) => {
   const { lifeEventWrites, activityRpeWrites } = await mockDashboardApi(page);
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
   await openDisclosure(page, "journal-sources-disclosure");
 
   await page.locator("#life-event-time").fill("19:45");
@@ -926,7 +955,8 @@ test("distinguishes an unavailable activity source from a genuine zero", async (
   await expect(page.locator("#matched30-count")).toHaveText("Nedostupno");
   await expect(page.locator("#actual30-distance")).toHaveText("Nedostupno");
 
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
   await openDisclosure(page, "advanced-analytics-disclosure");
   await expect(page.locator('#monthly-review-grid [data-sport="running"]')).toHaveCount(0);
   await expect(page.locator("#monthly-review-grid")).toContainText("Nedostupno");
@@ -943,7 +973,8 @@ test("labels activity-derived metrics as partial when Garmin history is incomple
   await expect(page.locator("#run-trend-note")).toContainText("djelomična");
   await openDisclosure(page, "gear-activity-disclosure");
   await expect(page.locator("#activity-list")).toContainText("povijest je djelomična");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
   await openDisclosure(page, "advanced-analytics-disclosure");
   await expect(page.locator('#monthly-review-grid [data-sport="running"]')).toContainText("djelomična povijest");
 });
@@ -951,7 +982,10 @@ test("labels activity-derived metrics as partial when Garmin history is incomple
 test("keeps recorded zero hydration and activity values distinct from missing data", async ({ page }) => {
   await mockDashboardApi(page, { activitySourceMode: "empty", hydrationMode: "zero" });
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
+  await openDisclosure(page, "sleep-disclosure");
+  await page.locator("#lab-recovery-tab-recovery").click();
   await expect(page.locator("#hydration")).toHaveText("0 ml / —");
   await showView(page, "Trening & Load");
   await expect(page.locator("#load-7")).toHaveText("0");
@@ -965,7 +999,10 @@ test("keeps recorded zero hydration and activity values distinct from missing da
 test("shows unavailable hydration instead of an unrecorded or zero value", async ({ page }) => {
   await mockDashboardApi(page, { hydrationMode: "unavailable" });
   await page.goto("/");
-  await showView(page, "Laboratorij");
+  await showView(page, "Pregled");
+  await openDisclosure(page, "overview-details");
+  await openDisclosure(page, "sleep-disclosure");
+  await page.locator("#lab-recovery-tab-recovery").click();
   await expect(page.locator("#hydration")).toHaveText("Nije dostupno / —");
 });
 

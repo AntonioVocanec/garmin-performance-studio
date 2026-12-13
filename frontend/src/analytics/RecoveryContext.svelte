@@ -3,7 +3,7 @@
  import {zagrebToday} from '../lib/api';
  import {analytics,selectedDate,numberText,shift,type PersonalReference} from '../lib/analyticsApi';
  import {viewIsActive} from '../lib/dashboardViews';
- let {view}:{view:'overview'|'lab'}=$props();
+ let {view}:{view:'overview'|'details'}=$props();
  type Key=PersonalReference['metric'];
  type Metric={reference:PersonalReference;source:string;fetchedAt:string|null;attemptStatus:string;attemptedAt:string|null;retained:boolean};
  type Training={date:string;activityCount:number;activityCoverage:boolean;load:number|null;durationSeconds:number|null;runningMeters:number|null;fatigue:number|null;activities:{id:string;type:string;duration:number|null;isRun:boolean;rpe:number|null}[]};
@@ -71,8 +71,8 @@
    if(refresh){
      controller?.abort();report=null;error='';busy=false;dirty=true;
    }
-   // Each view has its own disclosure. Defer archive reads until that panel is visible.
-   if(!dirty||!opened||future||document.hidden||!viewIsActive(view)||panel.closest('[hidden]'))return;
+   // The short and detailed versions each read only when their disclosure is visible.
+   if(!dirty||!opened||future||document.hidden||!viewIsActive('overview')||panel.closest('[hidden],details:not([open])'))return;
    dirty=false;
    void load(day);
  }
@@ -103,7 +103,8 @@
    };
    document.getElementById('date')?.addEventListener('change',resume,options);
    window.addEventListener('dashboard:navigation',resume,options);
-   if(view==='lab')window.addEventListener('dashboard:lab-panel',resume,options);
+   if(view==='details')window.addEventListener('dashboard:lab-panel',resume,options);
+   document.addEventListener('toggle',resume,{...options,capture:true});
    document.addEventListener('visibilitychange',resume,options);
    window.addEventListener('analytics:dashboard',snapshot,options);
    window.addEventListener('analytics:archive-updated',snapshot,options);
@@ -127,7 +128,7 @@
  {#if busy}<p role="status">Učitavanje lokalnih mjerenja…</p>{:else if error}<p role="alert">{error} <button onclick={()=>sync(true)}>Pokušaj ponovno</button></p>{:else if report&&row}
  <div class="insight" aria-live="polite">
    <h3>{headline(row)}</h3>
-   {#if view==='lab'}<small>Mjerenja {row.currentCount}/3 · Osobne reference {row.referenceCount}/3 · Usporedive metrike {row.comparable}/3</small>{/if}
+   {#if view==='details'}<small>Mjerenja {row.currentCount}/3 · Osobne reference {row.referenceCount}/3 · Usporedive metrike {row.comparable}/3</small>{/if}
  </div>
  {#snippet measurementCards()}
  <div class="cards">
@@ -146,7 +147,7 @@
    <small>Medijan {measurement(r.median28d,r.unit)}</small>
    {:else}<small>Osobni raspon · {r.typical?r.typical.map(v=>measurement(v,r.unit)).join(' – '):'—'}</small>{/if}
    {#if m.retained||r.freshness==='stale'}<small class="warn">Posljednji poznati podatak</small>{/if}
-   {#if view==='lab'}<details class="technical"><summary>Referenca i izvor</summary>
+   {#if view==='details'}<details class="technical"><summary>Referenca i izvor</summary>
    <p>Osobni medijan {value(r.median28d,r.unit)} · odstupanje {value(r.delta,r.unit)} ({r.relativePercent==null?'—':numberText(r.relativePercent)+' %'}).</p>
    <p>{dateLabel(r.windowStart)} – {dateLabel(r.windowEnd)} · {r.sampleDays}/{r.expectedDays} dana, potrebno {r.minimumDays}.</p>
    <p>{m.source} · dohvat {m.fetchedAt??'nepoznat'}. Zadnji pokušaj · {statuses[m.attemptStatus]??'nepoznato'} {m.attemptedAt??''}.</p></details>{/if}
@@ -193,7 +194,7 @@
      {/each}
    </div>
    {#if matches.length}<small class="match-dates">Jutra sa sva tri odstupanja · {matches.map(d=>dateLabel(d.date)).join(' · ')}</small>{/if}
-   {#if view==='lab'}<small>Svaki dan s evidentiranim treningom računa se jednom. U usporedbu ulaze jutra s dostupnim mjerenjima i osobnim rasponom.</small>{/if}
+   {#if view==='details'}<small>Svaki dan s evidentiranim treningom računa se jednom. U usporedbu ulaze jutra s dostupnim mjerenjima i osobnim rasponom.</small>{/if}
  </section>
  {#snippet history(report:Report)}
  <div class="history">
@@ -209,12 +210,12 @@
    <div class="ends"><span>{dateLabel(report.rows[0].date)}</span><span>{dateLabel(report.end)}</span></div>
    <small>Redom odozgo · HRV, puls, san</small>
    <div class="legend"><span data-position="within">U rasponu</span><span data-position="below">Ispod</span><span data-position="above">Iznad</span><span>Bez usporedbe</span></div>
-   {#if view==='lab'}<small>Osobni raspon obuhvaća srednjih 50 % mjerenja iz prethodnih 28 dana.</small>{/if}
+   {#if view==='details'}<small>Osobni raspon obuhvaća srednjih 50 % mjerenja iz prethodnih 28 dana.</small>{/if}
  </div>
 
  {/snippet}
  {#if view==='overview'}
-   <a class="explore" href="#lab-recovery-panel-baseline">Istraži oporavak u Laboratoriju ↗</a>
+   <a class="explore" href="#lab-recovery-panel-baseline">Istraži oporavak i osobnu bazu ↗</a>
  {:else}
  {@render history(report)}
  <details><summary>Trening i subjektivni zapisi · {dateLabel(t.date)}</summary>

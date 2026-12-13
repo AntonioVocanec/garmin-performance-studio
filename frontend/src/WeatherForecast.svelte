@@ -2,6 +2,7 @@
   import {viewIsActive} from './lib/dashboardViews';
   import { onMount } from 'svelte';
   import { dashboardSnapshot } from './lib/analyticsApi';
+  import { forecast as overviewForecast } from './overview/day';
 
   type Metric = 'temp' | 'rain' | 'wind';
   interface Hour { time: string; temp: number | null; rain: number | null; wind: number | null; direction: number | null }
@@ -114,6 +115,7 @@
     const summaryContext = document.getElementById('overview-weather-context');
 
     function updateSummary(data: Forecast | null) {
+      overviewForecast.set(data);
       const observed = data?.current;
       if (summaryValue) summaryValue.textContent = quantity(observed?.temp ?? null, ' °C');
       if (!summaryContext) return;
@@ -137,6 +139,7 @@
         selected = 0;
         hidePlan();
         forecast = null;
+        overviewForecast.set(null);
         loading = true;
       }
       if (busy || (today === requestedDay && Date.now() < nextCheck)) return;

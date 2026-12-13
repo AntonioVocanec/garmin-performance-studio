@@ -1,5 +1,7 @@
 import {captureOnBackground, takeCheckpoint} from './tabResume';
+import {chosenConcept} from '../overview/day';
 import { nutritionGroups, nutritionGroupFor, nutritionSectionIds } from "./nutritionViews";
+import "./overviewDetails.css";
 
 type ViewId = "overview" | "performance" | "nutrition" | "lab";
 
@@ -55,6 +57,7 @@ const views: Array<{
       { id: "activity-goals", label: "Aktivnost" },
       { id: "training-plan", label: "Trening" },
       { id: "health-overview", label: "Oporavak", items: ["health-overview"] },
+      { id: "overview-details", label: "Detalji" },
     ],
   },
   {
@@ -81,14 +84,10 @@ const views: Array<{
     id: "lab",
     label: "Laboratorij",
     title: "Laboratorij",
-    description: "Dublji zdravstveni trendovi, mjerenja i osobni zapisi.",
+    description: "Spremljeni nalazi, usporedbe rezultata i ECG pretrage.",
     links: [
-      { id: "sleep-recovery", label: "Oporavak" },
-      { id: "daily-check-in", label: "Dnevnik", items: ["journal-sources-disclosure"] },
-      { id: "lab-measurements", label: "Mjerenja", items: ["measurements-disclosure", "skin-temperature"] },
       { id: "blood-labs", label: "Nalazi" },
-      { id: "correlation-lab", label: "Analize", items: ["advanced-analytics-disclosure"] },
-      { id: "running-zones", label: "Zone i izvori", items: ["running-zones", "data-sources"] },
+      { id: "ecg-exams", label: "ECG pretrage" },
     ],
   },
 ];
@@ -111,6 +110,9 @@ const sectionViews: Record<string, ViewId> = {
   "activity-goals": "overview",
   "training-plan": "overview",
   "weather-summary": "overview",
+  "training-weather": "overview",
+  "day-movement": "overview",
+  "day-runna": "overview",
   "weekly-review": "performance",
   "plan-and-execution": "performance",
   "training-load": "performance",
@@ -120,17 +122,24 @@ const sectionViews: Record<string, ViewId> = {
   "gear-overview": "performance",
   "activity-details": "performance",
   "recent-activity-metrics": "performance",
-  "sleep-recovery": "lab",
-  "body-battery-day": "lab",
-  "lab-recovery-panel-baseline": "lab",
-  "skin-temperature": "lab",
-  "garmin-measurements": "lab",
-  "blood-labs": "lab",
-  "daily-check-in": "lab",
-  "running-zones": "lab",
-  "data-sources": "lab",
-  "correlation-lab": "lab",
-  "lab-deep-dive": "lab",
+  // Keep the original fragment identifiers so saved recovery links open in Overview.
+  "sleep-recovery": "overview",
+  "body-battery-day": "overview",
+  "lab-recovery-panel-baseline": "overview",
+  "lab-recovery-panel-sleep": "overview",
+  "lab-recovery-panel-recovery": "overview",
+  "lab-recovery-panel-stress": "overview",
+  "lab-measurements": "overview",
+  "skin-temperature": "overview",
+  "garmin-measurements": "overview",
+  "daily-check-in": "overview",
+  "running-zones": "overview",
+  "data-sources": "overview",
+  "correlation-lab": "overview",
+  "lab-deep-dive": "overview",
+  "journal-sources-disclosure": "overview",
+  "measurements-disclosure": "overview",
+  "advanced-analytics-disclosure": "overview",
 };
 
 for (const view of views) {
@@ -140,7 +149,6 @@ for (const view of views) {
 }
 Object.assign(sectionViews, {
   "training-decision": "overview", "history-window-control": "performance",
-  "lab-recovery-panel-sleep":"lab", "lab-recovery-panel-recovery":"lab", "lab-recovery-panel-stress":"lab",
 });
 
 export function contentScrollRoot(): HTMLElement {
@@ -155,6 +163,53 @@ function sectionId(section: HTMLElement): string {
   const id = sectionIds[heading];
   if (id) section.id = id;
   return id ?? "";
+}
+
+function createDisclosureGroup(
+  owner: HTMLElement | null | undefined,
+  id: string,
+  title: string,
+  description: string,
+  sectionIdsToGroup: string[],
+): HTMLDetailsElement | null {
+  if (!owner) return null;
+  const sections = sectionIdsToGroup
+    .map((sectionId) => owner.querySelector<HTMLElement>(`#${CSS.escape(sectionId)}`))
+    .filter((section): section is HTMLElement => Boolean(section));
+  if (!sections.length) return null;
+
+  const details = document.createElement("details");
+  details.className = "section-disclosure";
+  details.id = id;
+  const summary = document.createElement("summary");
+  summary.className = "section-disclosure-summary";
+  const heading = document.createElement("span");
+  heading.className = "section-disclosure-heading";
+  const titleElement = document.createElement("span");
+  titleElement.setAttribute("role", "heading");
+  titleElement.setAttribute("aria-level", "2");
+  titleElement.className = "section-disclosure-title";
+  titleElement.textContent = title;
+  const descriptionElement = document.createElement("span");
+  descriptionElement.className = "section-note";
+  descriptionElement.textContent = description;
+  heading.append(titleElement, descriptionElement);
+  const badge = document.createElement("span");
+  badge.className = "badge section-disclosure-state";
+  badge.textContent = "Otvori";
+  summary.setAttribute("aria-controls", `${id}-content`);
+  summary.append(heading, badge);
+  const content = document.createElement("div");
+  content.className = "section-disclosure-content";
+  content.id = `${id}-content`;
+  details.append(summary, content);
+  sections[0].insertAdjacentElement("beforebegin", details);
+  content.append(...sections);
+  details.addEventListener("toggle", () => {
+    badge.textContent = details.open ? "Sklopi" : "Otvori";
+    if (details.open) requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+  });
+  return details;
 }
 
 export function initializeDashboardViews(): void {
@@ -242,19 +297,20 @@ export function initializeDashboardViews(): void {
     panels.get(sectionViews[id])?.append(section);
   }
 
-  const labPanel = panels.get("lab");
-  if (skinTemperaturePanel && labPanel) {
-    const firstLabSection = labPanel.querySelector<HTMLElement>(":scope > .section");
-    if (firstLabSection) labPanel.insertBefore(skinTemperaturePanel, firstLabSection);
-    else labPanel.append(skinTemperaturePanel);
-  }
+  const overviewPanel = panels.get("overview")!;
+  function initializeOverviewDetails() {
+    if (skinTemperaturePanel) overviewPanel.append(skinTemperaturePanel);
+    const measurements = overviewPanel.querySelector<HTMLElement>("#garmin-measurements");
+    const ecg = measurements?.querySelector<HTMLElement>(".ecg-panel");
+    if (measurements && ecg) {
+      // The profile response supplies both measurements. Only the ECG belongs with examinations.
+      ecg.id = "ecg-exams";
+      panels.get("lab")!.append(ecg);
+      measurements.querySelector(".section-note")!.textContent = "Vaganja iz Garmin Connecta";
+      measurements.querySelector(".layout-2")?.classList.remove("layout-2");
+    }
 
-  // These two views share a few detail panels. Finish their DOM structure on first use.
-  let detailsInitialized = false;
-  function initializeDetailViews() {
-    if (detailsInitialized) return;
-    detailsInitialized = true;
-    const sleepRecoverySection = labPanel?.querySelector<HTMLElement>("#sleep-recovery");
+    const sleepRecoverySection = overviewPanel.querySelector<HTMLElement>("#sleep-recovery");
     if (sleepRecoverySection && !sleepRecoverySection.querySelector(":scope > .lab-recovery-tabs")) {
       const sleepGrid = sleepRecoverySection.querySelector<HTMLElement>(":scope > .layout-3");
       const sleepDebt = sleepGrid?.children.item(0) as HTMLElement | null;
@@ -324,7 +380,7 @@ export function initializeDashboardViews(): void {
         sleepRecoverySection.querySelector(":scope > .section-head")?.insertAdjacentElement("afterend", tabs);
         tabs.insertAdjacentElement("afterend", content);
 
-        const activateLabTab = (id: string, focus = false) => {
+        const activateRecoveryTab = (id: string, focus = false) => {
           for (const definition of tabDefinitions) {
             const selected = definition.id === id;
             const button = tabButtons.get(definition.id)!;
@@ -340,7 +396,7 @@ export function initializeDashboardViews(): void {
         };
         tabs.addEventListener("click", event => {
           const button = (event.target as Element).closest<HTMLButtonElement>("[role=tab]");
-          if (button) activateLabTab(button.id.replace("lab-recovery-tab-", ""));
+          if (button) activateRecoveryTab(button.id.replace("lab-recovery-tab-", ""));
         });
         tabs.addEventListener("keydown", event => {
           if (!(event instanceof KeyboardEvent)) return;
@@ -350,12 +406,12 @@ export function initializeDashboardViews(): void {
               : event.key === "Home" ? 0 : event.key === "End" ? tabDefinitions.length - 1 : -1;
           if (nextIndex < 0) return;
           event.preventDefault();
-          activateLabTab(tabDefinitions[nextIndex].id, true);
+          activateRecoveryTab(tabDefinitions[nextIndex].id, true);
         });
       }
     }
 
-    if (labPanel) {
+    {
       const labDeepDive = document.createElement("section");
       labDeepDive.className = "section lab-deep-dive-section";
       labDeepDive.id = "lab-deep-dive";
@@ -369,10 +425,47 @@ export function initializeDashboardViews(): void {
       ].filter((panel): panel is HTMLElement => Boolean(panel));
       detailedPanels.forEach((panel) => analyticsGrid.append(panel));
       if (detailedPanels.length) {
-        labPanel.append(labDeepDive);
+        overviewPanel.append(labDeepDive);
       }
     }
 
+    // Sources already had a disclosure. Reuse its contents and live count within
+    // the same layout as the other tools, without adding a third toggle.
+    const sources = overviewPanel.querySelector<HTMLElement>("#data-sources");
+    const sourceContent = sources?.querySelector<HTMLElement>(".source-content");
+    const sourceCount = sources?.querySelector<HTMLElement>("#data-quality");
+    if (sources && sourceContent && sourceCount) {
+      sourceContent.prepend(sourceCount);
+      sources.replaceChildren(sourceContent);
+    }
+
+    // Keep each tool in its own disclosure. The daily summary stays compact and
+    // opening a single link does not start the other tools' data requests.
+    const groups = [
+      createDisclosureGroup(overviewPanel, "sleep-disclosure", "San i oporavak",
+        "San, Body Battery, stres i osobna baza.", ["sleep-recovery"]),
+      createDisclosureGroup(overviewPanel, "journal-sources-disclosure", "Dnevni zapisi i događaji",
+        "Osjećaj, umor i kontekst odabranog dana.", ["daily-check-in"]),
+      createDisclosureGroup(overviewPanel, "lab-measurements", "Temperatura kože",
+        "Noćna odstupanja tijekom 28 dana.", ["skin-temperature"]),
+      createDisclosureGroup(overviewPanel, "measurements-disclosure", "Tjelesna mjerenja",
+        "Tjelesna masa i povijest vaganja.", ["garmin-measurements"]),
+      createDisclosureGroup(overviewPanel, "advanced-analytics-disclosure", "Napredna analitika",
+        "Korelacije, usporedbe razdoblja i detaljne tablice.", ["correlation-lab", "lab-deep-dive"]),
+      createDisclosureGroup(overviewPanel, "zones-disclosure", "Zone pulsa",
+        "Granice zona za trčanje i metoda izračuna.", ["running-zones"]),
+      createDisclosureGroup(overviewPanel, "sources-disclosure", "Izvori podataka",
+        "Dostupnost mjerenja i vrijeme posljednjeg dohvata.", ["data-sources"]),
+    ];
+    createDisclosureGroup(overviewPanel, "overview-details", "Detalji i postavke",
+      "San, dnevnik, mjerenja, analize, zone i izvori.",
+      groups.flatMap(group => group ? [group.id] : []));
+  }
+
+  let detailsInitialized = false;
+  function initializeDetailViews() {
+    if (detailsInitialized) return;
+    detailsInitialized = true;
     const performancePanel = panels.get("performance");
     const trainingLoadSection = performancePanel?.querySelector<HTMLElement>("#training-load");
     const trainingLoadGrid = trainingLoadSection?.querySelector<HTMLElement>(":scope > .layout-3");
@@ -387,53 +480,6 @@ export function initializeDashboardViews(): void {
       trainingLoadSection.insertBefore(priorityGrid, trainingLoadGrid);
       trainingLoadGrid.classList.replace("layout-3", "layout-2");
     }
-
-    const createDisclosureGroup = (
-      owner: HTMLElement | null | undefined,
-      id: string,
-      title: string,
-      description: string,
-      sectionIdsToGroup: string[],
-    ): HTMLDetailsElement | null => {
-      if (!owner) return null;
-      const sections = sectionIdsToGroup
-        .map((sectionId) => owner.querySelector<HTMLElement>(`#${CSS.escape(sectionId)}`))
-        .filter((section): section is HTMLElement => Boolean(section));
-      if (!sections.length) return null;
-
-      const details = document.createElement("details");
-      details.className = "section-disclosure";
-      details.id = id;
-      const summary = document.createElement("summary");
-      summary.className = "section-disclosure-summary";
-      const heading = document.createElement("span");
-      heading.className = "section-disclosure-heading";
-      const titleElement = document.createElement("span");
-      titleElement.setAttribute("role", "heading");
-      titleElement.setAttribute("aria-level", "2");
-      titleElement.className = "section-disclosure-title";
-      titleElement.textContent = title;
-      const descriptionElement = document.createElement("span");
-      descriptionElement.className = "section-note";
-      descriptionElement.textContent = description;
-      heading.append(titleElement, descriptionElement);
-      const badge = document.createElement("span");
-      badge.className = "badge section-disclosure-state";
-      badge.textContent = "Otvori";
-      summary.setAttribute("aria-controls", `${id}-content`);
-      summary.append(heading, badge);
-      const content = document.createElement("div");
-      content.className = "section-disclosure-content";
-      content.id = `${id}-content`;
-      details.append(summary, content);
-      sections[0].insertAdjacentElement("beforebegin", details);
-      content.append(...sections);
-      details.addEventListener("toggle", () => {
-        badge.textContent = details.open ? "Sklopi" : "Otvori";
-        if (details.open) requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
-      });
-      return details;
-    };
 
     createDisclosureGroup(
       performancePanel,
@@ -456,27 +502,6 @@ export function initializeDashboardViews(): void {
       "Odabir treninga, mjerenja i bilješke.",
       ["activity-details"],
     );
-    createDisclosureGroup(
-      labPanel,
-      "measurements-disclosure",
-      "Tjelesna mjerenja",
-      "Vaganja i ECG očitanja iz Garmin Connecta.",
-      ["garmin-measurements"],
-    );
-    createDisclosureGroup(
-      labPanel,
-      "advanced-analytics-disclosure",
-      "Napredna analitika",
-      "Korelacije, usporedbe razdoblja i detaljne tablice.",
-      ["correlation-lab", "lab-deep-dive"],
-    );
-    createDisclosureGroup(
-      labPanel,
-      "journal-sources-disclosure",
-      "Dnevni zapisi i događaji",
-      "Osjećaj, umor i kontekst odabranog dana.",
-      ["daily-check-in"],
-    );
     if (performancePanel) {
       const comparison = document.createElement("details");
       comparison.id = "running-comparison";
@@ -485,7 +510,6 @@ export function initializeDashboardViews(): void {
       performancePanel.append(comparison);
     }
     arrangeGroups("performance");
-    arrangeGroups("lab");
   }
 
   // Move the existing nodes, keeping mounted components, listeners and local drafts intact.
@@ -503,17 +527,21 @@ export function initializeDashboardViews(): void {
       panel.append(group);
     }
   }
+  initializeOverviewDetails();
   arrangeGroups("overview");
+  arrangeGroups("lab");
   for (const view of views) {
     const panel = panels.get(view.id);
     if (panel) main.append(panel);
   }
 
   quickNavLinks.replaceChildren();
+  const conceptTargets:Record<string,string> = chosenConcept()
+    ? {"training-plan":"day-runna","activity-goals":"day-movement"} : {};
   for (const view of views) {
     view.links.forEach(link => {
       const anchor = document.createElement("a");
-      anchor.href = `#${link.id}`;
+      anchor.href = '#' + (conceptTargets[link.id] ?? link.id);
       anchor.dataset.dashboardView = view.id;
       anchor.textContent = link.label;
       quickNavLinks.append(anchor);
@@ -534,6 +562,8 @@ export function initializeDashboardViews(): void {
       disclosure.open = true;
       disclosure = disclosure.parentElement?.closest<HTMLDetailsElement>("details") ?? null;
     }
+    // A link to the baseline opens that panel, not its optional history queries.
+    if (tabPanel || targetId==='day-runna') return;
     target.querySelectorAll<HTMLDetailsElement>(":scope > details:not([open])").forEach((nested) => {
       nested.open = true;
     });
@@ -573,7 +603,7 @@ export function initializeDashboardViews(): void {
     const first = quickNavLinks.querySelector<HTMLAnchorElement>(`a[data-dashboard-view="${view}"]`);
     const currentId = nutritionActive ? nutritionGroupFor(targetId ?? "").primary.id : (targetId && document.getElementById(targetId)?.closest<HTMLElement>("[data-nav-group]")?.dataset.navGroup) || targetId || first?.hash.slice(1);
     for (const anchor of quickNavLinks.querySelectorAll<HTMLAnchorElement>("a[data-dashboard-view]")) {
-      if (currentId && anchor.hash === `#${encodeURIComponent(currentId)}`) anchor.setAttribute("aria-current", "location");
+      if (currentId && anchor.hash === `#${encodeURIComponent(conceptTargets[currentId] ?? currentId)}`) anchor.setAttribute("aria-current", "location");
       else anchor.removeAttribute("aria-current");
     }
     alignQuickNav();
@@ -598,7 +628,9 @@ export function initializeDashboardViews(): void {
     if (!target) return;
     const destination = () => {
       const offset = 12;
-      return Math.max(0, target.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top + scrollRoot.scrollTop - offset);
+      const notice = target.closest("#overview-details [hidden]")?.previousElementSibling;
+      const visibleTarget = notice?.classList.contains("overview-future-note") ? notice : target;
+      return Math.max(0, visibleTarget.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top + scrollRoot.scrollTop - offset);
     };
     let top = destination();
     scrollRoot.scrollTo({top, behavior:scrollBehavior()});
@@ -633,6 +665,9 @@ export function initializeDashboardViews(): void {
   });
   let scrollFrame = 0;
   const noteUserScroll = () => { userScrollIntent = true; stopFollowingAnchor(); };
+  overviewPanel.querySelector("#overview-details")?.addEventListener("click", event => {
+    if (event.isTrusted && event.target instanceof Element && event.target.closest("summary,button,input,select,textarea")) noteUserScroll();
+  });
   window.addEventListener("dashboard:restore-scroll", noteUserScroll);
   scrollRoot.addEventListener("pointerdown", event => { if (followingOverviewEnd || event.target === scrollRoot) noteUserScroll(); }, {passive:true});
   const isTrainingChart = (target: EventTarget | null) => activeView === "performance"
@@ -695,6 +730,9 @@ export function initializeDashboardViews(): void {
         .map(id => panel.querySelector<HTMLElement>('[data-nav-group="' + id + '"]'))
         .filter((target): target is HTMLElement => Boolean(target && panel.contains(target) && target.getClientRects().length && (!target.closest("details") || target.closest<HTMLDetailsElement>("details")?.open)));
       if (!visibleTargets.length) return;
+      if (activeView==='overview' && panel.dataset.concept) {
+        visibleTargets.sort((a,b)=>a.getBoundingClientRect().top-b.getBoundingClientRect().top);
+      }
       const atEnd = remaining < 2;
       const current = (atEnd ? visibleTargets.at(-1) : undefined) ?? visibleTargets.filter(target => target.getBoundingClientRect().top <= readingLine).at(-1)
         ?? visibleTargets.reduce((nearest, target) => Math.abs(target.getBoundingClientRect().top - readingLine) < Math.abs(nearest.getBoundingClientRect().top - readingLine) ? target : nearest);
@@ -709,7 +747,7 @@ export function initializeDashboardViews(): void {
     if (activeView !== viewId && main.dataset.activeView) positions.set(activeView, scrollRoot.scrollTop);
     userScrollIntent = false;
     activeView = viewId;
-    if (viewId === "lab" || viewId === "performance") initializeDetailViews();
+    if (viewId === "performance") initializeDetailViews();
     for (const view of views) {
       const selected = view.id === activeView;
       const panel = panels.get(view.id);
@@ -819,10 +857,11 @@ export function initializeDashboardViews(): void {
   const captureView = () => ({
     view:activeView, top:scrollRoot.scrollTop, section:lastSection.get(activeView),
     details:Array.from(panels.get(activeView)!.querySelectorAll<HTMLDetailsElement>('details[id]'), el=>({id:el.id,open:el.open})),
-    labTab:activeView === 'lab' ? labPanel?.querySelector<HTMLElement>('.lab-recovery-tab[aria-selected="true"]')?.id : undefined,
+    recoveryTab:activeView === 'overview' ? overviewPanel.querySelector<HTMLElement>('.lab-recovery-tab[aria-selected="true"]')?.id : undefined,
   });
   const saved = takeCheckpoint<ReturnType<typeof captureView>>('navigation');
-  if (saved && views.some(v=>v.id===saved.view)) {
+  const savedSection = saved?.section?.slice(1) || location.hash.slice(1);
+  if (saved && views.some(v=>v.id===saved.view) && (!sectionViews[savedSection] || sectionViews[savedSection]===saved.view)) {
     activateView(saved.view);
     const panel = panels.get(saved.view)!;
     const remaining = new Map(saved.details.map(({id,open})=>[id,open]));
@@ -844,7 +883,7 @@ export function initializeDashboardViews(): void {
       window.addEventListener(event,()=>lifecycle.abort(),{once:true,signal:lifecycle.signal});
     }
     restoreDisclosures();
-    if (saved.labTab) panel.querySelector<HTMLButtonElement>('.lab-recovery-tab#'+CSS.escape(saved.labTab))?.click();
+    if (saved.recoveryTab) panel.querySelector<HTMLButtonElement>('.lab-recovery-tab#'+CSS.escape(saved.recoveryTab))?.click();
     if (saved.section) lastSection.set(saved.view,saved.section);
     setCurrentSection((saved.section ?? (viewFromHash(location.hash) ? '' : location.hash)).slice(1) || null);
     // Lazy modules may grow after startup. Stop following as soon as the user takes over.

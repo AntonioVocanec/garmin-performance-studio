@@ -9,7 +9,7 @@
  let controller:AbortController|undefined;
  let panel:HTMLDetailsElement,deferred=false;
  let latestDay=$state(selectedDate()),today=$state(zagrebToday());
- const visible=()=>opened&&viewIsActive('lab')&&!document.hidden&&!panel.closest('[hidden]');
+ const visible=()=>opened&&viewIsActive('overview')&&!document.hidden&&!panel.closest('[hidden],details:not([open])');
  const labels:Record<string,string>={hrv:'HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'San',sleepScore:'Sleep Score',stress:'Stres',bodyBattery:'Body Battery',dayRespiration:'Disanje',daySpO2:'SpO₂',skinTemperature:'Temperatura kože'};
  const preset=(days:string)=>{span=days;end=selectedDate();start=shift(end,-(Number(days)-1));void load()};
  async function load(){
@@ -73,6 +73,7 @@
   const resume=()=>{if(deferred&&visible())void load()};
   window.addEventListener('dashboard:navigation',resume,options);
   window.addEventListener('dashboard:lab-panel',resume,options);
+  document.addEventListener('toggle',resume,{...options,capture:true});
   document.addEventListener('visibilitychange',resume,options);
   return()=>events.abort();
  });
@@ -92,4 +93,4 @@
  <details><summary>Izvor i vrijeme dohvata</summary><div class="analytics-table"><table><thead><tr><th>Datum</th><th>Vrijednost · {metric==='sleepSeconds'?'HH:MM:SS':coverage.unit}</th><th>Izvor / dohvat</th></tr></thead><tbody>{#each data.rows as row}{@const observation=(row.observations as Record<string,{source:string;fetchedAt:string}>)?.[metric]}<tr><td>{String(row.date)}</td><td>{valueText(row[metric])}</td><td>{observation?.source??'Nema zapisa'}<br/>{observation?.fetchedAt?new Date(observation.fetchedAt).toLocaleString('hr-HR',{timeZone:'Europe/Zagreb'}):'—'}</td></tr>{/each}</tbody></table></div></details>{/if}
 </details>
 
-<RecoveryContext view="lab"/>
+<RecoveryContext view="details"/>

@@ -94,8 +94,9 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
       const target = document.getElementById(id);
       if (!target) return;
       const events = new AbortController();
-      // The weather component owns the toggle for its initially hidden panel.
-      const visible = () => viewIsActive(view) && (id === 'weather-root' || !target.closest('[hidden],details:not([open])'));
+      // The daily concepts use the forecast and workout assessment even in the compact layout.
+      const visible = () => viewIsActive(view) && (id === 'weather-root' || id === 'training-decision-root' ||
+        !target.closest('[hidden],details:not([open])'));
       let waiting = false;
       // Let the daily values paint before downloading optional overview panels.
       let firstPaintPending = afterFirstPaint && !!initial.response && !!document.getElementById('startup-status');
@@ -150,7 +151,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
       }
       window.addEventListener('dashboard:navigation', check, {signal:events.signal});
       if (target.closest('details')) document.addEventListener('toggle', check, {capture:true, signal:events.signal});
-      if (view === 'lab') window.addEventListener('dashboard:lab-panel', check, {signal:events.signal});
+      if (target.closest('.lab-recovery-panel')) window.addEventListener('dashboard:lab-panel', check, {signal:events.signal});
       void check();
     });
   }
@@ -176,7 +177,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     const {default: component} = await import('./analytics/RecoveryContext.svelte');
     return target => mount(component, {target, props:{view:"overview"}});
   }, true);
-  mountOnOpen('lab', 'lab-recovery-panel-baseline', async () => {
+  mountOnOpen('overview', 'lab-recovery-panel-baseline', async () => {
     const {default: component} = await import('./analytics/HealthHistory.svelte');
     return target => mount(component, {target});
   });

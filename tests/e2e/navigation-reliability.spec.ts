@@ -43,11 +43,16 @@ test('date and tab changed during dashboard import mount only the current day', 
 test('retrying a failed dashboard module starts a new document on today', async ({page}) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00Z'));
   await mockDashboardApi(page);
-  await page.route(/\/assets\/dashboard-[^/]+\.js$/, route => route.abort('failed'), {times:1});
+  // The stylesheet preload can let the browser retry the module fetch before
+  // the actual import. Keep the module unavailable until the retry is shown.
+  const moduleUrl = /\/assets\/dashboard-[^/]+\.js$/;
+  await page.route(moduleUrl, route => route.abort('failed'));
   await page.goto('/#nutrition-overview');
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
   await selectDate(page,'2026-12-02');
   await page.locator('#dashboard-tab-overview').click();
+  await expect(page.locator('.dashboard-day-feedback button')).toBeVisible();
+  await page.unroute(moduleUrl);
   await page.locator('.dashboard-day-feedback button').click();
   await expect(page.locator('#startup-status')).toHaveCount(0, {timeout:15000});
   await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state', /ready|stale/);
@@ -76,12 +81,12 @@ test('closed reports download only when opened and mount just once',async ({page
   await page.locator('#running-comparison > summary').click();
   const comparisonAssets=()=>assets.filter(a=>a.includes('/RunComparison-'));
   await expect.poll(()=>comparisonAssets().filter(a=>a.endsWith('.js')).length).toBe(1);
-  await page.locator('#dashboard-tab-lab').click();
+  await page.locator('#dashboard-tab-overview').click();
   expect(assets.filter(a=>a.includes('/HealthHistory-'))).toHaveLength(0);
-  await page.locator('#lab-recovery-tab-baseline').click();
+  await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
   await expect(page.locator('#health-history-panel')).toBeVisible();
   await page.locator('#dashboard-tab-performance').click();
-  await page.locator('#dashboard-tab-lab').click();
+  await page.locator('#dashboard-tab-overview').click();
   await expect(page.locator('#health-history-panel')).toHaveCount(1);
   expect(assets.filter(a=>a.includes('/HealthHistory-'))).toHaveLength(1);
   expect(comparisonAssets()).toHaveLength(new Set(comparisonAssets()).size);

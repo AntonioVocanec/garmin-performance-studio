@@ -102,6 +102,9 @@ test('switching to Lab during a slow continuation reuses the day and loads its o
 
     await page.locator('#dashboard-tab-lab').click();
     await expect(page.locator('#dashboard-view-lab')).toHaveAttribute('data-rendered-date',date,{timeout:3500});
+    await expect.poll(()=>[requests.journal,requests.profile]).toEqual([0,1]);
+    await page.locator('#dashboard-tab-overview').click();
+    await page.locator('#hero-check-in-link').click();
     await expect.poll(()=>[requests.journal,requests.profile]).toEqual([1,1]);
     expect(requests).toEqual({dashboard:2,journal:1,profile:1,skin:1});
 

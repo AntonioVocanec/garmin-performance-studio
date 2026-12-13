@@ -13,8 +13,7 @@ async function openHistory(page:Page){
    }}}});
  });
  await page.goto('/');
- await page.locator('#dashboard-tab-lab').click();
- await page.locator('#lab-recovery-tab-baseline').click();
+ await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
  const history=page.locator('#health-history-panel');
  await history.locator('> summary').click();
  await expect(history).toContainText('Ogledni HRV');
@@ -42,7 +41,7 @@ test('a hidden history waits for its own panel and draft dates never relabel the
  const {history,reads,date}=await openHistory(page);
  await page.locator('#lab-recovery-tab-sleep').click();
  await date.fill('2026-03-27');
- await expect(page.locator('#dashboard-view-lab')).toHaveAttribute('data-rendered-date','2026-03-27');
+ await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date','2026-03-27');
  expect(reads).toEqual(['2026-03-29']);
  await page.locator('#lab-recovery-tab-baseline').click();
  await expect(history).toContainText('– 2026-03-27 · mjerenja');
@@ -120,9 +119,8 @@ test('local recovery history follows the selected date and only loads on demand'
  await date.fill(earlier.toISOString().slice(0,10));await date.dispatchEvent('change');
  await date.fill(original);await date.dispatchEvent('change');
  await expect(panel.getByLabel('Datum mjerenja')).toHaveValue(original);
- await page.getByRole('tab',{name:'Laboratorij',exact:true}).click();
- await page.locator('#lab-recovery-tab-baseline').click();
- const lab=page.locator('#dashboard-view-lab');
+ await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
+ const lab=page.locator('#lab-recovery-panel-baseline');
  await lab.getByText('Zajednički pregled oporavka',{exact:true}).click();
  await expect(lab.getByLabel('Datum mjerenja').locator('option')).toHaveCount(14);
  await lab.getByText('Referenca i izvor').first().click();
@@ -209,8 +207,7 @@ test('an open recovery panel refreshes the selected reading and defers updates f
  await refresh.click();
  await expect(reading).toHaveText('57 ms');
  await expect(panel.locator('.day').first()).toHaveAttribute('aria-pressed','true');
- await page.locator('#dashboard-tab-lab').click();
- await page.locator('#lab-recovery-tab-baseline').click();
+ await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
  await lab.locator('.cover').click();
  await expect(lab.locator('.reading').first()).toHaveText('57 ms');
  await page.locator('#lab-recovery-tab-sleep').click();
@@ -218,7 +215,9 @@ test('an open recovery panel refreshes the selected reading and defers updates f
  hrv=58;
  await refresh.click();
  await expect(refresh).toBeEnabled();
- expect(reads).toBe(before);
+ // The brief summary remains visible while the detailed panel is hidden.
+ await expect(reading).toHaveText('58 ms');
+ expect(reads).toBe(before+1);
  await page.locator('#lab-recovery-tab-baseline').click();
  await expect(lab.locator('.reading').first()).toHaveText('58 ms');
  await page.locator('#dashboard-tab-overview').click();

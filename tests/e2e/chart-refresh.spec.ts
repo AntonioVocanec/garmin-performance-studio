@@ -18,7 +18,7 @@ test('date changes leave hidden charts untouched and publish the latest context 
   await chart.scrollIntoViewIfNeeded();
   await expect(chart.locator('canvas').first()).toBeVisible();
   const original=await chart.getAttribute('_echarts_instance_');
-  await page.locator('#dashboard-tab-overview').click();
+  await page.locator('#overview-details > summary').click();
   for(const date of ['2026-10-31','2026-10-30']){
     await page.locator('#date').fill(date);
     await page.locator('#date').dispatchEvent('change');
@@ -26,7 +26,7 @@ test('date changes leave hidden charts untouched and publish the latest context 
     await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     await expect(chart).toHaveAttribute('_echarts_instance_', original!);
   }
-  await page.locator('#dashboard-tab-lab').click();
+  await page.locator('#overview-details > summary').click();
   await chart.scrollIntoViewIfNeeded();
   const inspector=page.locator('[data-chart-inspector-for="sleep-chart"]');
   await inspector.locator('summary').click();

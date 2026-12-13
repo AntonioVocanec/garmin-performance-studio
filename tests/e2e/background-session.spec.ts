@@ -72,7 +72,7 @@ for(const module of ['overview','performance','nutrition','lab']){
     const dock=page.locator('.navigation-dock');
     await expect(page.locator('#dashboard-tab-'+module)).toHaveAttribute('aria-selected','true');
     const links=dock.locator('a:visible');
-    await expect(links).toHaveCount(({overview:4,performance:7,nutrition:4,lab:6})[module]!);
+    await expect(links).toHaveCount(({overview:5,performance:7,nutrition:4,lab:2})[module]!);
     const ids=await links.evaluateAll(list=>list.map(el=>el.getAttribute('href')!));
     for(const id of ids){
       await dock.locator('a[href="'+id+'"]').click();
@@ -122,7 +122,7 @@ test('each nutrition subsection and each local recovery tab keeps its own select
     await suspend(page);await resume(page);await page.reload();
     await expect(current).toHaveAttribute('href','#nutrition-'+(key==='inventory'?'catalog':key));
   }
-  await page.goto('/#view-lab');
+  await page.goto('/#sleep-recovery');
   for(const key of ['sleep','recovery','stress','baseline']){
     const tab=page.locator('#lab-recovery-tab-'+key);await tab.click();
     await suspend(page);await resume(page);await page.reload();

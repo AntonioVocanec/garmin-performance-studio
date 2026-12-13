@@ -3321,6 +3321,45 @@ def normalize_activities(value: object, target: date) -> list[dict[str, object]]
     return normalized
 
 
+def overview_running_zones(value: object, target: date) -> dict[str, object]:
+    """Keep absent zone times distinct from recorded zeros for Overview only.
+
+    The existing training aggregate fills missing times with 0. Read the same
+    response before that conversion, without requesting extra activity details.
+    """
+    start = target - timedelta(days=6)
+    runs = day_runs = 0
+    zones = [{"zone": i, "seconds": None, "covered": 0, "daySeconds": None, "dayCovered": 0}
+             for i in range(1, 6)]
+    seen = set()
+    for item in records(value):
+        if not isinstance(item, dict):
+            continue
+        stamp = find_value(item, {"starttimelocal", "starttime", "activitydate"})
+        day = _measurement_day({"date": stamp})
+        if not day or not start <= day <= target or not activity_is_run(item):
+            continue
+        if "sauna" in str(find_value(item, {"activityname"}) or "").casefold():
+            continue
+        activity_id = find_value(item, {"activityid"})
+        if activity_id not in (None, ""):
+            if str(activity_id) in seen:
+                continue
+            seen.add(str(activity_id))
+        runs += 1
+        day_runs += day == target
+        for zone in zones:
+            seconds = as_number(find_value(item, {f"hrtimeinzone{zone['zone']}"}))
+            if seconds is None or not 0 <= seconds <= 86400:
+                continue
+            zone["seconds"] = (zone["seconds"] or 0) + seconds
+            zone["covered"] += 1
+            if day == target:
+                zone["daySeconds"] = (zone["daySeconds"] or 0) + seconds
+                zone["dayCovered"] += 1
+    return {"date": target.isoformat(), "runs": runs, "dayRuns": day_runs, "zones": zones}
+
+
 def mean(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
 
@@ -4297,6 +4336,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "recoveryContributions": recovery_contributions,
             "fitnessAge": fitness_age,
             "heartRateZones": heart_rate_zones,
+            "overviewZones": overview_running_zones(results.get("activities", {}).get("data"), target),
             "runnaSchedule": runna_result,
             "planVsActual": plan_vs_actual,
         },
