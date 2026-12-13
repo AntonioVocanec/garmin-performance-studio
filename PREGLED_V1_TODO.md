@@ -1,6 +1,26 @@
-# Pregled V1.3.1 · stanje dorada
+# Pregled V1.3.2 · stanje dorada
 
 [Stanje izdanja](PREGLED_V1.md) · [Rezultati](PREGLED_V1_REVIZIJA.md)
+
+## V1.3.2 · provedeno 13. prosinca 2026.
+
+- [x] B1 · Ponovno provesti zapise sedam proteklih dana kroz pravila sažetka, ukloniti ponovljene poruke, odvojiti trening od saune, meditacije i disanja te omogućiti prilagodbu jutarnjeg prikaza, najave, završetka i večeri.
+- [x] B2 · Čuvati pregledane promjene za datum i verziju plana najviše 14 dana. Razdvojiti profile, provjeriti ispravak i novu reviziju nakon ponovnog otvaranja.
+- [x] B3 · Ponuditi izričito čuvanje šifrirane skice do sedam dana i brisanje. Provjeriti promjenu profila, istek, nedostupan dnevnik, gubitak odgovora i sukob uređivanja u dvama zasebnim preglednicima.
+- [x] B4 · Provjeriti dodir, rotaciju, povratak iz analize, smanjenu visinu zaslona i mirovanje s prekidom veze preko ponoći u preglednicima.
+- [x] B5 · Razlikovati nepotvrđene dohvate i potvrđene dane bez mjerenja. Ograničiti automatsku dopunu na potrebne nizove datuma. U sažetku prikazati stanje prethodnih 90 dovršenih dana.
+
+## Otvorene korisničke provjere
+
+- [ ] Na fizičkom iPhoneu i Androidu provjeriti graf, tipkovnicu, rotaciju, povratak iz analize i mirovanje instalirane aplikacije preko ponoći. Ponoviti uz VoiceOver, TalkBack i računalni čitač zaslona.
+- [ ] Tijekom sedam dana stvarnog korištenja procijeniti osobni ritam i željena vremena najava. Rekonstrukcija iz povijesnih zapisa ne mjeri korisnikove preferencije.
+- [ ] Ako se uvede prijava u aplikaciju, povezati odjavu s događajem `overview:logout` i provjeriti stvarni prijelaz korisničkih računa. Aplikacija trenutačno radi s jednim lokalnim profilom.
+
+Zadržati osam kartica i odgovornosti ostalih tabova. Povijesne alate ostaviti isključenima.
+
+---
+
+## Povijesno stanje V1.3.1
 
 ## V1.3.1 · provedeno 13. prosinca 2026.
 
@@ -10,15 +30,6 @@
 - [x] A4 · Provjerena je pokrivenost prethodnih 28 dana, uključujući nedostupne izvore, različite vrijednosti na isti datum i označavanje P20–P80 odnosno P25–P75. Izvor dnevnog prosjeka stresa razlikuje se od pojedinačnog uzorka.
 
 Pri sljedećoj stvarnoj pojavi višesportskog zapisa, trčanja preko ponoći ili naknadne izmjene provjeriti ponašanje i na tim zapisima. Automatizirani testovi pokrivaju odgovarajuće kontrolirane primjere.
-
-## V1.3.2 · Zatim dovršiti osobne tokove
-
-- [ ] Provjeriti dnevni sažetak ujutro, između treninga i navečer kroz sedam stvarnih dana. Ako dva naslova govore istu stvar, skratiti drugi. Procijeniti razmake od 75, 120 i 100 minuta.
-- [ ] Odvojiti pregledane promjene Runna plana po njegovoj verziji. Dogovoriti rok i mjesto čuvanja zadnje snimke između posjeta uz identitet profila. Pokriti promjenu profila i povratak nakon prekida.
-- [ ] Za dugotrajnije skice odlučiti o izričitom uključivanju, zaštiti sadržaja, roku i uklanjanju nakon odjave. Sadašnje skice traju do ponovnog učitavanja. Provjeriti sukob i stvarni gubitak odgovora na drugom uređaju bez dvostrukog upisa.
-- [ ] Na fizičkom iPhoneu i Androidu provjeriti graf, tipkovnicu, rotaciju, povratak iz analize i mirovanje instalirane aplikacije preko ponoći. Ponoviti uz VoiceOver, TalkBack i računalni čitač zaslona.
-
-Sljedeći predloženi korak je provjera V1.3.2 kroz sedam stvarnih dana. Zadržati osam kartica i odgovornosti ostalih tabova. Povijesne alate ostaviti isključenima.
 
 ---
 

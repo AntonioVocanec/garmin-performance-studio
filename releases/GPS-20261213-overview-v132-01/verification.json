@@ -1,0 +1,121 @@
+{
+  "releaseId": "GPS-20261213-overview-v132-01",
+  "verifiedAt": "2026-12-13T16:25:39+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 4535,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "backendRestart": true,
+  "overviewWeek": "ok",
+  "overviewLinksOpenAPI": "ok",
+  "sqliteVersion": 21,
+  "addedTables": [],
+  "missingKeys": 0,
+  "schemaChange": false,
+  "previousTabs": [
+    {
+      "olderViewSurvives": true,
+      "reloadHasV1": true,
+      "jsAndAssetErrors": 0
+    },
+    {
+      "olderViewSurvives": true,
+      "reloadHasV1": true,
+      "jsAndAssetErrors": 0
+    }
+  ],
+  "sqliteIntegrity": "ok",
+  "unchangedTables": 45,
+  "foreignKeyViolations": 0,
+  "checks": {
+    "svelte": "ok",
+    "build": "ok",
+    "pythonOverview": 75,
+    "chromium": 72,
+    "firefoxV13": 18,
+    "webkitV13": 18
+  },
+  "productionReview": [
+    {
+      "origin": "local",
+      "steps": [
+        "summary",
+        "signal-sleep",
+        "signal-bb",
+        "signal-hrv",
+        "signal-rhr",
+        "archive",
+        "device-draft-controls",
+        "journal-read",
+        "plan-schedule",
+        "plan-details",
+        "weekly",
+        "flow",
+        "v131-battery",
+        "goals",
+        "sweat-ring",
+        "measurements",
+        "freshness-and-load",
+        "weather",
+        "layout",
+        "fold",
+        "directory",
+        "current-only",
+        "tabs"
+      ],
+      "signals": 4,
+      "writes": 0,
+      "assets": 0,
+      "jsErrors": 0,
+      "apiErrors": 0,
+      "widths": [
+        836,
+        999,
+        1000,
+        1024,
+        1440
+      ],
+      "overflow": false
+    },
+    {
+      "origin": "tailscale",
+      "steps": [
+        "summary",
+        "signal-sleep",
+        "signal-bb",
+        "signal-hrv",
+        "signal-rhr",
+        "archive",
+        "device-draft-controls",
+        "journal-read",
+        "plan-schedule",
+        "plan-details",
+        "weekly",
+        "flow",
+        "v131-battery",
+        "goals",
+        "sweat-ring",
+        "measurements",
+        "freshness-and-load",
+        "weather",
+        "layout",
+        "fold",
+        "directory",
+        "current-only"
+      ],
+      "signals": 4,
+      "writes": 0,
+      "assets": 0,
+      "jsErrors": 0,
+      "apiErrors": 0,
+      "widths": [
+        320,
+        390
+      ],
+      "overflow": false
+    }
+  ]
+}

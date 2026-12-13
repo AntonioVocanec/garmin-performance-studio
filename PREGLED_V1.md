@@ -1,4 +1,38 @@
-# Pregled V1.3.1 · funkcionalna i tehnička referenca
+# Pregled V1.3.2 · dnevni ritam, kontinuitet i arhiva
+
+**13. prosinca 2026.** · [Aktivacija i provjere](releases/GPS-20261213-overview-v132-01/ACTIVATION.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Preostali rad](PREGLED_V1_TODO.md)
+
+Izdanje zadržava osam kartica, srednji prsten gubitka znojem, zasebne tabove i isključene povijesne alate. Slijede promjene u odnosu na V1.3.1.
+
+## B1 · Ritam dana
+
+U **Prilagodi → Prikaz → Ritam dnevnog sažetka** uređuju se četiri vremenska prozora, zasebno za mobitel i računalo. Zadane vrijednosti ostaju 100 minuta od buđenja, 75 minuta prije treninga, 120 nakon završetka i večer od 20 sati. Postojeće postavke automatski dobivaju te vrijednosti. [Model dana](frontend/src/overview/day13.ts) razdvaja trening od saune, meditacije i disanja. Procjene znojenja iz tih aktivnosti ostaju u dnevnom iznosu. Termin bez satnice ne dobiva odbrojavanje. Kad je poznat završetak aktivnosti, a idući termin nema satnicu, prikazuje se završeni trening. Točno na početku zakazanog treninga prikazuje se poruka o početku. Promjena orijentacije ne briše raspored.
+
+## B2 · Promjene između otvaranja
+
+Prvi potpuni dnevni popis uspostavlja polazište. U **O sažetku → Označi pregledano** ažuriraju se pregledane vrijednosti aktivnosti, gubitka znojem, koraka, energije, sna i HRV-a te pregledane verzije Runna plana. Promjena revizije ponovno prikazuje obavijest. Nepotpun, zastario ili nedovršen popis ne potvrđuje uklanjanje aktivnosti. Usporedba ukupnih ml traži dvije potpune snimke.
+
+Polazište vrijedi do 14 dana u istom pregledniku na istoj adresi. Identitet dolazi iz sažetka lokalne instalacije i Garminova profila. Nema prijenosa između adresa ili uređaja. Ako profil ili pohrana nisu dostupni, koristi se sesijska memorija. Ova aplikacija ima jedan profil i nema zasebnu prijavu u Pregled.
+
+## B3 · Skice dnevnika
+
+**Sačuvaj skicu** ostavlja tekst u otvorenoj stranici. **Skica na uređaju → Sačuvaj skicu na uređaju** izričito sprema šifriranu kopiju do sedam dana. Daljnje promjene traže ponovno spremanje. [Lokalna pohrana](frontend/src/overview/vault132.ts) koristi IndexedDB i Web Crypto AES-GCM s pojedinačnim slučajnim inicijalizacijskim vektorom i neizvozivim ključem profila. Ključ se čuva u istom profilu preglednika. Svaka osoba s pristupom otključanom profilu može otvoriti skicu. Istekle zapise aplikacija uklanja pri pristupu. Uspješno spremanje ili odbacivanje uklanja odgovarajuću verziju skice.
+
+U **O sažetku → Privatnost na ovom uređaju** postoji brisanje svih lokalnih skica i usporedbi na toj adresi uz potvrdu. Otvorene kartice primaju obavijest o brisanju. Pripremljena je i obrada događaja `overview:logout` ako aplikacija uvede odjavu. Brisanje ne uklanja dnevnik iz baze. [Dnevnik](frontend/src/overview/V1Journal.svelte) kod prekida odgovora provjerava postojeću verziju prije ponovnog slanja. Ako se sadržaj već podudara, izostavlja se ponovni upis. Sukob traži pregled i izričito spremanje.
+
+## B4 · Prekidi i mali zasloni
+
+Sat se ažurira i nakon povratka na stranicu. Skica se može otvoriti pri prekidu čitanja dnevnika dok je Pregled već učitan. Za dovršetak upisa potrebna je provjera verzije na poslužitelju. U maloj visini prozora zaglavlje i podnožje dnevnika ne prekrivaju tekst. [Rezultati i granice provjere](PREGLED_V1_REVIZIJA.md)
+
+## B5 · Automatska dopuna
+
+[Poslužitelj](studio_analytics/overview_archive.py) i [provjera u pregledniku](frontend/src/overview/archive132.ts) koriste postojeće tablice health_fetches i health_observations. GET /api/analytics/overview-archive provjerava prethodnih 90 dovršenih lokalnih dana. Obuhvaćeni su san, noćni HRV, dnevni sažeci i stres. Potvrđena odsutnost mjerenja razlikuje se od neuspjelog dohvata. Potpuna provjera svih dana ne znači da svaki dan ima sva mjerenja.
+
+POST na istoj adresi sam određuje najstariji potreban niz do 14 susjednih dana za jedan izvor. Ne prima proizvoljne datume. Koristi se jedno izvođenje odjednom. Kontrola čeka povratak veze ili vidljivosti, usporava nakon ograničenja i ponovno provjerava evidenciju. Nakon neuspjelog pokušaja za taj dan slijedi najmanje 30 minuta čekanja. Automatski rad vezan je uz otvoren današnji Pregled i potvrđen profil. Rezultat je dostupan pod **O sažetku → Garmin · arhiva 90 dana**. Podaci se ne popunjavaju nulama. Nema novog rasporeda na operacijskom sustavu ni izmjene sheme baze.
+
+---
+
+## Povijesna referenca · V1.3.1
 
 **13. prosinca 2026.** · [Aktivacija i provjere](releases/GPS-20261213-overview-v131-01/ACTIVATION.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Preostali rad](PREGLED_V1_TODO.md)
 

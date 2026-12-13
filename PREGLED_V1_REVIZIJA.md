@@ -1,4 +1,37 @@
-# Pregled V1.3.1 · korisnička revizija
+# Pregled V1.3.2 · korisnička revizija
+
+**13. prosinca 2026.** · [Aktivacija i rezultati](releases/GPS-20261213-overview-v132-01/ACTIVATION.md) · [Otvorene provjere](PREGLED_V1_TODO.md)
+
+### Prije aktivacije
+
+- Provedena je rekonstrukcija sedam dovršenih dana prema zabilježenim počecima, trajanjima i dostupnim vremenima buđenja. Satnice nisu dodavane cjelodnevnim planovima. Vremenski pragovi dodatno su provjereni kontroliranim primjerima. Rezultati su korišteni za odabir prilagodljivih postavki.
+- Potvrđeno je da se pregledana revizija Runna plana nakon ponovnog učitavanja više ne nudi kao nova, a sljedeća revizija ponovno pokreće obavijest. Ispravljena Garminova procjena ostaje vidljiva do potvrde.
+- Provjereni su pohrana i povratak šifrirane skice, promjena profila, uklanjanje, istek, rotacija i otvaranje lokalne skice kada dohvat dnevnika ne odgovara. U kontroliranom testu izgubljen odgovor nakon prihvaćenog upisa nije doveo do ponovnog slanja. Za sukob uređivanja korištena su dva odvojena profila preglednika i stvarni API s izoliranom testnom bazom.
+- Provjereni su povratak iz Analize trčanja, dodir i rad tipkovnicom. Chromium je dodatno provjerio zamrznutu stranicu sa servisnim radnikom preko ponoći, prekid veze i spremanje samo na izvorni datum.
+- Testovi dopune obuhvaćaju potvrđene dane bez mjerenja, datume koje razdvaja već potvrđeni dan, privremene pogreške, ograničenje učestalosti, najviše jedan niz od 14 dana po prolazu i ponovno otvaranje bez ponovnog zahtjeva za već provjerene dane.
+
+### Sedam dana od 6. do 12. prosinca
+
+U svakom danu zabilježene su tri aktivnosti. Provjeren je prikaz nakon prve aktivnosti i prije sljedeće te večernji prikaz svih sedam dana. Jutarnji prikaz odgovarao je svim dostupnim vremenima buđenja (6/6). Za preostali dan nije izmišljeno vrijeme buđenja. Sedam planova bez satnice ne može potvrditi stvarni prag za odbrojavanje. Kad vrijeme sljedećeg treninga nije poznato, sažetak prikazuje završeni trening bez tvrdnje da je korisnik između dvaju treninga. Ovo je ponavljanje podataka kroz pravila, a praćenje uživo ostaje otvoreno.
+
+### Nakon aktivacije
+
+Provedena su 23 koraka lokalno i 22 preko privatnog HTTPS-a na širinama 320, 390, 836, 999, 1000, 1024 i 1440 px. Nije bilo vodoravnog prelijevanja, pogrešaka JavaScripta, neuspjelih API poziva, nedostupnih datoteka ni upisa preko obrasca.
+
+- Pregledano je osam kartica, uključujući sažetak, povijest sna, Body Battery, HRV i puls u mirovanju. Otvoreni su stanje arhive, kontrole skice i postojeći dnevnik bez izmjena.
+- Provjereni su raspored i detalji plana, tri tjedna kalendara, načini prikaza tijeka dana i upravljanje grafom tipkovnicom. Dnevni Sweat Loss uspoređen je sa zbrojem iz API-ja. Provjereni su i ostali prsteni, povijest, filtar biciklizma, mjerenja, izvori, opterećenje i vrijeme.
+- Provjereni su prilagodba rasporeda i četiriju vremenskih postavki, sklapanje kartica, imenik, odsutnost starih alata te odlazak na druge tabove i povratak.
+- U dodatnoj emulaciji iPhonea 13 (WebKit) i Pixela 5 (Chromium) provjereni su dodir u oba položaja, fokus i zatvaranje dnevnika, arhiva, prikaz nakon buđenja, postavke i pristupačni nazivi. Nije bilo pogrešaka ni upisa. Fizički uređaji i čitači zaslona nisu bili dostupni.
+
+### Provjera podataka u produkciji
+
+Zasebna automatska dopuna za 14. rujna – 12. prosinca vratila je arhivu s 88/90 na 90/90 provjerenih dana. Za 24. i 25. rujna postojala su mjerenja uz neuspjele statuse dohvata. Četiri ciljana dohvata potvrdila su osam zapisa, po dva za svaki izvor. Dnevni sažeci, stres, san i HRV sad imaju ukupno 360/360 potvrđenih provjera. Tri noći bez vrijednosti sna i HRV-a ostale su bez vrijednosti.
+
+Usporedba sa sigurnosnom kopijom obuhvatila je 52 tablice. U 45 nema promjena. U preostalima su osvježene vremenske oznake i podaci o uspješnosti dohvaćanja. Broj redaka po tablici ostao je jednak, bez promjene izmjerenih vrijednosti i bez izmjena korisničkog dnevnika.
+
+---
+
+## Povijesna revizija V1.3.1
 
 **13. prosinca 2026.** · [Aktivacija i rezultati](releases/GPS-20261213-overview-v131-01/ACTIVATION.md) · [Otvorene dorade](PREGLED_V1_TODO.md)
 
