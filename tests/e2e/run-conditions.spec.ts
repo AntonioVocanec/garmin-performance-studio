@@ -148,6 +148,41 @@ test('outdoor conditions load once before expansion and keep weather, route and 
   expect(calls).toEqual(['301']);
 });
 
+test('a short finish cannot win the wind headline and distance halves show pulse context',async({page})=>{
+  const {region,summary}=await openRuns(page,(route,id)=>{
+    const data=conditions(id);
+    const detail={movingPace:311,stoppedSeconds:0,motionCoverage:1,pulseCoverage:1,expected:1000.5};
+    const body={
+      ...data,
+      insight:{activityId:id,temp:8.5,humidity:77,wind:12,head:1.9,cross:1.3,coverage:1,
+        pulseDelta:6,paceDelta:4,similarPace:true,ascent:9,profile:[0,0,1.8,0]},
+      segments:[{...data.segments[0],movingPace:310,stoppedSeconds:10},
+        {...data.segments[1],movingPace:304,stoppedSeconds:0},
+        {...data.segments[2],meters:1,head:12,expected:1}],
+      halves:[{...data.segments[0],...detail,stoppedSeconds:10,pace:321,hr:138},
+        {...data.segments[1],...detail,movingPace:319,stoppedSeconds:6,pace:325,hr:144}],
+    };
+    return route.fulfill({json:body});
+  });
+  await expect(summary).toContainText('Vjetar na području · 12 km/h');
+  await expect(summary).toContainText('Prosjek · U prsa 1,9 km/h');
+  await expect(summary).toContainText('Najjači vjetar u prsa na 1. km');
+  await expect(summary).not.toContainText('na 3. km');
+  await summary.press('Enter');
+  const halves=region.getByRole('region',{name:'Usporedba polovica trčanja'});
+  await expect(halves).toContainText('6 bpm viši pri sličnom tempu.');
+  await expect(halves).toContainText('Trag 100 % · puls 100 %');
+  await expect(region.getByRole('listitem').last()).toContainText('Završnica');
+  for(const width of [320,390,862]){
+    await page.setViewportSize({width,height:844});
+    expect(await halves.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+  }
+  await region.getByRole('button',{name:'Usporedi 1. km'}).press('Enter');
+  const table=region.getByRole('table',{name:'Mjerenja odabranih dionica'});
+  await expect(table.getByRole('row',{name:/U kretanju/}).getByRole('cell')).toHaveText(['5:10','5:04','−6 s/km']);
+  await expect(table.getByRole('row',{name:/Stajanje/}).getByRole('cell')).toHaveText(['10','0','−10']);
+});
+
 test('a retry can recover weather before route wind, without treating missing data as calm',async({page})=>{
   let attempts=0;
   const {region,retry,summary}=await openRuns(page,(route,id)=>{

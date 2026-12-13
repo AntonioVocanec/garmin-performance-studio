@@ -70,6 +70,67 @@ class RunConditionsTests(TestCase):
         self.assertEqual(result['segments'][0]['ascent'], 0)
         self.assertEqual(self.read.call_count, 2)
         self.weather.assert_called_once_with(0, 10.0, START, START+600)
+        self.assertEqual([half['head'] for half in result['halves']], [20,-20])
+        self.assertEqual(result['insight'],dict(activityId='42',temp=10,humidity=65,wind=20,
+                         head=0,cross=0,coverage=1,pulseDelta=0,paceDelta=0,similarPace=True,
+                         ascent=0,profile=[0,0,0,0]))
+
+    def test_half_split_time_weighted_pulse_slope_and_context(self):
+        points = self.chart['geoPolylineDTO']['polyline']
+        for i,point in enumerate(points):
+            point.update(heartRate=120+i*.2,altitude=10+min(i,100-i)*.4)
+        result = self.query()
+        self.assertEqual(result['insight']['profile'], [2,2,-2,-2])
+        self.assertEqual(result['insight']['ascent'],20)
+        self.assertEqual(result['insight']['pulseDelta'],10)
+        self.assertEqual([h['hr'] for h in result['halves']], [125,135])
+        self.assertEqual([h['ascent'] for h in result['halves']], [20,0])
+        self.assertTrue(result['insight']['similarPace'])
+        for point in points[10:20]:
+            point.update(heartRate=None,altitude=None)
+        result = self.query()
+        self.assertIsNone(result['insight']['profile'])
+        self.assertIsNone(result['insight']['ascent'])
+        self.assertIsNone(result['insight']['pulseDelta'])
+        self.assertEqual([h['hr'] for h in result['halves']], [None,135])
+        self.assertEqual(result['halves'][0]['pulseCoverage'],.78)
+        self.assertEqual(result['wind']['status'],'available')
+
+    def test_gap_is_not_mistaken_for_a_short_finish_or_complete_timer(self):
+        del self.chart['geoPolylineDTO']['polyline'][10:20]
+        result = self.query()
+        self.assertEqual(result['timerCoverage'],.89)
+        first = result['segments'][0]
+        self.assertEqual((first['meters'],first['expected']), (780,1000))
+        self.assertIsNone(first['pace'])
+        self.assertIsNone(first['hr'])
+        self.assertFalse(result['insight']['similarPace'])
+        self.assertIsNone(result['insight']['head'])
+        self.assertIsNone(result['insight']['paceDelta'])
+        self.assertIsNone(result['insight']['pulseDelta'])
+
+    def test_manual_pause_has_no_wind_distance_and_active_stop_only_changes_timer(self):
+        for paused in (False,True):
+            with self.subTest(paused=paused):
+                original=self.chart['geoPolylineDTO']['polyline']
+                points = [dict(row) for row in original]
+                points.insert(51,dict(points[50]))
+                for row in points[51:]:
+                    row['time'] += 6_000
+                points[50]['timerStop']=paused
+                points[51]['timerStart']=paused
+                chart = dict(activityId='42', geoPolylineDTO=dict(polyline=points))
+                detail = dict(activityId=42,summaryDTO=dict(self.summary['summaryDTO'],
+                              elapsedDuration=606,duration=600 if paused else 606))
+                legs = conditions.run_track.extract_track({'id':'42'},detail,chart)
+                result = conditions._report({'id':'42'})
+                conditions._segments(result,legs,self.hours,2000,detail['summaryDTO']['duration'])
+                self.assertEqual([s['pace'] for s in result['segments']], [300,300 if paused else 306])
+                self.assertEqual([s['movingPace'] for s in result['segments']], [300,300])
+                self.assertEqual(result['wind']['headMeters'],1000)
+                self.assertEqual(result['wind']['tailMeters'],1000)
+                self.assertEqual(result['wind']['coverage'],1)
+                self.assertEqual(result['insight']['paceDelta'],0 if paused else 6)
 
     def test_crosswind_and_wraparound(self):
         self.hours.update({START: replace(WIND, direction=359), START+3600: replace(WIND, direction=1)})
@@ -146,6 +207,9 @@ class RunConditionsTests(TestCase):
         self.assertIsNone(report['weather']['rain'])
         self.assertEqual(report['wind']['status'], 'unavailable')
         self.assertEqual(report['segments'][0]['pace'], 300)
+        self.assertIsNone(report['insight']['head'])
+        self.assertIsNone(report['insight']['wind'])
+        self.assertEqual(report['insight']['pulseDelta'],0)
         self.hours.update({START: WIND, START+3600: WIND})
         self.chart.clear()
         report = self.query()

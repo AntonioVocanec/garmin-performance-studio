@@ -1,10 +1,12 @@
 <script module lang="ts">
  import {numberText as fmt} from '../lib/analyticsApi';
 
- export type Segment={
-   km:number;meters:number;coverage:number;head:number|null;cross:number|null;
+ export type Section={
+   meters:number;coverage:number;head:number|null;cross:number|null;
    pace:number|null;hr:number|null;ascent:number|null;
+   movingPace?:number|null;stoppedSeconds?:number;motionCoverage?:number;pulseCoverage?:number;expected?:number;
  };
+ export type Segment=Section & {km:number};
 
  export function coverage(fraction:number){
    if(fraction>0 && fraction<.001)return '< 0,1 %';
@@ -32,8 +34,10 @@
  const first=$derived(segments[firstIndex]);
  const second=$derived(segments[secondIndex]);
  const pair=$derived([first,second]);
- const short=$derived(pair.filter(s=>s.meters<950));
- const partial=$derived(pair.some(s=>!hasRoute || s.coverage<.95 || [s.pace,s.hr,s.ascent,s.head,s.cross].some(n=>n==null)));
+ const short=$derived(pair.filter(s=>(s.expected??s.meters)<1000));
+ const stops=$derived(pair.some(s=>s.stoppedSeconds));
+ const partial=$derived(pair.some(s=>!hasRoute || s.coverage<.95 || (s.motionCoverage??1)<.95 ||
+   [s.pace,s.hr,s.ascent,s.head,s.cross].some(n=>n==null)));
  const paceDelta=$derived(delta(rounded(first.pace),rounded(second.pace)));
  const pulseDelta=$derived(delta(first.hr,second.hr));
  const headA=$derived(wind(first,'head'));
@@ -125,6 +129,19 @@
     <th scope="row">Tempo <small>min/km</small></th>
     <td>{pace(first.pace,false)}</td><td>{pace(second.pace,false)}</td><td>{signed(paceDelta)}{paceDelta==null?'':' s/km'}</td>
    </tr>
+   {#if stops}
+    {@const moving=delta(first.movingPace??null,second.movingPace??null)}
+    <tr>
+     <th scope="row">U kretanju <small>min/km</small></th>
+     <td>{pace(first.movingPace??null,false)}</td><td>{pace(second.movingPace??null,false)}</td>
+     <td>{signed(moving)}{moving==null?'':' s/km'}</td>
+    </tr>
+    <tr>
+     <th scope="row">Stajanje <small>s</small></th>
+     <td>{fmt(first.stoppedSeconds)}</td><td>{fmt(second.stoppedSeconds)}</td>
+     <td>{signed(delta(first.stoppedSeconds??null,second.stoppedSeconds??null))}</td>
+    </tr>
+   {/if}
    <tr>
     <th scope="row">Puls <small>bpm</small></th>
     <td>{fmt(first.hr)}</td><td>{fmt(second.hr)}</td><td>{signed(pulseDelta)}</td>
@@ -149,7 +166,8 @@
    </tr>
   </tbody>
  </table>
- <p>Razlike se odnose na drugu dionicu u usporedbi s prvom. Iz dva kilometra ne možemo izdvojiti učinak vjetra ili jučerašnjeg unosa ugljikohidrata.</p>
+ {#if stops}<p>Tempo na satu uključuje stajanje s aktivnim mjeračem. Tempo u kretanju izostavlja stajanje. Oba izostavljaju zabilježene pauze.</p>{/if}
+ <p>Razlike se odnose na drugu dionicu u usporedbi s prvom. Iz dvije dionice ne možemo izdvojiti učinak vjetra ili jučerašnjeg unosa ugljikohidrata.</p>
  <button class="back" type="button" onclick={back}>
   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
   Natrag na trening

@@ -2,7 +2,7 @@
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timezone
 from itertools import pairwise
-from math import asin, atan2, cos, degrees, floor, radians, sin, sqrt
+from math import asin, atan2, ceil, cos, degrees, floor, radians, sin, sqrt
 from statistics import median
 
 from .activity_quality import clock_value, columns, converter
@@ -19,11 +19,19 @@ class Leg:
     start: float
     end: float
     meters: float
-    heading: float
+    heading: float | None
     lat: float = field(repr=False)
     lon: float = field(repr=False)
     hr: float | None
     ascent: float | None
+    offset: float = 0.  # Recorded start distance, not accumulated GPS chords.
+    rise: float | None = None
+    active: float | None = None
+    hr_change: float = 0.
+
+    @property
+    def seconds(self):
+        return self.end-self.start if self.active is None else self.active
 
 
 @dataclass(frozen=True, slots=True, repr=False)
@@ -227,7 +235,7 @@ def _recover_positions(points, polyline, start, end):
     return repaired
 
 
-def _segments(a, b, geometry):
+def _segments(a, b, geometry, active):
     """Interpolate only inside one supported interval, never across a gap."""
     dt = b.time - a.time
     distance = b.distance - a.distance
@@ -238,7 +246,7 @@ def _segments(a, b, geometry):
         return
     rise = None
     if a.altitude is not None and b.altitude is not None and abs(b.altitude-a.altitude) <= max(4, distance):
-        rise = max(0., b.altitude - a.altitude)
+        rise = b.altitude - a.altitude
     heart = all(v is not None and 20 <= v <= 250 for v in (a.hr,b.hr))
     left = a.distance
     while left < b.distance:
@@ -250,8 +258,12 @@ def _segments(a, b, geometry):
         lon = (a.position[1]+mid*dlon+180) % 360-180
         begin, finish = a.time+dt*f0, a.time+dt*f1
         if finish > begin:
+            climb = rise*(f1-f0) if rise is not None else None
             yield Leg(km, begin, finish, right-left, heading, lat, lon,
-                      a.hr + mid*(b.hr-a.hr) if heart else None, rise*(f1-f0) if rise is not None else None)
+                      a.hr + mid*(b.hr-a.hr) if heart else None,
+                      max(0., climb) if climb is not None else None,
+                      offset=left, rise=climb, active=active*(f1-f0),
+                      hr_change=(b.hr-a.hr)*(f1-f0) if heart else 0.)
         left = right
 
 
@@ -290,6 +302,9 @@ def _track(points, start, end, total, timer):
     legs = []
     paused = False
     stopped_seconds = 0.
+    # Sparse polylines may omit timer counters entirely. Only an unpaused
+    # summary can then attest to the whole time of a long stationary interval.
+    uninterrupted = timer is not None and abs(end-start-timer) <= .5
     for (a,b), dt, segment in zip(pairwise(points), steps, geometry):
         if a.resume:
             paused = False
@@ -298,18 +313,35 @@ def _track(points, start, end, total, timer):
         if paused or b.resume:
             stopped_seconds += dt
             continue
-        if a.timer is not None and b.timer is not None:
+        active = dt
+        measured_timer = a.timer is not None and b.timer is not None
+        if measured_timer:
             advance = b.timer-a.timer
             if advance < 0 or advance > dt+1:
                 return []
-            if advance < dt-.5:
-                stopped_seconds += dt-advance
+            active = advance
+            stopped_seconds += dt-active
+            if not active:
                 continue
-        if dt <= limit and segment and a.distance is not None and b.distance is not None:
-            legs.extend(_segments(a, b, segment))
+        if a.distance is None or b.distance is None:
+            continue
+        if a.distance == b.distance and (dt <= limit or measured_timer or uninterrupted):
+            # A stopped *runner* is not necessarily a paused *watch*. A flat
+            # odometer with active timer contributes time but no wind, grade
+            # or distance. At a km boundary the next interval owns the stop.
+            point = a.position or b.position
+            if point and (not segment or segment[0] <= 8):
+                valid_hr = dt <= limit and all(v is not None and 20 <= v <= 250 for v in (a.hr,b.hr))
+                hr = (a.hr+b.hr)/2 if valid_hr else None
+                km = min(floor(a.distance/1000)+1, ceil(total/1000))
+                legs.append(Leg(km, a.time, b.time, 0., None, *point, hr, 0.,
+                                offset=a.distance, rise=0., active=active))
+            continue
+        if dt <= limit and segment and active >= dt-.5:
+            legs.extend(_segments(a, b, segment, active))
     if timer is not None and end-start-timer > stopped_seconds+2:
         return []
-    return legs
+    return legs if any(leg.meters for leg in legs) else []
 
 
 def extract_track(activity: dict, summary_data: dict, chart_data: dict) -> list[Leg]:

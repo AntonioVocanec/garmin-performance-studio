@@ -2,6 +2,7 @@ from dataclasses import FrozenInstanceError
 from math import degrees
 from unittest import TestCase
 
+from studio_analytics.run_conditions import _report, _segments
 from studio_analytics.run_track import bounds, extract_track, location
 
 
@@ -31,6 +32,66 @@ def line():
 
 
 class RunTrackTests(TestCase):
+    def test_long_polyline_stop_without_counters_requires_unpaused_summary(self):
+        activity,detail,_ = fixture()
+        points = line()
+        points.insert(11,dict(points[10]))
+        for sample in points[11:]:
+            sample['time'] += 60_000
+        chart = dict(activityId=42,polylineDTO=dict(polyline=points))
+        detail['summaryDTO'].update(duration=410,elapsedDuration=410)
+        legs = extract_track(activity,detail,chart)
+        report = _report(activity)
+        _segments(report, legs, {}, 1050, 410)
+        self.assertEqual(report['segments'][0]['pace'],393)
+        self.assertEqual(report['segments'][0]['movingPace'],333)
+        detail['summaryDTO']['duration'] = 350
+        self.assertEqual(extract_track(activity,detail,chart),[])
+
+    def test_active_stop_and_pause_have_distinct_timer_paces_and_identical_moving_pace(self):
+        for stopped, active, expected in ((60,60,393), (60,0,333), (60,20,353)):
+            with self.subTest(active=active):
+                activity,detail,chart = fixture()
+                detail['summaryDTO'].update(duration=350+active,elapsedDuration=350+stopped)
+                rows = chart['activityDetailMetrics']
+                rows.insert(11, dict(metrics=rows[10]['metrics'][:]))
+                for row in rows[11:]:
+                    row['metrics'][0] += 1000*stopped
+                    row['metrics'][6] += active
+                legs = extract_track(activity,detail,chart)
+                report = _report(activity)
+                _segments(report, legs, {}, 1050, 350+active)
+                first, last = report['segments']
+                self.assertEqual((first['pace'],first['movingPace']), (expected,333))
+                self.assertEqual(first['stoppedSeconds'],active)
+                self.assertEqual((last['meters'],last['stoppedSeconds']),(50,0))
+                self.assertEqual(report['timerCoverage'],1)
+                # The GPS trace has full distance even without a meteorological feed.
+                self.assertEqual((first['motionCoverage'],first['coverage']),(1,0))
+                self.assertEqual([half['meters'] for half in report['halves']], [525,525])
+                self.assertEqual(report['insight']['similarPace'],active==0)
+                if active:
+                    # Do not interpolate a pulse value through a long stop.
+                    self.assertIsNone(report['halves'][0]['hr'])
+                    self.assertIsNone(report['insight']['pulseDelta'])
+
+    def test_contiguous_stationary_samples_count_only_toward_active_time(self):
+        activity,detail,chart = fixture()
+        detail['summaryDTO'].update(duration=410,elapsedDuration=410)
+        rows = chart['activityDetailMetrics']
+        rows[11:11] = [dict(metrics=rows[10]['metrics'][:]) for _ in range(6)]
+        for i,row in enumerate(rows):
+            row['metrics'][0],row['metrics'][6] = 1000*(START+10*i),10*i
+        legs = extract_track(activity,detail,chart)
+        report = _report(activity)
+        _segments(report, legs, {}, 1050, 410)
+        self.assertEqual(sum(p.seconds for p in legs if p.meters==0),60)
+        self.assertTrue(all(p.heading is None for p in legs if p.meters==0))
+        self.assertEqual(report['segments'][0]['pace'],393)
+        self.assertEqual(report['segments'][0]['pulseCoverage'],1)
+        self.assertEqual(report['insight']['ascent'],35)
+        self.assertFalse(report['insight']['similarPace'])
+
     def test_splits_boundary_preserving_time_distance_means_and_partial_km(self):
         activity,detail,chart = fixture()
         chart['metricDescriptors'].reverse()

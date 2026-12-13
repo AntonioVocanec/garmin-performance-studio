@@ -174,16 +174,22 @@ test('pulse linked to carbs uses only confirmed diary dates even when the overal
 
 test('a single click opens the paired history and keeps it visible across a longer window',async({page})=>{
   const windows:string[]=[];
-  page.on('request',request=>{
-    const url=new URL(request.url());
-    if(url.pathname==='/api/analytics/nutrition-patterns')windows.push(url.searchParams.get('days')!);
+  await page.route('**/api/analytics/run-evidence?**',route=>{
+    const url=new URL(route.request().url());
+    const days=Number(url.searchParams.get('days'));
+    windows.push(String(days));
+    const noMeal={entries:0,carbs:null,kcal:null,meals:{},complete:false};
+    return route.fulfill({json:{ok:true,days,day,start:'2026-10-03',end:previous,candidates:[],
+      anchor:{...fixture().workouts[0].run,reason:null,retained:[],food:[
+        {...noMeal,date:previous},{...noMeal,date:'2026-10-29'}]}}});
   });
   const panel=await start(page);
   expect(windows).toEqual([]);
   await panel.getByRole('button',{name:'Provjeri ponavlja li se razlika'}).click();
-  const heading=panel.getByText('Povijest prehrane i oporavka',{exact:true}).locator('..');
+  const heading=panel.getByText('Istraži prehranu i izvedbu',{exact:true});
   await expect(heading).toBeFocused();
   await panel.getByRole('button',{name:'Provjeri zadnjih 90 dana'}).click();
-  await expect(panel.getByText(/U 90 dana nijedna/)).toBeVisible();
+  await expect(panel.getByLabel('Razdoblje istraživanja')).toHaveValue('90');
+  await expect(panel.getByRole('region',{name:'Povijesni parovi'})).toContainText('Nema parova');
   expect(windows).toEqual(['28','90']);
 });

@@ -1,0 +1,96 @@
+<script lang="ts">
+ import {onDestroy} from 'svelte';
+ import {analytics} from '../lib/analyticsApi';
+ import {requestJson} from '../lib/api';
+ import {initialFilters,evidenceFor,type EvidenceFilters,type EvidenceReport} from '../lib/runEvidence';
+ import type {SharedConditions} from './RunConditions.svelte';
+ import RunEvidence from './RunEvidence.svelte';
+ import RunFollowup from './RunFollowup.svelte';
+
+ let {day,id,treadmill,metric,revision,sourceRefresh,insight,onMetric,openDiary}:{
+   day:string;id:string;treadmill:boolean;metric:string;revision:number;sourceRefresh:number;
+   insight:SharedConditions|null;onMetric:(key:string)=>void;openDiary:(day:string)=>void;
+ }=$props();
+ let panel=$state<RunEvidence>();
+ let requested=$state(false),loading=$state(false),error=$state(false),days=$state(28),retry=$state(0);
+ let choices=$state<EvidenceFilters>({...initialFilters});
+ let report=$state.raw<EvidenceReport|null>(null);
+ let weather=$state.raw<Record<string,SharedConditions>>({});
+ let weatherBusy=$state(false),weatherFailed=$state(0);
+ const attempted=new Set<string>();
+ let weatherController:AbortController|undefined;
+ const filters=$derived({...choices,metric});
+ const conditions=$derived(insight?.activityId===id?{...weather,[id]:insight}:weather);
+ const analysis=$derived(report?evidenceFor(report,filters,conditions):null);
+ const weatherCount=$derived(analysis?.weatherCandidates.filter(r=>weather[r.id]).length??0);
+ function incomplete(w?:SharedConditions){
+   return w?.temp==null||w.head==null||w.cross==null||w.profile?.length!==4;
+ }
+ const partial=$derived(analysis?.weatherCandidates.filter(r=>weather[r.id]&&incomplete(weather[r.id])).length??0);
+ export function showComparisons(){
+   requested=true;
+   return panel?.showComparisons();
+ }
+ function configure(f:EvidenceFilters){
+   choices=report?.anchor.type==='treadmill_running'?{...f,weather:false,profile:false}:{...f};
+   onMetric(f.metric);
+ }
+ function onDays(n:number){days=n}
+ function onOpen(){requested=true}
+ $effect(()=>{
+   revision;sourceRefresh;retry;
+   const end=day,runId=id,range=days,belt=treadmill;
+   if(!requested)return;
+   const controller=new AbortController();
+   loading=true;error=false;report=null;
+   const query=new URLSearchParams({day:end,activityId:runId,days:String(range),treadmill:String(belt)});
+   void analytics<EvidenceReport>('/run-evidence?'+query,controller.signal).then(result=>{
+     if(controller.signal.aborted)return;
+     if(!result.ok||result.anchor.id!==runId||result.day!==end||result.days!==range||
+        result.anchor.date!==end||!Array.isArray(result.candidates))throw new Error();
+     report=result;
+   }).catch(()=>{if(!controller.signal.aborted)error=true})
+     .finally(()=>{if(!controller.signal.aborted)loading=false});
+   return ()=>controller.abort();
+ });
+ onDestroy(()=>weatherController?.abort());
+ $effect(()=>{
+   sourceRefresh;
+   weatherController?.abort();
+   attempted.clear();
+   weatherBusy=false;weather={};weatherFailed=0;
+ });
+ async function loadWeather(){
+   if(!analysis||weatherBusy)return;
+   const pending=analysis.weatherCandidates.filter(r=>incomplete(weather[r.id]) && /^[1-9]\d{0,19}$/.test(r.id));
+   if(pending.every(r=>attempted.has(r.id)))attempted.clear();
+   const runs=pending.filter(r=>!attempted.has(r.id)).slice(0,8);
+   if(!runs.length)return;
+   const controller=weatherController=new AbortController();
+   const signal=controller.signal;
+   weatherFailed=0;
+   weatherBusy=true;
+   // Only an explicit user action can initiate lookups for older runs.
+   const worker=async()=>{
+     while(runs.length&&!signal.aborted){
+       const run=runs.shift()!;
+       attempted.add(run.id);
+       try{
+         const result=await requestJson<{activityId:string;insight?:SharedConditions}>(
+           '/api/activities/'+run.id+'/conditions',{signal,cache:'no-store'});
+         if(signal.aborted)return;
+         if(result.activityId!==run.id||result.insight?.activityId!==run.id)throw new Error();
+         weather={...weather,[run.id]:result.insight};
+       }catch{if(!signal.aborted)weatherFailed++}
+     }
+   };
+   await Promise.all([worker(),worker()]);
+   if(!signal.aborted)weatherBusy=false;
+ }
+</script>
+
+<RunEvidence bind:this={panel} {report} {analysis} {loading} {error} {days} {filters} {onDays} {onOpen}
+ onFilters={configure} retry={()=>retry++} {weatherBusy} {weatherCount} {partial} {loadWeather} {openDiary}/>
+{#if weatherFailed}<p role="status">Za dio trčanja dohvat uvjeta nije uspio ({weatherFailed}). Pokušaj ponovno u prikazu usporedbe.</p>{/if}
+<RunFollowup {day} {id} {report} {analysis} {filters} {conditions} {loading} {error} {days}
+  {onOpen} {onDays} onFilters={configure} retry={()=>retry++} {showComparisons}/>

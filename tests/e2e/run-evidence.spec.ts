@@ -1,0 +1,296 @@
+import {test, expect, type Page} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+
+test.use({serviceWorkers:'block',reducedMotion:'reduce'});
+
+const date='2026-10-31';
+const previous=(offset:number)=>new Date(Date.parse(date+'T12:00Z')-offset*86400000).toISOString().slice(0,10);
+
+function meal(carbs:number,kcal:number){
+  return {carbs,kcal,estimated:false,entries:2};
+}
+function day(offset:number,carbs:number,kcal=2400){
+  return {date:previous(offset),complete:true,entries:6,estimated:false,carbs,kcal,
+    meals:{breakfast:meal(65,650),lunch:meal(85,850),dinner:meal(carbs-150,kcal-1500)}};
+}
+function run(offset:number,carbs=230,pulse=148){
+  return {id:String(3001+offset),date:previous(offset),name:'Lagano trčanje '+offset,type:'running',intent:'easy',
+    planStatus:'matched',distanceMeters:5000,elevationGain:9,paceSecondsPerKm:321,
+    avgHeartRate:pulse,rpe:3,feel:100,sleepSeconds:26820,load:55,hrv:64,restingHeartRate:52,
+    retained:[],reason:null,food:[day(offset+1,carbs),day(offset+2,285)]};
+}
+function evidence(days:number){
+  const anchor=run(0);
+  const candidates=Array.from({length:10},(_,i)=>run(2*(i+1),i%2?340:235,i%2?139:148));
+  return {ok:true,day:date,start:previous(days),end:previous(1),days,anchor,
+    candidates:[...candidates,{...run(22),distanceMeters:11000,reason:'distance'},
+      {...run(24),intent:'tempo',reason:'purpose'}]};
+}
+async function start(page:Page,weatherRequests?:string[]){
+  await page.clock.setFixedTime(new Date(date+'T12:00:00Z'));
+  await mockDashboardApi(page);
+  if(weatherRequests)await page.route('**/api/activities/*/conditions',route=>{
+    const activityId=new URL(route.request().url()).pathname.split('/')[3];
+    weatherRequests.push(activityId);
+    const insight={activityId,temp:activityId==='3003'?23:12,humidity:59,wind:6,head:3,cross:1,coverage:1,
+      pulseDelta:3,paceDelta:0,similarPace:true,ascent:9,profile:activityId==='3005'?[3,0,0,0]:[0,0,0,0]};
+    return route.fulfill({json:{ok:true,activityId,reason:null,segments:[],insight,
+      weather:{status:'available',source:'Open-Meteo',temp:insight.temp,humidity:59,rain:0,wind:6,direction:32,gust:10},
+      wind:{status:'available',coverage:1,headMeters:5000,tailMeters:0,crossMeters:0}}});
+  });
+  const runToday=run(0);
+  const metric=(value:string,unit:string)=>({value,knownSum:value,estimated:false,unit,covered:6,total:6});
+  const food={date:previous(1),complete:true,entryCount:6,
+    metrics:{carbs:{...metric('230','g'),recorded:metric('230','g')},kcal:metric('2400','kcal')},targets:{}};
+  const context={metrics:{sleepSeconds:{reference:{current:26820,median28d:25800,unit:'s'}}},
+    previousTraining:{date:previous(1),load:55,activityCoverage:true,activityCount:1}};
+  const unavailable={delta:null,availableDays:0,referenceDays:0,estimatedDays:0,reference:null,reason:'no_usable_reference_diaries'};
+  const nutrition={kcal:{...unavailable,current:food.metrics.kcal},carbs:{...unavailable,current:food.metrics.carbs,basis:'eu'},
+    recordedCarbs:{...unavailable,current:food.metrics.carbs,basis:'recorded'}};
+  const groups=['avgHeartRate','paceSecondsPerKm'].map(key=>({
+    metric:key,count:0,distinctDates:0,current:key==='avgHeartRate'?148:321,reference:null,delta:null,
+    unit:key==='avgHeartRate'?'bpm':'s/km',status:'noReference',notable:false,carbBasis:'recordedCarbs',nutrition,references:[]}));
+  await page.route('**/api/analytics/training-nutrition?**',route=>route.fulfill({json:{
+    ok:true,date,start:previous(28),windowDays:28,food,context,
+    coverage:{completeDays:28,expectedDays:28,selectedDayComplete:true},
+    workouts:[{run:{...runToday,isRun:true,plan:{status:'matched',intent:'easy',title:'Easy Run'}},
+      groups,mixed:false,verdict:'unavailable'}],
+  }}));
+  await page.goto('/#run-analysis');
+  const panel=page.locator('#run-analysis-panel');
+  const heading=panel.getByText('Istraži prehranu i izvedbu',{exact:true});
+  await expect(heading).toBeVisible();
+  return {heading,panel};
+}
+
+test('the run inquiry isolates earlier pairs, combines complete days, filters whole meals and gives exclusion reasons',async({page})=>{
+  const requests:string[]=[];
+  await page.route('**/api/analytics/run-evidence?**',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    requests.push(params.get('activityId')!);
+    return route.fulfill({json:evidence(Number(params.get('days')))});
+  });
+  const {panel,heading}=await start(page);
+  expect(requests).toEqual([]);
+  await heading.focus();
+  await heading.press('Enter');
+  const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+  const pairs=inquiry.getByRole('region',{name:'Povijesni parovi'});
+  const finding=inquiry.locator('.finding');
+  await expect(finding).toContainText('10 / 12');
+  await expect(finding).toContainText('230 g');
+  await expect(pairs).toContainText('viši puls u 5 od 5 parova');
+  await expect(pairs).toContainText('9 bpm viši puls');
+  await pairs.getByText(/Pregled parova/).click();
+  await expect(pairs.locator('ol li')).toHaveCount(5);
+  await expect(pairs.getByRole('link',{name:'Otvori trčanje '+date})).toHaveCount(0);
+  await expect(pairs.locator('ol li').first()).toContainText('105 g manje');
+  await pairs.getByText('Zašto su parovi izostavljeni?').click();
+  await expect(pairs.getByLabel('Provjeri parove za datum')).toBeVisible();
+  await expect(pairs.locator('.examples')).toContainText('Razmak veći od 7 dana');
+  await inquiry.getByText('Koja su trčanja ušla u usporedbu?').click();
+  await inquiry.getByRole('button',{name:/Druga namjena treninga/}).click();
+  await expect(inquiry.getByRole('link',{name:'Otvori trčanje '+previous(24)})).toBeVisible();
+  await inquiry.getByText(/UH po obrocima/).click();
+  await inquiry.getByRole('button',{name:/Večera/}).click();
+  await expect(inquiry.getByLabel('Obrok za usporedbu')).toHaveValue('dinner');
+  await expect(finding).toContainText('80 g');
+  await inquiry.getByLabel('Dani unosa UH').selectOption('2');
+  await expect(finding).toContainText('215 g');
+  await inquiry.getByLabel('Obrok za usporedbu').selectOption('all');
+  await expect(finding).toContainText('515 g');
+  await inquiry.getByLabel('Pokazatelj usporedbe').selectOption('paceSecondsPerKm');
+  await expect(finding).toContainText('Tempo i UH');
+  await expect(finding).toContainText('5:21 min/km');
+  await expect(finding).toContainText('5 / 12');
+  await inquiry.getByText(/Prilagodi uvjete usporedbe/).click();
+  await inquiry.getByRole('checkbox',{name:'Energija'}).check();
+  await inquiry.getByText('Oporavak i uvjeti na istim datumima').click();
+  await expect(inquiry).toContainText('Noćni HRV');
+  for(const width of [320,390,862,1366]){
+    await page.setViewportSize({width,height:900});
+    expect(await inquiry.evaluate(n=>[n,...n.querySelectorAll('details,button,.checks,.facts')].every(e=>e.scrollWidth<=e.clientWidth+1))).toBe(true);
+  }
+  expect(requests).toEqual(['3001']);
+  await inquiry.getByLabel('Razdoblje istraživanja').selectOption('90');
+  await expect(finding).toContainText('515 g');
+  for(const window of ['7','84','28']){
+    const refreshed=page.waitForResponse(r=>r.url().includes('/training-nutrition?')&&new URL(r.url()).searchParams.get('window')===window);
+    await panel.getByLabel('Usporedno razdoblje').selectOption(window);
+    await refreshed;
+    await expect(finding).toContainText('515 g');
+    await expect(inquiry.getByLabel('Razdoblje istraživanja')).toHaveValue('90');
+    await expect(inquiry.getByRole('checkbox',{name:'Energija'})).toBeChecked();
+  }
+  expect(requests).toEqual(['3001','3001']);
+});
+
+test('missing second diary stays unknown, recorded zero stays zero and incomplete dates lead to the correct diary',async({page})=>{
+  await page.route('**/api/analytics/run-evidence?**',route=>{
+    const data=evidence(28);
+    data.anchor.food[0].meals.dinner.carbs=0;
+    data.anchor.food[0].carbs=150;
+    data.anchor.food[1].complete=false;
+    data.candidates[0].sleepSeconds=14000;
+    data.candidates[1].load=120;
+    data.candidates[2].food[0].kcal=3700;
+    return route.fulfill({json:data});
+  });
+  const {heading,panel}=await start(page);
+  await heading.click();
+  const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+  const finding=inquiry.locator('.finding');
+  await expect(finding).toContainText('8 / 12');
+  await inquiry.getByText(/Prilagodi uvjete usporedbe/).click();
+  await inquiry.getByRole('checkbox',{name:'San',exact:true}).uncheck();
+  await expect(finding).toContainText('9 / 12');
+  await inquiry.getByRole('checkbox',{name:'Opterećenje',exact:true}).uncheck();
+  await expect(finding).toContainText('10 / 12');
+  await inquiry.getByRole('checkbox',{name:'Energija',exact:true}).check();
+  await expect(finding).toContainText('9 / 12');
+  await inquiry.getByLabel('Obrok za usporedbu').selectOption('dinner');
+  await expect(finding.locator('dd').first()).toHaveText('0 g');
+  await inquiry.getByLabel('Dani unosa UH').selectOption('2');
+  await expect(finding).toContainText('nepotvrđen dnevnik');
+  await expect(finding.locator('dd').first()).toHaveText('—');
+  const otherFactors=inquiry.getByText('Provjeri druge čimbenike i bez dnevnika');
+  await otherFactors.click();
+  const separate=otherFactors.locator('..').locator('[aria-live="polite"]');
+  await expect(separate).toContainText('San · 7 h 27 min · medijan 7 h 27 min · 10 ranijih datuma');
+  await inquiry.getByLabel('Čimbenik izvedbe').selectOption('hrv');
+  await expect(separate).toContainText('Noćni HRV · 64 ms · medijan 64 ms · 10 ranijih datuma');
+  await finding.getByRole('link',{name:/Provjeri unos za 29\.\s*10\./}).click();
+  await expect(page).toHaveURL(/#nutrition-diary$/);
+  await expect(page.locator('#date')).toHaveValue(previous(2));
+});
+
+test('historical weather is opt-in and batches at most eight comparable runs before applying weather and profile filters',async({page})=>{
+  const weatherRequests:string[]=[];
+  await page.route('**/api/analytics/run-evidence?**',route=>route.fulfill({json:evidence(28)}));
+  const {heading,panel}=await start(page,weatherRequests);
+  await heading.click();
+  const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+  const finding=inquiry.locator('.finding');
+  await inquiry.getByText(/Prilagodi uvjete usporedbe/).click();
+  const weather=inquiry.getByRole('checkbox',{name:'Temperatura i vjetar'});
+  const profile=inquiry.getByRole('checkbox',{name:'Profil rute'});
+  await expect(weather).toBeDisabled();
+  await expect(profile).toBeDisabled();
+  expect(weatherRequests).toEqual(['3001']);
+  const action=inquiry.getByRole('button',{name:'Učitaj uvjete sličnih trčanja'});
+  await action.click();
+  await expect(inquiry).toContainText('8/10');
+  expect(weatherRequests).toHaveLength(9);
+  await action.click();
+  await expect(inquiry).toContainText('10/10');
+  expect(new Set(weatherRequests).size).toBe(11);
+  await weather.check();
+  await expect(finding).toContainText('9 / 12');
+  await profile.check();
+  await expect(finding).toContainText('8 / 12');
+  await inquiry.getByText('Koja su trčanja ušla u usporedbu?').click();
+  await expect(inquiry).toContainText('Razlika temperature veća od 3 °C');
+  await expect(inquiry).toContainText('Različit profil staze');
+  await inquiry.getByText('Oporavak i uvjeti na istim datumima').click();
+  await expect(inquiry).toContainText('Promjena pulsa pri sličnom tempu');
+  await inquiry.getByRole('button',{name:'Vrati zadane uvjete'}).click();
+  await expect(finding).toContainText('10 / 12');
+  expect(weatherRequests).toHaveLength(11);
+});
+
+test('missing weather does not starve older dates and partial responses can be retried',async({page})=>{
+  const requests:string[]=[];
+  await page.route('**/api/analytics/run-evidence?**',route=>route.fulfill({json:evidence(28)}));
+  const {heading,panel}=await start(page,requests);
+  let first=true;
+  await page.route('**/api/activities/3003/conditions',route=>{
+    if(!first)return route.fallback();
+    first=false;
+    return route.fulfill({json:{ok:true,activityId:'3003',insight:{activityId:'3003',temp:null,profile:null}}});
+  });
+  await heading.click();
+  const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+  await inquiry.getByText(/Prilagodi uvjete usporedbe/).click();
+  const load=inquiry.getByRole('button',{name:'Učitaj uvjete sličnih trčanja'});
+  await load.click();
+  await expect(inquiry).toContainText('8/10');
+  await load.click();
+  await expect(inquiry).toContainText('10/10');
+  await expect(inquiry).toContainText('Nepotpuni podaci o vremenu');
+  await inquiry.getByRole('button',{name:'Ponovi dohvat nepotpunih uvjeta'}).click();
+  await expect(inquiry).not.toContainText('Nepotpuni podaci o vremenu');
+  expect(new Set(requests).size).toBe(11);
+});
+
+test('retry does not display mismatched data and no small difference can generate a carb pattern',async({page})=>{
+  let attempt=0;
+  await page.route('**/api/analytics/run-evidence?**',route=>{
+    const data=evidence(28);
+    if(!attempt++)data.anchor.id='9999';
+    for(const run of data.candidates)run.food[0].carbs=run.avgHeartRate===139?230:230.1;
+    return route.fulfill({json:data});
+  });
+  const {heading,panel}=await start(page);
+  await heading.click();
+  const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+  await expect(inquiry.getByRole('alert')).toContainText('Usporedbe nisu dostupne');
+  await expect(inquiry.locator('.finding')).toHaveCount(0);
+  await inquiry.getByRole('button',{name:'Pokušaj ponovno'}).click();
+  await expect(inquiry.locator('.finding')).toContainText('sličan unos UH');
+  const pairs=inquiry.getByRole('region',{name:'Povijesni parovi'});
+  await expect(pairs).toContainText('Nema parova');
+  await expect(pairs).not.toContainText('viši puls u 5 od 5 parova');
+  await pairs.getByText('Zašto su parovi izostavljeni?').click();
+  await expect(pairs).toContainText('Premala razlika UH');
+});
+
+for(const previousPulse of [142,154]){
+  test('saved dinner hypothesis uses actual prior run and '+(previousPulse===142?'shows supporting evidence':'reports contrary evidence'),async({page})=>{
+    const prior=run(2,340,previousPulse);
+    await page.route('**/api/analytics/run-evidence?**',route=>{
+      const selected=new URL(route.request().url()).searchParams.get('day');
+      const report=evidence(28);
+      return route.fulfill({json:selected===prior.date?
+        {...report,anchor:prior,day:prior.date,start:previous(30),end:previous(3),candidates:[]}:
+        {...report,candidates:[prior]}});
+    });
+    const {heading,panel}=await start(page);
+    await page.route('**/api/analytics/training-nutrition?**',route=>{
+      if(new URL(route.request().url()).searchParams.get('day')!==prior.date)return route.fallback();
+      const metric=(value:string,unit:string)=>({value,knownSum:value,estimated:false,unit,covered:6,total:6});
+      return route.fulfill({json:{ok:true,date:prior.date,start:previous(30),windowDays:28,
+        food:{date:previous(3),complete:true,entryCount:6,
+          metrics:{carbs:{...metric('340','g'),recorded:metric('340','g')},kcal:metric('2400','kcal')},targets:{}},
+        context:{metrics:{sleepSeconds:{reference:{current:26820,median28d:25800,unit:'s'}}},
+          previousTraining:{date:previous(3),load:55,activityCoverage:true,activityCount:1}},
+        coverage:{completeDays:28,expectedDays:28,selectedDayComplete:true},
+        workouts:[{run:{...prior,isRun:true,plan:{status:'matched',intent:'easy',title:'Easy Run'}},
+          groups:[],mixed:false,verdict:'unavailable'}]}});
+    });
+    const dateInput=page.locator('#date');
+    await dateInput.fill(prior.date);
+    await dateInput.press('Tab');
+    await expect(panel).toContainText('Lagano trčanje 2');
+    await heading.click();
+    const inquiry=panel.getByRole('region',{name:'Istraživanje izvedbe'});
+    await inquiry.getByLabel('Obrok za usporedbu').selectOption('dinner');
+    await expect(inquiry.locator('.finding')).toContainText('190 g');
+    await inquiry.getByRole('button',{name:'Otvori praćenje sljedećeg trčanja'}).click();
+    const tracking=panel.locator('#run-followup');
+    await expect(tracking.locator('summary')).toBeFocused();
+    await tracking.getByRole('button',{name:'Prati sljedeće slično trčanje'}).click();
+    await expect(tracking).toContainText('Dan prije · Večera');
+    await dateInput.fill(date);
+    await dateInput.press('Tab');
+    await expect(panel).toContainText('Lagano trčanje 0');
+    await expect(tracking.locator('summary')).toContainText('usporedi');
+    await tracking.locator('summary').click();
+    await expect(tracking).toContainText('190 → 80 g');
+    await expect(tracking).toContainText(previousPulse===142?'Razlike su u skladu s pretpostavkom':'Razlike idu protiv pretpostavke');
+    await expect(tracking).toContainText('Jedan par ne utvrđuje uzrok');
+    await tracking.getByRole('button',{name:'Otvori spremljene filtre'}).click();
+    await expect(inquiry.getByLabel('Obrok za usporedbu')).toHaveValue('dinner');
+    await tracking.getByRole('button',{name:'Ukloni praćenje'}).click();
+    await expect(tracking).not.toContainText('spremljeno za');
+  });
+}

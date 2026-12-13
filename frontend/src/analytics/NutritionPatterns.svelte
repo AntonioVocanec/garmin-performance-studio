@@ -1,5 +1,6 @@
 <script module lang="ts">let lastSpan=28;</script>
 <script lang="ts">
+ import {distinctCarbs} from '../lib/runEvidence';
  import {tick} from 'svelte';
  import {fiberText} from '../lib/fiber';
  import RunContext,{type RunDetails} from './RunContext.svelte';
@@ -36,7 +37,8 @@
  const pattern=$derived(exposure==='kcal' && energy?energy:carbs??energy);
  const paceMetric=$derived(pattern?.metric==='paceSecondsPerKm');
  const comparisons=$derived((pattern?.evidence??[]).map(pair=>{
-   const tied=fmt(pair.priorIntake)===fmt(pair.intake);
+   const tied=fmt(pair.priorIntake)===fmt(pair.intake) ||
+     (pattern?.nutrient!=='kcal' && !distinctCarbs(pair.priorIntake,pair.intake));
    const priorLower=tied || pair.priorIntake<pair.intake;
    return {lower:Math.min(pair.priorIntake,pair.intake),higher:Math.max(pair.priorIntake,pair.intake),
      first:priorLower?pair.prior:pair.day,second:priorLower?pair.day:pair.prior,
@@ -148,7 +150,7 @@
     {:else if comparisons.length>0 && !differences.length}
      <p>U svim prikazanim parovima unos je jednak na prikazanoj preciznosti.</p>
     {/if}
-    {#if roundedTie}<small>Unose koji se nakon zaokruživanja na jednu decimalu ne razlikuju računamo kao jednake. Ostaju neutralni i izostavljamo ih iz medijana.</small>{/if}
+    {#if roundedTie}<small>Unosi koji se razlikuju premalo za usporedbu ne ulaze u medijan razlika.</small>{/if}
     {#if p.runDays!=null && p.nutritionDays!=null && p.contextDays!=null}
      <dl aria-label="Od trčanja do parova">
       <div><dt>Dani s trčanjem</dt><dd>{p.runDays}</dd></div>
@@ -162,21 +164,21 @@
       <p>U {span} dana nijedna usporedba nema potrebnih pet parova.</p>
      {:else}<p>Za ovu usporedbu treba barem pet parova.</p>{/if}
      {#if !p.pairs && p.nutritionDays!=null && p.contextDays!=null}
-      <p>{p.nutritionDays<2?'Potvrdi potpune dnevnike prije još sličnih trčanja.':p.contextDays<2?'Za uparivanje trebaju i podaci o snu i opterećenju za barem dva datuma.':'Među tim datumima nema dvaju dovoljno sličnih trčanja uz usporediv san i opterećenje unutar sedam dana.'}</p>
+      <p>{p.nutritionDays<2?'Potvrdi potpune dnevnike prije još sličnih trčanja.':p.contextDays<2?'Za uparivanje trebaju i podaci o snu i opterećenju za barem dva datuma.':kcal?'Nema parova s različitim unosom energije koji zadovoljavaju sve uvjete usporedbe.':'Nema parova koji zadovoljavaju sve uvjete. Uz sličan trening, san i opterećenje unutar sedam dana, za UH je potrebna razlika od barem 5 g i 10 % prosjeka obaju unosa.'}</p>
      {/if}
      {#if span===28}<button class="btn" onclick={()=>span=90}>Provjeri zadnjih 90 dana</button>{/if}
     {/if}
-    <small>Usporedba uključuje i odabrani datum ako zadovoljava uvjete. Opisuje povezanost i ne dokazuje uzrok.</small>
+    <small>Opća povijest po vrsti trčanja. Parovi su iz prethodnih {span} dana bez odabranog datuma. Mogu imati drukčiju namjenu i udaljenost od odabranog treninga. Za provjeru tog treninga otvori „Istraži prehranu i izvedbu”. Povezanost ne dokazuje uzrok.</small>
     {#if comparisons.length}
      <details>
       <summary>Upareni treninzi</summary>
-      <p>Dan prije trčanja · manji → veći unos. Razlika prikazuje {paceMetric?'tempo':'puls'} nakon manjeg unosa u odnosu na veći.</p>
+      <p>Datumi označuju trčanja. Dan prije svakog trčanja · manji → veći unos. Razlika prikazuje {paceMetric?'tempo':'puls'} nakon manjeg unosa u odnosu na veći.</p>
       <ul>
        {#each comparisons as pair}
         <li>
          <small>{pair.first} → {pair.second}</small>
          <b>{fmt(pair.lower)} → {fmt(pair.higher)} {unit}</b>
-         <span>{pair.delta===null?'Jednak unos · izostavljeno iz medijana':change(pair.delta)}</span>
+         <span>{pair.delta===null?'Jednak unos ili premala razlika · izostavljeno iz medijana':change(pair.delta)}</span>
         </li>
        {/each}
       </ul>
@@ -189,7 +191,7 @@
      {#if !kcal}
       <p>Za sve parove koristimo {p.nutrient==='recordedCarbs'?'UH iz dnevnika. Izvori mogu različito računati vlakna.':'raspoložive UH prema EU definiciji.'} Prednost ima izvor s više parova, a pri jednakom broju dnevnik.</p>
      {/if}
-     <p>Razlike ispod {paceMetric?'5 s/km':'3 bpm'} i jednaki unosi ne podupiru nijedan smjer. Nakon većeg unosa · {paceMetric?'brže':'niži puls'} {counts.lowerAfterHigher} · {paceMetric?'sporije':'viši puls'} {counts.higherAfterHigher} · neutralno {counts.neutral}.</p>
+     <p>Za UH tražimo razliku od najmanje 5 g i 10 % prosjeka oba unosa. Razlike izvedbe ispod {paceMetric?'5 s/km':'3 bpm'} i jednaki unosi ne podupiru nijedan smjer. Nakon većeg unosa · {paceMetric?'brže':'niži puls'} {counts.lowerAfterHigher} · {paceMetric?'sporije':'viši puls'} {counts.higherAfterHigher} · neutralno {counts.neutral}.</p>
     </details>
    </section>
   </details>
@@ -231,7 +233,7 @@
    <div>{names[k]} · {display(m.reference.current)}{k==='sleepSeconds'?'':' '+m.reference.unit} · osobni medijan {display(m.reference.median28d)} · odstupanje {display(m.reference.delta)}</div>
  {/each}
  {#each row.workouts as a}<p><a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:a}))}>{a.name}</a> · {runName(a.type)} · {fmt(a.distanceMeters)} m · {fmt(a.durationSeconds)} s · opterećenje {fmt(a.trainingLoad)} · {pace(a.paceSecondsPerKm)} · {fmt(a.avgHeartRate)} bpm{#if !a.review} · RPE {fmt(a.rpe)}{/if}.
- Prethodnih 7 dana · referentni tempo {pace(a.paceReference)} · puls {fmt(a.pulseReference)} bpm.</p><RunContext run={a} compact/>{:else}<p>Nema evidentiranog trčanja tog datuma.</p>{/each}
+ {#if a.type!=='treadmill_running' || treadmill}Prethodnih 7 dana · referentni tempo {pace(a.paceReference)} · puls {fmt(a.pulseReference)} bpm.{/if}</p><RunContext run={a} compact/>{:else}<p>Nema evidentiranog trčanja tog datuma.</p>{/each}
  <details><summary>Opisne usporedbe unosa</summary>
  {#each report.patterns as p}<p><b>{names[p.nutrient]}{p.nutrient==='carbs'?' (EU)':''} i {names[p.outcome]}</b> · {p.eligible} dokumentiranih dana. Ispod / iznad medijana unosa · {p.counts.join(' / ')} · na medijanu {p.ties}.
  {#if !p.groups.length}Za prikaz treba po 10 datuma uz raspon od 14 dana u obje skupine. Dostupni rasponi · {p.spans.join(' / ')} dana.{/if}</p>

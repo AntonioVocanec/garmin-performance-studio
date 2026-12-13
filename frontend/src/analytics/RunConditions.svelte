@@ -1,8 +1,15 @@
+<script module lang="ts">
+ export type SharedConditions={
+   activityId:string; temp:number|null; humidity:number|null; wind:number|null;
+   head:number|null; cross:number|null; coverage:number; pulseDelta:number|null;
+   paceDelta:number|null; similarPace:boolean; ascent:number|null; profile:number[]|null;
+ };
+</script>
 <script lang="ts">
- import {tick} from 'svelte';
+ import {tick,untrack} from 'svelte';
  import {requestJson} from '../lib/api';
  import {numberText as fmt} from '../lib/analyticsApi';
- import RunSplitComparison,{coverage,pace,type Segment} from './RunSplitComparison.svelte';
+ import RunSplitComparison,{coverage,pace,type Segment,type Section} from './RunSplitComparison.svelte';
 
  const labels={available:'Dostupno',partial:'Djelomično',unavailable:'Nedostupno',not_applicable:'Nije primjenjivo'};
  type Status=keyof typeof labels;
@@ -12,8 +19,11 @@
      wind:number|null;direction:number|null;gust:number|null};
    wind:{status:Status;coverage:number;headMeters:number;tailMeters:number;crossMeters:number;calmMeters?:number};
    segments:Segment[];reason:string|null;
+   insight?:SharedConditions; halves?:Section[]; timerCoverage?:number|null;
  };
- let {activityId,activityType,revision=0}:{activityId:string;activityType:string;revision?:number}=$props();
+ let {activityId,activityType,revision=0,onReport}:{
+   activityId:string;activityType:string;revision?:number;onReport?:(value:SharedConditions|null)=>void;
+ }=$props();
  const eligible=$derived(/^[1-9][0-9]{0,19}$/.test(activityId) &&
    ['running','track_running','trail_running'].includes(activityType));
  let report=$state.raw<Conditions|null>(null);
@@ -22,11 +32,16 @@
  const canCompare=$derived((report?.segments.length??0)>1);
  const weather=$derived(report?.weather);
  const wind=$derived(report?.wind);
+ const insight=$derived(report?.insight);
+ const stops=$derived(report?.segments.some(s=>s.stoppedSeconds));
+ const comparisonDistance=$derived(report?.halves?.[0]?.expected);
  const hasRoute=$derived(wind && wind.coverage>0 && (wind.status==='available'||wind.status==='partial'));
  const strongestHeadwind=$derived.by(()=>{
-   if(wind?.status!=='available' || !report || report.segments.length<2)return null;
+   if(wind?.status!=='available' || !report)return null;
+   const full=report.segments.filter(s=>(s.expected??s.meters)>=1000 && s.meters>=950 && s.coverage>=.95);
+   if(full.length<2)return null;
    let best:Segment|null=null;
-   for(const segment of report.segments){
+   for(const segment of full){
      if(segment.head==null || segment.head<=0)continue;
      if(!best || segment.head>(best.head??0))best=segment;
    }
@@ -46,6 +61,11 @@
    button?.focus();
  }
  $effect(()=>{if(!expanded)comparison=null});
+ $effect(()=>{
+   const value=eligible && insight?.activityId===activityId ? insight : null;
+   const notify=onReport;
+   if(notify)untrack(()=>notify(value));
+ });
 
  // A manual retry keeps the current details readable. A different run or refresh invalidates them.
  $effect(()=>{
@@ -95,11 +115,13 @@
        {#if weather.temp!=null || weather.humidity!=null}
         <span class="reading"><b>{value(weather.temp,'°C')}</b>{#if weather.humidity!=null} · vlaga {value(weather.humidity,'%')}{/if}</span>
        {/if}
+       {#if weather.wind!=null}<span class="reading">Vjetar na području · {value(weather.wind,'km/h')}</span>{/if}
       </span>
       <span>
        {@render status('Vjetar na ruti',wind.status)}
        {#if hasRoute}
-        <span class="reading"><b>{value(weather.wind,'km/h')}</b> · {coverage(wind.coverage)} rute</span>
+        <span class="reading">Obrađeno <b>{coverage(wind.coverage)} rute</b></span>
+        {#if insight?.head!=null}<span class="reading">Prosjek · {along(insight.head)}</span>{/if}
        {/if}
       </span>
       {#if strongestHeadwind}
@@ -116,7 +138,7 @@
       {#if weather.status==='available' || weather.status==='partial'}
        <dl class="facts">
         <div><dt>Kiša</dt><dd>{value(weather.rain,'mm')}</dd></div>
-        <div><dt>Brzina vjetra</dt><dd>{value(weather.wind,'km/h')}</dd></div>
+        <div><dt>Vjetar na području</dt><dd>{value(weather.wind,'km/h')}</dd></div>
         <div><dt>Udari vjetra</dt><dd>{value(weather.gust,'km/h')}</dd></div>
         <div><dt>Vjetar iz smjera</dt><dd>{weather.direction==null?'—':fmt(weather.direction,0)+'°'}</dd></div>
        </dl>
@@ -135,6 +157,32 @@
        </dl>
       {/if}
       {#if report.reason}<p>{report.reason}</p>{/if}
+      {#if report.halves?.length===2 && insight}
+       <div class="halves" role="region" aria-label="Usporedba polovica trčanja">
+        <h4>Kako se mijenjao puls?</h4>
+        {#if insight.pulseDelta!=null && insight.paceDelta!=null}
+         <p class="result">
+          U drugoj polovici puls je bio <b>{insight.pulseDelta===0?'jednak':fmt(Math.abs(insight.pulseDelta))+' bpm '+(insight.pulseDelta>0?'viši':'niži')}</b>
+          {#if insight.similarPace} pri sličnom tempu.{:else} uz različit tempo. Promjenu pulsa treba promatrati uz promjenu brzine.{/if}
+         </p>
+        {:else}
+         <p>Za usporedbu polovica nedostaje dovoljno potpun zapis udaljenosti, vremena ili pulsa.</p>
+        {/if}
+        <dl class="half-grid">
+         {#each report.halves as half,index}
+          <div>
+           <dt>{index===0?'Prva':'Druga'} polovica</dt>
+           <dd>{value(half.hr,'bpm')}<small>{pace(half.pace)}</small></dd>
+           {#if half.stoppedSeconds}<dd class="note">U kretanju {pace(half.movingPace??null)} · stajanje {fmt(half.stoppedSeconds)} s</dd>{/if}
+           <dd class="note">Uspon {value(half.ascent,'m')}</dd>
+           <dd class="note">{half.coverage>=.95 && half.head!=null?along(half.head):'Vjetar bez potpune procjene'}</dd>
+           <dd class="note">Trag {coverage(half.motionCoverage??0)} · puls {coverage(half.pulseCoverage??0)}</dd>
+          </div>
+         {/each}
+        </dl>
+        <p>Polovice prema udaljenosti{comparisonDistance?' · po '+fmt(comparisonDistance)+' m':''}. Sličan tempo znači razliku do 10 s/km i na satu i u kretanju. Za usporedbu treba barem 95 % udaljenosti i zapisa pulsa u obje polovice. Na puls mogu utjecati zagrijavanje, uspon i vjetar. Iz tih razlika ne može se utvrditi učinak UH.</p>
+       </div>
+      {/if}
       {#if report.segments.length}
        <div class="split-heading">
         <h4>Po kilometrima</h4>
@@ -143,14 +191,16 @@
         {/if}
        </div>
        {#if hasRoute}
-        <p>Prikazani su prosjeci za dio dionice s podacima. Nakon zavoja vjetar u prsa i vjetar u leđa mogu se u prosjeku poništiti.</p>
+        <p>Vjetar na području je regionalna procjena. Na ruti ga računamo prema smjeru kretanja. Suprotni se smjerovi u prosjeku mogu poništiti. Najjači čeoni vjetar uspoređujemo samo među cijelim kilometrima.</p>
        {/if}
+       <p>Tempo uključuje stajanje s aktivnim satom i izostavlja zabilježene pauze.{#if stops} Tempo u kretanju izostavlja i intervale bez prijeđene udaljenosti.{/if}
+        {#if report.timerCoverage!=null && report.timerCoverage<1} Obrađeno vrijeme na satu · {coverage(report.timerCoverage)}. Prosjeci su za zabilježeni dio.{/if}</p>
        <ol aria-label="Uvjeti po kilometrima">
         {#each report.segments as segment,index}
          {@const covered=hasRoute && segment.coverage>0}
          <li class:selectable={canCompare}>
           <div class="km">
-           <b>{segment.km}. km</b>
+           <b>{segment.km}. km</b>{#if (segment.expected??segment.meters)<1000}<small>Završnica</small>{/if}
            <small>{value(segment.meters,'m')}</small>
           </div>
           <div class="flow">
@@ -167,6 +217,12 @@
            <div><dt>Puls</dt><dd>{value(segment.hr,'bpm')}</dd></div>
            <div><dt>Uspon</dt><dd>{value(segment.ascent,'m')}</dd></div>
           </dl>
+          {#if segment.stoppedSeconds}
+           <small class="split-note">Stajanje {fmt(segment.stoppedSeconds)} s · u kretanju {pace(segment.movingPace??null)}</small>
+          {/if}
+          {#if segment.motionCoverage!=null && segment.motionCoverage<.95}
+           <small class="split-note">Zabilježeno {coverage(segment.motionCoverage)} dionice. Nedovoljno za tempo i puls.</small>
+          {/if}
           {#if canCompare}
            <button class="pick" type="button" aria-label={'Usporedi '+segment.km+'. km'} onclick={event=>compare(event.currentTarget,index)}>
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
@@ -235,6 +291,14 @@
  .facts,.effort,li{display:grid;gap:.55rem;grid-template-columns:repeat(3,minmax(0,1fr))}
  .facts{grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr))}
  .route{background:var(--surface-hi);padding:.6rem .75rem;border-radius:.65rem}
+ .halves{padding:.75rem;border:1px solid var(--line);border-radius:.7rem;display:grid;gap:.45rem;min-width:0}
+ .half-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+ .half-grid>div{border-inline-start:2px solid var(--cyan);padding-inline-start:.6rem}
+ .half-grid>div+div{border-color:var(--mint)}
+ .half-grid dt,.note{font-size:var(--text-caption)}
+ .note{font-weight:400;color:var(--muted)}
+ .halves .result,.half-grid dd:not(.note){font-size:var(--text-detail)}
+ .split-note{grid-column:1/-1;font-size:var(--text-caption)}
  h4{font-size:.98rem}
  ol{list-style:none;padding:0}
  li{grid-template-columns:1fr 2fr 4fr;align-items:center;border-top:1px solid var(--line);padding:.6rem 0}

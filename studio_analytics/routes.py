@@ -1,7 +1,7 @@
 import asyncio
 from typing import Literal
 from datetime import date, datetime, timedelta
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
@@ -178,6 +178,23 @@ def create_router(core,detail_loader=None):
         with core.archive_connection() as db:
             if not db.in_transaction: db.execute('BEGIN')
             return training_nutrition_day(db,day,core.iso_today(),treadmill,window)
+
+    @router.get('/run-evidence')
+    def run_evidence_history(response: Response, day: date,
+                             activity_id: str = Query(alias='activityId', pattern=r'^[0-9]{1,20}$'),
+                             days: int = 28, treadmill: bool = False):
+        check(day)
+        if days not in (28, 90) or day.year < 2:
+            raise HTTPException(422, 'Odaberi 28 ili 90 dana i valjani datum trčanja.')
+        from .run_evidence import run_evidence
+        with core.archive_connection() as db:
+            if not db.in_transaction:
+                db.execute('BEGIN')
+            report = run_evidence(db, day, activity_id, days, core.iso_today(), treadmill)
+        if report is None:
+            raise HTTPException(404, 'Odabrano trčanje nije pronađeno za taj datum.')
+        response.headers['Cache-Control'] = 'private, no-store'
+        return report
 
     @router.get('/nutrition-patterns')
     def nutrition_pattern_history(end:date,days:int=28,subtype:str|None=Query(default=None,max_length=64),treadmill:bool=False,context:bool=False):

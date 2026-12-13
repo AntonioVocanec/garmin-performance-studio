@@ -6,12 +6,12 @@ export type Metric=Amount & {unit:string;total:number;recorded?:Amount};
 export type Contribution={name:string;meal:string;recordedCarbs?:string|null;kcal:string|null;carbs:string|null;estimated:boolean;carbsEstimated:boolean};
 export type Food={targets?:{carbs?:number|string|null;calories?:number|string|null};calorieGoalProvisional?:boolean;date:string;complete:boolean;entryCount:number;metrics:Record<string,Metric>;pending?:Record<string,number>;contributions?:{recordedCarbs?:Contribution[]} & Record<'kcal'|'carbs',Contribution[]>};
 export type Run=RunDetails & {distanceMeters?:number|null;id:string;name:string;date:string;type:string;isRun:boolean;paceSecondsPerKm:number|null;avgHeartRate:number|null;rpe:number|null};
-export type Context={metrics:Record<string,{reference:PersonalReference}>;previousTraining:{date:string;load:number|null;activityCoverage:boolean;activityCount:number}};
+export type Context={metrics:Record<string,{reference:PersonalReference;retained?:boolean}>;previousTraining:{date:string;load:number|null;activityCoverage:boolean;activityCount:number}};
 export type Contrast={basis?:'recorded'|'eu';current:Metric;reference:number|null;delta:number|null;availableDays:number;referenceDays:number;estimatedDays:number;reason?:string|null};
 export type ContextContrast={reference:number|null;knownDates:number;totalDates:number;delta:number|null};
 export type Group={metric:string;count:number;distinctDates:number;current:number|null;reference:number|null;delta:number|null;
    unit:string;status:string;threshold:number;mad:number|null;notable:boolean;direction:string|null;
-   samePurpose?:number;carbBasis?:'carbs'|'recordedCarbs';nutrition:Nutrition;contextComparison?:Record<'load'|'sleepSeconds',ContextContrast>;references:{run:Run;food:Food;context:Context;conditions?:{status?:string}|null}[]};
+   reasons?:Record<string,number>;samePurpose?:number;carbBasis?:'carbs'|'recordedCarbs';nutrition:Nutrition;contextComparison?:Record<'load'|'sleepSeconds',ContextContrast>;references:{run:Run;food:Food;context:Context;conditions?:{status?:string}|null}[]};
 export type Nutrition={recordedCarbs?:Contrast} & Record<'kcal'|'carbs',Contrast>;
 export type Usual={start:string;end:string;nutrition:Nutrition};
 
@@ -55,12 +55,15 @@ function median(values:number[]){
 // The overall performance comparison may include runs with no food diary.
 // For the carbohydrate interpretation use exactly the dates behind its median,
 // with one representative measurement per date, excluding the current diary.
-export function linkedPerformance(group:Group,food:Food){
+export function linkedPerformance(group:Group,food:Food,run:Run){
   const carbs=carbContrast(group);
   if(group.current==null || group.delta==null || carbs.delta==null || carbs.availableDays<3)return;
   const pace=group.metric==='paceSecondsPerKm';
   const days=new Map<string,number[]>();
+  const purpose=run.plan?.intent;
+  if(!purpose || purpose==='undecided')return;
   for(const {run,food:prior,conditions} of group.references){
+    if(run.plan?.intent!==purpose)continue;
     if(prior.date>=food.date || !prior.complete || !prior.entryCount)continue;
     if(run.type==='treadmill_running' && conditions?.status!=='confirmed')continue;
     const metric=prior.metrics.carbs;

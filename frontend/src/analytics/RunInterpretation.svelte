@@ -1,9 +1,12 @@
 <script lang="ts">
  import {hoursMinutes,numberText as fmt} from '../lib/analyticsApi';
- import {carbContrast,linkedPerformance,logged,shortDay,type Group,type Food,type Usual,type ContextContrast} from '../lib/trainingFuel';
+ import {carbContrast,linkedPerformance,logged,shortDay,type Group,type Food,type Usual,type Run,type ContextContrast} from '../lib/trainingFuel';
 
- let {showComparisons,group,food,usual,sleep,load,covered,mixed}:{
-   showComparisons:()=>void;group?:Group;food:Food;usual?:Usual;sleep:number|null;
+ import {distinctCarbs} from '../lib/runEvidence';
+ import type {SharedConditions} from './RunConditions.svelte';
+
+ let {showComparisons,group,food,usual,sleep,load,covered,mixed,run,insight}:{
+   showComparisons:()=>void;run:Run;insight:SharedConditions|null;group?:Group;food:Food;usual?:Usual;sleep:number|null;
    load:number|null;covered:boolean;mixed:boolean;
  }=$props();
  const pace=$derived(group?.metric==='paceSecondsPerKm');
@@ -21,14 +24,17 @@
  const estimated=$derived(Boolean(amount.estimated || baseline?.estimatedDays));
  const below=$derived(baseline?.delta!=null && baseline.delta<=-.05);
  const above=$derived(baseline?.delta!=null && baseline.delta>=.05);
+ const contrast=$derived(baseline?.reference!=null && amount.value!=null && distinctCarbs(Number(amount.value),baseline.reference));
+ const halves=$derived(insight?.activityId===run.id?insight:null);
  const slower=$derived(pace?'sporiji tempo':'viši puls');
  const faster=$derived(pace?'brži tempo':'niži puls');
- const linked=$derived(group && linkedPerformance(group,food));
+ const linked=$derived(group && linkedPerformance(group,food,run));
  const headline=$derived.by(()=>{
    if(!food.entryCount)return 'Nema zapisa o unosu UH dan prije trčanja';
    if(!food.complete)return 'Prethodni dnevnik još nije potvrđen.';
    if(!validDay)return 'Nedostaje potpuni zbroj UH';
    if(!baseline)return 'Još nema dovoljno dnevnika za usporedbu UH';
+   if(!contrast)return 'Unos UH blizu medijana';
    if(!comparable || !linked?.notable || estimated){
      const vs=comparable?'prije sličnih trčanja':'u tvojim dnevnicima';
      return (below?'Unos UH ispod medijana':above?'Unos UH iznad medijana':'Unos UH na razini medijana')+' '+vs;
@@ -46,13 +52,13 @@
 
 <aside aria-label="Zajedničko tumačenje">
  <div aria-live="polite" aria-atomic="true">
-  <div class="label">UH dan prije · {shortDay(food.date)} <span>{pace?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu'}</span></div>
+  <div class="fuel-label">UH dan prije · {shortDay(food.date)} <span>{pace?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu'}</span></div>
   <h4>{headline}</h4>
   {#if baseline?.reference!=null && baseline.delta!=null}
    <p><b>{fmt(amount.value)} g</b> · {#if above || below}<b>{fmt(Math.abs(baseline.delta))} g {above?'više':'manje'} od medijana</b>{:else}jednako medijanu{/if}
     ({fmt(baseline.reference)} g).
     {#if comparable}Uspoređeno s dnevnicima prije sličnih trčanja ({baseline.availableDays}/{baseline.referenceDays}).
-    {:else}Usporedba obuhvaća sve potvrđene dane s potpunim unosom UH ({baseline.availableDays}/{baseline.referenceDays}), uključujući dane odmora.{/if}
+    {:else}Potvrđeni dnevnici ({baseline.availableDays}/{baseline.referenceDays}), uključujući dane odmora.{/if}
     {#if estimated}Uključene su procjene.{/if}
     {#if baseline.basis==='eu'}Za oba iznosa korišten je potpuni EU zbroj.{/if}
    </p>
@@ -67,9 +73,11 @@
       {:else}Potpuni dnevnici prije sličnih trčanja · {matched.availableDays}/{matched.referenceDays}.{/if}
      Za usporedbu {pace?'tempa':'pulsa'} s unosom UH trebaju barem tri takva dnevnika.</p>
   {:else if !linked}
-   <p>Za zajedničku usporedbu nedostaju provjerljiva mjerenja s istih datuma.</p>
+   <p>Nije potvrđena ista namjena i usporedivost svih trčanja s dnevnikom. Provjeri pojedinačne razloge u istraživanju.</p>
   {:else if estimated}
    <p>Procijenjeni unosi ograničavaju usporedbu. Provjeri njihove količine u dnevniku.</p>
+  {:else if !contrast}
+   <p>Razlika u UH premala je za isticanje. Provjeri i druge okolnosti.</p>
   {:else if !linked.notable}
    <p>{pace?'Tempo':'Puls'} ne odstupa dovoljno od sličnih trčanja da bi se izdvojila razlika uz ovaj unos UH.</p>
   {:else}
@@ -79,6 +87,10 @@
   {/if}
   {#if mixed}<p class="limit">Mješovit rezultat · tempo i puls promijenili su se u suprotnim smjerovima.</p>{/if}
  </div>
+ <button class="btn" onclick={showComparisons}>Provjeri ponavlja li se razlika</button>
+ <details>
+  <summary>San, opterećenje i promjena pulsa</summary>
+  <p class="limit">San i opterećenje uz sva slična trčanja za odabrani pokazatelj. Ovdje mogu biti i datumi bez dnevnika.</p>
  <div class="context">
   <div>San <b>{sleep==null?'—':hoursMinutes(sleep)}</b>
    {#if context?.sleepSeconds?.delta!=null}<small>{difference('sleepSeconds',context.sleepSeconds)}</small>{/if}
@@ -88,13 +100,19 @@
    {:else if context?.load?.delta!=null}<small>{difference('load',context.load)}</small>{/if}
   </div>
  </div>
- <button class="btn" onclick={showComparisons}>Provjeri ponavlja li se razlika</button>
+  {#if halves?.pulseDelta!=null && halves.paceDelta!=null}
+   <p>Druga polovica · puls {halves.pulseDelta>0?'+':''}{fmt(halves.pulseDelta)} bpm, tempo {halves.paceDelta>0?'+':''}{fmt(halves.paceDelta)} s/km.
+    {halves.similarPace?'Tempo je bio sličan. Usporedi još vjetar i uspon.':'Tempo se razlikuje pa promjenu pulsa treba čitati zajedno s tempom.'}</p>
+  {/if}
+  <p class="limit">Za isticanje razlike UH tražimo barem 5 g i 10 % prosjeka obaju unosa. To je pravilo prikaza, bez procjene tvojih fizioloških potreba. Za procjenu drugih čimbenika otvori istraživanje.</p>
+ </details>
 </aside>
 <style>
- aside{border-inline-start:3px solid var(--mint);background:var(--surface-hi);border-radius:.7rem;padding:.9rem 1rem;margin:.75rem 0}
- .label{display:flex;gap:.15rem .65rem;flex-wrap:wrap;justify-content:space-between;font-size:var(--text-detail);font-weight:650;color:var(--mint);margin-bottom:.22rem}
- .label span{color:var(--muted);font-weight:500}
+ aside{border-inline-start:3px solid var(--mint);background:var(--surface-hi);border-radius:.7rem;padding:.85rem 1rem .25rem;margin:.6rem 0}
+ .fuel-label{display:flex;gap:.15rem .65rem;flex-wrap:wrap;justify-content:space-between;font-size:var(--text-detail);font-weight:650;color:var(--mint);margin-bottom:.22rem}
+ .fuel-label span{color:var(--muted);font-weight:500}
  button{margin-top:.7rem;min-height:44px;white-space:normal;color:var(--cyan)}
+ summary{cursor:pointer;min-height:44px;align-content:center;color:var(--muted);font-size:var(--text-detail)}
  h4,p{margin:0}h4{font-size:clamp(1.05rem,2vw,1.2rem);line-height:1.35}p{margin-top:.35rem}
  .context{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.5rem;border-top:1px solid var(--line);margin:.7rem 0 0;padding-top:.7rem}
  small,.limit{display:block;color:var(--muted);font-size:var(--text-detail)}

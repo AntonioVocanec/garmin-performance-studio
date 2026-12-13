@@ -57,7 +57,11 @@ def pattern(rows, nutrient, outcome):
 def nutrition_patterns(db, end, length, today, subtype=None, treadmill=False, enhanced=False):
     start = end-(length-1)*DAY
     service = NutritionService(None,lambda:today)
-    foods = service.trend_days(db,start-DAY,end-DAY,garmin={},recorded_only=True)
+    # The visible diary ends on D. An independent performance history of the
+    # same length ends on D−1, requiring one more preceding diary.
+    independent = bool(enhanced and subtype)
+    foods = service.trend_days(db,start-(2 if independent else 1)*DAY,end-DAY,garmin={},recorded_only=True)
+    first_food = foods.pop(0) if independent else None
     daily = recovery_history(db,end,length+1,today)['rows']
     bounds = (str(start-DAY),str(end-DAY))
     plans = defaultdict(dict)
@@ -124,8 +128,14 @@ def nutrition_patterns(db, end, length, today, subtype=None, treadmill=False, en
     performance = []
     if subtype:
         from .training_nutrition import observed_nutrition_patterns
+        pair_days = {r['date']: r for r in rows}
+        if independent:
+            pair_days.pop(str(end))
+            first = daily[0]
+            pair_days[first['date']] = dict(food=first_food, health=first['metrics'],
+                                            previousTraining=first['previousTraining'])
         performance = observed_nutrition_patterns([a for a in records if a['isRun'] and not a['isSauna']],
-                                                 {r['date']:r for r in rows},subtype,treadmill,enhanced)
+                                                 pair_days,subtype,treadmill,enhanced)
     return dict(ok=True,method='nutrition-recovery-performance-v2' if enhanced else 'nutrition-recovery-performance-v1',intakeMethod='recorded-intake-v1',
         start=str(start),end=str(end),timezone='Europe/Zagreb',expected=length,coverage=dict(coverage),pairs=pairs,
         pairwise=dict(pairwise),rows=rows,patterns=[pattern(rows,k,m) for k,m in COMPARISONS],

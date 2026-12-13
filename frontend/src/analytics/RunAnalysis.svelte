@@ -1,12 +1,13 @@
 <script lang="ts">
- import {onMount} from 'svelte';
+ import {onMount,untrack} from 'svelte';
  import './run-analysis.css';
  import {viewIsActive} from '../lib/dashboardViews';
  import {dailyRevision,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {analysisTarget} from '../lib/selectedRun';
  import {diaryCarbContrast} from '../lib/diaryCarbContrast';
  import RunContext from './RunContext.svelte';
- import RunConditions from './RunConditions.svelte';
+ import RunInquiry from './RunInquiry.svelte';
+ import RunConditions,{type SharedConditions} from './RunConditions.svelte';
  import RunInterpretation from './RunInterpretation.svelte';
  import WorkoutSummary from './WorkoutSummary.svelte';
  import NutritionPatterns from './NutritionPatterns.svelte';
@@ -17,19 +18,26 @@
  import {carbContrast, bestComparison, missingDiary, shortDay,
    type Metric, type Food, type Run, type Context, type Group, type Usual} from '../lib/trainingFuel';
 
- type Workout={verdict?:string;start?:string;windowDays?:number;coverage?:Report['coverage'];planExcluded?:number;run:Run;groups:Group[];mixed:boolean;method:string};
+ type Workout={verdict?:string;start?:string;windowDays?:number;windowReason?:string;coverage?:Report['coverage'];planExcluded?:number;run:Run;groups:Group[];mixed:boolean;method:string};
  type Report={date:string;latestRunDate?:string|null;start:string;windowDays:number;food:Food;usual?:Usual;runDayFood?:Food;context:Context;workouts:Workout[];
    coverage:{completeDays:number;expectedDays:number;selectedDayComplete:boolean}};
 
  let date=$state(selectedDate()),revision=$state(dailyRevision()),sourceRefresh=$state(0);
  let open=$state(true),report=$state<Report|null>(null), error=$state(false), retry=$state(0);
- let patterns=$state<NutritionPatterns>();
+ let inquiry=$state<RunInquiry>();
+ let insight=$state.raw<SharedConditions|null>(null);
+ let updating=$state(false);
+ function acceptConditions(value:SharedConditions|null){insight=value}
  let period=$state('auto');
  let id=$state('');
  let selectionDay=$state('');
  let treadmill=$state(false);
  const requestBelt=$derived(treadmill && selectionDay===date);
  const selected=$derived(report?.workouts.find(w=>w.run.id===id)??report?.workouts[0]);
+ // An updated report wraps the same run in a new object. Keep child requests keyed to scalar values.
+ const runId=$derived(selected?.run.id??'');
+ const runType=$derived(selected?.run.type);
+ const reportDay=$derived(report?.date??'');
  let metric=$state('');
  const beltOff=$derived(selected?.run.type==='treadmill_running' && !requestBelt);
  const groups=$derived(beltOff?[]:selected?.groups??[]);
@@ -37,6 +45,7 @@
  const coverage=$derived(selected?.coverage??report?.coverage);
  const missing=$derived(report && comparison && missingDiary(report.food,[comparison]));
  const nutrients=[['carbs','Ugljikohidrati'],['kcal','Energija']] as const;
+ const reasonLabels:Record<string,string>={subtype:'vrsta treninga',distance:'udaljenost',ascent:'uspon',pulse:'puls',pace:'tempo',missingMeasurement:'nedostaje mjerenje',chronology:'redoslijed',duplicate:'duplikat',invalidId:'identifikator',invalidDate:'datum'};
  const healthNames:Record<string,string>={hrv:'Noćni HRV',restingHeartRate:'Puls u mirovanju',sleepSeconds:'Trajanje sna'};
 
  onMount(()=>{
@@ -80,7 +89,10 @@
  $effect(()=>{
    revision;sourceRefresh;retry;
    const day=date, belt=requestBelt;
-   report=null;error=false;
+   // Window changes must not unmount the same activity, its weather or an open comparison.
+   const keep=untrack(()=>report?.date===day && report.workouts.length>0);
+   if(!keep || !open)report=null;
+   error=false;updating=!!keep && open;
    if(!open)return;
    const controller=new AbortController();
    const query=new URLSearchParams({day,window:period});
@@ -100,7 +112,8 @@
        if(selectionDay!==day){treadmill=false;metric='';}
        selectionDay=day;
      }
-   }).catch(()=>{if(!controller.signal.aborted)error=true});
+   }).catch(()=>{if(!controller.signal.aborted)error=true})
+     .finally(()=>{if(!controller.signal.aborted)updating=false});
    return ()=>controller.abort();
  });
 
@@ -151,7 +164,7 @@
 {/snippet}
 
 
-<div class="analysis">
+<div class="analysis" aria-busy={updating}>
  {#if error}
   <p role="alert">Pregled trenutačno nije dostupan. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>
  {:else if open&&!report}
@@ -168,8 +181,13 @@
      effort={selected.run.review || selected.run.rpe===null?null:fmt(selected.run.rpe)}>
      {#snippet action()}<a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:selected!.run}))}>Otvori detalje aktivnosti</a>{/snippet}
    </WorkoutSummary>
+   {#if !beltOff}
+    <RunInterpretation showComparisons={()=>inquiry?.showComparisons()} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
+      food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}
+      load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
+   {/if}
    <RunContext run={selected.run}/>
-   <RunConditions activityId={selected.run.id} activityType={selected.run.type} revision={sourceRefresh}/>
+   <RunConditions activityId={runId} activityType={runType??''} revision={sourceRefresh} onReport={acceptConditions}/>
    {#if selected.run.type==='treadmill_running'}
     <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
     {#if treadmill}<p class="quiet">Nagib, kalibracija i identitet trake mogu biti nepotvrđeni.</p>{/if}
@@ -184,6 +202,7 @@
   {/if}
  {/if}
  {#if open && (!report || (selected && !beltOff))}
+  {#if updating}<p role="status">Učitavanje novog razdoblja…</p>{/if}
   <div class="comparison-header">
    {#if selected && report}<h4>Usporedba s prethodnih {selected.windowDays??report.windowDays} dana</h4>{/if}
   <label class="period">Usporedno razdoblje
@@ -194,7 +213,7 @@
   </label>
   </div>
  {/if}
- {#if open && report}
+ {#if open && report && !error}
   {#if selected}
    {#if !beltOff}
     {#if groups.length}
@@ -216,9 +235,13 @@
       {/each}
      </div>
     {/if}
-    <RunInterpretation showComparisons={()=>patterns?.showComparisons()} group={comparison} mixed={selected.mixed}
-      food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.reference.current}
-      load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
+   {/if}
+   {#if !beltOff}
+    {#key selected.run.id}
+     <RunInquiry bind:this={inquiry} day={reportDay} id={runId} treadmill={requestBelt}
+       metric={comparison?.metric??(metric||'avgHeartRate')} onMetric={next=>metric=next}
+       {revision} {sourceRefresh} {insight} openDiary={selectDay}/>
+    {/key}
    {/if}
    <div class="next">
     <a href="#nutrition-diary" onclick={()=>selectDay(report!.food.date)}>Otvori prethodni dnevnik</a>
@@ -245,6 +268,9 @@
   {#if comparison}
    {@const item=carbContrast(comparison)}
    <h4>{title(comparison)}</h4>
+   {#if comparison.reasons}
+    <p>Razlozi isključenja u široj usporedbi · {Object.entries(comparison.reasons).filter(([,n])=>n>0).map(([k,n])=>(reasonLabels[k]??'ostalo')+' '+n).join(' · ')||'nema odbijenih'}</p>
+   {/if}
    <p>{item.basis==='recorded'?'Medijan prema dnevnicima':'Medijan UH prema EU definiciji'} {metricValue(item.reference,'g')} · {item.availableDays} od {item.referenceDays} dnevnika{item.estimatedDays?' · uključuje procjene':''}</p>
    {#if item.basis==='recorded'}
     <p class="quiet">Uspoređujemo grame upisane u dnevnik. Izvori mogu različito računati vlakna.</p>
@@ -253,9 +279,9 @@
    {#if energy.delta!=null}
     <p>Energija dan prije · {Math.abs(energy.delta)<.05?'jednaka medijanu':fmt(Math.abs(energy.delta))+' kcal '+(energy.delta>0?'više':'manje')} · medijan {fmt(energy.reference)} kcal ({energy.availableDays}/{energy.referenceDays} dnevnika){energy.estimatedDays||energy.current.estimated?' · uključuje procjene':''}</p>
    {/if}
-   {#if period==='auto'}<p class="quiet">Automatski odabir traži po tri datuma za tempo i puls. Ako ih nema dovoljno, prikazuje najkraće razdoblje s najboljom pokrivenošću.</p>{/if}
-   <p>Kartice za tempo i puls uključuju sva slična trčanja. Za zajedničku usporedbu UH i izvedbe za odabrani pokazatelj trebaju najmanje tri različita datuma s potpunim, potvrđenim unosom UH dan prije. Isti dnevnik broji se jednom, a trčanja istog dana čine jedan rezultat. Usporedba sna i opterećenja obuhvaća sve dostupne prethodne datume odabrane skupine.</p>
-   <p>Prethodno razdoblje od {selected?.start??report.start} · {coverage?.completeDays} od {coverage?.expectedDays} dana s potvrđenom pokrivenošću arhive. Raniji trening istog dana ulazi kad je redoslijed poznat.</p>
+   {#if period==='auto'}<p class="quiet">Automatski odabir traži po tri datuma za tempo i puls. Pri istoj pokrivenosti prednost ima razdoblje s više potpunih prethodnih dnevnika UH, do tri po pokazatelju. {selected?.windowReason==='diaryCoverage'?'Ovaj je prozor proširen zbog dnevnika.':''}</p>{/if}
+   <p>Kartice za tempo i puls uključuju sva slična trčanja. Za zajedničku usporedbu UH i izvedbe za odabrani pokazatelj trebaju najmanje tri različita datuma s potpunim, potvrđenim unosom UH dan prije. Isti dnevnik broji se jednom, a trčanja istog dana čine jedan rezultat. Za dodatne uvjete i prethodne parove otvori „Istraži prehranu i izvedbu”.</p>
+   <p>Šira usporedba svih sličnih trčanja od {selected?.start??report.start} · {coverage?.completeDays} od {coverage?.expectedDays} dana s potvrđenom pokrivenošću arhive. Raniji trening istog dana ulazi kad je redoslijed poznat.</p>
    <p>Isti Garmin podtip, udaljenost ±10 % i razlika uspona do 20 m (osim pri izričitoj usporedbi na traci). Za tempo dopuštamo razliku pulsa do 5 bpm, za puls razliku tempa do 10 s/km.</p>
    <p>Za isticanje trebaju tri referentna datuma, razlika od najmanje 5 s/km ili 3 bpm i više od medijana apsolutnih odstupanja. Uspoređujemo prosjeke cijelih treninga.</p>
    <p>Runna · povezuje se jedan plan s jednim trčanjem istog datuma uz odstupanje udaljenosti do 10 %. Nepoznata svrha ostaje označena. Isključeno zbog različite poznate svrhe: {selected?.planExcluded??0}.</p>
@@ -275,7 +301,7 @@
     {/each}
    {/if}
    {#each Object.entries(report.context.metrics) as [key,metric]}
-    <div>{healthNames[key]} · {contextValue(key,metric.reference.current,metric.reference.unit)} · osobni medijan {contextValue(key,metric.reference.median28d,metric.reference.unit)}</div>
+    <div>{healthNames[key]} · {contextValue(key,metric.reference.current,metric.reference.unit)}{metric.retained?' (ranije očitanje)':''} · osobni medijan {contextValue(key,metric.reference.median28d,metric.reference.unit)}</div>
    {/each}
    {#if comparison}
     {@const group=comparison}
@@ -292,7 +318,7 @@
     {/each}</ul>{/if}
    {/if}
   </details>
-  <NutritionPatterns bind:this={patterns} metric={comparison?.metric??(metric||'avgHeartRate')} onMetric={(next:string)=>metric=next} {date} {revision} {sourceRefresh} subtype={selected?.run.type} treadmill={requestBelt}/>
+  <NutritionPatterns metric={comparison?.metric??(metric||'avgHeartRate')} onMetric={(next:string)=>metric=next} {date} {revision} {sourceRefresh} subtype={runType} treadmill={requestBelt}/>
  {/if}
 </div>
 

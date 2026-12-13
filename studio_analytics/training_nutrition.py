@@ -59,9 +59,26 @@ def compatible_plan(anchor, other):
     return 'undecided' in (a, b) or a == b
 
 
-def select_window(anchor, records, requested, treadmill):
-    # The shortest shared window covering three dates per metric, or the first
-    # to achieve the best available coverage. Never select by effect or food.
+def _diary_dates_for_runs(db, first, end):
+    """Return only previous run dates with a complete recorded D−1 carbohydrate total."""
+    # This tie-breaker needs coverage, never the amount, direction or target.
+    # Query dates in bulk so trend_days can still process only the chosen window.
+    return {row[0] for row in db.execute("""
+        SELECT date(e.entry_date,'+1 day')
+          FROM nutrition_food_log_entries e
+          JOIN nutrition_diary_days d ON d.entry_date=e.entry_date AND d.complete=1
+         WHERE e.voided=0 AND e.entry_date BETWEEN ? AND ?
+         GROUP BY e.entry_date
+        HAVING count(json_extract(e.snapshot_json,'$.carbs'))=count(*)
+           AND max(coalesce(json_extract(e.snapshot_json,'$.photoEstimate'),0))=0
+           AND max(coalesce(json_extract(e.snapshot_json,'$.sourceKind'),'')='estimate')=0
+        """, (str(first-DAY), str(end-2*DAY)))}
+
+
+def select_window(anchor, records, requested, treadmill, diary_dates=frozenset()):
+    # A recorded zero ascent must not bypass the treadmill opt-in.
+    if anchor['type'] == 'treadmill_running' and not treadmill:
+        records = []
     options = WINDOWS if requested == 'auto' else (int(requested),)
     best = None
     for length in options:
@@ -69,11 +86,17 @@ def select_window(anchor, records, requested, treadmill):
         candidates = [r for r in records if r['date'] >= first]
         matched = [r for r in candidates if compatible_plan(anchor, r)]
         report = explain(anchor, matched, window=length, treadmill=treadmill)
-        counts = [len({r['date'] for r in g['accepted']}) for g in report['groups']]
-        score = sum(min(n, 3) for n in counts)
+        dates = [{r['date'] for r in g['accepted']} for g in report['groups']]
+        # Compare performance coverage first, then D−1 diary coverage on the
+        # same dates. Ascending windows retain the shortest equal score.
+        score = (sum(min(len(group), 3) for group in dates),
+                 sum(min(len(group & diary_dates), 3) for group in dates))
         if best is None or score > best[0]:
+            report['windowReason'] = ('manual' if requested != 'auto' else
+                                      'diaryCoverage' if best and score[0] == best[0][0] else
+                                      'performance')
             best = (score, length, report, len(candidates)-len(matched))
-        if score == 6:
+        if score == (6, 2 * min(3, len(diary_dates))):
             break
     return best[1:]
 
@@ -174,7 +197,8 @@ def context_contrast(current, references):
         def value(context):
             if key == 'load':
                 return context['previousTraining']['load']
-            return context['metrics']['sleepSeconds']['reference']['current']
+            sleep = context['metrics']['sleepSeconds']
+            return None if sleep.get('retained') else sleep['reference']['current']
 
         available = [v for context in references_by_date.values() if (v := value(context)) is not None]
         reference = median(available) if available else None
@@ -195,7 +219,8 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None):
     by_id = {str(row['id']):row for row in records}
     anchors = sorted((r for r in records if r['date']==str(end)),
                      key=lambda r:(r.get('startedAt') or '',str(r['id'])),reverse=True)
-    results = [select_window(anchor,records,window or WINDOW,treadmill) for anchor in anchors]
+    diary_dates = _diary_dates_for_runs(db, first, end) if window == 'auto' and anchors else set()
+    results = [select_window(anchor,records,window or WINDOW,treadmill,diary_dates) for anchor in anchors]
     # Only read nutrition and recovery for the windows actually used.
     span = max((item[0] for item in results), default=WINDOW if window == 'auto' else limit)
     first = end-span*DAY
@@ -258,7 +283,8 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None):
         workouts.append(dict(run=activity(anchor),groups=groups,
             mixed=outcome=='mixed' if enhanced else len(directions)==2,method=report['method'],
             treadmillContext=report.get('treadmillContext'),
-            **(dict(verdict=outcome,windowDays=length,start=report['start'],coverage=covered(length),
+            **(dict(verdict=outcome,windowDays=length,windowReason=report['windowReason'],
+                    start=report['start'],coverage=covered(length),
                     planExcluded=excluded) if enhanced else {})))
     result = dict(ok=True,method='training-nutrition-day-v2' if enhanced else 'training-nutrition-day-v1',
         intakeMethod='recorded-intake-v1',date=str(end),start=str(first),windowDays=span,
@@ -279,6 +305,8 @@ def observed_nutrition_patterns(records, days, subtype, treadmill=False, enhance
     from .running import classify, compare_conditions
 
     runs = [r for r in records if r['type'] == subtype and r['date'] in days]
+    if enhanced and subtype == 'treadmill_running' and not treadmill:
+        return []
     runs.sort(key=lambda r: (r['date'], str(r['id'])))
     if not runs and not enhanced:
         return []
@@ -286,10 +314,14 @@ def observed_nutrition_patterns(records, days, subtype, treadmill=False, enhance
 
     def context_known(run):
         row = days[run['date']]
+        sleep = row['health']['sleepSeconds']
         return (row['previousTraining']['load'] is not None
-                and row['health']['sleepSeconds']['reference']['current'] is not None)
+                and sleep['reference']['current'] is not None
+                and not (enhanced and sleep.get('retained')))
 
     def comparable_context(new, old):
+        if not context_known(new) or not context_known(old):
+            return False
         if belt and compare_conditions(new,old)['status'] != 'confirmed':
             return False
         current, previous = days[new['date']], days[old['date']]
@@ -297,6 +329,13 @@ def observed_nutrition_patterns(records, days, subtype, treadmill=False, enhance
         first,last = (r['health']['sleepSeconds']['reference']['current'] for r in (current,previous))
         return (a is not None and b is not None and abs(a-b) <= .2*((a+b)/2)
                 and first is not None and last is not None and abs(first-last) <= 3600)
+
+    def distinct_intakes(new, old, key):
+        if not enhanced or key == 'kcal':
+            return True
+        # Match the run evidence display rule, not a physiological threshold.
+        a, b = (float(nutrient(days[r['date']]['food'], key)['value']) for r in (new, old))
+        return abs(a-b) + 1e-8 >= max(5, .1 * (a+b)/2)
 
     result = []
     for index,(metric, threshold) in enumerate(THRESHOLDS.items()):
@@ -316,7 +355,8 @@ def observed_nutrition_patterns(records, days, subtype, treadmill=False, enhance
                     continue
                 candidates = [r for r in reversed(usable) if r['date'] < day and r['date'] not in used]
                 prior = next((r for r,*reasons in classify(current,candidates,window=WINDOW,treadmill=belt)
-                              if reasons[index] is None and compatible_plan(current,r) and comparable_context(current,r)),None)
+                              if reasons[index] is None and compatible_plan(current,r)
+                              and comparable_context(current,r) and distinct_intakes(current,r,key)),None)
                 if prior is not None:
                     used.update((day,prior['date']))
                     pairs.append((current,prior))

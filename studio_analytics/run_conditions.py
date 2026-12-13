@@ -1,5 +1,6 @@
 """Reconstruct modelled conditions for one recorded run without exporting its track."""
 from collections import defaultdict
+from dataclasses import dataclass
 from math import atan2, ceil, cos, degrees, floor, hypot, radians, sin
 from time import time
 
@@ -21,7 +22,10 @@ def _report(activity, reason=None, status='unavailable'):
                 weather=dict(status=status, source=None, temp=None, humidity=None, rain=None,
                              wind=None, direction=None, gust=None),
                 wind=dict(status=status, coverage=0, headMeters=0, crossMeters=0, tailMeters=0, calmMeters=0),
-                segments=[])
+                segments=[], halves=[], timerCoverage=None,
+                insight=dict(activityId=str(activity['id']), temp=None, humidity=None, wind=None,
+                             head=None, cross=None, coverage=0, pulseDelta=None, paceDelta=None,
+                             similarPace=False, ascent=None, profile=None))
 
 
 def _vector(hour):
@@ -102,53 +106,138 @@ def _weather(hours, start, end):
                 **{k: _rounded(v) for k, v in fields.items()})
 
 
-def _segments(report, legs, hours, total):
-    by_km = defaultdict(list)
-    for leg in legs:
-        by_km[leg.km].append(leg)
+@dataclass(slots=True)
+class _Section:
+    """One aggregate for both measured kilometres and equal distance halves."""
+    meters: float = 0.
+    seconds: float = 0.
+    stopped: float = 0.
+    hr_seconds: float = 0.
+    hr_sum: float = 0.
+    ascent: float = 0.
+    altitude_meters: float = 0.
+    covered: float = 0.
+    head: float = 0.
+    cross: float = 0.
+
+    def add(self, leg, wind, left=0., right=1.):
+        fraction = right-left
+        dt, meters = leg.seconds*fraction, leg.meters*fraction
+        self.meters += meters
+        self.seconds += dt
+        if leg.hr is not None:
+            self.hr_seconds += dt
+            self.hr_sum += dt*(leg.hr + ((left+right)/2-.5)*leg.hr_change)
+        if meters == 0:
+            self.stopped += dt
+            return
+        if leg.ascent is not None:
+            self.ascent += leg.ascent*fraction
+            self.altitude_meters += meters
+        if wind:
+            self.covered += meters
+            self.head += wind[0]*meters
+            self.cross += wind[1]*meters
+
+    def metrics(self, expected):
+        motion = self.meters >= MIN_COVERAGE*expected and self.seconds > self.stopped
+        pulse = self.hr_seconds/self.seconds if self.seconds else 0
+        return dict(meters=round(self.meters, 1), expected=round(expected, 1),
+                    motionCoverage=round(min(1., self.meters/expected), 5),
+                    pulseCoverage=round(pulse, 5), stoppedSeconds=round(self.stopped, 1),
+                    coverage=round(min(1., self.covered/expected), 5),
+                    head=_rounded(self.head/self.covered) if self.covered else None,
+                    cross=_rounded(self.cross/self.covered) if self.covered else None,
+                    pace=round(1000*self.seconds/self.meters) if motion else None,
+                    movingPace=round(1000*(self.seconds-self.stopped)/self.meters) if motion else None,
+                    hr=_rounded(self.hr_sum/self.hr_seconds, 0) if motion and pulse >= MIN_COVERAGE else None,
+                    ascent=_rounded(self.ascent) if self.altitude_meters >= MIN_COVERAGE*expected else None)
+
+
+def _project(leg, hours, lengths):
+    if not leg.meters or leg.heading is None:
+        return None
+    vector = _wind_at(hours, (leg.start+leg.end)/2)
+    if vector is None:
+        return None
+    east, north = vector
+    bearing = radians(leg.heading)
+    along = east*sin(bearing) + north*cos(bearing)
+    side = abs(east*cos(bearing) - north*sin(bearing))
+    speed = hypot(east, north)
+    if speed < CALM_KMH:
+        kind = 'calmMeters'
+    elif abs(along) < .5*speed:
+        kind = 'crossMeters'
+    else:
+        kind = 'headMeters' if along > 0 else 'tailMeters'
+    lengths[kind] += leg.meters
+    return along, side
+
+
+def _segments(report, legs, hours, total, timer=None):
+    """Split by recorded distance, including stops on the timer, never by list index."""
+    by_km = defaultdict(_Section)
+    halves = [_Section(), _Section()]
+    climbs, observed = [0.]*4, [0.]*4
+    route = _Section()
     lengths = dict(headMeters=0., tailMeters=0., crossMeters=0., calmMeters=0.)
-    all_km_covered = len(by_km) == ceil(total/1000)
-    for km, parts in sorted(by_km.items()):
-        expected = min(1000., total-1000*(km-1))
-        if expected <= 0:
+    quarter = total/4
+    for leg in legs:
+        wind = _project(leg, hours, lengths)
+        by_km[leg.km].add(leg, wind)
+        route.add(leg, wind)
+        # Interpolate time, pulse and altitude only within a validated interval.
+        if not leg.meters:
+            halves[int(leg.offset >= total/2)].add(leg, None)
             continue
-        meters = sum(p.meters for p in parts)
-        seconds = sum(p.end-p.start for p in parts)
-        head = cross = covered = 0.
-        for leg in parts:
-            vector = _wind_at(hours, (leg.start+leg.end)/2)
-            if vector is None:
+        for i in range(4):
+            left = max(0., (i*quarter-leg.offset)/leg.meters)
+            right = min(1., ((i+1)*quarter-leg.offset)/leg.meters)
+            if right <= left:
                 continue
-            east, north = vector
-            bearing = radians(leg.heading)
-            along = east*sin(bearing) + north*cos(bearing)
-            side = abs(east*cos(bearing) - north*sin(bearing))
-            speed = hypot(east, north)
-            if speed < CALM_KMH:
-                kind = 'calmMeters'
-            elif abs(along) < .5*speed:
-                kind = 'crossMeters'
-            else:
-                kind = 'headMeters' if along > 0 else 'tailMeters'
-            lengths[kind] += leg.meters
-            head += along * leg.meters
-            cross += side * leg.meters
-            covered += leg.meters
-        if covered < MIN_COVERAGE * expected:
+            halves[i//2].add(leg, wind, left, right)
+            if leg.rise is not None:
+                climbs[i] += leg.rise*(right-left)
+                observed[i] += leg.meters*(right-left)
+
+    all_km_covered = len(by_km) == ceil(total/1000)
+    for km, section in sorted(by_km.items()):
+        expected = min(1000., total-1000*(km-1))
+        if expected <= 0 or not section.meters:
             all_km_covered = False
-        hr_seconds = sum(p.end-p.start for p in parts if p.hr is not None)
-        hr = (sum((p.end-p.start)*p.hr for p in parts if p.hr is not None)/hr_seconds
-              if hr_seconds >= MIN_COVERAGE*seconds else None)
-        ascent = (sum(p.ascent for p in parts) if all(p.ascent is not None for p in parts) else None)
-        report['segments'].append(dict(
-            km=km, meters=round(meters, 1), coverage=min(1., round(covered/expected, 5)),
-            head=_rounded(head/covered) if covered else None,
-            cross=_rounded(cross/covered) if covered else None,
-            pace=round(1000*seconds/meters), hr=_rounded(hr, 0), ascent=_rounded(ascent)))
-    fraction = min(1., sum(lengths.values()) / total)
+            continue
+        if section.covered < MIN_COVERAGE*expected:
+            all_km_covered = False
+        report['segments'].append(dict(km=km, **section.metrics(expected)))
+    fraction = min(1., route.covered/total)
     complete = fraction >= MIN_COVERAGE and all_km_covered
     report['wind'].update(status='available' if complete else 'partial' if fraction else 'unavailable',
                           coverage=round(fraction, 5), **{k: round(v, 1) for k,v in lengths.items()})
+
+    insight = report['insight']
+    insight.update(coverage=report['wind']['coverage'], ascent=route.metrics(total)['ascent'])
+    if complete:
+        insight.update(head=_rounded(route.head/route.covered), cross=_rounded(route.cross/route.covered))
+    if all(length >= MIN_COVERAGE*quarter for length in observed):
+        insight['profile'] = [_rounded(100*rise/length, 2) for rise,length in zip(climbs,observed)]
+
+    timer_coverage = min(1., route.seconds/timer) if timer else None
+    report['timerCoverage'] = _rounded(timer_coverage, 5)
+    if total < 1000:
+        return
+    first, second = report['halves'] = [h.metrics(total/2) for h in halves]
+    if timer_coverage is not None and timer_coverage < MIN_COVERAGE:
+        return
+    if first['pace'] is not None and second['pace'] is not None:
+        delta = second['pace']-first['pace']
+        # Check both clocks before rounding the two displayed paces.
+        elapsed = [1000*h.seconds/h.meters for h in halves]
+        moving = [1000*(h.seconds-h.stopped)/h.meters for h in halves]
+        similar = all(abs(b-a) <= 10+1e-8 for a,b in (elapsed,moving))
+        insight.update(paceDelta=delta, similarPace=similar)
+    if first['hr'] is not None and second['hr'] is not None:
+        insight['pulseDelta'] = second['hr']-first['hr']
 
 
 def _valid_source(response):
@@ -191,8 +280,9 @@ def conditions(activity, paths, read):
     weather = _weather(hours, start, end)
     if weather:
         report['weather'] = weather
+        report['insight'].update({key: weather[key] for key in ('temp', 'humidity', 'wind')})
     if legs and total and total > 0:
-        _segments(report, legs, hours, total)
+        _segments(report, legs, hours, total, finite(summary['summaryDTO'].get('duration')))
     notes = []
     if not weather:
         notes.append('Za vrijeme ovog trčanja nedostaje satni vremenski zapis.')
