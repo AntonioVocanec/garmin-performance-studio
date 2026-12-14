@@ -183,6 +183,17 @@
      <p>Trčanja se razlikuju po namjeni barem jednog bloka.</p>
      <button class="btn" onclick={()=>{matchRoles=false;reload()}}>Prikaži različite blokove uz upozorenje</button>
     {/if}
+    {#if report.drift?.event}
+     {@const d=report.drift}
+     {@const e=report.drift.event}
+     <div class="note">
+      <b>{e.kind==='pulse'?'Porast pulsa':'Usporavanje'} · {e.start}. – {e.end}. km</b>
+      <small>U odnosu na početak istog dijela. Slična promjena unutar jednog kilometra · {d.matches?.length??0}/{d.checked??0} ranijih datuma s potpunim zapisom.{info.partial?' Pregled još traje.':''}</small>
+      {#if d.matches?.length}<small>{d.matches.map(x=>shortDay(x)).join(' · ')}</small>{/if}
+      <small>U odnosu na početna dva kilometra bloka · uspon {fmt(e.ascent)} m/km{d.wind!=null?' · promjena čeonog vjetra '+fmt(d.wind)+' km/h':'. Za vjetar odaberi pokazatelj i pokreni dohvat.'}</small>
+      <button class="btn" onclick={()=>{metric=e.kind==='pulse'?'pulse':'pace';slot=e.start-1}}>Označi {e.start}. km</button>
+     </div>
+    {/if}
     <div class="seg" role="group" aria-label="Pokazatelj tijeka trčanja">
      {#each keys as key}
       <button aria-pressed={metric===key} onclick={()=>metric=key}>{names[key]}</button>

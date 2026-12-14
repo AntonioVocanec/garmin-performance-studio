@@ -5,7 +5,7 @@ export type Block={startMeters:number;endMeters:number;kind:string;targetPace?:n
 export type IntervalOptions={days:28|90;unknown:boolean;sameRoute:boolean;profile:boolean;metric:Key};
 export type Plan={
  intent:string;status:string;title:string|null;source?:string;manual?:boolean;distanceKm?:number|null;
- reason?:string;automaticIntent?:string;settingsUnavailable?:boolean;
+ suggestion?:string;evidence?:string;reason?:string;automaticIntent?:string;settingsUnavailable?:boolean;
 };
 export const purposes:Record<string,string>={easy:'Lagano trčanje',long:'Dužina',tempo:'Tempo trening',intervals:'Intervali',recovery:'Oporavak'};
 export const roles:Record<string,string>={easy:'Lagani dio',long:'Dužina',warmup:'Zagrijavanje',steady:'Ujednačeni dio',
@@ -22,7 +22,7 @@ export type Key='pulse'|'pace'|'ascent'|'head';
 export type Values=Record<Key|'movingPace'|'coverage'|'pulseCoverage'|'stoppedSeconds',number|null>;
 export type Interval=Block&{tail:boolean;reason:string|null;current:Values;reference:Values;delta:Values;
  roleConfirmed:boolean|null;sameRouteRuns:number;similarProfileRuns:number;windDays:number};
-export type Journey={preview?:boolean;timing?:{anchorMs?:number;historyMs?:number;weatherMs?:number;sourceMs:number;calculationMs:number};relevant?:string[];ok:boolean;day:string;activityId:string;step:Step;days:number;totalMeters:number;wind:boolean;
+export type Journey={drift?:import('../analytics/RunIntakePairs.svelte').Drift|null;preview?:boolean;timing?:{anchorMs?:number;historyMs?:number;weatherMs?:number;sourceMs:number;calculationMs:number};relevant?:string[];ok:boolean;day:string;activityId:string;step:Step;days:number;totalMeters:number;wind:boolean;
  matchRoles:boolean;planAvailable:boolean;section:SectionInfo&{reusedRuns?:number;limitedRuns?:number;requestedRuns?:number;windNextBatch:number|null;windRetryBatch:number|null;windLoadedRuns:number};
  cohort:{id:string;date:string;totalMeters:number}[];excluded:{reason:string;count:number}[];windows:Interval[];
  firstDeparture:{pace:number|null;pulse:number|null};finalQuarter:Interval};

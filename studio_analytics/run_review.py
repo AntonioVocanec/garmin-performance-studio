@@ -149,6 +149,15 @@ def past(core,reader,report,current,batch,baseline,retry=False):
 
 
 def review(core, reader, report, *, history=None, retry=False, baseline=None):
+    from .run_insights import summary
+    result = _review(core, reader, report, history=history, retry=retry, baseline=baseline)
+    if history is not None:
+        return result
+    anchor = dict(report['anchor'],blocks=result['plan'])
+    return summary(report,result,reader,anchor,result['actual'])
+
+
+def _review(core, reader, report, *, history=None, retry=False, baseline=None):
     anchor = report['anchor']
     if anchor.get('intent') != 'intervals':
         anchor = enrich(anchor,reader)
@@ -178,7 +187,9 @@ def review(core, reader, report, *, history=None, retry=False, baseline=None):
     start=max(end-6000, int((last['startMeters']+0.999999)) if last else end-5000)
     if end-start<1000:
         return result
-    result['relevant']=[r['id'] for r in report['candidates'] if r['intent']=='undecided'
+    result['relevant']=[r['id'] for r in report['candidates']
+                        if (r['intent']=='undecided' or
+                            r.get('planStatus')=='inferred' and r['intent']==anchor['intent'])
                         and r['type']==anchor['type'] and (r.get('distanceMeters') or 0)>=end
                         and r['date']<anchor['date']]
     # Read once. The wider sample keeps other block roles for an explicit contrast only.

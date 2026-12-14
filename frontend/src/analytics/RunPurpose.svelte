@@ -14,7 +14,7 @@
  const status:Record<string,string>={timed:'Plan ima vremenske korake. Granice tih dijelova u metrima nisu poznate.',
     distance:'Zbroj planiranih dionica odstupa od izmjerene udaljenosti za više od 10 %.',
     ambiguous:'Redoslijed koraka nije jednoznačan.',unknownRole:'Nedostaje oznaka za jedan ili više dijelova treninga.'};
- $effect(()=>{intent=plan.intent==='undecided'?'':plan.intent});
+ $effect(()=>{intent=plan.intent==='undecided'?plan.suggestion??'':plan.intent});
  $effect(()=>{
    refresh;retry;
    if(!open)return;
@@ -49,7 +49,10 @@
   <div class="content">
    {#if plan.manual}
     <p>Ručni odabir · <b>{purposes[plan.intent]}</b>. Automatski odabir · {purposes[plan.automaticIntent??'']??'nepotvrđeno'}.</p>
+   {:else if plan.status==='inferred'}
+    <p>Prepoznato iz Garminova naziva · <b>{purposes[plan.intent]}</b>. {plan.evidence==='schedule'?'Oznaka tjedna i dan odgovaraju zapisu.':'Podudaraju se udaljenost i prethodni ručni odabiri.'} Za strogu usporedbu potvrdi namjenu.</p>
    {:else if plan.intent==='undecided'}
+    {#if plan.suggestion}<small>Prijedlog iz naziva · {purposes[plan.suggestion]}. Nije primijenjen.</small>{/if}
     <p>{description(plan)} Provjeri namjenu prije usporedbe ili praćenja.</p>
    {:else}
     <p>{plan.source==='title'?'Ukupna udaljenost pročitana je iz naslova Runna plana.':plan.source==='description'?'Namjena je prepoznata iz opisa Runna plana.':'Trčanje je povezano s jedinim planom tog datuma.'}

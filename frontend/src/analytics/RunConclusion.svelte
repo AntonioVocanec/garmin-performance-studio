@@ -1,4 +1,5 @@
 <script lang="ts">
+ import RunIntakePairs,{type Drift,type MatchedIntake} from './RunIntakePairs.svelte';
  import RunFactors from './RunFactors.svelte';
  import {untrack} from 'svelte';
  import RunRepeats,{type Series,type Fuel} from './RunRepeats.svelte';
@@ -10,7 +11,7 @@
  import {issue} from '../lib/runVerdict';
  type Actual=Block&{seconds:number;pulse:number|null;pace:number|null;plannedEnd?:number;target?:number|null};
  type Pair={day:string;pulse:number;pace:number;ascent:number;sleep:number|null;load:number|null;diary:string|null;carbs:number|null};
- type Review={diaries?:import('./RunRepeats.svelte').DiaryCandidate[];retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
+ type Review={drift?:Drift|null;watchSuggestion?:string;intakePairs?:MatchedIntake[];diaries?:import('./RunRepeats.svelte').DiaryCandidate[];retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
    start:number;end:number;partial:boolean;pairs?:{day:string;pulse:number;pace:number}[];wide?:{days:string[];pulse:number;pace:number;roles:number}|null;pair:Pair|null}};
  let {recovery,loads,food,usual,reviewNames,run,group,insight,refresh,sleep,load,carbGap,matchedDays,eligible,inspect,openDiary}:{
    recovery:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
@@ -103,7 +104,7 @@
  function role(k:string){return roles[k]??'Aktivni dio'}
 </script>
 {#snippet factors()}
- <RunFactors {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
+ <RunFactors {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
 {/snippet}
 <section aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak <span>{actual.length?'Prijelazi sa sata':loading?'Provjeravam blokove…':'Sažetak treninga'}</span></div>
@@ -125,6 +126,22 @@
   {/key}
  {/if}
  {#if !review?.series}{@render factors()}{/if}
+ {#if review?.watchSuggestion==='intervals'}<small>Koraci sata i izmjereni prijelazi upućuju na intervale. Potvrdi ih u odjeljku „Namjena i plan treninga”.</small>{/if}
+ {#if review?.drift}
+  {@const d=review.drift}
+  <details class="drift">
+   <summary>Promjena tijekom trčanja · {d.valid}/{d.total} km s mjerenjima</summary>
+   {#if d.event}
+    {@const e=d.event}
+    <p>{e.start}. – {e.end}. km prema {e.base}. i {e.base+1}. km · puls {signed(e.pulse)} bpm, tempo {signed(e.pace)} s/km, uspon {signed(e.ascent)} m/km.</p>
+    {#if e.targetGap!=null}<small>Tempo prema cilju · {signed(e.targetGap)} s/km.</small>{/if}
+    <button class="btn" onclick={()=>inspect((e.start-1)*1000,(e.end-e.start+1)*1000)}>Istraži promjenu od {e.start}. km</button>
+    <small>Za ponavljanje na drugim treninzima otvori „Tijek trčanja” i odaberi 1 km.</small>
+   {:else}<p>{d.tested<2?'Nema dovoljno usporedivih kilometara.':'Nema potvrđenog odstupanja na dva uzastopna kilometra.'}</p>{/if}
+   <small>Od drugog kilometra uspoređujemo s prva dva puna kilometra u istom dijelu. Tražimo barem dva uzastopna kilometra s pulsom višim za 5 bpm uz tempo unutar 8 s/km ili s usporavanjem od 10 s/km uz pad pulsa do 3 bpm. Provjeravamo i tempo u kretanju. Stanke dulje od 5 s i rupe prekidaju niz. {d.structured?'Granice blokova razdvajaju usporedbe.':'Bez potvrđenih granica promjena može biti planirana.'}</small>
+  </details>
+ {/if}
+ {#if review?.intakePairs?.length}<RunIntakePairs rows={review.intakePairs}/>{/if}
  {#if finish}
   <p><b>{fmt(finish.start/1000,3)}–{fmt(finish.end/1000,3)} km</b>
    {#if pair}
@@ -160,7 +177,9 @@
  {:else if !review?.series&&insight?.pulseDelta!=null&&insight.paceDelta!=null}
   <p>Druga polovica · puls {signed(insight.pulseDelta)} bpm uz promjenu tempa {signed(insight.paceDelta)} s/km.{!insight.similarPace?' Tempo polovica se razlikuje.':''}</p>
  {/if}
- {#if !review?.series}<p class="take">
+ {#if review?.intakePairs?.length}
+  {#if pair?.diary}<a href="#nutrition-diary" onclick={()=>openDiary(pair!.diary!)}>Provjeri unos za {shortDay(pair.diary)}</a>{/if}
+ {:else if !review?.series}<p class="take">
  {#if carbGap!=null}
   Dan prije unio si <b>{fmt(Math.abs(carbGap))} g {carbGap<0?'manje':'više'} UH</b> od medijana {matchedDays?'prije sličnih trčanja':'svih potvrđenih dana u usporedbi'}.
  {/if}

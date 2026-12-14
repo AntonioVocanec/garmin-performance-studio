@@ -873,3 +873,64 @@ test('a tie in a smaller group is distinct from a reversed pulse difference',asy
  expect(sample(148)).toMatchObject({total:{end:4},early:{end:-2},unstable:true});
  expect(sample(152)).toMatchObject({total:{end:6},early:{end:2},unstable:false,tied:false});
 });
+
+test('peer work compares different ordinals only on demand and drops results with selection',async({page})=>{
+ const work=Array.from({length:5},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:245,pulse:149,
+    rest:60,drop:20,target:240,planned:400,startHR:145,hr30:151,hr60:155,endHR:159}));
+ const series={snapshot:'d'.repeat(32),work,trends:[],planState:'ready',chartState:'ready',protocol:['test']};
+ const calls:string[]=[];
+ await page.route('**/api/analytics/run-review?**',route=>{
+   const args=new URL(route.request().url()).searchParams;
+   const n=args.get('workNumber');
+   if(n){
+     calls.push(n);
+     expect(route.request().headers()['x-run-snapshot']).toBe(series.snapshot);
+     return route.fulfill({json:{ok:true,activityId,day,peers:{number:Number(n),selected:{meters:1600,seconds:392,pause:60},total:2,more:false,
+       rows:[{day:before(5),number:3,meters:1600,seconds:389,pace:244,pause:62,point:60,start:0,end:4,rise:4},{day:before(7),reason:'work'}]}}});
+   }
+   return route.fulfill({json:{ok:true,day,activityId,series,actual:[],plan:[],food:{grams:300}}});
+ });
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ await s.getByText('Usporedi sličan rad prije #5').click();
+ await expect(s.locator('.peers summary')).toBeFocused();
+ expect(calls).toEqual([]);
+ await s.getByText('Usporedi dotadašnji rad').click();
+ await expect(s.locator('.peers')).toContainText('početak 0 bpm, nakon 60 s +4 bpm');
+ await expect(s.locator('.peers')).toContainText('Različit dotadašnji rad');
+ expect(calls).toEqual(['5']);
+ await s.getByLabel('Odaberi ponavljanje').selectOption('2');
+ await expect(s.locator('.peers')).not.toContainText('nakon 60 s +4 bpm');
+});
+
+test('sustained drift and paired intake show the selected span and require explicit weather consent',async({page})=>{
+ const obs=(id:string)=>({day:before(Number(id)),id,grams:190,load:35,sleep:28000,ascent:0,meters:6000,pace:300,pulse:141});
+ const intakePairs=[1,2].flatMap(days=>['pulse','pace'].map(metric=>({days,metric,intake:days*200,dates:8,available:4,
+    skipped:{diary:3,context:1},stable:false,center:days===1?4:null,pairs:days===1?[{low:obs('3'),high:{...obs('7'),grams:270,pulse:137},delta:4}]:[]})));
+ const drift={valid:17,total:19,tested:11,structured:true,event:{start:9,end:11,kind:'pulse',pulse:7,pace:1,ascent:0,base:3}};
+ await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,day,activityId,actual:[],plan:[],drift,intakePairs}}));
+ const {panel}=await setup(page,{known:true});
+ const conditions:string[]=[];
+ await page.route(/\/api\/activities\/(3|7)\/conditions$/,route=>{
+   const id=new URL(route.request().url()).pathname.split('/')[3];
+   conditions.push(id);
+   return route.fulfill({json:{ok:true,activityId:id,insight:{activityId:id,temp:8,head:1,cross:1}}});
+ });
+ await expect(panel.locator('.evaluation .reading')).toContainText('Od 9. do 11. km puls je porastao za 7 bpm');
+ await panel.locator('.drift summary').click();
+ await expect(panel.getByText('Istraži promjenu od 9. km')).toBeVisible();
+ const pairs=panel.locator('.intake-pairs');
+ await pairs.locator('summary').first().click();
+ await expect(pairs).toContainText('4/8 datuma');
+ expect(conditions).toEqual([]);
+ await pairs.getByText('Provjeri vrijeme i vjetar parova').click();
+ await expect(pairs).toContainText('U sličnim uvjetima · 1/1');
+ expect(conditions).toEqual(['3','7']);
+ await pairs.getByLabel('Dani unosa za osobnu usporedbu').selectOption({label:'Dva dana ukupno'});
+ await expect(pairs).toContainText('400 g');
+ await expect(pairs.locator('article')).toHaveCount(0);
+ for(const width of [320,390,862,1366]){
+   await page.setViewportSize({width,height:844});
+   expect(await pairs.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
+ }
+});

@@ -9,7 +9,7 @@
  import {requestJson,DashboardApiError} from '../lib/api';
  import {purposes} from '../lib/runProgression';
  let {day,refresh,changed}:{day:string;refresh:number;changed:()=>void}=$props();
- type Row={id:string;day:string;name:string;title:string|null;distance:number|null;intent:string;manual:boolean;unavailable:boolean};
+ type Row={id:string;day:string;name:string;title:string|null;distance:number|null;intent:string;manual:boolean;status?:string;suggestion?:string;evidence?:string;unavailable:boolean};
  let open=$state(false),all=$state(false),loading=$state(false),failed=$state(false),retry=$state(0);
  let rows=$state.raw<Row[]>([]),busy=$state(false),message=$state(''),draft=$state<Record<string,string>>({});
  const visible=$derived(rows.filter(r=>ids?ids.includes(r.id):all||r.manual||r.intent==='undecided'));
@@ -22,7 +22,7 @@
      if(ctrl.signal.aborted)return;
      if(result.day!==date||!Array.isArray(result.runs)||result.runs.some(r=>r.day>=date))throw Error();
      rows=result.runs;
-     draft=Object.fromEntries(rows.map(r=>[r.id,r.intent==='undecided'?'':r.intent]));
+     draft=Object.fromEntries(rows.map(r=>[r.id,r.intent==='undecided'?r.suggestion??'':r.intent]));
    }).catch(()=>{if(!ctrl.signal.aborted)failed=true}).finally(()=>{if(!ctrl.signal.aborted)loading=false});
    return ()=>ctrl.abort();
  });
@@ -52,10 +52,15 @@
   {:else if loading}<p>Osvježavam ranija trčanja…</p>
   {:else}
    <small>Nepotvrđena namjena · {(ids?visible:rows).filter(r=>r.intent==='undecided').length} od {ids?visible.length:rows.length}. Potvrdi samo namjenu koju poznaješ. Raspored blokova ostaje nepromijenjen.</small>
+   {#if rows.some(r=>r.status==='inferred'||r.suggestion)}
+    <p>Prepoznato iz Garminova naziva · {rows.filter(r=>r.status==='inferred').length}. Prijedlozi za provjeru · {rows.filter(r=>r.suggestion).length}. Stroga usporedba izostavlja nepotvrđene procjene.</p>
+   {/if}
    {#each visible as r (r.id)}
     <article>
      <div><b>{r.day} · {r.distance==null?'—':fmt(r.distance/1000,2)+' km'}</b>
       <small>{r.name||'Trčanje'}{r.manual?' · ručno potvrđeno':''}</small>
+      {#if r.status==='inferred'}<small>Visoka podudarnost · {purposes[r.intent]} · {r.evidence==='schedule'?'naziv, tjedan i dan':'udaljenost i ranije potvrde'}</small>
+      {:else if r.suggestion}<small>Prijedlog · {purposes[r.suggestion]} · {r.evidence==='conflict'?'provjeri neslaganje s planom ili odabirima':r.evidence==='distance'?'provjeri udaljenost':'samo naziv'}.</small>{/if}
       {#if r.title}<small>Plan · {r.title}</small>{/if}
      </div>
      {#if r.unavailable}<small>Postavke nisu dostupne.</small>

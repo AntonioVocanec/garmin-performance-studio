@@ -50,6 +50,10 @@ def annotate_runs(db, records, start, end):
                              feel=feel if feel is not None else manual_feel,
                              feelSource='Garmin' if feel is not None else 'manual' if manual_feel is not None else None)
 
+    if not unavailable:
+        from .run_insights import annotate_names
+        annotate_names(records)
+
 
 def compatible_plan(anchor, other):
     a, b = (r.get('plan', {}).get('intent', 'undecided') for r in (anchor, other))
@@ -82,7 +86,7 @@ def select_window(anchor, records, requested, treadmill, diary_dates=frozenset()
         first = str(date.fromisoformat(anchor['date'])-length*DAY)
         candidates = [r for r in records if r['date'] >= first]
         matched = [r for r in candidates if compatible_plan(anchor, r) and
-                   (not confirmed or all(x.get('plan',{}).get('intent','undecided')!='undecided' for x in (anchor,r)))]
+                   (not confirmed or all(x.get('plan',{}).get('intent','undecided')!='undecided' and x.get('plan',{}).get('status')!='inferred' for x in (anchor,r)))]
         report = explain(anchor, matched, window=length, treadmill=treadmill)
         dates = [{r['date'] for r in g['accepted']} for g in report['groups']]
         # Compare performance coverage first, then D−1 diary coverage on the
@@ -318,7 +322,9 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None, confirm
                 eu, logged = (group['nutrition'][n] for n in ('carbs', 'recordedCarbs'))
                 group['carbBasis'] = ('carbs' if eu['delta'] is not None and
                                       eu['availableDays'] >= logged['availableDays'] else 'recordedCarbs')
+                group['inferredCount'] = sum(r['run']['plan']['status']=='inferred' for r in group['references'])
                 group['samePurpose'] = sum(anchor['plan']['intent'] != 'undecided' and
+                    anchor['plan']['status'] != 'inferred' and r['run']['plan']['status'] != 'inferred' and
                     r['run']['plan']['intent'] == anchor['plan']['intent'] for r in group['references'])
             groups.append(group)
         # Counts describe the chosen calendar window, not the longer independent inquiry.

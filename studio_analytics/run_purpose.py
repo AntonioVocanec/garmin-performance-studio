@@ -177,12 +177,14 @@ def register_purpose(router, core, sections):
         response.headers.update(_PRIVATE)
         return dict(ok=True,day=str(day),runs=[dict(id=str(r['id']),day=r['date'],name=r.get('name'),
                     distance=r.get('distanceMeters'),intent=r['plan']['intent'],manual=r['plan']['manual'],
-                    title=r['plan'].get('title'),unavailable=r['plan'].get('settingsUnavailable',False))
+                    title=r['plan'].get('title'),status=r['plan']['status'],suggestion=r['plan'].get('suggestion'),
+                    evidence=r['plan'].get('evidence'),unavailable=r['plan'].get('settingsUnavailable',False))
                     for r in sorted(runs,key=lambda r:r['date'],reverse=True)])
 
     @router.get('/run-review')
     def review_selected(response: Response, day: date, activity_id: str = Query(alias='activityId',pattern=_ID),
                         history: int | None = Query(None,ge=0,le=100), retry: bool=False, baseline: str | None=Query(None,pattern=_ID),
+                        work_number: int | None=Query(None,alias='workNumber',ge=1,le=150),
                         source: Literal['plan','pulse','terrain'] | None=None,
                         previous: str | None=Header(None,alias='X-Prior-Snapshot',pattern=r'^[a-f0-9]{32}$'),
                         snapshot: str | None=Header(None,alias='X-Run-Snapshot',pattern=r'^[a-f0-9]{32}$')):
@@ -197,6 +199,17 @@ def register_purpose(router, core, sections):
         if not report or report['anchor']['type'] not in OUTDOOR:
             raise HTTPException(404,'Trčanje na otvorenom nije pronađeno.')
         response.headers.update(_PRIVATE)
+        if work_number is not None:
+            from .run_repeats import cached_series
+            from .run_insights import peer_report
+            if (not snapshot or previous or source or retry or baseline or history is None
+                    or report['anchor']['intent']!='intervals'):
+                raise HTTPException(422,'Odaberi potvrđenu seriju i ponavljanje.')
+            current=cached_series(sections,report['anchor'],snapshot)
+            if current is None:
+                raise HTTPException(409,'Usporedba je istekla. Ponovno otvori trening.',headers=_PRIVATE)
+            return dict(ok=True,activityId=activity_id,day=day,
+                        peers=peer_report(core,sections,report,current,work_number,history))
         if previous:
             from .run_repeats import cached_series
             from .run_review import prior_source

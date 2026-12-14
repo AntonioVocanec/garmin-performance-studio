@@ -270,7 +270,7 @@
   {#if selected}
    {#if !beltOff}
     <label class="belt"><input type="checkbox" bind:checked={confirmed}/> Samo potvrđene namjene u sažetku</label>
-    {#if confirmed&&selected.run.plan?.intent==='undecided'}<small>Potvrdi namjenu odabranog trčanja za strogu usporedbu.</small>{/if}
+    {#if confirmed&&(selected.run.plan?.intent==='undecided'||selected.run.plan?.status==='inferred')}<small>Potvrdi namjenu odabranog trčanja za strogu usporedbu.</small>{/if}
     {#if groups.length}
      <div class="performance" role="group" aria-label="Odaberi pokazatelj za analizu UH">
       {#each groups as group (group.metric)}
@@ -286,6 +286,7 @@
         {/if}
         {#if group.reference!=null}
          <small>{group.metric==='paceSecondsPerKm'?'Medijan '+pace(group.reference):'Prosjek '+metricValue(group.reference,'bpm')} · {group.distinctDates} {group.distinctDates===1?'datum':'datuma'}{group.distinctDates<3?' · mali uzorak':''}</small>
+         {#if group.inferredCount}<small>Iz naziva prepoznato · {group.inferredCount}</small>{/if}
          {#if partialIntent}
           <small>Opisno · ista namjena potvrđena za {group.samePurpose} od {group.count} trčanja</small>
          {/if}

@@ -274,14 +274,20 @@ def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
     windows = [_window(span, blocks, results[i], cohort, series, i, same_route, profile, unknown)
                for i,span in enumerate(spans)]
     last = windows.pop()
+    from .run_insights import recurrence
+    drift = (recurrence(results,windows,anchor,cohort,series)
+             if step==1000 and not preview and not unknown and total>=10000
+             and anchor.get('intent') in ('easy','long','tempo','recovery') else None)
     reliable = not preview and len(dates)>=3 and not unknown and not info['partial']
     timing=dict(anchorMs=context.get('anchorMs'),historyMs=context.get('historyMs'),
                 weatherMs=round(weather_time*1000),sourceMs=round((acquired-started+weather_time)*1000),
                 calculationMs=round((perf_counter()-acquired-weather_time)*1000))
     return dict(preview=preview,timing=timing,ok=True, day=report['day'], days=report['days'], activityId=anchor['id'],
                 step=step, totalMeters=total, wind=wind, section=info, matchRoles=match_roles,
-                relevant=[r['id'] for r in initial['candidates'] if r['reason']=='unknownPurpose'
-                          and r['intent']=='undecided' and r['date']<anchor['date']],
+                relevant=[r['id'] for r in initial['candidates'] if r['date']<anchor['date']
+                          and ((r['reason']=='unknownPurpose' and r['intent']=='undecided') or
+                               (r.get('planStatus')=='inferred' and r['intent']==anchor['intent']
+                                and r['type']==anchor['type'] and (r['section']['totalMeters'] or 0)>=covered))],
                 planAvailable=bool(blocks), cohort=list(cohort.values()), windows=windows,
                 excluded=[dict(reason=reason,count=count) for reason,count in exclusions.most_common()],
-                finalQuarter=last, firstDeparture=_departure(windows, reliable))
+                finalQuarter=last, drift=drift, firstDeparture=_departure(windows, reliable))

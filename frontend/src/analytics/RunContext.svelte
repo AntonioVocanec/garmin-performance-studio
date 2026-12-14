@@ -14,7 +14,9 @@
 </script>
 {#if plan || review}
  <div class="run-details" class:compact>
-  {#if plan?.status==='matched'}
+  {#if plan?.status==='inferred'}
+   <span>Garmin · prepoznato iz naziva · <b>{purposes[plan.intent]}</b></span>
+  {:else if plan?.status==='matched'}
    <span title={plan.title??''}>{plan.manual?'Ručno':'Runna'} · <b>{purposes[plan.intent]}</b></span>
   {:else if plan && !compact}
    <span>{plan.status==='missing'?'Nema Runna plana za ovaj datum.':plan.status==='unclassified'?'Runna · vrsta treninga nije prepoznata.':'Runna plan nije jednoznačno povezan s trčanjem.'}</span>

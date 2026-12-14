@@ -15,8 +15,9 @@
 </script>
 <script lang="ts">
  import RunPriorEffort from './RunPriorEffort.svelte';
+ import RunWorkPeers from './RunWorkPeers.svelte';
  import RunIntervalVerdict from './RunIntervalVerdict.svelte';
- import {issue,taskChoices} from '../lib/runVerdict';
+ import {issue,taskChoices,mainTask} from '../lib/runVerdict';
  import RunTransitions from './RunTransitions.svelte';
  import RunSeriesHistory from './RunSeriesHistory.svelte';
  import {numberText as fmt} from '../lib/analyticsApi';
@@ -52,6 +53,17 @@
  const trend=$derived(taskChoices(series)[group]);
  const work=$derived(trend?series.work.filter(r=>trend.numbers.includes(r.number)):series.work);
  const lap=$derived(work[index]??work[0]);
+ let peers=$state<RunWorkPeers>();
+ const candidate=$derived.by(()=>{
+   const task=mainTask(series,group);
+   return task.run?.band==='slow'&&task.run.start>1?task.run.start:task.focus?.at(-1)?.fast??
+     work.filter(r=>r.target&&r.number>1).at(-1)?.number;
+ });
+ async function revealPeers(n:number){
+   const i=work.findIndex(r=>r.number===n);
+   if(i<0)return;
+   index=i;await tick();peers?.reveal();
+ }
  type Part='plan'|'pulse'|'terrain';
  type Terrain={windCoverage?:number|null;elevationCoverage?:number|null;durationCoverage?:number|null;valid?:boolean;number:number;head:number|null;ascent:number|null;coverage:number};
  let terrain=$state.raw<Terrain[]>([]),reading=$state<Part|null>(null),notice=$state(''),expired=$state(false);
@@ -265,6 +277,9 @@
   <p role="status">Praćenje ponavljanja #{$watched?.number} čeka potvrđen plan. Nakon dohvata plana provjera će se nastaviti.</p>
   <button class="btn" disabled={!!reading||loading||remaining('plan')>0} onclick={()=>refreshPart('plan')}>Nastavi provjeru spremljenog para</button>
  {/if}
+ {#if known&&series.snapshot&&series.protocol&&candidate&&work.some(r=>r.number===candidate)}
+  <button class="btn" onclick={()=>revealPeers(candidate!)}>Usporedi sličan rad prije #{candidate}</button>
+ {/if}
  <div class="top"><b>Izvedba po zadatku</b><span>{series.work.length} ponavljanja</span></div>
  {#if !series.trends.length}
   <small>{series.planState==='unavailable'?'Plan trenutačno nije dohvaćen.':series.planState==='mismatch'?'Koraci i trajanja odstupaju od plana.':series.planState==='ready'?'Nema ponovljenog istovjetnog zadatka.':'Plan nije pouzdano povezan s ponavljanjima.'} Prikazane su izmjerene vrijednosti bez pretpostavke o cilju.</small>
@@ -376,6 +391,12 @@
    <RunPriorEffort work={series.work} links={series.links??[]} number={lap.number} title="Odabrani trening"/>
    {#if prev&&prior}<RunPriorEffort work={prev.work} links={prev.links??[]} number={lap.number} title={prev.day}/>{/if}
   </details>
+ {/if}
+ {#if known&&series.protocol&&series.snapshot&&lap.number>1}
+  {#key series.snapshot+':'+lap.number}
+   <RunWorkPeers bind:this={peers} {id} {day} snapshot={series.snapshot} {lap} disabled={loading||!!reading||expired||blocked>0}
+     expire={()=>{expired=true;notice='Prikaz je istekao. Ponovno učitaj trening.'}}/>
+  {/key}
  {/if}
  {#if known&&series.protocol}
   {#if $watched}

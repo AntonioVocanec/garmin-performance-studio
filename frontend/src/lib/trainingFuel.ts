@@ -11,7 +11,7 @@ export type Contrast={basis?:'recorded'|'eu';current:Metric;reference:number|nul
 export type ContextContrast={reference:number|null;knownDates:number;totalDates:number;delta:number|null};
 export type Group={metric:string;count:number;distinctDates:number;current:number|null;reference:number|null;delta:number|null;
    unit:string;status:string;threshold:number;mad:number|null;notable:boolean;direction:string|null;
-   reasons?:Record<string,number>;samePurpose?:number;carbBasis?:'carbs'|'recordedCarbs';nutrition:Nutrition;contextComparison?:Record<'load'|'sleepSeconds',ContextContrast>;references:{run:Run;food:Food;context:Context;conditions?:{status?:string}|null}[]};
+   reasons?:Record<string,number>;samePurpose?:number;inferredCount?:number;carbBasis?:'carbs'|'recordedCarbs';nutrition:Nutrition;contextComparison?:Record<'load'|'sleepSeconds',ContextContrast>;references:{run:Run;food:Food;context:Context;conditions?:{status?:string}|null}[]};
 export type Nutrition={recordedCarbs?:Contrast} & Record<'kcal'|'carbs',Contrast>;
 export type Usual={start:string;end:string;nutrition:Nutrition};
 
@@ -61,9 +61,9 @@ export function linkedPerformance(group:Group,food:Food,run:Run){
   const pace=group.metric==='paceSecondsPerKm';
   const days=new Map<string,number[]>();
   const purpose=run.plan?.intent;
-  if(!purpose || purpose==='undecided')return;
+  if(!purpose || purpose==='undecided' || run.plan?.status==='inferred')return;
   for(const {run,food:prior,conditions} of group.references){
-    if(run.plan?.intent!==purpose)continue;
+    if(run.plan?.intent!==purpose || run.plan.status==='inferred')continue;
     if(prior.date>=food.date || !prior.complete || !prior.entryCount)continue;
     if(run.type==='treadmill_running' && conditions?.status!=='confirmed')continue;
     const metric=prior.metrics.carbs;

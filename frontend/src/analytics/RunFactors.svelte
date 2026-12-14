@@ -6,8 +6,9 @@
  import type {SharedConditions} from './RunConditions.svelte';
  import type {Series,Fuel,Actual} from './RunRepeats.svelte';
  import {watchFeelNames} from './WatchRating.svelte';
- let {recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
-   recovery:Context;loads?:LoadWindow[];run:Run&{elevationGain?:number|null};food:Food;usual?:Usual;
+ import type {Drift,MatchedIntake} from './RunIntakePairs.svelte';
+ let {carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
+   carbGap:number|null;matchedDays:boolean;drift?:Drift|null;pairs?:MatchedIntake[];recovery:Context;loads?:LoadWindow[];run:Run&{elevationGain?:number|null};food:Food;usual?:Usual;
    group?:Group;insight:SharedConditions|null;actual:Actual[];series?:Series;fuel?:Fuel;
    finish?:{pair:{pulse:number;pace:number}|null;wide?:{pulse:number;pace:number}|null}|null
  }=$props();
@@ -27,7 +28,13 @@
        (s.strict?'Samo potpuni dnevnici UH · '+signed(s.strict.center)+' '+s.unit+' ('+s.full+').':'Nema dovoljno potpunih dnevnika za dodatnu provjeru.'));
    }else add('Cijela trčanja',0,'Za provjeru bez pojedinog datuma trebaju barem tri ranija datuma iste namjene.');
    if(flip)add('Završnica',4,'Razlika mijenja smjer kad uključimo i druge zadatke. Prednost ima usporedba istog bloka pri sličnom tempu.');
-   const p=s?.pattern;
+   const p=pairs?.length?null:s?.pattern;
+   const event=drift?.event;
+   if(event)add('Promjena tijekom trčanja',5,'Od '+event.start+'. do '+event.end+'. km · puls '+signed(event.pulse,1)+' bpm, tempo '+signed(event.pace,1)+' s/km, uspon '+signed(event.ascent,1)+' m/km.');
+   for(const set of pairs??[]){
+     if(!set.stable||set.center==null)continue;
+     add('UH · '+(set.days===1?'dan prije':'dva dana'),3,'Manje prema više UH · '+signed(set.center,1)+(set.metric==='pulse'?' bpm':' s/km')+' u '+set.pairs.length+' parova. Povezanost ne utvrđuje uzrok.');
+   }
    if(p&&s&&!series)add('Povijest UH',3,'Do '+fmt(p.lower)+' g ('+p.n+' dana) prema najmanje '+fmt(p.upper)+' g ('+p.m+' dana) · razlika medijana '+signed(p.diff)+' '+s.unit+
      '. Smjer i prag ostaju nakon izostavljanja jednog datuma. Moguće su razlike u snu, opterećenju i uvjetima.');
    const carbs=completeIntake(food,'carbs'),energy=completeIntake(food,'kcal');
@@ -76,13 +83,42 @@
    return items.sort((a,b)=>priority.indexOf(a.state)-priority.indexOf(b.state));
  });
  const first=$derived(findings[0]);
+ const reading=$derived.by(()=>{
+   if(!pairs?.length&&!series)return '';
+   const lines:string[]=[];
+   const e=drift?.event;
+   if(e){
+     lines.push('Od '+e.start+'. do '+e.end+'. km '+(e.kind==='pulse'?'puls je porastao za '+fmt(e.pulse,1)+' bpm pri sličnom tempu.':'tempo je bio sporiji za '+fmt(e.pace,1)+' s/km, uz promjenu pulsa od '+signed(e.pulse,1)+' bpm.'));
+     if(e.ascent>=3)lines.push('Na tom dijelu bilo je i '+fmt(e.ascent,1)+' m više uspona po kilometru.');
+     else if(e.targetGap!=null&&Math.abs(e.targetGap)<=5)lines.push('Tempo je pritom ostao unutar 5 s/km od cilja.');
+     else if(!drift?.structured)lines.push('Bez koraka plana ne znamo je li promjena bila namjerna.');
+   }
+   if(!e&&drift&&drift.tested>=2)lines.push('Na obrađenim kilometrima nema trajnog odstupanja prema početku istog dijela.');
+   const wind=insight?.halfWind;
+   if(wind?.length===4&&wind[2]-wind[0]>=5)lines.push('Čeoni vjetar u drugoj polovici ojačao je za '+fmt(wind[2]-wind[0])+' km/h.');
+   const adverse=findings.filter(x=>x.state===2);
+   if(adverse.length)lines.push('Vrijedi provjeriti · '+adverse.slice(0,2).map(x=>x.title.toLowerCase()).join(' i ')+'.');
+   if(carbGap!=null&&!series)lines.push('Dan prije unio si '+fmt(Math.abs(carbGap))+' g '+(carbGap<0?'manje':'više')+' UH od medijana '+(matchedDays?'prije sličnih trčanja.':'potvrđenih dana.'));
+   if(pairs?.length){
+     const stable=pairs.filter(r=>r.stable);
+     const main=stable.find(r=>r.metric===(group?.metric==='paceSecondsPerKm'?'pace':'pulse'))??stable[0];
+     if(main&&main.center!=null){
+       const conflicting=stable.some(r=>r.metric===main.metric&&r.center!=null&&r.center*main.center!<0);
+       lines.push(conflicting?'Usporedbe unosa za jedan i dva dana daju suprotne rezultate.':
+        'Uz manje UH '+(main.days===1?'dan prije':'u dva dana')+' razlika je '+signed(main.center,1)+(main.metric==='pulse'?' bpm':' s/km')+' u '+main.pairs.length+' ranijih parova. To ne potvrđuje uzrok.');
+     }else lines.push(pairs.every(r=>r.pairs.length<3)?'Za procjenu UH još nema tri neovisna para.':'Usporedbe ne pokazuju postojan odnos UH i izvedbe.');
+   }
+   return lines.join(' ');
+ });
 </script>
 <div class="evaluation">
- {#if first&&[2,3,4].includes(first.state)}
+ {#if reading}<p class="reading">{reading}</p>{/if}
+ {#if first&&(first.state===4||(!reading&&[2,3].includes(first.state)))}
   <p><strong>{first.title} · {labels[first.state]}</strong> {first.detail}</p>
  {/if}
  {#if !series}
-  <p class="next">{#if flip}Pri sljedećoj provjeri usporedi završnicu s istim zadatkom i sličnim tempom.
+  <p class="next">{#if drift?.event}Na sljedećem sličnom treningu provjeri ponavlja li se promjena oko {drift.event.start}. kilometra.
+   {:else if flip}Pri sljedećoj provjeri usporedi završnicu s istim zadatkom i sličnim tempom.
    {:else if stability?.conflict}Provjeri koji datumi mijenjaju smjer razlike prije nego što je povežeš s prehranom.
    {:else if stability?.tied}Dio usporedbi ne pokazuje razliku. Provjeri ponavlja li se na sljedećem sličnom trčanju.
    {:else if completeIntake(food,'carbs')==null}Provjeri dnevnik dana prije trčanja. Bez potpunog zapisa nije moguće procijeniti ulogu UH.
