@@ -1,0 +1,33 @@
+{
+  "releaseId": "GPS-20261214-run-baseline-02",
+  "verifiedAt": "2026-12-14T11:54:44.006939+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 4894,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 139,
+  "currentRouteCount": 139,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "e4a35e3511fb4f2a8724929b6602008d4f1b2162",
+  "tests": {
+    "pythonPassed": 646,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 91,
+    "firefoxPassed": 50,
+    "webkitPassed": 50,
+    "productionReadOnlyTests": 14,
+    "physicalDevicesTested": false,
+    "fullPlaywrightSuite": false
+  }
+}
