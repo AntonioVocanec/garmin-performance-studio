@@ -1,4 +1,25 @@
-# Pregled V1.3.3 · arhiva i svakodnevno korištenje
+# Pregled V1.3.3.1 · planovi, dnevni podaci i arhiva
+
+## V1.3.3.1 · Ispravci za 14. prosinca 2026.
+
+[Aktivacija i rezultati](releases/GPS-20261214-overview-v1331-01/ACTIVATION.md) · [Revizija](PREGLED_V1_REVIZIJA.md) · [Otvorene provjere](PREGLED_V1_TODO.md)
+
+### Kako se povezuju Runna i Garmin
+
+[Obrada izvještaja](studio_analytics/overview_runna.py) izdvaja izmjerenu udaljenost i trajanje iz zaglavlja sažetka. [Tjedni prikaz](studio_analytics/overview_week.py) uspoređuje ih samo uz jednoznačan naslov za isti dan i potpun raspored i aktivnosti. Početak mora biti isti do sekunde u lokalnom vremenu Zagreba, udaljenost unutar 5 m i trajanje unutar jedne sekunde zbog preciznosti zapisa. Kod ponovljenog sata traži se vremenska zona. Dvosmislene podudarnosti izvještaja ne dobivaju prednost. Izvan te provjere ostaje postojeće pravilo za jednoznačne udaljenosti.
+
+Plan i tjedan prikazuju osnovu povezivanja (`link.basis` ima vrijednost `report` za potvrdu iz izvještaja). Automatska veza računa se pri čitanju. Ručna odluka i poništavanje zadržavaju prednost. Planirani kilometri ostaju zaseban podatak, pa je moguće povezati trčanje i kad usporedba s ciljem nije moguća.
+
+### Podaci tijekom dana
+
+- Prvi prikaz može se dovršiti čim su osnovni izvori spremni. Dodatni izvor detaljnog Body Batteryja dohvaća se i dalje. Kod nedostupnog izvora u Tijeku dana piše odakle dolaze prikazani uzorci.
+- [Obrada mjerenja](server.py) isključuje neuspjela čitanja i daje prednost svježem nizu kad je drugi zastario. [Lokalna usporedba](frontend/src/overview/battery133.ts) koristi ispravljeno vrijeme buđenja (`wakeAt`) iz povijesti ako postoji.
+- [Arhiva](studio_analytics/health.py) štiti očitanja od budućeg vremena dohvata i dopušta popravak takvih zapisa pri valjanom osvježavanju.
+- [Ritam sažetka](frontend/src/overview/RhythmReview.svelte) odmah prikazuje spremljenu ocjenu i pauzu. Provjerava dan i profil i nakon spremanja te ponovno pri povratku na karticu.
+
+---
+
+## V1.3.3 · arhiva i svakodnevno korištenje
 
 **14. prosinca 2026.** · [Aktivacija](releases/GPS-20261214-overview-v133-01/ACTIVATION.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md) · [Preostalo](PREGLED_V1_TODO.md)
 

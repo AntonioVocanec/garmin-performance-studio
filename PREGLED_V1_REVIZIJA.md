@@ -1,4 +1,24 @@
-# Pregled V1.3.3 · korisnička revizija
+# Pregled V1.3.3.1 · korisnička revizija
+
+**14. prosinca 2026.** · [Aktivacija i rezultati](releases/GPS-20261214-overview-v1331-01/ACTIVATION.md) · [Otvorene provjere](PREGLED_V1_TODO.md)
+
+### Podaci i provjere
+
+- Na istom presjeku baze uspoređene su prethodna i nova verzija za 90 dovršenih dana. Sačuvane su sve postojeće veze i sve planirane udaljenosti. Dodatne veze podudaraju se po početku, trajanju i izmjerenoj udaljenosti. Na obje produkcijske adrese ponovljen je pregled svih 90 dana kroz tjedni API, bez dvostrukih veza. Za arhivu je potvrđeno 90/90 dana.
+- Detaljni izvor Body Batteryja pri ovoj reviziji ponovno je odgovarao. Na provjerenom dovršenom danu razmak je bio tri minute, bez duplikata ili prekida. Svi provjereni počeci i završeci aktivnosti imali su mjerenje unutar jedne minute. Idućeg jutra provjeren je i nedovršeni dan. Dostupnost cijelog prethodnog razdoblja iz toga se ne može zaključiti. U testovima su provjerene nedostupnost, zastarjelost, korekcije buđenja i prednost svježih uzoraka.
+- Provjereni su ručni odabir, poništavanje, jednaki nazivi, proturječni izvještaji, nepoznati ciljevi, skraćeno trčanje, promjena sata te popravak zapisa s pogrešnim vremenom dohvata.
+
+### Produkcijska provjera
+
+Prošlo je 28 koraka lokalno i 27 preko privatnog HTTPS-a. Provjereni su osam kartica, četiri zdravstvena signala, stanje arhive, ritam sažetka, dnevnik, raspored i detalji plana, razlog povezivanja, tri tjedna raspona, vremenska prognoza, graf, sva tri prstena i povijest znojenja, jučerašnje aktivnosti, povratak na danas, prilagodba i isključeni stari alati. Lokalno je dodatno provjeren povratak iz drugih tabova.
+
+Na širinama 320, 390, 836, 999, 1000, 1024 i 1440 px nije nađeno vodoravno prelijevanje. U provjerenim koracima nema pogrešaka JavaScripta, neuspjelih API zahtjeva, nedostupnih datoteka ni upisa preko obrasca. Provjereni su dodir i rotacija emulacijom iPhonea 13 i Pixela 5. Na glavnom prikazu i u četiri dijaloga axe-core nije prijavio kršenja provjerenih pravila WCAG 2.0 i 2.1 A/AA. Ručna provjera na telefonima i uz čitače zaslona ostaje otvorena.
+
+U lokalnom Chromiumu prvi prikaz sažetka trajao je 3,53 s na 1440 px i 1,49 s na 390 px, po jedno mjerenje. Povratak iz Laboratorija u osam pokušaja trajao je 65–84 ms. Medijan 31 otvaranja dijaloga **O sažetku** bio je 79 ms na 1440 px i 55 ms na 390 px. Pri početnom učitavanju nisu zabilježeni ponovljeni zahtjevi na istu API adresu. Mjerenja ovise o opterećenju i stanju predmemorije.
+
+---
+
+## Povijesna revizija V1.3.3
 
 **14. prosinca 2026.** · [Aktivacija i rezultati](releases/GPS-20261214-overview-v133-01/ACTIVATION.md) · [Otvorene provjere](PREGLED_V1_TODO.md)
 

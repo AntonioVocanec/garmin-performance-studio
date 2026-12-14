@@ -1,4 +1,15 @@
-# Pregled V1.3.3 · stanje dorada
+# Pregled V1.3.3.1 · stanje dorada
+
+[Dokumentacija](PREGLED_V1.md) · [Revizija](PREGLED_V1_REVIZIJA.md)
+
+## Ispravci 14. prosinca 2026.
+
+- [x] Potvrditi dodatne jednoznačne veze preko Runna izvještaja i prikazati razlog u kartici i tjednu. Provjeriti da nema dvostrukih veza ili promijenjenih ciljeva.
+- [x] Odvojiti osvježena, zastarjela i neuspjela mjerenja. Omogućiti prvi prikaz bez čekanja na dodatni izvor. Prikazati objašnjenje kad su dostupni samo dnevni uzorci.
+- [x] Koristiti korigirano buđenje u lokalnim usporedbama i ponovno provjeriti gustoću detaljnog izvora kad je dostupan.
+- [x] Popraviti obnovu arhive nakon pogrešnog vremena dohvata te prikaz ocjene i pauze nakon spremanja.
+
+## V1.3.3 · osnovne dorade
 
 [Dokumentacija](PREGLED_V1.md) · [Revizija](PREGLED_V1_REVIZIJA.md)
 
@@ -15,7 +26,7 @@
 
 - [ ] 21. prosinca ocijeniti sedam dana korištenja od 14. do 20. prosinca. Odvojiti dnevnu provjeru arhive od privatnih ocjena vremena na uređaju. Zadržati zadane pragove dok korisnik ne procijeni vrijeme prikaza.
 - [ ] Na fizičkom iPhoneu i Androidu provjeriti tipkovnicu, rotaciju, povratak iz analize i mirovanje instalirane aplikacije preko ponoći. Provjeriti VoiceOver, TalkBack i računalni čitač zaslona.
-- [ ] Kada detaljniji izvor Body Batteryja postane dostupan, ponoviti provjeru gustoće i razmaka. Kod prve stvarne višesportske aktivnosti i treninga preko ponoći ponoviti usporedbu s Garminom.
+- [ ] Pratiti dostupnost detaljnih mjerenja Body Batteryja i u ostalim danima. Kod prve stvarne višesportske aktivnosti i treninga preko ponoći ponoviti usporedbu s Garminom.
 - [ ] Ako se uvede prijava u aplikaciju, povezati odjavu s događajem `overview:logout` i provjeriti promjenu korisnika.
 
 ---
