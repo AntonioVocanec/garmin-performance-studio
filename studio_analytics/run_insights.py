@@ -276,7 +276,7 @@ def summary(report, result, reader, anchor, actual):
     from .run_structure import enrich
     # Reuse the selected plan and already available history, without requesting extra watch data.
     history = [enrich(r,reader,cached_only=True) if r.get('intent')=='long' else r
-               for r in report['candidates']]
+               for r in report.get('candidates',[])]
     result['demand'] = demand_profile(dict(report,anchor=anchor,candidates=history))
     if anchor.get('intent') in ('long','easy','recovery','tempo'):
         result['intakePairs'] = [intake_pairs(report,n,metric) for n in (1,2) for metric in ('pulse','pace')]
