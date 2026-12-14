@@ -1,0 +1,120 @@
+{
+  "releaseId": "GPS-20261214-nutrition-intelligence-01",
+  "verifiedAt": "2026-12-14T12:58:05.038151+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 4974,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 141,
+  "currentRouteCount": 141,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "integrity": "ok",
+    "inspected": 52,
+    "unchanged": 45,
+    "differences": [
+      {
+        "table": "runna_plan",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "health_observations",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "health_fetches",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "analytics_activity_snapshots",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "analytics_activity_coverage",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "overview_plan_history",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "overview_plan_coverage",
+        "delta": 0,
+        "missingKeys": 0
+      }
+    ],
+    "backupIntegrity": "ok"
+  },
+  "browser": {
+    "loopback": {
+      "width": 862,
+      "recipeListMatched": true,
+      "periods": [
+        7,
+        28,
+        90
+      ],
+      "automaticPortion": true,
+      "quantityHandoff": true,
+      "quality": true,
+      "sourceWarning": true,
+      "checkAvailable": true,
+      "journalReopened": true,
+      "mealCatalogue": true,
+      "gallery": true,
+      "trends": true,
+      "scanner": true,
+      "errors": [],
+      "formSubmissions": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "recipeListMatched": true,
+      "periods": [
+        7,
+        28,
+        90
+      ],
+      "automaticPortion": true,
+      "quantityHandoff": true,
+      "quality": true,
+      "sourceWarning": true,
+      "checkAvailable": true,
+      "journalReopened": true,
+      "mealCatalogue": true,
+      "gallery": true,
+      "trends": true,
+      "scanner": true,
+      "errors": [],
+      "formSubmissions": 0
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "qa": {
+    "python": 654,
+    "typecheck": "passed",
+    "build": "passed",
+    "chromiumTargeted": 85,
+    "firefoxTargeted": 19,
+    "physicalMobile": "OPEN"
+  }
+}
