@@ -37,6 +37,12 @@ test('opens photo import with keyboard focus and offers a shorter catalogue quer
       {name:unmatched,grams:null,kcal:null}],question:null,
   }}}));
   await page.setViewportSize({width:320,height:844});
+  let release!:()=>void;
+  const catalogue=new Promise<void>(resolve=>{release=resolve});
+  await page.route('**/api/nutrition/foods',async route=>{
+    await catalogue;
+    await route.continue();
+  });
   const photo=await openPhoto(page,true);
   await expect(photo.getByRole('button',{name:'Odaberi iz galerije'})).toBeVisible();
   const attach=photo.getByRole('button',{name:'Priloži fotografiju'});
@@ -47,7 +53,9 @@ test('opens photo import with keyboard focus and offers a shorter catalogue quer
   await attach.press('Enter');
   await selectTestPhoto(page);
   await photo.getByRole('checkbox',{name:/Potvrđujem slanje/}).check();
-  await photo.getByRole('button',{name:'Analiziraj fotografiju'}).click();
+  const analyze=photo.getByRole('button',{name:'Analiziraj fotografiju'});
+  try{await expect(analyze).toBeDisabled()}finally{release()}
+  await analyze.click();
   const row=photo.getByRole('group',{name:description,exact:true});
   const search=row.getByRole('searchbox',{name:'Pronađi namirnicu'});
   await expect(search).toHaveValue(description);

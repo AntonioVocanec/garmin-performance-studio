@@ -96,6 +96,10 @@
   function close(){
     if(!busy)dialog.close();
   }
+  function handleClose(){
+    // The browser can deliver an earlier close after showModal() starts a new read.
+    if(!dialog.open)stop();
+  }
   function stop(){
     controller?.abort(); generation++;
   }
@@ -217,7 +221,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} oncancel={e=>{if(busy)e.preventDefault()}} onclose={stop} aria-labelledby="entry-title" class="v1-sheet" id="v1-entry">
+<dialog bind:this={dialog} oncancel={e=>{if(busy)e.preventDefault()}} onclose={handleClose} aria-labelledby="entry-title" class="v1-sheet" id="v1-entry">
   <header class="v1-modal-head">
     <h2 id="entry-title">{activity?'Doživljaj napora':'Dnevnik osjećaja'}</h2>
     <button class="v1-icon" aria-label="Zatvori dnevnik" disabled={busy} onclick={close}><Mark name="close"/></button>

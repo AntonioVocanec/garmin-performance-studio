@@ -94,6 +94,12 @@ test('offers a similar saved food before USDA and logs its own declaration',asyn
   expect(response.ok()).toBe(true);
   const food=(await response.json()).data;
   await mockDashboardApi(page);
+  let release!:()=>void;
+  const catalogue=new Promise<void>(resolve=>{release=resolve});
+  await page.route('**/api/nutrition/foods',async route=>{
+    await catalogue;
+    await route.continue();
+  });
   let usdaCalls=0;
   await page.route('**/api/nutrition/food-search?**',route=>{
     usdaCalls++;
@@ -110,7 +116,9 @@ test('offers a similar saved food before USDA and logs its own declaration',asyn
   await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
   const dialog=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
   await dialog.getByRole('textbox').fill('150 grama šumskog voća');
-  await dialog.getByRole('button',{name:'Obradi opis'}).click();
+  const submit=dialog.getByRole('button',{name:'Obradi opis'});
+  try{await expect(submit).toBeDisabled()}finally{release()}
+  await submit.click();
   const local=dialog.getByRole('list',{name:'Spremljene namirnice'});
   await local.getByRole('button',{name:new RegExp(name)}).click();
   await expect(dialog.getByText('72 kcal',{exact:true}).first()).toBeVisible();
@@ -124,4 +132,35 @@ test('offers a similar saved food before USDA and logs its own declaration',asyn
     nutrients:expect.objectContaining({sourceId:food.id,kcal:'72',fiber:'7.5'}),
     micronutrients:expect.arrayContaining([expect.objectContaining({name:'Vitamin C',value:'42'})]),
   }));
+});
+
+test('unavailable catalogue keeps USDA lookup manual',async({page})=>{
+  await mockDashboardApi(page);
+  await page.route('**/api/nutrition/foods',route=>route.fulfill({status:503,json:{ok:false,error:'Nedostupno'}}));
+  let searches=0;
+  await page.route('**/api/nutrition/food-search?**',route=>{
+    searches++;
+    return route.fulfill({json:{ok:true,data:[]}});
+  });
+  await page.route('**/api/nutrition/ai/meal',route=>route.fulfill({json:{ok:true,data:{items:[
+    {name:'Jabuka',searchName:'Apple',grams:100,note:null},
+  ]}}}));
+  await page.goto('/#nutrition-overview');
+  await page.getByRole('button',{name:'Radnje obroka · Ručak'}).click();
+  await page.getByRole('button',{name:'Unesi preko AI-ja'}).click();
+  const dialog=page.getByRole('dialog',{name:'Unesi preko AI-ja'});
+  await dialog.getByRole('textbox').fill('100 g jabuke');
+  await dialog.getByRole('button',{name:'Obradi opis'}).click();
+  const search=dialog.getByRole('button',{name:'Pretraži USDA'});
+  await expect(search).toBeEnabled();
+  expect(searches).toBe(0);
+  await search.click();
+  await expect(dialog.getByText(/Nema podudaranja/)).toBeVisible();
+  expect(searches).toBe(1);
+  const retry=dialog.getByRole('button',{name:'Ponovno učitaj namirnice'});
+  await page.route('**/api/nutrition/foods',route=>route.fulfill({json:{ok:true,data:[]}}));
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(dialog.getByRole('searchbox')).toHaveValue('Apple');
+  expect(searches).toBe(1);
 });

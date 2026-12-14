@@ -144,7 +144,7 @@ test('nutrition preserves Garmin navigation and completes local inventory cookin
  const dimensions=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width+1);
  await openNutritionSection(page, 'recipes');await expect(page.getByRole('heading',{name:'Moji recepti',exact:true})).toBeVisible();
  await page.goBack();await expect(page.getByRole('heading',{name:'Dnevnik prehrane',exact:true})).toBeVisible();
- await page.getByRole('tab',{name:'Pregled',exact:true}).click();await expect(page.getByRole('button',{name:/^Body Battery · 70/})).toBeVisible();
+ await page.getByRole('tab',{name:'Pregled',exact:true}).click();await expect(page.getByRole('button',{name:/^Body Battery 70\/100 Zadnje mjerenje/})).toBeVisible();
  expect(errors).toEqual([]);
 });
 

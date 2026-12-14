@@ -176,6 +176,7 @@
  const confirmShortage=$derived(shortageFor===logFingerprint);
  let logSourceError=$state('');
  let mealPortions=$state<Lot[]>([]);
+ let catalogueFailed=$state(false);
  let mealSourcesLoading=$state(false), profileReady=$state(false);
  let mealSourceRequest=0;
  let logSourceField=$state<HTMLSelectElement>();
@@ -860,6 +861,7 @@
    const request=++mealSourceRequest,kind=logKind,revision=contextRevision,day=date;
    const current=()=>request===mealSourceRequest&&revision===contextRevision&&active&&isDailyView&&day===date;
    mealSourcesLoading=true;
+   catalogueFailed=false;
    logError='';
    try{
      if(kind==='food'){
@@ -887,7 +889,7 @@
      }
    }catch(e){
      if(current()){
-       if(kind==='food')foods=[];else if(kind==='recipe')recipes=[];else mealPortions=[];
+       if(kind==='food'){foods=[];catalogueFailed=true}else if(kind==='recipe')recipes=[];else mealPortions=[];
        logError=e instanceof Error?e.message:String(e);
      }
    }finally{if(current())mealSourcesLoading=false}
@@ -1849,6 +1851,12 @@
    </div>
    <div class="meal-dialog-scroll" tabindex="-1" id={showMealTabs?'meal-entry-panel':undefined} role={showMealTabs?'tabpanel':undefined}
      aria-labelledby={showMealTabs?'meal-entry-tab-'+mealTab:undefined}>
+   {#if (mealTextOpen||photoOpen)&&mealSourcesLoading}
+     <p role="status">Učitavam spremljene namirnice…</p>
+   {:else if (mealTextOpen||photoOpen)&&catalogueFailed}
+     <p role="alert">Spremljene namirnice nisu dostupne. USDA pretragu možeš pokrenuti ručno.</p>
+     <button type="button" class="btn" disabled={mealDialogBusy} onclick={()=>void loadMealSource()}>Ponovno učitaj namirnice</button>
+   {/if}
    {#if editingEntry && confirmEntryDelete}
      <p>Obrisati unos <strong>{editingEntry.name}</strong> ({fmt(editingEntry.quantity,3)} {editingEntry.unit==='piece'?'kom':editingEntry.unit==='portion'?'porcija':editingEntry.unit})?</p>
      {#if editingEntry.plan?.linkedToShopping}<p class="quiet">Ovaj je obrok povezan s listom kupovine. Brisanjem se označava kao preskočen.</p>{/if}
@@ -1861,12 +1869,12 @@
      <PreviousMeals {date} meal={logMeal} {mealLabel} bind:saving={repeatingMeal} bind:confirmation={repeatConfirmation}
        onsaved={closeAfterMealSaved}/>
    {:else if mealTextOpen && MealTextEditor}
-     <MealTextEditor {date} {foods} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} bind:saving={mealTextSaving}
+     <MealTextEditor {date} {foods} catalogueLoading={mealSourcesLoading} {catalogueFailed} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} bind:saving={mealTextSaving}
        bind:description={mealDescription} onphoto={file=>void openMealPhoto(false,file)}
        onresumephoto={readPhotoDraft()?.image ? ()=>void openMealPhoto() : undefined}
        onback={returnFromMealText} onsaved={closeAfterMealSaved}/>
    {:else if photoOpen && PhotoEditor}
-     <PhotoEditor initialPhoto={initialMealPhoto} {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} {foods} bind:saving={photoSaving} bind:description={mealDescription}
+     <PhotoEditor initialPhoto={initialMealPhoto} catalogueLoading={mealSourcesLoading} {date} meal={logMeal} mealLabel={diaryMealLabels[logMeal]} {foods} bind:saving={photoSaving} bind:description={mealDescription}
        ontext={()=>void openMealText()} onback={returnFromPhoto}
        onfood={food=>{if(!foods.some(item=>item.id===food.id))foods=[...foods,food]}}
        onsaved={closeAfterMealSaved}/>

@@ -23,8 +23,8 @@
    micros:EstimateMicro[];estimate:boolean;consume:boolean};
  type Preview={nutrients:Nutrients;comparableNutrients:Nutrients;micronutrients:MicronutrientTotal[]};
  type Shortage={name:string;unit:string;quantity:string};
- let {date,meal,mealLabel=mealLabels[meal],foods,onfood,onback,onsaved,ontext,initialPhoto,description=$bindable(''),saving=$bindable(false)}:{
-   date:string;meal:string;mealLabel?:string;foods:Food[];onfood:(food:Food)=>void;onback:()=>void;onsaved:()=>void;ontext:()=>void;initialPhoto?:File;description?:string;saving?:boolean;
+ let {date,meal,mealLabel=mealLabels[meal],foods,catalogueLoading,onfood,onback,onsaved,ontext,initialPhoto,description=$bindable(''),saving=$bindable(false)}:{
+   date:string;meal:string;mealLabel?:string;foods:Food[];catalogueLoading:boolean;onfood:(food:Food)=>void;onback:()=>void;onsaved:()=>void;ontext:()=>void;initialPhoto?:File;description?:string;saving?:boolean;
  }=$props();
  let jpeg=$state<Blob|null>(null), preview=$state(''), consent=$state(false);
  let preparing=$state(false), analyzing=$state(false), error=$state(''), question=$state<string|null>(null);
@@ -116,7 +116,7 @@
  }
 
  async function analyze(){
-   if(!jpeg||!consent||analyzing||preparing)return;
+   if(catalogueLoading||!jpeg||!consent||analyzing||preparing)return;
    analyzing=true;
    error='';
    const controller=new AbortController();
@@ -262,7 +262,7 @@
      <a class="quiet" href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noreferrer">Kako OpenAI obrađuje podatke</a>
      <label class="nutrition-check"><input type="checkbox" bind:checked={consent} disabled={analyzing}/>Potvrđujem slanje fotografije OpenAI-ju</label>
      <div class="nutrition-actions">
-       <button class="btn nutrition-primary" type="button" disabled={!consent||analyzing||preparing} onclick={analyze}>{analyzing?'Analiziram…':error?'Ponovno dohvati rezultat':'Analiziraj fotografiju'}</button>
+       <button class="btn nutrition-primary" type="button" disabled={catalogueLoading||!consent||analyzing||preparing} onclick={analyze}>{analyzing?'Analiziram…':error?'Ponovno dohvati rezultat':'Analiziraj fotografiju'}</button>
        {#if error&&!analyzing}<button class="btn" type="button" onclick={()=>{
          analysisKey=crypto.randomUUID();consent=false;error='';
          const draft=readPhotoDraft();

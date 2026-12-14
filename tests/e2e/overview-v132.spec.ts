@@ -13,8 +13,9 @@ async function prepare(page:Page){
   await page.clock.setFixedTime(new Date(day+'T14:00:00+01:00'));
   await mockDashboardApi(page);
   await page.route('**/api/dashboard?**',r=>{
-    const p=dashboardPayload(day);
-    Object.assign(p.normalized,{overviewScope:config.profile,overviewSweat:{date:day,ml:config.ml,covered:1,
+    const date=new URL(r.request().url()).searchParams.get('date')!;
+    const p=dashboardPayload(date);
+    Object.assign(p.normalized,{overviewScope:config.profile,overviewSweat:{date,ml:config.ml,covered:1,
       entries:[{id:'12',name:'Trening',ml:config.ml,sauna:false,time:'08:15'}]}});
     return r.fulfill({json:p});
   });
@@ -107,13 +108,16 @@ test('V1.3.2 · mark a plan revision, preserve the snapshot and show a correctio
   await expect(about).toContainText('Runna · promjena plana');
 });
 
-test('V1.3.2 · offline draft verifies the original version before saving and expires',async({page})=>{
+test('V1.3.2 · offline draft survives resume while open and expires on its original date',async({page})=>{
   await prepare(page);
   let broken=false,writes=0;
+  const later=shift(day,8);
   await page.route('**/api/journal**',r=>{
-    if(broken)return r.abort();
     if(r.request().method()==='POST')writes++;
-    return r.fulfill({json:{ok:true,date:day,entry:{mood:1,fatigue:0,notes:'Spremljeno',updatedAt:day+'T09:00:00Z'},history:[],events:[],eventHistory:[]}});
+    if(broken)return r.abort();
+    const date=new URL(r.request().url()).searchParams.get('date')!;
+    const entry=date===day?{mood:1,fatigue:0,notes:'Spremljeno',updatedAt:day+'T09:00:00Z'}:null;
+    return r.fulfill({json:{ok:true,date,entry,history:[],events:[],eventHistory:[]}});
   });
   await page.goto('/');await page.locator('#v1-write').click();
   const note=page.locator('#v1-note');
@@ -126,12 +130,49 @@ test('V1.3.2 · offline draft verifies the original version before saving and ex
   await page.locator('#v1-write').click();
   await expect(note).toHaveValue('Lokalna bilješka');
   await expect(page.locator('#v1-entry')).toContainText('lokalna skica');
-  await page.keyboard.press('Escape');
+  // A resumed editor stays on its original day until the native close event.
   broken=false;
-  await page.clock.setFixedTime(new Date('2026-12-21T14:00:00+01:00'));
+  const date=page.locator('#date');
+  await page.clock.setFixedTime(new Date(later+'T14:00:00+01:00'));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await expect(date).toHaveValue(day);
+  await expect(note).toHaveValue('Lokalna bilješka');
+  await page.keyboard.press('Escape');
+  await expect(date).toHaveValue(later);
+  await page.locator('#v1-write').click();
+  await expect(note).toHaveValue('');
+  await page.keyboard.press('Escape');
+  // Check expiry on the original date, not just absence on another day.
+  await date.fill(day);
+  await date.blur();
   await page.locator('#v1-write').click();
   await expect(note).toHaveValue('Spremljeno');
   expect(writes).toBe(0);
+});
+
+test('V1.3.2 · rapid reopen ignores the previous dialog close while reading',async({page})=>{
+  await prepare(page);
+  let release!:()=>void;
+  const pending=new Promise<void>(resolve=>{release=resolve});
+  let waiting=false;
+  await page.route('**/api/journal**',async r=>{
+    const notes=waiting?'Novi odgovor':'Prvi odgovor';
+    if(waiting)await pending;
+    await r.fulfill({json:{ok:true,date:day,entry:{mood:1,fatigue:0,notes,updatedAt:day+'T09:00:00Z'},history:[],events:[],eventHistory:[]}});
+  });
+  await page.goto('/');
+  await page.locator('#v1-write').click();
+  const note=page.locator('#v1-note');
+  await expect(note).toHaveValue('Prvi odgovor');
+  waiting=true;
+  await page.evaluate(()=>new Promise<void>(resolve=>{
+    const dialog=document.querySelector<HTMLDialogElement>('#v1-entry')!;
+    dialog.addEventListener('close',()=>resolve(),{once:true});
+    dialog.close();
+    document.querySelector<HTMLButtonElement>('#v1-write')!.click();
+  }));
+  release();
+  await expect(note).toHaveValue('Novi odgovor');
 });
 
 test('V1.3.2 · concurrent edits from independent browser profiles use real journal versions',async({browser,baseURL},info)=>{

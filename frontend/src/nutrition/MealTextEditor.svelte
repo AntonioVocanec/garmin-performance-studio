@@ -18,8 +18,8 @@
  type SpeechWindow=Window&{SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};
 
  let photoActions=$state(false);
- let {date,meal,mealLabel,foods,onback,onsaved,onphoto,onresumephoto,description=$bindable(''),saving=$bindable(false)}:{
-   date:string;meal:string;mealLabel:string;foods:Food[];onback:()=>void;onsaved:()=>void;onphoto:(file:File)=>void;onresumephoto?:()=>void;description?:string;saving?:boolean;
+ let {date,meal,mealLabel,foods,catalogueLoading,catalogueFailed,onback,onsaved,onphoto,onresumephoto,description=$bindable(''),saving=$bindable(false)}:{
+   date:string;meal:string;mealLabel:string;foods:Food[];catalogueLoading:boolean;catalogueFailed:boolean;onback:()=>void;onsaved:()=>void;onphoto:(file:File)=>void;onresumephoto?:()=>void;description?:string;saving?:boolean;
  }=$props();
  let interim=$state(''),listening=$state(false),speechAvailable=$state(false);
  let rows=$state<Row[]>([]),processing=$state(''),error=$state(''),speechError=$state('');
@@ -144,7 +144,7 @@
    finally{if(!controller.signal.aborted)row.status=''}
  }
  async function process(){
-   if(description.trim().length<2||listening||processing)return;
+   if(catalogueLoading||description.trim().length<2||listening||processing)return;
    reset();
    processing='AI prepoznaje namirnice i količine…';
    const controller=new AbortController();
@@ -155,6 +155,8 @@
      rows=result.items.map((item,id)=>({...item,id,query:item.searchName,amount:item.grams?.toString()??'',hits:[],
        sourceId:'',draft:null,local:null,checked:false,status:'',error:''}));
      if(!rows.length){error='U opisu nije prepoznata hrana. Dopuni opis i pokušaj ponovno.';return}
+     // A failed catalogue read does not prove that these foods are missing.
+     if(catalogueLoading||catalogueFailed)return;
      processing='Tražim USDA deklaracije…';
      const unmatched=rows.filter(row=>!localMatches(row).length);
      for(let offset=0;offset<unmatched.length&&!controller.signal.aborted;offset+=4){
@@ -202,7 +204,7 @@
    {#if onresumephoto}<button type="button" class="btn" disabled={listening||Boolean(processing)} onclick={onresumephoto}>Nastavi s priloženom fotografijom</button>{/if}
    {#if photoActions}<PhotoSourceActions label="Odaberi fotografiju" disabled={listening||Boolean(processing)} onpick={onphoto}/>{/if}
    <p class="quiet">Diktiranje koristi govornu uslugu preglednika. „Obradi opis” šalje prikazani tekst OpenAI-ju.</p>
-   <button class="btn nutrition-primary" type="button" disabled={listening||Boolean(processing)||description.trim().length<2}
+   <button class="btn nutrition-primary" type="button" disabled={catalogueLoading||listening||Boolean(processing)||description.trim().length<2}
      onclick={process}>Obradi opis</button>
  {:else}
    <p>Provjeri deklaraciju i količinu. Označi stavke koje želiš upisati.</p>
