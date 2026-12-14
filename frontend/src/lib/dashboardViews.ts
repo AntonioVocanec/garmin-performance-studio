@@ -713,6 +713,12 @@ export function initializeDashboardViews(): void {
   overviewPanel.querySelector("#overview-details")?.addEventListener("click", event => {
     if (event.isTrusted && event.target instanceof Element && event.target.closest("summary,button,input,select,textarea")) noteUserScroll();
   });
+  // A late dashboard refresh must not pull the form away between press and release.
+  for (const id of ["my-performance-root", "run-analysis-root"]) {
+    const report = document.getElementById(id);
+    report?.addEventListener("pointerdown", noteUserScroll, {passive:true});
+    report?.addEventListener("focusin", noteUserScroll);
+  }
   window.addEventListener("dashboard:restore-scroll", noteUserScroll);
   scrollRoot.addEventListener("pointerdown", event => { if (followingOverviewEnd || event.target === scrollRoot) noteUserScroll(); }, {passive:true});
   const isTrainingChart = (target: EventTarget | null) => activeView === "performance"
