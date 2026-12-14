@@ -1,0 +1,36 @@
+{
+  "releaseId": "GPS-20261214-run-history-03",
+  "verifiedAt": "2026-12-14T13:08:18.363008+01:00",
+  "filesPerOrigin": 168,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5013,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 39,
+  "previousRouteCount": 141,
+  "currentRouteCount": 145,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "8a6aff372dda7538253781707680ea73c7c93acb",
+  "tests": {
+    "pythonPassed": 660,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 98,
+    "firefoxPassed": 51,
+    "webkitPassed": 51,
+    "webkitViewportRetryPassed": 3,
+    "productionReadOnlyTests": 15,
+    "productionFirstPass": 13,
+    "productionRetriedPassed": 2,
+    "physicalDevicesTested": false,
+    "fullPlaywrightSuite": false
+  }
+}
