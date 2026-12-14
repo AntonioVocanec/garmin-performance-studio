@@ -169,6 +169,8 @@ class NutritionService:
         version_id = uid()
         db.execute('UPDATE nutrition_foods SET allergens_known=?,dietary_tags_json=? WHERE id=?',(int(data.get('allergensKnown',False)),dumps(data.get('dietaryTags',[])),food_id))
         metadata = nutrition_metadata(data)
+        from .catalog_quality import retain_origins
+        retain_origins(data, metadata, old)
         image = data.get('labelPhoto')
         if image:
             if metadata.get('usda') or metadata.get('openFoodFacts'):

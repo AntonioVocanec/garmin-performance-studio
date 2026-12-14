@@ -1,4 +1,6 @@
 <script lang="ts">
+  import NutrientOrigins from './NutrientOrigins.svelte';
+  import {nutritionApi} from '../lib/nutritionApi';
   import FoodLabelImage from './FoodLabelImage.svelte';
   import {duplicateIndex,foodQuality} from '../lib/foodQuality';
   import {type Food,type Lot,fmt,fmtMicronutrient} from '../lib/nutritionApi';
@@ -6,7 +8,8 @@
   import FoodStockLots from './FoodStockLots.svelte';
   import CatalogFoodIcon from './CatalogFoodIcon.svelte';
 
-  let {foods,lots,stockKnown,save,retry,loading,busy,notice,onreceive,onedit,onphoto}:{
+  let {onreference,foods,lots,stockKnown,save,retry,loading,busy,notice,onreceive,onedit,onphoto}:{
+    onreference:()=>Promise<unknown>;
     foods:Food[];
     lots:Lot[];
     stockKnown:boolean;
@@ -50,6 +53,16 @@
     }
     return {byFood,other,stock,low};
   });
+  type Usage={first:string;last:string;counts:Record<string,number>};
+  let usage=$state<Usage|null>(null),loadingUsage=$state(false),prioritize=$state(false),usageError=$state(false);
+  async function loadUsage(){
+    if(loadingUsage)return;
+    loadingUsage=true;usageError=false;
+    try{usage=await nutritionApi<Usage>('/catalog-quality/usage')}
+    catch{usageError=true;usage=null;prioritize=false}
+    finally{loadingUsage=false}
+  }
+  const uses=(food:Food)=>usage?.counts[food.id]??0;
   const categories=[
     ['review','Za provjeru'],['mismatch','Nesklad iznosa'],['rounding','Moguće zaokruživanje'],
     ['duplicates','Mogući duplikati'],['refreshable','Provjera u USDA'], ['noFiber','Vlakna bez podatka'],['noMicro','Bez mikronutritivnih podataka'],
@@ -78,7 +91,10 @@
     {key:'stock',name:'Na zalihi',count:inventory.stock.size},
     {key:'low',name:'Ispod minimuma',count:inventory.low.size},
   ] as const);
-  const matches=$derived(searched.filter(food=>!quality||reports.get(food.id)?.[quality]));
+  const matches=$derived.by(()=>{
+    const rows=searched.filter(food=>!quality||reports.get(food.id)?.[quality]);
+    return prioritize&&usage?rows.sort((a,b)=>uses(b)-uses(a)):rows;
+  });
   const results=$derived(!stockKnown || filter==='all'?matches:matches.filter(food=>
     filter==='stock'?inventory.stock.has(food.id):inventory.low.has(food.id)));
   function restoreFocus(id:string){
@@ -98,8 +114,19 @@
 <details class="panel nutrition-details catalog" open>
   <summary>Katalog namirnica · {foods.length}</summary>
   <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={onphoto}>Dodaj iz fotografije deklaracije</button>
-  <details class="quality">
+  <details class="quality" ontoggle={e=>{if(e.currentTarget.open)void loadUsage()}}>
     <summary>Kvaliteta nutritivnih podataka</summary>
+    <div class="priorities">
+      <button type="button" class="btn" aria-pressed={prioritize} disabled={loadingUsage||!usage}
+        onclick={()=>{prioritize=!prioritize;if(prioritize&&!quality){quality='review';query='';filter='all';selected=''}}}>
+        {loadingUsage?'Brojim unose…':prioritize?'Najčešće korištene ✓':'Prvo najčešće korištene'}
+      </button>
+      {#if usageError}
+        <button class="btn" type="button" onclick={loadUsage}>Ponovi dohvat korištenja</button>
+      {:else if usage}
+        <p>Zadnjih 30 dana · {usage.first} – {usage.last}. Broj evidentiranih unosa uključuje recepte i pripremljene porcije. Isti sastojak broji se jednom po unosu.</p>
+      {/if}
+    </div>
     <div class="categories" role="group" aria-label="Kvaliteta u cijelom katalogu">
       {#each categories as [key,title]}
         <button type="button" class="btn" aria-pressed={quality===key}
@@ -162,6 +189,7 @@
         aria-describedby={'catalog-reading-'+food.id} onclick={()=>selected=open?'':food.id}>
         <strong>{food.name}</strong>
         <small class="reading" id={'catalog-reading-'+food.id}>
+          {#if usage&&(prioritize||quality)}<span class="balance">U 30 dana · {uses(food)} unosa</span>{/if}
           {#if stockKnown}
             {#if !Number.isFinite(item.physical)}
               <span class="balance">Na zalihi · različite jedinice</span>
@@ -234,10 +262,11 @@
               <div>Vitamin B5 · <a href="https://fdc.nal.usda.gov/food-details/2364690/nutrients" target="_blank" rel="noreferrer">raniji zapis USDA</a> navodi 2,941 mg / 100 g. Aktualni izvor to ne potvrđuje. Provjeri pakiranje prije dopune.</div>
             {/if}
           </div>
+          <NutrientOrigins {food} onchange={onreference}/>
           {#if food.usdaReference}
             <details class="linked">
               <summary>USDA dopuna · {food.usdaReference.items.length} procjena</summary>
-              <p>Dopune vrijede i za ranije obroke s istim USDA zapisom. Izvorne vrijednosti imaju prednost, uključujući nulu.</p>
+              <p>Izvorne vrijednosti imaju prednost, uključujući nulu. Raniji obroci koriste vlastitu verziju zapisa i već provjerene povijesne dopune.</p>
               <p><a href={'https://fdc.nal.usda.gov/food-details/'+food.sourceId+'/nutrients'} target="_blank" rel="noreferrer">Izvor · {food.sourceId} ↗</a>
                 <a href={'https://fdc.nal.usda.gov/food-details/'+food.usdaReference.fdcId+'/nutrients'} target="_blank" rel="noreferrer">Dopuna · {food.usdaReference.fdcId} ↗</a></p>
               <dl>
@@ -266,6 +295,9 @@
 <style>
   .quality,.coverage {margin:8px 0 12px;color:var(--muted);font-size:var(--text-detail);overflow-wrap:anywhere}
   .quality summary {cursor:pointer;min-height:44px;align-content:center;color:var(--text)}
+  .priorities{margin-bottom:10px}
+  .priorities button{white-space:normal;min-height:44px}
+  .priorities button[aria-pressed=true]{color:var(--cyan);border-color:var(--cyan)}
   .categories {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,144px),1fr));gap:6px;margin-bottom:8px}
   .categories button {display:flex;align-items:center;justify-content:space-between;text-align:left;white-space:normal;gap:6px;font-size:inherit;min-height:44px}
   .categories b,.coverage a {color:var(--cyan)}

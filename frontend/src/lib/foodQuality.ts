@@ -61,8 +61,8 @@ export function foodQuality(food:Food){
   return {...original, micros, estimates, brand, sourceMismatch,
     mismatch:original.discrepancies.some(x=>!x.rounding), rounding:original.discrepancies.some(x=>x.rounding),
     refreshable:canCheckUsda(food),
-    linked:!!estimates||!!food.declaredNutrients,
-    review:original.warnings.length>0, noFiber:!original.fiber, noMicro:!micros};
+    linked:!!estimates||!!food.declaredNutrients||!!food.fiberReference,
+    review:original.warnings.length>0||!original.fiber||!micros, noFiber:!original.fiber, noMicro:!micros};
 }
 
 // Independent indexes avoid comparing every pair as the catalogue grows.

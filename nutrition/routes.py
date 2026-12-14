@@ -539,6 +539,8 @@ def create_router(core):
     def delete_meal_photo(day: date, meal: m.Meal, photo_id: str, idempotency_key: Key):
         return run(lambda: change_photo(service, day, meal, idempotency_key, target=photo_id))
 
+    from .catalog_quality import attach
+    attach(router, service, core, read, run)
     from .providers.usda import attach_food_routes
     attach_food_routes(router,core,service,run)
     from .supplement_routes import attach_supplement_routes

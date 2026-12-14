@@ -150,6 +150,11 @@ def _reference(food, quantity, unit):
     source = data.get('usda') or {}
     refs = {'Foundation': _FIBER_REFERENCES, 'Branded': _BRANDED_REFERENCES}
     ref = refs.get(source.get('dataType'), {}).get(str(food.get('sourceId')))
+    accepted = data.get('acceptedReference')
+    if not ref and accepted and not food.get('barcodeLinked') and data.get('state') == 'label':
+        row = next((x for x in accepted['items'] if x['name'] == 'Vlakna' and x['unit'] == 'g'), None)
+        if row:
+            ref = source.get('description'), accepted['fdcId'], row['value']
     if (not ref or (food.get('nutrients') or {}).get('fiber') is not None
             or source.get('description') != ref[0] or unit != 'g'
             or food.get('state') == 'cooked' or data.get('state') == 'cooked'

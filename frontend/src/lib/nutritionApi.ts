@@ -34,11 +34,19 @@ export interface ScannedNutritionLabel {
   note:string|null;
 }
 export interface BarcodeProduct {name:string;brand:string;code:string;nutrients:Partial<Nutrients>;originalValues:NonNullable<NutritionData['originalValues']>}
-export interface NutritionData {labelPhotoVersion?:string;usda?:UsdaSource;openFoodFacts?:{name:string;brand:string;code:string};schemaVersion?:number;basis?:string;carbDefinition?:string;energyMethod?:string;originalValues?:{nutrientId:string;value:string|null;unit:string;name?:string}[]}
+export interface ReferenceMatch {
+  fdcId:number; description:string; source:Record<string,string>; target:Record<string,string>;
+  items:{name:string;value:string;unit:string}[]; checkedAt:string;
+}
+export interface NutritionData {
+  fieldOrigins?:Record<string,'manual'|'scan'|'retained'|'usda'>;
+  acceptedReference?:ReferenceMatch;
+  labelPhotoVersion?:string;usda?:UsdaSource;openFoodFacts?:{name:string;brand:string;code:string};schemaVersion?:number;basis?:string;carbDefinition?:string;energyMethod?:string;originalValues?:{nutrientId:string;value:string|null;unit:string;name?:string}[]}
 export interface NutritionComparison {comparableNutrients?:Nutrients;carbComparison?:string}
 export const comparisonNutrients=(value:{nutrients:Nutrients}&NutritionComparison):Nutrients=>value.comparableNutrients??{...value.nutrients,carbs:null};
 export const carbExplanation=(status?:string):string=>status==='exact'?'UH prema potvrđenoj EU definiciji':status==='estimated'?'UH su procjena nakon oduzimanja potvrđenih vlakana; mogu odstupati od EU deklaracije.':'Usporedba UH s ciljem nije dostupna jer definicija ili podaci nisu potvrđeni.';
 export interface Food extends NutritionComparison {
+  fiberReference?:{fdcId:number;per100g:string};
   barcodeLinked?:boolean;
   carbEvidence?:CarbEvidence;
   declaredNutrients?:Nutrients;

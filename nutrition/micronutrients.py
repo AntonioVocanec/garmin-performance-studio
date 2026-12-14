@@ -114,6 +114,23 @@ def _matches_label(data, signature):
 
 
 def catalogue_reference(food):
+    base = _profile_reference(food)
+    data = food.get('nutritionData') or {}
+    accepted = data.get('acceptedReference')
+    if not accepted or food.get('barcodeLinked') or (base and base['fdcId'] != accepted['fdcId']):
+        return base
+    items = list(base['items']) if base else []
+    known = {item['name'] for item in items}
+    known.update(LABELS.get(' '.join(n.casefold().split()), n) for n in food.get('micronutrients', {}))
+    known.update(name for name, *_ in _usda_observations(data))
+    for item in accepted['items']:
+        if item['name'] != 'Vlakna' and item['name'] not in known:
+            items.append(item)
+            known.add(item['name'])
+    return dict(fdcId=accepted['fdcId'], items=items) if items else None
+
+
+def _profile_reference(food):
     """Link only audited FDC identities, keeping estimates outside the editable declaration."""
     source = str(food.get('sourceId') or '')
     signature = BRANDED_SIGNATURES.get(source)

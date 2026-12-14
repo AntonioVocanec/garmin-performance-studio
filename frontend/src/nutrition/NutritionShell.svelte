@@ -1506,7 +1506,7 @@
  {/await}
  {:else if view==='catalog'}
  {#if !error}
- <FoodCatalog {foods} {loading} {busy} lots={inventoryLots} stockKnown={stockDate===receiptToday()}
+ <FoodCatalog {foods} onreference={()=>load()} {loading} {busy} lots={inventoryLots} stockKnown={stockDate===receiptToday()}
    save={lotAction} retry={()=>void load()} notice={catalogNotice} onreceive={openReceipt}
    onphoto={()=>{catalogNotice=null;foodEdit=null;photoFood=true}}
    onedit={food=>{catalogNotice=null;photoFood=false;foodEdit=food}}/>

@@ -43,6 +43,8 @@ test('catalog groups physical stock by food and distinguishes zero from missing 
   await expect(oats).toContainText(/185,125\s*g/);
   await oats.locator('.identity').click();
   await expect(oats).toContainText('Smočnica');
+  await oats.getByText('Podrijetlo vrijednosti').click();
+  await expect(oats.getByText('Nutritivni sastav nije dostupan.')).toBeVisible();
   await expect(oats).toContainText(/7\.\s*(11\.|stu\w*\.?)\s*2026/);
   await expect(oats).toContainText(/Raspoloživo\s*0\s*g/);
   await rice.locator('.identity').click();

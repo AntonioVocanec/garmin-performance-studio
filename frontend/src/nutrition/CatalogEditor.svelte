@@ -243,6 +243,25 @@
      nutritionData:{...provenance,basis,openFoodFacts:barcode?{name,brand:'',code:barcode.code}:provenance?.openFoodFacts}};
    return findDuplicates(candidate,food?.id).filter(p=>![...matches,...similar].some(item=>item.id===p.food.id));
  });
+ let refreshed=$state<Record<string,string>>({});
+ function fieldOrigins(){
+   const tags:Record<string,string>={};
+   for(const [key,value] of Object.entries(nutrients)){
+     if(!value.trim())continue;
+     const seen=scannedLabel?.nutrients[key as keyof typeof scannedLabel.nutrients];
+     if(scannedLabel&&seen!=null&&value===scannedValue(seen))tags[key]='scan';
+     else if(!scannedLabel&&refreshed[key]===value)tags[key]='usda';
+     else if(!food&&provenance?.usda&&Number(value.replace(',','.'))!==Number(provenance.usda.nutrients[key as keyof typeof provenance.usda.nutrients]??NaN))tags[key]='manual';
+   }
+   for(const m of micros){
+     const key='micro:'+m.name;
+     const row=Object.entries(scannedLabel?.micronutrients??{}).find(([name,item])=>microKey(m.name)===microKey(name)||item.aliases?.includes(microKey(m.name)))?.[1];
+     if(row&&row.unit===m.unit&&scannedValue(row.value)===m.value)tags[key]='scan';
+     else if(!scannedLabel&&refreshed[key]===m.value+m.unit)tags[key]='usda';
+     else if(!food&&draft&&(!draft.micronutrients[m.name]||draft.micronutrients[m.name].value!==m.value||draft.micronutrients[m.name].unit!==m.unit))tags[key]='manual';
+   }
+   return Object.keys(tags).length?{fieldOrigins:tags}:{};
+ }
  let preview=$state<UsdaDraft|null>(null),checking=$state(false),lookupError=$state(''),applied=$state(false);
  let lookup:AbortController|undefined;
  onDestroy(()=>lookup?.abort());
@@ -274,6 +293,8 @@
    const {macros,micros:extra}=offer.additions;
    Object.assign(nutrients,macros);
    micros.push(...Object.entries(extra).map(([name,item])=>({name,...item})));
+   refreshed=Object.fromEntries([...Object.entries(macros).map(([k,v])=>[k,String(v)]),
+     ...Object.entries(extra).map(([k,m])=>['micro:'+k,m.value+m.unit])]);
    applied=true;preview=null;
  }
  function setUsdaName(value:string){
@@ -366,7 +387,7 @@
      nutrients:Object.fromEntries(Object.entries(nutrients).map(([k,v])=>[k,v||null])),
      source:scannedLabel&&beforeScan&&kept.length?source+' · zadržana ranija polja':source,sourceId:scannedLabel?barcode?.code??null:draft?.sourceId??food?.sourceId??barcode?.product?.code??null,
      ...(photo?{labelPhoto:photo}:{}),
-     nutritionData:nutritionData(),
+     nutritionData:nutritionData(),...fieldOrigins(),
      micronutrients:Object.fromEntries(micros.filter(m=>m.name).map(m=>[m.name,{value:m.value,unit:m.unit}])),
      expectedVersion:food?.version??1,
    });
@@ -531,6 +552,7 @@
      <span class="food-badge"><FoodIcon name={food.name}/></span>
      <label>Naziv<input required maxlength="150" bind:this={foodNameInput} bind:value={name}/></label>
    </div>
+   {#if food.nutritionData?.acceptedReference}<p class="quiet">Promjenom izvora, naziva, osnovice ili makronutrijenata može prestati vrijediti prihvaćena usporedna dopuna. Provjeri je nakon spremanja.</p>{/if}
    <section aria-labelledby={editorId+'-values'}>
      <div class="values-heading">
        <h4 id={editorId+'-values'}>Nutritivne vrijednosti</h4>

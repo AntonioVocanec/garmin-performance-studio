@@ -1,6 +1,7 @@
 """Derived USDA view. Never persist an estimate as a manufacturer's declaration."""
 from decimal import Decimal
 from .micronutrients import catalogue_reference
+from .fiber import _reference as fiber_reference
 from .usda_carbs import project
 from .normalization import comparison, nutrition_metadata
 
@@ -11,6 +12,8 @@ _CANOLA = dict(kcal='884', protein='0', fat='100', carbs='0', fiber='0', sugars=
 
 
 def resolved_food(food):
+    if not food.get('barcodeLinked') and (ref := fiber_reference(food, Decimal(100), food.get('unit'))):
+        food = dict(food, fiberReference=ref)
     reference = catalogue_reference(food)
     if reference:
         food = dict(food, usdaReference=reference)

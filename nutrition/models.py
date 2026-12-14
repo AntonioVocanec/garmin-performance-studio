@@ -153,6 +153,7 @@ class Profile(Input):
 
 
 class Food(Input):
+    fieldOrigins: dict[str, Literal['manual','scan','usda']] | None = Field(default=None, max_length=60)
     labelPhoto: str | None = Field(None, min_length=1, max_length=1398104, repr=False)
     name: str = Field(min_length=1, max_length=150)
     state: Literal['raw', 'cooked', 'dry', 'label'] = 'label'
@@ -610,6 +611,7 @@ class UsdaReference(BaseModel):
 
 
 class FoodResponse(BaseModel):
+    fiberReference: dict | None = Field(default=None, exclude_if=lambda value: value is None)
     barcodeLinked: bool = Field(default=False, exclude_if=lambda value: not value)
     carbEvidence: dict[str, str] | None = Field(default=None, exclude_if=lambda value: value is None)
     declaredNutrients: Nutrients | None = Field(default=None, exclude_if=lambda value: value is None)
