@@ -1,0 +1,36 @@
+{
+  "releaseId": "GPS-20261214-run-insight-curve-01",
+  "verifiedAt": "2026-12-14T15:10:26.293874+01:00",
+  "filesPerOrigin": 168,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5055,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 42,
+  "previousRouteCount": 145,
+  "currentRouteCount": 147,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "fad1d8adcb1e24cf4d0b8ed279e1612aba17b2b0",
+  "tests": {
+    "pythonPassed": 667,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 95,
+    "firefoxPassed": 54,
+    "webkitPassed": 54,
+    "webkitScenariosRetried": 2,
+    "productionReadOnlyTests": 16,
+    "productionFirstPass": 14,
+    "productionRetriedPassed": 2,
+    "physicalDevicesTested": false,
+    "fullPlaywrightSuite": false
+  }
+}
