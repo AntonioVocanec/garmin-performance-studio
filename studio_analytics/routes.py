@@ -53,6 +53,8 @@ def create_router(core,detail_loader=None,detail_paths=None):
     from .overview_week import register_week
     register_week(router, core)
     sections = SectionReader(core.safe_call, detail_paths) if detail_paths else None
+    from .run_performance import register_performance
+    register_performance(router, core, sections)
     register_tracking(router, core, sections)
     from .run_purpose import register_purpose
     register_purpose(router, core, sections)

@@ -996,3 +996,41 @@ test('tier B is separate from direct matches and series flags sustained loss by 
  await expect(s.locator('.peers')).toContainText('Usporedivo · 0 od 1');
  await expect(s.locator('.peers')).toContainText('B · Slična faza');
 });
+
+test('local history compares periods and keeps in-run intake separate',async({page})=>{
+  await page.setViewportSize({width:360,height:800});
+  await page.clock.setFixedTime(new Date(day+'T12:00:00Z'));
+  await mockDashboardApi(page);
+  const local={ok:true,activityId,day,revision:0,events:[] as {minute:number;carbs:number}[],duration:3600,
+    km:[{km:1,elapsed:300,pace:300,pulse:120,coverage:1,pulseCoverage:1,cadence:180}],work:[],easy:[],fatigue:null};
+  await page.route('**/api/analytics/run-performance?*',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    return route.fulfill({json:{ok:true,day:params.get('day'),days:Number(params.get('days')),first:before(27),start:before(55),
+      plan:{day,title:'Dužina',km:20,intent:'long',food:[nutrition(1),nutrition(2)],reference:[{n:3,carbs:280,kcal:2000}],
+       loads:[],rolling:[],similar:4},runs:[{date:day,id:activityId,km:12,stored:1,name:'Dužina',intent:'long'}],
+      comparisons:[{key:'pace',anchor:120,now:{value:300,n:4},before:{value:310,n:3},delta:-10}],
+      error:{pace:{value:3,n:3},pulse:{value:null,n:0}}}});
+  });
+  await page.route('**/api/analytics/run-local?*',r=>r.fulfill({json:local}));
+  await page.route('**/api/analytics/run-fuel',r=>{
+    const body=r.request().postDataJSON();
+    expect(body.activityId).toBe(activityId);
+    expect(body.revision).toBe(local.revision);
+    local.revision++;local.events=body.events;
+    return r.fulfill({json:local});
+  });
+  await page.goto('/#my-performance');
+  const panel=page.locator('#my-performance-root');
+  await expect(panel).toContainText('290 g UH');
+  await panel.getByLabel('Razdoblje').selectOption({label:'90 dana'});
+  await expect(panel).toContainText(/[−-]10 s\/km/);
+  await panel.locator('.record').click();
+  await panel.getByLabel('Minuta od starta').fill('4');
+  await panel.getByLabel('UH (g)').fill('25');
+  await panel.getByRole('button',{name:'Dodaj unos'}).click();
+  await expect(panel).toContainText('4. min · 1. km · Gel');
+  expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3);
+  await panel.getByRole('button',{name:'Ukloni'}).click();
+  await expect(panel).toContainText('Nema zapisa o unosu');
+  expect(local.events).toEqual([]);
+});

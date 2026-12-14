@@ -1,0 +1,166 @@
+<script lang="ts">
+ import {onMount} from 'svelte';
+ import {analytics,selectedDate,numberText as fmt,shift} from '../lib/analyticsApi';
+ import {onVisibleDate} from '../lib/dashboardViews';
+ import {analyseRun} from '../lib/selectedRun';
+ import {pace,dateText,names,diff,type Local,type PerformanceData,type N} from '../lib/runPerformance';
+ import RunLocal from './RunLocal.svelte';
+ let day=$state(''),span=$state(28),reload=$state(0),limit=$state(10);
+ let data=$state<PerformanceData|null>(null),error=$state(''),id=$state(''),local=$state<Local|null>(null),issue=$state('');
+ let trend=$state(1);
+ const metric=$derived(data?.comparisons[trend]);
+ function label(row:PerformanceData['comparisons'][number]){
+  return labels[row.key]+(row.anchor?' · '+(row.key==='pace'?row.anchor+' bpm':pace(row.anchor)+' /km'):'');
+ }
+ const plan=$derived(data?.plan);
+ const current=$derived(data?.runs.find(r=>r.id===id));
+ const labels:Record<string,string>={pace:'Tempo',pulse:'Puls',efficiency:'Metri po otkucaju',finish:'Puls na kraju dužine',onset:'Prva trajna promjena',active:'Pad pulsa u lakšoj dionici',rest:'Pad pulsa u pauzi'};
+ function display(k:string,v:N){
+  return v==null?'—':k==='pace'?pace(v):fmt(v,k==='efficiency'?2:1)+(k==='onset'?' km':k==='efficiency'?' m':' bpm');
+ }
+ onMount(()=>{
+   day=selectedDate();
+   const panel=document.querySelector<HTMLDetailsElement>('#my-performance-panel')!;
+   const update=()=>{day=panel.open?selectedDate():''};
+   panel.addEventListener('toggle',update);
+   const clear=onVisibleDate('performance',update);
+   return ()=>{clear();panel.removeEventListener('toggle',update)};
+ });
+ $effect(()=>{
+   reload;span;day;
+   data=null;id='';limit=10;error='';
+   if(!day)return;
+   const c=new AbortController();
+   void analytics<PerformanceData>('/run-performance?day='+day+'&days='+span,c.signal)
+    .then(d=>{if(!c.signal.aborted&&d.day===day&&d.days===span)data=d})
+    .catch(()=>{if(!c.signal.aborted)error='Lokalna povijest nije dostupna. Pokušaj osvježiti prikaz.'});
+   return ()=>c.abort();
+ });
+ $effect(()=>{
+   const r=current;
+   local=null;issue='';
+   if(!r)return;
+   const c=new AbortController();
+   void analytics<Local>('/run-local?day='+r.date+'&activityId='+r.id,c.signal)
+    .then(d=>{if(!c.signal.aborted&&d.activityId===r.id&&d.day===r.date)local=d})
+    .catch(()=>{if(!c.signal.aborted)issue='Mjerenja nisu dostupna.'});
+   return ()=>c.abort();
+ });
+</script>
+<div class="history">
+ <header>
+  <label>Razdoblje <select bind:value={span}>{#each [28,56,90,180,365] as n}<option value={n}>{n} dana</option>{/each}</select></label>
+  <button class="btn" onclick={()=>reload++}>Osvježi izvedbu</button>
+ </header>
+ {#if error}<p role="alert">{error}</p>
+ {:else if !data}<p role="status">Učitavam lokalna mjerenja…</p>
+ {:else}
+  {@const stored=data.runs.filter(r=>r.stored).length}
+  <section class="prep">
+   <header><span>Sljedeći trening · Runna</span>{#if plan}<strong>{dateText(plan.day)}</strong>{/if}</header>
+   {#if plan}
+    <h3>{plan.title}</h3>
+    <p>{names[plan.intent]} {plan.fast?'· uključuje brži blok':''} {plan.km?'· '+fmt(plan.km,2)+' km':''}
+     {plan.duration?'· '+plan.duration.map(s=>fmt(s/60,0)).join(' – ')+' min':''}</p>
+    <div class="grid">
+     {#each plan.food as f,i}
+      <article><span>{i?'Dva dana prije':'Dan prije'} · {dateText(f.date)}</span>
+       <strong>{fmt(f.carbs)} g UH · {fmt(f.kcal,0)} kcal</strong>
+       <small>{f.date>data.day?'Dan tek slijedi':f.complete?'Potvrđen dnevnik':f.carbs==null&&f.kcal==null?'Nema zapisa':'Dnevnik još nije potvrđen'}{f.estimated?' · s procjenom':''}</small>
+      </article>
+     {/each}
+    </div>
+    {#each plan.reference as ref,i}
+     {@const food=plan.food.slice(0,i+1)}
+     {@const ready=food.every(f=>f.complete&&!f.estimated&&f.carbs!=null&&f.kcal!=null)}
+     <p><b>{i?'Zbroj oba dana':'Dan prije'}</b> ·
+      {#if ref.carbs!=null&&ref.kcal!=null}
+       medijan {fmt(ref.carbs)} g UH i {fmt(ref.kcal,0)} kcal ({ref.n} datuma).
+       {#if ready}Razlika {diff(food.reduce((s,f)=>s+f.carbs!,0)-ref.carbs)} g UH i {diff(food.reduce((s,f)=>s+f.kcal!,0)-ref.kcal,0)} kcal.{/if}
+      {:else}{ref.n} od potrebna 3 datuma s potpunim dnevnikom bez procjena.{/if}
+     </p>
+    {/each}
+    <small>U posljednjih godinu dana pronađeno je {plan.similar} datuma iste namjene i slične duljine (±20 %). Osobni medijan opisuje dosadašnji unos.</small>
+    <details><summary>Opterećenje prije treninga</summary>
+     {#if plan.rolling.length}<p>Do {dateText(data.day)} u {plan.asOf} · {plan.rolling.map(r=>r.hours+' h · '+fmt(r.load)).join(' / ')}</p>
+     {:else}<p>Za usporedbu 24, 48 i 72 sata nedostaje pouzdano vrijeme sinkronizacije.</p>{/if}
+     {#each plan.loads as l}<p>Prethodno {l.days} kalendarskih dana · {fmt(l.load)} · pokriveno {l.known}/{l.days}</p>{/each}
+     <small>Razdoblja se preklapaju. Današnji zapis je privremen. Crtica označava nepotpune podatke.</small>
+    </details>
+   {:else}<p>U lokalnom planu za sljedeća dva tjedna nema prepoznatog nadolazećeg trčanja.</p>{/if}
+  </section>
+  <section>
+   <h3>Kako se mijenja izvedba?</h3>
+   <p>{dateText(data.first)} – {dateText(data.day)} · {data.runs.length} vanjskih trčanja</p>
+   <small>Prethodno razdoblje od {dateText(data.start)} do {dateText(shift(data.first,-1))} Broj u zagradi označava dane. Razlika medijana prikazuje se od 3 datuma u oba razdoblja.</small>
+   <label>Trend kroz četiri dijela razdoblja
+    <select bind:value={trend}>{#each data.comparisons as row,i}<option value={i}>{label(row)}</option>{/each}</select>
+   </label>
+   {#if metric?.trend}
+    <div class="trend">
+     {#each metric.trend as part}
+      <article><small>Od {dateText(part.first).slice(0,6)}</small>
+       <strong>{display(metric.key,part.value)}</strong><small>Datuma · {part.n}</small></article>
+     {/each}
+    </div>
+   {/if}
+   {#each data.comparisons as row,i}
+    {#if i===0||i===4||i===9}
+     <h4>{i===0?'Tempo pri sličnom pulsu (±3 bpm)':i===4?'Puls pri sličnom tempu (±6 s/km)':'Ekonomičnost, završnica i intervali'}</h4>
+     <div class="row heading"><span>Mjera</span><span>Sada</span><span>Prije</span><span>Razlika</span></div>
+    {/if}
+    <div class="row">
+     <span>{row.anchor?(row.key==='pace'?row.anchor+' bpm':pace(row.anchor)+' /km'):labels[row.key]}</span>
+     {#each [row.now,row.before] as s}<span>{display(row.key,s.value)} <small>({s.n})</small></span>{/each}
+     <b>{row.delta==null?'—':diff(row.delta,row.key==='efficiency'?2:1)+(row.key==='pace'?' s/km':row.key==='efficiency'?' m':row.key==='onset'?' km':' bpm')}</b>
+    </div>
+   {/each}
+   <small>Tempo, puls i metri po otkucaju koriste lagana trčanja i oporavak od 2 km na standardnim trčanjima. Minus u tempu znači brže. Uvjeti i rute mogu se razlikovati.</small>
+   <details><summary>Što znači završnica i koliko je usporedba precizna?</summary>
+    <p>Na dužinama uspoređujemo zadnja dva puna kilometra s prva dva u istom neprekinutom bloku, bez prvog kilometra treninga. Za puls tražimo sličan tempo i uspon. Početak promjene obuhvaća samo dužine s utvrđenom promjenom. Pad pulsa uspoređujemo za najčešći spremljeni protokol s mjerenjima.</p>
+    <p>Tipična apsolutna pogreška procjene prema ranijim datumima · tempo {fmt(data.error.pace.value)} s/km ({data.error.pace.n} datuma) · puls {fmt(data.error.pulse.value)} bpm ({data.error.pulse.n} datuma).</p>
+    <small>Svaki datum provjerava se samo prema najmanje tri ranija datuma iz oba razdoblja iste namjene, slične duljine i uspona. Mala pogreška na malom uzorku nije jamstvo za idući trening.</small>
+   </details>
+  </section>
+  <section>
+   <header><h3>Povijest mjerenja</h3><span>{stored}/{data.runs.length} s kilometrima</span></header>
+   <small>Otvaranje zapisa čita lokalnu povijest. Za dodatna mjerenja možeš dohvatiti jedan trening s Garmina. Nakon dohvata osvježi izvedbu za novi izračun.</small>
+   {#each data.runs.slice(0,limit) as r (r.id)}
+    <button class="record" aria-expanded={id===r.id} onclick={()=>id=id===r.id?'':r.id}>
+     <span>{dateText(r.date)} · {names[r.intent]} · {fmt(r.km,2)} km<strong>{r.name}</strong></span>
+     <span>{r.stored?r.stored+' km spremljeno':'Bez kilometara'}{r.repeats?' · '+r.repeats+' dionica':''}{r.start?' · promjena od '+r.start+'. km':''}</span>
+    </button>
+    {#if id===r.id}
+     <a href="#run-analysis" onclick={()=>analyseRun({activityId:r.id,activityType:r.type,date:r.date})}>Otvori Analizu trčanja</a>
+     {#if local}<RunLocal data={local} archive change={d=>{if(d.activityId===id){local=d;r.stored=d.km.length;r.repeats=d.work.length}}}/>
+     {:else}<p role="status">{issue||'Učitavam mjerenja…'}</p>{/if}
+    {/if}
+   {:else}<p>Nema zapisa u odabranom razdoblju.</p>{/each}
+   {#if limit<data.runs.length}<button class="btn" onclick={()=>limit+=10}>Prikaži još treninga</button>{/if}
+  </section>
+ {/if}
+</div>
+<style>
+ .history,section,article,.record span{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;overflow-wrap:anywhere;min-width:0}
+ .history{gap:1.2rem;padding-top:1rem}
+ section{border-top:1px solid var(--line);padding-top:1rem}
+ h3,h4,p{margin:0}h4{margin-top:.7rem}
+ header,label,.record{display:flex;justify-content:space-between;align-items:center;gap:.55rem;flex-wrap:wrap}
+ header>span,summary,.row b,.record span:last-child{color:var(--cyan)}
+ .prep{background:linear-gradient(115deg,#49cfec0e,#77edc008);border:1px solid var(--line);border-radius:1rem;padding:clamp(.65rem,2vw,1.15rem)}
+ .trend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
+ .trend article{padding:.45rem;gap:.2rem;font-size:.88rem}
+ select{min-width:0;max-width:100%}
+ @media(max-width:470px){.trend{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:.6rem}
+ article,.record{border-radius:.7rem;padding:.75rem;background:#879eaa0d;border:1px solid var(--line)}
+ article strong{color:var(--mint)}
+ small,article span,.heading{color:var(--muted)}
+ small{line-height:1.55}
+ summary,.record{cursor:pointer;min-height:44px;align-content:center}
+ .record{color:inherit;font:inherit;text-align:left;width:100%;font-size:.87rem}
+ .record span{gap:.15rem}.record[aria-expanded=true]{border-color:var(--cyan)}
+ .row{display:grid;grid-template-columns:1.25fr 1fr 1fr .95fr;gap:.3rem;align-items:center;font-size:clamp(.78rem,1.5vw,.94rem);font-variant-numeric:tabular-nums;border-bottom:1px solid var(--line);padding-bottom:.55rem}
+ .row>*:not(:first-child){text-align:right}
+ @media(max-width:540px){.row small{display:block}.row{line-height:1.35}.record span:last-child{font-size:.8rem}}
+</style>

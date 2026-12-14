@@ -71,6 +71,7 @@ const views: Array<{
       { id: "performance-plan", label: "Plan", items: ["plan-and-execution", "training-patterns"] },
       { id: "activity-details", label: "Aktivnosti", items: ["gear-activity-disclosure"] },
       { id: "run-analysis", label: "Analiza trčanja" },
+      { id: "my-performance", label: "Moja izvedba" },
       { id: "training-load", label: "Opterećenje" },
       { id: "running-comparison", label: "Usporedbe" },
       { id: "training-trends", label: "Trendovi", items: ["weekly-plan-disclosure", "performance-trends-disclosure"] },

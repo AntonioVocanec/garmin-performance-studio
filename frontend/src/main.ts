@@ -197,6 +197,10 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     const {default: component} = await import('./analytics/RunAnalysis.svelte');
     return target => mount(component, {target});
   });
+  mountOnOpen('performance', 'my-performance-root', async () => {
+    const {default: component} = await import('./analytics/MyPerformance.svelte');
+    return target => mount(component, {target});
+  });
   mountOnOpen('performance', 'activity-conditions-root', async () => {
     const {default: component} = await import('./analytics/ActivityConditions.svelte');
     return target => mount(component, {target});

@@ -250,7 +250,7 @@ def _valid_source(response):
     return {}
 
 
-def conditions(activity, paths, read):
+def conditions(activity, paths, read, local=None):
     """Read only the selected activity. Reuse the normal Garmin detail cache when possible."""
     if activity.get('type') not in ('running', 'trail_running', 'track_running') or activity.get('isSauna'):
         return _report(activity, 'Vanjski uvjeti prikazuju se za trčanja na otvorenom.', 'not_applicable')
@@ -285,6 +285,10 @@ def conditions(activity, paths, read):
         report['insight'].update({key: weather[key] for key in ('temp', 'humidity', 'wind')})
     if legs and total and total > 0:
         _segments(report, legs, hours, total, finite(summary['summaryDTO'].get('duration')))
+    if local and legs:
+        source = dict(legs=legs, timer=finite(summary['summaryDTO'].get('duration')),
+                      recordedSeconds=sum(leg.seconds for leg in legs), start=start, end=end, duration=end-start)
+        local.track(activity, source, chart, report['segments'])
     notes = []
     if not weather:
         notes.append('Za vrijeme ovog trčanja nedostaje satni vremenski zapis.')

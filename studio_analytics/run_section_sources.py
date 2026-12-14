@@ -86,6 +86,8 @@ class SectionReader:
                 result = prepare_source(run, summary, chart, geo)
         if issues:
             result['limited']=True
+        elif getattr(self,'local',None):
+            self.local.track(run,result,chart)
         return result
 
     def load(self, run):

@@ -8,6 +8,9 @@
  import {watchFeelNames} from './WatchRating.svelte';
  import type {Drift,MatchedIntake} from './RunIntakePairs.svelte';
  import {eventSummary,evidence,labels as ratings,quality,type Demand} from '../lib/runBaseline';
+ import RunLocal from './RunLocal.svelte';
+ import {analytics} from '../lib/analyticsApi';
+ import {localReading,type Local} from '../lib/runPerformance';
  import RunBrief from './RunBrief.svelte';
  let {kilometers,showRange,openDiary,days,demand,carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
    days:number;demand?:Demand|null;kilometers:import('../lib/runProgression').Journey|null;
@@ -16,6 +19,20 @@
    group?:Group;insight:SharedConditions|null;actual:Actual[];series?:Series;fuel?:Fuel;
    finish?:{pair:{pulse:number;pace:number}|null;wide?:{pulse:number;pace:number}|null}|null
  }=$props();
+ let local=$state<Local|null>(null),expanded=$state(false),failed=$state(false),refresh=$state(0);
+ $effect(()=>{
+   run.id;run.date;
+   local=null;expanded=false;
+ });
+ $effect(()=>{
+   const id=run.id,day=run.date.slice(0,10),controller=new AbortController();
+   insight;series;actual;refresh;
+   failed=false;
+   void analytics<Local>('/run-local?'+new URLSearchParams({day,activityId:id}),controller.signal)
+     .then(d=>{if(!controller.signal.aborted&&d?.activityId===id&&d?.day===day)local=d})
+     .catch(()=>{if(!controller.signal.aborted)failed=true});
+   return ()=>controller.abort();
+ });
  const stability=$derived(dayTest(group,run,food));
  const flip=$derived(!!finish?.pair&&!!finish.wide&&
    (finish.pair.pulse*finish.wide.pulse<0||finish.pair.pace*finish.wide.pace<0));
@@ -88,7 +105,7 @@
  });
  const first=$derived(findings[0]);
  const reading=$derived.by(()=>{
-   if(!pairs?.length&&!series)return '';
+   if(!pairs?.length&&!series&&!local)return '';
    const lines:string[]=[];
    const event=eventSummary(kilometers);
    if(event){
@@ -104,6 +121,15 @@
      if(high)lines.push('Početni puls viši je za barem 5 bpm u dva ponavljanja od #'+high.high+'.');
    }
    const e=drift?.event;
+   if(local&&!series&&!e&&local.fatigue?.event&&!drift){
+     const x=local.fatigue.event;
+     lines.push('Od '+x.start+'. do '+x.end+'. km promjena pulsa iznosi '+signed(x.pulse,1)+' bpm, a tempa '+signed(x.pace,1)+' s/km.'+
+       (local.fatigue.structured?'':' Promjena može biti dio plana.'));
+   }
+   if(local){
+     const extra=localReading(local);
+     if(extra)lines.push(extra);
+   }
    if(e){
      lines.push('Od '+e.start+'. do '+e.end+'. km '+(e.kind==='pulse'?'puls je porastao za '+fmt(e.pulse,1)+' bpm pri sličnom tempu.':'tempo je bio sporiji za '+fmt(e.pace,1)+' s/km, uz promjenu pulsa od '+signed(e.pulse,1)+' bpm.'));
      if(e.ascent>=3)lines.push('Na tom dijelu bilo je i '+fmt(e.ascent,1)+' m više uspona po kilometru.');
@@ -111,6 +137,10 @@
      else if(!drift?.structured)lines.push('Bez koraka plana ne znamo je li promjena bila namjerna.');
    }
    if(!e&&drift&&drift.tested>=2)lines.push('Na obrađenim kilometrima nema trajnog odstupanja prema početku istog dijela.');
+   if(!series&&!e){
+     const tasks=actual.filter(r=>r.target!=null&&r.pace!=null);
+     if(tasks.length>1)lines.unshift('Unutar 5 s/km od cilja bilo je '+tasks.filter(r=>Math.abs(r.pace!-r.target!)<=5).length+' od '+tasks.length+' ciljanih dionica.');
+   }
    const wind=insight?.halfWind;
    if(wind?.length===4&&wind[2]-wind[0]>=5)lines.push('Čeoni vjetar u drugoj polovici ojačao je za '+fmt(wind[2]-wind[0])+' km/h.');
    const adverse=findings.filter(x=>x.state===2);
@@ -146,6 +176,15 @@
    {:else if finish}Pri sljedećoj dužini usporedi isti završni odsječak, tempo i puls.
    {:else if group?.metric==='paceSecondsPerKm'}Pri sljedećem sličnom trčanju provjeri tempo pri istom pulsu i usporedi uvjete.
    {:else}Pri sljedećem sličnom trčanju provjeri ponavlja li se razlika pulsa pri istom tempu.{/if}</p>
+ {/if}
+ {#if local}
+  <button class="btn" aria-expanded={expanded} onclick={()=>expanded=!expanded}>Unos tijekom treninga i mjerenja · {local.km.length} km</button>
+  {#if expanded}
+   {#key local.activityId}<RunLocal data={local} change={d=>{if(d.activityId===run.id){local=d;refresh++}}}/>{/key}
+   <button class="btn" onclick={()=>refresh++}>Osvježi mjerenja</button>
+  {/if}
+ {:else if failed}
+  <button class="btn" onclick={()=>refresh++}>Ponovi dohvat lokalnih mjerenja</button>
  {/if}
  <RunBrief {run} {group} {days} {demand} {findings} {series} {kilometers} {showRange} {openDiary}/>
  <details>

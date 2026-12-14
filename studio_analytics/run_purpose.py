@@ -235,8 +235,13 @@ def register_purpose(router, core, sections):
             part = repeat_source(sections,report['anchor'],snapshot,source)
             if part is None:
                 raise HTTPException(409,'Prikaz je istekao. Ponovno otvori trening.',headers=_PRIVATE)
+            if getattr(sections,'local',None):
+                sections.local.review(report['anchor'],part)
             return dict(ok=True,activityId=activity_id,day=day,source=source,previous=snapshot,**part)
-        return review(core,sections,report,history=history,retry=retry,baseline=baseline)
+        result = review(core,sections,report,history=history,retry=retry,baseline=baseline)
+        if history is None and getattr(sections,'local',None):
+            sections.local.review(report['anchor'],result)
+        return result
 
     @router.get('/run-structure')
     def structure(response: Response, day: date, activity_id: str = Query(alias='activityId',pattern=_ID)):
