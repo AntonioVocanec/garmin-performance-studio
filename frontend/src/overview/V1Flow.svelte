@@ -143,7 +143,8 @@
 {#snippet destination(w:OverviewWorkout)}
   {#if w.canAnalyse}
     <a class="fl-analysis" href="#run-analysis" data-ana={w.id} onclick={()=>openOverviewAnalysis(w)}>Analiza trčanja <Mark name="arrow" size={15}/></a>
-  {:else if w.id}
+  {/if}
+  {#if w.id}
     <a class="fl-analysis" href="#activity-details" data-activity={w.id} onclick={()=>openOverviewActivity(w)}>Detalji aktivnosti <Mark name="arrow" size={15}/></a>
   {/if}
 {/snippet}
@@ -345,7 +346,7 @@
             <span><b>{e.title}</b>{#if e.description}<small>{e.description}</small>{/if}</span>
             <Mark name="right" size={15}/>
           </button>
-          {#if e.workout}{@render destination(e.workout)}{/if}
+          {#if e.workout}<div class="fl-actions">{@render destination(e.workout)}</div>{/if}
         </div>
       {/each}
     </div>
@@ -420,7 +421,8 @@
 .fl-item:not(:has(~.fl-item:not([hidden]))):before{bottom:auto;height:32px}
 .fl-item:not([hidden]):not(.fl-item:not([hidden])~.fl-item):not(:has(~.fl-item:not([hidden]))):before{display:none}
 .flow .fl-analysis{min-height:39px;font-size:13px;gap:7px;font-weight:630;justify-content:center;color:#d9cfff;padding:6px 10px;background:#987eee15;border-radius:9px}
-.fl-item .fl-analysis{margin-left:98px}
+.fl-actions{display:flex;flex-wrap:wrap;gap:4px;margin-left:98px}
+.fl-actions .fl-analysis{flex:1 1 auto}
 .fl-context{margin-top:14px;padding:12px 16px;border:1px solid #464565;border-radius:14px;background:#161e32}
 .fl-context .fl-title{flex-wrap:nowrap;gap:6px}
 .fl-context .fl-title b{font-size:16px;letter-spacing:-.025em}
@@ -449,7 +451,7 @@
   .fl-event b{font-size:14px}
   .fl-event time,.fl-event small{font-size:12px}
   .fl-item:before{left:59px}
-  .fl-item .fl-analysis{margin-left:80px}
+  .fl-actions{margin-left:80px}
 }
 @container(max-width:350px){
   .fl-metric span :global(svg),.fl-event>:global(svg),.fl-reset :global(svg){display:none}

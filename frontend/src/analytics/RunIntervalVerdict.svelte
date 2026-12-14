@@ -59,6 +59,11 @@
  const labels=['Niži','Srednji','Viši'];
 </script>
 
+{#snippet coverage()}
+ {#if task.chosen.length&&task.chosen.length<series.work.length}
+  <small>Zaključak o tempu obuhvaća {task.chosen.length} od {series.work.length} dionica. Izvan odabira · {series.work.length-task.chosen.length}.</small>
+ {/if}
+{/snippet}
 {#if choices.length>1}
  <label class="picker">Zadatak za zaključak
   <select value={group} onchange={e=>choose(Number(e.currentTarget.value))}>
@@ -72,28 +77,29 @@
 {/if}
 <div class="verdict" aria-live="polite">
  <h3>{title}</h3>
- {#if task.chosen.length&&task.chosen.length<series.work.length}
-  <small>Zaključak o tempu obuhvaća {task.chosen.length} od {series.work.length} dionica. Izvan odabira · {series.work.length-task.chosen.length}.</small>
- {/if}
  {#if stats&&task.focus}
-  <p>{#if easy.length}Brže od plana za više od 5 s/km · {easy.filter(x=>x.pace<x.target!-5).length} od {easy.length} lakših dionica. {/if}{#if task.sets>1}Odabrani prijelaz · {formatPace(task.focus[0].easyGoal)} → {formatPace(task.focus[0].goal)} min/km. {/if}
   {#if test?.total}
-   Kad si lakši dio trčao brže od plana, puls nakon {cutoff} sljedeće brze dionice bio je <b>{pulse(test.total.end)}</b> nego kad si se držao plana ({test.total.a} prema {test.total.b}).
-   Na početku je bio <b>{pulse(test.total.start)}</b>. Razlika u promjeni pulsa do {cutoff} iznosi <b>{signed(test.total.rise)} bpm</b>.
+   <p class="result">Nakon bržeg oporavka puls je na početku brze dionice bio <b>{pulse(test.total.start)}</b>, a nakon {cutoff} <b>{pulse(test.total.end)}</b> u odnosu na oporavak po planu.</p>
+   <small>{test.total.a} prema {test.total.b} prijelaza · razlika u promjeni pulsa <b>{signed(test.total.rise)} bpm</b>.</small>
   {:else}
-   Za usporedbu pulsa na {cutoff} nakon bržeg i ciljanog oporavka nema dviju potpunih skupina.
-  {/if}
-  {#if stats.byTime[mark]!=null}
-   U zadnja {stats.n} prijelaza puls na {cutoff} bio je <b>{pulse(stats.byTime[mark]!)}</b> nego u prva {stats.n}.
+   <p>Za usporedbu pulsa na {cutoff} nakon bržeg i ciljanog oporavka nema dviju potpunih skupina.</p>
   {/if}
   {#if stats.earlyOnly&&stats.fastCount}
-   Svi oporavci u cilju bili su u prvoj polovici. Ne možemo razdvojiti učinak tempa oporavka od dotadašnjeg napora.
-  {:else if test?.total}Razlika ne dokazuje učinak tempa oporavka.{/if}</p>
-  {#if test?.total}
-   {#if test.unstable}<small>Smjer razlike ovisi o odabiru prijelaza. Oporavak nije moguće izdvojiti kao razlog.</small>
-   {:else if !stats.earlyOnly&&(!test.early||!test.late||!test.matched)}<small>Nemamo obje skupine u svakom dijelu serije uz sličan prethodni rad.</small>{/if}
-   <details class="robust">
-    <summary>Koliko je usporedba pouzdana? · {test.unstable?'smjer se mijenja':!test.early||!test.late||!test.matched||test.fragile?'ograničen uzorak':'oba dijela serije'}</summary>
+   <small>Svi oporavci po planu bili su u prvoj polovici. Ne možemo razdvojiti utjecaj oporavka i dotadašnjeg napora.</small>
+  {:else if test?.total}
+   <small>{test.unstable?'Smjer razlike ovisi o odabiru prijelaza.':test.tied?'Dio usporedbi ne pokazuje razliku.':'Razlika ne dokazuje učinak tempa oporavka.'}</small>
+  {/if}
+  <p class="next">Sljedeći put drži oporavak na {formatPace(task.focus[0].easyGoal)} min/km u obje polovice pa usporedi puls na početku i nakon {cutoff}.</p>
+  <details class="robust">
+   <summary>Koliko je usporedba pouzdana? · {test?.unstable?'smjer se mijenja':test?.tied?'razlika nije postojana':!test?.early||!test.late||!test.matched||test.fragile?'ograničen uzorak':'oba dijela serije'}</summary>
+   {@render coverage()}
+   <p>{#if easy.length}Brže od plana za više od 5 s/km · {easy.filter(x=>x.pace<x.target!-5).length} od {easy.length} lakših dionica. {/if}{#if task.sets>1}Odabrani prijelaz · {formatPace(task.focus[0].easyGoal)} → {formatPace(task.focus[0].goal)} min/km. {/if}</p>
+   {#if stats.byTime[mark]!=null}
+    U zadnja {stats.n} prijelaza puls na {cutoff} bio je <b>{pulse(stats.byTime[mark]!)}</b> nego u prva {stats.n}.
+   {/if}
+   {#if test?.total}
+    <small>Razlika u promjeni pulsa do {cutoff} iznosi {signed(test.total.rise)} bpm.</small>
+    {#if !test.early||!test.late||!test.matched}<small>Nemamo obje skupine u svakom dijelu serije uz sličan prethodni rad.</small>{/if}
     <small>Razlika pulsa na {cutoff} nakon bržeg i ciljanog oporavka. Za promjenu prvo oduzimamo početni puls u svakoj dionici pa uspoređujemo medijane. Izostavljeno zbog trajanja ili pulsa · {test.missing}.</small>
     {#each [test.early,test.late,test.matched] as part,i}
      <small>{i===2?'Sličan rad':(i?'Zadnjih ':'Prvih ')+test.half} · {part?signed(part.end)+' bpm ('+part.a+' prema '+part.b+')':'nema obiju skupina'}</small>
@@ -101,8 +107,8 @@
     <small>Prethodno vrijeme rada razlikovalo se za {signed(test.total.work,1)} s. Za sličan rad tražimo drugu skupinu unutar 10 % i vremena i udaljenosti rada. Kod neparnog broja prijelaza srednji izostavljamo iz polovica.</small>
     {#if test.range}<small>Bez po jednog prijelaza · {signed(test.range[0])} do {signed(test.range[1])} bpm. Bez najvećeg odstupanja od medijana · {test.trimmed?signed(test.trimmed.end)+' bpm':'nedovoljno podataka'}.</small>{/if}
     {#if test.fragile}<small>Uklanjanjem jednog prijelaza nestaje cijela skupina.</small>{/if}
-   </details>
-  {/if}
+   {/if}
+  </details>
   {#if checked}
    <RunPositionAudit links={task.focus} {history} {day} {series} point={mark===1?30:60} choose={showLap}/>
   {/if}
@@ -118,12 +124,13 @@
   {#if effort.rest} Odmori ukupno {fmt(effort.rest/60)} min.{/if}
   </p>
  {/if}
- {#if task.focus}
-   <p class="next">Sljedeći put usporedi puls na početku i nakon {cutoff} uz planirani oporavak od {formatPace(task.focus[0].easyGoal)} min/km u oba dijela serije.</p>
- {:else if task.run?.band==='slow'}
+ {#if !task.focus}
+  {@render coverage()}
+  {#if task.run?.band==='slow'}
    <p class="next">Na sljedećoj istoj seriji provjeri počinje li usporavanje ponovno kod ponavljanja #{task.run.start}.</p>
- {:else if series.protocol}
+  {:else if series.protocol}
    <p class="next">Na sljedećem istom zadatku usporedi tempo i puls na ponavljanju #{lap.number}.</p>
+  {/if}
  {/if}
  {@render factors()}
  {#if conditions}<p class="route">{conditions}</p>{/if}
@@ -203,8 +210,9 @@
  {/if}
 {/if}
 <style>
+ .result{font-size:var(--text-detail)}
  .next{color:var(--mint);font-size:var(--text-detail)}
- .robust{font-size:var(--text-detail);line-height:1.55}
+ .robust{margin-top:.55rem;font-size:var(--text-detail);line-height:1.55}
  .picker,.readiness{display:grid;gap:.45rem;margin:.5rem 0;font-size:var(--text-detail)}
  .picker select{width:100%;min-width:0;max-width:100%}
  .readiness{border-top:1px solid var(--line);padding-top:.6rem}

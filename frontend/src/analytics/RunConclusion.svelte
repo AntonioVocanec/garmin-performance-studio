@@ -21,6 +21,14 @@
  const id=$derived(String(run.id)),day=$derived(run.date);
  let review=$state.raw<Review|null>(null),loading=$state(false),failed=$state(false),retry=$state(0);
  let sent=0;
+ let blocked=$state(0),reason=$state('');
+ function retain(result:Review){
+   stale=true;
+   const s=result.series;
+   const status=!s?result.sourceStatus:!s.protocol?s.planState:s.chartState;
+   reason=sourceMessages[status??'']??'';
+   blocked=Math.max(result.retryAfter??0,s?.retryAfter?.plan??0,s?.retryAfter?.pulse??0);
+ }
  let version=$state(0),replaced=$state(false),stale=$state(false);
  function shape(s:Series){
    return JSON.stringify([s.protocol,s.work.map(r=>[r.number,r.meters,r.seconds,r.target,r.planned,r.unit])]);
@@ -37,7 +45,7 @@
    const force=retry>0&&retry!==sent;
    sent=retry;
    const previous=untrack(()=>review);
-   loading=false;failed=false;stale=false;
+   loading=false;failed=false;stale=false;blocked=0;reason='';
    if(!previous?.series||previous.day!==day||previous.activityId!==id||!outdoor)review=null;
    if(!outdoor||!/^\d+$/.test(id))return;
    const ctrl=new AbortController(),key=id,end=day;
@@ -47,14 +55,16 @@
      if(!result.ok||result.activityId!==key||result.day!==end||!Array.isArray(result.actual)||
         !Array.isArray(result.plan)||result.finish?.pair&&result.finish.pair.day>=end)throw Error();
      const current=review?.series;
+     // A late response must not undo a successful manual repair.
+     if(current&&current!==previous?.series)return;
      if(current&&result.series&&result.food){
-       // A late background response must not undo a successful manual repair.
-       if(current!==previous?.series&&!force)return;
-       if(current.protocol&&!result.series.protocol&&result.series.planState!=='mismatch'){stale=true;return}
+       const lostPlan=current.protocol&&!result.series.protocol&&result.series.planState!=='mismatch';
+       const lostPulse=current.chartState==='ready'&&result.series.chartState==='limited'&&shape(current)===shape(result.series);
+       if(lostPlan||lostPulse){retain(result);return}
        if(shape(current)!==shape(result.series)){version++;replaced=true}
        else replaced=false;
      }else if(current&&!result.actual.length&&result.sourceStatus!=='none'){
-       stale=true;return;
+       retain(result);return;
      }
      review=result;
    }).catch(()=>{if(!ctrl.signal.aborted)failed=true}).finally(()=>{if(!ctrl.signal.aborted)loading=false});
@@ -62,7 +72,7 @@
  });
  let wait=$state(0);
  $effect(()=>{
-   const seconds=review?.retryAfter??0;
+   const seconds=stale?blocked:review?.retryAfter??0;
    wait=seconds;
    if(!seconds)return;
    const until=Date.now()+seconds*1000;
@@ -104,10 +114,14 @@
  {/if}
  {#if review?.series&&review.food}
   {#if replaced}<small role="status">Promijenio se raspored dionica. Odabir je vraćen na početak.</small>{/if}
-  {#if failed||stale}<small role="status">Obnova nije uspjela. Zadržan je prethodni prikaz.</small><button class="btn" onclick={()=>retry++}>Ponovi obnovu</button>{/if}
+  {#if failed||stale}
+   <small role="status">Obnova nije uspjela. {reason} Zadržan je prethodni prikaz.</small>
+   {#if wait}<small>Ponovni pokušaj za {wait} s.</small>{/if}
+   <button class="btn" disabled={wait>0||loading} onclick={()=>retry++}>Ponovi obnovu</button>
+  {/if}
   {#key version}
-  <RunRepeats {factors} diaries={review.diaries} series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
-    reload={()=>retry++} apply={(series,actual)=>{if(review)review={...review,series,actual}}}/>
+  <RunRepeats blocked={stale?wait:0} {factors} diaries={review.diaries} series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
+    reload={()=>retry++} apply={(series,actual)=>{if(review){review={...review,series,actual};stale=false;failed=false}}}/>
   {/key}
  {/if}
  {#if !review?.series}{@render factors()}{/if}
@@ -183,9 +197,9 @@
     </div>
    {/each}
   </details>
- {:else if failed}
+ {:else if failed&&!review?.series}
   <small>Detalji izvedbe nisu dostupni. <button class="btn" onclick={()=>retry++}>Ponovi dohvat blokova</button></small>
- {:else if review}
+ {:else if review&&!review.series}
   <small>{sourceMessages[review.sourceStatus??'none']??'Prijelazi nisu potvrđeni.'} Planirane granice nisu potvrda prijelaza.</small>
   {#if wait}<small>Ponovni pokušaj za {wait} s.</small>{/if}
   {#if review.sourceStatus&&review.sourceStatus!=='none'&&review.sourceStatus!=='missing'}<button class="btn" disabled={wait>0} onclick={()=>retry++}>Ponovi dohvat blokova</button>{/if}

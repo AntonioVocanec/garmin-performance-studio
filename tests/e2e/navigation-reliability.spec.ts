@@ -62,15 +62,6 @@ test('retrying a failed dashboard module starts a new document on today', async 
 
 test('closed reports download only when opened and mount just once',async ({page}) => {
   await mockDashboardApi(page);
-  await page.addInitScript(() => {
-    const signals: AbortSignal[] = [];
-    Object.assign(window, {reportSignals: signals});
-    const add = window.addEventListener;
-    window.addEventListener = function(type: string, listener: any, options?: any) {
-      if (type === 'dashboard:lab-panel' && options?.signal) signals.push(options.signal);
-      return add.call(window, type, listener, options);
-    };
-  });
   const assets: string[] = [];
   page.on('request',req=>assets.push(new URL(req.url()).pathname));
   await page.goto('/#nutrition-overview');
@@ -83,15 +74,26 @@ test('closed reports download only when opened and mount just once',async ({page
   await expect.poll(()=>comparisonAssets().filter(a=>a.endsWith('.js')).length).toBe(1);
   await page.locator('#dashboard-tab-overview').click();
   expect(assets.filter(a=>a.includes('/HealthHistory-'))).toHaveLength(0);
-  await page.locator('details.ov-more:has(#daily-signals) > summary').click();
-  await page.locator('#daily-signals a[href="#lab-recovery-panel-baseline"]').first().click();
-  await expect(page.locator('#health-history-panel')).toBeVisible();
+  const history=page.locator('dialog.v1-history');
+  const hrv=page.locator('.v1 [data-health="hrv"]');
+  const openHistory=async()=>{
+    const request=page.waitForRequest(r=>r.url().includes('/analytics/health?')&&new URL(r.url()).searchParams.get('metrics')==='hrv');
+    await hrv.click();
+    await expect(history).toBeVisible();
+    const span=history.locator('[data-hx-span="7"]');
+    if(await span.getAttribute('aria-pressed')!=='true')await span.click();
+    await request;
+    await expect(history).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(history).toBeHidden();
+  };
+  await openHistory();
   await page.locator('#dashboard-tab-performance').click();
+  await expect(page.locator('#run-comparison-root').getByText(/Odaberi trčanje za usporedbu s prethodnim treninzima/)).toHaveCount(1);
   await page.locator('#dashboard-tab-overview').click();
-  await expect(page.locator('#health-history-panel')).toHaveCount(1);
-  expect(assets.filter(a=>a.includes('/HealthHistory-'))).toHaveLength(1);
+  await openHistory();
+  expect(assets.filter(a=>a.includes('/HealthHistory-'))).toHaveLength(0);
   expect(comparisonAssets()).toHaveLength(new Set(comparisonAssets()).size);
-  expect(await page.evaluate(()=>(window as Window & {reportSignals:AbortSignal[]}).reportSignals.map(s=>s.aborted))).toEqual([true]);
 });
 
 test('HTTP timeout on the selected day can be retried in the same tab',async ({page}) => {

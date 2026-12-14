@@ -208,8 +208,16 @@ export function overviewTraining(payload: DashboardPayload, today = zagrebToday(
   const daily = Array.isArray(n.activitiesOnDate) ? rows(n.activitiesOnDate) : recent;
   const activities = available && source?.count !== 0 ? daily.filter(r => dayOf(r.date) === date).map(workout) : [];
   const runs = activities.filter(r => r.isRun);
-  const latestRun = available && source?.count !== 0 ? runs.find(r => r.canAnalyse)
-    ?? recent.filter(r => dayOf(r.date) < date).map(workout).find(r => r.canAnalyse) ?? null : null;
+  // The archive need not be sorted and can include activities after the selected day.
+  function latest(items:OverviewWorkout[]) {
+    let result:OverviewWorkout|null=null;
+    for(const item of items) {
+      if(item.canAnalyse && (!result || item.date>result.date || (item.date===result.date && item.time>result.time))) result=item;
+    }
+    return result;
+  }
+  const latestRun = available && source?.count !== 0 ? latest(runs)
+    ?? latest(recent.filter(r => dayOf(r.date) < date).map(workout)) : null;
   const actualKm = !available || partial ? null : runs.length ? sumKm(runs) : 0;
   const training = row(n.training);
   const count = source?.count === 0 ? 0 : value(training.runCount7d);

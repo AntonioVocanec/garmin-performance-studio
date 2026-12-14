@@ -591,11 +591,15 @@ test('limited plan waits for retry and resumes the saved comparison without poll
  await expect(s).toContainText('Privremeno ograničenje');
  const resume=s.getByText('Nastavi provjeru spremljenog para');
  await expect(resume).toBeDisabled();
+ await expect(s.locator('.availability')).toContainText('Plan · pokušaj za 2 s');
+ await s.getByRole('button',{name:'Otvori izvore'}).click();
+ await expect(s.locator('.sources summary')).toBeFocused();
  await page.clock.setFixedTime(new Date(day+'T12:00:05Z'));
  await expect(resume).toBeEnabled();
  expect(queries).toEqual(['read']);
  await resume.click();
  await expect(s).toContainText('Raspored odgovara.');
+ await expect(s.locator('.availability')).toHaveCount(0);
  await expect(s.getByLabel('Odaberi ponavljanje')).toHaveValue('2');
  expect(queries).toEqual(['read','plan','303']);
 });
@@ -816,4 +820,56 @@ test('missing first graph and aborted graph requests remain visible after retry'
  await expect(pane).toContainText('bez rezultata 1 · prekinuto 1 · ograničeno 1');
  await pane.getByText('Ponovi dohvat dionica').click();
  await expect(pane).toContainText('bez rezultata 2 · prekinuto 1 · ograničeno 2');
+});
+
+test('rate limited refresh retains the selected lap and gates full and individual retries',async({page})=>{
+ const work=Array.from({length:4},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:245,pulse:149,
+    rest:null,drop:null,target:240,planned:400,startHR:145,hr30:151,hr60:155,endHR:159}));
+ const ready={snapshot:'d'.repeat(32),work,trends:[],planState:'ready',chartState:'ready',protocol:['test']};
+ const limited={...ready,planState:'limited',chartState:'limited',retryAfter:{plan:2,pulse:6},protocol:null};
+ const calls:string[]=[];
+ await page.route('**/api/analytics/run-review?**',route=>{
+   const args=new URL(route.request().url()).searchParams;
+   calls.push(args.has('retry')?'retry':'read');
+   return route.fulfill({json:{ok:true,day,activityId,series:calls.length===2?limited:ready,actual:[],plan:[],food:{grams:300}}});
+ });
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ const pick=s.getByLabel('Odaberi ponavljanje');
+ await pick.selectOption('2');
+ await page.route('**/api/dashboard**',r=>r.fulfill({json:{...dashboardPayload(day),generatedAt:day+'T09:00:01Z'}}));
+ await page.locator('#refresh').click();
+ const retry=panel.getByRole('button',{name:'Ponovi obnovu'});
+ await expect(retry).toBeDisabled();
+ await expect(panel).toContainText('Privremeno ograničenje broja zahtjeva.');
+ await s.locator('.sources summary').click();
+ await expect(s.getByText('Ponovi dohvat pulsa')).toBeDisabled();
+ await page.clock.setFixedTime(new Date(day+'T12:00:03Z'));
+ await expect(panel).toContainText('Ponovni pokušaj za 3 s');
+ await expect(retry).toBeDisabled();
+ await expect(pick).toHaveValue('2');
+ await page.clock.setFixedTime(new Date(day+'T12:00:07Z'));
+ await expect(retry).toBeEnabled();
+ expect(calls).toEqual(['read','read']);
+ await retry.click();
+ await expect(panel).not.toContainText('Obnova nije uspjela');
+ await expect(pick).toHaveValue('2');
+ await expect.poll(()=>calls).toEqual(['read','read','retry']);
+});
+
+test('a tie in a smaller group is distinct from a reversed pulse difference',async()=>{
+ const {recoveryTest,sensitivity}=await import('../../frontend/src/lib/runStability');
+ expect(sensitivity([0,0,2])).toMatchObject({changes:false,min:0,max:1});
+ expect(sensitivity([-2,0,2])).toMatchObject({changes:true,min:-1,max:1});
+ const work=Array.from({length:8},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:245,pulse:149,
+   rest:null,drop:null,target:240,planned:400}));
+ function sample(first:number){
+  const rows=[first,150,160,150].map((hr60,i)=>({fast:2*i+2,easy:2*i+1,off:i%2?0:-7,hr60,nextStart:141,
+    nextOff:0,nextPace:240,nextPulse:151,goal:240,unit:'DISTANCE',length:400,easyGoal:290,
+    easyLength:400,easyUnit:'DISTANCE',start:140,end:142}));
+  return recoveryTest(rows,work,rows,60);
+ }
+ expect(sample(150)).toMatchObject({total:{end:5},early:{end:0},unstable:false,tied:true});
+ expect(sample(148)).toMatchObject({total:{end:4},early:{end:-2},unstable:true});
+ expect(sample(152)).toMatchObject({total:{end:6},early:{end:2},unstable:false,tied:false});
 });

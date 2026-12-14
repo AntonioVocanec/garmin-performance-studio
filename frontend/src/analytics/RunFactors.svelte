@@ -14,14 +14,14 @@
  const stability=$derived(dayTest(group,run,food));
  const flip=$derived(!!finish?.pair&&!!finish.wide&&
    (finish.pair.pulse*finish.wide.pulse<0||finish.pair.pace*finish.wide.pace<0));
- const labels=['Nedovoljno podataka','Uobičajeno','Mogući čimbenik','Ponavljajući osobni obrazac','Proturječni rezultati','Izmjereno'];
+ const labels=['Nedovoljno podataka','Uobičajeno','Mogući čimbenik','Ponavljajući osobni obrazac','Proturječni rezultati','Izmjereno','Razlika nije postojana'];
  const findings=$derived.by(()=>{
    const items:{title:string;state:number;detail:string}[]=[];
    function add(title:string,state:number,detail:string){items.push({title,state,detail})}
    const s=stability;
    if(s?.check){
      const c=s.check;
-     add('Cijela trčanja',s.conflict?4:5,
+     add('Cijela trčanja',s.conflict?4:s.tied?6:5,
        'Ista namjena · '+s.n+' datuma. Bez po jednog datuma razlika iznosi '+signed(c.min)+' do '+signed(c.max)+' '+s.unit+
        '. Bez najvećeg odstupanja · '+signed(c.trimmed)+' '+s.unit+'. '+
        (s.strict?'Samo potpuni dnevnici UH · '+signed(s.strict.center)+' '+s.unit+' ('+s.full+').':'Nema dovoljno potpunih dnevnika za dodatnu provjeru.'));
@@ -72,7 +72,7 @@
      return h==null||r.date>=run.date?[]:[h];
    });
    add('Teren',up==null?0:5,up==null?'Nema pouzdane visine.':'Uspon '+fmt(up)+' m'+(climbs.length>=3&&run.elevationGain!=null?' · prema drugim trčanjima razlika Garminova uspona '+signed(run.elevationGain-median(climbs),1)+' m.':'.'));
-   const priority=[4,2,3,1,5,0];
+   const priority=[4,2,3,6,1,5,0];
    return items.sort((a,b)=>priority.indexOf(a.state)-priority.indexOf(b.state));
  });
  const first=$derived(findings[0]);
@@ -84,6 +84,7 @@
  {#if !series}
   <p class="next">{#if flip}Pri sljedećoj provjeri usporedi završnicu s istim zadatkom i sličnim tempom.
    {:else if stability?.conflict}Provjeri koji datumi mijenjaju smjer razlike prije nego što je povežeš s prehranom.
+   {:else if stability?.tied}Dio usporedbi ne pokazuje razliku. Provjeri ponavlja li se na sljedećem sličnom trčanju.
    {:else if completeIntake(food,'carbs')==null}Provjeri dnevnik dana prije trčanja. Bez potpunog zapisa nije moguće procijeniti ulogu UH.
    {:else if finish}Pri sljedećoj dužini usporedi isti završni odsječak, tempo i puls.
    {:else if group?.metric==='paceSecondsPerKm'}Pri sljedećem sličnom trčanju provjeri tempo pri istom pulsu i usporedi uvjete.

@@ -45,7 +45,7 @@
    opened=true;void load($watched.id);
   }
  });
- let {factors,diaries,series,food,id,day,known,openDiary,apply,reload}:{factors:import('svelte').Snippet;diaries?:DiaryCandidate[];apply:(s:Series,a:Actual[])=>void;reload:()=>void;series:Series;food:Fuel;id:string;day:string;known:boolean;openDiary:(d:string)=>void}=$props();
+ let {blocked,factors,diaries,series,food,id,day,known,openDiary,apply,reload}:{blocked:number;factors:import('svelte').Snippet;diaries?:DiaryCandidate[];apply:(s:Series,a:Actual[])=>void;reload:()=>void;series:Series;food:Fuel;id:string;day:string;known:boolean;openDiary:(d:string)=>void}=$props();
  let index=$state(0),mode=$state('pace'),group=$state(-1);
  let page=$state(-1),history=$state.raw<Earlier[]>([]),loading=$state(false),failed=$state(false),more=$state(false);
  let earlierId=$state(''),ctrl:AbortController|undefined;
@@ -57,12 +57,13 @@
  let terrain=$state.raw<Terrain[]>([]),reading=$state<Part|null>(null),notice=$state(''),expired=$state(false);
  let sourceCtrl:AbortController|undefined;
  const profile=$derived(terrain[lap.number-1]);
+ let sources=$state<HTMLElement>();
  let sourcesOpen=$state(untrack(()=>series.planState!=='ready'||series.chartState!=='ready'));
  function percent(x?:number|null){return x==null?'—':fmt(100*x,1)+' %'}
  const resumable=$derived(known&&$watched&&$watched.day<day&&shift(day,-90)<=$watched.day);
  let waits=$state({plan:0,pulse:0});
  let now=$state(Date.now());
- const remaining=(part:'plan'|'pulse')=>Math.max(0,Math.ceil((waits[part]-now)/1000));
+ const remaining=(part:'plan'|'pulse')=>Math.max(blocked,0,Math.ceil((waits[part]-now)/1000));
  function postpone(part:'plan'|'pulse',delay?:number|null){
     now=Date.now(); waits[part]=now+(delay??0)*1000;
  }
@@ -130,7 +131,7 @@
  }
  const incomplete=$derived(series.work.filter(r=>(r.seconds>=30&&r.hr30==null)||(r.seconds>=60&&r.hr60==null)).length);
  async function refreshPart(source:Part){
-   if(reading||loading||!series.snapshot)return;
+   if(reading||loading||!series.snapshot||expired||source!=='terrain'&&remaining(source))return;
    const snapshot=series.snapshot,c=sourceCtrl=new AbortController();
    reading=source;notice='';
    try{
@@ -169,14 +170,17 @@
    }finally{if(!c.signal.aborted)reading=null}
  }
  onDestroy(()=>sourceCtrl?.abort());
- let lastSnapshot=untrack(()=>series.snapshot);
+ let lastSeries=untrack(()=>series);
  $effect(()=>{
-   const token=series.snapshot;
-   if(token!==lastSnapshot){
-     lastSnapshot=token;
-     expired=false;
-     untrack(()=>{postpone('plan',series.retryAfter?.plan);postpone('pulse',series.retryAfter?.pulse)});
-   }
+   if(series===lastSeries)return;
+   if(series.snapshot!==lastSeries.snapshot)expired=false;
+   lastSeries=series;
+   untrack(()=>{
+     for(const part of ['plan','pulse'] as const){
+       const delay=series.retryAfter?.[part];
+       if(delay)postpone(part,delay);
+     }
+   });
  });
  const currentHistory=$derived(diaries?history.flatMap(r=>{
    const fresh=diaries.find(d=>d.id===r.id&&d.day===r.day);
@@ -211,7 +215,7 @@
    return (high===low?55:16+80*(mode==='pace'?high-n:n-low)/(high-low))+'%';
  }
  async function load(baseline?:string,repeat=false){
-   if(loading||reading)return;
+   if(loading||reading||expired)return;
    loading=true;failed=false;lastAttempt=baseline;
    priorNotice='';
    const c=ctrl=new AbortController();
@@ -242,6 +246,19 @@
  onDestroy(()=>ctrl?.abort());
 </script>
 <section aria-label="Analiza intervala">
+ {#if series.snapshot&&!expired&&!blocked&&(series.planState==='limited'||series.chartState==='limited'||remaining('plan')||remaining('pulse'))}
+  <div class="availability">
+   <b>Garmin · privremeno ograničenje</b>
+   {#each ['plan','pulse'] as part}
+    {@const state=part==='plan'?series.planState:series.chartState}
+    {@const seconds=remaining(part==='plan'?'plan':'pulse')}
+    {#if state==='limited'||seconds}
+     <span>{part==='plan'?'Plan':'Puls'} · {seconds?'pokušaj za '+seconds+' s':'možeš ponoviti dohvat'}</span>
+    {/if}
+   {/each}
+   <button class="btn" onclick={async()=>{sourcesOpen=true;await tick();sources?.focus();sources?.scrollIntoView({block:'center'})}}>Otvori izvore</button>
+  </div>
+ {/if}
  <RunIntervalVerdict {factors} {diaries} {showLap} {group} choose={i=>{group=i;index=0}} {terrain} {series} {food} history={currentHistory} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
    loading={loading||!!reading||expired} {search} {openDiary}/>
  {#if resumable&&!series.protocol&&series.snapshot&&!expired}
@@ -281,7 +298,7 @@
  {#if series.links?.length}<RunTransitions links={series.links} {matching} {more} select={showLap}/>{/if}
  {#if series.snapshot}
   <details class="sources" bind:open={sourcesOpen}>
-   <summary>Izvori i uvjeti po ponavljanju</summary>
+   <summary bind:this={sources}>Izvori i uvjeti po ponavljanju</summary>
    {#each ['plan','pulse'] as part}
     {@const state=part==='plan'?series.planState:series.chartState}
     {@const seconds=remaining(part==='plan'?'plan':'pulse')}
@@ -384,7 +401,7 @@
   {:else}
    <small>Tražimo jednak redoslijed, duljinu ili trajanje, ciljeve i odmore. Različite serije ostaju izvan usporedbe. Odaberi broj ponavljanja iznad za usporedbu na istom mjestu u seriji.</small>
    {#if priorOnly}<small>Provjera spremljene serije. {currentHistory.length?'':'Usporedna serija više nije dostupna s istom namjenom.'}</small>
-    <button class="btn" disabled={loading||!!reading} onclick={()=>{priorOnly=false;page=-1;history=[];earlierId='';void load()}}>Pregledaj sve serije</button>
+    <button class="btn" disabled={loading||!!reading||expired} onclick={()=>{priorOnly=false;page=-1;history=[];earlierId='';void load()}}>Pregledaj sve serije</button>
    {/if}
    {#if page>=0}
     <p>Jednak raspored · {matching.length} od {currentHistory.length} pregledanih.</p>
@@ -421,11 +438,13 @@
     {/if}
    {/if}
    {#if failed}<small>Provjera nije uspjela. Ponovi dohvat.</small>{/if}
-   {#if (page<0||more)&&!(failed&&lastAttempt&&$watched)}<button class="btn" disabled={loading||!!reading} onclick={()=>load()}>{loading?'Učitavam…':page<0?'Pronađi ranije serije':'Učitaj još serija'}</button>{/if}
+   {#if (page<0||more)&&!(failed&&lastAttempt&&$watched)}<button class="btn" disabled={loading||!!reading||expired} onclick={()=>load()}>{loading?'Učitavam…':page<0?'Pronađi ranije serije':'Učitaj još serija'}</button>{/if}
   {/if}
  </details>
 </section>
 <style>
+ .availability{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .8rem;font-size:var(--text-detail);padding:.5rem 0}
+ .availability b{width:100%;color:var(--cyan)}
  .prior-source{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;justify-content:space-between;padding:.5rem 0}
  .sources{border-block:1px solid var(--line);font-size:var(--text-detail)}
  .marks{display:grid;grid-template-columns:repeat(4,1fr);margin:.5rem 0;text-align:center;background:var(--surface);border-radius:8px;padding:.5rem 0}

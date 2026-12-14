@@ -10,7 +10,8 @@ async function analysisApi(page:Page, date:string, runs:Record<string,unknown>[]
   const context = {metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},
     previousTraining:{date:food.date,load:null,activityCoverage:false,activityCount:0}};
   const workouts = runs.map(run => ({
-    run:{...run,date,rpe:null},groups:[],mixed:false,verdict:'unavailable',
+    run:{...run,date,rpe:null,review:run.id==='1004'
+      ? {rpe:7,feel:75,rpeSource:'Garmin',feelSource:'Garmin'} : null},groups:[],mixed:false,verdict:'unavailable',
   }));
   const requested:string[] = [];
   await page.route('**/api/analytics/training-nutrition?**', r => {
@@ -36,6 +37,8 @@ test('Overview opens the chosen second run in Analysis on the first click and ch
   const activities = [sauna,...twoRuns];
   Object.assign(data.normalized,{activity:sauna,activities,activitiesOnDate:activities});
   await page.route('**/api/dashboard?**', r => r.fulfill({json:data}));
+  const reviews:string[]=[];
+  page.on('request',req=>{if(req.url().includes('activity-review/'))reviews.push(req.method())});
   const requested = await analysisApi(page,date,twoRuns);
   const conditions:string[] = [];
   await page.route('**/api/activities/*/conditions', r => {
@@ -45,19 +48,24 @@ test('Overview opens the chosen second run in Analysis on the first click and ch
       weather:{status:'unavailable'},wind:{status:'unavailable'}}});
   });
 
-  await page.goto('/?pregled=dan');
-  const sessions = page.locator('#day-studio .ov-session');
+  await page.goto('/');
+  const sessions = page.locator('.fl-list .fl-item');
   const second = sessions.filter({hasText:'Jutarnje trčanje'});
   const first = sessions.filter({hasText:'Popodnevno trčanje'});
   const analysis = 'a[href="#run-analysis"]';
   const details = 'a[href="#activity-details"]';
   await expect(sessions.locator(analysis)).toHaveCount(2);
+  await expect(sessions.filter({hasText:'Sauna'}).locator(details)).toHaveCount(1);
   await expect(sessions.filter({hasText:'Sauna'}).locator(analysis)).toHaveCount(0);
   expect(requested).toEqual([]);
   await second.locator(analysis).click();
   await expect(page).toHaveURL(/#run-analysis$/);
   const selected = page.locator('#run-analysis').getByRole('combobox',{name:'Odaberi trčanje'});
   await expect(selected).toHaveValue('1004');
+  const rating=page.locator('#run-analysis .run-details').first();
+  await expect(rating).toContainText('7/10');
+  await expect(rating).toContainText('Snažno');
+  await expect(rating).not.toContainText('ručno');
   await expect(page.locator('#date')).toHaveValue(date);
   await expect.poll(() => conditions.at(-1)).toBe('1004');
   expect(requested).toEqual([date]);
@@ -65,6 +73,8 @@ test('Overview opens the chosen second run in Analysis on the first click and ch
   await page.goBack();
   await first.locator(analysis).click();
   await expect(selected).toHaveValue('1001');
+  await expect(page.locator('#run-analysis .run-details')).toHaveCount(0);
+  expect(reviews).toEqual([]);
   await expect.poll(() => conditions.at(-1)).toBe('1001');
   await page.goBack();
   await second.locator(details).click();
@@ -87,14 +97,14 @@ test('Overview rest day opens the latest run on its own date without borrowing r
   await page.route('**/api/dashboard?**', r => {
     const day = new URL(r.request().url()).searchParams.get('date')!;
     const payload = dashboardPayload(day);
-    Object.assign(payload.normalized,{activity:run,activities:[run],activitiesOnDate:day === date ? [run] : []});
+    Object.assign(payload.normalized,{activity:run,activities:[{...run,id:'1001',date:date+'T06:00:00'},run],activitiesOnDate:day === date ? [run] : []});
     return r.fulfill({json:payload});
   });
   const requested = await analysisApi(page,date,[{...run,id:'1001',name:'Rano trčanje'},run]);
-  await page.goto('/?pregled=dan');
+  await page.goto('/');
   await expect(page.locator('#date')).toHaveValue('2026-11-01');
-  await expect(page.locator('#day-studio .ov-session')).toHaveCount(0);
-  await page.locator('#day-studio').getByRole('link',{name:/Analiza zadnjeg trčanja/}).click();
+  await expect(page.locator('.fl-list [data-ana]')).toHaveCount(0);
+  await page.locator('#day-runna').getByRole('link',{name:/Analiza zadnjeg trčanja/}).click();
   await expect(page).toHaveURL(/#run-analysis$/);
   await expect(page.locator('#date')).toHaveValue(date);
   await expect(page.locator('#run-analysis').getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('1004');

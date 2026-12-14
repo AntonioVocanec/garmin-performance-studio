@@ -14,7 +14,7 @@ export function sensitivity(values:number[],estimate:(rows:number[])=>number=med
  const distances=values.map(v=>Math.abs(v-middle));
  return {center,min:Math.min(...omit),max:Math.max(...omit),
    trimmed:omit[distances.indexOf(Math.max(...distances))],
-   changes:omit.some(v=>Math.sign(v)!==Math.sign(center))};
+   changes:Math.min(center,...omit)<0&&Math.max(center,...omit)>0};
 }
 
 export function recoveryTest(rows:Link[],work:Lap[],all:Link[],point:Point){
@@ -47,8 +47,10 @@ export function recoveryTest(rows:Link[],work:Lap[],all:Link[],point:Point){
  const trimmed=compare(prepared.filter(x=>x!==extreme));
  const valid=reduced.flatMap(x=>x?[x.end]:[]);
  const matched=compare(similar);
- const unstable=!!total&&[early,late,matched,...reduced].some(x=>x&&Math.sign(x.end)!==Math.sign(total.end));
- return {total,early,late,matched,trimmed,unstable,half,
+ const estimates=[early,late,matched,...reduced].flatMap(x=>x?[x.end]:[]);
+ const unstable=!!total&&Math.min(total.end,...estimates)<0&&Math.max(total.end,...estimates)>0;
+ const tied=!!total&&estimates.some(v=>(v===0)!==(total.end===0));
+ return {total,early,late,matched,trimmed,unstable,tied,half,
    missing:rows.filter(x=>x.off<=5).length-prepared.length,
    fragile:valid.length!==prepared.length,
    range:valid.length?[Math.min(...valid),Math.max(...valid)]:null};
@@ -84,7 +86,9 @@ export function dayTest(group:Group|undefined,run:Run,current:Food){
  const all=rows.map(r=>aggregate(r.values));
  const check=sensitivity(all,aggregate);
  const strict=completeIntake(current,'carbs')!=null?sensitivity(full,aggregate):null;
- const conflict=!!check&&(check.changes||!!strict&&(strict.changes||Math.sign(check.center)!==Math.sign(strict.center)));
+ const estimates=[check,strict].flatMap(c=>c?[c.min,c.center,c.max]:[]);
+ const conflict=estimates.some(v=>v<0)&&estimates.some(v=>v>0);
+ const tied=!conflict&&estimates.includes(0)&&estimates.some(v=>v!==0);
  const history=rows.filter(r=>r.complete&&r.grams!=null).sort((a,b)=>a.grams!-b.grams!);
  // Stable separation of the lower and upper intake thirds, descriptive only.
  const k=Math.floor(history.length/3);
@@ -102,5 +106,5 @@ export function dayTest(group:Group|undefined,run:Run,current:Food){
       !b.every((_,i)=>holds(median(b.filter((_,j)=>i!==j))-median(a))))return null;
    return {lower,upper,diff,n:a.length,m:b.length};
  })();
- return {check,strict,conflict,pattern,n:all.length,full:full.length,unit:pace?'s/km':'bpm'};
+ return {check,strict,conflict,tied,pattern,n:all.length,full:full.length,unit:pace?'s/km':'bpm'};
 }

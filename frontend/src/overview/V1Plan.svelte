@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {overviewTraining, type OverviewWorkout} from '../lib/overviewTraining';
+  import {overviewTraining, openOverviewAnalysis, type OverviewWorkout} from '../lib/overviewTraining';
   import {type Snapshot, archived, forecast, fmt, dateText, changeDate, pace} from './day';
   import {calendar, pickedPlan, linkMessage, linking, planChoices, dayLabel, durationRange, needsReview,
     activityList, headerDay, exactDuration, refreshCalendar, writeDecision, type PlanChoice} from './trainingV1';
@@ -251,6 +251,11 @@
         <RunActions run={item} {date}/>
       {/each}
     </details>
+  {/if}
+
+  {#if !dayRuns.length && t.latestRun && t.latestRun.date<date && t.latestRun.id!==result?.id}
+    {@const previous=t.latestRun}
+    <div class="row"><a href="#run-analysis" onclick={()=>openOverviewAnalysis(previous)}>Analiza zadnjeg trčanja · {dateText(previous.date)} ↗</a></div>
   {/if}
 
   <div class="foot row">
