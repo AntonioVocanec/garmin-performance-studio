@@ -1,0 +1,64 @@
+{
+  "releaseId": "GPS-20261214-journal-catalogue-02",
+  "verifiedAt": "2026-12-14T04:57:57.036306+01:00",
+  "filesPerOrigin": 164,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 4774,
+  "backendRestart": false,
+  "schemaChange": false,
+  "photoStorage": "unchanged",
+  "priorOnlyAssetsVerifiedPerOrigin": 39,
+  "qa": {
+    "python": 614,
+    "chromium": 278,
+    "chromiumIsolated": 9,
+    "firefox": 17,
+    "webkit": 6,
+    "chromiumAdditionalRepeats": 10,
+    "typecheck": "passed",
+    "finalSourceRebuildIdentical": true,
+    "pythonCheckedOn": "20321590bf2f681a76b665ff9f13c8abaa35ad23",
+    "backendDiffEmpty": true,
+    "physicalDevice": "OPEN"
+  },
+  "productionSmoke": {
+    "loopback": {
+      "width": 862,
+      "journalReopened": true,
+      "mealCatalogue": true,
+      "gallery": true,
+      "trends": true,
+      "scanner": true,
+      "errors": [],
+      "formSubmissions": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "journalReopened": true,
+      "mealCatalogue": true,
+      "gallery": true,
+      "trends": true,
+      "scanner": true,
+      "errors": [],
+      "formSubmissions": 0
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "storage": {
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "inspected": 52,
+    "unchanged": 52,
+    "backupVerified": true,
+    "missingKeys": 0
+  }
+}
