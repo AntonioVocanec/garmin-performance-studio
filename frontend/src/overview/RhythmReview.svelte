@@ -9,7 +9,10 @@
   let log=$state.raw<Log>();
   $effect(()=>{void scope;void $vaultReset;log=undefined});
   const within=$derived(day>=period.first&&day<=period.last);
-  const review=$derived(!!scope&&day===zagrebToday()&&day>=period.first&&day<='2027-01-03');
+  const review=$derived.by(()=>{
+    void refresh;
+    return !!scope&&day===zagrebToday()&&day>=period.first&&day<='2027-01-03';
+  });
   const current=$derived(log?.entries.find(x=>x.day===day&&x.mode===mode));
   onMount(()=>{
     const tab=document.getElementById('dashboard-view-overview');
@@ -39,9 +42,13 @@
   });
   async function change(edit:(v:Log)=>void){
     busy=true;
-    const id=scope;
-    try{await updateLog(id,edit,()=>id===scope&&!$vaultReset);refresh++}
-    catch{failed=true}
+    const id=scope,d=day;
+    const valid=()=>id===scope&&d===day&&d===zagrebToday()&&!$vaultReset;
+    try{
+      const updated=await updateLog(id,edit,valid);
+      if(valid()){log=updated;refresh++}
+    }
+    catch{if(valid())failed=true}
     finally{busy=false}
   }
 </script>

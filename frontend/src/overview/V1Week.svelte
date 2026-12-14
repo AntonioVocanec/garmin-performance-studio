@@ -196,7 +196,7 @@
           {#if raw.planSource==='completedInstructions'}<p class="wk-note">Plan iz uputa završenog treninga.</p>{/if}
           <p>{['Runna',plan.archived?'Arhiva':'',plan.time||'Bez satnice',fmt(plan.km,' km',2),durationRange(plan)].filter(Boolean).join(' · ')}</p>
           {#if actual}
-            <p>{raw.link.state==='confirmed'?'Ručno povezano':'Povezano'} · {caption(actual.date)} {actual.time} · {actual.name}</p>
+            <p>{raw.link.state==='confirmed'?'Ručno povezano':raw.link.basis==='report'?'Povezano prema početku, trajanju i udaljenosti':'Povezano'} · {caption(actual.date)} {actual.time} · {actual.name}</p>
             {#if delta!==null}<p>Razlika prema planu <b>{delta>0?'+':''}{fmt(delta,' m')}</b></p>{/if}
           {:else if needsReview(raw)}
             <p class="wk-note">{raw.changed?'Plan je promijenjen. ':''}Potrebna je potvrda povezivanja.</p>

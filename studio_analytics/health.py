@@ -40,11 +40,15 @@ def finite(value):
 _UPSERT_OBSERVATION = """INSERT INTO health_observations VALUES (?,?,?,?,?)
     ON CONFLICT(observation_date,metric) DO UPDATE SET value=excluded.value,
     source=excluded.source,fetched_at=excluded.fetched_at
-    WHERE excluded.fetched_at>health_observations.fetched_at OR (excluded.fetched_at=health_observations.fetched_at
+    WHERE (julianday(excluded.fetched_at)<=julianday('now') AND
+      (julianday(health_observations.fetched_at) IS NULL OR julianday(health_observations.fetched_at)>julianday('now')))
+      OR excluded.fetched_at>health_observations.fetched_at OR (excluded.fetched_at=health_observations.fetched_at
       AND (excluded.value IS NOT health_observations.value OR excluded.source IS NOT health_observations.source))"""
 _UPSERT_COVERAGE = """INSERT INTO health_fetches VALUES (?,?,?,?,?) ON CONFLICT(observation_date,source)
     DO UPDATE SET status=excluded.status,attempted_at=excluded.attempted_at,message=excluded.message
-    WHERE excluded.attempted_at>health_fetches.attempted_at OR (excluded.attempted_at=health_fetches.attempted_at
+    WHERE (julianday(excluded.attempted_at)<=julianday('now') AND
+      (julianday(health_fetches.attempted_at) IS NULL OR julianday(health_fetches.attempted_at)>julianday('now')))
+      OR excluded.attempted_at>health_fetches.attempted_at OR (excluded.attempted_at=health_fetches.attempted_at
       AND (excluded.status IS NOT health_fetches.status OR excluded.message IS NOT health_fetches.message))"""
 
 
@@ -59,7 +63,8 @@ def instant(value):
 
 def _observation_rows(day, values, source, fetched_at):
     date.fromisoformat(day)
-    if instant(fetched_at) is None:
+    fetched = instant(fetched_at)
+    if fetched is None or fetched > datetime.now(timezone.utc):
         return
     for metric, value in values.items():
         number = finite(value)
@@ -99,7 +104,11 @@ def store_results(core, results, start, end, sleep=None, *, rows=None, intervals
         message = str(result.get('message') or '')[:200] or None
         attempted = result.get('_attemptedAt', fetched)
         status = result.get('_attemptStatus') or status
-        if instant(attempted) is None:
+        attempt = instant(attempted)
+        if attempt is not None and attempt > datetime.now(timezone.utc):
+            # A clock error must not supersede a prior successful check.
+            continue
+        if attempt is None:
             # Only the time of processing is known. A malformed source stamp cannot confirm a value.
             attempted = datetime.now(timezone.utc).isoformat()
             status = 'unknown'
@@ -156,7 +165,7 @@ def read_history(core, start, end, metrics):
                 age = (now-datetime.fromisoformat(record[3]).astimezone(timezone.utc)).total_seconds() if record else math.inf
             except (ValueError,TypeError):
                 age = math.inf
-            if not record or record[2] != 'available' or age > (300 if day==str(core.iso_today()) else 86400):
+            if not record or record[2] != 'available' or age < 0 or age > (300 if day==str(core.iso_today()) else 86400):
                 missing.append(day)
         coverage[metric] = {'label':label,'unit':unit,'source':source,'days':len(available),'expectedDays':len(calendar),
             'fetchedDays':sum(fetched.get((d,source),(None,None,None))[2]=='available' for d in calendar),

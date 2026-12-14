@@ -80,6 +80,48 @@ class WeekTests(unittest.TestCase):
         self.activities(activity('1', 5120, 1710, -5), activity('2', 12000, 1800, -4, 'cycling'),
                         activity('3', 6260, 1930, -2), activity(), *extra)
 
+    def exact_report(self, **fields):
+        return {**reported(title='🏃 Tempo'), 'start':f'{D}T07:30:00+01:00', **fields}
+
+    def test_exact_recorded_run_preserves_unknown_target_and_undo(self):
+        self.seed(self.exact_report())
+        row = self.fetch()['days'][-1]['plans'][0]
+        self.assertIsNone(row['distanceKm'])
+        self.assertEqual((row['link']['basis'], row['link']['activityId']), ('report', LONG_ID))
+        self.change(row, action='revoke')
+        self.assertEqual(self.fetch()['days'][-1]['plans'][0]['link']['state'], 'revoked')
+
+    def test_original_target_retained_even_for_shorter_report(self):
+        self.schedule(scheduled(title='🏃 Tempo', km=12), self.exact_report())
+        self.activities(activity(meters=7216, duration=2320.8), activity('4', 12001))
+        rows = self.fetch()['days'][-1]['plans']
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]['distanceKm'], rows[0]['link']['activityId']), (12, LONG_ID))
+
+    def test_report_requires_all_three_values_and_an_unambiguous_run(self):
+        self.seed(self.exact_report(), activity('4'))
+        row = self.fetch()['days'][-1]['plans'][0]
+        self.assertEqual(row['link']['state'], 'needsReview')
+        self.change(row, '4')
+        self.assertEqual(self.fetch()['days'][-1]['plans'][0]['link']['state'], 'confirmed')
+        from studio_analytics.overview_runna import report_matches
+        for changes in (dict(distanceMeters=7226), dict(durationSeconds=2322),
+                        dict(date=f'{D} 07:30:01'), dict(date=str(D)), dict(durationSeconds=None)):
+            self.assertFalse(report_matches(self.exact_report(), {**activity(), **changes}))
+        self.assertFalse(report_matches(self.exact_report(start=f'{D}T07:30:00'), activity()))
+        self.assertFalse(report_matches(self.exact_report(date='2026-10-25', start='2026-10-25T02:30:00+02:00'),
+                                        {**activity(), 'date':'2026-10-25 02:30:00'}))
+
+    def test_conflicting_reports_block_even_a_distance_match(self):
+        self.schedule(self.exact_report(), {**reported('other'), 'start':f'{D}T07:30:00+01:00'})
+        self.activities(activity())
+        self.assertEqual([p['link']['state'] for p in self.fetch()['days'][-1]['plans']], ['needsReview']*2)
+
+    def test_report_does_not_break_duplicate_title_tie(self):
+        self.schedule(scheduled('a','🏃 Tempo'), scheduled('b','🏃 Tempo'), self.exact_report())
+        self.activities(activity())
+        self.assertEqual([p['link']['state'] for p in self.fetch()['days'][-1]['plans']], ['needsReview']*2)
+
     def test_calendar_has_exact_dates_and_seventh_future_day(self):
         self.seed()
         future = self.fetch(D+DAY)

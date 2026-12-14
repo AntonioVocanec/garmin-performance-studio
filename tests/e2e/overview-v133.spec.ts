@@ -15,7 +15,7 @@ async function prepare(page:Page){
     const p=dashboardPayload(day);
     Object.assign(p.normalized,{overviewScope:config.profile, dailySummary:{date:day,bodyBatteryLatest:45},
       overviewBatteryHistory:[]});
-    Object.assign(p.sources!,{bodyBattery:{ok:true},dailySummaries:{ok:true}});
+    Object.assign(p.sources!,{bodyBattery:{ok:true},bodyBatteryIntraday:{ok:false},dailySummaries:{ok:true}});
     Object.assign(p.normalized.recovery,{bodyBatteryHistory:{date:day,points:['08','12'].map(time=>({
       timestamp:Date.parse(day+'T'+time+':00:00+01:00'),time:time+':00',level:65}))}});
     return r.fulfill({json:p});
@@ -65,6 +65,7 @@ test('V1.3.3 · scoped rhythm feedback, persistence, pause and clear',async({pag
 test('V1.3.3 · accessible labels, daily and timestamped energy and local encryption',async({page})=>{
   await prepare(page);
   await page.goto('/');const bb=page.locator('[data-health=bb]');
+  await expect(page.locator('[data-battery-fallback]')).toContainText('dnevnog izvještaja');
   await expect(bb).toHaveAccessibleName(/Body Battery/);
   await bb.click();await page.locator('[data-hx-span="1"]').click();
   await expect(page.locator('[data-battery-sources]')).toContainText('Garminov dnevni sažetak · 45');
@@ -89,4 +90,16 @@ test('V1.3.3 · dense local history, current day exclusion, device readings lose
   expect(batteryComparison(merged,'09:00').ref?.median).toBe(35);
   expect(batteryComparison(merged,'08:30',180).count).toBe(8);
   expect(batteryComparison(s,'09:00').count).toBe(0);
+});
+
+test('V1.3.3.1 · apply corrected wake time to saved observations',()=>{
+  const data=dashboardPayload(day),s={payload:data} as unknown as Snapshot;
+  const rows:LocalDay[]=Array.from({length:7},(_,i)=>{
+    const date=shift(day,-i-1),wake=Date.parse(date+'T06:00:00+01:00');
+    return {date,wake,points:[[wake+7200000,53]]};
+  });
+  Object.assign(data.normalized,{overviewBatteryHistory:rows.map(d=>({date:d.date,wakeAt:d.wake!+3600000,samples:[]}))});
+  const merged=withLocal(s,rows);
+  expect(batteryComparison(merged,'08:00',60).ref?.median).toBe(53);
+  expect(batteryComparison(merged,'08:00',120).count).toBe(0);
 });

@@ -45,11 +45,12 @@ export function withLocal(s:Snapshot,days:LocalDay[]){
     const taken=new Set(samples.map(p=>p[0]));
     const elapsed=new Set(samples.map(p=>p[2]));
     const clock=dayClock(d.date);
+    const wake=existing?.wakeAt??d.wake;
     for(const [stamp,level] of d.points){
       if(stamp<clock.start||stamp>=clock.end||!Number.isFinite(stamp)||!Number.isFinite(level)||level<0||level>100)continue;
       const label=hhmm(stamp);
       const minute=clock.at(label)==null?null:Number(label.slice(0,2))*60+Number(label.slice(3));
-      const delta=d.wake==null?null:Math.round((stamp-d.wake)/60)/1000;
+      const delta=wake==null?null:Math.round((stamp-wake)/60)/1000;
       if(minute==null?(delta==null||elapsed.has(delta)):taken.has(minute))continue;
       added=true;samples.push([minute,level,delta]);taken.add(minute);elapsed.add(delta);
     }

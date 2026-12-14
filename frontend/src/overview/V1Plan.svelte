@@ -128,7 +128,7 @@
         {/if}
         {#each phases.filter(x=>x.repeats.length) as phase}<p class="note">Plan · {phase.explanation}</p>{/each}
       {/if}
-      {#if linked}<p class="note">{source?.link.state==='confirmed'?'Ručno povezano':'Povezano prema planu'} · {label(linked)}</p>{/if}
+      {#if linked}<p class="note">{source?.link.state==='confirmed'?'Ručno povezano':source?.link.basis==='report'?'Runna i Garmin bilježe isti početak, trajanje i udaljenost':'Povezano prema planu'} · {label(linked)}</p>{/if}
     {:else}
       <div class="values">
         {#if p.km!=null}<b>{fmt(p.km,' km',2)}</b>

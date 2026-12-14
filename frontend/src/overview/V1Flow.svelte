@@ -237,6 +237,9 @@
           <button data-basis="wake" aria-pressed={origin!=null} disabled={!wake} onclick={()=>relative=true}>Od buđenja</button>
         </div>
         <p class="v1-note" aria-live="polite">
+          {#if s.payload.sources?.bodyBatteryIntraday?.ok===false&&!s.payload.continuation&&!s.payload.continuationDeferred&&traces[0].observed.length&&traces[0].origin==='bodyBattery'}
+            <span data-battery-fallback>Detaljna mjerenja nisu dostupna. Prikazani su uzorci iz Garminova dnevnog izvještaja. </span>
+          {/if}
           {#if traces[0].gaps}<span data-battery-density>{traces[0].observed.length} uzoraka · razmaci bez mjerenja ostaju prazni. </span>{/if}
           {#if noStorage}Lokalna dopuna usporedbe nije dostupna. {/if}
           {#if comparisonData!==s&&local.some(d=>d.date<day)}Usporedba uključuje i spremljene uzorke s ovog uređaja. {/if}

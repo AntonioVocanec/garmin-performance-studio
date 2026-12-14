@@ -1672,9 +1672,15 @@ def _battery_points(record, target, detailed):
     return points
 
 
-def body_battery_day_series(record: object, target: str, intraday=None) -> dict[str, object]:
+def body_battery_day_series(record: object, target: str, intraday=None, *, report_stale=False, detail_stale=False) -> dict[str, object]:
     by_timestamp = _battery_points(record, target, detailed=False)
     measured = _battery_points(intraday, target, detailed=True)
+    # A cached stream must not displace live points or inherit their freshness.
+    if by_timestamp and measured and report_stale != detail_stale:
+        if detail_stale:
+            measured.clear()
+        else:
+            by_timestamp.clear()
     by_timestamp.update(measured)
     points = [by_timestamp[key] for key in sorted(by_timestamp)]
     levels = [float(point["level"]) for point in points]
@@ -1704,10 +1710,20 @@ def normalize_recovery(results: dict[str, dict[str, object]], target: str) -> di
     goal_record = record_for_date(steps, target, prefer={"stepgoal"})
 
     detail = results.get("bodyBatteryIntraday", {})
-    stress_detail = record_for_date(detail.get("data"), target, single_day=True)
-    body_battery_history = body_battery_day_series(body_record, target, detail.get("data"))
+    report = results.get("bodyBattery", {})
+    selected = report.get("_selectedDay", report)
+
+    def usable(source):
+        return source.get("ok") is not False and source.get("freshness") != "unavailable"
+
+    if not usable(selected):
+        body_record = {}
+    stress_detail = record_for_date(detail.get("data"), target, single_day=True) if usable(detail) else {}
+    body_battery_history = body_battery_day_series(
+        body_record, target, stress_detail, report_stale=selected.get("freshness") == "stale",
+        detail_stale=detail.get("freshness") == "stale")
     origin = body_battery_history["latestSource"]
-    evidence = detail if origin == "bodyBatteryIntraday" else results.get("bodyBattery", {}).get("_selectedDay", results.get("bodyBattery", {}))
+    evidence = detail if origin == "bodyBatteryIntraday" else selected
     body_battery_history["fetchedAt"] = evidence.get("_fetchedAt") if origin else None
     body_battery_history["freshness"] = evidence.get("freshness") if origin else None
     body_level = body_battery_history["latestLevel"]
@@ -3571,7 +3587,7 @@ def overview_battery_history(results, target):
                 minutes.setdefault(minute, item['level'])
             samples.append([minute, item['level'], round((stamp-wake)/60000, 3) if wake else None])
         if not minutes:
-            result.append(dict(date=key, levels=[], samples=samples))
+            result.append(dict(date=key, levels=[], samples=samples, wakeAt=wake))
             continue
         times = sorted(minutes)
         levels = []
@@ -3579,7 +3595,7 @@ def overview_battery_history(results, target):
             pos = bisect_left(times, slot)
             nearest = min(times[max(0, pos-1):pos+1], key=lambda t: abs(t-slot))
             levels.append([nearest, minutes[nearest]] if abs(nearest-slot) <= 10 else None)
-        result.append(dict(date=key, levels=levels, samples=samples))
+        result.append(dict(date=key, levels=levels, samples=samples, wakeAt=wake))
     return result
 
 
@@ -4347,7 +4363,8 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         collected = dashboard_reads.collect(jobs, deadline - time.monotonic())
     else:
         jobs = {name: dashboard_reads.submit(*reads[name]) for name in order}
-        critical = {jobs[name] for name in first_view}
+        # The optional high-resolution stream can be missing even when the daily report is ready.
+        critical = {jobs[name] for name in first_view if name[0] != "bodyBatteryIntraday"}
         collected = dashboard_reads.collect_dashboard(jobs, deadline - time.monotonic(), critical=critical)
         batch = {"main": jobs, "details": {}, "reads": reads, "force": force_refresh}
     pending = any(result.get("_pending") for result in collected.values())

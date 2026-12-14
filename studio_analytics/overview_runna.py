@@ -1,5 +1,7 @@
 """Keep Runna's timed workout reports separate from the intended calendar prescription."""
 from collections import defaultdict
+from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import json
 import re
 
@@ -22,6 +24,40 @@ def instructions(event):
 
 def _identity(event):
     return event['date'], ' '.join(_SUFFIX.sub('', event['title']).casefold().split())
+
+
+_RESULT = re.compile(
+    r'^\s*(?:📊\ufe0f?\s*)?Summary\s*:\s*Distance\s*:\s*(\d{1,4}[.,]\d{2})\s*km\s+'
+    r'Time\s*:\s*(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)\s+(?:Avg\.?|Average)\s+Pace\s*:', re.I)
+
+
+def report_matches(report, run):
+    """Compare recorded values only. A result never supplies a planned distance."""
+    result = _RESULT.match(report.get('description') or '')
+    start, actual = report.get('start'), run['date']
+    if not result or report.get('allDay') or not start or not actual:
+        return False
+    try:
+        zone = ZoneInfo('Europe/Zagreb')
+        stamps = []
+        for index, raw in enumerate((start, actual)):
+            if not re.match(r'^\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d', raw):
+                return False
+            t = datetime.fromisoformat(raw)
+            if t.tzinfo is None:
+                if index == 0 or t.replace(tzinfo=zone).utcoffset() != t.replace(tzinfo=zone, fold=1).utcoffset():
+                    return False
+                t = t.replace(tzinfo=zone)
+            if t.astimezone(zone).date().isoformat() != report['date']:
+                return False
+            stamps.append(t.timestamp())
+    except (ValueError, TypeError, OverflowError, ZoneInfoNotFoundError):
+        return False
+    meters = round(float(result[1].replace(',', '.')) * 1000)
+    seconds = int(result[2] or 0) * 3600 + int(result[3]) * 60 + int(result[4])
+    return (stamps[0] == stamps[1] and meters > 0 and seconds > 0
+            and (run['distanceMeters'] or 0) > 0 and abs(run['distanceMeters'] - meters) <= 5
+            and (run['durationSeconds'] or 0) > 0 and abs(run['durationSeconds'] - seconds) <= 1)
 
 
 def archived_target(title, km):

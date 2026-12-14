@@ -61,6 +61,45 @@ class ArchiveBoundary(TestCase):
         self.rows[0] = (*self.rows[0][:3], '2026-12-13T23:00:00Z')
         self.assertEqual(self.inspect()[0]['days'], 90)
 
+    def test_valid_retry_repairs_future_archive_stamp_but_older_data_cannot_revert_it(self):
+        from studio_analytics.health import store_results
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        self.core.archive_connection = lambda: db
+        db.execute('CREATE TABLE health_observations(observation_date, metric, value, source, fetched_at, PRIMARY KEY(observation_date,metric))')
+        db.execute('CREATE TABLE health_fetches(observation_date, source, status, attempted_at, message, PRIMARY KEY(observation_date,source))')
+        day = date(2025,1,1)
+        db.execute("INSERT INTO health_observations VALUES (?, 'hrv', 11, 'hrv', '2999-01-01T00:00:00Z')",(str(day),))
+        db.execute("INSERT INTO health_fetches VALUES (?, 'hrv', 'available', '2999-01-01T00:00:00Z',NULL)",(str(day),))
+        db.commit()
+        for stamp, value in [('2025-01-04T00:00:00Z',45), ('2025-01-03T00:00:00Z',23), ('2999-01-01T00:00:00Z',55)]:
+            store_results(self.core, {'hrv':dict(ok=True, _fetchedAt=stamp)}, day, day, rows=[dict(date=str(day),hrv=value)])
+        self.assertEqual(db.execute('SELECT value FROM health_observations').fetchone()[0],45)
+        self.assertEqual(db.execute('SELECT attempted_at FROM health_fetches').fetchone()[0],'2025-01-04T00:00:00Z')
+
+    def test_fresh_battery_stream_wins_and_failed_points_never_leak(self):
+        day = str(self.now.date())
+        t = int(self.now.timestamp()*1000)
+        descriptors = [dict(bodyBatteryValueDescriptorIndex=i,bodyBatteryValueDescriptorKey=k)
+                       for i,k in enumerate(('timestamp','bodyBatteryStatus','bodyBatteryLevel'))]
+        report = dict(ok=True,data=dict(date=day,bodyBatteryValuesArray=[[t,42]]))
+        detail = dict(ok=True,data=dict(date=day,bodyBatteryValuesArray=[[t,'MEASURED',55],[t+1000,'MEASURED',54]],
+                                       bodyBatteryValueDescriptorsDTOList=descriptors))
+        def levels():
+            rec = server.normalize_recovery(dict(bodyBattery=report,bodyBatteryIntraday=detail),day)
+            return [p['level'] for p in rec['bodyBatteryHistory']['points']]
+        detail.update(freshness='stale')
+        self.assertEqual(levels(), [42])
+        detail.update(ok=False,freshness='fresh')
+        self.assertEqual(levels(), [42])
+        detail.update(ok=True)
+        report.update(_selectedDay=dict(freshness='stale'))
+        report['data']['bodyBatteryValuesArray'].append([t+2000,22])
+        self.assertEqual(levels(), [55,54])
+        report.update(_selectedDay=dict(ok=False))
+        detail.update(ok=False)
+        self.assertEqual(levels(), [])
+
     def test_future_fetch_is_not_proof(self):
         self.rows[0] = (*self.rows[0][:3], '2027-01-01T22:59:00Z')
         report, _ = self.inspect()

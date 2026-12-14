@@ -1,6 +1,7 @@
 /** Day keys are local calendar dates in Zagreb. Activity IDs never cross JSON as numbers. */
 export type WeekCoverage = 'complete' | 'partial' | 'missing' | 'stale' | 'future';
 export type WeekLink = {
+  basis?: 'report';
   state: 'none' | 'matched' | 'confirmed' | 'needsReview' | 'revoked';
   activityId: string | null;
   version: number;

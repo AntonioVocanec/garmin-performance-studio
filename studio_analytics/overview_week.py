@@ -1,4 +1,5 @@
 """Seven-day Overview projection and compare-and-set decisions for individual Runna occurrences."""
+from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 import json
 import re
@@ -8,7 +9,7 @@ from fastapi import HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .overview_calendar import number
-from .overview_runna import visible_plan
+from .overview_runna import _identity, is_report, report_matches, visible_plan
 
 DAY = timedelta(days=1)
 
@@ -88,17 +89,37 @@ def _read_plans(db, days, today):
     rows = db.execute('''SELECT plan_id,revision,payload,day,last_seen,previous_km,changed
         FROM overview_plan_history WHERE current=1 AND removed=0 AND day BETWEEN ? AND ?
         ORDER BY day,plan_id''', (min(days), max(days)))
+    reports, originals = defaultdict(list), defaultdict(list)
     for key, revision, payload, day, stamp, previous, changed in rows:
         if day not in days:
             continue
-        plan = visible_plan(json.loads(payload))
+        data = json.loads(payload)
+        if is_report(data):
+            reports[_identity(data)].append(data)
+        plan = visible_plan(data)
         if plan is None or (day > today and plan.get('planSource') == 'completedInstructions'):
             continue
         plan.update(id=key, revision=revision, changed=bool(changed), previousKm=previous,
                     lastSeen=stamp, archived=day < today or stamp[:10] < today)
         days[day]['plans'].append(plan)
+        originals[_identity(plan)].append(key)
     for day in days.values():
         day['plans'].sort(key=lambda p: (p['start'] or '', p['title'], p['id']))
+    return {keys[0]: reports[identity][0] for identity, keys in originals.items()
+            if len(keys) == 1 and len(reports[identity]) == 1}
+
+
+def _report_links(day, reports):
+    # Check ambiguity before excluding reserved activities or manual decisions.
+    candidates = {p['id']: [a['id'] for a in day['activities'] if a['isRun'] and report_matches(reports[p['id']], a)]
+                  for p in day['plans'] if p['id'] in reports}
+    owners = defaultdict(set)
+    for key, ids in candidates.items():
+        for ident in ids:
+            owners[ident].add(key)
+    # Keep conflicts out of the distance heuristic as well.
+    return {key: ids[0] if len(ids) == 1 and len(owners[ids[0]]) == 1 else None
+            for key, ids in candidates.items() if ids}
 
 
 def _automatic_matches(plans, runs):
@@ -131,7 +152,7 @@ def _automatic_matches(plans, runs):
     return matched
 
 
-def _link_days(db, days, visible, today):
+def _link_days(db, days, visible, today, reports):
     # Retain the identity of the last manual choice on a rescheduled plan, but
     # require a fresh decision before assigning it to the new revision.
     # Current links reserve activity IDs globally, even if a Garmin correction
@@ -150,9 +171,15 @@ def _link_days(db, days, visible, today):
         free = [a for a in day['activities'] if a['id'] in runs and a['id'] not in reserved]
         nearby = [a for a in runs.values() if a['id'] not in reserved and a['date'][:10] != key
                   and abs((date.fromisoformat(a['date'][:10]) - date.fromisoformat(key)).days) == 1]
-        auto = {}
+        auto, exact = {}, {}
         if day['activityCoverage'] == day['planCoverage'] == 'complete':
-            auto = _automatic_matches([p for p in day['plans'] if p['revision'] not in decisions], free)
+            eligible = [p for p in day['plans'] if p['revision'] not in decisions and not p['changed']]
+            evidence = _report_links(day, reports)
+            available = {a['id'] for a in free}
+            exact = {p['id']: evidence[p['id']] for p in eligible if evidence.get(p['id']) in available}
+            auto = _automatic_matches([p for p in eligible if p['id'] not in evidence],
+                                      [a for a in free if a['id'] not in exact.values()])
+            auto.update(exact)
         for plan in day['plans']:
             ident, version, action = decisions.get(plan['revision'], (None, 0, None))
             options = free + nearby if key <= today else []
@@ -174,6 +201,8 @@ def _link_days(db, days, visible, today):
             plan['link'] = dict(state=state, activityId=ident, version=version,
                                 candidates=[a['id'] for a in options],
                                 associated=[a for a in options if a['date'][:10] != key])
+            if plan['id'] in exact:
+                plan['link']['basis'] = 'report'
     return runs
 
 
@@ -227,7 +256,7 @@ def read_week(db, start, today, now):
         return {day: (stamp, complete) for day, stamp, complete in db.execute(query, (str(first), str(last)))}
     plans = coverage('SELECT day,fetched_at,complete FROM overview_plan_coverage WHERE day BETWEEN ? AND ?')
     activities = coverage('SELECT activity_date,fetched_at,complete FROM analytics_activity_coverage WHERE activity_date BETWEEN ? AND ?')
-    _read_plans(db, days, str(today))
+    reports = _read_plans(db, days, str(today))
     _read_activities(db, days, activities, str(today))
     visible = list(days.values())[1:-1]
     for day in visible:
@@ -235,7 +264,7 @@ def read_week(db, start, today, now):
         day['planCoverage'] = _coverage(plans.get(stamp), day['plans'], stamp, str(today), now)
         day['activityCoverage'] = ('future' if stamp > str(today) else
                                    _coverage(activities.get(stamp), day['activities'], stamp, str(today), now))
-    runs = _link_days(db, days, visible, str(today))
+    runs = _link_days(db, days, visible, str(today), reports)
     return dict(ok=True, start=str(start), end=visible[-1]['date'], today=str(today), days=visible,
                 totals=_totals(visible, runs))
 
