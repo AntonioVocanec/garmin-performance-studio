@@ -220,7 +220,7 @@
      {/snippet}
    </WorkoutSummary>
    {#if !beltOff}
-    <RunInterpretation recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
+    <RunInterpretation kilometers={journey?.kilometers()??null} showRange={k=>journey?.showRange(k)} recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
       priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} openDiary={selectDay} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
       food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}
       load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>

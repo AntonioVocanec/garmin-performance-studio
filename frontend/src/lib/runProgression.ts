@@ -20,9 +20,9 @@ export const reasons:Record<string,string>={
 export type Step=1000|2000|5000|'plan';
 export type Key='pulse'|'pace'|'ascent'|'head';
 export type Values=Record<Key|'movingPace'|'coverage'|'pulseCoverage'|'stoppedSeconds',number|null>;
-export type Interval=Block&{tail:boolean;reason:string|null;current:Values;reference:Values;delta:Values;
+export type Interval=Block&{ranges?:Partial<Record<'pace'|'pulse',import('./runBaseline').Range>>;tail:boolean;reason:string|null;current:Values;reference:Values;delta:Values;
  roleConfirmed:boolean|null;sameRouteRuns:number;similarProfileRuns:number;windDays:number};
-export type Journey={drift?:import('../analytics/RunIntakePairs.svelte').Drift|null;preview?:boolean;timing?:{anchorMs?:number;historyMs?:number;weatherMs?:number;sourceMs:number;calculationMs:number};relevant?:string[];ok:boolean;day:string;activityId:string;step:Step;days:number;totalMeters:number;wind:boolean;
+export type Journey={validation?:import('./runBaseline').Validation|null;drift?:import('../analytics/RunIntakePairs.svelte').Drift|null;preview?:boolean;timing?:{anchorMs?:number;historyMs?:number;weatherMs?:number;sourceMs:number;calculationMs:number};relevant?:string[];ok:boolean;day:string;activityId:string;step:Step;days:number;totalMeters:number;wind:boolean;
  matchRoles:boolean;planAvailable:boolean;section:SectionInfo&{reusedRuns?:number;limitedRuns?:number;requestedRuns?:number;windNextBatch:number|null;windRetryBatch:number|null;windLoadedRuns:number};
  cohort:{id:string;date:string;totalMeters:number}[];excluded:{reason:string;count:number}[];windows:Interval[];
  firstDeparture:{pace:number|null;pulse:number|null};finalQuarter:Interval};

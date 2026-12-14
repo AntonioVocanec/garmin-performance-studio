@@ -8,12 +8,14 @@
  import {shortDay,type Group,type Run} from '../lib/trainingFuel';
  import type {SharedConditions} from './RunConditions.svelte';
 
+ import {evidence} from '../lib/runBaseline';
  import {issue} from '../lib/runVerdict';
  type Actual=Block&{seconds:number;pulse:number|null;pace:number|null;plannedEnd?:number;target?:number|null};
  type Pair={day:string;pulse:number;pace:number;ascent:number;sleep:number|null;load:number|null;diary:string|null;carbs:number|null};
- type Review={drift?:Drift|null;watchSuggestion?:string;intakePairs?:MatchedIntake[];diaries?:import('./RunRepeats.svelte').DiaryCandidate[];retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
+ type Review={demand?:import('../lib/runBaseline').Demand|null;drift?:Drift|null;watchSuggestion?:string;intakePairs?:MatchedIntake[];diaries?:import('./RunRepeats.svelte').DiaryCandidate[];retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
    start:number;end:number;partial:boolean;pairs?:{day:string;pulse:number;pace:number}[];wide?:{days:string[];pulse:number;pace:number;roles:number}|null;pair:Pair|null}};
- let {recovery,loads,food,usual,reviewNames,run,group,insight,refresh,sleep,load,carbGap,matchedDays,eligible,inspect,openDiary}:{
+ let {days,kilometers,showRange,recovery,loads,food,usual,reviewNames,run,group,insight,refresh,sleep,load,carbGap,matchedDays,eligible,inspect,openDiary}:{
+   days:number;kilometers:import('../lib/runProgression').Journey|null;showRange:(key:'pulse'|'pace')=>void;
    recovery:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
    food:import('../lib/trainingFuel').Food;usual?:import('../lib/trainingFuel').Usual;
    reviewNames:(ids:string[])=>void;run:Run;group?:Group;insight:SharedConditions|null;refresh:number;sleep:number|null;load:number|null;
@@ -94,6 +96,7 @@
    if(targets.length)return 'Ciljani tempo ostvaren u '+hit.length+' od '+targets.length+' blokova';
    if(run.plan?.intent==='undecided')return 'Za pouzdaniju usporedbu potvrdi namjenu';
    if(group?.notable&&group.delta!=null&&group.samePurpose===group.count){
+     if(evidence(group,run)?.state==='sensitive')return 'Razlika ovisi o izboru treninga';
      if(group.metric==='avgHeartRate')return group.delta>0?'Viši puls pri sličnom tempu':'Niži puls pri sličnom tempu';
      return group.delta>0?'Sporiji tempo pri sličnom pulsu':'Brži tempo pri sličnom pulsu';
    }
@@ -104,7 +107,7 @@
  function role(k:string){return roles[k]??'Aktivni dio'}
 </script>
 {#snippet factors()}
- <RunFactors {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
+ <RunFactors {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
 {/snippet}
 <section aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak <span>{actual.length?'Prijelazi sa sata':loading?'Provjeravam blokove…':'Sažetak treninga'}</span></div>

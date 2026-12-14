@@ -274,6 +274,9 @@ def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
     windows = [_window(span, blocks, results[i], cohort, series, i, same_route, profile, unknown)
                for i,span in enumerate(spans)]
     last = windows.pop()
+    from .run_baseline import personal_ranges
+    validation = (personal_ranges(results, windows, cohort, info['partial'])
+                  if step==1000 and not preview and not unknown else None)
     from .run_insights import recurrence
     drift = (recurrence(results,windows,anchor,cohort,series)
              if step==1000 and not preview and not unknown and total>=10000
@@ -290,4 +293,4 @@ def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
                                 and r['type']==anchor['type'] and (r['section']['totalMeters'] or 0)>=covered))],
                 planAvailable=bool(blocks), cohort=list(cohort.values()), windows=windows,
                 excluded=[dict(reason=reason,count=count) for reason,count in exclusions.most_common()],
-                finalQuarter=last, drift=drift, firstDeparture=_departure(windows, reliable))
+                finalQuarter=last, validation=validation, drift=drift, firstDeparture=_departure(windows, reliable))

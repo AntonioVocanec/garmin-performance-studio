@@ -7,7 +7,11 @@
  import type {Series,Fuel,Actual} from './RunRepeats.svelte';
  import {watchFeelNames} from './WatchRating.svelte';
  import type {Drift,MatchedIntake} from './RunIntakePairs.svelte';
- let {carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
+ import {eventSummary,evidence,labels as ratings,quality,type Demand} from '../lib/runBaseline';
+ import RunBrief from './RunBrief.svelte';
+ let {kilometers,showRange,openDiary,days,demand,carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
+   days:number;demand?:Demand|null;kilometers:import('../lib/runProgression').Journey|null;
+   showRange:(key:'pulse'|'pace')=>void;openDiary:(d:string)=>void;
    carbGap:number|null;matchedDays:boolean;drift?:Drift|null;pairs?:MatchedIntake[];recovery:Context;loads?:LoadWindow[];run:Run&{elevationGain?:number|null};food:Food;usual?:Usual;
    group?:Group;insight:SharedConditions|null;actual:Actual[];series?:Series;fuel?:Fuel;
    finish?:{pair:{pulse:number;pace:number}|null;wide?:{pulse:number;pace:number}|null}|null
@@ -86,6 +90,19 @@
  const reading=$derived.by(()=>{
    if(!pairs?.length&&!series)return '';
    const lines:string[]=[];
+   const event=eventSummary(kilometers);
+   if(event){
+     const u=event.key==='pulse'?' bpm':' s/km';
+     lines.push('Prema ranijim trčanjima na '+event.first+'. i '+event.last+'. km '+(event.key==='pulse'?'puls je viši za ':'tempo je sporiji za ')+
+       fmt(event.values[0],1)+' i '+fmt(event.values[1],1)+u+'.'+(event.solid?'':' Rezultat ovisi o dostupnim usporedbama.'));
+   }
+   if(series){
+     const q=quality(series);
+     const slow=q.find(t=>t.slow);
+     const high=q.find(t=>t.high);
+     if(slow)lines.push('Dva uzastopna ponavljanja izvan cilja od #'+slow.slow+'.');
+     if(high)lines.push('Početni puls viši je za barem 5 bpm u dva ponavljanja od #'+high.high+'.');
+   }
    const e=drift?.event;
    if(e){
      lines.push('Od '+e.start+'. do '+e.end+'. km '+(e.kind==='pulse'?'puls je porastao za '+fmt(e.pulse,1)+' bpm pri sličnom tempu.':'tempo je bio sporiji za '+fmt(e.pace,1)+' s/km, uz promjenu pulsa od '+signed(e.pulse,1)+' bpm.'));
@@ -108,6 +125,10 @@
         'Uz manje UH '+(main.days===1?'dan prije':'u dva dana')+' razlika je '+signed(main.center,1)+(main.metric==='pulse'?' bpm':' s/km')+' u '+main.pairs.length+' ranijih parova. To ne potvrđuje uzrok.');
      }else lines.push(pairs.every(r=>r.pairs.length<3)?'Za procjenu UH još nema tri neovisna para.':'Usporedbe ne pokazuju postojan odnos UH i izvedbe.');
    }
+   const d=demand?.spans[0];
+   if(d?.check&&d.check.state==='stable')lines.push('Prema treninzima slične duljine i namjene razlika unosa je '+signed(d.check.delta,1)+' g.');
+   const strength=evidence(group,run);
+   if(strength)lines.push('Usporedba cijelih trčanja · '+ratings[strength.state].toLowerCase()+'.');
    return lines.join(' ');
  });
 </script>
@@ -126,6 +147,7 @@
    {:else if group?.metric==='paceSecondsPerKm'}Pri sljedećem sličnom trčanju provjeri tempo pri istom pulsu i usporedi uvjete.
    {:else}Pri sljedećem sličnom trčanju provjeri ponavlja li se razlika pulsa pri istom tempu.{/if}</p>
  {/if}
+ <RunBrief {run} {group} {days} {demand} {findings} {series} {kilometers} {showRange} {openDiary}/>
  <details>
   <summary>Što je moglo utjecati? <span>Provjeri podatke</span></summary>
   <small>Odstupanje je trag za provjeru. Samo mjerenje ne utvrđuje uzrok. Usporedba cijelih trčanja odvojena je od pojedinih dionica.</small>

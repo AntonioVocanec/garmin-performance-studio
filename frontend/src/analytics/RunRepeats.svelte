@@ -14,6 +14,8 @@
  type Page={rows:Earlier[];more:boolean;total:number};
 </script>
 <script lang="ts">
+ import {quality} from '../lib/runBaseline';
+ import {signed} from '../lib/runVerdict';
  import RunPriorEffort from './RunPriorEffort.svelte';
  import RunWorkPeers from './RunWorkPeers.svelte';
  import RunIntervalVerdict from './RunIntervalVerdict.svelte';
@@ -280,6 +282,18 @@
  {#if known&&series.snapshot&&series.protocol&&candidate&&work.some(r=>r.number===candidate)}
   <button class="btn" onclick={()=>revealPeers(candidate!)}>Usporedi sličan rad prije #{candidate}</button>
  {/if}
+ {#if quality(series).length}
+  <details class="quality">
+   <summary>C · Kako se mijenjala kvaliteta serije?</summary>
+   {#each quality(series) as task}
+    <p><b>{formatPace(task.target)} min/km · #{task.first} – #{task.last}</b> · {task.n} ponavljanja</p>
+    <p>{task.slow?'Usporavanje od #'+task.slow+'.':'Nema dva uzastopna usporavanja izvan cilja.'}
+     {task.high?'Viši početni puls od #'+task.high+'.':''}</p>
+    <small>Zadnja dva prema prva dva · tempo {signed(task.pace,1)} s/km · početni puls {task.start==null?'bez mjerenja':signed(task.start,1)+' bpm'}.</small>
+   {/each}
+   <small>Po zadatku tražimo dva uzastopna ponavljanja barem 5 s/km sporija od početka i više od 5 s/km iznad cilja. Porast početnog pulsa od 5 bpm pratimo odvojeno. Bez usporedbe s drugim treninzima.</small>
+  </details>
+ {/if}
  <div class="top"><b>Izvedba po zadatku</b><span>{series.work.length} ponavljanja</span></div>
  {#if !series.trends.length}
   <small>{series.planState==='unavailable'?'Plan trenutačno nije dohvaćen.':series.planState==='mismatch'?'Koraci i trajanja odstupaju od plana.':series.planState==='ready'?'Nema ponovljenog istovjetnog zadatka.':'Plan nije pouzdano povezan s ponavljanjima.'} Prikazane su izmjerene vrijednosti bez pretpostavke o cilju.</small>
@@ -464,6 +478,8 @@
  </details>
 </section>
 <style>
+ .quality{border-block:1px solid var(--line);margin-block:.6rem;font-size:var(--text-detail)}
+ .quality summary{cursor:pointer;min-height:44px;align-content:center;color:var(--cyan)}
  .availability{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .8rem;font-size:var(--text-detail);padding:.5rem 0}
  .availability b{width:100%;color:var(--cyan)}
  .prior-source{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;justify-content:space-between;padding:.5rem 0}

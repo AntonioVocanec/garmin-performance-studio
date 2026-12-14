@@ -6,7 +6,8 @@
  import {distinctCarbs} from '../lib/runEvidence';
  import type {SharedConditions} from './RunConditions.svelte';
 
- let {recovery,loads,reviewNames,refresh,inspect,showComparisons,showSections,priorRuns,longerRuns,days,openDiary,group,food,usual,sleep,load,covered,mixed,run,insight}:{
+ let {kilometers,showRange,recovery,loads,reviewNames,refresh,inspect,showComparisons,showSections,priorRuns,longerRuns,days,openDiary,group,food,usual,sleep,load,covered,mixed,run,insight}:{
+   kilometers:import('../lib/runProgression').Journey|null;showRange:(key:'pulse'|'pace')=>void;
    recovery:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
    reviewNames:(ids:string[])=>void;refresh:number;inspect:(start:number,len:number)=>void;
    showSections:()=>void;priorRuns?:number;longerRuns?:number;days:number;openDiary:(day:string)=>void;
@@ -66,7 +67,7 @@
 
 <aside aria-label="Zajedničko tumačenje">
  {#key run.id}
-  <RunConclusion {recovery} {loads} {food} {usual} {reviewNames} {run} {group} {refresh} {inspect} {openDiary} {sleep} load={covered?load:null} insight={halves}
+  <RunConclusion {days} {kilometers} {showRange} {recovery} {loads} {food} {usual} {reviewNames} {run} {group} {refresh} {inspect} {openDiary} {sleep} load={covered?load:null} insight={halves}
     carbGap={contrast&&!estimated?baseline?.delta??null:null} matchedDays={comparable} eligible={!!linked&&comparable&&!estimated}/>
  {/key}
  <div aria-live="polite" aria-atomic="true">

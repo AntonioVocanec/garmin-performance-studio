@@ -934,3 +934,65 @@ test('sustained drift and paired intake show the selected span and require expli
    expect(await pairs.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
  }
 });
+
+test('personal ranges are requested from the brief, validated and linked to the active graph',async({page})=>{
+ const stats={tests:8,dates:2,inside:6,error:2.5};
+ const check={n:3,confirmed:3,strict:4,delta:4,low:3,high:5,changed:[],consistent:3,state:'stable'};
+ const demand={meters:20500,count:6,intent:'long',fast:true,spans:[1,2].map(days=>({days,dates:[before(6),before(9),before(12)],
+   current:days*275,center:days*300,check:{...check,delta:-25*days},
+   issues:[{day:before(4),reason:'open',forRun:before(3)}]}))};
+ await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,day,activityId,actual:[],plan:[],demand,
+   drift:{tested:8,valid:16,total:18,event:null},intakePairs:[{days:1,metric:'pulse',pairs:[],skipped:{},available:0,dates:0}]}}));
+ let calls=0;
+ await page.route('**/api/analytics/run-progression?**',r=>{
+   calls++;
+   const params=new URL(r.request().url()).searchParams;
+   const data=chartData(params);
+   const windows=data.windows.map(w=>({...w,roleConfirmed:true,ranges:{pulse:{low:124,high:130,center:128,check,dates:[before(3),before(6),before(8)]}}}));
+   return r.fulfill({json:{...data,section:{...data.section,partial:false},validation:{pulse:stats,pace:stats},
+     windows,firstDeparture:{pulse:0,pace:null}}});
+ });
+ const {panel}=await setup(page,{known:true});
+ const q=panel.locator('.questions').filter({hasText:'Kako sam trčao?'});
+ await q.getByText('Je li unos UH bio drukčiji?').click();
+ await expect(q).toContainText('medijan prije sličnih treninga 300 g');
+ await q.getByText('Dva dana ukupno').click();
+ await expect(q).toContainText('600 g');
+ await q.locator('summary').click();
+ await expect(q).toContainText('dnevnik nije potvrđen');
+ await q.getByText('Kako sam trčao?').click();
+ expect(calls).toBe(0);
+ await q.getByText('Puls po kilometru').click();
+ const b=panel.locator('.journey .baseline');
+ await expect(b).toContainText('124 bpm – 130 bpm');
+ await b.locator('summary').click();
+ await expect(b).toContainText('6/8 ranijih kilometara');
+ await expect(panel.locator('.reading')).toContainText('na 1. i 2. km puls je viši');
+ for(const width of [320,390,862]){
+  await page.setViewportSize({width,height:890});
+  for(const node of [b,q])expect(await node.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(2);
+ }
+ await panel.locator('.journey').getByRole('button',{name:'5 km',exact:true}).click();
+ await expect(panel.locator('.reading')).not.toContainText('na 1. i 2. km');
+});
+
+test('tier B is separate from direct matches and series flags sustained loss by task',async({page})=>{
+ const work=Array.from({length:6},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:i<3?240:251,pulse:149,
+    rest:60,drop:20,target:240,planned:400,startHR:i<2?140:148,hr30:151,hr60:155,endHR:159}));
+ const series={snapshot:'d'.repeat(32),work,trends:[],planState:'ready',chartState:'ready',protocol:['test']};
+ await page.route('**/api/analytics/run-review?**',r=>{
+  const n=Number(new URL(r.request().url()).searchParams.get('workNumber'));
+  return r.fulfill({json:{ok:true,day,activityId,series,actual:[],plan:[],food:{grams:300},
+    peers:{number:n,selected:{meters:2000,seconds:495,pause:60},total:1,more:false,rows:[
+      {tier:'B',comparison:{here:1,there:.9},exactReason:'work',day:before(8),number:9,meters:3200,seconds:796,pace:248,pause:60,point:60,start:0,end:4,rise:4}]}}});
+ });
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ await s.locator('.quality summary').click();
+ await expect(s.locator('.quality')).toContainText('Usporavanje od #4');
+ await expect(s.locator('.quality')).toContainText('Viši početni puls od #3');
+ await s.getByText('Usporedi sličan rad prije #6').click();
+ await s.getByText('Usporedi dotadašnji rad').click();
+ await expect(s.locator('.peers')).toContainText('Usporedivo · 0 od 1');
+ await expect(s.locator('.peers')).toContainText('B · Slična faza');
+});

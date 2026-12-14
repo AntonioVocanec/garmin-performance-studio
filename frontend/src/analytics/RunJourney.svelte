@@ -4,6 +4,7 @@
  import {shortDay} from '../lib/trainingFuel';
  import {recordAttempt,recordJourney,type JourneySample} from '../lib/runProgression';
  import {distance,roles,reasons,names,extent,value,delta,type Journey,type Step,type Key,type IntervalOptions} from '../lib/runProgression';
+ import {band,labels} from '../lib/runBaseline';
  import RunJourneyChart from './RunJourneyChart.svelte';
  let {reviewNames,id,day,total,intent,refresh,inspect}:{
    reviewNames:(ids:string[])=>void;id:string;day:string;total:number;intent:string;refresh:number;
@@ -31,6 +32,15 @@
  function elapsed(ms?:number|null){return ms==null?'—':ms+' ms'}
  function reload(n=0,keep=false){continuing=keep;batch=n;repeat++}
  function chooseStep(s:Step){step=s;slot=0;reload()}
+ export function kilometers(){
+   return report?.activityId===id&&report.day===day&&report.step===1000&&!failure&&!loading?report:null;
+ }
+ export async function showRange(key:'pace'|'pulse'){
+   metric=key;
+   if(!open||step!==1000||unknown||failure){open=true;unknown=false;chooseStep(1000)}
+   await tick();
+   summary?.focus({preventScroll:true});summary?.scrollIntoView({block:'start'});
+ }
  export async function openPlan(){
    open=true;chooseStep('plan');await tick();
    summary?.focus({preventScroll:true});summary?.scrollIntoView({block:'start'});
@@ -233,6 +243,30 @@
        <option value="-1">Zadnja četvrtina</option>
       </select>
      </div>
+     {#if report.validation&&slot>=0&&!current.tail&&(metric==='pulse'||metric==='pace')}
+      {@const b=band(current,metric)}
+      {@const stats=report.validation[metric]}
+      <div class="baseline">
+       <b>Osobni raspon · {metric==='pulse'?'puls pri sličnom tempu':'tempo pri sličnom pulsu'}</b>
+       {#if b}
+        <p>{value(metric,b.low)} – {value(metric,b.high)} · {b.check.n} datuma</p>
+        <small>{labels[b.check.state]} · prema medijanu odabranih dionica {delta(metric,b.check.delta)}. Bez po jednog datuma isti ishod ostaje u {b.check.consistent}/{b.check.n} provjera.</small>
+       {:else}<p>Za ovaj kilometar nema tri dovoljno slična ranija datuma s mjerenjima.</p>{/if}
+       <details>
+        <summary>Povijesna provjera raspona</summary>
+        {#if b}
+         <small>Datumi · {b.dates.map(shortDay).join(' · ')}. Potvrđena namjena i uloga · {b.check.confirmed}. {b.check.changed.length?'Ishod se mijenja bez datuma '+b.check.changed.map(shortDay).join(' · ')+'.':''}</small>
+         {#each b.check.windows??[] as w}
+          {#if w.days<=report.days}<small>{w.days} dana · {delta(metric,w.delta)} ({w.n} datuma)</small>{/if}
+         {/each}
+        {/if}
+        {#if stats.tests}
+         <p>Medijan apsolutne pogreške · {fmt(stats.error,1)} {metric==='pulse'?'bpm':'s/km'}. U rasponu · {stats.inside}/{stats.tests} ranijih kilometara iz {stats.dates} datuma.</p>
+        {:else}<small>Za povijesnu provjeru svakom ranijem kilometru trebaju barem tri još starija usporediva datuma.</small>{/if}
+        <small>Samo obrađeni datumi iz odabranog uzorka. Za svaki kilometar provjeravamo ranije zapise iste namjene, do 8 m razlike u usponu i do 5 s stajanja, bez poznatog neslaganja blokova. {metric==='pulse'?'Tempo i tempo u kretanju unutar 10 s/km.':'Puls unutar 5 bpm.'} Zeleni pojas prikazuje 10. do 90. percentil. Prag za provjeru smjera · {metric==='pulse'?'3 bpm':'5 s/km'}. Medijan na liniji grafa uključuje cijelu skupinu.</small>
+       </details>
+      </div>
+     {/if}
      <div class="data" aria-live="polite">
       <small>Mjera</small><small>Trčanje</small><small>Medijan</small><small>Razlika</small>
       {#each keys as key}
@@ -282,6 +316,8 @@
  {/if}
 </details>
 <style>
+ .baseline{padding:.75rem;border-left:3px solid var(--mint);background:rgba(70,210,165,.055);overflow-wrap:anywhere}
+ .baseline summary{cursor:pointer;min-height:44px;color:var(--cyan);align-content:center}
  .journey{container-type:inline-size;border:1px solid var(--line);border-radius:.95rem;background:var(--surface);padding:.35rem .85rem;margin:.75rem 0;font-size:var(--text-detail)}
  section{display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;padding:.5rem 0}
  summary{align-content:center;cursor:pointer;min-height:44px;font-weight:650;color:var(--text)}

@@ -128,8 +128,15 @@ def peer_report(core, reader, report, series, number, batch):
                 continue
             chosen, reason = peer(current, older)
             if reason:
-                record['reason'] = reason
-                continue
+                from .run_baseline import relative_peer
+                chosen, comparison = relative_peer(current,series,older)
+                record.update(comparison=comparison, exactReason=reason)
+                if not chosen:
+                    record['reason'] = reason
+                    continue
+                record['tier'] = 'B'
+            else:
+                record['tier'] = 'A'
             # Only request pulse after the task, previous work and rest all match.
             status, samples, _ = _pulse(reader,run,laps,False)
             if status!='ready':
@@ -265,6 +272,12 @@ def intake_pairs(report, days, outcome):
 
 
 def summary(report, result, reader, anchor, actual):
+    from .run_baseline import demand_profile
+    from .run_structure import enrich
+    # Reuse the selected plan and already available history, without requesting extra watch data.
+    history = [enrich(r,reader,cached_only=True) if r.get('intent')=='long' else r
+               for r in report['candidates']]
+    result['demand'] = demand_profile(dict(report,anchor=anchor,candidates=history))
     if anchor.get('intent') in ('long','easy','recovery','tempo'):
         result['intakePairs'] = [intake_pairs(report,n,metric) for n in (1,2) for metric in ('pulse','pace')]
         if (anchor.get('distanceMeters') or 0)>=10000:

@@ -1,11 +1,12 @@
 <script lang="ts">
  import {numberText as fmt} from '../lib/analyticsApi';
+ import {band} from '../lib/runBaseline';
  import {extent,formatPace,distance,value,names,units,type Interval,type Key} from '../lib/runProgression';
  let {windows,metric,selected,choose}:{windows:Interval[];metric:Key;selected:number;choose:(index:number)=>void}=$props();
  let width=$state(0),frame=$state<HTMLDivElement>();
  const cell=$derived(Math.max(54,(width-2)/windows.length));
  const size=$derived(cell*windows.length);
- const points=$derived(windows.flatMap(w=>[w.current[metric],w.reference[metric]]).filter((v):v is number=>v!==null));
+ const points=$derived(windows.flatMap(w=>{const b=band(w,metric);return [w.current[metric],w.reference[metric],...(b?[b.low,b.high]:[])]}).filter((v):v is number=>v!==null));
  const lo=$derived(Math.floor(Math.min(...points))-(metric==='head'?1:2));
  const hi=$derived(Math.ceil(Math.max(...points))+(metric==='head'?1:2));
  const labels=$derived([hi,(hi+lo)/2,lo]);
@@ -38,7 +39,7 @@
  });
 </script>
 {#if points.length}
- <div class="guide"><span>Odabrano trčanje</span><span>Medijan istih datuma</span></div>
+ <div class="guide"><span>Odabrano trčanje</span><span>Medijan istih datuma</span>{#if windows.some(w=>band(w,metric))}<span style="color:var(--mint)">Osobni raspon</span>{/if}</div>
  <div class="chart">
   <div aria-hidden="true" class="axis">
    {#each labels as n}<span style:top={y(n)+'px'}>{label(n)}</span>{/each}
@@ -49,6 +50,10 @@
     <svg aria-hidden="true" width={size} height="185">
      {#each labels as n}<line x1="0" x2={size} y1={y(n)} y2={y(n)} stroke="var(--line)"/>{/each}
      {#if metric==='head'&&lo<0&&hi>0}<line x1="0" x2={size} y1={y(0)} y2={y(0)} stroke="var(--muted)" stroke-dasharray="3 4"/>{/if}
+     {#each windows as w,i}
+      {@const b=band(w,metric)}
+      {#if b}<rect x={i*cell+3} y={Math.min(y(b.low),y(b.high))} width={cell-6} height={Math.max(2,Math.abs(y(b.high)-y(b.low)))} rx="3" fill="var(--mint)" opacity=".21"/>{/if}
+     {/each}
      {#if selected>=0}
       <rect x={selected*cell+2} y="4" width={cell-4} height="176" rx="8" fill="var(--cyan)" opacity=".10"/>
       <line x1={x(selected)} x2={x(selected)} y1="8" y2="151" stroke="var(--cyan)" opacity=".45"/>
