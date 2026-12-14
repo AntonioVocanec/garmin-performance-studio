@@ -428,9 +428,14 @@ def create_router(core):
         return read_with_goals(date, date, work, lambda result: [result['diary']])
 
     @router.get('/analytics', response_model=Response)
-    def analytics(start:date,end:date,summary:bool=False,trendDetails:bool=False):
+    def analytics(start:date,end:date,summary:bool=False,trendDetails:bool=False,intelligence:bool=False):
         if end < start or (end-start).days > (365 if summary else 90):
             raise HTTPException(422, 'Odaberi raspon do 366 dana.' if summary else 'Odaberi raspon do 90 dana.')
+        if intelligence:
+            if not summary or not trendDetails or (end-start).days >= 90 or end >= service.today():
+                raise HTTPException(422, 'Odaberi do 90 završenih dana.')
+            # Pure simulation. Use only archived goals and never finalize or fetch a target.
+            return read(lambda db: service.intelligence_history(db, start, end))
         def work(db, garmin):
             db.execute('BEGIN')
             if summary:

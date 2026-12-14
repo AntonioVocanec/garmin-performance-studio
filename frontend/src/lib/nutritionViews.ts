@@ -31,6 +31,7 @@ const sectionAliases: Record<string, string> = {
   "nutrition-inventory": "nutrition-catalog",
   "nutrition-planner": "nutrition-consumption",
   "nutrition-shopping": "nutrition-consumption",
+  "nutrition-intelligence": "nutrition-trends",
   "nutrition-diary": "nutrition-overview",
 };
 

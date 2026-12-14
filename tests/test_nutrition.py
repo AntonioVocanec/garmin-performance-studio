@@ -391,6 +391,42 @@ class NutritionTests(unittest.TestCase):
             self.assertIsNone(diary['fiberInfo']['knownSum'])
             self.assertEqual(len(diary['entries'][0]['fiberInfo']['missing']),2)
 
+    def test_intelligence_reads_frozen_servings_once_without_sync_or_database_writes(self):
+        day = date(2026, 11, 12)
+        self.service.log('taken', Log(date=day,meal='lunch',kind='recipe',
+            sourceId=self.recipe['versionId'],quantity='1.5',consumeInventory=False).model_dump())
+        self.service.log('void', Log(date=day,meal='lunch',kind='food',
+            sourceId=self.food['id'],quantity='300',consumeInventory=False).model_dump())
+        with self.connection() as db:
+            db.execute("UPDATE nutrition_food_log_entries SET voided=1 WHERE rowid=(SELECT max(rowid) FROM nutrition_food_log_entries)")
+            db.execute("UPDATE nutrition_diary_days SET complete=1 WHERE entry_date=?", (str(day),))
+        self.service.garmin_goals = MagicMock(side_effect=AssertionError('unexpected fetch'))
+        with self.connection() as db:
+            db.execute('PRAGMA query_only=ON')
+            row, = self.service.intelligence_history(db, day, day)
+            self.assertTrue(row['complete'])
+            self.assertIsNone(row['training'])
+            self.assertEqual(len(row['items']),1)
+            self.assertEqual(row['items'][0]['recipeId'], self.recipe['id'])
+            self.assertEqual(Decimal(row['macroInfo']['protein']['value']),Decimal('7.5'))
+            self.assertEqual(Decimal(row['fiberInfo']['knownSum']),Decimal('3.75'))
+            self.assertFalse(db.total_changes)
+
+    def test_intelligence_training_skips_sauna_and_does_not_infer_rest_from_missing_data(self):
+        with self.connection() as db:
+            db.executescript("""
+            CREATE TABLE activities(activity_id TEXT, activity_date TEXT, name TEXT, sport TEXT, is_run INTEGER,
+              distance_meters REAL,duration_seconds REAL,pace_seconds_per_km REAL,average_heart_rate REAL,training_load REAL,elevation_gain REAL);
+            CREATE TABLE analytics_activity_coverage(activity_date TEXT, complete INTEGER);
+            CREATE TABLE analytics_activity_snapshots(activity_id TEXT, data_json TEXT, fetched_at TEXT);
+            INSERT INTO activities(activity_id,activity_date,name) VALUES ('1','2026-11-10','Run'),('2','2026-11-11','Sauna');
+            INSERT INTO analytics_activity_coverage VALUES ('2026-11-11',1),('2026-11-12',0);
+            """)
+            factory = db.row_factory
+            days = self.service.intelligence_history(db,date(2026,11,10),date(2026,11,13))
+            self.assertEqual([row['training'] for row in days],[True,False,None,None])
+            self.assertIs(factory, db.row_factory)
+
     def test_trend_days_preserve_missing_zero_and_historical_targets(self):
         first = date(2026, 11, 12)
         second = date(2026, 11, 13)

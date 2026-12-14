@@ -896,7 +896,7 @@
  }
  async function openMeal({
    source,entry,meal='lunch',trigger,deleteEntry=false,
- }: {source?:{portionId?:string;recipe?:Recipe};entry?:Entry;meal?:string;trigger?:HTMLButtonElement;deleteEntry?:boolean}={}){
+ }: {source?:{portionId?:string;recipe?:Recipe;quantity?:number};entry?:Entry;meal?:string;trigger?:HTMLButtonElement;deleteEntry?:boolean}={}){
    previousMealsOpen=false;
    repeatConfirmation=null;
    mealDescription='';
@@ -913,7 +913,7 @@
    logRecipe=source?.recipe??null;
    logKind=source?.recipe?'recipe':source?.portionId?'portion':'food';
    logSource=source?.recipe?.versionId??source?.portionId??'';
-   logQuantity=entry?.quantity??(source?'1':'');
+   logQuantity=entry?.quantity??(source?String(source.quantity??1):'');
    recentFoods=[];
    logMeal=entry||enabledMeals.some(choice=>choice.key===meal)?meal:(enabledMeals[0]?.key??'lunch');
    const revision=contextRevision;
@@ -930,7 +930,7 @@
      }
    }
  }
- function openLinkedMeal(source:{portionId?:string;recipe?:Recipe}){
+ function openLinkedMeal(source:{portionId?:string;recipe?:Recipe;quantity?:number}){
    // The dashboard handles the anchor at document level before opening the form.
    const day=date;
    const category=source.recipe?.category;
@@ -1355,6 +1355,7 @@
        <h3 id="nutrition-diary-heading" tabindex="-1">Dnevnik prehrane</h3>
        {#key date}<MealSettingsDialog {profile} goal={calorieGoal} disabled={busy||!profileReady} onsaved={updated=>profile=updated}/>{/key}
      </div>
+     {#if date<=calendarDay}<a class="nutrition-link meal-finder" style="display:inline-flex;align-items:center;min-height:44px" href="#nutrition-intelligence">Pronađi obrok prema ciljevima →</a>{/if}
      {#if date>calendarDay}<p class="quiet">Unosi za budući datum spremaju se bez skidanja zaliha.</p>{/if}
      {#each dayMeals as meal (date+meal.key)}
        <DiaryMealCard {meal} {busy} {loading} hasSupplements={diary.supplements?.some(item=>item.meal===meal.key)} showStockShortages={!profile.ignoreDiaryStockShortages} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
@@ -1376,7 +1377,7 @@
  {#await import('./NutritionCharts.svelte')}
    <p role="status">Učitavam trendove…</p>
  {:then charts}
-   <charts.default {date} today={calendarDay} {energy} {diary} onDate={selectDiaryDate} revision={trendsRevision} {sourceRefresh}/>
+   <charts.default onFind={r=>{search=r.name;recipeFilter=''}} onLog={(recipe,quantity)=>openLinkedMeal({recipe,quantity})} {date} today={calendarDay} {energy} {diary} onDate={selectDiaryDate} revision={trendsRevision} {sourceRefresh}/>
  {:catch}
    <p role="alert">Trendove trenutačno nije moguće učitati.</p>
  {/await}

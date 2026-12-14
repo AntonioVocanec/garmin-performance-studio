@@ -1,13 +1,13 @@
 <script lang="ts">
- import {fmt,mealLabels,nutritionApi,type Recipe} from '../lib/nutritionApi';
+ import {fmt,mealLabels} from '../lib/nutritionApi';
  import {dayLabel,type DiaryDay} from '../lib/trendComparison';
  import type {dailyEnergy} from '../lib/nutritionTrends';
  import {recipeIcon} from './recipeIcons';
  import {onMount} from 'svelte';
  import {readMeal,preview,quantity,replay,keys,portion,type Option,type Key,type Comparison} from '../lib/mealSwap';
- let {days,points,today,omitted,selectedDay,period,viewDiary,toTop,onDate,refreshKey}:{
+ let {days,points,today,omitted,selectedDay,period,viewDiary,toTop,onDate,shelf}:{
   days:DiaryDay[];points:ReturnType<typeof dailyEnergy>;today:string;omitted:string|null;selectedDay:string;period:string;
-  viewDiary:(date:string)=>void;toTop:()=>void;onDate:(date:string)=>void;refreshKey:number
+  viewDiary:(date:string)=>void;toTop:()=>void;onDate:(date:string)=>void;shelf:import('../lib/recipeShelf.svelte').RecipeShelf
  }=$props();
  const slots=$derived(Object.keys(mealLabels).filter(id=>!id.endsWith('_snack')||days.some(d=>d.items?.some(e=>e.meal===id))));
  const labels={kcal:'Kalorije',protein:'Proteini',carbs:'Ugljikohidrati',fat:'Masti',fiber:'Vlakna'};
@@ -18,10 +18,10 @@
  const slot=$derived(slots.includes(preferred)?preferred:days[index]?.items?.[0]?.meal??'breakfast');
  const current=$derived(readMeal(days[index],slot,points[index]));
  let root:HTMLElement;
- let visible=$state(false),busy=$state(false),failed=$state(false),query=$state('');
- let allRecipes=$state.raw<Option[]>([]);
- let request=$state(0),stamp=$state('');
- function refresh(){request++}
+ let visible=$state(false),query=$state('');
+ const busy=$derived(shelf.busy),failed=$derived(shelf.failed),stamp=$derived(shelf.stamp);
+ const allRecipes=$derived(shelf.recipes.map(portion));
+ function refresh(){void shelf.refresh()}
  onMount(()=>{
    const observer=new IntersectionObserver(entries=>{
      if(entries.some(entry=>entry.isIntersecting)){visible=true;observer.disconnect()}
@@ -30,20 +30,8 @@
    return ()=>observer.disconnect();
  });
  const available=$derived(days.some(d=>d.items?.length));
- $effect(()=>{
-   if(!visible||!available)return;
-   void refreshKey;void request;
-   const controller=new AbortController();
-   busy=true;failed=false;
-   void nutritionApi<Recipe[]>('/recipes','GET',undefined,controller.signal).then(result=>{
-     if(controller.signal.aborted)return;
-     allRecipes=result.map(portion);
-     stamp=new Date().toLocaleTimeString('hr-HR',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Zagreb'});
-     tab=0;
-   }).catch(()=>{if(!controller.signal.aborted)failed=true})
-     .finally(()=>{if(!controller.signal.aborted)busy=false});
-   return ()=>controller.abort();
- });
+ $effect(()=>{if(visible&&available)shelf.request()});
+ $effect(()=>{void shelf.recipes;tab=0});
  const fold=(s:string)=>s.toLocaleLowerCase('hr').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d');
  const options=$derived.by(()=>{
    const term=fold(query.trim());

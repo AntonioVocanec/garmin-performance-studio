@@ -958,12 +958,31 @@ class NutritionService:
                     missingFiber=[{k: row[k] for k in ('name', 'reason', 'reference') if k in row}
                                   for row in info.get('missing', [])])
 
+    def intelligence_history(self, db, start, end):
+        from studio_analytics.training import read_activities
+        db.execute('BEGIN')
+        days = self.trend_days(db, start, end, {}, trend_details=True, intelligence=True)
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        covered, active = set(), set()
+        if {'activities', 'analytics_activity_snapshots', 'analytics_activity_coverage'} <= tables:
+            covered = {r[0] for r in db.execute('''SELECT activity_date FROM analytics_activity_coverage
+                WHERE complete=1 AND activity_date BETWEEN ? AND ?''', (str(start), str(end)))}
+            factory = db.row_factory
+            try:
+                active = {item['date'] for item in read_activities(db, start, end) if not item['isSauna']}
+            finally:
+                db.row_factory = factory
+        for day in days:
+            key = day['date']
+            day['training'] = True if key in active else False if key in covered else None
+        return days
+
     def trend_days(self, db, start, end, garmin=None, *, recorded_only=False, contribution_day=None,
-                   trend_details=False):
+                   trend_details=False, intelligence=False):
         bounds = (str(start), str(end))
         resolved = self.resolve_targets(db, dict(self.target_periods(db, start, end)), garmin)
         micro_dates = {day for day, target in resolved.items()
-                       if trend_details and target.get('micronutrientGoals')}
+                       if trend_details and not intelligence and target.get('micronutrientGoals')}
         if micro_dates or recorded_only:
             from .supplements import taken_for_trends
             from .supplement_micros import diary_micros
@@ -1009,6 +1028,8 @@ class NutritionService:
         completed = {row['entry_date'] for row in rows(db, '''SELECT entry_date FROM nutrition_diary_days
                      WHERE entry_date BETWEEN ? AND ? AND complete=1''', bounds)}
         result = []
+        if intelligence:
+            versions = dict(db.execute('SELECT id,recipe_id FROM nutrition_recipe_versions'))
         for day, target in resolved.items():
             entries = snapshots.get(day, [])
             summary = self._diary_totals(day, entries, day in completed, target)
@@ -1031,6 +1052,14 @@ class NutritionService:
             if trend_details:
                 summary['items'] = [self._trend_item(entry) for entry in by_date.get(day, [])]
                 summary['macroInfo'] = macros.aggregate([item['macroInfo'] for item in summary['items']])
+                if intelligence:
+                    for item, entry in zip(summary['items'], by_date.get(day, []), strict=True):
+                        version, _ = fiber._ids(entry['nutrients'])
+                        item['recipeId'] = versions.get(version)
+                        item['fiberInfo'] = {key: value for key, value in entry['fiberInfo'].items()
+                                             if key not in ('missing', 'references')}
+                        item.pop('missingFiber')
+                        item.pop('name')
             if recorded_only or day in micro_dates:
                 totals = diary_micros([e['micronutrients'] for e in by_date.get(day, [])], doses.get(day, []))
             if day in micro_dates:
