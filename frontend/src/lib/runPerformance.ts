@@ -9,6 +9,7 @@ export const metrics={
 export type Metric=keyof typeof metrics;
 export type Intake={minute:number;kind:keyof typeof kinds;carbs:number;ml:number};
 export type Local={
+ explanation?:Insight|null;
  activityId:string;day:string;duration:N;revision:N;events:Intake[];easy:number[];
  km:({km:number;elapsed:N;pace:N;pulse:N;coverage:number;pulseCoverage:N;stopped:N}&Partial<Record<Metric,N>>)[];
  work:{number:number;pace:N;pulse:N;startHR:N;endHR:N;drop:N;rest:N;meters:number;target:N}[];
@@ -18,8 +19,9 @@ export type Local={
 type Stat={value:N;n:number};
 type Food={carbs:N;kcal:N};
 export type PerformanceData={
+ samples?:Sample[];profiles?:Profile[];saved?:Prediction[]|null;
  day:string;days:number;first:string;start:string;
- plan:null|{fast:boolean|null;day:string;title:string;intent:string;km:N;duration:number[]|null;similar:number;
+ plan:null|{revision:string;expected?:Estimate;current?:boolean;frozen?:{pace:number;pulse:number};canSave?:boolean;saved?:boolean;fast:boolean|null;day:string;title:string;intent:string;km:N;duration:number[]|null;similar:number;
    food:(Food&{date:string;complete:boolean;estimated:boolean})[];reference:(Food&{n:number})[];
    asOf:string|null;rolling:{hours:number;load:N}[];loads:{days:number;known:number;load:N}[]};
  runs:{id:string;type:string;name:string;date:string;km:number;stored:number;repeats:number;start:N;intent:string;pace:N;pulse:N}[];
@@ -53,4 +55,50 @@ export function localReading(d:Local){
     (before?' (prije promjene '+fmt(total(d.events.filter(e=>e.minute*60<before),'carbs'))+' g UH)':'')+'. To ne dokazuje uzrok promjene izvedbe.');
  }
  return lines.join(' ');
+}
+
+export type Sample={date:string;km:number;duration:N;climb:N;head:N;intent:string;pace:number;pulse:number};
+export type Shift={key:string;first:N;delta:number};
+export type Profile={intent:string;items:{date:string;km:number;changes:Shift[];before:N;during:N}[]};
+export type Range={n:number;center:N;low:N;high:N};
+export type Estimate={dates:string[];pace:Range;pulse:Range};
+export type Prediction={day:string;status:string;pace:N;pulse:N};
+export type Match={key:'pulse'|'pace';delta:number;threshold:number;n:number;dates:string[];center:number;low:number;high:number};
+export type Insight={main:Match;other:Match|null;conflict:boolean;intervals:boolean;
+ factors:{key:string;delta:number;n:number;contrast:N;count:number;control:number}[]};
+export const factors:Record<string,[string,string]>={climb:['veći uspon','m/km'],head:['jači čeoni vjetar','km/h'],
+ sleep:['kraći san','min'],load:['veće opterećenje dan prije',''],carbs:['manje UH dan prije','g']};
+export function interpretation(e:Insight){
+ const m=e.main;
+ const measure=m.key==='pulse'?'puls':'tempo';
+ const unit=m.key==='pulse'?' bpm':' s/km';
+ const intro=e.intervals?'Na istom protokolu':'U odnosu na '+m.n+' sličnih datuma';
+ const matched=m.key==='pulse'?'pri sličnom tempu':'pri sličnom pulsu';
+ const note=intro+' '+matched+' '+measure+' odstupa '+diff(m.delta)+unit+'. ';
+ if(e.conflict)return note+'Usporedbe tempa i pulsa daju različite smjerove. Provjeri usporedne datume.';
+ if(Math.abs(m.delta)<m.threshold)return note+'Razlika je ispod praga za izdvajanje.';
+ if(m.delta<0)return note+(m.key==='pace'?'Trčao si brže od svog medijana.':'Puls je bio niži od tvog medijana.');
+ const first=e.factors[0];
+ if(!first)return note+'Dostupna mjerenja ne izdvajaju jasan prateći čimbenik.';
+ const repeat=first.contrast!=null&&first.contrast>=m.threshold;
+ return note+(repeat?'U ranijim usporedbama ponavlja se i ':'Prvo provjeri ')+factors[first.key][0]+
+ ' ('+diff(first.delta)+' '+factors[first.key][1]+'). '+(repeat?'Povezanost ne dokazuje uzrok.':'Nema dovoljno dosljednih usporedbi za objašnjenje.');
+}
+export function percentile(values:number[],p=.5):N{
+ if(!values.length)return null;
+ const v=[...values].sort((a,b)=>a-b),i=(v.length-1)*p;
+ return v[Math.floor(i)]+(v[Math.ceil(i)]-v[Math.floor(i)])*(i%1);
+}
+export function dated(values:{date:string;value:N}[]){
+ const days=new Map<string,number[]>();
+ for(const {date,value} of values)if(value!=null){
+  if(!days.has(date))days.set(date,[]);
+  days.get(date)!.push(value);
+ }
+ return [...days.values()].map(v=>percentile(v)!);
+}
+export function point(samples:Sample[],key:'pulse'|'pace',x:number):Range{
+ const y=key==='pulse'?'pace':'pulse';
+ const rows=dated(samples.filter(s=>Math.abs(s[key]-x)<=(key==='pulse'?3:6)).map(s=>({date:s.date,value:s[y]})));
+ return {n:rows.length,center:rows.length>=3?percentile(rows):null,low:rows.length>=3?percentile(rows,.25):null,high:rows.length>=3?percentile(rows,.75):null};
 }

@@ -10,7 +10,7 @@
  import {eventSummary,evidence,labels as ratings,quality,type Demand} from '../lib/runBaseline';
  import RunLocal from './RunLocal.svelte';
  import {analytics} from '../lib/analyticsApi';
- import {localReading,type Local} from '../lib/runPerformance';
+ import {localReading,interpretation,factors as labelsByFactor,dateText,type Local} from '../lib/runPerformance';
  import RunBrief from './RunBrief.svelte';
  let {kilometers,showRange,openDiary,days,demand,carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
    days:number;demand?:Demand|null;kilometers:import('../lib/runProgression').Journey|null;
@@ -100,6 +100,20 @@
      return h==null||r.date>=run.date?[]:[h];
    });
    add('Teren',up==null?0:5,up==null?'Nema pouzdane visine.':'Uspon '+fmt(up)+' m'+(climbs.length>=3&&run.elevationGain!=null?' · prema drugim trčanjima razlika Garminova uspona '+signed(run.elevationGain-median(climbs),1)+' m.':'.'));
+   const personal=local?.explanation;
+   if(personal){
+     const m=personal.main;
+     const unit=m.key==='pulse'?' bpm':' s/km';
+     add('Osobna usporedba',personal.conflict?4:5,
+       'Medijan '+fmt(m.center)+unit+' · srednjih 50 % od '+fmt(m.low)+' do '+fmt(m.high)+unit+
+       ' · prag '+fmt(m.threshold)+unit+'. Datumi · '+m.dates.map(dateText).join(' · '));
+     for(const f of personal.factors){
+       const [label,u]=labelsByFactor[f.key];
+       add(label,f.contrast!=null&&f.contrast>=m.threshold?3:5,signed(f.delta,1)+' '+u+' prema medijanu ('+f.n+' datuma). '+
+         (f.contrast==null?'Za odvojenu usporedbu trebaju tri datuma u obje skupine.':
+         'Razlika medijana izvedbe '+signed(f.contrast,1)+unit+' ('+f.count+' prema '+f.control+' datuma).'));
+     }
+   }
    const priority=[4,2,3,6,1,5,0];
    return items.sort((a,b)=>priority.indexOf(a.state)-priority.indexOf(b.state));
  });
@@ -159,6 +173,7 @@
    if(d?.check&&d.check.state==='stable')lines.push('Prema treninzima slične duljine i namjene razlika unosa je '+signed(d.check.delta,1)+' g.');
    const strength=evidence(group,run);
    if(strength)lines.push('Usporedba cijelih trčanja · '+ratings[strength.state].toLowerCase()+'.');
+   if(local?.explanation)lines.unshift(interpretation(local.explanation));
    return lines.join(' ');
  });
 </script>

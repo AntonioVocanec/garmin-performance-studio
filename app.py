@@ -84,7 +84,8 @@ async def lifespan(_app: FastAPI):
         logger.info("SQLite backup completed: %s", path.name)
     except (OSError, sqlite3.Error):
         logger.exception("Startup SQLite backup failed")
-    tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics())]
+    tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics()),
+             asyncio.create_task(_analytics_router.run_history.serve())]
     if core.GARMIN_MCP_EXECUTABLE:
         tasks.append(asyncio.create_task(core.garmin_mcp_source.client.serve(
             core.GARMIN_MCP_EXECUTABLE, core.GARMIN_CONNECT_TOKEN_PATH,
@@ -705,7 +706,8 @@ def frontend_index() -> Path:
 from nutrition.routes import create_router as create_nutrition_router
 app.include_router(create_nutrition_router(core))
 from studio_analytics.routes import create_router as create_analytics_router
-app.include_router(create_analytics_router(core, get_activity_detail, _detail_paths))
+_analytics_router = create_analytics_router(core, get_activity_detail, _detail_paths)
+app.include_router(_analytics_router)
 
 
 @app.get("/", include_in_schema=False)

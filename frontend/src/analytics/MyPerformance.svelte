@@ -4,6 +4,10 @@
  import {onVisibleDate} from '../lib/dashboardViews';
  import {analyseRun} from '../lib/selectedRun';
  import {pace,dateText,names,diff,type Local,type PerformanceData,type N} from '../lib/runPerformance';
+ import RunCurve from './RunCurve.svelte';
+ import RunBackfill from './RunBackfill.svelte';
+ import RunProfile from './RunProfile.svelte';
+ import RunOutlook from './RunOutlook.svelte';
  import RunLocal from './RunLocal.svelte';
  let day=$state(''),span=$state(28),reload=$state(0),limit=$state(10);
  let data=$state<PerformanceData|null>(null),error=$state(''),id=$state(''),local=$state<Local|null>(null),issue=$state('');
@@ -12,7 +16,7 @@
  function label(row:PerformanceData['comparisons'][number]){
   return labels[row.key]+(row.anchor?' · '+(row.key==='pace'?row.anchor+' bpm':pace(row.anchor)+' /km'):'');
  }
- const plan=$derived(data?.plan);
+ const plan=$derived(data?.plan??null);
  const current=$derived(data?.runs.find(r=>r.id===id));
  const labels:Record<string,string>={pace:'Tempo',pulse:'Puls',efficiency:'Metri po otkucaju',finish:'Puls na kraju dužine',onset:'Prva trajna promjena',active:'Pad pulsa u lakšoj dionici',rest:'Pad pulsa u pauzi'};
  function display(k:string,v:N){
@@ -88,7 +92,10 @@
      <small>Razdoblja se preklapaju. Današnji zapis je privremen. Crtica označava nepotpune podatke.</small>
     </details>
    {:else}<p>U lokalnom planu za sljedeća dva tjedna nema prepoznatog nadolazećeg trčanja.</p>{/if}
+   <RunOutlook {plan} saved={data.saved} refresh={()=>reload++}/>
   </section>
+  {#if data.samples}<RunCurve samples={data.samples} first={data.first}/>{/if}
+  {#if data.profiles}<RunProfile profiles={data.profiles} first={data.first}/>{/if}
   <section>
    <h3>Kako se mijenja izvedba?</h3>
    <p>{dateText(data.first)} – {dateText(data.day)} · {data.runs.length} vanjskih trčanja</p>
@@ -124,6 +131,7 @@
   </section>
   <section>
    <header><h3>Povijest mjerenja</h3><span>{stored}/{data.runs.length} s kilometrima</span></header>
+   <RunBackfill/>
    <small>Otvaranje zapisa čita lokalnu povijest. Za dodatna mjerenja možeš dohvatiti jedan trening s Garmina. Nakon dohvata osvježi izvedbu za novi izračun.</small>
    {#each data.runs.slice(0,limit) as r (r.id)}
     <button class="record" aria-expanded={id===r.id} onclick={()=>id=id===r.id?'':r.id}>

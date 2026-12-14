@@ -2311,6 +2311,13 @@ def backup_archive() -> Path:
         import warnings
         warnings.warn("SQLite kopija je spremljena bez postavki trčanja. Provjeri datoteke postavki.",
                       RuntimeWarning, stacklevel=2)
+    try:
+        from studio_analytics.run_queue import backup_runs
+        backup_runs(ARCHIVE_PATH,destination)
+    except Exception:
+        import warnings
+        warnings.warn("SQLite kopija spremljena je bez arhive mjerenja trčanja.",
+                      RuntimeWarning, stacklevel=2)
     diag.observe("database backup", time.monotonic()-started)
     return destination
 
