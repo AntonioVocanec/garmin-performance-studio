@@ -10,7 +10,7 @@ from .. import models as m
 from ..normalization import normalized_value
 from ..engine import decimal, fixed
 from ..repository import DomainError
-from ..micronutrients import USDA_FORMS
+from ..micronutrients import LABELS, USDA_FORMS
 from ..usda_quality import preview_food
 from .usda_search import search_terms, ranked_results
 
@@ -132,8 +132,14 @@ def attach_food_routes(router, core, service, run):
             raise DomainError('USDA zapis sadrži neispravne podatke.', 422) from exc
 
     @router.get('/food-imports/{source_id}/preview')
-    def preview(source_id: int = Path(gt=0)):
-        return run(lambda: preview_food(detail(source_id, 'label').model_dump()))
+    def preview(source_id: int = Path(gt=0), quality: bool = False):
+        def work():
+            result = preview_food(detail(source_id, 'label').model_dump())
+            if quality:
+                # Match only equivalent forms, using the diary's own vocabulary.
+                result['microAliases'] = LABELS
+            return result
+        return run(work)
 
     @router.post('/food-imports')
     def import_food(body: m.FoodImport):

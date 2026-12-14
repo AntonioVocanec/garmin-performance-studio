@@ -610,6 +610,7 @@ class UsdaReference(BaseModel):
 
 
 class FoodResponse(BaseModel):
+    barcodeLinked: bool = Field(default=False, exclude_if=lambda value: not value)
     carbEvidence: dict[str, str] | None = Field(default=None, exclude_if=lambda value: value is None)
     declaredNutrients: Nutrients | None = Field(default=None, exclude_if=lambda value: value is None)
     usdaReference: UsdaReference | None = Field(default=None, exclude_if=lambda value: value is None)

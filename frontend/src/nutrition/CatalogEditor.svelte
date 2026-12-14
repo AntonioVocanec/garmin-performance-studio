@@ -1,5 +1,5 @@
 <script lang="ts">
- import {composition} from '../lib/foodQuality';
+ import {canCheckUsda,composition,duplicateIndex,missingFields,relations} from '../lib/foodQuality';
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import { onMount, onDestroy, tick, untrack } from 'svelte';
  import {foodEnergyForQuantity, foodStockLabel, matchingFoods} from '../lib/foodSearch';
@@ -144,13 +144,13 @@
    ? Object.values(scannedLabel.nutrients).filter(v=>v!=null).length+Object.keys(scannedLabel.micronutrients).length : 0);
  const scanWarnings=$derived(Object.entries(scannedLabel?.warnings??{}));
  // Recheck the merged form, including retained fields and any manual changes.
- const conflicts=$derived.by(()=>{
-   if(!scannedLabel)return [];
-   const pairs=[['addedSugars','sugars'],['sugars','carbs'],['addedSugars','carbs'],['saturatedFat','fat']];
-   if(carbDefinition==='total_including_fiber')pairs.push(['fiber','carbs']);
-   const amount=(key:string)=>Number(nutrients[key].replace(',','.'));
-   return pairs.filter(([part,total])=>nutrients[part].trim()&&nutrients[total].trim()&&amount(part)>amount(total));
- });
+ const conflicts=$derived(scannedLabel?relations(nutrients,carbDefinition).map(({part,total})=>[part,total]):[]);
+ function readingStatus(prior:string|undefined,value:number|null|undefined,different=''){
+   if(!scannedValue(value))return '';
+   if(!prior?.trim())return 'Novo';
+   if(different)return different;
+   return Number(prior.replace(',','.'))===Number(scannedValue(value))?'':'Promjena';
+ }
  const microKey=(name:string)=>name.trim().toLocaleLowerCase('hr');
  const kept=$derived.by(()=>{
    if(!beforeScan||!scannedLabel)return [];
@@ -236,6 +236,46 @@
    }
    return [...options.values()].filter(candidate=>!matches.some(match=>match.id===candidate.id)).slice(0,5);
  });
+ const findDuplicates=$derived(duplicateIndex(foods));
+ const peers=$derived.by(()=>{
+   if(mode!=='food')return [];
+   const candidate={name,state:foodState,sourceId:scannedLabel?null:draft?.sourceId??food?.sourceId??null,
+     nutritionData:{...provenance,basis,openFoodFacts:barcode?{name,brand:'',code:barcode.code}:provenance?.openFoodFacts}};
+   return findDuplicates(candidate,food?.id).filter(p=>![...matches,...similar].some(item=>item.id===p.food.id));
+ });
+ let preview=$state<UsdaDraft|null>(null),checking=$state(false),lookupError=$state(''),applied=$state(false);
+ let lookup:AbortController|undefined;
+ onDestroy(()=>lookup?.abort());
+ const eligible=$derived(food&&canCheckUsda(food)&&!scannedLabel&&source===food.source&&foodState===food.state&&name.trim()===food.name);
+ async function checkUsda(){
+   if(!food||!eligible||checking)return;
+   checking=true;lookupError='';preview=null;
+   lookup=new AbortController();
+   try{
+     const result=await nutritionApi<UsdaDraft>('/food-imports/'+food.sourceId+'/preview?quality=true','GET',undefined,lookup.signal);
+     if(!destroyed&&eligible&&food?.sourceId===result.sourceId)preview=result;
+     else if(!destroyed)lookupError='Izvor se promijenio. Ponovi provjeru.';
+   }catch{
+     if(!destroyed)lookupError='USDA trenutačno nije dostupan. Polja su ostala nepromijenjena.';
+   }finally{checking=false}
+ }
+ const offer=$derived.by(()=>{
+   if(!food||!preview||!eligible)return null;
+   try{
+     const additions=missingFields(food,preview,nutrients,micros.map(m=>m.name),carbDefinition);
+     if(energyMethod!==food.nutritionData?.energyMethod)delete additions.macros.kcal;
+     return {additions,error:''};
+   }catch{
+     return {additions:null,error:'USDA zapis se razlikuje po izvoru, opisu, osnovici ili definiciji. Dopuna nije primijenjena.'};
+   }
+ });
+ function fillMissing(){
+   if(!offer?.additions||saving)return;
+   const {macros,micros:extra}=offer.additions;
+   Object.assign(nutrients,macros);
+   micros.push(...Object.entries(extra).map(([name,item])=>({name,...item})));
+   applied=true;preview=null;
+ }
  function setUsdaName(value:string){
   automaticName=value;
   name=value;
@@ -398,6 +438,38 @@
      <button class="btn" type="button" disabled={saving||selectingUsda} onclick={()=>scanOpen=true}>{scannedLabel?'Ponovno skeniraj deklaraciju':'Skeniraj nutritivnu deklaraciju'}</button>
      {#if scannedLabel}<button type="button" class="btn" disabled={saving} onclick={undoScan}>Poništi očitanje</button>{/if}
    </div>
+   {#if peers.length}
+     <div class="nutrition-wide nutrition-notice">
+       <strong>Provjeri postoji li već isti proizvod</strong>
+       {#each peers as peer}
+         <p>{peer.reason} · {peer.food.name} · {peer.food.nutrients.kcal==null?'—':fmt(peer.food.nutrients.kcal,1)+' kcal'} · {peer.food.source}</p>
+         {#if onexisting&&!food}<button class="btn" type="button" disabled={saving} onclick={()=>onexisting?.(peer.food)}>Koristi {peer.food.name}</button>{/if}
+       {/each}
+     </div>
+   {/if}
+   {#if eligible}
+     <section class="quality-lookup" aria-label="Dopuna iz USDA">
+       {#if applied}
+         <p role="status">Dopune su u obrascu. Provjeri ih i spremi novu verziju. Izvorni uvoz i stari obroci ostaju sačuvani.</p>
+       {:else}
+         <button class="btn" type="button" disabled={saving||checking} onclick={checkUsda}>{checking?'Provjeravam USDA…':'Provjeri dopune u USDA'}</button>
+         <small>FDC {food?.sourceId} · samo prazna polja na 100 g</small>
+         {#if lookupError||offer?.error}<p role="alert">{lookupError||offer?.error}</p>{/if}
+         {#if offer?.additions}
+           {@const additions=offer.additions}
+           {#if Object.keys(additions.macros).length||Object.keys(additions.micros).length}
+             <ul>
+               {#each Object.entries(additions.macros) as [key,value]}<li>{nutrientLabels[key].split(' · ')[0]} · {fmt(value,3)} {key==='kcal'?'kcal':'g'}</li>{/each}
+               {#each Object.entries(additions.micros) as [name,item]}<li>{name} · {fmt(item.value,3)} {item.unit==='ug'?'µg':item.unit}</li>{/each}
+             </ul>
+             <button class="btn" type="button" disabled={saving} onclick={fillMissing}>Primijeni dopune u obrascu</button>
+           {:else}
+             <p role="status">Za prazna polja nema novih usporedivih vrijednosti.</p>
+           {/if}
+         {/if}
+       {/if}
+     </section>
+   {/if}
    {#if scannedLabel && beforeScan}
      <section class="label-review" aria-label="Pregled očitanja" tabindex="-1" bind:this={review}>
        <strong>Očitano na {basisLabel}</strong>
@@ -427,11 +499,13 @@
            <span>Vrijednost</span><span>Prije</span><span>{scannedLabel.serving?'Porcija → '+basisLabel:'Očitano'}</span>
            {#each Object.entries(nutrientLabels) as [key,title]}
              {@const amount=scannedLabel.nutrients[key as keyof typeof scannedLabel.nutrients]}
-             <span>{title}</span><span>{beforeScan.nutrients[key]?.replace('.',',')||'—'}</span><b>{#if scannedLabel.column?.[key]!=null}{fmt(scannedLabel.column[key],3)} → {/if}{amount==null?'—':fmt(amount,3)}</b>
+             {@const status=readingStatus(beforeScan.nutrients[key],amount,key==='carbs'&&beforeScan.carbDefinition!==scannedLabel.carbDefinition?'Druga definicija UH':'')}
+             <span>{title}{#if status}<small class="reading">{status}</small>{/if}</span><span>{beforeScan.nutrients[key]?.replace('.',',')||'—'}</span><b>{#if scannedLabel.column?.[key]!=null}{fmt(scannedLabel.column[key],3)} → {/if}{amount==null?'—':fmt(amount,3)}</b>
            {/each}
            {#each Object.entries(scannedLabel.micronutrients) as [key,item]}
              {@const prior=beforeScan.micros.find(m=>microKey(m.name)===microKey(key)||item.aliases?.includes(microKey(m.name)))}
-             <span>{key}</span><span>{prior?prior.value.replace('.',',')+' '+prior.unit:'—'}</span><b>{#if scannedLabel.column?.['micro:'+key]!=null}{fmt(scannedLabel.column['micro:'+key],3)} → {/if}{fmt(item.value,3)} {item.unit==='ug'?'µg':item.unit}</b>
+             {@const status=readingStatus(prior?.value,item.value,prior?.unit!==item.unit?'Druga jedinica':'')}
+             <span>{key}{#if status}<small class="reading">{status}</small>{/if}</span><span>{prior?prior.value.replace('.',',')+' '+prior.unit:'—'}</span><b>{#if scannedLabel.column?.['micro:'+key]!=null}{fmt(scannedLabel.column['micro:'+key],3)} → {/if}{fmt(item.value,3)} {item.unit==='ug'?'µg':item.unit}</b>
            {/each}
          </div>
        {/if}
@@ -462,6 +536,11 @@
        <h4 id={editorId+'-values'}>Nutritivne vrijednosti</h4>
        <span>Na {basisLabel}</span>
      </div>
+     {#if !scannedLabel}
+       {#each relations(nutrients,verifiedCarbs?'total_including_fiber':carbDefinition) as issue}
+         <p class="scan-warning">{issue.message}</p>
+       {/each}
+     {/if}
      <div class="values">
        {#each Object.entries(nutrientLabels) as [key,title]}
          {@const [label,suffix]=title.split(' · ')}
@@ -659,6 +738,10 @@
 {/if}
 
 <style>
+ .reading{display:block;color:var(--cyan,#69d8eb);font-weight:600}
+ .quality-lookup{display:flex;flex-wrap:wrap;align-items:center;gap:8px;grid-column:1/-1;overflow-wrap:anywhere}
+ .quality-lookup small{color:var(--muted)}
+ .quality-lookup ul{width:100%;margin:0;padding-left:1.3rem}
  .label-tools{display:flex;flex-wrap:wrap;gap:8px}
  .label-tools button{min-height:44px;white-space:normal}
  .label-review{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:var(--surface-hi);border-radius:12px;padding:12px;scroll-margin-block:6rem;overflow-wrap:anywhere}

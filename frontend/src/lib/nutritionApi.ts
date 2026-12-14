@@ -21,7 +21,7 @@ export interface UsdaHit {
  macroCount?:number;micronutrientCount?:number;hasFiber?:boolean;
 }
 export type CarbEvidence={kind:'survey'}|{kind:'us_label';gtin:string;serving:string;unit:'g'|'ml';total:string};
-export interface UsdaDraft {carbEvidence?:CarbEvidence;declaredNutrients?:Nutrients;usdaReference?:Food['usdaReference'];sourceId:string;source:string;nutrients:Nutrients;micronutrients:Record<string,{value:string;unit:string}>;nutritionData:NutritionData & {usda:UsdaSource}}
+export interface UsdaDraft {microAliases?:Record<string,string>;carbEvidence?:CarbEvidence;declaredNutrients?:Nutrients;usdaReference?:Food['usdaReference'];sourceId:string;source:string;nutrients:Nutrients;micronutrients:Record<string,{value:string;unit:string}>;nutritionData:NutritionData & {usda:UsdaSource}}
 export interface ScannedNutritionLabel {
   warnings?:Record<string,string>;
   addedSugarsLine?:string;
@@ -39,6 +39,7 @@ export interface NutritionComparison {comparableNutrients?:Nutrients;carbCompari
 export const comparisonNutrients=(value:{nutrients:Nutrients}&NutritionComparison):Nutrients=>value.comparableNutrients??{...value.nutrients,carbs:null};
 export const carbExplanation=(status?:string):string=>status==='exact'?'UH prema potvrđenoj EU definiciji':status==='estimated'?'UH su procjena nakon oduzimanja potvrđenih vlakana; mogu odstupati od EU deklaracije.':'Usporedba UH s ciljem nije dostupna jer definicija ili podaci nisu potvrđeni.';
 export interface Food extends NutritionComparison {
+  barcodeLinked?:boolean;
   carbEvidence?:CarbEvidence;
   declaredNutrients?:Nutrients;
   usdaReference?:{fdcId:number;items:{name:string;value:string;unit:string}[]};

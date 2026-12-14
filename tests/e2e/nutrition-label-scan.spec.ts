@@ -132,6 +132,10 @@ test('photo to catalog preserves prior entries and unread fields, rejects anothe
   basis='100g';
   await scan();
   await expect(dialog.getByRole('region',{name:'Pregled očitanja'})).toContainText('64');
+  const changes=dialog.getByRole('region',{name:'Pregled očitanja'});
+  await expect(changes.getByText('Druga definicija UH',{exact:true})).toBeVisible();
+  await expect(changes.getByText('Promjena',{exact:true})).toHaveCount(1);
+  await expect(changes.getByText('Novo',{exact:true})).toHaveCount(2);
   const carbs=dialog.getByLabel('Ugljikohidrati · g na 100 g',{exact:true});
   await expect(carbs).toHaveValue('56');
   await dialog.getByText('Poništi očitanje').click();

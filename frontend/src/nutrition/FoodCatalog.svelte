@@ -1,6 +1,6 @@
 <script lang="ts">
   import FoodLabelImage from './FoodLabelImage.svelte';
-  import {foodQuality} from '../lib/foodQuality';
+  import {duplicateIndex,foodQuality} from '../lib/foodQuality';
   import {type Food,type Lot,fmt,fmtMicronutrient} from '../lib/nutritionApi';
   import {foodStateLabels,matchingFoods,normalizeSearchText} from '../lib/foodSearch';
   import FoodStockLots from './FoodStockLots.svelte';
@@ -51,11 +51,19 @@
     return {byFood,other,stock,low};
   });
   const categories=[
-    ['review','Za provjeru'],['noFiber','Vlakna bez podatka'],['noMicro','Bez mikronutritivnih podataka'],
+    ['review','Za provjeru'],['mismatch','Nesklad iznosa'],['rounding','Moguće zaokruživanje'],
+    ['duplicates','Mogući duplikati'],['refreshable','Provjera u USDA'], ['noFiber','Vlakna bez podatka'],['noMicro','Bez mikronutritivnih podataka'],
     ['linked','S dopunama'],['brand','Proizvodi s brendom'],
   ] as const;
   let quality=$state<''|typeof categories[number][0]>('');
-  const reports=$derived(new Map(foods.map(food=>[food.id,foodQuality(food)])));
+  const reports=$derived.by(()=>{
+    const find=duplicateIndex(foods);
+    return new Map(foods.map(food=>{
+      const peers=find(food,food.id);
+      const report=foodQuality(food);
+      return [food.id,{...report,peers,duplicates:peers.length>0,review:report.review||peers.length>0}] as const;
+    }));
+  });
   const searched=$derived.by(()=>{
     const text=normalizeSearchText(query);
     if(!text)return foods;
@@ -100,7 +108,14 @@
         </button>
       {/each}
     </div>
-    <p>Skupine se mogu preklapati. Provjera obuhvaća energiju, proteine, ugljikohidrate, masti i definiciju UH. Nula je poznata vrijednost. Dopune ostaju odvojene od deklaracije.</p>
+    <p>Broj označava namirnice, a skupine se mogu preklapati. Nula je poznata vrijednost. Odaberi namirnicu za pojedinosti i prijedlog provjere.</p>
+    <details class="criteria">
+      <summary>Kako se provjeravaju podaci?</summary>
+      <p>Uspoređujemo šećere s ugljikohidratima, dodane šećere s ukupnima i zasićene masti s ukupnim mastima. Vlakna uspoređujemo s UH samo kad su uključena u njihov zbroj.</p>
+      <p>Ako se rasponi od pola zadnje zapisane znamenke dodiruju ili preklapaju, zaokruživanje je moguće. To ne potvrđuje uzrok. Izvorne vrijednosti ostaju sačuvane.</p>
+      <p>Podudaranje FDC oznake, barkoda ili naziva uz isto stanje i osnovicu razlog je za pregled. Zapisi se ne spajaju automatski.</p>
+      <p>Provjera u USDA dostupna je za generičke zapise na 100 g. Dostupnost gumba ne jamči da izvor ima nove podatke.</p>
+    </details>
   </details>
   {#if quality}<button class="btn" type="button" onclick={()=>{quality='';selected=''}}>{categories.find(c=>c[0]===quality)?.[1]} · Ukloni filtar ×</button>{/if}
   <div class="search">
@@ -197,6 +212,20 @@
               </div>
             {/if}
             {#each report.warnings as warning}<div>{warning}</div>{/each}
+            {#if report.sourceMismatch}
+              <div>Isti nesklad postoji u <a href={'https://fdc.nal.usda.gov/food-details/'+food.sourceId+'/nutrients'} target="_blank" rel="noreferrer">USDA zapisu {food.sourceId} ↗</a>. Zadržane su izvorne vrijednosti.</div>
+            {/if}
+            {#if report.duplicates}
+              <div><strong>Mogući duplikati</strong> · Usporedi proizvođača i pakiranje prije novog unosa.</div>
+              {#each report.peers as peer}
+                <div>{peer.reason} · {peer.food.name} · {peer.food.nutrients.kcal==null?'—':fmt(peer.food.nutrients.kcal,1)+' kcal'} · {peer.food.source}</div>
+              {/each}
+            {/if}
+            {#if report.refreshable}
+              <div>U opciji „Uredi deklaraciju” možeš provjeriti ima li isti USDA izvor novih vrijednosti za prazna polja.</div>
+            {:else if report.noFiber||report.noMicro}
+              <div>Provjeri nedostajuće podatke na pakiranju. U opciji „Uredi deklaraciju” možeš skenirati tablicu.</div>
+            {/if}
             {#if report.brand}<div>Vrijedi deklaracija proizvoda. Eventualne procjene dopunjuju samo prazna polja u izračunu.</div>{/if}
             {#if food.declaredNutrients}
               <div>≈ Procjena energije, makronutrijenata i šećera prema <a href="https://fdc.nal.usda.gov/food-details/172336/nutrients" target="_blank" rel="noreferrer">USDA 172336</a>. Izvorni podatak o mastima po metodi NLEA (94,5 g) ostaje zaseban.</div>

@@ -1,5 +1,9 @@
 """Search coverage orders candidates only. Preview still owns the declaration."""
 import unittest
+from unittest.mock import patch
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from nutrition.providers.usda import attach_food_routes
 from nutrition.providers.usda import MICRO_IDS
 from nutrition.providers.usda_search import coverage, ranked_results, search_terms
 
@@ -24,6 +28,24 @@ def search(query, primary, extra=()):
 
 
 class SearchTests(unittest.TestCase):
+    def test_quality_preview_is_opt_in_and_keeps_source_zero(self):
+        app = FastAPI()
+        attach_food_routes(app, None, None, lambda action: action())
+        sample = dict(fdcId=123, description='QA', dataType='Foundation', foodNutrients=[
+            dict(nutrient=dict(id=1079, name='Fiber', unitName='g'), amount=0),
+            dict(nutrient=dict(id=1087, name='Calcium, Ca', unitName='mg'), amount=12)])
+        with patch('nutrition.providers.usda.fetch_usda', return_value=sample), TestClient(app) as client:
+            url = '/food-imports/123/preview'
+            ordinary = client.get(url).json()
+            review = client.get(url+'?quality=true').json()
+        aliases = review.pop('microAliases')
+        self.assertEqual(aliases['calcium, ca'], 'Kalcij')
+        self.assertNotEqual(aliases['vitamin a, iu'], aliases['vitamin a, rae'])
+        self.assertEqual(ordinary, review)
+        self.assertEqual(float(review['nutrients']['fiber']), 0)
+        self.assertEqual(review['nutritionData']['basis'], '100g')
+        self.assertEqual(review['sourceId'], '123')
+
     def test_promote_matching_complete_records_only(self):
         branded = food(1, 'Whole milk', brand='Test')
         rich = food(2, micros=3)
