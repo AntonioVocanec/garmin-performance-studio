@@ -31,18 +31,19 @@
 </script>
 {#if plan&&exp}
  <div class="forecast">
-  <strong>Očekivana izvedba · {exp.pace.n} datuma</strong>
+  <strong>Na sličnim treninzima · {exp.pace.n} datuma</strong>
   {#if exp.pace.center!=null&&exp.pulse.center!=null}
    <div><b>{pace(exp.pace.center)} min/km</b> · {pace(exp.pace.low)} – {pace(exp.pace.high)}</div>
    <div><b>{fmt(exp.pulse.center)} bpm</b> · {fmt(exp.pulse.low)} – {fmt(exp.pulse.high)}</div>
-   <small>Medijan i srednjih 50 % sličnih cijelih treninga. Uključuje zagrijavanje i pauze. Prognoza vremena služi kao kontekst.</small>
+   <small>Ovo je tvoj uobičajeni raspon, a cilj treninga određuje plan. Prikazani su medijan i srednjih 50 % sličnih cijelih treninga. Uključuje zagrijavanje i pauze. Prognoza vremena služi kao kontekst.</small>
    <details><summary>Usporedni datumi</summary>{exp.dates.map(dateText).join(' · ')}</details>
   {:else}<small>Nema tri datuma s tempom i pulsom za ovu namjenu i duljinu.</small>{/if}
   {#if plan.current}
    <p>{#if weather}Bjelovar · {fmt(weather.low)} do {fmt(weather.high)} °C · mogućnost oborina {fmt(weather.rainChance)} % {stale?'· ranija prognoza':''}
    {:else}Dnevna prognoza za ovaj datum trenutačno nije dostupna.{/if}</p>
    {#if plan.saved&&plan.frozen}<b>Spremljeno prije treninga · {pace(plan.frozen.pace)} min/km i {fmt(plan.frozen.pulse)} bpm</b>
-   {:else if plan.canSave&&exp.pace.center!=null}<button class="btn" disabled={busy} onclick={record}>Spremi procjenu prije treninga</button>{/if}
+   {:else if plan.canSave&&exp.pace.center!=null}<button class="btn" disabled={busy} onclick={record}>Spremi procjenu prije treninga</button>
+    <small>Nakon trčanja vidjet ćeš koliko su stvarni tempo i puls odstupali od te procjene.</small>{/if}
   {/if}
   {#if failed}<small role="alert">{failed}</small>{/if}
  </div>
@@ -65,7 +66,9 @@
    {:else}<small>Za izračun nedostaje još {3-group.length} od 3 izvedbe.</small>{/if}
   {/each}
   {#each saved as r}
-   <p>{dateText(r.day)} · {names[r.intent]} · {#if r.pace!=null&&r.pulse!=null}{diff(r.pace)} s/km · {diff(r.pulse)} bpm · {r.status==='linked'?'potvrđena veza':'jedinstveno podudaranje plana i aktivnosti'}
+   <p>{dateText(r.day)} · {names[r.intent]} {#if r.actual&&r.actual!==r.day}· izvedba {dateText(r.actual)}{/if} · {#if r.pace!=null&&r.pulse!=null}{diff(r.pace)} s/km · {diff(r.pulse)} bpm · {r.status==='linked'?'potvrđena veza':'jedinstveno podudaranje plana i aktivnosti'}
+    {:else if r.status==='revoked'}Veza s treningom je opozvana.
+    {:else if r.status==='missing'}Nedostaje pouzdan tempo ili puls.
     {:else if r.status==='changed'}Plan se promijenio.
     {:else if r.status==='unconfirmed'}Nema jednoznačne izvedbe.
     {:else}Čeka se izvedba.{/if}</p>

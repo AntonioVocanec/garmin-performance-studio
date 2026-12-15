@@ -133,7 +133,9 @@ test('V1 plan selection, interval splits and weather trials are scoped to one pl
   await expect(plan.locator('ol [data-rp-step="1"]')).toContainText('4 ponavljanja');
   await plan.locator('ol [data-rp-step="1"]').click();
   await expect(plan.locator('.bar[data-rp-step="1"]')).toHaveAttribute('aria-pressed','false');
+  await expect(plan.locator('[data-rp="details"]')).toContainText('Izvorne upute · Sutra');
   await plan.locator('[data-rp="details"]').click();
+  await expect(page.locator(dialog+' .lead')).toContainText('Četiri intervala · Sutra');
   await expect(page.locator(dialog+' .repeat')).toHaveCount(4);
   await page.keyboard.press('Escape');
   const weather=plan.locator('[data-rp="weather"]');

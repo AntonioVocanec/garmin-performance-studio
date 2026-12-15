@@ -50,6 +50,9 @@
  {#if busy||message}<p role="status">{busy?'Obrađujem…':message}</p>{/if}
  {#if data.work.length}
   <h4>Intervali i oporavak</h4>
+  {#if data.work.some(w=>w.restReason==='gap')}<small>Za dio odmora vrijeme na satu i trajanje dionice ne podudaraju se. Pad pulsa u točnoj sekundi nije pouzdan.</small>{/if}
+  {#if data.work.some(w=>w.restReason==='boundary')}<small>Zapis završava prije pune vremenske oznake odmora. Puls iz iduće dionice ne ulazi u procjenu.</small>{/if}
+  {#if data.work.some(w=>w.restReason==='samples')}<small>Za pojedine vremenske oznake nedostaju očitanja pulsa.</small>{/if}
   <div class="scroll"><table>
    <thead><tr><th>Dionica</th><th>m</th><th>Tempo</th><th>Cilj</th><th>Puls od → do</th><th>Odmor / pad pulsa</th></tr></thead>
    <tbody>{#each data.work as w}<tr><th>#{w.number} {data.easy.includes(w.number)?'lakše':''}</th><td>{fmt(w.meters,0)}</td><td>{pace(w.pace)}</td><td>{pace(w.target)}</td><td>{fmt(w.startHR)} → {fmt(w.endHR)}</td><td>{w.rest!=null?fmt(w.rest)+' s / '+fmt(w.drop)+' bpm':'—'}</td></tr>{/each}</tbody>

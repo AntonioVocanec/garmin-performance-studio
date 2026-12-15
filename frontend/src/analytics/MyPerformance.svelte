@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {zagrebToday} from '../lib/api';
  import {onMount} from 'svelte';
  import {analytics,selectedDate,numberText as fmt,shift} from '../lib/analyticsApi';
  import {onVisibleDate} from '../lib/dashboardViews';
@@ -19,6 +20,12 @@
  const plan=$derived(data?.plan??null);
  const current=$derived(data?.runs.find(r=>r.id===id));
  const labels:Record<string,string>={pace:'Tempo',pulse:'Puls',efficiency:'Metri po otkucaju',finish:'Puls na kraju dužine',onset:'Prva trajna promjena',active:'Pad pulsa u lakšoj dionici',rest:'Pad pulsa u pauzi'};
+ function today(){
+  const input=document.querySelector<HTMLInputElement>('#date');
+  if(!input)return;
+  input.value=data?.today??zagrebToday();
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+ }
  function display(k:string,v:N){
   return v==null?'—':k==='pace'?pace(v):fmt(v,k==='efficiency'?2:1)+(k==='onset'?' km':k==='efficiency'?' m':' bpm');
  }
@@ -57,21 +64,29 @@
   <button class="btn" onclick={()=>reload++}>Osvježi izvedbu</button>
  </header>
  {#if error}<p role="alert">{error}</p>
+  {#if day!==zagrebToday()}<button class="btn" onclick={today}>Vrati se na danas</button>{/if}
  {:else if !data}<p role="status">Učitavam lokalna mjerenja…</p>
  {:else}
   {@const stored=data.runs.filter(r=>r.stored).length}
+  {#if data.current===false}
+   <header><strong>Gledaš stanje na {dateText(data.day)}</strong>
+    <button class="btn" onclick={today}>Vrati se na danas</button>
+   </header>
+  {/if}
   <RunBackfill/>
   <section class="prep">
-   <header><span>Sljedeći trening · Runna</span>{#if plan}<strong>{dateText(plan.day)}</strong>{/if}</header>
+   <header><span>{data.current===false?'Prvi nepovezani trening od odabranog datuma':'Sljedeći trening'} · Runna</span>{#if plan}<strong>{dateText(plan.day)}</strong>{/if}</header>
    {#if plan}
     <h3>{plan.title}</h3>
     <p>{names[plan.intent]} {plan.fast?'· uključuje brži blok':''} {plan.km?'· '+fmt(plan.km,2)+' km':''}
      {plan.duration?'· '+plan.duration.map(s=>fmt(s/60,0)).join(' – ')+' min':''}</p>
+    <RunOutlook {plan} saved={data.saved} refresh={()=>reload++}/>
+    <h4>Ugljikohidrati (UH) i energija prije treninga</h4>
     <div class="grid">
      {#each plan.food as f,i}
       <article><span>{i?'Dva dana prije':'Dan prije'} · {dateText(f.date)}</span>
        <strong>{fmt(f.carbs)} g UH · {fmt(f.kcal,0)} kcal</strong>
-       <small>{f.date>data.day?'Dan tek slijedi':f.complete?'Potvrđen dnevnik':f.carbs==null&&f.kcal==null?'Nema zapisa':'Dnevnik još nije potvrđen'}{f.estimated?' · s procjenom':''}</small>
+       <small>{f.date>data.day?data.current===false?'Nakon odabranog datuma':'Dan tek slijedi':f.complete?'Potvrđen dnevnik':f.carbs==null&&f.kcal==null?'Nema zapisa':'Dnevnik još nije potvrđen'}{f.estimated?' · s procjenom':''}</small>
       </article>
      {/each}
     </div>
@@ -93,7 +108,20 @@
      <small>Razdoblja se preklapaju. Današnji zapis je privremen. Crtica označava nepotpune podatke.</small>
     </details>
    {:else}<p>U lokalnom planu za sljedeća dva tjedna nema prepoznatog nadolazećeg trčanja.</p>{/if}
-   <RunOutlook {plan} saved={data.saved} refresh={()=>reload++}/>
+   {#if !plan}<RunOutlook {plan} saved={data.saved} refresh={()=>reload++}/>{/if}
+   {#if data.validation}
+    <details><summary>Koliko bi procjena bila precizna na ranijim treninzima?</summary>
+     <p>Provjera unatrag za {span} dana. Za svako trčanje uzimamo samo ranije datume iz prethodnih godinu dana. Uspoređujemo cijele treninge jednake namjene i vrste, slične duljine (±20 %), a za intervale tražimo i isti raspored dionica.</p>
+     {#each data.validation as v}
+      <p><b>{names[v.intent]} · {v.n} datuma</b></p>
+      {#if v.n>=3}
+       <p>Tipična pogreška tempa {fmt(v.pace.error)} s/km i pulsa {fmt(v.pulse.error)} bpm.</p>
+       <small>Stvarna izvedba u odnosu na procjenu · {diff(v.pace.bias)} s/km i {diff(v.pulse.bias)} bpm. Plus znači sporije ili viši puls.</small>
+      {:else}<p>Za prikaz pogreške nedostaje još {3-v.n} od 3 datuma.</p>{/if}
+     {:else}<p>Nema treninga s tri usporediva ranija datuma.</p>{/each}
+     <small>Ova simulacija koristi zabilježenu udaljenost i stroži odabir usporedbi. Svaki datum vrijedi jednako. Tipična pogreška je medijan apsolutnih odstupanja. Stvarne procjene spremljene prije treninga prikazuju se zasebno.</small>
+    </details>
+   {/if}
   </section>
   {#if data.samples}<RunCurve samples={data.samples} first={data.first}/>{/if}
   {#if data.profiles}<RunProfile profiles={data.profiles} first={data.first}/>{/if}

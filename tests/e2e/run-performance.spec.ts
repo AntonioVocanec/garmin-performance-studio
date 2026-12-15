@@ -14,7 +14,7 @@ for(const width of [320,862,1440]){
   await mockDashboardApi(page);
   let saved=false,active=false,automatic=false;
   await page.route('**/api/analytics/run-performance?*',r=>r.fulfill({json:{ok:true,day,days:28,first:'2026-10-04',start:'2026-09-06',
-    comparisons:[],error:{pace:{value:5,n:3},pulse:{value:2,n:3}},samples,runs:[],
+    comparisons:[],error:{pace:{value:5,n:3},pulse:{value:2,n:3}},samples,runs:[],validation:[{intent:'easy',n:5,pace:{error:4,bias:1},pulse:{error:2,bias:0}}],
     profiles:[{intent:'long',items:samples.map(s=>({date:s.date,km:18,changes:[{key:'pulse',first:12,delta:8}]}))}],
     plan:{day:'2026-11-01',title:'Easy Run',intent:'easy',km:6,similar:5,food:[],reference:[],loads:[],rolling:[],current:true,
      revision:'a'.repeat(64),expected:{pace:range,pulse:{...range,center:130},dates:[day]},canSave:true,saved,frozen:saved?{pace:300,pulse:130}:null}}}));
@@ -24,21 +24,27 @@ for(const width of [320,862,1440]){
   });
   await page.route('**/api/analytics/run-automation',r=>{
    automatic=r.request().postDataJSON().enabled;
-   return r.fulfill({json:{ok:true,enabled:active,automatic,done:7,total:9,days:90,partial:1,deferred:0}});
+   return r.fulfill({json:{ok:true,enabled:active,automatic,wind:false,windDone:0,windTotal:9,done:7,total:9,days:90,partial:1,deferred:0}});
+  });
+  await page.route('**/api/analytics/run-wind',r=>{
+   expect(r.request().postDataJSON()).toEqual({enabled:true});
+   return r.fulfill({json:{ok:true,enabled:active,automatic,wind:true,windDone:0,windTotal:9,done:7,total:9,days:90,partial:1,deferred:0}});
   });
   await page.route('**/api/analytics/run-history',r=>{
    if(r.request().method()==='POST')active=r.request().postDataJSON().action==='start';
-   return r.fulfill({json:{ok:true,enabled:active,automatic,done:7,total:9,days:90,partial:1,deferred:0}});
+   return r.fulfill({json:{ok:true,enabled:active,automatic,wind:false,windDone:0,windTotal:9,done:7,total:9,days:90,partial:1,deferred:0}});
   });
   await page.route('**/api/weather/forecast',r=>r.fulfill({json:{days:[{date:'2026-11-01',low:4,high:13,rainChance:50}]}}));
   await page.goto('/#my-performance');
   const root=page.locator('#my-performance-root');
   await expect(root).toContainText('4 do 13 °C');
   const record=root.getByRole('button',{name:'Spremi procjenu prije treninga'});
+  await record.focus();
   await record.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   await expect(record).toBeInViewport();
   await record.click();
   await expect(root).toContainText('Spremljeno prije treninga');
+  await expect(root).toContainText('Tipična pogreška tempa 4 s/km i pulsa 2 bpm');
   const curve=root.locator('.curve');
   await expect(curve).toContainText(/[−-]5 s\/km/);
   await curve.getByLabel('Želim usporediti').selectOption('pace');
@@ -57,6 +63,8 @@ for(const width of [320,862,1440]){
   await control.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   await expect(control).toBeInViewport();
   await control.click();
+  await progress.getByRole('button',{name:'Uključi dohvat vjetra za 90 dana'}).click();
+  await expect(progress.getByRole('button',{name:'Isključi dohvat vjetra za 90 dana'})).toBeVisible();
   await progress.getByRole('button',{name:'Pokreni popunjavanje'}).click();
   await progress.getByRole('button',{name:'Pauziraj'}).click();
   await expect(progress).toContainText('pauzirano');

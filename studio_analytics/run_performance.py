@@ -30,7 +30,7 @@ def typical(values):
     return median(samples) if samples else None
 
 
-def fatigue(run, data):
+def fatigue(run, data, *, profile=False):
     """Match the live drift detector. Do not bridge a missing km or a change of task."""
     blocks = run['plan'].get('blocks') or data.get('blocks',[])
     rows = {r['km']:r for r in data.get('km',[])}
@@ -56,10 +56,10 @@ def fatigue(run, data):
             group = []
         if r:
             group.append(r)
-    if len(group)>=4 and run['plan']['intent']=='long':
+    if len(group)>=4:
         result['finish'] = {k:median(r[k] for r in group[-2:])-median(r[k] for r in group[:2])
                             for k in ('pace','pulse','ascent')}
-    if event:
+    if event and not profile:
         base=event['base']
         group=[r for r in track if r and base<=r['km']<=event['end']]
     if len(group)<4:
@@ -159,23 +159,23 @@ def summarize(run, data):
     pace=finite(run['paceSecondsPerKm'])
     pulse=finite(run['avgHeartRate'])
     km=(run['distanceMeters'] or 0)/1000
-    f=fatigue(run,data) or {}
+    f=fatigue(run,data,profile=True) or {}
     work=data.get('work',[]) if intent=='intervals' else []
     easy=data.get('easy',[])
     steady=bool(intent in ('easy','recovery') and run['type']=='running' and km>=2
                 and pace and 120<=pace<=720 and pulse and 40<=pulse<=240)
     return dict(date=run['date'],id=str(run['id']),name=run['name'],type=run['type'],intent=intent,km=km,
                 pace=pace,pulse=pulse,steady=steady,stored=len(data.get('km',[])),
-                duration=run.get('durationSeconds'),head=patterns.headwind(data,km),
+                duration=run.get('durationSeconds'),head=patterns.headwind(data,km,absolute=True),
                 changes=patterns.interval_shifts(data) if work else f.get('changes',[]),
                 climb=run['elevationGain']/km if km and run['elevationGain'] is not None else None,
-                finish=f.get('finish'),start=(f.get('event') or {}).get('start'),
+                finish=f.get('finish') if intent=='long' else None,start=(f.get('event') or {}).get('start'),
                 protocol=data.get('protocol') if work else None,repeats=len(work),
                 active=typical(w['startHR']-w['endHR'] for w in work if w['number'] in easy
                                and None not in (w['startHR'],w['endHR'])),
                 rest=typical(w['drop'] for w in work))
 
-def preparation(db,day,runs,future=False):
+def preparation(db,day,runs,future=False,store=None):
     """Use only the current Runna revision. Omit unconfirmed history from the reference."""
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name='overview_plan_history'").fetchone():
         return None
@@ -194,14 +194,17 @@ def preparation(db,day,runs,future=False):
     when=date.fromisoformat(plan['date'])
     km=distance_hint(plan['title'],plan.get('distanceKm'))[0]
     blocks=description_blocks(plan.get('description'),km)
-    def faster(parts):
-        return any(b['kind'] in ('fast','progression') for b in parts) if parts else None
+    faster=patterns.fast
     def similar(r):
-        old=faster(r['plan'].get('blocks'))
-        return intent!='long' or old is None or faster(blocks) in (None,old)
-    eligible=[r for r in runs if r['date']<str(when) and similar(r)
+        if r['plan'].get('status')=='inferred':
+            return False
+        if intent not in ('long','tempo'):
+            return True
+        old=patterns.structure(r,store.read(r) if store else None)
+        return faster(blocks)==faster(old)
+    eligible=[r for r in runs if r['date']<str(when)
            and r['plan']['intent']==intent and km and r['distanceMeters']
-           and .8<=r['distanceMeters']/(1000*km)<=1.2]
+           and .8<=r['distanceMeters']/(1000*km)<=1.2 and similar(r)]
     prior={date.fromisoformat(r['date']) for r in eligible}
     food=_diaries(db,min(prior,default=day),day+DAY)
     def intake(d):
@@ -298,7 +301,6 @@ def register_performance(router,core,sections):
             if explain and run and db is not None:
                 from .run_diagnostics import report
                 run['diagnostics']=report(db,run,rows,store)
-            if explain and run and any(patterns.same_task(run,r) for r in rows):
                 run['explanation']=patterns.insight(db,run,rows,store)
         if not run:
             raise HTTPException(404,'Trčanje nije pronađeno.')
@@ -314,8 +316,8 @@ def register_performance(router,core,sections):
         with core.archive_connection() as db:
             if not db.in_transaction:
                 db.execute('BEGIN')
-            runs=outdoor(db,min(start,day-364*DAY),day)
-            plan=preparation(db,day,[r for r in runs if r['date']>=str(day-364*DAY)])
+            runs=outdoor(db,first-365*DAY,day)
+            plan=preparation(db,day,[r for r in runs if r['date']>=str(day-364*DAY)],store=store)
             diaries=_diaries(db,start,day)
             saved=patterns.evaluations(db,store.folder,day,plan)
         ids=set(plan.pop('sources')) if plan else set()
@@ -331,6 +333,7 @@ def register_performance(router,core,sections):
         edges=[str(first+(days*i//4)*DAY) for i in range(5)]
         periods=[(a,[r for r in now if a<=r['date']<b]) for a,b in zip(edges,edges[1:])]
         return dict(ok=True,day=day,first=first,start=start,days=days,plan=plan,
+                    validation=patterns.validation(runs,str(first),store),current=day==core.iso_today(),today=core.iso_today(),
                     comparisons=comparisons(now,before,periods),error=backtest(rows,str(first)),
                     samples=[{k:r[k] for k in ('date','km','duration','head','climb','pulse','pace','intent')}
                              for r in rows if r['steady']],
@@ -377,7 +380,8 @@ def register_performance(router,core,sections):
             if run['plan']['intent']=='intervals':
                 result=review(core,sections,report)
                 store.review(run,result)
-                if result.get('sourceStatus')=='limited' or (result.get('series') or {}).get('chartState')=='limited':
+                if result.get('sourceStatus')=='limited' or any(
+                        (result.get('series') or {}).get(k)=='limited' for k in ('chartState','planState')):
                     raise HTTPException(429,'Garmin privremeno ograničava dohvat.')
             else:
                 from .run_structure import enrich
@@ -385,6 +389,16 @@ def register_performance(router,core,sections):
 
     from .run_queue import History, register_history
     history=History(core,store,outdoor,download)
+    def wind_load(run):
+        from .run_progression import _projected_wind
+        source=sections.load(run)
+        if source.get('limited'):
+            raise HTTPException(429,'Garmin privremeno ograničava dohvat.')
+        if source.get('legs') and history.wind_allowed():
+            store.wind(run,source,_projected_wind(source))
+
+    history.wind_load=wind_load
+
     def predict():
         today=core.iso_today()
         # The next day can already be prepared while today's plan is still open.
@@ -392,7 +406,7 @@ def register_performance(router,core,sections):
             if not db.in_transaction:
                 db.execute('BEGIN')
             runs=outdoor(db,today-364*DAY,today)
-            plan=preparation(db,today,runs,future=True)
+            plan=preparation(db,today,runs,future=True,store=store)
         if not plan or not plan.get('km'):
             return
         ids=set(plan.pop('sources'))

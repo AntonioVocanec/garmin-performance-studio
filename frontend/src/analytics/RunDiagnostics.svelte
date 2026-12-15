@@ -10,6 +10,22 @@
  const ease=$derived(d.parts.find(b=>b.eased));
  const first=$derived(d.groups.flatMap(g=>g.first?[g.first]:[]).sort((a,b)=>a-b)[0]);
  const focus=$derived(d.work.find(w=>w.number===first)??d.work.at(-1));
+ const streakEnd=$derived.by(()=>{
+   if(!first)return;
+   const group=d.groups.find(g=>g.first===first);
+   let last=first;
+   for(const row of d.work.slice(d.work.findIndex(r=>r.number===first)+1)){
+     if(!group?.numbers.includes(row.number)||row.pace<=row.target+5)break;
+     last=row.number;
+   }
+   return last;
+ });
+ const reason:Record<string,string>={
+   gap:'Zapis ima prekid ili se vrijeme na satu ne podudara s mjerenjima.',
+   boundary:'Nedostaju vremenske oznake za kraj odmora.',
+   samples:'Premalo je mjerenja pulsa za izračun pada.',
+   none:'Nema zasebnog odmora nakon ove dionice.'
+ };
  const target=$derived(miss??d.parts.find(b=>b.target&&b.n));
  const earliest=$derived(miss?.miss??event?.start);
  const anchor=$derived(d.parts.find(p=>p.target&&p.start<=(earliest??0)*1000-995&&p.end>=(earliest??0)*1000-5));
@@ -21,6 +37,7 @@
  const w=$derived(d.work.find(r=>r.number===selected)??focus);
  const choice=$derived(d.contrasts.find(r=>r.key===input&&r.outcome===outcome)!);
  const outcomeName:Record<string,string>={pulse:'puls',finish:'promjena tempa',onset:'početak promjene'};
+ const pastPulse=$derived(d.contrasts.find(c=>c.key==='carbs'&&c.outcome==='pulse'));
  const values=$derived(d.history.filter(h=>h[input as 'carbs'|'two'|'during']!=null));
  type Weight={date:string;weightKg:number};
  let weights=$state<Weight[]|null>(null),loading=$state(false),failed=$state(false);
@@ -44,19 +61,36 @@
 </script>
 <div class="diagnostics">
  {#if focus}
-  <p><b>{hit}/{d.work.length} radnih dionica</b> unutar 5 s/km od cilja.
-   {#if first}Od #{first} dva ista zadatka zaredom sporija su od cilja. Prvi je bio {pace(focus.pace)} umjesto {pace(focus.target)} min/km.
-   {:else}Zadnja radna dionica #{focus.number} · {pace(focus.pace)} uz cilj {pace(focus.target)} min/km.{/if}</p>
+  <p>{#if first}<b>Od #{first} do #{streakEnd} tempo je bio sporiji od cilja.</b>
+    Na ponavljanju #{first} trčao si {pace(focus.pace)} umjesto {pace(focus.target)} min/km.
+   {:else if hit===d.work.length}<b>Održao si zadani tempo u svim ponavljanjima.</b>
+   {:else}<b>Zadnje ponavljanje · {pace(focus.pace)} uz cilj {pace(focus.target)} min/km.</b>{/if}
+   Unutar 5 s/km od cilja bilo je {hit}/{d.work.length} radnih dionica.</p>
  {:else if earliest}
   <p><b>Od {earliest}. km</b> {#if miss}dva puna kilometra zaredom više od 5 s/km iza cilja {pace(anchor?.target??null)} min/km. Na {earliest}. km tempo je bio {pace(local.km.find(r=>r.km===earliest)?.pace??null)} min/km.
-   {:else if event}tempo {diff(event.pace)} s/km, puls {diff(event.pulse)} bpm prema početku istog dijela. {local.fatigue?.structured?'Promjena je unutar bloka.':'Bez plana nije jasno je li promjena namjerna.'}{/if}</p>
+   {:else if event}{event.kind==='pulse'?'puls je rastao pri sličnom tempu':'tempo je bio sporiji'} ({diff(event.pace)} s/km, {diff(event.pulse)} bpm u odnosu na početak tog dijela). {local.fatigue?.structured?'Promjena je unutar bloka.':'Bez plana nije jasno je li promjena namjerna.'}{/if}</p>
  {:else if ease}<p><b>Usporavanje nakon {fmt(ease.start/1000)} km prati plan.</b> U lakšem dijelu tempo je {pace(ease.pace)} min/km.</p>
  {:else if target}<p><b>Blok {fmt(target.start/1000)} – {fmt(target.end/1000)} km</b> · medijan {pace(target.pace)} uz cilj {pace(target.target)} min/km.</p>
- {:else if local.fatigue && local.fatigue.tested>=2}<p>U usporedivim dijelovima nema trajne promjene kroz dva kilometra.</p>
+ {:else if local.fatigue && local.fatigue.tested>=2}<p><b>Nema jasnog usporavanja kroz dva kilometra zaredom.</b> U usporedivim dionicama ni puls nije toliko dugo bio povišen pri sličnom tempu.</p>
+ {:else if !local.explanation}<p>Za procjenu usporavanja nedostaju usporedive dionice.</p>
  {/if}
  {#if local.explanation}
   {@const m=local.explanation.main}
-  <p>{m.key==='pulse'?'Puls pri sličnom tempu':'Tempo pri sličnom pulsu'} <b>{diff(m.delta)} {m.key==='pulse'?'bpm':'s/km'}</b> · {m.n} ranijih datuma. {local.explanation.conflict?'Usporedbe daju različite smjerove.':Math.abs(m.delta)<m.threshold?'Unutar uobičajenog odstupanja.':''}</p>
+  {@const pulse=m.key==='pulse'}
+  {@const direction=pulse?(m.delta>0?'viši':'niži'):(m.delta>0?'sporiji':'brži')}
+  <p>{pulse?'Puls pri sličnom tempu':'Tempo pri sličnom pulsu'} bio je
+   {#if Math.abs(m.delta)<m.threshold}<b>uobičajen</b> ({diff(m.delta)} {pulse?'bpm':'s/km'}).
+   {:else}<b>{fmt(Math.abs(m.delta))} {pulse?'bpm':'s/km'} {direction}</b> od tvog medijana.{/if}
+   {#if local.explanation.conflict}Tempo i puls daju različitu sliku. Iz ove usporedbe ne možeš ocijeniti cijelo trčanje.{/if}
+   <small>{local.explanation.intervals?'Isti raspored ponavljanja':'Slična trčanja'} · {m.n} ranijih datuma · medijan {pulse?fmt(m.center)+' bpm':pace(m.center)+' min/km'}</small>
+  </p>
+ {/if}
+ {#if run.carbs==null}
+  <p>Ulogu ugljikohidrata (UH) još ne možemo procijeniti. <a href="#nutrition-diary" onclick={()=>openDiary(run.diary)}>Provjeri unose i potvrdu dnevnika za {dateText(run.diary)}</a></p>
+ {:else if pastPulse?.delta!=null}
+  <p>Dan prije unio si {fmt(run.carbs)} g ugljikohidrata. U ranijim usporedbama uz manji unos puls je bio {Math.abs(pastPulse.delta)<.05?'jednak':fmt(Math.abs(pastPulse.delta))+' bpm '+(pastPulse.delta>0?'viši':'niži')}. To ne potvrđuje uzrok.</p>
+ {:else}
+  <p>Dan prije unio si {fmt(run.carbs)} g ugljikohidrata. Za usporedbu s pulsom još nema dovoljno sličnih trčanja s različitim unosom.</p>
  {/if}
  {#if earliest}<button class="btn" onclick={()=>inspect((earliest-1)*1000,2000)}>Provjeri {earliest}. i {earliest+1}. km</button>{/if}
  {#if focus&&w}
@@ -80,8 +114,9 @@
      {@const v=w[('drop'+t) as 'drop30'|'drop60'|'drop90']}
      <div class="line"><span>Na {t} s</span><strong>{w.recovery<t?'Kraći odmor':v==null?'Nema mjerenja':diff(v)+' bpm'}</strong></div>
     {/each}
+    {#if w.restReason&&w.restReason!=='none'}<p>{reason[w.restReason]}</p>{/if}
     <small>Pozitivna vrijednost označava pad od kraja rada. Kretanje procjenjujemo iz udaljenosti odmora.</small>
-   {:else}<p>Nema zasebnog odmora nakon ove dionice.</p>{/if}
+   {:else}<p>{reason[w.restReason??'none']}</p>{/if}
    <p><b>Slična ponavljanja · {w.peers.length}</b></p>
    <small>Ista duljina ili trajanje i redni broj rada, cilj unutar 5 s/km, slično prethodno trajanje rada i odmor. Serija može imati drugi broj ponavljanja.</small>
    {#each w.peers as p}
@@ -104,17 +139,23 @@
   </details>
  {/if}
  <details>
-  <summary>UH i izvedba · {labels[input].toLowerCase()} · {outcomeName[outcome]} · {choice.delta==null?'nedostaje parova · '+(3-choice.pairs.length):diff(choice.delta)+' '+units[outcome]+' uz manje UH'}</summary>
-  <p>{dateText(run.diary)} · {run.carbs==null?'Nema potvrđenog zbroja bez procjena.':quantity(run.diary,run.carbs)+' UH'} · dva dana {fmt(run.two)} g · tijekom trčanja {fmt(run.during)} g.</p>
+  <summary>UH i izvedba · {input==='carbs'&&outcome==='pulse'?'Je li unos dan prije povezan s pulsom?':labels[input].toLowerCase()+' · '+outcomeName[outcome]}</summary>
   <div class="choice">
    <label>Unos<select bind:value={input}>{#each Object.entries(labels) as [k,v]}<option value={k}>{v}</option>{/each}</select></label>
    <label>Usporedi<select bind:value={outcome}><option value="pulse">Puls</option><option value="finish">Promjena tempa</option><option value="onset">Početak promjene</option></select></label>
   </div>
-  <p>{values.length}/{d.history.length} ranijih datuma s unosom · {choice.pairs.length} neovisnih parova.</p>
+  {#if input==='carbs'}
+   <p>{dateText(run.diary)} · {run.carbs==null?'Provjeri nedostaju li obroci ili količine UH i je li dnevnik potvrđen.':quantity(run.diary,run.carbs)+' UH'}</p>
+  {:else if input==='two'}
+   <p>{dateText(run.second)} – {dateText(run.diary)} · {run.two==null?'Za zbroj trebaju oba potvrđena dnevnika s potpunim unosom UH bez procjena.':fmt(run.two)+' g UH'}</p>
+  {:else}
+   <p>{run.during==null?'Za ovo trčanje još nema unosa. Ako si pio samo vodu, možeš zabilježiti 0 g UH.':'Tijekom trčanja · '+fmt(run.during)+' g UH'}</p>
+  {/if}
+  <p>Ranija trčanja s upisanim unosom · {values.length}/{d.history.length}. Usporedivi parovi · {choice.pairs.length}.</p>
   {#if choice.delta!=null}
    <b>Uz niži unos · {diff(choice.delta)} {units[outcome]}</b> u odnosu na viši unos. Medijan razlika ne utvrđuje uzrok.
-  {:else}Za usporedbu nedostaje još {3-choice.pairs.length} od 3 para.{/if}
-  {#if outcome==='finish'}<p>Promjena završnog tempa prema početku istog zadatka dostupna je za dužine i serije s najmanje četiri jednaka ponavljanja.</p>
+  {:else}Za usporedbu su potrebna barem tri para sličnih trčanja s različitim unosom UH.{/if}
+  {#if outcome==='finish'}<p>Promjena završnog tempa prema početku istog zadatka traži najmanje četiri puna usporediva kilometra ili četiri jednaka radna ponavljanja.</p>
   {:else if outcome==='onset'}<p>Uspoređujemo samo datume s uočenom promjenom. Izostanak promjene ne znači početak na nuli.</p>{/if}
   {#each choice.pairs as p}
    <div class="line">{dateText(p.low)} prema {dateText(p.high)} <strong>{diff(p.delta)} {units[outcome]}</strong></div>
@@ -132,7 +173,7 @@
    <summary>Pregledaj zapise i dnevnike · {view.length}</summary>
    {#each view as row}
     <p><b>{dateText(row.day)}</b> · {pace(row.pace)} · {fmt(row.pulse)} bpm · opterećenje dan prije {fmt(row.load)}</p>
-    <div>Dan prije {quantity(row.diary,row.carbs)} · dva dana {fmt(row.two)} g · tijekom {fmt(row.during)} g</div>
+    <div>Dan prije {quantity(row.diary,row.carbs)} · dva dana {row.two==null?'—':fmt(row.two)+' g'} · tijekom {row.during==null?'—':fmt(row.during)+' g'}</div>
     <div>Početak {row.onset??'—'} {units.onset} · pomak tempa {row.finish==null?'—':diff(row.finish)} s/km</div>
     <button class="btn" onclick={()=>openDiary(row.diary)}>{dateText(row.diary)}</button>
     <button class="btn" onclick={()=>openDiary(row.second)}>{dateText(row.second)}</button>
@@ -142,7 +183,7 @@
 </div>
 <style>
  .diagnostics{min-width:0;font-size:var(--text-detail);line-height:1.55;overflow-wrap:anywhere;border-left:3px solid var(--cyan);padding:.25rem .75rem;margin:.5rem 0;background:#45d5eb08;border-radius:.5rem}
- p{margin:.4rem 0}b{color:var(--mint)}summary{cursor:pointer;color:var(--cyan);font-weight:650;padding:.65rem 0;min-height:44px}
+ p{margin:.4rem 0}a{color:var(--cyan)}b{color:var(--mint)}summary{cursor:pointer;color:var(--cyan);font-weight:650;padding:.65rem 0;min-height:44px}
  details{border-top:1px solid var(--line);margin-top:.4rem}
  .choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.5rem}
  label{display:grid;gap:.2rem;min-width:0}select{width:100%;min-width:0}

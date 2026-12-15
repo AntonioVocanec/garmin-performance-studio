@@ -231,6 +231,9 @@
         </button>
       {/if}
     {/if}
+    <div class="row">
+      <button type="button" class="plain" data-rp="details" onclick={()=>mode='details'}>Izvorne upute · {when(selected)} <Mark name="right" size={15}/></button>
+    </div>
     {#if next && linked}
       {@const nextPlan=next}
       <button type="button" class="pick" data-rp="next" onclick={()=>choose(nextPlan.key)}>
@@ -261,9 +264,6 @@
   <div class="foot row">
     {#if selected && selected!==first}
       <button type="button" class="plain" data-rp="back" onclick={()=>choose('')}><Mark name="left" size={16}/> Natrag</button>
-    {/if}
-    {#if selected}
-      <button type="button" class="plain" data-rp="details" onclick={()=>mode='details'}>Izvorne upute <Mark name="right" size={15}/></button>
     {/if}
     <button type="button" class="plain outline" data-rp="schedule" onclick={()=>mode='schedule'}><Mark name="calendar" size={17}/> Raspored</button>
   </div>

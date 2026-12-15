@@ -141,3 +141,85 @@ class Patterns(TestCase):
             self.assertEqual(evaluations(db,self.store.folder,when,p)[0]['status'],'unconfirmed')
             db.execute("UPDATE overview_plan_history SET revision='v2'")
             self.assertEqual(evaluations(db,self.store.folder,when,p)[0]['status'],'changed')
+
+    def test_explicit_moved_activity_is_reserved_even_when_unmatched_or_revoked(self):
+        day=date(2026,3,5)
+        for d in (4,5):
+            p=dict(revision=revision_id('v'+str(d)),km=3,day=run(d)['date'],intent='easy',
+                   expected={k:dict(n=3,center=value) for k,value in [('pace',300),('pulse',130)]})
+            save_prediction(self.store.folder,p,date(2026,3,2))
+        db=sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript('''
+        CREATE TABLE overview_plan_history (revision,day,current,removed);
+        CREATE TABLE overview_link_history (revision,activity_id,current,action);
+        INSERT INTO overview_plan_history VALUES ('v4','2026-03-04',1,0),('v5','2026-03-05',1,0);
+        INSERT INTO overview_link_history VALUES ('v4','5',1,'confirm');
+        ''')
+        with patch('studio_analytics.training.read_activities',return_value=[run(5)]) as read, patch(
+                'studio_analytics.training_nutrition.annotate_runs'):
+            def statuses():
+                return [x['status'] for x in evaluations(db,self.store.folder,day,None)]
+            self.assertEqual(statuses(),['unconfirmed','linked'])
+            read.return_value=[run(5,pulse=255)]
+            self.assertEqual(statuses(),['unconfirmed','missing'])
+            db.execute("UPDATE overview_link_history SET action='revoke'")
+            read.return_value=[run(5)]
+            self.assertEqual(statuses(),['unique','revoked'])
+
+    def test_history_wind_has_separate_consent_and_no_duplicate_count(self):
+        q=self.queue(lambda _:self.fail('all base measurements present'))
+        for r in self.rows:
+            self.store.update(r,km=[dict(km=n,pulse=130,ascent=0) for n in range(1,4)])
+        q.control(Control(action='start',days=180))
+        self.assertIsNone(q.status(1,True))
+        q.set_wind(True)
+        q.wind_load=lambda r:self.store.update(r,km=[dict(km=n,head=0) for n in range(1,4)])
+        with patch('studio_analytics.run_queue.time',return_value=1):
+            q.tick()
+        state=q.status(100)
+        self.assertEqual((state['total'],state['done'],state['windDone'],state['windPending']),(2,2,1,1))
+        q.set_wind(False)
+        self.assertIsNone(q.status(100,True))
+        self.assertEqual(q.status(100)['windDone'],1)
+        self.core.iso_today=lambda:date(2026,6,2)
+        q.set_wind(True)
+        self.assertEqual(q.status(100)['windTotal'],0)
+
+    def test_history_respects_date_and_quality(self):
+        from studio_analytics.run_patterns import validation
+        rows=[run(i) for i in range(1,4)]+[run(4,pulse=150),run(4,pulse=110),run(5,pulse=255)]
+        rows[0]['plan']['status']='inferred'
+        self.assertFalse(validation(rows,run(4)['date'],self.store))
+        rows[0]['plan']['status']='matched'
+        result=validation(rows[::-1],run(4)['date'],self.store)
+        self.assertEqual(result[0]['n'],1)
+        self.assertEqual(result[0]['pulse'],dict(error=20,bias=0))
+        self.assertEqual(headwind(dict(km=[dict(head=12),dict(head=-12)]),2,True),12)
+
+    def test_intermediate_rise_and_unequal_intervals(self):
+        from studio_analytics.run_performance import fatigue
+        rows=[dict(km=i,pulse=140 if i in (4,5) else 130,pace=315,moving=315,ascent=0) for i in range(1,9)]
+        result=fatigue(dict(run(1),distanceMeters=8000),dict(km=rows),profile=True)
+        self.assertEqual(result['event']['start'],4)
+        self.assertEqual(result['finish']['pulse'],0)
+        self.assertEqual(next(c['delta'] for c in result['changes'] if c['key']=='pulse'),0)
+        work=[dict(number=i,target=250 if i!=4 else 260,planned=400,unit='m',
+                   pace=250 if i<3 else 261,pulse=130) for i in range(1,6)]
+        self.assertIsNone(interval_shifts(dict(work=work))[0]['first'])
+
+    def test_rest_reasons_and_plan_correction(self):
+        from studio_analytics.run_repeats import rest_metrics
+        samples=[SimpleNamespace(time=i,hr=140) for i in range(0,125)]
+        pause=dict(_from=60,_to=118,seconds=60)
+        result=rest_metrics(samples,dict(_to=60),pause)
+        self.assertEqual(result['restReason'],'boundary')
+        self.assertEqual(result['drop30'],0)
+        self.assertNotIn('drop60',result)
+        self.assertEqual(rest_metrics(samples,dict(_to=60),dict(pause,_to=140))['restReason'],'gap')
+        self.assertEqual(rest_metrics([],dict(_to=60),pause)['restReason'],'samples')
+        self.store.update(run(1),work=[dict(number=1)],easy=[],protocol='valid')
+        self.store.review(run(1),dict(series=dict(planState='limited')))
+        self.assertEqual(self.store.read(run(1))['protocol'],'valid')
+        self.store.review(run(1),dict(state='mismatch'))
+        self.assertFalse(self.store.read(run(1))['work'])

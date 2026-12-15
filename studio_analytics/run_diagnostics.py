@@ -126,7 +126,7 @@ def observation(run, data, food, loads, store):
                 pace=pace,pulse=pulse,onset=onset,finish=finish)
 
 
-def contrasts(rows):
+def contrasts(rows,current=None):
     """Disjoint pairs selected on inputs, never by the outcome being investigated."""
     result = []
     for key in ('carbs','two','during'):
@@ -144,7 +144,8 @@ def contrasts(rows):
                     load = abs(a['load']-b['load'])
                     if pace<=6 and load<=30:
                         choices.append((pace/6+load/30,lo,hi))
-            used = set()
+            # The prior day's run shares a diary with the selected two-day window.
+            used = {current['day'],current['diary']} if current and key=='two' else set()
             pairs = []
             for _,lo,hi in sorted(choices,key=lambda x:x[0]):
                 days = {lo['day'],hi['day']}
@@ -183,7 +184,7 @@ def report(db, run, history, store):
                 if comparable(a,b) and not any(p['day']==day for p in a['peers']):
                     a['peers'].append(dict(day=day,number=b['number'],pace=b['pace'],pulse=b.get('pulse'),
                                            startHR=b.get('startHR'),same=data['protocol']==prior['protocol']))
-        if not same_task(run,old) or day in past:
+        if not same_task(run,old,data,prior) or day in past:
             continue
         if interval and (not work or prior.get('protocol')!=data['protocol']):
             continue
@@ -200,4 +201,4 @@ def report(db, run, history, store):
         past[day] = observation(old,prior,food,loads,store)
     rows = sorted(past.values(),key=lambda x:x['day'],reverse=True)
     return dict(parts=parts,work=work,groups=series_summary(work),current=current,
-                history=rows,contrasts=contrasts(rows))
+                history=rows,contrasts=contrasts(rows,current))

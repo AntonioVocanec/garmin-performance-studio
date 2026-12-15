@@ -38,6 +38,18 @@ test('activity link opens the correct run on its own date even with two runs',as
   await link.click();
   await expect(page).toHaveURL(/#run-analysis$/);
   await expect(page.getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('1001');
+  const panel=page.locator('#run-analysis-panel');
+  const picker=panel.getByLabel('Datum pregleda');
+  await expect(picker).toHaveAttribute('max','2026-11-02');
+  await panel.getByRole('button',{name:'Vrati se na danas'}).click();
+  await expect(picker).toHaveValue('2026-11-02');
+  await expect(picker).toBeInViewport();
+  await page.locator('a[data-dashboard-view="performance"][href="#activity-details"]').click();
+  await page.locator('.activity-select[data-activity-id="1002"]').click();
+  await expect(page.locator('#activity-name')).toHaveText('Run');
+  await page.locator('a[data-dashboard-view="performance"][href="#run-analysis"]').click();
+  await expect(picker).toHaveValue('2026-10-31');
+  await expect(page.getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('1002');
 });
 
 test('activity panel automatically follows the selected outdoor run only',async({page})=>{
@@ -261,14 +273,46 @@ test('dated fuel evidence follows the chosen outcome and opens the previous diar
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
   const evidence=panel.locator('.diagnostics');
   const menu=evidence.locator('summary').first();
+  await expect(menu).toContainText('Je li unos dan prije povezan s pulsom?');
   await menu.click();
   await evidence.getByRole('combobox',{name:'Unos',exact:true}).selectOption('during');
   await evidence.getByRole('combobox',{name:'Usporedi',exact:true}).selectOption('finish');
   await expect(menu).toContainText('tijekom treninga · promjena tempa');
+  await expect(evidence).toContainText('Za ovo trčanje još nema unosa.');
   await evidence.getByRole('button',{name:'Unos tijekom treninga'}).click();
   await expect(panel.getByLabel('Minuta od starta')).toBeVisible();
   await evidence.getByRole('combobox',{name:'Unos',exact:true}).selectOption('two');
   await evidence.getByRole('button',{name:/Dnevnik · 29/}).click();
   await expect(page).toHaveURL(/#nutrition-diary$/);
   await expect(page.locator('#date')).toHaveValue('2026-10-29');
+});
+
+test('saved fuel and its new revision survive a failed comparison refresh',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  const data={ok:true,day:'2026-10-31',activityId:'301',revision:0,events:[] as {minute:number;carbs:number}[],
+    duration:1700,work:[],km:[],easy:[],fatigue:null};
+  const revisions:number[]=[];
+  await page.route('**/api/analytics/run-local?**',route=>data.revision
+    ?route.fulfill({status:503,json:{ok:false}})
+    :route.fulfill({json:data}));
+  await page.route('**/api/analytics/run-fuel',route=>{
+    const body=route.request().postDataJSON();
+    revisions.push(body.revision);
+    data.revision++;
+    data.events=body.events;
+    return route.fulfill({json:data});
+  });
+  const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await panel.locator('#run-intake-control').click();
+  const form=panel.getByRole('region',{name:'Mjerenja i unos tijekom treninga'});
+  await form.getByLabel('Minuta od starta').fill('4');
+  await form.getByLabel('UH (g)').fill('25');
+  await form.getByRole('button',{name:'Dodaj unos'}).click();
+  await expect(panel.getByText(/Osvježavanje usporedbe nije uspjelo/)).toBeVisible();
+  await expect(form).toContainText('Lokalni unos spremljen.');
+  await expect(form).toContainText('Gel · 25 g UH');
+  await form.getByRole('button',{name:'Ukloni'}).click();
+  await expect(form).toContainText('Nema zapisa o unosu');
+  expect(revisions).toEqual([0,1]);
+  expect(data.events).toEqual([]);
 });

@@ -12,8 +12,8 @@
 
  import {localReading,interpretation,factors as labelsByFactor,dateText,type Local} from '../lib/runPerformance';
  import RunBrief from './RunBrief.svelte';
- let {local,failed,reload,expanded=$bindable(false),kilometers,showRange,openDiary,days,demand,carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
-   expanded?:boolean;local:Local|null;failed:boolean;reload:()=>void;days:number;demand?:Demand|null;kilometers:import('../lib/runProgression').Journey|null;
+ let {local,failed,reload,saved,expanded=$bindable(false),kilometers,showRange,openDiary,days,demand,carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
+   expanded?:boolean;local:Local|null;failed:boolean;reload:()=>void;saved:(updated:Local)=>void;days:number;demand?:Demand|null;kilometers:import('../lib/runProgression').Journey|null;
    showRange:(key:'pulse'|'pace')=>void;openDiary:(d:string)=>void;
    carbGap:number|null;matchedDays:boolean;drift?:Drift|null;pairs?:MatchedIntake[];recovery:Context;loads?:LoadWindow[];run:Run&{elevationGain?:number|null};food:Food;usual?:Usual;
    group?:Group;insight:SharedConditions|null;actual:Actual[];series?:Series;fuel?:Fuel;
@@ -23,7 +23,7 @@
  const stability=$derived(dayTest(group,run,food));
  const flip=$derived(!!finish?.pair&&!!finish.wide&&
    (finish.pair.pulse*finish.wide.pulse<0||finish.pair.pace*finish.wide.pace<0));
- const labels=['Nedovoljno podataka','Uobičajeno','Mogući čimbenik','Ponavljajući osobni obrazac','Proturječni rezultati','Izmjereno','Razlika nije postojana'];
+ const labels=['Nedovoljno podataka','Uobičajeno','Mogući čimbenik','Ponavljajući osobni obrazac','Zaključak ovisi o izboru trčanja','Izmjereno','Razlika nije postojana'];
  const findings=$derived.by(()=>{
    const items:{title:string;state:number;detail:string}[]=[];
    function add(title:string,state:number,detail:string){items.push({title,state,detail})}
@@ -169,7 +169,7 @@
   {#if local?.diagnostics}<details><summary>Obrazloženje i uvjeti</summary><p class="reading">{reading}</p></details>
   {:else}<p class="reading">{reading}</p>{/if}
  {/if}
- {#if first&&(first.state===4||(!reading&&[2,3].includes(first.state)))}
+ {#if !local?.diagnostics&&first&&(first.state===4||(!reading&&[2,3].includes(first.state)))}
   <p><strong>{first.title} · {labels[first.state]}</strong> {first.detail}</p>
  {/if}
  {#if !series}
@@ -177,7 +177,7 @@
    {:else if flip}Pri sljedećoj provjeri usporedi završnicu s istim zadatkom i sličnim tempom.
    {:else if stability?.conflict}Provjeri koji datumi mijenjaju smjer razlike prije nego što je povežeš s prehranom.
    {:else if stability?.tied}Dio usporedbi ne pokazuje razliku. Provjeri ponavlja li se na sljedećem sličnom trčanju.
-   {:else if completeIntake(food,'carbs')==null}Provjeri dnevnik dana prije trčanja. Bez potpunog zapisa nije moguće procijeniti ulogu UH.
+   {:else if !local?.diagnostics&&completeIntake(food,'carbs')==null}Provjeri dnevnik dana prije trčanja. Bez potpunog zapisa nije moguće procijeniti ulogu UH.
    {:else if finish}Pri sljedećoj dužini usporedi isti završni odsječak, tempo i puls.
    {:else if group?.metric==='paceSecondsPerKm'}Pri sljedećem sličnom trčanju provjeri tempo pri istom pulsu i usporedi uvjete.
    {:else}Pri sljedećem sličnom trčanju provjeri ponavlja li se razlika pulsa pri istom tempu.{/if}</p>
@@ -185,10 +185,12 @@
  {#if local}
   <button id="run-intake-control" class="btn" aria-expanded={expanded} onclick={()=>expanded=!expanded}>Unos tijekom treninga i mjerenja · {local.km.length} km</button>
   {#if expanded}
-   {#key local.activityId}<RunLocal data={local} change={d=>{if(d.activityId===run.id){reload()}}}/>{/key}
+   {#key local.activityId}<RunLocal data={local} change={saved}/>{/key}
    <button class="btn" onclick={reload}>Osvježi mjerenja</button>
   {/if}
- {:else if failed}
+ {/if}
+ {#if failed}
+  <p role="status">{local?'Osvježavanje usporedbe nije uspjelo. Prikazan je zadnji poznati popis unosa.':'Lokalna mjerenja nisu dostupna.'}</p>
   <button class="btn" onclick={reload}>Ponovi dohvat lokalnih mjerenja</button>
  {/if}
  <RunBrief {run} {group} {days} {demand} {findings} {series} {kilometers} {showRange} {openDiary}/>

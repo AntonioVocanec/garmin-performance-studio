@@ -1,17 +1,18 @@
 <script lang="ts">
  import {onMount} from 'svelte';
  import {analytics} from '../lib/analyticsApi';
- const fields:Record<string,string>={km:'Puni kilometri',pulse:'Puls',power:'Snaga',wind:'Vjetar',series:'Potvrđene serije',food:'Potvrđeni UH dan prije'};
- type State={coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
+ const fields:Record<string,string>={km:'Puni kilometri',pulse:'Puls',power:'Snaga',wind:'Vjetar',series:'Intervali s poznatim zadacima',food:'Potvrđeni ugljikohidrati dan prije'};
+ type State={wind?:boolean;windDone?:number;windTotal?:number;windDeferred?:number;windPending?:number;coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
  let current=$state<State|null>(null),span=$state(90),busy=$state(false),failed=$state(false);
  let active=true;
- async function sync(action?:'start'|'pause'|'retry'|'auto'){
+ async function sync(action?:'start'|'pause'|'retry'|'auto'|'wind'){
    if(busy)return;
    busy=true;
    try{
-    const x=action==='auto'?await analytics<State>('/run-automation',undefined,{enabled:!current?.automatic}):await analytics<State>('/run-history',undefined,action?{action,days:span}:undefined);
+    const x=action==='wind'?await analytics<State>('/run-wind',undefined,{enabled:!current?.wind})
+      :action==='auto'?await analytics<State>('/run-automation',undefined,{enabled:!current?.automatic}):await analytics<State>('/run-history',undefined,action?{action,days:span}:undefined);
     if(!active)return;
-    if(!current||(action&&action!=='auto'))span=x.days;
+    if(!current||(action&&action!=='auto'&&action!=='wind'))span=x.days;
     current=x;failed=false;
    }catch{failed=true}
    finally{busy=false}
@@ -25,14 +26,14 @@
  });
 </script>
 <details class="backfill">
- <summary>Popunjavanje arhive {current?'· '+current.done+'/'+current.total+' · '+(current.enabled?'uključeno':'pauzirano'):''}</summary>
+ <summary>Popunjavanje arhive {current?'· '+current.done+'/'+current.total+' trčanja · '+(current.enabled?'uključeno':'pauzirano'):''}</summary>
  {#if failed}<p role="status">Stanje arhive nije dostupno.</p>{/if}
  {#if current}
   <progress aria-label="Dovršeni treninzi" value={current.done} max={current.total||1}></progress>
   <p>Posljednjih {current.days} dana do danas · potpuno {current.done}/{current.total} · djelomično {current.partial} · odgođeno {current.deferred}</p>
   <small>{current.running?'Obrađujem trening. ':''}
    {#if current.limited}Garmin ograničava dohvat. Nastavak za približno {Math.ceil(current.wait/60)} min.
-   {:else if current.enabled&&current.done===current.total}Pratim nova trčanja.
+   {:else if current.enabled&&current.done===current.total&&!current.windPending}Pratim nova trčanja.
    {:else if current.failures>=3}Dohvat je privremeno usporen zbog nepotpunih zapisa.
    {:else if !current.enabled}Obrada je pauzirana. Spremljeni podaci ostaju dostupni.{/if}</small>
   {#if current.coverage}
@@ -48,9 +49,15 @@
    <label>Dubina arhive <select bind:value={span}>{#each [90,180,365] as n}<option value={n}>{n} dana</option>{/each}</select></label>
    {#if !current.enabled||current.days!==span}<button class="btn" disabled={busy} onclick={()=>sync('start')}>{current.enabled?'Promijeni razdoblje':'Pokreni popunjavanje'}</button>{/if}
    {#if current.enabled}<button class="btn" disabled={busy} onclick={()=>sync('pause')}>Pauziraj</button>{/if}
-   {#if current.deferred}<button class="btn" disabled={busy||current.limited} onclick={()=>sync('retry')}>Ponovi odgođene</button>{/if}
+   {#if current.deferred||current.windDeferred}<button class="btn" disabled={busy||current.limited} onclick={()=>sync('retry')}>Ponovi odgođene</button>{/if}
   </div>
   <small>Poslužitelj čita jedan trening odjednom, čak i kad zatvoriš stranicu. Potpuni zapisi imaju sve pune kilometre, puls i uspon te dionice za intervale. Nedostupne provjerava ponovno nakon 24 sata. Osvježi izvedbu za novi izračun.</small>
+ {/if}
+ {#if current?.wind!=null}
+  <h4>Vjetar na ruti · {current.windDone}/{current.windTotal} trčanja u 90 dana</h4>
+  <small>Ako uključiš dohvat, poslužitelj će s Garmina pročitati rutu. Open-Meteu šalje samo datum i područje zaokruženo na 0,1°. U arhivu sprema procjenu vjetra po kilometru. GPS trag ostaje privatan.</small>
+  <button class="btn" aria-pressed={current.wind} disabled={busy} onclick={()=>sync('wind')}>{current.wind?'Isključi':'Uključi'} dohvat vjetra za 90 dana</button>
+  {#if current.wind}<small>{current.enabled?'Čeka osnovna mjerenja '+((current.windTotal??0)-(current.windDone??0)-(current.windPending??0)-(current.windDeferred??0))+' · na čekanju '+current.windPending+' · odgođeno '+current.windDeferred+'.':'Pokreni popunjavanje arhive za nastavak.'} Isključivanje čuva spremljene procjene vjetra.</small>{/if}
  {/if}
  {#if current?.automatic!=null}
   <div><button class="btn" aria-pressed={current.automatic} disabled={busy} onclick={()=>sync('auto')}>Automatsko spremanje procjena · {current.automatic?'uključeno':'isključeno'}</button></div>

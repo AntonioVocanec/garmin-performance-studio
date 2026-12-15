@@ -270,6 +270,14 @@ def progression(sections, report, step=1000, batch=0, unknown=False, wind=False,
         cohort[row['id']] = dict(id=row['id'], date=row['date'], totalMeters=row['distanceMeters'])
     before_weather=perf_counter()
     series = _weather(info, context, anchor['id'], cohort, spans, wind)
+    if wind and getattr(sections,'local',None):
+        for run in [report['anchor'],*report.get('candidates',[])]:
+            source=context['sources'].get(run['id'],{})
+            if source.get('_progressionWind'):
+                try:
+                    sections.local.wind(run,source,source['_progressionWind'])
+                except (OSError,ValueError,TypeError,KeyError):
+                    pass  # Optional archive writes must not block interactive analysis.
     weather_time=perf_counter()-before_weather
     windows = [_window(span, blocks, results[i], cohort, series, i, same_route, profile, unknown)
                for i,span in enumerate(spans)]

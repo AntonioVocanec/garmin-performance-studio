@@ -1,7 +1,7 @@
 <script lang="ts">
  import RunIntakePairs,{type Drift,type MatchedIntake} from './RunIntakePairs.svelte';
  import RunDiagnostics from './RunDiagnostics.svelte';
- import type {Local} from '../lib/runPerformance';
+ import {total,type Local} from '../lib/runPerformance';
  import RunFactors from './RunFactors.svelte';
  import {untrack,tick} from 'svelte';
  import RunRepeats,{type Series,type Fuel} from './RunRepeats.svelte';
@@ -88,6 +88,16 @@
    return ()=>clearInterval(timer);
  });
  let local=$state.raw<Local|null>(null),localFailed=$state(false),localRevision=$state(0);
+ function saved(updated:Local){
+   if(updated.activityId!==id||updated.day!==day.slice(0,10))return;
+   // The write response includes the new revision and events, but not the comparison report.
+   // Historical pairs exclude this run. Only its intake changes pending the new report.
+   const previous=current?.diagnostics;
+   const diagnostics=previous?{...previous,current:{...previous.current,
+     during:updated.events.length?total(updated.events,'carbs'):null}}:undefined;
+   local={...current,diagnostics,...updated};
+   localRevision++;
+ }
  let expanded=$state(false);
  $effect(()=>{id;expanded=false});
  async function intake(){
@@ -104,7 +114,14 @@
    if(!outdoor)return;
    localFailed=false;
    void analytics<Local>('/run-local?'+new URLSearchParams({day:stamp,activityId}),controller.signal)
-     .then(d=>{if(!controller.signal.aborted&&d?.activityId===activityId&&d.day===stamp)local=d})
+     .then(d=>{
+       if(controller.signal.aborted)return;
+       if(d?.activityId!==activityId||d.day!==stamp||current?.revision!=null&&(d.revision==null||d.revision<current.revision)){
+         localFailed=true;
+         return;
+       }
+       local=d;
+     })
      .catch(()=>{if(!controller.signal.aborted)localFailed=true});
    return ()=>controller.abort();
  });
@@ -131,14 +148,14 @@
  function role(k:string){return roles[k]??'Aktivni dio'}
 </script>
 {#snippet factors()}
- <RunFactors bind:expanded local={current} failed={localFailed} reload={()=>localRevision++} {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
+ <RunFactors {saved} bind:expanded local={current} failed={localFailed} reload={()=>localRevision++} {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
 {/snippet}
 <section aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak <span>{actual.length?'Prijelazi sa sata':loading?'Provjeravam blokove…':'Sažetak treninga'}</span></div>
+ {#if !review?.series&&(!current?.diagnostics||(!current.explanation&&!current.diagnostics.work.length)||targets.length||run.plan?.intent==='undecided')}<h3>{title}</h3>{/if}
  {#if current?.diagnostics}
   {#key id}<RunDiagnostics {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
  {/if}
- {#if !review?.series}<h3>{title}</h3>{/if}
  {#if targets.length===1&&!review?.series}
   {@const t=targets[0]}
   <p>{extent(t)} · <b>{formatPace(t.pace!)} min/km</b> uz cilj {formatPace(t.target!)} min/km.{easing?' Usporavanje nakon tog bloka odgovara planu.':''}</p>
@@ -171,6 +188,7 @@
    <small>Od drugog kilometra uspoređujemo s prva dva puna kilometra u istom dijelu. Tražimo barem dva uzastopna kilometra s pulsom višim za 5 bpm uz tempo unutar 8 s/km ili s usporavanjem od 10 s/km uz pad pulsa do 3 bpm. Provjeravamo i tempo u kretanju. Stanke dulje od 5 s i rupe prekidaju niz. {d.structured?'Granice blokova razdvajaju usporedbe.':'Bez potvrđenih granica promjena može biti planirana.'}</small>
   </details>
  {/if}
+ {#snippet comparisonDetails()}
  {#if review?.intakePairs?.length}<RunIntakePairs rows={review.intakePairs}/>{/if}
  {#if finish}
   <p><b>{fmt(finish.start/1000,3)}–{fmt(finish.end/1000,3)} km</b>
@@ -229,6 +247,15 @@
   {#if insight?.ascent!=null}<span>Uspon <b>{fmt(insight.ascent)} m</b></span>{/if}
  </div>
  {#if finish}<button class="btn" onclick={()=>inspect(finish!.start,finish!.end-finish!.start)}>Istraži završnicu</button>{/if}
+ {/snippet}
+ {#if current?.diagnostics}
+  <details>
+   <summary>Usporedbe završnice, prehrana i uvjeti</summary>
+   {@render comparisonDetails()}
+  </details>
+ {:else}
+  {@render comparisonDetails()}
+ {/if}
  {#if actual.length}
   <details>
    <summary>Izvedeni blokovi · {actual.length}</summary>

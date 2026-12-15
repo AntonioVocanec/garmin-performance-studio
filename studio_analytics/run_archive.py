@@ -9,6 +9,7 @@ from threading import RLock
 
 from .activity_quality import columns, converter
 from .health import finite
+from .run_conditions import MIN_COVERAGE
 from .run_purpose import _save
 from .run_sections import _empty, _measure
 
@@ -56,7 +57,7 @@ def measure(run, source, chart, segments):
     if not source.get('legs') or str(chart.get('activityId'))!=str(run['id']):
         return []
     motion = dynamics(chart)
-    wind = {s['km']:s.get('head') for s in segments if (s.get('coverage') or 0)>=.9}
+    wind = {s['km']:s.get('head') for s in segments if (s.get('coverage') or 0)>=MIN_COVERAGE}
     rows = []
     legs = source['legs']
     idx = 0
@@ -141,6 +142,19 @@ class LocalRuns:
             # An optional cache must not break the original detail view.
             return
 
+    def wind(self,run,source,values):
+        """Keep only projected km averages, never raw locations or track samples."""
+        from .run_progression import _wind_series
+        if not values:
+            return
+        with LOCK:
+            km=[r['km'] for r in self.read(run).get('km',[]) if r.get('head') is None]
+            spans=[((n-1)*1000,n*1000,False) for n in km]
+            heads=_wind_series(dict(source,_progressionWind=values),spans)
+            rows=[dict(km=n,head=round(head,2)) for n,head in zip(km,heads) if head is not None]
+            if rows:
+                self.update(run,km=rows)
+
     def review(self,run,data):
         fields={}
         actual=data.get('actual') or []
@@ -148,12 +162,14 @@ class LocalRuns:
         if blocks:
             fields['blocks']=[{k:b.get(k) for k in ('kind','startMeters','endMeters','targetPace')} for b in blocks]
         series=data.get('series')
-        if series and series.get('protocol') and series.get('chartState')=='ready' and series.get('planState')=='ready':
+        if data.get('state')=='mismatch' or series and series.get('planState')=='mismatch':
+            fields.update(protocol=None,work=[],easy=[])
+        elif series and series.get('protocol') and series.get('chartState')=='ready' and series.get('planState')=='ready':
             # Only fully identified plans qualify for a cross-session comparison.
             fields['protocol']=(sha256(json.dumps(series['protocol']).encode()).hexdigest()
                                 if series.get('planState')=='ready' else None)
             fields['work']=[{k:w.get(k) for k in ('number','seconds','meters','pace','pulse','target','unit','planned',
-                 'rest','floatSeconds','restKind','drop30','drop60','drop90',*DYNAMICS,'startHR','hr30','hr60','endHR','drop','pulseCoverage')} for w in series['work']]
+                 'rest','floatSeconds','restKind','restReason','drop30','drop60','drop90',*DYNAMICS,'startHR','hr30','hr60','endHR','drop','pulseCoverage')} for w in series['work']]
             from .run_repeats import easier_numbers
             fields['easy']=easier_numbers(fields['work'],series.get('links',[]))
         if fields:

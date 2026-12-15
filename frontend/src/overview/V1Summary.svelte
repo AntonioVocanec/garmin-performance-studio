@@ -4,7 +4,7 @@
   import {jump,openIndicator,indicators} from './presentation';
   import {reference, measureLabel, hhmm} from './signalsV1';
   import {trainingSummary,calendar,planChoices,headerDay} from './trainingV1';
-  import type {OverviewTraining} from '../lib/overviewTraining';
+  import {openOverviewAnalysis,type OverviewTraining} from '../lib/overviewTraining';
   import Mark from './Mark.svelte';
   import {observe,situation,restoreSnapshot,type Observation} from './day13';
   import {draftDays,scopeOf,persist,saved,forget,vaultReset} from './vault132';
@@ -19,6 +19,7 @@
 
   let {s,h,t,time,write,timing}:{timing:import('./presentation').Preference['timing'];s:Snapshot;h:OverviewHealth;t:OverviewTraining;time:string;write:()=>void}=$props();
   const day=$derived(s.payload.date);
+  const lastRun=$derived(t.latestRun?.date===day && t.latestRun.canAnalyse?t.latestRun:null);
   const future=$derived(day>s.today);
   const past=$derived(day<s.today);
   const hour=$derived(Number(time.slice(0,2)));
@@ -147,6 +148,10 @@
     <h1>{heading}</h1>
     <p>{primary}</p>
     <div class="summary-buttons">
+      {#if lastRun&&!future}
+        {@const run=lastRun}
+        <a class={moment.key==='after'&&!link?.needsReview?'v1-primary':'v1-link'} href="#run-analysis" onclick={()=>openOverviewAnalysis(run)}><Mark name="graph"/>{t.activities.filter(a=>a.isRun).length>1?'Analiziraj zadnje trčanje':'Analiziraj ovo trčanje'}</a>
+      {/if}
       {#if future || link?.needsReview}
         <button class="v1-primary" onclick={()=>jump('trening')}><Mark name="run"/>{future?'Otvori plan':'Provjeri trening'}</button>
       {/if}
@@ -158,7 +163,7 @@
         {:else if moment.key==='rest'}
           <button class="v1-primary" onclick={()=>info.showModal()}>Pregled oporavka</button>
         {:else if t.available}
-          <button class="v1-primary" onclick={()=>jump('tijek')}>{moment.key==='after'?'Pregled aktivnosti':'Tijek dana'}</button>
+          <button class={lastRun&&moment.key==='after'?'v1-link':'v1-primary'} onclick={()=>jump('tijek')}>{moment.key==='after'?'Prikaži u tijeku dana':'Tijek dana'}</button>
         {/if}
       {/if}
       {#if !future}
@@ -231,6 +236,7 @@
   .summary-copy h1{font-size:clamp(26px,4.8cqi,40px);font-weight:770;letter-spacing:-.043em;line-height:1.13;text-wrap:pretty;margin:16px 0 10px}
   .summary-copy p{font-size:clamp(14px,2.1cqi,17px);line-height:1.55;margin-bottom:18px;text-wrap:pretty}
   .summary-buttons,.source{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .summary-buttons a.v1-primary{color:#082122;text-decoration:none}
   .summary-buttons .v1-link,.source{color:#ebf9fc}
   .source{margin-top:12px;gap:5px;font-size:12px;font-weight:600;min-height:26px;width:fit-content}
   .source i{height:7px;width:7px;border-radius:100%;background:var(--mint)}

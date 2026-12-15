@@ -136,18 +136,25 @@ def easier_numbers(work, links):
 
 def rest_metrics(samples, row, pause):
     if not pause:
-        return {}
+        return dict(restReason="none")
     dist = pause.get('endMeters',0)-pause.get('startMeters',0)
     mode = 'active' if dist>=max(10,pause['seconds']*.7) else 'still' if dist<=5 else 'mixed'
-    result = dict(restKind=mode)
-    if not samples or '_to' not in row or '_from' not in pause or abs(row['_to']-pause['_from'])>2:
+    result = dict(restKind=mode, restReason=None)
+    if ('_to' not in row or '_from' not in pause or '_to' not in pause
+            or abs(row['_to']-pause['_from'])>2
+            or not -2 <= pause['_to']-pause['_from']-pause['seconds'] <= 1):
+        result['restReason']='gap'
         return result
-    end = {p.time:p.hr for p in samples if row['_to']-8<=p.time<row['_to'] and p.hr and 0<p.hr<260}
+    end = {p.time:p.hr for p in (samples or ()) if row['_to']-8<=p.time<row['_to'] and p.hr and 0<p.hr<260}
     if len(end)>=2 and max(end)>=row['_to']-3:
         for t in (30,60,90):
             point = checkpoint(samples,pause,t)
             if point is not None:
                 result['drop'+str(t)] = median(end.values())-point
+    for t in (30,60,90):
+        if pause['seconds']>=t and 'drop'+str(t) not in result:
+            result['restReason']='boundary' if pause['_from']+t>pause['_to'] else 'samples'
+            break
     return result
 
 
@@ -168,9 +175,10 @@ def series(rows,samples=()):
             continue
         pause=rows[i+1] if i+1<len(rows) and rows[i+1]['kind']=='recovery' else None
         drop=None
-        if pause and samples and '_from' in pause:
+        rest=rest_metrics(samples,r,pause)
+        if pause and samples and rest['restReason']!='gap':
             drop=recovery(samples,pause['_from'],pause['_to'])
-        work.append(dict(**rest_metrics(samples,r,pause), **{k:r[k] for k in ('cadence','strideLength','power','groundContactTime') if k in r},
+        work.append(dict(**rest, **{k:r[k] for k in ('cadence','strideLength','power','groundContactTime') if k in r},
                          pulseCoverage=pulse_coverage(samples,r) if samples else None,
                          hr30=checkpoint(samples,r,30),hr60=checkpoint(samples,r,60),
                          startHR=edge(r,True),endHR=edge(r,False),number=len(work)+1,pace=r['pace'],pulse=r['pulse'],seconds=r['seconds'],

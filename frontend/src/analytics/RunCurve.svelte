@@ -4,7 +4,6 @@
  let {samples,first}:{samples:Sample[];first:string}=$props();
  let key=$state<'pulse'|'pace'>('pulse'),bpm=$state(130),seconds=$state(315);
  let terrain=$state(false),wind=$state(false),length=$state(0),time=$state(0),intent=$state('');
- const at=$derived(key==='pulse'?bpm:seconds);
  const format=(v:N)=>v==null?'—':key==='pulse'?pace(v):fmt(v);
  const label=(v:number)=>key==='pulse'?String(v):pace(v);
  const unit=$derived(key==='pulse'?'min/km':'bpm');
@@ -12,15 +11,17 @@
     &&(!wind||(r.head!=null&&Math.abs(r.head)<=5))&&(!length||Math.abs(r.km-length)<=length*.2)
     &&(!time||(r.duration!=null&&Math.abs(r.duration/60-time)<=time*.2))));
  const parts=$derived([rows.filter(r=>r.date>=first),rows.filter(r=>r.date<first)]);
- const points=$derived(parts.map(p=>point(p,key,at)));
  const limits=$derived.by(()=>{
-   const values=rows.map(r=>r[key]),step=key==='pulse'?5:15;
+   const values=rows.map(r=>r[key]),step=key==='pulse'?2:5;
    return {lo:Math.floor(Math.min(...values,key==='pulse'?115:270)/step)*step,
            hi:Math.ceil(Math.max(...values,key==='pulse'?155:360)/step)*step,step};
  });
+ const at=$derived(Math.max(limits.lo,Math.min(limits.hi,key==='pulse'?bpm:seconds)));
+ const points=$derived(parts.map(p=>point(p,key,at)));
  const graph=$derived.by(()=>{
    const {lo,hi,step}=limits;
    const xs=Array.from({length:Math.floor((hi-lo)/step)+1},(_,i)=>lo+i*step);
+   if(!xs.includes(at)){xs.push(at);xs.sort((a,b)=>a-b)}
    const sets=parts.map(p=>xs.map(x=>point(p,key,x).center));
    const values=sets.flat().filter((v):v is number=>v!=null);
    const low=Math.floor(Math.min(...values)-2),high=Math.ceil(Math.max(...values)+2);
@@ -84,7 +85,7 @@
   </div>
   <label><input type="checkbox" bind:checked={terrain}/> Do 5 m uspona po km</label>
   <label><input type="checkbox" bind:checked={wind}/> Uzdužni vjetar do ±5 km/h</label>
-  <small>Filtar isključuje nepoznate vrijednosti. Za vjetar tražimo pokrivenost najmanje 90 % punih kilometara.</small>
+  <small>Filtar isključuje nepoznate vrijednosti. Za vjetar koristimo medijan jačine uzdužne komponente bez poništavanja suprotnih smjerova. Tražimo pokrivenost najmanje 90 % punih kilometara.</small>
  </details>
 </section>
 <style>

@@ -1,3 +1,5 @@
+import {get} from 'svelte/store';
+import {analyseRun,selectedRun} from './selectedRun';
 import {captureOnBackground, takeCheckpoint} from './tabResume';
 import {chosenConcept,useOverviewV1} from '../overview/day';
 import {cards,catalog} from '../overview/presentation';
@@ -704,6 +706,14 @@ export function initializeDashboardViews(): void {
     }));
   });
   let userScrollIntent = false;
+  window.addEventListener('dashboard:scroll-analysis', () => {
+    userScrollIntent = restoredViewport = false;
+    const hash = location.hash;
+    requestAnimationFrame(() => {
+      if (!userScrollIntent && activeView === 'performance' && location.hash === hash)
+        scrollToDashboardTarget(document.getElementById('run-analysis'), true);
+    });
+  });
   window.addEventListener('dashboard:scroll-activity', () => {
     userScrollIntent = false;
     requestAnimationFrame(() => { if (activeView === 'performance') scrollToDashboardTarget(document.getElementById('activity-details'), true); });
@@ -876,11 +886,15 @@ export function initializeDashboardViews(): void {
     const nextView = sectionViews[targetId];
     if (!nextView) return;
     event.preventDefault();
+    const fromActivity = targetId === 'run-analysis' && anchor.dataset.dashboardView === 'performance'
+      && (location.hash === '#activity-details' || lastSection.get('performance') === '#activity-details');
+    const chosen = fromActivity ? get(selectedRun) : null;
     const hash = `#${encodeURIComponent(targetId)}`;
     if (location.hash !== hash) history.pushState({ dashboardSection: targetId }, "", hash);
     if (nextView !== activeView) activateView(nextView);
     else window.dispatchEvent(new CustomEvent("dashboard:navigation", {detail:{view:activeView,hash:location.hash}}));
     userScrollIntent = false;
+    if (chosen) analyseRun(chosen);
     lastSection.set(nextView, hash);
     setCurrentSection(targetId);
     revealCollapsedTarget(targetId);

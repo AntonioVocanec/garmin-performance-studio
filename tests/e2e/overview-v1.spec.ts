@@ -94,6 +94,7 @@ for(const [i,name] of title.entries()){
     }
     if(n===7)await expect(plan).toContainText('Početak za 25 min');
     if(n===8){
+      await expect(hero.getByRole('link',{name:'Analiziraj ovo trčanje'})).toHaveAttribute('href','#run-analysis');
       await expect(plan).toContainText('+220 m');
       await expect(plan).toContainText('Plan iz uputa završenog treninga');
       await expect(plan).toContainText('Bez satnice');

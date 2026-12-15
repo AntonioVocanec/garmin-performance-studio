@@ -15,7 +15,12 @@
  function summary(items:typeof rows){
    const values=dated(items.map(r=>({date:r.date,value:r.delta})));
    const starts=dated(items.map(r=>({date:r.date,value:r.first})));
-   const food=(hits:boolean,k:'before'|'during')=>dated(items.filter(r=>(r.first!=null)===hits).map(r=>({date:r.date,value:r[k]})));
+   const hitsByDay=new Map<string,boolean|null>();
+   for(const r of items){
+     const hit=r.first!=null;
+     hitsByDay.set(r.date,hitsByDay.has(r.date)&&hitsByDay.get(r.date)!==hit?null:hit);
+   }
+   const food=(hits:boolean,k:'before'|'during')=>dated(items.filter(r=>hitsByDay.get(r.date)===hits).map(r=>({date:r.date,value:r[k]})));
    return {n:values.length,lo:percentile(values,.25),hi:percentile(values,.75),center:percentile(values),count:starts.length,start:percentile(starts),food};
  }
  const both=$derived([summary(rows.filter(r=>r.date>=first)),summary(rows.filter(r=>r.date<first))]);
@@ -40,7 +45,7 @@
     <span>Postojana promjena na {s.count}/{s.n} datuma{s.count>=3?' · tipično od '+pos(s.start):''}</span>
    </article>
   {/each}
-  <small>{interval?'Najčešći spremljeni protokol. U najbrojnijoj skupini jednakih radnih dionica uspoređujemo zadnje dvije s prve dvije. Broj je redni broj dionice.':'Zadnja dva prema prva dva kilometra promatranog dijela. Granice zadatka i prekidi ograničavaju usporedbu.'} Početak traži dva uzastopna odstupanja. Promjena sama po sebi ne potvrđuje umor.</small>
+  <small>{interval?'Najčešći spremljeni protokol. U najbrojnijoj skupini jednakih radnih dionica uspoređujemo zadnje dvije s prve dvije. Broj je redni broj dionice.':'Zadnja dva prema prva dva puna kilometra završnog neprekinutog zadatka, bez prvog kilometra trčanja. Granice zadatka i prekidi ograničavaju usporedbu.'} Početak traži dva uzastopna odstupanja. Promjena sama po sebi ne potvrđuje umor.</small>
   <details><summary>Unos UH i pojedinačna mjerenja</summary>
    {#each ['before','during'] as k}
     {@const yes=both[0].food(true,k as 'before'|'during')}
@@ -49,7 +54,7 @@
      {#if Math.min(yes.length,no.length)>=3} Medijan UH {fmt(percentile(yes))} prema {fmt(percentile(no))} g.
      {:else} Za usporedbu trebaju tri datuma po skupini.{/if}</p>
    {/each}
-   <small>UH se uspoređuju u odabranom razdoblju. Odsutni unosi su nepoznati. Različite duljine i uvjeti mogu utjecati na rezultat.</small>
+   <small>UH se uspoređuju u odabranom razdoblju. Dane s više trčanja i različitim ishodima preskačemo. Odsutni unosi su nepoznati. Različite duljine i uvjeti mogu utjecati na rezultat.</small>
    {#each [...rows].reverse() as row}
     <p>{dateText(row.date)} · {fmt(row.km)} km · {diff(row.delta,2)} {keys[mode][1]} · početak {pos(row.first)}</p>
    {/each}

@@ -13,13 +13,14 @@ export type Local={
  explanation?:Insight|null;
  activityId:string;day:string;duration:N;revision:N;events:Intake[];easy:number[];
  km:({km:number;elapsed:N;pace:N;pulse:N;coverage:number;pulseCoverage:N;stopped:N}&Partial<Record<Metric,N>>)[];
- work:{number:number;pace:N;pulse:N;startHR:N;endHR:N;drop:N;rest:N;meters:number;target:N}[];
+ work:{restReason?:'gap'|'boundary'|'samples'|'none'|null;number:number;pace:N;pulse:N;startHR:N;endHR:N;drop:N;rest:N;meters:number;target:N}[];
  fatigue:null|{structured:boolean;base?:number;end?:number;tested:number;event:{start:number;end:number;kind:string;pulse:number;pace:number}|null;
  changes:{key:Metric;first:N;delta:number;threshold:number}[]};
 };
 type Stat={value:N;n:number};
 type Food={carbs:N;kcal:N};
 export type PerformanceData={
+ current?:boolean;today?:string;validation?:Validation[];
  samples?:Sample[];profiles?:Profile[];saved?:Prediction[]|null;
  day:string;days:number;first:string;start:string;
  plan:null|{revision:string;expected?:Estimate;current?:boolean;frozen?:{pace:number;pulse:number};canSave?:boolean;saved?:boolean;fast:boolean|null;day:string;title:string;intent:string;km:N;duration:number[]|null;similar:number;
@@ -63,7 +64,9 @@ export type Shift={key:string;first:N;delta:number};
 export type Profile={intent:string;items:{date:string;km:number;changes:Shift[];before:N;during:N}[]};
 export type Range={n:number;center:N;low:N;high:N};
 export type Estimate={dates:string[];pace:Range;pulse:Range};
-export type Prediction={intent:string;day:string;status:string;pace:N;pulse:N};
+type Miss={error:number;bias:number};
+export type Validation={intent:string;n:number;pace:Miss;pulse:Miss};
+export type Prediction={actual?:string;intent:string;day:string;status:string;pace:N;pulse:N};
 export type Match={key:'pulse'|'pace';delta:number;threshold:number;n:number;dates:string[];center:number;low:number;high:number};
 export type Insight={main:Match;other:Match|null;conflict:boolean;intervals:boolean;
  factors:{key:string;delta:number;n:number;contrast:N;count:number;control:number}[]};
@@ -109,7 +112,7 @@ type Peer={day:string;pace:N;pulse:N};
 export type Diagnostics={
  current:Observation;history:Observation[];
  parts:(PeerBlock&{peers:Peer[]})[];
- work:{number:number;meters:number;target:number;pace:number;startHR:N;endHR:N;rest:N;floatSeconds:N;recovery:N;restKind:string|null;drop30:N;drop60:N;drop90:N;peers:(Peer&{same:boolean;number:number})[]}[];
+ work:{restReason?:'gap'|'boundary'|'samples'|'none'|null;number:number;meters:number;target:number;pace:number;startHR:N;endHR:N;rest:N;floatSeconds:N;recovery:N;restKind:string|null;drop30:N;drop60:N;drop90:N;peers:(Peer&{same:boolean;number:number})[]}[];
  groups:{numbers:number[];first:N;delta:Record<string,number>}[];
  contrasts:{key:string;outcome:string;delta:N;pairs:{low:string;high:string;delta:number}[]}[];
 };

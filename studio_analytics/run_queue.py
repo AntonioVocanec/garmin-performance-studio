@@ -81,7 +81,7 @@ def complete(row,data):
     expected=int(row['distanceMeters']//1000)
     return (len(data.get('km',[]))>=expected and all(r.get('pulse') is not None
             and r.get('ascent') is not None for r in data.get('km',[]))
-            and (row['plan']['intent']!='intervals' or bool(data.get('protocol') and data.get('work') and 'drop30' in data['work'][0])))
+            and (row['plan']['intent']!='intervals' or bool(data.get('protocol') and data.get('work') and all('restReason' in w for w in data['work']))))
 
 
 class ForegroundRuns:
@@ -93,7 +93,7 @@ class ForegroundRuns:
         path=scope.get('path','')
         if scope['type']!='http' or not path.startswith(('/api/analytics/run-review','/api/analytics/run-local',
                 '/api/analytics/run-archive','/api/analytics/run-progression','/api/analytics/run-sections',
-                '/api/analytics/run-conditions','/api/activity/')):
+                '/api/analytics/run-conditions','/api/activity/','/api/activities/')):
             return await self.app(scope,receive,send)
         self.history.foreground+=1
         try:
@@ -111,6 +111,21 @@ class History:
         self.resume_at=0
         self.next_prediction=0
         self.predict=None
+        self.wind_load=None
+        self.wake=None
+
+    def set_wind(self,enabled):
+        with LOCK:
+            s=self.state()
+            s['wind']=enabled
+            self.save(s)
+        if self.wake:
+            self.wake()
+
+    def wind_allowed(self):
+        with LOCK:
+            s=self.state()
+            return s['enabled'] and s.get('wind') is True
 
     def save_auto(self,plan,today):
         from .run_patterns import save_prediction
@@ -147,6 +162,8 @@ class History:
                 s['skipped']={}
                 s['failures']=0
             self.save(s)
+        if self.wake:
+            self.wake()
 
     def status(self,now,fetch=False):
         with LOCK:
@@ -160,6 +177,9 @@ class History:
         ready=deferred=partial=0
         coverage=dict(km=0,pulse=0,power=0,wind=0,intervals=0,series=0,food=0)
         pending=[]
+        wind_jobs=[]
+        wind_total=wind_done=wind_deferred=0
+        cutoff=str(today-timedelta(days=89))
         for r in reversed(rows):
             if (r['distanceMeters'] or 0)<1000 or not re.fullmatch(r'[1-9][0-9]{0,19}',str(r['id'])):
                 continue
@@ -174,8 +194,18 @@ class History:
                     coverage['intervals']+=1
                     coverage['series']+=bool(data.get('protocol'))
                 coverage['food']+=confirmed(diaries,str(date.fromisoformat(r['date'])-timedelta(days=1))) is not None
+            recent=r['date']>=cutoff
+            full_wind=sum(x.get('head') is not None for x in data.get('km',[]))>=int(r['distanceMeters']//1000)
+            wind_total+=recent
+            wind_done+=recent and full_wind
             if complete(r,data):
                 ready+=1
+                if recent and not full_wind and s.get('wind') is True:
+                    key='wind:'+self.store.path(r,'metrics').stem.split('.')[0]
+                    if s['skipped'].get(key,0)>now:
+                        wind_deferred+=1
+                    else:
+                        wind_jobs.append((r,key))
                 continue
             partial+=bool(data.get('km'))
             key=self.store.path(r,'metrics').stem.split('.')[0]
@@ -184,11 +214,13 @@ class History:
             else:
                 pending.append((r,key))
         if fetch:
-            return pending[0] if pending else None
+            return pending[0] if pending else wind_jobs[0] if wind_jobs else None
         shared=self.cooldown()
         wait=max(shared,0,int(s['until']-now))
-        eta=wait+max(0,len(pending)-1)*20 if pending and s['enabled'] else None
-        return dict(ok=True,coverage=coverage,eta=eta,automatic=bool(s.get('automatic')),
+        tasks=len(pending)+len(wind_jobs)
+        eta=wait+max(0,tasks-1)*20 if tasks and s['enabled'] else None
+        return dict(ok=True,coverage=coverage,eta=eta,wind=s.get('wind') is True,windTotal=wind_total,
+                    windDone=wind_done,windDeferred=wind_deferred,windPending=len(wind_jobs),automatic=bool(s.get('automatic')),
                     priority=bool(self.foreground or self.resume_at>monotonic()),days=s['days'],enabled=s['enabled'],done=ready,partial=partial,
                     deferred=deferred,total=ready+deferred+len(pending),running=self.busy.locked(),
                     wait=wait,limited=bool(shared or s['limited'] and s['until']>now),
@@ -217,16 +249,26 @@ class History:
             if not candidate:
                 return 120
             row,key=candidate
+            wind=key.startswith('wind:')
             with LOCK:
                 s=self.state()
+                if wind and s.get('wind') is not True:
+                    return 10
                 if not s['enabled'] or self.foreground or monotonic()<self.resume_at or self.cooldown():
                     return 10
                 s.update(until=now+20,limited=False)
                 self.save(s)
             limited=False
             try:
-                self.load(row)
-                success=complete(row,self.store.read(row))
+                if wind:
+                    self.wind_load(row)
+                    if not self.wind_allowed():
+                        return 20
+                    km=self.store.read(row).get('km',[])
+                    success=sum(x.get('head') is not None for x in km)>=int(row['distanceMeters']//1000)
+                else:
+                    self.load(row)
+                    success=complete(row,self.store.read(row))
             except HTTPException as e:
                 limited=e.status_code==429
                 success=False
@@ -248,13 +290,20 @@ class History:
             self.busy.release()
 
     async def serve(self):
+        loop=asyncio.get_running_loop()
+        changed=asyncio.Event()
+        self.wake=lambda:loop.call_soon_threadsafe(changed.set)
         while True:
+            changed.clear()
             try:
                 delay=await asyncio.to_thread(self.tick)
             except Exception:
                 LOG.warning('Local history check deferred')
                 delay=120
-            await asyncio.sleep(delay)
+            try:
+                await asyncio.wait_for(changed.wait(),timeout=delay)
+            except TimeoutError:
+                pass
 
 
 def register_history(router,history,check):
@@ -267,6 +316,15 @@ def register_history(router,history,check):
             return history.status(time())
         except (OSError,ValueError,TypeError,AttributeError,KeyError):
             raise HTTPException(503,'Lokalna arhiva nije dostupna.') from None
+
+    @router.post('/run-wind')
+    def wind(command:Automation,response:Response,request:Request):
+        check(response,history.core.iso_today(),request)
+        try:
+            history.set_wind(command.enabled)
+        except (OSError,ValueError,TypeError,AttributeError):
+            raise HTTPException(503,'Postavku nije moguće spremiti.') from None
+        return result()
 
     @router.post('/run-automation')
     def automation(command:Automation,response:Response,request:Request):

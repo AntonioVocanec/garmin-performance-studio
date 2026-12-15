@@ -4,9 +4,11 @@
  import {guardPress} from '../lib/runEvidence';
  import {viewIsActive} from '../lib/dashboardViews';
  import {dailyRevision,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
- import {analysisTarget} from '../lib/selectedRun';
+ import {analyseRun,analysisTarget} from '../lib/selectedRun';
  import {daily,useOverviewV1} from '../overview/day';
- import {overviewTraining} from '../lib/overviewTraining';
+ import {dateText} from '../lib/runPerformance';
+ import {zagrebToday} from '../lib/api';
+ import {overviewTraining,workout} from '../lib/overviewTraining';
  import {diaryCarbContrast} from '../lib/diaryCarbContrast';
  import RunContext from './RunContext.svelte';
  import RunBackup from './RunBackup.svelte';
@@ -30,6 +32,7 @@
  type Report={date:string;latestRunDate?:string|null;start:string;windowDays:number;food:Food;usual?:Usual;runDayFood?:Food;context:Context;workouts:Workout[];
    coverage:{completeDays:number;expectedDays:number;selectedDayComplete:boolean}};
 
+ let snapshotData=$state.raw(dashboardSnapshot);
  let date=$state(selectedDate()),revision=$state(dailyRevision()),sourceRefresh=$state(0);
  let open=$state(true),report=$state<Report|null>(null), error=$state(false), retry=$state(0);
  let inquiry=$state<RunInquiry>();
@@ -51,6 +54,25 @@
  const reportDay=$derived(report?.date??'');
  const inOverview=$derived(useOverviewV1() && !!runId && reportDay===date && $daily?.payload.date===reportDay &&
    overviewTraining($daily.payload,$daily.today).activities.some(w=>w.canAnalyse && w.id===String(runId)));
+ const recent=$derived.by(()=>{
+   if(snapshotData?.date!==date)return [];
+   const normalized=snapshotData.normalized as {activities?:unknown}|undefined;
+   if(!Array.isArray(normalized?.activities))return [];
+   const seen=new Set<string>();
+   return normalized.activities.map(workout).filter(item=>{
+     if(!item.canAnalyse||item.date===date||seen.has(item.id))return false;
+     seen.add(item.id);
+     return true;
+   }).sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+ });
+ function pickRecent(select:HTMLSelectElement){
+   const run=recent.find(r=>r.id===select.value);
+   select.value='';
+   if(run){
+     analyseRun({activityId:run.id,activityType:run.type,date:run.date});
+     window.dispatchEvent(new Event('dashboard:scroll-analysis'));
+   }
+ }
  function showInFlow(){
    window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'tijek',date:reportDay,activityId:String(runId),nav:true}}));
  }
@@ -77,7 +99,7 @@
      const day=selectedDate();
      if(snapshot!==dashboardSnapshot && snapshot?.date===day && dashboardSnapshot?.date===day &&
         (!snapshot.generatedAt || snapshot.generatedAt!==dashboardSnapshot.generatedAt))sourceRefresh++;
-     snapshot=dashboardSnapshot;
+     snapshot=snapshotData=dashboardSnapshot;
      date=day;
      revision=dailyRevision();
    }
@@ -150,6 +172,10 @@
    return ()=>controller.abort();
  });
 
+ function changeRunDate(day:string){
+   selectDay(day);
+   window.dispatchEvent(new Event('dashboard:scroll-analysis'));
+ }
  function selectDay(day:string){
    const input=document.querySelector<HTMLInputElement>('#date');
    if(input && input.value!==day){input.value=day;input.dispatchEvent(new Event('change',{bubbles:true}));}
@@ -202,6 +228,22 @@
 
 
 <div class="analysis" aria-busy={updating}>
+ {#if open}
+  <div class="switch">
+   {#if recent.length}
+    <select aria-label="Odaberi drugo trčanje" onchange={e=>pickRecent(e.currentTarget)}>
+     <option value="">Odaberi drugo trčanje</option>
+     {#each recent as run (run.id)}
+      <option value={run.id}>{dateText(run.date)} {run.time} · {run.name}</option>
+     {/each}
+    </select>
+   {/if}
+   <label>Datum pregleda
+    <input type="date" max={zagrebToday()} value={date} onchange={e=>{if(e.currentTarget.value&&e.currentTarget.validity.valid)changeRunDate(e.currentTarget.value);else e.currentTarget.value=date}}/>
+   </label>
+   {#if date!==zagrebToday()}<button class="btn" onclick={()=>changeRunDate(zagrebToday())}>Vrati se na danas</button>{/if}
+  </div>
+ {/if}
  {#if open}<RunTrackingNotice {date} {revision} {sourceRefresh}/>{/if}
  {#if error&&report}<p role="alert">Obnova nije uspjela. Zadržani su prethodni podaci. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>{/if}
  {#if error&&!report}
@@ -252,7 +294,7 @@
   {:else}
    <p>{report.coverage.selectedDayComplete?'Nema evidentiranog trčanja za taj dan.':'Arhiva za odabrani dan nije potvrđena kao potpuna. Nema dostupnog trčanja.'}</p>
    {#if report.latestRunDate}
-    <button class="btn" onclick={()=>selectDay(report!.latestRunDate!)}>Prikaži zadnje trčanje · {shortDay(report.latestRunDate)}</button>
+    <button class="btn" onclick={()=>changeRunDate(report!.latestRunDate!)}>Prikaži zadnje trčanje · {shortDay(report.latestRunDate)}</button>
    {:else}
     <p class="quiet">Odaberi datum trčanja na vrhu stranice za usporedbu s prehranom.</p>
    {/if}
@@ -388,6 +430,10 @@
  .next a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
  .period {display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;font-size:var(--text-detail);color:var(--muted);margin:0}
  .period select {width:auto;min-height:44px;max-width:100%}
+ .switch{display:flex;align-items:center;gap:.45rem .8rem;flex-wrap:wrap;font-size:var(--text-detail)}
+ .switch label{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;color:var(--muted)}
+ .switch :is(input,select,button){min-height:44px;min-width:0;max-width:100%;width:auto}
+ .switch select{flex:1 1 11rem;max-width:min(100%,21rem)}
  .run-choice {margin:.75rem 0 0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.8rem}
  h4 {margin:1rem 0 .4rem}
  .performance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-top:.5rem}

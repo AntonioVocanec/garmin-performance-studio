@@ -89,6 +89,9 @@ class Diagnostics(TestCase):
         self.assertEqual(c[0]['delta'],5)
         self.assertIsNone(c[3]['delta'])
         self.assertFalse(c[6]['pairs'])
+        separate=[rows[0],rows[3]]
+        self.assertTrue(contrasts(separate)[3]['pairs'])
+        self.assertFalse(contrasts(separate,dict(day='5',diary='4'))[3]['pairs'])
         rows[0]['load']=None
         self.assertIsNone(contrasts(rows)[0]['delta'])
 

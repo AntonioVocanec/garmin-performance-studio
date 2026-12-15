@@ -110,3 +110,44 @@ test('Overview rest day opens the latest run on its own date without borrowing r
   await expect(page.locator('#run-analysis').getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('1004');
   expect(new Set(requested)).toEqual(new Set([date]));
 });
+
+test('mobile analysis picks an earlier run by ID, skips other sports and returns to today',async({page})=>{
+  const today='2026-10-31',earlier='2026-10-29';
+  await page.clock.setFixedTime(new Date(today+'T15:00:00Z'));
+  await page.setViewportSize({width:390,height:844});
+  await mockDashboardApi(page);
+  const runs=[['301',today],['302',earlier],['303',earlier]].map(([id,date])=>({
+    id,date,name:'Trčanje '+id,type:'running',isRun:true,distanceMeters:5000,paceSecondsPerKm:312,avgHeartRate:139
+  }));
+  const bike={...runs[2],id:'304',name:'Bicikl',type:'cycling',isRun:false};
+  await page.route('**/api/dashboard?**',route=>{
+    const date=new URL(route.request().url()).searchParams.get('date')!;
+    const p=dashboardPayload(date);
+    Object.assign(p.normalized,{activities:[...runs,bike],activitiesOnDate:runs.filter(r=>r.date===date)});
+    return route.fulfill({json:p});
+  });
+  await page.route('**/api/analytics/training-nutrition?**',route=>{
+    const date=new URL(route.request().url()).searchParams.get('day')!;
+    const metric={value:null,knownSum:null,total:0,covered:0,estimated:false};
+    const food={date:date===today?'2026-10-30':'2026-10-28',complete:false,entryCount:0,targets:{},
+      metrics:{carbs:{...metric,unit:'g',recorded:metric},kcal:{...metric,unit:'kcal'}}};
+    return route.fulfill({json:{ok:true,date,start:food.date,windowDays:7,food,
+      context:{metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},
+        previousTraining:{date:food.date,load:null,activityCoverage:false,activityCount:0}},
+      workouts:runs.filter(r=>r.date===date).map(run=>({run:{...run,rpe:null},groups:[],mixed:false})),
+      coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true}}});
+  });
+  await page.goto('/');
+  await page.locator('#day-summary').getByRole('link',{name:'Analiziraj ovo trčanje'}).click();
+  const panel=page.locator('#run-analysis-panel');
+  const recent=panel.getByRole('combobox',{name:'Odaberi drugo trčanje'});
+  await expect(recent.locator('option')).toHaveCount(3);
+  await expect(recent).not.toContainText('Bicikl');
+  await recent.selectOption('303');
+  await expect(panel.getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('303');
+  await expect(page.locator('#date')).toHaveValue(earlier);
+  await expect(panel.getByLabel('Datum pregleda')).toHaveValue(earlier);
+  await panel.getByRole('button',{name:'Vrati se na danas'}).click();
+  await expect(page.locator('#date')).toHaveValue(today);
+  await expect(panel.locator('.workout')).toContainText('Trčanje 301');
+});

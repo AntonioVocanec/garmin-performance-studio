@@ -21,11 +21,21 @@ def spread(values):
     return result
 
 
-def same_task(anchor,r):
+def fast(parts):
+    return any(b['kind'] in ('fast','progression') for b in parts) if parts else None
+
+
+def structure(row,data=None):
+    return row['plan'].get('blocks') or (data or {}).get('blocks') or []
+
+
+def same_task(anchor,r,data=None,prior=None):
     if anchor['plan']['intent'] in ('long','tempo'):
-        def fast(row):
-            return any(b['kind'] in ('fast','progression') for b in row['plan'].get('blocks') or [])
-        if fast(anchor)!=fast(r):
+        left,right=structure(anchor,data),structure(r,prior)
+        if [b['kind'] for b in left]!=[b['kind'] for b in right]:
+            return False
+        if any(abs((a.get('targetPace') or a.get('target') or 0)-
+                   (b.get('targetPace') or b.get('target') or 0))>5 for a,b in zip(left,right)):
             return False
     return (r['date']<anchor['date'] and r['type']==anchor['type']
             and r['plan']['intent']==anchor['plan']['intent']!='undecided'
@@ -33,9 +43,9 @@ def same_task(anchor,r):
             and .8<=r['distanceMeters']/anchor['distanceMeters']<=1.2)
 
 
-def headwind(data,km):
+def headwind(data,km,absolute=False):
     rows=[r['head'] for r in data.get('km',[]) if r.get('head') is not None]
-    return median(rows) if len(rows)>=max(1,int(km)*.9) else None
+    return median(map(abs,rows) if absolute else rows) if len(rows)>=max(1,int(km)*.9) else None
 
 
 def measure_work(data):
@@ -71,9 +81,11 @@ def explain(anchor,prior,store,food,loads,sleep):
     # Select one run per earlier day by distance before inspecting outcomes.
     sources={}
     for r in sorted(prior,key=lambda r:abs((r.get('distanceMeters') or 0)-anchor['distanceMeters'])):
-        if not same_task(anchor,r) or r['date'] in sources:
+        if r['date']>=anchor['date'] or r['date'] in sources or r['plan']['intent']!=anchor['plan']['intent']:
             continue
         local=store.read(r)
+        if not same_task(anchor,r,data,local):
+            continue
         if is_series and local.get('protocol')!=data.get('protocol'):
             continue
         row=sample(r,local)
@@ -128,11 +140,54 @@ def insight(db,anchor,prior,store):
     return explain(anchor,prior,store,food,loads,sleep)
 
 
+def valid_pair(pace,pulse):
+    return (finite(pace) is not None and 90<=pace<=900 and
+            finite(pulse) is not None and 40<=pulse<=240)
+
+
+def validation(runs,first,store):
+    """Retrospective whole-run check, conditioning only on task and recorded distance.
+    Never evaluates a date against itself. Each date has equal weight within an intent.
+    """
+    history=defaultdict(list)
+    errors=defaultdict(lambda:defaultdict(list))
+    for r in sorted(runs,key=lambda r:r['date']):
+        intent=r['plan']['intent']
+        km=(r.get('distanceMeters') or 0)/1000
+        if (intent=='undecided' or r['plan'].get('status')=='inferred' or km<1
+                or not valid_pair(r['paceSecondsPerKm'],r['avgHeartRate'])):
+            continue
+        d=r['date']
+        local=store.read(r) if intent in ('tempo','long','intervals') else {}
+        task=local.get('protocol') if intent=='intervals' else (
+            fast(structure(r,local)) if intent in ('tempo','long') else None)
+        if intent=='intervals' and not task:
+            continue
+        group=history[intent,r['type'],task]
+        if d>=first:
+            since=str(date.fromisoformat(d)-365*DAY)
+            peers=[x for x in group if since<=x['date']<d and .8<=x['km']/km<=1.2]
+            expected=expectation(peers,{x['date'] for x in peers},d)
+            if expected['pace']['n']>=3:
+                errors[intent][d].append(dict(pace=r['paceSecondsPerKm']-expected['pace']['center'],
+                                              pulse=r['avgHeartRate']-expected['pulse']['center']))
+        group.append(dict(date=d,km=km,pace=r['paceSecondsPerKm'],pulse=r['avgHeartRate']))
+    out=[]
+    for intent,dates in errors.items():
+        row=dict(intent=intent,n=len(dates))
+        for key in ('pace','pulse'):
+            # Absolute errors before grouping prevent opposite misses from cancelling out.
+            row[key]=dict(error=median(median(abs(x[key]) for x in group) for group in dates.values()),
+                          bias=median(median(x[key] for x in group) for group in dates.values()))
+        out.append(row)
+    return sorted(out,key=lambda r:-r['n'])
+
+
 def expectation(rows,dates,day):
     # One observation per date. Median within a day removes ordering dependence.
     source=defaultdict(list)
     for r in rows:
-        if r['date'] in dates and r['date']<day and r['pace'] and r['pulse']:
+        if r['date'] in dates and r['date']<day and valid_pair(r['pace'],r['pulse']):
             source[r['date']].append(r)
     result={k:spread(median(x[k] for x in group) for group in source.values()) for k in ('pace','pulse')}
     result['dates']=sorted(source,reverse=True)
@@ -171,38 +226,56 @@ def evaluations(db,folder,day,plan):
     from .training import read_activities
     from .training_nutrition import annotate_runs
     out=[]
+    reserved={str(r[0]) for r in db.execute("""SELECT l.activity_id FROM overview_link_history l
+        JOIN overview_plan_history p ON p.revision=l.revision WHERE p.current=1 AND p.removed=0
+        AND l.current=1 AND l.action='confirm'""")}
     for key,p in sorted(state.items(),key=lambda x:x[1]['day'],reverse=True):
         if not p['created']<=str(day) or p['created']>=p['day']:
             continue
         check=dict(day=p['day'],intent=p['intent'],status='waiting',pace=None,pulse=None,expectedPace=p['pace'],expectedPulse=p['pulse'])
         out.append(check)
         when=date.fromisoformat(p['day'])
-        revisions=[(rev,link) for rev,link in db.execute("""SELECT p.revision,l.activity_id
+        revisions=list(db.execute("""SELECT p.revision,l.activity_id,l.action
             FROM overview_plan_history p LEFT JOIN overview_link_history l ON p.revision=l.revision
-            AND l.current=1 AND l.action='confirm' WHERE p.day=? AND p.current=1 AND p.removed=0""",(p['day'],))]
-        matched=[link for rev,link in revisions if revision_id(rev)==key]
+            AND l.current=1 WHERE p.day=? AND p.current=1 AND p.removed=0""",(p['day'],)))
+        matched=[(link,action) for rev,link,action in revisions if revision_id(rev)==key]
         if not matched:
             check.update(status='changed')
-        elif when<=day:
-            runs=[r for r in read_activities(db,when,when) if r['isRun'] and not r['isSauna']]
+            continue
+        link,action=matched[0]
+        if action=='revoke':
+            check.update(status='revoked')
+            continue
+        explicit=action=='confirm'
+        begin,end=(when-DAY,min(day,when+DAY)) if explicit else (when,when)
+        if begin>day:
+            continue
+        runs=[r for r in read_activities(db,begin,end) if r['isRun'] and not r['isSauna']]
+        if not explicit:
             annotate_runs(db,runs,when,when)
-            candidates=[r for r in runs if r['plan']['intent']==p['intent'] and r['distanceMeters']
-                        and .8<=r['distanceMeters']/1000/p['km']<=1.2 and r['type'] in ('running','track_running','trail_running')
-                        and (str(r['id'])==str(matched[0]) if matched[0] is not None else
-                             len(runs)==len(revisions)==1 and r['plan']['status']=='matched')]
-            if len(candidates)!=1:
-                check.update(status='unconfirmed')
-            else:
-                r=candidates[0]
-                if r['paceSecondsPerKm'] and r['avgHeartRate']:
-                    check.update(status='linked' if matched[0] is not None else 'unique',
-                                 pace=r['paceSecondsPerKm']-p['pace'],pulse=r['avgHeartRate']-p['pulse'])
+        candidates=[r for r in runs if p['created']<r['date']<=str(day) and r['distanceMeters']
+                    and .8<=r['distanceMeters']/1000/p['km']<=1.2 and r['type'] in ('running','track_running','trail_running')
+                    and (str(r['id'])==str(link) if explicit else str(r['id']) not in reserved and len(runs)==len(revisions)==1
+                         and r['plan']['status']=='matched' and r['plan']['intent']==p['intent'])]
+        if len(candidates)!=1:
+            check.update(status='unconfirmed' if when<=day else 'waiting')
+            continue
+        r=candidates[0]
+        check.update(actual=r['date'])
+        if valid_pair(r['paceSecondsPerKm'],r['avgHeartRate']):
+            check.update(status='linked' if explicit else 'unique',
+                         pace=r['paceSecondsPerKm']-p['pace'],pulse=r['avgHeartRate']-p['pulse'])
+        else:
+            check.update(status='missing')
     return out
+
 
 def interval_shifts(data):
     groups=defaultdict(list)
-    for w in data.get('work',[]):
-        if w['number'] not in data.get('easy',[]) and w.get('planned') and w.get('target'):
+    efforts=[w for w in data.get('work',[]) if w['number'] not in data.get('easy',[])]
+    position={w['number']:i for i,w in enumerate(efforts)}
+    for w in efforts:
+        if w.get('planned') and w.get('target'):
             groups[w['unit'],w['planned'],w['target']].append(w)
     result=[]
     if not groups:
@@ -216,7 +289,8 @@ def interval_shifts(data):
             continue
         base=median(values[:2])
         first=next((group[i]['number'] for i in range(2,len(values)-1)
-                    if min(values[i:i+2])>=base+limit),None)
+                    if position[group[i+1]['number']]==position[group[i]['number']]+1
+                    and min(values[i:i+2])>=base+limit),None)
         result.append(dict(key=key,first=first,delta=median(values[-2:])-base))
     return result
 
