@@ -1,0 +1,72 @@
+{
+  "releaseId": "GPS-20261215-diary-supplements-01",
+  "verifiedAt": "2026-12-15T12:26:05.584499+01:00",
+  "filesPerOrigin": 168,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5180,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 41,
+  "previousRouteCount": 148,
+  "currentRouteCount": 148,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "integrity": "ok",
+    "inspected": 52,
+    "unchanged": 52,
+    "differences": [],
+    "backupIntegrity": "ok"
+  },
+  "browser": {
+    "loopback": {
+      "width": 862,
+      "planned": true,
+      "taken": true,
+      "comparedTwoDays": true,
+      "micronutrientTab": true,
+      "errors": [],
+      "formSubmissions": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "planned": true,
+      "taken": true,
+      "comparedTwoDays": true,
+      "micronutrientTab": true,
+      "errors": [],
+      "formSubmissions": 0
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "qa": {
+    "python": 682,
+    "typecheck": "passed",
+    "build": "passed",
+    "chromiumTargeted": 266,
+    "firefoxTargeted": 32,
+    "physicalMobile": "OPEN",
+    "chromiumNutritionAudit": 255,
+    "chromiumAuditReproductions": 6,
+    "chromiumNewTests": 5,
+    "applicationHtmlSha256": "1ffd48216c9d1f501ee364f2d2ab22a309d673a4ff50bd76e6422c3d84735100",
+    "auditDatabaseCount": 11,
+    "auditInventoryLots": 71,
+    "auditSpecs": 53,
+    "chromiumFirstPass": 254,
+    "repeats": [
+      "Chromium meal gallery after ECONNRESET",
+      "Firefox 14-test calendar and energy set after timeout"
+    ]
+  }
+}
