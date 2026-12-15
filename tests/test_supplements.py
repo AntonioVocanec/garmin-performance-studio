@@ -68,6 +68,97 @@ class SupplementTests(unittest.TestCase):
         with self.connection() as db:
             return daily_supplements(db, day or self.today)
 
+    def completion(self, day=None):
+        with self.connection() as db:
+            return self.nutrition.diary(db, day or self.today, garmin={}).get('supplementCompletion')
+
+    def finish(self, token=None, day=None, complete=True):
+        with self.connection() as db:
+            return self.nutrition.complete_day(db, day or self.today, complete, {}, token)
+
+    def test_complete_day_takes_only_pending_slots_once_including_overrides(self):
+        bottle = self.package('Main', stock=8)
+        replacement = self.package('Replacement', stock=3, amount='200')
+        self.package('Catalogue only')
+        self.slot('regular', bottle, quantity=2)
+        changed = self.slot('changed', bottle)
+        self.s.amend_slot('move', changed, dict(day=self.today, scope='today',
+                         bottleId=replacement['id'], meal='dinner', quantity=1))
+        self.planned('skip', self.slot('skipped', bottle), bottle, 'skipped')
+        self.planned('taken', self.slot('previous', bottle), bottle)
+        self.one('extra', bottle)
+        self.slot('duplicate', bottle, meal='lunch')
+        undone = self.planned('undo', self.slot('removed', bottle), bottle)['dose']
+        self.s.change_dose('void', undone['id'], {'expectedRevision': undone['revision']})
+        plan = self.completion()
+        self.assertEqual((plan['count'], plan['manual']), (2, 2))
+        day = self.finish(plan['token'])
+        self.assertTrue(day['complete'])
+        self.assertEqual(day['completionSummary']['supplementsTaken'], 2)
+        self.assertEqual(day['micronutrients'][0]['value'], '300')
+        self.assertEqual([self.stock(bottle), self.stock(replacement)], ['4', '2'])
+        self.assertEqual([d['status'] for d in day['supplements']].count('taken'), 4)
+        self.assertEqual([d['status'] for d in day['supplements']].count('skipped'), 1)
+        self.assertFalse(self.finish(complete=False)['complete'])
+        self.assertEqual(self.completion()['count'], 0)
+        self.assertTrue(self.finish()['complete'])
+        self.assertEqual([self.stock(bottle), self.stock(replacement)], ['4', '2'])
+        self.assertTrue(all(d['status']=='planned' for d in self.items(self.today+timedelta(days=1))))
+
+    def test_completion_day_retries_serialized_and_can_undo_deduction(self):
+        bottle = self.package('Two doses', stock=1)
+        self.slot('a', bottle)
+        self.slot('b', bottle, meal='dinner')
+        token = self.completion()['token']
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            result = list(pool.map(self.finish, [token, token]))
+        self.assertEqual(sum(r['completionSummary'].get('supplementsTaken',0) for r in result), 2)
+        self.assertEqual(sum(r['completionSummary'].get('supplementShortages',0) for r in result), 1)
+        self.assertEqual(self.stock(bottle), '0')
+        for d in self.items():
+            self.s.change_dose('undo-'+d['id'], d['id'], {'expectedRevision': d['revision']})
+        self.assertEqual(self.stock(bottle), '1')
+        self.finish(complete=False)
+        self.assertEqual(self.completion()['count'], 0)
+        self.assertTrue(all(d['status']=='planned' for d in self.finish()['supplements']))
+
+    def test_completion_rejects_stale_schedule_future_and_wrong_date(self):
+        day = self.today-timedelta(days=2)
+        empty = self.completion(day)['token']
+        bottle = self.package('Calendar')
+        self.slot('past', bottle, start=day)
+        with self.assertRaises(DomainError):
+            self.finish(empty, day)
+        token = self.completion(day)['token']
+        with self.assertRaises(DomainError):
+            self.finish(token)
+        with self.assertRaises(DomainError):
+            self.finish(token, self.today+timedelta(days=1))
+        self.package('New version', old=bottle, amount='50')
+        with self.assertRaises(DomainError):
+            self.finish(token, day)
+        self.assertEqual(self.stock(bottle), '60')
+        self.assertEqual(self.finish(self.completion(day)['token'], day)['micronutrients'][0]['value'], '25')
+        self.assertEqual(self.stock(bottle), '59')
+        self.assertEqual(self.items()[0]['status'], 'planned')
+        # A legacy tab never showed the confirmation hint.
+        self.assertEqual(self.finish()['supplements'][0]['status'], 'planned')
+
+    def test_completion_failure_rolls_back_doses_and_day(self):
+        bottle = self.package('Rollback')
+        self.slot('one', bottle)
+        self.slot('two', bottle, meal='dinner')
+        token = self.completion()['token']
+        with self.connection() as db:
+            db.execute("""CREATE TRIGGER force_failure BEFORE INSERT ON supplement_doses
+                          WHEN NEW.meal='dinner' BEGIN SELECT RAISE(ABORT,'QA'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.finish(token)
+        self.assertEqual(self.stock(bottle), '60')
+        self.assertEqual(self.completion()['count'], 2)
+        with self.connection() as db:
+            self.assertFalse(self.nutrition.diary(db,self.today,garmin={})['complete'])
+
     def test_personal_goals_in_range_use_the_diary_and_frozen_doses_without_plans_or_images(self):
         from nutrition.models import Profile, Food, Log
         day = self.today
@@ -450,6 +541,35 @@ class SupplementTests(unittest.TestCase):
         self.s.change_dose('undo-powder',dose['id'],dict(expectedRevision=dose['revision']))
         self.assertEqual(self.items()[0]['status'],'planned')
         self.assertEqual(self.stock(powder),'20')
+
+    def test_recount_conflict_and_undo_before_and_after_count(self):
+        bottle = self.package('Absolute count', stock=10)
+        before = self.one('before', bottle, 2)['dose']
+        expected = dict(mode='set', expectedDeclarationId=bottle['declarationId'], quantity=0)
+        with self.assertRaises(DomainError):
+            self.s.stock('stale-count', bottle['id'], dict(expected, expectedStock=10))
+        self.assertEqual(self.stock(bottle), '8')
+        self.s.stock('count', bottle['id'], dict(expected, expectedStock=8))
+        self.s.change_dose('undo-before', before['id'], dict(expectedRevision=1))
+        self.assertEqual(self.stock(bottle), '0')
+        self.s.stock('add', bottle['id'], dict(mode='add', quantity=5))
+        after = self.one('after', bottle, 2)['dose']
+        self.s.stock('more', bottle['id'], dict(mode='add', quantity=1))
+        self.s.change_dose('undo-after', after['id'], dict(expectedRevision=1))
+        self.assertEqual(self.stock(bottle), '6')
+
+    def test_taken_slot_replay_must_match_the_actual_dose(self):
+        bottle = self.package('One', stock=3)
+        slot = self.slot('morning', bottle)
+        first = self.planned('initial', slot, bottle)['dose']
+        self.assertEqual(self.planned('same', slot, bottle)['dose']['id'], first['id'])
+        expected = dict(day=self.today, status='taken', expectedMeal='breakfast', expectedQuantity=1,
+                        expectedBottleId=bottle['id'], expectedDeclarationId=bottle['declarationId'])
+        for key, wrong in [('expectedQuantity', 2), ('expectedMeal', 'dinner'),
+                           ('expectedBottleId', 'other'), ('expectedDeclarationId', 'updated')]:
+            with self.assertRaises(DomainError):
+                self.s.log('stale-' + key, {**expected, key: wrong}, slot)
+        self.assertEqual(self.stock(bottle), '2')
 
     def test_correct_stock_after_confirming_when_bottle_is_empty(self):
         bottle=self.package('Correct-stock', stock=7, serving=1)

@@ -123,6 +123,9 @@ def create_router(core):
                                                        lambda db, _: service.write_food(db, data)))
         if body.nutritionData and body.nutritionData.usda:
             return run(lambda: service.create_reviewed_food(data, idempotency_key, allowDuplicate))
+        if idempotency_key is not None:
+            return run(lambda: service.repo.operation('food_create', idempotency_key, data,
+                                                       lambda db, _: service.write_food(db, data)))
         return run(lambda: service.save_food(data))
 
     @router.patch('/foods/{food_id}', response_model=Response[m.FoodResponse])
@@ -218,11 +221,19 @@ def create_router(core):
     def update_recipe(recipe_id:str,body:m.Recipe):return run(lambda:service.save_recipe(body.version_data(),recipe_id))
 
     @router.post('/recipes/{recipe_id}/duplicate', response_model=Response)
-    def duplicate(recipe_id:str):
+    def duplicate(recipe_id: str, idempotency_key: Annotated[str | None, Header(alias='Idempotency-Key')] = None):
+        def copy_recipe(db, _operation=None):
+            recipe = service.recipe(db, recipe_id)
+            data = {k: v for k, v in recipe.items() if k in m.Recipe.model_fields}
+            data['name'] += ' · kopija'
+            return service.save_recipe(m.Recipe.model_validate(data).model_dump(), connection_db=db)
+
         def work():
-            with core.archive_connection() as db:r=service.recipe(db,recipe_id)
-            data={k:v for k,v in r.items() if k in m.Recipe.model_fields};data['name']+=' · kopija'
-            return service.save_recipe(m.Recipe.model_validate(data).model_dump())
+            if idempotency_key is not None:
+                return service.repo.operation('recipe_duplicate', idempotency_key, {'recipeId': recipe_id}, copy_recipe)
+            with core.archive_connection() as db:
+                db.execute('BEGIN IMMEDIATE')
+                return copy_recipe(db)
         return run(work)
 
     @router.post('/recipes/{recipe_id}/scale-preview', response_model=Response)
@@ -301,13 +312,7 @@ def create_router(core):
     @router.put('/diary/days/{day}', response_model=Response)
     def complete_day(day:date,body:m.Day):
         def work(db, garmin):
-            if day>core.iso_today():raise DomainError('Budući dan ne može biti zaključen.',422)
-            db.execute('INSERT INTO nutrition_diary_days VALUES (?,?) ON CONFLICT(entry_date) DO UPDATE SET complete=excluded.complete',(str(day),int(body.complete)))
-            diary = service.diary(db,day,garmin=garmin)
-            if body.complete:
-                service.freeze_completed_goal(db, day, diary['targets'])
-                diary['completionSummary'] = service.diary_completion_summary(db, day, garmin)
-            return diary
+            return service.complete_day(db, day, body.complete, garmin, body.supplementPlan)
         start = date.fromordinal(max(1, day.toordinal()-27)) if body.complete else day
         return read_with_goals(start, day, work, interactive=True)
 

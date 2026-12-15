@@ -7,7 +7,7 @@
  import AddLabel from './AddLabel.svelte';
  import DaySkeleton from './DaySkeleton.svelte';
  import {delayedDayFeedback} from '../lib/dayLoading';
- import {dailyRevision,changedNutrition,dailyRead,freshDaily,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
+ import {dailyRevision,changedNutrition,dailyRead,forgetDaily,freshDaily,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {finishSourceRefresh} from '../lib/sourceRefresh';
  import {DashboardApiError, zagrebToday as receiptToday} from '../lib/api';
  import FoodCatalog from './FoodCatalog.svelte';
@@ -566,13 +566,23 @@
    }else await load();
  }
  async function confirmDiary(){
-   if(!diary||busy)return;
+   if(!diary||diary.date!==date||busy||loading)return;
    const day=date, complete=!diary.complete, revision=contextRevision;
+   const supplementPlan=complete ? diary.supplementCompletion?.token : undefined;
+   let stalePlan=false;
    const trigger=document.activeElement instanceof HTMLElement?document.activeElement:null;
    let summary:DiaryCompletionSummary|undefined;
-   await action(()=>api<Diary & {completionSummary?:DiaryCompletionSummary}>(`/diary/days/${day}`,'PUT',{complete}),{
+   await action(()=>api<Diary & {completionSummary?:DiaryCompletionSummary}>(`/diary/days/${day}`,'PUT',{complete,supplementPlan}),{
      apply:result=>{summary=result?.completionSummary},
+     onError:e=>{stalePlan=e instanceof DashboardApiError && (e.details as {code?:string})?.code==='supplement_plan_changed'},
    });
+   if(stalePlan&&revision===contextRevision){
+     const message=error;
+     forgetDaily('diary:'+day);
+     await load();
+     if(revision===contextRevision&&!error)error=message;
+     return;
+   }
    if(complete&&revision===contextRevision&&summary?.date===day){
      completionTrigger=trigger;
      completionSummary=summary;

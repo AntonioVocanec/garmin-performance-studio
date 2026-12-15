@@ -138,7 +138,9 @@ test('nutrition preserves Garmin navigation and completes local inventory cookin
  await expect(page.getByRole('dialog',{name:'Dodaj obrok'}).getByText('Gotova porcija',{exact:true})).toBeVisible();
  await page.getByLabel(/Količina ·/).fill('0.5');
  await page.getByRole('button',{name:'Potvrdi unos',exact:true}).click();
- await expect(page.locator('.nutrition')).toContainText(recipe.name);
+ // The unsaved preview already contains the recipe name. Wait for the saved row.
+ await expect(page.getByRole('dialog',{name:'Dodaj obrok'})).toBeHidden();
+ await expect(page.getByRole('button',{name:'Detalji unosa · '+recipe.name,exact:true})).toBeVisible();
  const diary=await request.get('/api/nutrition/diary?date='+selectedDate);const entries=(await diary.json()).data.entries;
  expect(entries.some((e:{name:string;nutrients:{kcal:string}})=>e.name===recipe.name&&Number(e.nutrients.kcal)===100)).toBeTruthy();
  const dimensions=await page.evaluate(()=>({scroll:document.documentElement.scrollWidth,width:document.documentElement.clientWidth}));expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width+1);

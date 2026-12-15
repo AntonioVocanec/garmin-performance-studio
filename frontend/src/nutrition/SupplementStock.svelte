@@ -1,6 +1,7 @@
 <script lang="ts">
  import {onMount,tick} from 'svelte';
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
+ import {DashboardApiError} from '../lib/api';
  import {fmt, nutritionApi} from '../lib/nutritionApi';
  import {bottlePhoto, supplementStrength, supplementUnits, type Bottle} from '../lib/supplements';
  import {normalizeSearchText} from '../lib/foodSearch';
@@ -42,11 +43,11 @@
   if(frame===target)target.scrollTo(x,y);
  }
  let request:AbortController|undefined;
- async function load(){
+ async function load(keepList=false){
   request?.abort();
   request=new AbortController();
   const {signal}=request;
-  loading=true;error='';
+  loading=!keepList;error='';
   try{
    const items=await nutritionApi<Bottle[]>('/supplements/catalogue','GET',undefined,signal);
    if(!signal.aborted)bottles=items;
@@ -82,9 +83,16 @@
   }
   busy=true;stockError='';
   try{
-   const {bottle}=await nutritionApi<{bottle:Bottle}>('/supplements/bottles/'+stock.bottle.id+'/stock','POST',{mode:stock.mode,quantity});
+   const {bottle}=await nutritionApi<{bottle:Bottle}>('/supplements/bottles/'+stock.bottle.id+'/stock','POST',{
+    mode:stock.mode,quantity,expectedDeclarationId:stock.bottle.declarationId,
+    expectedStock:stock.mode==='add'?undefined:stock.bottle.stock
+   });
    update(bottle);stock=null;
-  }catch(e){stockError=e instanceof Error?e.message:'Stanje nije spremljeno.'}
+  }catch(e){
+   stockError=e instanceof Error?e.message:'Stanje nije spremljeno.';
+   // Refresh the keyed rows in place so the dialog can return focus to its trigger.
+   if(e instanceof DashboardApiError&&e.status===409)await load(true);
+  }
   finally{busy=false}
  }
 </script>

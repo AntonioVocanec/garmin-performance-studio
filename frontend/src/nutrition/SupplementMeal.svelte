@@ -123,7 +123,9 @@
    }else if(mode==='edit'&&active){
     afterDose(await nutritionApi<DoseResult>('/supplements/doses/'+active.id,'PATCH',{quantity,expectedRevision:active.revision}));
    }else if(mode==='shortage'&&bottle){
-    await nutritionApi('/supplements/bottles/'+bottle.id+'/stock','POST',{mode:'set',quantity});
+    await nutritionApi('/supplements/bottles/'+bottle.id+'/stock','POST',{
+     mode:'set',quantity,expectedDeclarationId:bottle.declarationId,expectedStock:bottle.stock
+    });
     close();
    }
    await onsaved();

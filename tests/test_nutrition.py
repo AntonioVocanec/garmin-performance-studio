@@ -438,8 +438,13 @@ class NutritionTests(unittest.TestCase):
             db.execute("INSERT INTO nutrition_diary_days(entry_date,complete) VALUES (?,1)", (str(second),))
             summary = self.service.trend_days(db, first, second)
             for measured, day in zip(summary, (first, second)):
-                self.assertEqual(measured, {k: v for k, v in self.service.diary(db, day).items()
-                                            if k not in ('entries', 'micronutrients', 'mealPhotos', 'mealPhotoGallery', 'mealPhotoLimit')})
+                diary = self.service.diary(db, day)
+                # The schedule token belongs only to the form for an open day.
+                self.assertNotIn('supplementCompletion', measured)
+                self.assertEqual('supplementCompletion' in diary, not diary['complete'] and day <= self.service.today())
+                self.assertEqual(measured, {k: v for k, v in diary.items()
+                                            if k not in ('entries', 'micronutrients', 'mealPhotos', 'mealPhotoGallery',
+                                                         'mealPhotoLimit', 'supplementCompletion')})
         self.assertIsNone(summary[0]['nutrients']['kcal'])
         self.assertEqual(summary[1]['nutrients']['kcal'], '0')
         self.assertEqual([row['targets']['calories'] for row in summary], ['2000', '2300'])

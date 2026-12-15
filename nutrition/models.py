@@ -385,6 +385,8 @@ class PlanConsumption(Input):
 
 class Day(Input):
     complete: bool
+    # Only a client displaying the current schedule can confirm doses with the day.
+    supplementPlan: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
 
 
 class Plan(Input):

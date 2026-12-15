@@ -138,7 +138,7 @@ def attach_supplement_routes(router, core, nutrition, run, read):
 
     @router.post('/supplements/bottles/{bottle_id}/stock')
     def stock(bottle_id: m.Id, body: m.StockChange, key: Key):
-        return run(lambda: service.stock(key, bottle_id, body.model_dump()))
+        return run(lambda: service.stock(key, bottle_id, body.model_dump(exclude_unset=True)))
 
     @router.put('/profile/supplement-stock-preference')
     def preference(body: m.StockPreference):

@@ -102,7 +102,10 @@ export function forgetDaily(key: string) { clear(key); }
 
 export function changedNutrition(key: string, updatedDiary?: unknown) {
   clear(key);
-  if (updatedDiary) put(key, { value: updatedDiary, expires: Date.now() + 60_000 });
+  if (updatedDiary) {
+    const target = key === 'diary:*' ? 'diary:' + (updatedDiary as {date:string}).date : key;
+    put(target, { value: updatedDiary, expires: Date.now() + 60_000 });
+  }
   try {
     localStorage.setItem(notification, JSON.stringify({ key, nonce: crypto.randomUUID() }));
   } catch { /* Reads still expire when browser storage is disabled. */ }

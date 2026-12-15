@@ -1,6 +1,6 @@
 <script module lang="ts">
  export type DiaryCompletionSummary={
-   date:string;streak:number;
+   date:string;streak:number;supplementsTaken?:number;supplementShortages?:number;
    week:{date:string;state:'complete'|'incomplete'|'upcoming'}[];
    calories:{averageDelta:string|null;days:number;windowDays:number};
  };
@@ -20,6 +20,12 @@
 
 <dialog class="panel nutrition-dialog diary-completion" bind:this={dialog} {onclose} aria-labelledby="diary-completion-title">
  <h3 id="diary-completion-title">Dnevnik je potpun</h3>
+ {#if summary.supplementsTaken}
+   <p>Dodaci prehrani · označeno kao „Uzeto” · {summary.supplementsTaken}</p>
+   {#if summary.supplementShortages}
+     <p class="quiet">Nedovoljna zaliha za dio doza. Provjeri stanje u Zalihama.</p>
+   {/if}
+ {/if}
  <p class="streak"><strong>{fmt(summary.streak,0)}</strong> {summary.streak===1?'dan':'dana'} zaredom</p>
  <ol aria-label="Potvrđeni dani u tjednu">
    {#each summary.week as day,index (day.date)}

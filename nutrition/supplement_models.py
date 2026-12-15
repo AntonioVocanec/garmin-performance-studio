@@ -58,6 +58,8 @@ class RevisePackage(Package):
 
 
 class StockChange(Input):
+    expectedStock: Number | None = None
+    expectedDeclarationId: Id | None = None
     quantity: Number
     mode: Literal['add', 'set', 'enable', 'disable']
 

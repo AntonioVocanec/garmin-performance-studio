@@ -87,9 +87,13 @@ class NutritionService:
                        'SET data_json=excluded.data_json,version=excluded.version', (dumps(profile), version + 1))
             return {**profile, 'version': version + 1}
 
+    @staticmethod
+    def meal_enabled(settings, meal):
+        return settings.get(meal, {}).get('enabled', meal not in OPTIONAL_MEALS)
+
     def _require_enabled_meal(self, db, meal):
         settings = self.profile(db).get('mealSettings', {})
-        if not settings.get(meal, {}).get('enabled', meal not in OPTIONAL_MEALS):
+        if not self.meal_enabled(settings, meal):
             raise DomainError('Odabrani obrok je isključen u postavkama. Odaberi uključen obrok.')
 
     def food(self, db, food_id):
@@ -660,8 +664,15 @@ class NutritionService:
                 has_consumption or bool(snapshot.get('stockShortages')))
             self.repo.record_operation(db, 'reverse', op, {'id':original_operation},
                 lambda connection, reversal:self._reverse_operation(connection, reversal, original_operation))
+            # Missing prepared portions have no inventory debit. Keep their
+            # shortage visible across edits without consuming raw ingredients.
+            record = dict(data)
+            if snapshot.get('planId') and kind == 'recipe' and not consume_inventory:
+                shortage = {'name': entry['name'], 'unit': 'portion', 'quantity': text(data['quantity'])}
+                self._check_diary_shortages(db, [shortage], data)
+                record['preparedShortage'] = shortage
             return self._write_log(db, op, {
-                **data, 'date':entry['entry_date'], 'meal':entry['meal'], 'kind':kind,
+                **record, 'date':entry['entry_date'], 'meal':entry['meal'], 'kind':kind,
                 'sourceId':source_id, 'consumeInventory':consume_inventory,
             }, previous=entry, plan_id=snapshot.get('planId'))
         return self.repo.operation('log', key, {**data, 'replaces':entry_id}, edit)
@@ -1250,6 +1261,23 @@ class NutritionService:
                 'calorieGoalProvisional': targets.get('calorieGoalProvisional', False),
                 'comparableNutrients': comparable, 'carbComparison': status, 'targetCarbDefinition': 'eu_available'}
 
+    def complete_day(self, db, day, complete, garmin, supplement_plan=None):
+        from .supplements import SupplementService
+        if day > self.today():
+            raise DomainError('Budući dan ne može biti zaključen.', 422)
+        db.execute('BEGIN IMMEDIATE')
+        previous = db.execute('SELECT complete FROM nutrition_diary_days WHERE entry_date=?', (str(day),)).fetchone()
+        confirmed = {}
+        if complete and supplement_plan and not (previous and previous[0]):
+            confirmed = SupplementService(self).confirm_for_day(db, day, supplement_plan)
+        db.execute('INSERT INTO nutrition_diary_days VALUES (?,?) ON CONFLICT(entry_date) DO UPDATE SET complete=excluded.complete',
+                   (str(day), int(complete)))
+        diary = self.diary(db, day, garmin=garmin)
+        if complete:
+            self.freeze_completed_goal(db, day, diary['targets'])
+            diary['completionSummary'] = {**self.diary_completion_summary(db, day, garmin), **confirmed}
+        return diary
+
     def diary(self,db,day,resolved_targets=None,garmin=None,*,include_plans=True):
         if not db.in_transaction:
             db.execute('BEGIN')
@@ -1284,9 +1312,11 @@ class NutritionService:
         photos = {}
         for meal, photo_id in db.execute('SELECT meal, photo_id FROM nutrition_meal_photos WHERE entry_date=? ORDER BY meal,position', (str(day),)):
             photos.setdefault(meal, []).append(photo_id)
-        from .supplements import daily_supplements
+        from .supplements import SupplementService, daily_supplements
         from .supplement_micros import diary_micros
         supplements = daily_supplements(db, day)
+        if not totals['complete'] and day <= self.today():
+            totals['supplementCompletion'], _ = SupplementService(self).completion_plan(db, day, supplements)
         macros.annotate(db, entries, frozen=frozen)
         coverage = self._recorded_micros(db, entries[:logged_count], frozen, explain=True)
         micro_parts = [e['micronutrients'] for e in entries[:logged_count]]

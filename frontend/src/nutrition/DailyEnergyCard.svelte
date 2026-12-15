@@ -119,9 +119,21 @@
       {/if}
     </details>
   </section>
-  <button type="button" class="completion" role="switch" aria-checked={diary.complete} disabled={busy} onclick={oncomplete}>
+  <button type="button" class="completion" role="switch" aria-checked={diary.complete} disabled={busy} onclick={oncomplete}
+    aria-describedby={diary.supplementCompletion?.count||diary.supplementCompletion?.manual?'supplement-completion-note':undefined}>
     Dnevnik je potpun <span class="switch" aria-hidden="true"></span>
   </button>
+  {#if diary.supplementCompletion && (diary.supplementCompletion.count || diary.supplementCompletion.manual)}
+    {@const pending=diary.supplementCompletion}
+    <small id="supplement-completion-note">
+      {#if pending.count}
+        Zaključivanjem označavaš planirane doze kao „Uzeto” ({pending.count}). Ako neku nisi uzeo, prvo odaberi „Preskoči” uz obrok.
+      {/if}
+      {#if pending.manual}
+        Provjeri ručno ({pending.manual}) zbog poništenja, ručnog unosa ili isključenog obroka.
+      {/if}
+    </small>
+  {/if}
 </article>
 
 <style>
