@@ -175,6 +175,80 @@ test('V1 · journal keeps the complete note, zero fatigue and concurrent draft',
   await expect(page.locator('#journal-soreness,#journal-rpe')).toHaveCount(0);
 });
 
+test('V1 · desktop balances short, medium and long days without moving controls in the DOM',async({page,browserName})=>{
+  const {errors}=await arrange(page);
+  await page.setViewportSize({width:1440,height:950});
+  await page.goto('/');
+  const grid=page.locator('.v1-grid');
+  await expect(grid.locator('.v1-card:visible')).toHaveCount(8);
+  const flow=page.locator('#day-flow');
+  const acwr=page.locator('#day-load summary');
+  // Fix the natural sizes in this geometry test, independent of forecast and font availability.
+  await page.addStyleTag({content:`
+    #day-movement,#day-measurements{min-height:650px}
+    #day-weather{min-height:380px}
+  `});
+  const ending=()=>grid.evaluate(el=>{
+    const rect=(id:string)=>el.querySelector('#day-'+id)!.getBoundingClientRect();
+    const flow=rect('flow'),forecast=rect('weather'),load=rect('load');
+    if(Math.abs(forecast.top-load.top)<1&&forecast.right<load.left)return 'pair';
+    if(Math.abs(load.width-el.clientWidth)<1&&load.top>Math.max(flow.bottom,forecast.bottom))return 'wide';
+    if(load.left>flow.right&&load.bottom<=flow.bottom+22)return 'stack';
+    return 'hole';
+  });
+  await expect.poll(ending).toBe('pair');
+  await acwr.focus();
+  await flow.evaluate(el=>el.style.minHeight='1650px');
+  await expect.poll(ending).toBe('wide');
+  await expect(acwr).toBeFocused();
+  const metrics=page.locator('#day-load .v1-load');
+  expect(await metrics.evaluateAll(els=>els[0].getBoundingClientRect().right<els[1].getBoundingClientRect().left)).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#day-load details')).toHaveJSProperty('open',true);
+  const firstLink=page.locator('#day-load a').first();
+  // WebKit's default Tab cycle skips native anchors. Check focus across
+  // a layout change and reverse navigation in all three engines.
+  if(browserName==='webkit')await firstLink.focus();
+  else await page.keyboard.press('Tab');
+  await expect(firstLink).toBeFocused();
+  await flow.evaluate(el=>el.style.minHeight='2600px');
+  await expect.poll(ending).toBe('stack');
+  await expect(firstLink).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(acwr).toBeFocused();
+  await flow.evaluate(el=>el.style.minHeight='');
+  await expect.poll(ending).toBe('pair');
+  await page.locator('#day-measurements .v1-fold').click();
+  await expect(page.locator('#day-measurements .v1-fold')).toHaveAttribute('aria-expanded','false');
+  await expect.poll(ending).toBe('pair');
+  await page.locator('#day-measurements .v1-fold').click();
+  await flow.evaluate(el=>el.style.minHeight='1650px');
+  await expect.poll(ending).toBe('wide');
+  expect(await grid.locator('.v1-card:visible').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-card')))).toEqual(cards);
+  expect(errors).toEqual([]);
+});
+
+test('V1 · desktop and mobile keep the last card aligned across the breakpoint',async({page})=>{
+  const {errors}=await arrange(page,9);
+  await page.goto('/');
+  await expect(page.locator('.v1-card:visible')).toHaveCount(8);
+  for(const width of [1440,1000,999,390,320,1024,1280,1920]){
+    await page.setViewportSize({width,height:900});
+    await expect(page.locator('.v1')).toHaveAttribute('data-device',width<1000?'mobile':'desktop');
+    await expect.poll(()=>page.locator('.v1-grid').evaluate((grid,mobile)=>{
+      const els=[...grid.querySelectorAll<HTMLElement>('.v1-card:not([hidden])')];
+      const boxes=els.map(e=>e.getBoundingClientRect());
+      const [, , ,flow, , ,weather,load]=boxes;
+      if(els.some(el=>el.scrollWidth>el.clientWidth+1))return false;
+      if(mobile)return boxes.every((b,i)=>Math.abs(b.width-grid.clientWidth)<1&&(!i||b.top>boxes[i-1].bottom));
+      return Math.abs(load.width-grid.clientWidth)<1||
+        (weather.right<load.left&&Math.abs(weather.top-load.top)<1)||
+        (flow.right<load.left&&flow.bottom+22>=load.bottom);
+    },width<1000)).toBe(true);
+  }
+  expect(errors).toEqual([]);
+});
+
 test('V1 · independent layout, hidden jump, collapse, metric, reset and fallback',async({page})=>{
   expect(sanitize({order:['trening','trening'],hidden:cards}).order).toHaveLength(8);
   expect(sanitize({hidden:cards}).hidden).toHaveLength(0);

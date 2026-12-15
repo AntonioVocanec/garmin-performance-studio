@@ -4,6 +4,7 @@
   import type {OverviewHealth} from '../lib/overviewHealth';
   import {overviewTraining} from '../lib/overviewTraining';
   import {cards,catalog,readProfiles,saveProfiles,layoutQuery,toggle,jump,type Card,type Device,type Profiles} from './presentation';
+  import {canBalance,observeBalance,type Span} from './desktopLayout';
   import {hhmm} from './signalsV1';
   import {connectTraining,calendar,planChoices,pickedPlan,headerDay,durationRange} from './trainingV1';
   import {situation,arrange} from './day13';
@@ -57,18 +58,27 @@
   let menu:HTMLDialogElement;
   let note=$state('');
   let dismiss:number;
+  let grid:HTMLDivElement;
+  let span=$state<Span>(2);
+  const balance=$derived(device==='desktop'&&!future&&canBalance(visible,profile.collapsed));
+  $effect(()=>{
+    span=2;
+    if(balance)return observeBalance(grid,value=>span=value);
+  });
   const slots=$derived.by(()=>{
     const result=new Map<Card,{column:string;row:string}>();
     let row=1;
     for(let i=0;i<visible.length;i++){
       const key=visible[i];
       const next=visible[i+1];
-      if(key==='tijek'&&!future&&h.batteryPoints.length>1&&!profile.collapsed.includes(key)&&next&&visible.slice(i+1).every(k=>['ciljevi','mjerenja','vrijeme','opterecenje'].includes(k))){
-        result.set(key,{column:'1',row:row+' / span '+(visible.length-i-1)});
-        for(const v of visible.slice(i+1))result.set(v,{column:'2',row:String(row++)});
-        break;
+      if(balance&&key==='tijek'){
+        result.set(key,{column:'1',row:row+' / span '+span});
+        for(const v of visible.slice(i+1,i+1+span))result.set(v,{column:'2',row:String(row++)});
+        i+=span;
+        continue;
       }
-      if(!next||key==='tjedan'||next==='tjedan'||profile.collapsed.includes(key)||profile.collapsed.includes(next)){
+      if(!next||key==='tjedan'||next==='tjedan'||(balance&&next==='tijek')||
+          profile.collapsed.includes(key)||profile.collapsed.includes(next)){
         result.set(key,{column:'1 / -1',row:String(row++)});
       }else{
         result.set(key,{column:'1',row:String(row)});
@@ -167,7 +177,7 @@
     </div>
   </div>
   {#if !visible.length}<button class="v1-link" onclick={more}>Odaberi karticu za prikaz <Mark name="right"/></button>{/if}
-  <div class="v1-grid">
+  <div class="v1-grid" bind:this={grid}>
     {#each order as key (key)}
       {@const [,icon,id]=catalog[key]}
       {@const title=titleOf(key)}
@@ -205,27 +215,33 @@
               <h2 class="v1-heading">Mjerenja dana</h2>
               <div class="ov"><Measurements {h} {s}/></div>
             {:else if key==='opterecenje'}
-              <div class="v1-kicker"><Mark name="flag"/>Trenažno opterećenje</div>
-              <h2 class="v1-heading">{t.status.label||'Status nije dostupan'}</h2>
-              {#if t.status.focus}<p class="v1-note">{t.status.focus}</p>{/if}
-              <dl class="v1-load">
-                <div><dt>Akutno</dt><dd>{fmt(t.status.acute)}</dd></div>
-                <div><dt>Kronično</dt><dd>{fmt(t.status.chronic)}</dd></div>
-                <div><dt>ACWR</dt><dd>{fmt(t.status.ratio,'',2)}</dd></div>
-              </dl>
-              <details class="v1-note"><summary>Što znači ACWR?</summary>
-                Omjer kratkoročnog (akutnog) i dugoročnog (kroničnog) opterećenja prema Garminu. Vrijednost 1 znači da su jednaka.
-              </details>
-              <p class="v1-note">Trčanje · 7 dana{t.partial?' · dio zapisa':''}</p>
-              <dl class="v1-load">
-                <div><dt>Trčanja</dt><dd>{fmt(t.week.count)}</dd></div>
-                <div><dt>Udaljenost</dt><dd>{fmt(t.week.km,' km',2)}</dd></div>
-                <div><dt>Opterećenje</dt><dd>{fmt(t.week.load)}</dd></div>
-              </dl>
-              <div class="v1-actions">
-                <a class="v1-link" href="#training-load">Trening &amp; Load <Mark name="arrow"/></a>
-                <a class="v1-link" href="#running-comparison">Usporedba <Mark name="arrow"/></a>
-                <a class="v1-link" href="#performance-plan">Plan <Mark name="arrow"/></a>
+              <div class="v1-load-groups">
+                <div>
+                  <div class="v1-kicker"><Mark name="flag"/>Trenažno opterećenje</div>
+                  <h2 class="v1-heading">{t.status.label||'Status nije dostupan'}</h2>
+                  {#if t.status.focus}<p class="v1-note">{t.status.focus}</p>{/if}
+                  <dl class="v1-load">
+                    <div><dt>Akutno</dt><dd>{fmt(t.status.acute)}</dd></div>
+                    <div><dt>Kronično</dt><dd>{fmt(t.status.chronic)}</dd></div>
+                    <div><dt>ACWR</dt><dd>{fmt(t.status.ratio,'',2)}</dd></div>
+                  </dl>
+                  <details class="v1-note"><summary>Što znači ACWR?</summary>
+                    Omjer kratkoročnog (akutnog) i dugoročnog (kroničnog) opterećenja prema Garminu. Vrijednost 1 znači da su jednaka.
+                  </details>
+                </div>
+                <div>
+                  <p class="v1-note">Trčanje · 7 dana{t.partial?' · dio zapisa':''}</p>
+                  <dl class="v1-load">
+                    <div><dt>Trčanja</dt><dd>{fmt(t.week.count)}</dd></div>
+                    <div><dt>Udaljenost</dt><dd>{fmt(t.week.km,' km',2)}</dd></div>
+                    <div><dt>Opterećenje</dt><dd>{fmt(t.week.load)}</dd></div>
+                  </dl>
+                  <div class="v1-actions">
+                    <a class="v1-link" href="#training-load">Trening &amp; Load <Mark name="arrow"/></a>
+                    <a class="v1-link" href="#running-comparison">Usporedba <Mark name="arrow"/></a>
+                    <a class="v1-link" href="#performance-plan">Plan <Mark name="arrow"/></a>
+                  </div>
+                </div>
               </div>
             {/if}
           {/if}

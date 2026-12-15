@@ -50,6 +50,15 @@
 .v1-agenda small{display:block;color:var(--muted)}
 .navigation-dock .quick-nav[data-v1] .quick-nav-links{width:auto;gap:4px}
 .navigation-dock .quick-nav[data-v1] a{padding-inline:clamp(5px,1.4vw,20px)}
+.v1-load-groups,.v1-load-groups>div{display:contents}
+@media (min-width:1000px){
+  @container (min-width:800px){
+    .v1-load-groups{display:grid;grid-template-columns:minmax(0,1.38fr) minmax(0,1fr);gap:var(--gap)}
+    .v1-load-groups>div{display:block}
+    .v1-load-groups>div+div{border-left:1px solid var(--line);padding-left:var(--pad)}
+    .v1-load-groups>div+div>p{margin-top:0;padding-right:36px;font-weight:650;color:var(--mint)}
+  }
+}
 .v1-load{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding-block:12px;border-top:1px solid var(--line);margin:10px 0 0}
 .v1-load dt{color:var(--muted);font-size:13px}
 .v1-load dd{font-size:clamp(16px,4cqi,21px);font-weight:680;letter-spacing:-.02em}
