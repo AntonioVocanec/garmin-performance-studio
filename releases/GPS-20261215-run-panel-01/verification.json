@@ -1,0 +1,29 @@
+{
+  "releaseId": "GPS-20261215-run-panel-01",
+  "verifiedAt": "2026-12-15T13:11:20.664275+01:00",
+  "filesPerOrigin": 167,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5346,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 42,
+  "previousRouteCount": 149,
+  "currentRouteCount": 149,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "3af57c109e08c42ac1184614db0f0ee066303aae",
+  "tests": {
+    "productionPassed": 16,
+    "productionFailed": 1,
+    "pythonPassed": 690,
+    "browserChecksBeforeDateChange": 288,
+    "browserChecksAfterDateChange": 51
+  }
+}

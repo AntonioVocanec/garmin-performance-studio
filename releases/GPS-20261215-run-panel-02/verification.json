@@ -1,0 +1,61 @@
+{
+  "releaseId": "GPS-20261215-run-panel-02",
+  "verifiedAt": "2026-12-15T13:16:55.236395+01:00",
+  "filesPerOrigin": 167,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5386,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 149,
+  "currentRouteCount": 149,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "d77cf8c6baec756c3b1bd70ae5603f34a3911a19",
+  "tests": {
+    "pythonPassed": 690,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "preDateChangeBrowserChecks": 288,
+    "afterDateChangeChecks": 51,
+    "finalBrowserChecks": {
+      "chromium": 46,
+      "firefox": 46,
+      "webkit": 46
+    },
+    "productionReadOnlyTests": 17,
+    "productionFirstPass": 16,
+    "productionRetriedPassed": 1,
+    "physicalDevicesTested": false,
+    "fullPlaywrightSuite": false
+  },
+  "simulation": {
+    "profiles": 10,
+    "minimumYes": 8,
+    "yesByRound": [
+      0,
+      10,
+      10,
+      10
+    ],
+    "widths": [
+      320,
+      360,
+      375,
+      390,
+      412,
+      430,
+      768,
+      862,
+      1280,
+      1440
+    ]
+  }
+}
