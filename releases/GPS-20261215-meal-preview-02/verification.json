@@ -1,0 +1,119 @@
+{
+  "releaseId": "GPS-20261215-meal-preview-02",
+  "verifiedAt": "2026-12-15T11:56:23.634181+01:00",
+  "filesPerOrigin": 168,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5139,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 41,
+  "previousRouteCount": 148,
+  "currentRouteCount": 148,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "integrity": "ok",
+    "inspected": 52,
+    "unchanged": 49,
+    "differences": [
+      {
+        "table": "runna_plan",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "overview_plan_history",
+        "delta": 0,
+        "missingKeys": 0
+      },
+      {
+        "table": "overview_plan_coverage",
+        "delta": 0,
+        "missingKeys": 0
+      }
+    ],
+    "backupIntegrity": "ok"
+  },
+  "browser": {
+    "loopback": {
+      "width": 862,
+      "recipe": true,
+      "food": true,
+      "energy": true,
+      "protein": true,
+      "micronutrient": true,
+      "clear": true,
+      "cancel": true,
+      "reopen": true,
+      "errors": [],
+      "formSubmissions": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "recipe": true,
+      "food": true,
+      "energy": true,
+      "protein": true,
+      "micronutrient": true,
+      "clear": true,
+      "cancel": true,
+      "reopen": true,
+      "errors": [],
+      "formSubmissions": 0
+    }
+  },
+  "navigation": {
+    "loopback": {
+      "width": 862,
+      "recipe": true,
+      "food": true,
+      "energy": true,
+      "protein": true,
+      "micronutrient": true,
+      "clear": true,
+      "cancel": true,
+      "reopen": true,
+      "errors": [],
+      "formSubmissions": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "recipe": true,
+      "food": true,
+      "energy": true,
+      "protein": true,
+      "micronutrient": true,
+      "clear": true,
+      "cancel": true,
+      "reopen": true,
+      "errors": [],
+      "formSubmissions": 0
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "qa": {
+    "python": 676,
+    "typecheck": "passed",
+    "build": "passed",
+    "chromiumTargeted": 54,
+    "firefoxTargeted": 23,
+    "physicalMobile": "OPEN",
+    "separateSevenDayQAAssertions": {
+      "backend": 378,
+      "week-chromium-ed6950a8": 1885,
+      "edge-chromium-ed6950a8": 742,
+      "recovery-ed6950a8": 30,
+      "add-ed6950a8": 25
+    }
+  }
+}
