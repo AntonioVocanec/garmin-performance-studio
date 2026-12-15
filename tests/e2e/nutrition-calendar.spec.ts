@@ -54,6 +54,7 @@ for(const width of [390,1440])test('one diary plans recipes and preserves legacy
   const editor=page.getByRole('dialog',{name:'Detalji unosa'});
   await expect(editor.getByRole('button',{name:'Evidentiraj kao pojedeno'})).toHaveCount(0);
   await editor.getByLabel(/Količina ·/).fill('3');
+  await expect(editor.getByRole('region',{name:'Pregled nutritivnih vrijednosti'})).toContainText('150 kcal');
   await editor.getByRole('button',{name:'Spremi količinu'}).click();
   await expect(editor).toBeHidden();
   await page.reload();

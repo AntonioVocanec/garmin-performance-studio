@@ -1,9 +1,30 @@
 <script lang="ts">
- import {fiberReading} from '../lib/fiber';
+  import {dailyFiber, fiberText} from '../lib/fiber';
   import {fmt, fmtMicronutrient, type Entry, type Nutrients} from '../lib/nutritionApi';
 
-  let {entry}:{entry:Entry}=$props();
+  let {entry,quantity}:{entry:Entry;quantity:string}=$props();
+  const original=$derived(Number(entry.quantity));
+  // Match the existing decimal input and positive, three-place quantity contract.
+  function readQuantity(input:string){
+    const text=input.trim();
+    const decimal=/^\d+,\d+$/.test(text)?text.replace(',','.'):text;
+    if(!/^\+?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(decimal))return null;
+    const value=Number(decimal);
+    return value>0 && value<1e9 && Number(value.toFixed(3))===value ? value : null;
+  }
+  const amount=$derived(entry.quantityEditable?readQuantity(quantity):original);
+  const preview=$derived(amount!==original);
+  const unit=$derived(entry.unit==='piece'?'kom':entry.unit==='portion'?'porcija':entry.unit);
+
+  // Always scale the recorded snapshot, never a rounded or previously previewed value.
+  function scaled(value:string|null|undefined){
+    if(value==null||amount==null)return null;
+    if(!preview)return value;
+    return original>0 ? String(Number((Number(value)*amount/original).toPrecision(15))) : null;
+  }
   const nutrients=$derived(entry.nutrients);
+  const fiber=$derived(dailyFiber(entry.fiberInfo,nutrients.fiber));
+  const fiberGrams=$derived(scaled(fiber.grams==null?null:String(fiber.grams)));
   const micronutrientGroups=$derived([
     {key:'vitamins',label:'Vitamini'},
     {key:'minerals',label:'Minerali'},
@@ -28,16 +49,31 @@
   ]);
 </script>
 
-<section aria-label="Zabilježene nutritivne vrijednosti">
+<section aria-label={preview?'Pregled nutritivnih vrijednosti':'Zabilježene nutritivne vrijednosti'}>
   <h4>Energija i makronutrijenti</h4>
   {#if entry.quantityEditable}
-    <p class="quiet basis">Za zabilježenu količinu · {fmt(entry.quantity,3)} {entry.unit==='piece'?'kom':entry.unit==='portion'?'porcija':entry.unit}</p>
+    <p class="quiet basis" role="status">
+      {#if amount==null}
+        Unesi valjanu pozitivnu količinu s najviše tri decimale.
+      {:else if preview}
+        Pregled za {fmt(amount,3)} {unit} · nije spremljeno
+      {:else}
+        Za zabilježenu količinu · {fmt(original,3)} {unit}
+      {/if}
+    </p>
   {/if}
   {#if nutrients.photoEstimate}<p class="quiet">{nutrients.sourceKind==='estimate'?'Procjena sa slike':'Količina procijenjena sa slike'}</p>{/if}
   <dl>
     {#each macros as item (item.label)}
       {#if item.value!=null||!item.optional}
-        <div><dt>{item.label}</dt><dd>{#if item.label==='Vlakna'}{fiberReading(entry.fiberInfo,nutrients.fiber)}{:else}{item.value==null?'—':(item.partial?'≥ ':'')+(item.estimated?'≈ ':'')+fmt(item.value)+' '+item.unit}{/if}</dd></div>
+        {@const value=scaled(item.value)}
+        <div><dt>{item.label}</dt><dd aria-live={item.unit==='kcal'?'polite':undefined}>
+          {#if item.label==='Vlakna'}
+            {fiberText(fiberGrams,fiber.partial && Number(fiberGrams)>0,fiber.estimated)}
+          {:else}
+            {value==null?'—':(item.partial?'≥ ':'')+(item.estimated?'≈ ':'')+fmt(value)+' '+item.unit}
+          {/if}
+        </dd></div>
       {/if}
     {/each}
   </dl>
@@ -49,7 +85,12 @@
           <h5 id={'entry-nutrients-'+group.key}>{group.label}</h5>
           <dl>
             {#each group.items as item}
-              <div><dt>{item.name}</dt><dd>{item.partial?'najmanje ':''}<span class="amount">{fmtMicronutrient(item.value)} {item.unit==='ug'?'µg':item.unit}</span>{item.estimated?' · procjena':''}</dd></div>
+              {@const value=scaled(item.value)}
+              <div><dt>{item.name}</dt><dd>
+                {#if value==null}—{:else}
+                  {item.partial?'najmanje ':''}<span class="amount">{fmtMicronutrient(value)} {item.unit==='ug'?'µg':item.unit}</span>{item.estimated?' · procjena':''}
+                {/if}
+              </dd></div>
             {/each}
           </dl>
         </section>

@@ -1821,7 +1821,8 @@
  </dialog>
  {#snippet quantityInput(unit:string)}
    <label>Količina · {unit==='piece'?'kom':unit==='portion'?'porcija':unit}
-     <input required inputmode="decimal" bind:this={logQuantityInput} bind:value={logQuantity} oninput={()=>pendingQuantityFood=null}/>
+     <input required inputmode="decimal" bind:this={logQuantityInput} bind:value={logQuantity}
+       oninput={()=>{pendingQuantityFood=null;if(editingEntry)logError=''}}/>
    </label>
  {/snippet}
  <dialog class="panel nutrition-dialog" class:meal-camera-dialog={!editingEntry}
@@ -1920,7 +1921,7 @@
        {:else}
          <p>Količina · {fmt(editingEntry.quantity,3)} {editingEntry.unit==='piece'?'kom':editingEntry.unit==='portion'?'porcija':editingEntry.unit}</p>
        {/if}
-       <DiaryEntryNutrients entry={editingEntry}/>
+       <DiaryEntryNutrients entry={editingEntry} quantity={logQuantity}/>
      {:else}
      {#if logKind==='portion'}
        <p>Gotova porcija</p>

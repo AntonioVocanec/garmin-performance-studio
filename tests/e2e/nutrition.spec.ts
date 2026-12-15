@@ -320,6 +320,14 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
     expect(result.nutrients.kcal).toBe(kcal);
     expect(result.entries).toHaveLength(1);
   }
+  await selectDate(dates[2]);
+  await diary.getByRole('button',{name:/Detalji unosa/}).first().click();
+  const portionEditor=page.getByRole('dialog',{name:'Detalji unosa'});
+  await portionEditor.getByLabel(/Količina ·/).fill('1,25');
+  await expect(portionEditor.getByRole('region',{name:'Pregled nutritivnih vrijednosti'})).toContainText('250 kcal');
+  await page.keyboard.press('Escape');
+  expect((await readDay(dates[2])).nutrients.kcal).toBe('100');
+  expect(await stock()).toBe(0);
   await selectDate(dates[0]);
   const diaryEntry=diary.getByRole('button',{name:'Detalji unosa · '+title});
   await diaryEntry.click();
@@ -408,7 +416,16 @@ test('editing food quantity updates stock, micronutrient progress and meal contr
   const editor=page.getByRole('dialog',{name:'Detalji unosa'});
   const quantity=editor.getByRole('textbox',{name:'Količina · g'});
   await expect(quantity).toHaveValue('1');
+  await quantity.fill('0');
+  await editor.getByRole('button',{name:'Spremi količinu'}).click();
+  await expect(editor.getByRole('alert')).toBeVisible();
   await quantity.fill('150');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+  const preview=editor.getByRole('region',{name:'Pregled nutritivnih vrijednosti'});
+  await expect(preview).toContainText('75 kcal');
+  await preview.locator('summary').click();
+  await expect(preview.getByText('150 mg',{exact:true})).toBeVisible();
+  await expect(preview.getByText('150 µg',{exact:true})).toBeVisible();
   await editor.getByRole('button',{name:'Spremi količinu'}).click();
   await expect(editor).toBeHidden();
   const entry=snack.getByRole('listitem').filter({hasText:title});
