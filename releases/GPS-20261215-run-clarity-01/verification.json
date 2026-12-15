@@ -1,0 +1,37 @@
+{
+  "releaseId": "GPS-20261215-run-clarity-01",
+  "verifiedAt": "2026-12-15T12:37:07.337449+01:00",
+  "filesPerOrigin": 167,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5223,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 43,
+  "previousRouteCount": 148,
+  "currentRouteCount": 149,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "c1b59140994a7d201097adea2a21e0500b045caf",
+  "tests": {
+    "pythonPassed": 687,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromiumPassed": 93,
+    "firefoxPassed": 93,
+    "webkitPassed": 93,
+    "productionReadOnlyTests": 17,
+    "productionFirstPass": 15,
+    "productionRetriedPassed": 2,
+    "mergedRunSmokePassed": 42,
+    "physicalDevicesTested": false,
+    "fullPlaywrightSuite": false,
+    "additionalDiaryWebKit": "Original dose refresh test failed on previous and current bundles. Both scenarios passed with focus and scroll before click."
+  }
+}
