@@ -708,6 +708,8 @@ app.include_router(create_nutrition_router(core))
 from studio_analytics.routes import create_router as create_analytics_router
 _analytics_router = create_analytics_router(core, get_activity_detail, _detail_paths)
 app.include_router(_analytics_router)
+from studio_analytics.run_queue import ForegroundRuns
+app.add_middleware(ForegroundRuns,history=_analytics_router.run_history)
 
 
 @app.get("/", include_in_schema=False)

@@ -5,6 +5,8 @@
  let index=$state(0),mode=$state('pulse');
  const group=$derived(profiles[index]);
  const keys:Record<string,string[]>={pulse:['Puls','bpm'],pace:['Tempo','s/km'],...metrics};
+ const available=$derived(Object.keys(keys).filter(k=>group?.items.some(r=>r.changes.some(c=>c.key===k))));
+ $effect(()=>{if(available.length&&!available.includes(mode))mode=available[0]});
  const interval=$derived(group?.intent==='intervals');
  const rows=$derived((group?.items??[]).flatMap(r=>{
    const shift=r.changes.find(c=>c.key===mode);
@@ -27,7 +29,7 @@
     {#each profiles as p,i}<option value={i}>{names[p.intent]}</option>{/each}
    </select></label>
    <label>Promjena<select bind:value={mode}>
-    {#each Object.keys(keys).filter(k=>group.items.some(r=>r.changes.some(c=>c.key===k))) as k}<option value={k}>{keys[k][0]}</option>{/each}
+    {#each available as k}<option value={k}>{keys[k][0]}</option>{/each}
    </select></label>
   </div>
   {#each both as s,i}

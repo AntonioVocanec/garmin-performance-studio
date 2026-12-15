@@ -90,6 +90,67 @@ def fuel(run):
                 sleep=valid('sleepSeconds'),hrv=valid('hrv'),load=valid('load'),ascent=valid('elevationGain'))
 
 
+def lap_dynamics(chart, rows):
+    """Use only chart samples inside a measured work lap with known units."""
+    from bisect import bisect_right
+    from .activity_quality import clock_value, columns, converter
+    from .run_archive import DYNAMICS
+    time, fields = columns(chart)
+    if not time or not rows or any('_from' not in r or '_to' not in r for r in rows):
+        return
+    starts = [r['_from'] for r in rows]
+    scale = {k:converter(k, fields[k]) for k in DYNAMICS}
+    values = [{k:{} for k in DYNAMICS} for r in rows]
+    for item in chart.get('activityDetailMetrics') or []:
+        raw = item.get('metrics') if isinstance(item,dict) else None
+        if not isinstance(raw,list) or len(raw)<=time[0]:
+            continue
+        clock = clock_value(raw[time[0]],time)
+        if not clock:
+            continue
+        stamp = clock[1]+(starts[0] if clock[0]=='relative' else 0)
+        i = bisect_right(starts,stamp)-1
+        if i<0 or rows[i]['kind']!='active' or stamp>=rows[i]['_to']:
+            continue
+        for key,(low,high) in DYNAMICS.items():
+            if scale[key] and fields[key][0]<len(raw):
+                v = finite(raw[fields[key][0]])
+                if v is not None and low<=v*scale[key]<=high:
+                    values[i][key][stamp]=v*scale[key]
+    for row,bucket in zip(rows,values):
+        for key,points in bucket.items():
+            if len(points)>=5 and max(points)-min(points)>=row['seconds']*.8:
+                row[key]=round(median(points.values()),3)
+
+
+def easier_numbers(work, links):
+    """Include a final planned float only when it repeats the preceding alternation."""
+    easy = {link['easy'] for link in links}
+    if len(work)>=4:
+        a,b,c,d = work[-4:]
+        if (b['number'] in easy and c.get('rest') is None
+                and all(b.get(k)==d.get(k) and a.get(k)==c.get(k) for k in ('planned','target','unit'))):
+            easy.add(d['number'])
+    return sorted(easy)
+
+
+def rest_metrics(samples, row, pause):
+    if not pause:
+        return {}
+    dist = pause.get('endMeters',0)-pause.get('startMeters',0)
+    mode = 'active' if dist>=max(10,pause['seconds']*.7) else 'still' if dist<=5 else 'mixed'
+    result = dict(restKind=mode)
+    if not samples or '_to' not in row or '_from' not in pause or abs(row['_to']-pause['_from'])>2:
+        return result
+    end = {p.time:p.hr for p in samples if row['_to']-8<=p.time<row['_to'] and p.hr and 0<p.hr<260}
+    if len(end)>=2 and max(end)>=row['_to']-3:
+        for t in (30,60,90):
+            point = checkpoint(samples,pause,t)
+            if point is not None:
+                result['drop'+str(t)] = median(end.values())-point
+    return result
+
+
 def series(rows,samples=()):
     def edge(r,first):
         if not samples or '_from' not in r or r['seconds']<20:
@@ -109,7 +170,8 @@ def series(rows,samples=()):
         drop=None
         if pause and samples and '_from' in pause:
             drop=recovery(samples,pause['_from'],pause['_to'])
-        work.append(dict(pulseCoverage=pulse_coverage(samples,r) if samples else None,
+        work.append(dict(**rest_metrics(samples,r,pause), **{k:r[k] for k in ('cadence','strideLength','power','groundContactTime') if k in r},
+                         pulseCoverage=pulse_coverage(samples,r) if samples else None,
                          hr30=checkpoint(samples,r,30),hr60=checkpoint(samples,r,60),
                          startHR=edge(r,True),endHR=edge(r,False),number=len(work)+1,pace=r['pace'],pulse=r['pulse'],seconds=r['seconds'],
                          meters=round(r['endMeters']-r['startMeters'],2),target=r.get('target'),
@@ -135,7 +197,15 @@ def series(rows,samples=()):
         dh=b['pulse']-a['pulse'] if a['pulse'] is not None and b['pulse'] is not None else None
         trends.append(dict(pattern=pattern(group),numbers=[x['number'] for x in group],pace=dp,pulse=dh,
                            similarPace=abs(dp)<=10,similarPulse=dh is not None and abs(dh)<=5))
-    return dict(work=work,trends=trends,links=transitions(work),protocol=signature if groups else None)
+    links=transitions(work)
+    active=[r for r in rows if r['kind']=='active']
+    for number in easier_numbers(work,links):
+        prev=work[number-2]
+        if prev['rest'] is None:
+            float_lap=active[number-1]
+            prev.update(rest_metrics(samples,active[number-2],float_lap))
+            prev.update(floatSeconds=float_lap['seconds'])
+    return dict(work=work,trends=trends,links=links,protocol=signature if groups else None)
 
 
 def checkpoint(samples, row, offset):
@@ -222,6 +292,7 @@ def _pulse(reader, run, rows, force=False):
             return 'partial', (), None
         if str(chart.get('activityId')) != str(run['id']):
             return 'identity', (), None
+        lap_dynamics(chart,rows)
         samples = tuple(_Pulse(p.time, p.hr) for p in _chart_points(chart, rows[0]['_from'])
                         if p.hr and 0 < p.hr < 260 and rows[0]['_from'] <= p.time < rows[-1]['_to'])
         return ('ready' if samples else 'missing'), samples, None

@@ -1,13 +1,13 @@
 """Single-consumer local backfill. Garmin reads are bounded and resumable."""
 import asyncio
-from datetime import timedelta
+from datetime import date, timedelta
 import json
 import logging
 import os
 from pathlib import Path
 import re
 from threading import Lock
-from time import time
+from time import time, monotonic
 from typing import Literal
 from zipfile import ZipFile, ZIP_DEFLATED
 
@@ -44,6 +44,11 @@ def backup_runs(db_path, destination):
             temp.unlink(missing_ok=True)
 
 
+class Automation(BaseModel):
+    model_config=ConfigDict(extra='forbid',strict=True)
+    enabled:bool
+
+
 class Control(BaseModel):
     model_config=ConfigDict(extra='forbid')
     action:Literal['start','pause','retry']
@@ -76,13 +81,54 @@ def complete(row,data):
     expected=int(row['distanceMeters']//1000)
     return (len(data.get('km',[]))>=expected and all(r.get('pulse') is not None
             and r.get('ascent') is not None for r in data.get('km',[]))
-            and (row['plan']['intent']!='intervals' or bool(data.get('work'))))
+            and (row['plan']['intent']!='intervals' or bool(data.get('protocol') and data.get('work') and 'drop30' in data['work'][0])))
+
+
+class ForegroundRuns:
+    """Let an interactive request finish before acquiring another background job."""
+    def __init__(self,app,history):
+        self.app,self.history=app,history
+
+    async def __call__(self,scope,receive,send):
+        path=scope.get('path','')
+        if scope['type']!='http' or not path.startswith(('/api/analytics/run-review','/api/analytics/run-local',
+                '/api/analytics/run-archive','/api/analytics/run-progression','/api/analytics/run-sections',
+                '/api/analytics/run-conditions','/api/activity/')):
+            return await self.app(scope,receive,send)
+        self.history.foreground+=1
+        try:
+            return await self.app(scope,receive,send)
+        finally:
+            self.history.foreground-=1
+            self.history.resume_at=monotonic()+10
 
 
 class History:
     def __init__(self,core,store,outdoor,load):
         self.core,self.store,self.outdoor,self.load=core,store,outdoor,load
         self.busy=Lock()
+        self.foreground=0
+        self.resume_at=0
+        self.next_prediction=0
+        self.predict=None
+
+    def save_auto(self,plan,today):
+        from .run_patterns import save_prediction
+        with LOCK:
+            if self.state().get('automatic'):
+                save_prediction(self.store.folder,plan,today)
+
+    def set_auto(self,enabled):
+        with LOCK:
+            s=self.state()
+            s['automatic']=enabled
+            self.save(s)
+            self.next_prediction=0
+
+    def cooldown(self):
+        delay=getattr(self.core,'_cooldown',None)
+        return max(delay('garmin:activity-service'),delay('garmin-auth')) if delay else 0
+
 
     def state(self):
         return dict({'days':90,'enabled':False,'until':0,'skipped':{},'limited':False,'failures':0},
@@ -106,14 +152,28 @@ class History:
         with LOCK:
             s=self.state()
         today=self.core.iso_today()
+        from .run_evidence import _diaries
+        from .run_diagnostics import confirmed
         with self.core.archive_connection() as db:
             rows=self.outdoor(db,today-timedelta(days=s['days']-1),today)
+            diaries=_diaries(db,today-timedelta(days=s['days']),today) if not fetch and db is not None and rows else {}
         ready=deferred=partial=0
+        coverage=dict(km=0,pulse=0,power=0,wind=0,intervals=0,series=0,food=0)
         pending=[]
         for r in reversed(rows):
             if (r['distanceMeters'] or 0)<1000 or not re.fullmatch(r'[1-9][0-9]{0,19}',str(r['id'])):
                 continue
             data=self.store.read(r)
+            if not fetch:
+                km=data.get('km',[])
+                count=int(r['distanceMeters']//1000)
+                coverage['km']+=len(km)>=count
+                for field,key in [('pulse','pulse'),('power','power'),('head','wind')]:
+                    coverage[key]+=sum(x.get(field) is not None for x in km)>=count
+                if r['plan']['intent']=='intervals':
+                    coverage['intervals']+=1
+                    coverage['series']+=bool(data.get('protocol'))
+                coverage['food']+=confirmed(diaries,str(date.fromisoformat(r['date'])-timedelta(days=1))) is not None
             if complete(r,data):
                 ready+=1
                 continue
@@ -125,9 +185,13 @@ class History:
                 pending.append((r,key))
         if fetch:
             return pending[0] if pending else None
-        return dict(ok=True,days=s['days'],enabled=s['enabled'],done=ready,partial=partial,
+        shared=self.cooldown()
+        wait=max(shared,0,int(s['until']-now))
+        eta=wait+max(0,len(pending)-1)*20 if pending and s['enabled'] else None
+        return dict(ok=True,coverage=coverage,eta=eta,automatic=bool(s.get('automatic')),
+                    priority=bool(self.foreground or self.resume_at>monotonic()),days=s['days'],enabled=s['enabled'],done=ready,partial=partial,
                     deferred=deferred,total=ready+deferred+len(pending),running=self.busy.locked(),
-                    wait=max(0,int(s['until']-now)),limited=s['limited'] and s['until']>now,
+                    wait=wait,limited=bool(shared or s['limited'] and s['until']>now),
                     failures=s['failures'])
 
     def tick(self):
@@ -135,6 +199,14 @@ class History:
             return 15
         try:
             now=time()
+            if self.predict and self.state().get('automatic') and self.next_prediction<=now:
+                self.next_prediction=now+900
+                try:
+                    self.predict()
+                except Exception:
+                    LOG.warning('Local prediction deferred')
+            if self.foreground or monotonic()<self.resume_at or self.cooldown():
+                return 10
             with LOCK:
                 s=self.state()
                 if not s['enabled']:
@@ -147,7 +219,7 @@ class History:
             row,key=candidate
             with LOCK:
                 s=self.state()
-                if not s['enabled']:
+                if not s['enabled'] or self.foreground or monotonic()<self.resume_at or self.cooldown():
                     return 10
                 s.update(until=now+20,limited=False)
                 self.save(s)
@@ -195,6 +267,15 @@ def register_history(router,history,check):
             return history.status(time())
         except (OSError,ValueError,TypeError,AttributeError,KeyError):
             raise HTTPException(503,'Lokalna arhiva nije dostupna.') from None
+
+    @router.post('/run-automation')
+    def automation(command:Automation,response:Response,request:Request):
+        check(response,history.core.iso_today(),request)
+        try:
+            history.set_auto(command.enabled)
+        except (OSError,ValueError,TypeError,AttributeError):
+            raise HTTPException(503,'Postavku nije moguće spremiti.') from None
+        return result()
 
     @router.get('/run-history')
     def status(response:Response):

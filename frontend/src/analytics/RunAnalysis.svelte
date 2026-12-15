@@ -154,6 +154,10 @@
    const input=document.querySelector<HTMLInputElement>('#date');
    if(input && input.value!==day){input.value=day;input.dispatchEvent(new Event('change',{bubbles:true}));}
  }
+ function openDiary(day:string){
+   selectDay(day);
+   if(window.location.hash!=='#nutrition-diary')window.location.hash='#nutrition-diary';
+ }
  function pace(value:number|null){
    if(value===null)return '—';
    const seconds=Math.round(value);
@@ -221,7 +225,7 @@
    </WorkoutSummary>
    {#if !beltOff}
     <RunInterpretation kilometers={journey?.kilometers()??null} showRange={k=>journey?.showRange(k)} recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
-      priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} openDiary={selectDay} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
+      priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} {openDiary} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
       food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}
       load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
    {/if}

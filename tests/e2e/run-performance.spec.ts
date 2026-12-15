@@ -12,7 +12,7 @@ for(const width of [320,862,1440]){
   await page.setViewportSize({width,height:900});
   await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
   await mockDashboardApi(page);
-  let saved=false,active=false;
+  let saved=false,active=false,automatic=false;
   await page.route('**/api/analytics/run-performance?*',r=>r.fulfill({json:{ok:true,day,days:28,first:'2026-10-04',start:'2026-09-06',
     comparisons:[],error:{pace:{value:5,n:3},pulse:{value:2,n:3}},samples,runs:[],
     profiles:[{intent:'long',items:samples.map(s=>({date:s.date,km:18,changes:[{key:'pulse',first:12,delta:8}]}))}],
@@ -22,15 +22,22 @@ for(const width of [320,862,1440]){
    expect(r.request().postDataJSON()).toEqual({revision:'a'.repeat(64)});
    saved=true;return r.fulfill({json:{ok:true}});
   });
+  await page.route('**/api/analytics/run-automation',r=>{
+   automatic=r.request().postDataJSON().enabled;
+   return r.fulfill({json:{ok:true,enabled:active,automatic,done:7,total:9,days:90,partial:1,deferred:0}});
+  });
   await page.route('**/api/analytics/run-history',r=>{
    if(r.request().method()==='POST')active=r.request().postDataJSON().action==='start';
-   return r.fulfill({json:{ok:true,enabled:active,done:7,total:9,days:90,partial:1,deferred:0}});
+   return r.fulfill({json:{ok:true,enabled:active,automatic,done:7,total:9,days:90,partial:1,deferred:0}});
   });
   await page.route('**/api/weather/forecast',r=>r.fulfill({json:{days:[{date:'2026-11-01',low:4,high:13,rainChance:50}]}}));
   await page.goto('/#my-performance');
   const root=page.locator('#my-performance-root');
   await expect(root).toContainText('4 do 13 °C');
-  await root.getByRole('button',{name:'Spremi procjenu prije treninga'}).click();
+  const record=root.getByRole('button',{name:'Spremi procjenu prije treninga'});
+  await record.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await expect(record).toBeInViewport();
+  await record.click();
   await expect(root).toContainText('Spremljeno prije treninga');
   const curve=root.locator('.curve');
   await expect(curve).toContainText(/[−-]5 s\/km/);
@@ -52,6 +59,10 @@ for(const width of [320,862,1440]){
   await control.click();
   await progress.getByRole('button',{name:'Pokreni popunjavanje'}).click();
   await progress.getByRole('button',{name:'Pauziraj'}).click();
+  await expect(progress).toContainText('pauzirano');
+  const auto=progress.getByRole('button',{name:/Automatsko spremanje/});
+  await auto.click();
+  await expect(auto).toHaveAttribute('aria-pressed','true');
   await expect(progress).toContainText('pauzirano');
   expect(await root.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3);
  });

@@ -1,6 +1,9 @@
 import {test,expect} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
+// The production service worker can bypass Playwright's synthetic activity responses.
+test.use({serviceWorkers:'block',reducedMotion:'reduce'});
+
 for(const width of [320,360,390,1440]){
  test('Archived running references, detail navigation and selection at '+width,async({page})=>{
   page.setDefaultTimeout(7500);
@@ -39,7 +42,10 @@ for(const width of [320,360,390,1440]){
   });
   await page.goto('/');await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
   await page.locator('#performance-trends-disclosure > summary').click();
-  await page.locator('#running-comparison > summary').click();
+  const comparison=page.locator('#running-comparison');
+  await comparison.locator(':scope > summary').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await comparison.locator(':scope > summary').click();
+  await expect(comparison).toHaveJSProperty('open',true);
   const current=page.locator('#compare-run-102');
   await current.scrollIntoViewIfNeeded();
   const priorY=await page.evaluate(()=>document.getElementById('app-content')!.scrollTop);
@@ -132,6 +138,8 @@ for(const width of [320,360,390,1440]){
   await page.getByRole('button',{name:'Pretraži',exact:true}).click();
   await pending;
   await page.locator('#date').fill('2026-10-29');
+  await page.locator('#date').press('Tab');
+  await expect(page.locator('#date')).toHaveValue('2026-10-29');
   releaseDate();
   await expect(page.locator('#compare-run-101')).not.toBeChecked();
   await expect(panel).toHaveCount(0);

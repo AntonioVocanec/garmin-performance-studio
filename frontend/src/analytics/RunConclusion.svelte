@@ -1,7 +1,9 @@
 <script lang="ts">
  import RunIntakePairs,{type Drift,type MatchedIntake} from './RunIntakePairs.svelte';
+ import RunDiagnostics from './RunDiagnostics.svelte';
+ import type {Local} from '../lib/runPerformance';
  import RunFactors from './RunFactors.svelte';
- import {untrack} from 'svelte';
+ import {untrack,tick} from 'svelte';
  import RunRepeats,{type Series,type Fuel} from './RunRepeats.svelte';
  import {analytics,numberText as fmt,hoursMinutes} from '../lib/analyticsApi';
  import {roles,extent,formatPace,type Block} from '../lib/runProgression';
@@ -85,6 +87,28 @@
    },1000);
    return ()=>clearInterval(timer);
  });
+ let local=$state.raw<Local|null>(null),localFailed=$state(false),localRevision=$state(0);
+ let expanded=$state(false);
+ $effect(()=>{id;expanded=false});
+ async function intake(){
+  expanded=true;
+  await tick();
+  const control=document.getElementById('run-intake-control');
+  control?.focus({preventScroll:true});
+  control?.scrollIntoView({block:'center'});
+ }
+ let repeats=$state<RunRepeats>();
+ $effect(()=>{
+   const activityId=id,stamp=day.slice(0,10),controller=new AbortController();
+   review;localRevision;insight;
+   if(!outdoor)return;
+   localFailed=false;
+   void analytics<Local>('/run-local?'+new URLSearchParams({day:stamp,activityId}),controller.signal)
+     .then(d=>{if(!controller.signal.aborted&&d?.activityId===activityId&&d.day===stamp)local=d})
+     .catch(()=>{if(!controller.signal.aborted)localFailed=true});
+   return ()=>controller.abort();
+ });
+ const current=$derived(outdoor&&local?.activityId===id&&local.day===day.slice(0,10)?local:null);
  const actual=$derived(review?.actual??[]);
  const targets=$derived(actual.filter(r=>r.target!=null&&r.pace!=null));
  const hit=$derived(targets.filter(r=>Math.abs(r.pace!-r.target!)<=5));
@@ -107,10 +131,13 @@
  function role(k:string){return roles[k]??'Aktivni dio'}
 </script>
 {#snippet factors()}
- <RunFactors {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
+ <RunFactors bind:expanded local={current} failed={localFailed} reload={()=>localRevision++} {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
 {/snippet}
 <section aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak <span>{actual.length?'Prijelazi sa sata':loading?'Provjeravam blokove…':'Sažetak treninga'}</span></div>
+ {#if current?.diagnostics}
+  {#key id}<RunDiagnostics {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
+ {/if}
  {#if !review?.series}<h3>{title}</h3>{/if}
  {#if targets.length===1&&!review?.series}
   {@const t=targets[0]}
@@ -124,7 +151,7 @@
    <button class="btn" disabled={wait>0||loading} onclick={()=>retry++}>Ponovi obnovu</button>
   {/if}
   {#key version}
-  <RunRepeats blocked={stale?wait:0} {factors} diaries={review.diaries} series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
+  <RunRepeats bind:this={repeats} blocked={stale?wait:0} {factors} diaries={review.diaries} series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
     reload={()=>retry++} apply={(series,actual)=>{if(review){review={...review,series,actual};stale=false;failed=false}}}/>
   {/key}
  {/if}

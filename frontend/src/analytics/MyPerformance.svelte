@@ -60,6 +60,7 @@
  {:else if !data}<p role="status">Učitavam lokalna mjerenja…</p>
  {:else}
   {@const stored=data.runs.filter(r=>r.stored).length}
+  <RunBackfill/>
   <section class="prep">
    <header><span>Sljedeći trening · Runna</span>{#if plan}<strong>{dateText(plan.day)}</strong>{/if}</header>
    {#if plan}
@@ -131,7 +132,7 @@
   </section>
   <section>
    <header><h3>Povijest mjerenja</h3><span>{stored}/{data.runs.length} s kilometrima</span></header>
-   <RunBackfill/>
+
    <small>Otvaranje zapisa čita lokalnu povijest. Za dodatna mjerenja možeš dohvatiti jedan trening s Garmina. Nakon dohvata osvježi izvedbu za novi izračun.</small>
    {#each data.runs.slice(0,limit) as r (r.id)}
     <button class="record" aria-expanded={id===r.id} onclick={()=>id=id===r.id?'':r.id}>

@@ -9,6 +9,7 @@ export const metrics={
 export type Metric=keyof typeof metrics;
 export type Intake={minute:number;kind:keyof typeof kinds;carbs:number;ml:number};
 export type Local={
+ diagnostics?:Diagnostics;
  explanation?:Insight|null;
  activityId:string;day:string;duration:N;revision:N;events:Intake[];easy:number[];
  km:({km:number;elapsed:N;pace:N;pulse:N;coverage:number;pulseCoverage:N;stopped:N}&Partial<Record<Metric,N>>)[];
@@ -62,7 +63,7 @@ export type Shift={key:string;first:N;delta:number};
 export type Profile={intent:string;items:{date:string;km:number;changes:Shift[];before:N;during:N}[]};
 export type Range={n:number;center:N;low:N;high:N};
 export type Estimate={dates:string[];pace:Range;pulse:Range};
-export type Prediction={day:string;status:string;pace:N;pulse:N};
+export type Prediction={intent:string;day:string;status:string;pace:N;pulse:N};
 export type Match={key:'pulse'|'pace';delta:number;threshold:number;n:number;dates:string[];center:number;low:number;high:number};
 export type Insight={main:Match;other:Match|null;conflict:boolean;intervals:boolean;
  factors:{key:string;delta:number;n:number;contrast:N;count:number;control:number}[]};
@@ -102,3 +103,14 @@ export function point(samples:Sample[],key:'pulse'|'pace',x:number):Range{
  const rows=dated(samples.filter(s=>Math.abs(s[key]-x)<=(key==='pulse'?3:6)).map(s=>({date:s.date,value:s[y]})));
  return {n:rows.length,center:rows.length>=3?percentile(rows):null,low:rows.length>=3?percentile(rows,.25):null,high:rows.length>=3?percentile(rows,.75):null};
 }
+
+type Observation={day:string;diary:string;second:string;carbs:N;two:N;during:N;load:N;pace:N;pulse:N;finish:N;onset:N};
+type Peer={day:string;pace:N;pulse:N};
+export type Diagnostics={
+ current:Observation;history:Observation[];
+ parts:(PeerBlock&{peers:Peer[]})[];
+ work:{number:number;meters:number;target:number;pace:number;startHR:N;endHR:N;rest:N;floatSeconds:N;recovery:N;restKind:string|null;drop30:N;drop60:N;drop90:N;peers:(Peer&{same:boolean;number:number})[]}[];
+ groups:{numbers:number[];first:N;delta:Record<string,number>}[];
+ contrasts:{key:string;outcome:string;delta:N;pairs:{low:string;high:string;delta:number}[]}[];
+};
+type PeerBlock={kind:string;start:number;end:number;pace:N;pulse:N;target:N;n:number;miss:N;eased:boolean};

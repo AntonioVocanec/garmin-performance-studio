@@ -30,7 +30,7 @@
  import {watched,setWatch} from '../lib/runTracking';
  import {shift} from '../lib/analyticsApi';
  let lastChecked=$state(''),lastAttempt=$state<string|undefined>(),pairResult=$state('');
- function showLap(n:number){group=-1;index=n-1;chart?.scrollIntoView({block:'center'})}
+ export function showLap(n:number){group=-1;index=n-1;chart?.scrollIntoView({block:'center'})}
  function reason(item:Earlier){
   if(item.match==='different')return 'drukčiji raspored';
   if(item.status&&item.status!=='ready')return issue[item.status]??'zapis intervala nije potvrđen';

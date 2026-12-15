@@ -9,30 +9,17 @@
  import type {Drift,MatchedIntake} from './RunIntakePairs.svelte';
  import {eventSummary,evidence,labels as ratings,quality,type Demand} from '../lib/runBaseline';
  import RunLocal from './RunLocal.svelte';
- import {analytics} from '../lib/analyticsApi';
+
  import {localReading,interpretation,factors as labelsByFactor,dateText,type Local} from '../lib/runPerformance';
  import RunBrief from './RunBrief.svelte';
- let {kilometers,showRange,openDiary,days,demand,carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
-   days:number;demand?:Demand|null;kilometers:import('../lib/runProgression').Journey|null;
+ let {local,failed,reload,expanded=$bindable(false),kilometers,showRange,openDiary,days,demand,carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
+   expanded?:boolean;local:Local|null;failed:boolean;reload:()=>void;days:number;demand?:Demand|null;kilometers:import('../lib/runProgression').Journey|null;
    showRange:(key:'pulse'|'pace')=>void;openDiary:(d:string)=>void;
    carbGap:number|null;matchedDays:boolean;drift?:Drift|null;pairs?:MatchedIntake[];recovery:Context;loads?:LoadWindow[];run:Run&{elevationGain?:number|null};food:Food;usual?:Usual;
    group?:Group;insight:SharedConditions|null;actual:Actual[];series?:Series;fuel?:Fuel;
    finish?:{pair:{pulse:number;pace:number}|null;wide?:{pulse:number;pace:number}|null}|null
  }=$props();
- let local=$state<Local|null>(null),expanded=$state(false),failed=$state(false),refresh=$state(0);
- $effect(()=>{
-   run.id;run.date;
-   local=null;expanded=false;
- });
- $effect(()=>{
-   const id=run.id,day=run.date.slice(0,10),controller=new AbortController();
-   insight;series;actual;refresh;
-   failed=false;
-   void analytics<Local>('/run-local?'+new URLSearchParams({day,activityId:id}),controller.signal)
-     .then(d=>{if(!controller.signal.aborted&&d?.activityId===id&&d?.day===day)local=d})
-     .catch(()=>{if(!controller.signal.aborted)failed=true});
-   return ()=>controller.abort();
- });
+
  const stability=$derived(dayTest(group,run,food));
  const flip=$derived(!!finish?.pair&&!!finish.wide&&
    (finish.pair.pulse*finish.wide.pulse<0||finish.pair.pace*finish.wide.pace<0));
@@ -178,7 +165,10 @@
  });
 </script>
 <div class="evaluation">
- {#if reading}<p class="reading">{reading}</p>{/if}
+ {#if reading}
+  {#if local?.diagnostics}<details><summary>Obrazloženje i uvjeti</summary><p class="reading">{reading}</p></details>
+  {:else}<p class="reading">{reading}</p>{/if}
+ {/if}
  {#if first&&(first.state===4||(!reading&&[2,3].includes(first.state)))}
   <p><strong>{first.title} · {labels[first.state]}</strong> {first.detail}</p>
  {/if}
@@ -193,13 +183,13 @@
    {:else}Pri sljedećem sličnom trčanju provjeri ponavlja li se razlika pulsa pri istom tempu.{/if}</p>
  {/if}
  {#if local}
-  <button class="btn" aria-expanded={expanded} onclick={()=>expanded=!expanded}>Unos tijekom treninga i mjerenja · {local.km.length} km</button>
+  <button id="run-intake-control" class="btn" aria-expanded={expanded} onclick={()=>expanded=!expanded}>Unos tijekom treninga i mjerenja · {local.km.length} km</button>
   {#if expanded}
-   {#key local.activityId}<RunLocal data={local} change={d=>{if(d.activityId===run.id){local=d;refresh++}}}/>{/key}
-   <button class="btn" onclick={()=>refresh++}>Osvježi mjerenja</button>
+   {#key local.activityId}<RunLocal data={local} change={d=>{if(d.activityId===run.id){reload()}}}/>{/key}
+   <button class="btn" onclick={reload}>Osvježi mjerenja</button>
   {/if}
  {:else if failed}
-  <button class="btn" onclick={()=>refresh++}>Ponovi dohvat lokalnih mjerenja</button>
+  <button class="btn" onclick={reload}>Ponovi dohvat lokalnih mjerenja</button>
  {/if}
  <RunBrief {run} {group} {days} {demand} {findings} {series} {kilometers} {showRange} {openDiary}/>
  <details>

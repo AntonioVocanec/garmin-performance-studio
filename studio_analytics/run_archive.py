@@ -148,13 +148,14 @@ class LocalRuns:
         if blocks:
             fields['blocks']=[{k:b.get(k) for k in ('kind','startMeters','endMeters','targetPace')} for b in blocks]
         series=data.get('series')
-        if series and series.get('protocol') and series.get('chartState')=='ready':
+        if series and series.get('protocol') and series.get('chartState')=='ready' and series.get('planState')=='ready':
             # Only fully identified plans qualify for a cross-session comparison.
             fields['protocol']=(sha256(json.dumps(series['protocol']).encode()).hexdigest()
                                 if series.get('planState')=='ready' else None)
             fields['work']=[{k:w.get(k) for k in ('number','seconds','meters','pace','pulse','target','unit','planned',
-                 'rest','startHR','hr30','hr60','endHR','drop','pulseCoverage')} for w in series['work']]
-            fields['easy']=[r['easy'] for r in series.get('links',[])]
+                 'rest','floatSeconds','restKind','drop30','drop60','drop90',*DYNAMICS,'startHR','hr30','hr60','endHR','drop','pulseCoverage')} for w in series['work']]
+            from .run_repeats import easier_numbers
+            fields['easy']=easier_numbers(fields['work'],series.get('links',[]))
         if fields:
             try:
                 self.update(run,**fields)

@@ -1,16 +1,17 @@
 <script lang="ts">
  import {onMount} from 'svelte';
  import {analytics} from '../lib/analyticsApi';
- type State={enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
+ const fields:Record<string,string>={km:'Puni kilometri',pulse:'Puls',power:'Snaga',wind:'Vjetar',series:'Potvrđene serije',food:'Potvrđeni UH dan prije'};
+ type State={coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
  let current=$state<State|null>(null),span=$state(90),busy=$state(false),failed=$state(false);
  let active=true;
- async function sync(action?:'start'|'pause'|'retry'){
+ async function sync(action?:'start'|'pause'|'retry'|'auto'){
    if(busy)return;
    busy=true;
    try{
-    const x=await analytics<State>('/run-history',undefined,action?{action,days:span}:undefined);
+    const x=action==='auto'?await analytics<State>('/run-automation',undefined,{enabled:!current?.automatic}):await analytics<State>('/run-history',undefined,action?{action,days:span}:undefined);
     if(!active)return;
-    if(!current||action)span=x.days;
+    if(!current||(action&&action!=='auto'))span=x.days;
     current=x;failed=false;
    }catch{failed=true}
    finally{busy=false}
@@ -34,6 +35,15 @@
    {:else if current.enabled&&current.done===current.total}Pratim nova trčanja.
    {:else if current.failures>=3}Dohvat je privremeno usporen zbog nepotpunih zapisa.
    {:else if !current.enabled}Obrada je pauzirana. Spremljeni podaci ostaju dostupni.{/if}</small>
+  {#if current.coverage}
+   <div class="grid">
+    {#each Object.entries(fields) as [key,title]}
+     <span>{title} <b>{current.coverage[key]}/{key==='series'?current.coverage.intervals:current.total}</b></span>
+    {/each}
+   </div>
+   <small>Puls, snaga i vjetar računaju se kad postoje za svaki puni kilometar. UH traže potvrđen dnevnik bez procjena.</small>
+   {#if current.eta!=null}<small>{current.priority?'Prednost ima otvoreni trening. ':''}Najraniji završetak preostalih pokušaja za približno {Math.max(1,Math.ceil(current.eta/60))} min. Odgođeni zapisi i čekanje izvora mogu produljiti obradu.</small>{/if}
+  {/if}
   <div>
    <label>Dubina arhive <select bind:value={span}>{#each [90,180,365] as n}<option value={n}>{n} dana</option>{/each}</select></label>
    {#if !current.enabled||current.days!==span}<button class="btn" disabled={busy} onclick={()=>sync('start')}>{current.enabled?'Promijeni razdoblje':'Pokreni popunjavanje'}</button>{/if}
@@ -42,9 +52,16 @@
   </div>
   <small>Poslužitelj čita jedan trening odjednom, čak i kad zatvoriš stranicu. Potpuni zapisi imaju sve pune kilometre, puls i uspon te dionice za intervale. Nedostupne provjerava ponovno nakon 24 sata. Osvježi izvedbu za novi izračun.</small>
  {/if}
+ {#if current?.automatic!=null}
+  <div><button class="btn" aria-pressed={current.automatic} disabled={busy} onclick={()=>sync('auto')}>Automatsko spremanje procjena · {current.automatic?'uključeno':'isključeno'}</button></div>
+  <small>Provjera svakih 15 minuta dok poslužitelj radi, neovisno o popunjavanju arhive. Sprema se prva procjena za sljedeći prepoznati budući dan s barem tri usporediva datuma. Isključivanje čuva postojeće procjene.</small>
+ {/if}
  <button class="btn" disabled={busy} onclick={()=>sync()}>Provjeri stanje arhive</button>
 </details>
 <style>
+ .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.5rem}
+ .grid span{background:#45d5eb0a;border-radius:.5rem;padding:.5rem;font-size:.85rem}
+ b{display:block;color:var(--mint)}button{max-width:100%;white-space:normal}
  summary{color:var(--cyan);cursor:pointer;padding:.6rem 0}
  progress{width:100%;accent-color:var(--mint)}
  div{display:flex;gap:.5rem;flex-wrap:wrap;align-items:end}

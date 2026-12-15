@@ -248,3 +248,27 @@ test('changing runs drops delayed results and skips indoor runs and invalid iden
   await expect(region.getByRole('list')).toHaveCount(0);
   expect(calls).toEqual(['301','302','302']);
 });
+
+test('dated fuel evidence follows the chosen outcome and opens the previous diary',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const day='2026-10-31';
+  const current={day,diary:'2026-10-30',second:'2026-10-29',carbs:250,two:450,during:null};
+  const contrasts=['carbs','two','during'].flatMap(key=>['pulse','finish','onset'].map(outcome=>({key,outcome,delta:null,pairs:[]})));
+  await page.route('**/api/analytics/run-local?**',route=>route.fulfill({json:{
+    ok:true,day,activityId:'301',km:[],events:[],revision:0,work:[],duration:1700,
+    diagnostics:{current,history:[],parts:[],work:[],groups:[],contrasts},
+  }}));
+  const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  const evidence=panel.locator('.diagnostics');
+  const menu=evidence.locator('summary').first();
+  await menu.click();
+  await evidence.getByRole('combobox',{name:'Unos',exact:true}).selectOption('during');
+  await evidence.getByRole('combobox',{name:'Usporedi',exact:true}).selectOption('finish');
+  await expect(menu).toContainText('tijekom treninga · promjena tempa');
+  await evidence.getByRole('button',{name:'Unos tijekom treninga'}).click();
+  await expect(panel.getByLabel('Minuta od starta')).toBeVisible();
+  await evidence.getByRole('combobox',{name:'Unos',exact:true}).selectOption('two');
+  await evidence.getByRole('button',{name:/Dnevnik · 29/}).click();
+  await expect(page).toHaveURL(/#nutrition-diary$/);
+  await expect(page.locator('#date')).toHaveValue('2026-10-29');
+});

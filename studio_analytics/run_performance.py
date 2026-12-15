@@ -175,14 +175,14 @@ def summarize(run, data):
                                and None not in (w['startHR'],w['endHR'])),
                 rest=typical(w['drop'] for w in work))
 
-def preparation(db,day,runs):
+def preparation(db,day,runs,future=False):
     """Use only the current Runna revision. Omit unconfirmed history from the reference."""
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name='overview_plan_history'").fetchone():
         return None
     plans=db.execute("""SELECT payload,revision FROM overview_plan_history p
         WHERE current=1 AND removed=0 AND day BETWEEN ? AND ? AND NOT EXISTS
         (SELECT 1 FROM overview_link_history l WHERE l.revision=p.revision AND l.current=1 AND l.action='confirm')
-        ORDER BY day,json_extract(payload,'$.start'),plan_id""",(str(day),str(day+14*DAY)))
+        ORDER BY day,json_extract(payload,'$.start'),plan_id""",(str(day+DAY if future else day),str(day+14*DAY)))
     for row in plans:
         plan=json.loads(row[0])
         intent=_intent(plan['title'])
@@ -295,6 +295,9 @@ def register_performance(router,core,sections):
         with core.archive_connection() as db:
             rows=outdoor(db,day-180*DAY,day)
             run=next((r for r in rows if r['date']==str(day) and str(r['id'])==key),None)
+            if explain and run and db is not None:
+                from .run_diagnostics import report
+                run['diagnostics']=report(db,run,rows,store)
             if explain and run and any(patterns.same_task(run,r) for r in rows):
                 run['explanation']=patterns.insight(db,run,rows,store)
         if not run:
@@ -350,7 +353,7 @@ def register_performance(router,core,sections):
     @router.get('/run-local')
     def local(response:Response,day:date,activityId:str=Query(pattern=_ID)):
         run=selected(response,day,activityId,explain=True)
-        return dict(detail(run,store),explanation=run.get('explanation'))
+        return dict(detail(run,store),explanation=run.get('explanation'),diagnostics=run.get('diagnostics'))
 
     @router.post('/run-archive')
     def archive(response:Response,request:Request,body:Selection):
@@ -381,7 +384,25 @@ def register_performance(router,core,sections):
                 store.review(run,dict(plan=enrich(report['anchor'],sections).get('blocks')))
 
     from .run_queue import History, register_history
-    register_history(router,History(core,store,outdoor,download),check)
+    history=History(core,store,outdoor,download)
+    def predict():
+        today=core.iso_today()
+        # The next day can already be prepared while today's plan is still open.
+        with core.archive_connection() as db:
+            if not db.in_transaction:
+                db.execute('BEGIN')
+            runs=outdoor(db,today-364*DAY,today)
+            plan=preparation(db,today,runs,future=True)
+        if not plan or not plan.get('km'):
+            return
+        ids=set(plan.pop('sources'))
+        eligible=[summarize(r,store.read(r)) for r in runs if str(r['id']) in ids]
+        plan['expected']=patterns.expectation(eligible,{r['date'] for r in eligible},plan['day'])
+        if plan['expected']['pace']['n']>=3:
+            history.save_auto(plan,today)
+
+    history.predict=predict
+    register_history(router,history,check)
 
     @router.post('/run-fuel')
     def fuel(response:Response,request:Request,body:Fuel):

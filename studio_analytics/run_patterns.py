@@ -22,6 +22,11 @@ def spread(values):
 
 
 def same_task(anchor,r):
+    if anchor['plan']['intent'] in ('long','tempo'):
+        def fast(row):
+            return any(b['kind'] in ('fast','progression') for b in row['plan'].get('blocks') or [])
+        if fast(anchor)!=fast(r):
+            return False
     return (r['date']<anchor['date'] and r['type']==anchor['type']
             and r['plan']['intent']==anchor['plan']['intent']!='undecided'
             and anchor.get('distanceMeters') and r.get('distanceMeters')
@@ -169,7 +174,7 @@ def evaluations(db,folder,day,plan):
     for key,p in sorted(state.items(),key=lambda x:x[1]['day'],reverse=True):
         if not p['created']<=str(day) or p['created']>=p['day']:
             continue
-        check=dict(day=p['day'],status='waiting',pace=None,pulse=None,expectedPace=p['pace'],expectedPulse=p['pulse'])
+        check=dict(day=p['day'],intent=p['intent'],status='waiting',pace=None,pulse=None,expectedPace=p['pace'],expectedPulse=p['pulse'])
         out.append(check)
         when=date.fromisoformat(p['day'])
         revisions=[(rev,link) for rev,link in db.execute("""SELECT p.revision,l.activity_id
