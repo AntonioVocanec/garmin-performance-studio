@@ -1,0 +1,56 @@
+{
+  "releaseId": "GPS-20261215-run-priorities-01",
+  "verifiedAt": "2026-12-15T20:01:05.881946+01:00",
+  "filesPerOrigin": 168,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5510,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 42,
+  "previousRouteCount": 149,
+  "currentRouteCount": 150,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "faf486044304d74ba90386010a50c1a95fd9f4e7",
+  "tests": {
+    "pythonPassed": 696,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "initialBrowserChecks": 300,
+    "initialBrowserPassed": 300,
+    "correctedModuleChecks": 39,
+    "correctedModulePassed": 39,
+    "productionReadOnlyTests": 18,
+    "productionFirstPass": 15,
+    "productionRetriedPassed": 3,
+    "physicalDevicesTested": false,
+    "fullPlaywrightSuite": false
+  },
+  "simulation": {
+    "profiles": 10,
+    "minimumYes": 8,
+    "yesByRound": [
+      10,
+      10
+    ],
+    "widths": [
+      320,
+      360,
+      375,
+      390,
+      412,
+      430,
+      768,
+      862,
+      1280,
+      1440
+    ]
+  }
+}
