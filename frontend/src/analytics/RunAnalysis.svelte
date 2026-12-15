@@ -229,19 +229,25 @@
 
 <div class="analysis" aria-busy={updating}>
  {#if open}
-  <div class="switch">
+  <div class="switch" class:past={date!==zagrebToday()}>
    {#if recent.length}
     <select aria-label="Odaberi drugo trčanje" onchange={e=>pickRecent(e.currentTarget)}>
-     <option value="">Odaberi drugo trčanje</option>
+     <option value="">{date!==zagrebToday()?'Trčanje':'Drugo trčanje'}</option>
      {#each recent as run (run.id)}
       <option value={run.id}>{dateText(run.date)} {run.time} · {run.name}</option>
      {/each}
     </select>
    {/if}
-   <label>Datum pregleda
-    <input type="date" max={zagrebToday()} value={date} onchange={e=>{if(e.currentTarget.value&&e.currentTarget.validity.valid)changeRunDate(e.currentTarget.value);else e.currentTarget.value=date}}/>
+   <label class="picker">
+    <span aria-hidden="true">
+     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>
+     </svg>
+     {dateText(date)}
+    </span>
+    <input aria-label="Datum pregleda" type="date" max={zagrebToday()} value={date} onchange={e=>{if(e.currentTarget.value&&e.currentTarget.validity.valid)changeRunDate(e.currentTarget.value);else e.currentTarget.value=date}}/>
    </label>
-   {#if date!==zagrebToday()}<button class="btn" onclick={()=>changeRunDate(zagrebToday())}>Vrati se na danas</button>{/if}
+   {#if date!==zagrebToday()}<button class="btn" aria-label="Vrati se na danas" onclick={()=>changeRunDate(zagrebToday())}>Danas</button>{/if}
   </div>
  {/if}
  {#if open}<RunTrackingNotice {date} {revision} {sourceRefresh}/>{/if}
@@ -430,10 +436,27 @@
  .next a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
  .period {display:flex;align-items:center;justify-content:space-between;gap:.45rem;flex-wrap:wrap;font-size:var(--text-detail);color:var(--muted);margin:0}
  .period select {width:auto;min-height:44px;max-width:100%}
- .switch{display:flex;align-items:center;gap:.45rem .8rem;flex-wrap:wrap;font-size:var(--text-detail)}
- .switch label{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;color:var(--muted)}
- .switch :is(input,select,button){min-height:44px;min-width:0;max-width:100%;width:auto}
- .switch select{flex:1 1 11rem;max-width:min(100%,21rem)}
+ .switch{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;font-size:var(--text-detail)}
+ .switch .picker{position:relative;display:grid;align-items:center;min-width:0;width:8.7rem}
+ .switch .picker span{display:flex;align-items:center;justify-content:center;gap:.38rem;min-height:44px;border:1px solid var(--line);border-radius:.6rem;background:var(--bg);color:var(--text);font-variant-numeric:tabular-nums}
+ .switch .picker svg{color:var(--cyan)}
+ .switch .picker input{position:absolute;inset:0;width:100%;height:100%;max-width:100%;opacity:0;cursor:pointer}
+ .switch .picker:focus-within span{visibility:hidden}
+ .switch .picker input:focus{opacity:1}
+ .switch :is(input,select,button){min-height:44px;min-width:0;max-width:100%;width:auto;font:inherit}
+ .switch select{flex:1 1 7rem;max-width:min(100%,21rem)}
+ .switch input{color-scheme:dark;background:var(--bg);color:var(--text);border-radius:.6rem;border:1px solid var(--line);padding:.35rem .5rem}
+ .switch button{color:var(--cyan);padding:.4rem .6rem}
+ @media(max-width:500px){
+   .switch{gap:.3rem}
+   .switch select{flex:1 1 5rem;padding-inline:.35rem!important}
+   .switch .picker{width:7.8rem}
+   .switch input{padding-inline:.22rem}
+   .switch button{padding-inline:.42rem}
+   .switch.past select{flex-basis:3.8rem}
+   .analysis :global(.workout h4){font-size:1rem}
+   .analysis :global(.workout .action a){font-size:var(--text-detail)}
+ }
  .run-choice {margin:.75rem 0 0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.8rem}
  h4 {margin:1rem 0 .4rem}
  .performance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin-top:.5rem}

@@ -6,8 +6,8 @@
  import RunPositionAudit from './RunPositionAudit.svelte';
  import {formatPace} from '../lib/runProgression';
  import {numberText as fmt} from '../lib/analyticsApi';
- let {factors,diaries,group,choose,showLap,terrain,series,food,history,day,lap,two=$bindable(false),checked,more,loading,search,known,priorOnly,openDiary}:
-  {factors:import('svelte').Snippet;diaries?:import('./RunRepeats.svelte').DiaryCandidate[];group:number;showLap:(n:number)=>void;choose:(i:number)=>void;terrain:{ascent:number|null;head:number|null}[];series:Series;food:Fuel;history:Earlier[];day:string;lap:Lap;two:boolean;checked:boolean;more:boolean;loading:boolean;
+ let {summarized=false,factors,diaries,group,choose,showLap,terrain,series,food,history,day,lap,two=$bindable(false),checked,more,loading,search,known,priorOnly,openDiary}:
+  {summarized?:boolean;factors:import('svelte').Snippet;diaries?:import('./RunRepeats.svelte').DiaryCandidate[];group:number;showLap:(n:number)=>void;choose:(i:number)=>void;terrain:{ascent:number|null;head:number|null}[];series:Series;food:Fuel;history:Earlier[];day:string;lap:Lap;two:boolean;checked:boolean;more:boolean;loading:boolean;
    search:()=>void;known:boolean;priorOnly:boolean;openDiary:(d:string)=>void}=$props();
  const choices=$derived(taskChoices(series));
  const task=$derived(mainTask(series,group));
@@ -76,7 +76,7 @@
  </label>
 {/if}
 <div class="verdict" aria-live="polite">
- <h3>{title}</h3>
+ {#if !summarized||task.sets>1}<h3>{title}</h3>{:else}<h3>Kako se mijenjao napor?</h3>{/if}
  {#if stats&&task.focus}
   {#if test?.total}
    <p class="result">Nakon bržeg oporavka puls je na početku brze dionice bio <b>{pulse(test.total.start)}</b>, a nakon {cutoff} <b>{pulse(test.total.end)}</b> u odnosu na oporavak po planu.</p>

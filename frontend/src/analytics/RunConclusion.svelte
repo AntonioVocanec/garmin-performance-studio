@@ -151,12 +151,12 @@
  <RunFactors {saved} bind:expanded local={current} failed={localFailed} reload={()=>localRevision++} {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
 {/snippet}
 <section aria-label="Zaključak o trčanju" aria-busy={loading}>
- <div class="label">Zaključak <span>{actual.length?'Prijelazi sa sata':loading?'Provjeravam blokove…':'Sažetak treninga'}</span></div>
- {#if !review?.series&&(!current?.diagnostics||(!current.explanation&&!current.diagnostics.work.length)||targets.length||run.plan?.intent==='undecided')}<h3>{title}</h3>{/if}
+ <div class="label">Zaključak {#if loading&&!current?.diagnostics}<span>Provjeravam dionice…</span>{/if}</div>
+ {#if !review?.series&&(!current?.diagnostics||targets.length||run.plan?.intent==='undecided')}<h3>{title}</h3>{/if}
  {#if current?.diagnostics}
   {#key id}<RunDiagnostics {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
  {/if}
- {#if targets.length===1&&!review?.series}
+ {#if targets.length===1&&!review?.series&&!current?.diagnostics?.parts.some(b=>b.eased)}
   {@const t=targets[0]}
   <p>{extent(t)} · <b>{formatPace(t.pace!)} min/km</b> uz cilj {formatPace(t.target!)} min/km.{easing?' Usporavanje nakon tog bloka odgovara planu.':''}</p>
  {/if}
@@ -168,7 +168,7 @@
    <button class="btn" disabled={wait>0||loading} onclick={()=>retry++}>Ponovi obnovu</button>
   {/if}
   {#key version}
-  <RunRepeats bind:this={repeats} blocked={stale?wait:0} {factors} diaries={review.diaries} series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
+  <RunRepeats summarized={!!current?.diagnostics?.work.length} bind:this={repeats} blocked={stale?wait:0} {factors} diaries={review.diaries} series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
     reload={()=>retry++} apply={(series,actual)=>{if(review){review={...review,series,actual};stale=false;failed=false}}}/>
   {/key}
  {/if}
@@ -287,7 +287,7 @@
  .label{color:var(--mint);font-size:var(--text-detail);font-weight:650}
  .label span,small,.facts{display:block;color:var(--muted);font-size:var(--text-detail);font-weight:400}
  .facts{display:flex;justify-content:flex-start;margin:.45rem 0}.facts b{color:var(--text)}
- h3{margin:.35rem 0;font-size:1.2rem;line-height:1.3}p{margin:.32rem 0}.take,b{color:var(--text)}
+ h3{margin:.35rem 0;font-size:1.08rem;line-height:1.3}p{margin:.32rem 0}.take,b{color:var(--text)}
  a,summary,button{color:var(--cyan);cursor:pointer}button,summary{min-height:44px;align-content:center;max-width:100%;white-space:normal}
  .contrast{margin:.5rem 0;padding:.6rem .75rem;border-left:3px solid var(--cyan);background:rgba(60,163,190,.07);font-size:.92rem}
  .row{padding:.5rem 0;border-top:1px solid var(--line)}

@@ -48,7 +48,7 @@
    opened=true;void load($watched.id);
   }
  });
- let {blocked,factors,diaries,series,food,id,day,known,openDiary,apply,reload}:{blocked:number;factors:import('svelte').Snippet;diaries?:DiaryCandidate[];apply:(s:Series,a:Actual[])=>void;reload:()=>void;series:Series;food:Fuel;id:string;day:string;known:boolean;openDiary:(d:string)=>void}=$props();
+ let {blocked,summarized=false,factors,diaries,series,food,id,day,known,openDiary,apply,reload}:{blocked:number;summarized?:boolean;factors:import('svelte').Snippet;diaries?:DiaryCandidate[];apply:(s:Series,a:Actual[])=>void;reload:()=>void;series:Series;food:Fuel;id:string;day:string;known:boolean;openDiary:(d:string)=>void}=$props();
  let index=$state(0),mode=$state('pace'),group=$state(-1);
  let page=$state(-1),history=$state.raw<Earlier[]>([]),loading=$state(false),failed=$state(false),more=$state(false);
  let earlierId=$state(''),ctrl:AbortController|undefined;
@@ -273,7 +273,7 @@
    <button class="btn" onclick={async()=>{sourcesOpen=true;await tick();sources?.focus();sources?.scrollIntoView({block:'center'})}}>Otvori izvore</button>
   </div>
  {/if}
- <RunIntervalVerdict {factors} {diaries} {showLap} {group} choose={i=>{group=i;index=0}} {terrain} {series} {food} history={currentHistory} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
+ <RunIntervalVerdict {summarized} {factors} {diaries} {showLap} {group} choose={i=>{group=i;index=0}} {terrain} {series} {food} history={currentHistory} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
    loading={loading||!!reading||expired} {search} {openDiary}/>
  {#if resumable&&!series.protocol&&series.snapshot&&!expired}
   <p role="status">Praćenje ponavljanja #{$watched?.number} čeka potvrđen plan. Nakon dohvata plana provjera će se nastaviti.</p>

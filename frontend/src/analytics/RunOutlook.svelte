@@ -33,10 +33,13 @@
  <div class="forecast">
   <strong>Na sličnim treninzima · {exp.pace.n} datuma</strong>
   {#if exp.pace.center!=null&&exp.pulse.center!=null}
-   <div><b>{pace(exp.pace.center)} min/km</b> · {pace(exp.pace.low)} – {pace(exp.pace.high)}</div>
-   <div><b>{fmt(exp.pulse.center)} bpm</b> · {fmt(exp.pulse.low)} – {fmt(exp.pulse.high)}</div>
-   <small>Ovo je tvoj uobičajeni raspon, a cilj treninga određuje plan. Prikazani su medijan i srednjih 50 % sličnih cijelih treninga. Uključuje zagrijavanje i pauze. Prognoza vremena služi kao kontekst.</small>
-   <details><summary>Usporedni datumi</summary>{exp.dates.map(dateText).join(' · ')}</details>
+   <span>Ovo su tvoji raniji rezultati. Za tempo slijedi plan.</span>
+   <div class="range">Tempo <b>{pace(exp.pace.low)} – {pace(exp.pace.high)} min/km</b></div>
+   <div class="range">Puls <b>{fmt(exp.pulse.low)} – {fmt(exp.pulse.high)} bpm</b></div>
+   <details><summary>Kako se računa raspon?</summary>
+    <p>Prikazana je srednja polovica rezultata sličnih cijelih treninga, uključujući zagrijavanje i pauze. Medijan je {pace(exp.pace.center)} min/km i {fmt(exp.pulse.center)} bpm.</p>
+    <small>Usporedni datumi · {exp.dates.map(dateText).join(' · ')}</small>
+   </details>
   {:else}<small>Nema tri datuma s tempom i pulsom za ovu namjenu i duljinu.</small>{/if}
   {#if plan.current}
    <p>{#if weather}Bjelovar · {fmt(weather.low)} do {fmt(weather.high)} °C · mogućnost oborina {fmt(weather.rainChance)} % {stale?'· ranija prognoza':''}
@@ -76,6 +79,7 @@
  </details>
 {:else if saved===null}<small>Arhiva procjena nije dostupna.</small>{/if}
 <style>
+ .range{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.3rem;font-variant-numeric:tabular-nums}
  .forecast{display:grid;min-width:0;gap:.45rem;border-block:1px solid var(--line);padding:.75rem 0}
  strong,summary{color:var(--cyan)}summary{cursor:pointer;padding:.55rem 0}p{margin:.35rem 0}small{color:var(--muted)}
  button{justify-self:start;max-width:100%;white-space:normal}

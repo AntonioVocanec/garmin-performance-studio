@@ -73,13 +73,15 @@
     <button class="btn" onclick={today}>Vrati se na danas</button>
    </header>
   {/if}
-  <RunBackfill/>
   <section class="prep">
    <header><span>{data.current===false?'Prvi nepovezani trening od odabranog datuma':'Sljedeći trening'} · Runna</span>{#if plan}<strong>{dateText(plan.day)}</strong>{/if}</header>
    {#if plan}
-    <h3>{plan.title}</h3>
-    <p>{names[plan.intent]} {plan.fast?'· uključuje brži blok':''} {plan.km?'· '+fmt(plan.km,2)+' km':''}
-     {plan.duration?'· '+plan.duration.map(s=>fmt(s/60,0)).join(' – ')+' min':''}</p>
+    <div class="task">
+     <strong>Zadatak iz plana</strong>
+     <h3>{names[plan.intent]} {plan.fast?'· uključuje brži blok':''} {plan.km?'· '+fmt(plan.km,2)+' km':''}
+     {plan.duration?'· '+plan.duration.map(s=>fmt(s/60,0)).join('–')+' min':''}</h3>
+     <small>{plan.title}</small>
+    </div>
     <RunOutlook {plan} saved={data.saved} refresh={()=>reload++}/>
     <h4>Ugljikohidrati (UH) i energija prije treninga</h4>
     <div class="grid">
@@ -123,6 +125,7 @@
     </details>
    {/if}
   </section>
+  <RunBackfill/>
   {#if data.samples}<RunCurve samples={data.samples} first={data.first}/>{/if}
   {#if data.profiles}<RunProfile profiles={data.profiles} first={data.first}/>{/if}
   <section>
@@ -179,7 +182,16 @@
 </div>
 <style>
  .history,section,article,.record span{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;overflow-wrap:anywhere;min-width:0}
- .history{gap:1.2rem;padding-top:1rem}
+ .history{gap:.9rem;padding-top:.7rem}
+ .task{padding:.75rem .85rem;background:#49dca910;border-radius:.65rem;display:grid;gap:.22rem}
+ .task strong{color:var(--mint);font-size:.87rem}
+ .task h3{line-height:1.35;text-wrap:pretty}
+ @media(max-width:520px){
+  .history>header:first-child{font-size:.84rem;gap:.35rem}
+  .history>header:first-child label{display:grid;gap:.18rem}
+  .history>header:first-child button{align-self:end;font-size:inherit;padding-inline:.6rem}
+  .prep header{font-size:.9rem;gap:.15rem}
+ }
  section{border-top:1px solid var(--line);padding-top:1rem}
  h3,h4,p{margin:0}h4{margin-top:.7rem}
  header,label,.record{display:flex;justify-content:space-between;align-items:center;gap:.55rem;flex-wrap:wrap}
@@ -187,7 +199,7 @@
  .prep{background:linear-gradient(115deg,#49cfec0e,#77edc008);border:1px solid var(--line);border-radius:1rem;padding:clamp(.65rem,2vw,1.15rem)}
  .trend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
  .trend article{padding:.45rem;gap:.2rem;font-size:.88rem}
- select{min-width:0;max-width:100%}
+ select{min-width:0;max-width:100%;min-height:44px;background:var(--surface-hi);color:inherit;border:1px solid var(--line);border-radius:.55rem;padding:.45rem;font:inherit}
  @media(max-width:470px){.trend{grid-template-columns:repeat(2,minmax(0,1fr))}}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:.6rem}
  article,.record{border-radius:.7rem;padding:.75rem;background:#879eaa0d;border:1px solid var(--line)}

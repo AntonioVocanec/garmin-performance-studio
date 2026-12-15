@@ -38,6 +38,9 @@ for(const width of [320,862,1440]){
   await page.goto('/#my-performance');
   const root=page.locator('#my-performance-root');
   await expect(root).toContainText('4 do 13 °C');
+  await expect(root.locator('.task')).toContainText('Zadatak iz plana');
+  await expect(root.locator('.forecast')).toContainText('Ovo su tvoji raniji rezultati');
+  await expect(root.locator('.range').first()).toContainText('4:50 – 5:10 min/km');
   const record=root.getByRole('button',{name:'Spremi procjenu prije treninga'});
   await record.focus();
   await record.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));

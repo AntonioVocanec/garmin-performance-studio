@@ -43,6 +43,13 @@ test('activity link opens the correct run on its own date even with two runs',as
   await expect(picker).toHaveAttribute('max','2026-11-02');
   await panel.getByRole('button',{name:'Vrati se na danas'}).click();
   await expect(picker).toHaveValue('2026-11-02');
+  await expect(panel.locator('.picker span')).toHaveText('02.11.2026.');
+  await picker.focus();
+  await expect(picker).toHaveCSS('opacity','1');
+  // A native date input may expose several keyboard stops (day, month, year, calendar).
+  for(let i=0;i<5 && await picker.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
+  await expect(picker).not.toBeFocused();
+  await expect(panel.locator('.picker span')).toBeVisible();
   await expect(picker).toBeInViewport();
   await page.locator('a[data-dashboard-view="performance"][href="#activity-details"]').click();
   await page.locator('.activity-select[data-activity-id="1002"]').click();
@@ -273,6 +280,7 @@ test('dated fuel evidence follows the chosen outcome and opens the previous diar
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
   const evidence=panel.locator('.diagnostics');
   const menu=evidence.locator('summary').first();
+  await expect(evidence.locator('.carbs')).toContainText('Dostupno je 0 od 3');
   await expect(menu).toContainText('Je li unos dan prije povezan s pulsom?');
   await menu.click();
   await evidence.getByRole('combobox',{name:'Unos',exact:true}).selectOption('during');
@@ -286,6 +294,44 @@ test('dated fuel evidence follows the chosen outcome and opens the previous diar
   await expect(page).toHaveURL(/#nutrition-diary$/);
   await expect(page.locator('#date')).toHaveValue('2026-10-29');
 });
+
+for(const scenario of ['steady','intervals','mixed']){
+ test('run summary distinguishes evidence, targets and personal history · '+scenario,async({page})=>{
+  await page.setViewportSize({width:320,height:780});
+  const day='2026-10-31';
+  const current={day,diary:'2026-10-30',second:'2026-10-29',carbs:0,two:null,during:null};
+  const pairs=[3,5,scenario==='mixed'?-1:4].slice(0,scenario==='steady'?2:3)
+   .map((delta,i)=>({low:'2026-09-1'+i,high:'2026-09-2'+i,delta}));
+  const contrasts=[{key:'carbs',outcome:'pulse',delta:pairs.length<3?null:scenario==='mixed'?3:4,pairs}];
+  const work=scenario==='intervals'?[240,245,250,255].map((pace,i)=>({number:i+1,pace,target:240,meters:400,peers:[]})):[];
+  const groups=work.length?[{first:3,numbers:[1,2,3,4],delta:{}}]:[];
+  const explanation={main:{key:'pulse',delta:9,threshold:4,n:6,center:130,low:128,high:132,dates:[]},factors:[],intervals:!!work.length};
+  await page.route('**/api/analytics/run-local?**',route=>route.fulfill({json:{
+    ok:true,day,activityId:'301',km:[],events:[],revision:0,work:[],duration:1700,explanation,
+    fatigue:{tested:4,event:null,changes:[]},diagnostics:{current,history:[],parts:[],work,groups,contrasts}
+  }}));
+  const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  const summary=panel.locator('.diagnostics');
+  await expect(summary.locator('.reference')).toContainText('9 otkucaja/min viši');
+  await expect(summary.locator('.carbs')).toContainText('dan prije · 0 g');
+  if(scenario==='steady'){
+   await expect(summary.locator('.lead')).toContainText('Tijekom ovog trčanja');
+   await expect(summary.locator('.carbs')).toContainText('Dostupno je 2 od 3');
+  }else if(scenario==='mixed'){
+   await expect(summary.locator('.carbs')).toContainText('ne pokazuju dosljednu promjenu');
+  }else{
+   await expect(summary.locator('.carbs')).toContainText('4 bpm viši');
+   await expect(summary.locator('.lead')).toContainText('Od #3 do #4');
+   await expect(summary.locator('.legend')).toContainText('U cilju 2/4');
+   const lap=summary.getByRole('button',{name:/Ponavljanje 4, sporije/});
+   await lap.press('Enter');
+   await expect(lap).toHaveAttribute('aria-pressed','true');
+   await expect(summary.getByRole('status')).toContainText('400 m · 6 s sporije');
+   await expect(summary.getByLabel('Radna dionica')).toHaveValue('4');
+  }
+  expect(await summary.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+ });
+}
 
 test('saved fuel and its new revision survive a failed comparison refresh',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});

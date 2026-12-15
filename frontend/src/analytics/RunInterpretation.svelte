@@ -70,7 +70,9 @@
   <RunConclusion {days} {kilometers} {showRange} {recovery} {loads} {food} {usual} {reviewNames} {run} {group} {refresh} {inspect} {openDiary} {sleep} load={covered?load:null} insight={halves}
     carbGap={contrast&&!estimated?baseline?.delta??null:null} matchedDays={comparable} eligible={!!linked&&comparable&&!estimated}/>
  {/key}
- <div aria-live="polite" aria-atomic="true">
+ <details class="food-history">
+  <summary>Usporedi prethodni dnevnik s ranijim unosima</summary>
+  <div aria-live="polite" aria-atomic="true">
   <div class="fuel-label">Cijela trčanja · UH dan prije · {shortDay(food.date)} <span>{pace?'Tempo pri sličnom pulsu':'Puls pri sličnom tempu'}</span></div>
   <h4>{headline}</h4>
   {#if baseline?.reference!=null && baseline.delta!=null}
@@ -123,6 +125,7 @@
   {/if}
   {#if mixed}<p class="limit">Mješovit rezultat · tempo i puls promijenili su se u suprotnim smjerovima.</p>{/if}
  </div>
+ </details>
  {#if longerRuns && run.type!=='treadmill_running' && (run.distanceMeters??0)>=1000}
   <p class="limit">Duljih treninga iste namjene u tom razdoblju · {longerRuns}. Možeš usporediti jednake dionice iz Garminovih zapisa.</p>
   <button class="btn" onclick={showSections}>Usporedi dionice duljih trčanja</button>
@@ -148,7 +151,8 @@
  </details>
 </aside>
 <style>
- aside{border-inline-start:3px solid var(--mint);background:var(--surface-hi);border-radius:.7rem;padding:.85rem 1rem .25rem;margin:.6rem 0}
+ aside{border:1px solid var(--line);background:var(--surface-hi);border-radius:.9rem;padding:clamp(.65rem,2vw,1.1rem);margin:.3rem 0}
+ .food-history>summary{color:var(--cyan);font-weight:600}
  .fuel-label{display:flex;gap:.15rem .65rem;flex-wrap:wrap;justify-content:space-between;font-size:var(--text-detail);font-weight:650;color:var(--mint);margin-bottom:.22rem}
  .fuel-label span{color:var(--muted);font-weight:500}
  .fix{display:flex;flex-wrap:wrap;column-gap:1rem}

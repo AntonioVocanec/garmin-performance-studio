@@ -93,3 +93,9 @@
   #run-analysis-panel { --trend-space: .8rem; }
   #run-analysis-panel .nutrition-details label { width: 100%; }
 }
+
+@media (max-width:600px){
+  #run-analysis-panel[open]>summary .quiet,#my-performance-panel[open]>summary .quiet{display:none}
+  #run-analysis-panel .analysis{margin-top:.25rem}
+  #my-performance-panel>summary strong{white-space:nowrap}
+}

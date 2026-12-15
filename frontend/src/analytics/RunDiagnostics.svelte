@@ -1,7 +1,7 @@
 <script lang="ts">
  import {numberText as fmt} from '../lib/analyticsApi';
  import {nutritionApi} from '../lib/nutritionApi';
- import {pace,dateText,diff,metrics,names,type Local,type Metric,type N} from '../lib/runPerformance';
+ import {pace,dateText,diff,metrics,names,type Local,type Diagnostics,type Metric,type N} from '../lib/runPerformance';
  let {intake,local,inspect,openDiary,showLap,intent}:{intake:()=>void;local:Local;inspect:(start:number,len:number)=>void;openDiary:(d:string)=>void;showLap?:(n:number)=>void;intent:string}=$props();
  const d=$derived(local.diagnostics!);
  const run=$derived(d.current);
@@ -27,6 +27,21 @@
    none:'Nema zasebnog odmora nakon ove dionice.'
  };
  const target=$derived(miss??d.parts.find(b=>b.target&&b.n));
+ const usual=$derived(local.explanation?.main);
+ const band=(gap:number)=>gap>5?'sporije':gap< -5?'brže':'u cilju';
+ type Lap=Diagnostics['work'][number];
+ function seconds(lap:Lap){
+   return (lap.pace-lap.target)*lap.meters/1000;
+ }
+ function difference(lap:Lap){
+   const gap=seconds(lap);
+   return Math.abs(gap)<.05?'jednako cilju':fmt(Math.abs(gap))+' s '+(gap>0?'sporije':'brže');
+ }
+ let recovery=$state<HTMLDetailsElement>();
+ function choose(lap:Lap){
+   selected=lap.number;
+   if(recovery)recovery.open=true;
+ }
  const earliest=$derived(miss?.miss??event?.start);
  const anchor=$derived(d.parts.find(p=>p.target&&p.start<=(earliest??0)*1000-995&&p.end>=(earliest??0)*1000-5));
  const hit=$derived(d.work.filter(w=>Math.abs(w.pace-w.target)<=5).length);
@@ -38,6 +53,8 @@
  const choice=$derived(d.contrasts.find(r=>r.key===input&&r.outcome===outcome)!);
  const outcomeName:Record<string,string>={pulse:'puls',finish:'promjena tempa',onset:'početak promjene'};
  const pastPulse=$derived(d.contrasts.find(c=>c.key==='carbs'&&c.outcome==='pulse'));
+ const count=$derived(pastPulse?.pairs.length??0);
+ const support=$derived(pastPulse?.pairs.filter(p=>Math.sign(p.delta)===Math.sign(pastPulse?.delta??0)).length??0);
  const values=$derived(d.history.filter(h=>h[input as 'carbs'|'two'|'during']!=null));
  type Weight={date:string;weightKg:number};
  let weights=$state<Weight[]|null>(null),loading=$state(false),failed=$state(false);
@@ -61,45 +78,75 @@
 </script>
 <div class="diagnostics">
  {#if focus}
-  <p>{#if first}<b>Od #{first} do #{streakEnd} tempo je bio sporiji od cilja.</b>
-    Na ponavljanju #{first} trčao si {pace(focus.pace)} umjesto {pace(focus.target)} min/km.
+  <p class="lead">{#if first}<b>Od #{first} do #{streakEnd} tempo je bio sporiji od cilja.</b>
+    Na {first}. ponavljanju trčao si {difference(focus)} na {fmt(focus.meters,0)} m.
    {:else if hit===d.work.length}<b>Održao si zadani tempo u svim ponavljanjima.</b>
    {:else}<b>Zadnje ponavljanje · {pace(focus.pace)} uz cilj {pace(focus.target)} min/km.</b>{/if}
-   Unutar 5 s/km od cilja bilo je {hit}/{d.work.length} radnih dionica.</p>
+  </p>
+  <div class="strip" aria-label="Radna ponavljanja">
+   {#each d.work as lap}
+    {@const gap=lap.pace-lap.target}
+    <button class:slow={gap>5} class:fast={gap< -5} aria-pressed={lap.number===w?.number&&selected!==0}
+     aria-label={'Ponavljanje '+lap.number+', '+band(gap)+', '+difference(lap)} onclick={()=>choose(lap)}>
+     <span>{lap.number}</span><b>{Math.abs(gap)<=5?'✓':gap>0?'↓':'↑'}</b>
+    </button>
+   {/each}
+  </div>
+  {#if selected&&w}
+   <div class="picked" role="status">#{w.number} · {fmt(w.meters,0)} m · {difference(w)} u odnosu na cilj</div>
+  {/if}
+  <div class="legend"><span>✓ U cilju {hit}/{d.work.length}</span>
+   {#if d.work.some(r=>r.pace>r.target+5)}<span class="slower">↓ Sporije</span>{/if}
+   {#if d.work.some(r=>r.pace<r.target-5)}<span>↑ Brže</span>{/if}
+  </div>
  {:else if earliest}
   <p><b>Od {earliest}. km</b> {#if miss}dva puna kilometra zaredom više od 5 s/km iza cilja {pace(anchor?.target??null)} min/km. Na {earliest}. km tempo je bio {pace(local.km.find(r=>r.km===earliest)?.pace??null)} min/km.
    {:else if event}{event.kind==='pulse'?'puls je rastao pri sličnom tempu':'tempo je bio sporiji'} ({diff(event.pace)} s/km, {diff(event.pulse)} bpm u odnosu na početak tog dijela). {local.fatigue?.structured?'Promjena je unutar bloka.':'Bez plana nije jasno je li promjena namjerna.'}{/if}</p>
  {:else if ease}<p><b>Usporavanje nakon {fmt(ease.start/1000)} km prati plan.</b> U lakšem dijelu tempo je {pace(ease.pace)} min/km.</p>
  {:else if target}<p><b>Blok {fmt(target.start/1000)} – {fmt(target.end/1000)} km</b> · medijan {pace(target.pace)} uz cilj {pace(target.target)} min/km.</p>
- {:else if local.fatigue && local.fatigue.tested>=2}<p><b>Nema jasnog usporavanja kroz dva kilometra zaredom.</b> U usporedivim dionicama ni puls nije toliko dugo bio povišen pri sličnom tempu.</p>
+ {:else if local.fatigue && local.fatigue.tested>=2}
+  <p class="lead"><span class="caption">Tijekom ovog trčanja</span><b>Nema jasnog usporavanja dva kilometra zaredom.</b></p>
  {:else if !local.explanation}<p>Za procjenu usporavanja nedostaju usporedive dionice.</p>
  {/if}
- {#if local.explanation}
-  {@const m=local.explanation.main}
-  {@const pulse=m.key==='pulse'}
-  {@const direction=pulse?(m.delta>0?'viši':'niži'):(m.delta>0?'sporiji':'brži')}
-  <p>{pulse?'Puls pri sličnom tempu':'Tempo pri sličnom pulsu'} bio je
-   {#if Math.abs(m.delta)<m.threshold}<b>uobičajen</b> ({diff(m.delta)} {pulse?'bpm':'s/km'}).
-   {:else}<b>{fmt(Math.abs(m.delta))} {pulse?'bpm':'s/km'} {direction}</b> od tvog medijana.{/if}
-   {#if local.explanation.conflict}Tempo i puls daju različitu sliku. Iz ove usporedbe ne možeš ocijeniti cijelo trčanje.{/if}
-   <small>{local.explanation.intervals?'Isti raspored ponavljanja':'Slična trčanja'} · {m.n} ranijih datuma · medijan {pulse?fmt(m.center)+' bpm':pace(m.center)+' min/km'}</small>
+ {#if usual && local.explanation}
+  {@const pulse=usual.key==='pulse'}
+  {@const direction=pulse?(usual.delta>0?'viši':'niži'):(usual.delta>0?'sporiji':'brži')}
+  {@const unit=pulse?'otkucaja/min':'s/km'}
+  <p class="reference">
+   <span class="caption">{local.explanation.intervals?'Iste radne dionice':'Cijeli trening'} · {usual.n} ranijih datuma</span>
+   {pulse?'Puls pri sličnom tempu':'Tempo pri sličnom pulsu'} bio je
+   {#if Math.abs(usual.delta)<usual.threshold}<b>uobičajen</b> ({diff(usual.delta)} {unit}).
+   {:else}<b>{fmt(Math.abs(usual.delta))} {unit} {direction}</b> nego inače.{/if}
+   {#if local.explanation.conflict}Tempo i puls daju različitu sliku. Uzrok nije jasan.{/if}
   </p>
  {/if}
- {#if run.carbs==null}
-  <p>Ulogu ugljikohidrata (UH) još ne možemo procijeniti. <a href="#nutrition-diary" onclick={()=>openDiary(run.diary)}>Provjeri unose i potvrdu dnevnika za {dateText(run.diary)}</a></p>
- {:else if pastPulse?.delta!=null}
-  <p>Dan prije unio si {fmt(run.carbs)} g ugljikohidrata. U ranijim usporedbama uz manji unos puls je bio {Math.abs(pastPulse.delta)<.05?'jednak':fmt(Math.abs(pastPulse.delta))+' bpm '+(pastPulse.delta>0?'viši':'niži')}. To ne potvrđuje uzrok.</p>
- {:else}
-  <p>Dan prije unio si {fmt(run.carbs)} g ugljikohidrata. Za usporedbu s pulsom još nema dovoljno sličnih trčanja s različitim unosom.</p>
- {/if}
+ <p class="carbs">
+  {#if run.carbs==null}
+   <b>Ugljikohidrati · nedostaje podatak</b>
+   <a href="#nutrition-diary" onclick={()=>openDiary(run.diary)}>Provjeri dnevnik za {dateText(run.diary)}</a>
+  {:else}
+   <span class="caption">Ugljikohidrati dan prije · {fmt(run.carbs)} g</span>
+   {#if pastPulse?.delta!=null&&count>=3}
+    {#if support===count&&Math.abs(pastPulse.delta)>=.05}
+     Uz manji unos puls je bio {fmt(Math.abs(pastPulse.delta))+' bpm '+(pastPulse.delta>0?'viši':'niži')} u tipičnoj usporedbi.
+     Isti ishod u svim parovima ({count}/{count}). To ne potvrđuje uzrok.
+    {:else if support===count}U svim parovima ({count}/{count}) razlika pulsa je zanemariva. To ne potvrđuje uzrok.
+    {:else}Usporedbe ({count}) ne pokazuju dosljednu promjenu pulsa uz manji unos. <b>Uzrok ostaje nejasan.</b>{/if}
+   {:else}
+    <b>Utjecaj na puls nije utvrđen.</b> Za procjenu trebaju 3 para sličnih trčanja s različitim unosom. Dostupno je {count} od 3.
+   {/if}
+  {/if}
+ </p>
  {#if earliest}<button class="btn" onclick={()=>inspect((earliest-1)*1000,2000)}>Provjeri {earliest}. i {earliest+1}. km</button>{/if}
  {#if focus&&w}
-  <details>
+  <details bind:this={recovery}>
    <summary>Usporedi ponavljanje #{w.number} i oporavak</summary>
    <label>Radna dionica<select value={w.number} onchange={e=>selected=Number(e.currentTarget.value)}>
     {#each d.work as lap}<option value={lap.number}>#{lap.number} · {pace(lap.pace)} · cilj {pace(lap.target)}</option>{/each}
    </select></label>
-   <p>{fmt(w.meters,0)} m · {diff(w.pace-w.target)} s/km prema cilju · puls {fmt(w.startHR)} → {fmt(w.endHR)} bpm</p>
+   <p><b>{fmt(w.meters,0)} m · {difference(w)}</b> u odnosu na cilj za tu udaljenost.</p>
+   <p>Tempo {pace(w.pace)} · cilj {pace(w.target)} min/km · puls {fmt(w.startHR)} → {fmt(w.endHR)} bpm</p>
+   <small>Kvačica označava odstupanje do 5 s/km. Strelice pokazuju brže ili sporije dionice izvan tog raspona.</small>
    {#if showLap}<button class="btn" onclick={()=>showLap?.(w.number)}>Otvori #{w.number} na grafikonu</button>{/if}
    {#each d.groups.filter(g=>g.numbers.includes(w.number)) as g}
     <p><b>Od #{g.numbers[0]} do #{g.numbers.at(-1)}</b> · isti zadatak</p>
@@ -140,6 +187,9 @@
  {/if}
  <details>
   <summary>UH i izvedba · {input==='carbs'&&outcome==='pulse'?'Je li unos dan prije povezan s pulsom?':labels[input].toLowerCase()+' · '+outcomeName[outcome]}</summary>
+  {#if usual}
+   <small>Za usporedbu s ranijim trčanjima uobičajena vrijednost je {usual.key==='pulse'?fmt(usual.center)+' bpm':pace(usual.center)+' min/km'} (medijan). Razliku izdvajamo od {fmt(usual.threshold)} {usual.key==='pulse'?'bpm':'s/km'}.</small>
+  {/if}
   <div class="choice">
    <label>Unos<select bind:value={input}>{#each Object.entries(labels) as [k,v]}<option value={k}>{v}</option>{/each}</select></label>
    <label>Usporedi<select bind:value={outcome}><option value="pulse">Puls</option><option value="finish">Promjena tempa</option><option value="onset">Početak promjene</option></select></label>
@@ -151,8 +201,12 @@
   {:else}
    <p>{run.during==null?'Za ovo trčanje još nema unosa. Ako si pio samo vodu, možeš zabilježiti 0 g UH.':'Tijekom trčanja · '+fmt(run.during)+' g UH'}</p>
   {/if}
+  <p>Jedan par čine dva ranija slična trčanja s različitim unosom. Svako trčanje brojimo samo jednom.</p>
   <p>Ranija trčanja s upisanim unosom · {values.length}/{d.history.length}. Usporedivi parovi · {choice.pairs.length}.</p>
   {#if choice.delta!=null}
+   {@const up=choice.pairs.filter(p=>p.delta>0).length}
+   {@const down=choice.pairs.filter(p=>p.delta<0).length}
+   <p>Uz manji unos · {outcome==='pulse'?'viši puls':outcome==='finish'?'veće usporavanje':'kasnija promjena'} {up} · {outcome==='pulse'?'niži puls':outcome==='finish'?'manje usporavanje':'ranija promjena'} {down} · jednako {choice.pairs.length-up-down}.</p>
    <b>Uz niži unos · {diff(choice.delta)} {units[outcome]}</b> u odnosu na viši unos. Medijan razlika ne utvrđuje uzrok.
   {:else}Za usporedbu su potrebna barem tri para sličnih trčanja s različitim unosom UH.{/if}
   {#if outcome==='finish'}<p>Promjena završnog tempa prema početku istog zadatka traži najmanje četiri puna usporediva kilometra ili četiri jednaka radna ponavljanja.</p>
@@ -182,7 +236,21 @@
  </details>
 </div>
 <style>
- .diagnostics{min-width:0;font-size:var(--text-detail);line-height:1.55;overflow-wrap:anywhere;border-left:3px solid var(--cyan);padding:.25rem .75rem;margin:.5rem 0;background:#45d5eb08;border-radius:.5rem}
+ .diagnostics{min-width:0;font-size:clamp(.92rem,1.3vw,1rem);line-height:1.43;overflow-wrap:anywhere;margin:.35rem 0}
+ .caption{display:block;color:var(--muted);font-size:.84rem;font-weight:550;margin-bottom:.14rem}
+ .diagnostics .reference,.diagnostics .carbs{border-top:1px solid var(--line);margin:.55rem 0 0;padding-top:.5rem}
+ .diagnostics .carbs b{color:var(--text);font-weight:600}
+ .diagnostics .carbs a{display:flex;align-items:center;min-height:44px}
+ .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:.3rem;margin:.5rem 0 .25rem}
+ .strip button{display:grid;gap:.12rem;justify-items:center;align-content:center;min-height:48px;min-width:0;font:inherit;font-size:.81rem;line-height:1.12;margin:0;padding:0;border:1px solid #53deb344;color:var(--mint);border-radius:.5rem;background:#49dca912}
+ .strip button b{color:inherit;font-size:1rem}
+ .strip button.slow{background:#ffbf5512;border-color:#ffc66a59;color:#ffce85}
+ .strip button.fast{background:#56ddfe12;border-color:#56ddfe55;color:var(--cyan)}
+ .strip button[aria-pressed=true]{outline:2px solid currentColor;outline-offset:1px}
+ .picked{font-weight:600;padding-block:.3rem}
+ .legend{display:flex;align-items:center;gap:.25rem .75rem;flex-wrap:wrap;font-size:.81rem;color:var(--muted)}
+ .legend .slower{color:#ffce85}
+ @media(max-width:560px){.strip{grid-template-columns:repeat(5,minmax(0,1fr))}}
  p{margin:.4rem 0}a{color:var(--cyan)}b{color:var(--mint)}summary{cursor:pointer;color:var(--cyan);font-weight:650;padding:.65rem 0;min-height:44px}
  details{border-top:1px solid var(--line);margin-top:.4rem}
  .choice{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.5rem}
