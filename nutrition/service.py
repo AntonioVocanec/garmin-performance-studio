@@ -1268,14 +1268,19 @@ class NutritionService:
         db.execute('BEGIN IMMEDIATE')
         previous = db.execute('SELECT complete FROM nutrition_diary_days WHERE entry_date=?', (str(day),)).fetchone()
         confirmed = {}
+        reopened = 0
         if complete and supplement_plan and not (previous and previous[0]):
             confirmed = SupplementService(self).confirm_for_day(db, day, supplement_plan)
+        elif not complete and previous and previous[0]:
+            reopened = SupplementService(self).reopen_day(db, day)
         db.execute('INSERT INTO nutrition_diary_days VALUES (?,?) ON CONFLICT(entry_date) DO UPDATE SET complete=excluded.complete',
                    (str(day), int(complete)))
         diary = self.diary(db, day, garmin=garmin)
         if complete:
             self.freeze_completed_goal(db, day, diary['targets'])
             diary['completionSummary'] = {**self.diary_completion_summary(db, day, garmin), **confirmed}
+        else:
+            diary['supplementsReopened'] = reopened
         return diary
 
     def diary(self,db,day,resolved_targets=None,garmin=None,*,include_plans=True):

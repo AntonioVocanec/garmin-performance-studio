@@ -282,18 +282,25 @@ class SupplementService:
             return {'token': digest([day, []]), 'count': 0, 'manual': 0}, []
         # Undo intentionally exposes the slot for manual confirmation again.
         # Never reinstate it implicitly or duplicate a matching unscheduled dose.
-        voided = {row[0] for row in db.execute(
-            "SELECT slot_id FROM supplement_doses WHERE entry_date=? AND status='voided'", (str(day),))}
+        # Only a diary retraction (not an individual undo) can be confirmed again.
+        voided = {slot: (revision if reopened else None) for slot, revision, reopened in db.execute('''
+            SELECT d.slot_id, d.revision, o.id FROM supplement_doses d
+            LEFT JOIN nutrition_operations o ON o.operation_type='supplement_reopen'
+                AND o.idempotency_key=d.id || ':' || d.revision
+            WHERE d.entry_date=? AND d.status='voided' ''', (str(day),))}
         manual = {(i['meal'], i['bottle']['id']) for i in items if i['status']=='taken' and not i['slotId']}
         settings = self.nutrition.profile(db).get('mealSettings', {})
         doses = []
         for i in planned:
             meal, bottle = i['meal'], i['bottle']
-            if (i['slotId'] in voided or (meal, bottle['id']) in manual
+            if (voided.get(i['slotId'], 0) is None or (meal, bottle['id']) in manual
                     or not self.nutrition.meal_enabled(settings, meal)):
                 continue
             doses.append(dict(slot=i['slotId'], expectedMeal=meal, expectedQuantity=i['quantity'],
                               expectedBottleId=bottle['id'], expectedDeclarationId=bottle['declarationId']))
+            # Invalidate a delayed close request even if the schedule is unchanged.
+            if i['slotId'] in voided:
+                doses[-1]['reopenedRevision'] = voided[i['slotId']]
         return {'token': digest([day, doses]), 'count': len(doses), 'manual': len(planned)-len(doses)}, doses
 
     def confirm_for_day(self, db, day, token):
@@ -305,8 +312,36 @@ class SupplementService:
         shortages = 0
         for dose in doses:
             result = self._record_dose(db, {**dose, 'day': day, 'status': 'taken'}, dose['slot'])
+            dose = result['dose']
+            self._mark_day_change(db, 'supplement_confirm', day, dose['id'], dose['revision'])
             shortages += int(result['stockShortage'])
         return {'supplementsTaken': len(doses), 'supplementShortages': shortages}
+
+    def _mark_day_change(self, db, kind, day, dose_id, revision):
+        # The same scheduled row is reused on subsequent confirmations. Record
+        # provenance for this exact revision, in the diary's write transaction.
+        record = dict(day=str(day), doseId=dose_id, revision=revision)
+        self.repo.record_operation(db, kind, f'{dose_id}:{revision}', record, lambda *_: dict(record))
+
+    def reopen_day(self, db, day):
+        doses = rows(db, '''
+            SELECT d.* FROM supplement_doses d
+            JOIN nutrition_operations o ON o.operation_type='supplement_confirm'
+                AND o.idempotency_key=d.id || ':' || d.revision
+            WHERE d.entry_date=? AND d.status='taken' AND d.slot_id IS NOT NULL
+            ''', (str(day),))
+        for dose in doses:
+            self._void_dose(db, dose)
+            self._mark_day_change(db, 'supplement_reopen', day, dose['id'], dose['revision'] + 1)
+        return len(doses)
+
+    @staticmethod
+    def _void_dose(db, item):
+        # A shortage or a newer physical count may have reduced the debit to zero.
+        db.execute('UPDATE supplement_bottles SET quantity=quantity+? WHERE id=?',
+                   (item['deducted'], item['bottle_id']))
+        db.execute("UPDATE supplement_doses SET deducted=0, status='voided', revision=revision+1 WHERE id=?",
+                   (item['id'],))
 
     def _record_dose(self, db, data, slot_id):
         day = data['day']
@@ -360,20 +395,22 @@ class SupplementService:
                 return self._result(db, item)
             if item['revision'] != data['expectedRevision']:
                 raise DomainError('Doza je u međuvremenu izmijenjena. Ponovno otvori dan.')
+            if quantity is None:
+                self._void_dose(db, item)
+                return {'doseId': dose_id}
             old_deduction = item['deducted']
             bottle = _bottle(db, item['bottle_id'])
             shortage = False
-            if quantity is not None and quantity > item['quantity']:
+            if quantity > item['quantity']:
                 increase = quantity - item['quantity']
                 extra = self._consume(db, bottle, increase)
                 deduction = old_deduction + extra
                 shortage = bool(bottle['tracking'] and extra < increase)
             else:
-                deduction = min(old_deduction, quantity or 0)
+                deduction = min(old_deduction, quantity)
                 db.execute('UPDATE supplement_bottles SET quantity=quantity+? WHERE id=?',
                            (old_deduction-deduction, item['bottle_id']))
-            db.execute('''UPDATE supplement_doses SET quantity=?, deducted=?, status=?, revision=revision+1
-                WHERE id=?''', (quantity or item['quantity'], deduction, 'voided' if quantity is None else 'taken', dose_id))
-            return ({'doseId': dose_id} if quantity is None else
-                    self._result(db, one(db, 'SELECT * FROM supplement_doses WHERE id=?', (dose_id,)), shortage))
+            db.execute('''UPDATE supplement_doses SET quantity=?, deducted=?, revision=revision+1
+                WHERE id=?''', (quantity, deduction, dose_id))
+            return self._result(db, one(db, 'SELECT * FROM supplement_doses WHERE id=?', (dose_id,)), shortage)
         return self._operation('edit_dose', key, {'dose': dose_id, **data}, change)

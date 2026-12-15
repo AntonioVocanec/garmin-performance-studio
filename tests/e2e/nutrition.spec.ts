@@ -245,7 +245,7 @@ test('five nutrition days connect diary receipt, cooking, past corrections and s
   const diary = page.locator('#nutrition-diary');
   const dateInput = page.locator('#date');
   const dialog = page.getByRole('dialog',{name:'Dodaj obrok'});
-  const complete = page.getByRole('switch',{name:'Dnevnik je potpun'});
+  const complete = page.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/});
   async function selectDate(day:string){
     await dateInput.fill(day);
     await dateInput.dispatchEvent('change');
@@ -690,7 +690,7 @@ test('five days of fruit, vegetables and meat show the recorded micronutrient to
   const panel=page.getByRole('article',{name:'Vitamini i minerali'});
   const diary=page.locator('#nutrition-diary');
   const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
-  const complete=page.getByRole('switch',{name:'Dnevnik je potpun'});
+  const complete=page.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/});
   async function selectDay(day:string){
     await page.locator('#date').fill(day);
     await page.locator('#date').dispatchEvent('change');

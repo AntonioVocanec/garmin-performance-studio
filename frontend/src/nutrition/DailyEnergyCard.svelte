@@ -121,7 +121,7 @@
   </section>
   <button type="button" class="completion" role="switch" aria-checked={diary.complete} disabled={busy} onclick={oncomplete}
     aria-describedby={diary.supplementCompletion?.count||diary.supplementCompletion?.manual?'supplement-completion-note':undefined}>
-    Dnevnik je potpun <span class="switch" aria-hidden="true"></span>
+    {diary.complete?'Dnevnik je potpun':'Dnevnik je otvoren'} <span class="switch" aria-hidden="true"></span>
   </button>
   {#if diary.supplementCompletion && (diary.supplementCompletion.count || diary.supplementCompletion.manual)}
     {@const pending=diary.supplementCompletion}
@@ -133,6 +133,9 @@
         Provjeri ručno ({pending.manual}) zbog poništenja, ručnog unosa ili isključenog obroka.
       {/if}
     </small>
+  {/if}
+  {#if !diary.complete && diary.supplements?.some(item=>item.status==='taken')}
+    <small class="note">Pojedinačno potvrđene doze ostaju označene kao „Uzeto”. Za poništavanje odaberi naziv dodatka u obroku.</small>
   {/if}
 </article>
 

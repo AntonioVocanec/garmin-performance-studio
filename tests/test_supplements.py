@@ -99,11 +99,67 @@ class SupplementTests(unittest.TestCase):
         self.assertEqual([self.stock(bottle), self.stock(replacement)], ['4', '2'])
         self.assertEqual([d['status'] for d in day['supplements']].count('taken'), 4)
         self.assertEqual([d['status'] for d in day['supplements']].count('skipped'), 1)
-        self.assertFalse(self.finish(complete=False)['complete'])
-        self.assertEqual(self.completion()['count'], 0)
-        self.assertTrue(self.finish()['complete'])
+        opened = self.finish(complete=False)
+        self.assertFalse(opened['complete'])
+        self.assertEqual(opened['supplementsReopened'], 2)
+        self.assertEqual(opened['micronutrients'][0]['value'], '100')
+        self.assertEqual([self.stock(bottle), self.stock(replacement)], ['6', '3'])
+        self.assertEqual([d['status'] for d in opened['supplements']].count('taken'), 2)
+        self.assertEqual([d['status'] for d in opened['supplements']].count('skipped'), 1)
+        self.assertEqual(self.completion()['count'], 2)
+        self.assertEqual(self.completion()['manual'], 2)
+        self.assertEqual(self.finish(complete=False)['supplementsReopened'], 0)
+        with self.assertRaises(DomainError):
+            self.finish(plan['token'])  # delayed original close
+        self.assertTrue(self.finish(self.completion()['token'])['complete'])
         self.assertEqual([self.stock(bottle), self.stock(replacement)], ['4', '2'])
         self.assertTrue(all(d['status']=='planned' for d in self.items(self.today+timedelta(days=1))))
+
+    def test_reopen_only_releases_unchanged_automatic_revision(self):
+        bottle = self.package('Edited', stock=8)
+        self.slot('first', bottle)
+        self.slot('second', bottle, meal='dinner')
+        first, second = self.finish(self.completion()['token'])['supplements']
+        self.s.change_dose('increase', first['id'], dict(expectedRevision=first['revision'], quantity=2))
+        opened = self.finish(complete=False)
+        self.assertEqual(opened['supplementsReopened'], 1)
+        self.assertEqual(self.stock(bottle), '6')
+        self.assertEqual(opened['micronutrients'][0]['value'], '100')
+        self.planned('confirmed', second['slotId'], bottle)
+        self.finish(self.completion()['token'])
+        self.assertEqual(self.finish(complete=False)['supplementsReopened'], 0)
+        self.assertEqual(self.stock(bottle), '5')
+
+    def test_reopen_concurrent_shortage_recount_and_date(self):
+        bottle = self.package('Short', stock=1)
+        yesterday = self.today-timedelta(days=2)  # Previous day is already complete in the fixture.
+        self.slot('slot', bottle, quantity=2, start=yesterday)
+        self.finish(self.completion(yesterday)['token'], yesterday)
+        self.finish(self.completion()['token'])
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda _: self.finish(day=yesterday, complete=False), range(2)))
+        self.assertEqual(sum(r['supplementsReopened'] for r in outcomes), 1)
+        self.assertEqual(self.stock(bottle), '1')
+        self.assertEqual(self.items()[0]['status'], 'taken')
+        self.finish(self.completion(yesterday)['token'], yesterday)
+        self.s.stock('count', bottle['id'], dict(mode='set', quantity=7))
+        self.finish(day=yesterday, complete=False)
+        self.finish(complete=False)
+        self.assertEqual(self.stock(bottle), '7')
+
+    def test_reopen_failure_rolls_back_stock_day_and_dose(self):
+        bottle = self.package('Atomic', stock=8)
+        self.slot('first', bottle)
+        self.slot('second', bottle, meal='dinner')
+        self.finish(self.completion()['token'])
+        with self.connection() as db:
+            db.execute("""CREATE TRIGGER fail_reopen BEFORE UPDATE ON supplement_doses
+                          WHEN NEW.meal='dinner' BEGIN SELECT RAISE(ABORT,'QA'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.finish(complete=False)
+        self.assertIsNone(self.completion())
+        self.assertEqual(self.stock(bottle), '6')
+        self.assertTrue(all(i['status']=='taken' for i in self.items()))
 
     def test_completion_day_retries_serialized_and_can_undo_deduction(self):
         bottle = self.package('Two doses', stock=1)

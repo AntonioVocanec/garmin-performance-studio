@@ -159,6 +159,7 @@ export interface MicroGap {
 export interface Entry {microGaps?:MicroGap[];macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {usdaRefs?:number[];key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
 export interface Diary extends NutritionComparison {
+  supplementsReopened?:number;
   supplementCompletion?:{token:string;count:number;manual:number};
   macroInfo?:MacroInfo; mealMacros?:Record<string,MacroInfo>;
   recorded?:Pick<Diary,'nutrients'|'comparableNutrients'|'carbComparison'|'fiberInfo'|'mealFiber'|'macroInfo'|'mealMacros'|'micronutrients'>;
@@ -225,8 +226,9 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
     else if (/^\/diary\/(entries|ai-meal-entries|photo-entries|repeat-meal|days)(\/|$)/.test(path) || path.startsWith('/operations/')) {
       const full = revision === dailyRevision() && path.startsWith('/diary/days/') && Array.isArray(saved?.entries) && saved?.targets && saved?.nutrients;
       // A dose changes the available bottle stock on every cached day.
-      const confirmsDoses=path.startsWith('/diary/days/') && !!(saved as {completionSummary?:{supplementsTaken?:number}}|null)?.completionSummary?.supplementsTaken;
-      changedNutrition('diary:' + (confirmsDoses?'*':day || '*'), full ? saved : undefined);
+      const dosesChanged=path.startsWith('/diary/days/') && (saved?.supplementsReopened ||
+        (saved as {completionSummary?:{supplementsTaken?:number}}|null)?.completionSummary?.supplementsTaken);
+      changedNutrition('diary:' + (dosesChanged?'*':day || '*'), full ? saved : undefined);
     } else if (path.startsWith('/plan/entries')) {
       // An existing plan can also move to another date.
       changedNutrition(method==='POST' && day ? 'diary:'+day : 'diary:*');

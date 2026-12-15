@@ -81,7 +81,7 @@ for (const [width,kcal,target,remaining,caption] of [
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     await card.screenshot({path:info.outputPath('energija.png')});
     if(width===1440)await page.screenshot({path:info.outputPath('moj-dan-desktop.png')});
-    const toggle=card.getByRole('switch',{name:'Dnevnik je potpun'});
+    const toggle=card.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/});
     await toggle.press('Space');
     await expect(toggle).toBeChecked();
     const actions=card.getByRole('group',{name:'Postavke i osvježavanje prehrane'});
@@ -140,7 +140,7 @@ test('completed diary shows its streak, week and a 28-day average with historica
   await page.locator('#date').fill(wednesday);
   await page.locator('#date').dispatchEvent('change');
   await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',wednesday);
-  const toggle=page.getByRole('switch',{name:'Dnevnik je potpun'});
+  const toggle=page.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/});
   const calendarStatus=page.locator('.nutrition-toolbar').getByText(/Dnevnik nije zaključen|Potvrđen dan/);
   await expect(toggle).not.toBeChecked();
   await expect(calendarStatus).toHaveCount(0);

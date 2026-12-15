@@ -98,7 +98,7 @@ test('a rolling month reconciles diary, cooking, inventory and purchases', async
   await selectDate(dates[6]);
   const breakfast = page.getByRole('region',{name:'Doručak',exact:true});
   await expect(breakfast.getByRole('listitem').filter({hasText:oats.name})).toContainText('35 g');
-  await expect(page.getByRole('switch',{name:'Dnevnik je potpun'})).not.toBeChecked();
+  await expect(page.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/})).not.toBeChecked();
 
   await selectDate(dates[29]);
   await openNutritionSection(page,'consumption');

@@ -51,7 +51,7 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
   const dialog=page.getByRole('dialog',{name:'Dodaj obrok'});
   const submit=()=>dialog.getByRole('button',{name:'Potvrdi unos',exact:true}).click();
   async function closeDay(){
-    const complete=page.getByRole('switch',{name:'Dnevnik je potpun'});
+    const complete=page.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/});
     await complete.click();
     await expect(complete).toBeChecked();
     await page.getByRole('dialog',{name:'Dnevnik je potpun'}).getByRole('button',{name:'Gotovo'}).click();
@@ -192,7 +192,7 @@ test('seven days reconcile barcode, photo, quick recipes, prepared portions and 
   await edit.getByLabel('Količina · g').fill('75');
   await edit.getByRole('button',{name:'Spremi količinu'}).click();
   await expect(edit).toBeHidden();
-  await expect(page.getByRole('switch',{name:'Dnevnik je potpun'})).not.toBeChecked();
+  await expect(page.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/})).not.toBeChecked();
   await closeDay();
   const totals=[110,110,33,305,122,122,88];
   for(const [index,selected] of days.entries()){

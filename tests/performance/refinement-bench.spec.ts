@@ -32,7 +32,7 @@ for(const mode of ['desktop','mobile','mobile-cpu','slow-network']){
     const before=await metrics(),browserStart=day?await page.evaluate(()=>performance.now()):0,start=performance.now();
     if(!day)await page.goto('/#nutrition-overview',{waitUntil:'commit'});
     else if(scenario==='mutation'){
-     const toggle=page.getByRole('switch',{name:'Dnevnik je potpun'});
+     const toggle=page.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/});
      const checked=await toggle.getAttribute('aria-checked');
      await toggle.click();
      await page.waitForFunction(v=>document.querySelector('button.completion[role=switch]')?.getAttribute('aria-checked')!==v,checked);

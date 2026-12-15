@@ -22,14 +22,14 @@ test('closing a diary confirms only scheduled doses, refreshes totals and never 
   await page.goto('/#nutrition-overview');
   const select=async(date:string)=>{
     await page.locator('#date').fill(date);
-    await page.locator('#date').dispatchEvent('change');
+    await page.locator('#date').blur();
     await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',date);
     await expect(page.locator('.nutrition[aria-busy=false]')).toBeVisible();
   };
   await select(next);
   await expect(page.locator('#supplement-completion-note')).toContainText('„Uzeto” (2)');
   await select(day);
-  const toggle=page.getByRole('switch',{name:'Dnevnik je potpun'});
+  const toggle=page.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/});
   const summary=page.getByRole('dialog',{name:'Dnevnik je potpun'});
   const note=page.locator('#supplement-completion-note');
   await expect(note).toContainText('„Uzeto” (1)');
@@ -45,6 +45,7 @@ test('closing a diary confirms only scheduled doses, refreshes totals and never 
   await expect(summary).toContainText('označeno kao „Uzeto” · 2');
   await summary.getByRole('button',{name:'Gotovo'}).click();
   await expect(toggle).toBeChecked();
+  await expect(toggle).toHaveText('Dnevnik je potpun');
   await expect(note).toHaveCount(0);
   const breakfast=page.getByRole('region',{name:'Doručak',exact:true});
   await breakfast.locator('summary').filter({hasText:'Dodaci prehrani'}).click();
@@ -55,9 +56,19 @@ test('closing a diary confirms only scheduled doses, refreshes totals and never 
   await page.getByRole('tab',{name:'Energija',exact:true}).click();
   await toggle.click();
   await expect(toggle).not.toBeChecked();
+  await expect(toggle).toHaveText('Dnevnik je otvoren');
+  await expect(note).toContainText('„Uzeto” (2)');
+  await expect(breakfast.getByText('Planirano · 1 kaps.',{exact:true})).toBeVisible();
+  await expect(breakfast.getByText(/Na zalihi 8 kaps/)).toBeVisible();
+  const reopened=await get(day);
+  expect(reopened.supplements.map((s:any)=>s.status).sort()).toEqual(['planned','planned','skipped']);
+  expect(reopened.micronutrients.some((m:any)=>m.value==='150')).toBe(false);
+  await select(next);
+  expect((await get(next)).supplements.every((s:any)=>s.bottle.stock==='8')).toBe(true);
+  await select(day);
+  await expect(toggle).toHaveText('Dnevnik je otvoren');
   await toggle.click();
-  await expect(summary).toBeVisible();
-  await expect(summary).not.toContainText('označeno kao');
+  await expect(summary).toContainText('označeno kao „Uzeto” · 2');
   await summary.getByRole('button',{name:'Gotovo'}).click();
   const after=await get(day);
   expect(after.supplements.map((s:any)=>s.status).sort()).toEqual(['skipped','taken','taken']);
