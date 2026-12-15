@@ -59,7 +59,8 @@
  <strong>{missing===0?'Dovoljno parova za usporedbu':missing===1?'Nedostaje još jedan par':'Nedostaju još '+missing+' para'}</strong>
  <p>U paru su dva ranija slična trčanja s različitim unosom. Svako trčanje brojimo samo jednom.</p>
  <div class="scale"><progress max="3" value={Math.min(3,count)} aria-label="Napredak do tri para"></progress>Usporedivi parovi · {count}</div>
- <small>Unos je poznat za {available} od {d.history.length} sličnih trčanja. Za usporedbu trebaju najmanje 3 para.</small>
+ <small>Pregledano · {d.history.length+(d.excluded?.length??0)} ranijih trčanja. Po vrsti, namjeni i duljini odgovara ih {d.history.length}. Poznat unos ima {available}. U parove ulazi {count*2}. Za usporedbu trebaju najmanje 3 para.</small>
+ <small>Ovdje tražimo parove među ranijim trčanjima. Na vrhu uspoređujemo ranija trčanja s odabranim treningom.</small>
  {#if missing}
   {#if next}
    <p>Za trčanje {dateText(next.day)} provjeri {choice.key==='two'?'jedan od dva prethodna dana':'dan prije'}. {labels[next.reason]}. Dopuni samo poznate podatke. To ne jamči novi par.</p>
@@ -69,7 +70,7 @@
  {/if}
  {#if choice.omitted}
   <details class="excluded">
-   <summary>Zašto neka trčanja nisu u paru? · {rows.length}</summary>
+   <summary>Zašto neka trčanja nisu u paru? · izostavljeno {rows.length}</summary>
    {#if rows.length}
     <p>U zadnjih 180 dana pregledano je {rows.length+2*count} ranijih trčanja. Za svaki izostavljeni zapis prikazan je jedan razlog. Najprije biramo slične treninge, zatim tražimo parove prema unosu, tempu i opterećenju.</p>
     <label>Razlog izostavljanja

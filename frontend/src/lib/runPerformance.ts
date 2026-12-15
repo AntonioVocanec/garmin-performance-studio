@@ -9,6 +9,8 @@ export const metrics={
 export type Metric=keyof typeof metrics;
 export type Intake={minute:number;kind:keyof typeof kinds;carbs:number;ml:number};
 export type Local={
+ temperature?:N;humidity?:N;
+ readiness?:{pulse?:number;pace?:number}&Partial<Record<'head'|'temp'|'humidity'|'load'|'carbs'|'sleep'|'climb',{n:number;present:boolean}>>;
  diagnostics?:Diagnostics;
  explanation?:Insight|null;
  activityId:string;day:string;updated?:string|null;duration:N;revision:N;events:Intake[];easy:number[];

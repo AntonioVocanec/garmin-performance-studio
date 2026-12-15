@@ -178,7 +178,7 @@ class History:
         coverage=dict(km=0,pulse=0,power=0,wind=0,intervals=0,series=0,food=0)
         pending=[]
         wind_jobs=[]
-        wind_total=wind_done=wind_deferred=0
+        wind_total=wind_done=wind_deferred=weather_done=both_done=0
         cutoff=str(today-timedelta(days=89))
         for r in reversed(rows):
             if (r['distanceMeters'] or 0)<1000 or not re.fullmatch(r'[1-9][0-9]{0,19}',str(r['id'])):
@@ -196,11 +196,14 @@ class History:
                 coverage['food']+=confirmed(diaries,str(date.fromisoformat(r['date'])-timedelta(days=1))) is not None
             recent=r['date']>=cutoff
             full_wind=sum(x.get('head') is not None for x in data.get('km',[]))>=int(r['distanceMeters']//1000)
+            weather_ready=data.get('temperature') is not None and data.get('humidity') is not None
+            weather_done+=recent and weather_ready
+            both_done+=recent and full_wind and weather_ready
             wind_total+=recent
             wind_done+=recent and full_wind
             if complete(r,data):
                 ready+=1
-                if recent and not full_wind and s.get('wind') is True:
+                if recent and not (full_wind and weather_ready) and s.get('wind') is True:
                     key='wind:'+self.store.path(r,'metrics').stem.split('.')[0]
                     if s['skipped'].get(key,0)>now:
                         wind_deferred+=1
@@ -214,13 +217,28 @@ class History:
             else:
                 pending.append((r,key))
         if fetch:
-            return pending[0] if pending else wind_jobs[0] if wind_jobs else None
+            if pending or not wind_jobs:
+                return pending[0] if pending else None
+            # Fill the most recent workout and its comparable dates first.
+            latest=max((r for r in rows if r.get('distanceMeters') and r['distanceMeters']>=1000
+                        and r['plan']['intent']!='undecided'),key=lambda r:r['date'],default=None)
+            if latest:
+                from .run_patterns import same_task
+                def priority(job):
+                    r=job[0]
+                    if r is latest:
+                        return 2
+                    return int(same_task(latest,r) and latest.get('paceSecondsPerKm') is not None
+                               and r.get('paceSecondsPerKm') is not None
+                               and abs(latest['paceSecondsPerKm']-r['paceSecondsPerKm'])<=6)
+                return max(wind_jobs,key=priority)
+            return wind_jobs[0]
         shared=self.cooldown()
         wait=max(shared,0,int(s['until']-now))
         tasks=len(pending)+len(wind_jobs)
         eta=wait+max(0,tasks-1)*20 if tasks and s['enabled'] else None
         return dict(ok=True,coverage=coverage,eta=eta,wind=s.get('wind') is True,windTotal=wind_total,
-                    windDone=wind_done,windDeferred=wind_deferred,windPending=len(wind_jobs),automatic=bool(s.get('automatic')),
+                    weatherDone=weather_done,bothDone=both_done,windDone=wind_done,windDeferred=wind_deferred,windPending=len(wind_jobs),automatic=bool(s.get('automatic')),
                     priority=bool(self.foreground or self.resume_at>monotonic()),days=s['days'],enabled=s['enabled'],done=ready,partial=partial,
                     deferred=deferred,total=ready+deferred+len(pending),running=self.busy.locked(),
                     wait=wait,limited=bool(shared or s['limited'] and s['until']>now),
@@ -264,8 +282,10 @@ class History:
                     self.wind_load(row)
                     if not self.wind_allowed():
                         return 20
-                    km=self.store.read(row).get('km',[])
-                    success=sum(x.get('head') is not None for x in km)>=int(row['distanceMeters']//1000)
+                    saved=self.store.read(row)
+                    km=saved.get('km',[])
+                    success=(sum(x.get('head') is not None for x in km)>=int(row['distanceMeters']//1000)
+                             and saved.get('temperature') is not None and saved.get('humidity') is not None)
                 else:
                     self.load(row)
                     success=complete(row,self.store.read(row))

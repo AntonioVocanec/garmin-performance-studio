@@ -59,7 +59,7 @@ def measure_work(data):
     return value('pace'),value('pulse')
 
 
-def explain(anchor,prior,store,food,loads,sleep):
+def explain(anchor,prior,store,food,loads,sleep,*,readiness=None):
     is_series=anchor['plan']['intent']=='intervals'
     data=store.read(anchor)
     def sample(r,local):
@@ -70,6 +70,7 @@ def explain(anchor,prior,store,food,loads,sleep):
         pace,pulse=measure_work(local) if is_series else (r.get('paceSecondsPerKm'),r.get('avgHeartRate'))
         climb=finite(r.get('elevationGain'))
         return dict(date=r['date'],pace=finite(pace),pulse=finite(pulse),head=headwind(local,km),
+                    temp=finite(local.get('temperature')),humidity=finite(local.get('humidity')),
                     climb=climb/km if km and climb is not None else None,
                     load=loads.get(yesterday,{}).get('load'),sleep=sleep.get(r['date']),
                     carbs=intake.get('carbs') if valid else None)
@@ -95,6 +96,8 @@ def explain(anchor,prior,store,food,loads,sleep):
     for metric,match,tol,floor in [('pulse','pace',6,4),('pace','pulse',3,6)]:
         peers=[r for r in sources.values() if abs(a[match]-r[match])<=tol]
         center=spread(r[metric] for r in peers)
+        if readiness is not None:
+            readiness[metric]=center['n']
         if center['n']<3:
             continue
         gap=a[metric]-center['center']
@@ -107,15 +110,18 @@ def explain(anchor,prior,store,food,loads,sleep):
     key=main['key']
     factors=[]
     comparisons={}
-    for name,direction,floor in [('head',1,3),('climb',1,2),('load',1,15),('sleep',-1,30),('carbs',-1,25)]:
+    for name,direction,floor in [('head',1,3),('climb',1,2),('load',1,15),('sleep',-1,30),
+                                 ('carbs',-1,25),('temp',0,4),('humidity',0,10)]:
         available=[sources[d] for d in main['dates'] if sources[d][name] is not None]
+        if readiness is not None:
+            readiness[name]=dict(n=len(available),present=a[name] is not None)
         if len(available)<3 or a[name] is None:
             continue
         center=median(r[name] for r in available)
         diff=(a[name]-center)*direction
         scale=max(floor,1.5*median(abs(r[name]-center) for r in available))
         comparisons[name]=dict(current=a[name],center=center,n=len(available),threshold=scale)
-        if diff<scale:
+        if not direction or diff<scale:
             continue
         raised=[r[key] for r in available if (r[name]-center)*direction>=scale]
         base=[r[key] for r in available if (r[name]-center)*direction<=0]
@@ -129,7 +135,7 @@ def explain(anchor,prior,store,food,loads,sleep):
                 and any(r['delta']<=-r['threshold'] for r in result))
 
 
-def insight(db,anchor,prior,store,*,inputs=None):
+def insight(db,anchor,prior,store,*,inputs=None,readiness=None):
     if not anchor.get('distanceMeters') or anchor['plan']['intent']=='undecided':
         return None
     end=date.fromisoformat(anchor['date'])
@@ -138,7 +144,7 @@ def insight(db,anchor,prior,store,*,inputs=None):
     sleep={day:v/60 for day,v in db.execute("""SELECT observation_date,value FROM health_observations
         WHERE metric='sleepSeconds' AND observation_date BETWEEN ? AND ?""",(str(first),str(end)))
         if finite(v) and v>0}
-    return explain(anchor,prior,store,food,loads,sleep)
+    return explain(anchor,prior,store,food,loads,sleep,readiness=readiness)
 
 
 def valid_pair(pace,pulse):

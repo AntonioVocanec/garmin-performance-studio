@@ -2,7 +2,7 @@
  import {onMount} from 'svelte';
  import {analytics} from '../lib/analyticsApi';
  const fields:Record<string,string>={km:'Puni kilometri',pulse:'Puls',power:'Snaga',wind:'Vjetar',series:'Intervali s poznatim zadacima',food:'Potvrđeni ugljikohidrati dan prije'};
- type State={wind?:boolean;windDone?:number;windTotal?:number;windDeferred?:number;windPending?:number;coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
+ type State={wind?:boolean;weatherDone?:number;bothDone?:number;windDone?:number;windTotal?:number;windDeferred?:number;windPending?:number;coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
  let current=$state<State|null>(null),span=$state(90),busy=$state(false),failed=$state(false);
  let active=true;
  async function sync(action?:'start'|'pause'|'retry'|'auto'|'wind'){
@@ -55,9 +55,12 @@
  {/if}
  {#if current?.wind!=null}
   <h4>Vjetar na ruti · {current.windDone}/{current.windTotal} trčanja u 90 dana</h4>
-  <small>Ako uključiš dohvat, poslužitelj će s Garmina pročitati rutu. Open-Meteu šalje samo datum i područje zaokruženo na 0,1°. U arhivu sprema procjenu vjetra po kilometru. GPS trag ostaje privatan.</small>
+  {#if current.weatherDone!=null}
+   <small>Temperatura i vlaga · {current.weatherDone}/{current.windTotal}. Prednost imaju zadnji trening i trčanja sličnog tempa i duljine.</small>
+  {/if}
+  <small>Ako uključiš dohvat, poslužitelj će s Garmina pročitati rutu. Open-Meteu šalje samo datum i područje zaokruženo na 0,1°. U arhivu sprema procjenu vjetra po kilometru te temperaturu i vlagu za trening. GPS trag ostaje privatan.</small>
   <button class="btn" aria-pressed={current.wind} disabled={busy} onclick={()=>sync('wind')}>{current.wind?'Isključi':'Uključi'} dohvat vjetra za 90 dana</button>
-  {#if current.wind}<small>{current.enabled?'Čeka osnovna mjerenja '+((current.windTotal??0)-(current.windDone??0)-(current.windPending??0)-(current.windDeferred??0))+' · na čekanju '+current.windPending+' · odgođeno '+current.windDeferred+'.':'Pokreni popunjavanje arhive za nastavak.'} Isključivanje čuva spremljene procjene vjetra.</small>{/if}
+  {#if current.wind}<small>{current.enabled?'Čeka osnovna mjerenja '+((current.windTotal??0)-(current.bothDone??current.windDone??0)-(current.windPending??0)-(current.windDeferred??0))+' · na čekanju '+current.windPending+' · odgođeno '+current.windDeferred+'.':'Pokreni popunjavanje arhive za nastavak.'} Isključivanje čuva spremljene procjene vjetra.</small>{/if}
  {/if}
  {#if current?.automatic!=null}
   <div><button class="btn" aria-pressed={current.automatic} disabled={busy} onclick={()=>sync('auto')}>Automatsko spremanje procjena · {current.automatic?'uključeno':'isključeno'}</button></div>

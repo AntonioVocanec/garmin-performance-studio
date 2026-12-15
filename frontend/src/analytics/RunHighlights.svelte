@@ -5,15 +5,16 @@
  import type {LoadWindow} from '../lib/runStability';
  import type {SharedConditions} from './RunConditions.svelte';
 
- let {local,context,loads,insight}:{
+ let {local,context,loads,insight,children,archiveOnly,preferred,openDiary,intent}:{
+  children:Snippet;archiveOnly:boolean;preferred:string;openDiary:(d:string)=>void;intent:string;
   local:Local;context:Context;loads?:LoadWindow[];insight:SharedConditions|null
  }=$props();
  let open=$state(false);
- type Row={label:string;value:string;note:string;score:number};
+ type Row={label:string;value:string;note:string;score:number;direction:number;weather:boolean};
  const rows=$derived.by(()=>{
   const list:Row[]=[];
-  function add(label:string,value='Nema podatka',note='',score=0){
-   list.push({label,value,note,score});
+  function add(label:string,value='Nema podatka',note='',score=0,direction=0,weather=false){
+   list.push({label,value,note,score,direction,weather});
   }
   for(const [key,label,unit,minWidth] of [
    ['sleepSeconds','San','',1800],['hrv','Varijabilnost pulsa (HRV)',' ms',5],['restingHeartRate','Puls u mirovanju',' bpm',3]
@@ -33,9 +34,12 @@
     continue;
    }
    const gap=Math.max(low-r.current,r.current-high);
+   // Suppress marginal crossings of the personal band in the headline.
+   if(gap<minWidth/2){add(label,text);continue}
    const phrase=key==='sleepSeconds'?(r.current>high?'San je trajao dulje':'San je trajao kraće'):
     (key==='hrv'?'Varijabilnost pulsa tijekom noći bila je ':label+' bio je ')+ (key==='hrv'?(r.current>high?'viša':'niža'):(r.current>high?'viši':'niži'));
-   add(label,text,gap>0?phrase+' nego inače.':'',gap>0?1+gap/Math.max(minWidth,high-low):0);
+   add(label,text,gap>0?phrase+' nego inače.':'',gap>0?1+gap/Math.max(minWidth,high-low):0,
+    key==='restingHeartRate'?(r.current>high?1:0):r.current<low?1:0);
   }
   const prior=context?.previousTraining;
   const wind=insight?.head,up=insight?.ascent;
@@ -51,43 +55,123 @@
     add(label,fallback==null?undefined:fallback+' · bez usporedbe');continue;
    }
    const delta=c.current-c.center,ratio=Math.abs(delta)/c.threshold;
-   const action=key==='head'?'Vjetar je bio više '+(delta>0?'u prsa':'u leđa'):
+   const action=key==='head'?(delta>0?'Čeoni vjetar bio je jači':'Čeoni vjetar bio je slabiji'):
      label+(key==='load'?' bilo je ':' bio je ')+(delta>0?above:below);
    add(label,fmt(c.current)+unit+' · obično '+fmt(c.center)+unit+' ('+c.n+' datuma)'+
     (key==='head'?' · po kilometrima, minus znači u leđa':''),
-    ratio>=1?action+' nego na sličnim trčanjima.':'',ratio>=1?ratio:0);
+    ratio>=1?action+' nego na sličnim trčanjima.':'',ratio>=1?ratio:0,Math.sign(delta)*(key==='carbs'?-1:1),key==='head'||key==='climb');
   }
-  const weather=[insight?.temp==null?'':fmt(insight.temp)+' °C',insight?.humidity==null?'':'vlaga '+fmt(insight.humidity)+' %'];
-  add('Vrijeme',weather.filter(Boolean).join(' · ')||undefined);
+  for(const [key,label,unit,value] of [
+    ['temp','Temperatura',' °C',insight?.temp??local.temperature],
+    ['humidity','Vlaga',' %',insight?.humidity??local.humidity]
+  ] as const){
+   const c=local.explanation?.comparisons?.[key];
+   const v=value??c?.current;
+   const note=c&&c.n>=3?' · obično '+fmt(c.center)+unit+' ('+c.n+' datuma)':' · bez usporedbe';
+   add(label,v==null?undefined:fmt(v)+unit+note,'',0,0,true);
+  }
   return list.sort((a,b)=>b.score-a.score);
  });
- const top=$derived(rows.filter(r=>r.score>0).slice(0,2));
+ import RunReadiness from './RunReadiness.svelte';
+ import {pace} from '../lib/runPerformance';
+ import type {Snippet} from 'svelte';
+ const main=$derived(local.explanation?.main);
+ const hard=$derived(main&&main.delta>=main.threshold&&!local.explanation?.conflict);
+ const signals=$derived(rows.filter(r=>r.score>0));
+ const unusual=$derived(signals.find(r=>r.score===Infinity));
+ const support=$derived(signals.filter(r=>r.direction===1&&r.score!==Infinity));
+ const against=$derived(signals.filter(r=>r.direction===-1));
+ const highlighted=$derived(hard?[unusual??support[0],against[0]??(unusual?support[0]:support[1])].filter((r):r is Row=>!!r):signals.slice(0,2));
+ const objections=$derived(against.map(row=>({
+  'Opterećenje dan prije':'Veće opterećenje dan prije · zabilježeno je manje nego inače.',
+  'Unos UH dan prije':'Manji unos ugljikohidrata · unos je bio veći nego prije sličnih trčanja.',
+  'Čeoni vjetar':'Jači vjetar u prsa · čeoni vjetar bio je slabiji nego inače.',
+  'Uspon':'Zahtjevniji uspon · bilo je manje uspona po kilometru.'
+ } as Record<string,string>)[row.label]??row.note));
+ const order=$derived.by(()=>{
+  const options=['context','readiness'];
+  if(local.work.length&&intent==='intervals')options.push('laps');
+  const first=preferred==='Dionice'?'laps':preferred==='Prehrana'||preferred==='Puls i tempo'?'readiness':'context';
+  return options.sort((a,b)=>Number(b===first)-Number(a===first));
+ });
+ const loading=$derived(loads?.filter(l=>[24,48,72].includes(l.hours))??[]);
+ const weatherFirst=$derived(preferred==='Uvjeti');
+ const ordered=$derived(weatherFirst?[...rows].sort((a,b)=>Number(b.weather)-Number(a.weather)):rows);
+ let proof=$state(false),laps=$state(false);
 </script>
-<div class="highlights">
- {#if top.length}
-  <p><strong>Što odskače?</strong> {top.map(r=>r.note).join(' ')} To ne dokazuje uzrok.</p>
+<div class="standout">
+ {#if highlighted.length}
+  <strong>Što odskače?</strong> {highlighted.map(r=>r.note).join(' ')}
+  {#if hard&&!support.length}Uzrok ostaje nejasan.{:else}To ne dokazuje uzrok.{/if}
+ {:else if signals.length}
+  {signals[0].note} To ne dokazuje uzrok.
  {:else}
-  <p>{rows.some(r=>r.value.includes('obično'))?'U podacima koje možemo usporediti nema većih odstupanja.':'Za usporedbu oporavka i uvjeta još nema dovoljno podataka.'}</p>
- {/if}
- <button aria-expanded={open} onclick={()=>open=!open}>Kako se razlikuju san, opterećenje i uvjeti? <span aria-hidden="true">{open?'−':'+'}</span></button>
- {#if open}
-  {#each rows as row}
-   <div class:marked={row.score>0}><b>{row.label}</b> {row.value}</div>
-  {/each}
-  {#if loads?.length}
-   <div><b>Opterećenje prije starta</b>
-   {loads.map(x=>x.hours+' h · '+(x.load==null?'nepotpuno':fmt(x.load))).join(' / ')}. Razdoblja se preklapaju.</div>
-  {/if}
-  <small>San, varijabilnost pulsa (HRV) i puls u mirovanju uspoređujemo s osobnim rasponom iz prethodnih 28 dana.
-   Za ostale usporedbe trebaju barem tri slična ranija trčanja. Ističemo najveća odstupanja u odnosu na uobičajene promjene. Temperatura i vlaga služe za opis uvjeta.</small>
+  {rows.some(r=>r.value.includes('obično'))?'U podacima koje možemo usporediti nema većih odstupanja.':'Za usporedbu oporavka i uvjeta još nema dovoljno podataka.'}
  {/if}
 </div>
+{@render children()}
+<div class="more">
+ {#if preferred&&!(preferred==='Dionice'&&!order.includes('laps'))}<small>Prvo prema tvojim ocjenama · {preferred}</small>{/if}
+ {#each order as section (section)}
+  {#if section==='context'}
+   <div class="highlights">
+    <button aria-expanded={open} onclick={()=>open=!open}><span class="ctx">{#if weatherFirst}{'Uvjeti · '}{/if}Kako se razlikuju san, opterećenje i uvjeti?
+     {#if loading.length&&!open}<span class="load">Prije starta · {loading.map(x=>x.hours+'\u00a0h '+(x.load==null?'—':fmt(x.load))).join(' · ')}</span>{/if}
+    </span> <span aria-hidden="true">{open?'−':'+'}</span></button>
+    {#if open}
+     {#if hard}
+      <div class="evidence-note">
+       <b>Što se podudara s {main?.key==='pulse'?'višim pulsom':'sporijim tempom'}?</b>
+       {support.length?support.map(r=>r.note).join(' '):'Među usporedivim podacima nema jasnog objašnjenja.'}
+       {#if against.length}
+        <b>Što podaci ne podupiru?</b>
+        {#each objections as reason}<p>{reason}</p>{/each}
+       {/if}
+       <small>Ovo su razlike koje vrijedi provjeriti. Ne znamo koliki je utjecaj pojedinog čimbenika.</small>
+      </div>
+     {/if}
+     {#if loading.length}
+      <div><b>Opterećenje prije starta</b>
+      {loading.map(x=>x.hours+'\u00a0h · '+(x.load==null?'nepotpuno':fmt(x.load))).join(' / ')}. Razdoblja se preklapaju.</div>
+     {/if}
+     {#each ordered as row}
+      <div class:marked={row.score>0}><b>{row.label}</b> {row.value}</div>
+     {/each}
+     <small>San, varijabilnost pulsa (HRV) i puls u mirovanju uspoređujemo s osobnim rasponom iz prethodnih 28 dana.
+      Ostale usporedbe traže barem tri slična ranija trčanja. Ističemo odstupanja prema veličini u odnosu na uobičajene promjene. Procjene temperature i vlage opisuju uvjete.</small>
+    {/if}
+   </div>
+  {:else if section==='readiness'}
+   <button aria-expanded={proof} onclick={()=>proof=!proof}>{#if preferred==='Prehrana'||preferred==='Puls i tempo'}{preferred+' · '}{/if}Koje su usporedbe spremne? <span aria-hidden="true">{proof?'−':'+'}</span></button>
+   {#if proof}<RunReadiness {local} {openDiary} {intent} foodFirst={preferred==='Prehrana'}/>{/if}
+  {:else}
+   <div class="archive-preview">
+    <button aria-expanded={laps} onclick={()=>laps=!laps}>Spremljene dionice · {local.work.length}{#if archiveOnly} · iz arhive{/if}<span aria-hidden="true">{laps?'−':'+'}</span></button>
+    {#if laps}
+     <small>{archiveOnly?'Prikazujem zadnja potvrđena mjerenja iz arhive.':'Cilj i izvedba iz lokalne arhive.'} Kvačica vrijedi za tempo unutar ±5 s/km od cilja.{#if local.easy.length}{' '}Uključene su i lakše dionice.{/if}</small>
+     {#each local.work as lap}
+      <div class="lap"><b>#{lap.number}{local.easy.includes(lap.number)?' · lakše':''}</b>
+       <span>{pace(lap.pace)} min/km · cilj {pace(lap.target)} min/km<br/>{lap.pulse==null?'Nema pulsa':fmt(lap.pulse)+' otkucaja/min'}</span>
+      </div>
+     {/each}
+    {/if}
+   </div>
+  {/if}
+ {/each}
+</div>
 <style>
- .highlights{font-size:.92rem;line-height:1.45;overflow-wrap:anywhere}
- p{margin:.4rem 0 0}
+ .standout,.more{font-size:.92rem;line-height:1.45;overflow-wrap:anywhere}
+ .standout,.more{margin-top:.4rem}
  strong,.marked b{color:var(--mint)}
- button{display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;width:100%;padding:.4rem 0;white-space:normal;min-height:44px;background:transparent;border:0;color:var(--cyan);cursor:pointer}
- button span{font-size:1.2rem}
- .highlights div,small{display:block;color:var(--muted);padding:.4rem 0;border-top:1px solid var(--line)}
+ button{display:flex;align-items:center;justify-content:space-between;gap:.5rem;text-align:left;width:100%;padding:.4rem 0;white-space:normal;min-height:44px;background:transparent;border:0;border-top:1px solid var(--line);color:var(--cyan);cursor:pointer}
+ button span[aria-hidden]{font-size:1.2rem}
+ .ctx{text-align:left}
+ .load{display:block;color:var(--muted);font-size:.85rem;margin:.18rem 0}
+ .highlights div,small,.lap{display:block;color:var(--muted);padding:.4rem 0;border-top:1px solid var(--line)}
  b{color:var(--text);margin-right:.4rem}
+ .lap{display:flex;justify-content:space-between;flex-wrap:wrap}
+ .evidence-note p{margin:.35rem 0}
+ .evidence-note b{display:block;margin:.4rem 0}
+ .highlights .evidence-note{border-left:2px solid var(--cyan);padding:.2rem .7rem .4rem;background:#49dca908}
+ .evidence-note small{border:0}
 </style>

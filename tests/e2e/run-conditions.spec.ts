@@ -93,7 +93,7 @@ function conditions(activityId:string){
   };
 }
 
-async function openRuns(page:Page,respond:(route:Route,id:string)=>Promise<void>){
+async function openRuns(page:Page,respond:(route:Route,id:string)=>Promise<void>,archived=false){
   const date='2026-10-31';
   await page.clock.setFixedTime(new Date(date+'T09:00:00Z'));
   await mockDashboardApi(page);
@@ -106,6 +106,7 @@ async function openRuns(page:Page,respond:(route:Route,id:string)=>Promise<void>
     ['304','indoor_running'],['bad-id','running'],['123456789012345678901','running']];
   const workouts=runs.map(([id,type])=>({
     run:{id,type,date,name:'Trčanje '+id,isRun:true,paceSecondsPerKm:312,avgHeartRate:139,rpe:null},
+    ...(archived?{precedingLoad:[{hours:24,count:0,load:0},{hours:48,count:null,load:null}],run:{id,type,date,name:'Trčanje '+id,isRun:true,paceSecondsPerKm:312,avgHeartRate:139,rpe:null,plan:{intent:'intervals',status:'matched',blocks:[]}}}:{}),
     groups:[],mixed:false,verdict:'unavailable',
   }));
   await page.route('**/api/analytics/training-nutrition?**',route=>route.fulfill({json:{
@@ -308,7 +309,7 @@ for(const scenario of ['steady','intervals','mixed']){
   const explanation={comparisons:{load:{current:0,center:60,threshold:15,n:5},climb:{current:9,center:6,threshold:2,n:3}},
     main:{key:'pulse',delta:9,threshold:4,n:6,center:130,low:128,high:132,dates:[]},factors:[],intervals:!!work.length};
   await page.route('**/api/analytics/run-local?**',route=>route.fulfill({json:{
-    ok:true,day,activityId:'301',km:[],events:[],revision:0,work:[],duration:1700,explanation,
+    ok:true,day,activityId:'301',km:[],events:[],revision:0,work:[],duration:1700,explanation,readiness:{pulse:6,pace:1,temp:{present:true,n:2},head:{present:false,n:0}},
     fatigue:{tested:4,event:null,changes:[]},diagnostics:{current,history:[],parts:[],work,groups,contrasts}
   }}));
   const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
@@ -316,10 +317,15 @@ for(const scenario of ['steady','intervals','mixed']){
   await expect(summary.locator('.reference')).toContainText('Na današnjem trčanju puls je bio 9 otkucaja/min viši');
   await expect(summary.locator('.carbs')).toContainText('dan prije · 0 g');
   if(scenario==='steady'){
-   await expect(summary.locator('.highlights')).toContainText('Opterećenje dan prije bilo je manje');
+   await expect(summary.locator('.standout')).toContainText('Opterećenje dan prije bilo je manje');
    await summary.getByRole('button',{name:/Kako se razlikuju/}).press('Enter');
    await expect(summary.locator('.highlights')).toContainText('0 · obično 60');
    await expect(summary.locator('.highlights')).toContainText('9 m/km');
+   await expect(summary.locator('.highlights')).toContainText('Što podaci ne podupiru?');
+   await summary.getByRole('button',{name:/Koje su usporedbe/}).click();
+   await expect(summary.locator('.readiness-panel')).toContainText('Temperatura · 2 od 3');
+   await expect(summary.locator('.readiness-panel')).toContainText('Nedostaje još jedan par');
+   await expect(summary.locator('.readiness-panel')).toContainText('Puls pri sličnom tempu · Dostupno · 6');
    await expect(summary.locator('.lead')).toContainText('Tijekom ovog trčanja');
    await expect(summary.locator('.carbs')).toContainText('Dostupno je 2 od 3');
   }else if(scenario==='mixed'){
@@ -477,4 +483,37 @@ test('feedback sync needs consent and handles another device changing its rating
   expect(answers).toEqual({});
   await button('Isključi sinkronizaciju').click();
   await expect(box.locator('summary')).toContainText('Da');
+});
+
+test('saved laps, load and personal order are available without the watch',async({page})=>{
+  const day='2026-10-31';
+  const current={day,diary:'2026-10-30',second:'2026-10-29',carbs:null,two:null,during:null};
+  const contrasts=[{key:'carbs',outcome:'pulse',pairs:[],delta:null}];
+  await page.setViewportSize({width:320,height:800});
+  await page.addInitScript(()=>localStorage.setItem('gps.run.feedback.v1',JSON.stringify({
+    11:{day:'2026-10-01',rating:'Da',reason:'Dionice'},
+    12:{day:'2026-10-03',rating:'Da',reason:'Dionice'},
+    13:{day:'2026-11-02',rating:'Da',reason:'Prehrana'},
+    14:{day:'2026-11-03',rating:'Da',reason:'Prehrana'}
+  })));
+  await page.route('**/api/analytics/run-review?**',r=>r.abort());
+  await page.route('**/api/analytics/run-local?**',r=>r.fulfill({json:{
+    ok:true,activityId:'301',day,events:[],km:[],revision:0,work:[{number:1,pace:240,pulse:149,target:245}],easy:[],duration:1700,
+    diagnostics:{current,history:[],parts:[],work:[],groups:[],contrasts}
+  }}));
+  const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}),true);
+  const root=panel.locator('.diagnostics');
+  const first=root.locator('.more button').first();
+  await expect(first).toContainText('Spremljene dionice');
+  await first.click();
+  await expect(root.locator('.archive-preview')).toContainText('4:00 min/km · cilj 4:05 min/km');
+  await expect(root.locator('.load')).toContainText('24 h 0 · 48 h —');
+  await root.locator('.feedback summary').click();
+  await root.getByLabel('Prilagodi redoslijed',{exact:false}).uncheck();
+  await expect(first).toContainText('Kako se razlikuju');
+  await page.reload();
+  await expect(first).toContainText('Kako se razlikuju');
+  await first.click();
+  await expect(root.locator('.highlights')).toContainText('48 h · nepotpuno');
+  expect(await root.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
 });

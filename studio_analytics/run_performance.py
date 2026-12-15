@@ -106,6 +106,7 @@ def detail(run, store):
     if (f:=fatigue(run,data)):
         f['changes']=[c for c in f['changes'] if c['key'] in LIMITS]
     return dict(ok=True,activityId=run['id'],day=run['date'],km=data.get('km',[]),
+                temperature=data.get('temperature'),humidity=data.get('humidity'),
                 duration=data.get('elapsed') or run['durationSeconds'],updated=data.get('updated'),
                 work=data.get('work',[]),easy=data.get('easy',[]),fatigue=f,
                 revision=log.get('revision',0) if log is not None else None,
@@ -318,8 +319,9 @@ def register_performance(router,core,sections):
                 inputs = (_diaries(db,day-180*DAY,day), daily_loads(db,day-181*DAY,day-DAY))
                 snapshot = _RunSnapshot(store)
                 run['diagnostics']=report(db,run,rows,snapshot,inputs=inputs)
-                run['explanation']=patterns.insight(db,run,rows,snapshot,inputs=inputs)
-                run['localDetail']=detail(run,snapshot)
+                readiness={}
+                run['explanation']=patterns.insight(db,run,rows,snapshot,inputs=inputs,readiness=readiness)
+                run['localDetail']=dict(detail(run,snapshot),readiness=readiness)
         if not run:
             raise HTTPException(404,'Trčanje nije pronađeno.')
         return run
@@ -413,7 +415,11 @@ def register_performance(router,core,sections):
         if source.get('limited'):
             raise HTTPException(429,'Garmin privremeno ograničava dohvat.')
         if source.get('legs') and history.wind_allowed():
-            store.wind(run,source,_projected_wind(source))
+            weather={}
+            values=_projected_wind(source,weather=weather)
+            if history.wind_allowed():
+                store.wind(run,source,values)
+                store.weather(run,weather)
 
     history.wind_load=wind_load
 

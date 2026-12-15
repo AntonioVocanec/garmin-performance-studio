@@ -2,7 +2,15 @@
  import {onMount} from 'svelte';
  import checkUrl from './runner-check.html?url&no-inline';
  import {dateText} from '../lib/runPerformance';
- let {activityId,day}:{activityId:string;day:string}=$props();
+ let {activityId,day,preferred=$bindable('')}:{activityId:string;day:string;preferred?:string}=$props();
+ const orderKey='gps.run.feedback.order.v1';
+ let adapt=$state(true);
+ function personalize(enabled:boolean){
+  try{
+   localStorage.setItem(orderKey,enabled?'1':'0');
+   adapt=enabled;
+  }catch{message='Redoslijed nije spremljen.'}
+ }
  const syncKey='gps.run.feedback.sync.v1',endpoint='/api/analytics/run-feedback';
  const key='gps.run.feedback.v1';
  const ratings=['Da','Djelomično','Ne'];
@@ -16,11 +24,22 @@
  let message=$state(''),failed=$state(false);
  const saved=$derived(answers[activityId]);
  const totals=$derived(Object.values(answers));
+ // Only dated, helpful answers from prior days influence presentation.
+ const favorite=$derived.by(()=>{
+  const scores=new Map<string,number>();
+  for(const [id,a] of timeline){
+   if(id===activityId||!a.day||a.day>=day||a.rating!=='Da'||!a.reason||a.reason==='Nešto drugo')continue;
+   scores.set(a.reason,(scores.get(a.reason)??0)+1);
+  }
+  const [first,second]=[...scores.entries()].sort((a,b)=>b[1]-a[1]);
+  return first&&first[1]>=2&&first[1]>(second?.[1]??0)?first[0]:'';
+ });
+ $effect(()=>{preferred=adapt&&!failed?favorite:''});
  function read(){
   const raw=JSON.parse(localStorage.getItem(key)??'{}');
   return Object.fromEntries(Object.entries(raw).filter(([id,value])=>{
    const a=value as Answer;
-   return /^\d+$/.test(id)&&a&&ratings.includes(a.rating)&&(!a.reason||reasons.includes(a.reason));
+   return /^\d{1,20}$/.test(id)&&a&&(a.day==null||typeof a.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(a.day))&&ratings.includes(a.rating)&&(!a.reason||reasons.includes(a.reason));
   })) as Record<string,Answer>;
  }
  let serial=0;
@@ -52,6 +71,7 @@
  function refresh(){
   ++serial;busy=false;message='';
   try{
+   adapt=localStorage.getItem(orderKey)!=='0';
    local=read();
    sync=localStorage.getItem(syncKey)==='1';
    if(sync)void exchange();
@@ -69,7 +89,7 @@
  onMount(()=>{
   refresh();
   function update(e:StorageEvent){
-   if(e.key===syncKey||e.key===null||e.key===key&&!sync)refresh();
+   if(e.key===orderKey||e.key===syncKey||e.key===null||e.key===key&&!sync)refresh();
   }
   function focus(){if(sync&&!busy)void exchange()}
   window.addEventListener('storage',update);
@@ -123,6 +143,8 @@
    {#if unclear}<small>Ostalo nejasno · {reason} ({unclear})</small>{/if}
   {/each}
  {/if}
+ <label class="personalize"><input type="checkbox" checked={adapt} onchange={e=>personalize(e.currentTarget.checked)}/> Prilagodi redoslijed detalja na ovom uređaju</label>
+ <small aria-live="polite">{!adapt?'Prilagodba je isključena. Prikazujem standardni redoslijed.':preferred?'Kad je dostupna, prvo prikazujem temu „'+preferred+'”.':'Najkorisnija tema ide prva kad je odabereš uz „Da” na barem dva ranija trčanja i češće od ostalih.'} Rezultati i upozorenja ostaju isti.</small>
  {#if totals.length}
   <button class="btn" aria-expanded={history} onclick={()=>history=!history}>Povijest ocjena</button>
   {#if history}
@@ -158,6 +180,8 @@
  small{display:block;color:var(--muted);font-size:.86rem}
  div{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
  label{display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem;margin-bottom:.6rem}
+ .personalize{grid-template-columns:auto minmax(0,1fr);align-items:center;min-height:44px;margin:.3rem 0}
+ .personalize input{width:1.15rem;min-height:1.15rem;height:1.15rem;accent-color:var(--cyan)}
  ol{padding-left:1.4rem;max-height:14rem;overflow:auto}
  button{white-space:normal}
  select,button{min-width:0;max-width:100%;min-height:44px}

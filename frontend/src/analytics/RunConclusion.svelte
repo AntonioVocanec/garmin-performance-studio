@@ -64,7 +64,7 @@
      if(current&&current!==previous?.series)return;
      if(current&&result.series&&result.food){
        const lostPlan=current.protocol&&!result.series.protocol&&result.series.planState!=='mismatch';
-       const lostPulse=current.chartState==='ready'&&result.series.chartState==='limited'&&shape(current)===shape(result.series);
+       const lostPulse=current.chartState==='ready'&&['limited','timeout','busy','unavailable','stale'].includes(result.series.chartState??'')&&shape(current)===shape(result.series);
        if(lostPlan||lostPulse){retain(result);return}
        if(shape(current)!==shape(result.series)){version++;replaced=true}
        else replaced=false;
@@ -171,7 +171,7 @@
  {#if !review?.series&&(!current?.diagnostics||targets.length||run.plan?.intent==='undecided')}<h3>{title}</h3>{/if}
  {#if slow}<small role="status">Još čekam dionice sa sata. Ostale podatke možeš pregledati odmah.</small>{/if}
  {#if current?.diagnostics}
-  {#key id}<RunDiagnostics context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
+  {#key id}<RunDiagnostics archiveOnly={loading||failed||stale||!review?.series||review.series.planState!=='ready'||review.series.chartState!=='ready'} context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
  {/if}
  {#if targets.length===1&&!review?.series&&!current?.diagnostics?.parts.some(b=>b.eased)}
   {@const t=targets[0]}
@@ -194,7 +194,7 @@
  {#if review?.drift}
   {@const d=review.drift}
   <details class="drift">
-   <summary>Promjena tijekom trčanja · {d.valid}/{d.total} km s mjerenjima</summary>
+   <summary>Promjena tijekom trčanja · {d.valid}/{d.total} punih km nakon prvog kilometra</summary>
    {#if d.event}
     {@const e=d.event}
     <p>{e.start}. – {e.end}. km prema {e.base}. i {e.base+1}. km · puls {signed(e.pulse)} bpm, tempo {signed(e.pace)} s/km, uspon {signed(e.ascent)} m/km.</p>

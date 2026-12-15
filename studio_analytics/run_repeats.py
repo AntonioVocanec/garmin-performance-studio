@@ -1,6 +1,8 @@
 """Join measured laps to an ordered workout. No classification by observed speed."""
 from collections import OrderedDict, namedtuple
 from secrets import token_hex
+from hashlib import sha256
+import json
 from time import monotonic
 from statistics import median
 from .health import finite
@@ -363,6 +365,28 @@ def pulse_coverage(samples, row):
     return round(covered/(end-start),3)
 
 
+def _archived_plan(reader,run,rows):
+    """Reuse only an identified plan matching the entire current lap sequence."""
+    if not hasattr(getattr(reader,'local',None),'read') or run.get('intent')!='intervals':
+        return False
+    saved=reader.local.read(run)
+    steps=saved.get('steps') or []
+    work=saved.get('work') or []
+    actual=[r for r in rows if r['kind']=='active']
+    if not steps or not work or len(work)!=len(actual) or len(steps)!=len(rows):
+        return False
+    if not all(isinstance(s,list) and len(s)==4 and s[1] in ('TIME','DISTANCE')
+               and finite(s[2]) and s[2]>0 and (s[3] is None or finite(s[3])) for s in steps):
+        return False
+    signature=[s for s in steps if s[0] not in ('warmup','cooldown')]
+    if sha256(json.dumps(signature).encode()).hexdigest()!=saved.get('protocol'):
+        return False
+    if any((w.get('seconds'),w.get('meters'))!=(r['seconds'],round(r['endMeters']-r['startMeters'],2))
+           for w,r in zip(work,actual)):
+        return False
+    return resolve(rows,steps)
+
+
 def read_series(reader, run, rows, *, with_recovery=False, reference=None, remember=False):
     if len(rows)<2 or sum(r['kind']=='active' for r in rows)<2:
         return None
@@ -372,6 +396,9 @@ def read_series(reader, run, rows, *, with_recovery=False, reference=None, remem
     begin = monotonic()
     if hasattr(reader,'paths'):
         plan_state, plan_wait = _plan(reader, run, rows)
+    if (remember and reference is None and plan_state in ('timeout','busy','unavailable','limited','stale')
+            and _archived_plan(reader,run,rows)):
+        plan_state='archived'
     planned = monotonic()
     if reference is not None:
         preview = series(rows)

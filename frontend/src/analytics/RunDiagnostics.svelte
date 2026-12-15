@@ -6,8 +6,9 @@
  import RunFeedback from './RunFeedback.svelte';
  import {nutritionApi} from '../lib/nutritionApi';
  import {pace,dateText,diff,metrics,names,type Local,type Diagnostics,type Metric,type N} from '../lib/runPerformance';
- let {context,loads,insight,intake,local,inspect,openDiary,showLap,intent}:{
-  context:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
+ let preferred=$state('');
+ let {archiveOnly,context,loads,insight,intake,local,inspect,openDiary,showLap,intent}:{
+  archiveOnly:boolean;context:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
   insight:import('./RunConditions.svelte').SharedConditions|null;intake:()=>void;local:Local;inspect:(start:number,len:number)=>void;openDiary:(d:string)=>void;showLap?:(n:number)=>void;intent:string}=$props();
  const diaryHelp={
   empty:'Nema evidentiranih obroka.',open:'Dnevnik još nije potvrđen.',
@@ -107,7 +108,7 @@
   {#if selected&&w}
    <div class="picked" role="status">#{w.number} · {fmt(w.meters,0)} m · {difference(w)} u odnosu na cilj</div>
   {/if}
-  <div class="legend"><span>✓ U cilju {hit}/{d.work.length}</span>
+  <div class="legend"><span>✓ U cilju {hit}/{d.work.length} · ±5 s/km</span>
    {#if d.work.some(r=>r.pace>r.target+5)}<span class="slower">↓ Sporije</span>{/if}
    {#if d.work.some(r=>r.pace<r.target-5)}<span>↑ Brže</span>{/if}
   </div>
@@ -134,14 +135,14 @@
    {#if local.explanation.conflict}Tempo i puls daju različitu sliku. Uzrok nije jasan.{/if}
   </p>
  {/if}
- <RunHighlights {local} {context} {loads} {insight}/>
+ <RunHighlights {local} {context} {loads} {insight} {preferred} {archiveOnly} {openDiary} {intent}>
  <p class="carbs">
   {#if run.carbs==null}
-   <b>Ugljikohidrati (UH) · nedostaje podatak</b>
+   <b>Ugljikohidrati (UH) · nedostaje podatak</b><br/>
    {run.diaryIssue?diaryHelp[run.diaryIssue]:'Provjeri obroke i potvrdu dnevnika.'}
    <a href="#nutrition-diary" onclick={()=>openDiary(run.diary)}>Provjeri dnevnik za {dateText(run.diary)}</a>
   {:else}
-   <span class="caption">Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g{#if carbBaseline&&carbBaseline.n>=3} · obično {fmt(carbBaseline.center)} g prije sličnih trčanja{/if}</span>
+   <span class="caption">Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g{#if carbBaseline&&carbBaseline.n>=3}{' · '}obično {fmt(carbBaseline.center)} g prije sličnih trčanja{/if}</span>
    {#if pastPulse?.delta!=null&&count>=3}
     {#if support===count&&Math.abs(pastPulse.delta)>=.05}
      Uz manji unos puls je bio {fmt(Math.abs(pastPulse.delta))+' bpm '+(pastPulse.delta>0?'viši':'niži')} u tipičnoj usporedbi.
@@ -151,14 +152,15 @@
    {:else}
     <b>Još ne znamo jesu li ugljikohidrati povezani s pulsom.</b>
     <span class="meter"><progress aria-label="Parovi za usporedbu s pulsom" value={count} max="3"></progress>Dostupno je {count} od 3 para</span>
-    <span class="caption">Par čine dva ranija slična trčanja s različitim unosom.</span>
+    <span class="caption">Par čine dva ranija slična trčanja s različitim unosom.{#if count===2&&pastPulse?.pairs.some(p=>p.delta<-.05)&&pastPulse?.pairs.some(p=>p.delta>.05)}{' '}Uz manji unos puls je jednom bio viši, a jednom niži.{/if}</span>
    {/if}
   {/if}
  </p>
+ </RunHighlights>
  {#if earliest}<button class="btn" onclick={()=>inspect((earliest-1)*1000,2000)}>Provjeri {earliest}. i {earliest+1}. km</button>{/if}
  {#if focus&&w}
   <details bind:this={recovery}>
-   <summary>Usporedi ponavljanje #{w.number} i oporavak</summary>
+   <summary>Usporedi ponavljanje #{w.number} i oporavak{#if d.work.indexOf(w)+1!==w.number} · {d.work.indexOf(w)+1}. radna dionica{/if}</summary>
    <label>Radna dionica<select value={w.number} onchange={e=>selected=Number(e.currentTarget.value)}>
     {#each d.work as lap}<option value={lap.number}>#{lap.number} · {pace(lap.pace)} · cilj {pace(lap.target)}</option>{/each}
    </select></label>
@@ -248,7 +250,7 @@
         <span>Trčanje {dateText(day)}{value!=null?' · '+fmt(value)+' '+units[outcome]:''}</span>
        </div>
       {/each}
-      <b>Uz manji unos · {outcome==='pulse'?'puls':outcomeName[outcome]} {diff(p.delta)} {units[outcome]}{#if outcome==='pulse'} {Math.abs(p.delta)<.05?'(jednak)':p.delta>0?'(viši)':'(niži)'}{/if}</b>
+      <b>Uz manji unos · {outcome==='pulse'?'puls':outcomeName[outcome]} {diff(p.delta)} {units[outcome]}{#if outcome==='pulse'}{' '}{Math.abs(p.delta)<.05?'(jednak)':p.delta>0?'(viši)':'(niži)'}{/if}</b>
      </div>
     {/each}
    </details>
@@ -273,7 +275,7 @@
    {/each}
   </details>
  </details>
- <RunFeedback day={run.day} activityId={local.activityId}/>
+ <RunFeedback bind:preferred day={run.day} activityId={local.activityId}/>
 </div>
 <style>
  .pair{display:grid;gap:.45rem;padding:.75rem 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}

@@ -289,6 +289,8 @@ def conditions(activity, paths, read, local=None):
         source = dict(legs=legs, timer=finite(summary['summaryDTO'].get('duration')),
                       recordedSeconds=sum(leg.seconds for leg in legs), start=start, end=end, duration=end-start)
         local.track(activity, source, chart, report['segments'])
+        if hasattr(local,'weather'):
+            local.weather(activity,weather)
         if hasattr(local,'read'):
             report['insight']['metricsUpdated']=local.read(activity).get('updated')
     notes = []

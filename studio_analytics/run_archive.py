@@ -142,6 +142,17 @@ class LocalRuns:
             # An optional cache must not break the original detail view.
             return
 
+    def weather(self,run,weather):
+        # Only derived values from a complete hourly model, never location or track.
+        if not weather or weather.get('status')!='available':
+            return
+        t,h=finite(weather.get('temp')),finite(weather.get('humidity'))
+        if t is not None and h is not None and -90<=t<=65 and 0<=h<=100:
+            try:
+                self.update(run,temperature=t,humidity=h)
+            except (OSError,ValueError):
+                return
+
     def wind(self,run,source,values):
         """Keep only projected km averages, never raw locations or track samples."""
         from .run_progression import _wind_series
@@ -163,11 +174,13 @@ class LocalRuns:
             fields['blocks']=[{k:b.get(k) for k in ('kind','startMeters','endMeters','targetPace')} for b in blocks]
         series=data.get('series')
         if data.get('state')=='mismatch' or series and series.get('planState')=='mismatch':
-            fields.update(protocol=None,work=[],easy=[])
+            fields.update(protocol=None,work=[],easy=[],steps=[])
         elif series and series.get('protocol') and series.get('chartState')=='ready' and series.get('planState')=='ready':
             # Only fully identified plans qualify for a cross-session comparison.
             fields['protocol']=(sha256(json.dumps(series['protocol']).encode()).hexdigest()
                                 if series.get('planState')=='ready' else None)
+            # Keep only resolved roles and numeric targets, never plan text or samples.
+            fields['steps']=[[r['kind'],r.get('unit'),r.get('planned'),r.get('target')] for r in actual]
             fields['work']=[{k:w.get(k) for k in ('number','seconds','meters','pace','pulse','target','unit','planned',
                  'rest','floatSeconds','restKind','restReason','drop30','drop60','drop90',*DYNAMICS,'startHR','hr30','hr60','endHR','drop','pulseCoverage')} for w in series['work']]
             from .run_repeats import easier_numbers

@@ -34,6 +34,65 @@ class Patterns(TestCase):
     def queue(self,load):
         return History(self.core,self.store,lambda *_:self.rows,load)
 
+    def test_readiness_distinguishes_earlier_dates_missing_current_and_zero(self):
+        rows=[run(i) for i in range(1,6)]
+        self.store.weather(rows[0],dict(status='partial',temp=3,humidity=0))
+        for r in rows[1:4]:
+            self.store.weather(r,dict(status='available',temp=0,humidity=85,lat=1,lon=2))
+        ready={}
+        self.assertIsNone(explain(rows[-1],rows[:2],self.store,{},{},{},readiness=ready))
+        self.assertEqual(ready,dict(pulse=2,pace=2))
+        result=explain(rows[-1],rows,self.store,{},{},{},readiness=ready)
+        self.assertEqual(ready['temp'],dict(n=3,present=False))
+        self.assertNotIn('temp',result['comparisons'])
+        self.store.weather(rows[-1],dict(status='available',temp=6,humidity=0))
+        result=explain(rows[-1],rows,self.store,{},{},{},readiness=ready)
+        self.assertEqual(result['comparisons']['temp']['center'],0)
+        self.assertEqual(result['comparisons']['humidity']['current'],0)
+        self.assertNotIn('lat',self.store.read(rows[1]))
+        self.assertNotIn('temperature',self.store.read(rows[0]))
+        self.assertFalse(result['factors'])
+
+    def test_weather_fills_comparable_runs_and_respects_pause(self):
+        self.rows=[run(1),run(2,pace=390),run(3)]
+        q=self.queue(lambda _:self.fail('all base measurements present'))
+        for r in self.rows:
+            self.store.update(r,km=[dict(km=n,pulse=130,ascent=0,head=0) for n in range(1,4)])
+        q.control(Control(action='start',days=90))
+        self.assertIsNone(q.status(1,True))
+        q.set_wind(True)
+        self.assertEqual(q.status(1,True)[0]['id'],'3')
+        q.wind_load=lambda r:self.store.weather(r,dict(status='available',temp=0,humidity=71))
+        with patch('studio_analytics.run_queue.time',return_value=1):
+            q.tick()
+        state=q.status(100)
+        self.assertEqual((state['windDone'],state['weatherDone'],state['bothDone'],state['windPending']),(3,1,1,2))
+        self.assertEqual(q.status(100,True)[0]['id'],'1')
+        q.set_wind(False)
+        self.assertIsNone(q.status(100,True))
+
+    def test_saved_interval_plan_requires_identity_protocol_and_unchanged_laps(self):
+        from studio_analytics.run_repeats import read_series,series
+        anchor=dict(run(4),intent='intervals')
+        rows=[dict(kind='active',seconds=100,pace=250,pulse=140,startMeters=i*400,endMeters=(i+1)*400)
+              for i in range(2)]
+        known=[dict(r,unit='DISTANCE',planned=400,target=249) for r in rows]
+        result=dict(series(known),chartState='ready',planState='ready')
+        self.store.review(anchor,dict(series=result,actual=known))
+        reader=SimpleNamespace(local=self.store,paths=lambda _:dict(workouts=('plan',{})),
+                               read=lambda *_:dict(status=503))
+        def load(run,items):
+            return read_series(reader,run,[dict(r) for r in items],remember=True)
+        self.assertEqual(load(anchor,rows)['planState'],'archived')
+        self.assertEqual(load(anchor,rows)['protocol'],result['protocol'])
+        self.assertFalse(load(dict(anchor,id='77'),rows)['protocol'])
+        self.assertFalse(load(anchor,[dict(rows[0],seconds=101),rows[1]])['protocol'])
+        reader.read=lambda *_:dict(status=404)
+        self.assertFalse(load(anchor,rows)['protocol'])
+        reader.read=lambda *_:dict(status=503)
+        self.store.update(anchor,protocol='changed')
+        self.assertFalse(load(anchor,rows)['protocol'])
+
     def test_partial_resume_pause_and_new_run(self):
         calls=[]
         def fetch(r):

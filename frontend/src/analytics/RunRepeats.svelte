@@ -260,6 +260,9 @@
  onDestroy(()=>ctrl?.abort());
 </script>
 <section aria-label="Analiza intervala">
+ {#if series.planState==='archived'}
+  <small>Prikazujem spremljene ciljeve za iste dionice. Novi plan sa sata trenutačno nije dostupan.</small>
+ {/if}
  {#if series.snapshot&&!expired&&!blocked&&(series.planState==='limited'||series.chartState==='limited'||remaining('plan')||remaining('pulse'))}
   <div class="availability">
    <b>Garmin · privremeno ograničenje</b>
@@ -332,14 +335,14 @@
     {@const state=part==='plan'?series.planState:series.chartState}
     {@const seconds=remaining(part==='plan'?'plan':'pulse')}
     {#if state&&state!=='ready'||seconds}
-     <small>{part==='plan'?'Plan':'Puls'} · {state&&state!=='ready'?issue[state]??'Nema potvrde.':''} {seconds?'Ponovni pokušaj za '+seconds+' s.':''}</small>
+     <small>{part==='plan'?'Plan':'Puls'} · {state&&state!=='ready'?state==='archived'?'Spremljen plan.':issue[state]??'Nema potvrde.':''} {seconds?'Ponovni pokušaj za '+seconds+' s.':''}</small>
     {/if}
    {/each}
    <div class="values">
     <button class="btn" disabled={!!reading||loading||expired||remaining('plan')>0} onclick={()=>refreshPart('plan')}>Ponovi dohvat plana</button>
     <button class="btn" disabled={!!reading||loading||expired||remaining('pulse')>0} onclick={()=>refreshPart('pulse')}>Ponovi dohvat pulsa</button>
    </div>
-   <small>Plan · {series.planState==='ready'?'povezan':'nepotvrđen'} {series.timing?.plan??'—'} ms · Puls · {series.chartState==='ready'?'dostupan':'nedostupan'} {series.timing?.pulse??'—'} ms</small>
+   <small>Plan · {series.planState==='ready'?'povezan':series.planState==='archived'?'iz arhive':'nepotvrđen'} {series.timing?.plan??'—'} ms · Puls · {series.chartState==='ready'?'dostupan':'nedostupan'} {series.timing?.pulse??'—'} ms</small>
    {#if incomplete}<small>Nepotpuna očitanja na 30 ili 60 s · {incomplete}/{series.work.length} ponavljanja.</small>{/if}
    <p>Za procjenu vjetra Open-Meteo prima datum i područje zaokruženo na 0,1° bez GPS traga. Pozitivna vrijednost označava vjetar u prsa.</p>
    <button class="btn" disabled={!!reading||loading||expired} onclick={()=>refreshPart('terrain')}>{terrain.length?'Ponovi dohvat uvjeta':'Učitaj uspon i vjetar'}</button>

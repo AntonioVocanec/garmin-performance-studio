@@ -621,6 +621,7 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
 }
 @media(max-width:360px) {
   .navigation-dock .quick-nav a[data-dashboard-view="nutrition"] { padding-inline:2px; }
+  .navigation-dock .quick-nav a[data-dashboard-view="performance"] { padding-inline:2px; letter-spacing:-.01em; }
 }
 @media(prefers-reduced-motion:reduce) { .navigation-dock * { transition:none; } }
 

@@ -55,7 +55,7 @@ def _ranges(total, step, blocks):
     return spans
 
 
-def _projected_wind(source):
+def _projected_wind(source, *, weather=None):
     """Only this helper initiates a weather read, once per selected track."""
     legs = source.get('legs')
     if not legs or source.get('start') is None or source.get('end') is None:
@@ -67,6 +67,9 @@ def _projected_wind(source):
         return ()
     if not hours:
         return ()
+    if weather is not None:
+        from .run_conditions import _weather
+        weather.update(_weather(hours,source['start'],source['end']) or {})
     lengths = defaultdict(float)
     return tuple(v[0] if (v := _project(leg, hours, lengths)) is not None else None for leg in legs)
 
