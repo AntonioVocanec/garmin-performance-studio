@@ -78,9 +78,10 @@
 </script>
 <div class="diagnostics">
  {#if focus}
+  {#if d.work.some((r,i)=>r.number!==i+1)}<span class="caption">Radne dionice · brojevi sa sata bez oporavka</span>{/if}
   <p class="lead">{#if first}<b>Od #{first} do #{streakEnd} tempo je bio sporiji od cilja.</b>
     Na {first}. ponavljanju trčao si {difference(focus)} na {fmt(focus.meters,0)} m.
-   {:else if hit===d.work.length}<b>Održao si zadani tempo u svim ponavljanjima.</b>
+   {:else if hit===d.work.length}<b>Održao si zadani tempo u svim radnim ponavljanjima.</b>
    {:else}<b>Zadnje ponavljanje · {pace(focus.pace)} uz cilj {pace(focus.target)} min/km.</b>{/if}
   </p>
   <div class="strip" aria-label="Radna ponavljanja">

@@ -76,7 +76,7 @@
  </label>
 {/if}
 <div class="verdict" aria-live="polite">
- {#if !summarized||task.sets>1}<h3>{title}</h3>{:else}<h3>Kako se mijenjao napor?</h3>{/if}
+ {#if !summarized||choices.length>1||task.sets>1||task.chosen.length!==series.work.length}<h3>{title}</h3>{:else}<h3>Kako se mijenjao napor?</h3>{/if}
  {#if stats&&task.focus}
   {#if test?.total}
    <p class="result">Nakon bržeg oporavka puls je na početku brze dionice bio <b>{pulse(test.total.start)}</b>, a nakon {cutoff} <b>{pulse(test.total.end)}</b> u odnosu na oporavak po planu.</p>

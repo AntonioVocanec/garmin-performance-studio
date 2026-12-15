@@ -534,9 +534,17 @@ test('one interval verdict separates early and late repetitions from pace groups
    if(route.request().url().includes('history='))expect(route.request().headers()['x-run-snapshot']).toBe(series.snapshot);
    return route.fulfill({json:{ok:true,activityId,day,actual:[],plan:[],series,food:{grams:280,two:520},history:{rows,more:false,total:11}}});
  });
+ await page.route('**/api/analytics/run-local?**',route=>route.fulfill({json:{
+   ok:true,activityId,day,revision:0,events:[],km:[],work:[],duration:2400,
+   diagnostics:{current:{day,diary:before(1),second:before(2),carbs:280},parts:[],history:[],groups:[],
+    contrasts:[{key:'carbs',outcome:'pulse',pairs:[],delta:null}],
+    work:work.filter(r=>r.number%2).map(r=>({...r,peers:[]}))}
+ }}));
  const {panel}=await setup(page,{known:true,intervals:true});
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  const top=s.locator('.verdict');
+ await expect(panel.locator('.diagnostics .strip button')).toHaveCount(8);
+ await expect(panel.locator('.diagnostics')).toContainText('brojevi sa sata bez oporavka');
  await expect(top).toContainText('u svih 8 brzih dionica');
  await expect(top).toContainText('12 bpm viši');
  await expect(top).toContainText('Razlika u promjeni pulsa do 60 s iznosi +6 bpm');
