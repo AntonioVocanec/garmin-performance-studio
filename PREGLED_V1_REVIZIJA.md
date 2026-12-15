@@ -1,5 +1,13 @@
 # Pregled V1.3.3.1 · korisnička revizija
 
+## 15. prosinca 2026. · Raspored na računalu
+
+[Rezultati aktivacije](releases/GPS-20261215-overview-layout-01/ACTIVATION.md). Na istom dnevnom prikazu pri 1440 px razlika između završetaka stupaca smanjena je s 482 na 56 px prije zajedničkog završnog reda. Na 1000 px Prognoza i Opterećenje počinju u istoj visini. Rezultat se prilagođava visini otvorenih kartica.
+
+Usporedba stare i nove verzije na jednakim oglednim podacima potvrdila je jednak položaj i dimenzije osam kartica na 320, 390, 836 i 999 px. U produkciji su na obje adrese provjerene širine 320, 390, 999, 1000, 1024, 1280, 1440 i 1920 px, otvaranje ACWR-a, sklapanje i povratak sadržaja. U zasebnom profilu provjereni su ručni i automatski raspored, skrivanje, jučer, danas i sutra. Nije bilo preklapanja u tim scenarijima niti pogrešaka skripti. Postavke korisnikova preglednika ostale su sačuvane.
+
+## Prethodna revizija
+
 **14. prosinca 2026.** · [Aktivacija i rezultati](releases/GPS-20261214-overview-v1331-01/ACTIVATION.md) · [Otvorene provjere](PREGLED_V1_TODO.md)
 
 ### Podaci i provjere

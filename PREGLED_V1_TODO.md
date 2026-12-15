@@ -2,6 +2,10 @@
 
 [Dokumentacija](PREGLED_V1.md) · [Revizija](PREGLED_V1_REVIZIJA.md)
 
+## Raspored na računalu · 15. prosinca 2026.
+
+- [x] Ukloniti prazninu uz osmu karticu na računalu, provjeriti tri visine sadržaja i zadržati mobilni raspored. [Rezultati](releases/GPS-20261215-overview-layout-01/ACTIVATION.md)
+
 ## Ispravci 14. prosinca 2026.
 
 - [x] Potvrditi dodatne jednoznačne veze preko Runna izvještaja i prikazati razlog u kartici i tjednu. Provjeriti da nema dvostrukih veza ili promijenjenih ciljeva.

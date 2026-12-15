@@ -1,0 +1,62 @@
+{
+  "releaseId": "GPS-20261215-overview-layout-01",
+  "verifiedAt": "2026-12-15T13:43:34.457243+01:00",
+  "filesPerOrigin": 167,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5427,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 41,
+  "previousRouteCount": 149,
+  "currentRouteCount": 149,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "previousTabs": [
+    {
+      "olderViewSurvives": true,
+      "reloadHasV1": true,
+      "jsAndAssetErrors": 0
+    },
+    {
+      "olderViewSurvives": true,
+      "reloadHasV1": true,
+      "jsAndAssetErrors": 0
+    }
+  ],
+  "checks": {
+    "svelte": "ok",
+    "build": "ok",
+    "chromium": 80,
+    "firefox": 20,
+    "webkit": 20,
+    "liveWidthsPerOrigin": [
+      320,
+      390,
+      999,
+      1000,
+      1024,
+      1280,
+      1440,
+      1920
+    ],
+    "profilesAndDates": 7,
+    "mobileComparisonWidths": [
+      320,
+      390,
+      836,
+      999
+    ],
+    "emulated": [
+      "iPhone 13",
+      "Pixel 5"
+    ],
+    "axeViews": 5
+  }
+}

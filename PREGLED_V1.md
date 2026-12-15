@@ -1,5 +1,17 @@
 # Pregled V1.3.3.1 · planovi, dnevni podaci i arhiva
 
+## Raspored kartica na računalu · 15. prosinca 2026.
+
+[Produkcijska aktivacija](releases/GPS-20261215-overview-layout-01/ACTIVATION.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md)
+
+[Pregled](frontend/src/overview/OverviewV1.svelte) od širine 1000 px koristi [izmjerene visine kartica](frontend/src/overview/desktopLayout.ts) za završni niz Tijek dana, Aktivnost i ciljevi, Mjerenja dana, Vremenska prognoza i Trenažno opterećenje. Kad je svih pet otvoreno u tom redoslijedu, Tijek zauzima dva, tri ili četiri retka.
+
+- Na kraćem danu Prognoza i Opterećenje dijele posljednji red.
+- Kad Prognoza bolje popunjava prostor uz Tijek, Opterećenje dobiva vlastiti red. Na dovoljno širokoj kartici status i pokazatelji opterećenja stoje lijevo, a sedmodnevno trčanje i poveznice desno.
+- Sve četiri kartice mogu ostati desno kad ih Tijek pokriva visinom. Mala tolerancija na granicama sprječava stalne promjene rasporeda.
+
+`ResizeObserver` prati stvarne veličine. Visine mogućih desnih kartica uspoređuju se na istoj širini. Skriveni, sklopljeni i prilagođeni završni nizovi koriste redovito uparivanje. Ispod 1000 px i dalje se koristi mobilni profil u jednom stupcu.
+
 ## V1.3.3.1 · Ispravci za 14. prosinca 2026.
 
 [Aktivacija i rezultati](releases/GPS-20261214-overview-v1331-01/ACTIVATION.md) · [Revizija](PREGLED_V1_REVIZIJA.md) · [Otvorene provjere](PREGLED_V1_TODO.md)
