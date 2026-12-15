@@ -71,6 +71,7 @@ class RunConditionsTests(TestCase):
         self.assertEqual(self.read.call_count, 2)
         self.weather.assert_called_once_with(0, 10.0, START, START+600)
         self.assertEqual([half['head'] for half in result['halves']], [20,-20])
+        self.assertRegex(result['insight'].pop('metricsUpdated'), r'^\d{4}-\d{2}-\d{2}T')
         self.assertEqual(result['insight'],dict(activityId='42',temp=10,humidity=65,wind=20,halfWind=[20,0,-20,0],
                          head=0,cross=0,coverage=1,pulseDelta=0,paceDelta=0,similarPace=True,
                          ascent=0,profile=[0,0,0,0]))

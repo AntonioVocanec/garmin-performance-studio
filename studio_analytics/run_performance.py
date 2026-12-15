@@ -84,6 +84,19 @@ def fatigue(run, data, *, profile=False):
     return result
 
 
+class _RunSnapshot:
+    """One local request reads each activity once. No cached data crosses requests."""
+    def __init__(self, store):
+        self.store = store
+        self.records = {}
+
+    def read(self, run, kind='metrics'):
+        key = (run['date'], str(run['id']), kind)
+        if key not in self.records:
+            self.records[key] = self.store.read(run, kind)
+        return self.records[key]
+
+
 def detail(run, store):
     data = store.read(run)
     try:
@@ -300,8 +313,13 @@ def register_performance(router,core,sections):
             run=next((r for r in rows if r['date']==str(day) and str(r['id'])==key),None)
             if explain and run and db is not None:
                 from .run_diagnostics import report
-                run['diagnostics']=report(db,run,rows,store)
-                run['explanation']=patterns.insight(db,run,rows,store)
+                from .run_evidence import _diaries
+                from .training import daily_loads
+                inputs = (_diaries(db,day-180*DAY,day), daily_loads(db,day-181*DAY,day-DAY))
+                snapshot = _RunSnapshot(store)
+                run['diagnostics']=report(db,run,rows,snapshot,inputs=inputs)
+                run['explanation']=patterns.insight(db,run,rows,snapshot,inputs=inputs)
+                run['localDetail']=detail(run,snapshot)
         if not run:
             raise HTTPException(404,'Trčanje nije pronađeno.')
         return run
@@ -356,7 +374,7 @@ def register_performance(router,core,sections):
     @router.get('/run-local')
     def local(response:Response,day:date,activityId:str=Query(pattern=_ID)):
         run=selected(response,day,activityId,explain=True)
-        return dict(detail(run,store),explanation=run.get('explanation'),diagnostics=run.get('diagnostics'))
+        return dict(run.get('localDetail') or detail(run,store),explanation=run.get('explanation'),diagnostics=run.get('diagnostics'))
 
     @router.post('/run-archive')
     def archive(response:Response,request:Request,body:Selection):

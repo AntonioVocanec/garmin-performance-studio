@@ -14,7 +14,7 @@
  import {issue} from '../lib/runVerdict';
  type Actual=Block&{seconds:number;pulse:number|null;pace:number|null;plannedEnd?:number;target?:number|null};
  type Pair={day:string;pulse:number;pace:number;ascent:number;sleep:number|null;load:number|null;diary:string|null;carbs:number|null};
- type Review={demand?:import('../lib/runBaseline').Demand|null;drift?:Drift|null;watchSuggestion?:string;intakePairs?:MatchedIntake[];diaries?:import('./RunRepeats.svelte').DiaryCandidate[];retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
+ type Review={metricsUpdated?:string|null;demand?:import('../lib/runBaseline').Demand|null;drift?:Drift|null;watchSuggestion?:string;intakePairs?:MatchedIntake[];diaries?:import('./RunRepeats.svelte').DiaryCandidate[];retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
    start:number;end:number;partial:boolean;pairs?:{day:string;pulse:number;pace:number}[];wide?:{days:string[];pulse:number;pace:number;roles:number}|null;pair:Pair|null}};
  let {days,kilometers,showRange,recovery,loads,food,usual,reviewNames,run,group,insight,refresh,sleep,load,carbGap,matchedDays,eligible,inspect,openDiary}:{
    days:number;kilometers:import('../lib/runProgression').Journey|null;showRange:(key:'pulse'|'pace')=>void;
@@ -110,7 +110,7 @@
  let repeats=$state<RunRepeats>();
  $effect(()=>{
    const activityId=id,stamp=day.slice(0,10),controller=new AbortController();
-   review;localRevision;insight;
+   refresh;localRevision;
    if(!outdoor)return;
    localFailed=false;
    void analytics<Local>('/run-local?'+new URLSearchParams({day:stamp,activityId}),controller.signal)
@@ -124,6 +124,22 @@
      })
      .catch(()=>{if(!controller.signal.aborted)localFailed=true});
    return ()=>controller.abort();
+ });
+ let lastAsked='';
+ let slow=$state(false);
+ $effect(()=>{
+   slow=false;
+   if(!loading)return;
+   const timer=setTimeout(()=>slow=true,1500);
+   return ()=>clearTimeout(timer);
+ });
+ // An independent source may finish before or after the initial local response.
+ // Re-read only when it actually persisted newer measurements.
+ $effect(()=>{
+   const latest=[review?.metricsUpdated,insight?.metricsUpdated].sort().reverse().find(Boolean);
+   if(!current||!latest||latest<=(current.updated??'')||lastAsked===id+latest)return;
+   lastAsked=id+latest;
+   untrack(()=>localRevision++);
  });
  const current=$derived(outdoor&&local?.activityId===id&&local.day===day.slice(0,10)?local:null);
  const actual=$derived(review?.actual??[]);
@@ -153,8 +169,9 @@
 <section aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak {#if loading&&!current?.diagnostics}<span>Provjeravam dionice…</span>{/if}</div>
  {#if !review?.series&&(!current?.diagnostics||targets.length||run.plan?.intent==='undecided')}<h3>{title}</h3>{/if}
+ {#if slow}<small role="status">Još čekam dionice sa sata. Ostale podatke možeš pregledati odmah.</small>{/if}
  {#if current?.diagnostics}
-  {#key id}<RunDiagnostics {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
+  {#key id}<RunDiagnostics context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
  {/if}
  {#if targets.length===1&&!review?.series&&!current?.diagnostics?.parts.some(b=>b.eased)}
   {@const t=targets[0]}
@@ -169,7 +186,7 @@
   {/if}
   {#key version}
   <RunRepeats summarized={!!current?.diagnostics?.work.length} bind:this={repeats} blocked={stale?wait:0} {factors} diaries={review.diaries} series={review.series} food={review.food} {id} {day} known={run.plan?.intent==='intervals'} {openDiary}
-    reload={()=>retry++} apply={(series,actual)=>{if(review){review={...review,series,actual};stale=false;failed=false}}}/>
+    reload={()=>retry++} apply={(series,actual)=>{if(review){localRevision++;review={...review,series,actual};stale=false;failed=false}}}/>
   {/key}
  {/if}
  {#if !review?.series}{@render factors()}{/if}

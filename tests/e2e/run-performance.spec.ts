@@ -16,7 +16,7 @@ for(const width of [320,862,1440]){
   await page.route('**/api/analytics/run-performance?*',r=>r.fulfill({json:{ok:true,day,days:28,first:'2026-10-04',start:'2026-09-06',
     comparisons:[],error:{pace:{value:5,n:3},pulse:{value:2,n:3}},samples,runs:[],validation:[{intent:'easy',n:5,pace:{error:4,bias:1},pulse:{error:2,bias:0}}],
     profiles:[{intent:'long',items:samples.map(s=>({date:s.date,km:18,changes:[{key:'pulse',first:12,delta:8}]}))}],
-    plan:{day:'2026-11-01',title:'Easy Run',intent:'easy',km:6,similar:5,food:[],reference:[],loads:[],rolling:[],current:true,
+    plan:{day:'2026-11-01',title:'Easy Run',intent:'easy',km:6,similar:5,food:[{date:day,complete:false,carbs:null,kcal:null},{date:'2026-10-30',complete:true,carbs:0,kcal:0}],reference:[],loads:[],rolling:[],current:true,
      revision:'a'.repeat(64),expected:{pace:range,pulse:{...range,center:130},dates:[day]},canSave:true,saved,frozen:saved?{pace:300,pulse:130}:null}}}));
   await page.route('**/api/analytics/run-expectation',r=>{
    expect(r.request().postDataJSON()).toEqual({revision:'a'.repeat(64)});
@@ -38,6 +38,7 @@ for(const width of [320,862,1440]){
   await page.goto('/#my-performance');
   const root=page.locator('#my-performance-root');
   await expect(root).toContainText('4 do 13 °C');
+  await expect(root.locator('.reminder a')).toHaveText('Provjeri dnevnik za 31.10.2026.');
   await expect(root.locator('.task')).toContainText('Zadatak iz plana');
   await expect(root.locator('.forecast')).toContainText('Ovo su tvoji raniji rezultati');
   await expect(root.locator('.range').first()).toContainText('4:50 – 5:10 min/km');

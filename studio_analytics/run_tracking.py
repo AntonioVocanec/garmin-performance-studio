@@ -92,9 +92,34 @@ class TrackingState(_Input):
         return values
 
 
-def _settings_path(core):
+class RunRating(_Input):
+    rating: Literal['Da', 'Djelomično', 'Ne']
+    reason: Literal['', 'Puls i tempo', 'Dionice', 'Prehrana', 'Uvjeti', 'Nešto drugo']
+    day: str | None = Field(default=None, pattern=r'^\d{4}-\d{2}-\d{2}$')
+
+    @field_validator('day')
+    @classmethod
+    def calendar_day(cls, value):
+        if value is not None:
+            date.fromisoformat(value)
+        return value
+
+
+class FeedbackState(_Input):
+    revision: int = Field(ge=0)
+    answers: dict[str, RunRating] = Field(max_length=10000)
+
+    @field_validator('answers')
+    @classmethod
+    def check_keys(cls, values):
+        if any(not (key.isascii() and key.isdigit() and 1 <= len(key) <= 20) for key in values):
+            raise ValueError('Neispravna oznaka aktivnosti.')
+        return values
+
+
+def _settings_path(core, name='tracking'):
     archive = Path(core.ARCHIVE_PATH)
-    path = archive.with_name(archive.name + '-run-tracking.json')
+    path = archive.with_name(archive.name + '-run-' + name + '.json')
     # A custom archive path must never make this file a public dashboard asset.
     root = Path(core.ROOT)
     if path.is_symlink() or any(path.resolve().is_relative_to((root / d).resolve())
@@ -103,10 +128,12 @@ def _settings_path(core):
     return path
 
 
-def _load(path):
+def _load(path,model=TrackingState):
     try:
-        return TrackingState.model_validate_json(path.read_bytes())
+        return model.model_validate_json(path.read_bytes())
     except FileNotFoundError:
+        if model is FeedbackState:
+            return FeedbackState(revision=0,answers={})
         return TrackingState(revision=0, questions=[])
     except (OSError, ValidationError):
         # A corrupt file must not masquerade as an empty list and be overwritten.
@@ -129,6 +156,33 @@ def _save(path, state):
 
 
 def register_tracking(router, core, sections=None):
+    @router.get('/run-feedback')
+    def get_feedback(response: Response):
+        response.headers.update(_PRIVATE)
+        with _WRITER:
+            current = _load(_settings_path(core, 'feedback'), FeedbackState)
+        return dict(ok=True, **current.model_dump())
+
+    @router.put('/run-feedback')
+    def save_feedback(request: Request, response: Response, body: FeedbackState):
+        response.headers.update(_PRIVATE)
+        if request.headers.get('sec-fetch-site', 'same-origin') != 'same-origin':
+            raise HTTPException(403, 'Spremi ocjene iz ove aplikacije.', headers=_PRIVATE)
+        if request.headers.get('content-type', '').partition(';')[0].strip().lower() != 'application/json':
+            raise HTTPException(415, 'Zahtjev zahtijeva JSON.', headers=_PRIVATE)
+        today = str(core.iso_today())
+        if any(a.day and a.day > today for a in body.answers.values()):
+            raise HTTPException(422, 'Datum trčanja ne može biti u budućnosti.', headers=_PRIVATE)
+        with _WRITER:
+            path = _settings_path(core, 'feedback')
+            current = _load(path, FeedbackState)
+            if body.revision != current.revision:
+                raise HTTPException(409, 'Ocjene su promijenjene. Osvježi prikaz.', headers=_PRIVATE)
+            if current.answers != body.answers:
+                current = FeedbackState(revision=current.revision+1, answers=body.answers)
+                _save(path, current)
+        return dict(ok=True, **current.model_dump())
+
     @router.get('/run-tracking')
     def get_tracking(response: Response):
         response.headers.update(_PRIVATE)

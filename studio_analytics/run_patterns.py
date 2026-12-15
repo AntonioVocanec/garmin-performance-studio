@@ -106,6 +106,7 @@ def explain(anchor,prior,store,food,loads,sleep):
     main=max(result,key=lambda r:(abs(r['delta'])>=r['threshold'],r['n'],abs(r['delta'])/r['threshold']))
     key=main['key']
     factors=[]
+    comparisons={}
     for name,direction,floor in [('head',1,3),('climb',1,2),('load',1,15),('sleep',-1,30),('carbs',-1,25)]:
         available=[sources[d] for d in main['dates'] if sources[d][name] is not None]
         if len(available)<3 or a[name] is None:
@@ -113,6 +114,7 @@ def explain(anchor,prior,store,food,loads,sleep):
         center=median(r[name] for r in available)
         diff=(a[name]-center)*direction
         scale=max(floor,1.5*median(abs(r[name]-center) for r in available))
+        comparisons[name]=dict(current=a[name],center=center,n=len(available),threshold=scale)
         if diff<scale:
             continue
         raised=[r[key] for r in available if (r[name]-center)*direction>=scale]
@@ -123,17 +125,16 @@ def explain(anchor,prior,store,food,loads,sleep):
     factors.sort(key=lambda f:(f['contrast'] is not None and f['contrast']>=main['threshold'],
                                f['ratio']),reverse=True)
     return dict(main=main,other=next((x for x in result if x!=main),None),intervals=is_series,
-                factors=factors,conflict=any(r['delta']>=r['threshold'] for r in result)
+                factors=factors,comparisons=comparisons,conflict=any(r['delta']>=r['threshold'] for r in result)
                 and any(r['delta']<=-r['threshold'] for r in result))
 
 
-def insight(db,anchor,prior,store):
+def insight(db,anchor,prior,store,*,inputs=None):
     if not anchor.get('distanceMeters') or anchor['plan']['intent']=='undecided':
         return None
     end=date.fromisoformat(anchor['date'])
     first=end-180*DAY
-    food=_diaries(db,first,end)
-    loads=daily_loads(db,first-DAY,end-DAY)
+    food,loads=inputs if inputs is not None else (_diaries(db,first,end),daily_loads(db,first-DAY,end-DAY))
     sleep={day:v/60 for day,v in db.execute("""SELECT observation_date,value FROM health_observations
         WHERE metric='sleepSeconds' AND observation_date BETWEEN ? AND ?""",(str(first),str(end)))
         if finite(v) and v>0}

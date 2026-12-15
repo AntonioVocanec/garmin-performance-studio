@@ -303,9 +303,10 @@ for(const scenario of ['steady','intervals','mixed']){
   const pairs=[3,5,scenario==='mixed'?-1:4].slice(0,scenario==='steady'?2:3)
    .map((delta,i)=>({low:'2026-09-1'+i,high:'2026-09-2'+i,delta}));
   const contrasts=[{key:'carbs',outcome:'pulse',delta:pairs.length<3?null:scenario==='mixed'?3:4,pairs}];
-  const work=scenario==='intervals'?[240,245,250,255].map((pace,i)=>({number:i+1,pace,target:240,meters:400,peers:[]})):[];
+  const work=scenario==='intervals'?[240,245,250,255].map((pace,i)=>({number:i+1,pace,target:240,meters:400,peers:[],recovery:95,drop30:9,drop60:-3,drop90:0})):[];
   const groups=work.length?[{first:3,numbers:[1,2,3,4],delta:{}}]:[];
-  const explanation={main:{key:'pulse',delta:9,threshold:4,n:6,center:130,low:128,high:132,dates:[]},factors:[],intervals:!!work.length};
+  const explanation={comparisons:{load:{current:0,center:60,threshold:15,n:5},climb:{current:9,center:6,threshold:2,n:3}},
+    main:{key:'pulse',delta:9,threshold:4,n:6,center:130,low:128,high:132,dates:[]},factors:[],intervals:!!work.length};
   await page.route('**/api/analytics/run-local?**',route=>route.fulfill({json:{
     ok:true,day,activityId:'301',km:[],events:[],revision:0,work:[],duration:1700,explanation,
     fatigue:{tested:4,event:null,changes:[]},diagnostics:{current,history:[],parts:[],work,groups,contrasts}
@@ -315,6 +316,10 @@ for(const scenario of ['steady','intervals','mixed']){
   await expect(summary.locator('.reference')).toContainText('Na današnjem trčanju puls je bio 9 otkucaja/min viši');
   await expect(summary.locator('.carbs')).toContainText('dan prije · 0 g');
   if(scenario==='steady'){
+   await expect(summary.locator('.highlights')).toContainText('Opterećenje dan prije bilo je manje');
+   await summary.getByRole('button',{name:/Kako se razlikuju/}).press('Enter');
+   await expect(summary.locator('.highlights')).toContainText('0 · obično 60');
+   await expect(summary.locator('.highlights')).toContainText('9 m/km');
    await expect(summary.locator('.lead')).toContainText('Tijekom ovog trčanja');
    await expect(summary.locator('.carbs')).toContainText('Dostupno je 2 od 3');
   }else if(scenario==='mixed'){
@@ -328,6 +333,9 @@ for(const scenario of ['steady','intervals','mixed']){
    await expect(lap).toHaveAttribute('aria-pressed','true');
    await expect(summary.getByRole('status')).toContainText('400 m · 6 s sporije');
    await expect(summary.getByLabel('Radna dionica')).toHaveValue('4');
+   await expect(summary).toContainText('Puls je pao za 9 otkucaja/min');
+   await expect(summary).toContainText('Puls je porastao za 3 otkucaja/min');
+   await expect(summary).toContainText('Puls je ostao isti');
   }
   expect(await summary.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
  });
@@ -356,6 +364,8 @@ test('dated pair reasons, independent periods, local feedback and anonymous prac
   await feedback.getByRole('button',{name:'Djelomično'}).click();
   await feedback.getByRole('combobox').selectOption('Prehrana');
   await expect(feedback).toContainText('Ostalo nejasno · Prehrana (1)');
+  await feedback.getByRole('button',{name:'Povijest ocjena'}).click();
+  await expect(feedback.locator('li')).toContainText('31.10.2026. · ovo trčanje · Djelomično · Prehrana');
   await page.reload();
   await expect(feedback.locator('summary')).toContainText('Djelomično');
   await feedback.locator('summary').click();
@@ -424,4 +434,47 @@ test('saved fuel and its new revision survive a failed comparison refresh',async
   await expect(form).toContainText('Nema zapisa o unosu');
   expect(revisions).toEqual([0,1]);
   expect(data.events).toEqual([]);
+});
+
+test('feedback sync needs consent and handles another device changing its rating',async({page})=>{
+  const day='2026-10-31';
+  const current={day,diary:'2026-10-30',second:'2026-10-29',carbs:null,diaryIssue:'open',two:null,during:null};
+  const contrasts=[{key:'carbs',outcome:'pulse',pairs:[],delta:null}];
+  await page.route('**/api/analytics/run-local?**',route=>route.fulfill({json:{
+    ok:true,activityId:'301',day,events:[],km:[],revision:0,work:[],duration:1700,
+    diagnostics:{current,history:[],parts:[],work:[],groups:[],contrasts}
+  }}));
+  let reads=0,writes=0,revision=0;
+  let answers={};
+  await page.route('**/api/analytics/run-feedback',route=>{
+    if(route.request().method()==='PUT'){
+      writes++;
+      const body=route.request().postDataJSON();
+      if(body.revision!==revision)return route.fulfill({status:409,json:{}});
+      answers=body.answers;
+      revision++;
+    }else reads++;
+    return route.fulfill({json:{ok:true,answers,revision}});
+  });
+  const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await expect(panel.locator('.diagnostics .carbs')).toContainText('Dnevnik još nije potvrđen');
+  const box=panel.locator('.feedback');
+  const button=(name:string)=>box.getByRole('button',{name,exact:true});
+  await box.locator('summary').click();
+  await button('Da').click();
+  expect(reads+writes).toBe(0);
+  await button('Uključi sinkronizaciju ocjena').click();
+  await button('Prenesi lokalne ocjene (1)').click();
+  await expect(box.locator('summary')).toContainText('Da');
+  expect(writes).toBe(1);
+  revision++;
+  answers={'301':{rating:'Djelomično',day,reason:'Prehrana'}};
+  await button('Ne').click();
+  await expect(box).toContainText('Drugi uređaj je izmijenio ocjene');
+  await expect(box.locator('summary')).toContainText('Djelomično');
+  await button('Ukloni ocjenu').click();
+  await expect(box.locator('summary')).not.toContainText('Djelomično');
+  expect(answers).toEqual({});
+  await button('Isključi sinkronizaciju').click();
+  await expect(box.locator('summary')).toContainText('Da');
 });

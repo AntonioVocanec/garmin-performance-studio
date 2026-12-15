@@ -241,6 +241,8 @@ def register_purpose(router, core, sections):
         result = review(core,sections,report,history=history,retry=retry,baseline=baseline)
         if history is None and getattr(sections,'local',None):
             sections.local.review(report['anchor'],result)
+            if hasattr(sections.local,'read'):
+                result['metricsUpdated']=sections.local.read(report['anchor']).get('updated')
         return result
 
     @router.get('/run-structure')

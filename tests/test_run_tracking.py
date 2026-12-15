@@ -35,6 +35,52 @@ class RunTrackingTests(unittest.TestCase):
         api.include_router(create_router(self.core))
         self.client = self.enterContext(TestClient(api))
 
+    def test_feedback_two_devices_and_private_storage(self):
+        path = '/api/analytics/run-feedback'
+        second = self.enterContext(TestClient(self.client.app))
+        data = self.client.get(path)
+        self.assertEqual(data.headers['cache-control'], 'private, no-store')
+        self.assertEqual(data.json(), dict(ok=True, revision=0, answers={}))
+        rating = dict(day='2026-03-29', rating='Da', reason='Uvjeti')
+        body = dict(revision=0, answers={'991': rating})
+        self.assertEqual(self.client.put(path, json=body).json()['revision'], 1)
+        self.assertEqual(second.get(path).json()['answers'], body['answers'])
+        self.assertEqual(second.put(path, json=dict(revision=0, answers={})).status_code, 409)
+        self.assertEqual(second.put(path, json=dict(revision=1, answers={})).json()['revision'], 2)
+        self.assertEqual(self.client.get(path).json()['answers'], {})
+        self.assertFalse(self.file.exists())
+        self.assertFalse(self.archive.exists())
+
+    def test_feedback_validation_and_corruption(self):
+        path = '/api/analytics/run-feedback'
+        rating = dict(rating='Ne', reason='')
+        for key, extra in [('name', {}), ('7', dict(day='2026-02-31')), ('7', dict(day='2026-03-31')),
+                           ('7', dict(reason='free text')), ('7', dict(other=True))]:
+            body = dict(revision=0, answers={key: {**rating, **extra}})
+            self.assertEqual(self.client.put(path, json=body).status_code, 422)
+        body = dict(revision=0, answers={'7': rating})
+        self.assertEqual(self.client.put(path, json=body, headers={'sec-fetch-site':'cross-site'}).status_code, 403)
+        target = self.root / 'test.sqlite3-run-feedback.json'
+        target.write_bytes(b'{')
+        self.assertGreaterEqual(self.client.put(path, json=body).status_code, 400)
+        self.assertEqual(target.read_bytes(), b'{')
+
+    def test_run_snapshot_only_reuses_same_activity_and_kind_per_request(self):
+        from studio_analytics.run_performance import _RunSnapshot
+        calls = []
+        def read(row, kind):
+            calls.append(kind)
+            return {}
+        store = SimpleNamespace(read=read)
+        snapshot = _RunSnapshot(store)
+        run = dict(date='2026-03-29', id='991')
+        snapshot.read(run)
+        snapshot.read(dict(run))
+        snapshot.read(run, 'events')
+        snapshot.read(dict(run, id='992'))
+        _RunSnapshot(store).read(run)
+        self.assertEqual(calls, ['metrics', 'events', 'metrics', 'metrics'])
+
     def save(self, *questions, revision=0, **kwargs):
         return self.client.put(URL, json=dict(revision=revision, questions=questions), **kwargs)
 

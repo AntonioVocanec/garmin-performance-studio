@@ -20,6 +20,13 @@
  const plan=$derived(data?.plan??null);
  const current=$derived(data?.runs.find(r=>r.id===id));
  const labels:Record<string,string>={pace:'Tempo',pulse:'Puls',efficiency:'Metri po otkucaju',finish:'Puls na kraju dužine',onset:'Prva trajna promjena',active:'Pad pulsa u lakšoj dionici',rest:'Pad pulsa u pauzi'};
+ function diary(date:string){
+  const input=document.querySelector<HTMLInputElement>('#date');
+  if(input&&input.value!==date){
+   input.value=date;
+   input.dispatchEvent(new Event('change',{bubbles:true}));
+  }
+ }
  function today(){
   const input=document.querySelector<HTMLInputElement>('#date');
   if(!input)return;
@@ -82,6 +89,14 @@
      {plan.duration?'· '+plan.duration.map(s=>fmt(s/60,0)).join('–')+' min':''}</h3>
      <small>{plan.title}</small>
     </div>
+    {#if data.current!==false&&data.day===(data.today??zagrebToday())}
+     {#each plan.food.filter(f=>f.date<=data!.day&&(!f.complete||f.estimated||f.carbs==null)) as f}
+      <p class="reminder"><strong>Prije treninga · {dateText(plan.day)}</strong>
+       {f.estimated?'Provjeri procijenjeni unos.':!f.complete?'Dopuni dnevnik i potvrdi ga kad dan završi.':'Provjeri nedostaju li ugljikohidrati u obrocima.'}
+       <a href="#nutrition-diary" onclick={()=>diary(f.date)}>Provjeri dnevnik za {dateText(f.date)}</a>
+      </p>
+     {/each}
+    {/if}
     <RunOutlook {plan} saved={data.saved} refresh={()=>reload++}/>
     <h4>Ugljikohidrati (UH) i energija prije treninga</h4>
     <div class="grid">
@@ -181,6 +196,8 @@
  {/if}
 </div>
 <style>
+ .reminder{display:grid;gap:.22rem;border-left:3px solid var(--mint);padding:.55rem .8rem}
+ .reminder a{color:var(--cyan);min-height:44px;align-content:center}
  .history,section,article,.record span{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;overflow-wrap:anywhere;min-width:0}
  .history{gap:.9rem;padding-top:.7rem}
  .task{padding:.75rem .85rem;background:#49dca910;border-radius:.65rem;display:grid;gap:.22rem}

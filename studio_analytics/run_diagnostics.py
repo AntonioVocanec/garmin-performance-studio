@@ -216,10 +216,9 @@ def contrasts(rows, current=None, end=None):
     return result
 
 
-def report(db, run, history, store):
+def report(db, run, history, store, *, inputs=None):
     end = date.fromisoformat(run['date'])
-    food = _diaries(db,end-180*DAY,end)
-    loads = daily_loads(db,end-181*DAY,end-DAY)
+    food, loads = inputs if inputs is not None else (_diaries(db,end-180*DAY,end), daily_loads(db,end-181*DAY,end-DAY))
     data = store.read(run)
     interval = run['plan']['intent']=='intervals'
     parts = [] if interval else blocks(run,data)

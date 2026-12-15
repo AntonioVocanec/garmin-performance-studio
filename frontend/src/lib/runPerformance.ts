@@ -11,7 +11,7 @@ export type Intake={minute:number;kind:keyof typeof kinds;carbs:number;ml:number
 export type Local={
  diagnostics?:Diagnostics;
  explanation?:Insight|null;
- activityId:string;day:string;duration:N;revision:N;events:Intake[];easy:number[];
+ activityId:string;day:string;updated?:string|null;duration:N;revision:N;events:Intake[];easy:number[];
  km:({km:number;elapsed:N;pace:N;pulse:N;coverage:number;pulseCoverage:N;stopped:N}&Partial<Record<Metric,N>>)[];
  work:{restReason?:'gap'|'boundary'|'samples'|'none'|null;number:number;pace:N;pulse:N;startHR:N;endHR:N;drop:N;rest:N;meters:number;target:N}[];
  fatigue:null|{structured:boolean;base?:number;end?:number;tested:number;event:{start:number;end:number;kind:string;pulse:number;pace:number}|null;
@@ -68,7 +68,7 @@ type Miss={error:number;bias:number};
 export type Validation={intent:string;n:number;pace:Miss;pulse:Miss};
 export type Prediction={actual?:string;intent:string;day:string;status:string;pace:N;pulse:N};
 export type Match={key:'pulse'|'pace';delta:number;threshold:number;n:number;dates:string[];center:number;low:number;high:number};
-export type Insight={main:Match;other:Match|null;conflict:boolean;intervals:boolean;
+export type Insight={comparisons?:Record<string,{current:number;center:number;threshold:number;n:number}>;main:Match;other:Match|null;conflict:boolean;intervals:boolean;
  factors:{key:string;delta:number;n:number;contrast:N;count:number;control:number}[]};
 export const factors:Record<string,[string,string]>={climb:['veći uspon','m/km'],head:['jači čeoni vjetar','km/h'],
  sleep:['kraći san','min'],load:['veće opterećenje dan prije',''],carbs:['manje UH dan prije','g']};

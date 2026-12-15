@@ -2,10 +2,17 @@
  import {numberText as fmt} from '../lib/analyticsApi';
  import {zagrebToday} from '../lib/api';
  import RunPairEvidence from './RunPairEvidence.svelte';
+ import RunHighlights from './RunHighlights.svelte';
  import RunFeedback from './RunFeedback.svelte';
  import {nutritionApi} from '../lib/nutritionApi';
  import {pace,dateText,diff,metrics,names,type Local,type Diagnostics,type Metric,type N} from '../lib/runPerformance';
- let {intake,local,inspect,openDiary,showLap,intent}:{intake:()=>void;local:Local;inspect:(start:number,len:number)=>void;openDiary:(d:string)=>void;showLap?:(n:number)=>void;intent:string}=$props();
+ let {context,loads,insight,intake,local,inspect,openDiary,showLap,intent}:{
+  context:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
+  insight:import('./RunConditions.svelte').SharedConditions|null;intake:()=>void;local:Local;inspect:(start:number,len:number)=>void;openDiary:(d:string)=>void;showLap?:(n:number)=>void;intent:string}=$props();
+ const diaryHelp={
+  empty:'Nema evidentiranih obroka.',open:'Dnevnik još nije potvrđen.',
+  estimate:'Unos sadrži procjenu. Provjeri količine.',unknown:'Nedostaju podaci o UH u obrocima.'
+ };
  const d=$derived(local.diagnostics!);
  const run=$derived(d.current);
  const miss=$derived(d.parts.find(b=>b.miss!=null));
@@ -55,6 +62,7 @@
  const w=$derived(d.work.find(r=>r.number===selected)??focus);
  const choice=$derived(d.contrasts.find(r=>r.key===input&&r.outcome===outcome)!);
  const outcomeName:Record<string,string>={pulse:'puls',finish:'promjena tempa',onset:'početak promjene'};
+ const carbBaseline=$derived(local.explanation?.comparisons?.carbs);
  const pastPulse=$derived(d.contrasts.find(c=>c.key==='carbs'&&c.outcome==='pulse'));
  const count=$derived(pastPulse?.pairs.length??0);
  const support=$derived(pastPulse?.pairs.filter(p=>Math.sign(p.delta)===Math.sign(pastPulse?.delta??0)).length??0);
@@ -126,12 +134,14 @@
    {#if local.explanation.conflict}Tempo i puls daju različitu sliku. Uzrok nije jasan.{/if}
   </p>
  {/if}
+ <RunHighlights {local} {context} {loads} {insight}/>
  <p class="carbs">
   {#if run.carbs==null}
    <b>Ugljikohidrati (UH) · nedostaje podatak</b>
+   {run.diaryIssue?diaryHelp[run.diaryIssue]:'Provjeri obroke i potvrdu dnevnika.'}
    <a href="#nutrition-diary" onclick={()=>openDiary(run.diary)}>Provjeri dnevnik za {dateText(run.diary)}</a>
   {:else}
-   <span class="caption">Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g</span>
+   <span class="caption">Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g{#if carbBaseline&&carbBaseline.n>=3} · obično {fmt(carbBaseline.center)} g prije sličnih trčanja{/if}</span>
    {#if pastPulse?.delta!=null&&count>=3}
     {#if support===count&&Math.abs(pastPulse.delta)>=.05}
      Uz manji unos puls je bio {fmt(Math.abs(pastPulse.delta))+' bpm '+(pastPulse.delta>0?'viši':'niži')} u tipičnoj usporedbi.
@@ -167,10 +177,13 @@
     <p><b>Pad pulsa nakon rada</b> · {w.floatSeconds?'aktivni oporavak':'odmor'} {fmt(w.recovery)} s {w.floatSeconds?'':mode[w.restKind??'']??''}</p>
     {#each [30,60,90] as t}
      {@const v=w[('drop'+t) as 'drop30'|'drop60'|'drop90']}
-     <div class="line"><span>Na {t} s</span><strong>{w.recovery<t?'Kraći odmor':v==null?'Nema mjerenja':diff(v)+' bpm'}</strong></div>
+     <div class="line"><span>Nakon {t} s</span>
+      <strong>{w.recovery<t?'Kraći odmor':v==null?'Nema mjerenja':Math.abs(v)<.05?'Puls je ostao isti':
+       (v>0?'Puls je pao za ':'Puls je porastao za ')+fmt(Math.abs(v))+' otkucaja/min'}</strong>
+     </div>
     {/each}
     {#if w.restReason&&w.restReason!=='none'}<p>{reason[w.restReason]}</p>{/if}
-    <small>Pozitivna vrijednost označava pad od kraja rada. Kretanje procjenjujemo iz udaljenosti odmora.</small>
+    <small>Usporedba s pulsom na kraju radne dionice. Kretanje procjenjujemo iz udaljenosti odmora.</small>
    {:else}<p>{reason[w.restReason??'none']}</p>{/if}
    <p><b>Slična ponavljanja · {w.peers.length}</b></p>
    <small>Ista duljina ili trajanje i redni broj rada, cilj unutar 5 s/km, slično prethodno trajanje rada i odmor. Serija može imati drugi broj ponavljanja.</small>
@@ -235,7 +248,7 @@
         <span>Trčanje {dateText(day)}{value!=null?' · '+fmt(value)+' '+units[outcome]:''}</span>
        </div>
       {/each}
-      <b>Uz manji unos · {outcome==='pulse'?'puls':outcomeName[outcome]} {diff(p.delta)} {units[outcome]}</b>
+      <b>Uz manji unos · {outcome==='pulse'?'puls':outcomeName[outcome]} {diff(p.delta)} {units[outcome]}{#if outcome==='pulse'} {Math.abs(p.delta)<.05?'(jednak)':p.delta>0?'(viši)':'(niži)'}{/if}</b>
      </div>
     {/each}
    </details>
@@ -244,7 +257,7 @@
   {#if input==='during'}<button class="btn" onclick={intake}>Unos tijekom treninga</button>
   {:else}
    <button class="btn" onclick={()=>openDiary(run.diary)}>Dnevnik · {dateText(run.diary)}</button>
-   {#if input==='two'}<button class="btn" onclick={()=>openDiary(run.second)}>Dnevnik · {dateText(run.second)}</button>{/if}
+   {#if input==='two'}{#if run.secondIssue}<small>{dateText(run.second)} · {diaryHelp[run.secondIssue]}</small>{/if}<button class="btn" onclick={()=>openDiary(run.second)}>Dnevnik · {dateText(run.second)}</button>{/if}
   {/if}
   <button class="btn" disabled={loading} onclick={load}>{loading?'Dohvaćam vaganja…':'Provjeri UH po kg'}</button>
   {#if weights}<small>Koristi se zadnje Garminovo vaganje do dana unosa, najviše 6 dana ranije. {weight(run.diary)?'Vaganje za odabrani unos · '+dateText(weight(run.diary)!.date):'Nema odgovarajućeg vaganja.'}</small>{/if}
@@ -260,16 +273,17 @@
    {/each}
   </details>
  </details>
- <RunFeedback activityId={local.activityId}/>
+ <RunFeedback day={run.day} activityId={local.activityId}/>
 </div>
 <style>
  .pair{display:grid;gap:.45rem;padding:.75rem 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+ .pair b{color:var(--text)}
  .member{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.12rem .5rem}
  .member span:last-child{color:var(--muted)}
  .meter{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;font-size:.86rem;color:var(--text);margin-top:.4rem}
  .meter progress{width:5rem;max-width:100%;height:.65rem;accent-color:var(--cyan)}
  .diagnostics{min-width:0;font-size:clamp(.92rem,1.3vw,1rem);line-height:1.43;overflow-wrap:anywhere;margin:.35rem 0}
- .caption{display:block;color:var(--muted);font-size:.84rem;font-weight:550;margin-bottom:.14rem}
+ .caption{display:block;color:var(--muted);font-size:.9rem;font-weight:550;margin-bottom:.14rem}
  .diagnostics .reference,.diagnostics .carbs{border-top:1px solid var(--line);margin:.55rem 0 0;padding-top:.5rem}
  .diagnostics .carbs b{color:var(--text);font-weight:600}
  .diagnostics .carbs a{display:flex;align-items:center;min-height:44px}
