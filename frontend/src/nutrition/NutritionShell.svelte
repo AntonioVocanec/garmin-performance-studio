@@ -124,7 +124,7 @@
  let receiptFood=$state(''),receiptQuantity=$state(''),receiptLocation=$state('pantry'),receiptCost=$state(''),receiptDate=$state('');
  let logKind=$state('food'),logSource=$state(''),logQuantity=$state(''),logMeal=$state('lunch');
  let recentFoods=$state<RecentFood[]>([]);
- let mealViewport=$state<{height:number;top:number}>();
+ let mealViewport=$state<{height:number;top:number;compact:boolean}>();
  let logSubmit=$state<HTMLButtonElement>();
  let logRecipeSearch=$state<HTMLInputElement>();
  let continueAfterShortage=false;
@@ -166,6 +166,24 @@
  let logError=$state('');
  let editingEntry=$state<Entry|null>(null);
  let confirmEntryDelete=$state(false);
+ const compactEntry=$derived(!!mealViewport?.compact && !!editingEntry?.quantityEditable && !confirmEntryDelete);
+ // Reframe once when the keyboard opens or the field regains focus after
+ // scrolling the details. Never reposition on keystrokes or pinch zoom.
+ function frameQuantity(){
+   if(!compactEntry || !mealDialog?.open || document.activeElement!==logQuantityInput)return;
+   const macros=mealDialog.querySelector('.entry-fields > section > dl');
+   if(!macros || !logQuantityInput)return;
+   const bounds=mealDialog.getBoundingClientRect();
+   const fieldTop=logQuantityInput.getBoundingClientRect().top;
+   const bottom=macros.getBoundingClientRect().bottom;
+   const offset=mealDialog.scrollTop;
+   mealDialog.scrollTop=Math.min(offset+fieldTop-bounds.top-8, Math.max(0,offset+bottom-bounds.bottom+8));
+ }
+ $effect(()=>{
+   if(!compactEntry)return;
+   const frame=requestAnimationFrame(frameQuantity);
+   return ()=>cancelAnimationFrame(frame);
+ });
  let returnToEntry=false;
  let entryDeleteTrigger=$state<HTMLButtonElement>();
  let cancelEntryDeleteButton=$state<HTMLButtonElement>();
@@ -742,7 +760,11 @@
    });
    const viewport=window.visualViewport;
    const updateMealViewport=()=>{
-     if(viewport)mealViewport={height:viewport.height,top:viewport.offsetTop};
+     if(!viewport)return;
+     // Some keyboards resize the page, others only its visible area. Never
+     // move the dialog with a pinch-zoomed viewport.
+     const {height,offsetTop:top,scale}=viewport;
+     mealViewport={height,top,compact:scale===1 && (height<580 || document.documentElement.clientHeight-height>100)};
    };
    updateMealViewport();
    viewport?.addEventListener('resize',updateMealViewport);
@@ -1832,11 +1854,11 @@
  {#snippet quantityInput(unit:string)}
    <label>Količina · {unit==='piece'?'kom':unit==='portion'?'porcija':unit}
      <input required inputmode="decimal" bind:this={logQuantityInput} bind:value={logQuantity}
-       oninput={()=>{pendingQuantityFood=null;if(editingEntry)logError=''}}/>
+       onfocus={frameQuantity} oninput={()=>{pendingQuantityFood=null;if(editingEntry)logError=''}}/>
    </label>
  {/snippet}
  <dialog class="panel nutrition-dialog" class:meal-camera-dialog={!editingEntry}
-   class:entry-details-dialog={editingEntry!==null}
+   class:entry-details-dialog={editingEntry!==null} class:compact-entry={compactEntry}
    style:--meal-viewport-height={mealViewport?mealViewport.height+'px':undefined}
    style:--meal-viewport-top={mealViewport?mealViewport.top+'px':undefined}
    bind:this={mealDialog} onclose={mealClosed}
@@ -1846,7 +1868,10 @@
    }} aria-labelledby="nutrition-meal-dialog-title">
    <div class="meal-dialog-top">
    <header class="meal-dialog-header">
+     <div class="meal-dialog-title">
      <h3 id="nutrition-meal-dialog-title">{previousMealsOpen?'Prethodni obroci':(mealTextOpen||photoOpen)?'Unesi preko AI-ja':logScanning?'Skeniraj barkod':logAddingFood?(logDraft?'Pregled USDA deklaracije':'Nova namirnica'):logReceiving?'Dodaj u zalihe':editingEntry?(confirmEntryDelete?'Obriši unos':'Detalji unosa'):'Dodaj obrok'}</h3>
+     {#if compactEntry}<small class="quiet">Datum unosa · {date}</small>{/if}
+     </div>
      <button type="button" class="btn" disabled={busy||savingLogFood||photoSaving||mealTextSaving||repeatingMeal}
        onclick={()=>confirmEntryDelete?cancelEntryDelete():mealDialog.close()}>Zatvori</button>
    </header>
@@ -1921,7 +1946,7 @@
        </div>
      </form>
    {:else}
-   <p class="quiet">{editingEntry?'Datum unosa':mealLabel} · {date}</p>
+   {#if !compactEntry}<p class="quiet">{editingEntry?'Datum unosa':mealLabel} · {date}</p>{/if}
    <form id="nutrition-log-form" class="nutrition-form" novalidate onsubmit={log}>
    <div class="nutrition-fields" class:entry-fields={editingEntry!==null}>
      {#if editingEntry}
@@ -1931,7 +1956,7 @@
        {:else}
          <p>Količina · {fmt(editingEntry.quantity,3)} {editingEntry.unit==='piece'?'kom':editingEntry.unit==='portion'?'porcija':editingEntry.unit}</p>
        {/if}
-       <DiaryEntryNutrients entry={editingEntry} quantity={logQuantity}/>
+       <DiaryEntryNutrients entry={editingEntry} quantity={logQuantity} compact={compactEntry}/>
      {:else}
      {#if logKind==='portion'}
        <p>Gotova porcija</p>
@@ -2132,6 +2157,26 @@
  .nutrition-toolbar-actions {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:.45rem}
  .btn.refresh-icon {width:44px;height:44px;display:grid;place-items:center;padding:0;border-radius:50%;font-size:1.55rem;line-height:1}
  .nutrition-dialog.entry-details-dialog {width:min(460px, calc(100% - 38px))}
+
+ .nutrition-dialog.entry-details-dialog.compact-entry[open] {
+   max-width:calc(100% - 16px);
+   width:min(460px,calc(100% - 16px));
+   padding:6px 12px 10px;
+   inset-block:calc(var(--meal-viewport-top) + 6px) auto;
+   margin-block:0;
+   max-height:calc(var(--meal-viewport-height) - 12px);
+   overscroll-behavior:contain;
+   overflow-anchor:none;
+ }
+ .meal-dialog-title {display:contents}
+ .compact-entry .meal-dialog-header h3 {font-size:1rem}
+ .compact-entry .meal-dialog-title {display:block;line-height:1.2}
+ .compact-entry .meal-dialog-title small.quiet {display:block;line-height:1.25;color:var(--muted)}
+ .compact-entry .nutrition-form {margin-top:3px;gap:8px}
+ .compact-entry .nutrition-fields.entry-fields {gap:6px}
+ .compact-entry .entry-fields > h4 {line-height:1.25;overflow-wrap:anywhere}
+ .compact-entry .entry-fields label {grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center}
+ .compact-entry .entry-fields input {font-size:max(16px,1rem);padding-block:6px;font-variant-numeric:tabular-nums}
 
  .recipe-library {display:grid;gap:14px;min-width:0}
  .recipe-library .new-recipe {padding:0;border:0;background:transparent;box-shadow:none}

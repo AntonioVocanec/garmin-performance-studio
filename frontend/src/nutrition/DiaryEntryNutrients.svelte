@@ -2,7 +2,7 @@
   import {dailyFiber, fiberText} from '../lib/fiber';
   import {fmt, fmtMicronutrient, type Entry, type Nutrients} from '../lib/nutritionApi';
 
-  let {entry,quantity}:{entry:Entry;quantity:string}=$props();
+  let {entry,quantity,compact=false}:{entry:Entry;quantity:string;compact?:boolean}=$props();
   const original=$derived(Number(entry.quantity));
   // Match the existing decimal input and positive, three-place quantity contract.
   function readQuantity(input:string){
@@ -49,7 +49,7 @@
   ]);
 </script>
 
-<section aria-label={preview?'Pregled nutritivnih vrijednosti':'Zabilježene nutritivne vrijednosti'}>
+<section class:compact aria-label={preview?'Pregled nutritivnih vrijednosti':'Zabilježene nutritivne vrijednosti'}>
   <h4>Energija i makronutrijenti</h4>
   {#if entry.quantityEditable}
     <p class="quiet basis" role="status">
@@ -101,6 +101,13 @@
 
 <style>
  h4 {margin:0}
+ .compact h4 {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .compact p.quiet {margin:0;line-height:1.35}
+ .compact > dl {grid-template-columns:repeat(auto-fit,minmax(min(100%,max(7.25rem,44%)),1fr));column-gap:12px;margin-top:4px}
+ .compact > dl div {display:grid;align-content:start;gap:1px;padding:3px 0;line-height:1.15;min-width:0}
+ .compact > dl dt {font-size:var(--text-detail);color:var(--muted)}
+ .compact > dl dd {text-align:left;overflow-wrap:anywhere}
+ .compact > dl div:first-child dd {color:var(--cyan)}
  .basis {margin-top:.25rem}
  dl {display:grid;grid-template-columns:minmax(0,1fr);margin:.35rem 0 0}
  dl div {display:flex;justify-content:space-between;align-items:baseline;gap:.65rem;padding:.28rem 0;border-bottom:1px solid var(--line)}
