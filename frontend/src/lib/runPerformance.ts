@@ -107,13 +107,16 @@ export function point(samples:Sample[],key:'pulse'|'pace',x:number):Range{
  return {n:rows.length,center:rows.length>=3?percentile(rows):null,low:rows.length>=3?percentile(rows,.25):null,high:rows.length>=3?percentile(rows,.75):null};
 }
 
-type Observation={day:string;diary:string;second:string;carbs:N;two:N;during:N;load:N;pace:N;pulse:N;finish:N;onset:N};
+type DiaryIssue='empty'|'open'|'estimate'|'unknown'|null;
+type Observation={diaryIssue?:DiaryIssue;secondIssue?:DiaryIssue;day:string;diary:string;second:string;carbs:N;two:N;during:N;load:N;pace:N;pulse:N;finish:N;onset:N};
 type Peer={day:string;pace:N;pulse:N};
+export type PairPeriod={n:number;delta:N;up:number;down:number};
 export type Diagnostics={
+ excluded?:{day:string;reason:string}[];
  current:Observation;history:Observation[];
  parts:(PeerBlock&{peers:Peer[]})[];
  work:{restReason?:'gap'|'boundary'|'samples'|'none'|null;number:number;meters:number;target:number;pace:number;startHR:N;endHR:N;rest:N;floatSeconds:N;recovery:N;restKind:string|null;drop30:N;drop60:N;drop90:N;peers:(Peer&{same:boolean;number:number})[]}[];
  groups:{numbers:number[];first:N;delta:Record<string,number>}[];
- contrasts:{key:string;outcome:string;delta:N;pairs:{low:string;high:string;delta:number}[]}[];
+ contrasts:{key:string;outcome:string;delta:N;omitted?:Record<string,string>;periods?:PairPeriod[];pairs:{low:string;high:string;delta:number}[]}[];
 };
 type PeerBlock={kind:string;start:number;end:number;pace:N;pulse:N;target:N;n:number;miss:N;eased:boolean};

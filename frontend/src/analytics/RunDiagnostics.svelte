@@ -1,5 +1,8 @@
 <script lang="ts">
  import {numberText as fmt} from '../lib/analyticsApi';
+ import {zagrebToday} from '../lib/api';
+ import RunPairEvidence from './RunPairEvidence.svelte';
+ import RunFeedback from './RunFeedback.svelte';
  import {nutritionApi} from '../lib/nutritionApi';
  import {pace,dateText,diff,metrics,names,type Local,type Diagnostics,type Metric,type N} from '../lib/runPerformance';
  let {intake,local,inspect,openDiary,showLap,intent}:{intake:()=>void;local:Local;inspect:(start:number,len:number)=>void;openDiary:(d:string)=>void;showLap?:(n:number)=>void;intent:string}=$props();
@@ -115,18 +118,20 @@
   {@const unit=pulse?'otkucaja/min':'s/km'}
   <p class="reference">
    <span class="caption">{local.explanation.intervals?'Iste radne dionice':'Cijeli trening'} · {usual.n} ranijih datuma</span>
-   {pulse?'Puls pri sličnom tempu':'Tempo pri sličnom pulsu'} bio je
-   {#if Math.abs(usual.delta)<usual.threshold}<b>uobičajen</b> ({diff(usual.delta)} {unit}).
-   {:else}<b>{fmt(Math.abs(usual.delta))} {unit} {direction}</b> nego inače.{/if}
+   <strong>{run.day===zagrebToday()?'Na današnjem trčanju':'Na trčanju '+dateText(run.day)}</strong>
+   {pulse?'puls':'tempo'} je bio
+   {#if Math.abs(usual.delta)<usual.threshold}<b>uobičajen</b> ({diff(usual.delta)} {unit})
+   {:else}<b>{fmt(Math.abs(usual.delta))} {unit} {direction}</b> nego inače{/if}
+   {pulse?'pri sličnom tempu':'pri sličnom pulsu'}.
    {#if local.explanation.conflict}Tempo i puls daju različitu sliku. Uzrok nije jasan.{/if}
   </p>
  {/if}
  <p class="carbs">
   {#if run.carbs==null}
-   <b>Ugljikohidrati · nedostaje podatak</b>
+   <b>Ugljikohidrati (UH) · nedostaje podatak</b>
    <a href="#nutrition-diary" onclick={()=>openDiary(run.diary)}>Provjeri dnevnik za {dateText(run.diary)}</a>
   {:else}
-   <span class="caption">Ugljikohidrati dan prije · {fmt(run.carbs)} g</span>
+   <span class="caption">Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g</span>
    {#if pastPulse?.delta!=null&&count>=3}
     {#if support===count&&Math.abs(pastPulse.delta)>=.05}
      Uz manji unos puls je bio {fmt(Math.abs(pastPulse.delta))+' bpm '+(pastPulse.delta>0?'viši':'niži')} u tipičnoj usporedbi.
@@ -134,7 +139,9 @@
     {:else if support===count}U svim parovima ({count}/{count}) razlika pulsa je zanemariva. To ne potvrđuje uzrok.
     {:else}Usporedbe ({count}) ne pokazuju dosljednu promjenu pulsa uz manji unos. <b>Uzrok ostaje nejasan.</b>{/if}
    {:else}
-    <b>Utjecaj na puls nije utvrđen.</b> Za procjenu trebaju 3 para sličnih trčanja s različitim unosom. Dostupno je {count} od 3.
+    <b>Još ne znamo jesu li ugljikohidrati povezani s pulsom.</b>
+    <span class="meter"><progress aria-label="Parovi za usporedbu s pulsom" value={count} max="3"></progress>Dostupno je {count} od 3 para</span>
+    <span class="caption">Par čine dva ranija slična trčanja s različitim unosom.</span>
    {/if}
   {/if}
  </p>
@@ -186,10 +193,10 @@
    {/each}
   </details>
  {/if}
- <details>
+ <details class="evidence">
   <summary>UH i izvedba · {input==='carbs'&&outcome==='pulse'?'Je li unos dan prije povezan s pulsom?':labels[input].toLowerCase()+' · '+outcomeName[outcome]}</summary>
   {#if usual}
-   <small>Za usporedbu s ranijim trčanjima uobičajena vrijednost je {usual.key==='pulse'?fmt(usual.center)+' bpm':pace(usual.center)+' min/km'} (medijan). Razliku izdvajamo od {fmt(usual.threshold)} {usual.key==='pulse'?'bpm':'s/km'}.</small>
+   <small>Uobičajena vrijednost na sličnim trčanjima je {usual.key==='pulse'?fmt(usual.center)+' otkucaja/min':pace(usual.center)+' min/km'}. Razliku izdvajamo od {fmt(usual.threshold)} {usual.key==='pulse'?'otkucaja/min':'s/km'}.</small>
   {/if}
   <div class="choice">
    <label>Unos<select bind:value={input}>{#each Object.entries(labels) as [k,v]}<option value={k}>{v}</option>{/each}</select></label>
@@ -202,19 +209,37 @@
   {:else}
    <p>{run.during==null?'Za ovo trčanje još nema unosa. Ako si pio samo vodu, možeš zabilježiti 0 g UH.':'Tijekom trčanja · '+fmt(run.during)+' g UH'}</p>
   {/if}
-  <p>Jedan par čine dva ranija slična trčanja s različitim unosom. Svako trčanje brojimo samo jednom.</p>
-  <p>Ranija trčanja s upisanim unosom · {values.length}/{d.history.length}. Usporedivi parovi · {choice.pairs.length}.</p>
+  {#key input+'-'+outcome}
+   <RunPairEvidence {choice} {d} {openDiary} unit={units[outcome]} available={values.length}/>
+  {/key}
   {#if choice.delta!=null}
    {@const up=choice.pairs.filter(p=>p.delta>0).length}
    {@const down=choice.pairs.filter(p=>p.delta<0).length}
    <p>Uz manji unos · {outcome==='pulse'?'viši puls':outcome==='finish'?'veće usporavanje':'kasnija promjena'} {up} · {outcome==='pulse'?'niži puls':outcome==='finish'?'manje usporavanje':'ranija promjena'} {down} · jednako {choice.pairs.length-up-down}.</p>
    <b>Uz niži unos · {diff(choice.delta)} {units[outcome]}</b> u odnosu na viši unos. Medijan razlika ne utvrđuje uzrok.
-  {:else}Za usporedbu su potrebna barem tri para sličnih trčanja s različitim unosom UH.{/if}
+  {/if}
   {#if outcome==='finish'}<p>Promjena završnog tempa prema početku istog zadatka traži najmanje četiri puna usporediva kilometra ili četiri jednaka radna ponavljanja.</p>
   {:else if outcome==='onset'}<p>Uspoređujemo samo datume s uočenom promjenom. Izostanak promjene ne znači početak na nuli.</p>{/if}
-  {#each choice.pairs as p}
-   <div class="line">{dateText(p.low)} prema {dateText(p.high)} <strong>{diff(p.delta)} {units[outcome]}</strong></div>
-  {/each}
+  {#if choice.pairs.length}
+   <details class="pairs" open={choice.pairs.length<=3}>
+    <summary>Usporedi unose po trčanjima · {choice.pairs.length}</summary>
+    {#each choice.pairs as p,i}
+     <div class="pair">
+      <strong>Par {i+1} · {labels[input].toLowerCase()}</strong>
+      {#each [p.low,p.high] as day,j}
+       {@const row=d.history.find(r=>r.day===day)}
+       {@const amount=row?.[input as 'carbs'|'two'|'during']}
+       {@const value=row?.[outcome as 'pulse'|'finish'|'onset']}
+       <div class="member">
+        <span>{j?'Veći':'Manji'} unos{amount!=null?' · '+fmt(amount)+' g':''}</span>
+        <span>Trčanje {dateText(day)}{value!=null?' · '+fmt(value)+' '+units[outcome]:''}</span>
+       </div>
+      {/each}
+      <b>Uz manji unos · {outcome==='pulse'?'puls':outcomeName[outcome]} {diff(p.delta)} {units[outcome]}</b>
+     </div>
+    {/each}
+   </details>
+  {/if}
   <small>Ranijih 180 dana · {names[intent]} · duljina ±20 % · tempo ±6 s/km · prethodno opterećenje ±30. Intervali traže isti protokol. Razlika UH barem 15 % i {input==='two'?60:input==='during'?15:30} g. Odabran trening ne ulazi u parove.</small>
   {#if input==='during'}<button class="btn" onclick={intake}>Unos tijekom treninga</button>
   {:else}
@@ -235,8 +260,14 @@
    {/each}
   </details>
  </details>
+ <RunFeedback activityId={local.activityId}/>
 </div>
 <style>
+ .pair{display:grid;gap:.45rem;padding:.75rem 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+ .member{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.12rem .5rem}
+ .member span:last-child{color:var(--muted)}
+ .meter{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;font-size:.86rem;color:var(--text);margin-top:.4rem}
+ .meter progress{width:5rem;max-width:100%;height:.65rem;accent-color:var(--cyan)}
  .diagnostics{min-width:0;font-size:clamp(.92rem,1.3vw,1rem);line-height:1.43;overflow-wrap:anywhere;margin:.35rem 0}
  .caption{display:block;color:var(--muted);font-size:.84rem;font-weight:550;margin-bottom:.14rem}
  .diagnostics .reference,.diagnostics .carbs{border-top:1px solid var(--line);margin:.55rem 0 0;padding-top:.5rem}

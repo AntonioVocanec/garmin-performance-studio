@@ -100,6 +100,19 @@ def confirmed(food,day):
         return finite(item.get('carbs'))
 
 
+def diary_issue(food, day):
+    item = food.get(day, {})
+    if not item.get('entries'):
+        return 'empty'
+    if not item.get('complete'):
+        return 'open'
+    if item.get('estimated'):
+        return 'estimate'
+    if finite(item.get('carbs')) is None:
+        return 'unknown'
+    return None
+
+
 def observation(run, data, food, loads, store):
     from .run_performance import fatigue
     from .run_patterns import interval_shifts, measure_work
@@ -122,43 +135,84 @@ def observation(run, data, food, loads, store):
         finish = (f.get('finish') or {}).get('pace')
         onset = (f.get('event') or {}).get('start') if f.get('structured') else None
     return dict(day=run['date'],diary=d1,second=d2,carbs=one,two=one+two if None not in (one,two) else None,
+                diaryIssue=diary_issue(food,d1),secondIssue=diary_issue(food,d2),
                 during=sum(e['carbs'] for e in events) if events else None,load=loads.get(d1,{}).get('load'),
                 pace=pace,pulse=pulse,onset=onset,finish=finish)
 
 
-def contrasts(rows,current=None):
-    """Disjoint pairs selected on inputs, never by the outcome being investigated."""
+def match_pairs(rows, current, key, outcome):
+    # The furthest gate reached with any candidate explains an unpaired date.
+    gates = ('alone', 'gap', 'paceGap', 'loadGap', 'overlap', 'taken')
+    choices, eligible, omitted, progress = [], [], {}, {}
+    reserved = {current['day'], current['diary']} if current and key == 'two' else set()
+    for row in rows:
+        day = row['day']
+        missing = next((field for field in (key, outcome, 'load', 'pace') if row[field] is None), None)
+        if missing:
+            omitted[day] = missing
+        elif key == 'two' and {day, row['diary']} & reserved:
+            omitted[day] = 'overlap'
+        else:
+            eligible.append(row)
+            progress[day] = 0
+
+    minimum = {'carbs': 30, 'two': 60, 'during': 15}[key]
+    for i, a in enumerate(eligible):
+        for b in eligible[i+1:]:
+            lo, hi = sorted((a,b), key=lambda x:x[key])
+            pace = abs(a['pace'] - b['pace'])
+            load = abs(a['load'] - b['load'])
+            days = {a['day'], b['day']}
+            if key == 'two':
+                days.update((a['diary'], b['diary']))
+            if hi[key] - lo[key] < max(minimum, hi[key]*.15):
+                gate = 1
+            elif pace > 6:
+                gate = 2
+            elif load > 30:
+                gate = 3
+            elif key == 'two' and len(days) < 4:
+                gate = 4
+            else:
+                gate = 5
+                choices.append((pace/6 + load/30, lo, hi, days))
+            for day in (a['day'], b['day']):
+                progress[day] = max(progress[day], gate)
+
+    pairs = []
+    for _, lo, hi, days in sorted(choices, key=lambda x:x[0]):
+        if reserved.intersection(days):
+            continue
+        reserved.update(days)
+        for day in (lo['day'],hi['day']):
+            progress.pop(day, None)
+        pairs.append(dict(low=lo['day'], high=hi['day'], delta=lo[outcome]-hi[outcome]))
+    omitted.update({day:gates[gate] for day,gate in progress.items()})
+    return pairs, omitted
+
+
+def period_summary(pairs):
+    values = [p['delta'] for p in pairs]
+    return dict(n=len(values), delta=middle(values) if len(values)>=3 else None,
+                up=sum(v>0 for v in values), down=sum(v<0 for v in values))
+
+
+def contrasts(rows, current=None, end=None):
+    # Keep the all-history matching independent of the two time windows.
     result = []
+    if end:
+        split = str(end - 90*DAY)
     for key in ('carbs','two','during'):
         for outcome in ('pulse','finish','onset'):
-            choices = []
-            for i,a in enumerate(rows):
-                for b in rows[i+1:]:
-                    if any(r[k] is None for r in (a,b) for k in (key,outcome,'load','pace')):
-                        continue
-                    lo,hi = sorted((a,b),key=lambda x:x[key])
-                    gap = hi[key]-lo[key]
-                    if gap<max({'carbs':30,'two':60,'during':15}[key],hi[key]*.15):
-                        continue
-                    pace = abs(a['pace']-b['pace'])
-                    load = abs(a['load']-b['load'])
-                    if pace<=6 and load<=30:
-                        choices.append((pace/6+load/30,lo,hi))
-            # The prior day's run shares a diary with the selected two-day window.
-            used = {current['day'],current['diary']} if current and key=='two' else set()
-            pairs = []
-            for _,lo,hi in sorted(choices,key=lambda x:x[0]):
-                days = {lo['day'],hi['day']}
-                if key=='two':
-                    days.update([lo['diary'],hi['diary']])
-                    if len(days)<4:
-                        continue
-                if used.intersection(days):
-                    continue
-                used.update(days)
-                pairs.append(dict(low=lo['day'],high=hi['day'],delta=lo[outcome]-hi[outcome]))
-            result.append(dict(key=key,outcome=outcome,pairs=pairs,
-                               delta=middle(r['delta'] for r in pairs) if len(pairs)>=3 else None))
+            pairs, omitted = match_pairs(rows, current, key, outcome)
+            item = dict(key=key, outcome=outcome, pairs=pairs, omitted=omitted,
+                        delta=middle(r['delta'] for r in pairs) if len(pairs)>=3 else None)
+            if end:
+                # The first recent two-day diary shares a day with the older window.
+                windows = ([r for r in rows if r['day'] < split],
+                           [r for r in rows if r['day'] >= split and (key!='two' or r['day']!=split)])
+                item['periods'] = [period_summary(match_pairs(w,current,key,outcome)[0]) for w in windows]
+            result.append(item)
     return result
 
 
@@ -172,11 +226,23 @@ def report(db, run, history, store):
     work = tasks(data) if interval else []
     current = observation(run,data,food,loads,store)
     past = {}
+    excluded = []
     distance = run.get('distanceMeters') or 0
     for old in sorted(history,key=lambda r:abs((r.get('distanceMeters') or 0)-distance)):
         day = old['date']
-        if (day>=run['date'] or old['type']!=run['type'] or old['plan']['intent']!=run['plan']['intent']
-                or old['plan']['intent']=='undecided' or not old.get('distanceMeters')):
+        if day>=run['date']:
+            continue
+        reason = None
+        if old['type']!=run['type']:
+            reason = 'type'
+        elif 'undecided' in (old['plan']['intent'],run['plan']['intent']):
+            reason = 'intentUnknown'
+        elif old['plan']['intent']!=run['plan']['intent']:
+            reason = 'intent'
+        elif not old.get('distanceMeters') or not distance:
+            reason = 'noDistance'
+        if reason:
+            excluded.append(dict(day=day,reason=reason))
             continue
         prior = store.read(old)
         if work:
@@ -184,15 +250,22 @@ def report(db, run, history, store):
                 if comparable(a,b) and not any(p['day']==day for p in a['peers']):
                     a['peers'].append(dict(day=day,number=b['number'],pace=b['pace'],pulse=b.get('pulse'),
                                            startHR=b.get('startHR'),same=data['protocol']==prior['protocol']))
-        if not same_task(run,old,data,prior) or day in past:
-            continue
-        if interval and (not work or prior.get('protocol')!=data['protocol']):
+        if day in past:
+            reason = 'duplicate'
+        elif not same_task(run,old,data,prior):
+            reason = 'distance' if not .8<=old['distanceMeters']/distance<=1.2 else 'structure'
+        elif interval and (not work or prior.get('protocol')!=data.get('protocol')):
+            reason = 'protocol'
+        if reason:
+            excluded.append(dict(day=day,reason=reason))
             continue
         other = blocks(old,prior) if parts else []
         if not interval and run['plan']['intent'] in ('long','tempo'):
             if not parts or [b['kind'] for b in parts]!=[b['kind'] for b in other]:
+                excluded.append(dict(day=day,reason='structure'))
                 continue
             if any(abs((x['target'] or 0)-(y['target'] or 0))>5 for x,y in zip(parts,other)):
+                excluded.append(dict(day=day,reason='structure'))
                 continue
         for a,b in zip(parts,other):
             if (a['kind']==b['kind'] and a['n'] and b['n'] and abs(a['start']-b['start'])<=1000
@@ -201,4 +274,4 @@ def report(db, run, history, store):
         past[day] = observation(old,prior,food,loads,store)
     rows = sorted(past.values(),key=lambda x:x['day'],reverse=True)
     return dict(parts=parts,work=work,groups=series_summary(work),current=current,
-                history=rows,contrasts=contrasts(rows,current))
+                history=rows,excluded=excluded,contrasts=contrasts(rows,current,end))

@@ -8,7 +8,7 @@ from unittest import TestCase
 from studio_analytics.run_archive import LocalRuns
 from studio_analytics.run_queue import History, Control, ForegroundRuns
 from studio_analytics.run_patterns import same_task
-from studio_analytics.run_diagnostics import blocks, tasks, comparable, contrasts, series_summary, confirmed
+from studio_analytics.run_diagnostics import blocks, tasks, comparable, contrasts, series_summary, confirmed, diary_issue
 from studio_analytics.run_repeats import series, lap_dynamics, _Pulse
 
 
@@ -94,6 +94,57 @@ class Diagnostics(TestCase):
         self.assertFalse(contrasts(separate,dict(day='5',diary='4'))[3]['pairs'])
         rows[0]['load']=None
         self.assertIsNone(contrasts(rows)[0]['delta'])
+
+
+class PairCoverage(TestCase):
+    def row(self, days, carbs=100, **values):
+        from datetime import date, timedelta
+        day=date(2026,10,31)-timedelta(days=days)
+        row=dict(day=str(day),diary=str(day-timedelta(days=1)),carbs=carbs,two=carbs*2,
+                 pace=300,load=120,during=carbs/2,onset=1,finish=0,pulse=140 if carbs==100 else 135)
+        return row | values
+
+    def test_single_reason_and_boundary_gates(self):
+        for reason,other in [('gap',self.row(4,110)),('paceGap',self.row(4,200,pace=307)),
+                             ('loadGap',self.row(4,200,load=151)),('carbs',self.row(4,0)|{'carbs':None}),
+                             ('pulse',self.row(4,200,pulse=None))]:
+            pair=contrasts([self.row(2),other])[0]
+            self.assertEqual(pair['omitted'][other['day']],reason)
+        rows=[self.row(1),self.row(2,200,pace=306,load=150),self.row(3)]
+        pair=contrasts(rows)[0]
+        self.assertEqual(list(pair['omitted'].values()),['taken'])
+        self.assertEqual(len(pair['pairs']),1)
+        self.assertEqual(contrasts(rows,self.row(0))[3]['omitted'][rows[0]['day']],'overlap')
+
+    def test_disjoint_periods_and_unavailable_median(self):
+        from datetime import date
+        runs=[self.row(i,100 if i%2 else 200) for i in [2,3,4,5,6,7,92,93,94,95,96,97]]
+        end=date(2026,10,31)
+        reports=contrasts(runs,self.row(0),end)
+        self.assertEqual(len(reports),9)
+        for report in reports:
+            used=[p[key] for p in report['pairs'] for key in ('low','high')]
+            self.assertEqual(len(set(used)),len(used))
+            self.assertEqual(set(used)|set(report['omitted']),{r['day'] for r in runs})
+            self.assertFalse(set(used)&set(report['omitted']))
+        self.assertEqual(reports[0]['periods'],[dict(n=3,up=3,down=0,delta=5)]*2)
+        runs[-1]['pulse']=155
+        runs[-3]['pulse']=155
+        pair=contrasts(runs,self.row(0),end)[0]
+        self.assertEqual(pair['periods'][0]['up'],3)
+        runs[6]['pulse']=180
+        runs[8]['pulse']=180
+        self.assertLess(contrasts(runs,self.row(0),end)[0]['periods'][0]['delta'],0)
+        self.assertIsNone(contrasts(runs[:-1],self.row(0),end)[0]['periods'][0]['delta'])
+        cross=contrasts([self.row(90),self.row(86,200)],self.row(0),end)[3]
+        self.assertEqual(cross['periods'][1]['n'],0)
+        self.assertEqual(len(cross['pairs']),1)
+
+    def test_diary_issues_keep_zero(self):
+        food=dict(complete=True,entries=1,carbs=0)
+        for change,issue in [({},None),({'entries':0},'empty'),({'complete':False},'open'),
+                             ({'estimated':True},'estimate'),({'carbs':None},'unknown')]:
+            self.assertEqual(diary_issue({'d':food|change},'d'),issue)
 
 
 class QueueControl(TestCase):
