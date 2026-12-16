@@ -1,0 +1,69 @@
+{
+  "releaseId": "GPS-20261216-running-economy-01",
+  "verifiedAt": "2026-12-16T11:50:53.674968+01:00",
+  "filesPerOrigin": 176,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6003,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 41,
+  "previousRouteCount": 155,
+  "currentRouteCount": 155,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "productionBrowser": [
+    {
+      "origin": "loopback",
+      "widths": [
+        1350,
+        390,
+        320
+      ],
+      "periods": [
+        28,
+        90,
+        365
+      ],
+      "profileRequests": 1,
+      "historyMatches": true,
+      "errors": 0,
+      "blockedNonReadOrExternal": 0
+    },
+    {
+      "origin": "tailscale",
+      "widths": [
+        1350,
+        390,
+        320
+      ],
+      "periods": [
+        28,
+        90,
+        365
+      ],
+      "profileRequests": 1,
+      "historyMatches": true,
+      "errors": 0,
+      "blockedNonReadOrExternal": 0
+    }
+  ],
+  "pythonPassed": 835,
+  "modelAndOfflinePassed": 5,
+  "browserTestsPassed": {
+    "chromium": 5,
+    "firefox": 5,
+    "webkit": 5
+  },
+  "typeCheck": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "physicalDeviceTested": false
+}
