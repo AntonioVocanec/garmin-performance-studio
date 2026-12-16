@@ -1,41 +1,89 @@
 <script lang="ts">
- import {onMount} from 'svelte';
+ import {onMount,tick} from 'svelte';
  import {analytics} from '../lib/analyticsApi';
  const fields:Record<string,string>={km:'Puni kilometri',pulse:'Puls',power:'Snaga',wind:'Vjetar',series:'Intervali s poznatim zadacima',food:'Potvrđeni ugljikohidrati dan prije'};
- type State={wind?:boolean;weatherDone?:number;bothDone?:number;windDone?:number;windTotal?:number;windDeferred?:number;windPending?:number;coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
+ const limits=[4,12,24] as const;
+ type Limit=typeof limits[number];
+ type State={wind?:boolean;windUsed?:number;windLimit?:Limit;weatherDone?:number;bothDone?:number;windDone?:number;windTotal?:number;windDeferred?:number;windPending?:number;coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
  let current=$state<State|null>(null),span=$state(90),busy=$state(false),failed=$state(false);
+ let dailyLimit=$state<Limit>(12),weatherError=$state(false);
+ let details:HTMLDetailsElement;
  let active=true;
- async function sync(action?:'start'|'pause'|'retry'|'auto'|'wind'){
+ let tracking:AbortController|undefined;
+ function focusArchive(target:HTMLElement){
+   tracking?.abort();
+   const controller=tracking=new AbortController();
+   const stop=()=>controller.abort();
+   const options={signal:controller.signal,capture:true};
+   for(const event of ['pointerdown','wheel','touchstart','keydown','dashboard:navigation'])
+     window.addEventListener(event,stop,options);
+   target.addEventListener('blur',stop,options);
+   // WebKit can restore the parent section after focus when earlier reports finish loading.
+   const observer=new IntersectionObserver(([entry])=>{
+     if(controller.signal.aborted||document.activeElement!==target||location.hash!=='#my-performance')return;
+     if(!entry.isIntersecting)target.scrollIntoView({block:'start',behavior:'instant'});
+   });
+   const deadline=setTimeout(stop,1200);
+   controller.signal.addEventListener('abort',()=>{clearTimeout(deadline);observer.disconnect()});
+   target.focus({preventScroll:true});
+   target.scrollIntoView({block:'start',behavior:'instant'});
+   observer.observe(target);
+ }
+ async function revealWeather(){
+   const panel=document.getElementById('my-performance-panel');
+   if(!panel?.hasAttribute('data-open-weather'))return;
+   if(location.hash!=='#my-performance'){panel.removeAttribute('data-open-weather');return}
+   if(!current&&!failed)return;
+   const weather=panel.getAttribute('data-open-weather')!=='archive';
+   panel.removeAttribute('data-open-weather');
+   details.open=true;
+   await tick();
+   // Let navigation finish its own section scroll before positioning the subheading.
+   requestAnimationFrame(()=>requestAnimationFrame(()=>{
+     if(!active||location.hash!=='#my-performance')return;
+     const target=(weather?details.querySelector('h4'):null)??details.querySelector('summary')!;
+     focusArchive(target);
+   }));
+ }
+ async function sync(action?:'start'|'pause'|'retry'|'auto'|'wind'|'limit'){
    if(busy)return;
    busy=true;
+   const weather=action==='wind'||action==='limit';
    try{
-    const x=action==='wind'?await analytics<State>('/run-wind',undefined,{enabled:!current?.wind})
-      :action==='auto'?await analytics<State>('/run-automation',undefined,{enabled:!current?.automatic}):await analytics<State>('/run-history',undefined,action?{action,days:span}:undefined);
+    const x=weather?await analytics<State>('/run-wind',undefined,{
+      ...(action==='limit'?{}:{enabled:!current?.wind}),
+      ...(current?.windLimit!=null&&(action==='limit'||!current.wind)?{dailyLimit}:{})
+    })
+      :action==='auto'?await analytics<State>('/run-automation',undefined,{enabled:!current?.automatic}):await analytics<State>('/run-history',undefined,action?{action,days:action==='retry'&&current?current.days:span}:undefined);
     if(!active)return;
-    if(!current||(action&&action!=='auto'&&action!=='wind'))span=x.days;
+    if(!current||(action&&action!=='auto'&&!weather))span=x.days;
+    if(!current||weather||dailyLimit===current.windLimit)dailyLimit=x.windLimit??12;
+    if(weather)weatherError=false;
     current=x;failed=false;
-   }catch{failed=true}
-   finally{busy=false}
+   }catch{if(weather)weatherError=true;else failed=true}
+   finally{busy=false;if(active)void revealWeather()}
  }
  onMount(()=>{
    void sync();
-   const tick=setInterval(()=>{
+   window.addEventListener('dashboard:navigation',revealWeather);
+   const timer=setInterval(()=>{
     if(!document.hidden&&current?.enabled&&document.getElementById('my-performance-root')?.getClientRects().length)void sync();
    },20000);
-   return ()=>{active=false;clearInterval(tick)};
+   return ()=>{active=false;tracking?.abort();clearInterval(timer);window.removeEventListener('dashboard:navigation',revealWeather)};
  });
 </script>
-<details class="backfill">
+<details class="backfill" bind:this={details}>
  <summary>Popunjavanje arhive {current?'· '+current.done+'/'+current.total+' trčanja · '+(current.enabled?'uključeno':'pauzirano'):''}</summary>
  {#if failed}<p role="status">Stanje arhive nije dostupno.</p>{/if}
  {#if current}
   <progress aria-label="Dovršeni treninzi" value={current.done} max={current.total||1}></progress>
   <p>Posljednjih {current.days} dana do danas · potpuno {current.done}/{current.total} · djelomično {current.partial} · odgođeno {current.deferred}</p>
   <small>{current.running?'Obrađujem trening. ':''}
-   {#if current.limited}Garmin ograničava dohvat. Nastavak za približno {Math.ceil(current.wait/60)} min.
+   {#if !current.enabled}Obrada je pauzirana. Spremljeni podaci ostaju dostupni.
+   {:else if current.limited}Garmin ograničava dohvat. Nastavak za približno {Math.ceil(current.wait/60)} min.
    {:else if current.enabled&&current.done===current.total&&!current.windPending}Pratim nova trčanja.
    {:else if current.failures>=3}Dohvat je privremeno usporen zbog nepotpunih zapisa.
-   {:else if !current.enabled}Obrada je pauzirana. Spremljeni podaci ostaju dostupni.{/if}</small>
+   {/if}</small>
   {#if current.coverage}
    <div class="grid">
     {#each Object.entries(fields) as [key,title]}
@@ -49,18 +97,42 @@
    <label>Dubina arhive <select bind:value={span}>{#each [90,180,365] as n}<option value={n}>{n} dana</option>{/each}</select></label>
    {#if !current.enabled||current.days!==span}<button class="btn" disabled={busy} onclick={()=>sync('start')}>{current.enabled?'Promijeni razdoblje':'Pokreni popunjavanje'}</button>{/if}
    {#if current.enabled}<button class="btn" disabled={busy} onclick={()=>sync('pause')}>Pauziraj</button>{/if}
-   {#if current.deferred||current.windDeferred}<button class="btn" disabled={busy||current.limited} onclick={()=>sync('retry')}>Ponovi odgođene</button>{/if}
+   {#if current.enabled&&(current.deferred||current.windDeferred)}<button class="btn" disabled={busy||current.limited} onclick={()=>sync('retry')}>Ponovi odgođene</button>{/if}
   </div>
   <small>Poslužitelj čita jedan trening odjednom, čak i kad zatvoriš stranicu. Potpuni zapisi imaju sve pune kilometre, puls i uspon te dionice za intervale. Nedostupne provjerava ponovno nakon 24 sata. Osvježi izvedbu za novi izračun.</small>
  {/if}
  {#if current?.wind!=null}
-  <h4>Vjetar na ruti · {current.windDone}/{current.windTotal} trčanja u 90 dana</h4>
-  {#if current.weatherDone!=null}
-   <small>Temperatura i vlaga · {current.weatherDone}/{current.windTotal}. Prednost imaju zadnji trening i trčanja sličnog tempa i duljine.</small>
+  {@const missing=current.windTotal!=null&&current.bothDone!=null?Math.max(0,current.windTotal-current.bothDone):null}
+  <h4 tabindex="-1">Vremenski podaci · posljednjih 90 dana</h4>
+  {#if missing!=null}
+   <strong>Potpuno {current.bothDone}/{current.windTotal} trčanja · nedostaje {missing}</strong>
+   <progress aria-label="Trčanja s vjetrom, temperaturom i vlagom" value={current.bothDone} max={current.windTotal||1}></progress>
   {/if}
+  <small>Vjetar na ruti · {current.windDone}/{current.windTotal}{#if current.weatherDone!=null} · temperatura i vlaga · {current.weatherDone}/{current.windTotal}{/if}</small>
+  {#if current.wind&&current.windPending!=null&&current.windDeferred!=null}
+   <small>Na čekanju {current.windPending} · odgođeno {current.windDeferred}{#if missing!=null}{' · '}čeka osnovna mjerenja {Math.max(0,missing-current.windPending-current.windDeferred)}{/if}</small>
+  {/if}
+  {#if current.windLimit!=null}
+   <div>
+    <label>Dnevni limit pokušaja
+     <select bind:value={dailyLimit} disabled={busy}>
+      {#each limits as n}<option value={n}>{n}</option>{/each}
+     </select>
+    </label>
+    {#if current.wind&&dailyLimit!==current.windLimit}
+     <button class="btn" disabled={busy} onclick={()=>sync('limit')}>Spremi limit</button>
+    {/if}
+   </div>
+   <small role="status">Danas iskorišteno {current.windUsed??'—'}/{current.windLimit} pokušaja. Računaju se i neuspješni pokušaji.
+    {#if current.wind&&current.enabled&&current.windUsed!=null&&current.windUsed>=current.windLimit&&missing!==0}
+     <b>Dnevni limit je dosegnut. Dohvat se automatski nastavlja sutra.</b>
+    {/if}
+   </small>
+  {/if}
+  {#if weatherError}<small role="alert">Postavku dohvata nije moguće spremiti. Pokušaj ponovno.</small>{/if}
   <small>Ako uključiš dohvat, poslužitelj će s Garmina pročitati rutu. Open-Meteu šalje samo datum i područje zaokruženo na 0,1°. U arhivu sprema procjenu vjetra po kilometru te temperaturu i vlagu za trening. GPS trag ostaje privatan.</small>
-  <button class="btn" aria-pressed={current.wind} disabled={busy} onclick={()=>sync('wind')}>{current.wind?'Isključi':'Uključi'} dohvat vjetra za 90 dana</button>
-  {#if current.wind}<small>{current.enabled?'Čeka osnovna mjerenja '+((current.windTotal??0)-(current.bothDone??current.windDone??0)-(current.windPending??0)-(current.windDeferred??0))+' · na čekanju '+current.windPending+' · odgođeno '+current.windDeferred+'.':'Pokreni popunjavanje arhive za nastavak.'} Isključivanje čuva spremljene procjene vjetra.</small>{/if}
+  <button class="btn" aria-pressed={current.wind} disabled={busy} onclick={()=>sync('wind')}>{current.wind?'Isključi':'Uključi'} dohvat {current.windLimit!=null?'vremenskih podataka':'vjetra'} za 90 dana</button>
+  {#if current.wind}<small>{current.enabled?'Prednost imaju zadnji trening i slična trčanja.':'Pokreni popunjavanje arhive za nastavak.'} Isključivanje čuva spremljene procjene.</small>{/if}
  {/if}
  {#if current?.automatic!=null}
   <div><button class="btn" aria-pressed={current.automatic} disabled={busy} onclick={()=>sync('auto')}>Automatsko spremanje procjena · {current.automatic?'uključeno':'isključeno'}</button></div>
@@ -69,11 +141,16 @@
  <button class="btn" disabled={busy} onclick={()=>sync()}>Provjeri stanje arhive</button>
 </details>
 <style>
+ .backfill > summary::before{content:'›';display:inline-block;margin-inline-end:.65rem;color:var(--cyan)}
+ .backfill[open] > summary::before{transform:rotate(90deg)}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.5rem}
  .grid span{background:#45d5eb0a;border-radius:.5rem;padding:.5rem;font-size:.85rem}
  b{display:block;color:var(--mint)}button{max-width:100%;white-space:normal}
  summary{color:var(--cyan);cursor:pointer;padding:.6rem 0}
  progress{width:100%;accent-color:var(--mint)}
+ h4{scroll-margin-top:1rem}
+ label{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+ select{min-height:44px;background:var(--surface-hi);color:inherit;border:1px solid var(--line);border-radius:.5rem;padding:.4rem;font:inherit}
  div{display:flex;gap:.5rem;flex-wrap:wrap;align-items:end}
  small{display:block;color:var(--muted);margin:.65rem 0}
 </style>

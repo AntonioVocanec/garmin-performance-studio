@@ -21,6 +21,8 @@
  let loading=$state(false),loadError=$state(false),pending=$state(false),error=$state(false);
  let all=$state.raw<PerformanceData['runs']>([]),result=$state.raw<Duel|null>(null);
  let metric=$state<Key>('pulse'),slot=$state(0),width=$state(0);
+ let visited=$state(false);
+ $effect(()=>{if(open)visited=true});
  const through=$derived(end||day);
  function applyDate(e:Event & {currentTarget:HTMLInputElement}){
    const input=e.currentTarget;
@@ -41,7 +43,7 @@
 
  // Neither the list nor the comparison is needed until the runner opens the tool.
  $effect(()=>{
-   if(!open)return;
+   if(!visited)return;
    relist;
    const last=through,first=activityId,ctrl=new AbortController();
    loading=true;loadError=false;all=[];
@@ -60,7 +62,7 @@
  $effect(()=>{
    const pair=query;
    result=null;error=false;pending=false;
-   if(!open||!pair)return;
+   if(!visited||!pair)return;
    retry;refresh;
    const ctrl=new AbortController();
    pending=true;
@@ -106,7 +108,7 @@
 
 <details class="duel" bind:open>
  <summary>Usporedi dva trčanja</summary>
- {#if open}
+ {#if visited}
   <small>Trčanje A je ono koje analiziraš. Za drugo trčanje odaberi B ili promijeni razdoblje.</small>
   <div class="controls">
    <label>Usporedi s trčanjem B

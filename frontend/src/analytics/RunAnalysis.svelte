@@ -14,6 +14,10 @@
  import RunBackup from './RunBackup.svelte';
  import RunPurposeHistory from './RunPurposeHistory.svelte';
  import RunPurpose from './RunPurpose.svelte';
+ import {createNotes} from '../lib/runNotes.svelte';
+ import RunRetrospective from './RunRetrospective.svelte';
+ const notes=createNotes();
+ function modelNote(message:string){notes.model=message}
  import RunDuel from './RunDuel.svelte';
  import RunPersonalQuestions from './RunPersonalQuestions.svelte';
  import RunJourney from './RunJourney.svelte';
@@ -35,7 +39,7 @@
    coverage:{completeDays:number;expectedDays:number;selectedDayComplete:boolean}};
 
  let snapshotData=$state.raw(dashboardSnapshot);
- let date=$state(selectedDate()),revision=$state(dailyRevision()),sourceRefresh=$state(0);
+ let date=$state(selectedDate()),revision=$state(dailyRevision()),sourceRefresh=$state(0),weatherRefresh=$state(0);
  let open=$state(true),report=$state<Report|null>(null), error=$state(false), retry=$state(0);
  let inquiry=$state<RunInquiry>();
  let prior=$state<RunPurposeHistory>();
@@ -284,7 +288,7 @@
      {/snippet}
    </WorkoutSummary>
    {#if !beltOff}
-    <RunInterpretation kilometers={journey?.kilometers()??null} showRange={k=>journey?.showRange(k)} recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
+    <RunInterpretation kilometers={journey?.kilometers()??null} showRange={k=>journey?.showRange(k)} recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision+weatherRefresh} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
       priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} {openDiary} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
       food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}
       load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
@@ -297,8 +301,9 @@
       inspect={(start,len)=>inquiry?.openInterval(start,len)}/>
     {/if}
     {#if ['running','track_running','trail_running'].includes(selected.run.type)}
-     <RunPersonalQuestions day={reportDay} activityId={runId} refresh={revision+sourceRefresh} {openDiary}/>
-     <RunDuel name={selected.run.name ?? ''} day={reportDay} activityId={runId} refresh={revision+sourceRefresh}/>
+     <RunPersonalQuestions day={reportDay} activityId={runId} refresh={revision+sourceRefresh} {openDiary} weatherChanged={()=>weatherRefresh++}/>
+     <RunRetrospective day={reportDay} activityId={runId} refresh={revision+sourceRefresh+weatherRefresh} onInsight={modelNote}/>
+     <RunDuel name={selected.run.name ?? ''} day={reportDay} activityId={runId} refresh={revision+sourceRefresh+weatherRefresh}/>
     {/if}
     {#if ['running','track_running','trail_running'].includes(selected.run.type)&&(selected.run.distanceMeters??0)>=1000}
      <RunJourney {reviewNames} bind:this={journey} id={runId} day={reportDay} total={selected.run.distanceMeters!}

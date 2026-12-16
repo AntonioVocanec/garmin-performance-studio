@@ -85,5 +85,5 @@ export function runStory(local:Local,today:string,spent:Record<string,number>|nu
  const shared=!!(long?.activityId&&long.activityId===earlier?.activityId&&long.day&&long.hours!=null&&earlier?.day===long.day&&earlier.hours!=null&&!earlier.inferred&&!long.inferred);
  if(shared&&long&&earlier)context.push('Od početka dužine prošlo je '+fmt(long.hours!)+' h, a do prethodnog trčanja '+fmt(earlier.hours!)+' h.');
  const caution=pair&&hasNutrition?(shared&&foodLines?'Višednevna prehrana i vrijeme za oporavak mogu biti važni. Iz ova dva trčanja ne možemo utvrditi koliko je što pridonijelo razlici.':'Iz dva trčanja ne možemo zaključiti koliki je bio utjecaj prehrane.'):'';
- return {headline,course,history,controls,weather:conditions.join(' '),context:context.join(' '),caution,high,trust};
+ return {headline,course,history,controls,weather:conditions.join(' '),context:context.join(' '),highlight:context[0],extra:context.slice(1).join(' '),caution,high,trust};
 }

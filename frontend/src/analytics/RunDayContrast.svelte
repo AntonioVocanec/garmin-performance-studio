@@ -1,5 +1,6 @@
 <script lang="ts">
  import {untrack} from 'svelte';
+ import RunInsights from './RunInsights.svelte';
  import RunEconomy from './RunEconomy.svelte';
  import RunMass from './RunMass.svelte';
  import RunRecoveryWindow from './RunRecoveryWindow.svelte';
@@ -67,12 +68,23 @@
 
 {#if prev&&story}
  <div class="yesterday story">
+  <h5>Kako sam trčao?</h5>
   <strong>{story.headline||'Za usporedbu provjeri datum i podatke trčanja.'}</strong>
+  <h5>Što je bilo drukčije?</h5>
+  {#if !story.course&&!story.history}<p>Nemamo dodatnu pouzdanu usporedbu s ranijim trčanjima.</p>{/if}
   {#if story.course}<p>{story.course}{story.controls?' '+story.controls:''}</p>{/if}
   {#if story.history}<p class="reference">{story.history}</p>{/if}
+  <h5>Što je moglo pridonijeti?</h5>
+  {#if !story.weather&&!story.context}<p>Nema dovoljno podataka o uvjetima ili prehrani.</p>{/if}
   {#if story.weather}<p>{story.weather}</p>{/if}
-  {#if story.context}<p>{story.context}</p>{/if}
-  {#if story.caution}<p class="caution">{story.caution}</p>{/if}
+  {#if story.context}
+   <p>{story.highlight}</p>
+   {#if story.extra}<details><summary>Što još znamo?</summary><p>{story.extra}</p></details>{/if}
+  {/if}
+  <h5>Koliko je zaključak pouzdan?</h5>
+  <p class="caution">{story.caution||'Razlika između dvaju trčanja sama po sebi ne objašnjava uzrok.'}</p>
+  {#if reason}<p class="attention">{reason}</p>{/if}
+  <RunInsights/>
  </div>
 {:else if prev&&delta!=null}
  <div class="yesterday">
@@ -92,7 +104,10 @@
  </div>
 {/if}
 {#if facts&&!prev&&facts.sensor.status==='check'}<p class="attention">Provjeri zapis pulsa prije tumačenja rezultata.</p>{/if}
-{#if reason}<p class="attention">{reason}</p>{/if}
+{#if !prev||!story}
+ {#if reason}<p class="attention">{reason}</p>{/if}
+ <RunInsights/>
+{/if}
 <details class="method">
  <summary>Provjeri usporedbu i 3 dana prehrane<span aria-hidden="true"></span></summary>
  {#if prev}
@@ -192,7 +207,9 @@
  button{white-space:normal;margin-top:.6rem;max-width:100%}
  small{display:block;color:var(--muted);font-size:.87rem;margin:.35rem 0}
  .method>b{display:block;margin-top:.8rem}
- .story p{margin:.65rem 0;text-wrap:pretty}
+ .story h5{font-size:.87rem;font-weight:650;letter-spacing:normal;color:var(--cyan);margin:.85rem 0 .25rem;text-transform:none}
+ .story h5:first-child{margin-top:0}
+ .story p{margin:.22rem 0;text-wrap:pretty}
  .story .caution{color:var(--muted);font-size:.94rem}
  .yesterday,.method{container-type:inline-size}
  @container (max-width: 355px){

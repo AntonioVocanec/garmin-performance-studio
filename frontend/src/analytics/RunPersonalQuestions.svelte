@@ -1,4 +1,6 @@
 <script lang="ts">
+ import RunReturn from './RunReturn.svelte';
+ import {useNotes} from '../lib/runNotes.svelte';
  import {requestJson} from '../lib/api';
  import {analytics,hoursMinutes,numberText as fmt,shift} from '../lib/analyticsApi';
  import {dateText,diff,pace} from '../lib/runPerformance';
@@ -30,8 +32,8 @@
   issues:{day:string;previous?:boolean;issue:keyof typeof reasons}[];questions:Question[];nextWeather?:Prior[];
  };
 
- let {day,activityId,refresh,openDiary}:{
-  day:string;activityId:string;refresh:number;openDiary:(d:string)=>void
+ let {day,activityId,refresh,openDiary,weatherChanged}:{
+  day:string;activityId:string;refresh:number;openDiary:(d:string)=>void;weatherChanged:()=>void
  }=$props();
  const periods=[90,180,365];
  const storageKey='gps.runPersonalQuestion.v1';
@@ -65,7 +67,24 @@
  const sourceKeys=Object.keys(sources) as (keyof typeof sources)[];
  const nutrition=$derived(key==='carbs'||key==='earlier');
  const issues=$derived(report?.issues.filter(i=>key!=='carbs'||i.previous!==false)??[]);
- const active=$derived(open||remember);
+ let visited=$state(false);
+ $effect(()=>{if(open)visited=true});
+ const active=$derived(visited||remember);
+ const notes=useNotes();
+ $effect(()=>{
+  const q=question;
+  if(q&&report){
+   const count=q.pairs.length;
+   const prefix=factor.label+' · '+days+' dana · ';
+   const result=q.limited?'odabir parova nije potvrđen.':count<3?
+    pairCount(count)+' od najmanje 3. Još nema dovoljno podataka za obrazac.':
+    pairCount(count)+'. '+levels[q.level]+'. '+(q.delta!=null?'Medijan razlika pulsa '+factor.when+' iznosi '+diff(q.delta)+' bpm. ':'')+
+     'Povezanost ne dokazuje uzrok.';
+   notes.pattern=prefix+result;
+   notes.carbs=key==='carbs'&&days===180&&!q.limited;
+  }else notes.pattern='';
+  return ()=>{notes.pattern='';notes.carbs=false};
+ });
  function pairCount(n:number){
   const form=new Intl.PluralRules('hr-HR').select(n);
   return n+' '+(form==='one'?'par':form==='few'?'para':'parova');
@@ -110,6 +129,7 @@
    }
    if(states.some(s=>s!=='available'))weatherNote=dateText(weatherRun.day)+' · Dostupan je samo dio vremenskih podataka.';
    retry++;
+   weatherChanged();
   }catch{if(!signal.aborted)weatherError=true}
   finally{if(!signal.aborted)weatherBusy=false}
  }
@@ -131,6 +151,7 @@
    </small>
   {/if}
  </summary>
+ <RunReturn/>
  {#if open}
   <div class="choices">
    <label>Osobno pitanje
@@ -196,7 +217,8 @@
     {#each sourceKeys as source}
      <div class="row"><span>{sources[source]}</span><b>{report.usable-report.coverage[source]} / {report.usable}</b></div>
     {/each}
-    <a href="#my-performance">Moja izvedba → Popunjavanje arhive</a>
+    {#if key==='temp'||key==='head'}<small>Automatski dohvat obuhvaća 90 dana do danas. Za starije trčanje odaberi pojedinačni dohvat ispod.</small>{/if}
+    <a href="#my-performance" onclick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)document.getElementById('my-performance-panel')?.setAttribute('data-open-weather',key==='temp'||key==='head'?'weather':'archive')}}>Moja izvedba → {key==='temp'||key==='head'?'Vremenski podaci':'Popunjavanje arhive'}</a>
    </details>
    {#if nutrition&&issues.length}
     <details>

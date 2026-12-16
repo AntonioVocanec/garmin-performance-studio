@@ -1,4 +1,5 @@
 <script lang="ts">
+ import RunInsights from './RunInsights.svelte';
  import RunIntakePairs,{type Drift,type MatchedIntake} from './RunIntakePairs.svelte';
  import RunDiagnostics from './RunDiagnostics.svelte';
  import {total,type Local} from '../lib/runPerformance';
@@ -169,7 +170,7 @@
 {#snippet factors()}
  <RunFactors {saved} bind:expanded bind:findingsOpen local={current} failed={localFailed} reload={()=>localRevision++} {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
 {/snippet}
-<section aria-label="Zaključak o trčanju" aria-busy={loading}>
+<section tabindex="-1" aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak {#if loading&&!current?.diagnostics}<span>Provjeravam dionice…</span>{/if}</div>
  {#if !review?.series&&(!current?.diagnostics||targets.length||run.plan?.intent==='undecided')}<h3>{title}</h3>{/if}
  {#if slow}<small role="status">Još čekam dionice sa sata. Ostale podatke možeš pregledati odmah.</small>{/if}
@@ -179,6 +180,7 @@
  {#if current?.diagnostics}
   {#key id}<RunDiagnostics archiveOnly={loading||failed||stale||!review?.series||review.series.planState!=='ready'||review.series.chartState!=='ready'} context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
  {/if}
+ {#if outdoor&&!current?.diagnostics?.overview}<RunInsights/>{/if}
  {#if targets.length===1&&!review?.series&&!current?.diagnostics?.parts.some(b=>b.eased)}
   {@const t=targets[0]}
   <p>{extent(t)} · <b>{formatPace(t.pace!)} min/km</b> uz cilj {formatPace(t.target!)} min/km.{easing?' Usporavanje nakon tog bloka odgovara planu.':''}</p>

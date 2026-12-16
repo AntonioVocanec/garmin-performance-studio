@@ -404,6 +404,38 @@ def register_performance(router,core,sections):
         run=selected(response,day,activityId,explain=True)
         return dict(run.get('localDetail') or detail(run,store),explanation=run.get('explanation'),diagnostics=run.get('diagnostics'))
 
+    @router.get('/run-outlook')
+    def retrospective(response:Response,day:date,activityId:str=Query(pattern=_ID)):
+        from .run_context_window import screen
+        from .run_diagnostics import report
+        from .run_lag import lag
+        from .run_expected import expected
+        from .run_patterns import measure_work
+        check(response,day)
+        start=day-180*DAY
+        with core.archive_connection() as db:
+            if not db.in_transaction:
+                db.execute('BEGIN')
+            all_current=all_runs(db,start,day)
+            runs=[r for r in all_current if r['type'] in OUTDOOR]
+            target=next((r for r in runs if r['date']==str(day) and str(r['id'])==activityId),None)
+            if not target:
+                raise HTTPException(404,'Trčanje nije pronađeno.')
+            store_now=_RunSnapshot(store)
+            trusted,_=screen(target,runs,store_now)
+            food=_diaries(db,start-5*DAY,day)
+            loads=daily_loads(db,start-7*DAY,day-DAY)
+            rows,_=report(db,target,trusted,store_now,inputs=(food,loads),observations_only=True)
+            coverage=dict(db.execute("""SELECT activity_date,complete FROM analytics_activity_coverage
+                WHERE activity_date BETWEEN ? AND ?""",(str(start-7*DAY),str(day))))
+            context=all_runs(db,start-7*DAY,start-DAY)+all_current
+        anchor=dict(target,previousLoad=loads.get(str(day-DAY),{}).get('load'))
+        if anchor['plan']['intent']=='intervals':
+            anchor['workPace']=measure_work(store_now.read(target))[0]
+        return dict(ok=True,day=str(day),activityId=activityId,
+                    lag=lag(anchor,rows,food,loads,context,coverage),
+                    expected=expected(anchor,rows,runs,store_now,validation_loads=loads))
+
     @router.get('/run-questions')
     def questions_view(response:Response,day:date,activityId:str=Query(pattern=_ID),days:int=180):
         from .run_diagnostics import report

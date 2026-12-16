@@ -961,14 +961,14 @@ test('personal ranges are requested from the brief, validated and linked to the 
      windows,firstDeparture:{pulse:0,pace:null}}});
  });
  const {panel}=await setup(page,{known:true});
- const q=panel.locator('.questions').filter({hasText:'Kako sam trčao?'});
+ const q=panel.locator('.questions').filter({hasText:'Provjeri osobnu usporedbu'});
  await q.getByText('Je li unos UH bio drukčiji?').click();
  await expect(q).toContainText('medijan prije sličnih treninga 300 g');
  await q.getByText('Dva dana ukupno').click();
  await expect(q).toContainText('600 g');
  await q.locator('summary').click();
  await expect(q).toContainText('dnevnik nije potvrđen');
- await q.getByText('Kako sam trčao?').click();
+ await q.getByText('Provjeri osobnu usporedbu').click();
  expect(calls).toBe(0);
  await q.getByText('Puls po kilometru').click();
  const b=panel.locator('.journey .baseline');

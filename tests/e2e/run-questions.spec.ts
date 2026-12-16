@@ -150,3 +150,56 @@ test('prior weather requires a click for a single chosen run and rechecks covera
  expect(weather).toEqual(['402','402','402']);
  expect(extra).toEqual([]);
 });
+
+test('weather question opens the archive without opting in and respects the daily budget',async({page})=>{
+ const {card,key,weather}=await setup(page);
+ const queue={ok:true,days:90,enabled:true,total:10,done:9,partial:1,deferred:0,
+   wind:false,windLimit:12,windUsed:4,windTotal:10,windDone:8,weatherDone:7,bothDone:6,
+   windPending:0,windDeferred:0};
+ const writes:unknown[]=[];
+ await page.route('**/api/analytics/run-performance?*',r=>r.fulfill({json:{
+   ok:true,day,days:28,first:'2026-10-04',start:'2026-09-06',runs:[],comparisons:[],plan:null,saved:[],error:{pace:{value:null,n:0},pulse:{value:null,n:0}}
+ }}));
+ await page.route('**/api/analytics/run-history',r=>{
+   if(r.request().method()==='POST')queue.enabled=r.request().postDataJSON().action==='start';
+   return r.fulfill({json:queue});
+ });
+ await page.route('**/api/analytics/run-wind',r=>{
+   const body=r.request().postDataJSON();
+   writes.push(body);
+   const wind=body.enabled??queue.wind;
+   Object.assign(queue,{wind,windLimit:body.dailyLimit??queue.windLimit,
+     windPending:wind?2:0,windDeferred:wind?1:0});
+   return r.fulfill({json:queue});
+ });
+ await key.selectOption('head');
+ await card.getByText('Što nedostaje u arhivi?').press('Enter');
+ await card.getByRole('link',{name:/Moja izvedba.*Vremenski podaci/}).press('Enter');
+ const archive=page.locator('#my-performance-root .backfill');
+ const title=archive.getByRole('heading',{name:/Vremenski podaci/});
+ await expect(title).toBeFocused();
+ await expect(title).toBeInViewport();
+ await expect(archive).toContainText('Potpuno 6/10 trčanja · nedostaje 4');
+ const limit=archive.getByLabel('Dnevni limit pokušaja');
+ await expect(limit).toHaveValue('12');
+ await limit.selectOption('4');
+ expect(writes).toEqual([]);
+ await archive.getByRole('button',{name:/Uključi dohvat/}).click();
+ await expect(archive).toContainText('Na čekanju 2 · odgođeno 1 · čeka osnovna mjerenja 1');
+ await expect(archive).toContainText('Danas iskorišteno 4/4');
+ await expect(archive).toContainText('automatski nastavlja sutra');
+ await archive.getByRole('button',{name:'Pauziraj'}).click();
+ await expect(archive).toContainText('Pokreni popunjavanje arhive za nastavak');
+ await expect(archive).not.toContainText('automatski nastavlja sutra');
+ await archive.getByRole('button',{name:'Pokreni popunjavanje'}).click();
+ await expect(archive).toContainText('automatski nastavlja sutra');
+ await limit.selectOption('24');
+ await archive.getByRole('button',{name:'Spremi limit'}).click();
+ await expect(archive).toContainText('Danas iskorišteno 4/24');
+ await expect(archive).not.toContainText('automatski nastavlja sutra');
+ expect(await archive.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3);
+ await archive.getByRole('button',{name:/Isključi dohvat/}).click();
+ await expect(archive.getByRole('button',{name:/Uključi dohvat/})).toBeVisible();
+ expect(writes).toEqual([{enabled:true,dailyLimit:4},{dailyLimit:24},{enabled:false}]);
+ expect(weather).toEqual([]);
+});

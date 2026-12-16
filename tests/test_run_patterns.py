@@ -71,6 +71,34 @@ class Patterns(TestCase):
         q.set_wind(False)
         self.assertIsNone(q.status(100,True))
 
+    def test_weather_daily_limit_survives_retry_restart_and_resumes_next_day(self):
+        self.rows=[run(i) for i in range(1,7)]
+        q=self.queue(lambda _:self.fail('all base measurements present'))
+        for r in self.rows:
+            self.store.update(r,km=[dict(km=n,pulse=130,ascent=0,head=0) for n in range(1,4)])
+        q.control(Control(action='start',days=90))
+        q.set_wind(True,4)
+        q.wind_load=lambda r:self.store.weather(r,dict(status='available',temp=0,humidity=71))
+        for t in (1,25,50,75):
+            with patch('studio_analytics.run_queue.time',return_value=t):
+                q.tick()
+        state=q.status(100)
+        self.assertEqual((state['windUsed'],state['windPending'],state['windLimit'],state['eta']),(4,2,4,None))
+        q.set_wind(False,12)
+        self.assertEqual(q.status(125)['windLimit'],4)
+        q.set_wind(None,24)
+        self.assertFalse(q.wind_allowed())
+        q.set_wind(True)
+        self.assertEqual(q.status(125)['windLimit'],24)
+        q.set_wind(False)
+        q=self.queue(None)
+        q.set_wind(True,4)
+        q.control(Control(action='retry',days=90))
+        self.assertIsNone(q.status(125,True))
+        self.core.iso_today=lambda:date(2026,3,15)
+        self.assertEqual(q.status(130)['windUsed'],0)
+        self.assertIsNotNone(q.status(130,True))
+
     def test_saved_interval_plan_requires_identity_protocol_and_unchanged_laps(self):
         from studio_analytics.run_repeats import read_series,series
         anchor=dict(run(4),intent='intervals')

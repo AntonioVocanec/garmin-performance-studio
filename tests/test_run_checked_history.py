@@ -28,6 +28,8 @@ class CheckedHistory(TestCase):
             CREATE TABLE health_observations(observation_date,value,metric);
             CREATE TABLE overview_plan_history(revision,current,removed,day,payload,plan_id);
             CREATE TABLE overview_link_history(revision,activity_id,current,action);
+            INSERT INTO nutrition_diary_days VALUES ('2026-03-04',1);
+            INSERT INTO nutrition_food_log_entries VALUES ('2026-03-04','breakfast','{"carbs":"120","kcal":"550"}',0);
             INSERT INTO overview_link_history VALUES (1,'3',1,'confirm');
             INSERT INTO overview_plan_history VALUES (1,1,0,'2026-03-03','{}',1);
         """)
@@ -50,6 +52,13 @@ class CheckedHistory(TestCase):
               patch('studio_analytics.run_patterns.read_state', return_value=state),
               TestClient(app) as client):
             pair = dict(selected, otherDay='2026-03-04', otherId='4')
+            outlook = client.get('/run-outlook', params=selected)
+            self.assertEqual(outlook.headers['cache-control'], 'private, no-store')
+            self.assertEqual(outlook.json()['activityId'], '5')
+            self.assertEqual([w['days'] for w in outlook.json()['lag']['windows']], [1,2,3,4,7])
+            self.assertEqual(outlook.json()['lag']['windows'][0]['carbs'],120)
+            self.assertIn('status', outlook.json()['expected'])
+            self.assertEqual(client.get('/run-outlook', params=dict(selected, activityId='4')).status_code, 404)
             checked = client.get('/run-questions', params=selected)
             self.assertEqual(checked.headers['cache-control'], 'private, no-store')
             data = checked.json()

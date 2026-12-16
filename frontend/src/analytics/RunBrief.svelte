@@ -15,7 +15,7 @@
  const intake=$derived(demand?.spans.find(s=>s.days===span));
  const outdoor=$derived(['running','track_running','trail_running'].includes(run.type));
  const questions=$derived([
-   ['performance','Kako sam trčao?'],['carbs','Je li unos UH bio drukčiji?'],
+   ['performance','Provjeri osobnu usporedbu'],['carbs','Je li unos UH bio drukčiji?'],
    ['rest','Kakav je bio oporavak?'],['wind','Vjetar ili teren?'],
    ...(series?[['series','Kada je pao tempo?']]:[])
  ]);

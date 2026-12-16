@@ -7,6 +7,8 @@
  import RunFeedback from './RunFeedback.svelte';
  import {nutritionApi} from '../lib/nutritionApi';
  import {pace,dateText,diff,metrics,names,type Local,type Diagnostics,type Metric,type N} from '../lib/runPerformance';
+ import {useNotes} from '../lib/runNotes.svelte';
+ const notes=useNotes();
  let preferred=$state('');
  let {archiveOnly,context,loads,insight,intake,local,inspect,openDiary,showLap,intent}:{
   archiveOnly:boolean;context:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
@@ -93,6 +95,12 @@
 </script>
 <div class="diagnostics">
  {#if d.overview?.previous}<RunDayContrast {local} {openDiary} {intent}/>{/if}
+ {#if !d.overview?.previous}
+  <h5>Kako sam trčao?</h5>
+  {#if !focus&&!earliest&&!ease&&!target}
+   <p>{run.pace!=null?pace(run.pace)+' min/km':'Tempo nije dostupan'} · {run.pulse!=null?fmt(run.pulse)+' bpm':'Puls nije dostupan'}</p>
+  {/if}
+ {/if}
  {#if focus}
   {#if d.work.some((r,i)=>r.number!==i+1)}<span class="caption">Brze dionice · {d.work.length} · brojevi sa sata</span>{/if}
   <p class="lead">{#if first}<b>Od #{first} do #{streakEnd} tempo je bio sporiji od cilja.</b>
@@ -125,6 +133,10 @@
   <p class="lead"><span class="caption">Tijekom ovog trčanja</span><b>Nema jasnog usporavanja dva kilometra zaredom.</b></p>
  {:else if !local.explanation&&!d.overview?.previous}<p>Za procjenu usporavanja nedostaju usporedive dionice.</p>
  {/if}
+ {#if !d.overview?.previous}
+  <h5>Što je bilo drukčije?</h5>
+  {#if !usual}<p>{focus?'Ponavljanja su uspoređena s ciljem iz plana.':'Nema dovoljno sličnih ranijih trčanja za osobnu usporedbu.'}</p>{/if}
+ {/if}
  {#if usual && local.explanation && !(local.facts && d.overview?.previous)}
   {@const pulse=usual.key==='pulse'}
   {@const direction=pulse?(usual.delta>0?'viši':'niži'):(usual.delta>0?'sporiji':'brži')}
@@ -139,8 +151,14 @@
    {#if local.explanation.conflict}Tempo i puls daju različitu sliku. Uzrok nije jasan.{/if}
   </p>
  {/if}
- {#if d.overview&&!d.overview.previous}<RunDayContrast {local} {openDiary} {intent}/>{/if}
+ {#if d.overview&&!d.overview.previous}
+  <h5>Što je moglo pridonijeti?</h5>
+  <p>{run.load!=null?'Opterećenje dan prije · '+fmt(run.load):'Opterećenje dan prije nije poznato.'} {run.carbs!=null?'Unos UH · '+fmt(run.carbs)+' g.':'Nedostaje potvrđen unos UH.'}</p>
+  <h5>Koliko je zaključak pouzdan?</h5>
+  <p>{usual?.stable===true?'Osobna usporedba ostaje postojana i bez pojedinog datuma.':'Za pouzdanu osobnu usporedbu trebamo više sličnih trčanja.'} Iz ovih podataka ne možemo utvrditi uzrok.</p>
+  <RunDayContrast {local} {openDiary} {intent}/>{/if}
  <RunHighlights {local} {context} {loads} {insight} {preferred} {archiveOnly} {openDiary} {intent}>
+ {#if !notes.carbs||run.carbs==null}
  <p class="carbs">
   {#if run.carbs==null}
    <b>Ugljikohidrati (UH) · nedostaje podatak</b><br/>
@@ -166,6 +184,7 @@
    {/if}
   {/if}
  </p>
+ {/if}
  </RunHighlights>
  {#if earliest}<button class="btn" onclick={()=>inspect((earliest-1)*1000,2000)}>Provjeri {earliest}. i {earliest+1}. km</button>{/if}
  {#if focus&&w}
@@ -289,6 +308,7 @@
  <RunFeedback bind:preferred day={run.day} activityId={local.activityId}/>
 </div>
 <style>
+ h5{font-size:.87rem;font-weight:650;letter-spacing:normal;color:var(--cyan);margin:.85rem 0 .25rem;text-transform:none}
  .pair{display:grid;gap:.45rem;padding:.75rem 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
  .pair b{color:var(--text)}
  .member{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.12rem .5rem}

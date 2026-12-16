@@ -1,0 +1,11 @@
+<script lang="ts">
+ function go(){
+  const target=document.querySelector<HTMLElement>('#run-analysis-panel [aria-label="Zaključak o trčanju"]');
+  target?.focus({preventScroll:true});
+  target?.scrollIntoView({block:'start'});
+ }
+</script>
+<button class="back" onclick={go}>↑ Natrag na zaključak</button>
+<style>
+ .back{border:none;background:none;cursor:pointer;color:var(--cyan);font:inherit;font-size:.88rem;min-height:44px;padding:0;text-align:left}
+</style>

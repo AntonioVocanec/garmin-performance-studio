@@ -49,6 +49,15 @@ class Automation(BaseModel):
     enabled:bool
 
 
+class WeatherControl(Automation):
+    dailyLimit:Literal[4,12,24]|None=None
+
+
+class WeatherLimit(BaseModel):
+    model_config=ConfigDict(extra='forbid',strict=True)
+    dailyLimit:Literal[4,12,24]
+
+
 class Control(BaseModel):
     model_config=ConfigDict(extra='forbid')
     action:Literal['start','pause','retry']
@@ -114,10 +123,13 @@ class History:
         self.wind_load=None
         self.wake=None
 
-    def set_wind(self,enabled):
+    def set_wind(self,enabled,limit=None):
         with LOCK:
             s=self.state()
-            s['wind']=enabled
+            if enabled is not None:
+                s['wind']=enabled
+            if limit is not None and enabled is not False:
+                s['windLimit']=limit
             self.save(s)
         if self.wake:
             self.wake()
@@ -164,6 +176,11 @@ class History:
             self.save(s)
         if self.wake:
             self.wake()
+
+    def weather_budget(self,state):
+        day=str(self.core.iso_today())
+        used=state.get('windUsed',0) if state.get('windDay')==day else 0
+        return day,used,state.get('windLimit',12)
 
     def status(self,now,fetch=False):
         with LOCK:
@@ -216,8 +233,9 @@ class History:
                 deferred+=1
             else:
                 pending.append((r,key))
+        _,used,limit=self.weather_budget(s)
         if fetch:
-            if pending or not wind_jobs:
+            if pending or not wind_jobs or used>=limit:
                 return pending[0] if pending else None
             # Fill the most recent workout and its comparable dates first.
             latest=max((r for r in rows if r.get('distanceMeters') and r['distanceMeters']>=1000
@@ -237,7 +255,9 @@ class History:
         wait=max(shared,0,int(s['until']-now))
         tasks=len(pending)+len(wind_jobs)
         eta=wait+max(0,tasks-1)*20 if tasks and s['enabled'] else None
-        return dict(ok=True,coverage=coverage,eta=eta,wind=s.get('wind') is True,windTotal=wind_total,
+        if used+len(wind_jobs)>limit:
+            eta=None  # Attempts will span multiple calendar days.
+        return dict(ok=True,coverage=coverage,eta=eta,windLimit=limit,windUsed=used,wind=s.get('wind') is True,windTotal=wind_total,
                     weatherDone=weather_done,bothDone=both_done,windDone=wind_done,windDeferred=wind_deferred,windPending=len(wind_jobs),automatic=bool(s.get('automatic')),
                     priority=bool(self.foreground or self.resume_at>monotonic()),days=s['days'],enabled=s['enabled'],done=ready,partial=partial,
                     deferred=deferred,total=ready+deferred+len(pending),running=self.busy.locked(),
@@ -270,10 +290,15 @@ class History:
             wind=key.startswith('wind:')
             with LOCK:
                 s=self.state()
-                if wind and s.get('wind') is not True:
+                day,used,limit=self.weather_budget(s)
+                if wind and (s.get('wind') is not True or used>=limit):
                     return 10
                 if not s['enabled'] or self.foreground or monotonic()<self.resume_at or self.cooldown():
                     return 10
+                # Reserve before I/O, including failed attempts. Pausing, retrying or
+                # restarting the process must never reset the daily allowance.
+                if wind:
+                    s.update(windDay=day,windUsed=used+1)
                 s.update(until=now+20,limited=False)
                 self.save(s)
             limited=False
@@ -338,10 +363,10 @@ def register_history(router,history,check):
             raise HTTPException(503,'Lokalna arhiva nije dostupna.') from None
 
     @router.post('/run-wind')
-    def wind(command:Automation,response:Response,request:Request):
+    def wind(command:WeatherControl|WeatherLimit,response:Response,request:Request):
         check(response,history.core.iso_today(),request)
         try:
-            history.set_wind(command.enabled)
+            history.set_wind(getattr(command,'enabled',None),command.dailyLimit)
         except (OSError,ValueError,TypeError,AttributeError):
             raise HTTPException(503,'Postavku nije moguće spremiti.') from None
         return result()

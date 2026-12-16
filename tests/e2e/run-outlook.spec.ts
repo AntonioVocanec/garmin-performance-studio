@@ -1,0 +1,122 @@
+import {expect,test,type Page} from '@playwright/test';
+import {mockDashboardApi} from './fixtures';
+
+test.use({serviceWorkers:'block',reducedMotion:'reduce'});
+const iso=(n:number)=>'2026-10-'+n;
+const day=iso(31);
+const pairs=[-3,-4,1].map((delta,i)=>({
+ low:iso(26-4*i),high:iso(24-4*i),lowIntake:170,highIntake:230,lowPulse:143,highPulse:143+delta,delta
+}));
+const noPairs={n:0,delta:null,limited:false,lower:0,higher:0,pairs:[]};
+const windows=[1,2,3,4,7].map(days=>({
+ days,start:iso(31-days),end:iso(30),carbs:days===1?0:null,kcal:days*2000,load:days===1?0:null,restDays:1,
+ diaryDays:1,loadDays:1,carbsPairs:days===1?{n:3,delta:-3,lower:2,higher:1,limited:false,pairs}:noPairs,kcalPairs:noPairs
+}));
+const lag={windows,longHours:26.5,longBucket:48,restDays:1,similar:8,
+ rest:[{days:0,n:4,pulse:142,delta:0},{days:1,n:4,pulse:141,delta:-1}],
+ afterLong:[{hours:48,n:3,pulse:144,delta:2},{hours:72,n:1,pulse:null,delta:null},{hours:0,n:4,pulse:142,delta:0}]};
+const checks=[22,25,28].map((n,i)=>({day:iso(n),n:5+i,actual:142,predicted:140}));
+const expected={status:'ok',actual:139,center:140,low:138,high:142,delta:-1,n:8,mae:2,checks,
+ dates:[10,13,16,18,20,22,25,28].map(iso),factors:['pace','duration','head']};
+
+async function setup(page:Page,mismatch=false){
+ await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
+ await page.setViewportSize({width:320,height:820});
+ await mockDashboardApi(page);
+ const missing={value:null,knownSum:null,total:0,covered:0,estimated:false};
+ const food={date:iso(30),complete:false,entryCount:0,targets:{},metrics:{carbs:{...missing,unit:'g',recorded:missing},kcal:{...missing,unit:'kcal'}}};
+ const context={metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},
+   previousTraining:{date:food.date,load:null,activityCoverage:false,activityCount:0}};
+ const workouts=['301','302'].map(id=>({
+   run:{id,type:'running',date:day,name:'Trčanje '+id,distanceMeters:3000,isRun:true,paceSecondsPerKm:312,avgHeartRate:139,rpe:null},
+   groups:[],mixed:false,verdict:'unavailable'
+ }));
+ await page.route('**/api/analytics/training-nutrition?**',route=>route.fulfill({json:{
+   ok:true,date:day,start:iso(24),windowDays:7,food,context,workouts,coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true}
+ }}));
+ const days=[28,29,30].map(n=>({day:iso(n),carbs:0,kcal:2000,load:0,count:0,issue:null}));
+ const current={day,diary:iso(30),second:iso(29),carbs:0,km:3,pulse:139,pace:312,expected:3,measured:3,sleep:420};
+ const overview={days,quality:'ok',weather:[],earlier:{n:0,delta:null},previous:null};
+ const sensor={status:'ok',warnings:[],measured:3,expected:3};
+ const facts={startMs:Date.parse(day+'T08:00:00Z'),sensor,previousSensor:null,splits:null,longRun:null,previousLong:null,reference:{n:0,center:null},windows:[],bins:[]};
+ await page.route('**/api/analytics/run-local?**',route=>route.fulfill({json:{
+   ok:true,day,activityId:new URL(route.request().url()).searchParams.get('activityId'),facts,km:[],events:[],revision:0,work:[],duration:936,
+   diagnostics:{overview,current,history:[],parts:[],work:[],groups:[],contrasts:[{key:'carbs',outcome:'pulse',pairs:[],delta:null}]}
+ }}));
+ const requests:string[]=[];
+ await page.route('**/api/analytics/run-outlook?**',route=>{
+   expect(route.request().method()).toBe('GET');
+   const params=new URL(route.request().url()).searchParams;
+   const id=params.get('activityId')!;
+   expect(Object.fromEntries(params)).toEqual({day,activityId:id});
+   requests.push(id);
+   const activityId=mismatch&&requests.length===1?'999':id;
+   const sparse={...expected,status:'history',n:1,dates:[iso(28)],center:null,low:null,high:null,delta:null,checks:[],mae:null};
+   return route.fulfill({json:{ok:true,day,activityId,lag,expected:id==='301'?expected:sparse}});
+ });
+ await page.goto('/#run-analysis');
+ const panel=page.locator('#run-analysis-panel');
+ const card=panel.locator('.outlook'),summary=card.locator(':scope > summary');
+ await expect(summary).toBeVisible();
+ expect(requests).toEqual([]);
+ await summary.press('Enter');
+ return {card,summary,panel,insights:panel.locator('.insights'),requests};
+}
+
+test('retrospective pulse, matched intake totals and elapsed recovery are lazy and keyboard accessible',async({page})=>{
+ const {card,summary,insights,requests}=await setup(page);
+ await expect(card).toContainText('138–142 bpm');
+ await expect(insights).toContainText('Prosječna apsolutna pogreška u ranijim provjerama bila je 2 bpm');
+ await card.getByText('Kako je provjerena procjena?').press('Enter');
+ await expect(card).toContainText('tempo, trajanje, čeoni vjetar');
+ await expect(card).toContainText('Procjena 140 bpm');
+ await expect(card).toContainText('Izmjereno 142 bpm');
+ await expect(card).toContainText('pune kalendarske dane');
+ await expect(card.locator('.metrics').last()).toContainText('0 g');
+ await expect(card.locator('.comparison').first()).toContainText(/Nakon većeg unosa · [-−]3 bpm/);
+ await card.getByText('Trčanja u parovima · Ugljikohidrati').press('Enter');
+ const pair=card.locator('.pair').first();
+ await expect(pair).toContainText('26.10.2026. · 170 g · 143 bpm');
+ await expect(pair).toContainText('24.10.2026. · 230 g · 140 bpm');
+ await expect(card.locator('.current').first()).toContainText('1 dan · odabrano');
+ await expect(card.locator('.current').last()).toContainText('+2 bpm');
+ await expect(card).toContainText('26,5 h');
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:820});
+  await expect.poll(()=>card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+ }
+ const period=card.getByRole('combobox',{name:'Prethodni kalendarski dani'});
+ await expect(period.locator('option')).toHaveCount(5);
+ await page.route('**/api/nutrition/trends/expenditure?**',r=>r.fulfill({json:{ok:true,data:{history:[{date:iso(30),totalCalories:2100,provisional:false},{date:iso(29),totalCalories:1900,provisional:true}]}}}));
+ await card.getByRole('button',{name:'Usporedi s potrošnjom'}).click();
+ await expect(card).toContainText('−100 kcal');
+ await period.selectOption({label:'2 dana'});
+ await expect(card).not.toContainText('−100 kcal');
+ await expect(card).toContainText('konačne, ažurne');
+ await expect(insights).toContainText('2 dana prije');
+ await period.selectOption({label:'7 dana'});
+ await expect(card).toContainText('24.10.2026. – 30.10.2026.');
+ await expect(card.locator('.metrics').last().locator('strong').first()).toHaveText('—');
+ await expect(card).toContainText('Dani s oba podatka o unosu · 1/7');
+ await expect(card.locator('.comparison').first()).toContainText('trebaju barem 3 para');
+ await summary.press('Enter');
+ await insights.getByRole('button',{name:'Puls i oporavak'}).press('Enter');
+ await expect(summary).toBeFocused();
+ await expect(card).toContainText('138–142 bpm');
+ expect(requests).toEqual(['301']);
+});
+
+test('wrong activity is rejected and changing runs clears the prior insight',async({page})=>{
+ const {card,panel,insights,requests}=await setup(page,true);
+ await expect(card.getByRole('alert')).toContainText('nisu dostupne');
+ await expect(card).not.toContainText('138–142 bpm');
+ await card.getByRole('button',{name:'Ponovi dohvat'}).click();
+ await expect(insights).toContainText('138–142 bpm');
+ await panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true}).selectOption('302');
+ await expect(insights.filter({hasText:'138–142 bpm'})).toHaveCount(0);
+ if(!await card.evaluate(el=>(el as HTMLDetailsElement).open))await card.locator(':scope > summary').press('Enter');
+ await expect(card).toContainText('Premalo sličnih trčanja za procjenu pulsa (1 od potrebnih 5)');
+ await expect(card).not.toContainText('MAE');
+ await expect(insights).toContainText('Premalo sličnih trčanja');
+ expect(requests).toEqual(['301','301','302']);
+});
