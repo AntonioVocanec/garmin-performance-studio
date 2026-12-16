@@ -1,0 +1,34 @@
+{
+  "releaseId": "GPS-20261216-pulse-ox-01",
+  "verifiedAt": "2026-12-16T12:05:00.227538+01:00",
+  "filesPerOrigin": 184,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6139,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 46,
+  "previousRouteCount": 157,
+  "currentRouteCount": 158,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "pulseOx": {
+    "privateNoStore": true,
+    "allNightsMatchOffline": true,
+    "periodsAndCompleteFilter": true,
+    "measurementsAndElevation": true,
+    "browser": "Chromium",
+    "widths": [
+      390,
+      1440
+    ],
+    "apiWrites": 0,
+    "jsErrors": 0
+  }
+}
