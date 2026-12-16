@@ -1,0 +1,68 @@
+{
+  "releaseId": "GPS-20261216-drink-icons-01",
+  "verifiedAt": "2026-12-16T09:08:10.955368+01:00",
+  "filesPerOrigin": 171,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5755,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 40,
+  "previousRouteCount": 153,
+  "currentRouteCount": 153,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "integrity": "ok",
+    "inspected": 53,
+    "unchanged": 53,
+    "differences": [],
+    "backupIntegrity": "ok"
+  },
+  "browser": {
+    "loopback": {
+      "width": 862,
+      "icon": "drinkcan",
+      "errors": [],
+      "formSubmissions": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "icon": "drinkcan",
+      "errors": [],
+      "formSubmissions": 0
+    }
+  },
+  "before": {
+    "loopback": {
+      "width": 862,
+      "icon": "package",
+      "errors": [],
+      "formSubmissions": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "icon": "package",
+      "errors": [],
+      "formSubmissions": 0
+    }
+  },
+  "previousTab": {
+    "retainedRecipeSearch": true,
+    "deferredConsumption": true,
+    "errors": [],
+    "nutritionWrites": 0
+  },
+  "qa": {
+    "typecheck": "passed",
+    "build": "passed",
+    "chromiumTargeted": 20,
+    "firefoxTargeted": 6,
+    "webkitTargeted": 2,
+    "physicalMobile": "OPEN"
+  }
+}
