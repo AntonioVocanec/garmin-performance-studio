@@ -342,7 +342,7 @@ def register_performance(router,core,sections):
         return run
 
     @router.get('/run-performance')
-    def performance(response:Response,day:date,days:int=28):
+    def performance(response:Response,day:date,days:int=28,picker:bool=False):
         check(response,day)
         if days not in (28,56,90,180,365):
             raise HTTPException(422,'Nepoznato razdoblje.')
@@ -351,6 +351,13 @@ def register_performance(router,core,sections):
         with core.archive_connection() as db:
             if not db.in_transaction:
                 db.execute('BEGIN')
+            if picker:
+                # The comparison picker needs no predictions, fuel calculations or raw track reads.
+                choices=outdoor(db,first-180*DAY,day)
+                return dict(ok=True,day=day,days=days,runs=[
+                    dict(id=str(r['id']),date=r['date'],name=r.get('name'),intent=r['plan']['intent'],
+                         km=(r.get('distanceMeters') or 0)/1000)
+                    for r in reversed(choices) if r['date']>=str(first)])
             runs=outdoor(db,first-365*DAY,day)
             snapshot=_RunSnapshot(store)
             plan=preparation(db,day,[r for r in runs if r['date']>=str(day-364*DAY)],store=snapshot)
@@ -397,9 +404,35 @@ def register_performance(router,core,sections):
         run=selected(response,day,activityId,explain=True)
         return dict(run.get('localDetail') or detail(run,store),explanation=run.get('explanation'),diagnostics=run.get('diagnostics'))
 
-    @router.get('/run-duel')
-    def compare(response:Response,day:date,otherDay:date,activityId:str=Query(pattern=_ID),otherId:str=Query(pattern=_ID)):
-        from .run_duel import duel
+    @router.get('/run-questions')
+    def questions_view(response:Response,day:date,activityId:str=Query(pattern=_ID),days:int=180):
+        from .run_diagnostics import report
+        from .run_context_window import screen
+        from .run_questions import questions
+        check(response,day)
+        if days not in (90,180,365):
+            raise HTTPException(422,'Odaberi 90, 180 ili 365 dana.')
+        start=day-days*DAY
+        with core.archive_connection() as db:
+            if not db.in_transaction:
+                db.execute('BEGIN')
+            # Keep the purpose of the selected run aligned with run-local.
+            rows=outdoor(db,day-180*DAY,day)
+            anchor=next((r for r in rows if r['date']==str(day) and str(r['id'])==activityId),None)
+            if not anchor:
+                raise HTTPException(404,'Trčanje nije pronađeno.')
+            if days>180:
+                rows.extend(outdoor(db,start,day-181*DAY))
+            rows=[r for r in rows if r['date']>=str(start)]
+            snapshot=_RunSnapshot(store)
+            trusted,_=screen(anchor,rows,snapshot)
+            flagged={str(r['id']) for r in rows}-{str(r['id']) for r in trusted}
+            inputs=(_diaries(db,start-3*DAY,day-DAY),daily_loads(db,start-DAY,day-DAY))
+            observations,excluded=report(db,anchor,rows,snapshot,inputs=inputs,history_days=days,
+                                         observations_only=True,flagged_ids=flagged)
+        return questions(anchor,observations,*inputs,days,sensor_excluded=excluded)
+
+    def comparison_runs(response, day, otherDay, activityId, otherId):
         check(response,day)
         check(response,otherDay)
         if activityId==otherId:
@@ -413,7 +446,42 @@ def register_performance(router,core,sections):
                 if match is None:
                     raise HTTPException(404,'Trčanje nije pronađeno za odabrani datum.')
                 return match
-            return duel(db,find(day,activityId),find(otherDay,otherId),_RunSnapshot(store))
+            return find(day,activityId),find(otherDay,otherId)
+
+    @router.get('/run-duel')
+    def compare(response:Response,day:date,otherDay:date,activityId:str=Query(pattern=_ID),otherId:str=Query(pattern=_ID)):
+        from .run_duel import duel
+        pair=comparison_runs(response,day,otherDay,activityId,otherId)
+        with core.archive_connection() as db:
+            if not db.in_transaction:
+                db.execute('BEGIN')
+            return duel(db,*pair,_RunSnapshot(store))
+
+    @router.get('/run-route-match')
+    def route_match(response:Response,request:Request,day:date,otherDay:date,activityId:str=Query(pattern=_ID),
+                    otherId:str=Query(pattern=_ID),wind:bool=False):
+        from .run_route_match import match_route, supported
+        from .run_progression import _projected_wind
+        if request.headers.get('sec-fetch-site','same-origin')!='same-origin':
+            raise HTTPException(403,'Otvori usporedbu iz aplikacije.')
+        pair=comparison_runs(response,day,otherDay,activityId,otherId)
+        result=dict(ok=True,day=str(day),otherDay=str(otherDay),activityId=activityId,otherId=otherId)
+        # Only an explicit comparison reads the two traces. No database lock during I/O.
+        if sections is not None and all(supported(run) for run in pair):
+            for run in pair:
+                run['id']=str(run['id'])
+                source=sections.load(run)
+                if source.get('limited'):
+                    return dict(result,status='limited',segments=[],warnings=['Garmin trenutačno ograničava dohvat.'])
+                if wind and source.get('legs'):
+                    current=source.get('_progressionWind') or ()
+                    if not current or None in current:
+                        values=_projected_wind(source)
+                        if values:
+                            if len(current)==len(values):
+                                values=tuple(x if x is not None else y for x,y in zip(values,current))
+                            source['_progressionWind']=values
+        return dict(result,**match_route(*pair,sections,_RunSnapshot(store)))
 
     @router.post('/run-archive')
     def archive(response:Response,request:Request,body:Selection):

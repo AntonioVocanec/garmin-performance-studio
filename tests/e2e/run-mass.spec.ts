@@ -41,7 +41,8 @@ test('weight is opt-in and only verified pre-run measurements enter carbohydrate
    const entries=[record(28,null),record(30,'06',69),record(31,'09',73),record(31,'12',74),
      ...history.map((_,i)=>record(21+i,i===3?'09':'06'))];
    if(count>=2)entries.push(record(31,'06'));
-   const weights=count===4?{status:'partial',historyAvailable:false,history:[],latest:record(30,'06',69)}:
+   const weights=count===6?{status:'partial',historyAvailable:false,history:[],latest:record(31,'06')}:
+     count===4?{status:'partial',historyAvailable:false,history:[],latest:record(30,'06',69)}:
      {status:'available',history:entries,stale:count===3};
    return route.fulfill({json:{ok:true,data:weights}});
  });
@@ -54,6 +55,8 @@ test('weight is opt-in and only verified pre-run measurements enter carbohydrate
  expect(count).toBe(0);
  await button.press('Enter');
  await expect(panel).toContainText('nakon starta');
+ await expect(panel).toContainText('Vaganje prije starta imamo za 5 od 6');
+ await expect(panel).toContainText('potvrđen unos UH dan prije za 4');
  await expect(panel).toContainText('Vrijeme nepoznato');
  await expect(panel.locator('.weigh').nth(1)).toContainText('Bez mjerenja');
  await expect(panel).not.toContainText('g/kg');
@@ -73,10 +76,17 @@ test('weight is opt-in and only verified pre-run measurements enter carbohydrate
  await expect(panel).not.toContainText('+1 kg');
  await button.press('Enter');
  await expect(panel).toContainText('Dio Garminovih podataka');
+ await expect(panel).toContainText('Broj vaganja prije ranijih trčanja nije poznat');
+ await expect(panel).not.toContainText('Vaganje prije starta imamo za');
  await expect(panel.locator('.weigh').last()).toContainText('Podatak nije dostupan');
  await expect(panel.locator('.weigh').nth(2)).toContainText('69 kg');
  await expect(panel).not.toContainText('g/kg');
  await button.press('Enter');
  await expect(panel.getByRole('table')).toContainText('148 bpm');
- expect(count).toBe(5);
+ await button.press('Enter');
+ await expect(panel).toContainText('Broj vaganja prije ranijih trčanja nije poznat');
+ await expect(panel).toContainText('3 g/kg');
+ await expect(panel).not.toContainText('Usporedivi raniji datumi');
+ await expect(panel.getByRole('table')).toHaveCount(0);
+ expect(count).toBe(6);
 });

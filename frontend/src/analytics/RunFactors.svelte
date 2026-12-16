@@ -12,8 +12,8 @@
 
  import {localReading,interpretation,factors as labelsByFactor,dateText,type Local} from '../lib/runPerformance';
  import RunBrief from './RunBrief.svelte';
- let {local,failed,reload,saved,expanded=$bindable(false),kilometers,showRange,openDiary,days,demand,carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
-   expanded?:boolean;local:Local|null;failed:boolean;reload:()=>void;saved:(updated:Local)=>void;days:number;demand?:Demand|null;kilometers:import('../lib/runProgression').Journey|null;
+ let {local,failed,reload,saved,expanded=$bindable(false),findingsOpen=$bindable(false),kilometers,showRange,openDiary,days,demand,carbGap,matchedDays,drift,pairs,recovery,loads,run,food,usual,group,insight,actual,series,fuel,finish}:{
+   expanded?:boolean;findingsOpen?:boolean;local:Local|null;failed:boolean;reload:()=>void;saved:(updated:Local)=>void;days:number;demand?:Demand|null;kilometers:import('../lib/runProgression').Journey|null;
    showRange:(key:'pulse'|'pace')=>void;openDiary:(d:string)=>void;
    carbGap:number|null;matchedDays:boolean;drift?:Drift|null;pairs?:MatchedIntake[];recovery:Context;loads?:LoadWindow[];run:Run&{elevationGain?:number|null};food:Food;usual?:Usual;
    group?:Group;insight:SharedConditions|null;actual:Actual[];series?:Series;fuel?:Fuel;
@@ -194,7 +194,7 @@
   <button class="btn" onclick={reload}>Ponovi dohvat lokalnih mjerenja</button>
  {/if}
  <RunBrief {run} {group} {days} {demand} {findings} {series} {kilometers} {showRange} {openDiary}/>
- <details>
+ <details bind:open={findingsOpen}>
   <summary>Što je moglo utjecati? <span>Provjeri podatke</span></summary>
   <small>Odstupanje je trag za provjeru. Samo mjerenje ne utvrđuje uzrok. Usporedba cijelih trčanja odvojena je od pojedinih dionica.</small>
   {#each findings as item}

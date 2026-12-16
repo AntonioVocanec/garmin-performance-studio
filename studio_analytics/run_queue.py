@@ -93,7 +93,7 @@ class ForegroundRuns:
         path=scope.get('path','')
         if scope['type']!='http' or not path.startswith(('/api/analytics/run-review','/api/analytics/run-local',
                 '/api/analytics/run-archive','/api/analytics/run-progression','/api/analytics/run-sections',
-                '/api/analytics/run-conditions','/api/activity/','/api/activities/')):
+                '/api/analytics/run-conditions','/api/analytics/run-route-match','/api/activity/','/api/activities/')):
             return await self.app(scope,receive,send)
         self.history.foreground+=1
         try:

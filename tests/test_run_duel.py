@@ -13,7 +13,7 @@ def run(i=1, **values):
 
 
 def segment(i, **values):
-    return dict(km=i,pace=300,pulse=140,pulseCoverage=1,stopped=0,power=300,cadence=175,
+    return dict(km=i,pace=300,pulse=140,coverage=1,pulseCoverage=1,stopped=0,power=300,cadence=175,
                 strideLength=1.1,groundContactTime=240,head=0,ascent=0) | values
 
 
@@ -107,6 +107,8 @@ class Duel(TestCase):
 
     def test_motion_coverage_and_unknown_stops(self):
         left = data()
+        left['km'][0].pop('coverage')
+        self.assertIsNone(self.compare(left,data())['km'][0]['first']['pace'])
         left['km'][0]['coverage'] = .949
         left['km'][1].pop('stopped')
         x=self.compare(left,data())

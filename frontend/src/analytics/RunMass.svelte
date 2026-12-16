@@ -62,6 +62,18 @@
   const change=w&&t!=null&&last?.measuredAtMs!=null&&(offset!==0||runMass!=null)?w.weightKg-last.weightKg:null;
   return {day,w,when,status,change};
  }));
+ const historyCoverage=$derived.by(()=>{
+  const days=new Set<string>(),weighed=new Set<string>(),complete=new Set<string>();
+  for(const h of data.history){
+   if(h.day>=current.day||h.day<start||!h.expected||!h.measured||h.measured<.9*h.expected||
+      h.pace==null||h.pulse==null||('partial' in h&&h.partial===true))continue;
+   days.add(h.day);
+   if(before(h.day,h.startMs)==null)continue;
+   weighed.add(h.day);
+   if(h.diary===shift(h.day,-1)&&!h.diaryIssue&&h.carbs!=null)complete.add(h.day);
+  }
+  return {total:days.size,weighed:weighed.size,complete:complete.size};
+ });
  const peers=$derived.by(()=>{
   const matched=new Map<string,{mass:number;ratio:number;pulse:number;pace:number}>();
   if(current.pace==null||current.pulse==null||ratio==null||local.facts?.sensor.status!=='ok')return [];
@@ -96,6 +108,13 @@
    </div>
   {/each}
   <small>Promjenu računamo između prvih vaganja s poznatim vremenom u dva uzastopna dana. Na dan trčanja računamo samo vaganje prije starta. Vrijeme je prikazano za Zagreb.</small>
+  {#if historyCoverage.total&&result.historyAvailable!==false}
+   <small>Raniji slični treninzi s provjerenim pulsom i tempom u 180 dana · {historyCoverage.total} datuma.
+    Vaganje prije starta imamo za {historyCoverage.weighed} od {historyCoverage.total}, a uz njega i potvrđen unos UH dan prije za {historyCoverage.complete}.
+    Za usporedbu s odabranim trčanjem provjeravamo još i razliku tempa.</small>
+  {:else if result.historyAvailable===false}
+   <small>Povijest vaganja nije dostupna. Broj vaganja prije ranijih trčanja nije poznat.</small>
+  {/if}
   {#if runMass==null}
    <p>Za usporedbu treba potvrđeno vaganje na dan trčanja prije starta.</p>
   {:else if ratio==null}
@@ -104,7 +123,7 @@
    <p>Dan prije trčanja unio si {fmt(current.carbs)} g ugljikohidrata, odnosno <b>{fmt(ratio,2)} g/kg</b> prema masi prije starta.</p>
    {#if current.pulse==null||current.pace==null||local.facts?.sensor.status!=='ok'}
     <small>Za usporedbu provjeri tempo i zapis pulsa odabranog trčanja.</small>
-   {:else}
+   {:else if result.historyAvailable!==false}
     {#if peers.length>=3}
      <p>Broj ranijih datuma u usporedbi · {peers.length}</p>
      <table aria-label="Odabrano trčanje i medijani ranijih datuma">

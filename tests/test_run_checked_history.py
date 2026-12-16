@@ -41,7 +41,7 @@ class CheckedHistory(TestCase):
         register_performance(app, core, None)
         choices = {'2026-03-01/1': 'easy', '2026-03-02/2': 'easy'}
         state = {revision_id(1): dict(day='2026-03-03', created='2026-03-01', intent='easy', pace=300, pulse=140, km=4)}
-        splits = [dict(km=i, pulse=140, pace=300, pulseCoverage=1, stopped=0, ascent=0, moving=300)
+        splits = [dict(km=i, pulse=140, pace=300, coverage=1, pulseCoverage=1, stopped=0, ascent=0, moving=300)
                   for i in range(1, 5)]
         selected = dict(day='2026-03-05', activityId='5')
         with (patch('studio_analytics.run_purpose.choices', return_value=(choices, False)),
@@ -50,6 +50,20 @@ class CheckedHistory(TestCase):
               patch('studio_analytics.run_patterns.read_state', return_value=state),
               TestClient(app) as client):
             pair = dict(selected, otherDay='2026-03-04', otherId='4')
+            checked = client.get('/run-questions', params=selected)
+            self.assertEqual(checked.headers['cache-control'], 'private, no-store')
+            data = checked.json()
+            self.assertEqual((data['total'], data['sensorExcluded'], data['usable']), (4, 1, 3))
+            self.assertEqual(client.get('/run-questions', params=dict(selected, days=30)).status_code, 422)
+            self.assertEqual(client.get('/run-questions', params=dict(selected, activityId='4')).status_code, 404)
+            route = client.get('/run-route-match', params=pair)
+            self.assertEqual(route.headers['cache-control'], 'private, no-store')
+            self.assertEqual(route.json()['status'], 'missing')
+            self.assertEqual(client.get('/run-route-match', params=pair,
+                                        headers={'Sec-Fetch-Site': 'cross-site'}).status_code, 403)
+            pick = client.get('/run-performance', params=dict(day=selected['day'], picker=True)).json()
+            self.assertEqual(len(pick['runs']), 5)
+            self.assertNotIn('samples', pick)
             duel = client.get('/run-duel', params=pair)
             self.assertEqual(duel.headers['cache-control'], 'private, no-store')
             self.assertEqual(duel.json()['matched'], 4)

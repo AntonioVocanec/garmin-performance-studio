@@ -62,7 +62,7 @@ class ArchiveTests(TestCase):
         from studio_analytics.run_performance import summarize
         run = dict(self.run_data, name='test', plan={'intent':'easy'}, type='running', distanceMeters=6000,
                    paceSecondsPerKm=300, avgHeartRate=155, elevationGain=0)
-        data = dict(km=[dict(km=i,pace=300,pulse=140 if i<4 else 170,pulseCoverage=1,stopped=0)
+        data = dict(km=[dict(km=i,pace=300,pulse=140 if i<4 else 170,coverage=1,pulseCoverage=1,stopped=0)
                         for i in range(1,7)])
         result = summarize(run, data)
         self.assertTrue(result['sensorCheck'])

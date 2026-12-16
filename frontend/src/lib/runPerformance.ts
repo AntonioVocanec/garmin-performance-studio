@@ -11,6 +11,7 @@ export type Intake={minute:number;kind:keyof typeof kinds;carbs:number;ml:number
 type Sensor={status:'ok'|'check'|'incomplete'|'unknown';warnings:string[];expected:number;measured:number};
 type PriorRun={bucket:number;activityId?:string;day?:string;km?:N;hours?:number;inferred?:boolean};
 export type RunFacts={
+ economy?:import('./runEconomy').Economy;
  startMs:N;sensor:Sensor;previousSensor:Sensor|null;
  splits:{matched:number;lower:number;higher:number;continuous:boolean;firstKm:N;lastKm:N}|null;
  longRun:PriorRun|null;previousLong:PriorRun|null;reference:{n:number;center:N};

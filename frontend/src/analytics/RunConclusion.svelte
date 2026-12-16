@@ -98,8 +98,8 @@
    local={...current,diagnostics,...updated};
    localRevision++;
  }
- let expanded=$state(false);
- $effect(()=>{id;expanded=false});
+ let expanded=$state(false),findingsOpen=$state(false);
+ $effect(()=>{id;expanded=false;findingsOpen=false});
  async function intake(){
   expanded=true;
   await tick();
@@ -108,11 +108,13 @@
   control?.scrollIntoView({block:'center'});
  }
  let repeats=$state<RunRepeats>();
+ let localSlow=$state(false);
  $effect(()=>{
    const activityId=id,stamp=day.slice(0,10),controller=new AbortController();
    refresh;localRevision;
    if(!outdoor)return;
-   localFailed=false;
+   localFailed=false;localSlow=false;
+   const pending=setTimeout(()=>localSlow=true,1800);
    void analytics<Local>('/run-local?'+new URLSearchParams({day:stamp,activityId}),controller.signal)
      .then(d=>{
        if(controller.signal.aborted)return;
@@ -122,8 +124,9 @@
        }
        local=d;
      })
-     .catch(()=>{if(!controller.signal.aborted)localFailed=true});
-   return ()=>controller.abort();
+     .catch(()=>{if(!controller.signal.aborted)localFailed=true})
+     .finally(()=>{clearTimeout(pending);if(!controller.signal.aborted)localSlow=false});
+   return ()=>{clearTimeout(pending);controller.abort()};
  });
  let lastAsked='';
  let slow=$state(false);
@@ -164,12 +167,15 @@
  function role(k:string){return roles[k]??'Aktivni dio'}
 </script>
 {#snippet factors()}
- <RunFactors {saved} bind:expanded local={current} failed={localFailed} reload={()=>localRevision++} {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
+ <RunFactors {saved} bind:expanded bind:findingsOpen local={current} failed={localFailed} reload={()=>localRevision++} {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
 {/snippet}
 <section aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak {#if loading&&!current?.diagnostics}<span>Provjeravam dionice…</span>{/if}</div>
  {#if !review?.series&&(!current?.diagnostics||targets.length||run.plan?.intent==='undecided')}<h3>{title}</h3>{/if}
  {#if slow}<small role="status">Još čekam dionice sa sata. Ostale podatke možeš pregledati odmah.</small>{/if}
+ {#if outdoor&&localSlow}
+  <small role="status">{current?'Osvježavam podatke. Prethodna usporedba ostaje dostupna.':'Još učitavam usporedbe iz arhive.'}</small>
+ {/if}
  {#if current?.diagnostics}
   {#key id}<RunDiagnostics archiveOnly={loading||failed||stale||!review?.series||review.series.planState!=='ready'||review.series.chartState!=='ready'} context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
  {/if}

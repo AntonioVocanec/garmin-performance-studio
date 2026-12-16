@@ -230,7 +230,7 @@ def contrasts(rows, current=None, end=None):
     return result
 
 
-def report(db, run, history, store, *, inputs=None):
+def report(db, run, history, store, *, inputs=None, history_days=180, observations_only=False, flagged_ids=frozenset()):
     end = date.fromisoformat(run['date'])
     food, loads = inputs if inputs is not None else (_diaries(db,end-181*DAY,end), daily_loads(db,end-181*DAY,end-DAY))
     data = store.read(run)
@@ -239,11 +239,12 @@ def report(db, run, history, store, *, inputs=None):
     work = tasks(data) if interval else []
     current = observation(run,data,food,loads,store)
     sleep = {d:v/60 for d,v in db.execute("""SELECT observation_date,value FROM health_observations
-        WHERE metric='sleepSeconds' AND observation_date BETWEEN ? AND ?""",(str(end-180*DAY),str(end)))
+        WHERE metric='sleepSeconds' AND observation_date BETWEEN ? AND ?""",(str(end-history_days*DAY),str(end)))
         if finite(v) and v>0}
     current.update(comparison.measurements(run,data,sleep))
     previous_data = {}
     past = {}
+    flagged_days = set()
     excluded = []
     distance = run.get('distanceMeters') or 0
     for old in sorted(history,key=lambda r:abs((r.get('distanceMeters') or 0)-distance)):
@@ -285,6 +286,10 @@ def report(db, run, history, store, *, inputs=None):
             if any(abs((x['target'] or 0)-(y['target'] or 0))>5 for x,y in zip(parts,other)):
                 excluded.append(dict(day=day,reason='structure'))
                 continue
+        if observations_only and str(old['id']) in flagged_ids:
+            # Count only same-task dates. A trusted run later on that day takes priority.
+            flagged_days.add(day)
+            continue
         for a,b in zip(parts,other):
             if (a['kind']==b['kind'] and a['n'] and b['n'] and abs(a['start']-b['start'])<=1000
                     and abs(a['end']-b['end'])<=1000 and abs((a['target'] or 0)-(b['target'] or 0))<=5):
@@ -297,6 +302,8 @@ def report(db, run, history, store, *, inputs=None):
         if day==current['diary']:
             previous_data = prior
     rows = sorted(past.values(),key=lambda x:x['day'],reverse=True)
+    if observations_only:
+        return rows, len(flagged_days - past.keys())
     overview = comparison.overview(end,run,current,past.get(current['diary']),data,previous_data,food,loads,rows,diary_issue)
     items = contrasts(rows,current,end)
     limited = any(r.get('limited') for r in [*items,*overview['weather'],overview['earlier']])

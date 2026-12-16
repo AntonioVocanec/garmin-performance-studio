@@ -21,7 +21,7 @@ export function runStory(local:Local,today:string,spent:Record<string,number>|nu
  const period=r.day===today?'Danas':'Na trčanju '+dateText(r.day);
  const relative=r.day===today?'jučer':dateText(r.diary);
  const end=r.day===today?'.':'';
- let headline='',course='',history='';
+ let headline='',course='',history='',controls='';
  const matches=[local.explanation?.main,local.explanation?.other].filter((x):x is Match=>!!x);
  const usual=local.explanation?.conflict?[]:matches.map(personal).filter(Boolean);
  if(pair&&prev&&r.pulse!=null&&r.pace!=null){
@@ -36,6 +36,13 @@ export function runStory(local:Local,today:string,spent:Record<string,number>|nu
    headline=period+' ti je pri '+(pace<1?'praktički jednakom':'sličnom')+' tempu prosječni puls bio '+
     (Math.abs(gap)<.05?'jednak kao':fmt(Math.abs(gap))+' bpm '+direction+' nego')+' '+relative+end;
    if(s&&s.matched>=3&&Math.abs(gap)>=1){
+    const strict=f.economy?.strict;
+    if(strict&&strict.n>=3&&strict.pulseDelta!=null){
+     const n=strict.pulseDelta;
+     controls='Na '+strict.n+' km sa sličnom snagom, usponom i vjetrom '+
+      (Math.abs(n)<.05?'medijan razlika pulsa bio je 0 bpm.':
+       'puls je bio '+fmt(Math.abs(n))+' bpm '+(n<0?'niži':'viši')+' (medijan razlika).');
+    }
     const same=gap<0?s.lower:s.higher;
     const complete=s.firstKm===1&&s.lastKm===Math.min(f.sensor.expected,f.previousSensor!.expected);
     if(same===s.matched&&complete){
@@ -55,7 +62,7 @@ export function runStory(local:Local,today:string,spent:Record<string,number>|nu
  if(pair&&prev){
   if(prev.head!=null&&r.head!=null){
    const wind=r.head-prev.head;
-   conditions.push(Math.abs(wind)<1?'Procijenjeni čeoni vjetar bio je sličan.':'Razlika u procijenjenom čeonom vjetru iznosila je '+fmt(Math.abs(wind))+' km/h.');
+   conditions.push(Math.abs(wind)<1?'Procijenjeni čeoni vjetar bio je sličan.':'Na ovom trčanju vjetar je bio '+fmt(Math.abs(wind))+' km/h '+(wind>0?'nepovoljniji':'povoljniji')+' prema procjeni u smjeru kretanja.');
   }
   if(prev.temp!=null&&r.temp!=null&&Math.abs(r.temp-prev.temp)>=1){
    conditions.push('Temperatura je bila '+fmt(Math.abs(r.temp-prev.temp))+' °C '+(r.temp<prev.temp?'niža':'viša')+'.');
@@ -78,5 +85,5 @@ export function runStory(local:Local,today:string,spent:Record<string,number>|nu
  const shared=!!(long?.activityId&&long.activityId===earlier?.activityId&&long.day&&long.hours!=null&&earlier?.day===long.day&&earlier.hours!=null&&!earlier.inferred&&!long.inferred);
  if(shared&&long&&earlier)context.push('Od početka dužine prošlo je '+fmt(long.hours!)+' h, a do prethodnog trčanja '+fmt(earlier.hours!)+' h.');
  const caution=pair&&hasNutrition?(shared&&foodLines?'Višednevna prehrana i vrijeme za oporavak mogu biti važni. Iz ova dva trčanja ne možemo utvrditi koliko je što pridonijelo razlici.':'Iz dva trčanja ne možemo zaključiti koliki je bio utjecaj prehrane.'):'';
- return {headline,course,history,weather:conditions.join(' '),context:context.join(' '),caution,high,trust};
+ return {headline,course,history,controls,weather:conditions.join(' '),context:context.join(' '),caution,high,trust};
 }

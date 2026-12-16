@@ -110,6 +110,6 @@ def evidence(db, run, rows, store, diagnostics, food):
             old = store.read(earlier)
             compare = compare_splits(run,earlier,data,old)
             previous.update(n=compare['matched'],lower=compare['lower'],higher=compare['higher'])
-            facts.update(previousSensor=sensor(earlier,old), previousLong=since_long(earlier,rows,complete),
+            facts.update(economy=compare['economy'],previousSensor=sensor(earlier,old), previousLong=since_long(earlier,rows,complete),
                          splits={k:compare[k] for k in ('matched','lower','higher','continuous','firstKm','lastKm')})
     return facts

@@ -15,6 +15,7 @@
  import RunPurposeHistory from './RunPurposeHistory.svelte';
  import RunPurpose from './RunPurpose.svelte';
  import RunDuel from './RunDuel.svelte';
+ import RunPersonalQuestions from './RunPersonalQuestions.svelte';
  import RunJourney from './RunJourney.svelte';
  import RunTrackingNotice from './RunTrackingNotice.svelte';
  import RunInquiry from './RunInquiry.svelte';
@@ -296,6 +297,7 @@
       inspect={(start,len)=>inquiry?.openInterval(start,len)}/>
     {/if}
     {#if ['running','track_running','trail_running'].includes(selected.run.type)}
+     <RunPersonalQuestions day={reportDay} activityId={runId} refresh={revision+sourceRefresh} {openDiary}/>
      <RunDuel name={selected.run.name ?? ''} day={reportDay} activityId={runId} refresh={revision+sourceRefresh}/>
     {/if}
     {#if ['running','track_running','trail_running'].includes(selected.run.type)&&(selected.run.distanceMeters??0)>=1000}

@@ -135,7 +135,7 @@ class ContextWindow(TestCase):
                            overview=dict(previous=dict(day=previous['date'])))
         def data(r):
             pulse = {'1':142,'2':139,'3':145,'4':143}[r['id']]
-            return dict(km=[dict(km=i,pace=310,pulse=pulse,pulseCoverage=1,stopped=0)
+            return dict(km=[dict(km=i,pace=310,pulse=pulse,coverage=1,pulseCoverage=1,stopped=0)
                             for i in range(1,11)])
 
         db = SimpleNamespace(execute=lambda *args: coverage().items())

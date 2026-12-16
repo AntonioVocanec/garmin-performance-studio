@@ -3,12 +3,9 @@
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  import {dateText,names,pace,type N,type PerformanceData} from '../lib/runPerformance';
 
- const measures={
-   pulse:['Puls','bpm'],pace:['Tempo','min/km'],power:['Snaga','W'],cadence:['Kadenca','koraka/min'],
-   strideLength:['Duljina koraka','m'],groundContactTime:['Dodir s tlom','ms'],
-   head:['Čeoni vjetar','km/h'],ascent:['Uspon','m']
- } as const;
- type Key=keyof typeof measures;
+ import {difference,measures,type Economy,type Measure as Key} from '../lib/runEconomy';
+ import RunEconomy from './RunEconomy.svelte';
+ import RunRouteMatch from './RunRouteMatch.svelte';
  type Split=Record<Key,N>;
  type Side={
    day:string;activityId:string;intent:string;km:N;pace:N;pulse:N;change:Split|null;
@@ -16,7 +13,7 @@
    sensor:{warnings:string[];measured:number;expected:number};
  };
  type Duel={
-   ok:true;first:Side;second:Side;matched:number;lower:number;higher:number;warnings:string[];
+   ok:true;first:Side;second:Side;matched:number;lower:number;higher:number;warnings:string[];economy?:Economy;
    km:{km:number;first:Split|null;second:Split|null;comparable:boolean}[];
  };
  let {day,activityId,name='',refresh=0}:{day:string;activityId:string;name?:string;refresh?:number}=$props();
@@ -38,6 +35,7 @@
    return same.length>1&&index>=0?'#'+(index+1)+' · '+label:label;
  }
  const other=$derived(runs.find(r=>r.id===otherId));
+ const query=$derived(other?{day,activityId,otherDay:other.date,otherId:other.id}:null);
  const keys=Object.keys(measures) as Key[];
  const sides=['first','second'] as const;
 
@@ -47,7 +45,7 @@
    relist;
    const last=through,first=activityId,ctrl=new AbortController();
    loading=true;loadError=false;all=[];
-   void analytics<PerformanceData>('/run-performance?'+new URLSearchParams({day:last,days:'90'}),ctrl.signal)
+   void analytics<PerformanceData>('/run-performance?'+new URLSearchParams({day:last,days:'90',picker:'true'}),ctrl.signal)
     .then(data=>{
       if(ctrl.signal.aborted)return;
       if(data.day!==last||!Array.isArray(data.runs))throw Error();
@@ -60,18 +58,17 @@
    return ()=>ctrl.abort();
  });
  $effect(()=>{
-   const peer=other;
+   const pair=query;
    result=null;error=false;pending=false;
-   if(!open||!peer)return;
+   if(!open||!pair)return;
    retry;refresh;
    const ctrl=new AbortController();
-   const query={day,activityId,otherDay:peer.date,otherId:peer.id};
    pending=true;
-   void analytics<Duel>('/run-duel?'+new URLSearchParams(query),ctrl.signal)
+   void analytics<Duel>('/run-duel?'+new URLSearchParams(pair),ctrl.signal)
     .then(data=>{
       if(ctrl.signal.aborted)return;
-      if(!data.ok||data.first.day!==query.day||data.first.activityId!==query.activityId||
-        data.second.day!==query.otherDay||data.second.activityId!==query.otherId||!Array.isArray(data.km))throw Error();
+      if(!data.ok||data.first.day!==pair.day||data.first.activityId!==pair.activityId||
+        data.second.day!==pair.otherDay||data.second.activityId!==pair.otherId||!Array.isArray(data.km))throw Error();
       slot=0;
       result=data;
     })
@@ -84,17 +81,12 @@
  const selected=$derived(rows[slot]);
  const unit=$derived(measures[metric][1]);
  const digits=$derived(metric==='strideLength'?2:1);
- const changeUnit=$derived(metric==='pace'?'s/km':unit);
  function value(n:N|undefined){
    if(n==null)return '—';
    if(metric==='pace')return pace(n);
    return fmt(Math.abs(n)<.5*10**-digits?0:n,digits);
  }
- function change(n:N|undefined){
-   if(n==null)return '—';
-   if(Math.abs(n)<.5*10**-digits)return '0 '+changeUnit;
-   return (n>0?'+':'−')+fmt(Math.abs(n),digits)+' '+changeUnit;
- }
+ const change=(n:N|undefined)=>difference(metric,n);
  const a=$derived(selected?.first?.[metric]),b=$derived(selected?.second?.[metric]);
  const values=$derived(rows.flatMap(r=>[r.first?.[metric],r.second?.[metric]]).filter((n):n is number=>n!=null));
  const pad=$derived(metric==='strideLength' ? .01 : metric==='head' ? .1 : 1);
@@ -118,15 +110,15 @@
   <small>Trčanje A je ono koje analiziraš. Za drugo trčanje odaberi B ili promijeni razdoblje.</small>
   <div class="controls">
    <label>Usporedi s trčanjem B
-    <select aria-label="Drugo trčanje za usporedbu" bind:value={otherId} disabled={!runs.length}>
+    <select aria-label="Usporedi s trčanjem B" bind:value={otherId} disabled={!runs.length}>
      {#if !runs.length}<option value="">{loading?'Učitavam…':'Nema trčanja'}</option>{/if}
      {#each runs as run (run.id)}
-      <option value={run.id}>{dateText(run.date)} · {runName(run.id,run.date,names[run.intent])} · {run.km>0?fmt(run.km,2)+' km':'—'}</option>
+      <option value={run.id}>{dateText(run.date)} · {run.km>0?fmt(run.km,2)+' km':'—'} · {runName(run.id,run.date,names[run.intent])}</option>
      {/each}
     </select>
    </label>
    <label>Prikaži 90 dana do
-    <input type="date" aria-label="Kraj razdoblja za drugo trčanje" max={zagrebToday()} value={through}
+    <input type="date" aria-label="Prikaži 90 dana do" max={zagrebToday()} value={through}
      onchange={applyDate} onblur={applyDate}/>
    </label>
   </div>
@@ -153,7 +145,7 @@
    </div>
    {#if result.matched}
     {@const shared=Math.min(result.first.sensor.expected,result.second.sensor.expected)}
-    {#if shared>result.matched}<small>Zajednički puni kilometri · {shared}. Kriterije usporedbe pulsa zadovoljava {result.matched}.</small>{/if}
+    <small>Kilometre uspoređujemo po rednom broju. Rute se mogu razlikovati. Zajednički puni kilometri · {shared}. Kriterije usporedbe pulsa zadovoljava {result.matched}.</small>
     {@const ranks=[
       {label:'niži',count:result.lower},
       {label:'viši',count:result.higher},
@@ -167,6 +159,11 @@
    {#each sides as side,i}
     {#each result[side].sensor.warnings as text}<small>{i?'B':'A'} · {text}</small>{/each}
    {/each}
+
+   {#if result.economy}<RunEconomy economy={result.economy}/>{/if}
+   {#if query}
+    {#key result}<RunRouteMatch {query}/>{/key}
+   {/if}
 
    {#if rows.some(r=>r.first||r.second)}
     <label>Pokazatelj
@@ -271,13 +268,16 @@
  {/if}
 </details>
 <style>
+ details > summary::before{content:'›';display:inline-block;margin-inline-end:.65rem;color:var(--cyan);font-size:1.12em;line-height:1;transform-origin:center}
+ details[open] > summary::before{transform:rotate(90deg)}
+ details > summary{list-style:none}
  .duel{font-size:.94rem;line-height:1.45;min-width:0}
  .controls,.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.6rem}
  label{display:grid;min-width:0;gap:.25rem;color:var(--muted);font-size:.88rem}
  select,input{font:inherit;width:100%;min-width:0;min-height:44px}
  input[type=date]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:.6rem;padding:.5rem}
  .pair{margin:.75rem 0;grid-template-columns:repeat(2,minmax(0,1fr))}
- .pair>div{display:grid;overflow-wrap:anywhere;gap:.18rem;border-top:2px solid var(--cyan);padding:.55rem .45rem;background:var(--surface-hi);border-radius:.4rem}
+ .pair>div{display:grid;grid-template-rows:auto 1fr auto auto auto;align-content:start;overflow-wrap:anywhere;gap:.18rem;border-top:2px solid var(--cyan);padding:.55rem .45rem;background:var(--surface-hi);border-radius:.4rem}
  .pair>div+div{border-color:#c3abff}
  .pair b,.picked span,.legend span{color:var(--cyan)}
  .pair span,small{color:var(--muted);font-size:.86rem}

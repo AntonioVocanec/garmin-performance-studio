@@ -1,5 +1,6 @@
 <script lang="ts">
  import {untrack} from 'svelte';
+ import RunEconomy from './RunEconomy.svelte';
  import RunMass from './RunMass.svelte';
  import RunRecoveryWindow from './RunRecoveryWindow.svelte';
  import {runStory} from '../lib/runStory';
@@ -39,9 +40,11 @@
  const facts=$derived(local.facts);
  const story=$derived(runStory(local,zagrebToday(),totals));
  let request:AbortController|undefined;
+ // An archive refresh can replace the object without changing the diary days.
+ const energyKey=$derived([local.activityId,now.day,now.diary,!!facts,!!prev,today,meals.at(-1)?.kcal].join('|'));
  $effect(()=>{
-  const automatic=facts&&today&&prev&&meals.at(-1)?.kcal!=null;
-  void local.activityId;
+  void energyKey;
+  const automatic=untrack(()=>facts&&today&&prev&&meals.at(-1)?.kcal!=null);
   totals=null;
   loading=false;
   if(automatic)untrack(()=>void compareEnergy());
@@ -65,7 +68,7 @@
 {#if prev&&story}
  <div class="yesterday story">
   <strong>{story.headline||'Za usporedbu provjeri datum i podatke trčanja.'}</strong>
-  {#if story.course}<p>{story.course}</p>{/if}
+  {#if story.course}<p>{story.course}{story.controls?' '+story.controls:''}</p>{/if}
   {#if story.history}<p class="reference">{story.history}</p>{/if}
   {#if story.weather}<p>{story.weather}</p>{/if}
   {#if story.context}<p>{story.context}</p>{/if}
@@ -120,18 +123,22 @@
    {/if}
   {/each}
   {#if prev}
+   {#if facts.economy}<RunEconomy economy={facts.economy} previous/>{/if}
    <small>Razliku tempa manju od 1 s/km opisujemo kao praktički jednak tempo. Procjene vjetra razlikuju se za manje od 1 km/h kad ih opisujemo kao slične.</small>
    {#each [usual,local.explanation?.other] as ref}
     {#if ref}
      <p>{ref.key==='pulse'?'Puls pri sličnom tempu':'Tempo pri sličnom pulsu'} · medijan {ref.key==='pulse'?fmt(ref.center)+' bpm':pace(ref.center)+' min/km'} ({ref.n} datuma). Razlika · {diff(ref.delta)} {ref.key==='pulse'?'bpm':'s/km'}.</p>
+     <small>{ref.stable===true?'Zaključak ostaje isti bez bilo kojeg pojedinog datuma.':ref.stable===false?'Rezultat ovisi o jednom ranijem datumu.':'Za provjeru postojanosti trebaju četiri datuma.'} Prag za isticanje · {fmt(ref.threshold)} {ref.key==='pulse'?'bpm':'s/km'}.</small>
     {/if}
    {/each}
   {/if}
  {:else if pulse&&pulse!==usual}
   <p>U odnosu na {pulse.n} ranijih datuma pri sličnom tempu · {diff(pulse.delta)} bpm. Osobni medijan je {fmt(pulse.center)} bpm.</p>
  {/if}
+ {#if !facts||!prev||!usual}
  <b>Provjera usporedbe{usual?' · '+(usual.key==='pace'?'tempo':'puls'):''}</b>
  <p>{usual?.stable===true?'Zaključak prema uobičajenom ostaje isti kad redom izostavimo po jedan raniji datum.':usual?.stable===false?'Bez jednog ranijeg datuma mijenja se smjer ili važnost razlike.':'Za provjeru osjetljivosti trebaju barem četiri usporediva ranija datuma.'}</p>
+ {/if}
  <small>{#if !facts}Puls je dovoljno pokriven na {now.measured} od {now.expected} punih kilometara odabranog trčanja. {/if}Pokrivenost pulsa ne potvrđuje točnost senzora.</small>
  {#if facts}<RunRecoveryWindow {facts} {intent}/>{/if}
  <b>Tri dana prije trčanja</b>

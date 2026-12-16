@@ -151,7 +151,7 @@
    {#if pastPulse?.limited}Odabir parova za usporedbu ugljikohidrata i pulsa nije potvrđen.
    {:else if pastPulse?.delta!=null&&count>=3}
     {#if pastPulse.pattern}
-     <b>{pastPulse.pattern.level==='mixed'?'Nema dosljednog obrasca':pastPulse.pattern.level==='repeated'?'Ponavljajući osobni obrazac':'Mogući osobni obrazac'}</b>
+     <b>{pastPulse.pattern.level==='insufficient'?'Nedovoljno parova':pastPulse.pattern.level==='mixed'?'Nema dosljednog obrasca':pastPulse.pattern.level==='repeated'?'Ponavljajući osobni obrazac':'Mogući osobni obrazac'}</b>
      {#if pastPulse.pattern.sign}Uz manji unos UH puls je bio {pastPulse.pattern.sign>0?'viši':'niži'} u {pastPulse.pattern.supporting} od {count} parova. Uzrok nije potvrđen.
      {:else}Usporedbe unosa UH i pulsa · {count} parova.{/if}
     {:else if support===count&&Math.abs(pastPulse.delta)>=.05}

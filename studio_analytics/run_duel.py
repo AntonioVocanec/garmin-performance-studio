@@ -56,7 +56,7 @@ def _measurements(run, data):
             duplicate = True
             continue
         split = {k:_metric(row,k) for k in LIMITS}
-        if 'coverage' in row and not MIN_COVERAGE <= (finite(row['coverage']) or 0) <= 1:
+        if not MIN_COVERAGE <= (finite(row.get('coverage')) or 0) <= 1:
             split['pace'] = None
         if not .9 <= (finite(row.get('pulseCoverage')) or 0) <= 1:
             split['pulse'] = None
@@ -180,10 +180,13 @@ def _compare(first, second, data, prior_data, left, right, checks):
         rows.append(dict(km=i,first=a,second=b,comparable=comparable))
         if comparable:
             matched.append((i,a['pulse']-b['pulse']))
-    return dict(km=rows, matched=len(matched), lower=sum(v<0 for _,v in matched),
+    from .run_economy import economy
+    report = dict(km=rows, commonKm=min(500, left[0], right[0]), matched=len(matched), lower=sum(v<0 for _,v in matched),
                 higher=sum(v>0 for _,v in matched), firstKm=matched[0][0] if matched else None,
                 lastKm=matched[-1][0] if matched else None,
                 continuous=bool(matched and len(matched)==min(left[0],right[0])),warnings=warnings)
+    report['economy'] = economy(report)
+    return report
 
 
 def compare_splits(first, second, data, prior_data):
