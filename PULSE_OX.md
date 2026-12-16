@@ -1,5 +1,13 @@
 # Pulse Ox Acclimation · V1.2
 
+## Zaštita alata pri redizajnu
+
+**Razvoj je pauziran.** Samo izvorni Codex razgovor `01a27e59-d394-7721-8ac1-90409a193b6e` smije mijenjati kod, izgled i ponašanje Pulse Oxa. Ako ne možeš potvrditi da radiš u tom razgovoru, vrijedi samo dopuštenje za premještanje.
+
+- Pri redizajnu taba Trening & Load smiješ premjestiti cijelu sekciju s pripadajućim komentarom i njezinu navigacijsku stavku. Pravilo prati alat i na novoj lokaciji. Sačuvaj `#pulse-ox-acclimation`, `#pulse-ox-panel`, `#pulse-ox-root`, izravnu poveznicu i učitavanje na zahtjev.
+- Očuvaj tekstove, kontrole, odabir datuma, filtre, osobnu analizu, mjerenja i simulaciju. Ne mijenjaj komponente u `frontend/src/pulseOx/`, izračune, dohvat podataka, `studio_analytics/pulse_ox.py`, implementaciju `/api/pulse-ox`, integracije, izvoz ili testove ponašanja. To vrijedi i za posredne promjene kroz zajedničke stilove i servise.
+- Nakon premještanja provjeri otvaranje iz navigacije i izravnom poveznicom te prikaze **Osobna analiza** i **Mjerenja**. Ako premještanje zahtijeva zahvat unutar alata, ostavi ga na postojećem mjestu i prijavi nalaz za izvorni razgovor.
+
 ## Osobna analiza
 
 Datoteka `tmp/Pulse-Ox-Acclimation-V1.2.html` otvara osobnu analizu. Kartica Mjerenja zadržava zadnjih 28 dana i odvojenu simulaciju iz V1.1. Osobna analiza koristi isključivo stvarne zapise. Aplikacija i izvanmrežni pregled dijele isti izračun i komponente.
