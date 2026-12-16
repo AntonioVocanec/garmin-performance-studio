@@ -29,7 +29,7 @@ def structure(row,data=None):
     return row['plan'].get('blocks') or (data or {}).get('blocks') or []
 
 
-def same_task(anchor,r,data=None,prior=None):
+def same_task(anchor,r,data=None,prior=None,*,prior_only=True):
     if anchor['plan']['intent'] in ('long','tempo'):
         left,right=structure(anchor,data),structure(r,prior)
         if [b['kind'] for b in left]!=[b['kind'] for b in right]:
@@ -37,7 +37,7 @@ def same_task(anchor,r,data=None,prior=None):
         if any(abs((a.get('targetPace') or a.get('target') or 0)-
                    (b.get('targetPace') or b.get('target') or 0))>5 for a,b in zip(left,right)):
             return False
-    return (r['date']<anchor['date'] and r['type']==anchor['type']
+    return ((not prior_only or r['date']<anchor['date']) and r['type']==anchor['type']
             and r['plan']['intent']==anchor['plan']['intent']!='undecided'
             and anchor.get('distanceMeters') and r.get('distanceMeters')
             and .8<=r['distanceMeters']/anchor['distanceMeters']<=1.2)

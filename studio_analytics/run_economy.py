@@ -4,6 +4,9 @@ from statistics import median
 
 MIN_PAIRS = 3
 MIN_HALF_COVERAGE = .60
+# Descriptive thresholds for sustained differences and changes in half medians.
+GAP_BPM = 4
+TREND_BPM = 3
 METRICS = ('pace', 'pulse', 'power', 'cadence', 'strideLength', 'groundContactTime')
 # These are comparison tolerances, not cutoffs for a physiological effect.
 POWER_PCT = 5
@@ -60,13 +63,60 @@ def _change(rows, common_km):
                 earlyN=early['n'], lateN=late['n'])
 
 
+def _trend(change):
+    if change is None:
+        return 'unknown'
+    early, late = change['earlyDelta'], change['lateDelta']
+    if early * late < 0 and min(abs(early), abs(late)) >= GAP_BPM:
+        return 'reversed'
+    width = abs(late) - abs(early)
+    if abs(width) < TREND_BPM and not isclose(abs(width), TREND_BPM, rel_tol=1e-12):
+        return 'similar'
+    return 'wider' if width > 0 else 'narrower'
+
+
+def _timing(rows, common_km, change):
+    """First observed sustained gap, not an estimate of physiological onset.
+
+    Rows are in ordinal-km order and already screened for equal pace, stops
+    and sensor problems. A hole can hide the actual first qualifying km.
+    The separate half medians do not require a continuous trace.
+    """
+    result = dict(status='unknown', firstKm=None, lastKm=None, direction=None, delta=None,
+                  minimumBpm=GAP_BPM, minimumKm=MIN_PAIRS, trend=_trend(change), trendBpm=TREND_BPM)
+    if len(rows) < MIN_PAIRS:
+        return result
+    series = []
+    for km, row in enumerate(rows, 1):
+        if row['km'] != km:
+            break
+        delta = row['first']['pulse'] - row['second']['pulse']
+        small = abs(delta) < GAP_BPM and not isclose(abs(delta), GAP_BPM, rel_tol=1e-12)
+        if small or (series and delta * series[-1] < 0):
+            if len(series) >= MIN_PAIRS:
+                break
+            series.clear()
+        if not small:
+            series.append(delta)
+            if len(series) >= MIN_PAIRS:
+                start = km - len(series) + 1
+                result.update(status='start' if start == 1 else 'later', firstKm=start,
+                              lastKm=km, direction='lower' if delta < 0 else 'higher')
+    if result['firstKm'] is not None:
+        result['delta'] = round(median(series), 4)
+    elif len(rows) == common_km:
+        result['status'] = 'none'
+    return result
+
+
 def economy(comparison):
     """Use only the validated, pace-matched rows returned by run_duel.compare_splits."""
     rows = [row for row in comparison['km'] if row['comparable']]
     metrics = {key: _paired(rows, key) for key in METRICS}
     steps = stages(rows)
     strict = steps[-1]
+    change = _change(rows, comparison['commonKm'])
     return dict(matched=len(rows), minimum=MIN_PAIRS, metrics=metrics, stages=steps,
                 strict=dict(n=strict['n'], pulseDelta=strict['delta'], powerPct=POWER_PCT,
                             ascentM=ASCENT_M, headKmh=HEAD_KMH),
-                change=_change(rows, comparison['commonKm']))
+                change=change, timing=_timing(rows, comparison['commonKm'], change))

@@ -1,3 +1,4 @@
+import {pulseTiming} from './runEconomy';
 import {numberText as fmt} from './analyticsApi';
 import {dateText, type Local, type Match} from './runPerformance';
 
@@ -21,7 +22,7 @@ export function runStory(local:Local,today:string,spent:Record<string,number>|nu
  const period=r.day===today?'Danas':'Na trčanju '+dateText(r.day);
  const relative=r.day===today?'jučer':dateText(r.diary);
  const end=r.day===today?'.':'';
- let headline='',course='',history='',controls='';
+ let headline='',course='',history='',controls='',timing='';
  const matches=[local.explanation?.main,local.explanation?.other].filter((x):x is Match=>!!x);
  const usual=local.explanation?.conflict?[]:matches.map(personal).filter(Boolean);
  if(pair&&prev&&r.pulse!=null&&r.pace!=null){
@@ -35,6 +36,7 @@ export function runStory(local:Local,today:string,spent:Record<string,number>|nu
   }else{
    headline=period+' ti je pri '+(pace<1?'praktički jednakom':'sličnom')+' tempu prosječni puls bio '+
     (Math.abs(gap)<.05?'jednak kao':fmt(Math.abs(gap))+' bpm '+direction+' nego')+' '+relative+end;
+   timing=pulseTiming(f.economy);
    if(s&&s.matched>=3&&Math.abs(gap)>=1){
     const strict=f.economy?.strict;
     if(strict&&strict.n>=3&&strict.pulseDelta!=null){
@@ -47,7 +49,7 @@ export function runStory(local:Local,today:string,spent:Record<string,number>|nu
     const complete=s.firstKm===1&&s.lastKm===Math.min(f.sensor.expected,f.previousSensor!.expected);
     if(same===s.matched&&complete){
      course='Puls je bio '+direction+' na svih '+s.matched+' usporedivih kilometara'+
-      (s.continuous?', od prvog do posljednjeg zajedničkog kilometra.':', uključujući prvi i posljednji zajednički kilometar.');
+      (timing?'.':s.continuous?', od prvog do posljednjeg zajedničkog kilometra.':', uključujući prvi i posljednji zajednički kilometar.');
     }else course='Na '+same+' od '+s.matched+' usporedivih kilometara puls je bio '+direction+'.';
    }
   }
@@ -85,5 +87,5 @@ export function runStory(local:Local,today:string,spent:Record<string,number>|nu
  const shared=!!(long?.activityId&&long.activityId===earlier?.activityId&&long.day&&long.hours!=null&&earlier?.day===long.day&&earlier.hours!=null&&!earlier.inferred&&!long.inferred);
  if(shared&&long&&earlier)context.push('Od početka dužine prošlo je '+fmt(long.hours!)+' h, a do prethodnog trčanja '+fmt(earlier.hours!)+' h.');
  const caution=pair&&hasNutrition?(shared&&foodLines?'Višednevna prehrana i vrijeme za oporavak mogu biti važni. Iz ova dva trčanja ne možemo utvrditi koliko je što pridonijelo razlici.':'Iz dva trčanja ne možemo zaključiti koliki je bio utjecaj prehrane.'):'';
- return {headline,course,history,controls,weather:conditions.join(' '),context:context.join(' '),highlight:context[0],extra:context.slice(1).join(' '),caution,high,trust};
+ return {headline,course,history,controls,timing,weather:conditions.join(' '),context:context.join(' '),highlight:context[0],extra:context.slice(1).join(' '),caution,high,trust};
 }

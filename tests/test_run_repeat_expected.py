@@ -115,3 +115,89 @@ class RepeatExpected(TestCase):
         self.assertEqual(self.estimate()['status'], 'sensor')
         self.data[10] = {}
         self.assertEqual(self.estimate()['status'], 'missing')
+
+    def test_shorter_and_longer_protocols_support_only_matching_opening_repeats(self):
+        self.data[10] = dict(archive([160]*8), protocol='eight')
+        self.data = self.data | {i: dict(archive([149+i]*10), protocol='ten') for i in [1,2,3]}
+        x = self.estimate()
+        self.assertEqual((x['n'], x['status'], x['first']), (0, 'history', None))
+        self.assertTrue(all(r['pulse']['center'] is None for r in x['rows']))
+        extra = x['broader']
+        self.assertEqual((extra['n'], extra['status'], extra['first'], extra['direction']),
+                         (3, 'ok', 1, 'higher'))
+        self.assertEqual(len(extra['rows']), 8)
+        for row in extra['rows']:
+            self.assertEqual(row['pulse'], dict(n=3, actual=160, center=151, delta=9))
+            self.assertEqual(row['otherDates'], extra['dates'])
+            self.assertEqual(row['recoveryOtherDates'], extra['dates'])
+        self.data[10] = dict(archive([160]*12), protocol='twelve')
+        extra = self.estimate()['broader']
+        self.assertEqual([r['pulse']['n'] for r in extra['rows']], [3]*10+[0]*2)
+        self.assertIsNone(extra['rows'][-1]['pulse']['center'])
+
+    def test_supplement_does_not_replace_a_same_day_strict_match(self):
+        self.runs.extend([activity(1, id=0), activity(4), activity(4, id=14)])
+        self.data[1]['work'][0]['pace'] += 3
+        self.data[0] = dict(archive([190]*4), protocol='other')
+        self.data[4] = dict(archive([156]*4), protocol='other')
+        self.data[14] = dict(archive([185]*4), protocol='other')
+        self.data[14]['work'][0]['pace'] += 4
+        x = self.estimate()
+        self.assertEqual((x['n'], x['rows'][0]['pulse']['center']), (3, 150))
+        row = x['broader']['rows'][0]
+        self.assertEqual(row['otherDates'], ['2026-03-04'])
+        self.assertEqual(row['pulse']['n'], 4)
+        self.assertEqual(row['pulse']['center'], 150.5)
+        self.assertNotIn('2026-03-01', row['otherDates'])
+        self.assertEqual(len(set(x['broader']['dates'])), 4)
+        self.data[1]['work'][0]['pulseCoverage'] = .8
+        self.assertEqual(self.estimate()['broader']['rows'][0]['otherDates'],
+                         ['2026-03-01', '2026-03-04'])
+
+    def test_broader_never_realigns_after_prior_task_or_recovery_mismatch(self):
+        for changed in [dict(target=246), dict(planned=600), dict(unit='s'), dict(pace=249)]:
+            self.data[3] = dict(archive([160]*4), protocol='other')
+            self.data[3]['work'][0].update(changed)
+            self.assertIsNone(self.estimate()['broader'])
+        for changed in [dict(restKind='still'), dict(rest=67), dict(restReason='gap'), dict(seconds=112)]:
+            self.data[3] = dict(archive([160]*4), protocol='other')
+            self.data[3]['work'][0].update(changed)
+            rows = self.estimate()['broader']['rows']
+            self.assertEqual([r['pulse']['n'] for r in rows], [3,2,2])
+            if 'seconds' not in changed:
+                self.assertEqual(rows[0]['recovery']['n'], 2)
+
+    def test_broader_keeps_missing_pulse_and_recovery_independent(self):
+        self.data[3] = dict(archive([160]*4), protocol='other')
+        self.data[3]['work'][0].update(drop60=None)
+        self.data[3]['work'][1].update(pulseCoverage=.89)
+        self.data[10]['work'][2].update(pulse=None)
+        rows = self.estimate()['broader']['rows']
+        self.assertEqual([r['pulse']['n'] for r in rows], [3,2,3])
+        self.assertEqual([r['recovery']['n'] for r in rows], [2,2,3])
+        self.assertEqual(rows[0]['recoveryOtherDates'], [])
+        self.assertIsNone(rows[2]['pulse']['delta'])
+        self.assertIsNone(rows[2]['recovery']['delta'])
+        self.data[3]['protocol'] = None
+        self.assertIsNone(self.estimate()['broader'])
+
+    def test_different_planned_float_stops_prefix_even_if_actual_duration_matches(self):
+        self.data[10] = archive([170]*3, floating=True)
+        for day in (1,2,3):
+            self.data[day] = dict(archive([150]*4, floating=True), protocol='other')
+            self.data[day]['work'][1].update(planned=61, unit='s')
+        result = self.estimate()['broader']
+        self.assertEqual([r['pulse']['n'] for r in result['rows']], [3,0,0])
+        self.assertEqual([r['recovery']['n'] for r in result['rows']], [0,0,0])
+        self.assertIsNone(result['first'])
+
+    def test_broader_checks_float_intensity_and_does_not_mix_with_standing_rest(self):
+        self.data[10] = archive([150]*3, floating=True)
+        self.data[1] = dict(archive([155]*4, floating=True), protocol='longer')
+        self.data[1]['work'][1]['pace'] += 7
+        self.data[2] = dict(archive([155]*4), protocol='steady')
+        self.data[3] = {}
+        rows = self.estimate()['broader']['rows']
+        self.assertEqual([r['number'] for r in rows], [1,3,5])
+        self.assertEqual([r['pulse']['n'] for r in rows], [2,0,0])
+        self.assertEqual(rows[0]['recovery']['n'], 0)

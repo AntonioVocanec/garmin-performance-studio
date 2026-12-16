@@ -66,7 +66,7 @@
  {:else if f&&f.tested>=2}<p>U obrađenim dijelovima nema dva uzastopna kilometra s trajnom promjenom tempa ili pulsa.</p>
  {:else}<p>Nema dovoljno usporedivih kilometara u istom zadatku za procjenu umora.</p>{/if}
  {#if f?.changes.length&&f.base&&f.end}
-  <small>Usporedba {f.base}. i {f.base+1}. km s {f.end-1}. i {f.end}. km. Početak je prvo odstupanje u istom smjeru kroz dva kilometra. Pragovi su opisni.</small>
+  <small>Usporedba {f.base}. i {f.base+1}. km s {f.end-1}. i {f.end}. km. Unutar jednog trčanja početak označava prvo odstupanje u istom smjeru na dva uzastopna kilometra. Pragovi su opisni.</small>
   {#each f.changes as c}
    <div class="line"><span>{metrics[c.key][0]} · prag {fmt(c.threshold,2)} {metrics[c.key][1]}</span>
     <strong>{diff(c.delta,2)} {metrics[c.key][1]} {c.first?'· od '+c.first+'. km':'· bez trajne promjene'}</strong></div>

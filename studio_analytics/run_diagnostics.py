@@ -230,8 +230,11 @@ def contrasts(rows, current=None, end=None):
     return result
 
 
-def report(db, run, history, store, *, inputs=None, history_days=180, observations_only=False, flagged_ids=frozenset()):
-    end = date.fromisoformat(run['date'])
+def report(db, run, history, store, *, inputs=None, history_days=180, observations_only=False,
+           flagged_ids=frozenset(), monitor_through=None):
+    if monitor_through is not None and not observations_only:
+        raise ValueError('Forward monitoring is separate from historical conclusions')
+    end = monitor_through or date.fromisoformat(run['date'])
     food, loads = inputs if inputs is not None else (_diaries(db,end-181*DAY,end), daily_loads(db,end-181*DAY,end-DAY))
     data = store.read(run)
     interval = run['plan']['intent']=='intervals'
@@ -249,7 +252,7 @@ def report(db, run, history, store, *, inputs=None, history_days=180, observatio
     distance = run.get('distanceMeters') or 0
     for old in sorted(history,key=lambda r:abs((r.get('distanceMeters') or 0)-distance)):
         day = old['date']
-        if day>=run['date']:
+        if day==run['date'] or day>str(end):
             continue
         reason = None
         if old['type']!=run['type']:
@@ -271,7 +274,7 @@ def report(db, run, history, store, *, inputs=None, history_days=180, observatio
                                            startHR=b.get('startHR'),same=data['protocol']==prior['protocol']))
         if day in past:
             reason = 'duplicate'
-        elif not same_task(run,old,data,prior):
+        elif not same_task(run,old,data,prior,prior_only=monitor_through is None):
             reason = 'distance' if not .8<=old['distanceMeters']/distance<=1.2 else 'structure'
         elif interval and (not work or prior.get('protocol')!=data.get('protocol')):
             reason = 'protocol'

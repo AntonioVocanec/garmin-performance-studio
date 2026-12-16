@@ -28,7 +28,7 @@ def _pair(row, value):
     return dict(day=row['day'], value=value, pulse=row['pulse'], pace=row['pace'])
 
 
-def _question(key, rows):
+def _question(key, rows, *, control=None):
     # Different questions control for different background factors. Don't match on
     # yesterday's load when testing load itself or comparing rest to activity.
     candidates = []
@@ -44,16 +44,20 @@ def _question(key, rows):
             if key in ('carbs','earlier'):
                 gap = max(gap, .15*max(x,y))
             pace = abs(a['pace']-b['pace'])
-            if pace>6 or abs(x-y)<gap or not set(left).isdisjoint(right):
+            if pace>6+1e-9 or abs(x-y)+1e-9<gap or not set(left).isdisjoint(right):
                 continue
+            if control:
+                other, tolerance = control
+                if None in (a[other], b[other]) or abs(a[other]-b[other])>tolerance+1e-9:
+                    continue
             cost = pace/6
             if key not in ('load','rest'):
-                if a['load'] is None or b['load'] is None or abs(a['load']-b['load'])>30:
+                if a['load'] is None or b['load'] is None or abs(a['load']-b['load'])>30+1e-9:
                     continue
                 cost += abs(a['load']-b['load'])/30
             if key=='earlier':
                 diff = abs(a['carbs']-b['carbs'])
-                if diff>30:
+                if diff>30+1e-9:
                     continue
                 cost += diff/30
             low, high = (_pair(a,x),_pair(b,y)) if x<y else (_pair(b,y),_pair(a,x))
@@ -70,12 +74,15 @@ def _question(key, rows):
                 lower=sum(v<0 for v in values),higher=sum(v>0 for v in values))
 
 
-def questions(run, history, food, loads, days, *, sensor_excluded=0):
-    end = date.fromisoformat(run['date'])
-    reserved = set(_windows(dict(day=run['date'])))
+def prepare(run, history, food, loads, days, *, through=None):
+    end = through+DAY if through else date.fromisoformat(run['date'])
+    # Retrospective reports hold out the selected run's own exposure.
+    # A monitor uses that run only to define the task, never as an outcome.
+    # Its neighbours may use those diaries, once each across all selected pairs.
+    reserved = set() if through else set(_windows(dict(day=run['date'])))
     unique = {}
     for item in history:
-        if str(end-days*DAY)<=item['day']<run['date']:
+        if str(end-days*DAY)<=item['day']<str(end) and item['day']!=run['date']:
             unique.setdefault(item['day'], item)
     issues, rows = {}, []
     for item in unique.values():
@@ -96,6 +103,11 @@ def questions(run, history, food, loads, days, *, sensor_excluded=0):
         if not reserved.intersection(window) and not any(day in issues for day in window) and row['carbs'] is not None:
             row['earlier'] = sum(food[day]['carbs'] for day in window[1:])
         rows.append(row)
+    return rows, issues, len(unique)
+
+
+def questions(run, history, food, loads, days, *, sensor_excluded=0):
+    rows, issues, total = prepare(run, history, food, loads, days)
     # Give priority to diaries the runner can review and to the most recent dates.
     ordered = sorted(sorted(issues,reverse=True),key=lambda d: ('open','unknown','estimate','empty').index(issues[d]))
     diaries = {r['diary'] for r in rows}
@@ -104,12 +116,12 @@ def questions(run, history, food, loads, days, *, sensor_excluded=0):
     # Offer prior runs with compatible controls first. This list never triggers
     # external acquisition by itself and doesn't depend on the pulse outcome.
     def potential(a):
-        return sum(b is not a and abs(a['pace']-b['pace'])<=6
-                   and None not in (a['load'],b['load']) and abs(a['load']-b['load'])<=30 for b in rows)
+        return sum(b is not a and abs(a['pace']-b['pace'])<=6+1e-9
+                   and None not in (a['load'],b['load']) and abs(a['load']-b['load'])<=30+1e-9 for b in rows)
     pending = sorted((r for r in rows if None in (r['temp'],r['humidity'],r['head'])),
                      key=potential,reverse=True)
     return dict(ok=True,activityId=str(run['id']),day=run['date'],days=days,intent=run['plan']['intent'],
-                total=len(unique)+sensor_excluded,sensorExcluded=sensor_excluded,usable=len(rows),coverage=available,
+                total=total+sensor_excluded,sensorExcluded=sensor_excluded,usable=len(rows),coverage=available,
                 issues=[dict(day=d,issue=issues[d],previous=d in diaries) for d in ordered],
                 nextWeather=[dict(day=r['day'],activityId=r['activityId']) for r in pending],
                 questions=[_question(key,rows) for key in GAPS])

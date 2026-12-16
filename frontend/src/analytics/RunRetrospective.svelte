@@ -27,7 +27,8 @@
    status:'ok'|'task'|'sensor'|'history'|'validation'|'uncertain';actual:N;center:N;low:N;high:N;delta:N;
    n:number;dates:string[];mae:N;checks:{day:string;n:number;actual:number;predicted:number}[];factors:string[];
  };
- type Report={ok:true;day:string;activityId:string;lag:Lag;expected:Expected};
+ import RunWeek,{type WeekDay,type WeatherProfile} from './RunWeek.svelte';
+ type Report={week?:WeekDay[];weatherProfile?:WeatherProfile[];ok:true;day:string;activityId:string;lag:Lag;expected:Expected};
  const factors:Record<string,string>={pace:'tempo',duration:'trajanje',ascent:'uspon',power:'snaga',
    temp:'temperatura',humidity:'vlažnost zraka',head:'vjetar u prsa ili u leđa',load:'opterećenje'};
  const amount=(value:N,unit:string)=>value==null?'—':fmt(value)+' '+unit;
@@ -167,7 +168,7 @@
    {@const e=report.expected}
    {@const lag=report.lag}
    <h4>{e.repeats?'Puls po ponavljanjima':'Osobni model očekivanog pulsa'}</h4>
-   <small>Povijest za sve provjere u ovom odjeljku · 180 dana prije odabranog trčanja. Za intervale uspoređujemo medijane tempa i pulsa radnih dionica istog rasporeda.</small>
+   <small>Povijest za sve provjere u ovom odjeljku · 180 dana prije odabranog trčanja. Za intervale prvo provjeravamo isti raspored, zatim usporediva početna ponavljanja drugih treninga.</small>
    {#if e.repeats}
     <RunRepeatReference report={e.repeats}/>
    {:else if e.status==='ok'}
@@ -211,6 +212,7 @@
     </details>
    {/if}
 
+   <RunWeek week={report.week} weatherProfile={report.weatherProfile}/>
    <h4>Prehrana i opterećenje prije trčanja</h4>
    <label>Prethodni kalendarski dani
     <select bind:value={days}>

@@ -408,6 +408,7 @@ def register_performance(router,core,sections):
     def retrospective(response:Response,day:date,activityId:str=Query(pattern=_ID)):
         from .run_context_window import screen
         from .run_diagnostics import report
+        from .run_week import week, weather_profile
         from .run_lag import lag
         from .run_expected import expected
         from .run_patterns import measure_work
@@ -430,10 +431,12 @@ def register_performance(router,core,sections):
                 WHERE activity_date BETWEEN ? AND ?""",(str(start-32*DAY),str(day))))
             activities=read_activities(db,start-32*DAY,day)
             context=all_runs(db,start-7*DAY,start-DAY)+all_current
+            timeline=week(db,day,food,loads,all_current)
         anchor=dict(target,previousLoad=loads.get(str(day-DAY),{}).get('load'))
         if anchor['plan']['intent']=='intervals':
             anchor['workPace']=measure_work(store_now.read(target))[0]
         return dict(ok=True,day=str(day),activityId=activityId,
+                    week=timeline,weatherProfile=weather_profile(rows),
                     lag=lag(anchor,rows,food,loads,context,coverage,activities=activities),
                     expected=expected(anchor,rows,runs,store_now,validation_loads=loads))
 
@@ -592,6 +595,8 @@ def register_performance(router,core,sections):
         if plan['expected']['pace']['n']>=3:
             history.save_auto(plan,today)
 
+    from .run_monitor import register_monitor, evaluate
+    history.monitor=register_monitor(router,core,lambda watch:evaluate(core,outdoor,_RunSnapshot(store),watch))
     history.predict=predict
     register_history(router,history,check)
 

@@ -144,11 +144,14 @@ test('paired mechanics count each measure separately and show pulse changes and 
    cadence:{n:6,delta:2},strideLength:{n:6,delta:-.01},groundContactTime:{n:2,delta:null}
   },
   strict:{n:1,pulseDelta:null,headKmh:3,ascentM:3,powerPct:5},
+  timing:{status:'start',firstKm:1,lastKm:6,direction:'lower',delta:-7,minimumBpm:4,minimumKm:3,trend:'narrower',trendBpm:3},
   change:{earlyDelta:-9,lateDelta:-5,earlyN:3,lateN:3}
  });
  const difference=card.locator('.difference');
  await difference.locator('summary').press('Enter');
  await expect(difference).toContainText('Trebaju barem tri.');
+ await expect(difference.locator('.timing')).toContainText('Od 1. do 6. km puls je pri sličnom tempu bio niži za 7 bpm');
+ await expect(difference.locator('.timing')).toContainText('razlika se smanjila s 9 na 5 bpm');
  await expect(difference.locator('.step')).toHaveCount(5);
  await expect(difference).toContainText('Bez mjerenja · 2 km');
  await expect(difference.locator('table')).toContainText('0 g');
@@ -158,7 +161,7 @@ test('paired mechanics count each measure separately and show pulse changes and 
  }
  const panel=card.locator('.economy');
  await expect(panel.getByRole('table')).toHaveCount(0);
- await panel.getByText('Kako se razlikovao korak?').press('Enter');
+ await panel.getByText('Puls i korak po kilometrima').press('Enter');
  await expect(panel.getByRole('row',{name:/Kadenca/})).toContainText('+2 koraka/min');
  await expect(panel.getByRole('row',{name:/Duljina koraka/})).toContainText('−0,01 m');
  await expect(panel.getByRole('row',{name:/Snaga/})).toContainText('0 W');

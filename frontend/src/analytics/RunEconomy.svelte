@@ -7,7 +7,7 @@
 </script>
 
 <details class="economy">
- <summary>Kako se razlikovao korak?</summary>
+ <summary>Puls i korak po kilometrima</summary>
  {#if !economy.matched}
   <p>Nema usporedivih kilometara pri sličnom tempu.</p>
  {:else}
@@ -36,6 +36,9 @@
    <p>Nema dovoljno parova u obje polovice.</p>
   {/if}
   <small>Dijelimo zajedničku udaljenost u punim kilometrima. Kod neparnog broja preskačemo srednji kilometar. U svakoj polovici treba najmanje {economy.minimum} usporediva kilometra i 60 % pokrivenosti.</small>
+  {#if economy.timing}
+   <small>Početak razlike tražimo od prvog kilometra, bez preskakanja rupa u podacima. Razlika mora biti barem {economy.timing.minimumBpm} bpm u istom smjeru na barem {economy.timing.minimumKm} uzastopna kilometra pri sličnom tempu. Za rast ili pad razlike između polovica tražimo promjenu od barem {economy.timing.trendBpm} bpm.</small>
+  {/if}
   <h5>Puls pri sličnom opterećenju</h5>
   <p><b>{strict.n>=economy.minimum&&strict.pulseDelta!=null?difference('pulse',strict.pulseDelta):'Premalo parova'}</b> · {strict.n} od {economy.matched}</p>
   <small>Uz sličan tempo tražimo razliku snage do {strict.powerPct} % prosjeka para, uspona do {strict.ascentM} m i vjetra u prsa ili u leđa do {strict.headKmh} km/h. Ako mjerenje nedostaje, par izostavljamo.</small>

@@ -75,8 +75,10 @@
   <h5>Kako sam trčao?</h5>
   <strong>{story.headline||'Za usporedbu provjeri datum i podatke trčanja.'}</strong>
   <h5>Što je bilo drukčije?</h5>
-  {#if !story.course&&!story.history}<p>Nemamo dodatnu pouzdanu usporedbu s ranijim trčanjima.</p>{/if}
-  {#if story.course}<p>{story.course}{#if story.controls}<span hidden={!detailed}> {story.controls}</span>{/if}</p>{/if}
+  {#if !story.course&&!story.timing&&!story.history}<p>Nemamo dodatnu pouzdanu usporedbu s ranijim trčanjima.</p>{/if}
+  {#if story.course}<p>{story.course}</p>{/if}
+  {#if story.timing}<p class="timing">{story.timing}</p>{/if}
+  {#if story.controls}<p hidden={!detailed}>{story.controls}</p>{/if}
   {#if story.history}<p class="reference" hidden={!detailed&&!!story.course&&!local.explanation?.conflict}>{story.history}</p>{/if}
   <h5>Što je moglo pridonijeti?</h5>
   {#if !story.weather&&!story.context}<p>Nema dovoljno podataka o uvjetima ili prehrani.</p>{/if}

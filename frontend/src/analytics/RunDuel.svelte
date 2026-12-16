@@ -170,7 +170,7 @@
    {/each}
 
    {#if result.economy?.stages?.length}
-    <RunDifference first={result.first} second={result.second} steps={result.economy.stages}/>
+    <RunDifference first={result.first} second={result.second} economy={result.economy} steps={result.economy.stages}/>
    {/if}
    {#if result.economy}<RunEconomy economy={result.economy}/>{/if}
    {#if query}

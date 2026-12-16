@@ -561,6 +561,12 @@ test('dated story separates measured splits, reference, earlier food and provisi
     day:current.diary,pace:312,pulse:149,km:8,n:7,lower:7,higher:0,quality:'ok',sleep:390}};
   const sensor={status:'ok',warnings:[],measured:8,expected:8};
   const facts={sensor,previousSensor:{...sensor},splits:{matched:7,lower:7,higher:0,continuous:false,firstKm:1,lastKm:8},
+    economy:{matched:7,minimum:3,metrics:{
+      pulse:{n:7,delta:-10},pace:{n:7,delta:0},power:{n:7,delta:0},
+      cadence:{n:7,delta:1},strideLength:{n:7,delta:0},groundContactTime:{n:0,delta:null}
+    },strict:{n:1,pulseDelta:null,headKmh:3,ascentM:3,powerPct:5},
+    timing:{status:'later',firstKm:2,lastKm:5,direction:'lower',delta:-11,minimumBpm:4,minimumKm:3,trend:'similar',trendBpm:3},
+    change:{earlyDelta:-10,lateDelta:-11,earlyN:4,lateN:3}},
     longRun:{activityId:'21',day:days[0].day,hours:70,bucket:72},previousLong:{activityId:'20',day:days[0].day,hours:46,bucket:48},
     reference:{n:8,center:200},windows:[],bins:[]};
   const contrasts=[{key:'carbs',outcome:'pulse',pairs:[],delta:null,limited:true}];
@@ -575,6 +581,7 @@ test('dated story separates measured splits, reference, earlier food and provisi
   const card=panel.locator('.diagnostics'),story=card.locator('.story');
   await expect(story).toContainText('10 bpm niži nego jučer');
   await expect(story).toContainText('na svih 7 usporedivih');
+  await expect(story.locator('.timing')).toContainText('Od 2. do 5. km puls je pri sličnom tempu bio niži za 11 bpm');
   await expect(story).toContainText('iznad uobičajenog');
   await expect(story).not.toContainText('Od početka dužine');
   const modes=panel.getByRole('group',{name:'Prikaz zaključka'});
@@ -601,6 +608,7 @@ test('dated story separates measured splits, reference, earlier food and provisi
   await page.reload();
   await expect(story).toContainText('provjeri zapis pulsa');
   await expect(story).not.toContainText('niži');
+  await expect(story.locator('.timing')).toHaveCount(0);
   await expect(full).toHaveAttribute('aria-pressed','true');
   expect(await modes.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
   await brief.press('Space');

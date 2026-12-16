@@ -1,8 +1,11 @@
 import json
 from copy import deepcopy
 from unittest import TestCase
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from studio_analytics.run_duel import compare_splits
+from studio_analytics.run_context_window import evidence
+from studio_analytics.run_duel import compare_splits, duel
 from studio_analytics.run_economy import economy
 
 
@@ -122,3 +125,67 @@ class Economy(TestCase):
             for row in a['km'][-gaps:]:
                 row['pulse'] = None
             self.assertIsNone(economy(compare(a, data(n)))['change'])
+
+    def timing(self, *gaps):
+        a,b = data(len(gaps)),data(len(gaps))
+        for row, gap in zip(a['km'], gaps):
+            if gap is None:
+                row['pulseCoverage'] = .89
+            else:
+                row['pulse'] += gap
+        direct = compare(a,b)['economy']['timing']
+        reverse = compare(b,a)['economy']['timing']
+        opposite = {None:None, 'higher':'lower', 'lower':'higher'}
+        self.assertEqual(reverse, direct | dict(direction=opposite[direct['direction']],
+                                                  delta=None if direct['delta'] is None else -direct['delta']))
+        return direct
+
+    def test_from_start_and_widening_at_boundary_in_both_directions(self):
+        actual = self.timing(-4,-5,-4,-7,-7,-10)
+        self.assertEqual(actual, dict(status='start', firstKm=1, lastKm=6, direction='lower',
+                                     delta=-6, minimumBpm=4, minimumKm=3, trend='wider', trendBpm=3))
+
+    def test_later_after_short_excursion_or_direction_change(self):
+        actual = self.timing(-6,-5,4,6,7,5,0,-6,-6,-6)
+        self.assertEqual((actual['status'], actual['direction'], actual['firstKm'], actual['lastKm'],
+                          actual['delta']), ('later','higher',3,6,5.5))
+        self.assertEqual(self.timing(0,3.9999,4,4,4)['firstKm'],3)
+
+    def test_unknown_when_gap_can_hide_the_first_qualifying_kilometre(self):
+        for gaps in [(), (5,5), (None,5,5,5), (6,6,None,6,6,6), (0,0,0,None)]:
+            timing = self.timing(*gaps)
+            self.assertEqual(timing['status'],'unknown')
+            for k in ('direction','firstKm','lastKm','delta'):
+                self.assertIsNone(timing[k])
+        result = self.timing(5,6,7,None,8,8,8)
+        self.assertEqual((result['status'],result['lastKm'],result['delta']),('start',3,6))
+
+    def test_half_medians_are_independent_of_onset(self):
+        self.assertEqual(self.timing(8,8,8,5,5,5)['trend'],'narrower')
+        self.assertEqual(self.timing(4,4,4,-4,-4,-4)['trend'],'reversed')
+        self.assertEqual(self.timing(4,4,4,6.99,6.99,6.99)['trend'],'similar')
+        self.assertEqual(self.timing(4,4,4,4,4)['trend'],'unknown')
+        self.assertEqual(self.timing(0,1,1,3.99,3.99,3.99)['status'],'none')
+        self.assertEqual(self.timing(5,-5,5,-5,5,-5)['status'],'none')
+
+    def test_stop_or_mismatched_pace_cannot_connect_a_sequence(self):
+        for change in (dict(stopped=6), dict(pace=307), dict(pulseCoverage=.89)):
+            a = data(7,pulse=144)
+            a['km'][2].update(change)
+            self.assertEqual(compare(a,data(7))['economy']['timing']['status'],'unknown')
+        self.assertEqual(compare(data(6,pulse=170),data(6))['economy']['timing']['status'],'unknown')
+
+    def test_conclusion_and_duel_receive_the_same_timing(self):
+        first, second = run(2,6),run(1,6)
+        store = SimpleNamespace(read=lambda r:data(6,pulse=140 if r is first else 146))
+        db = SimpleNamespace(execute=lambda *args: [])
+        prev = dict(day=second['date'])
+        d = dict(history=[dict(day=second['date'],activityId=second['id'],pace=300,pulse=146)],
+                 current=dict(pace=300),overview=dict(previous=prev))
+        with patch('studio_analytics.run_context_window.read_activities',return_value=[]):
+            facts = evidence(db,first,[first,second],store,d,{})
+        with patch('studio_analytics.run_duel._diaries',return_value={}):
+            pair = duel(db,first,second,store)
+        timing = facts['economy']['timing']
+        self.assertEqual(timing, pair['economy']['timing'])
+        self.assertEqual((timing['firstKm'],timing['lastKm'],timing['delta']), (1,6,-6))

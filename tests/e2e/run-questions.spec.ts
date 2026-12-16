@@ -204,3 +204,43 @@ test('weather question opens the archive without opting in and respects the dail
  expect(writes).toEqual([{enabled:true,dailyLimit:4},{dailyLimit:24},{enabled:false}]);
  expect(weather).toEqual([]);
 });
+
+test('server monitoring requires opt-in, stays anchored, handles a conflict and can stop',async({page})=>{
+ let revision=0,watch=null as null|{day:string;activityId:string;key:string;days:number},puts=0;
+ await page.route('**/api/analytics/run-monitor',route=>{
+  if(route.request().method()==='PUT'){
+   puts++;
+   const change=route.request().postDataJSON();
+   if(change.revision!==revision)return route.fulfill({status:409,json:{ok:false}});
+   revision++;
+   watch=change.watch;
+  }
+  const result=watch?{through:'2026-11-03',checked:'2026-11-03T11:00:00Z',count:2,delta:null,
+   level:'insufficient',recent:[['2026-11-03','paired','2026-10-19'],['2026-11-01','sensor',null]]}:null;
+  return route.fulfill({json:{ok:true,revision,watch,initial:1,result,stale:false}});
+ });
+ const {card,key}=await setup(page);
+ await key.selectOption('earlier');
+ await card.getByRole('checkbox').check();
+ expect(puts).toBe(0);
+ await card.getByText('Uključi automatsku provjeru').click();
+ const panel=page.locator('.monitor');
+ await expect(panel).toContainText('2 od 3 potrebna para');
+ expect(watch).toEqual({day,activityId:'301',key:'earlier',days:180});
+ await key.selectOption('sleep');
+ await expect(panel).toContainText('UH dva i tri dana prije');
+ await panel.locator('summary').press('Enter');
+ await expect(panel).toContainText('U paru s');
+ await expect(panel).toContainText('Treba provjeriti zapis pulsa');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ revision++;
+ await card.getByText('Zamijeni praćeno pitanje').click();
+ await card.getByText('Ponovno učitaj stanje').click();
+ await card.getByText('Zamijeni praćeno pitanje').click();
+ await expect(panel).toContainText('San prije trčanja');
+ await panel.locator('summary').press('Enter');
+ await panel.getByText('Zaustavi automatsku provjeru').click();
+ await expect(page.getByText('Automatska provjera je zaustavljena.')).toBeVisible();
+ await expect(panel).toHaveCount(0);
+ expect(watch).toBeNull();
+});

@@ -6,19 +6,8 @@
  import {analytics,hoursMinutes,numberText as fmt,shift} from '../lib/analyticsApi';
  import {dateText,diff,pace} from '../lib/runPerformance';
 
- const factors={
-  carbs:{label:'Ugljikohidrati dan prije',when:'uz veći unos ugljikohidrata dan prije',unit:'g',
-   rule:'Razlika u unosu mora biti barem 30 g i 15 % većeg unosa.'},
-  earlier:{label:'UH dva i tri dana prije',when:'uz više ugljikohidrata ukupno dva i tri dana prije',unit:'g',
-   rule:'Zbrajamo unos dva i tri dana prije trčanja. Razlika mora biti barem 60 g i 15 % većeg zbroja. Unos dan prije smije se razlikovati do 30 g.'},
-  rest:{label:'Odmor dan prije',when:'nakon dana bez zabilježene aktivnosti',unit:'',
-   rule:'Uspoređujemo dan sa zabilježenom aktivnosti i dan bez nje. Izostanak zapisa ne jamči potpuni odmor.'},
-  sleep:{label:'San prije trčanja',when:'nakon duljeg sna',unit:'',rule:'Razlika u trajanju sna mora biti barem jedan sat.'},
-  load:{label:'Opterećenje dan prije',when:'uz veće opterećenje dan prije',unit:'bod.',rule:'Razlika u opterećenju mora biti barem 40 bodova.'},
-  temp:{label:'Temperatura',when:'pri višoj temperaturi',unit:'°C',rule:'Razlika u temperaturi mora biti barem 4 °C.'},
-  head:{label:'Vjetar u prsa ili u leđa',when:'uz jači vjetar u prsa ili slabiji u leđa',unit:'km/h',rule:'Razlika mora biti barem 3 km/h. Pri promjeni smjera zbrajamo brzine.'}
- };
- const levels={insufficient:'Nedovoljno parova',mixed:'Bez jasnog obrasca',possible:'Mogući obrazac',stable:'Postojan obrazac u ovom uzorku'};
+ import {factors,levels} from '../lib/runMonitor.svelte';
+ import RunMonitor from './RunMonitor.svelte';
  const reasons={open:'dnevnik nije potvrđen',estimate:'unos uključuje procjenu',unknown:'nedostaje količina ugljikohidrata',empty:'nema unosa'};
  const sources={carbs:'Ugljikohidrati dan prije',sleep:'San',load:'Opterećenje',weather:'Temperatura i vlaga',head:'Vjetar u prsa ili u leđa'};
  type Key=keyof typeof factors;
@@ -171,7 +160,7 @@
   </div>
   <label class="remember">
    <input type="checkbox" checked={remember} onchange={e=>{saveChoice(e.currentTarget.checked);e.currentTarget.checked=remember}}/>
-   Prati ovo pitanje za sljedeća trčanja. Pitanje i razdoblje pamti samo ovaj preglednik.
+   Zapamti pitanje i razdoblje u ovom pregledniku.
   </label>
   {#if saveError}<small role="alert">Preglednik nije spremio promjenu odabira.</small>{/if}
   {#if error||report&&!question}
@@ -183,6 +172,7 @@
    {@const q=question}
    {@const count=q.pairs.length}
    <section aria-label="Rezultat osobnog pitanja" aria-live="polite">
+    <small>Prije odabranog trčanja · {days} dana</small>
     <b>Kako se pri sličnom tempu razlikuje moj puls {factor.when}?</b>
     <p><strong class:stable={q.stable&&!q.limited}>{q.limited?'Odabir parova nije potvrđen':levels[q.level]}</strong> · {pairCount(count)}</p>
     {#if q.limited}
@@ -199,6 +189,7 @@
     {/if}
     <small>Par čine dva ranija slična trčanja. Odabrano trčanje nije u paru. Razlika ne dokazuje uzrok.</small>
    </section>
+   {#if report.intent!=='undecided'}<RunMonitor choice={{day,activityId,key,days}}/>{/if}
    {#if count&&!q.limited}
     <details>
      <summary>Trčanja u parovima · {count}</summary>

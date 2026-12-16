@@ -12,6 +12,7 @@ garmin_tokens/
 *.token
 garmin-dashboard.sqlite3
 garmin-dashboard.sqlite3-*
+*-run-monitor.json*
 *.sqlite3
 *.sqlite3-*
 

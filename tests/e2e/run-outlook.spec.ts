@@ -180,11 +180,52 @@ test('intervals compare work and recovery at a fixed checkpoint',async({page})=>
  const repeats={status:'ok',n:3,dates:[iso(16),iso(18),iso(28)],rows,first:1,direction:'higher'};
  const {card,insights}=await setup(page,false,{},{status:'task',tier:'none',actual:null,repeats});
  await expect(insights).toContainText('Od ponavljanja br. 1');
+ await expect(insights).toContainText('ranijim treninzima istog rasporeda');
  await card.getByText('Pregled ponavljanja i oporavka · 2').press('Enter');
  const first=card.locator('.reps article').first();
  await expect(first).toContainText('153 bpm');
  await expect(first).toContainText('pad za 60 s');
  await expect(first).toContainText('0 bpm');
  await expect(first).toContainText(/razlika [−-]11 bpm/);
+ await expect.poll(()=>card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+});
+
+test('similar interval starts stay separate from identical sessions and unmatched recoveries',async({page})=>{
+ const pulse={actual:153,n:1,center:null,delta:null};
+ const rows=[1,2].map(number=>({number,mode:'rest',seconds:60,pulse,recovery:{actual:0,n:1,center:null,delta:null}}));
+ const additional=[iso(16),iso(18)];
+ const broader={status:'ok',n:3,dates:[...additional,iso(28)],first:null,direction:null,rows:[
+  {...rows[0],pulse:{actual:153,n:3,center:147,delta:6},otherDates:additional,recoveryOtherDates:[]},
+  {...rows[1],otherDates:[],recoveryOtherDates:[]}
+ ]};
+ const repeats={status:'history',n:1,dates:[iso(28)],rows,first:null,direction:null,broader};
+ const {card,insights}=await setup(page,false,{},{status:'task',tier:'none',actual:null,repeats});
+ await expect(insights).toContainText('Uključimo li slične treninge, možemo usporediti puls na 1 od 2 ponavljanja');
+ await card.getByText('Pregled ponavljanja i oporavka · 2').press('Enter');
+ const first=card.locator('.reps article').first();
+ await expect(first).toContainText('Isti raspored · — · datumi 1');
+ await expect(first.locator('.broader')).toHaveText('Sa sličnim treninzima · 147 bpm · datumi 3 · razlika +6 bpm');
+ await expect(first).toContainText('Dodatni datumi');
+ await expect(card.locator('.reps article').last().locator('.broader')).toHaveCount(0);
+ await page.setViewportSize({width:320,height:820});
+ await expect.poll(()=>card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+});
+
+test('a pulse sequence only supported by similar sessions is labelled and shares dates with recovery',async({page})=>{
+ const pulse={actual:153,n:1,center:null,delta:null};
+ const rows=[1,2].map(number=>({number,mode:'rest',seconds:60,pulse,recovery:{actual:0,n:1,center:null,delta:null}}));
+ const additional=[iso(16),iso(18)];
+ const broader={status:'ok',n:3,dates:[...additional,iso(28)],first:1,direction:'higher',rows:rows.map(row=>({
+  ...row,pulse:{actual:153,n:3,center:147,delta:6},recovery:{actual:0,n:3,center:10,delta:-10},
+  otherDates:additional,recoveryOtherDates:additional
+ }))};
+ const repeats={status:'history',n:1,dates:[iso(28)],rows,first:null,direction:null,broader};
+ const {card,insights}=await setup(page,false,{},{status:'task',tier:'none',actual:null,repeats});
+ await expect(insights).toContainText('Za isti raspored još nema dovoljno podataka. U široj usporedbi od ponavljanja br. 1');
+ await card.getByText('Pregled ponavljanja i oporavka · 2').press('Enter');
+ const first=card.locator('.reps article').first();
+ await expect(first).toContainText('prvo odstupanje u široj usporedbi');
+ await expect(first.getByText(/Dodatni datumi/)).toHaveCount(1);
+ await expect(first).toContainText('Dodatni datumi za puls i oporavak');
  await expect.poll(()=>card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
 });

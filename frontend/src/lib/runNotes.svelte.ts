@@ -3,7 +3,9 @@ import {getContext,setContext,tick} from 'svelte';
 const key=Symbol('run-evidence');
 const sources={duel:'.duel',route:'.route-match',pattern:'.personal-questions',model:'#run-retrospective'};
 type Kind=keyof typeof sources;
+import {Monitor} from './runMonitor.svelte';
 class Notes {
+ monitor=new Monitor();
  duel=$state('');
  route=$state('');
  pattern=$state('');

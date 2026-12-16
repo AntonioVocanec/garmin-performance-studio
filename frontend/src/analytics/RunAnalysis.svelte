@@ -21,6 +21,7 @@
  import RunDuel from './RunDuel.svelte';
  import RunPersonalQuestions from './RunPersonalQuestions.svelte';
  import RunJourney from './RunJourney.svelte';
+ import RunMonitor from './RunMonitor.svelte';
  import RunTrackingNotice from './RunTrackingNotice.svelte';
  import RunInquiry from './RunInquiry.svelte';
  import RunConditions,{type SharedConditions} from './RunConditions.svelte';
@@ -266,7 +267,7 @@
    {#if date!==zagrebToday()}<button class="btn" aria-label="Vrati se na danas" onclick={()=>changeRunDate(zagrebToday())}>Danas</button>{/if}
   </div>
  {/if}
- {#if open}<RunTrackingNotice {date} {revision} {sourceRefresh}/>{/if}
+ {#if open}<RunMonitor refresh={revision+sourceRefresh+weatherRefresh}/><RunTrackingNotice {date} {revision} {sourceRefresh}/>{/if}
  {#if error&&report}<p role="alert">Obnova nije uspjela. Zadržani su prethodni podaci. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>{/if}
  {#if error&&!report}
   <p role="alert">Pregled trenutačno nije dostupan. <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button></p>

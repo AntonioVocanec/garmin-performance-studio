@@ -119,6 +119,8 @@ class History:
         self.foreground=0
         self.resume_at=0
         self.next_prediction=0
+        self.monitor=None
+        self.next_monitor=0
         self.predict=None
         self.wind_load=None
         self.wake=None
@@ -269,6 +271,12 @@ class History:
             return 15
         try:
             now=time()
+            if self.monitor and self.next_monitor<=now:
+                self.next_monitor=now+900
+                try:
+                    self.monitor()
+                except Exception:
+                    LOG.warning('Local comparison deferred')
             if self.predict and self.state().get('automatic') and self.next_prediction<=now:
                 self.next_prediction=now+900
                 try:
