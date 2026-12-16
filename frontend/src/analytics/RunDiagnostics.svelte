@@ -160,7 +160,7 @@
    {:else}
     {#if !d.overview?.previous}<b>Još ne znamo jesu li ugljikohidrati povezani s pulsom.</b>{:else}<b>Ugljikohidrati i puls</b>{/if}
     <span class="meter"><progress aria-label="Parovi za usporedbu s pulsom" value={count} max="3"></progress>Dostupno je {count} od 3 para</span>
-    <span class="caption">{#if !d.overview?.previous}Par čine dva ranija slična trčanja s različitim unosom.{/if}{#if count===2&&pastPulse?.pairs.some(p=>p.delta<-.05)&&pastPulse?.pairs.some(p=>p.delta>.05)}{' '}Uz manji unos puls je jednom bio viši, a jednom niži.{/if}</span>
+    <span class="caption">{#if !d.overview?.previous}Par · dva slična trčanja, različit unos.{/if}{#if count===2&&pastPulse?.pairs.some(p=>p.delta<-.05)&&pastPulse?.pairs.some(p=>p.delta>.05)}{' '}Uz manji unos puls je jednom bio viši, a jednom niži.{/if}</span>
    {/if}
   {/if}
  </p>

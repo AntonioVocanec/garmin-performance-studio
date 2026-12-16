@@ -121,7 +121,9 @@
   {@const pace=trend.last.pace-trend.first.pace}
   <p>U zadnjih {trend.half} ponavljanja medijan tempa bio je
    <b>{pace===0?'jednak':fmt(Math.abs(pace),2)+' s/km '+(pace>0?'sporiji':'brži')}</b> nego u prvih {trend.half}.
-   {#if !selected?.fatigue&&trend.first.pulse!=null&&trend.last.pulse!=null}Medijan pulsa bio je <b>{pulse(trend.last.pulse-trend.first.pulse)}</b>.{/if}</p>
+   {#if trend.first.pulse!=null&&trend.last.pulse!=null&&(!selected?.fatigue||task.chosen.every(r=>(r.pulseCoverage??0)>=.8&&r.pulse!=null&&r.pulse>=40&&r.pulse<=240))}
+    Medijan pulsa bio je <b>{pulse(trend.last.pulse-trend.first.pulse)}</b>.{#if selected?.fatigue}{' '}Zbog različitih oporavaka razliku prikazujemo samo opisno.{/if}
+   {/if}</p>
  {:else if !series.protocol}<p>Mjerenja sa sata ostaju dostupna. Za procjenu cilja provjeri plan ispod zaključka.</p>{/if}
  {#if effort&&effort.count&&effort.pace!=null}
   <p class="prior">Prije #{keyLap} već si odradio <b>{fmt(effort.meters,0)} m</b> rada tempom {formatPace(effort.pace)} min/km{effort.pulse==null?'':', uz medijan pulsa '+fmt(effort.pulse)+' bpm'}.
