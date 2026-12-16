@@ -1,0 +1,41 @@
+{
+  "releaseId": "GPS-20261216-nutrition-planner-v5-01",
+  "verifiedAt": "2026-12-16T12:35:21.266514+01:00",
+  "filesPerOrigin": 189,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6288,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 50,
+  "previousRouteCount": 160,
+  "currentRouteCount": 161,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "nutritionPreservation": {
+    "checked": 31,
+    "differences": {}
+  },
+  "plannerReadOnlySmoke": [
+    "loopback",
+    "tailscale"
+  ],
+  "sourceCommit": "ee10994827be893b107cad855cd1f68203d827f4",
+  "physicalPhone": "OPEN",
+  "qaScores": [
+    9.8,
+    10,
+    9.5,
+    9.7,
+    9,
+    9.5,
+    9,
+    9.8
+  ]
+}
