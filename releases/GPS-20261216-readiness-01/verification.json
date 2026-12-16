@@ -1,0 +1,21 @@
+{
+  "releaseId": "GPS-20261216-readiness-01",
+  "verifiedAt": "2026-12-16T12:11:20.526248+01:00",
+  "filesPerOrigin": 186,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6187,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 48,
+  "previousRouteCount": 158,
+  "currentRouteCount": 159,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  }
+}
