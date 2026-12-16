@@ -1,4 +1,10 @@
-# Pregled V1.3.3.1 · korisnička revizija
+# Pregled V1.4 · korisnička revizija
+
+## 16. prosinca 2026. · jedna dnevna kartica
+
+Osam simuliranih korisnika pregledalo je offline izdanje. Sedam ih je dalo ocjenu 8/10 i jedan 9/10. Naknadne dorade obuhvatile su stabilnije otvaranje pojedinog retka, nazive dviju aktivnosti, oznaku aktivnosti bez procjene gubitka znojem, mobilnu kilometražu i prijenos fokusa nakon odabira prečaca.
+
+Na aktivnoj aplikaciji provjereni su sažeti i prošireni prikaz, pojedinačno otvaranje, detalji gubitka znojem i zasebno pamćenje mobilnog i stolnog rasporeda. [Zapis provjere](releases/GPS-20261216-overview-v14-01/verification.json) sadrži rezultate za lokalni i privatni HTTPS pristup. Fizički uređaji i ručna provjera čitačem zaslona ostaju otvoreni.
 
 ## 15. prosinca 2026. · Raspored na računalu
 

@@ -1,4 +1,11 @@
-# Pregled V1.3.3.1 · stanje dorada
+# Pregled V1.4 · stanje dorada
+
+## Jedna kartica · 16. prosinca 2026.
+
+- [x] Objediniti osam odjeljaka i zadržati pojedinačno otvaranje te spremljene rasporede.
+- [x] Provjeriti novi početni prikaz i postojeće proširene profile u tri preglednika.
+- [x] [Aktivirati V1.4](releases/GPS-20261216-overview-v14-01/ACTIVATION.md) i provjeriti produkciju na osam širina.
+- [ ] Provjeriti stvarne telefone i ručnu navigaciju čitačem zaslona.
 
 [Dokumentacija](PREGLED_V1.md) · [Revizija](PREGLED_V1_REVIZIJA.md)
 

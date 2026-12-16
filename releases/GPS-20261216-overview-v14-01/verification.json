@@ -1,0 +1,46 @@
+{
+  "releaseId": "GPS-20261216-overview-v14-01",
+  "verifiedAt": "2026-12-16T11:18:30.128557+01:00",
+  "filesPerOrigin": 172,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5921,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 41,
+  "previousRouteCount": 154,
+  "currentRouteCount": 154,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "checks": {
+    "svelte": "ok",
+    "build": "ok",
+    "chromium": 81,
+    "firefox": 21,
+    "webkit": 21,
+    "liveWidthsPerOrigin": [
+      320,
+      390,
+      999,
+      1000,
+      1024,
+      1280,
+      1440,
+      1920
+    ],
+    "liveCardCount": 1,
+    "liveSectionCount": 8,
+    "defaultCollapsed": 7,
+    "checkedProfilePersistence": true,
+    "axeScope": "compact overview card",
+    "axeViolations": 0,
+    "liveApiWrites": 0,
+    "physicalDevice": false
+  }
+}

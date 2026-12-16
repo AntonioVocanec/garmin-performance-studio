@@ -1,4 +1,14 @@
-# Pregled V1.3.3.1 · planovi, dnevni podaci i arhiva
+# Pregled V1.4 · jedna dnevna kartica
+
+## 16. prosinca 2026. · objedinjeni pregled
+
+[Produkcijska aktivacija](releases/GPS-20261216-overview-v14-01/ACTIVATION.md) · [Korisnička revizija](PREGLED_V1_REVIZIJA.md)
+
+[Pregled](frontend/src/overview/OverviewV1.svelte) povezuje sažetak i do sedam dodatnih odjeljaka. [Sklopljeni redci](frontend/src/overview/SectionLine.svelte) prikazuju plan, tjedne kilometre, aktivnosti, korake i procijenjeni gubitak znojem, mjerenja, prognozu i status opterećenja. Za buduće dane prikazuju se samo primjenjivi odjeljci.
+
+Novi profil počinje sa sažetkom i četirima pokazateljima. Spremljeni odabir otvorenih odjeljaka, redoslijed i postavke za mobilni i stolni prikaz ostaju sačuvani. Gumb **Sažmi** vraća vidljivi sažetak i sklapa ostale odjeljke. **Proširi sve** otvara sve vidljive odjeljke. Raspored s izmjerenim visinama i dalje vrijedi za prošireni prikaz na računalu.
+
+Sljedeći odjeljci opisuju povijest ranijih izdanja.
 
 ## Raspored kartica na računalu · 15. prosinca 2026.
 
