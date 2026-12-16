@@ -1,0 +1,139 @@
+{
+  "releaseId": "GPS-20261216-hill-score-v2-02",
+  "verifiedAt": "2026-12-16T20:55:41.206998+01:00",
+  "filesPerOrigin": 189,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6391,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 52,
+  "previousRouteCount": 161,
+  "currentRouteCount": 161,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "activationTableComparison": {
+    "checked": 53,
+    "changed": []
+  },
+  "afterNavigation": {
+    "checked": 53,
+    "changedCacheAndHistoryTables": [
+      "analytics_activity_coverage",
+      "analytics_activity_snapshots",
+      "health_fetches",
+      "health_observations",
+      "overview_plan_coverage",
+      "overview_plan_history",
+      "runna_plan"
+    ],
+    "unchangedNutritionTables": 31,
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 1366,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Slope simulation",
+        "Health Status",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "Pulse personal",
+        "pulse-ox-acclimation",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Slope simulation",
+        "Health Status",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "Pulse personal",
+        "pulse-ox-acclimation",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0
+    }
+  },
+  "qa": {
+    "python": 899,
+    "offlineNode": 4,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "build": "passed",
+    "hillPlaywright": {
+      "chromium": 17,
+      "firefox": 17,
+      "webkit": 17
+    },
+    "cssBothOrdersWidths": [
+      320,
+      390,
+      768,
+      1366,
+      1440,
+      1920
+    ],
+    "adjacentChromium": {
+      "passed": 11,
+      "failed": 2,
+      "sameFailuresOnPrevious": true,
+      "preexistingAssertions": [
+        "health-status.spec.ts:107",
+        "pulse-ox.spec.ts:28"
+      ]
+    },
+    "navigationBeforeAndAfter": {
+      "widths": [
+        1280,
+        1366,
+        1920
+      ],
+      "links": 13,
+      "contentPx": 1163,
+      "availablePx": 1112,
+      "pageOverflowPx": 0,
+      "hillLoaded": false,
+      "healthDateAndReopen": "passed"
+    },
+    "physicalDevices": "not tested"
+  },
+  "protection": "Original conversation restriction preserved in the HTML source and local instructions",
+  "postActivationVerifiedAt": "2026-12-16T20:57:20.593192+01:00"
+}

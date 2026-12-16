@@ -211,3 +211,7 @@ Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dan
 ## GPS-20261213-overview-v11-03
 
 13. prosinca 2026. · Pregled V1.1 · Isključeni povijesni alati i stari ulazi · `66267eb` · SQLite 21. [Aktivacija](releases/GPS-20261213-overview-v11-03/ACTIVATION.md) · [Revizija](PREGLED_V1_REVIZIJA.md).
+
+## GPS-20261216-hill-score-v2-02
+
+16. prosinca 2026. · Hill Score V2 · individualni redizajn i izolacija stilova · DEPLOYED & VERIFIED · `238c907c` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261216-hill-score-v2-02/ACTIVATION.md) · [Manifest](releases/GPS-20261216-hill-score-v2-02/release-manifest.json)
