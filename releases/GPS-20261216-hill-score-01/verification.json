@@ -1,0 +1,34 @@
+{
+  "releaseId": "GPS-20261216-hill-score-01",
+  "verifiedAt": "2026-12-16T11:57:24.346037+01:00",
+  "filesPerOrigin": 181,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6093,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 46,
+  "previousRouteCount": 156,
+  "currentRouteCount": 157,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "hillScore": {
+    "confirmedLiveRefresh": true,
+    "selectionRetained": true,
+    "privateNoStore": true,
+    "browser": "Chromium",
+    "widths": [
+      320,
+      390,
+      1440
+    ],
+    "apiWrites": 0,
+    "jsErrors": 0
+  }
+}
