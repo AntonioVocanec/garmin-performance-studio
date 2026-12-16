@@ -57,6 +57,7 @@ test('V8 uses the Kitchen catalog on demand, compares periods and never writes a
   });
   await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{date:today,
     status:'available',provisional:true,totalCalories:250,history:Array.from({length:6},(_,i)=>({date:shift(today,i-6),totalCalories:800}))}}}));
+  await page.route('**/api/nutrition/diary?**',route=>route.fulfill({json:{ok:true,data:{...day(today),entries:[{...day(today).items![0],id:'e',unit:'portion',quantity:'1'}]}}}));
   await page.goto('/#nutrition-trends');
   const panel=page.locator('article.composition'),swap=page.locator('#zamjena');
   await expect(swap).toHaveCount(1);
@@ -68,40 +69,26 @@ test('V8 uses the Kitchen catalog on demand, compares periods and never writes a
   await panel.getByRole('button',{name:/^Vlakna/}).click();
   await expect(panel.locator('.day .meter').last()).toContainText('0 g');
   await expect(panel.locator('.day .meter').last()).not.toContainText('poznati dio');
-  await swap.scrollIntoViewIfNeeded();
-  await expect(swap.locator('.dish')).toHaveCount(3);
-  await swap.getByRole('button',{name:'Sljedeći recepti'}).click();
-  await expect(swap.locator('.dish')).toHaveCount(1);
-  await swap.getByRole('searchbox').fill('cuspajz');
-  await expect(swap.locator('.dish')).toHaveCount(1);
-  await expect(swap.locator('.outcome h3')).toContainText('30 g više');
-  await swap.getByText('1 porcija',{exact:true}).click();
-  await expect(swap.locator('.outcome h3')).toContainText('5 g više');
-  await swap.getByText('2 porcije',{exact:true}).click();
-  await expect(swap.locator('.amount')).toContainText('2 porc.');
-  await swap.getByText('Cilj proteina',{exact:true}).click();
-  await expect(swap.locator('.outcome h3')).toContainText('150 kcal');
-  await swap.getByText('Sve promjene u danu').click();
-  await expect(swap.locator('.other .row').last().locator('b')).toHaveText('0');
-  await swap.getByRole('button',{name:'Prethodni dan simulacije'}).click();
-  await expect(panel.locator('.row[aria-pressed=true] time')).toHaveAttribute('datetime',shift(today,-1));
+  await swap.locator('summary').first().click();
+  await swap.locator('[data-mode=meal]').click();
+  await expect(swap.locator('#slot')).toHaveValue('lunch');
+  await swap.locator('#qty').fill('1');
+  await expect(swap.locator('#result .delta em').nth(1)).toHaveText('+5');
+  await swap.locator('#qty').fill('2');
+  await expect(swap.locator('#result .delta b').first()).toHaveText('500');
+  await expect(swap.locator('#result .delta b').last()).toHaveText('0');
+  await swap.locator('#prev').click();
+  await expect(swap.locator('#sim-date')).toHaveValue(shift(today,-1));
   for(const width of [320,360,390,430,768,862,1366,1920]){
     await page.setViewportSize({width,height:width<600?844:1024});
-    await swap.evaluate(el=>el.scrollIntoView({block:'start'}));
-    await expect.poll(()=>page.locator('#app-content,article.composition,#zamjena,#zamjena button,#zamjena .row').evaluateAll(nodes=>
-      nodes.filter(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+1).map(n=>n.className))).toEqual([]);
+    await swap.scrollIntoViewIfNeeded();
+    await expect.poll(()=>swap.locator('#planner').evaluate(n=>n.scrollWidth-n.clientWidth)).toBeLessThanOrEqual(1);
     if([320,390,1366].includes(width))await page.screenshot({path:info.outputPath('swap-'+width+'.png')});
   }
-  await swap.getByText('Otvori izvorni dan').click();
-  await expect(panel.locator('.day')).toBeInViewport();
-  await swap.getByText('Večera').click();
-  await expect(swap.locator('.outcome')).toHaveCount(0);
-  await swap.getByText('Ručak',{exact:true}).click();
   expect(reads).toBe(1);
   catalog=[];
-  await swap.getByText('Osvježi recepte').click();
-  await expect(swap).toContainText('Još nema spremljenih recepata');
-  await expect(swap.locator('.dish')).toHaveCount(0);
+  await swap.getByText('Osvježi izbor').click();
+  await expect(swap.getByText('Dodaj prvi recept u Receptima')).toBeVisible();
   expect(writes).toEqual([]);
   expect(errors).toEqual([]);
 });

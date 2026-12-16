@@ -1,4 +1,5 @@
 import json
+import unicodedata
 from contextlib import nullcontext
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
@@ -116,8 +117,21 @@ class NutritionService:
             food['barcodeLinked'] = True
         return resolved_food(food)
 
-    def foods(self, db):
-        return [self.food(db, f['id']) for f in rows(db, 'SELECT id FROM nutrition_foods WHERE archived=0 ORDER BY name')]
+    def foods(self, db, *, planner=False):
+        if planner and not db.in_transaction:
+            db.execute('BEGIN')
+        foods = [self.food(db, f['id']) for f in rows(db, 'SELECT id FROM nutrition_foods WHERE archived=0 ORDER BY name')]
+        if planner:
+            for food in foods:
+                quantity = Decimal(1 if food['unit'] == 'piece' else 100)
+                factor = nutrition_factor(quantity, food)
+                nutrients = scaled(food['nutrients'], factor) if factor is not None else dict.fromkeys(KEYS)
+                info = fiber.coverage([nutrients['fiber']], estimated=bool(food.get('declaredNutrients')))
+                if factor is not None:
+                    info.update(fiber.recipe_references([food], [quantity], [nutrients], Decimal(1)))
+                food['plannerNutrition'] = dict(nutrients=nutrients, fiberInfo=info,
+                                                macroInfo=macros.recipe([(food, quantity)], Decimal(1)))
+        return foods
 
     def barcode_food(self, db, code):
         matches = rows(db, 'SELECT b.food_id FROM nutrition_food_barcodes b '
@@ -283,6 +297,9 @@ class NutritionService:
     def recipe(self, db, recipe_id=None, version_id=None, *, include_prices=True):
         v = one(db, 'SELECT v.*,r.name FROM nutrition_recipe_versions v JOIN nutrition_recipes r ON r.id=v.recipe_id WHERE '+('v.id=?' if version_id else 'r.id=?')+' ORDER BY v.version_number DESC LIMIT 1', (version_id or recipe_id,))
         data = json.loads(v['data_json'])
+        if data.get('variantOf'):
+            parent = one(db, 'SELECT data_json FROM nutrition_recipe_versions WHERE id=?', (data['variantOf'],))
+            data['variantSourceName'] = json.loads(parent['data_json'])['name']
         parts, comparable_parts, micro_parts, detail_parts, statuses = [], [], [], [], []
         cost = Decimal(0)
         cost_complete = True
@@ -321,21 +338,75 @@ class NutritionService:
                 'comparableNutrients':comparable, 'perPortionComparable':scaled(comparable, 1/Decimal(data['portions'])),
                 'carbComparison':combined_status(statuses)}
 
+    @staticmethod
+    def require_active_recipe(db, version_id, *, current=False):
+        source = one(db, """SELECT r.archived,r.version,v.version_number FROM nutrition_recipe_versions v
+                            JOIN nutrition_recipes r ON r.id=v.recipe_id WHERE v.id=?""", (version_id,))
+        if source['archived'] or (current and source['version'] != source['version_number']):
+            raise DomainError('Recept je izmijenjen ili arhiviran. Osvježi recepte.')
+
+    @staticmethod
+    def _current_recipe_data(db, recipe_id, expected_version):
+        row = one(db, """SELECT r.version,r.archived,v.data_json FROM nutrition_recipes r
+                         JOIN nutrition_recipe_versions v ON v.recipe_id=r.id AND v.version_number=r.version
+                         WHERE r.id=?""", (recipe_id,))
+        if row['archived'] or row['version'] != expected_version:
+            raise DomainError('Recept je u međuvremenu izmijenjen ili arhiviran.')
+        return json.loads(row['data_json'])
+
+    def archive_variant(self, recipe_id, expected_version):
+        with self.connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            saved = self._current_recipe_data(db, recipe_id, expected_version)
+            if not saved.get('variantOf'):
+                raise DomainError('Arhivirati se može samo varijanta recepta.')
+            # Check every revision, including older versions still in meal plans or stock.
+            active = db.execute("""
+                WITH versions AS (SELECT id FROM nutrition_recipe_versions WHERE recipe_id=?)
+                SELECT 1 FROM nutrition_meal_plan_entries
+                    WHERE recipe_version_id IN versions AND status IN ('planned','prepared')
+                UNION ALL SELECT 1 FROM nutrition_prep_schedule
+                    WHERE recipe_version_id IN versions AND status='planned'
+                UNION ALL SELECT 1 FROM nutrition_prep_batches b JOIN nutrition_inventory_lots l ON l.batch_id=b.id
+                    WHERE b.recipe_version_id IN versions AND l.quantity>0
+                LIMIT 1
+            """, (recipe_id,)).fetchone()
+            if active:
+                raise DomainError('Varijanta je u planu obroka, rasporedu pripreme ili zalihi porcija.')
+            db.execute('UPDATE nutrition_recipes SET archived=1 WHERE id=?', (recipe_id,))
+            return {'id': recipe_id, 'archived': True}
+
+    @staticmethod
+    def _check_variant_name(db, recipe_id, name):
+        def normalized(value):
+            return ' '.join(unicodedata.normalize('NFKC', value).casefold().split())
+
+        key = normalized(name)
+        if not key:
+            raise DomainError('Upiši naziv varijante.', 422)
+        names = db.execute('SELECT name FROM nutrition_recipes WHERE archived=0 AND id IS NOT ?', (recipe_id,))
+        if any(normalized(other) == key for other, in names):
+            raise DomainError('Recept s tim nazivom već postoji.')
+
     def save_recipe(self,data,recipe_id=None,connection_db=None):
         with (nullcontext(connection_db) if connection_db is not None else self.connection()) as db:
             if not db.in_transaction:db.execute('BEGIN IMMEDIATE')
-            version=1
+            # Keep the preview guard in the idempotency fingerprint, outside the saved version.
+            data = dict(data)
+            food_versions = data.pop('foodVersions', None)
+            version = 1
             if recipe_id:
-                r=one(db,'SELECT * FROM nutrition_recipes WHERE id=?',(recipe_id,))
-                if r['version']!=data['expectedVersion']:
-                    raise DomainError('Recept je u međuvremenu izmijenjen.')
-                version=r['version']+1
-                omitted = (set(RECIPE_DETAIL_FIELDS) - {'stepIngredients', 'stepMinutes'}) - data.keys()
-                if omitted:
-                    previous = one(db, 'SELECT data_json FROM nutrition_recipe_versions WHERE recipe_id=? AND version_number=?',
-                                   (recipe_id, r['version']))
-                    saved_details = json.loads(previous['data_json'])
-                    data = {**{key: saved_details[key] for key in omitted if key in saved_details}, **data}
+                saved = self._current_recipe_data(db, recipe_id, data['expectedVersion'])
+                if data.get('variantOf', saved.get('variantOf')) != saved.get('variantOf'):
+                    raise DomainError('Izvor varijante nije moguće promijeniti.')
+                version = data['expectedVersion'] + 1
+                preserved = {'variantOf', *RECIPE_DETAIL_FIELDS} - {'stepIngredients', 'stepMinutes'}
+                data.update({key: saved[key] for key in preserved - data.keys() if key in saved})
+            elif data.get('variantOf'):
+                self.require_active_recipe(db, data['variantOf'], current=True)
+            if data.get('variantOf'):
+                self._check_variant_name(db, recipe_id, data['name'])
+            if recipe_id:
                 db.execute('UPDATE nutrition_recipes SET name=?,version=? WHERE id=?',(data['name'],version,recipe_id))
             else:
                 recipe_id=uid()
@@ -343,7 +414,15 @@ class NutritionService:
             v=uid()
             db.execute('INSERT INTO nutrition_recipe_versions VALUES (?,?,?,?,?)',(v,recipe_id,version,dumps(data),now()))
             for i,item in enumerate(data['ingredients']):
-                db.execute('INSERT INTO nutrition_recipe_ingredients VALUES (?,?,?,?,?,?)',(v,i,item['foodId'],fixed(item['quantity']),int(item['optional']),dumps(self.food(db,item['foodId']))))
+                food = self.food(db, item['foodId'])
+                if data.get('variantOf'):
+                    one(db, 'SELECT id FROM nutrition_foods WHERE id=? AND archived=0', (food['id'],))
+                    if food_versions is not None and food_versions.get(food['id']) != food['version']:
+                        raise DomainError('Namirnica je izmijenjena. Osvježi pregled varijante.')
+                    if nutrition_factor(Decimal(item['quantity']), food) is None:
+                        raise DomainError('Nedostaje podatak za preračun količine sastojka.', 422)
+                db.execute('INSERT INTO nutrition_recipe_ingredients VALUES (?,?,?,?,?,?)',
+                           (v,i,item['foodId'],fixed(item['quantity']),int(item['optional']),dumps(food)))
             for i,step in enumerate(data['steps']):
                 db.execute('INSERT INTO nutrition_recipe_steps VALUES (?,?,?)',(v,i,step))
             return self.recipe(db,recipe_id)
@@ -423,6 +502,7 @@ class NutritionService:
 
     def cook(self,key,data):
         def action(db,op):
+            self.require_active_recipe(db, data['recipeVersionId'])
             plan = cooking_plan(self, db, data)
             token = data.get('previewToken')
             if token and token != plan['previewToken']:
@@ -973,10 +1053,10 @@ class NutritionService:
                     missingFiber=[{k: row[k] for k in ('name', 'reason', 'reference') if k in row}
                                   for row in info.get('missing', [])])
 
-    def intelligence_history(self, db, start, end):
+    def intelligence_history(self, db, start, end, *, planner=False):
         from studio_analytics.training import read_activities
         db.execute('BEGIN')
-        days = self.trend_days(db, start, end, {}, trend_details=True, intelligence=True)
+        days = self.trend_days(db, start, end, {}, trend_details=True, intelligence=True, planner=planner)
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         covered, active = set(), set()
         if {'activities', 'analytics_activity_snapshots', 'analytics_activity_coverage'} <= tables:
@@ -993,7 +1073,7 @@ class NutritionService:
         return days
 
     def trend_days(self, db, start, end, garmin=None, *, recorded_only=False, contribution_day=None,
-                   trend_details=False, intelligence=False):
+                   trend_details=False, intelligence=False, planner=False):
         bounds = (str(start), str(end))
         resolved = self.resolve_targets(db, dict(self.target_periods(db, start, end)), garmin)
         micro_dates = {day for day, target in resolved.items()
@@ -1074,7 +1154,10 @@ class NutritionService:
                         item['fiberInfo'] = {key: value for key, value in entry['fiberInfo'].items()
                                              if key not in ('missing', 'references')}
                         item.pop('missingFiber')
-                        item.pop('name')
+                        if planner:
+                            item.update(unit=entry['unit'], quantity=text(entry['quantity']), recipeVersionId=version)
+                        else:
+                            item.pop('name')
             if recorded_only or day in micro_dates:
                 totals = diary_micros([e['micronutrients'] for e in by_date.get(day, [])], doses.get(day, []))
             if day in micro_dates:
@@ -1460,7 +1543,7 @@ class NutritionService:
 
     def save_plan(self,data,plan_id=None, *, key=None):
         def write(db, operation=None):
-            one(db, 'SELECT id FROM nutrition_recipe_versions WHERE id=?', (data['recipeVersionId'],))
+            self.require_active_recipe(db, data['recipeVersionId'])
             if plan_id:
                 recorded = db.execute("""
                     SELECT 1 FROM nutrition_meal_plan_entries p JOIN nutrition_food_log_entries e

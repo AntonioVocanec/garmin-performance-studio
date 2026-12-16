@@ -114,7 +114,7 @@ def create_router(core):
         return run(lambda: service.save_meal_settings(body.model_dump()))
 
     @router.get('/foods', response_model=Response[list[m.FoodResponse]])
-    def foods(): return read(service.foods)
+    def foods(planner: bool = False): return read(lambda db: service.foods(db, planner=planner))
 
     @router.post('/foods', response_model=Response[m.FoodResponse])
     def create_food(body: m.Food, allowDuplicate: bool = False,
@@ -212,7 +212,7 @@ def create_router(core):
     def recipe(recipe_id:str):return read(lambda db:service.recipe(db,recipe_id))
 
     @router.post('/recipes', response_model=Response[m.RecipeResponse])
-    def create_recipe(body:m.Recipe, idempotency_key:Annotated[str | None, Header(alias='Idempotency-Key')]=None):
+    def create_recipe(body:m.RecipeCreate, idempotency_key:Annotated[str | None, Header(alias='Idempotency-Key')]=None):
         data = body.version_data()
         if idempotency_key is None:
             return run(lambda:service.save_recipe(data))
@@ -220,7 +220,11 @@ def create_router(core):
                                                  lambda db, _:service.save_recipe(data, connection_db=db)))
 
     @router.patch('/recipes/{recipe_id}', response_model=Response[m.RecipeResponse])
-    def update_recipe(recipe_id:str,body:m.Recipe):return run(lambda:service.save_recipe(body.version_data(),recipe_id))
+    def update_recipe(recipe_id:str,body:m.RecipeUpdate):return run(lambda:service.save_recipe(body.version_data(),recipe_id))
+
+    @router.delete('/recipes/{recipe_id}/variant', response_model=Response)
+    def archive_variant(recipe_id: str, body: m.ArchiveVariant):
+        return run(lambda: service.archive_variant(recipe_id, body.expectedVersion))
 
     @router.post('/recipes/{recipe_id}/duplicate', response_model=Response)
     def duplicate(recipe_id: str, idempotency_key: Annotated[str | None, Header(alias='Idempotency-Key')] = None):
@@ -267,7 +271,7 @@ def create_router(core):
     def schedule_prep(body:m.PrepSchedule,idempotency_key:Key):
         def action(db,op):
             if body.plannedDate<core.iso_today():raise DomainError('Planirana priprema ne može biti u prošlosti.',422)
-            service.recipe(db,version_id=body.recipeVersionId)
+            service.require_active_recipe(db, body.recipeVersionId)
             schedule_id=uid()
             db.execute('INSERT INTO nutrition_prep_schedule(id,planned_date,recipe_version_id,portions) VALUES (?,?,?,?)',(schedule_id,str(body.plannedDate),body.recipeVersionId,fixed(body.portions)))
             return {'id':schedule_id}
@@ -435,14 +439,16 @@ def create_router(core):
         return read_with_goals(date, date, work, lambda result: [result['diary']])
 
     @router.get('/analytics', response_model=Response)
-    def analytics(start:date,end:date,summary:bool=False,trendDetails:bool=False,intelligence:bool=False):
+    def analytics(start:date,end:date,summary:bool=False,trendDetails:bool=False,intelligence:bool=False,planner:bool=False):
         if end < start or (end-start).days > (365 if summary else 90):
             raise HTTPException(422, 'Odaberi raspon do 366 dana.' if summary else 'Odaberi raspon do 90 dana.')
+        if planner and not intelligence:
+            raise HTTPException(422, 'Planer zahtijeva povijest prehrane.')
         if intelligence:
             if not summary or not trendDetails or (end-start).days >= 90 or end >= service.today():
                 raise HTTPException(422, 'Odaberi do 90 završenih dana.')
             # Pure simulation. Use only archived goals and never finalize or fetch a target.
-            return read(lambda db: service.intelligence_history(db, start, end))
+            return read(lambda db: service.intelligence_history(db, start, end, planner=planner))
         def work(db, garmin):
             db.execute('BEGIN')
             if summary:

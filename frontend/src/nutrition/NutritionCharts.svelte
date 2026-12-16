@@ -12,14 +12,13 @@
  import TrendEnergy from './TrendEnergy.svelte';
  import WeeklyEnergyTrend from './WeeklyEnergyTrend.svelte';
  import {RecipeShelf} from '../lib/recipeShelf.svelte';
- import NutritionIntelligence from './NutritionIntelligence.svelte';
- import MealSwap from './MealSwap.svelte';
+
  type Weight={date:string;weightKg:number};
  type TrendSource<T>={status:'available'|'partial'|'unavailable';history:T[]};
  type WeightSource=TrendSource<Weight>&{latest?:Weight|null;historyAvailable?:boolean};
  const periods=[{label:'7 dana',days:7,months:0},{label:'1 mjesec',months:1},
    {label:'3 mjeseca',months:3},{label:'6 mjeseci',months:6},{label:'1 godina',months:12}] as const;
- let {date,today,energy,diary,onDate,revision,sourceRefresh,onLog,onFind}:{onFind:(r:import('../lib/nutritionApi').Recipe)=>void;onLog:(r:import('../lib/nutritionApi').Recipe,q:number)=>void;diary:Diary|null;onDate:(d:string)=>void;date:string;today:string;energy:Energy|null;revision:number;sourceRefresh:number}=$props();
+ let {date,today,energy,diary,onDate,revision,sourceRefresh,onLog,onFind,meals}:{meals:Record<string,string>;onFind:(r:import('../lib/nutritionApi').Recipe)=>void;onLog:(r:import('../lib/nutritionApi').Recipe,q:number,slot:string)=>void;diary:Diary|null;onDate:(d:string)=>void;date:string;today:string;energy:Energy|null;revision:number;sourceRefresh:number}=$props();
  const shelf=new RecipeShelf();
  $effect(()=>{
    if(!shelf.requested)return;
@@ -28,13 +27,13 @@
    void shelf.refresh();
    return shelf.cancel;
  });
- let intelligenceOpen=$state(typeof location!=='undefined'&&location.hash==='#nutrition-intelligence');
+ let intelligenceOpen=$state(typeof location!=='undefined'&&['#nutrition-intelligence','#zamjena'].includes(location.hash));
  function showIntelligence(){
    intelligenceOpen=true;
    void tick().then(()=>{if(host?.isConnected)jumpTo('#nutrition-intelligence summary')});
  }
  onMount(()=>{
-   const reveal=()=>{if(location.hash==='#nutrition-intelligence')showIntelligence()};
+   const reveal=()=>{if(['#nutrition-intelligence','#zamjena'].includes(location.hash))showIntelligence()};
    reveal();
    window.addEventListener('dashboard:navigation',reveal);
    return ()=>window.removeEventListener('dashboard:navigation',reveal);
@@ -266,8 +265,7 @@
 
 <div class="trends" bind:this={host}>
  <div class="pagebar">
-  <button class="shortcut" onclick={()=>jumpTo('#zamjena')} disabled={!days.length}>Zamjena obroka {@render arrow('down')}</button>
-  <button class="shortcut" onclick={showIntelligence}>Nutrition Intelligence {@render arrow('down')}</button>
+  <button class="shortcut" onclick={showIntelligence}>Planer obroka {@render arrow('down')}</button>
   <div class="datepick">
    <button onclick={()=>onDate(shift(date,-1))} aria-label="Prethodni datum">{@render arrow('left')}</button>
    <label>{@render icon('calendar')}{date===today?'Danas · ':''}{formatDate(date)}<input type="date" max={today} aria-label="Završni datum" value={date} onchange={e=>{const d=e.currentTarget.value;if(d&&d<=today)onDate(d);else e.currentTarget.value=date}}/></label>
@@ -398,19 +396,21 @@
      </div>
    </div>
    </section>
-   {#if days.length}
-    <MealSwap {days} points={energyPoints} {today} {omitted} {selectedDay} period={period.label} {viewDiary}
-     toTop={()=>jumpTo('.shortcut')} onDate={d=>selected=d} {shelf}/>
-   {/if}
+   <section id="zamjena">
+    <details class="intelligence" id="nutrition-intelligence" bind:open={intelligenceOpen}>
+     <summary>Planer obroka <small>Nutrition Intelligence · recepti i zamjene</small></summary>
+     {#if intelligenceOpen}
+      {#if diary?.date===date}
+       {#await import('./planner/Planner.svelte')}
+        <p>Učitavam planer…</p>
+       {:then planner}
+        {#key date}<planner.default {diary} {today} {shelf} {meals} {onLog} {onFind} {onDate} viewDay={(d)=>viewDiary(d)} inPeriod={(d)=>days.some(x=>x.date===d)} {revision} {sourceRefresh}/>{/key}
+       {:catch}<p>Planer nije dostupan. Ponovno učitaj stranicu.</p>{/await}
+      {:else}<p class="quiet">Čekam dnevnik za {formatDate(date)}.</p>{/if}
+     {/if}
+    </details>
+   </section>
  </article>
- <details class="panel intelligence" id="nutrition-intelligence" bind:open={intelligenceOpen}>
-   <summary>Nutrition Intelligence <small>Pronađi obrok prema ciljevima</small></summary>
-   {#if intelligenceOpen}
-     {#if diary?.date===date}
-       {#key date}<NutritionIntelligence {diary} {today} {shelf} {onLog} {onFind} {revision} {sourceRefresh}/>{/key}
-     {:else}<p class="quiet">Čekam dnevnik za {formatDate(date)}.</p>{/if}
-   {/if}
- </details>
 </div>
 
 <style>

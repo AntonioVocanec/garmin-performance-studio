@@ -962,11 +962,11 @@
      }
    }
  }
- function openLinkedMeal(source:{portionId?:string;recipe?:Recipe;quantity?:number}){
+ function openLinkedMeal(source:{portionId?:string;recipe?:Recipe;quantity?:number},selectedMeal?:string){
    // The dashboard handles the anchor at document level before opening the form.
    const day=date;
    const category=source.recipe?.category;
-   const meal=category==='dessert'?'snack':category??'lunch';
+   const meal=selectedMeal??(category==='dessert'?'snack':category??'lunch');
    requestAnimationFrame(()=>{if(isDailyView&&date===day)void openMeal({source,meal})});
  }
  function mealClosed(){
@@ -1409,7 +1409,7 @@
  {#await import('./NutritionCharts.svelte')}
    <p role="status">Učitavam trendove…</p>
  {:then charts}
-   <charts.default onFind={r=>{search=r.name;recipeFilter=''}} onLog={(recipe,quantity)=>openLinkedMeal({recipe,quantity})} {date} today={calendarDay} {energy} {diary} onDate={selectDiaryDate} revision={trendsRevision} {sourceRefresh}/>
+   <charts.default onFind={r=>{search=r.name;recipeFilter=''}} meals={Object.fromEntries(enabledMeals.map(m=>[m.key,m.label]))} onLog={(recipe,quantity,slot)=>openLinkedMeal({recipe,quantity},slot)} {date} today={calendarDay} {energy} {diary} onDate={selectDiaryDate} revision={trendsRevision} {sourceRefresh}/>
  {:catch}
    <p role="alert">Trendove trenutačno nije moguće učitati.</p>
  {/await}

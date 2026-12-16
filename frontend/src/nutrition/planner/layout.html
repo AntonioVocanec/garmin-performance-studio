@@ -1,0 +1,78 @@
+<div class="spread top">
+  <h3>Dnevni ciljevi</h3>
+  <div id="day"></div>
+</div>
+<div id="summary"></div>
+<details id="sources">
+  <summary>Odakle dolazi unos?</summary>
+  <div id="entries"></div>
+</details>
+<section id="planner">
+  <div class="spread">
+    <h2>Planer obroka</h2>
+    <div class="planTools">
+      <button id="shelf">Moje varijante</button><button class="link" id="reset">Poništi simulaciju</button>
+    </div>
+  </div>
+  <p class="intro">
+    Zamijeni sastojke, prilagodi upute i spremi novu varijantu. Izvornik i dnevnik ostaju isti.
+  </p>
+  <div id="controls"></div>
+  <div id="food-work" hidden></div>
+  <div class="work" id="recipe-work">
+    <div class="library">
+      <div class="spread">
+        <h3>Moji recepti <small id="count"></small></h3>
+        <button class="link" id="all">Svi recepti</button>
+      </div>
+      <div id="browse" hidden>
+        <label>Pretraži recepte<input type="search" id="search" placeholder="Naziv ili sastojak" /></label>
+        <div class="pair">
+          <label
+            >Priprema<select id="time">
+              <option value="">Sve</option>
+              <option value="30">Do 30 min</option>
+              <option value="60">Do 60 min</option>
+            </select></label
+          ><label
+            >Zalihe<select id="supply">
+              <option value="">Sve</option>
+              <option value="some">Imam dio</option>
+              <option value="all">Imam sve</option>
+            </select></label
+          >
+        </div>
+      </div>
+      <div id="list"></div>
+      <details id="impact">
+        <summary>Učinak na dnevne ciljeve</summary>
+        <div id="bars"></div>
+      </details>
+    </div>
+    <section id="projection" aria-label="Učinak odabranog recepta"></section>
+  </div>
+  <details class="rules">
+    <summary>Kako se biraju recept i porcija?</summary>
+    <p>
+      Za svaki recept isprobavamo od ¼ porcije do odabrane granice u koracima od ¼. Početna granica je 1,5
+      porcija. Ako je poznat kalorijski cilj, izostavljamo porcije koje bi ga premašile. Način „Prema cilju
+      proteina” također poštuje granicu porcije i preostale kalorije. Ručni unos i „Iste kalorije” ne koriste
+      automatsku granicu. Mjerimo udaljenost od poznatih dnevnih ciljeva u postocima. Prioritet ima težinu 5,
+      energija 2, ostali 1. Kod vlakana brojimo samo manjak. Kad se rezultat izjednači, prednost ima količina
+      bliža jednoj porciji.
+    </p>
+    <p>
+      Za brzi odabir prednost imaju recepti do tri sata pripreme pred duljima. Kod zamjene najprije uklanjamo
+      odabrano iz izračuna. Automatska porcija traži poboljšanje u odnosu na preostali unos. Učinak u tablici
+      uvijek je u odnosu na izvorni dnevnik. Ako nema poboljšanja, prikazana je probna porcija. Recepti s više
+      usporedivih ciljeva imaju prednost. Prioritet zaliha ili vremena prvo sortira po pokrivenosti ili
+      trajanju pripreme.
+    </p>
+    <p>
+      ≈ označava procjenu, ≥ poznati dio, a — nedostupnu vrijednost. Planirane stavke su izostavljene. Zalihe
+      su presjek stanja na dan izrade pregleda, čak i kad odabereš raniji dnevnik.
+    </p>
+  </details>
+</section>
+<section id="history"></section>
+<dialog id="modal" aria-labelledby="modalTitle"></dialog>

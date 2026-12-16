@@ -267,6 +267,34 @@ class Recipe(Input):
     expectedVersion: int = Field(1, ge=1)
 
 
+class RecipeUpdate(Recipe):
+    variantOf: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)] | None = None
+
+    def version_data(self):
+        data = super().version_data()
+        if 'variantOf' not in self.model_fields_set:
+            data.pop('variantOf')
+        return data
+
+
+class RecipeCreate(RecipeUpdate):
+    foodVersions: dict[str, Annotated[int, Field(strict=True, ge=1)]] | None = Field(
+        default=None, max_length=100, exclude_if=lambda value: value is None)
+
+    @model_validator(mode='after')
+    def check_food_versions(self):
+        if 'foodVersions' in self.model_fields_set and (
+            not self.variantOf or self.foodVersions is None
+            or self.foodVersions.keys() != {item.foodId for item in self.ingredients}
+        ):
+            raise ValueError('Verzije namirnica moraju odgovarati svim sastojcima varijante.')
+        return self
+
+
+class ArchiveVariant(Input):
+    expectedVersion: int = Field(strict=True, ge=1)
+
+
 class RecipeReviewUpdate(Recipe):
     # Transient positions of AI replacements, including manually selected declarations.
     substitutionPositions: list[Annotated[int, Field(strict=True, ge=1, le=100)]] = Field(
@@ -613,7 +641,14 @@ class UsdaReference(BaseModel):
     items: list[UsdaReferenceItem]
 
 
+class PlannerNutrition(BaseModel):
+    nutrients: dict[str, str | None]
+    macroInfo: dict
+    fiberInfo: dict
+
+
 class FoodResponse(BaseModel):
+    plannerNutrition: PlannerNutrition | None = Field(default=None, exclude_if=lambda value: value is None)
     fiberReference: dict | None = Field(default=None, exclude_if=lambda value: value is None)
     barcodeLinked: bool = Field(default=False, exclude_if=lambda value: not value)
     carbEvidence: dict[str, str] | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -662,6 +697,8 @@ class IngredientSource(BaseModel):
 
 
 class RecipeResponse(BaseModel):
+    variantSourceName: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    variantOf: str | None = Field(default=None, exclude_if=lambda value: value is None)
     aiReviewNotes: str | None = None
     author: str | None = None
     website: str | None = None
