@@ -1,0 +1,73 @@
+{
+  "releaseId": "GPS-20261216-nutrition-planner-v6-01",
+  "verifiedAt": "2026-12-16T13:33:14.220916+01:00",
+  "filesPerOrigin": 189,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6339,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 51,
+  "previousRouteCount": 161,
+  "currentRouteCount": 161,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "nutritionPreservation": {
+    "checked": 31,
+    "differences": {}
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 1366,
+      "readOnly": true,
+      "passed": true,
+      "errors": 0,
+      "overflow": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "readOnly": true,
+      "passed": true,
+      "errors": 0,
+      "overflow": 0
+    }
+  },
+  "qa": {
+    "chromiumDistinct": 241,
+    "chromiumNutrition": 216,
+    "focusedPerProject": 33,
+    "focusedProjects": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "pythonBeforeFinalUIEdit": 899,
+    "check": "0 errors, 0 warnings",
+    "catalogStress": {
+      "recipes": 1001,
+      "foods": 10002
+    },
+    "reviews": [
+      9.5,
+      9.5,
+      9,
+      10,
+      9.5,
+      9.5,
+      10,
+      10
+    ],
+    "backgroundSessionBeforeFinalUIEdit": {
+      "passed": 7,
+      "failed": 4,
+      "sameFailuresOnV5": true
+    },
+    "physicalPhone": "OPEN"
+  }
+}
