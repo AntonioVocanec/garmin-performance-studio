@@ -24,6 +24,31 @@ export function guideFor(r: Dish, parts: Part[]) {
     result.warnings.push('Katalog se promijenio nakon spremanja recepta. Provjeri novi sastav.');
     result.required = true;
   }
+  const normalized = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+  const olive = r.ingredients.flatMap((f, i) =>
+    /^(maslinovo ulje|olive oil)$/.test(normalized(f.name)) ? [i] : [],
+  );
+  if (olive.length === 1) {
+    const j = olive[0],
+      newName = normalized(parts[j].name);
+    if (parts[j].food !== r.ingredients[j].food && /^(repicino ulje|sezamovo ulje)$/.test(newName)) {
+      const adj = newName.split(' ')[0] === 'repicino' ? 'repičin' : 'sezamov';
+      result.steps = result.steps.map((line, n) =>
+        line.replace(/\bmaslinov(o|og|oga|om|im)\s+(ulje|ulja|ulju|uljem)\b/gi, (_, ending, noun) => {
+          if (!result.refs[n].includes(j + 1)) result.refs[n].push(j + 1);
+          return adj + ending + ' ' + noun;
+        }),
+      );
+      if (
+        result.refs.some((row) => row.includes(j + 1)) &&
+        parts.filter((p) => p.name === parts[j].name).length === 1
+      )
+        result.warnings = result.warnings.filter(
+          (w) => !w.startsWith(parts[j].name + ' · Nije utvrđeno u kojem se koraku sastojak koristi.'),
+        );
+      result.required = true;
+    }
+  }
   return result;
 }
 export function notice(r: Dish, parts: Part[]) {

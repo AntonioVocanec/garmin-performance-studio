@@ -1,6 +1,6 @@
 import type { Model } from './model';
 import type { Recipe } from '../../lib/nutritionApi';
-export function mount(
+export function mountManual(
   host: HTMLElement,
   data: Model['data'],
   actions: Model['actions'] & {
@@ -10,4 +10,5 @@ export function mount(
     log: (r: Recipe, q: number, slot: string) => void;
     find: (r: Recipe) => void;
   },
+  engine: unknown,
 ): () => void;

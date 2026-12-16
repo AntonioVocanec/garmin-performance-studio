@@ -1,0 +1,85 @@
+import { test, expect } from '@playwright/test';
+import { mockDashboardApi } from './fixtures';
+
+test('V6 reloads the current catalogue without losing the selected meal, and defers updates for a hidden draft', async ({
+  page,
+}) => {
+  await mockDashboardApi(page);
+  const stamp = '2026-03-31',
+    macros = { kcal: '250', protein: '19', carbs: '25', fat: '5', fiber: '3' };
+  const day = {
+    date: stamp,
+    targets: { calories: '1800', protein: '100', carbs: '200', fat: '70', fiber: '30' },
+    complete: false,
+    nutrients: macros,
+    entries: [{ meal: 'breakfast', unit: 'g', name: 'Test', id: 'd', quantity: '100', nutrients: macros }],
+  };
+  await page.clock.setFixedTime(new Date(stamp + 'T12:00:00Z'));
+  const serve = (path: string, data: unknown) =>
+    page.route('**/api/nutrition/' + path, (r) => r.fulfill({ json: { ok: true, data } }));
+  await serve('diary?**', day);
+  await serve('trends/*?**', { status: 'available', history: [] });
+  await serve('energy?**', { status: 'unavailable' });
+  await serve('inventory?**', []);
+  await serve('analytics?**', [{ ...day, date: '2026-03-30', complete: true, items: day.entries }]);
+  await serve('foods?planner=true', []);
+  let reads = 0;
+  const writes: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/api/nutrition/') && req.method() !== 'GET') writes.push(req.method());
+  });
+  await page.route('**/api/nutrition/recipes', (r) =>
+    r.fulfill({
+      json: {
+        ok: true,
+        data: [
+          {
+            name: 'Testni ručak ' + ++reads,
+            id: 'r',
+            versionId: 'v' + reads,
+            portions: '2',
+            category: 'lunch',
+            minutes: 15,
+            ingredients: [{ foodId: 'f', quantity: '200' }],
+            perPortion: macros,
+            nutritionPerPortion: { nutrients: macros },
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/#nutrition-intelligence');
+  const panel = page.locator('#nutrition-intelligence');
+  const notify = () =>
+    page.evaluate(() =>
+      window.dispatchEvent(new StorageEvent('storage', { key: 'gps:planner-catalogue', newValue: 'test' })),
+    );
+  const slot = panel.locator('#plan-slot');
+  await slot.selectOption('lunch');
+  await expect(panel.locator('#grid')).toContainText('Testni ručak 1');
+  await panel.locator('[data-focus=protein]').click();
+  await expect(panel.locator('[data-focus=protein]')).toBeFocused();
+  await notify();
+  await expect(panel.locator('#grid')).toContainText('Testni ručak 2');
+  await expect(slot).toHaveValue('lunch');
+  await panel.locator('#q').press('ArrowLeft');
+  await expect(panel.locator('#grid')).toContainText('Ručno prilagođeno');
+  await expect(panel.locator('#q')).toHaveValue('1.25');
+  await panel.locator('[data-plan=tools]').click();
+  await panel.locator('#qty').fill('1,38');
+  await panel.locator('[data-plan=add]').click();
+  await notify();
+  await expect(panel.getByText(/Katalog je promijenjen/)).toBeVisible();
+  await panel.locator('[data-plan=tools]').click();
+  await expect(panel.locator('#qty')).toHaveValue('1,38');
+  expect(reads).toBe(2);
+  await panel.getByRole('button', { name: 'Osvježi izbor' }).click();
+  await expect(panel.locator('#grid')).toContainText('Testni ručak 3');
+  await panel.locator('#plan-date').selectOption('2026-03-30');
+  await expect(panel.locator('[data-log]')).toHaveCount(0);
+  await panel.locator('#plan-date').selectOption(stamp);
+  await panel.locator('#q').press('ArrowLeft');
+  await panel.locator('[data-log]').click();
+  await expect(page.getByRole('dialog').getByLabel('Količina · porcija')).toHaveValue('1.25');
+  expect(writes).toEqual([]);
+});

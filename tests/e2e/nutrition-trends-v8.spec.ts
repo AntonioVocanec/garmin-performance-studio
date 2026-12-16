@@ -70,6 +70,7 @@ test('V8 uses the Kitchen catalog on demand, compares periods and never writes a
   await expect(panel.locator('.day .meter').last()).toContainText('0 g');
   await expect(panel.locator('.day .meter').last()).not.toContainText('poznati dio');
   await swap.locator('summary').first().click();
+  await swap.locator('[data-plan=tools]').click();
   await swap.locator('[data-mode=meal]').click();
   await expect(swap.locator('#slot')).toHaveValue('lunch');
   await swap.locator('#qty').fill('1');

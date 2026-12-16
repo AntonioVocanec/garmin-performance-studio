@@ -61,11 +61,18 @@ function snapshot(d: Diary | History) {
     entries,
   };
 }
-function available(lots: Lot[], id: string, unit: string) {
-  const rows = lots.filter((l) => l.food_id === id && !l.batch_id && l.unit === unit);
-  return rows.length && rows.every((l) => l.availableQuantity != null)
-    ? rows.reduce((s, l) => s + Number(l.availableQuantity), 0)
-    : null;
+function stockIndex(lots: Lot[]) {
+  const sums = new Map<string, number | null>();
+  for (const lot of lots) {
+    if (lot.batch_id) continue;
+    const key = lot.food_id + '/' + lot.unit;
+    const prior = sums.get(key);
+    sums.set(
+      key,
+      prior === null || lot.availableQuantity == null ? null : (prior ?? 0) + Number(lot.availableQuantity),
+    );
+  }
+  return (id: string, unit: string) => sums.get(id + '/' + unit) ?? null;
 }
 const shift = (day: string, n: number) =>
   new Date(Date.parse(day + 'T12:00Z') + 86400000 * n).toISOString().slice(0, 10);
@@ -100,6 +107,7 @@ export async function loadPlanner(
       return [];
     }),
   ]);
+  const available = stockIndex(lots);
   const overrides = get(foodOverrides);
   const foods = raw.map((f, i) => ({
     id: i + 1,
@@ -109,7 +117,7 @@ export async function loadPlanner(
     per: f.unit === 'piece' ? 1 : 100,
     grams: f.gramsPerUnit ? Number(f.gramsPerUnit) : null,
     icon: foodIcon(f.name, overrides).src,
-    available: available(lots, f.id, f.unit),
+    available: available(f.id, f.unit),
     values: readings(f.plannerNutrition ?? f),
     source: f,
   }));
@@ -119,15 +127,16 @@ export async function loadPlanner(
     if (!ids.has(version)) ids.set(version, ids.size + 1);
     return ids.get(version)!;
   };
-  const adapt = (all: Source[]) =>
-    all.map((r) => {
+  const adapt = (all: Source[]) => {
+    const versions = new Map(all.map((r) => [r.versionId, r]));
+    return all.map((r) => {
       const batch = Number(r.portions);
-      const parent = all.find((p) => p.versionId === r.variantOf);
+      const parent = r.variantOf ? versions.get(r.variantOf) : undefined;
       let root = parent;
       const visited = new Set<string>();
       while (root?.variantOf && !visited.has(root.versionId)) {
         visited.add(root.versionId);
-        root = all.find((p) => p.versionId === root?.variantOf);
+        root = versions.get(root.variantOf);
       }
       let stale = false;
       const ingredients = (r.ingredients ?? []).map((i, j) => {
@@ -146,7 +155,7 @@ export async function loadPlanner(
           quantity: Number(i.quantity) / batch,
           optional: i.optional,
           product: food?.source,
-          available: available(lots, i.foodId, unit),
+          available: available(i.foodId, unit),
         };
       });
       return {
@@ -173,6 +182,7 @@ export async function loadPlanner(
           foods.length > 1,
       };
     });
+  };
   let catalogue = recipes;
   const refresh = async () => {
     catalogue = await nutritionApi<Source[]>('/recipes', 'GET', undefined, signal);

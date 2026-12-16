@@ -1796,3 +1796,13 @@ a {
 #modal[open] {
   overscroll-behavior: contain;
 }
+
+#foods {
+  margin-inline: 0;
+  padding-inline: 0;
+}
+@media (max-width: 480px) {
+  .cookfilters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

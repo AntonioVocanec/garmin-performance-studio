@@ -44,6 +44,7 @@ test('V5 keeps a reviewed multi-swap variant separate from the source and diary'
   await page.goto('/#nutrition-intelligence');
   const panel = page.locator('#nutrition-intelligence');
   const click = async (selector: string) => panel.locator(selector).click();
+  await click('[data-plan=tools]');
   await click('[data-mode=ingredient]');
   await panel.locator('#dish').selectOption({ label: recipe.name });
   await panel.locator('#ingredient').selectOption('0');
@@ -57,6 +58,9 @@ test('V5 keeps a reviewed multi-swap variant separate from the source and diary'
     await panel.locator('#fqty').fill('40');
     await click('#applyPick');
   }
+  await click('#draft [data-edit="0"]');
+  await expect(panel.locator('#fqty')).toHaveValue('40');
+  await click('#applyPick');
   await click('#saveDraft');
   const variant = 'Zamjena ' + suffix;
   await panel.locator('#vname').fill(variant);
@@ -72,6 +76,7 @@ test('V5 keeps a reviewed multi-swap variant separate from the source and diary'
   await expect(panel.getByText(variant, { exact: true }).first()).toBeVisible();
   expect(writes).toEqual(['/api/nutrition/recipes']);
   await page.reload();
+  await click('[data-plan=tools]');
   await click('#shelf');
   await panel
     .locator('.saved')

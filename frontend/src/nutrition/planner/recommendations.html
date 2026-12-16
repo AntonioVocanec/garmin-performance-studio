@@ -1,0 +1,46 @@
+<article>
+  <div class="row">
+    <div>
+      <h2>Planer obroka</h2>
+      <small id="status"></small>
+    </div>
+    <select aria-label="Datum dnevnika" id="plan-date"></select>
+  </div>
+  <p class="sub">Dnevni ciljevi · odaberi prioritet</p>
+  <div id="metrics"></div>
+  <div id="flags"></div>
+  <nav>
+    <button data-plan="add">Dopuni dan</button><button data-plan="meal">Poboljšaj obrok</button
+    ><button data-plan="tools">Sastojci i simulator</button>
+  </nav>
+  <div id="logic"></div>
+  <div id="res"></div>
+  <div id="sim" hidden>
+    <p class="sub">Promjene postaju trajne tek kad potvrdiš spremanje varijante ili unosa.</p>
+    <div id="manual"></div>
+  </div>
+  <details>
+    <summary>Kako Planer bira prijedloge?</summary>
+    <p>
+      Uspoređujem stvarni dnevni zbroj s rezultatom nakon promjene. Prioritet se računa peterostruko, energija
+      dvostruko, ostala odstupanja jednostruko. Kod vlakana brojim samo manjak. Za usporedbu trebam poznat
+      cilj, energiju i potpun podatak za odabrani nutrijent.
+    </p>
+    <p>
+      Probni pragovi za poboljšanje su 5 g proteina ili ugljikohidrata, 2 g vlakana ili masti i 50 kcal za
+      energiju. Ukupni rezultat mora biti bolji, uz ostanak unutar kalorijskog cilja. Zamjena obroka smije
+      promijeniti unos za najviše 50 kcal. Ako ima više stavki, isprobavam i zamjenu samo jedne od barem 180
+      kcal.
+    </p>
+    <p>
+      Koristim korake od ¼ porcije i medijan ranijih porcija istog recepta u tom obroku. Prednost imaju
+      zamjene dijela obroka i jela koja nisi nedavno jeo. Isti recept danas preskačem. Biram prema vrsti jela
+      i preskačem recepte s poznatom pripremom duljom od 90 minuta. Kombinacije mogu uključiti prilog ili
+      dvije namirnice. Vrijeme za dodatnu namirnicu je procjena.
+    </p>
+    <p>
+      Pravila za katalog ograničavaju automatske zamjene prema ulozi sastojka. Provjeri deklaracije, alergene
+      i pripremu. Ručna pretraga prikazuje i nesrodne namirnice. Nepoznate zalihe ne znače da namirnice nema.
+    </p>
+  </details>
+</article>

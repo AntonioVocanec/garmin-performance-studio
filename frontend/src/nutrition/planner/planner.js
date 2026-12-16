@@ -3,12 +3,27 @@ import { guideFor, guideHtml, notice } from './guide';
 import layout from './layout.html?raw';
 import style from './planner.css?inline';
 
-export function mount(host, data, actions) {
+export function mountManual(host, data, actions, engine) {
+  const { compatible, kind, normalized, culinaryBlock } = engine;
   const rootNode = host.attachShadow({ mode: 'open' });
   rootNode.innerHTML = '<style>' + style + '</style>' + layout;
   const instructions = (parts, n, edit = false, shown = null) =>
     guideHtml(shown || recipe, parts, n, edit, !!shown, rootNode, prepLabel);
-  const noteConflict = (parts) => notice(recipe, parts);
+  const noteConflict = (parts) => {
+    const changes = parts.filter((p, j) => p.food !== recipe.ingredients[j]?.food);
+    const honey = parts.some(
+      (p, j) =>
+        p.food !== recipe.ingredients[j]?.food &&
+        [p, recipe.ingredients[j]].some((x) => /^(honey|med)$/.test(tokens(x?.raw || x?.name || ''))),
+    );
+    return (
+      (changes.length
+        ? '<p class="warn">Upute mogu zadržati izvorni sastojak. Prije pripreme provjeri zamjene u koracima.' +
+          (honey ? ' Kod meda provjeri omjer tekućih i suhih sastojaka.' : '') +
+          '</p>'
+        : '') + notice(recipe, parts)
+    );
+  };
   const $ = (s) => rootNode.querySelector(s),
     esc = (s) => String(s ?? '').replace(/[<>"'&]/g, (c) => '&#' + c.charCodeAt(0) + ';'),
     norm = (s) =>
@@ -567,6 +582,9 @@ export function mount(host, data, actions) {
         ),
       )
       .flat();
+    if (/^leavening agents baking powder|^baking powder/.test(normalized(f.name)))
+      terms.push('prasak za pecivo');
+    if (kind(f) === 'salt') terms.push('kuhinjska sol');
     return { ...f, search: name + ' ' + tokens(f.hr) + ' ' + tokens(terms.join(' ')) };
   });
   let held = null;
@@ -600,7 +618,8 @@ export function mount(host, data, actions) {
       typed = fq(grams);
       restorePick = null;
       weighStep = 0;
-      foodQuery = '';
+      // Keep explicit replacements outside the automatic culinary group.
+      foodQuery = food?.name || '';
       onlyStock = false;
     }
     const active = mix || (type === 'entry' && foodKind);
@@ -639,45 +658,15 @@ export function mount(host, data, actions) {
     foodList();
     return true;
   }
-  function foodList() {
+  let shownFoods = 40;
+  function foodList(more = false) {
+    if (!more) shownFoods = 40;
     const e = swapSource(),
       source = tokens(e.catalog || e.name),
       term = tokens(foodQuery),
-      family = [
-        /sugar|sugars|honey|jam/,
-        /milk|yogurt|skyr/,
-        /oil|butter/,
-        /xixo|monster|water|drink/,
-        /lettuce|spinach|broccoli|carrot|zucchini/,
-        /egg/,
-        /lentils|chickpeas|beans|edamame/,
-        /rice|pasta|oats|flour|cornmeal|wheat/,
-        /chocolate|cocoa/,
-        /salmon|chicken|meat|veal/,
-        /broth|soup|water/,
-        /cheese|parmesan|feta/,
-        /pepper|spices|cinnamon|parsley|ginger|chili|garlic|salt/,
-        /nuts|almonds|peanut/,
-        /whey|protein powder/,
-        /apple|banana|berries/,
-      ].find((r) => r.test(source));
-    const rank = (f) => {
-      const n = tokens(f.name);
-      if (['jaja', 'jaje', 'egg', 'eggs'].includes(term) && n.includes('egg whole')) return -3;
-      if (term && (n === term || n.startsWith(term + ' '))) return -2;
-      if (
-        !term &&
-        ((source.includes('banana') && n === 'apple') ||
-          (source === 'apple' && n.includes('banana')) ||
-          (source.startsWith('milk reduced') && n === 'whole milk') ||
-          (/sugar/.test(source) && n === 'honey') ||
-          (source.includes('xixo') && n.includes('monster')) ||
-          (source.includes('lettuce') && n.includes('spinach')) ||
-          (source.includes('whole milk') && n.startsWith('milk reduced')))
-      )
-        return -1;
-      return family?.test(n) ? 0 : 1;
-    };
+      matches = (f) => compatible(e, f, type === 'ingredient');
+    const rank = (f) =>
+      !matches(f) ? 2 : kind(f) === 'oil' && /sesame|sezam/.test(normalized(f.name)) ? 1 : 0;
     const origin = type === 'ingredient' ? foodById.get(recipe.ingredients[ingIndex].food) : null;
     const distance = (f) =>
       !origin || term
@@ -694,6 +683,7 @@ export function mount(host, data, actions) {
       .filter(
         (f) =>
           (type === 'ingredient' ? f.id !== recipe.ingredients[ingIndex].food : tokens(f.name) !== source) &&
+          (term || matches(f)) &&
           (!onlyStock || f.available > 0) &&
           term.split(' ').every((t) => f.search.includes(t)),
       )
@@ -702,6 +692,7 @@ export function mount(host, data, actions) {
       ({ food, method, typed, weighStep } = held);
       held = null;
     }
+    if (list.indexOf(food) >= shownFoods) shownFoods = list.indexOf(food) + 1;
     if (!list.includes(food)) {
       food = list[0];
       method = type === 'ingredient' ? 'equal' : '';
@@ -713,15 +704,27 @@ export function mount(host, data, actions) {
       ? 'Samo evidentirane pozitivne zalihe.'
       : term
         ? 'Rezultati iz spremljenog kataloga.'
-        : 'Srodne namirnice prve · odabir strelicama ili dodirom';
+        : 'Kulinarski srodni kandidati · provjeri deklaraciju i pripremu';
     $('#foods').innerHTML =
       list
+        .slice(0, shownFoods)
         .map(
           (f) =>
             `<button class="pick" data-food="${f.id}" tabindex="${food === f ? 0 : -1}" aria-pressed="${food === f}">${img(f)}<span><strong>${esc(f.hr)}</strong><small>${labelQty(f.per, f)} · ${fig(f.values, 'kcal')}${metric === 'kcal' ? '' : ' · ' + fig(f.values, metric) + ' ' + { protein: 'proteina', fat: 'masti', fiber: 'vlakana', carbs: 'UH' }[metric]}${f.available != null ? ' · Zaliha ' + (fmt(f.available, f.unit === 'piece' ? 2 : 0) + ' ' + unitLabel(f.unit)) : ''}</small></span><span class="tick">${food === f ? '✓' : '›'}</span></button>`,
         )
         .join('') ||
-      '<p class="muted">Nema rezultata. <button class="link" id="freset">Poništi filtre</button></p>';
+      '<p class="muted">Nema odgovarajuće zamjene u odabiru. <button class="link" id="freset">Poništi filtre</button></p>';
+    if (list.length > shownFoods) {
+      const moreBtn = document.createElement('button');
+      moreBtn.textContent = 'Prikaži još · ' + (list.length - shownFoods);
+      moreBtn.onclick = () => {
+        const from = shownFoods;
+        shownFoods += 40;
+        foodList(true);
+        $('#foods').children[from]?.focus();
+      };
+      $('#foods').append(moreBtn);
+    }
     const chosen = $('#foods [aria-pressed=true]');
     $('#foods').scrollTop = chosen ? chosen.offsetTop - 4 : 0;
     drawSwap();
@@ -731,7 +734,8 @@ export function mount(host, data, actions) {
       f = food;
     $('#history').hidden = true;
     if (!f) {
-      $('#swap').innerHTML = '<p class="muted">Odaberi namirnicu za usporedbu.</p>';
+      pending = null;
+      $('#swap').innerHTML = '<p class="muted">Pretraži cijeli katalog za ručnu usporedbu.</p>';
       return;
     }
     const same =
@@ -763,6 +767,11 @@ export function mount(host, data, actions) {
  ${f.unit === 'piece' ? '<div class="quick"><button data-pcs="0.5">½ kom.</button><button data-pcs="1">1 kom.</button><button data-pcs="2">2 kom.</button></div>' : ''}
  <small class="fh">${f.unit === 'piece' ? '1 kom. = ' + fmt(f.grams) + ' g. ' : ''}${!same && isFood(e) ? 'Različite jedinice. Nema pretvorbe ml u g. ' : ''}${!equal ? 'Iste kalorije traže dvije poznate pozitivne vrijednosti. ' : ''}${f.available == null ? 'Zaliha nepoznata.' : 'Na zalihi ' + (fmt(f.available, f.unit === 'piece' ? 2 : 0) + ' ' + unitLabel(f.unit)) + '.'}</small><div id="weigh"></div><div id="fresult"></div>`;
     updateFood();
+    if (!compatible(e, f, type === 'ingredient'))
+      $('#swap').insertAdjacentHTML(
+        'afterbegin',
+        '<p class="conflict">Ručni odabir izvan kulinarske skupine. Provjeri ulogu sastojka, dozu i pripremu.</p>',
+      );
   }
   function parseQty(t) {
     let s = t.trim().replace(',', '.');
@@ -824,7 +833,7 @@ export function mount(host, data, actions) {
     const open = $('#fmeal')?.open;
     box.innerHTML = `<div class="note" role="status">${explain()}${method === 'equal' && !weighStep ? '<small>Ista energija · prikazana količina je zaokružena.</small>' : ''}
  ${f.available != null && used > f.available ? '<small class="warn">Potrebno je još ' + labelQty(used - f.available, f) + '.</small>' : ''}
- ${grams > 1000 || (f.unit === 'piece' && grams > 5) ? '<small class="warn">Velika količina za jedan obrok. Provjeri je prije pripreme.</small>' : ''}</div>
+ ${added.kcal >= 1000 || grams > 1000 || (f.unit === 'piece' && grams > 5) ? '<small class="warn">Velika količina za jedan obrok. Provjeri je prije pripreme.</small>' : ''}</div>
  <details id="fmeal" ${open ? 'open' : ''}><summary>${esc(meals[slot])} · ${fig(beforeMeal, 'kcal')} → ${fig(nextMeal, 'kcal')}</summary>
  ${keys
    .slice(1)
@@ -891,7 +900,7 @@ export function mount(host, data, actions) {
     }
     if (a.food) {
       held = null;
-      if (food.id !== +a.food) {
+      if (food?.id !== +a.food) {
         weighStep = 0;
         food = indexFoods.find((f) => f.id === +a.food);
         if (method === 'manual') {
@@ -1222,7 +1231,15 @@ export function mount(host, data, actions) {
     const f = food;
     pending = { ...ingredient(f.id, used / countPrep()), optional: recipe.ingredients[ingIndex].optional };
     $('#newFood').textContent = labelQty(used, f) + ' · ' + energyLabel(scale(f.values, used / f.per));
+    const blocked = culinaryBlock(recipe.ingredients[ingIndex], pending);
+    if (blocked) {
+      pending = null;
+      box.innerHTML = '<p class="conflict" role="alert">' + esc(blocked) + '</p>';
+      return;
+    }
     calc(new Map(draft).set(ingIndex, pending), box);
+    if ((f.values.kcal * pending.quantity) / f.per >= 1000)
+      box.insertAdjacentHTML('afterbegin', '<p class="warn">Velika količina po porciji. Provjeri unos.</p>');
   }
   function calc(changes, box) {
     const parts = portions(changes);
@@ -1710,6 +1727,10 @@ export function mount(host, data, actions) {
   async function writeVariant(current, parts, plan, steps, name) {
     if (data.recipes.some((r) => nameKey(r.name) === nameKey(name)))
       throw Error('Taj naziv već postoji. Odaberi drugi naziv.');
+    for (const [index, part] of parts.entries()) {
+      const blocked = culinaryBlock(current.ingredients[index], part);
+      if (blocked) throw Error(blocked);
+    }
     const saved = await actions.save(current, parts, plan, steps, name);
     adopt(saved.recipes);
     return saved.item;

@@ -221,6 +221,10 @@ export async function nutritionApi<T>(path:string,method='GET',body?:unknown,sig
     throw error;
   });
   if (method !== 'GET') {
+    if (/^\/(?:foods|recipes|inventory)(?:\/|$)/.test(path) && !path.endsWith('-preview')) {
+      // Only a revision signal crosses tabs. Keep the diary cache and open drafts intact.
+      try { localStorage.setItem('gps:planner-catalogue', crypto.randomUUID()); } catch { /* manual refresh remains available */ }
+    }
     const saved = result.data as Partial<Diary> | null;
     const day = saved?.date ?? (body as {date?:string}|undefined)?.date;
     if (path === '/profile' || path === '/profile/meal-settings' || path === '/profile/diary-stock' || path === '/profile/supplement-stock-preference' || path === '/adaptive/apply') changedNutrition('profile');

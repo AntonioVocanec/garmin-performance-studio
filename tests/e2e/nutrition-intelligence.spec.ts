@@ -65,6 +65,7 @@ test('NI: current recipe, substitution, stock, priorities and quantity reach the
  await page.goto('/#nutrition-overview');
  await page.getByRole('link',{name:/Pronađi obrok prema/}).click();
  const panel=page.locator('#nutrition-intelligence');
+ await panel.locator('[data-plan=tools]').click();
  await expect(panel.locator('.pick')).toHaveCount(2);
  const qty=panel.locator('#qty');
  await expect(qty).toHaveValue('1,5');
@@ -135,6 +136,7 @@ test('NI: stale responses, missing stock, changed recipe version and closed sect
  await panel.locator('summary').first().click();
  await expect.poll(()=>reads).toBe(1);
  await page.getByRole('button',{name:'Prethodni datum',exact:true}).click();
+ await panel.locator('[data-plan=tools]').click();
  await expect(panel.locator('#summary')).toContainText('0 unosa');
  await expect(panel.getByText(/Zalihe nisu dostupne/)).toBeVisible();
  finish();
@@ -142,6 +144,7 @@ test('NI: stale responses, missing stock, changed recipe version and closed sect
  await panel.locator('#qty').fill('2');
  version='2';
  await panel.getByRole('button',{name:'Osvježi izbor'}).click();
+ await panel.locator('[data-plan=tools]').click();
  await expect(panel.locator('#qty')).not.toHaveValue('2');
  await expect(panel.locator('#sim-date option')).toHaveCount(1);
  await expect(panel.locator('.pick')).toContainText(recipe.name);
@@ -171,6 +174,7 @@ test('NI: QA serving travels from stored recipe to one confirmed diary entry wit
  const inventory=async()=>Number((await get('/inventory')).find((l:Lot)=>l.food_id===food.id).availableQuantity);
  await page.getByRole('button',{name:'Planer obroka',exact:true}).click();
  const panel=page.locator('#nutrition-intelligence');
+ await panel.locator('[data-plan=tools]').click();
  await panel.locator('#all').click();
  await panel.locator('#search').fill(stored.name);
  await panel.locator('#list .pick').first().click();
