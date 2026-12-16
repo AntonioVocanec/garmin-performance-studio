@@ -3,7 +3,7 @@
   let {rows,index,cut,onpick}:{rows:Observed[];index:number;cut:number;onpick:(i:number)=>void}=$props();
   let width=$state(0);
   const height=245,top=18,bottom=206,left=45;
-  const usable=$derived(Math.max(1,width-left-25));
+  const usable=$derived(Math.max(1,width-left-31));
   function scale(values:number[],minStep:number) {
     const low=Math.min(...values), high=Math.max(...values);
     const raw=Math.max(minStep,(high-low)/4);
@@ -49,11 +49,11 @@
     {@const dot=dots[index]}
     <svg {width} {height} aria-hidden="true">
       {#each oxygen.ticks as v}
-        <line x1={left} x2={left+usable} y1={y(v)} y2={y(v)} stroke="#2d4050"/>
+        <line x1={left} x2={left+usable} y1={y(v)} y2={y(v)} stroke="#304851"/>
         <text x={left-9} y={y(v)+4} text-anchor="end">{fmt(v)} %</text>
       {/each}
       {#each altitude.ticks as v,i}
-        <line x1={x(v)} x2={x(v)} y1={top} y2={bottom} stroke="#2a3d4d" stroke-dasharray="2 4"/>
+        <line x1={x(v)} x2={x(v)} y1={top} y2={bottom} stroke="#304851" stroke-dasharray="2 4"/>
         {#if usable/(altitude.ticks.length-1)>43 || i===0 || i===altitude.ticks.length-1}
           <text x={x(v)} y={bottom+24} text-anchor="middle">{fmt(v)} m</text>
         {/if}
@@ -62,19 +62,19 @@
         <line x1={x(cut)} x2={x(cut)} y1={top-7} y2={bottom+5} stroke="#bbccdb" stroke-dasharray="4 4"/>
       {/if}
       {#each dots as p,i}
-        <circle cx={p.x} cy={p.y} r={width<440?3.4:4.7} fill={p.lower?'#54e4c4':'#b6a4ff'} fill-opacity=".72" stroke="#0a1823" stroke-width=".8">
+        <circle cx={p.x} cy={p.y} r={width<440?3.4:4.7} fill={p.lower?'#87e8cb':'#c7b5ff'} fill-opacity=".72" stroke="#0a1823" stroke-width=".8">
           <title>{describe(rows[i])}</title>
         </circle>
       {/each}
       <circle cx={dot.x} cy={dot.y} r="9" stroke="#fff" stroke-width="1.7" fill="#122231"/>
-      <circle cx={dot.x} cy={dot.y} r="4.8" fill={dot.lower?'#54e4c4':'#b6a4ff'}/>
+      <circle cx={dot.x} cy={dot.y} r="4.8" fill={dot.lower?'#87e8cb':'#c7b5ff'}/>
     </svg>
   {/if}
 </div>
 
 <style>
   .plot {width:100%;height:245px;cursor:crosshair;touch-action:pan-y pinch-zoom;user-select:none}
-  .plot:focus-visible {outline:2px solid #51e4c4;outline-offset:2px;border-radius:8px}
+  .plot:focus-visible {outline:2px solid #85deff;outline-offset:2px;border-radius:8px}
   svg {display:block}
-  text {font:12px 'Segoe UI',system-ui,sans-serif;fill:#aec2d2}
+  text {font:12px 'Segoe UI',system-ui,sans-serif;fill:#b0c6d0}
 </style>

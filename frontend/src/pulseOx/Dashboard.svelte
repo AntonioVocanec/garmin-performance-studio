@@ -2,10 +2,12 @@
   import { onMount } from 'svelte';
   import { dashboardSnapshot, selectedDate } from '../lib/analyticsApi';
   import type { DashboardSource } from '../lib/api';
-  import { fromDashboard } from './model';
+  import { fromDashboard, profileDays } from './model';
+  import { viewIsActive } from '../lib/dashboardViews';
   import Views from './Views.svelte';
   import type { Series } from './model';
 
+  let showReadings = $state(false);
   let end = $state(selectedDate());
   let snapshot = $state.raw(dashboardSnapshot);
   let current = $derived(snapshot?.date === end ? snapshot : null);
@@ -26,37 +28,47 @@
   let personal = $derived.by(() => {
     const base = fromDashboard(current, end);
     if (!history?.profiles || history.analysis?.end !== end) return base;
-    const points = new Map(base.days.map(d => [d.date, d]));
-    for (const p of history.profiles) {
-      const samples = p.hours.flatMap(h => h.samples ?? []);
-      const elevation = samples.length ? samples.reduce((sum, pair) => sum + pair[1], 0) / samples.length : null;
-      points.set(p.date, {date:p.date, spo2:points.get(p.date)?.spo2 ?? p.average, elevation});
-    }
-    return {...base, profiles:history.profiles, analysis:history.analysis, days:[...points.values()]};
+    return {...base, profiles:history.profiles, analysis:history.analysis, days:profileDays(base.days, history.profiles)};
   });
 
   let request: AbortController | undefined;
-  let requested = '';
+  let timer: number | undefined;
+  let due = 0;
+  const active = () => !document.hidden && viewIsActive('performance') &&
+    !!document.querySelector('#pulse-ox-panel[open]');
+  function schedule() {
+    clearTimeout(timer);
+    if (active()) timer = window.setTimeout(() => load(), Math.max(1000, due - Date.now()));
+  }
   async function load(force = false) {
-    const panel = document.getElementById('pulse-ox-panel');
-    if (!panel || panel.closest('[hidden],details:not([open])') || (!force && requested === end)) return;
-    request?.abort();
-    request = new AbortController();
-    const {signal} = request;
-    requested = end;
-    loading = true;
-    const requestForDate = request;
-    const timer = setTimeout(() => requestForDate.abort(), 45000);
+    clearTimeout(timer);
+    if (!active() || request) return;
+    if (!force && Date.now() < due) return schedule();
+    const controller = new AbortController();
+    request = controller;
+    const {signal} = controller;
+    const timeout = setTimeout(() => controller.abort(), 45000);
     try {
       const response = await fetch('/api/pulse-ox?date=' + encodeURIComponent(end) + (force ? '&force=true' : ''), {signal,cache:'no-store'});
+      if (request !== controller) return;
+      if (response.status === 401 || response.status === 403) history = null;
       const data: History = await response.json();
-      if (response.ok && !signal.aborted && data.ok && data.analysis?.end === end &&
-          Array.isArray(data.analysis.earlier) && Array.isArray(data.profiles) && data.profiles.length) history = data;
+      if (request !== controller) return;
+      if (!response.ok || signal.aborted || !data.ok || data.analysis?.end !== end ||
+          !Array.isArray(data.analysis.earlier) || !Array.isArray(data.profiles) || !data.profiles.length) {
+        throw new Error('Unavailable Pulse Ox history');
+      }
+      history = data;
     } catch {
-      // The selected day and daily trends can still be available from the dashboard.
+      if (request === controller && history) history = {...history, freshness:'stale'};
     } finally {
-      clearTimeout(timer);
-      if (request === requestForDate) loading = false;
+      clearTimeout(timeout);
+      if (request === controller) {
+        request = undefined;
+        loading = false;
+        due = Date.now() + 300_000;
+        schedule();
+      }
     }
   }
 
@@ -64,7 +76,9 @@
     const sync = () => {
       if (end !== selectedDate()) {
         request?.abort();
-        requested = '';
+        request = undefined;
+        due = 0;
+        loading = true;
         history = null;
         end = selectedDate();
       }
@@ -73,6 +87,7 @@
     };
     const input = document.getElementById('date')!;
     const panel = document.getElementById('pulse-ox-panel')!;
+    document.addEventListener('visibilitychange', sync);
     panel.addEventListener('toggle', sync);
     input.addEventListener('change', sync);
     window.addEventListener('analytics:dashboard', sync);
@@ -80,6 +95,9 @@
     sync();
     return () => {
       request?.abort();
+      request = undefined;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', sync);
       panel.removeEventListener('toggle', sync);
       input.removeEventListener('change', sync);
       window.removeEventListener('analytics:dashboard', sync);
@@ -97,7 +115,7 @@
       <button class="btn" onclick={() => load(true)}>Pokušaj ponovno</button>
     </p>
   {/if}
-  {#key end + Boolean(!history && personal.profiles?.length)}
-    <Views {personal} note={history && pulse?.ok === false && source?.ok ? '' : note}/>
+  {#key end + (history ? 'history' : personal.profiles?.length ? 'day' : 'summary')}
+    <Views bind:showReadings {personal} note={history && pulse?.ok === false && source?.ok ? '' : note}/>
   {/key}
 {/if}

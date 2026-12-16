@@ -1,32 +1,40 @@
-<script lang="ts">
-  import {sliderKeys} from '../overview/signalsV1';
+<script module lang="ts">
   import type {Point} from './model';
 
-  let {points, selected, onselect, showElevation}: {
+  export function intervalLabel(p:Point) {
+    return p.hour == null
+      ? Number(p.date.slice(8)) + '.' + Number(p.date.slice(5, 7)) + '.'
+      : String(p.hour).padStart(2, '0') + ':00' + (p.zone ? ' ' + p.zone : '');
+  }
+</script>
+
+<script lang="ts">
+  import {sliderKeys} from '../overview/signalsV1';
+
+  let {points, selected, onselect, showElevation, demo = false}: {
     points: Point[];
     selected: number;
     onselect: (i: number) => void;
     showElevation: boolean;
+    demo?: boolean;
   } = $props();
 
   const id = $props.id();
   let width = $state(0);
-  const left = $derived(showElevation ? 62 : 50);
-  const span = $derived(Math.max(1, width - left - 23));
+  const left = $derived(showElevation ? 61 : 50);
+  const zoned = $derived(points.some(p => p.zone));
+  const span = $derived(Math.max(1, width - left - (zoned ? 40 : 23)));
   const height = $derived(showElevation ? 310 : 230);
   const last = $derived(points.length - 1);
   const x = (index: number) => left + index * span / Math.max(1, last);
-  const clock = (hour: number) => String(hour).padStart(2, '0') + ':00';
-  const axisText = (p: Point) => p.hour == null
-    ? Number(p.date.slice(8)) + '.' + Number(p.date.slice(5, 7)) + '.'
-    : clock(p.hour);
   const labels = $derived.by(() => {
     if (last < 1) return [0];
     // Choose whole-hour or whole-day steps and leave room for the final label.
     const steps = points[0].hour == null ? [1, 2, 3, 7, 14] : [1, 2, 3, 4, 6, 8, 12];
-    const stride = steps.find(step => step * span / last >= 56) ?? last;
+    const minStep = zoned ? 84 : 56;
+    const stride = steps.find(step => step * span / last >= minStep) ?? last;
     const indices = [0];
-    for (let i = stride; i < last && x(last) - x(i) >= 48; i += stride) indices.push(i);
+    for (let i = stride; i < last && x(last) - x(i) >= minStep; i += stride) indices.push(i);
     return [...indices, last];
   });
   const ariaText = $derived.by(() => {
@@ -34,8 +42,8 @@
     if (!p) return 'Nema podataka';
     const at = new Date(p.date + 'T12:00Z').toLocaleDateString('hr-HR', {dateStyle:'long', timeZone:'UTC'});
     const spo2 = p.spo2 == null ? 'bez mjerenja' : p.spo2.toLocaleString('hr-HR', {maximumFractionDigits:1}) + ' %';
-    const elevation = p.elevation == null ? 'bez mjerenja' : Math.round(p.elevation).toLocaleString('hr-HR') + ' m';
-    return at + (p.hour == null ? '' : ' ' + clock(p.hour) + (p.zone ? ' ' + p.zone : '')) + ', SpO₂ ' + spo2 +
+    const elevation = p.elevation == null ? 'bez mjerenja' : p.elevation.toLocaleString('hr-HR',{maximumFractionDigits:0}) + ' m';
+    return at + (p.hour == null ? '' : ' ' + intervalLabel(p)) + ', SpO₂ ' + spo2 +
       (showElevation ? ', nadmorska visina ' + elevation : '');
   });
 
@@ -65,14 +73,15 @@
       if (!dots[i+1]) area += 'V' + bottom + 'H' + start + 'Z';
     });
     return {key, top, bottom, dots, line, area, ticks, y,
-      color: oxygen ? '#51e4c4' : '#b1a2ff', unit: oxygen ? ' %' : ' m'};
+      color: oxygen ? '#87e8cb' : '#c7b5ff', unit: oxygen ? ' %' : ' m'};
   }
   const lanes = $derived(showElevation
     ? [lane('spo2', 16, 158), lane('elevation', 189, 275)]
     : [lane('spo2', 16, 195)]);
 
   function pointer(e: PointerEvent & {currentTarget: HTMLDivElement}) {
-    if (!e.isPrimary || !width) return;
+    // Scrolling to a control can move the chart under a stationary mouse.
+    if (!e.isPrimary || !width || (e.type === 'pointermove' && !e.buttons)) return;
     const at = e.clientX - e.currentTarget.getBoundingClientRect().left - left;
     const index = Math.max(0, Math.min(last, Math.round(at / span * last)));
     if (index !== selected) onselect(index);
@@ -81,7 +90,7 @@
 
 {#if points.length}
   <div class="plot" bind:clientWidth={width} style:height={height+'px'}
-    role="slider" tabindex="0" aria-label="Odabir mjerenja na grafikonu"
+    role="slider" tabindex="0" aria-label={demo ? 'Simulacija · odabir izmišljenog mjerenja na grafikonu' : 'Odabir mjerenja na grafikonu'}
     aria-valuemin={1} aria-valuemax={points.length} aria-valuenow={selected+1} aria-valuetext={ariaText}
     onpointerdown={pointer} onpointermove={pointer}
     onkeydown={e => {
@@ -99,16 +108,16 @@
           {/each}
         </defs>
         {#each labels as i}
-          <text x={x(i)} y={height-9} text-anchor="middle" fill={i === selected ? '#f0f7ff' : '#9aafc4'}>{axisText(points[i])}</text>
+          <text x={x(i)} y={height-9} text-anchor="middle" fill={i === selected ? '#f4fafc' : '#b0c6d0'}>{intervalLabel(points[i])}</text>
         {/each}
         <line x1={x(selected)} x2={x(selected)} y1="8" y2={height-29} stroke="#d3e6fb" stroke-opacity=".66" stroke-dasharray="3 4"/>
         {#each lanes as l}
           {#each l.ticks as tick}
             <line x1={left} x2={left+span} y1={l.y(tick)} y2={l.y(tick)} stroke="#b3c9df" stroke-opacity=".15"/>
-            <text x={left-12} y={l.y(tick)+4} text-anchor="end" fill="#a5bace">{tick}{l.unit}</text>
+            <text x={left-10} y={l.y(tick)+4} text-anchor="end" fill={l.color}>{tick}{l.unit}</text>
           {/each}
           <path d={l.area} fill={'url(#'+id+l.key+')'}/>
-          <path d={l.line} fill="none" stroke={l.color} stroke-width={l.key === 'spo2' ? 2.4 : 1.8}
+          <path data-series={l.key} d={l.line} fill="none" stroke={l.color} stroke-width={l.key === 'spo2' ? 2.4 : 1.8}
             stroke-linejoin="round" stroke-linecap="round"/>
           {#each l.dots as dot, i}
             {#if dot && i !== selected && (l.key === 'spo2' || !l.dots[i-1] || !l.dots[i+1])}
@@ -129,7 +138,7 @@
 
 <style>
   .plot {width:100%; min-width:0; cursor:crosshair; touch-action:pan-y pinch-zoom; user-select:none}
-  .plot:focus-visible {outline:2px solid #51e4c4; outline-offset:3px; border-radius:6px}
+  .plot:focus-visible {outline:2px solid #85deff; outline-offset:3px; border-radius:6px}
   .plot svg {display:block; pointer-events:none; width:100%; height:100%}
   .plot text {font:500 12px system-ui, sans-serif; font-variant-numeric:tabular-nums}
 </style>

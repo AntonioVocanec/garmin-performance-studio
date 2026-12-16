@@ -3,6 +3,15 @@ import { dashboardPayload, mockDashboardApi } from './fixtures';
 
 test.use({serviceWorkers:'block'});
 
+function syntheticProfiles(end:string,oxygen=97) {
+  return Array.from({length:28}, (_,i) => {
+    const date = new Date(Date.parse(end)-(27-i)*86400000).toISOString().slice(0,10);
+    return {date,average:oxygen,hours:Array.from({length:24}, (_,hour) => ({
+      date,hour,spo2:oxygen,elevation:120+i,samples:[0,6,12,18,24].map(t=>[t,120+i])
+    }))};
+  });
+}
+
 test.beforeEach(async ({page}) => {
   await mockDashboardApi(page);
   await page.route('**/api/pulse-ox**', route => route.fulfill({json:{ok:false}}));
@@ -19,13 +28,24 @@ test.beforeEach(async ({page}) => {
   });
 });
 
+test('opening Pulse Ox preserves the shared navigation and page width', async ({page}) => {
+  await page.goto('/#view-performance');
+  const link = page.locator('.quick-nav a[href="#pulse-ox-acclimation"]');
+  await expect(link).toBeVisible();
+  const overflow = () => page.locator('.quick-nav-links').evaluate(el => el.scrollWidth-el.clientWidth);
+  const before = await overflow();
+  await link.click();
+  await expect(page.locator('#pulse-ox-panel')).toHaveAttribute('open','');
+  await expect(page.locator('#pulse-ox-root .ox')).toBeAttached();
+  expect(await overflow()).toBeLessThanOrEqual(before+1);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width+1);
+});
+
 test('direct link uses the selected dashboard date and clears unavailable data', async ({page}) => {
   await page.goto('/#pulse-ox-acclimation');
   const panel = page.locator('#pulse-ox-panel');
   await expect(page.getByRole('tab', {name:'Trening & Load'})).toHaveAttribute('aria-selected','true');
   await expect(panel).toHaveAttribute('open','');
-  const nav = page.locator('.quick-nav-links');
-  expect(await nav.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   await expect(panel.locator('.stats strong').first()).toHaveText(/96\s*%/);
   await expect(panel.locator('.stats strong').last()).toHaveText(/99\s*%/);
   await page.locator('#date').fill('2026-03-03');
@@ -103,6 +123,8 @@ test('opens on demand and keeps simulated readings separate on mobile', async ({
   await expect(panel.locator('.reading')).toContainText('96 %');
   await expect(panel.locator('.alt')).toHaveCount(0);
   await panel.getByText('28 dana',{exact:true}).click();
+  await expect(panel.locator('tbody tr').first()).not.toBeVisible();
+  await panel.getByText('Tablica mjerenja').click();
   await expect(panel.locator('tbody tr')).toHaveCount(28);
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 });
@@ -112,12 +134,7 @@ test('personal analysis is loaded only on demand and is scoped to the current da
   await page.route('**/api/pulse-ox**', route => {
     const end = new URL(route.request().url()).searchParams.get('date')!;
     if (++reads > 1) return route.fulfill({json:{ok:false}});
-    const profiles = Array.from({length:28}, (_,i) => {
-      const date = new Date(Date.parse(end)-(27-i)*86400000).toISOString().slice(0,10);
-      return {date,average:97,hours:Array.from({length:24}, (_,hour) => ({
-        date,hour,spo2:97,elevation:120+i,samples:[0,6,12,18,24].map(t=>[t,120+i])
-      }))};
-    });
+    const profiles = syntheticProfiles(end);
     return route.fulfill({json:{ok:true,profiles,analysis:{end,earlier:[],native:null}}});
   });
   await page.goto('/#view-performance');
@@ -130,7 +147,7 @@ test('personal analysis is loaded only on demand and is scoped to the current da
   await panel.getByRole('checkbox').check();
   await page.setViewportSize({width:360,height:800});
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-  await panel.getByText('Mjerenja · 28 dana').click();
+  await panel.getByRole('button',{name:'Mjerenja',exact:true}).click();
   await expect(panel.locator('.date-picker option')).toHaveCount(28);
   await panel.getByText('Osobna analiza',{exact:true}).click();
   await expect(panel.getByRole('checkbox')).toBeChecked();
@@ -140,3 +157,227 @@ test('personal analysis is loaded only on demand and is scoped to the current da
   await expect(panel.locator('.analysis')).toHaveCount(0);
   expect(reads).toBe(2);
 });
+
+test('restores personal range, day, hour, height visibility and filters independently of simulation', async ({page}) => {
+  const requests:string[] = [];
+  await page.route('**/api/pulse-ox**', route => {
+    const end = new URL(route.request().url()).searchParams.get('date')!;
+    requests.push(end);
+    const profiles = syntheticProfiles(end,end==='2026-03-03'?93:97);
+    return route.fulfill({json:{ok:true,profiles,analysis:{end,earlier:[],native:null}}});
+  });
+  await page.goto('/#pulse-ox-acclimation');
+  const panel = page.locator('#pulse-ox-panel');
+  const button = (name:string) => panel.getByRole('button',{name,exact:true});
+  const ox = panel.locator('.ox');
+  const graph = ox.getByRole('slider');
+  const visibility = ox.locator('.legend button');
+  const reading = ox.locator('.reading');
+  const day = ox.locator('.date-picker select');
+  await panel.getByRole('checkbox').check();
+  await panel.locator('.date select').selectOption({index:4});
+  const night = await panel.locator('.date select').inputValue();
+  const metrics = await panel.locator('.metrics').innerText();
+  await button('Mjerenja').click();
+  await button('28 dana').click();
+  await graph.press('Home');
+  await graph.press('ArrowRight');
+  const earlier = await reading.innerText();
+  await button('Simulacija uspona').click();
+  await expect(ox.locator('.source')).toContainText('izmišljeni');
+  await ox.locator('details:has(table) summary').click();
+  await expect(ox.locator('caption')).toContainText('izmišljeni');
+  for(const hour of [10,17]) {
+    const row = ox.locator('tbody tr').nth(hour);
+    await row.locator('button').click();
+    await expect(row).toHaveClass(/active/);
+    await expect(row.locator('td').first()).toHaveText('Nema mjerenja');
+    await expect(row.locator('td').last()).toHaveText(/m$/);
+    await expect(reading).toContainText(hour+':00');
+    await expect(reading).toContainText('Nema mjerenja SpO₂');
+    await expect(reading.locator('.alt')).toContainText('m');
+    await expect(graph).toHaveAttribute('aria-valuenow',String(hour+1));
+  }
+  expect((await graph.locator('[data-series=spo2]').getAttribute('d'))?.match(/M/g)).toHaveLength(3);
+  expect((await graph.locator('[data-series=elevation]').getAttribute('d'))?.match(/M/g)).toHaveLength(1);
+  await visibility.click();
+  await button('7 dana').click();
+  await button('Moji podaci').click();
+  await expect(button('28 dana')).toHaveAttribute('aria-pressed','true');
+  await expect(reading).toHaveText(earlier);
+  await expect(visibility).toHaveAttribute('aria-pressed','true');
+  await graph.hover();
+  await expect(graph).toHaveAttribute('aria-valuenow','2');
+  await ox.locator('.drill').click();
+  await expect(day).toHaveValue('1');
+  await graph.press('Home');
+  await graph.press('PageUp');
+  await visibility.click();
+  const hour = await reading.innerText();
+  await button('Simulacija uspona').click();
+  await button('24 h').click();
+  await visibility.click();
+  await button('Moji podaci').click();
+  await expect(visibility).toHaveAttribute('aria-pressed','false');
+  await expect(day).toHaveValue('1');
+  await expect(reading).toHaveText(hour);
+  await button('Osobna analiza').click();
+  await expect(panel.getByRole('checkbox')).toBeChecked();
+  await expect(panel.locator('.date select')).toHaveValue(night);
+  expect(await panel.locator('.metrics').innerText()).toBe(metrics);
+  await button('Mjerenja').click();
+  await expect(reading).toHaveText(hour);
+  await button('Simulacija uspona').click();
+  await page.getByRole('tab',{name:'Pregled',exact:true}).click();
+  await page.locator('#date').fill('2026-03-03');
+  await page.locator('#date').press('Tab');
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date','2026-03-03');
+  expect(requests).toHaveLength(1);
+  await page.getByRole('tab',{name:'Trening & Load'}).click();
+  await page.locator('.quick-nav a[href="#pulse-ox-acclimation"]').click();
+  await expect(button('Moji podaci')).toHaveAttribute('aria-pressed','true');
+  await expect(day).toHaveValue('27');
+  await expect(reading).toContainText('93 %');
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toBe('2026-03-03');
+});
+
+test.describe('Pulse Ox container and navigation', () => {
+  test.use({hasTouch:true});
+  for (const width of [320,390,768,1366,1440,1920]) {
+    test('direct link, touch and keyboard at '+width, async ({page}) => {
+      await page.setViewportSize({width,height:900});
+      await page.route('**/api/pulse-ox**', route => {
+        const end = new URL(route.request().url()).searchParams.get('date')!;
+        const profiles = syntheticProfiles(end).slice(0,-1);
+        return route.fulfill({json:{ok:true,partial:true,profiles,analysis:{end,earlier:[],native:null}}});
+      });
+      await page.goto('/#pulse-ox-acclimation');
+      const panel = page.locator('#pulse-ox-panel');
+      const fits = async () => {
+        await expect.poll(()=>panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+      };
+      await expect(panel.locator('.analysis')).toBeVisible();
+      await expect(panel.locator('.metrics p').last()).toBeVisible();
+      await fits();
+      await panel.locator(':scope > summary').tap();
+      await expect(panel).not.toHaveAttribute('open','');
+      await page.locator('.quick-nav a[href="#pulse-ox-acclimation"]').tap();
+      await expect(panel).toHaveAttribute('open','');
+      await panel.getByRole('button',{name:'Mjerenja',exact:true}).press('Enter');
+      await expect(panel.locator('.ox [role=status]')).toContainText('nema satnih mjerenja');
+      const plot = panel.locator('.ox .plot');
+      await plot.press('Home');
+      await expect(plot).toHaveAttribute('aria-valuenow','1');
+      await plot.tap({position:{x:120,y:110}});
+      await expect(plot).not.toHaveAttribute('aria-valuenow','1');
+      await panel.getByText('Tablica mjerenja',{exact:true}).tap();
+      await fits();
+      await panel.locator('tbody tr').nth(7).locator('button').tap();
+      await expect(plot).toHaveAttribute('aria-valuenow','8');
+      await expect(panel.locator('.reading')).toContainText('07:00');
+      await panel.getByRole('button',{name:'Simulacija uspona'}).tap();
+      await expect(panel.locator('.ox .source')).toContainText('izmišljeni');
+      await fits();
+    });
+  }
+});
+
+test('refreshes visible Pulse Ox with the same day and hour, pauses when closed', async ({page}) => {
+  await page.clock.install();
+  let calls=0;
+  await page.route('**/api/pulse-ox**', route => {
+    const end = new URL(route.request().url()).searchParams.get('date')!;
+    const profiles = syntheticProfiles(end,++calls===1?97:95);
+    if(calls>1) profiles.shift();
+    return route.fulfill({json:{ok:true,profiles,analysis:{end,earlier:[],native:null}}});
+  });
+  await page.goto('/#pulse-ox-acclimation');
+  const panel=page.locator('#pulse-ox-panel');
+  await panel.locator('nav button').last().click();
+  const day=panel.locator('.date-picker select');
+  await day.selectOption('4');
+  const initialDay=await day.locator('option:checked').textContent();
+  const plot=panel.locator('.ox .plot');
+  await plot.press('Home');
+  await plot.press('ArrowRight');
+  const reading=panel.locator('.reading');
+  await expect(reading).toContainText('97 %');
+  await page.clock.fastForward(302000);
+  await expect(reading).toContainText('95 %');
+  await expect(day.locator('option:checked')).toHaveText(initialDay!);
+  await expect(plot).toHaveAttribute('aria-valuenow','2');
+  await panel.locator(':scope > summary').click();
+  await page.clock.fastForward(302000);
+  expect(calls).toBe(2);
+  await panel.locator(':scope > summary').click();
+  await expect.poll(()=>calls).toBe(3);
+  await page.getByRole('tab',{name:'Pregled',exact:true}).click();
+  await page.clock.fastForward(302000);
+  expect(calls).toBe(3);
+});
+
+for (const width of [390,1366,1920]) {
+  test('Overview, Hill, Health and Pulse preserve each other at '+width, async ({page}) => {
+    await page.setViewportSize({width,height:844});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const days=Array.from({length:90},(_,i)=>({
+      date:new Date(Date.UTC(2025,5,i+1)).toISOString().slice(0,10),score:55,strength:12,endurance:27,vo2:51
+    }));
+    const end=days[89].date;
+    await page.route('**/api/analytics/hill-score**',route=>route.fulfill({json:{
+      ok:true,refreshing:false,stale:false,issues:[],retryAfter:0,updated:end+'T08:30:00Z',
+      snapshot:{start:days[0].date,end,days,activities:[]}
+    }}));
+    const report=page.locator('#health-status #health-status-panel[open] #health-status-root .night-report');
+    const hill=page.locator('#hill-score-panel[open] #hill-score-root .hill-v2 .hill-score b');
+    const nav=async(id:string)=>page.locator('.quick-nav a[href="#'+id+'"]').click();
+    await page.route('**/api/pulse-ox**', route => {
+      const end = new URL(route.request().url()).searchParams.get('date')!;
+      const profiles = syntheticProfiles(end);
+      // The older response contains only night slots with counts, never a full day.
+      const date = new Date(Date.parse(profiles[0].date)-86400000).toISOString().slice(0,10);
+      const hours = [0,1,2,3,4,21,22,23].map(hour=>({date,hour,spo2:97,elevation:120,sampleCount:5}));
+      return route.fulfill({json:{ok:true,profiles,analysis:{end,earlier:[{date,hours}],native:null}}});
+    });
+    const panel = page.locator('#pulse-ox-panel[open] #pulse-ox-root');
+    const overview = page.locator('.v1 .v1-section').first();
+    const shape = () => report.locator('.hs-name').evaluateAll(nodes=>nodes.map(el=>{
+      const css = getComputedStyle(el);
+      return [css.fontSize,css.position,css.color,el.getBoundingClientRect().width];
+    }));
+    await page.goto('/#view-overview');
+    await expect(overview).toBeVisible();
+    await page.locator('#dashboard-tab-performance').click();
+    await nav('hill-score');
+    await expect(hill).toHaveText('55');
+    await nav('health-status');
+    await expect(report.locator('.hs-row')).toHaveCount(5);
+    const before = await shape();
+    await nav('pulse-ox-acclimation');
+    await expect(panel.locator('.metrics strong').last()).toHaveText(/28\s*\/\s*28/);
+    await panel.getByRole('checkbox').check();
+    await panel.locator('nav button').last().click();
+    await expect(panel.locator('.date-picker option')).toHaveCount(28);
+    await expect(panel.locator('.reading')).toContainText('97 %');
+    await nav('health-status');
+    await expect(report).toBeVisible();
+    expect(await shape()).toEqual(before);
+    await nav('hill-score');
+    await expect(hill).toHaveText('55');
+    await expect(page.locator('#hill-score .hill-hero time')).toHaveAttribute('datetime',end);
+    await page.locator('#dashboard-tab-overview').click();
+    await expect(overview).toBeVisible();
+    await page.locator('#dashboard-tab-performance').click();
+    await nav('pulse-ox-acclimation');
+    await expect(panel.locator('.reading')).toContainText('97 %');
+    await panel.locator('nav button').first().click();
+    await expect(panel.getByRole('checkbox')).toBeChecked();
+    await page.locator('#dashboard-tab-overview').click();
+    await expect(overview).toBeVisible();
+    await page.goto('/#pulse-ox-acclimation');
+    await page.reload();
+    await expect(panel.locator('.metrics')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+  });
+}

@@ -8,6 +8,14 @@
 - Očuvaj tekstove, kontrole, odabir datuma, filtre, osobnu analizu, mjerenja i simulaciju. Ne mijenjaj komponente u `frontend/src/pulseOx/`, izračune, dohvat podataka, `studio_analytics/pulse_ox.py`, implementaciju `/api/pulse-ox`, integracije, izvoz ili testove ponašanja. To vrijedi i za posredne promjene kroz zajedničke stilove i servise.
 - Nakon premještanja provjeri otvaranje iz navigacije i izravnom poveznicom te prikaze **Osobna analiza** i **Mjerenja**. Ako premještanje zahtijeva zahvat unutar alata, ostavi ga na postojećem mjestu i prijavi nalaz za izvorni razgovor.
 
+## Pojedinačni redizajn V1.2
+
+U Trening & Load otvori Pulse Ox Acclimation ili izravno `#pulse-ox-acclimation`. Otvaranje pokreće dohvat `/api/pulse-ox` za datum Pregleda. Dok su kartica preglednika, Trening & Load i alat vidljivi, provjera se ponavlja svakih pet minuta. Nakon isteka tog roka povratak u alat pokreće provjeru. Pri privremenoj pogrešci prethodno dohvaćena analiza istog datuma dobiva oznaku starosti.
+
+Osobna analiza i Mjerenja čuvaju odabire dok mijenjaš prikaze. Simulacija ima svoje postavke. Promjenom globalnog datuma prekida se prethodni dohvat i otvara osobni izvor za novi datum. Odabiri su privremeni, bez nove trajne pohrane.
+
+Samo `profiles` puni birač dana u Mjerenjima. Satna mreža obuhvaća 23, 24 ili 25 sati po lokalnom vremenu. Prazan sat nije izmjerena nula. Pri jesenskoj promjeni sata CEST i CET razlikuju dva termina u 02:00. Stariji dio `analysis.earlier` sadrži noćne sate i broj uzoraka visine. Služi za spajanje večeri i jutra u Osobnoj analizi i ne daje cjelodnevnu pokrivenost. Visina se može prikazati i kad nema dnevnog prosjeka SpO₂.
+
 ## Osobna analiza
 
 Datoteka `tmp/Pulse-Ox-Acclimation-V1.2.html` otvara osobnu analizu. Kartica Mjerenja zadržava zadnjih 28 dana i odvojenu simulaciju iz V1.1. Osobna analiza koristi isključivo stvarne zapise. Aplikacija i izvanmrežni pregled dijele isti izračun i komponente.
@@ -34,7 +42,7 @@ Alat se otvara kroz **Trening & Load → Pulse Ox** ili preko fragmenta `#pulse-
 
 SpO₂ je procjena zasićenosti krvi kisikom. [Garminova procjena visinske aklimatizacije](https://www.garmin.com/en-CA/blog/outdoor/understanding-altitude-sickness-and-tracking-your-altitude-acclimation/) zasebno opisuje nadmorsku visinu na koju se tijelo prilagodilo. Sam graf SpO₂ i visine ne omogućuje izračun te vrijednosti. Nema medicinskog tumačenja, automatskih zona rizika ili promjene opterećenja.
 
-## Izvori i izračuni u ovoj probi
+## Izvori i izračuni
 
 | Prikaz | Izvor i značenje |
 | --- | --- |

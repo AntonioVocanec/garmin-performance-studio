@@ -30,6 +30,17 @@ export type Series = {
   };
 };
 
+/** Preserve elevation-only dates in both dashboard history and offline snapshots. */
+export function profileDays(days: Point[], profiles: Profile[]): Point[] {
+  const points = new Map(days.map(d => [d.date, d]));
+  for (const p of profiles) {
+    const samples = p.hours.flatMap(h => h.samples ?? []);
+    const elevation = samples.length ? samples.reduce((sum, pair) => sum + pair[1], 0) / samples.length : null;
+    points.set(p.date, {date:p.date, spo2:points.get(p.date)?.spo2 ?? p.average, elevation});
+  }
+  return [...points.values()];
+}
+
 const row = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
 

@@ -40,17 +40,45 @@
 </script>
 
 <section class="analysis" aria-label="Osobna analiza visinske prilagodbe">
-  <div class="top">
-    <div><h2>Visinska prilagodba</h2>
-      {#if nights.length}<p>{day(nights[0].date)} – {day(nights[nights.length-1].date)} · prema datumu jutra</p>{/if}
+  <article class="overview">
+    <div class="top">
+      <div><h2>Visinska prilagodba</h2>
+        {#if nights.length}<p>{day(nights[0].date)} – {day(nights[nights.length-1].date)} · 21–05 h po datumu jutra</p>{/if}
+      </div>
+      <div role="group" aria-label="Razdoblje analize" class="switch">
+        {#each [28,90,0] as v}
+          {#if !v || all.length>v}<button aria-pressed={span===v} onclick={()=>period(v)}>{v?v+' noći':'Sve noći'}</button>{/if}
+        {/each}
+      </div>
     </div>
-    <div role="group" aria-label="Razdoblje analize" class="switch">
-      {#each [28,90,0] as v}
-        {#if !v || all.length>v}<button aria-pressed={span===v} onclick={()=>period(v)}>{v?v+' noći':'Sve noći'}</button>{/if}
-      {/each}
+    {#if focus}
+      <div class="metrics">
+        <div><span>Uobičajeni SpO₂</span><strong>{fmt(quantile(means),2)}<small> %</small></strong><p>Medijan noćnih prosjeka</p></div>
+        <div><span>Srednjih 50 % noći</span><strong>{fmt(quantile(means,.25))}–{fmt(quantile(means,.75))}<small> %</small></strong><p>Raspon osobnih mjerenja</p></div>
+        <div class="height"><span>Uobičajena visina</span><strong>{fmt(quantile(heights))}<small> m</small></strong><p>Medijan noćnih visina</p></div>
+        <div><span>Uključene noći</span><strong>{valid.length}<small> / {nights.length}</small></strong><p>{valid.reduce((s,n)=>s+n.count,0)} uparenih sati</p></div>
+      </div>
+    {:else}
+      <p class="missing">Nema dovoljno uparenih mjerenja za odabrano razdoblje. Uključeno je 0 od {nights.length} noći.</p>
+    {/if}
+    {#if focus}
+      <div class="current-night">
+        <b>Odabrano jutro</b>
+        <div class="date">
+          <button aria-label="Prethodna uključena noć" disabled={!index} onclick={()=>select(index-1)}>‹</button>
+          <select aria-label="Jutro nakon mjerenja" value={focus.date} onchange={e=>picked=e.currentTarget.value}>
+            {#each [...valid].reverse() as n}<option value={n.date}>{day(n.date)}</option>{/each}
+          </select>
+          <button aria-label="Sljedeća uključena noć" disabled={index===valid.length-1} onclick={()=>select(index+1)}>›</button>
+        </div>
+        <span><b>SpO₂ {fmt(focus.mean,2)} %</b> · {fmt(focus.altitude,2)} m · {focus.count}/{focus.hours.length} sati</span>
+      </div>
+    {/if}
+    <div class="coverage">
+      <label class="complete"><input type="checkbox" checked={full} onchange={e=>{full=e.currentTarget.checked; cut=defaultCut}}/>Samo noći s mjerenjima u svakom satu</label>
+      <span>Izostavljene noći · {nights.length-valid.length} &nbsp; Uključene s prazninama · {valid.filter(n=>n.count<n.hours.length).length}</span>
     </div>
-  </div>
-  <label class="complete"><input type="checkbox" checked={full} onchange={e=>{full=e.currentTarget.checked; cut=defaultCut}}/>Samo noći s mjerenjima u svakom satu</label>
+  </article>
   {#if focus}
     <article class="verdict">
       <svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -58,10 +86,10 @@
       </svg>
       <div>
         {#if !stays.length}
-          <h3>Nema dovoljno podataka o boravku na većoj visini</h3>
-          <p>U odabranom razdoblju noćni medijani visine kreću se od <b>{fmt(low)} do {fmt(high)} m</b>.
+          <h3>Visinsku prilagodbu još nije moguće procijeniti</h3>
+          <p>Noćni medijani visine kreću se od <b>{fmt(low)} do {fmt(high)} m</b>.
             {#if high<=800}Nijedna uključena noć nije iznad 800 m.{/if}
-            Iz ovih mjerenja možemo opisati tvoj uobičajeni SpO₂, ali ne i procijeniti visinsku prilagodbu.</p>
+            {#if high>800}Nema dovoljno uzastopnih noći na sličnoj visini iznad 800 m.{/if}</p>
         {:else}
           <h3>Noći iznad 800 m</h3>
           {#each stays as stay}
@@ -74,20 +102,14 @@
       </div>
     </article>
 
-    <div class="metrics">
-      <div><span>Uobičajeni SpO₂</span><strong>{fmt(quantile(means),2)}<small> %</small></strong><p>Medijan noćnih prosjeka</p></div>
-      <div><span>Srednjih 50 % noći</span><strong>{fmt(quantile(means,.25))}–{fmt(quantile(means,.75))}<small> %</small></strong><p>Raspon osobnih mjerenja</p></div>
-      <div><span>Uobičajena visina</span><strong>{fmt(quantile(heights))}<small> m</small></strong><p>Medijan noćnih visina</p></div>
-      <div><span>Uključene noći</span><strong>{valid.length}<small> / {nights.length}</small></strong><p>{valid.reduce((s,n)=>s+n.count,0)} uparenih sati</p></div>
-    </div>
-
     <div class="compare">
       <article class="graph">
         <h3>SpO₂ prema nadmorskoj visini</h3>
-        <p>Svaka točka predstavlja jednu noć. Odaberi je za pregled po satima.</p>
+        <p>Odaberi noć na grafu ili se kreći strelicama po datumima.</p>
+        <div class="legend"><span>Ispod {threshold} m</span><span>Od {threshold} m</span></div>
         <NightPlot rows={valid} {index} cut={threshold} onpick={select}/>
         <div class="chosen" aria-live="polite">
-          <span>{day(focus.date)}</span><b>{fmt(focus.mean,2)} %</b><span>{fmt(focus.altitude,2)} m</span>
+          <span>Jutro {day(focus.date)}</span><b>SpO₂ {fmt(focus.mean,2)} %</b><strong>{fmt(focus.altitude,2)} m</strong>
         </div>
       </article>
       <article class="groups">
@@ -109,7 +131,7 @@
           <p class="delta">{#if split.delta==null}
               Za razliku prosjeka potrebno je barem pet noći u svakoj skupini.
             {:else}
-              Razlika prosjeka (viša − niža) iznosi <b>{sign(split.delta)} postotnih bodova</b>.
+              Razlika prosjeka SpO₂ (viša − niža skupina) iznosi <b>{sign(split.delta)} postotnih bodova</b>.
             {/if}</p>
         </div>
         <p>Granica služi za usporedbu. Razlika ne dokazuje utjecaj visine.</p>
@@ -134,45 +156,36 @@
     {/if}
     <article class="detail">
       <div class="between">
-        <h3>Odabrana noć</h3>
+        <h3>Odabrana noć po satima</h3>
         <div class="quick">
           <button onclick={()=>select(heights.indexOf(low))}>Najniža visina</button>
           <button onclick={()=>select(heights.indexOf(high))}>Najviša visina</button>
           <button onclick={()=>select(valid.length-1)}>Zadnja noć</button>
         </div>
       </div>
-      <div class="date">
-        <button aria-label="Prethodna uključena noć" disabled={!index} onclick={()=>select(index-1)}>‹</button>
-        <select aria-label="Jutro nakon mjerenja" value={focus.date} onchange={e=>picked=e.currentTarget.value}>
-          {#each [...valid].reverse() as n}<option value={n.date}>{day(n.date)}</option>{/each}
-        </select>
-        <button aria-label="Sljedeća uključena noć" disabled={index===valid.length-1} onclick={()=>select(index+1)}>›</button>
-        <p>{focus.count} od {focus.hours.length} sati · od 21 h prethodnog dana do 5 h odabranog datuma</p>
-      </div>
+      <p class="night-time">{day(focus.date)} · {focus.count} od {focus.hours.length} sati · od 21 h prethodnog dana do 5 h odabranog jutra</p>
       <div class="hours">
         {#each focus.hours as h}
           <div class:unused={!h.used}>
             <span>{String(h.hour).padStart(2,'0')} h{h.zone && h.hour===2?' '+h.zone:''}</span>
             <b>{h.spo2==null?'—':fmt(h.spo2)+' %'}</b>
             <span>{h.elevation==null?'—':fmt(h.elevation)+' m'}</span>
-            {#if !h.used}<small>Izostavljeno</small>{/if}
+            {#if !h.used}<small>{h.spo2==null ? 'Nema SpO₂' : h.elevation==null ? 'Nema visine' : 'Premalo uzoraka'}</small>{/if}
           </div>
         {/each}
       </div>
-      <p class="prior">Noćni prosjek <b>{fmt(focus.mean,2)} %</b> · medijan visine <b>{fmt(focus.altitude,2)} m</b>.
+      <p class="prior">
         {#if prior?.median!=null}
           Razlika od tvog medijana u prethodnih 28 noći ({fmt(prior.median,2)} %, uključeno {prior.count} noći) iznosi <b>{sign(focus.mean-prior.median)} postotnih bodova</b>.
         {:else}Za osobnu usporedbu nema 14 valjanih noći u prethodnih 28.{/if}
       </p>
     </article>
-    <details>
-      <summary>Koje su noći izostavljene? ({nights.length-valid.length})</summary>
-      {#each nights.filter(n=>n.why) as n}<p>{day(n.date)} · {n.why}. Upareno sati — {n.count}.</p>
-      {:else}<p>Sve su noći u odabranom razdoblju uključene.</p>{/each}
-    </details>
-  {:else}
-    <p>Nema dovoljno uparenih mjerenja za odabrano razdoblje.</p>
   {/if}
+  <details>
+    <summary>Koje su noći izostavljene? ({nights.length-valid.length})</summary>
+    {#each nights.filter(n=>n.why) as n}<p>{day(n.date)} · {n.why}. Upareno je {n.count} sati.</p>
+    {:else}<p>{nights.length ? 'Sve su noći u odabranom razdoblju uključene.' : 'Nema noći za analizu.'}</p>{/each}
+  </details>
   <details>
     <summary>Kako tumačiti podatke i osobni raspon?</summary>
     {#if data.native?.date===data.end}
@@ -185,45 +198,60 @@
   </details>
 </section>
 <style>
-  .analysis {--ink:#f2f7fb;--mute:#aec2d2;--line:#2b4151;--mint:#54e4c4;--purple:#c2b5ff;background:linear-gradient(115deg,#142536,#101d29 60%);border:1px solid var(--line);border-radius:21px;padding:24px 26px 8px;font-size:15px;font-variant-numeric:tabular-nums;color:var(--ink);container-type:inline-size}
+  .analysis {
+    --ink:#f4fafc;--mute:#b0c6d0;--line:#304851;--mint:#87e8cb;--purple:#c7b5ff;
+    --gap:clamp(12px,1.4vw,22px);--pad:clamp(16px,1.55vw,24px);
+    display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);min-width:0;container-type:inline-size;
+    font-size:15px;line-height:1.45;font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere;color-scheme:dark
+  }
+  article,details {margin:0;padding:var(--pad);background:linear-gradient(155deg,#10242e,#101e28 65%,#0e1e26);border:1px solid var(--line);border-radius:21px;min-width:0}
+  .coverage,.legend {display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center;color:var(--mute);font-size:13px}
+  .coverage {justify-content:space-between;border-top:1px solid var(--line);padding-top:6px}
+  .overview {padding-bottom:13px}
+  .legend span:before {content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mint);margin-right:7px}
+  .legend span+span:before {background:var(--purple)}
+  .height strong,.chosen strong {color:var(--purple)}
+  .graph {display:flex;flex-direction:column}
+  .chosen {margin-top:auto}
+  .missing {padding:var(--pad) 0}
   * {box-sizing:border-box}
   .top,.between,.range,.chosen,.group,.date,.quick,.switch,label {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
   .switch,.quick {gap:4px}
-  .switch {border:1px solid var(--line);padding:3px;background:#0b1621;border-radius:13px}
+  .switch {border:1px solid var(--line);padding:3px;background:#0b141a;border-radius:13px}
   button,select {cursor:pointer;font:inherit;font-weight:600;color:var(--mute);min-height:44px;background:transparent;border:0;border-radius:10px;padding:0 12px;font-size:14px}
-  button:hover,button[aria-pressed=true],select,.date button {background:#294456;color:white}
+  button:hover,select,.date button {background:#1b343f;color:white}
+  button[aria-pressed=true] {background:var(--mint);color:#0b141a}
+  button[aria-pressed=true] b {color:inherit}
   button:disabled {opacity:.4;cursor:default}
-  :is(button,input,select,summary):focus-visible {outline:2px solid #7ddfff;outline-offset:2px}
+  :is(button,input,select,summary):focus-visible {outline:2px solid #85deff;outline-offset:2px}
   h2,h3,p {margin:0}
   h2 {font-size:23px;letter-spacing:-.03em}
-  h3 {font-size:17px;letter-spacing:-.015em}
-  p {color:var(--mute);font-size:14px;line-height:1.55;margin-top:4px}
+  h3 {font-size:20px;letter-spacing:-.015em}
+  p {color:var(--mute);font-size:15px;line-height:1.55;margin-top:4px}
   b {color:var(--ink)}
-  .verdict {display:flex;align-items:flex-start;gap:15px;margin-top:6px;padding:16px 18px;border:1px solid #375465;border-radius:14px;background:#18313e}
+  .verdict {display:flex;align-items:flex-start;gap:var(--gap)}
   .verdict svg {flex:none;color:#94dce6}
-  .verdict h3 {color:#bceaf4}
-  .metrics {display:grid;grid-template-columns:repeat(4,1fr);margin:23px 0}
+  .verdict h3 {color:#bceaf4;font-size:18px}
+  .metrics {display:grid;grid-template-columns:repeat(4,1fr);margin:var(--gap) 0}
   .metrics div {border-left:1px solid var(--line);padding-left:clamp(10px,2.4cqw,26px)}
   .metrics div:first-child {padding:0;border:0}
   .metrics span,.metrics p {color:var(--mute);font-size:13px}
   .metrics strong {display:block;font-size:clamp(22px,3cqw,32px);font-weight:600;letter-spacing:-.035em;margin-top:3px}
   .metrics div:first-child strong,.quick button,.reset {color:var(--mint)}
   .metrics small {font-size:.64em;margin-left:.15em}
-  .compare {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(325px,1fr);gap:14px}
-  .graph,.groups,.detail,.sensitivity {padding:17px 19px;background:#0c1925;border:1px solid var(--line);border-radius:15px;min-width:0}
-  .sensitivity {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:14px}
+  .compare {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(325px,1fr);gap:var(--gap)}
+  .sensitivity {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
   .sensitivity div:first-child {flex:1 1 340px}
   .sensitivity div:last-child {display:flex;gap:5px;flex:1 1 225px;max-width:350px}
   .sensitivity button {flex:1;border:1px solid var(--line);padding:6px 3px;font-size:13px}
   .sensitivity button b {display:block;font-size:15px;margin-top:4px}
   .graph p {margin-bottom:8px}
-  .chosen {background:#192d3e;justify-content:center;gap:6px 20px;min-height:44px;border-radius:10px;padding:8px}
+  .chosen {background:#0b191f;justify-content:center;gap:6px 20px;min-height:44px;border-radius:10px;padding:8px}
   .chosen b,.hours b {color:var(--mint)}
-  .groups {padding-top:9px}
   .reset,.quick button {font-size:13px;padding:0 7px}
   label {font-size:14px;color:var(--mute);margin-top:5px}
   label b {font-size:18px}
-  input {display:block;width:100%;margin:0;accent-color:#54e4c4;height:34px;cursor:pointer}
+  input {display:block;width:100%;margin:0;accent-color:#87e8cb;height:44px;cursor:pointer}
   .complete {min-height:44px;justify-content:start;flex-wrap:nowrap;cursor:pointer;width:fit-content}
   .complete input {width:17px;height:17px;flex:none}
   .range {font-size:12px;color:var(--mute);margin-top:-3px}
@@ -234,47 +262,46 @@
   .group.upper b,.group.upper strong {color:var(--purple)}
   .group b:before {content:'';display:inline-block;background:currentColor;border-radius:50%;width:9px;height:9px;margin-right:8px}
   .delta {margin:12px 0 6px}
-  .detail {margin:14px 0 18px;padding-top:10px}
-  .date {justify-content:start;margin:5px 0 12px}
+  .current-night {display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0}
+  .current-night span {margin-left:auto;color:var(--mute)}
+  .current-night span b {color:var(--mint)}
+  .date {justify-content:start;min-width:0}
+  .night-time {margin:4px 0 14px}
   .date button {font-size:24px;width:44px}
-  select {min-width:0;max-width:100%;background:#162e3e}
-  .date p {margin:0 0 0 6px}
+  select {min-width:0;max-width:100%;background:#19333e}
   .hours {display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:7px}
-  .hours div {padding:10px 4px;display:grid;align-content:start;text-align:center;gap:3px;background:#162939;color:var(--mute);font-size:13px;border-radius:10px}
+  .hours div {padding:10px 4px;display:grid;align-content:start;text-align:center;gap:3px;background:#152e38;color:var(--mute);font-size:13px;border-radius:10px}
   .hours b {font-size:17px}
   .hours span:last-of-type {color:var(--purple)}
   .hours .unused {background:#101f2a;border:1px dashed #476074}
   .unused b,.unused span:last-of-type {color:var(--mute)}
   .prior {margin-top:14px}
-  details {border-top:1px solid var(--line)}
-  summary {cursor:pointer;font-weight:600;line-height:1.45;padding:15px 0;font-size:14px}
+  details {padding-block:3px}
+  summary {cursor:pointer;font-weight:600;line-height:1.45;padding:15px 0;font-size:15px}
   details p {max-width:85ch;padding-bottom:12px}
-  @media(max-width:660px){.analysis {padding:16px 13px 4px}}
   @container(max-width:800px){
     .compare {grid-template-columns:minmax(0,1fr)}
     .metrics {grid-template-columns:repeat(2,1fr);gap:14px 0}
     .metrics div:nth-child(odd) {border:0;padding:0}
-    .graph,.groups,.detail {padding-inline:12px}
     .hours {grid-template-columns:repeat(4,1fr)}
     .quick {justify-content:flex-start}
   }
   @container(max-width:500px){
-    .verdict {padding:12px;margin-top:14px}
     .verdict svg {display:none}
-    .metrics p {display:none}
+    .metrics p {font-size:12px}
     .metrics {margin:16px 0}
     .metrics strong {font-size:21px}
     .metrics span {font-size:12px}
     .switch {width:100%;flex-wrap:nowrap}
-    .switch button {padding:0 6px;flex:1;font-size:13px}
+    .switch button {padding:0 2px;flex:1;font-size:13px}
     .chosen {gap:4px 10px;font-size:14px}
     .hours {grid-template-columns:repeat(3,1fr)}
-    .date {gap:4px}
-    .date p {margin:6px 0 0}
-    .date select {flex:1;padding:0 4px}
+    .date {gap:4px;width:100%;flex-wrap:nowrap}
+    .current-night span {margin-left:0;font-size:14px}
+    .date select {flex:1;padding:0 4px;font-size:13px}
     .between {gap:2px}
     .quick button {padding:0 4px}
-    .graph,.groups,.detail {padding-inline:10px}
+    .coverage {padding-bottom:4px;font-size:12px}
   }
-  @container(max-width:300px){.hours {grid-template-columns:repeat(2,1fr)}.metrics strong {font-size:19px}}
+  @container(max-width:330px){.hours {grid-template-columns:repeat(2,1fr)}.metrics strong {font-size:19px}}
 </style>

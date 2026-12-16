@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fromDashboard, shift, summarize, windowPoints} from '../frontend/src/pulseOx/model.ts';
+import {fromDashboard, profileDays, shift, summarize, windowPoints} from '../frontend/src/pulseOx/model.ts';
 
 const end = '2026-03-30';
 const point = (spo2, date = end, elevation = null) => ({date, spo2, elevation});
@@ -86,4 +86,15 @@ test('duplicates cannot overweight a date, conflicting values leave a gap', () =
   assert.equal(summarize(windowPoints({end, days, hours: []}, 7)).mean, 95);
   days.push(point(92), point(97));
   assert.equal(windowPoints({end, days, hours: []}, 7).at(-1).spo2, null);
+});
+
+test('daily view retains elevation-only profiles and preserves dashboard averages', () => {
+  const day = shift(end,-1);
+  const days = [point(97, day)];
+  const profiles = [
+    {date:day,average:96,hours:[{samples:[[0,100],[6,140]]}]},
+    {date:end,average:null,hours:[{samples:[[0,-3],[6,3]]}]}
+  ];
+  assert.deepEqual(profileDays(days,profiles), [point(97,day,120),point(null,end,0)]);
+  assert.deepEqual(days,[point(97,day)]);
 });
