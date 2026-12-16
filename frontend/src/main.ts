@@ -209,6 +209,16 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     const {default: component} = await import('./analytics/MyPerformance.svelte');
     return target => mount(component, {target});
   });
+  mountOnOpen('performance', 'training-readiness-root', async () => {
+    if (import.meta.env.MODE === 'readiness') {
+      const [{default: component}, {archive}] = await Promise.all([
+        import('./readiness/TrainingReadiness.svelte'), import('./readiness/source')
+      ]);
+      return target => mount(component, {target, props: {archive}});
+    }
+    const {default: component} = await import('./readiness/LiveReadiness.svelte');
+    return target => mount(component, {target});
+  });
   mountOnOpen('performance', 'hill-score-root', async () => {
     const {default: component} = await import('./analytics/HillLive.svelte');
     return target => mount(component, {target});

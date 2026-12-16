@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "preview:readiness": "node scripts/build-readiness-preview.mjs",
+    "preview:garmin": "py -3.14 scripts/readiness_snapshot.py && node scripts/build-readiness-preview.mjs --garmin",
+    "preview:intelligence": "py -3.14 -m scripts.readiness_intelligence && node scripts/build-readiness-preview.mjs --intelligence",
+    "preview:research": "py -3.14 -m scripts.readiness_intelligence --research && node scripts/build-readiness-preview.mjs --research",
     "preview:economy": "node scripts/build-economy-preview.mjs",
     "preview:economy:personal": "py -3.14 -m scripts.personal_economy",
     "preview:health": "node scripts/build-health-preview.mjs",
