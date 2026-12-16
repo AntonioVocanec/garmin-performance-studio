@@ -344,7 +344,7 @@ export function evidenceFor(report:EvidenceReport,f:EvidenceFilters,weather:Reco
 
  // WebKit can move the scroll container back to the initial fragment while
  // a mouse button is down. Only recover a stationary press lost to that jump.
-export function guardPress(panel:HTMLElement){
+export function guardPress(panel:HTMLElement, minimumScroll?:number){
   let pending:AbortController|undefined;
   function down(e:PointerEvent){
    pending?.abort();
@@ -366,7 +366,7 @@ export function guardPress(panel:HTMLElement){
      cancel();
      if(end.pointerId!==e.pointerId||end.button!==0||moved(end)||location.hash!==hash||
         button.contains(end.target as Node)||!button.isConnected||!button.getClientRects().length||
-        Math.abs(root.scrollTop-top)<button.offsetHeight)return;
+        Math.abs(root.scrollTop-top)<(minimumScroll ?? button.offsetHeight))return;
      // A genuine wheel or drag has already cancelled this listener.
      root.scrollTo({top,behavior:'instant'});
      const hit=document.elementFromPoint(end.clientX,end.clientY);

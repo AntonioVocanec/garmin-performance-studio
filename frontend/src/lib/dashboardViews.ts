@@ -75,6 +75,7 @@ const views: Array<{
       { id: "run-analysis", label: "Analiza trčanja" },
       { id: "running-economy", label: "Running Economy" },
       { id: "my-performance", label: "Moja izvedba" },
+      { id: "health-status", label: "Health Status" },
       { id: "training-load", label: "Opterećenje" },
       { id: "running-comparison", label: "Usporedbe" },
       { id: "training-trends", label: "Trendovi", items: ["weekly-plan-disclosure", "performance-trends-disclosure"] },
@@ -726,7 +727,7 @@ export function initializeDashboardViews(): void {
     if (event.isTrusted && event.target instanceof Element && event.target.closest("summary,button,input,select,textarea")) noteUserScroll();
   });
   // A late dashboard refresh must not pull the form away between press and release.
-  for (const id of ["my-performance-root", "run-analysis-root", "running-economy-root"]) {
+  for (const id of ["my-performance-root", "run-analysis-root", "running-economy-root", "health-status-root"]) {
     const report = document.getElementById(id);
     report?.addEventListener("pointerdown", noteUserScroll, {passive:true});
     report?.addEventListener("focusin", noteUserScroll);
@@ -936,8 +937,18 @@ export function initializeDashboardViews(): void {
     setCurrentSection(null);
   };
   window.addEventListener("popstate", restoreLocation);
+  // The lazy chart can change the browser's scroll anchor while the tab resumes.
+  // Preserve the reader's offset within this report when it is on screen.
+  const healthPanel = document.getElementById('health-status-panel') as HTMLDetailsElement | null;
+  const healthOffset = () => {
+    if (activeView !== 'performance' || !healthPanel?.open || lastSection.get(activeView) !== '#health-status') return;
+    const report = healthPanel.getBoundingClientRect();
+    const viewport = scrollRoot.getBoundingClientRect();
+    if (report.top < viewport.bottom && report.bottom > viewport.top) return report.top - viewport.top;
+  };
   const captureView = () => ({
     view:activeView, top:scrollRoot.scrollTop, section:lastSection.get(activeView),
+    healthOffset:healthOffset(),
     details:Array.from(panels.get(activeView)!.querySelectorAll<HTMLDetailsElement>('details[id]'), el=>({id:el.id,open:el.open})),
     recoveryTab:activeView === 'overview' ? overviewPanel.querySelector<HTMLElement>('.lab-recovery-tab[aria-selected="true"]')?.id : undefined,
   });
@@ -976,6 +987,11 @@ export function initializeDashboardViews(): void {
     // Lazy modules may grow after startup. Stop following as soon as the user takes over.
     restoredViewport = true;
     const restoreTop = () => {
+      if (saved.healthOffset != null && healthPanel?.open) {
+        const shift = healthPanel.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top - saved.healthOffset;
+        if (Math.abs(shift)>1) scrollRoot.scrollTo({top:scrollRoot.scrollTop+shift,behavior:'instant'});
+        return;
+      }
       scrollRoot.scrollTo({top:saved.top,behavior:'instant'});
       if (Math.abs(scrollRoot.scrollTop-saved.top) <= 1) stopFollowingAnchor();
     };

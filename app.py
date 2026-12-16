@@ -516,6 +516,17 @@ def get_dashboard(
         raise HTTPException(status_code=exc.status or 400, detail=str(exc)) from exc
 
 
+@app.get("/api/health-status", tags=["health"])
+def get_health_status(response: Response, date_query: Annotated[date | None, Query(alias="date")] = None,
+                      force: bool = False) -> dict[str, object]:
+    response.headers["Cache-Control"] = "private, no-store"
+    today = core.iso_today()
+    target = date_query or today
+    if not date(2000, 1, 1) <= target <= today:
+        raise HTTPException(400, "Odaberi prošli ili današnji datum.")
+    return core.health_status(target, force_refresh=force)
+
+
 @app.get("/api/skin-temperature", tags=["health"])
 def get_skin_temperature(
     date_query: Annotated[str | None, Query(alias="date")] = None,

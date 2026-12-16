@@ -320,6 +320,8 @@ def _clear_limit(scope):
 
 
 def _source_ttl(key):
+    if key.startswith("garmin-health-status:latest:"):
+        return DATA_CACHE_TTL_SECONDS
     if "heartRateZones" in key or key.startswith("garmin-connect-profile:"):
         return 3600
     dates = re.findall(r"\d{4}-\d{2}-\d{2}", key)
@@ -549,7 +551,7 @@ def _get_garmin_connect_client():
             raise GarminError("Garmin Connect privremeno ograničava prijavu.", 429, _cooldown("connect-login"))
         token_path = Path(GARMIN_CONNECT_TOKEN_PATH).expanduser()
         if not (token_path / "garmin_tokens.json").is_file():
-            raise GarminError("Lokalna Garmin Connect sesija nije pronađena.")
+            raise GarminError("Lokalna Garmin Connect sesija nije pronađena.", 401)
         try:
             from garminconnect import Garmin
 
@@ -563,7 +565,7 @@ def _get_garmin_connect_client():
                 _limit("connect-login", getattr(getattr(exc, "response", None), "headers", {}).get("Retry-After"))
                 raise GarminError("Garmin Connect privremeno ograničava zahtjeve.", 429, _cooldown("connect-login")) from exc
             if "401" in message or "unauthorized" in message or "authentication" in message:
-                raise GarminError("Lokalna Garmin Connect sesija je istekla; potrebno ju je obnoviti.") from exc
+                raise GarminError("Lokalna Garmin Connect sesija je istekla; potrebno ju je obnoviti.", 401) from exc
             raise GarminError("Prijava spremljenom Garmin Connect sesijom nije uspjela.") from exc
         _garmin_connect_api = api
         return api
@@ -821,6 +823,51 @@ def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict
             return {"ok": False, "message": "Garmin Connect napredne metrike trenutačno nisu dostupne."}
 
     return cached_call(cache_key, fetch, force_refresh)
+
+
+def _health_status_week(through: date) -> dict:
+    global _garmin_connect_api
+    from garmin_health_status import normalize_days, read_week
+    api = None
+    try:
+        # Release the shared Connect client between batches so other views can load.
+        with _garmin_connect_api_lock:
+            api = _get_garmin_connect_client()
+            records = read_week(api, through)
+        return {"ok": True, "days": normalize_days(records)}
+    except Exception as exc:
+        code = getattr(getattr(exc, "response", None), "status_code", None) or getattr(exc, "status", None)
+        if code == 429 or "TooManyRequests" in type(exc).__name__:
+            return {"ok": False, "status": 429, "retryAfter": getattr(exc, "retry_after", None)
+                    or getattr(getattr(exc, "response", None), "headers", {}).get("Retry-After")}
+        if code in (401, 403) or "Authentication" in type(exc).__name__:
+            with _garmin_connect_api_lock:
+                if _garmin_connect_api is api:
+                    _garmin_connect_api = None
+            with _data_cache_lock:
+                for key in list(_data_cache):
+                    if key.startswith("garmin-health-status:"):
+                        del _data_cache[key]
+            return {"ok": False, "status": 401}
+        # Requests and GraphQL errors may contain account details. Never expose them.
+        return {"ok": False, "status": 502}
+
+
+def health_status(target: date, force_refresh: bool = False) -> dict:
+    weeks = []
+    for offset in range(0, 56, 7):
+        through = target - timedelta(days=offset)
+        period = "latest" if not offset else "archive"
+        result = cached_call(f"garmin-health-status:{period}:{through}", partial(_health_status_week, through),
+                             force_refresh and offset == 0)
+        if not result.get("ok"):
+            return {"ok": False, "status": result.get("status"), "retryAfter": result.get("retryAfter")}
+        weeks.append(result)
+    days = [row for week in reversed(weeks) for row in week["days"]]
+    stale = next((week for week in weeks if week.get("freshness") == "stale"), None)
+    return {"ok": True, "days": days, "through": target.isoformat(),
+            "fetchedAt": weeks[0]["_fetchedAt"], "stale": stale is not None,
+            "retryAfter": stale.get("retryAfter") if stale else None}
 
 
 def safe_garmin_skin_temperature_call(target: date, force_refresh: bool = False, *, days: int = 28) -> dict[str, object]:

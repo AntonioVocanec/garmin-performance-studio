@@ -1,0 +1,121 @@
+import { test, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { healthStatusPayload, mockDashboardApi } from './fixtures';
+
+test('live Health Status refreshes only when open and never uses demo readings', async ({page})=>{
+  await page.clock.install();
+  await mockDashboardApi(page);
+  const calls:string[]=[];
+  let pulse=61;
+  await page.route('**/api/health-status**',async route=>{
+    const url=new URL(route.request().url());
+    calls.push(url.searchParams.get('force')??'auto');
+    const through=url.searchParams.get('date')!;
+    if (pulse===0) return route.fulfill({json:{ok:false,status:401}});
+    await route.fulfill({json:healthStatusPayload(through,pulse)});
+  });
+  await page.goto('/#view-performance');
+  const link=page.locator('.quick-nav a[href="#health-status"]');
+  await expect(link).toBeVisible();
+  expect(calls).toEqual([]);
+  await link.click();
+  const panel=page.locator('#health-status-panel');
+  const value=panel.locator('.hs-values strong');
+  await expect(value).toHaveText('61');
+  await expect(panel.locator('.hs-examples')).toHaveCount(0);
+  await panel.getByRole('slider').press('Home');
+  await expect(panel.locator('.hs-warning')).toBeVisible();
+  pulse=62;
+  await page.clock.fastForward(302000);
+  await expect(value).toHaveText('62');
+  await expect(panel.locator('.hs-warning')).toHaveCount(0);
+  const refresh=panel.getByRole('button',{name:'Osvježi Health Status'});
+  pulse=63;
+  await refresh.click();
+  await expect(value).toHaveText('63');
+  expect(calls.at(-1)).toBe('true');
+  await panel.locator(':scope > summary').click();
+  const length=calls.length;
+  await page.clock.fastForward(302000);
+  expect(calls).toHaveLength(length);
+  pulse=0;
+  await link.click();
+  await expect(panel.locator('.hs-sync [role="status"]')).toContainText('obnoviti');
+  await expect(value).toHaveCount(0);
+  pulse=64;
+  await refresh.click();
+  await expect(value).toHaveText('64');
+});
+
+test('standalone Health Status works offline and keeps simulated changes local to one night', async ({page,context}) => {
+  execFileSync(process.execPath,['scripts/build-health-preview.mjs']);
+  await context.setOffline(true);
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', message => { if (message.type()==='error') errors.push(message.text()); });
+  page.on('request', request => { if (/^https?:/.test(request.url())) errors.push(request.url()); });
+  await page.goto(pathToFileURL(resolve('build/Health-Status.html')).href);
+  const status = page.locator('.hs-summary');
+  await expect(status).toContainText('2 odstupanja');
+  const slider = page.getByRole('slider');
+  const date = page.getByRole('combobox');
+  await page.locator('.hs-row').filter({hasText:'HRV'}).click();
+  await date.selectOption('46');
+  const last = page.locator('.hs-point').last();
+  const original = await last.getAttribute('aria-label');
+  expect(original).toContain('Ispod raspona');
+  await slider.press('Home');
+  await expect(last).toHaveAttribute('aria-label',original!);
+  await last.click();
+  await expect(date).toHaveValue('55');
+  await expect(slider).toHaveValue('44');
+  await page.locator('.hs-row').filter({hasText:'Pulse Ox'}).click();
+  await slider.press('End');
+  await expect(page.locator('.hs-chart text').first()).toHaveText('100');
+  await page.getByRole('button',{name:'Vrati'}).click();
+  await expect(slider).toHaveValue('97');
+  await page.getByRole('button',{name:'28 noći'}).click();
+  await expect(page.locator('.hs-point')).toHaveCount(28);
+  await page.getByRole('button',{name:'Djelomični podaci'}).click();
+  await expect(status).toContainText('3 od 5');
+  await expect(slider).toHaveCount(0);
+  await page.getByRole('button',{name:'Bez mjerenja',exact:true}).click();
+  await expect(status).toContainText('Bez mjerenja');
+  await page.getByRole('button',{name:'Kalibracija',exact:true}).click();
+  await expect(status).toContainText('Kalibracija');
+  await expect(status).toContainText('0 od 5');
+  await page.reload();
+  await expect(status).toContainText('2 odstupanja');
+  expect(errors).toEqual([]);
+});
+
+for (const width of [390,1366]) {
+  test('Health Status navigation, isolated date and disclosure at '+width, async ({page})=>{
+    await page.setViewportSize({width,height:800});
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await mockDashboardApi(page);
+    await page.goto('/#view-performance');
+    const original = await page.locator('#date').inputValue();
+    const link = page.locator('.quick-nav a[href="#health-status"]');
+    await link.click();
+    const panel = page.locator('#health-status-panel');
+    await expect(panel.locator('.hs-row')).toHaveCount(5);
+    await expect(panel.locator('.hs-summary')).toBeInViewport();
+    if (width>=1024) {
+      expect(await page.locator('.quick-nav-links').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    await panel.getByRole('button',{name:'Prethodna noć',exact:true}).click();
+    await expect(panel.locator('.hs-summary')).toContainText('Bez odstupanja');
+    await expect(page.locator('#date')).toHaveValue(original);
+    await panel.locator(':scope > summary').click();
+    await expect(panel.locator('.hs')).toBeHidden();
+    await link.click();
+    await expect(panel.locator('.hs')).toBeVisible();
+    await expect(panel.locator('.hs')).toHaveCount(1);
+    expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.reload();
+    await expect(panel.locator('.hs-summary')).toBeInViewport();
+  });
+}

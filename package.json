@@ -8,6 +8,7 @@
     "build": "vite build",
     "preview:economy": "node scripts/build-economy-preview.mjs",
     "preview:economy:personal": "py -3.14 -m scripts.personal_economy",
+    "preview:health": "node scripts/build-health-preview.mjs",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test:e2e": "pnpm build && playwright test",
     "icons:pwa": "node scripts/generate-pwa-icons.mjs"

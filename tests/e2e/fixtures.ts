@@ -10,6 +10,20 @@ function zagrebToday() {
   return `${parts.find((part) => part.type === "year")?.value}-${parts.find((part) => part.type === "month")?.value}-${parts.find((part) => part.type === "day")?.value}`;
 }
 
+export function healthStatusPayload(through:string, pulse=58) {
+  const reading=(value:number,low:number,high:number)=>({value,low,high,count:null,
+    status:value>high?'high':value<low?'low':'within'});
+  const days=Array.from({length:56},(_,i)=>{
+    const date=new Date(Date.parse(through)-(55-i)*86400000).toISOString().slice(0,10);
+    const heart=reading(i===55?pulse:50,43,56);
+    return {date,outliers:heart.status==='within'?0:1,readings:{
+      heart,hrv:reading(60,40,75),respiration:reading(14,12,16),
+      temperature:reading(0,-0.4,0.4),oxygen:reading(98,94,100)
+    }};
+  });
+  return {ok:true,days,through,stale:false,fetchedAt:new Date().toISOString()};
+}
+
 export function dashboardPayload(date: string) {
   const prior = "2026-10-30";
   const target = new Date(`${date}T12:00:00Z`);
@@ -393,6 +407,10 @@ export async function mockDashboardApi(page: import("@playwright/test").Page, op
   }));
   const activityRpes = new Map<string, Record<string, unknown>>();
 
+  await page.route("**/api/health-status**", async route=>{
+    const date=new URL(route.request().url()).searchParams.get('date') || zagrebToday();
+    await route.fulfill({json:healthStatusPayload(date)});
+  });
   await page.route("**/api/dashboard**", async (route) => {
     const url = new URL(route.request().url());
     const date = url.searchParams.get("date") || "2026-10-31";

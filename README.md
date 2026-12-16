@@ -6,6 +6,7 @@ Garmin Performance Studio je lokalna web-aplikacija za pregled zdravlja, trening
 
 - [**Pregled V1.1**](PREGLED_V1.md) prikazuje dnevni sažetak, plan i izvedbu, kalendar, oporavak, prognozu i procijenjeni gubitak znojem iz Garminovih aktivnosti. [Revizija](PREGLED_V1_REVIZIJA.md) i [zadaci](PREGLED_V1_TODO.md) prate aktualno izdanje.
 - **Trening & Load** prikazuje aktivnosti, opterećenje, kalendar, trendove i detalje odabranih aktivnosti.
+- [**Health Status**](HEALTH_STATUS.md) u kartici Trening & Load prikazuje pet noćnih pokazatelja, osobne granice i odstupanja iz Garmin Connecta. Dok je alat otvoren, najnoviji se tjedan provjerava svakih pet minuta.
 - **Prehrana** povezuje dnevnik, recepte, planiranje obroka, pripremu, zalihe i kupovinu. USDA pretraga i AI prijedlozi recepata opcionalni su.
 - **Laboratorij** sadrži nalaze, EKG i analizu učitanih nalaza uz potvrdu.
 

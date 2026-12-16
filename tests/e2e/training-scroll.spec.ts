@@ -4,15 +4,15 @@ import { mockDashboardApi } from './fixtures';
 for (const [width,height] of [[390,844],[1366,768]]) {
   test('training tabs follow continuous scrolling in both directions at '+width, async ({page}) => {
     // Two full sweeps at 24 px per wheel event wait two animation frames per step.
-    // On narrow layouts the frame waits alone can use the default 30-second budget.
-    test.setTimeout(60_000);
+    // The full mobile stack now takes over a minute at 24 px per step on slower machines.
+    test.setTimeout(width < 600 ? 120_000 : 60_000);
     await page.setViewportSize({width,height});
     await page.emulateMedia({reducedMotion:'reduce'});
     await mockDashboardApi(page);
     await page.goto('/#view-performance');
     const root=page.locator('#app-content');
     const active=page.locator('.quick-nav-links a[aria-current="location"]');
-    const tabs=['Plan','Aktivnosti','Analiza trčanja','Opterećenje','Usporedbe','Trendovi','Oprema'];
+    const tabs=['Plan','Aktivnosti','Analiza trčanja','Running Economy','Moja izvedba','Health Status','Opterećenje','Usporedbe','Trendovi','Oprema'];
     const chart=page.locator('#garmin-vo2max-chart canvas').first();
     await chart.scrollIntoViewIfNeeded();
     await chart.hover();
