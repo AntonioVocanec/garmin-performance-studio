@@ -1,0 +1,30 @@
+{
+  "releaseId": "GPS-20261216-run-recovery-01",
+  "verifiedAt": "2026-12-16T12:18:45.044420+01:00",
+  "filesPerOrigin": 186,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6238,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 0,
+  "previousRouteCount": 160,
+  "currentRouteCount": 160,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "caae114711cdc5b545d55ac4bbaf0d9dbec50d2c",
+  "tests": {
+    "runPythonPassed": 375,
+    "archiveRecoveryVerified": true,
+    "unchangedFrontend": true,
+    "physicalDevicesTested": false,
+    "productionFirstPass": 2,
+    "productionRetriedPassed": 1
+  }
+}
