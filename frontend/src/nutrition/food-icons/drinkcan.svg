@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="can">
+      <stop stop-color="#D82E56"/><stop offset=".25" stop-color="#FF7564"/>
+      <stop offset=".58" stop-color="#FF484E"/><stop offset="1" stop-color="#BA1549"/>
+    </linearGradient>
+    <linearGradient id="rim"><stop stop-color="#8FA2C4"/><stop offset=".36" stop-color="#FFF"/><stop offset="1" stop-color="#A9B6D7"/></linearGradient>
+  </defs>
+  <rect x="8" y="25" width="16" height="5" rx="2" fill="url(#rim)"/>
+  <path fill="url(#can)" d="M8 4h16l1.5 3v19Q25 29 16 29T6.5 26V7Z"/>
+  <path fill="#FFF2DC" d="M6.5 22C13 13 19 20 25.5 9v5C19 23 14 16 6.5 25Z"/>
+  <path fill="#FFB23B" d="M6.5 26C13 18 20 24 25.5 15v2.5C20 25 14 20 7 27Z"/>
+  <g fill="#FFF"><circle cx="13" cy="12" r="2"/><circle cx="18" cy="9" r="1"/><circle cx="18" cy="13" r="1.25"/></g>
+  <ellipse cx="16" cy="4.3" rx="8.6" ry="2.6" fill="url(#rim)"/>
+  <ellipse cx="16" cy="4" rx="7.5" ry="1.65" fill="#CBD5E4"/>
+  <ellipse cx="13" cy="4" rx="2.6" ry="1.1" fill="#576684"/>
+  <rect x="15" y="3" width="5.5" height="2" rx="1" fill="white"/>
+</svg>

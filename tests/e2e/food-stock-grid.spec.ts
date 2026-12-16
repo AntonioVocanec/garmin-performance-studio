@@ -189,8 +189,8 @@ test('removing the last receipt preserves the catalog row and returns focus to t
 
 test('stock and consumption share local food illustrations and the shopping selection at narrow widths', async ({page},info) => {
   await mockDashboardApi(page);
-  const names = ['BUTTER','Berries','Češnjak','NamirnicaDugogNazivaBezRazmaka','Peanut butter','Maslac od kikirikija'];
-  const expected = ['butter','blueberries','garlic','package','jar','jar'];
+  const names = ['BUTTER','Berries','XIXO Tutti fruity','Energetsko piće','Peanut butter','Maslac od kikirikija','Češnjak','NamirnicaDugogNazivaBezRazmaka','Gazirano piće','Limenka tune'];
+  const expected = ['butter','blueberries','drinkcan','energycan','jar','jar','garlic','package','soda','fish'];
   const foods = names.map((name,i)=>({name,id:'f'+i,unit:'g',minimumQuantity:'0'}));
   const lots = foods.map((food,i)=>({...food,food_id:food.id,id:'lot'+i,version:1,location:'fridge',
     quantity:'230.833',availableQuantity:'230.833',receivedOn:'2026-11-07',dateKnown:true}));
@@ -219,7 +219,7 @@ test('stock and consumption share local food illustrations and the shopping sele
     await expect(scope).toBeVisible();
     await expect(page.locator('main.shell > footer.footer')).toHaveCount(0);
     const icons=scope.locator('img');
-    const count=scope===list?6:4;
+    const count=scope===list?names.length:4;
     await expect(icons).toHaveCount(count);
     for(let i=0;i<count;i++){
       const icon=icons.nth(i);
@@ -245,6 +245,8 @@ test('diary identifies USDA food names, and a local catalogue correction persist
   const foods=[
     ['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D','milk'],
     ['Banana, raw','banana'], ['Yogurt, Greek, low fat milk, plain','yogurt'], ['WHOLE MILK','milk'],
+    ['XIXO Tutti fruity','drinkcan'], ['XIXO Tutti-Frutti 250 ml','drinkcan'], ['Limenka','drinkcan'],
+    ['Energy Drink','energycan'], ['Baking soda','package'], ['Mineralna voda','water'],
     ['Grčki jogurt','yogurt'],['SUGAR','sugar'],['Testna posebnost','package'],
   ];
   for (const [name] of foods) {
@@ -273,10 +275,20 @@ test('diary identifies USDA food names, and a local catalogue correction persist
   const opener=page.getByRole('button',{name:'Odaberi ikonu · Testna posebnost'});
   await opener.click();
   const picker=page.getByRole('dialog',{name:'Ikona namirnice'});
-  await expect(picker.locator('img')).toHaveCount(84);
+  await expect(picker.locator('img')).toHaveCount(87);
   const icons=await picker.locator('img').evaluateAll(nodes=>nodes.map(img=>img.getAttribute('src')));
-  expect(new Set(icons).size).toBe(84);
+  expect(new Set(icons).size).toBe(87);
   expect(icons.every(url=>url?.includes('.svg'))).toBe(true);
+  for (const term of ['limenka','xixo','pice']) {
+    await picker.getByLabel('Pronađi ikonu').fill(term);
+    await expect(picker.getByRole('button',{name:'Limenka pića'})).toBeVisible();
+  }
+  await picker.getByRole('button',{name:'Limenka pića'}).click();
+  await expect(opener.locator('img')).toHaveAttribute('src',/drinkcan-/);
+  await opener.click();
+  await picker.getByRole('button',{name:'Vrati automatski odabir'}).click();
+  await expect(opener.locator('img')).toHaveAttribute('src',/package-/);
+  await opener.click();
   await picker.getByLabel('Pronađi ikonu').fill('cesnjak');
   await picker.getByRole('button',{name:'Češnjak'}).click();
   await expect(opener).toBeFocused();

@@ -1,7 +1,7 @@
 <script lang="ts">
   import FoodIcon from './FoodIcon.svelte';
   import {normalizeSearchText} from '../lib/foodSearch';
-  import {chooseFoodIcon,foodIcon,foodIconChoices,foodOverrides} from './foodIcons';
+  import {chooseFoodIcon,foodIcon,foodIconChoices,foodOverrides,foodIconSearch} from './foodIcons';
   import SupplementDialog from './SupplementDialog.svelte';
 
   let {name}:{name:string}=$props();
@@ -9,7 +9,7 @@
   let search=$state('');
   let error=$state(false);
   const selected=$derived(foodIcon(name,$foodOverrides));
-  const results=$derived(foodIconChoices.filter(item=>normalizeSearchText(item.label+' '+item.id).includes(normalizeSearchText(search))));
+  const results=$derived(foodIconChoices.filter(item=>foodIconSearch(item).includes(normalizeSearchText(search))));
   function select(id:string|null){
     try {
       chooseFoodIcon(name,id);

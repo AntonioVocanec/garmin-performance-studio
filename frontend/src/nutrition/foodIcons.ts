@@ -3,7 +3,7 @@ import {writable} from 'svelte/store';
 import {recipeIcon, recipeIconGroups} from './recipeIcons';
 
 // Microsoft Fluent Emoji Color, same revision and licence as recipeIcons.ts,
-// plus original yogurt, oil, spice, sugar and tofu illustrations.
+// plus original yogurt, oil, spice, sugar, tofu and beverage illustrations.
 // Loaded as local URLs, so only illustrations used by visible rows are downloaded.
 const images = import.meta.glob<string>('./food-icons/*.svg', {
   eager: true, import: 'default', query: '?url&no-inline',
@@ -16,7 +16,10 @@ const aliases: Record<string, string> = {
   yogurt: 'jogurt|grčki jogurt|greek yogurt|yoghurt|skyr|kiselo mlijeko',
   sugar: 'sugars|šećer|šećeri|brown sugar|vanilin šećer', oil: 'ulje|olive oil|maslinovo ulje|suncokretovo ulje',
   spice: 'spices|black pepper|crni papar|papar|začin|začini|chili powder|cimet|cinnamon|garlic powder|kumin',
-  wine: 'vino|mirin|cooking wine', water: 'voda|mineralna voda', drink: 'napitak|energy drink|shake|whey protein',
+  wine: 'vino|mirin|cooking wine', water: 'voda|mineralna voda', drink: 'napitak|piće|bezalkoholno piće|shake|whey protein|smoothie',
+  drinkcan: 'xixo tutti fruity|xixo tutti frutti|xixo tutti fruty|limenka pića|piće u limenci|limenka soka|sok u limenci|cola limenka|cola u limenci|soda can|drink can|can of soda',
+  energycan: 'energetsko piće|energetski napitak|energy drink|energy drinks',
+  soda: 'gazirano piće|gazirani sok|soft drink|soda pop|cola|limunada|lemonade',
   pie: 'pita', icecream: 'ice cream|sladoled', donut: 'doughnut|krafna|krafne', chili: 'čili|chilli|hot pepper',
   flatbread: 'tortilja|tortilla|lepinja', cracker: 'crackers|krekeri|kreker|tortilla chips',
   herb: 'začinsko bilje|cilantro|oregano|peršin|bosiljak|basil|parsley|korijander',
@@ -26,7 +29,7 @@ const aliases: Record<string, string> = {
   rice: 'riža|riže', cookie: 'keksi|gingerbread cookie', bowl: 'kaša|porridge|muesli|musli', bread: 'kruh|toast|tost',
   pasta: 'tjestenina|špageti|spaghetti|makaroni|penne', beans: 'grah|leća|lentils|slanutak|chickpeas|grahorice',
   peas: 'grašak|green peas|edamame|mahune', yam: 'batat|sweet potato|sweet potatoes',
-  fish: 'riba|losos|salmon|tuna|bakalar|sardine|pastrva|trout', chicken: 'piletina|pileća|pileći|puretina|turkey',
+  fish: 'tune|tunjevine|tunjevina|riba|losos|salmon|tuna|bakalar|sardine|pastrva|trout', chicken: 'piletina|pileća|pileći|puretina|turkey',
   meat: 'veal|salami|salama|meso|govedina|junetina|svinjetina|odrezak|steak|pork|beef|teletina', bacon: 'slanina|panceta',
   olive: 'maslina|masline|olives', peanuts: 'kikiriki|peanut|nuts|bademi|almonds|orasi|walnuts|lješnjaci|pistachio|cashews|orašasti plodovi', honey: 'med',
   blueberries: 'borovnica|bobice|berries|blueberry|šumsko voće|bobičasto voće', strawberry: 'jagode|strawberries',
@@ -42,6 +45,7 @@ const aliases: Record<string, string> = {
 };
 
 const extraLabels:Record<string,string> = {
+  drinkcan:'Limenka pića', energycan:'Energetsko piće', soda:'Gazirano piće',
   bacon:'Slanina', bento:'Gotovo jelo', cherries:'Trešnje', chili:'Čili', coconut:'Kokos', corn:'Kukuruz',
   cracker:'Kreker', donut:'Krafna', drink:'Napitak', eggplant:'Patlidžan', flatbread:'Lepinja',
   garlic:'Češnjak', ginger:'Đumbir', grain:'Žitarice', greens:'Lisnato povrće', herb:'Začinsko bilje',
@@ -58,7 +62,7 @@ for (const {icons} of recipeIconGroups) {
   }
 }
 for (const [id,names] of Object.entries(aliases)) {
-  byName.set(id,id);
+  if(id!=='soda')byName.set(id,id); // Baking soda is unrelated to soft drinks.
   for (const name of names.split('|')) byName.set(normalizeSearchText(name),id);
 }
 
@@ -70,8 +74,14 @@ export const foodIconChoices = [
 ].sort((a,b)=>a.label.localeCompare(b.label,'hr'));
 const choices = new Map(foodIconChoices.map(choice=>[choice.id,choice]));
 
+// Search aliases also make the manual picker useful for brand and packaging terms.
+export function foodIconSearch(item:{id:string;label:string}) {
+  return normalizeSearchText([item.label,item.id,aliases[item.id]].join(' '));
+}
+
 export function automaticIcon(name:string) {
   const normalized=normalizeSearchText(name);
+  if(normalized==='soda')return 'soda';
   if(normalized==='greek')return 'yogurt';
   const words = normalized.split(' ');
   // Compound names take precedence over individual words, e.g. peanut butter.
@@ -81,7 +91,7 @@ export function automaticIcon(name:string) {
       if (id) return id;
     }
   }
-  return 'package';
+  return words.includes('limenka') ? 'drinkcan' : 'package';
 }
 
 // Diary snapshots, receipts and reports share the food name even when an ID is absent.
