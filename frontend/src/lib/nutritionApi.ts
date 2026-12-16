@@ -23,6 +23,7 @@ export interface UsdaHit {
 export type CarbEvidence={kind:'survey'}|{kind:'us_label';gtin:string;serving:string;unit:'g'|'ml';total:string};
 export interface UsdaDraft {microAliases?:Record<string,string>;carbEvidence?:CarbEvidence;declaredNutrients?:Nutrients;usdaReference?:Food['usdaReference'];sourceId:string;source:string;nutrients:Nutrients;micronutrients:Record<string,{value:string;unit:string}>;nutritionData:NutritionData & {usda:UsdaSource}}
 export interface ScannedNutritionLabel {
+  productName?:string;labelIcon?:string;
   warnings?:Record<string,string>;
   addedSugarsLine?:string;
   basis:'100g'|'100ml';
@@ -39,6 +40,7 @@ export interface ReferenceMatch {
   items:{name:string;value:string;unit:string}[]; checkedAt:string;
 }
 export interface NutritionData {
+  labelIcon?:string;
   fieldOrigins?:Record<string,'manual'|'scan'|'retained'|'usda'>;
   acceptedReference?:ReferenceMatch;
   labelPhotoVersion?:string;usda?:UsdaSource;openFoodFacts?:{name:string;brand:string;code:string};schemaVersion?:number;basis?:string;carbDefinition?:string;energyMethod?:string;originalValues?:{nutrientId:string;value:string|null;unit:string;name?:string}[]}
@@ -156,7 +158,7 @@ export interface MicroGap {
   name:string; missing:string[]; fdcId?:string;
   referenceId?:number; estimates?:Record<string,string>;
 }
-export interface Entry {microGaps?:MicroGap[];macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
+export interface Entry {microGaps?:MicroGap[];macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;provenance?:{nutritionData?:NutritionData};photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {usdaRefs?:number[];key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
 export interface Diary extends NutritionComparison {
   supplementsReopened?:number;
@@ -299,5 +301,5 @@ export const locationLabels:Record<string,string>={pantry:'Smočnica',fridge:'Hl
 export interface ConsumptionReport {
   start: string;
   end: string;
-  items: { foodId: string; name: string; unit: string; quantity: string; lastUsed: string }[];
+  items: { foodId: string; name: string; unit: string; quantity: string; lastUsed: string; labelIcon?:string }[];
 }

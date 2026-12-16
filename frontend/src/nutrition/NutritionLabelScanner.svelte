@@ -71,7 +71,7 @@
 
 <section class="nutrition-form" aria-label="Skeniraj nutritivnu deklaraciju">
  {#if product}<strong>{product}</strong>{/if}
- <p>Snimi cijelu nutritivnu tablicu s oznakom <strong>100 g</strong>, <strong>100 ml</strong> ili veličinom porcije u gramima ili mililitrima.</p>
+ <p>Snimi cijelu nutritivnu tablicu s oznakom <strong>100 g</strong>, <strong>100 ml</strong> ili veličinom porcije u gramima ili mililitrima. Za odabir ikone pića uključi i naziv ako tablica ostaje čitljiva.</p>
  <PhotoSourceActions label="Odaberi fotografiju deklaracije" onpick={choose} disabled={loading||preparing}/>
  {#if preview}
    <img src={preview} alt="Nutritivna deklaracija prije slanja"/>

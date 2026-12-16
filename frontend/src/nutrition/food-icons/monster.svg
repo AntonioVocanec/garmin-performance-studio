@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="can">
+      <stop stop-color="#111820"/><stop offset=".18" stop-color="#3b4346"/>
+      <stop offset=".4" stop-color="#161b20"/><stop offset=".8" stop-color="#050809"/><stop offset="1" stop-color="#303c40"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#849396"/><stop offset=".28" stop-color="#f2ffff"/>
+      <stop offset=".73" stop-color="#99a9b0"/><stop offset="1" stop-color="#dee9e9"/>
+    </linearGradient>
+    <linearGradient id="lime" x2="0" y2="1">
+      <stop stop-color="#d6ff4c"/><stop offset=".56" stop-color="#87fa0c"/><stop offset="1" stop-color="#4abb05"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#can)" stroke="#778586" stroke-width=".6" d="M8.2 2h15.6l.1 1.4 1 1.7v22.4l-1.6 2.4H8.7l-1.6-2.4V5.1l1-1.7z"/>
+  <rect x="7.6" y="1" width="16.8" height="1.8" rx=".9" fill="url(#rim)"/>
+  <rect x="8.1" y="29" width="15.8" height="1.9" rx=".9" fill="url(#rim)"/>
+  <path fill="url(#lime)" d="m9 7 3.8 1.4.4 2.7-.5 1.3.8 1.3-.3 2.3.6 4.7-1.6-1.6-1.4-5.8.2-1.3zm4.4.9 1.4-1.2L17.3 8l-.4 3.1.5 2.2-.5 2 .3 1.8-.9 6.6-1.4-5.2.3-2.1-.9-3.1.3-2.4zM18 8.7l4.8-2.4-.7 3.7-1.2 2.4.3 1.6-1 1.7-.9 3.9-1.6 1.5.8-6-.4-1.5.8-3.1z"/>
+  <path stroke="#b3f84f" stroke-linecap="round" d="M11 25.8h10"/>
+</svg>

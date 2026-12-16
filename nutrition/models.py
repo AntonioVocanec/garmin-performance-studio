@@ -154,6 +154,7 @@ class Profile(Input):
 
 class Food(Input):
     fieldOrigins: dict[str, Literal['manual','scan','usda']] | None = Field(default=None, max_length=60)
+    labelIcon: Literal['monster','energycan','drinkcan','soda','drink','water','juice','milk','tea','coffee'] | None = None
     labelPhoto: str | None = Field(None, min_length=1, max_length=1398104, repr=False)
     name: str = Field(min_length=1, max_length=150)
     state: Literal['raw', 'cooked', 'dry', 'label'] = 'label'

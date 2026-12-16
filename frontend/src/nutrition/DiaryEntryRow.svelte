@@ -71,7 +71,7 @@
     oncontextmenu={contextMenu}>
     <span class="item-icon" aria-hidden="true">
       {#if entry.nutrients.sourceKind==='food'}
-        <FoodIcon name={entry.name}/>
+        <FoodIcon name={entry.name} labelIcon={entry.nutrients.provenance?.nutritionData?.labelIcon}/>
       {:else}
         {icons[entry.nutrients.sourceKind??'']??'🍽️'}
       {/if}

@@ -7,9 +7,9 @@ from nutrition.normalization import comparison
 from nutrition.repository import DomainError
 
 
-def scan(*, basis='100g', definition='eu_available', line=None, energy=None, micros=(),
+def scan(*, product=None, beverage=None, packaging=None, basis='100g', definition='eu_available', line=None, energy=None, micros=(),
          salt=None, sodium=None, **values):
-    draft = LabelDraft(
+    draft = LabelDraft(productName=product, beverage=beverage, packaging=packaging,
         basis=basis, carbDefinition=definition, addedSugarsLine=line, energyLine=energy,
         nutrients=dict.fromkeys(LabelValues.model_fields) | values,
         saltGrams=salt and salt[0], saltLine=salt and salt[1],
@@ -92,3 +92,25 @@ class LabelReviewTests(unittest.TestCase):
         with self.assertRaises(DomainError):
             scan(kcal=250,energy='250 kJ',addedSugars=5)
         self.assertIsNone(scan(fat=0, protein=0.0001)['nutrients']['protein'])
+
+
+class BeverageLabelTests(unittest.TestCase):
+    def test_icon_requires_beverage_evidence_and_brand(self):
+        for product, beverage, container, expected in [
+            ('Monster Energy Ultra', 'energy_drink', 'can', 'monster'),
+            ('MONSTER Mango Loco', 'energy_drink', None, 'monster'),
+            ('Cookie Monster', None, None, None),
+            ('Tuna', None, 'can', None),
+            ('Monsterish', 'energy_drink', None, 'energycan'),
+            (None, 'energy_drink', 'can', 'energycan'),
+            (None, 'other', 'can', 'drinkcan'),
+            (None, 'soft_drink', 'bottle', 'soda'),
+            (None, None, None, None),
+        ]:
+            with self.subTest(product=product, beverage=beverage):
+                result = scan(product=product, beverage=beverage, packaging=container,
+                              basis='100ml', carbs=0, fiber=None)
+                self.assertEqual(result.get('labelIcon'), expected)
+                self.assertEqual(result.get('productName'), product)
+                self.assertEqual(result['nutrients']['carbs'], 0)
+                self.assertIsNone(result['nutrients']['fiber'])

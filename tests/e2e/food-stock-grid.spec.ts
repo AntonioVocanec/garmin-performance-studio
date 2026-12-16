@@ -245,6 +245,7 @@ test('diary identifies USDA food names, and a local catalogue correction persist
   const foods=[
     ['Milk, reduced fat, fluid, 2% milkfat, with added vitamin A and vitamin D','milk'],
     ['Banana, raw','banana'], ['Yogurt, Greek, low fat milk, plain','yogurt'], ['WHOLE MILK','milk'],
+    ['Monster Energy Ultra','monster'], ['Monster Mango Loco','monster'], ['Monster 500 ml','monster'], ['Cookie Monster','cookie'],
     ['XIXO Tutti fruity','drinkcan'], ['XIXO Tutti-Frutti 250 ml','drinkcan'], ['Limenka','drinkcan'],
     ['Energy Drink','energycan'], ['Baking soda','package'], ['Mineralna voda','water'],
     ['Grčki jogurt','yogurt'],['SUGAR','sugar'],['Testna posebnost','package'],
@@ -275,9 +276,9 @@ test('diary identifies USDA food names, and a local catalogue correction persist
   const opener=page.getByRole('button',{name:'Odaberi ikonu · Testna posebnost'});
   await opener.click();
   const picker=page.getByRole('dialog',{name:'Ikona namirnice'});
-  await expect(picker.locator('img')).toHaveCount(87);
+  await expect(picker.locator('img')).toHaveCount(88);
   const icons=await picker.locator('img').evaluateAll(nodes=>nodes.map(img=>img.getAttribute('src')));
-  expect(new Set(icons).size).toBe(87);
+  expect(new Set(icons).size).toBe(88);
   expect(icons.every(url=>url?.includes('.svg'))).toBe(true);
   for (const term of ['limenka','xixo','pice']) {
     await picker.getByLabel('Pronađi ikonu').fill(term);

@@ -182,8 +182,12 @@ class NutritionService:
             if old and metadata['basis'] != old['nutritionData'].get('basis', '100g'):
                 raise DomainError('Osnovica fotografije ne odgovara postojećoj deklaraciji.', 422)
             metadata['labelPhotoVersion'] = version_id
+            if data.get('labelIcon'):
+                metadata['labelIcon'] = data['labelIcon']
         elif old and old['nutritionData'].get('labelPhotoVersion') and data['source'] == old['source']:
             metadata['labelPhotoVersion'] = old['nutritionData']['labelPhotoVersion']
+            if old['nutritionData'].get('labelIcon'):
+                metadata['labelIcon'] = old['nutritionData']['labelIcon']
         db.execute('INSERT INTO nutrition_nutrition_versions (id,food_id,source,source_id,retrieved_at,metadata_json) VALUES (?,?,?,?,?,?)', (version_id, food_id, data['source'], data.get('sourceId'), now(), dumps(metadata)))
         if image:
             from .food_label_photos import attach
@@ -1518,6 +1522,8 @@ class NutritionService:
         start = end - timedelta(days=29)
         records = rows(db, """
             SELECT f.id AS foodId, f.name, f.unit,
+                   (SELECT json_extract(v.metadata_json, '$.labelIcon') FROM nutrition_nutrition_versions v
+                    WHERE v.food_id=f.id ORDER BY v.rowid DESC LIMIT 1) AS labelIcon,
                    SUM(-t.delta) AS quantity, MAX(t.event_date) AS lastUsed
             FROM nutrition_inventory_transactions t
             JOIN nutrition_operations o ON o.id=t.operation_id
@@ -1531,6 +1537,8 @@ class NutritionService:
             ORDER BY f.unit, quantity DESC, f.name COLLATE NOCASE, f.id
         """, (str(start), str(end)))
         for item in records:
+            if not item['labelIcon']:
+                item.pop('labelIcon')
             item['quantity'] = text(decimal(item['quantity']))
         return {'start': str(start), 'end': str(end), 'items': records}
 

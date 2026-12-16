@@ -2422,7 +2422,7 @@ class NutritionTests(unittest.TestCase):
         self.service.save_profile(Profile(effectiveDate='2026-11-14',aiDailyRequests=1,aiDailyTokens=4000).model_dump())
         core=SimpleNamespace(archive_connection=self.connection,iso_today=self.service.today,
                              ENV={},OPENAI_API_KEY='synthetic')
-        draft={'energyLine':'42 kcal','addedSugarsLine':None,'sodiumLine':None,'saltLine':'Sol 0,12 g',
+        draft={'productName':'Monster Energy Ultra','beverage':'energy_drink','packaging':'can','energyLine':'42 kcal','addedSugarsLine':None,'sodiumLine':None,'saltLine':'Sol 0,12 g',
                'basis':'100ml','carbDefinition':'eu_available','nutrients':{
             'kcal':42,'protein':None,'carbs':10.2,'fat':0,'fiber':None,
             'sugars':9.2,'addedSugars':None,'saturatedFat':0},
@@ -2437,6 +2437,10 @@ class NutritionTests(unittest.TestCase):
             wire=json.loads(provider.call_args.args[0].data)
             self.assertEqual(wire['input'][0]['content'][0]['detail'],'high')
             self.assertFalse(wire['store'])
+        self.assertEqual(scanned['productName'],'Monster Energy Ultra')
+        self.assertEqual(scanned['labelIcon'],'monster')
+        schema = wire['text']['format']['schema']
+        self.assertEqual(set(schema['properties']), set(schema['required']))
         self.assertEqual(scanned['basis'],'100ml')
         self.assertEqual(scanned['nutrients']['fat'],0)
         self.assertIsNone(scanned['nutrients']['protein'])
@@ -2453,7 +2457,7 @@ class NutritionTests(unittest.TestCase):
     def test_scanned_label_normalizes_one_serving_without_inventing_zeros(self):
         from nutrition.label_scan import LabelDraft, request_label
         def read(basis, **values):
-            result = LabelDraft(energyLine='152 kcal',addedSugarsLine=None,sodiumLine='Sodium 0 mg',saltLine=None,
+            result = LabelDraft(productName=None, beverage=None, packaging=None, energyLine='152 kcal',addedSugarsLine=None,sodiumLine='Sodium 0 mg',saltLine=None,
                 basis=basis, carbDefinition='total_including_fiber',
                 nutrients=dict(dict.fromkeys(('protein','carbs','kcal','fat','sugars','saturatedFat','addedSugars','fiber')), **values),
                 saltGrams=None, sodiumMg=0, note=None,

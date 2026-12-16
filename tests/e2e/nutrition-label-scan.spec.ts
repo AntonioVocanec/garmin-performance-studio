@@ -24,6 +24,7 @@ test('scans an unknown barcode label, reviews editable nutrition and logs the dr
     expect(route.request().headers()['x-photo-consent']).toBe('1');
     expect(route.request().postDataBuffer()?.subarray(0,2)).toEqual(Buffer.from([0xff,0xd8]));
     return route.fulfill({json:{ok:true,data:{basis:'100ml',carbDefinition:'eu_available',
+      productName:'Monster Energy Ultra',labelIcon:'monster',
       nutrients:{kcal:42,carbs:10,sugars:9,fat:0,protein:null,addedSugars:null},
       warnings:{addedSugars:'Dodani šećeri nemaju zasebno potvrđen iznos u gramima.'},
       micronutrients:{Sol:{value:0.2,unit:'g'},'Vitamin B6':{value:0.3,unit:'mg'}},note:null,
@@ -61,7 +62,8 @@ test('scans an unknown barcode label, reviews editable nutrition and logs the dr
   await read.click();
   const nameInput=meal.getByRole('textbox',{name:'Naziv',exact:true});
   await expect(nameInput).toBeFocused();
-  await expect(nameInput).toHaveValue('');
+  await expect(nameInput).toHaveValue('Monster Energy Ultra');
+  await expect(meal.locator('.scan-icon img')).toHaveAttribute('src',/monster-/);
   await expect(meal.getByLabel('Osnovica na ambalaži')).toHaveValue('100ml');
   await expect(meal.getByLabel('Inventarna jedinica')).toHaveValue('ml');
   await expect(meal.getByLabel('Masti · g na 100 ml',{exact:true})).toHaveValue('0');
@@ -94,6 +96,20 @@ test('scans an unknown barcode label, reviews editable nutrition and logs the dr
     micronutrients:expect.arrayContaining([expect.objectContaining({value:'0.75',unit:'mg'})]),
   }));
   expect(scans).toBe(1);
+  // A personal display name without a brand still keeps the scanned illustration.
+  await expect(page.getByRole('button',{name:'Detalji unosa · '+name,exact:true}).locator('img')).toHaveAttribute('src',/monster-/);
+  await page.goto('/#nutrition-catalog');
+  await page.getByRole('searchbox',{name:'Pretraži katalog'}).fill(name);
+  const trigger=page.getByRole('button',{name:'Odaberi ikonu · '+name,exact:true});
+  await expect(trigger.locator('img')).toHaveAttribute('src',/monster-/);
+  await trigger.click();
+  const picker=page.getByRole('dialog',{name:'Ikona namirnice'});
+  await picker.getByLabel('Pronađi ikonu').fill('voda');
+  await picker.getByRole('button',{name:'Voda',exact:true}).click();
+  await expect(trigger.locator('img')).toHaveAttribute('src',/water-/);
+  await trigger.click();
+  await picker.getByRole('button',{name:'Vrati automatski odabir'}).click();
+  await expect(trigger.locator('img')).toHaveAttribute('src',/monster-/);
 });
 
 
@@ -184,7 +200,7 @@ test.describe('mobile camera in catalog',()=>{
     let count=0;
     await page.route('**/api/nutrition/ai/nutrition-label',route=>{
       count++;
-      return route.fulfill({json:{ok:true,data:{basis:'100ml',carbDefinition:'eu_available',nutrients:{carbs:5,fiber:0},micronutrients:{},note:null}}});
+      return route.fulfill({json:{ok:true,data:{basis:'100ml',productName:'Monster Energy Original',labelIcon:'monster',carbDefinition:'eu_available',nutrients:{carbs:5,fiber:0},micronutrients:{},note:null}}});
     });
     await page.goto('/#nutrition-catalog');
     await page.getByRole('button',{name:'Dodaj iz fotografije deklaracije'}).click();
@@ -209,12 +225,20 @@ test.describe('mobile camera in catalog',()=>{
     await modal.getByLabel(/Potvrđujem slanje/).check();
     expect(count).toBe(0);
     await modal.getByRole('button',{name:'Očitaj deklaraciju'}).click();
-    const name='Napitak '+crypto.randomUUID();
-    await modal.getByRole('textbox',{name:'Naziv',exact:true}).fill(name);
+    const name='Monster Energy Original';
+    await expect(modal.getByRole('textbox',{name:'Naziv',exact:true})).toHaveValue(name);
+    await expect(modal.locator('.scan-icon img')).toHaveAttribute('src',/monster-/);
     await modal.getByRole('button',{name:'Spremi',exact:true}).click();
     await expect(modal).toBeHidden();
     expect(count).toBe(1);
     const foods=(await (await request.get('/api/nutrition/foods')).json()).data;
-    expect(foods.filter((f:{name:string})=>f.name===name)).toEqual([expect.objectContaining({unit:'ml',source:'Fotografirana deklaracija proizvoda'})]);
+    expect(foods.filter((f:{name:string})=>f.name===name)).toEqual([expect.objectContaining({
+      unit:'ml',source:'Fotografirana deklaracija proizvoda',
+      nutritionData:expect.objectContaining({labelIcon:'monster',basis:'100ml'}),
+      nutrients:expect.objectContaining({carbs:'5',fiber:'0'}),
+    })]);
+    await page.reload();
+    await page.getByRole('searchbox',{name:'Pretraži katalog'}).fill(name);
+    await expect(page.getByRole('button',{name:'Odaberi ikonu · '+name,exact:true}).locator('img')).toHaveAttribute('src',/monster-/);
   });
 });

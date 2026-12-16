@@ -4,11 +4,11 @@
   import {chooseFoodIcon,foodIcon,foodIconChoices,foodOverrides,foodIconSearch} from './foodIcons';
   import SupplementDialog from './SupplementDialog.svelte';
 
-  let {name}:{name:string}=$props();
+  let {name,labelIcon}:{name:string;labelIcon?:string}=$props();
   let open=$state(false);
   let search=$state('');
   let error=$state(false);
-  const selected=$derived(foodIcon(name,$foodOverrides));
+  const selected=$derived(foodIcon(name,$foodOverrides,labelIcon));
   const results=$derived(foodIconChoices.filter(item=>foodIconSearch(item).includes(normalizeSearchText(search))));
   function select(id:string|null){
     try {
@@ -20,7 +20,7 @@
 
 <button type="button" class="icon-trigger" aria-label={'Odaberi ikonu · '+name} aria-haspopup="dialog"
   title="Promijeni ikonu" onclick={()=>{search='';error=false;open=true}}>
-  <FoodIcon {name}/>
+  <FoodIcon {name} {labelIcon}/>
 </button>
 {#if open}
   <SupplementDialog title="Ikona namirnice" close={()=>open=false}>

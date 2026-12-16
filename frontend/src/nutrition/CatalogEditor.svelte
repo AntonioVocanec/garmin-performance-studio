@@ -3,6 +3,7 @@
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import { onMount, onDestroy, tick, untrack } from 'svelte';
  import {foodEnergyForQuantity, foodStockLabel, matchingFoods} from '../lib/foodSearch';
+ import {foodIcon,foodOverrides} from './foodIcons';
  import FoodIcon from './FoodIcon.svelte';
  import FoodLabelImage from './FoodLabelImage.svelte';
  import NutritionLabelScanner from './NutritionLabelScanner.svelte';
@@ -124,6 +125,9 @@
  let carbDefinition=$state('unknown'),energyMethod=$state('declared');
  let scanOpen=$state(untrack(()=>startPhoto||Boolean(barcode?.scanLabel)));
  let scannedLabel=$state<ScannedNutritionLabel|null>(null);
+ let scannedName='', useScannedIcon=$state(true);
+ const labelIcon=$derived(scannedLabel ? (useScannedIcon ? scannedLabel.labelIcon : undefined) : food?.nutritionData?.labelIcon);
+ const previewIcon=$derived(foodIcon(name,$foodOverrides,labelIcon));
  let foodNameInput=$state<HTMLInputElement>();
  function scannedValue(value:number|null|undefined){
    if(value==null)return '';
@@ -138,6 +142,8 @@
  function undoScan(){
    if(!beforeScan)return;
    ({nutrients,micros,source,foodState,unit,grams,carbDefinition,energyMethod,barcodeBasis}=beforeScan);
+   if(scannedName && name===scannedName)name='';
+   scannedName='';useScannedIcon=true;
    beforeScan=null;scannedLabel=null;photo='';confirmed=false;error='';
  }
  const scanCount=$derived(scannedLabel
@@ -170,6 +176,10 @@
    beforeScan=prior;
    photo=jpeg;confirmed=false;
    scannedLabel=label;
+   if(!food && !name.trim() && label.productName){
+     scannedName=label.productName;
+     name=scannedName;
+   }
    barcodeBasis=label.basis;
    if(!food && label.basis==='100ml'){unit='ml';grams=''}
    source='Fotografirana deklaracija proizvoda';
@@ -386,7 +396,7 @@
      dietaryTags:tags.split(',').map(x=>x.trim()).filter(Boolean),
      nutrients:Object.fromEntries(Object.entries(nutrients).map(([k,v])=>[k,v||null])),
      source:scannedLabel&&beforeScan&&kept.length?source+' · zadržana ranija polja':source,sourceId:scannedLabel?barcode?.code??null:draft?.sourceId??food?.sourceId??barcode?.product?.code??null,
-     ...(photo?{labelPhoto:photo}:{}),
+     ...(photo?{labelPhoto:photo,labelIcon}:{}),
      nutritionData:nutritionData(),...fieldOrigins(),
      micronutrients:Object.fromEntries(micros.filter(m=>m.name).map(m=>[m.name,{value:m.value,unit:m.unit}])),
      expectedVersion:food?.version??1,
@@ -494,6 +504,15 @@
    {#if scannedLabel && beforeScan}
      <section class="label-review" aria-label="Pregled očitanja" tabindex="-1" bind:this={review}>
        <strong>Očitano na {basisLabel}</strong>
+       {#if scannedLabel.labelIcon || scannedLabel.productName}
+         <div class="scan-icon">
+           <FoodIcon {name} {labelIcon}/>
+           <div>{scannedLabel.productName??name}<p>Ikona · {previewIcon.label}</p></div>
+           {#if scannedLabel.labelIcon && foodIcon(name,$foodOverrides).id!==foodIcon(name,$foodOverrides,scannedLabel.labelIcon).id}
+             <button class="btn" type="button" disabled={saving} onclick={()=>useScannedIcon=!useScannedIcon}>{useScannedIcon?'Prema nazivu':'Prema deklaraciji'}</button>
+           {/if}
+         </div>
+       {/if}
        <p class="scan-summary" role="status">Broj očitanih vrijednosti · {scanCount}
          {#if nutrients.carbs!==''}
            · {carbDefinition==='eu_available'?'UH bez vlakana · EU':carbDefinition==='total_including_fiber'?'Ukupni UH uključuju vlakna':'Provjeri definiciju UH u postavkama izvora.'}
@@ -549,7 +568,7 @@
  {/if}
  {#if mode==='food' && food}
    <div class="food-heading">
-     <span class="food-badge"><FoodIcon name={food.name}/></span>
+     <span class="food-badge"><FoodIcon name={food.name} {labelIcon}/></span>
      <label>Naziv<input required maxlength="150" bind:this={foodNameInput} bind:value={name}/></label>
    </div>
    {#if food.nutritionData?.acceptedReference}<p class="quiet">Promjenom izvora, naziva, osnovice ili makronutrijenata može prestati vrijediti prihvaćena usporedna dopuna. Provjeri je nakon spremanja.</p>{/if}
@@ -766,6 +785,9 @@
  .quality-lookup ul{width:100%;margin:0;padding-left:1.3rem}
  .label-tools{display:flex;flex-wrap:wrap;gap:8px}
  .label-tools button{min-height:44px;white-space:normal}
+ .scan-icon{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .scan-icon div{flex:1 1 110px;min-width:0}
+ .scan-icon p{color:var(--muted)}
  .label-review{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:var(--surface-hi);border-radius:12px;padding:12px;scroll-margin-block:6rem;overflow-wrap:anywhere}
  .label-review p,.comparison{margin:0;font-size:var(--text-caption)}
  .declaration input[aria-invalid=true]{border-color:#efc46d}

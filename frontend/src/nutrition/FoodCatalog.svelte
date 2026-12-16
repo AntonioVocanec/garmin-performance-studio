@@ -184,7 +184,7 @@
     {@const basis=food.nutritionData?.basis==='100ml'?'100 ml':'100 g'}
     {@const unit=food.unit==='piece'?'kom':food.unit}
     <div class="catalog-row" class:expanded={open}>
-      <CatalogFoodIcon name={food.name}/>
+      <CatalogFoodIcon name={food.name} labelIcon={food.nutritionData?.labelIcon}/>
       <button type="button" class="identity" id={'catalog-food-'+food.id} aria-expanded={open} aria-label={'Detalji namirnice · '+food.name}
         aria-describedby={'catalog-reading-'+food.id} onclick={()=>selected=open?'':food.id}>
         <strong>{food.name}</strong>

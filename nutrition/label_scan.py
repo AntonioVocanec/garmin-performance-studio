@@ -11,6 +11,11 @@ from .photo import analyze_image, request_image
 from .repository import DomainError
 
 INSTRUCTIONS = (
+    'Uz nutritivne podatke u productName doslovno prepiši vidljivu marku i naziv proizvoda s okusom, bez slogana, '
+    'adrese proizvođača i količine. Ako naziv nije čitljiv, vrati null. '
+    'Za jasno prepoznatljivo piće navedi beverage prema nazivu ili opisu pića na deklaraciji, inače null. '
+    'Primjerice Monster Energy je energy_drink. Ne zaključuj marku po bojama, sastavu, kofeinu ili tablici. '
+    'U packaging navedi can za limenku, bottle za bocu, inače null. Sama osnovica 100 ml ne dokazuje da je proizvod piće. '
     'Prepiši samo čitljive nutritivne vrijednosti s fotografije ambalaže. '
     'Odaberi jednu jasno označenu kolonu po 100 g ili 100 ml i navedi basis. '
     'Samo ako nema stupca na 100, a količina jedne porcije jasno piše u g ili ml, vrati basis kao objekt '
@@ -66,6 +71,9 @@ Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 
 
 class LabelDraft(Input):
+    productName: Annotated[str, StringConstraints(strip_whitespace=True, max_length=150)] | None
+    beverage: Literal['energy_drink','soft_drink','juice','water','milk','tea','coffee','other'] | None
+    packaging: Literal['can','bottle'] | None
     addedSugarsLine: Line | None
     energyLine: Line | None
     saltLine: Line | None
@@ -121,6 +129,17 @@ def _verified_values(output, values, warnings):
             values[part] = None
 
 
+def beverage_icon(output):
+    # A container alone may be canned food or oil. Never use nutrient amounts as branding.
+    if not output.beverage:
+        return None
+    if output.beverage == 'energy_drink':
+        return 'monster' if re.search(r'\bmonster\b', output.productName or '', re.I) else 'energycan'
+    if output.packaging == 'can':
+        return 'drinkcan'
+    return {'soft_drink': 'soda', 'other': 'drink'}.get(output.beverage, output.beverage)
+
+
 def request_label(key, model, jpeg):
     output = request_image(key, model, jpeg, INSTRUCTIONS, LabelDraft, 'nutrition_panel',
                            detail='high', max_tokens=2200)
@@ -158,6 +177,11 @@ def request_label(key, model, jpeg):
             else:
                 warnings['micro:'+name] = f'{name} nema potvrđen iznos u {unit}.'
     result = {key:data[key] for key in ('basis','carbDefinition','nutrients','note')}
+    if output.productName:
+        result['productName'] = ' '.join(output.productName.split())
+    icon = beverage_icon(output)
+    if icon:
+        result['labelIcon'] = icon
     factor = Decimal(1)
     if isinstance(output.basis, Serving):
         result['column'] = {**data['nutrients'], **{'micro:'+k:v['value'] for k,v in micros.items()}}

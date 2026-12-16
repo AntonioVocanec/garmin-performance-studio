@@ -79,6 +79,8 @@ def create_router(core):
         if body.nutritionData and body.nutritionData.usda:
             original = body.nutritionData.usda.nutrients
             exclude['nutritionData'] = {'usda': {'nutrients': set(LABEL_KEYS) - original.model_fields_set}}
+        if body.labelIcon is None:
+            exclude['labelIcon'] = True
         if body.labelPhoto is None:
             exclude['labelPhoto'] = True
         return body.model_dump(exclude=exclude)

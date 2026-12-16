@@ -18,6 +18,7 @@ const aliases: Record<string, string> = {
   spice: 'spices|black pepper|crni papar|papar|začin|začini|chili powder|cimet|cinnamon|garlic powder|kumin',
   wine: 'vino|mirin|cooking wine', water: 'voda|mineralna voda', drink: 'napitak|piće|bezalkoholno piće|shake|whey protein|smoothie',
   drinkcan: 'xixo tutti fruity|xixo tutti frutti|xixo tutti fruty|limenka pića|piće u limenci|limenka soka|sok u limenci|cola limenka|cola u limenci|soda can|drink can|can of soda',
+  monster: 'monster energy|monster ultra|monster mango loco|monster original|monster zero|monster energetsko piće|monster limenka',
   energycan: 'energetsko piće|energetski napitak|energy drink|energy drinks',
   soda: 'gazirano piće|gazirani sok|soft drink|soda pop|cola|limunada|lemonade',
   pie: 'pita', icecream: 'ice cream|sladoled', donut: 'doughnut|krafna|krafne', chili: 'čili|chilli|hot pepper',
@@ -45,7 +46,7 @@ const aliases: Record<string, string> = {
 };
 
 const extraLabels:Record<string,string> = {
-  drinkcan:'Limenka pića', energycan:'Energetsko piće', soda:'Gazirano piće',
+  monster:'Monster Energy', drinkcan:'Limenka pića', energycan:'Energetsko piće', soda:'Gazirano piće',
   bacon:'Slanina', bento:'Gotovo jelo', cherries:'Trešnje', chili:'Čili', coconut:'Kokos', corn:'Kukuruz',
   cracker:'Kreker', donut:'Krafna', drink:'Napitak', eggplant:'Patlidžan', flatbread:'Lepinja',
   garlic:'Češnjak', ginger:'Đumbir', grain:'Žitarice', greens:'Lisnato povrće', herb:'Začinsko bilje',
@@ -62,7 +63,7 @@ for (const {icons} of recipeIconGroups) {
   }
 }
 for (const [id,names] of Object.entries(aliases)) {
-  if(id!=='soda')byName.set(id,id); // Baking soda is unrelated to soft drinks.
+  if(id!=='soda' && id!=='monster')byName.set(id,id); // Avoid baking soda and Cookie Monster.
   for (const name of names.split('|')) byName.set(normalizeSearchText(name),id);
 }
 
@@ -82,6 +83,7 @@ export function foodIconSearch(item:{id:string;label:string}) {
 export function automaticIcon(name:string) {
   const normalized=normalizeSearchText(name);
   if(normalized==='soda')return 'soda';
+  if(/^(?:limenka )?monster(?: \d+ (?:ml|cl|l))?$/.test(normalized))return 'monster';
   if(normalized==='greek')return 'yogurt';
   const words = normalized.split(' ');
   // Compound names take precedence over individual words, e.g. peanut butter.
@@ -118,7 +120,10 @@ export function chooseFoodIcon(name:string,id:string|null) {
   localStorage.setItem(storageKey,JSON.stringify(Object.fromEntries(next)));
   foodOverrides.set(next);
 }
-export function foodIcon(name:string,overrides:Map<string,string>) {
-  const id=overrides.get(normalizeSearchText(name))??automaticIcon(name);
+export function foodIcon(name:string,overrides:Map<string,string>,labelIcon?:string) {
+  const inferred=automaticIcon(name);
+  const fromLabel=labelIcon && choices.has(labelIcon) ? labelIcon : undefined;
+  const brand=inferred==='monster' || (inferred==='drinkcan' && normalizeSearchText(name).includes('xixo'));
+  const id=overrides.get(normalizeSearchText(name))??(brand ? inferred : fromLabel??inferred);
   return choices.get(id)??choices.get('package')!;
 }

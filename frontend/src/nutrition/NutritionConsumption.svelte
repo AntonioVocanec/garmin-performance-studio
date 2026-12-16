@@ -19,7 +19,7 @@
 </script>
 
 {#snippet itemInfo(item:ConsumptionReport['items'][number], suffix:string)}
-  <FoodIcon name={item.name} />
+  <FoodIcon name={item.name} labelIcon={item.labelIcon} />
   <span class="identity">
     <strong>{item.name}</strong>
     <small>Zadnja potrošnja <time datetime={item.lastUsed}>{day(item.lastUsed)}</time></small>
