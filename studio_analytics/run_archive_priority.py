@@ -25,10 +25,15 @@ def recovery_coverage(data):
                 continue
             total += 1
             key = 'drop60' if seconds >= 60 else 'drop30'
-            drop = finite(lap.get(key))
-            if lap.get('restKind') in ('active', 'still') and lap.get('restReason') != 'gap' and drop is not None and abs(drop)<=200:
+            # A reliable 30 s reading still counts if the last sample falls
+            # just before 60 s. Never substitute it in the 60 s comparison.
+            drops = [finite(lap.get('drop30'))]
+            if seconds>=60:
+                drops.append(finite(lap.get('drop60')))
+            if (lap.get('restKind') in ('active', 'still') and lap.get('restReason') != 'gap'
+                    and any(v is not None and abs(v)<=200 for v in drops)):
                 have += 1
-            elif lap.get('restReason') is None and (key not in lap or 'restKind' not in lap):
+            if lap.get('restReason') is None and (key not in lap or 'restKind' not in lap):
                 retry = True
     return have, total, retry
 

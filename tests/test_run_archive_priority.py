@@ -105,3 +105,9 @@ class QueuePlan(TestCase):
         self.assertEqual(restored.status(100000)['priorityPlan']['recoveryPending'],0)
         laps[0]['drop60']=0
         self.assertEqual(recovery_coverage(dict(work=laps,protocol='abc')),(2,4,False))
+        laps[0].update(drop30=20,drop60=None,restReason='boundary')
+        self.assertEqual(recovery_coverage(dict(work=laps,protocol='abc')),(2,4,False))
+        laps[0].update(drop60=35,restReason=None)
+        self.assertEqual(recovery_coverage(dict(work=laps,protocol='abc')),(2,4,False))
+        laps[0].update(restReason='gap')
+        self.assertEqual(recovery_coverage(dict(work=laps,protocol='abc')),(1,4,False))
