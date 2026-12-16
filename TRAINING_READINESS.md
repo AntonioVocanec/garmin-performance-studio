@@ -1,5 +1,15 @@
 # Personal Readiness Research V2.0
 
+## Zaštita alata pri redizajnu Trening & Load
+
+**Drugi razgovori smiju samo premjestiti cijeli alat i njegovu stavku u navigaciji.** Razvoj je pauziran. Samo izvorni Codex razgovor `01a27e53-16f3-7302-aba9-d3b57823b648` smije mijenjati kod, unutarnji izgled i ponašanje alata. Ako ne možeš potvrditi da radiš u tom razgovoru, vrijedi samo dopuštenje za premještanje.
+
+- Premjesti sekciju zajedno s komentarom o zaštiti. Sačuvaj `#training-readiness`, `#training-readiness-panel`, `#training-readiness-root` i postojeće poveznice. Zaštita vrijedi i na novoj lokaciji.
+- Sačuvaj tekstove, kontrole, odabir datuma i očitanja, izračune, izvore podataka, API, sinkronizaciju, offline verziju i testove ponašanja. Pravilo obuhvaća i posredne izmjene kroz zajedničke stilove, komponente i servise.
+- Nakon premještanja provjeri otvaranje iz navigacije i izravnom poveznicom. **Garmin i Runna** mora ostati glavni prikaz, a **Istraživanje** i **Kalendar** podtabovi koji čuvaju odabrani datum. Ako premještanje zahtijeva promjenu unutar alata, ostavi alat na mjestu i prijavi nalaz za izvorni razgovor.
+
+## Otvaranje alata
+
 U **Trening & Load → Spremnost** (`#training-readiness`) alat se otvara na glavnom prikazu **Garmin i Runna**. Podtabovi **Istraživanje** i **Kalendar** dijele isti odabrani datum. Odabir datuma u kalendaru vraća prethodni prikaz. Alat koristi vlastiti pomični raspon od 90 dana, neovisno o datumu Pregleda.
 
 ## Produkcijski dohvat
