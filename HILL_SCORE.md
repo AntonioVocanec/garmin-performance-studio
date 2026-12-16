@@ -2,6 +2,25 @@
 
 Panel **Trening & Load → Hill Score** (`#hill-score`) učitava stvarni zadnji 90-dnevni prozor, neovisno o datumu ostalih kartica. Rezultati se prikazuju isključivo iz Garmin Connecta. Lokalni odabir dana, sporta i aktivnosti služi analizi te ne mijenja Garmin podatke. Ručni unos i ogledni podaci ostaju u zasebnim offline datotekama.
 
+## Lokalna proba za grupu Izvedba
+
+[Osobna verzija za otvaranje s diska](build/Hill-Score-V2.html) i [ogledni primjer](build/Hill-Score.html) rade bez poslužitelja. Ne dijeli osobni HTML ni snimke zaslona. U ovoj kopiji `node scripts/hill-preview.mjs --personal --cache` koristi već preuzetu lokalnu snimku iz `tmp/hill-private/seed.sqlite3-hill.json`. Izvozi samo mjerne podatke, sažetke i relativne profile te vrijeme preuzimanja i oznake nepotpunih izvora. Bez `--cache` osobna verzija koristi `summary.json` bez vremena preuzimanja. Datum izrade datoteke ne služi kao zamjena. Za ogledni primjer pokreni `node scripts/hill-preview.mjs`.
+
+### Upute za integraciju
+
+1. Zadrži Hill Score kao cjelinu u grupi **Izvedba**, uključujući zaštitnu napomenu, `#hill-score`, `#hill-score-panel`, `#hill-score-root` i izravnu poveznicu. Zadrži postojeće otvaranje i montiranje komponente `HillLive`. Pri promjeni prikaza sačuvaj montirani alat kako bi se očuvali lokalni odabiri. Globalni `#date` ne određuje dan na grafu.
+2. Dopusti redovne uvoze `hill.css` i `hillPersonal.css`. U osobnoj probi novog taba može se ukloniti izdvajanje `hill.css` iz paketa u `preview/personal/build.mjs` i uvjetno uključivanje tog stila u `navigation.js`. Za Hill Score više nije potrebno isključivati stilove Health Statusa. Nemoj prenositi privatni HTML u javni paket.
+3. Na sintetičkim podacima ponovi `node --test tests/hill-preview.test.mjs tests/hill-personal.test.mjs` nakon izrade oglednog primjera. Za punu aplikaciju nakon izrade pokreni `pnpm exec playwright test tests/e2e/hill-score.spec.ts`. Provjeri oba redoslijeda otvaranja s Health Statusom i povratak kroz Pregled. U novoj navigaciji prilagodi samo put kojim test dolazi do alata.
+
+### Što je sažeto ili premješteno
+
+| Nalaz | Razlog | Izmjena |
+| --- | --- | --- |
+| D66 · ponovljeni odabir mjere | Kartice i četiri gumba iznad grafa birali su istu mjeru. | Odabir je spojen u kartice. Naslov grafa prati odabir, a pri prikazu sastavnice jedan gumb vraća ukupni rezultat. |
+| F24 · ilustracija planine | Nema mjernu vrijednost i zauzimala je prostor na uskom zaslonu. | Smanjena je na pozadinu rezultata. Prečac vodi do stvarnog profila, koji je premješten iznad sažetka aktivnosti. |
+| F25 · kalkulator nagiba | Edukativni primjer ne opisuje snimljenu aktivnost. | Oba klizača i izračun ostaju u zasebnoj sklopivoj simulaciji ispod osobne analize. |
+| Zaglavlje samostalne probe | Logotip i naziv taba ponavljali su kontekst aplikacije. | Uklonjeni su iz izvoza. Ostali su izvor, datumi, oznaka offline rada i ručni unos. |
+
 ### Osvježavanje
 
 Prvi posjet pokreće pozadinski dohvat. Poslužitelj sa spremljenom povijesti nastavlja sam nakon ponovnog pokretanja. Svake minute provjerava treba li obnoviti snimku, što radi nakon 30 minuta ili pri promjeni lokalnog dana. Otvoreni panel provjerava stanje jednom u minuti i češće za vrijeme dohvata. Gumb **Osvježi Hill Score** dopušta jedan pokušaj u minuti uz poštovanje Garminovih ograničenja. Ponavljanje nakon neuspjeha slijedi nakon pet minuta ili kasnije ako izvor traži dulju stanku.

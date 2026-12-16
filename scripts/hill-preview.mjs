@@ -6,10 +6,11 @@ import { resolve } from 'node:path';
 // Bundle the same component as the dashboard, including Svelte and all styles.
 // A classic inline script works even when the file is opened directly via file://.
 const [{ output }] = await build({
+  root: resolve(import.meta.dirname,'..'),
   configFile: false,
   plugins: [svelte()],
   build: {
-    lib: { entry: resolve('frontend/src/hill-preview.ts'), formats:['iife'], name:'HillPreview' },
+    lib: { entry: resolve(import.meta.dirname,'../frontend/src/hill-preview.ts'), formats:['iife'], name:'HillPreview' },
     write: false,
     cssCodeSplit: false,
     copyPublicDir: false,
@@ -19,10 +20,42 @@ const js = output.find(asset => asset.type === 'chunk').code;
 const css = output.find(asset => asset.fileName.endsWith('.css')).source;
 if (output.length !== 2 || !css || !js) throw new Error('Provjeri resurse za offline prikaz.');
 const personal = process.argv.includes('--personal');
-const snapshot = personal ? JSON.parse(await readFile('tmp/hill-private/summary.json','utf8')) : null;
-if (personal && (!snapshot.days?.some(d=>d.score!=null) || !snapshot.activities?.some(a=>a.covered))) {
-  throw new Error('Nedostaju osobna mjerenja ili profili aktivnosti.');
+const cache = process.argv.includes('--cache');
+if (cache && !personal) throw new Error('Za privatnu snimku upotrijebi --personal --cache.');
+
+// Keep account, profile keys, device identifiers and raw metadata out of the HTML.
+// Empty days and missing profiles are valid. Only an explicit demo uses null.
+function personalSnapshot(source) {
+  const {start, end, days} = source;
+  const activities = cache ? Object.values(source.profiles).map(p=>p.summary) : source.activities;
+  const isDay = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d));
+  const inRange = d => isDay(d) && start <= d && d <= end;
+  if (!isDay(start) || !isDay(end) || start > end || !Array.isArray(days) || !Array.isArray(activities)
+      || days.some(d=>!inRange(d.date)) || activities.some(a=>!inRange(a.date) || !['run','walk','hike'].includes(a.kind))) {
+    throw new Error('Neispravna snimka Hill Scorea.');
+  }
+  const numeric = n => Number.isFinite(n) ? n : null;
+  return {
+    start, end,
+    days: days.map(d=>({date:d.date, score:numeric(d.score), strength:numeric(d.strength),
+      endurance:numeric(d.endurance), vo2:numeric(d.vo2)})),
+    activities: activities.map(a=>({
+      date:a.date, kind:a.kind, distance:numeric(a.distance), gain:numeric(a.gain), covered:numeric(a.covered),
+      breaks:(a.breaks ?? []).map(numeric), profile:(a.profile ?? []).map(numeric),
+      climbs:(a.climbs ?? []).map(c=>({
+        start:numeric(c.start), length:numeric(c.length), gain:numeric(c.gain),
+        seconds:numeric(c.seconds), hr:numeric(c.hr),
+        bins:c.bins.map(([gain,seconds,hr])=>[numeric(gain),numeric(seconds),numeric(hr)])
+      }))
+    }))
+  };
 }
+const input = cache ? 'seed.sqlite3-hill.json' : 'summary.json';
+const source = personal ? JSON.parse(await readFile(resolve('tmp/hill-private',input),'utf8')) : null;
+const snapshot = personal ? personalSnapshot(source) : null;
+const updated = cache && typeof source.updated === 'string' && Number.isFinite(Date.parse(source.updated))
+  ? new Date(source.updated).toISOString() : '';
+const issues = cache ? ['VO₂ max','visinski profili'].filter(name=>source.issues?.includes(name)) : [];
 const page = `<!doctype html>
 <html lang="hr">
 <head>
@@ -31,25 +64,15 @@ const page = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hill Score${personal ? ' V2' : ''} · Garmin Performance Studio</title>
 <style>
-body{margin:0;background:radial-gradient(ellipse at 10% 0,#102d37,transparent 58%),#080f15;color:#edf6fb;font:15px/1.45 "Segoe UI",system-ui,sans-serif}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 0;border-bottom:1px solid #293d45}
-header,main{width:min(1120px,93%);margin:auto}
-header span:first-child{display:flex;align-items:center;gap:10px;font-weight:650;letter-spacing:-.02em}
-header svg{width:30px;flex-shrink:0;stroke:#70dce7;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
-header span+span{font-size:13px;color:#acc4ce;text-align:right}
-main{padding:24px 0 42px}
-h1{font-size:clamp(34px,4vw,44px);line-height:1.13;letter-spacing:-.04em;margin:4px 0;text-transform:none;color:#edf6fb}
-.hs-title{color:#71deed;text-transform:uppercase;letter-spacing:.13em;font-weight:650;font-size:12px;margin-right:auto}
-@media(max-width:680px){.hs-title{width:100%}}
-main .hs .hs-tools{margin:0 0 18px;gap:10px 18px}
-@media(max-width:480px){header{font-size:14px;padding:15px 0}main{padding-top:18px}}
+body{margin:0;background:#0b141a;color:#f4fafc;font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+#hill-score{box-sizing:border-box;max-width:1180px;padding:24px;margin:auto}
+@media(max-width:680px){#hill-score{padding:10px}}
 ${css}
 </style>
 </head>
 <body>
-<header><span><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M2 25 14 5l5 8m-9 12 11-15 9 15h-9l-3-5"/></svg>Garmin Performance Studio</span><span>${personal ? 'V2 · Privatno · Offline' : 'Offline proba'}</span></header>
-<main id="app"></main>
-<script type="application/json" id="hill-data">${JSON.stringify(snapshot).replaceAll('<','\\u003c')}</script>
+<main id="hill-score"><div id="hill-score-panel"><div id="hill-score-root"></div></div></main>
+<script type="application/json" id="hill-data" data-updated="${updated}" data-issues='${JSON.stringify(issues)}'>${JSON.stringify(snapshot).replaceAll('<','\\u003c')}</script>
 <script>${js.replace(/<\/script/gi,'<\\/script')}</script>
 </body></html>`;
 await mkdir('build', {recursive:true});

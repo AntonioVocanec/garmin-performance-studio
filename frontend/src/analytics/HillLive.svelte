@@ -18,7 +18,6 @@
   let timer: number;
   let controller: AbortController | undefined;
   const stamp = new Intl.DateTimeFormat('hr-HR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Zagreb'});
-  const last = $derived(snapshot?.days.filter(d=>d.score!=null).at(-1));
   const pending = $derived(!failed && report?.refreshing);
   const visible = () => !document.hidden && viewIsActive('performance') &&
     document.querySelector<HTMLDetailsElement>('#hill-score-panel')?.open;
@@ -32,7 +31,7 @@
       const result = await requestJson<Result>('/api/analytics/hill-score'+(force?'?force=true':''),
         {signal:request.signal});
       if (request.signal.aborted) return;
-      if (result.snapshot && (!result.snapshot.days?.length || !Array.isArray(result.snapshot.activities)))
+      if (result.snapshot && (!Array.isArray(result.snapshot.days) || !result.snapshot.end || !Array.isArray(result.snapshot.activities)))
         throw new Error('Invalid Hill Score response');
       if (result.snapshot && (!snapshot || result.updated !== report?.updated)) snapshot = result.snapshot;
       report = result;
@@ -71,7 +70,8 @@
 <div class="hill-sync">
   <div role="status">
     <strong>Garmin Connect</strong>
-    {#if report?.updated} · {stamp.format(new Date(report.updated))}{/if}
+    {#if snapshot} · Snimka do {dayLabel(snapshot.end,true)} (90 dana){/if}
+    {#if report?.updated} · Preuzeto {stamp.format(new Date(report.updated))}{/if}
     {#if failed}
       <p class="warning">Veza s aplikacijom nije dostupna. {snapshot ? 'Prikazujemo zadnje učitane podatke.' : 'Pokušat ćemo ponovno.'}</p>
     {:else if pending || (!report && busy)}
@@ -81,28 +81,24 @@
     {:else if !snapshot}
       <p>Hill Score još nije dostupan.</p>
     {:else}
-      <p>Automatski svakih 30 min · 90 dana do {dayLabel(snapshot.end,true)}</p>
+      <p>Automatsko osvježavanje svakih 30 min</p>
     {/if}
     {#if report?.issues.length}<p class="warning">Nepotpuni izvori · {report.issues.join(', ')}</p>{/if}
-    {#if snapshot && last && last.date!==snapshot.end}
-      <p class="warning">Zadnji Hill Score · {last.score} na dan {dayLabel(last.date,true)}</p>
-    {/if}
   </div>
   <button class="btn" disabled={busy || pending || wait>0} onclick={()=>load(true)}>
     Osvježi Hill Score{!pending && wait>0 ? ' ('+wait+' s)' : ''}
   </button>
 </div>
 {#if snapshot}
-  {#key snapshot.end}
-    <HillScore {snapshot} />
-  {/key}
+  <HillScore {snapshot} />
 {/if}
 
 <style>
   .hill-sync {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
-    padding:14px 0;font-size:var(--text-detail);color:var(--muted)}
+    padding:14px 0;font-size:14px;color:#b0c6d0}
   strong {color:var(--text)}
   p {margin:3px 0 0}
   .warning {color:var(--amber)}
   button {min-height:44px}
+  button:focus-visible {outline:2px solid #85deff;outline-offset:2px}
 </style>

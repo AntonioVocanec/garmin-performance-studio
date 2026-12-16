@@ -13,15 +13,15 @@ test('Hill Score opens from disk and isolates readings, gaps and zone boundaries
   page.on('request', request => { if (request.url() !== file) requests.push(request.url()); });
   page.setDefaultTimeout(5000);
   await page.goto(file);
-  const score = page.locator('.hs-score b');
-  const source = page.locator('.hs-source');
+  const score = page.locator('.hill-score b');
+  const source = page.locator('.hill-source');
   assert.equal(await score.innerText(), '72');
   for (const [span, count] of [[7,7],[28,27],[90,85]]) {
     await page.getByRole('button',{name: span+' dana'}).click();
-    assert.ok((await page.locator('.hs-chart-footer').innerText()).includes(count+'/'+span));
+    assert.ok((await page.locator('.hill-stat').innerText()).includes(count+'/'+span));
   }
-  const add = page.locator('.hs-controls button');
-  const submit = page.locator('.hs-form button');
+  const add = page.locator('.hill-controls button[aria-expanded]');
+  const submit = page.locator('.hill-form button');
   const input = page.locator('[name=score]');
   const date = page.locator('input[type=date]');
   const cases = [
@@ -38,15 +38,15 @@ test('Hill Score opens from disk and isolates readings, gaps and zone boundaries
     await input.fill(String(value));
     await submit.click();
     assert.equal(await score.innerText(), String(value));
-    assert.equal(await page.locator('.hs-readout strong').innerText(), zone);
+    assert.equal(await page.locator('.hill-readout strong').innerText(), zone);
     assert.ok((await source.innerText()).includes('Ručni unos'));
   }
-  assert.equal(await page.locator('.hs-plot polyline').count(), cases.length);
-  assert.ok((await page.locator('.hs-stat').innerText()).includes('+100'));
+  assert.equal(await page.locator('.hill-plot polyline').count(), cases.length);
+  assert.ok((await page.locator('.hill-change').innerText()).includes('+100'));
   await page.getByRole('button',{name:'Prethodni dan'}).click();
   assert.equal(await score.innerText(), '—');
-  await page.getByRole('button',{name:'Snaga',exact:true}).click();
-  assert.equal(await page.locator('.hs-plot').count(), 0);
+  await page.getByRole('button',{name:/Prikaži trend · Snaga/}).click();
+  assert.equal(await page.locator('.hill-plot').count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.reload();
   assert.equal(await score.innerText(),'72');

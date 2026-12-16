@@ -1,4 +1,5 @@
 <script lang="ts">
+  import './hillPersonal.css';
   import { numberText as fmt, shift } from '../lib/analyticsApi';
   import { dayLabel, trend, type Reading } from './hill';
   import { overview, compareEfforts, clock, signed, slope, km, sportName, type HillSnapshot, type HillActivity } from './hillPersonal';
@@ -52,30 +53,139 @@
     picked=a;
     onSelect(a.date);
   }
+  let picker = $state<HTMLSelectElement>();
+  const latest = $derived(current.filter(a=>a.covered).sort((a,b)=>b.date.localeCompare(a.date))[0]);
   const profile = $derived(activity?.profile ?? []);
   const heights = $derived(profile.filter((v): v is number=>v!=null));
-  const low = $derived(Math.min(...heights));
-  const high = $derived(Math.max(...heights));
-  const x = (n:number) => n*100/(profile.length-1);
-  const y = (v:number) => 93-(v-low)*86/Math.max(1,high-low);
+  const low = $derived(heights.length ? Math.min(...heights) : 0);
+  const high = $derived(heights.length ? Math.max(...heights) : 0);
+  const x = (n:number) => n*100/Math.max(1,profile.length-1);
+  const y = (v:number) => high===low ? 50 : 92-(v-low)*84/(high-low);
   const breaks = $derived(new Set(activity?.breaks));
-  const path = $derived(profile.map((v,i)=>v==null?'':(profile[i-1]==null || breaks.has(i)?'M':'L')+x(i)+' '+y(v)).join(' '));
+  // Close the fill at every recorded break to avoid bridging unmeasured slopes.
+  const paths = $derived.by(()=>{
+    let line = '', area = '';
+    profile.forEach((v,i)=>{
+      if (v==null) return;
+      const from = profile[i-1]==null || breaks.has(i);
+      line += (from?'M':'L')+x(i)+' '+y(v);
+      if (from) area += 'M'+x(i)+' 100';
+      area += 'L'+x(i)+' '+y(v);
+      if (profile[i+1]==null || breaks.has(i+1)) area += 'L'+x(i)+' 100Z';
+    });
+    return {line,area};
+  });
   const exercise = (a:HillActivity) => dayLabel(a.date)+' · '+sportName[a.kind]+' · '+km(a.distance);
   function slopeShare(a:ReturnType<typeof overview>) {
     return a.distance ? fmt(100*a.uphill/a.distance,2)+' %' : '—';
   }
 </script>
 
-<section class="personal" aria-label="Osobna analiza uspona">
-  <div class="top">
-    <div><small>LOKALNA ANALIZA · {dayLabel(start)} – {dayLabel(end,true)}</small>
-      <h2>Moji usponi</h2></div>
-    <div class="modes">
-      <button aria-pressed={!all} onclick={()=>all=false}>Trčanje</button>
-      <button aria-pressed={all} onclick={()=>all=true}>Sve aktivnosti na nogama</button>
+<section id="hill-personal" tabindex="-1" aria-label="Osobna analiza uspona">
+  <div class="hill-personal-top">
+    <div>
+      <h2>Moji usponi</h2>
+      <p>Lokalna analiza · {dayLabel(start)} – {dayLabel(end,true)}</p>
+    </div>
+    <div class="hill-personal-modes" role="group" aria-label="Vrste aktivnosti">
+      <button type="button" aria-pressed={!all} onclick={()=>all=false}>Trčanje</button>
+      <button type="button" aria-pressed={all} onclick={()=>all=true}>Sve aktivnosti na nogama</button>
     </div>
   </div>
-  <div class="insight">
+
+  <div class="hill-personal-inspect">
+    {#if current.length}
+      <div class="hill-personal-controls">
+        <label>Profil aktivnosti
+          <select class="hill-personal-picker" aria-label="Odaberi aktivnost" bind:this={picker}
+            value={activity ? sorted.indexOf(activity) : -1}
+            onchange={e=>pick(sorted[Number(e.currentTarget.value)])}>
+            <option disabled value={-1}>{dayLabel(selected)} · Odaberi aktivnost</option>
+            {#each sorted as a,i}
+              <option value={i}>{exercise(a)} · {a.covered ? overview([a]).uphill+' m uzbrdo' : 'Bez profila'}</option>
+            {/each}
+          </select>
+        </label>
+        <label>Redoslijed aktivnosti
+          <select aria-label="Redoslijed aktivnosti" bind:value={order}>
+            <option value="date">Najnovije</option><option value="rise">Najviše visine iznad 2 %</option>
+            <option value="long">Najdulji uspon</option><option value="steep">Najviše metara od 4 %</option>
+          </select>
+        </label>
+      </div>
+      {#if activity && heights.length>1}
+        {@const totals = overview([activity])}
+        <h3 aria-live="polite">
+          <span class="hill-personal-name">{exercise(activity)}</span>
+          {km(totals.uphill)} uzbrdo · +{fmt(totals.rise)} m
+        </h3>
+        <div class="hill-personal-legend">
+          <span>Relativna visina · raspon {fmt(high-low)} m</span>
+          <span>Nagib iznad 2 %</span>
+        </div>
+        <div class="hill-personal-plot">
+          <div class="hill-personal-scale">
+            {#each high===low ? [low] : [high,low] as level}
+              <span style:top={y(level)+'%'}>{fmt(level)} m</span>
+            {/each}
+          </div>
+          <svg class="hill-personal-profile" viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+            aria-label={'Visinski profil · '+exercise(activity)+' · broj uspona '+activity.climbs.length}>
+            <defs>
+              <linearGradient id="hill-personal-fill" x1="0" x2="0" y1="0" y2="100%">
+                <stop offset="0%" stop-color="#87e8cb" stop-opacity=".32" />
+                <stop offset="100%" stop-color="#87e8cb" stop-opacity=".02" />
+              </linearGradient>
+            </defs>
+            {#each [8,50,92] as tick}
+              <path d={'M0 '+tick+'H100'} stroke="#304851" vector-effect="non-scaling-stroke" stroke-dasharray="4 4"/>
+            {/each}
+            <path d={paths.area} fill="url(#hill-personal-fill)" />
+            <path d={paths.line} fill="none" stroke="#87e8cb" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
+            {#each activity.climbs as climb}
+              <rect x={x(climb.start/100)} y="0" width={x(climb.length/100)} height="100" fill="#ffb466" fill-opacity=".09"/>
+              {#each climb.bins as _,i}
+                {@const j=climb.start/100+i}
+                {#if profile[j]!=null && profile[j+1]!=null && !breaks.has(j+1)}
+                  <line x1={x(j)} x2={x(j+1)} y1={y(profile[j]!)} y2={y(profile[j+1]!)} stroke="#ffb466" stroke-width="4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
+                {/if}
+              {/each}
+            {/each}
+          </svg>
+          <div class="hill-personal-axis">
+            {#each [0,.5,1] as f}<span>{km((profile.length-1)*100*f)}</span>{/each}
+          </div>
+        </div>
+        {#if breaks.size || heights.length < profile.length}
+          <p>Prekidi u profilu označuju dionice bez dovoljno mjerenja.</p>
+        {/if}
+        {#each activity.climbs as c}
+          <div class="hill-personal-segment">
+            <span><small>Dionica</small>{fmt(c.start/1000)} – {km(c.start+c.length)}</span>
+            <span><small>Duljina i uspon</small>{c.length} m · +{fmt(c.gain)} m</span>
+            <span><small>Nagib</small><b>{fmt(slope(c))} %</b></span>
+            <span><small>Trajanje</small>{clock(c.seconds)} min</span>
+            <span><small>Tempo</small>{clock(1000*c.seconds/c.length)} /km</span>
+            <span><small>Puls</small>{c.hr==null ? '—' : c.hr+' bpm'}</span>
+          </div>
+        {:else}
+          <p>Na obrađenim dionicama nema uspona koji prelaze 2 %.</p>
+        {/each}
+      {:else}
+        <div class="hill-personal-empty">
+          <p>{activity ? 'Nedostaje visinski profil.' : 'Za odabrani dan nema aktivnosti u ovom filtru. Odaberi drugi datum ili aktivnost.'}</p>
+          {#if latest && latest!==activity}
+            <button type="button" onclick={()=>{pick(latest); picker?.focus();}}>Prikaži zadnji profil · {dayLabel(latest.date)}</button>
+          {/if}
+        </div>
+      {/if}
+    {:else}
+      <p role="status">{all ? 'Nema aktivnosti na nogama u ovom razdoblju.' : 'Nema trčanja u ovom razdoblju. Provjeri sve aktivnosti na nogama.'}</p>
+    {/if}
+  </div>
+
+  <h3>Sažetak za {days.length} dana</h3>
+  <div class="hill-personal-insight">
     {#if score.first && score.last && score.change!=null}
       <strong>Hill Score {score.first.value} → {score.last.value}</strong>
       <span>Snaga {strength.change==null?'—':signed(strength.change)} · Izdržljivost {endurance.change==null?'—':signed(endurance.change)} · VO₂ max {vo2.change==null?'—':signed(vo2.change)}</span>
@@ -86,82 +196,33 @@
       {:else if compare}
         Udio dionica iznad 2 % iznosi <b>{slopeShare(now)}</b> ukupne udaljenosti. U prethodnom razdoblju bio je <b>{slopeShare(prev)}</b>.
       {:else}
-        Na usponima iznad 2 % pređeno je <b>{slopeShare(now)}</b> ukupne udaljenosti.
+        Na usponima iznad 2 % prijeđeno je <b>{slopeShare(now)}</b> ukupne udaljenosti.
       {/if}
       {#if now.climbs.length}
-        U prvom kilometru počelo je <b>{firstKm} od {now.climbs.length}</b> uspona. Najdulji neprekinuti uspon imao je <b>{now.longest} m</b>.
+        Broj uspona s početkom u prvom kilometru iznosi <b>{firstKm} od {now.climbs.length}</b>. Najdulji neprekinuti uspon imao je <b>{now.longest} m</b>.
       {/if}</p>
     {/if}
   </div>
-  <div class="facts">
+  <div class="hill-personal-facts">
     {#each stats as stat,i}
       <div><span>{stat[0]}</span><strong>{now.covered || (i<2 && current.length) ? stat[1] : '—'}</strong>
         {#if compare}<span>Prije · {prev.covered || (i<2 && previous.length) ? stat[2] : '—'}</span>{/if}
       </div>
     {/each}
   </div>
-  <p class="foot">
-    {now.measured}/{current.length} aktivnosti · obuhvaćeno {fmt(now.coverage)} % udaljenosti.
+  <p class="hill-personal-foot">
+    {now.measured}/{current.length} aktivnosti · obuhvaćeno {now.distance ? fmt(now.coverage)+' %' : '—'} udaljenosti.
     {#if compare}Usporedba s razdobljem {dayLabel(prevStart)} – {dayLabel(shift(start,-1),true)} ({prev.measured}/{previous.length} aktivnosti).
     {:else}Za prethodnih {days.length} dana nema potpune povijesti u ovoj snimci.{/if}
   </p>
 
-  <div class="inspect">
-    <div class="top">
-      <h3>Profil aktivnosti</h3>
-      <select aria-label="Redoslijed aktivnosti" bind:value={order}>
-        <option value="date">Najnovije</option><option value="rise">Najviše visine iznad 2 %</option>
-        <option value="long">Najdulji uspon</option><option value="steep">Najviše metara od 4 %</option>
-      </select>
-    </div>
-    <select class="picker" aria-label="Odaberi aktivnost" value={activity ? sorted.indexOf(activity) : -1}
-      onchange={e=>pick(sorted[Number(e.currentTarget.value)])}>
-      <option disabled value={-1}>{dayLabel(selected)} · Odaberi aktivnost</option>
-      {#each sorted as a,i}
-        <option value={i}>{exercise(a)} · {a.covered ? overview([a]).uphill+' m uzbrdo' : 'Bez profila'}</option>
-      {/each}
-    </select>
-    {#if activity && heights.length}
-      <div class="profile-head">
-        <span>Relativna visina · raspon {fmt(high-low)} m</span>
-        <b>Istaknuto · nagib iznad 2 %</b>
-      </div>
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label={'Visinski profil · '+exercise(activity)+' · broj uspona '+activity.climbs.length}>
-        {#each [20,50,80] as tick}
-          <path d={'M0 '+tick+'H100'} stroke="#263c47" vector-effect="non-scaling-stroke" stroke-dasharray="4 4"/>
-        {/each}
-        <path d={path} fill="none" stroke="#65cde0" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>
-        {#each activity.climbs as climb}
-          <rect x={x(climb.start/100)} y="0" width={x(climb.length/100)} height="100" fill="#ffb466" fill-opacity=".12"/>
-          {#each climb.bins as _,i}
-            {@const j=climb.start/100+i}
-            <line x1={x(j)} x2={x(j+1)} y1={y(profile[j]!)} y2={y(profile[j+1]!)} stroke="#ffb466" stroke-width="4" vector-effect="non-scaling-stroke" stroke-linecap="round"/>
-          {/each}
-        {/each}
-      </svg>
-      <div class="axis">{#each [0,.5,1] as f}<span>{km((profile.length-1)*100*f)}</span>{/each}</div>
-      {#each activity.climbs as c}
-        <div class="segment">
-          <strong>{fmt(c.start/1000)} – {km(c.start+c.length)}</strong>
-          <span>{c.length} m · +{fmt(c.gain)} m</span>
-          <b>{fmt(slope(c))} %</b>
-          <span>{clock(c.seconds)} min</span>
-          <span>{clock(1000*c.seconds/c.length)} /km</span>
-          <span>{c.hr ?? '—'} bpm</span>
-        </div>
-      {:else}<p>Na obrađenim dionicama nema uspona koji prelaze 2 %.</p>{/each}
-    {:else}
-      <p>{activity ? 'Nedostaje visinski profil.' : 'Za odabrani dan nema aktivnosti u ovom filtru. Odaberi drugi datum ili aktivnost.'}</p>
-    {/if}
-  </div>
-
   {#if compare}
-    <details class="hs-guide">
+    <details class="hill-personal-guide">
       <summary>Puls na sličnim usponima{early && early===matched.pairs.length ? ' u prvom kilometru' : ''} · {matched.median==null?'premalo parova':signed(matched.median)+' bpm'}</summary>
       <p>Usporedba trčanja s prethodnim razdobljem. Broj parova od 100 m je {matched.pairs.length}, od toga u prvom kilometru {early}. Za medijan razlike pulsa potrebno je najmanje pet parova. Na početku trčanja puls još raste, pa ove razlike same po sebi ne dokazuju promjenu forme.</p>
       <p>Svako trčanje ulazi najviše jednom. Prvo se biraju najsličniji parovi po nagibu (do 0,5 postotnih bodova razlike) i tempu (do 15 s/km razlike). Početne udaljenosti razlikuju se do 200 m. Prvi kilometar uspoređuje se samo s prvim kilometrom.</p>
       {#each matched.pairs as pair}
-        <div class="pair">
+        <div class="hill-personal-pair">
           {#each [pair.then,pair.now] as p}
             <span>{dayLabel(p.a.date)} · od {p.start} m · {fmt(p.grade)} % · {clock(p.pace)} /km · {p.hr} bpm</span>
           {/each}
@@ -170,55 +231,10 @@
       {/each}
     </details>
   {/if}
-  <details class="hs-guide">
+  <details class="hill-personal-guide">
     <summary>Izvori i ograničenja analize</summary>
     <p>Garmin Connect · {dayLabel(snapshot.start,true)} – {dayLabel(snapshot.end,true)}. Hill Score, snaga i izdržljivost su dnevni zapisi s Garmina. Trkački VO₂ max dolazi iz zasebnog izvora. U odabranom razdoblju ima {vo2.count} od {days.length} dana s tim podatkom. Promjene uspoređuju prvi i zadnji dostupni dan svakog pokazatelja. Filtar aktivnosti mijenja samo lokalnu analizu.</p>
     <p>Za lokalnu procjenu dijelimo zapis na pune dionice od 100 m. Na svakoj granici uzimamo medijan visina u krugu od 10 m duž staze. Porast viši od 2 m označava uspon. Spajamo susjedne uzlazne dionice iznad praga, a prekide i nepotpune dionice izostavljamo. Vrijeme je prikazano u minutama i sekundama. Puls je vremenski ponderiran uz najmanje 80 % podataka.</p>
     <p>Za nagib koristimo prijeđenu udaljenost kao približnu vodoravnu udaljenost. Kratki usponi, šum visinomjera i mjesto podjele mogu utjecati na rezultat. Garminov ukupni uspon uključuje i druge promjene visine. Lokalna procjena ne otkriva koje je točno dionice sat bodovao ni uzrok promjene rezultata.</p>
   </details>
 </section>
-
-<style>
-  .personal {margin:24px 0 0}
-  .top,.profile-head,.axis,.modes,.insight {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-  .top {margin-bottom:14px}
-  h2,h3 {margin:0;letter-spacing:-.03em;color:var(--pale)}
-  h2 {font-size:28px}
-  h3 {font-size:19px}
-  small {font-size:12px;letter-spacing:.08em;font-weight:650;color:var(--ice)}
-  .personal .modes button[aria-pressed=true] {color:var(--ice);background:#193840;border-color:#37626e}
-  .insight {padding:16px 18px;background:linear-gradient(110deg,#13323a,#10222c);border-radius:14px;border:1px solid #264952;gap:6px 12px}
-  .insight strong {font-size:19px}
-  .insight span {color:#b0dee5;font-size:14px}
-  .insight p {max-width:none;margin:0;color:#ccdde2;flex-basis:100%}
-  .insight b {color:#9aefc5}
-  .facts {display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0}
-  .facts div,.inspect {background:#0e1a22;border:1px solid var(--edge);border-radius:14px;padding:14px}
-  .facts div {display:grid;gap:5px;grid-template-rows:1fr auto auto}
-  .facts strong {font-size:23px;letter-spacing:-.035em}
-  .facts span,.axis,.profile-head,.personal .foot {font-size:13px;color:var(--dim);max-width:none}
-  .inspect {margin:18px 0 14px;padding:18px}
-  .personal select {max-width:100%;margin:0;font-size:14px}
-  .picker {width:100%}
-  .profile-head {margin-top:16px}
-  .profile-head b,.segment b {color:#ffbd7c}
-  .axis {margin-bottom:10px}
-  svg {width:100%;height:155px;display:block;margin:6px 0}
-  .segment,.pair {display:grid;gap:8px;align-items:center;padding:12px 0;border-top:1px solid var(--edge);font-size:14px}
-  .segment {grid-template-columns:1.2fr 1.4fr repeat(4,1fr)}
-  .pair {grid-template-columns:1fr 1fr auto}
-  .pair b {color:var(--ice)}
-  @container hill (max-width:990px) {
-    .facts {grid-template-columns:repeat(3,1fr)}
-    .segment {grid-template-columns:repeat(3,1fr)}
-    .pair {grid-template-columns:1fr}
-  }
-  @container hill (max-width:580px) {
-    .facts,.segment {grid-template-columns:repeat(2,1fr)}
-    .facts div,.inspect,.insight {padding:11px}
-    .facts strong {font-size:19px}
-    .modes {gap:4px}
-    .personal .modes button {font-size:13px;padding:6px}
-    svg {height:112px}
-  }
-</style>

@@ -1,17 +1,21 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { numberText } from '../lib/analyticsApi';
+  import { numberText, shift } from '../lib/analyticsApi';
   import { zagrebToday } from '../lib/api';
   import HillLandscape from './HillLandscape.svelte';
   import HillTrend from './HillTrend.svelte';
   import HillPersonal from './HillPersonal.svelte';
   import type { HillSnapshot } from './hillPersonal';
-  import { exampleHistory, dayLabel, metrics, windowDays, zoneOf, zones, type Metric, type Reading } from './hill';
+  import { exampleHistory, dayLabel, metrics, trend, windowDays, zoneOf, zones, type Metric, type Reading } from './hill';
   import './hill.css';
 
-  let { standalone = false, snapshot = null }: { standalone?: boolean, snapshot?:HillSnapshot|null } = $props();
+  let { standalone = false, snapshot = null, updated = null, issues = [] }: {
+    standalone?: boolean, snapshot?: HillSnapshot|null, updated?: string|null, issues?: string[]
+  } = $props();
   const source = $derived(snapshot?.days ?? exampleHistory());
-  function lastDay() { return source.at(-1)!.date; }
+  const sourceEnd = $derived(snapshot?.end ?? source.at(-1)!.date);
+  const latest = $derived(source.filter(d => d.score != null).at(-1));
+  const stamp = new Intl.DateTimeFormat('hr-HR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Zagreb'});
   const parts: Metric[] = ['strength', 'endurance', 'vo2'];
   const opened = zagrebToday();
   let today = $state(opened);
@@ -21,14 +25,24 @@
   let formDate = $state(opened);
   let formInput = $state<HTMLInputElement>();
   let trigger = $state<HTMLButtonElement>();
-  let span = $state(28);
-  let end = $state(lastDay());
-  let selected = $state(lastDay());
-  let metric = $state<Metric>('score');
-  const history = $derived(useCustom ? custom : source);
-  const days = $derived(windowDays(history, end, span));
+  // Keep the manual exercise and the Garmin selection independent, including during a refresh.
+  let chosenSpan = $state<number>();
+  const personalSpan = $derived(chosenSpan ?? (latest && latest.date < shift(sourceEnd,-27) ? 90 : 28));
+  let personalDate = $state('');
+  let personalMetric = $state<Metric>('score');
+  let manualSpan = $state(28);
+  let manualDate = $state('');
+  let manualEnd = $state('');
+  let manualMetric = $state<Metric>('score');
+  const personalDays = $derived(windowDays(source, sourceEnd, personalSpan));
+  const personalDay = $derived(personalDays.some(d => d.date === personalDate) ? personalDate :
+    personalDays.filter(d => d.score != null).at(-1)?.date ?? sourceEnd);
+  const days = $derived(useCustom ? windowDays(custom, manualEnd, manualSpan) : personalDays);
+  const selected = $derived(useCustom ? manualDate : personalDay);
+  const metric = $derived(useCustom ? manualMetric : personalMetric);
   const index = $derived(days.findIndex(d => d.date === selected));
   const day = $derived(days[index]);
+  const scoreTrend = $derived(trend(days,'score'));
   const zone = $derived(zoneOf(day.score));
   const next = $derived(zones.find(z => z.start > (day.score ?? 100)));
   const duplicate = $derived(custom.some(row => row.date === formDate));
@@ -38,13 +52,27 @@
   let rise = $state(30);
   let length = $state(500);
 
-  function chooseEnd(date: string) {
-    selected = end = date;
+  function selectMetric(key: Metric) {
+    if (useCustom) manualMetric = key;
+    else personalMetric = key;
   }
-  function changeSource(manual: boolean) {
-    useCustom = manual;
-    chooseEnd((manual ? custom : source).at(-1)!.date);
-    formOpen = false;
+  function selectDate(date: string) {
+    if (useCustom) manualDate = date;
+    else personalDate = date;
+  }
+  function selectSpan(n: number) {
+    if (useCustom) {
+      manualSpan = n;
+      if (!days.some(d => d.date === manualDate)) manualDate = manualEnd;
+    } else {
+      chosenSpan = n;
+      if (personalDate && !personalDays.some(d => d.date === personalDate)) personalDate = '';
+    }
+  }
+  function jumpToClimbs() {
+    const target = document.getElementById('hill-personal');
+    target?.focus({preventScroll:true});
+    target?.scrollIntoView({block:'start'});
   }
   async function toggleForm() {
     formOpen = !formOpen;
@@ -62,41 +90,44 @@
     custom = [...custom, { date: formDate, score: value('score'), strength: value('strength'),
       endurance: value('endurance'), vo2: value('vo2') }].sort((a,b) => a.date.localeCompare(b.date));
     useCustom = true;
-    chooseEnd(formDate);
-    metric = 'score';
+    manualDate = manualEnd = formDate;
+    manualMetric = 'score';
+    if (custom.length === 1) manualSpan = personalSpan;
     void toggleForm();
   }
 </script>
 
-<div class="hs">
+<div class="hill-v2">
   {#if standalone}
-  <div class="hs-tools">
-    <div class="hs-title">Trening &amp; Load<h1>Hill Score</h1></div>
-    <div class="hs-source">
-      <span class="hs-light" style:background={snapshot && !useCustom ? '#81e1b4' : undefined}></span>
-      {useCustom ? 'Ručni unos' : snapshot ? 'Garmin Connect · do '+dayLabel(snapshot.end,true) : 'Ogledni podaci'}
-      {#if custom.length}
-        <button onclick={() => changeSource(!useCustom)}>{useCustom ? (snapshot ? 'Prikaži Garmin' : 'Prikaži primjer') : 'Moji unosi'}</button>
-      {/if}
+    <div class="hill-tools">
+      <div class="hill-source">
+        <span>{useCustom ? 'Ručni unos' : snapshot ? 'Garmin Connect' : 'Ogledni podaci'} · Offline</span>
+        {#if snapshot && !useCustom}
+          <span>Snimka do {dayLabel(snapshot.end,true)} · {#if updated}Preuzeto <time datetime={updated}>{stamp.format(new Date(updated))}</time>{:else}Vrijeme preuzimanja nije zabilježeno{/if}</span>
+          {#if issues.length}<span class="hill-alert">Nepotpuni izvori · {issues.join(', ')}</span>{/if}
+        {/if}
+      </div>
+      <div class="hill-controls">
+        {#if useCustom}
+          <label>Završni datum
+            <select value={manualEnd} onchange={event => manualDate = manualEnd = event.currentTarget.value}>
+              {#each custom as row}
+                <option value={row.date}>{dayLabel(row.date,true)}</option>
+              {/each}
+            </select>
+          </label>
+        {/if}
+        {#if custom.length}
+          <button onclick={() => {useCustom = !useCustom; formOpen = false;}}>{useCustom ? (snapshot ? 'Prikaži Garmin' : 'Prikaži primjer') : 'Moji unosi'}</button>
+        {/if}
+        <button bind:this={trigger} aria-expanded={formOpen} onclick={toggleForm}>
+          {formOpen ? 'Zatvori unos' : '＋ Unesi sa sata'}
+        </button>
+      </div>
     </div>
-    <div class="hs-controls">
-      {#if useCustom}
-        <label>Završni datum
-          <select value={end} onchange={event => chooseEnd(event.currentTarget.value)}>
-            {#each custom as row}
-              <option value={row.date}>{dayLabel(row.date,true)}</option>
-            {/each}
-          </select>
-        </label>
-      {/if}
-      <button bind:this={trigger} aria-expanded={formOpen} onclick={toggleForm}>
-        {formOpen ? 'Zatvori unos' : '＋ Unesi sa sata'}
-      </button>
-    </div>
-  </div>
   {/if}
   {#if formOpen}
-    <form class="hs-form" autocomplete="off" onsubmit={addReading}>
+    <form class="hill-form" autocomplete="off" onsubmit={addReading}>
       <p>Prepiši rezultat sa sata. Ostala su polja opcionalna. Unosi su odvojeni od {snapshot ? 'Garminovih zapisa' : 'primjera'} i nestaju nakon ponovnog učitavanja stranice.</p>
       <div>
         <label>Datum<input bind:this={formInput} type="date" placeholder="YYYY-MM-DD" min="1990-01-01"
@@ -116,15 +147,31 @@
     </form>
   {/if}
 
-  <div class="hs-overview">
-    <div class="hs-hero">
-      <HillLandscape />
-      <div class="hs-readout" aria-live="polite" aria-atomic="true">
-        <time datetime={selected}>{dayLabel(selected, true)}</time>
-        <div class="hs-score"><b>{day.score ?? '—'}</b> / 100</div>
-        <strong style:color={zone?.color}>{zone?.name ?? (day.score == null ? 'Bez mjerenja' : 'Izvan zona')}</strong>
+  <div class="hill-overview">
+    <div class="hill-hero hill-card">
+      <div class="hill-art"><HillLandscape /></div>
+      <div class="hill-readout" aria-live="polite" aria-atomic="true">
+        <div class="hill-heading">
+          <svelte:element this={standalone ? 'h1' : 'h2'}>Hill Score</svelte:element>
+          {#if snapshot && !useCustom}
+            <button onclick={jumpToClimbs}>Moji usponi ↓</button>
+          {/if}
+        </div>
+        <div class="hill-result">
+          <div class="hill-score"><b>{day.score ?? '—'}</b> / 100</div>
+          <div>
+            <strong style:color={zone?.color}>{zone?.name ?? (day.score == null ? 'Bez mjerenja' : 'Izvan zona')}</strong>
+            <time datetime={selected}>{day.score == null ? 'Odabrano' : 'Mjerenje'} · {dayLabel(selected,true)}</time>
+          </div>
+        </div>
+        {#if snapshot && !useCustom && latest && latest.date !== sourceEnd && selected !== latest.date}
+          <button class="hill-latest" onclick={() => {
+            if (latest && latest.date < days[0].date) selectSpan(90);
+            if (latest) selectDate(latest.date);
+          }}>Zadnje mjerenje · {latest.score} · {dayLabel(latest.date,true)} ↗</button>
+        {/if}
       </div>
-      <div class="hs-scale">
+      <div class="hill-scale">
         <div aria-hidden="true">
           {#each zones as z}
             <i style:background={z.color} style:flex={z.end-z.start+1}></i>
@@ -134,17 +181,24 @@
           {/if}
         </div>
         <span>1</span>
-        {#if zone && next}Sljedeća zona od {next.start}{snapshot && day.score != null ? ' (+'+(next.start-day.score)+')' : ''}
-        {:else if zone}Najviša zona{/if}
+        {#if zone && next && day.score != null}Sljedeća razina od {next.start} (+{next.start-day.score})
+        {:else if zone}Najviša razina{/if}
         <span>100</span>
       </div>
+      <div class="hill-change">
+        {#if scoreTrend.change != null && scoreTrend.first && scoreTrend.last}
+          <b>{scoreTrend.change>0?'+':''}{numberText(scoreTrend.change)}</b>
+          <span>Promjena · {dayLabel(scoreTrend.first.date)} – {dayLabel(scoreTrend.last.date,true)}</span>
+        {:else}
+          <span>{scoreTrend.count ? 'Samo jedno mjerenje' : 'Nema mjerenja'} u {days.length} dana</span>
+        {/if}
+      </div>
     </div>
-
-    <div class="hs-parts">
+    <div class="hill-parts" role="group" aria-label="Sastavnice rezultata">
       {#each parts as part}
-        <button class="hs-part" style:--accent={metrics[part].color} aria-pressed={metric===part}
-          aria-label={'Prikaži trend · '+metrics[part].name+' · '+numberText(day[part])+' · '+metrics[part].note}
-          onclick={() => metric = part}>
+        <button class="hill-part" style:--accent={metrics[part].color} aria-pressed={metric===part}
+          aria-label={'Prikaži trend · '+metrics[part].name+' · '+(day[part]==null?'Bez mjerenja':numberText(day[part]))+' · '+metrics[part].note}
+          onclick={() => selectMetric(part)}>
           <svg aria-hidden="true" viewBox="0 0 24 24">
             {#if part==='strength'}<path d="M14 2 4 14h7l-1 8 10-13h-7z"/>
             {:else if part==='endurance'}<path d="m2 19 6-10 3 5 5-10 6 15H2m11-9 3 2 2-3"/>
@@ -157,16 +211,18 @@
     </div>
   </div>
 
-  <HillTrend {days} {index} bind:metric onSelect={d => selected = d}
-    onSpan={n => { span = n; selected = end; }} />
+  <HillTrend {days} {index} {metric} onMetric={selectMetric} onSelect={selectDate} onSpan={selectSpan} />
 
-  {#if snapshot && !useCustom}
-    <HillPersonal {snapshot} {days} {selected} onSelect={date => selected = date} />
+  {#if snapshot}
+    <div hidden={useCustom}>
+      <HillPersonal {snapshot} days={personalDays} selected={personalDay} onSelect={date => personalDate = date} />
+    </div>
   {/if}
 
-  <details class="hs-guide">
+  <div class="hill-help hill-card">
+  <details class="hill-guide">
     <summary>Kako Garmin određuje Hill Score?</summary>
-    <div class="hs-info">
+    <div class="hill-info">
       <div>
         <p>Hill Score opisuje sposobnost trčanja uzbrdo. Garmin uzima u obzir intenzivne napore, trajanje uspona, svladanu visinu i procjenu trkačkog VO₂ max iz posljednja dva mjeseca. Noviji treninzi imaju veći utjecaj u višemjesečnoj povijesti.</p>
         <p>Garmin ne navodi točne pondere. Ovaj prikaz koristi gotov rezultat. Promjena na grafu pokazuje razliku između dvaju mjerenja, bez pripisivanja bodova pojedinom treningu.</p>
@@ -180,10 +236,10 @@
       </ul>
     </div>
   </details>
-  <details class="hs-guide">
-    <summary>Isprobaj nagib uspona</summary>
+  <details class="hill-guide">
+    <summary>Isprobaj nagib uspona · simulacija</summary>
     <p>Garmin pri trčanju, hodanju i planinarenju na otvorenom prepoznaje uzbrdice. Primjer prati hrvatski priručnik i koristi prag iznad 2 %. Neki priručnici uključuju i točno 2 %.</p>
-    <div class="hs-slope">
+    <div class="hill-slope">
       <label>Vodoravna udaljenost · {length} m
         <input type="range" min="100" max="1000" step="50" bind:value={length} />
       </label>
@@ -194,4 +250,5 @@
     </div>
     <p>Nagib je omjer visinske razlike i vodoravne udaljenosti izražen u postocima. Ovaj primjer ne mijenja rezultat.</p>
   </details>
+  </div>
 </div>

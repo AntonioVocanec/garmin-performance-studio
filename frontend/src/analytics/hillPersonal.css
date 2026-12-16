@@ -1,0 +1,137 @@
+#hill-personal {
+  min-width:0;
+  container:hill-personal / inline-size;
+  scroll-margin-top:100px;
+  padding:var(--hill-pad);
+  border:1px solid var(--hill-line);
+  border-radius:21px;
+  background:var(--hill-card);
+}
+#hill-personal :is(h2,h3,p) {margin:0;line-height:1.45}
+#hill-personal h2 {font-size:clamp(22px,3cqi,26px);letter-spacing:-.03em}
+#hill-personal h3 {margin-top:var(--hill-gap);font-size:20px;letter-spacing:-.025em}
+#hill-personal p {color:var(--hill-muted);max-width:none}
+.hill-personal-top,.hill-personal-empty,.hill-personal-legend,.hill-personal-insight {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px 14px;
+}
+.hill-personal-modes {
+  display:flex;
+  gap:3px;
+  border-radius:15px;
+  padding:3px;
+  background:#0b141a;
+}
+#hill-personal :is(button,select) {
+  font:inherit;
+  font-size:14px;
+  font-weight:600;
+  color:#f4fafc;
+  cursor:pointer;
+  border-radius:12px;
+  padding:8px 12px;
+  min-height:44px;
+  min-width:0;
+  background:#112831;
+  border:1px solid var(--hill-line);
+}
+#hill-personal button[aria-pressed] {background:transparent;color:var(--hill-muted);border-color:transparent}
+#hill-personal button[aria-pressed=true] {background:#153737;color:var(--hill-mint)}
+#hill-personal :is(button,select):hover {border-color:var(--hill-mint)}
+#hill-personal select {width:100%;margin:0;display:block;text-overflow:ellipsis}
+.hill-personal-inspect {
+  border-block:1px solid var(--hill-line);
+  padding-block:var(--hill-gap);
+  margin-top:var(--hill-gap);
+}
+.hill-personal-controls {display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:12px}
+.hill-personal-controls label {display:grid;gap:6px;min-width:0;font-size:14px;color:var(--hill-muted)}
+.hill-personal-name {display:none}
+.hill-personal-inspect p + .hill-personal-segment {margin-top:12px}
+.hill-personal-empty {margin-top:12px}
+.hill-personal-legend {justify-content:flex-start;gap:6px 20px;margin-top:8px;font-size:14px;color:var(--hill-muted)}
+.hill-personal-legend span {display:flex;align-items:center;gap:8px}
+.hill-personal-legend span::before {content:"";flex:none;width:18px;height:3px;border-radius:4px;background:var(--hill-mint)}
+.hill-personal-legend span:last-child::before {background:#ffb466;height:5px}
+.hill-personal-plot {
+  display:grid;
+  grid-template-columns:max-content minmax(0,1fr);
+  gap:4px 10px;
+  margin:12px 0;
+  color:var(--hill-muted);
+  font-size:13px;
+}
+.hill-personal-scale {position:relative;display:grid;justify-items:end}
+.hill-personal-scale span {position:relative;grid-area:1/1;align-self:start;transform:translateY(-50%)}
+.hill-personal-profile {display:block;width:100%;height:clamp(140px,23cqi,220px)}
+.hill-personal-axis {grid-column:2;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center}
+.hill-personal-axis span:first-child {text-align:left}
+.hill-personal-axis span:last-child {text-align:right}
+.hill-personal-segment,.hill-personal-pair {
+  display:grid;
+  align-items:center;
+  grid-template-columns:1.2fr 1.4fr repeat(4,1fr);
+  gap:8px;
+  padding:12px 0;
+  border-top:1px solid var(--hill-line);
+}
+.hill-personal-segment:last-child {padding-bottom:0}
+.hill-personal-segment small {display:block;color:var(--hill-muted);font-size:13px}
+.hill-personal-segment b {color:#ffbd7c}
+.hill-personal-insight {margin-top:8px}
+.hill-personal-insight:empty {display:none}
+.hill-personal-insight p {flex-basis:100%}
+.hill-personal-insight b,.hill-personal-pair b {color:var(--hill-mint)}
+.hill-personal-insight span {color:#c7b5ff}
+.hill-personal-facts {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:14px 0}
+.hill-personal-facts div {
+  display:grid;
+  grid-template-rows:1fr auto auto;
+  gap:4px;
+  padding:12px;
+  border-radius:13px;
+  background:#0b181f;
+}
+.hill-personal-facts strong {font-size:clamp(18px,2cqi,23px);letter-spacing:-.025em}
+.hill-personal-facts span,.hill-personal-foot {font-size:14px;color:var(--hill-muted)}
+#hill-personal .hill-personal-foot {margin-bottom:var(--hill-gap)}
+.hill-personal-pair {grid-template-columns:1fr 1fr auto;font-size:14px}
+.hill-personal-guide {border-top:1px solid var(--hill-line)}
+.hill-personal-guide summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  min-height:48px;
+  padding:8px 0;
+  font-weight:600;
+  cursor:pointer;
+  list-style:none;
+}
+.hill-personal-guide summary::-webkit-details-marker {display:none}
+.hill-personal-guide summary::after {content:"＋";color:var(--hill-mint);font-size:18px}
+.hill-personal-guide[open] summary::after {content:"−"}
+#hill-personal .hill-personal-guide p {margin-bottom:12px}
+@container hill-personal (max-width:970px) {
+  .hill-personal-facts,.hill-personal-segment {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .hill-personal-pair {grid-template-columns:minmax(0,1fr)}
+}
+@container hill-personal (max-width:620px) {
+  .hill-personal-controls {grid-template-columns:minmax(0,1fr);gap:8px}
+  .hill-personal-name {display:block;font-size:14px;font-weight:500;letter-spacing:normal;color:var(--hill-muted)}
+  .hill-personal-facts,.hill-personal-segment {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hill-personal-facts div {padding:10px}
+  .hill-personal-modes {width:100%}
+  #hill-personal button[aria-pressed] {flex:auto;padding:6px 8px;line-height:1.25}
+  .hill-personal-plot {font-size:12px;column-gap:4px}
+}
+@container hill-personal (max-width:330px) {
+  .hill-personal-axis {display:flex;justify-content:space-between}
+  .hill-personal-axis span:nth-child(2) {display:none}
+  .hill-personal-facts div {padding:8px}
+  .hill-personal-facts span,.hill-personal-legend {font-size:13px}
+  .hill-personal-segment {font-size:14px}
+}
