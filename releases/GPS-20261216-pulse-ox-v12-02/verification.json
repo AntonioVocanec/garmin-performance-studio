@@ -1,0 +1,212 @@
+{
+  "releaseId": "GPS-20261216-pulse-ox-v12-02",
+  "verifiedAt": "2026-12-16T21:28:55.257110+01:00",
+  "filesPerOrigin": 189,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6495,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 52,
+  "previousRouteCount": 161,
+  "currentRouteCount": 161,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "activationTableComparison": {
+    "checked": 53,
+    "changed": []
+  },
+  "afterNavigation": {
+    "checked": 53,
+    "changedCacheAndHistoryTables": [
+      "analytics_activity_coverage",
+      "analytics_activity_snapshots",
+      "health_fetches",
+      "health_observations",
+      "overview_plan_coverage",
+      "overview_plan_history",
+      "runna_plan"
+    ],
+    "unchangedNutritionTables": 31,
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0
+  },
+  "browser_before": {
+    "loopback": {
+      "width": 1366,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Health Status",
+        "Both V2 tools",
+        "Pulse personal",
+        "Pulse readings",
+        "Health after Pulse",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0,
+      "garminOK": true,
+      "runnaCalendarOK": true,
+      "runnaArchiveOK": true
+    },
+    "tailscale": {
+      "width": 390,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Health Status",
+        "Both V2 tools",
+        "Pulse personal",
+        "Pulse readings",
+        "Health after Pulse",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0,
+      "garminOK": true,
+      "runnaCalendarOK": true,
+      "runnaArchiveOK": true
+    }
+  },
+  "browser_after": {
+    "loopback": {
+      "width": 1366,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Health Status",
+        "Both V2 tools",
+        "Pulse personal",
+        "Pulse readings",
+        "Health after Pulse",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return",
+        "Pulse return",
+        "Overview after Pulse",
+        "Pulse direct reload",
+        "Pulse plot"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0,
+      "nightAndDayContract": true,
+      "garminOK": true,
+      "runnaCalendarOK": true,
+      "runnaArchiveOK": true
+    },
+    "tailscale": {
+      "width": 390,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Health Status",
+        "Both V2 tools",
+        "Pulse personal",
+        "Pulse readings",
+        "Health after Pulse",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return",
+        "Pulse return",
+        "Overview after Pulse",
+        "Pulse direct reload",
+        "Pulse plot"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0,
+      "nightAndDayContract": true,
+      "garminOK": true,
+      "runnaCalendarOK": true,
+      "runnaArchiveOK": true
+    }
+  },
+  "isolatedQA": {
+    "pythonPassed": 899,
+    "nodePassed": 26,
+    "pnpmCheck": "0 errors, 0 warnings",
+    "pnpmBuild": "passed",
+    "playwrightPassed": 156,
+    "playwrightByEngine": {
+      "chromium": {
+        "pulse-ox": 17,
+        "health-status": 20,
+        "hill-score": 15
+      },
+      "firefox": {
+        "pulse-ox": 17,
+        "health-status": 20,
+        "hill-score": 15
+      },
+      "webkit": {
+        "pulse-ox": 17,
+        "health-status": 20,
+        "hill-score": 15
+      }
+    },
+    "pulseWidths": [
+      320,
+      390,
+      768,
+      1366,
+      1440,
+      1920
+    ],
+    "offlineHtml": "Synthetic demo and archive, 23/24/25 hours, CET/CEST, missing SpO2 with elevation. Chromium, Firefox, WebKit."
+  },
+  "preserved": {
+    "hill": "c3ea24ad",
+    "health": "1b96fcee",
+    "nutritionV6": "d69ee5cd"
+  }
+}

@@ -219,3 +219,7 @@ Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dan
 ## GPS-20261216-health-status-v2-02
 
 16. prosinca 2026. · Health Status V2 · individualni redizajn i izolacija uz sačuvani Hill Score V2 · DEPLOYED & VERIFIED · `71da871f` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261216-health-status-v2-02/ACTIVATION.md) · [Manifest](releases/GPS-20261216-health-status-v2-02/release-manifest.json) · [Provjere](releases/GPS-20261216-health-status-v2-02/verification.json)
+
+## GPS-20261216-pulse-ox-v12-02
+
+16. prosinca 2026. · Pulse Ox Acclimation V1.2 · individualni redizajn uz sačuvane Hill Score V2 i Health Status V2 · DEPLOYED & VERIFIED · `cbc84f5a` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261216-pulse-ox-v12-02/ACTIVATION.md) · [Manifest](releases/GPS-20261216-pulse-ox-v12-02/release-manifest.json) · [Provjere](releases/GPS-20261216-pulse-ox-v12-02/verification.json)
