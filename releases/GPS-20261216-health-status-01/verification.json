@@ -1,0 +1,43 @@
+{
+  "releaseId": "GPS-20261216-health-status-01",
+  "verifiedAt": "2026-12-16T11:54:23.855119+01:00",
+  "filesPerOrigin": 179,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6047,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 44,
+  "previousRouteCount": 155,
+  "currentRouteCount": 156,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "finalTests": {
+    "qaAgents": 4,
+    "pythonHealthStatus": 8,
+    "nodeModel": 7,
+    "chromiumTests": 19,
+    "firefoxAssertions": 194,
+    "webkitAssertions": 194,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "physicalMobileTest": false
+  },
+  "productionChecks": {
+    "days": 56,
+    "uiToApiComparisonsPerOrigin": 280,
+    "origins": [
+      "loopback",
+      "tailscale"
+    ],
+    "manualRefreshAdvancedTimestamp": true,
+    "privateSnapshotMatchingReadings": 280,
+    "privateSnapshotMatchingOutlierCounts": 56
+  }
+}
