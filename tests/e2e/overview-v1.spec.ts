@@ -12,9 +12,9 @@ const km=[0,0,0,7,8,20,8,7,7,0,7,0,0,20,10];
 const run={id:'1001',name:'Jutarnje trčanje',type:'running',date:today+'T07:30:00',isRun:true,distanceMeters:7220,durationSeconds:2320};
 const bike={id:'1002',name:'Sobni bicikl',type:'indoor_cycling',date:today+'T14:20:00',isRun:false,distanceMeters:12400,durationSeconds:1540};
 const walk={id:'1003',name:'Šetnja',type:'walking',date:today+'T13:00:00',isRun:false,distanceMeters:2490,durationSeconds:1920};
-async function arrange(page:Page,n=1) {
+async function arrange(page:Page,n=1,expandedOverview=true) {
   await page.clock.setFixedTime(new Date(today+'T'+time[n-1]+':00+01:00'));
-  const api=await mockDashboardApi(page);
+  const api=await mockDashboardApi(page,{expandedOverview});
   const errors:string[]=[];
   page.on('pageerror',e=>errors.push(e.message));
   const live=n===14?tomorrow:today;
@@ -119,7 +119,7 @@ for(const [i,name] of title.entries()){
       await expect(hero.locator('#v1-write')).toBeVisible();
     }
     if(n===14){
-      await expect(page.locator('.v1-card:visible')).toHaveCount(5);
+      await expect(page.locator('.v1-section:visible')).toHaveCount(5);
       await expect(page.locator('#day-flow')).toContainText('Raspored dana');
       await expect(hero.locator('#v1-write,[data-health]')).toHaveCount(0);
       await expect(plan).toContainText('20 km');
@@ -132,7 +132,7 @@ for(const [i,name] of title.entries()){
       await expect(hero.getByText('Provjeri trening',{exact:true})).toBeVisible();
       expect(api.journalWrites).toHaveLength(0);
     }
-    expect(await page.locator('.v1-card:visible').evaluateAll(nodes=>nodes.filter(el=>el.clientWidth+1<el.scrollWidth).map(el=>el.id))).toEqual([]);
+    expect(await page.locator('.v1-section:visible').evaluateAll(nodes=>nodes.filter(el=>el.clientWidth+1<el.scrollWidth).map(el=>el.id))).toEqual([]);
     expect(errors).toEqual([]);
   });
 }
@@ -175,12 +175,46 @@ test('V1 · journal keeps the complete note, zero fatigue and concurrent draft',
   await expect(page.locator('#journal-soreness,#journal-rpe')).toHaveCount(0);
 });
 
+test('V1 · one daily card keeps live readings and independent details',async({page})=>{
+  const {errors}=await arrange(page,9,false);
+  await page.goto('/');
+  const card=page.locator('.v1-card');
+  await expect(card).toHaveCount(1);
+  await expect(card.locator('.v1-section:visible')).toHaveCount(8);
+  await expect(card.locator('.v1-section.closed')).toHaveCount(7);
+  await page.setViewportSize({width:390,height:844});
+  await expect(card.locator('.v1-section.closed')).toHaveCount(7);
+  await card.getByRole('button',{name:'Proširi sve'}).click();
+  await expect(card.locator('.v1-section.closed')).toHaveCount(0);
+  await card.getByRole('button',{name:'Sažmi',exact:true}).click();
+  await page.setViewportSize({width:1440,height:960});
+  await expect(card.locator('.v1-section.closed')).toHaveCount(7);
+  await expect(card.locator('#day-summary h1')).toBeVisible();
+  await expect(card.locator('#day-movement .v1-fold')).toContainText('koraka');
+  await expect(card.locator('#day-flow .v1-fold')).toContainText('Jutarnje trčanje + Sobni bicikl');
+  const runna=card.locator('#day-runna .v1-fold');
+  await runna.click();
+  await expect.poll(()=>card.evaluate(el=>el.querySelector('#day-runna')!.getBoundingClientRect().top>=
+    el.querySelector('#day-summary')!.getBoundingClientRect().bottom)).toBe(true);
+  await runna.click();
+  await expect(card.locator('#day-runna .v1-fold')).toContainText('Lagano trčanje');
+  await card.locator('#day-movement .v1-fold').click();
+  await expect(card.locator('[data-goal="1"]')).toBeVisible();
+  await page.reload();
+  await expect(card.locator('.v1-section.closed')).toHaveCount(6);
+  await card.getByRole('button',{name:'Proširi sve'}).click();
+  await expect(card.locator('.v1-section.closed')).toHaveCount(0);
+  await card.getByRole('button',{name:'Odjeljci Pregleda'}).click();
+  await expect(page.locator('.v1-more button')).toHaveCount(8);
+  expect(errors).toEqual([]);
+});
+
 test('V1 · desktop balances short, medium and long days without moving controls in the DOM',async({page,browserName})=>{
   const {errors}=await arrange(page);
   await page.setViewportSize({width:1440,height:950});
   await page.goto('/');
   const grid=page.locator('.v1-grid');
-  await expect(grid.locator('.v1-card:visible')).toHaveCount(8);
+  await expect(grid.locator('.v1-section:visible')).toHaveCount(8);
   const flow=page.locator('#day-flow');
   const acwr=page.locator('#day-load summary');
   // Fix the natural sizes in this geometry test, independent of forecast and font availability.
@@ -224,19 +258,19 @@ test('V1 · desktop balances short, medium and long days without moving controls
   await page.locator('#day-measurements .v1-fold').click();
   await flow.evaluate(el=>el.style.minHeight='1650px');
   await expect.poll(ending).toBe('wide');
-  expect(await grid.locator('.v1-card:visible').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-card')))).toEqual(cards);
+  expect(await grid.locator('.v1-section:visible').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-card')))).toEqual(cards);
   expect(errors).toEqual([]);
 });
 
 test('V1 · desktop and mobile keep the last card aligned across the breakpoint',async({page})=>{
   const {errors}=await arrange(page,9);
   await page.goto('/');
-  await expect(page.locator('.v1-card:visible')).toHaveCount(8);
+  await expect(page.locator('.v1-section:visible')).toHaveCount(8);
   for(const width of [1440,1000,999,390,320,1024,1280,1920]){
     await page.setViewportSize({width,height:900});
     await expect(page.locator('.v1')).toHaveAttribute('data-device',width<1000?'mobile':'desktop');
     await expect.poll(()=>page.locator('.v1-grid').evaluate((grid,mobile)=>{
-      const els=[...grid.querySelectorAll<HTMLElement>('.v1-card:not([hidden])')];
+      const els=[...grid.querySelectorAll<HTMLElement>('.v1-section:not([hidden])')];
       const boxes=els.map(e=>e.getBoundingClientRect());
       const [, , ,flow, , ,weather,load]=boxes;
       if(els.some(el=>el.scrollWidth>el.clientWidth+1))return false;
@@ -266,7 +300,7 @@ test('V1 · independent layout, hidden jump, collapse, metric, reset and fallbac
   await page.locator('[data-days="28"]').click();
   await page.locator('[data-setting=reduce]').click();
   await page.locator('#prefs-save').click();
-  await expect(page.locator('.v1-grid>.v1-card').first()).toHaveId('day-runna');
+  await expect(page.locator('.v1-grid>.v1-section').first()).toHaveId('day-runna');
   await expect(page.locator('.v1')).toHaveAttribute('data-density','compact');
   await expect(page.locator('[data-health=steps]')).toBeVisible();
   await expect(page.locator('#day-flow')).toBeHidden();

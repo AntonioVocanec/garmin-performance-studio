@@ -47,11 +47,11 @@
   </div>
   <div class="goals-list">
     {#each goals as g,i}
-      <button style:--tone={g.color} data-goal={i} aria-label={i===1?description:undefined} onclick={()=>{current=i;dlg.showModal()}}>
+      <button style:--tone={g.color} data-goal={i} onclick={()=>{current=i;dlg.showModal()}}>
         <span><Mark name={g.icon} size={16}/>{g.name}</span>
         {#if i===1}
           <b>{sweat.label}</b>
-          <small>{sweat.status}{sweat.count?' · '+sweat.covered+'/'+sweat.count+'\u00a0aktivnosti':''}{sweat.scale?' · skala\u00a0'+sweat.scale/1000+'\u00a0L':''}</small>
+          <small>{sweat.status}{sweat.count?' · '+sweat.covered+' od '+sweat.count+'\u00a0aktivnosti':''}{sweat.scale?' · skala\u00a0'+sweat.scale/1000+'\u00a0L':''}</small>
         {:else}
           <span><b>{fmt(g.value)}</b> / {fmt(g.target)}{g.unit}</span>
           <i style:width={progress(g.value,g.target)+'%'}></i>

@@ -48,7 +48,7 @@ async function overnight(page:Page,baseURL:string){
   const context=page.context();
   await (await context.newCDPSession(page)).send('Emulation.setTimezoneOverride',{timezoneId:'Europe/Zagreb'});
   await page.clock.setFixedTime(new Date(day+'T23:59:58+01:00'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   // Only the journal goes to the isolated local server, including the failed offline attempt.
   await page.route('**/api/journal**',r=>r.continue());
   page.setDefaultTimeout(8000);
@@ -90,7 +90,7 @@ async function overnight(page:Page,baseURL:string){
 for(const order of ['oldest','newest'])
 test('V1.1 • rapid date changes with delayed responses, '+order+' first',async({page})=>{
   await page.clock.setFixedTime(new Date(day+'T16:00:00+01:00'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   const dates=Array.from({length:7},(_,i)=>shift(day,-i*8));
   const pending=new Map<string,()=>void>();
   const sources=['journal','skin-temperature','overview-week','forecast'];

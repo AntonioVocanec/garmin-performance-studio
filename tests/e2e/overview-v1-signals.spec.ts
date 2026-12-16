@@ -109,7 +109,7 @@ test('Profile storage failures keep both layouts through date remounts until per
 
 async function arrange(page:Page){
   await page.clock.setFixedTime(new Date(day+'T15:00:00Z'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   await page.route('**/api/dashboard?**',r=>r.fulfill({json:payload()}));
   const errors:string[]=[];
   page.on('pageerror',err=>errors.push(err.message));

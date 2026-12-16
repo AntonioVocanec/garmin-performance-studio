@@ -10,6 +10,7 @@
   import {situation,arrange} from './day13';
   import {scopeOf} from './vault132';
   import {watchArchive} from './archive132';
+  import SectionLine from './SectionLine.svelte';
   import V1Journal from './V1Journal.svelte';
   import V1Preferences from './V1Preferences.svelte';
   import V1Summary from './V1Summary.svelte';
@@ -60,7 +61,9 @@
   let dismiss:number;
   let grid:HTMLDivElement;
   let span=$state<Span>(2);
-  const balance=$derived(device==='desktop'&&!future&&canBalance(visible,profile.collapsed));
+  // Keep the summary and the rows in place when opening individual details.
+  const stacked=$derived(visible.filter(k=>profile.collapsed.includes(k)).length>=2);
+  const balance=$derived(device==='desktop'&&!future&&!stacked&&canBalance(visible,profile.collapsed));
   $effect(()=>{
     span=2;
     if(balance)return observeBalance(grid,value=>span=value);
@@ -77,7 +80,7 @@
         i+=span;
         continue;
       }
-      if(!next||key==='tjedan'||next==='tjedan'||(balance&&next==='tijek')||
+      if(stacked||!next||key==='tjedan'||next==='tjedan'||(balance&&next==='tijek')||
           profile.collapsed.includes(key)||profile.collapsed.includes(next)){
         result.set(key,{column:'1 / -1',row:String(row++)});
       }else{
@@ -99,6 +102,12 @@
     profiles=next;revealed=[];save();
     if(persisted)notify('Raspored Pregleda je spremljen.');
   }
+  const expanded=$derived(visible.every(k=>!profile.collapsed.includes(k)));
+  function toggleDetails(){
+    const keep=profile.collapsed.filter(k=>!visible.includes(k));
+    profile.collapsed=expanded?[...keep,...visible.filter(k=>k!=='sazetak')]:keep;
+    if(profile.remember)save();
+  }
   function fold(key:Card){
     profile.collapsed=toggle(profile.collapsed,key);
     if(profile.remember)save();
@@ -110,7 +119,9 @@
     if(!visible.includes(k))revealed=[...revealed,k];
     if(profile.collapsed.includes(k))fold(k);
     await tick();
-    if(!detail.nav)document.getElementById(catalog[k][2])?.scrollIntoView({block:'start',behavior:profile.reduce?'instant':'auto'});
+    const section=document.getElementById(catalog[k][2]);
+    section?.querySelector<HTMLButtonElement>('.v1-fold')?.focus({preventScroll:true});
+    if(!detail.nav)section?.scrollIntoView({block:'start',behavior:profile.reduce?'instant':'auto'});
   }
   function foldBar(){profile.folded=!profile.folded;save()}
   function more(){menu.showModal();menu.scrollTop=0}
@@ -164,6 +175,7 @@
 
 <div class="v1" data-density={profile.density} data-device={device} class:reduce={profile.reduce}>
   <div id="v1-dialog-root" style="display:contents"></div>
+  <article class="v1-card" aria-label="Pregled dana">
   <div class="v1-tools">
     <div class="v1-date">
       <button class="v1-icon" aria-label="Prethodni dan" onclick={()=>changeDate(shift(day,-1))}><Mark name="left"/></button>
@@ -172,24 +184,29 @@
       {#if day===s.today}<small>{time}</small>{:else}<button class="v1-link" onclick={()=>changeDate(s.today)}>Danas</button>{/if}
     </div>
     <div class="v1-actions">
+      {#if visible.length>1}
+        <button class="v1-link v1-expand" aria-label={expanded?'Sažmi':'Proširi sve'} aria-controls="overview-sections" onclick={toggleDetails}>
+          <Mark name={expanded?'layers':'expand'} size={16}/>{expanded?'Sažmi':device==='mobile'?'Proširi':'Proširi sve'}
+        </button>
+      {/if}
       <button id="v1-prefs" aria-label="Prilagodi Pregled" class="v1-link" onclick={()=>editor.open()}><Mark name="sliders"/><span>Prilagodi</span></button>
-      <button class="v1-icon" aria-label="Sve kartice i detalji" onclick={more}><Mark name="more"/></button>
+      <button class="v1-icon" aria-label="Odjeljci Pregleda" onclick={more}><Mark name="more"/></button>
     </div>
   </div>
-  {#if !visible.length}<button class="v1-link" onclick={more}>Odaberi karticu za prikaz <Mark name="right"/></button>{/if}
-  <div class="v1-grid" bind:this={grid}>
+  {#if !visible.length}<button class="v1-link" onclick={more}>Odaberi odjeljak za prikaz <Mark name="right"/></button>{/if}
+  <div class="v1-grid" id="overview-sections" bind:this={grid}>
     {#each order as key (key)}
-      {@const [,icon,id]=catalog[key]}
+      {@const [,,id]=catalog[key]}
       {@const title=titleOf(key)}
       {@const closed=profile.collapsed.includes(key)}
       {@const place=slots.get(key)}
-      <div {id} data-card={key} data-nav-group={id} hidden={!place} class="v1-card" class:closed
+      <div {id} data-card={key} data-nav-group={id} hidden={!place} class="v1-section" class:closed class:right={place?.column==='2'}
         style:grid-row={place?.row} style:grid-column={place?.column}>
-        <button class="v1-fold" aria-label={(closed?'Otvori · ':'Sklopi · ')+title} aria-expanded={!closed} aria-controls={id+'-panel'} onclick={()=>fold(key)}>
-          {#if closed}<span><Mark name={icon}/>{title}</span>{/if}
+        <button class="v1-fold" aria-label={closed?undefined:'Sklopi · '+title} aria-expanded={!closed} aria-controls={id+'-panel'} onclick={()=>fold(key)}>
+          {#if closed}<SectionLine {s} {h} {t} id={key} {title}/>{/if}
           <Mark name={closed?'down':'up'}/>
         </button>
-        <article class="v1-body" id={id+'-panel'} aria-label={title} hidden={closed}>
+        <section class="v1-body" id={id+'-panel'} aria-label={title} hidden={closed}>
           {#if key==='sazetak'}
             <V1Summary {s} {h} {t} {time} timing={profile.timing} write={()=>journal?.open()}/>
             {#if !future}<V1Signals {s} detail={profile.detail} openLoss={async()=>{if(!visible.includes('ciljevi')||profile.collapsed.includes('ciljevi')){window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'ciljevi',nav:true}}));await tick()}goals?.showLoss()}} metrics={profile.metrics} days={profile.days}/>{/if}
@@ -245,14 +262,15 @@
               </div>
             {/if}
           {/if}
-        </article>
+        </section>
       </div>
     {/each}
   </div>
+  </article>
   <V1Preferences bind:this={editor} {profiles} current={device} {persisted} save={apply}/>
   {#key scope}<V1Journal bind:this={journal} date={day} {scope} {notify}/>{/key}
   <dialog class="v1-sheet" bind:this={menu} aria-labelledby="v1-more-heading">
-    <header class="v1-modal-head"><h2 id="v1-more-heading">Sve kartice i detalji</h2><button class="v1-icon" aria-label="Zatvori popis" onclick={()=>menu.close()}><Mark name="close"/></button></header>
+    <header class="v1-modal-head"><h2 id="v1-more-heading">Odjeljci Pregleda</h2><button class="v1-icon" aria-label="Zatvori popis" onclick={()=>menu.close()}><Mark name="close"/></button></header>
     <div class="v1-modal-body v1-more">
       {#each order.filter(eligible) as key}
         <button onclick={()=>{menu.close();jump(key)}}><Mark name={catalog[key][1]}/>{titleOf(key)}

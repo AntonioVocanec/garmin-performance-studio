@@ -28,7 +28,9 @@ export function sweatLoss(payload:DashboardPayload){
     partial?'Dio procjena':'';
   const status=[source?.pending?'Učitavam aktivnosti':'',age,coverage].filter(Boolean).join(' · ')||'Garmin';
   const summary=label+(status==='Garmin'?'':' · '+status);
+  const missing=entries.filter(e=>e.ml==null);
+  const missingActivity=missing.length===1&&ml!=null&&!stale&&!incomplete&&!source?.pending?missing[0].name:null;
   const center=ml==null?'—':(partial?'≥':'')+fmt(ml);
   const scale=ml==null?null:Math.max(1,Math.ceil(ml/1000))*1000;
-  return {valid:!!valid,incomplete:!!incomplete,history:valid&&Array.isArray(day.history)?day.history:[],entries,ml,count,covered,partial,label,scale,status,stale,summary,center};
+  return {valid:!!valid,missingActivity,incomplete:!!incomplete,history:valid&&Array.isArray(day.history)?day.history:[],entries,ml,count,covered,partial,label,scale,status,stale,summary,center};
 }

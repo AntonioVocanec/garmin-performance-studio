@@ -21,7 +21,7 @@ test('V1.3 · independent reference, missing days and time buckets',()=>{
 });
 for(const width of [320,390,768,1440])test('V1.3 · choose an activity, history filters, secondary value and device settings '+width,async({page})=>{
   await page.clock.setFixedTime(new Date(date+'T18:00:00+01:00'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   await page.route('**/api/dashboard?**',r=>{
     const p=dashboardPayload(date);
     const history=[1,2,3].map(n=>({date:'2026-12-'+(13-n),entries:[{...entries[0],id:String(n),ml:600,seconds:2400}]}));
@@ -58,7 +58,7 @@ for(const width of [320,390,768,1440])test('V1.3 · choose an activity, history 
   await expect(page.locator('[data-health=loss]')).toHaveCount(0);
 });
 test('V1.3 · draft retained on close, visible conflict requires explicit version decision',async({page})=>{
-  await page.clock.setFixedTime(new Date(date+'T18:00:00+01:00'));await mockDashboardApi(page);
+  await page.clock.setFixedTime(new Date(date+'T18:00:00+01:00'));await mockDashboardApi(page,{expandedOverview:true});
   let version=1,writes=0;
   await page.route('**/api/journal**',r=>{
     const entry={date,notes:'Zapis '+version,fatigue:0,mood:null,updatedAt:date+'T09:00:0'+version+'Z'};

@@ -127,16 +127,17 @@
       {@const card=cards[i]}
       {@const aria=week?card.aria:dateText(d.date,true)+(failed?' · Bez zapisa':' · Učitavanje')}
       <button type="button" class="wk-day wk-{card.tone}" class:chosen={d.date===date} data-wk-day={i} data-date={d.date}
-        aria-current={d.date===s.today?'date':undefined} aria-label={aria} title={aria} aria-haspopup="dialog" onclick={()=>index=i}>
+        aria-current={d.date===s.today?'date':undefined} aria-describedby={'wk-info-'+i} title={aria} aria-haspopup="dialog" onclick={()=>index=i}>
         <span class="wk-date">
           <span>{weekday(d.date)}</span><b>{Number(d.date.slice(8))}.</b>
           {#if d.date===s.today || d.date===date}<i>{d.date===s.today?'Danas':'Odabir'}</i>{/if}
         </span>
         <span class="wk-what">
-          <Mark name={week?card.symbol:'info'} size={18}/><strong>{!week&&!failed?'…':card.detail}</strong>
+          <Mark name={week?card.symbol:'info'} size={18}/><strong class:distance={week&&card.detail.endsWith(' km')}>{!week&&!failed?'…':card.detail}</strong>
           {#if card.extra}<small>{card.extra}</small>{/if}
         </span>
       </button>
+      <span hidden id={'wk-info-'+i}>{aria}</span>
     {/each}
   </div>
   <dl class="wk-stats" aria-live="polite">
@@ -360,6 +361,8 @@
   .wk-days{gap:4px;margin:11px 0}
   .wk-day{border-radius:10px}
   .wk-what strong{display:none}
+  .wk-what strong.distance{display:block;max-width:100%;font-size:11px;white-space:normal;line-height:1.15}
+  .wk-day{padding-inline:1px;justify-content:start}
   .wk-what :global(svg){width:17px;height:17px}
 }
 @container(max-width:320px){

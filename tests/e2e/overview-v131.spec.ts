@@ -48,7 +48,7 @@ test('V1.3.1 · conflicting dates, quartile fallback and stale source',()=>{
 
 test('V1.3.1 · sparse graph, elapsed time, filtered totals and effort check',async({page})=>{
   await page.clock.setFixedTime(new Date(day+'T14:00:00+01:00'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   await page.route('**/api/dashboard?**',r=>{
     const p=dashboardPayload(day);
     const wake=Date.parse(day+'T07:00:00+01:00');
@@ -77,7 +77,7 @@ test('V1.3.1 · sparse graph, elapsed time, filtered totals and effort check',as
 
 test('V1.3.1 · actual work and target in the linked plan',async({page})=>{
   await page.clock.setFixedTime(new Date(day+'T14:00:00+01:00'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   const run={id:'1234',name:'Trčanje',type:'running',date:day+'T07:30:00',isRun:true,distanceMeters:5000,durationSeconds:1800};
   const plan={id:'p',revision:'r',date:day,title:'Intervals',description:'2 reps of 1km',distanceKm:5,
     start:null,link:{state:'confirmed',version:1,activityId:run.id,candidates:[run.id]}};

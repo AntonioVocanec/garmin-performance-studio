@@ -336,7 +336,17 @@ export function dashboardPayload(date: string) {
   };
 }
 
-export async function mockDashboardApi(page: import("@playwright/test").Page, options: { sharedTrainingDatabase?: boolean; eventPatternFixture?: boolean; activitySourceMode?: "failed" | "partial" | "empty"; hydrationMode?: "zero" | "unavailable" } = {}) {
+export async function mockDashboardApi(page: import("@playwright/test").Page, options: { expandedOverview?: boolean; sharedTrainingDatabase?: boolean; eventPatternFixture?: boolean; activitySourceMode?: "failed" | "partial" | "empty"; hydrationMode?: "zero" | "unavailable" } = {}) {
+  // Exercise existing users' saved, fully expanded layouts in detail-oriented tests.
+  if (options.expandedOverview) {
+    await page.addInitScript(() => {
+      const key = 'performance-studio.overview.v1.layout';
+      const expanded = { collapsed: [] };
+      if (localStorage.getItem(key) === null) {
+        localStorage.setItem(key, JSON.stringify({ desktop: expanded, mobile: expanded }));
+      }
+    });
+  }
   if (!options.sharedTrainingDatabase) {
     await page.route('**/api/analytics/training-selection/*/events', route => route.fulfill({status:204}));
     const selections = new Map<string,{intent:string;feeling:string;reportedAt:string|null}>();

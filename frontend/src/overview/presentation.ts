@@ -26,7 +26,7 @@ export type Profiles = Record<Device,Preference>;
 export const defaultProfile = ():Preference => ({
   timing:{before:75,after:120,wake:100,evening:1200},
   auto:false,detail:{bb:2,hrv:0,loss:1},order:[...cards], hidden:[], metrics:signals.slice(0,4), density:'standard', days:1,
-  folded:false, collapsed:[], remember:true, reduce:false
+  folded:false, collapsed:cards.filter(k=>k!=='sazetak'), remember:true, reduce:false
 });
 export const storageKey='performance-studio.overview.v1.layout';
 export const layoutQuery = '(max-width:999px)';
@@ -48,7 +48,8 @@ export function sanitize(raw?:Partial<Preference>|null):Preference {
     density:raw?.density==='compact'?'compact':'standard',
     days:raw?.days && [1,7,28,90].includes(raw.days)?raw.days:1,
     folded:raw?.folded===true,remember:raw?.remember!==false,
-    collapsed:raw?.remember===false?[]:allowed(raw?.collapsed,cards), reduce:raw?.reduce===true
+    collapsed:raw?.remember===false?[]:Array.isArray(raw?.collapsed)?allowed(raw.collapsed,cards):defaultProfile().collapsed,
+    reduce:raw?.reduce===true
   };
 }
 export function normalize(raw?:Partial<Profiles>|null):Profiles {

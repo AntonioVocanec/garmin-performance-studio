@@ -17,7 +17,7 @@ const dialog='dialog.training-dialog';
 
 async function setup(page:Page,opts:{conflict?:boolean;initialFailure?:boolean;lostReply?:boolean}={}) {
   await page.clock.setFixedTime(new Date(today+'T11:15:00Z'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   const errors:string[]=[];
   page.on('pageerror',err=>errors.push(err.message));
   const writes:Record<string,unknown>[]=[];

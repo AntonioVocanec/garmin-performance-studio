@@ -25,7 +25,7 @@ test('V1.1 • retain measured zero, reject the wrong date, missing estimates an
 
 test('V1.1 • touch, keyboard, 200% text and a date change keep sweat and goals distinct',async({page})=>{
   await page.clock.setFixedTime(new Date(day+'T18:00:00+01:00'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   await page.route('**/api/dashboard?**',async r=>{
     const d=new URL(r.request().url()).searchParams.get('date')!;
     const p=dashboardPayload(d);
@@ -36,7 +36,7 @@ test('V1.1 • touch, keyboard, 200% text and a date change keep sweat and goals
   await page.goto('/');
   const goals=page.locator('#day-movement'),loss=goals.locator('[data-goal="1"]');
   await expect(loss).toContainText('1.216 ml');
-  await expect(loss).toContainText('2/3');
+  await expect(loss).toContainText('2 od 3');
   const ring=goals.getByRole('button',{name:/Prsten · Gubitak znojem/});
   await expect(ring).toHaveAccessibleName(/najmanje 1.216 ml.*2 od 3/);
   await ring.press('Enter');
@@ -94,7 +94,7 @@ test('V1.1 • freshness and coverage vary independently, including cached detai
 
 test('V1.1 • center opens the estimate and refresh replaces the stale total after edits and deletion',async({page})=>{
   await page.clock.setFixedTime(new Date(day+'T18:00:00+01:00'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   let rows=entries.slice(0,2),stale=true;
   await page.route('**/api/dashboard?**',r=>{
     const p=dashboardPayload(day);

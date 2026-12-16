@@ -7,7 +7,7 @@
 
   let {profiles,current,persisted,save}:{profiles:Profiles;current:Device;persisted:boolean;save:(value:Profiles)=>void}=$props();
   const devices = ['desktop','mobile'] as const;
-  const tabs = ['Kartice','Pokazatelji','Prikaz'];
+  const tabs = ['Odjeljci','Pokazatelji','Prikaz'];
   let device = $state<Device>('desktop');
   let dialog:HTMLDialogElement;
   let draft=$state<Profiles>(normalize());
@@ -21,7 +21,7 @@
     ['after','Nakon treninga',[45,60,90,120,180]],['evening','Večernji sažetak',[1080,1140,1200,1260,1320]]
   ] as const;
   const options = [
-    ['remember','Zapamti sklopljene kartice','Zadrži sklopljene i otvorene kartice pri povratku.'],
+    ['remember','Zapamti sklopljene odjeljke','Kad se vratiš na Pregled, odjeljci koje sklopiš ostat će sklopljeni.'],
     ['folded','Sklopi navigaciju Pregleda','Ostavi dostupne glavne tabove aplikacije.'],
     ['reduce','Smanji animacije','Smanji prijelaze pri otvaranju sadržaja.']
   ] as const;
@@ -71,10 +71,10 @@
     {#if tab===0}
       <div class="segment"><button aria-pressed={!profile.auto} onclick={()=>profile.auto=false}>Ručni raspored</button><button aria-pressed={profile.auto} onclick={()=>profile.auto=true}>Prema danu</button></div>
       {#if profile.auto}<p>Redoslijed prati stanje pri otvaranju dana. Ručni poredak ostaje sačuvan.</p>{/if}
-      <p>{current==='desktop'?'Povuci karticu ili je pomakni strelicama.':'Promijeni redoslijed strelicama.'} Prekidačem je možeš sakriti. Dostupnost ovisi o odabranom danu.</p>
+      <p>{current==='desktop'?'Odjeljke Pregleda poredaj povlačenjem ili strelicama.':'Odjeljke Pregleda poredaj strelicama.'} Prekidačem odaberi koje želiš vidjeti. Dostupnost ovisi o odabranom danu.</p>
     {:else if tab===1}
       <p>Odaberi do četiri pokazatelja za dnevni sažetak i poredaj ih strelicama. <b>{profile.metrics.length} / 4</b></p>
-      {#if profile.hidden.includes('sazetak')}<p class="notice">Uključi Dnevni sažetak u karticama za prikaz pokazatelja.</p>{/if}
+      {#if profile.hidden.includes('sazetak')}<p class="notice">Za prikaz pokazatelja otvori „Odjeljci” i uključi Dnevni sažetak.</p>{/if}
     {:else}
       <p>Početno razdoblje grafikona sna, energije, HRV-a i pulsa u mirovanju.</p>
       <div class="segment periods" role="group" aria-label="Početno razdoblje">

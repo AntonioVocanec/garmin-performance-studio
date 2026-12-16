@@ -211,7 +211,7 @@
         <p class="note">Za ovaj trening nema dodatnih uputa.</p>
       {/if}
       {#if p.date>=s.today&&/\b(treadmill|indoor|dvorana|traka)\b/i.test(p.title)}
-        <p class="note">Trening u zatvorenom · vanjska prognoza je u kartici Vremenska prognoza.</p>
+        <p class="note">Trening u zatvorenom · vanjske uvjete provjeri u odjeljku Vremenska prognoza.</p>
       {:else if p.date>=s.today}
         <button type="button" class="weather" data-rp="weather" onclick={openWeather}>
           <Mark name="sun" size={22}/>

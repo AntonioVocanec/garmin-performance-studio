@@ -92,6 +92,7 @@
     const v=s.payload.sources?.[key];return v?.configured!==false&&v&&(!v.ok||v.freshness==='stale'||v.partial)
   }));
   const priority=$derived([
+    !future&&loss.missingActivity?'Gubitak znojem · '+loss.label+' · Bez procjene · '+loss.missingActivity:
     !future&&(loss.partial||loss.stale||!t.available||t.partial||s.payload.sources?.activities?.pending)?'Provjeri izvore · '+loss.status:!future&&oldMeasurements?'Dio mjerenja nedostaje ili je stariji':'',
     changed.length?'Runna · promjena plana':'',
     moment.upcoming&&!future&&!past&&!emphasis?'Preostaje · '+moment.upcoming.title+' u '+moment.upcoming.time:'',
@@ -161,7 +162,7 @@
         {:else if moment.key==='evening'}
           <button class="v1-primary" onclick={()=>changeDate(shift(day,1))}>Pogledaj sutra</button>
         {:else if moment.key==='rest'}
-          <button class="v1-primary" onclick={()=>info.showModal()}>Pregled oporavka</button>
+          <button class="v1-primary" onclick={()=>openIndicator('bb')}>Body Battery</button>
         {:else if t.available}
           <button class={lastRun&&moment.key==='after'?'v1-link':'v1-primary'} onclick={()=>jump('tijek')}>{moment.key==='after'?'Prikaži u tijeku dana':'Tijek dana'}</button>
         {/if}
@@ -251,6 +252,14 @@
   :global(.v1[data-density=compact]) .summary-copy{padding-block:14px}
   :global(.v1[data-density=compact]) .summary-copy h1{margin-top:8px}
   :global(.v1[data-density=compact]) .summary-copy p{margin-bottom:10px}
+  @container(min-width:900px){
+    .landscape{min-height:220px}
+    .summary-copy{padding:16px var(--pad);width:min(66%,820px)}
+    .summary-copy h1{margin-top:10px}
+    .summary-copy p{margin-bottom:12px}
+    .source{margin-top:8px}
+    .landscape > :global(svg){width:72%;left:auto}
+  }
   @container(max-width:670px){
     .landscape{min-height:282px}
     .landscape:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#102932 0%,#102932e8 40%,#10293220 96%);z-index:0}
@@ -261,7 +270,8 @@
     .summary-copy{width:100%;padding:22px 16px}
     .summary-copy p,.summary-copy h1{max-width:84%;text-shadow:0 1px 5px #0f2430}
     .summary-copy :global(.v1-primary){padding-inline:10px}
-    .summary-copy .source{font-size:11px}
+    .summary-copy .source{font-size:12px;flex-wrap:nowrap;text-align:left}
+    .source i{flex:none}
     .landscape:after{background:linear-gradient(75deg,#102932 4%,#102932c9 62%,#10293210 100%)}
   }
 </style>

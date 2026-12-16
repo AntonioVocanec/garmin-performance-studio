@@ -576,6 +576,7 @@ export function initializeDashboardViews(): void {
     const more=document.createElement('button'),fold=document.createElement('button');
     more.type=fold.type='button';
     more.textContent='Više';
+    more.setAttribute('aria-label','Više odjeljaka Pregleda');
     more.className='v1-all';
     fold.className='v1-collapse';
     more.addEventListener('click',()=>window.dispatchEvent(new Event('overview:more')));

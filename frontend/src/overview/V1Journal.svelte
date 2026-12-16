@@ -87,7 +87,7 @@
     draftDays.set([]);void list();
     let first=true;
     const off=vaultReset.subscribe(()=>{
-      if(!first){onDevice=false;if(dialog.open&&!activity&&!busy)dialog.close()}
+      if(!first){onDevice=false;if(dialog?.open&&!activity&&!busy)dialog.close()}
       first=false;
     });
     window.addEventListener('overview:rpe',activityTarget);
@@ -98,7 +98,7 @@
   }
   function handleClose(){
     // The browser can deliver an earlier close after showModal() starts a new read.
-    if(!dialog.open)stop();
+    if(dialog&&!dialog.open)stop();
   }
   function stop(){
     controller?.abort(); generation++;
