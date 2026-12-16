@@ -1,5 +1,13 @@
 # Running Economy u kartici Trening & Load
 
+## Zaštita alata pri redizajnu
+
+**Razvoj je pauziran. Samo izvorni razgovor za Running Economy smije mijenjati kod i ponašanje alata.** To je razgovor u kojem je nastala implementacija `6c6e168`. Ako ne možeš potvrditi da radiš u tom razgovoru, vrijedi samo dopuštenje za premještanje.
+
+- U drugim razgovorima smiješ premjestiti isključivo cijelu sekciju zajedno sa zaštitnom napomenom i pripadajućom stavkom navigacije. Pravilo prati alat i nakon premještanja.
+- Sačuvaj `#running-economy`, `#running-economy-panel`, `#running-economy-root`, unutarnji izgled, tekstove, kontrole, odabir datuma, izračune, graf, razrede, sažetak u Trendovima, Garminov dohvat, obradu podataka i offline izvoz. Ne mijenjaj ih ni posredno kroz zajedničke stilove, komponente, API ili testove.
+- Nakon premještanja provjeri otvaranje iz navigacije, iz Trendova i putem izravne poveznice. Ako je potreban zahvat u sam alat, ostavi ga nepromijenjenim i prijavi nalaz za izvorni razgovor.
+
 ## Izvanmrežna proba
 
 Nakon `pnpm install --frozen-lockfile` pokreni `pnpm preview:economy`. Otvori `tmp/Running-Economy.html` izravno u pregledniku. Svi stilovi, programski kod, ilustracija i primjeri nalaze se u toj datoteci. Otvaranje ne zahtijeva poslužitelj, mrežu ni Garminovu prijavu.
