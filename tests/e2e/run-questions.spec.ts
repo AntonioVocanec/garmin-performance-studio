@@ -91,10 +91,16 @@ test('earlier pairs connect each intake to its own pulse, and link to a specific
  await card.getByText('Dnevnici za provjeru',{exact:false}).press('Enter');
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:820});
+  // WebKit can deliver the resize and reposition the hash target after
+  // setViewportSize resolves. Check the finished layout before clicking.
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
   await expect.poll(()=>card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
  }
  expect(requests.every(n=>n===180)).toBeTruthy();
- await card.getByRole('link',{name:/07.10.2026. · dnevnik nije potvrđen/}).click();
+ const diary=card.getByRole('link',{name:/07.10.2026. · dnevnik nije potvrđen/});
+ await diary.scrollIntoViewIfNeeded();
+ await expect(diary).toBeInViewport();
+ await diary.click();
  await expect(page).toHaveURL(/#nutrition-diary$/);
  await expect(page.locator('#date')).toHaveValue('2026-10-07');
 });

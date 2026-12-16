@@ -125,13 +125,6 @@
   }catch{if(!signal.aborted)weatherError=true}
   finally{if(!signal.aborted)weatherBusy=false}
  }
- // WebKit can focus the enclosing tab panel and scroll the link out from
- // under the pointer between press and release after a viewport resize.
- function focusLink(event:MouseEvent & {currentTarget:HTMLAnchorElement}){
-  if(event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
-  event.preventDefault();
-  event.currentTarget.focus({preventScroll:true});
- }
  function value(n:number){
   if(key==='head')return windText(n);
   if(key==='rest')return n===1?'Bez zabilježene aktivnosti':'Zabilježena aktivnost';
@@ -221,14 +214,14 @@
      <div class="row"><span>{sources[source]}</span><b>{report.usable-report.coverage[source]} / {report.usable}</b></div>
     {/each}
     {#if key==='temp'||key==='head'}<small>Automatski dohvat obuhvaća 90 dana do danas. Za starije trčanje odaberi pojedinačni dohvat ispod.</small>{/if}
-    <a onmousedown={focusLink} href="#my-performance" onclick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)document.getElementById('my-performance-panel')?.setAttribute('data-open-weather',key==='temp'||key==='head'?'weather':'archive')}}>Moja izvedba → {key==='temp'||key==='head'?'Vremenski podaci':'Popunjavanje arhive'}</a>
+    <a href="#my-performance" onclick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey)document.getElementById('my-performance-panel')?.setAttribute('data-open-weather',key==='temp'||key==='head'?'weather':'archive')}}>Moja izvedba → {key==='temp'||key==='head'?'Vremenski podaci':'Popunjavanje arhive'}</a>
    </details>
    {#if nutrition&&issues.length}
     <details>
      <summary>Dnevnici za provjeru · {issues.length}</summary>
      <small>Prikazani su datumi dnevnika {key==='carbs'?'od dana prije':'iz tri dana prije'} ranijih trčanja. Dopuni samo poznate podatke.</small>
      {#each issues as issue}
-      <a onmousedown={focusLink} href="#nutrition-diary" onclick={()=>openDiary(issue.day)}>{dateText(issue.day)} · {reasons[issue.issue]}</a>
+      <a href="#nutrition-diary" onclick={()=>openDiary(issue.day)}>{dateText(issue.day)} · {reasons[issue.issue]}</a>
      {/each}
     </details>
    {/if}
