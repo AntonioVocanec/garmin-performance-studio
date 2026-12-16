@@ -1,0 +1,242 @@
+{
+  "releaseId": "GPS-20261216-health-status-v2-02",
+  "verifiedAt": "2026-12-16T21:14:52.300575+01:00",
+  "filesPerOrigin": 189,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6443,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 52,
+  "previousRouteCount": 161,
+  "currentRouteCount": 161,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "activationTableComparison": {
+    "checked": 53,
+    "changed": []
+  },
+  "afterNavigation": {
+    "checked": 53,
+    "changedCacheAndHistoryTables": [
+      "analytics_activity_coverage",
+      "analytics_activity_snapshots",
+      "health_fetches",
+      "health_observations",
+      "overview_plan_coverage",
+      "overview_plan_history",
+      "runna_plan"
+    ],
+    "unchangedNutritionTables": 31,
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 1366,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Slope simulation",
+        "Health Status",
+        "Both V2 tools",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "Pulse personal",
+        "pulse-ox-acclimation",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0,
+      "garminOK": true,
+      "runnaCalendarOK": true,
+      "runnaArchiveOK": true
+    },
+    "tailscale": {
+      "width": 390,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Slope simulation",
+        "Health Status",
+        "Both V2 tools",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "Pulse personal",
+        "pulse-ox-acclimation",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0,
+      "garminOK": true,
+      "runnaCalendarOK": true,
+      "runnaArchiveOK": true
+    }
+  },
+  "qa": {
+    "python": 899,
+    "node": 11,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "build": "passed",
+    "playwright": {
+      "chromium": {
+        "health-status.spec.ts": 20,
+        "hill-score.spec.ts": 15
+      },
+      "firefox": {
+        "health-status.spec.ts": 20,
+        "hill-score.spec.ts": 15
+      },
+      "webkit": {
+        "health-status.spec.ts": 20,
+        "hill-score.spec.ts": 15
+      }
+    },
+    "widths": [
+      320,
+      390,
+      768,
+      1366,
+      1440,
+      1920
+    ],
+    "offlineGraphCasesByEngine": {
+      "chromium": 90,
+      "firefox": 90,
+      "webkit": 90
+    },
+    "sameWidthsBothOrdersAt390": {
+      "chromium": [
+        [
+          193,
+          49
+        ],
+        [
+          202,
+          40
+        ],
+        [
+          161,
+          81
+        ],
+        [
+          202,
+          40
+        ],
+        [
+          208,
+          34
+        ]
+      ],
+      "firefox": [
+        [
+          194,
+          48
+        ],
+        [
+          203,
+          39
+        ],
+        [
+          163,
+          79
+        ],
+        [
+          202,
+          40
+        ],
+        [
+          208,
+          34
+        ]
+      ],
+      "webkit": [
+        [
+          193,
+          49
+        ],
+        [
+          202,
+          40
+        ],
+        [
+          161,
+          81
+        ],
+        [
+          202,
+          40
+        ],
+        [
+          208,
+          34
+        ]
+      ]
+    },
+    "metricOrder": [
+      "heart",
+      "hrv",
+      "respiration",
+      "temperature",
+      "oxygen"
+    ],
+    "widthOrder": [
+      "name",
+      "amount"
+    ],
+    "physicalDevices": false,
+    "adjacentChecks": {
+      "initialPassed": 14,
+      "initialFailed": 1,
+      "initialFailure": "Training Readiness calendar, WebKit 390",
+      "previousPackageRetestPassed": 2,
+      "candidateRetestPassed": 2
+    }
+  },
+  "preservedHillScore": {
+    "releaseId": "GPS-20261216-hill-score-v2-02",
+    "sourceCommit": "238c907c9cc640fa30852d951ef97fcc4b34cf70",
+    "ancestor": true,
+    "allSourceHashesMatch": true
+  },
+  "productionHealthStatus": {
+    "perOrigin": {
+      "verifiedDays": 56,
+      "readingStatusAndRangeComparisons": 280,
+      "simulationReset": true,
+      "outlierCountMatches": true,
+      "noStore": true,
+      "reload": true
+    },
+    "writes": 0
+  },
+  "protection": "Original conversation restriction preserved in the HTML source and local instructions",
+  "postActivationVerifiedAt": "2026-12-16T21:15:46.261480+01:00"
+}
