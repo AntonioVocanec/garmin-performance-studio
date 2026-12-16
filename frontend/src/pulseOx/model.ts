@@ -1,0 +1,130 @@
+export type Point = {
+  date: string;
+  hour?: number;
+  spo2: number | null;
+  elevation: number | null;
+  zone?: string;
+  samples?: [number, number][];
+  sampleCount?: number;
+  calculated?: boolean;
+};
+
+export type Profile = {
+  date: string;
+  hours: Point[];
+  average: number | null;
+  through?: string;
+  latest?: {value: number; time: string};
+};
+
+export type Series = {
+  end: string;
+  days: Point[];
+  hours: Point[];
+  latest?: {value: number; time?: string};
+  profiles?: Profile[];
+  analysis?: {
+    end: string;
+    earlier: Profile[];
+    native: {date:string; meters:number} | null;
+  };
+};
+
+const row = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
+
+const isoDay = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+
+const percent = (value: unknown) =>
+  typeof value === 'number' && value > 0 && value <= 100 ? value : null;
+
+// Work in calendar dates, independently of local DST transitions.
+export function shift(date: string, n: number): string {
+  if (!isoDay(date) || !Number.isInteger(n)) return '';
+  const day = new Date(date);
+  day.setUTCDate(day.getUTCDate() + n);
+  return day.getUTCFullYear() >= 0 && day.getUTCFullYear() <= 9999 ? day.toISOString().slice(0, 10) : '';
+}
+
+// Two conflicting averages for the same interval cannot be combined without sample counts.
+function include<K>(intervals: Map<K, number | null>, key: K, value: number | null) {
+  if (value === null) return;
+  const previous = intervals.get(key);
+  intervals.set(key, previous === undefined || value === previous ? value : null);
+}
+
+export function fromDashboard(payload: unknown, end: string): Series {
+  const series: Series = {end, days: [], hours: []};
+  const data = row(payload);
+  const source = row(row(data.sources).dailySummaries);
+  if (!isoDay(end) || data.ok !== true || data.date !== end) return series;
+  const normalized = row(data.normalized);
+  const profile = row(normalized.pulseOx);
+  const hourlySource = row(row(data.sources).spo2);
+  if (hourlySource.ok === true && hourlySource.freshness !== 'unavailable' && profile.date === end &&
+      Array.isArray(profile.hours) && [23,24,25].includes(profile.hours.length) &&
+      profile.hours.every(p => p?.date === end && Number.isInteger(p.hour) && p.hour >= 0 && p.hour < 24 &&
+        (p.spo2 === null || percent(p.spo2) !== null) && (p.elevation === null || Number.isFinite(p.elevation)) &&
+        Array.isArray(p.samples) && p.samples.every((pair: unknown) => Array.isArray(pair) &&
+          Number.isInteger(pair[0]) && pair[0] >= 0 && pair[0] < 60 && Number.isFinite(pair[1])))) {
+    series.profiles = [profile as Profile];
+  }
+  if (source.ok === false || source.count === 0 || source.freshness === 'unavailable') return series;
+
+  // Both fields come from dailySummaries.pulseOx. Sleep averages, snapshots and
+  // activity elevations are different observations and cannot fill gaps here.
+  const averages = new Map<string, number | null>();
+  const trends = normalized.recoveryTrends;
+  for (const item of Array.isArray(trends) ? trends : []) {
+    const {date, daySpO2} = row(item);
+    if (isoDay(date) && date <= end) include(averages, date, percent(daySpO2));
+  }
+  const daily = row(normalized.dailySummary);
+  if (daily.date == null || daily.date === end) {
+    const average = percent(daily.daySpO2);
+    if (average !== null) averages.set(end, average);
+    const value = percent(daily.daySpO2Latest);
+    if (value !== null) series.latest = {value};
+  }
+  for (const date of [...averages.keys()].sort()) {
+    series.days.push({date, spo2: averages.get(date) ?? null, elevation: null});
+  }
+  return series;
+}
+
+export function windowPoints(series: Series, span: 7 | 28 | 24): Point[] {
+  if (!isoDay(series.end)) return [];
+  const hourly = span === 24;
+  const averages = new Map<number | string, number | null>();
+  const elevations = new Map<number | string, number | null>();
+  for (const point of hourly ? series.hours : series.days) {
+    const key = hourly ? point.hour : point.date;
+    if (key == null || (hourly ? point.date !== series.end : point.hour !== undefined)) continue;
+    include(averages, key, percent(point.spo2));
+    if (Number.isFinite(point.elevation)) include(elevations, key, point.elevation);
+  }
+  return Array.from({length: span}, (_, index) => {
+    const date = hourly ? series.end : shift(series.end, index + 1 - span);
+    const key = hourly ? index : date;
+    return {
+      date,
+      ...(hourly ? {hour: index} : {}),
+      spo2: averages.get(key) ?? null,
+      elevation: elevations.get(key) ?? null,
+    };
+  });
+}
+
+/** Unweighted mean and range of available interval averages, never raw samples. */
+export function summarize(points: Point[]) {
+  const values = points.map(point => percent(point.spo2)).filter(value => value !== null);
+  const count = values.length;
+  return {
+    mean: count ? values.reduce((sum, value) => sum + value, 0) / count : null,
+    min: count ? Math.min(...values) : null,
+    max: count ? Math.max(...values) : null,
+    count,
+  };
+}

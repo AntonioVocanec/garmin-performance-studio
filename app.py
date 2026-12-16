@@ -548,6 +548,22 @@ def get_skin_temperature(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@app.get("/api/pulse-ox", tags=["health"])
+def get_pulse_ox(
+    response: Response,
+    date_query: Annotated[str | None, Query(alias="date")] = None,
+    force: bool = False,
+) -> dict[str, object]:
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        target = core.parse_requested_date({"date": [date_query or ""]})
+        if target > core.iso_today() or target.year < 1970:
+            raise HTTPException(status_code=400, detail="Datum je izvan raspona mjerenja.")
+        return core.safe_pulse_ox_call(target, force_refresh=force)
+    except core.GarminError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/api/garmin-profile", tags=["health", "activities"])
 def get_garmin_profile(
     date_query: Annotated[str | None, Query(alias="date")] = None,

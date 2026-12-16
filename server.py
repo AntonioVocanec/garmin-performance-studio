@@ -22,6 +22,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from functools import lru_cache, partial
 from garmin_reads import dashboard_reads
 from studio_analytics.overview_series import intraday, sleep_interval
+from studio_analytics.pulse_ox import analysis_payload, daily_profile, offline_profiles
 from datetime import date, datetime, time as datetime_time, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -1412,6 +1413,45 @@ def garmin_latest_weight(through: date, force_refresh: bool = False) -> dict[str
         return {"ok": True, "data": measurement}
 
     return cached_call(f"garmin-connect-weight-latest:{through}", fetch, force_refresh)
+
+
+def safe_pulse_ox_call(target: date, force_refresh: bool = False) -> dict[str, object]:
+    """Read bounded history only when Pulse Ox opens. Never return raw Garmin records."""
+    def fetch():
+        daily = safe_call("wellness-service/wellness/daily/spo2acclimation/" + str(target))
+        source = {str(target): daily["data"]} if daily.get("ok") and isinstance(daily.get("data"), dict) else {}
+        profiles, older, status = [], [], None
+        partial = daily.get("freshness") == "stale"
+        try:
+            for offset in range(0, 168, 28):
+                last = target - timedelta(days=offset)
+                with _garmin_connect_api_lock:
+                    api = _get_garmin_connect_client()
+                    history = api.get_acclimation_stats(str(last - timedelta(days=27)), str(last))
+                if not isinstance(history, dict):
+                    raise ValueError("Invalid history")
+                block = offline_profiles({} if offset else source, history, last)
+                if not block:
+                    break
+                if offset:
+                    older.extend(block)
+                else:
+                    profiles = block
+                    # A range alone has no daily completion timestamp.
+                    if target == iso_today() and profiles[-1]["date"] == str(target):
+                        profiles[-1].setdefault("through", datetime.now(LOCAL_TZ).strftime("%H:%M"))
+            if profiles:
+                with _garmin_connect_api_lock:
+                    status = api.get_heat_altitude_acclimation(str(target))
+        except Exception as exc:
+            _native_limit(exc)
+            partial = True
+        if not profiles:
+            return {"ok": False, "message": "Povijest mjerenja nije dostupna."}
+        return {"ok": True, "partial": partial, "profiles": profiles,
+                "analysis": analysis_payload(older, status, target)}
+
+    return cached_call("pulse-ox:" + str(target), fetch, force_refresh)
 
 
 def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) -> dict[str, object]:
@@ -4685,6 +4725,8 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "weeklyContext": weekly_context,
             "recovery": normalized_recovery,
             "dailySummary": daily_summary,
+            "pulseOx": daily_profile(results["spo2"].get("data"), target, LOCAL_TZ)
+            if results.get("spo2", {}).get("ok") else None,
             "energyHistory": [
                 {"date": day.isoformat(),
                  "totalCalories": _summary_number(rows, "calories", "burnedTotal"),

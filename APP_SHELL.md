@@ -39,6 +39,7 @@ ID u zadnjem stupcu može se dodati adresi iza znaka `#`. Poveznice na cijeli mo
 | Trening & Load · Running Economy | Procjene iz Garminova profila, usporedba zapisa i zaseban primjer za sedam razreda. [Opis i izvanmrežna proba](RUNNING_ECONOMY.md) | `running-economy`, `running-economy-panel`, `running-economy-root` |
 | Trening & Load · Opterećenje | Training Status, akutno i kronično opterećenje, Running Tolerance, tjedna udaljenost prema sportu, vrijeme u HR zonama, Load Focus, Endurance Score, VO₂ max | `training-load` |
 | Trening & Load · Usporedbe | Pretraživanje i ručni odabir trčanja, automatske usporedbe 7/28 dana, uključivanje trake, povijest 84 dana, promjene izvedbe i dinamike te povratak iz referentne aktivnosti | `running-comparison`. Jedna instanca komponente montira se pri prvom otvaranju |
+| Trening & Load · Pulse Ox | [Osobna analiza visinske prilagodbe i mjerenja](PULSE_OX.md) | `pulse-ox-acclimation`, `pulse-ox-panel`, `pulse-ox-root` |
 | Trening & Load · Trendovi | Tjedni osvrt, odgovor na trening, Trendovi i forma, treninzi kroz vrijeme, Race Predictor, Running Economy, dob kondicije i osobni rekordi | `training-trends`, `weekly-review`, `weekly-plan-disclosure`, `performance-trends`, `performance-trends-disclosure`, `garmin-performance-profile`, `history-window-control` |
 | Trening & Load · Oprema | Aktivna i povučena oprema, kilometraža, istrošenost i evidentirani pragovi | `gear-overview` |
 | Laboratorij · Nalazi | Unos i uvoz, pregled prije spremanja, arhiva, usporedba i objašnjenja laboratorijskih nalaza | `blood-labs` |

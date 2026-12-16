@@ -201,6 +201,10 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     const {default: component} = await import('./economy/ProfileEconomy.svelte');
     return target => mount(component, {target});
   });
+  mountOnOpen('performance', 'pulse-ox-root', async () => {
+    const {default: component} = await import('./pulseOx/Dashboard.svelte');
+    return target => mount(component, {target});
+  });
   mountOnOpen('performance', 'my-performance-root', async () => {
     const {default: component} = await import('./analytics/MyPerformance.svelte');
     return target => mount(component, {target});

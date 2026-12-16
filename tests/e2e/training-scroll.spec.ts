@@ -12,7 +12,7 @@ for (const [width,height] of [[390,844],[1366,768]]) {
     await page.goto('/#view-performance');
     const root=page.locator('#app-content');
     const active=page.locator('.quick-nav-links a[aria-current="location"]');
-    const tabs=['Plan','Aktivnosti','Analiza trčanja','Running Economy','Moja izvedba','Hill Score','Health Status','Opterećenje','Usporedbe','Trendovi','Oprema'];
+    const tabs=['Plan','Aktivnosti','Analiza trčanja','Running Economy','Moja izvedba','Hill Score','Health Status','Opterećenje','Pulse Ox','Usporedbe','Trendovi','Oprema'];
     const chart=page.locator('#garmin-vo2max-chart canvas').first();
     await chart.scrollIntoViewIfNeeded();
     await chart.hover();
