@@ -51,6 +51,7 @@ async function setup(page:Page){
     {key:'carbs',known:8,pairs,delta:-4.5,lower:4,higher:0,level:'stable',stable:true,limited:false},
     {key:'earlier',...missing},{key:'rest',...missing,pairs:[{low:{...pairs[0].low,value:0},high:{...pairs[0].high,value:1},delta:-6}],lower:1},
     {key:'sleep',...missing,known:8,pairs:pairs.map(p=>({low:{...p.low,value:361},high:{...p.high,value:429,pulse:146},delta:0})),level:'mixed',delta:0},
+    {key:'long',...missing},{key:'deficit',...missing},
     {key:'load',...missing,known:9,limited:true},{key:'temp',...missing,known},{key:'head',...missing,known}
    ]
   }});
@@ -69,7 +70,7 @@ async function setup(page:Page){
 
 test('earlier pairs connect each intake to its own pulse, and link to a specific diary',async({page})=>{
  const {card,key,requests}=await setup(page);
- await expect(key.locator('option')).toHaveCount(7);
+ await expect(key.locator('option')).toHaveCount(9);
  await expect(card).toContainText(/[−-]4,5 bpm/);
  await expect(card).toContainText('4 para');
  await card.getByText('Trčanja u parovima',{exact:false}).press('Enter');
@@ -162,7 +163,9 @@ test('weather question opens the archive without opting in and respects the dail
  const {card,key,weather}=await setup(page);
  const queue={ok:true,days:90,enabled:true,total:10,done:9,partial:1,deferred:0,
    wind:false,windLimit:12,windUsed:4,windTotal:10,windDone:8,weatherDone:7,bothDone:6,
-   windPending:0,windDeferred:0};
+   windPending:0,windDeferred:0,wait:0,limited:false,
+   priorityPlan:{focus:'latest',comparable:6,temperature:2,wind:4,pairCandidates:3,
+     recovery:7,recoveryTotal:10,recoveryPending:1,next:'intervals',reason:'intervals'}};
  const writes:unknown[]=[];
  await page.route('**/api/analytics/run-performance?*',r=>r.fulfill({json:{
    ok:true,day,days:28,first:'2026-10-04',start:'2026-09-06',runs:[],comparisons:[],plan:null,saved:[],error:{pace:{value:null,n:0},pulse:{value:null,n:0}}
@@ -177,6 +180,9 @@ test('weather question opens the archive without opting in and respects the dail
    const wind=body.enabled??queue.wind;
    Object.assign(queue,{wind,windLimit:body.dailyLimit??queue.windLimit,
      windPending:wind?2:0,windDeferred:wind?1:0});
+   const ready=wind&&queue.windLimit>queue.windUsed;
+   Object.assign(queue,{limited:ready,wait:ready?120:0});
+   Object.assign(queue.priorityPlan,ready?{focus:'monitor',next:'weather',reason:'pair'}:{next:'intervals',reason:'intervals'});
    return r.fulfill({json:queue});
  });
  await key.selectOption('head');
@@ -187,6 +193,15 @@ test('weather question opens the archive without opting in and respects the dail
  await expect(title).toBeFocused();
  await expect(title).toBeInViewport();
  await expect(archive).toContainText('Potpuno 6/10 trčanja · nedostaje 4');
+ await expect(archive).toContainText('Sljedeće na redu · Intervali i oporavak');
+ await expect(archive).toContainText('7/10 odmora od barem 30 s');
+ await expect(archive).toContainText('Broj starijih treninga za ponovnu provjeru · 1');
+ await expect(archive).toContainText('Za usporedbu sa zadnjim prepoznatim trčanjem');
+ await expect(archive).toContainText('Automatski dohvat vremenskih podataka je isključen');
+ await expect(archive.locator('.dates')).toContainText('Temperatura 2/6');
+ await expect(archive.locator('.dates')).toContainText('Vjetar 4/6');
+ await expect(archive).toContainText('moguće usporedbe · 3 datuma');
+ expect(await archive.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3);
  const limit=archive.getByLabel('Dnevni limit pokušaja');
  await expect(limit).toHaveValue('12');
  await limit.selectOption('4');
@@ -197,12 +212,17 @@ test('weather question opens the archive without opting in and respects the dail
  await expect(archive).toContainText('automatski nastavlja sutra');
  await archive.getByRole('button',{name:'Pauziraj'}).click();
  await expect(archive).toContainText('Pokreni popunjavanje arhive za nastavak');
+ await expect(archive).not.toContainText('Sljedeće na redu');
  await expect(archive).not.toContainText('automatski nastavlja sutra');
  await archive.getByRole('button',{name:'Pokreni popunjavanje'}).click();
  await expect(archive).toContainText('automatski nastavlja sutra');
  await limit.selectOption('24');
  await archive.getByRole('button',{name:'Spremi limit'}).click();
  await expect(archive).toContainText('Danas iskorišteno 4/24');
+ await expect(archive).toContainText('Za tvoja pitanja o vremenu');
+ await expect(archive).toContainText('Sljedeće na redu · Temperatura, vlaga i vjetar');
+ await expect(archive).toContainText('Garmin ograničava dohvat. Nastavak za približno 2 min');
+ await expect(archive).not.toContainText('Automatski dohvat vremenskih podataka je isključen');
  await expect(archive).not.toContainText('automatski nastavlja sutra');
  expect(await archive.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3);
  await archive.getByRole('button',{name:/Isključi dohvat/}).click();
@@ -211,19 +231,41 @@ test('weather question opens the archive without opting in and respects the dail
  expect(weather).toEqual([]);
 });
 
-test('server monitoring requires opt-in, stays anchored, handles a conflict and can stop',async({page})=>{
- let revision=0,watch=null as null|{day:string;activityId:string;key:string;days:number},puts=0;
+test('five opt-in questions stay independent through refresh, conflict, cancel and removal',async({page})=>{
+ type Watch={day:string;activityId:string;key:string;days:number};
+ let revision=0,puts=0,refreshed=false;
+ const watches:Watch[]=[];
  await page.route('**/api/analytics/run-monitor',route=>{
   if(route.request().method()==='PUT'){
    puts++;
    const change=route.request().postDataJSON();
    if(change.revision!==revision)return route.fulfill({status:409,json:{ok:false}});
    revision++;
-   watch=change.watch;
+   const watch:Watch=change.watch;
+   if(change.action==='add'){
+    expect(watches.length).toBeLessThan(5);
+    expect(watches).not.toContainEqual(watch);
+    watches.push(watch);
+   }else if(change.action==='refresh'){
+    expect(watch).toBeNull();
+    refreshed=true;
+   }else{
+    expect(change.action).toBe('remove');
+    expect(watches).toContainEqual(watch);
+    watches.splice(watches.findIndex(w=>w.key===watch.key),1);
+   }
   }
-  const result=watch?{through:'2026-11-03',checked:'2026-11-03T11:00:00Z',count:2,delta:null,
-   level:'insufficient',recent:[['2026-11-03','paired','2026-10-19'],['2026-11-01','sensor',null]]}:null;
-  return route.fulfill({json:{ok:true,revision,watch,initial:1,result,stale:false}});
+  const base={through:'2026-11-03',checked:'2026-11-03T11:00:00Z',count:2,delta:null,
+   level:'insufficient',recent:[['2026-11-03','paired','2026-10-19'],['2026-11-01','sensor',null]]};
+  const stable={...base,count:5,delta:-6,level:'stable'};
+  const items=watches.map(watch=>{
+   if(refreshed&&watch.key==='load')return {watch,initial:4,stale:false,
+    result:{...stable,level:'possible'},previous:{...stable,delta:6,level:'possible'}};
+   const newer=watch.key==='earlier';
+   const result=newer===refreshed?stable:base;
+   return {watch,result,previous:refreshed?(newer?base:stable):null,initial:1,stale:watch.key==='long'};
+  });
+  return route.fulfill({json:{ok:true,revision,items}});
  });
  const {card,key}=await setup(page);
  await key.selectOption('earlier');
@@ -232,21 +274,45 @@ test('server monitoring requires opt-in, stays anchored, handles a conflict and 
  await card.getByText('Uključi automatsku provjeru').click();
  const panel=page.locator('.monitor');
  await expect(panel).toContainText('2 od 3 potrebna para');
- expect(watch).toEqual({day,activityId:'301',key:'earlier',days:180});
+ expect(watches).toEqual([{day,activityId:'301',key:'earlier',days:180}]);
  await key.selectOption('sleep');
  await expect(panel).toContainText('UH dva i tri dana prije');
- await panel.locator('summary').press('Enter');
- await expect(panel).toContainText('U paru s');
- await expect(panel).toContainText('Treba provjeriti zapis pulsa');
- expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await panel.locator(':scope > summary').press('Enter');
+ const earlier=panel.locator('.watch').filter({hasText:'UH dva i tri dana prije'});
+ await earlier.locator('summary').press('Enter');
+ await expect(earlier).toContainText('U paru s');
+ await expect(earlier).toContainText('Treba provjeriti zapis pulsa');
  revision++;
- await card.getByText('Zamijeni praćeno pitanje').click();
+ const add=card.getByText('Dodaj pitanje za praćenje');
+ await add.click();
  await card.getByText('Ponovno učitaj stanje').click();
- await card.getByText('Zamijeni praćeno pitanje').click();
+ await add.click();
  await expect(panel).toContainText('San prije trčanja');
- await panel.locator('summary').press('Enter');
- await panel.getByText('Zaustavi automatsku provjeru').click();
+ for(const k of ['long','deficit','load']){
+  await key.selectOption(k);
+  if(k==='long')await expect(card).toContainText('18 sati');
+  if(k==='deficit')await expect(card).toContainText('konačnom Garminovom potrošnjom');
+  await add.click();
+  await expect(card).toContainText('Automatska provjera je uključena');
+ }
+ await key.selectOption('temp');
+ await expect(card).toContainText('Pratiš svih 5 pitanja');
+ await expect(add).toHaveCount(0);
+ await panel.locator(':scope > summary').press('Enter');
+ await panel.getByText('Provjeri sva pitanja').click();
+ await expect(earlier).toContainText('Obrazac je postao postojan');
+ await expect(panel.locator('.watch').filter({hasText:'San prije trčanja'})).toContainText('Više nema dovoljno parova');
+ await expect(panel).toContainText('Smjer obrasca se promijenio');
+ await expect(panel.locator('.watch').filter({hasText:'Vrijeme od dužine'})).toContainText('Zadnji poznati rezultat');
+ await earlier.locator('summary').press('Enter');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+ await earlier.getByText('Zaustavi automatsku provjeru').click();
+ await earlier.getByText('Odustani').click();
+ expect(watches.length).toBe(5);
+ await earlier.getByText('Zaustavi automatsku provjeru').click();
+ await earlier.getByText('Da, zaustavi').click();
  await expect(page.getByText('Automatska provjera je zaustavljena.')).toBeVisible();
- await expect(panel).toHaveCount(0);
- expect(watch).toBeNull();
+ await expect(panel.locator('.watch')).toHaveCount(4);
+ expect(watches.map(w=>w.key)).toEqual(['sleep','long','deficit','load']);
+ await expect(add).toBeVisible();
 });

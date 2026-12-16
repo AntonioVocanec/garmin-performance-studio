@@ -99,13 +99,25 @@
    const events=new AbortController();
    const {signal}=events;
    let snapshot=dashboardSnapshot;
+   // A continuation may publish a second snapshot with only unrelated sections changed.
+   function runInputs(payload:typeof dashboardSnapshot){
+    const data=payload?.normalized as Record<string,unknown>|undefined;
+    return JSON.stringify([data?.activities,data?.runnaSchedule,data?.sleep,data?.hrv,
+      data?.dailySummary,data?.energyHistory,data?.dailyTrends]);
+   }
+   let lastSource=performance.now();
    function sync(){
      if(!viewIsActive('performance'))return;
      open=panel.open;
      if(!open)return;
      const day=selectedDate();
      if(snapshot!==dashboardSnapshot && snapshot?.date===day && dashboardSnapshot?.date===day &&
-        (!snapshot.generatedAt || snapshot.generatedAt!==dashboardSnapshot.generatedAt))sourceRefresh++;
+        (!snapshot.generatedAt || snapshot.generatedAt!==dashboardSnapshot.generatedAt)){
+       if(!(snapshot.continuation||snapshot.continuationDeferred)||performance.now()-lastSource>5000||runInputs(snapshot)!==runInputs(dashboardSnapshot)){
+        sourceRefresh++;
+        lastSource=performance.now();
+       }
+     }
      snapshot=snapshotData=dashboardSnapshot;
      date=day;
      revision=dailyRevision();
@@ -136,7 +148,21 @@
    const stopGuard=guardPress(panel);
    const stop=onRemoteNutritionChange(sync);
    sync();
-   return ()=>{events.abort();stopGuard();stop()};
+   return ()=>{notes.cancelEarly();events.abort();stopGuard();stop()};
+ });
+
+ // Start the local summary while the wider food/training report loads. Never
+ // speculate on an ambiguous day, a different day, or an indoor workout.
+ $effect(()=>{
+   if(!open||error||requestBelt||snapshotData?.date!==date){notes.cancelEarly();return}
+   if(report)return;
+   const activities=(snapshotData?.normalized as {activities?:unknown})?.activities;
+   if(!Array.isArray(activities))return;
+   const runs=activities.map(workout).filter(r=>r.date===date&&r.canAnalyse);
+   const one=runs.length===1?runs[0]:null;
+   if(one&&['running','trail_running','track_running'].includes(one.type)&&/^[1-9]\d{0,19}$/.test(one.id))
+     notes.prime(date,one.id,sourceRefresh+revision+weatherRefresh);
+   else notes.cancelEarly();
  });
 
  // The link in activity details can be clicked before this module is loaded.

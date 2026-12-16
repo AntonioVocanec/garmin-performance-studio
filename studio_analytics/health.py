@@ -81,6 +81,38 @@ def store_observations(core, day, values, source, fetched_at):
         db.executemany(_UPSERT_OBSERVATION, _observation_rows(day, values, source, fetched_at))
 
 
+def _completed_energy(core, result, calendar, fetched):
+    # Use only finalized measured totals from the existing summary request.
+    # A configured calorie goal can include a rolling baseline instead.
+    if result.get('partial') or not hasattr(core,'records'):
+        return
+    stamp = instant(fetched)
+    if not stamp or stamp>datetime.now(timezone.utc):
+        return
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        local = getattr(core,'LOCAL_TZ',None) or ZoneInfo('Europe/Zagreb')
+    except ZoneInfoNotFoundError:
+        return
+    through = str(stamp.astimezone(local).date())
+    observed = {}
+    data = result.get('data') or {}
+    dated = (core._dated_measurements(data) if hasattr(core,'_dated_measurements') else
+             ((row.get('calendarDate'),row) for row in core.records(data) if isinstance(row,dict)))
+    for measured,row in dated:
+        day = str(measured)
+        if day not in calendar or day>=through:
+            continue
+        calories = row.get('calories')
+        if not isinstance(calories,dict) or 'burnedTotal' not in calories:
+            continue
+        value = finite(calories.get('burnedTotal'))
+        observed[day] = None if day in observed else value
+    for day,value in observed.items():
+        if value is not None and value>0:
+            yield day,'burnedTotal',value,'dailySummaries',fetched
+
+
 def store_results(core, results, start, end, sleep=None, *, rows=None, intervals=()):
     if rows is None:
         if sleep is None:
@@ -96,6 +128,8 @@ def store_results(core, results, start, end, sleep=None, *, rows=None, intervals
         calendar = days(first, last)
         fetched = result.get('_fetchedAt', datetime.now(timezone.utc).isoformat())
         if result.get('ok') and result.get('freshness') != 'stale':
+            if source=='dailySummaries':
+                observations.extend(_completed_energy(core,result,calendar,result.get('_fetchedAt')))
             for row in rows:
                 day = str(row.get('date', ''))[:10]
                 if calendar and calendar[0] <= day <= calendar[-1]:

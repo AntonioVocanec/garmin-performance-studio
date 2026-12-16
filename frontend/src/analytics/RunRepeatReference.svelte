@@ -1,9 +1,10 @@
 <script module lang="ts">
+ import RunSession,{sessionText,type Session} from './RunSession.svelte';
  type Metric={actual:number|null;n:number;center:number|null;delta:number|null};
  type Row={number:number;mode:'float'|'rest'|'none';seconds:30|60|null;pulse:Metric;recovery:Metric};
  type Reference={n:number;dates:string[];first:number|null;direction:'higher'|'lower'|null};
  type Broader=Reference&{status:'history'|'ok';rows:(Row&{otherDates:string[];recoveryOtherDates:string[]})[]};
- export type Repeats=Reference&{status:'missing'|'sensor'|'history'|'ok';rows:Row[];broader?:Broader|null};
+ export type Repeats=Reference&{status:'missing'|'sensor'|'history'|'ok';rows:Row[];broader?:Broader|null;session?:Session|null};
  function extraCount(b:Broader){
   return b.rows.filter(row=>row.otherDates.length&&row.pulse.delta!=null).length;
  }
@@ -11,7 +12,7 @@
   if(b?.status!=='ok'||b.first==null||!b.direction)return '';
   return 'U široj usporedbi od ponavljanja br. '+b.first+' puls je dva puta zaredom bio '+(b.direction==='higher'?'viši':'niži')+' nego na svim usporedivim ranijim treninzima.';
  }
- export function intervalText(r:Repeats){
+ function historicalText(r:Repeats){
   if(r.status==='sensor')return 'Provjeri zapis pulsa prije usporedbe intervala.';
   if(r.status==='missing')return 'Za usporedbu trebamo potvrđen raspored i mjerenja radnih dionica.';
   const signal=broadSignal(r.broader);
@@ -25,6 +26,13 @@
   const count=r.rows.filter(row=>row.pulse.delta!=null).length;
   return 'Za isti raspored nema dva uzastopna odstupanja u istom smjeru.'+
     (signal?' '+signal:' Usporediva ponavljanja · '+count+' od '+r.rows.length+'.');
+ }
+ export function intervalText(r:Repeats){
+  if((r.session?.status==='ok'||r.session?.status==='rest')&&(r.status==='ok'||r.status==='history')){
+   const extra=r.first!=null||broadSignal(r.broader)?' '+historicalText(r):'';
+   return sessionText(r.session)+extra;
+  }
+  return historicalText(r);
  }
 </script>
 <script lang="ts">
@@ -43,7 +51,14 @@
   {/if}
  </div>
 {/snippet}
-<p>{intervalText(r)}</p>
+{#if r.session&&(r.status==='ok'||r.status==='history')}
+ <RunSession session={r.session}/>
+{/if}
+{#if r.status==='history'||r.status==='ok'}
+ <strong>Usporedba s ranijim treninzima</strong>
+ <small>U prethodnih 180 dana prvo tražimo isti raspored, zatim usporediva početna ponavljanja drugih treninga.</small>
+{/if}
+<p>{historicalText(r)}</p>
 {#if r.rows.length}
  <details>
   <summary>Pregled ponavljanja i oporavka · {r.rows.length}</summary>

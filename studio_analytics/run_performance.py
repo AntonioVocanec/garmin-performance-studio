@@ -444,7 +444,7 @@ def register_performance(router,core,sections):
     def questions_view(response:Response,day:date,activityId:str=Query(pattern=_ID),days:int=180):
         from .run_diagnostics import report
         from .run_context_window import screen
-        from .run_questions import questions
+        from .run_questions import questions, extra_factors
         check(response,day)
         if days not in (90,180,365):
             raise HTTPException(422,'Odaberi 90, 180 ili 365 dana.')
@@ -466,6 +466,7 @@ def register_performance(router,core,sections):
             inputs=(_diaries(db,start-3*DAY,day-DAY),daily_loads(db,start-DAY,day-DAY))
             observations,excluded=report(db,anchor,rows,snapshot,inputs=inputs,history_days=days,
                                          observations_only=True,flagged_ids=flagged)
+            extra_factors(db,observations,all_runs(db,start-5*DAY,day),inputs[0],start,day)
         return questions(anchor,observations,*inputs,days,sensor_excluded=excluded)
 
     def comparison_runs(response, day, otherDay, activityId, otherId):
@@ -507,6 +508,16 @@ def register_performance(router,core,sections):
                                     longAbsent=bool(long_run and long_run.get('bucket')==0),
                                     previousLoad=load if covered.get(str(yesterday)) else None)
             return result
+
+    @router.get('/run-halves')
+    def half_compare(response:Response,request:Request,day:date,otherDay:date,activityId:str=Query(pattern=_ID),
+                     otherId:str=Query(pattern=_ID)):
+        from .run_duel import half_splits
+        if request.headers.get('sec-fetch-site','same-origin')!='same-origin':
+            raise HTTPException(403,'Otvori usporedbu iz aplikacije.')
+        pair=comparison_runs(response,day,otherDay,activityId,otherId)
+        return dict(ok=True,day=str(day),otherDay=str(otherDay),activityId=activityId,otherId=otherId,
+                    **half_splits(pair,sections,store))
 
     @router.get('/run-route-match')
     def route_match(response:Response,request:Request,day:date,otherDay:date,activityId:str=Query(pattern=_ID),
@@ -595,8 +606,9 @@ def register_performance(router,core,sections):
         if plan['expected']['pace']['n']>=3:
             history.save_auto(plan,today)
 
-    from .run_monitor import register_monitor, evaluate
-    history.monitor=register_monitor(router,core,lambda watch:evaluate(core,outdoor,_RunSnapshot(store),watch))
+    from .run_monitor import register_monitor, evaluate, evaluate_many
+    history.monitor=register_monitor(router,core,lambda watch:evaluate(core,outdoor,_RunSnapshot(store),watch,all_runs),
+                                     lambda group:evaluate_many(core,outdoor,_RunSnapshot(store),group,all_runs))
     history.predict=predict
     register_history(router,history,check)
 

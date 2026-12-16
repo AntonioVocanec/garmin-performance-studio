@@ -5,6 +5,7 @@ from .health import finite
 from .run_diagnostics import comparable, tasks
 from .run_duel import sensor
 from .run_patterns import valid_pair
+from .run_interval_session import session
 
 MIN_DATES = 3
 PACE_LIMIT = 6
@@ -120,13 +121,14 @@ def _append(result, lap, matches, previous, *, broader=False):
 
 
 def repeat_expected(run, runs, store):
-    result = dict(status='missing', dates=[], n=0, rows=[], first=None, direction=None, broader=None)
+    result = dict(status='missing', dates=[], n=0, rows=[], first=None, direction=None, broader=None, session=None)
     data = store.read(run)
     work = _work(data)
     if not work:
         return result
     if sensor(run, data)['status'] == 'check':
         return dict(result, status='sensor')
+    result['session'] = session(work,data.get('steps'))
     strict_dates = set()
     exact, extra = [{} for _ in work], [{} for _ in work]
     for other in sorted(runs, key=lambda r: (r['date'], str(r['id']))):

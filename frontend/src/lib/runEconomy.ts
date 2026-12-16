@@ -7,6 +7,17 @@ export const measures={
  head:['Vjetar u prsa ili u leđa','km/h'],ascent:['Uspon','m']
 } as const;
 export type Measure=keyof typeof measures;
+export const splitReasons={
+ sensor:'Provjeri zapis pulsa na satu.',
+ task:'Treninzi nisu dovoljno slični za usporedbu.',
+ short:'Jedno trčanje završava prije kraja ove dionice.',
+ missing:'Nedostaje zapis ove dionice.',
+ stop:'Zabilježena je stanka dulja od 5 s ili nedostaje pouzdan podatak o stajanju.',
+ pace:'Nema pouzdanog mjerenja tempa.',
+ pulse:'Nema pouzdanog mjerenja pulsa.',
+ tempo:'Tempo se razlikuje za više od 6 s/km.'
+} as const;
+export type SplitReason=keyof typeof splitReasons;
 export const economyKeys=['cadence','strideLength','groundContactTime','power','pulse','pace'] as const;
 export type Stage={key:'pace'|'power'|'ascent'|'head';n:number;delta:N;excluded:number;missing:number};
 export type Timing={
@@ -15,6 +26,7 @@ export type Timing={
 };
 export type Economy={
  timing?:Timing;
+ observed?:{firstKm:number;lastKm:number;delta:number}|null;
  stages?:Stage[];
  matched:number;minimum:number;
  metrics:Record<typeof economyKeys[number],{n:number;delta:N}>;
@@ -34,7 +46,12 @@ export function pulseTiming(economy?:Economy){
  }else if(t.status==='none'){
   onset='Nema niza od '+t.minimumKm+' km s razlikom od barem '+t.minimumBpm+' bpm u istom smjeru.';
  }else if(t.status==='unknown'){
-  onset='Nemamo dovoljno usporedivih kilometara za procjenu početka razlike.';
+  const seen=economy?.observed;
+  if(seen&&seen.firstKm>1&&seen.lastKm-seen.firstKm+1>=t.minimumKm&&Math.abs(seen.delta)>=t.minimumBpm){
+   onset='Na dionici od '+seen.firstKm+'. do '+seen.lastKm+'. km puls je pri sličnom tempu bio '+
+    (seen.delta<0?'niži':'viši')+' za '+fmt(Math.abs(seen.delta))+' bpm (medijan razlika). '+
+    'Zbog ranijih praznina u usporedbi ne znamo kada je razlika počela.';
+  }else onset='Nemamo dovoljno usporedivih kilometara za procjenu početka razlike.';
  }
  const change=economy?.change;
  if(!change||t.trend==='unknown')return onset;

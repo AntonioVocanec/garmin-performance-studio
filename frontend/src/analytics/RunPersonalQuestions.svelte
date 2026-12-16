@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {untrack} from 'svelte';
  import {windText} from '../lib/runWind';
  import RunReturn from './RunReturn.svelte';
  import {useNotes} from '../lib/runNotes.svelte';
@@ -83,7 +84,9 @@
 
  $effect(()=>{day;activityId;days;weatherId='';weatherNote=''});
  $effect(()=>{
-  taking=false;report=null;error=false;weatherError=false;weatherBusy=false;
+  const priorReport=untrack(()=>report);
+  if(priorReport?.day!==day||priorReport?.activityId!==activityId||priorReport?.days!==days)report=null;
+  taking=false;error=false;weatherError=false;weatherBusy=false;
   if(!active)return;
   retry;refresh;
   const ctrl=new AbortController();
@@ -101,7 +104,7 @@
       data.nextWeather?.some(r=>!prior(r.day)||r.activityId===target.activityId||!/^[1-9]\d{0,19}$/.test(r.activityId)))throw Error();
     report=data;
    })
-   .catch(()=>{if(!ctrl.signal.aborted)error=true});
+   .catch(()=>{if(!ctrl.signal.aborted){report=null;error=true}});
   return ()=>{clearTimeout(deadline);ctrl.abort();weatherController?.abort()};
  });
 
@@ -126,6 +129,7 @@
   finally{if(!signal.aborted)weatherBusy=false}
  }
  function value(n:number){
+  if(key==='deficit')return n===0?'Bez razlike':fmt(Math.abs(n))+' kcal '+(n>0?'manjka':'viška');
   if(key==='head')return windText(n);
   if(key==='rest')return n===1?'Bez zabilježene aktivnosti':'Zabilježena aktivnost';
   if(key==='sleep')return hoursMinutes(n*60);
@@ -174,7 +178,9 @@
    <section aria-label="Rezultat osobnog pitanja" aria-live="polite">
     <small>Prije odabranog trčanja · {days} dana</small>
     <b>Kako se pri sličnom tempu razlikuje moj puls {factor.when}?</b>
-    <p><strong class:stable={q.stable&&!q.limited}>{q.limited?'Odabir parova nije potvrđen':levels[q.level]}</strong> · {pairCount(count)}</p>
+    <p><strong class:stable={q.stable&&!q.limited}>{q.limited?'Odabir parova nije potvrđen':levels[q.level]}</strong>{#if !q.limited} · {pairCount(count)}{/if}</p>
+    {#if key==='deficit'}<small>Uspoređujemo potvrđene dnevnike bez procjena s konačnom Garminovom potrošnjom dan prije. Podaci o potrošnji spremaju se pri redovitom osvježavanju.</small>
+    {:else if key==='long'}<small>{factor.rule}</small>{/if}
     {#if q.limited}
      <p>Ne možemo potvrditi neovisne parove. Pokušaj s kraćim razdobljem.</p>
     {:else if q.delta!=null&&count>=3}
@@ -210,6 +216,9 @@
     <p>Sličnih datuma · {report.total}. Bez pouzdanog pulsa ili tempa · {report.total-report.usable}.</p>
     {#if report.sensorExcluded}<small>Od toga zbog provjere senzora · {report.sensorExcluded}.</small>{/if}
     <small>Među preostalih {report.usable} datuma nedostaju sljedeći podaci. Na istom datumu može ih nedostajati više.</small>
+    {#if key==='long'||key==='deficit'}
+     <div class="row"><span>{factor.label}</span><b>{report.usable-q.known} / {report.usable}</b></div>
+    {/if}
     {#each sourceKeys as source}
      <div class="row"><span>{sources[source]}</span><b>{report.usable-report.coverage[source]} / {report.usable}</b></div>
     {/each}

@@ -229,3 +229,74 @@ test('a pulse sequence only supported by similar sessions is labelled and shares
  await expect(first).toContainText('Dodatni datumi za puls i oporavak');
  await expect.poll(()=>card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
 });
+
+function withinRun(){
+ const early=[1,3,5],late=[7,9,11];
+ const m=(a:number,b:number,earlyNumbers=early,lateNumbers=late)=>({
+  early:a,late:b,delta:b-a,n:earlyNumbers.length,earlyNumbers,lateNumbers
+ });
+ const session={
+  status:'ok',early,late,workBefore:301,pace:m(240,242),pulse:m(147,154),
+  startHR:m(123,128),endHR:m(155,164),power:m(305,308,[1,5],[7,11]),
+  drop30:m(6,0,[1,3],[7,9]),drop60:m(13,9,[1,3],[7,9]),
+  firstRise:9,paceBand:'similar',pulseBand:'higher'
+ };
+ const rows=[...early,...late].map(number=>({
+  number,mode:'float',seconds:60,pulse:{actual:150,n:0,center:null,delta:null},
+  recovery:{actual:10,n:0,center:null,delta:null}
+ }));
+ return {status:'history',n:0,dates:[],rows,first:null,direction:null,session};
+}
+
+test('one interval session explains changes without prior dates and shows which rests contributed',async({page})=>{
+ const repeats=withinRun();
+ const {card,insights,panel}=await setup(page,false,{},{status:'task',tier:'none',actual:null,repeats});
+ const current=card.getByRole('region',{name:'Usporedba unutar treninga'});
+ await expect(current).toContainText('sličnim tempom, a puls je bio 7 bpm viši');
+ await expect(insights).toContainText('sličnim tempom, a puls je bio 7 bpm viši');
+ await expect(insights).toContainText('pao za 13 bpm, a u kasnijima pao za 9 bpm');
+ await expect(current).toContainText('od ponavljanja #9');
+ await expect(current).toContainText('5 min 1 s');
+ await expect(card).toContainText('Još nema tri usporediva datuma');
+ await current.locator('summary').press('Enter');
+ await expect(current).toContainText('4:02 min/km');
+ await expect(current).toContainText('128 bpm');
+ await expect(current).toContainText('164 bpm');
+ const power=current.locator('.measure').filter({hasText:'Snaga'});
+ await expect(power).toContainText('308 W');
+ await expect(power).toContainText('#7, #11');
+ const drop=current.locator('.measure').filter({hasText:'Pad pulsa nakon 30 s'});
+ await expect(drop).toContainText('0 bpm');
+ await expect(drop).toContainText('#7, #9');
+ await expect(drop).not.toContainText('#11');
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:820});
+  await expect.poll(()=>current.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+ }
+ await panel.getByRole('combobox',{name:'Odaberi trčanje',exact:true}).selectOption('302');
+ await expect(current).toHaveCount(0);
+ await expect(insights.filter({hasText:'7 bpm viši'})).toHaveCount(0);
+});
+
+test('different recovery conditions allow raw interval measurements only',async({page})=>{
+ const repeats=withinRun();
+ const session={...repeats.session,status:'rest',drop30:null,drop60:null,firstRise:null,paceBand:null,pulseBand:null};
+ const {card,insights}=await setup(page,false,{},{status:'task',repeats:{...repeats,session}});
+ const current=card.locator('.session');
+ await expect(current).toContainText('Odmori između ponavljanja razlikuju se');
+ await expect(current).toContainText('Ranija ponavljanja · 4:00 min/km i 147 bpm.');
+ await expect(insights).toContainText('Kasnija ponavljanja · 4:02 min/km i 154 bpm.');
+ await expect(insights).toContainText('Odmori između ponavljanja razlikuju se');
+ await current.locator('summary').press('Enter');
+ await expect(current).toContainText('154 bpm');
+ await expect(current).not.toContainText('7 bpm viši');
+ await expect(insights.filter({hasText:'7 bpm viši'})).toHaveCount(0);
+ await expect(current).not.toContainText('Pad pulsa nakon 60 s');
+});
+
+test('sensor warning suppresses the within-run interpretation and raw table',async({page})=>{
+ const {card,insights}=await setup(page,false,{},{status:'task',repeats:{...withinRun(),status:'sensor',rows:[]}});
+ await expect(card).toContainText('Provjeri zapis pulsa');
+ await expect(card.locator('.session')).toHaveCount(0);
+ await expect(insights.filter({hasText:'7 bpm viši'})).toHaveCount(0);
+});

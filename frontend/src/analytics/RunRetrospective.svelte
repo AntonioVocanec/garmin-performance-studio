@@ -168,7 +168,7 @@
    {@const e=report.expected}
    {@const lag=report.lag}
    <h4>{e.repeats?'Puls po ponavljanjima':'Osobni model očekivanog pulsa'}</h4>
-   <small>Povijest za sve provjere u ovom odjeljku · 180 dana prije odabranog trčanja. Za intervale prvo provjeravamo isti raspored, zatim usporediva početna ponavljanja drugih treninga.</small>
+   {#if !e.repeats}<small>Povijest za sve provjere u ovom odjeljku · 180 dana prije odabranog trčanja.</small>{/if}
    {#if e.repeats}
     <RunRepeatReference report={e.repeats}/>
    {:else if e.status==='ok'}

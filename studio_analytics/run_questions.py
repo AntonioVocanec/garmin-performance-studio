@@ -7,7 +7,7 @@ from .run_diagnostics import diary_issue
 from .run_pairing import choose_pairs
 
 DAY = timedelta(days=1)
-GAPS = dict(carbs=30, earlier=60, rest=1, sleep=60, load=40, temp=4, head=3)
+GAPS = dict(carbs=30, earlier=60, rest=1, sleep=60, load=40, temp=4, head=3, long=18, deficit=300)
 
 
 def _windows(row):
@@ -19,7 +19,9 @@ def _exposure(row, key):
     day = row['day']
     if key=='earlier':
         return row[key], row['window']
-    if key in ('rest', 'load', 'carbs'):
+    if key=='long' and row.get('longDay'):
+        return row[key], (row['longDay'],)
+    if key in ('rest', 'load', 'carbs', 'deficit'):
         return row[key], (row['diary'],)
     return row[key], (day,)
 
@@ -74,6 +76,25 @@ def _question(key, rows, *, control=None):
                 lower=sum(v<0 for v in values),higher=sum(v>0 for v in values))
 
 
+def extra_factors(db, history, runs, food, start, end):
+    from .run_context_window import since_long
+    from .health import finite
+    coverage = dict(db.execute("""SELECT activity_date,complete FROM analytics_activity_coverage
+        WHERE activity_date BETWEEN ? AND ?""",(str(start-5*DAY),str(end))))
+    energy = dict(db.execute("""SELECT observation_date,value FROM health_observations
+        WHERE metric='burnedTotal' AND observation_date BETWEEN ? AND ?""",(str(start-DAY),str(end-DAY))))
+    by_id = {str(r['id']):r for r in runs}
+    for item in history:
+        run = by_id.get(item['activityId'])
+        long = (since_long(run,runs,coverage) if run else None) or {}
+        diary = food.get(item['diary'],{})
+        kcal = finite(diary.get('kcal'))
+        burn = finite(energy.get(item['diary']))
+        known = (diary.get('complete') and diary.get('entries') and not diary.get('estimated')
+                 and kcal is not None and kcal>=0 and burn is not None and burn>0)
+        item.update(long=long.get('hours'),longDay=long.get('day'),deficit=burn-kcal if known else None)
+
+
 def prepare(run, history, food, loads, days, *, through=None):
     end = through+DAY if through else date.fromisoformat(run['date'])
     # Retrospective reports hold out the selected run's own exposure.
@@ -88,7 +109,7 @@ def prepare(run, history, food, loads, days, *, through=None):
     for item in unique.values():
         if quality(item)!='ok':
             continue
-        row = dict(item)
+        row = dict({'long':None,'deficit':None}, **item)
         window = _windows(row)
         row['window'] = window
         previous = loads.get(window[0],{})

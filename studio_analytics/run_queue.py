@@ -102,7 +102,7 @@ class ForegroundRuns:
         path=scope.get('path','')
         if scope['type']!='http' or not path.startswith(('/api/analytics/run-review','/api/analytics/run-local',
                 '/api/analytics/run-archive','/api/analytics/run-progression','/api/analytics/run-sections',
-                '/api/analytics/run-conditions','/api/analytics/run-route-match','/api/activity/','/api/activities/')):
+                '/api/analytics/run-conditions','/api/analytics/run-route-match','/api/analytics/run-halves','/api/activity/','/api/activities/')):
             return await self.app(scope,receive,send)
         self.history.foreground+=1
         try:
@@ -174,6 +174,7 @@ class History:
                 s['days']=cmd.days
             if cmd.action=='retry':
                 s['skipped']={}
+                s['rechecked']=[]
                 s['failures']=0
             self.save(s)
         if self.wake:
@@ -190,19 +191,30 @@ class History:
         today=self.core.iso_today()
         from .run_evidence import _diaries
         from .run_diagnostics import confirmed
+        from .run_archive_priority import choose, recovery_coverage
+        from .training import daily_loads
+        cutoff=today-timedelta(days=89)
         with self.core.archive_connection() as db:
             rows=self.outdoor(db,today-timedelta(days=s['days']-1),today)
+            rows=[r for r in rows if (r['distanceMeters'] or 0)>=1000 and re.fullmatch(r'[1-9][0-9]{0,19}',str(r['id']))]
+            loads=(daily_loads(db,cutoff-timedelta(days=1),today-timedelta(days=1))
+                   if db is not None and rows else {})
             diaries=_diaries(db,today-timedelta(days=s['days']),today) if not fetch and db is not None and rows else {}
         ready=deferred=partial=0
         coverage=dict(km=0,pulse=0,power=0,wind=0,intervals=0,series=0,food=0)
         pending=[]
         wind_jobs=[]
         wind_total=wind_done=wind_deferred=weather_done=both_done=0
-        cutoff=str(today-timedelta(days=89))
+        archive={}
+        rechecks=[]
+        recovery=recovery_total=0
         for r in reversed(rows):
-            if (r['distanceMeters'] or 0)<1000 or not re.fullmatch(r'[1-9][0-9]{0,19}',str(r['id'])):
-                continue
-            data=self.store.read(r)
+            data=archive[r['id']]=self.store.read(r)
+            refresh=False
+            if r['plan']['intent']=='intervals':
+                have,total,refresh=recovery_coverage(data)
+                recovery+=have
+                recovery_total+=total
             if not fetch:
                 km=data.get('km',[])
                 count=int(r['distanceMeters']//1000)
@@ -213,7 +225,7 @@ class History:
                     coverage['intervals']+=1
                     coverage['series']+=bool(data.get('protocol'))
                 coverage['food']+=confirmed(diaries,str(date.fromisoformat(r['date'])-timedelta(days=1))) is not None
-            recent=r['date']>=cutoff
+            recent=r['date']>=str(cutoff)
             full_wind=sum(x.get('head') is not None for x in data.get('km',[]))>=int(r['distanceMeters']//1000)
             weather_ready=data.get('temperature') is not None and data.get('humidity') is not None
             weather_done+=recent and weather_ready
@@ -222,6 +234,10 @@ class History:
             wind_done+=recent and full_wind
             if complete(r,data):
                 ready+=1
+                if refresh:
+                    key='recovery:'+self.store.path(r,'metrics').stem.split('.')[0]
+                    if key not in s.get('rechecked',[]) and s['skipped'].get(key,0)<=now:
+                        rechecks.append((r,key))
                 if recent and not (full_wind and weather_ready) and s.get('wind') is True:
                     key='wind:'+self.store.path(r,'metrics').stem.split('.')[0]
                     if s['skipped'].get(key,0)>now:
@@ -236,30 +252,20 @@ class History:
             else:
                 pending.append((r,key))
         _,used,limit=self.weather_budget(s)
+        jobs=(pending+rechecks+(wind_jobs if used<limit else [])) if s['enabled'] else []
+        if fetch and not jobs:
+            return None
+        candidate,plan=choose(self.core,archive,rows,loads,str(cutoff),jobs)
         if fetch:
-            if pending or not wind_jobs or used>=limit:
-                return pending[0] if pending else None
-            # Fill the most recent workout and its comparable dates first.
-            latest=max((r for r in rows if r.get('distanceMeters') and r['distanceMeters']>=1000
-                        and r['plan']['intent']!='undecided'),key=lambda r:r['date'],default=None)
-            if latest:
-                from .run_patterns import same_task
-                def priority(job):
-                    r=job[0]
-                    if r is latest:
-                        return 2
-                    return int(same_task(latest,r) and latest.get('paceSecondsPerKm') is not None
-                               and r.get('paceSecondsPerKm') is not None
-                               and abs(latest['paceSecondsPerKm']-r['paceSecondsPerKm'])<=6)
-                return max(wind_jobs,key=priority)
-            return wind_jobs[0]
+            return candidate
+        plan.update(recovery=recovery,recoveryTotal=recovery_total,recoveryPending=len(rechecks))
         shared=self.cooldown()
         wait=max(shared,0,int(s['until']-now))
-        tasks=len(pending)+len(wind_jobs)
+        tasks=len(pending)+len(rechecks)+len(wind_jobs)
         eta=wait+max(0,tasks-1)*20 if tasks and s['enabled'] else None
         if used+len(wind_jobs)>limit:
             eta=None  # Attempts will span multiple calendar days.
-        return dict(ok=True,coverage=coverage,eta=eta,windLimit=limit,windUsed=used,wind=s.get('wind') is True,windTotal=wind_total,
+        return dict(ok=True,coverage=coverage,priorityPlan=plan,eta=eta,windLimit=limit,windUsed=used,wind=s.get('wind') is True,windTotal=wind_total,
                     weatherDone=weather_done,bothDone=both_done,windDone=wind_done,windDeferred=wind_deferred,windPending=len(wind_jobs),automatic=bool(s.get('automatic')),
                     priority=bool(self.foreground or self.resume_at>monotonic()),days=s['days'],enabled=s['enabled'],done=ready,partial=partial,
                     deferred=deferred,total=ready+deferred+len(pending),running=self.busy.locked(),
@@ -307,6 +313,9 @@ class History:
                 # restarting the process must never reset the daily allowance.
                 if wind:
                     s.update(windDay=day,windUsed=used+1)
+                if key.startswith('recovery:'):
+                    # One attempt per archival identity, including restarts.
+                    s['rechecked']=[*s.get('rechecked',[]),key]
                 s.update(until=now+20,limited=False)
                 self.save(s)
             limited=False
@@ -332,6 +341,8 @@ class History:
                 s=self.state()
                 now=time()
                 s['skipped']={k:t for k,t in s['skipped'].items() if t>now}
+                if limited and key.startswith('recovery:'):
+                    s['rechecked']=[k for k in s.get('rechecked',[]) if k!=key]
                 if not success and not limited:
                     s['skipped'][key]=now+86400
                 s['failures']=0 if success else min(10,s['failures']+1)

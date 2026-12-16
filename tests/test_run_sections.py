@@ -9,6 +9,30 @@ from studio_analytics.run_section_sources import BATCH, TTL, SectionReader
 from studio_analytics.run_sections import compare_sections, prepare_source, section_window
 
 
+class HalfSections(TestCase):
+    def test_measure_half_km_from_samples_and_stop_at_limit(self):
+        from types import SimpleNamespace
+        from studio_analytics.run_duel import half_splits
+        pair, sources = [], {}
+        for i in [1,2]:
+            run, trace = example(i, i, 4000)
+            run.update(plan=dict(intent='easy'),avgHeartRate=132)
+            pair.append(run)
+            sources[str(i)]=prepare_source(run,trace['summary'],trace['chart'])
+        reader=SimpleNamespace(load=lambda run:sources[run['id']])
+        store=SimpleNamespace(read=lambda r:{})
+        report=half_splits(pair,reader,store)
+        self.assertEqual(report['matched'],8)
+        self.assertEqual(report['delta'],0)
+        self.assertEqual(report['rows'][-1]['endMeters'],4000)
+        self.assertNotIn('legs',str(report))
+        pair[0]['avgHeartRate']=180
+        self.assertEqual(half_splits(pair,reader,store)['status'],'sensor')
+        pair[0]['avgHeartRate']=132
+        sources['2']['limited']=True
+        self.assertEqual(half_splits(pair,reader,store)['status'],'limited')
+
+
 def example(activity_id, day, distance, *, intent='easy', shift=0, reverse=False,
             grade=.004, pause=0, stop=0):
     """3:00/km in the second half of a 6 km run, 5:00/km to 3 km."""

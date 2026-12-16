@@ -6,6 +6,8 @@
  import {total,type Local} from '../lib/runPerformance';
  import RunFactors from './RunFactors.svelte';
  import {untrack,tick} from 'svelte';
+ import {useNotes} from '../lib/runNotes.svelte';
+ const notes=useNotes();
  import RunRepeats,{type Series,type Fuel} from './RunRepeats.svelte';
  import {analytics,numberText as fmt,hoursMinutes} from '../lib/analyticsApi';
  import {roles,extent,formatPace,type Block} from '../lib/runProgression';
@@ -129,7 +131,7 @@
    if(!outdoor)return;
    localFailed=false;localSlow=false;
    const pending=setTimeout(()=>localSlow=true,1800);
-   void analytics<Local>('/run-local?'+new URLSearchParams({day:stamp,activityId}),controller.signal)
+   void notes.local(stamp,activityId,refresh,controller.signal)
      .then(d=>{
        if(controller.signal.aborted)return;
        if(d?.activityId!==activityId||d.day!==stamp||current?.revision!=null&&(d.revision==null||d.revision<current.revision)){
@@ -155,8 +157,9 @@
  $effect(()=>{
    const latest=[review?.metricsUpdated,insight?.metricsUpdated].sort().reverse().find(Boolean);
    if(!current||!latest||latest<=(current.updated??'')||lastAsked===id+latest)return;
-   lastAsked=id+latest;
-   untrack(()=>localRevision++);
+   // Weather and the interval review can finish within the same render.
+   const timer=setTimeout(()=>{lastAsked=id+latest;localRevision++},120);
+   return ()=>clearTimeout(timer);
  });
  const current=$derived(outdoor&&local?.activityId===id&&local.day===day.slice(0,10)?local:null);
  const actual=$derived(review?.actual??[]);

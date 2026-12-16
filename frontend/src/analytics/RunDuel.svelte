@@ -4,9 +4,10 @@
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  import {dateText,names,pace,type N,type PerformanceData} from '../lib/runPerformance';
 
- import {difference,measures,type Economy,type Measure as Key} from '../lib/runEconomy';
+ import {difference,measures,splitReasons,type SplitReason,type Economy,type Measure as Key} from '../lib/runEconomy';
  import RunDifference from './RunDifference.svelte';
  import RunEconomy from './RunEconomy.svelte';
+ import RunHalves from './RunHalves.svelte';
  import RunRouteMatch from './RunRouteMatch.svelte';
  type Split=Record<Key,N>;
  type Side={
@@ -17,7 +18,7 @@
  };
  type Duel={
    ok:true;first:Side;second:Side;matched:number;lower:number;higher:number;warnings:string[];economy?:Economy;
-   km:{km:number;first:Split|null;second:Split|null;comparable:boolean}[];
+   km:{km:number;first:Split|null;second:Split|null;comparable:boolean;reason?:SplitReason|null}[];
  };
  let {day,activityId,name='',refresh=0}:{day:string;activityId:string;name?:string;refresh?:number}=$props();
  let open=$state(false),end=$state(''),otherId=$state(''),retry=$state(0),relist=$state(0);
@@ -239,12 +240,16 @@
        <b>{selected.comparable?'Uključen u usporedbu pulsa.':'Izostavljen iz usporedbe pulsa.'}</b>
        Tempo A {pace(first)} · B {pace(second)} min/km. Dopuštena razlika ≤ 6 s/km. Provjeravamo nezaokruženi tempo.
        {#if !selected.comparable}
-        {#if first==null||second==null||selected.first?.pulse==null||selected.second?.pulse==null}
+        {#if selected.reason&&Object.hasOwn(splitReasons,selected.reason)}
+         {splitReasons[selected.reason]}
+        {:else if first==null||second==null||selected.first?.pulse==null||selected.second?.pulse==null}
          Nedostaje tempo ili puls.
         {:else if Math.abs(first-second)>6}Razlika u tempu prelazi granicu.
         {:else}Uvjeti za usporedbu treninga ili pouzdanost mjerenja nisu zadovoljeni.{/if}
        {/if}
       </small>
+     {:else if !selected.comparable&&selected.reason&&Object.hasOwn(splitReasons,selected.reason)}
+      <small aria-live="polite">Izostavljen iz usporedbe pulsa. {splitReasons[selected.reason]}</small>
      {/if}
      {#if metric==='head'}<small>Na grafu je vjetar u prsa iznad nule, a vjetar u leđa ispod nule. Pozitivna razlika znači nepovoljniji vjetar na trčanju A.</small>{/if}
      {#if metric==='pace'}<small>Brži tempo je više na grafu. Minus znači brže.</small>{/if}
@@ -261,6 +266,10 @@
      <p>Za ovaj pokazatelj nema mjerenja po kilometrima. Odaberi drugi pokazatelj.</p>
     {/if}
    {:else}<p>U arhivi nema punih kilometara za grafikon.</p>{/if}
+
+   {#if query}
+    {#key result}<RunHalves {query}/>{/key}
+   {/if}
 
    <details>
     <summary>Prehrana prije oba trčanja</summary>

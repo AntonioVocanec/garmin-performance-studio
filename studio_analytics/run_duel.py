@@ -176,11 +176,75 @@ def _task_issues(first, second, data, prior_data):
     return warnings
 
 
+def _reason(a,b,stopped):
+    if not a or not b:
+        return 'missing'
+    if stopped:
+        return 'stop'
+    if None in (a['pace'],b['pace']):
+        return 'pace'
+    if None in (a['pulse'],b['pulse']):
+        return 'pulse'
+    return 'tempo' if abs(a['pace']-b['pace'])>6+1e-9 else None
+
+
+def half_splits(pair, sections, store):
+    """Measure 500 m from original samples. Never halve a kilometre average."""
+    from statistics import median
+    from .run_sections import _empty, _measure
+
+    def empty(status):
+        return dict(status=status,rows=[],matched=0,delta=None)
+
+    if sections is None:
+        return empty('missing')
+    first,second = pair
+    if _task_issues(first,second,store.read(first),store.read(second)):
+        return empty('task')
+    sources = []
+    for r in pair:
+        if sensor(r,store.read(r))['status']=='check':
+            return empty('sensor')
+        source = sections.load(dict(r,id=str(r['id'])))
+        if source.get('limited'):
+            return empty('limited')
+        if not source.get('legs'):
+            return empty('missing')
+        from .run_archive import measure
+        if sensor(r,dict(km=measure(r,source,{'activityId':r['id']},[])))['status']=='check':
+            return empty('sensor')
+        sources.append(source)
+    rows, differences = [], []
+    distance = min(r['distanceMeters'] for r in pair)
+    for end in range(500,min(int(distance),500000)+1,500):
+        values = []
+        stopped = False
+        for r, source in zip(pair,sources):
+            row = _empty(r,500)
+            error,_ = _measure(row,source,end-500,500)
+            if error and error not in ('sectionAltitude','sectionPulse'):
+                values.append(None)
+                continue
+            section = row['section']
+            stopped |= _stopping({'stopped':section.get('stoppedSeconds')})
+            pulse = row['avgHeartRate'] if (section.get('pulseCoverage') or 0)>=.9 else None
+            raw = dict(pace=row['paceSecondsPerKm'],pulse=pulse)
+            values.append({key:_metric(raw,key) for key in raw})
+        reason = _reason(*values,stopped)
+        delta = None
+        if reason is None:
+            delta = values[0]['pulse']-values[1]['pulse']
+            differences.append(delta)
+        rows.append(dict(endMeters=end,reason=reason,delta=delta))
+    return dict(status='ok' if rows else 'missing',rows=rows,matched=len(differences),
+                delta=median(differences) if len(differences)>=6 else None)
+
+
 def _compare(first, second, data, prior_data, left, right, checks):
     warnings = _task_issues(first,second,data,prior_data)
     if any(c['status']=='check' for c in checks):
         warnings.append('Prije usporedbe pulsa provjeri upozorenja o mjerenjima.')
-    compatible = not warnings
+    rejected = 'sensor' if any(c['status']=='check' for c in checks) else 'task' if warnings else None
     if left[3] or right[3]:
         warnings.append('Za dio kilometara kadenca je procijenjena udvostručenjem zapisa uz provjeru tempa i duljine koraka.')
     if max(left[0],right[0])>500:
@@ -191,10 +255,9 @@ def _compare(first, second, data, prior_data, left, right, checks):
     rows, matched = [], []
     for i in range(1,1+min(500,max(left[0],right[0]))):
         a,b = left[1].get(i),right[1].get(i)
-        comparable = (compatible and i not in left[2] and i not in right[2]
-                      and all(x and x['pulse'] is not None and x['pace'] is not None for x in (a,b))
-                      and abs(a['pace']-b['pace'])<=6)
-        rows.append(dict(km=i,first=a,second=b,comparable=comparable))
+        reason = rejected or ('short' if i>min(left[0],right[0]) else _reason(a,b,i in left[2] or i in right[2]))
+        comparable = reason is None
+        rows.append(dict(km=i,first=a,second=b,comparable=comparable,reason=reason))
         if comparable:
             matched.append((i,a['pulse']-b['pulse']))
     from .run_economy import economy

@@ -349,7 +349,8 @@ export function guardPress(panel:HTMLElement, minimumScroll?:number){
   function down(e:PointerEvent){
    pending?.abort();
    if(!(e.target instanceof Element))return;
-   const button=e.target.closest<HTMLElement>('button:enabled,summary');
+   const button=e.target.closest<HTMLElement>('button:enabled,summary,.personal-questions a[href="#nutrition-diary"]');
+   if(button?.tagName==='A'&&(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey))return;
    if(!button||!panel.contains(button))return;
    const root=button.closest<HTMLElement>('#app-content');
    if(!root||e.pointerType!=='mouse'||!e.isPrimary||e.button!==0)return;

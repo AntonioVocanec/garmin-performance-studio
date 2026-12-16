@@ -52,10 +52,78 @@ class MonitorTest(TestCase):
         self.fail = True
         self.assertRaises(ValueError,self.tick)
         self.assertTrue(self.client.get(url).json()['stale'])
+        import json
+        self.assertTrue(json.loads(self.path.read_text())['items'][0]['stale'])
         self.assertEqual(self.client.put(url,json=dict(revision=1,watch=None)).status_code,200)
         self.tick()
         self.assertEqual(len(self.calls),3)
         self.assertNotIn('earlier',self.path.read_text())
+
+    def test_legacy_and_multiple_independent_watches(self):
+        import json
+        url = '/run-monitor'
+        self.client.put(url,json=self.change)
+        initial = self.client.get(url).json()['items'][0]
+        self.path.write_text(json.dumps(dict(revision=1,watch=self.watch,initial=1,result=initial['result'])))
+        self.assertEqual(len(self.client.get(url).json()['items']),1)
+        for i,key in enumerate(('long','load','deficit','carbs'),1):
+            saved = self.client.put(url,json=dict(revision=i,action='add',watch=dict(self.watch,key=key)))
+            self.assertEqual(saved.status_code,200)
+            self.assertEqual(len(saved.json()['items']),i+1)
+        self.assertEqual(self.client.put(url,json=dict(revision=5,action='add',watch=dict(self.watch,key='temp'))).status_code,422)
+        self.assertEqual(self.client.put(url,json=dict(revision=5,watch=None)).status_code,409)
+        self.tick()
+        updated = self.client.get(url).json()['items']
+        self.assertEqual(updated[0]['previous']['count'],1)
+        remaining = self.client.put(url,json=dict(revision=5,action='remove',watch=self.watch)).json()
+        self.assertEqual([x['watch']['key'] for x in remaining['items']],['long','load','deficit','carbs'])
+        self.assertEqual(self.client.put(url,json=dict(revision=5,action='refresh',watch=None)).status_code,409)
+
+    def test_energy_requires_a_later_fresh_unique_daily_summary(self):
+        from studio_analytics.health import _completed_energy
+        core = SimpleNamespace(records=lambda data:data)
+        yesterday = dict(calendarDate='2025-01-03',calories=dict(burnedTotal=2300))
+        today = dict(calendarDate='2025-01-04',calories=dict(burnedTotal=500))
+        def values(*rows,partial=False):
+            return list(_completed_energy(core,dict(data=rows,partial=partial),
+                        ['2025-01-03','2025-01-04'],'2025-01-04T10:01:02+00:00'))
+        self.assertEqual(values(yesterday,today)[0][:3],('2025-01-03','burnedTotal',2300))
+        self.assertFalse(values(yesterday,yesterday))
+        self.assertEqual(values(dict(yesterday,calories={}),yesterday),values(yesterday))
+        self.assertFalse(values(yesterday,dict(yesterday,calories=dict(burnedTotal=2000))))
+        self.assertFalse(values(today))
+        self.assertFalse(values(dict(yesterday,calendarDate='2025-01-03INVALID')))
+        self.assertFalse(values(yesterday,partial=True))
+
+    def test_prior_indoor_long_run_and_complete_diary(self):
+        from studio_analytics.run_questions import extra_factors
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE analytics_activity_coverage(activity_date,complete);
+            CREATE TABLE health_observations(observation_date,metric,value);
+            INSERT INTO health_observations VALUES ('2025-01-05','burnedTotal',2400);
+        """)
+        db.executemany("INSERT INTO analytics_activity_coverage VALUES (?,1)",
+                       [(str(date(2025,1,i)),) for i in range(1,7)])
+        rows = [dict(id=1,date='2025-01-04',startedAt='2025-01-04T10:00',type='treadmill_running',plan=dict(intent='long')),
+                dict(id=2,date='2025-01-06',startedAt='2025-01-06T09:00',type='running',plan=dict(intent='easy'))]
+        history = [dict(activityId='2',diary='2025-01-05')]
+        diary = dict(kcal=1900,complete=True,entries=3,estimated=False)
+        for estimated, deficit in [(False,500),(True,None)]:
+            extra_factors(db,history,rows,{'2025-01-05':dict(diary,estimated=estimated)},date(2025,1,6),date(2025,1,6))
+            self.assertEqual(history[0]['long'],47)
+            self.assertEqual(history[0]['deficit'],deficit)
+
+    def test_distinct_prior_long_run_and_signed_deficit(self):
+        from studio_analytics.run_questions import _question
+        rows = [dict(day=str(i),diary='d'+str(i),pace=305,pulse=135+i,load=15,
+                     longDay='long',long=24+i*20,deficit=-150+i*300) for i in range(6)]
+        self.assertFalse(_question('long',rows)['pairs'])
+        for i,row in enumerate(rows):
+            row['longDay']=str(i)
+        self.assertEqual(len(_question('long',rows)['pairs']),3)
+        self.assertEqual(len(_question('deficit',rows)['pairs']),3)
 
     def test_reject_cross_site_invalid_and_damaged_state(self):
         url = '/run-monitor'

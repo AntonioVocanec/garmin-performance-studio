@@ -50,11 +50,23 @@ class Duel(TestCase):
         self.assertFalse(x['continuous'])
         self.assertEqual(x['matched'],2)
         self.assertEqual((x['firstKm'],x['lastKm']),(1,4))
-        self.assertEqual(x['km'][1],dict(km=2,first=None,second=None,comparable=False))
+        self.assertEqual(x['km'][1],dict(km=2,first=None,second=None,comparable=False,reason='missing'))
         self.assertIsNone(x['km'][-1]['second'])
         self.assertEqual(x['first']['sensor']['status'],'incomplete')
         self.assertIsNone(self.compare(left,right,run(distanceMeters=6000))['first']['change'])
         self.assertIsNone(self.compare({},right)['first']['change'])
+
+    def test_observed_gap_does_not_assert_onset(self):
+        a,b = data(), data(pulse=145)
+        a['km'][0]['pace']=315
+        x=self.compare(a,b)
+        self.assertEqual(x['km'][0]['reason'],'tempo')
+        self.assertEqual(x['economy']['timing']['status'],'unknown')
+        self.assertEqual(x['economy']['observed'],dict(firstKm=2,lastKm=4,delta=-5))
+        a['km'][2]['stopped']=10
+        x=self.compare(a,b)
+        self.assertIsNone(x['economy']['observed'])
+        self.assertEqual(x['km'][2]['reason'],'stop')
 
     def test_comparison_gates_preserve_measurements(self):
         left=data()

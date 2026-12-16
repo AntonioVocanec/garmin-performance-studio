@@ -4,7 +4,16 @@
  const fields:Record<string,string>={km:'Puni kilometri',pulse:'Puls',power:'Snaga',wind:'Vjetar',series:'Intervali s poznatim zadacima',food:'Potvrđeni ugljikohidrati dan prije'};
  const limits=[4,12,24] as const;
  type Limit=typeof limits[number];
- type State={wind?:boolean;windUsed?:number;windLimit?:Limit;weatherDone?:number;bothDone?:number;windDone?:number;windTotal?:number;windDeferred?:number;windPending?:number;coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
+ const nextTask={metrics:'Osnovna mjerenja',intervals:'Intervali i oporavak',weather:'Temperatura, vlaga i vjetar'};
+ const reason={
+  anchor:'Najnovije trčanje.',pair:'Dopuna bi mogla omogućiti usporedbu pri sličnom tempu i opterećenju.',
+  comparable:'Trening sličan polaznom trčanju.',intervals:'Nedostaju podaci o dionicama ili odmoru.',recent:'Noviji zapis s nepotpunim podacima.'
+ };
+ type PriorityPlan={
+  focus:'latest'|'monitor'|'none';comparable:number;temperature:number;wind:number;pairCandidates:number;
+  recovery:number;recoveryTotal:number;recoveryPending:number;next:keyof typeof nextTask|null;reason:keyof typeof reason|null;
+ };
+ type State={priorityPlan?:PriorityPlan;wind?:boolean;windUsed?:number;windLimit?:Limit;weatherDone?:number;bothDone?:number;windDone?:number;windTotal?:number;windDeferred?:number;windPending?:number;coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
  let current=$state<State|null>(null),span=$state(90),busy=$state(false),failed=$state(false);
  let dailyLimit=$state<Limit>(12),weatherError=$state(false);
  let details:HTMLDetailsElement;
@@ -81,9 +90,24 @@
   <small>{current.running?'Obrađujem trening. ':''}
    {#if !current.enabled}Obrada je pauzirana. Spremljeni podaci ostaju dostupni.
    {:else if current.limited}Garmin ograničava dohvat. Nastavak za približno {Math.ceil(current.wait/60)} min.
-   {:else if current.enabled&&current.done===current.total&&!current.windPending}Pratim nova trčanja.
+   {:else if current.priorityPlan?.next&&current.wait>0}Sljedeća provjera za približno {Math.ceil(current.wait/60)} min.
+   {:else if current.done===current.total&&!current.windPending&&!current.priorityPlan?.next}Pratim nova trčanja.
    {:else if current.failures>=3}Dohvat je privremeno usporen zbog nepotpunih zapisa.
    {/if}</small>
+  {#if current.priorityPlan && !failed}
+   {@const plan=current.priorityPlan}
+   {#if current.enabled&&plan.next}
+    <div class="priority">
+     <strong>Sljedeće na redu · {nextTask[plan.next]}</strong>
+     {#if plan.reason}<small>{reason[plan.reason]}</small>{/if}
+    </div>
+   {/if}
+   {#if plan.recoveryTotal}
+    <small>Pad pulsa nakon 30 ili 60 s · {plan.recovery}/{plan.recoveryTotal} odmora od barem 30 s.
+     {#if plan.recoveryPending}Broj starijih treninga za ponovnu provjeru · {plan.recoveryPending}.{/if}
+    </small>
+   {/if}
+  {/if}
   {#if current.coverage}
    <div class="grid">
     {#each Object.entries(fields) as [key,title]}
@@ -109,6 +133,25 @@
    <progress aria-label="Trčanja s vjetrom, temperaturom i vlagom" value={current.bothDone} max={current.windTotal||1}></progress>
   {/if}
   <small>Vjetar na ruti · {current.windDone}/{current.windTotal}{#if current.weatherDone!=null} · temperatura i vlaga · {current.weatherDone}/{current.windTotal}{/if}</small>
+  {#if current.priorityPlan&&current.priorityPlan.focus!=='none'&&!failed}
+   {@const plan=current.priorityPlan}
+   <div class="priority">
+    <strong>{plan.focus==='monitor'?'Za tvoja pitanja o vremenu':'Za usporedbu sa zadnjim prepoznatim trčanjem'}</strong>
+    {#if plan.comparable}
+     <small>Slični treninzi · broj datuma s podacima</small>
+     <div class="dates">
+      <span>Temperatura <b>{plan.temperature}/{plan.comparable}</b></span>
+      <span>Vjetar <b>{plan.wind}/{plan.comparable}</b></span>
+     </div>
+     {#if plan.pairCandidates}
+      <small>Nepotpuni vremenski podaci za moguće usporedbe · {plan.pairCandidates} {plan.pairCandidates===1?'datum':'datuma'}. Tempo i prethodno opterećenje su slični. Za usporedbu se moraju razlikovati i vremenski uvjeti.</small>
+     {/if}
+    {:else}
+     <small>U posljednjih 90 dana još nema sličnih treninga za ovu usporedbu.</small>
+    {/if}
+    {#if !current.wind}<small>Automatski dohvat vremenskih podataka je isključen.</small>{/if}
+   </div>
+  {/if}
   {#if current.wind&&current.windPending!=null&&current.windDeferred!=null}
    <small>Na čekanju {current.windPending} · odgođeno {current.windDeferred}{#if missing!=null}{' · '}čeka osnovna mjerenja {Math.max(0,missing-current.windPending-current.windDeferred)}{/if}</small>
   {/if}
@@ -132,7 +175,7 @@
   {#if weatherError}<small role="alert">Postavku dohvata nije moguće spremiti. Pokušaj ponovno.</small>{/if}
   <small>Ako uključiš dohvat, poslužitelj će s Garmina pročitati rutu. Open-Meteu šalje samo datum i područje zaokruženo na 0,1°. U arhivu sprema procjenu vjetra po kilometru te temperaturu i vlagu za trening. GPS trag ostaje privatan.</small>
   <button class="btn" aria-pressed={current.wind} disabled={busy} onclick={()=>sync('wind')}>{current.wind?'Isključi':'Uključi'} dohvat {current.windLimit!=null?'vremenskih podataka':'vjetra'} za 90 dana</button>
-  {#if current.wind}<small>{current.enabled?'Prednost imaju zadnji trening i slična trčanja.':'Pokreni popunjavanje arhive za nastavak.'} Isključivanje čuva spremljene procjene.</small>{/if}
+  {#if current.wind}<small>{#if !current.enabled}Pokreni popunjavanje arhive za nastavak. {/if} Isključivanje čuva spremljene procjene.</small>{/if}
  {/if}
  {#if current?.automatic!=null}
   <div><button class="btn" aria-pressed={current.automatic} disabled={busy} onclick={()=>sync('auto')}>Automatsko spremanje procjena · {current.automatic?'uključeno':'isključeno'}</button></div>
@@ -143,6 +186,9 @@
 <style>
  .backfill > summary::before{content:'›';display:inline-block;margin-inline-end:.65rem;color:var(--cyan)}
  .backfill[open] > summary::before{transform:rotate(90deg)}
+ .priority{display:grid;grid-template-columns:minmax(0,1fr);padding:.7rem;gap:.3rem;margin:.5rem 0;border-inline-start:3px solid var(--cyan);border-radius:0 .6rem .6rem 0;background:var(--surface-hi);overflow-wrap:anywhere}
+ .priority small{margin:0}
+ .dates{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7rem,100%),1fr));gap:.3rem;font-size:.85rem}
  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:.5rem}
  .grid span{background:#45d5eb0a;border-radius:.5rem;padding:.5rem;font-size:.85rem}
  b{display:block;color:var(--mint)}button{max-width:100%;white-space:normal}

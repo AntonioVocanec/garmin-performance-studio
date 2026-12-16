@@ -109,6 +109,19 @@ def _timing(rows, common_km, change):
     return result
 
 
+def _observed(rows):
+    # First sustained stretch anywhere in the record. Never bridge a missing km.
+    from itertools import groupby
+    def direction(row):
+        delta = row['first']['pulse']-row['second']['pulse']
+        return 0 if abs(delta)+1e-10<GAP_BPM else 1 if delta>0 else -1
+    for _,chunk in groupby(enumerate(rows),key=lambda p:(p[1]['km']-p[0],direction(p[1]))):
+        group = [r for _,r in chunk]
+        if len(group)>=MIN_PAIRS and direction(group[0]):
+            return dict(firstKm=group[0]['km'],lastKm=group[-1]['km'],delta=_paired(group,'pulse')['delta'])
+    return None
+
+
 def economy(comparison):
     """Use only the validated, pace-matched rows returned by run_duel.compare_splits."""
     rows = [row for row in comparison['km'] if row['comparable']]
@@ -116,7 +129,8 @@ def economy(comparison):
     steps = stages(rows)
     strict = steps[-1]
     change = _change(rows, comparison['commonKm'])
+    timing = _timing(rows, comparison['commonKm'], change)
     return dict(matched=len(rows), minimum=MIN_PAIRS, metrics=metrics, stages=steps,
                 strict=dict(n=strict['n'], pulseDelta=strict['delta'], powerPct=POWER_PCT,
                             ascentM=ASCENT_M, headKmh=HEAD_KMH),
-                change=change, timing=_timing(rows, comparison['commonKm'], change))
+                change=change, timing=timing, observed=_observed(rows) if timing['status']=='unknown' else None)

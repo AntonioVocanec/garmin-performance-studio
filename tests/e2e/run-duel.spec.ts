@@ -38,8 +38,8 @@ async function open(page:Page,economy?:Economy){
      sensor:{warnings:['Provjeri zapis na satu.'],measured:2,expected:2}};
    const km=[
      {km:1,first:{pulse:139,pace:312,power:280,head:0},second:{pulse:146,pace:314,power:300,head:-1},comparable:true},
-     {km:2,first:null,second:{pulse:147,pace:313},comparable:false},
-     {km:3,first:{pulse:146,pace:308},second:null,comparable:false}
+     {km:2,first:null,second:{pulse:147,pace:313},comparable:false,reason:'missing'},
+     {km:3,first:{pulse:146,pace:308},second:null,comparable:false,reason:'short'}
    ];
    if(peer==='303'){
      km[0].second!.pulse=130;
@@ -47,12 +47,12 @@ async function open(page:Page,economy?:Economy){
    }
    if(economy&&peer==='302'){
      const pairs=Array.from({length:6},(_,i)=>({
-       km:i+1,comparable:true,
+       km:i+1,comparable:!economy.observed||i>0,reason:economy.observed&&i===0?'stop':null,
        first:{pulse:i<3?137:141,pace:312,power:290,cadence:172,strideLength:1.12,groundContactTime:i<2?250:null},
        second:{pulse:146,pace:314,power:290,cadence:170,strideLength:1.13,groundContactTime:252}
      }));
      const full=(side:typeof first|typeof second)=>({...side,km:6,sensor:{status:'ok',warnings:[],measured:6,expected:6}});
-     return route.fulfill({json:{ok:true,first:full(first),second:full(second),matched:6,lower:6,higher:0,warnings:[],km:pairs,economy}});
+     return route.fulfill({json:{ok:true,first:full(first),second:full(second),matched:economy.matched,lower:economy.matched,higher:0,warnings:[],km:pairs,economy}});
    }
    const matched=peer==='304'?0:1;
    return route.fulfill({json:{ok:true,first,second,matched,lower:peer==='302'?1:0,higher:peer==='303'?1:0,warnings:[],km:matched?km:[]}});
@@ -93,9 +93,11 @@ test('two runs show aligned splits and missing measurements without inventing ze
   await graph.press('Home');
  }
  await graph.press('ArrowRight');
+ await expect(card).toContainText('Nedostaje zapis ove dionice.');
  await expect(diff).toContainText('B · 147 bpm');
  await expect(diff).toContainText('nema obaju mjerenja');
  await graph.press('End');
+ await expect(card).toContainText('Jedno trčanje završava prije kraja ove dionice.');
  await expect(diff).toContainText('A · 146 bpm');
  await expect(graph).toHaveAttribute('aria-valuetext',/B nema mjerenja/);
  await graph.press('Home');
@@ -282,4 +284,70 @@ test('switching pairs drops stale route data, rejects mismatches and never subst
  await expect(panel).toContainText('po rednom broju');
  await expect(panel.locator('.parts')).toHaveCount(0);
  await expect(card.locator('.picked')).toContainText('+9 bpm');
+});
+
+test('a later measured stretch after missing data never claims the start of the difference',async({page})=>{
+ const {card}=await open(page,{
+  matched:5,minimum:3,metrics:{
+   pulse:{n:5,delta:-5},pace:{n:5,delta:-2},power:{n:5,delta:0},
+   cadence:{n:5,delta:2},strideLength:{n:5,delta:-.01},groundContactTime:{n:1,delta:null}
+  },
+  stages:[{key:'pace',n:5,delta:-5,excluded:0,missing:0}],
+  strict:{n:0,pulseDelta:null,headKmh:3,ascentM:3,powerPct:5},change:null,
+  timing:{status:'unknown',firstKm:null,lastKm:null,direction:null,delta:null,minimumBpm:4,minimumKm:3,trend:'unknown',trendBpm:3},
+  observed:{firstKm:2,lastKm:6,delta:-5}
+ });
+ await expect(card.locator('.timing')).toContainText('od 2. do 6. km puls je pri sličnom tempu bio niži za 5 bpm');
+ await expect(card.locator('.timing')).toContainText('ne znamo kada je razlika počela');
+ await expect(card).toContainText('Zabilježena je stanka');
+});
+
+test('half-kilometre comparisons require consent, keep valid zero, and separate missing data',async({page})=>{
+ const {card}=await open(page);
+ const pane=card.locator('.halves');
+ let calls=0;
+ await page.route('**/api/analytics/run-halves?**',route=>{
+  expect(route.request().method()).toBe('GET');
+  const pair=Object.fromEntries(new URL(route.request().url()).searchParams);
+  const rows=[-5,0,-8,-6,-5,-9].map((delta,i)=>({endMeters:(i+1)*500,reason:null as string|null,delta:delta as number|null}));
+  if(pair.otherId==='303')rows[2]={endMeters:1500,reason:'tempo',delta:null};
+  calls++;
+  return route.fulfill({json:{ok:true,...pair,status:'ok',rows,matched:pair.otherId==='303'?5:6,delta:pair.otherId==='303'?null:-5.5}});
+ });
+ const button=pane.getByRole('button',{name:'Usporedi puls na svakih 500 m'});
+ await button.press('Enter');
+ await expect(pane).toContainText('5,5 bpm niži');
+ await pane.locator('summary').press('Enter');
+ await expect(pane.getByRole('table')).toContainText('0 bpm');
+ await expect(pane.getByRole('table')).toContainText('−8 bpm');
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:820});
+  await expect.poll(()=>pane.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+ }
+ await card.getByRole('combobox',{name:'Usporedi s trčanjem B'}).selectOption('303');
+ await expect(button).toBeVisible();
+ expect(calls).toBe(1);
+ await expect(pane).not.toContainText('5,5 bpm');
+ await button.click();
+ await expect(pane).toContainText('Za medijan trebamo barem 6');
+ await pane.locator('summary').press('Enter');
+ await expect(pane.getByRole('table')).toContainText('Tempo se razlikuje za više od 6 s/km');
+ expect(calls).toBe(2);
+});
+
+test('a limited or mismatched 500 m response stays out of the comparison',async({page})=>{
+ const {card}=await open(page);
+ let calls=0;
+ await page.route('**/api/analytics/run-halves?**',route=>{
+  const pair=Object.fromEntries(new URL(route.request().url()).searchParams);
+  const report={ok:true,...pair,status:'limited',rows:[],matched:0,delta:null};
+  if(++calls===1)Object.assign(report,{otherId:'303'});
+  return route.fulfill({json:report});
+ });
+ const pane=card.locator('.halves');
+ await pane.getByRole('button').press('Enter');
+ await expect(pane).toContainText('Ne mogu potvrditi podatke');
+ await pane.getByRole('button').press('Enter');
+ await expect(pane).toContainText('Garmin trenutačno ograničava dohvat');
+ await expect(pane.getByRole('table')).toHaveCount(0);
 });
