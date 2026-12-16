@@ -1,5 +1,13 @@
 # Health Status u kartici Trening & Load
 
+## Zaštita pri redizajnu kartice Trening & Load
+
+**Razvoj Health Statusa je pauziran.** Kod, izgled i ponašanje alata smiju se mijenjati isključivo u izvornom razgovoru za Health Status. Rad na grani `codex/health-status` sam po sebi ne daje to dopuštenje.
+
+Drugi razgovori smiju samo premjestiti cijelu sekciju zajedno sa zaštitnom napomenom i pripadajuću stavku navigacije. Pri tome moraju sačuvati `#health-status`, `health-status-panel`, `health-status-root`, izravne poveznice i način otvaranja.
+
+Zaštita obuhvaća komponente u `frontend/src/healthStatus/`, `garmin_health_status.py`, rutu `/api/health-status`, dohvat iz Garmina, osobne granice, odstupanja, grafove, simulaciju, osvježavanje, izvoz i testove alata. Vrijedi i za posredne izmjene kroz zajednički kod ili CSS. Ako premještanje zahtijeva promjenu ponašanja, ostavite alat na mjestu i uputite zahtjev u izvorni razgovor.
+
 ## Trening & Load → Health Status
 
 Poveznica `#health-status` otvara pregled 56 noći do datuma odabranog u aplikaciji. Moguće je birati noć, pokazatelj i razdoblje grafa te otvoriti svako odstupanje. Izbor unutar alata ne mijenja datum cijele aplikacije. Promjena datuma aplikacije otvara novo razdoblje. Simulacija se poništava pri promjeni noći, pokazatelja ili uspješnom osvježavanju podataka. Popis odstupanja prikazuje izvorne zapise.
