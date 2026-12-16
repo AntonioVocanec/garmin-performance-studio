@@ -1,0 +1,43 @@
+{
+  "releaseId": "GPS-20261216-run-follow-03",
+  "verifiedAt": "2026-12-16T11:41:47.980747+01:00",
+  "filesPerOrigin": 172,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 5962,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 41,
+  "previousRouteCount": 154,
+  "currentRouteCount": 155,
+  "routeValidation": "ok",
+  "database": {
+    "quickCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "sourceCommit": "1d4acd571930152fa0e4bdb9b2b47708b3a33728",
+  "tests": {
+    "pythonPassed": 832,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "runBrowserTests": 288,
+    "runBrowserPassed": 288,
+    "focusedBrowserPassBeforeLastFix": 285,
+    "finalFocusedRetest": 63,
+    "webkitLayoutChecks": 15,
+    "productionReadOnlyTests": 24,
+    "productionFirstPass": 22,
+    "productionRetriedPassed": 2,
+    "physicalDevicesTested": false,
+    "fullPlaywrightSuite": false
+  },
+  "simulation": {
+    "qaProfiles": 8,
+    "uxReviews": 2,
+    "backendContributors": 2,
+    "frontendContributors": 2
+  }
+}
