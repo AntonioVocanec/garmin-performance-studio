@@ -68,6 +68,19 @@ def _measurements(run, data):
     return expected, splits, pauses, adjusted, duplicate
 
 
+def _consistent_summary(splits, pulse, duration):
+    # The sensor screen has validated a unique measurement for each full km.
+    # Bound the unmeasured finish conservatively before applying the same
+    # 12 bpm conflict threshold as the near-whole-run sensor check.
+    measured = sum(s['pace'] for s in splits)
+    weighted = sum(s['pace'] * s['pulse'] for s in splits)
+    total = max(measured, duration)
+    low, high = LIMITS['pulse']
+    remaining = total - measured
+    return ((weighted + low*remaining)/total - 12 < pulse
+            < (weighted + high*remaining)/total + 12)
+
+
 def _quality(run, measurements):
     expected, splits, pauses, _, duplicate = measurements
     reliable = {i:r for i,r in splits.items() if r and r['pulse'] is not None and r['pace'] is not None}
@@ -78,12 +91,16 @@ def _quality(run, measurements):
         warnings.append('Nedostaje pouzdan prosječni puls ili tempo treninga.')
     if duplicate:
         warnings.append('Isti kilometar ima više zapisa. Izostavljen je iz usporedbe.')
-    # Compare against a time-weighted average only for near-whole runs without gaps.
+    # Bound a partial finish only when we have the duration. Preserve the
+    # established near-whole-run screen even when duration is unavailable.
     meters = finite(run.get('distanceMeters'))
-    if summary and measured == expected and expected >= 4 and meters is not None and meters <= 1000*expected + 200:
-        average = sum(r['pace']*r['pulse'] for r in reliable.values()) / sum(r['pace'] for r in reliable.values())
-        if abs(average-summary) >= 12:
-            warnings.append('Prosjek pulsa na satu razlikuje se od izračuna iz punih kilometara za barem 12 bpm.')
+    duration = finite(run.get('durationSeconds'))
+    if summary and measured == expected and expected > 0:
+        if expected >= 4 and meters is not None and meters <= 1000*expected + 200:
+            if not _consistent_summary(reliable.values(), summary, 0):
+                warnings.append('Prosjek pulsa na satu razlikuje se od izračuna iz punih kilometara za barem 12 bpm.')
+        elif duration and duration > 0 and not _consistent_summary(reliable.values(), summary, duration):
+            warnings.append('Prosjek pulsa na satu nije u skladu s mjerenjima na punim kilometrima ni uz mogući raspon pulsa na završetku.')
     aligned = []
     jump = coincidence = None
     previous = None

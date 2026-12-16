@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import {hoursMinutes,numberText as fmt} from '../lib/analyticsApi';
  import {shortDay} from '../lib/trainingFuel';
  import {matchingReason,middle,movingConfirms,structuralReason,type EvidenceFilters,type EvidenceResult,type EvidenceRow} from '../lib/runEvidence';
@@ -7,7 +8,7 @@
   result:EvidenceResult;filters:EvidenceFilters;weatherBusy:boolean;loadWeather:()=>void;canLoad:boolean
  }=$props();
  const names={sleep:'San',load:'Prethodno opterećenje',hrv:'Noćni HRV',rest:'Puls u mirovanju',
-   effort:'Osjećaj napora',temperature:'Temperatura',wind:'Vjetar u prsa',drift:'Promjena pulsa kroz trčanje'};
+   effort:'Osjećaj napora',temperature:'Temperatura',wind:'Vjetar u prsa ili u leđa',drift:'Promjena pulsa kroz trčanje'};
  type Key=keyof typeof names;
  const units:Record<Key,string>={sleep:'',load:'bod.',hrv:'ms',rest:'bpm',effort:'/10',temperature:'°C',wind:'km/h',drift:'bpm'};
  let key=$state<Key>('sleep');
@@ -39,6 +40,7 @@
  function value(n:number|null){
    if(n==null)return '—';
    if(key==='sleep')return hoursMinutes(n);
+   if(key==='wind')return windText(n);
    return fmt(n)+(key==='effort'?'':' ')+units[key];
  }
  const note=$derived.by(()=>{
@@ -87,7 +89,7 @@
   <small>Po odabiru Open-Meteo prima datume i područja zaokružena na 0,1° za do osam ranijih trčanja.</small>
   <button class="btn" disabled={weatherBusy} onclick={loadWeather}>{weatherBusy?'Učitavam…':'Dohvati podatke za ovaj čimbenik'}</button>
  {/if}
- {#if key==='wind'}<small>Pozitivni iznosi označavaju vjetar u prsa, a negativni u leđa.</small>{/if}
+
  {#if key==='drift'}<small>Druga polovica u odnosu na prvu. Uključene su samo polovice s usporedivim tempom i poznatim pulsom.</small>{/if}
  {#if matches.length}
   <details>

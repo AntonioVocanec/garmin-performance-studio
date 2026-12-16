@@ -302,7 +302,8 @@ test('wind and heat share only consented exact interval data and never substitut
   const notice=panel.getByRole('region',{name:'Praćenje pretpostavki'});
   await notice.getByText(/Povijest provjera/).click();
   await expect(notice).toContainText('0 → 7 °C');
-  await expect(notice).toContainText('2 → 4 km/h');
+  await expect(notice).toContainText('Jači vjetar u prsa ili slabiji u leđa');
+  await expect(notice).toContainText('2 km/h u leđa → 4 km/h u prsa');
   expect(count).toBe(1);
   await notice.getByRole('button',{name:'Osvježi uvjete dionice'}).first().click();
   await expect(notice).toContainText('Nedostaje procjena uvjeta na točnoj dionici');

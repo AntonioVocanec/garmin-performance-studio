@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import RunReturn from './RunReturn.svelte';
  import {useNotes} from '../lib/runNotes.svelte';
  import {requestJson} from '../lib/api';
@@ -15,11 +16,11 @@
   sleep:{label:'San prije trčanja',when:'nakon duljeg sna',unit:'',rule:'Razlika u trajanju sna mora biti barem jedan sat.'},
   load:{label:'Opterećenje dan prije',when:'uz veće opterećenje dan prije',unit:'bod.',rule:'Razlika u opterećenju mora biti barem 40 bodova.'},
   temp:{label:'Temperatura',when:'pri višoj temperaturi',unit:'°C',rule:'Razlika u temperaturi mora biti barem 4 °C.'},
-  head:{label:'Vjetar u prsa',when:'uz jači vjetar u prsa ili slabiji u leđa',unit:'km/h',rule:'Razlika mora biti barem 3 km/h. Negativna vrijednost znači vjetar u leđa.'}
+  head:{label:'Vjetar u prsa ili u leđa',when:'uz jači vjetar u prsa ili slabiji u leđa',unit:'km/h',rule:'Razlika mora biti barem 3 km/h. Pri promjeni smjera zbrajamo brzine.'}
  };
  const levels={insufficient:'Nedovoljno parova',mixed:'Bez jasnog obrasca',possible:'Mogući obrazac',stable:'Postojan obrazac u ovom uzorku'};
  const reasons={open:'dnevnik nije potvrđen',estimate:'unos uključuje procjenu',unknown:'nedostaje količina ugljikohidrata',empty:'nema unosa'};
- const sources={carbs:'Ugljikohidrati dan prije',sleep:'San',load:'Opterećenje',weather:'Temperatura i vlaga',head:'Vjetar u prsa'};
+ const sources={carbs:'Ugljikohidrati dan prije',sleep:'San',load:'Opterećenje',weather:'Temperatura i vlaga',head:'Vjetar u prsa ili u leđa'};
  type Key=keyof typeof factors;
  type Prior={day:string;activityId:string};
  type Side={day:string;value:number;pulse:number;pace:number};
@@ -70,6 +71,7 @@
  let visited=$state(false);
  $effect(()=>{if(open)visited=true});
  const active=$derived(visited||remember);
+ let taking=$state(false);
  const notes=useNotes();
  $effect(()=>{
   const q=question;
@@ -92,10 +94,11 @@
 
  $effect(()=>{day;activityId;days;weatherId='';weatherNote=''});
  $effect(()=>{
-  report=null;error=false;weatherError=false;weatherBusy=false;
+  taking=false;report=null;error=false;weatherError=false;weatherBusy=false;
   if(!active)return;
   retry;refresh;
   const ctrl=new AbortController();
+  const deadline=setTimeout(()=>{if(!ctrl.signal.aborted&&!report)taking=true},5000);
   const target={day,activityId,days:String(days)};
   const first=shift(day,-days),firstDiary=shift(first,-3);
   const prior=(date:string)=>/^\d{4}-\d\d-\d\d$/.test(date)&&date>=first&&date<target.day;
@@ -110,7 +113,7 @@
     report=data;
    })
    .catch(()=>{if(!ctrl.signal.aborted)error=true});
-  return ()=>{ctrl.abort();weatherController?.abort()};
+  return ()=>{clearTimeout(deadline);ctrl.abort();weatherController?.abort()};
  });
 
  async function fetchWeather(){
@@ -134,6 +137,7 @@
   finally{if(!signal.aborted)weatherBusy=false}
  }
  function value(n:number){
+  if(key==='head')return windText(n);
   if(key==='rest')return n===1?'Bez zabilježene aktivnosti':'Zabilježena aktivnost';
   if(key==='sleep')return hoursMinutes(n*60);
   return fmt(n)+' '+factor.unit;
@@ -174,6 +178,7 @@
    <p role="alert">Provjera nije dostupna. <button class="btn" onclick={()=>retry++}>Ponovi provjeru</button></p>
   {:else if !report||!question}
    <p role="status">Uspoređujem ranija trčanja…</p>
+   {#if taking}<p>Provjera traje dulje nego obično. <button class="btn" onclick={()=>retry++}>Ponovi provjeru</button></p>{/if}
   {:else}
    {@const q=question}
    {@const count=q.pairs.length}

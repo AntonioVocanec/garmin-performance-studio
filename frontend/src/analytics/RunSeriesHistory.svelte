@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import {onDestroy} from 'svelte';
  import {requestJson} from '../lib/api';
  import {numberText as fmt} from '../lib/analyticsApi';
@@ -32,7 +33,7 @@
    return metrics.map(([name,get,unit])=>{
      const values=rows.map(get).filter((x):x is number=>x!=null&&Number.isFinite(x)).sort((a,b)=>a-b);
      const n=values.length;
-     const show=(v:number|null|undefined)=>v==null?'—':name==='Tempo'?formatPace(v):num(v);
+     const show=(v:number|null|undefined)=>v==null?'—':name==='Tempo'?formatPace(v):name==='Vjetar'?windText(v,false):num(v);
      return {name,n,unit,current:show(get(all[0])),median:n?show((values[Math.floor((n-1)/2)]+values[Math.floor(n/2)])/2):'—',
        range:n>1&&values[0]!==values[n-1]?show(values[0])+' – '+show(values[n-1]):''};
    });
@@ -68,11 +69,11 @@
   {#each all as r}
    <p><b>{r.day}</b> · {formatPace(r.lap.pace)} min/km · {num(r.lap.pulse)} bpm · UH {num(r.food[exposure])} g</p>
    <small>Početak {num(r.lap.startHR)} bpm · 30 s {num(r.lap.hr30)} bpm · 60 s {num(r.lap.hr60)} bpm</small>
-   <small>Odmor · pad {num(r.lap.drop)} bpm · san {r.food.sleep==null?'—':fmt(r.food.sleep/60)} min · HRV {num(r.food.hrv)} ms · opterećenje {num(r.food.load)} · uspon {num(r.food.ascent)} m · {num(air[r.id]?.temp)} °C · vjetar {num(air[r.id]?.head)} km/h</small>
+   <small>Odmor · pad {num(r.lap.drop)} bpm · san {r.food.sleep==null?'—':fmt(r.food.sleep/60)} min · HRV {num(r.food.hrv)} ms · opterećenje {num(r.food.load)} · uspon {num(r.food.ascent)} m · {num(air[r.id]?.temp)} °C · vjetar {windText(air[r.id]?.head)}</small>
   {/each}
  </details>
  {#if all.some(r=>!air[r.id])}
-  <small>Open-Meteo prima datume i područja zaokružena na 0,1° za najviše pet treninga po kliku. Pozitivan vjetar puše u prsa.</small>
+  <small>Open-Meteo prima datume i područja zaokružena na 0,1° za najviše pet treninga po kliku.</small>
   <button class="btn" disabled={busy} onclick={weather}>{busy?'Učitavam…':'Učitaj uvjete serija'}</button>
  {/if}
  {#if failed}<small>Nedostupni uvjeti · {failed}. Ponovi dohvat.</small>{/if}

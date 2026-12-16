@@ -14,6 +14,7 @@
  type Page={rows:Earlier[];more:boolean;total:number};
 </script>
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import {quality} from '../lib/runBaseline';
  import {signed} from '../lib/runVerdict';
  import RunPriorEffort from './RunPriorEffort.svelte';
@@ -352,13 +353,13 @@
    </div>
    <small>Plan · {series.planState==='ready'?'povezan':series.planState==='archived'?'iz arhive':'nepotvrđen'} {series.timing?.plan??'—'} ms · Puls · {series.chartState==='ready'?'dostupan':'nedostupan'} {series.timing?.pulse??'—'} ms</small>
    {#if incomplete}<small>Nepotpuna očitanja na 30 ili 60 s · {incomplete}/{series.work.length} ponavljanja.</small>{/if}
-   <p>Za procjenu vjetra Open-Meteo prima datum i područje zaokruženo na 0,1° bez GPS traga. Pozitivna vrijednost označava vjetar u prsa.</p>
+   <p>Za procjenu vjetra Open-Meteo prima datum i područje zaokruženo na 0,1° bez GPS traga.</p>
    <button class="btn" disabled={!!reading||loading||expired} onclick={()=>refreshPart('terrain')}>{terrain.length?'Ponovi dohvat uvjeta':'Učitaj uspon i vjetar'}</button>
    {#if terrain.length}
     <small>Najmanje 100 m, pet dijelova traga i 90 % pokrivenosti. Visina i vjetar su udjeli zabilježenog traga, puls je udio vremena s mjerenjem u blizini. Vrijednosti vrijede za dionicu. Crtica označava nedostatne podatke.</small>
     {#each terrain as t}
      <button class="profile" aria-pressed={lap.number===t.number} onclick={()=>showLap(t.number)}>
-      <b>#{t.number}</b><span>Uspon {fmt(t.ascent)} m</span><span>Vjetar {fmt(t.head)} km/h</span>
+      <b>#{t.number}</b><span>Uspon {fmt(t.ascent)} m</span><span>Vjetar {windText(t.head)}</span>
       <small style="grid-column:1/-1">Duljina {percent(t.coverage)} · trajanje {percent(t.durationCoverage)} · visina {percent(t.elevationCoverage)} · vjetar {percent(t.windCoverage)} · puls {percent(series.work[t.number-1]?.pulseCoverage)}</small>
      </button>
     {/each}
@@ -398,7 +399,7 @@
     {/each}
    </div>
    <small>Puls u bpm · pokrivenost {percent(lap.pulseCoverage)} · na 30 i 60 s medijan prethodnih 6 s. Crtica označava kratku dionicu, stanku ili nedovoljno očitanja.</small>
-   {#if profile}<small>Uspon {fmt(profile.ascent)} m · čeoni vjetar {fmt(profile.head)} km/h · trag {fmt(profile.coverage*100,0)} % · visina {percent(profile.elevationCoverage)} · vjetar {percent(profile.windCoverage)}</small>{/if}
+   {#if profile}<small>Uspon {fmt(profile.ascent)} m · vjetar {windText(profile.head)} · trag {fmt(profile.coverage*100,0)} % · visina {percent(profile.elevationCoverage)} · vjetar {percent(profile.windCoverage)}</small>{/if}
   {/if}
   {#if lap.target}<small>Od cilja {delta(lap.pace-lap.target)} s/km{#if lap.secondsOff!=null} · {delta(lap.secondsOff)} s na {fmt(lap.meters)} m{/if}</small>{/if}
   {#if lap.rest!=null}

@@ -19,7 +19,7 @@ const checks=[22,25,28].map((n,i)=>({day:iso(n),n:5+i,actual:142,predicted:140})
 const expected={status:'ok',actual:139,center:140,low:138,high:142,delta:-1,n:8,mae:2,checks,
  dates:[10,13,16,18,20,22,25,28].map(iso),factors:['pace','duration','head']};
 
-async function setup(page:Page,mismatch=false){
+async function setup(page:Page,mismatch=false,extraLag={},extraExpected={}){
  await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
  await page.setViewportSize({width:320,height:820});
  await mockDashboardApi(page);
@@ -52,7 +52,7 @@ async function setup(page:Page,mismatch=false){
    requests.push(id);
    const activityId=mismatch&&requests.length===1?'999':id;
    const sparse={...expected,status:'history',n:1,dates:[iso(28)],center:null,low:null,high:null,delta:null,checks:[],mae:null};
-   return route.fulfill({json:{ok:true,day,activityId,lag,expected:id==='301'?expected:sparse}});
+   return route.fulfill({json:{ok:true,day,activityId,lag:{...lag,...extraLag},expected:id==='301'?{...expected,...extraExpected}:sparse}});
  });
  await page.goto('/#run-analysis');
  const panel=page.locator('#run-analysis-panel');
@@ -68,7 +68,7 @@ test('retrospective pulse, matched intake totals and elapsed recovery are lazy a
  await expect(card).toContainText('138–142 bpm');
  await expect(insights).toContainText('Prosječna apsolutna pogreška u ranijim provjerama bila je 2 bpm');
  await card.getByText('Kako je provjerena procjena?').press('Enter');
- await expect(card).toContainText('tempo, trajanje, čeoni vjetar');
+ await expect(card).toContainText('tempo, trajanje, vjetar u prsa ili u leđa');
  await expect(card).toContainText('Procjena 140 bpm');
  await expect(card).toContainText('Izmjereno 142 bpm');
  await expect(card).toContainText('pune kalendarske dane');
@@ -87,6 +87,9 @@ test('retrospective pulse, matched intake totals and elapsed recovery are lazy a
  }
  const period=card.getByRole('combobox',{name:'Prethodni kalendarski dani'});
  await expect(period.locator('option')).toHaveCount(5);
+ await page.route('**/api/nutrition/trends/expenditure?**',r=>r.fulfill({json:{ok:true,data:{status:'unavailable',history:[]}}}));
+ await card.getByRole('button',{name:'Usporedi s potrošnjom'}).click();
+ await expect(card).toContainText('Dohvat potrošnje nije uspio');
  await page.route('**/api/nutrition/trends/expenditure?**',r=>r.fulfill({json:{ok:true,data:{history:[{date:iso(30),totalCalories:2100,provisional:false},{date:iso(29),totalCalories:1900,provisional:true}]}}}));
  await card.getByRole('button',{name:'Usporedi s potrošnjom'}).click();
  await expect(card).toContainText('−100 kcal');
@@ -119,4 +122,69 @@ test('wrong activity is rejected and changing runs clears the prior insight',asy
  await expect(card).not.toContainText('MAE');
  await expect(insights).toContainText('Premalo sličnih trčanja');
  expect(requests).toEqual(['301','301','302']);
+});
+
+test('single intake days, sequences and high-load recovery keep unknowns and reject invalid energy',async({page})=>{
+ const individual=[1,2,3,4].map(offset=>({offset,day:iso(31-offset),carbs:offset===1?0:offset===4?null:360,
+  kcal:2000,load:offset===1?0:null,rest:offset===1?1:null,carbsPairs:offset===2?windows[0].carbsPairs:noPairs,kcalPairs:noPairs}));
+ const sequences={reference:{center:300,n:9,threshold:345},longRest:null,highRest:true,easyPair:false,
+  highDays:[{day:iso(29),nextDay:iso(30),nextKcal:2000},{day:iso(28),nextDay:iso(29),nextKcal:2000}],
+  highLoad:{n:12,threshold:110,hours:29,bucket:48,groups:lag.afterLong}};
+ const {card}=await setup(page,false,{individual,sequences});
+ const days=card.locator('.isolated'), seq=card.locator('.sequences'), high=card.locator('.high');
+ let requests=0;
+ const record={date:iso(30),provisional:false,totalCalories:2123};
+ await page.route('**/api/nutrition/trends/expenditure?**',route=>{
+  requests++;
+  const rows=requests===1?[record,record]:[record];
+  return route.fulfill({json:{ok:true,data:{history:[...rows,{...record,date:iso(29),stale:true}]}}});
+ });
+ for(const el of [days,seq,high])await el.locator(':scope > summary').press('Enter');
+ await expect(days.locator('.day')).toHaveCount(4);
+ await expect(days.locator('.day').first()).toContainText('UH 0 g');
+ await expect(days.locator('.day').last()).toContainText('UH —');
+ const second=days.locator('.day').nth(1);
+ await second.locator(':scope > summary').press('Enter');
+ await expect(second).toContainText(/[-−]3 bpm/);
+ await expect(high.locator('.selected')).toContainText('+2 bpm');
+ await expect(seq.locator('.line').first()).toContainText('Nepoznato');
+ await expect(seq.locator('.line').last()).toContainText('Ne');
+ await expect(seq).toContainText('slijed nije potpun');
+ expect(requests).toBe(0);
+ await seq.getByRole('button').press('Enter');
+ await expect(seq.locator('.balance').filter({hasText:'Nedostaje konačna potrošnja'})).toHaveCount(2);
+ await seq.getByRole('button').press('Enter');
+ await expect(seq.locator('.balance').first()).toContainText(/[-−]123 kcal/);
+ await expect(seq.locator('.balance').last()).toContainText('Nedostaje konačna potrošnja');
+ expect(requests).toBe(2);
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:820});
+  await expect.poll(()=>card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+ }
+});
+
+test('basic reference is separate from historical validation',async({page})=>{
+ const basic={center:137,n:3,dates:[iso(21),iso(22),iso(28)],delta:2,factors:['pace']};
+ const adjusted={...basic,n:0,dates:[],center:null,delta:null};
+ const {card,insights}=await setup(page,false,{},{status:'history',tier:'basic',basic,adjusted,checks:[],center:null,mae:null,low:null,high:null});
+ await expect(insights).toContainText('Osnovna usporedba · uobičajeno 137 bpm');
+ await expect(card).not.toContainText('Okvirni raspon');
+ await card.locator('.tiers summary').press('Enter');
+ await expect(card.locator('.tiers')).toContainText('Razlika +2 bpm');
+ await expect(card.locator('.tiers')).toContainText('Trebaju 3 datuma');
+});
+
+test('intervals compare work and recovery at a fixed checkpoint',async({page})=>{
+ const pulse={actual:153,n:3,center:147,delta:6};
+ const rows=[1,2].map(number=>({number,mode:'rest',seconds:60,pulse,recovery:{actual:0,n:3,center:11,delta:-11}}));
+ const repeats={status:'ok',n:3,dates:[iso(16),iso(18),iso(28)],rows,first:1,direction:'higher'};
+ const {card,insights}=await setup(page,false,{},{status:'task',tier:'none',actual:null,repeats});
+ await expect(insights).toContainText('Od ponavljanja br. 1');
+ await card.getByText('Pregled ponavljanja i oporavka · 2').press('Enter');
+ const first=card.locator('.reps article').first();
+ await expect(first).toContainText('153 bpm');
+ await expect(first).toContainText('pad za 60 s');
+ await expect(first).toContainText('0 bpm');
+ await expect(first).toContainText(/razlika [−-]11 bpm/);
+ await expect.poll(()=>card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
 });

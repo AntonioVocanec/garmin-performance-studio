@@ -84,8 +84,8 @@
    <label>Trajanje ±20 %<select bind:value={time}>{#each [0,20,30,45,60,90,120] as n}<option value={n}>{n?n+' min':'Sve'}</option>{/each}</select></label>
   </div>
   <label><input type="checkbox" bind:checked={terrain}/> Do 5 m uspona po km</label>
-  <label><input type="checkbox" bind:checked={wind}/> Uzdužni vjetar do ±5 km/h</label>
-  <small>Filtar isključuje nepoznate vrijednosti. Za vjetar koristimo medijan jačine uzdužne komponente bez poništavanja suprotnih smjerova. Tražimo pokrivenost najmanje 90 % punih kilometara.</small>
+  <label><input type="checkbox" bind:checked={wind}/> Vjetar u prsa ili u leđa do 5 km/h</label>
+  <small>Filtar isključuje nepoznate vrijednosti. Za svaki kilometar gledamo koliko vjetar puše u prsa ili u leđa. Koristimo medijan brzina pa se suprotni smjerovi ne poništavaju. Tražimo pokrivenost najmanje 90 % punih kilometara.</small>
  </details>
 </section>
 <style>

@@ -42,7 +42,7 @@
    if(full.length<2)return null;
    let best:Segment|null=null;
    for(const segment of full){
-     if(segment.head==null || segment.head<=0)continue;
+     if(segment.head==null || segment.head<.05)continue;
      if(!best || segment.head>(best.head??0))best=segment;
    }
    return best;
@@ -96,7 +96,7 @@
  function along(head:number|null){
    if(head==null)return '—';
    const speed=value(Math.abs(head),'km/h');
-   return head===0?'Uzdužno '+speed:head>0?'U prsa '+speed:'U leđa '+speed;
+   return Math.abs(head)<.05?'0 km/h':head>0?'U prsa '+speed:'U leđa '+speed;
  }
 </script>
 
@@ -191,7 +191,7 @@
         {/if}
        </div>
        {#if hasRoute}
-        <p>Vjetar na području je regionalna procjena. Na ruti ga računamo prema smjeru kretanja. Suprotni se smjerovi u prosjeku mogu poništiti. Najjači čeoni vjetar uspoređujemo samo među cijelim kilometrima.</p>
+        <p>Vjetar na području je regionalna procjena. Na ruti ga računamo prema smjeru kretanja. Suprotni se smjerovi u prosjeku mogu poništiti. Najjači vjetar u prsa uspoređujemo samo među cijelim kilometrima.</p>
        {/if}
        <p>Tempo uključuje stajanje s aktivnim satom i izostavlja zabilježene pauze.{#if stops} Tempo u kretanju izostavlja i intervale bez prijeđene udaljenosti.{/if}
         {#if report.timerCoverage!=null && report.timerCoverage<1} Obrađeno vrijeme na satu · {coverage(report.timerCoverage)}. Prosjeci su za zabilježeni dio.{/if}</p>
@@ -205,7 +205,7 @@
           </div>
           <div class="flow">
            {#if covered}
-            <b class:head={(segment.head??0)>0} class:tail={(segment.head??0)<0}>{along(segment.head)}</b>
+            <b class:head={(segment.head??0)>=.05} class:tail={(segment.head??0)<=-.05}>{along(segment.head)}</b>
             <small>Bočno {value(segment.cross,'km/h')}</small>
             {#if segment.coverage<1}<small>Pokriveno {coverage(segment.coverage)}</small>{/if}
            {:else}

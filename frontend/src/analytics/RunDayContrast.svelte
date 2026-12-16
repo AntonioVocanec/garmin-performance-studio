@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import {untrack} from 'svelte';
  import RunInsights from './RunInsights.svelte';
  import RunEconomy from './RunEconomy.svelte';
@@ -9,7 +10,7 @@
  import {numberText as fmt,hoursMinutes} from '../lib/analyticsApi';
  import {nutritionApi} from '../lib/nutritionApi';
  import {pace,dateText,diff,type Local,type N} from '../lib/runPerformance';
- let {local,openDiary,intent}:{local:Local;openDiary:(d:string)=>void;intent:string}=$props();
+ let {local,openDiary,intent,detailed}:{detailed:boolean;local:Local;openDiary:(d:string)=>void;intent:string}=$props();
  const d=$derived(local.diagnostics!);
  const now=$derived(d.current);
  const report=$derived(d.overview!);
@@ -26,7 +27,7 @@
   lowSleep(now.sleep)||lowSleep(prev?.sleep)?'Provjeri trajanje sna za '+dateText(lowSleep(now.sleep)?now.day:prev!.day)+' Zapis izrazito odstupa.':
   intent==='undecided'?'Provjeri namjenu treninga prije usporedbe.':
   intent==='intervals'&&!d.work.length?'Za provjeru intervala nedostaje potvrđen raspored s mjerenjima.':
-  usual?.stable===false?'Rezultat prema uobičajenom ovisi o jednom ranijem trčanju.':
+  prev&&usual?.stable===false?'Rezultat prema uobičajenom ovisi o jednom ranijem trčanju.':
   prev&&!full?'Nema dovoljno podataka po kilometrima za provjeru pulsa.':'');
  const label=(day:string)=>new Intl.DateTimeFormat('hr-HR',{weekday:'short',day:'numeric',month:'numeric',timeZone:'UTC'}).format(new Date(day));
  const value=(n?:N,unit='')=>n==null?'—':fmt(n)+unit;
@@ -58,7 +59,10 @@
   const result:Record<string,number>={};
   try{
    const data=await nutritionApi<{status:string;history:{date:string;totalCalories:N;provisional:boolean;stale?:boolean}[]}>('/trends/expenditure?start='+meals[0].day+'&end='+now.diary,'GET',undefined,controller.signal);
+   const seen=new Set<string>();
    for(const r of data.history){
+    if(seen.has(r.date)){delete result[r.date];continue}
+    seen.add(r.date);
     if(!r.stale&&r.provisional===false&&r.totalCalories!=null&&r.totalCalories>0&&Number.isFinite(r.totalCalories))result[r.date]=r.totalCalories;
    }
   }catch{ /* The food log remains available offline. */ }
@@ -72,24 +76,26 @@
   <strong>{story.headline||'Za usporedbu provjeri datum i podatke trčanja.'}</strong>
   <h5>Što je bilo drukčije?</h5>
   {#if !story.course&&!story.history}<p>Nemamo dodatnu pouzdanu usporedbu s ranijim trčanjima.</p>{/if}
-  {#if story.course}<p>{story.course}{story.controls?' '+story.controls:''}</p>{/if}
-  {#if story.history}<p class="reference">{story.history}</p>{/if}
+  {#if story.course}<p>{story.course}{#if story.controls}<span hidden={!detailed}> {story.controls}</span>{/if}</p>{/if}
+  {#if story.history}<p class="reference" hidden={!detailed&&!!story.course&&!local.explanation?.conflict}>{story.history}</p>{/if}
   <h5>Što je moglo pridonijeti?</h5>
   {#if !story.weather&&!story.context}<p>Nema dovoljno podataka o uvjetima ili prehrani.</p>{/if}
   {#if story.weather}<p>{story.weather}</p>{/if}
   {#if story.context}
    <p>{story.highlight}</p>
-   {#if story.extra}<details><summary>Što još znamo?</summary><p>{story.extra}</p></details>{/if}
+   {#if story.extra}<details hidden={!detailed}><summary>Što još znamo?</summary><p>{story.extra}</p></details>{/if}
   {/if}
   <h5>Koliko je zaključak pouzdan?</h5>
-  <p class="caution">{story.caution||'Razlika između dvaju trčanja sama po sebi ne objašnjava uzrok.'}</p>
+  <p class="caution">{detailed&&story.caution?story.caution:'Iz dva trčanja ne možemo utvrditi uzrok razlike.'}</p>
   {#if reason}<p class="attention">{reason}</p>{/if}
-  <RunInsights/>
+  <RunInsights {detailed}/>
  </div>
 {:else if prev&&delta!=null}
  <div class="yesterday">
+  <h5>Kako sam trčao?</h5>
   <strong>{today?'Danas':dateText(now.day)} {similar?'pri sličnom tempu':'pri različitom tempu'} puls je bio
    {Math.abs(delta)<.05?'jednak kao':fmt(Math.abs(delta))+'\u00a0bpm '+(delta<0?'niži':'viši')+' nego'} {today?'jučer':dateText(prev.day)}{today?'.':''}</strong>
+  <h5>Što je bilo drukčije?</h5>
   <div class="versus">
    {#each [now,prev] as r}
     <span>{label(r.day)}</span><b>{value(r.pulse)} bpm</b><span>{pace(r.pace)} min/km</span><span>{fmt(r.km!,2)} km</span>
@@ -98,15 +104,18 @@
   {#if similar&&full&&prev.n>=3&&Math.abs(delta)>=1}
    <p>Na <b>{delta<0?prev.lower:prev.higher} od {prev.n}</b> usporedivih kilometara puls je bio {delta<0?'niži':'viši'}.</p>
   {:else if !similar}<p>Tempo se razlikuje za više od 6 s/km. Puls nije izravno usporediv.</p>{/if}
+  <h5>Što je moglo pridonijeti?</h5>
   {#if both}
-   <p>Unos ugljikohidrata dan prije trčanja · <b>{fmt(last!)} g</b> ({short(now.diary)}) prema <b>{fmt(before!)} g</b> ({short(now.second)}). Iz dva trčanja ne možemo izdvojiti učinak ranijih obroka.</p>
+   <p>Unos ugljikohidrata dan prije trčanja · <b>{fmt(last!)} g</b> ({short(now.diary)}) prema <b>{fmt(before!)} g</b> ({short(now.second)}).</p>
   {:else}<p>Za usporedbu prehrane nedostaje potpun dnevnik.</p>{/if}
+  <h5>Koliko je zaključak pouzdan?</h5>
+  <p>Iz dva trčanja ne možemo izdvojiti učinak ranijih obroka.</p>
  </div>
 {/if}
 {#if facts&&!prev&&facts.sensor.status==='check'}<p class="attention">Provjeri zapis pulsa prije tumačenja rezultata.</p>{/if}
 {#if !prev||!story}
  {#if reason}<p class="attention">{reason}</p>{/if}
- <RunInsights/>
+ <RunInsights {detailed}/>
 {/if}
 <details class="method">
  <summary>Provjeri usporedbu i 3 dana prehrane<span aria-hidden="true"></span></summary>
@@ -125,11 +134,11 @@
    <tbody>
     <tr><th scope="row">Temperatura</th><td>{value(now.temp,' °C')}</td><td>{value(prev.temp,' °C')}</td></tr>
     <tr><th scope="row">Vlaga</th><td>{value(now.humidity,' %')}</td><td>{value(prev.humidity,' %')}</td></tr>
-    <tr><th scope="row">Vjetar (km/h)</th><td>{value(now.head)}</td><td>{value(prev.head)}</td></tr>
+    <tr><th scope="row">Vjetar (km/h)</th><td>{windText(now.head,false)}</td><td>{windText(prev.head,false)}</td></tr>
     <tr><th scope="row">San</th><td>{sleep(now.sleep)}</td><td>{sleep(prev.sleep)}</td></tr>
    </tbody>
   </table>
-  <small>Vjetar je medijan procjena po kilometrima. Minus znači vjetar u leđa. Crtica označava podatak koji nedostaje.</small>
+  <small>Vjetar je medijan procjena po kilometrima. Crtica označava podatak koji nedostaje.</small>
  {/if}
  {#if facts}
   {#each [facts.sensor,facts.previousSensor] as sensor,i}
@@ -207,8 +216,8 @@
  button{white-space:normal;margin-top:.6rem;max-width:100%}
  small{display:block;color:var(--muted);font-size:.87rem;margin:.35rem 0}
  .method>b{display:block;margin-top:.8rem}
- .story h5{font-size:.87rem;font-weight:650;letter-spacing:normal;color:var(--cyan);margin:.85rem 0 .25rem;text-transform:none}
- .story h5:first-child{margin-top:0}
+ .yesterday h5{font-size:.87rem;font-weight:650;letter-spacing:normal;color:var(--cyan);margin:.85rem 0 .25rem;text-transform:none}
+ .yesterday h5:first-child{margin-top:0}
  .story p{margin:.22rem 0;text-wrap:pretty}
  .story .caution{color:var(--muted);font-size:.94rem}
  .yesterday,.method{container-type:inline-size}

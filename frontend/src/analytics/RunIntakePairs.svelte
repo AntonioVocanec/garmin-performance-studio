@@ -69,7 +69,7 @@
    <p>Za provjeru ponavljanja {row.pairs.length===2?'treba još jedan par':'trebaju još barem '+(3-row.pairs.length)+' para'}. {row.available>=2&&!row.pairs.length?'Zapisi ne zadovoljavaju sve uvjete istodobno.':''}</p>
   {/if}
   {#if ids.length}
-   <small>Provjera uvjeta traži razlike do 3 °C i 3 km/h čeonog i bočnog vjetra. Open-Meteo prima datum i područje zaokruženo na 0,1° bez GPS traga. Do osam trčanja po zahtjevu.</small>
+   <small>Provjera uvjeta traži razliku temperature do 3 °C i razliku vjetra do 3 km/h. Zasebno provjeravamo vjetar u prsa ili leđa i bočni vjetar. Open-Meteo prima datum i područje zaokruženo na 0,1° bez GPS traga. Do osam trčanja po zahtjevu.</small>
    {#if pending.length||ids.some(k=>!conditions[k])}
     <button class="btn" disabled={busy} onclick={weather}>{busy?'Provjeravam uvjete…':pending.length?'Provjeri vrijeme i vjetar parova':'Ponovi nedostupne uvjete'}</button>
    {/if}

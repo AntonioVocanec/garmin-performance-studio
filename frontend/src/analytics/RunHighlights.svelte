@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import {hoursMinutes,numberText as fmt} from '../lib/analyticsApi';
  import type {Context} from '../lib/trainingFuel';
  import type {Local} from '../lib/runPerformance';
@@ -46,7 +47,7 @@
   const carbs=local.diagnostics?.current.carbs;
   for(const [key,label,unit,above,below,fallback] of [
     ['load','Opterećenje dan prije','','veće','manje',prior?.activityCoverage&&prior.load!=null?fmt(prior.load):null],
-    ['head','Čeoni vjetar',' km/h','jači','slabiji',wind==null?null:fmt(Math.abs(wind))+' km/h '+(wind<0?'u leđa':'u prsa')],
+    ['head','Vjetar na ruti',' km/h','jači','slabiji',wind==null?null:windText(wind)],
     ['climb','Uspon',' m/km','veći','manji',up==null?null:fmt(up)+' m ukupno'],
     ['carbs','Unos UH dan prije',' g','veći','manji',carbs==null?null:fmt(carbs)+' g']
   ] as const){
@@ -55,10 +56,10 @@
     add(label,fallback==null?undefined:fallback+' · bez osobnog raspona');continue;
    }
    const delta=c.current-c.center,ratio=Math.abs(delta)/c.threshold;
-   const action=key==='head'?(delta>0?'Čeoni vjetar bio je jači':'Čeoni vjetar bio je slabiji'):
+   const action=key==='head'?(delta>0?'Vjetar je bio nepovoljniji':'Vjetar je bio povoljniji'):
      label+(key==='load'?' bilo je ':' bio je ')+(delta>0?above:below);
-   add(label,fmt(c.current)+unit+' · obično '+fmt(Math.abs(c.center)<.05?0:c.center)+unit+' ('+c.n+' datuma)'+
-    (key==='head'?' · po kilometrima, minus znači u leđa':''),
+   const reading=(n:number)=>key==='head'?windText(n):fmt(Math.abs(n)<.05?0:n)+unit;
+   add(label,reading(c.current)+' · obično '+reading(c.center)+' ('+c.n+' datuma)',
     ratio>=1?action+' nego na sličnim trčanjima.':'',ratio>=1?ratio:0,Math.sign(delta)*(key==='carbs'?-1:1),key==='head'||key==='climb');
   }
   for(const [key,label,unit,value] of [
@@ -85,7 +86,7 @@
  const objections=$derived(against.map(row=>({
   'Opterećenje dan prije':'Veće opterećenje dan prije · zabilježeno je manje nego inače.',
   'Unos UH dan prije':'Manji unos ugljikohidrata · unos je bio veći nego prije sličnih trčanja.',
-  'Čeoni vjetar':'Jači vjetar u prsa · čeoni vjetar bio je slabiji nego inače.',
+  'Vjetar na ruti':'Vjetar na ruti bio je povoljniji nego inače.',
   'Uspon':'Zahtjevniji uspon · bilo je manje uspona po kilometru.'
  } as Record<string,string>)[row.label]??row.note));
  const order=$derived.by(()=>{
@@ -145,7 +146,7 @@
       <div class="weather-pattern">
        <b>Puls i vremenski uvjeti</b>
        {#each local.diagnostics.overview.weather as item}
-        <p>{{temp:'Viša temperatura',humidity:'Veća vlaga',head:'Jači čeoni vjetar'}[item.key]} · prag za par ≥ {item.gap} {{temp:'°C',humidity:'postotnih bodova',head:'km/h'}[item.key]}
+        <p>{{temp:'Viša temperatura',humidity:'Veća vlaga',head:'Jači vjetar u prsa ili slabiji u leđa'}[item.key]} · prag za par ≥ {item.gap} {{temp:'°C',humidity:'postotnih bodova',head:'km/h'}[item.key]}
         <br/>{#if item.limited}Odabir neovisnih parova nije potvrđen.{:else if item.delta!=null}
          Medijan razlike pulsa · {item.delta>0?'+':''}{fmt(item.delta)} bpm. Viši u {item.up}, niži u {item.down} od {item.n} parova.
         {:else}Odabrano {item.n} od 3 para · raniji datumi s mjerenjem · {item.known}.{/if}</p>

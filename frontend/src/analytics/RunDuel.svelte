@@ -1,16 +1,19 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import {zagrebToday} from '../lib/api';
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  import {dateText,names,pace,type N,type PerformanceData} from '../lib/runPerformance';
 
  import {difference,measures,type Economy,type Measure as Key} from '../lib/runEconomy';
+ import RunDifference from './RunDifference.svelte';
  import RunEconomy from './RunEconomy.svelte';
  import RunRouteMatch from './RunRouteMatch.svelte';
  type Split=Record<Key,N>;
  type Side={
+   temperature?:N;longHours?:N;longAbsent?:boolean;previousLoad?:N;
    day:string;activityId:string;intent:string;km:N;pace:N;pulse:N;change:Split|null;
    food:{day:string;carbs:N;kcal:N}[];
-   sensor:{warnings:string[];measured:number;expected:number};
+   sensor:{status?:string;warnings:string[];measured:number;expected:number};
  };
  type Duel={
    ok:true;first:Side;second:Side;matched:number;lower:number;higher:number;warnings:string[];economy?:Economy;
@@ -38,6 +41,9 @@
  }
  const other=$derived(runs.find(r=>r.id===otherId));
  const query=$derived(other?{day,activityId,otherDay:other.date,otherId:other.id}:null);
+ let routeOpen=$state(false),routeIndex=$state(0);
+ // A background refresh of the same pair must preserve the user's selected GPS section.
+ $effect(()=>{query;routeOpen=false;routeIndex=0});
  const keys=Object.keys(measures) as Key[];
  const sides=['first','second'] as const;
 
@@ -88,6 +94,7 @@
    if(metric==='pace')return pace(n);
    return fmt(Math.abs(n)<.5*10**-digits?0:n,digits);
  }
+ const reading=(n:N|undefined)=>n==null?'—':metric==='head'?windText(n):value(n)+' '+unit;
  const change=(n:N|undefined)=>difference(metric,n);
  const a=$derived(selected?.first?.[metric]),b=$derived(selected?.second?.[metric]);
  const values=$derived(rows.flatMap(r=>[r.first?.[metric],r.second?.[metric]]).filter((n):n is number=>n!=null));
@@ -162,9 +169,12 @@
     {#each result[side].sensor.warnings as text}<small>{i?'B':'A'} · {text}</small>{/each}
    {/each}
 
+   {#if result.economy?.stages?.length}
+    <RunDifference first={result.first} second={result.second} steps={result.economy.stages}/>
+   {/if}
    {#if result.economy}<RunEconomy economy={result.economy}/>{/if}
    {#if query}
-    {#key result}<RunRouteMatch {query}/>{/key}
+    {#key result}<RunRouteMatch {query} bind:open={routeOpen} bind:index={routeIndex}/>{/key}
    {/if}
 
    {#if rows.some(r=>r.first||r.second)}
@@ -209,7 +219,7 @@
        {/if}
        {#if rows.length>1}
         <input type="range" min="0" max={rows.length-1} step="1" bind:value={slot}
-         aria-label="Kilometar na zajedničkom grafikonu" aria-valuetext={selected.km+'. km · A '+(a==null?'nema mjerenja':value(a)+' '+unit)+' · B '+(b==null?'nema mjerenja':value(b)+' '+unit)}/>
+         aria-label="Kilometar na zajedničkom grafikonu" aria-valuetext={selected.km+'. km · A '+(a==null?'nema mjerenja':reading(a))+' · B '+(b==null?'nema mjerenja':reading(b))}/>
        {/if}
       </div>
      </div>
@@ -219,7 +229,7 @@
       <button class="btn" aria-label="Sljedeći kilometar" disabled={slot===rows.length-1} onclick={()=>slot++}>→</button>
      </div>
      <div class="picked" aria-live="polite">
-      <span>A · {value(a)}{a!=null?' '+unit:''}</span><span class="second">B · {value(b)}{b!=null?' '+unit:''}</span>
+      <span>A · {reading(a)}</span><span class="second">B · {reading(b)}</span>
       <strong>A − B · {a!=null&&b!=null?change(a-b):'nema obaju mjerenja'}</strong>
      </div>
      {#if metric==='pulse'||metric==='pace'}
@@ -236,7 +246,7 @@
        {/if}
       </small>
      {/if}
-     {#if metric==='head'}<small>Pozitivno znači vjetar u prsa, negativno u leđa.</small>{/if}
+     {#if metric==='head'}<small>Na grafu je vjetar u prsa iznad nule, a vjetar u leđa ispod nule. Pozitivna razlika znači nepovoljniji vjetar na trčanju A.</small>{/if}
      {#if metric==='pace'}<small>Brži tempo je više na grafu. Minus znači brže.</small>{/if}
      <small>Odaberi kilometar na grafu ili strelicama. Redni broj kilometra ne jamči istu rutu. Znak — umjesto broja znači da mjerenje nedostaje.</small>
      <details>

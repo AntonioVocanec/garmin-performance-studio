@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import RunInsights from './RunInsights.svelte';
  import RunIntakePairs,{type Drift,type MatchedIntake} from './RunIntakePairs.svelte';
  import RunDiagnostics from './RunDiagnostics.svelte';
@@ -25,6 +26,18 @@
    carbGap:number|null;matchedDays:boolean;eligible:boolean;inspect:(start:number,len:number)=>void;openDiary:(day:string)=>void
  }=$props();
  const id=$derived(String(run.id)),day=$derived(run.date);
+ const displayKey='gps.runConclusion.v1';
+ function readDisplay(){
+   try{return localStorage.getItem(displayKey)==='full'}catch{return false}
+ }
+ let detailed=$state(readDisplay()),saveFailed=$state(false);
+ function chooseDisplay(full:boolean){
+   detailed=full;
+   try{
+     localStorage.setItem(displayKey,full?'full':'brief');
+     saveFailed=false;
+   }catch{saveFailed=true}
+ }
  let review=$state.raw<Review|null>(null),loading=$state(false),failed=$state(false),retry=$state(0);
  let sent=0;
  let blocked=$state(0),reason=$state('');
@@ -171,14 +184,22 @@
  <RunFactors {saved} bind:expanded bind:findingsOpen local={current} failed={localFailed} reload={()=>localRevision++} {days} {openDiary} {kilometers} {showRange} demand={review?.demand} {carbGap} {matchedDays} drift={review?.drift} pairs={review?.intakePairs} {recovery} {loads} {run} {food} {usual} {group} {insight} {actual} series={review?.series} fuel={review?.food} {finish}/>
 {/snippet}
 <section tabindex="-1" aria-label="Zaključak o trčanju" aria-busy={loading}>
- <div class="label">Zaključak {#if loading&&!current?.diagnostics}<span>Provjeravam dionice…</span>{/if}</div>
+ <div class="label">Zaključak
+  {#if current?.diagnostics}
+   <div class="display" role="group" aria-label="Prikaz zaključka">
+    <button type="button" aria-pressed={!detailed} onclick={()=>chooseDisplay(false)}>Sažeto</button>
+    <button type="button" aria-pressed={detailed} onclick={()=>chooseDisplay(true)}>Detaljno</button>
+   </div>
+  {:else if loading}<span>Provjeravam dionice…</span>{/if}
+ </div>
+ {#if saveFailed}<small role="status">Preglednik nije mogao zapamtiti odabrani prikaz.</small>{/if}
  {#if !review?.series&&(!current?.diagnostics||targets.length||run.plan?.intent==='undecided')}<h3>{title}</h3>{/if}
  {#if slow}<small role="status">Još čekam dionice sa sata. Ostale podatke možeš pregledati odmah.</small>{/if}
  {#if outdoor&&localSlow}
   <small role="status">{current?'Osvježavam podatke. Prethodna usporedba ostaje dostupna.':'Još učitavam usporedbe iz arhive.'}</small>
  {/if}
  {#if current?.diagnostics}
-  {#key id}<RunDiagnostics archiveOnly={loading||failed||stale||!review?.series||review.series.planState!=='ready'||review.series.chartState!=='ready'} context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
+  {#key id}<RunDiagnostics {detailed} archiveOnly={loading||failed||stale||!review?.series||review.series.planState!=='ready'||review.series.chartState!=='ready'} context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
  {/if}
  {#if outdoor&&!current?.diagnostics?.overview}<RunInsights/>{/if}
  {#if targets.length===1&&!review?.series&&!current?.diagnostics?.parts.some(b=>b.eased)}
@@ -268,7 +289,7 @@
   {#if sleep!=null}<span>San <b>{hoursMinutes(sleep)}</b></span>{/if}
   {#if load!=null}<span>Opterećenje dan prije <b>{fmt(load)}</b></span>{/if}
   {#if insight?.temp!=null}<span>Temperatura <b>{fmt(insight.temp)} °C</b></span>{/if}
-  {#if insight?.head!=null}<span>Vjetar {insight.head>=0?'u prsa':'u leđa'} <b>{fmt(Math.abs(insight.head))} km/h</b></span>{/if}
+  {#if insight?.head!=null}<span>Vjetar <b>{windText(insight.head)}</b></span>{/if}
   {#if insight?.ascent!=null}<span>Uspon <b>{fmt(insight.ascent)} m</b></span>{/if}
  </div>
  {#if finish}<button class="btn" onclick={()=>inspect(finish!.start,finish!.end-finish!.start)}>Istraži završnicu</button>{/if}
@@ -309,6 +330,10 @@
 <style>
  section{min-width:0;overflow-wrap:anywhere;border-bottom:1px solid var(--line);margin-bottom:.65rem;padding-bottom:.6rem}
  .label,.facts,.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.3rem .8rem}
+ .display{display:flex;flex-wrap:wrap;gap:.12rem;padding:3px;border:1px solid var(--line);border-radius:.85rem}
+ .display button{flex:1 1 auto;padding:.45rem .8rem;font:inherit;background:transparent;color:var(--muted);border:1px solid transparent;border-radius:.65rem}
+ .display button[aria-pressed=true]{background:rgba(60,163,190,.16);border-color:rgba(105,215,239,.28);color:var(--cyan);box-shadow:inset 0 -2px currentColor}
+ .display button:focus-visible{outline:2px solid var(--cyan);outline-offset:-1px}
  .label{color:var(--mint);font-size:var(--text-detail);font-weight:650}
  .label span,small,.facts{display:block;color:var(--muted);font-size:var(--text-detail);font-weight:400}
  .facts{display:flex;justify-content:flex-start;margin:.45rem 0}.facts b{color:var(--text)}

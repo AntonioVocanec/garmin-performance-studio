@@ -1,6 +1,7 @@
 import {get, writable} from 'svelte/store';
 import {DashboardApiError,requestJson} from './api';
 import {numberText as fmt,shift} from './analyticsApi';
+import {windText} from './runWind';
 import {mealLabels} from './nutritionApi';
 import type {SharedConditions} from '../analytics/RunConditions.svelte';
 import {distinctCarbs,matchingReason,movingConfirms,structuralReason,intake,type EvidenceFilters,
@@ -8,7 +9,7 @@ import {distinctCarbs,matchingReason,movingConfirms,structuralReason,intake,type
 
 export const titles={
   carbs:'Manje UH',sleep:'Kraći san',load:'Veće prethodno opterećenje',heat:'Viša temperatura',
-  wind:'Jači vjetar u prsa',hrv:'Niži noćni HRV',rest:'Viši puls u mirovanju',
+  wind:'Jači vjetar u prsa ili slabiji u leđa',hrv:'Niži noćni HRV',rest:'Viši puls u mirovanju',
   effort:'Veći osjećaj napora',drift:'Veći porast pulsa u drugoj polovici'
 };
 export type Question=keyof typeof titles;
@@ -205,7 +206,8 @@ export function check(s:Saved,baseline:EvidenceRun,current:EvidenceRun,condition
       'Za odabranu provjeru nedostaju usporediva mjerenja.');
   const unit={carbs:'g',sleep:'min',load:'bod.',heat:'°C',wind:'km/h',hrv:'ms',rest:'bpm',effort:'/10',drift:'bpm'}[q];
   const scale=q==='sleep'?60:1;
-  const values=fmt(y/scale)+' → '+fmt(x/scale)+' '+unit+' · '+(diff>0?'+':'')+fmt(diff)+(pulse?' bpm. ':' s/km. ');
+  const readings=q==='wind'?windText(y)+' → '+windText(x):fmt(y/scale)+' → '+fmt(x/scale)+' '+unit;
+  const values=readings+' · '+(diff>0?'+':'')+fmt(diff)+(pulse?' bpm. ':' s/km. ');
   const neutral=(message:string):Outcome=>({state:'neutral',message:values+message});
   if(s.section&&candidate.section?.roleConfirmed!==true)
     return neutral('Opisna usporedba. Ista namjena ove dionice u planu nije potvrđena.');

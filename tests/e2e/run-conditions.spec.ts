@@ -216,6 +216,7 @@ test('a retry can recover weather before route wind, without treating missing da
     if(attempts===3)return route.fulfill({json:{...data,weather:{...data.weather,status:'partial',rain:null},
       wind:{...data.wind,status:'partial',coverage:0.75,calmMeters:0},
       segments:[{...data.segments[0],coverage:0.75}] }});
+    data.segments[0].head=0.02; // This displays as 0 km/h and must not be highlighted.
     return route.fulfill({json:data});
   });
   await expect(region.getByRole('alert')).toBeVisible();
@@ -239,6 +240,8 @@ test('a retry can recover weather before route wind, without treating missing da
   await retry.click();
   await expect(summary.getByText('Dostupno',{exact:true})).toHaveCount(2);
   await expect(retry).toHaveCount(0);
+  await expect(summary).not.toContainText('Najjači vjetar');
+  await expect(region).toContainText('U leđa 4,5 km/h');
   expect(attempts).toBe(4);
 });
 
@@ -574,6 +577,16 @@ test('dated story separates measured splits, reference, earlier food and provisi
   await expect(story).toContainText('na svih 7 usporedivih');
   await expect(story).toContainText('iznad uobičajenog');
   await expect(story).not.toContainText('Od početka dužine');
+  const modes=panel.getByRole('group',{name:'Prikaz zaključka'});
+  const brief=modes.getByRole('button',{name:'Sažeto'});
+  const full=modes.getByRole('button',{name:'Detaljno'});
+  await expect(brief).toHaveAttribute('aria-pressed','true');
+  await expect(story.locator('h5')).toHaveCount(4);
+  await expect(card.locator('.carbs')).toBeHidden();
+  await expect(story.getByRole('button',{name:'Razlika pulsa'})).toBeVisible();
+  await full.press('Enter');
+  await expect(full).toHaveAttribute('aria-pressed','true');
+  await expect(card.locator('.carbs')).toBeVisible();
   await expect(card.locator('.carbs')).toContainText('nije potvrđen');
   await card.locator('.method > summary').press('Enter');
   await page.setViewportSize({width:320,height:820});
@@ -588,4 +601,10 @@ test('dated story separates measured splits, reference, earlier food and provisi
   await page.reload();
   await expect(story).toContainText('provjeri zapis pulsa');
   await expect(story).not.toContainText('niži');
+  await expect(full).toHaveAttribute('aria-pressed','true');
+  expect(await modes.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+  await brief.press('Space');
+  await expect(brief).toHaveAttribute('aria-pressed','true');
+  await expect(card.locator('.carbs')).toBeHidden();
+  await expect(story.locator('strong')).toContainText('provjeri zapis pulsa');
 });

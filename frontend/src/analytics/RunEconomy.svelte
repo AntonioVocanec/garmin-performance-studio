@@ -38,7 +38,7 @@
   <small>Dijelimo zajedničku udaljenost u punim kilometrima. Kod neparnog broja preskačemo srednji kilometar. U svakoj polovici treba najmanje {economy.minimum} usporediva kilometra i 60 % pokrivenosti.</small>
   <h5>Puls pri sličnom opterećenju</h5>
   <p><b>{strict.n>=economy.minimum&&strict.pulseDelta!=null?difference('pulse',strict.pulseDelta):'Premalo parova'}</b> · {strict.n} od {economy.matched}</p>
-  <small>Uz sličan tempo tražimo razliku snage do {strict.powerPct} % prosjeka para, uspona do {strict.ascentM} m i čeonog vjetra do {strict.headKmh} km/h. Ako mjerenje nedostaje, par izostavljamo.</small>
+  <small>Uz sličan tempo tražimo razliku snage do {strict.powerPct} % prosjeka para, uspona do {strict.ascentM} m i vjetra u prsa ili u leđa do {strict.headKmh} km/h. Ako mjerenje nedostaje, par izostavljamo.</small>
   <small>Iz ovih razlika ne možemo zaključiti da se ekonomičnost trčanja promijenila niti što je uzrok promjene pulsa.</small>
  {/if}
 </details>

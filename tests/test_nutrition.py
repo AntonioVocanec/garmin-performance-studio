@@ -521,6 +521,21 @@ class NutritionTests(unittest.TestCase):
             fetch.response={'ok':False}
             self.assertEqual(garmin_calorie_goal(core,day)['status'],'unavailable')
 
+    def test_duplicate_expenditure_dates_remain_unavailable(self):
+        from nutrition.routes import create_router
+        day = date(2026, 11, 14)
+        rows = [{'calendarDate':str(day),'calories':{'burnedTotal':t}} for t in (2000,2400,2200)]
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=lambda:date(2026,11,15),
+                               safe_call=MagicMock(return_value={'ok':True, 'data':rows}),
+                               as_number=lambda x:x, records=lambda x:x, initialize_archive=lambda:None,
+                               ENV={}, OPENAI_LAB_MODEL='test')
+        routes = {route.name:route.endpoint for route in create_router(core).routes}
+        for components in (False,True):
+            history=routes['trend_expenditure'](day,day,sumComponents=components)['data']['history']
+            self.assertEqual(len(history),1)
+            self.assertTrue(history[0]['stale'])
+            self.assertIsNone(history[0]['totalCalories'])
+
     def test_energy_refresh_propagates_force_and_preserves_frozen_goals(self):
         from nutrition.routes import create_router
         day = date(2026, 11, 14)

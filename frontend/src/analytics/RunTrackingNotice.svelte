@@ -180,7 +180,7 @@
      <b>{questionText(s.question,s.filters.metric)}?</b>
      <small>{intervalLabel(s.section)}{s.section?.sameRoute?' · podudarna trasa':''}{s.filters.profile?' · sličan profil':''}</small>
      {#if s.section?.weatherConsent}
-      <small>Open-Meteo · procjena za dionicu. Pozitivni vjetar puše u prsa, negativni u leđa. Uklanjanjem pitanja prestaje automatski dohvat.</small>
+      <small>Open-Meteo · procjena za dionicu. Uklanjanjem pitanja prestaje automatski dohvat.</small>
       {#if report?.section}
        <button class="btn" disabled={batchState[entry.search]==='busy'} onclick={()=>more(entry.search,report!.section!.batch)}>Osvježi uvjete dionice</button>
       {/if}

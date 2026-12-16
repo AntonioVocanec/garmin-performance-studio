@@ -6,7 +6,7 @@
  const pairs=$derived(d.contrasts.find(c=>c.key==='carbs'&&c.outcome==='pulse'));
  const n=$derived(pairs?.pairs.length??0);
  const fix=$derived(d.history.find(r=>r.diaryIssue==='open'&&pairs?.omitted?.[r.day]==='carbs'));
- const labels={load:'Opterećenje dan prije',carbs:'Ugljikohidrati dan prije',head:'Čeoni vjetar',temp:'Temperatura',humidity:'Vlaga',climb:'Uspon'};
+ const labels={load:'Opterećenje dan prije',carbs:'Ugljikohidrati dan prije',head:'Vjetar u prsa ili u leđa',temp:'Temperatura',humidity:'Vlaga',climb:'Uspon'};
  const keys=Object.keys(labels) as (keyof typeof labels)[];
  function progress(count:number){
   return count>=3?'Dostupno · '+count+' datuma':count===2?'2 od 3 · nedostaje jedan datum':count+' od 3 · nedovoljno';

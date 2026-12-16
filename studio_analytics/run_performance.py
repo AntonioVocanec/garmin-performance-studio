@@ -427,13 +427,14 @@ def register_performance(router,core,sections):
             loads=daily_loads(db,start-7*DAY,day-DAY)
             rows,_=report(db,target,trusted,store_now,inputs=(food,loads),observations_only=True)
             coverage=dict(db.execute("""SELECT activity_date,complete FROM analytics_activity_coverage
-                WHERE activity_date BETWEEN ? AND ?""",(str(start-7*DAY),str(day))))
+                WHERE activity_date BETWEEN ? AND ?""",(str(start-32*DAY),str(day))))
+            activities=read_activities(db,start-32*DAY,day)
             context=all_runs(db,start-7*DAY,start-DAY)+all_current
         anchor=dict(target,previousLoad=loads.get(str(day-DAY),{}).get('load'))
         if anchor['plan']['intent']=='intervals':
             anchor['workPace']=measure_work(store_now.read(target))[0]
         return dict(ok=True,day=str(day),activityId=activityId,
-                    lag=lag(anchor,rows,food,loads,context,coverage),
+                    lag=lag(anchor,rows,food,loads,context,coverage,activities=activities),
                     expected=expected(anchor,rows,runs,store_now,validation_loads=loads))
 
     @router.get('/run-questions')
@@ -487,7 +488,22 @@ def register_performance(router,core,sections):
         with core.archive_connection() as db:
             if not db.in_transaction:
                 db.execute('BEGIN')
-            return duel(db,*pair,_RunSnapshot(store))
+            from .run_context_window import since_long
+            snapshot=_RunSnapshot(store)
+            result=duel(db,*pair,snapshot)
+            for side,run in zip(('first','second'),pair):
+                end=date.fromisoformat(run['date'])
+                start=end-5*DAY
+                covered=dict(db.execute("""SELECT activity_date,complete FROM analytics_activity_coverage
+                    WHERE activity_date BETWEEN ? AND ?""",(str(start),str(end))))
+                long_run=since_long(run,all_runs(db,start,end),covered)
+                yesterday=end-DAY
+                load=daily_loads(db,yesterday,yesterday).get(str(yesterday),{}).get('load')
+                result[side].update(temperature=finite(snapshot.read(run).get('temperature')),
+                                    longHours=(long_run or {}).get('hours'),
+                                    longAbsent=bool(long_run and long_run.get('bucket')==0),
+                                    previousLoad=load if covered.get(str(yesterday)) else None)
+            return result
 
     @router.get('/run-route-match')
     def route_match(response:Response,request:Request,day:date,otherDay:date,activityId:str=Query(pattern=_ID),

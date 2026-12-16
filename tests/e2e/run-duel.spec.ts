@@ -51,7 +51,7 @@ async function open(page:Page,economy?:Economy){
        first:{pulse:i<3?137:141,pace:312,power:290,cadence:172,strideLength:1.12,groundContactTime:i<2?250:null},
        second:{pulse:146,pace:314,power:290,cadence:170,strideLength:1.13,groundContactTime:252}
      }));
-     const full=(side:typeof first|typeof second)=>({...side,km:6,sensor:{warnings:[],measured:6,expected:6}});
+     const full=(side:typeof first|typeof second)=>({...side,km:6,sensor:{status:'ok',warnings:[],measured:6,expected:6}});
      return route.fulfill({json:{ok:true,first:full(first),second:full(second),matched:6,lower:6,higher:0,warnings:[],km:pairs,economy}});
    }
    const matched=peer==='304'?0:1;
@@ -106,6 +106,8 @@ test('two runs show aligned splits and missing measurements without inventing ze
  await expect(diff).toContainText('−2 s/km');
  await measure.selectOption('head');
  await expect(diff).toContainText('A · 0 km/h');
+ await expect(diff).toContainText('B · 1 km/h u leđa');
+ await expect(graph).toHaveAttribute('aria-valuetext',/B 1 km\/h u leđa/);
  await expect(diff).toContainText('+1 km/h');
  await measure.selectOption('cadence');
  await expect(graph).toHaveCount(0);
@@ -131,6 +133,12 @@ test('two runs show aligned splits and missing measurements without inventing ze
 
 test('paired mechanics count each measure separately and show pulse changes and strict controls',async({page})=>{
  const {card}=await open(page,{
+  stages:[
+   {key:'pace',n:6,delta:-7,excluded:0,missing:0},
+   {key:'power',n:6,delta:-7,excluded:0,missing:0},
+   {key:'ascent',n:3,delta:-9,excluded:1,missing:2},
+   {key:'head',n:1,delta:null,excluded:2,missing:0}
+  ],
   matched:6,minimum:3,metrics:{
    pulse:{n:6,delta:-7},pace:{n:6,delta:-2},power:{n:6,delta:0},
    cadence:{n:6,delta:2},strideLength:{n:6,delta:-.01},groundContactTime:{n:2,delta:null}
@@ -138,6 +146,16 @@ test('paired mechanics count each measure separately and show pulse changes and 
   strict:{n:1,pulseDelta:null,headKmh:3,ascentM:3,powerPct:5},
   change:{earlyDelta:-9,lateDelta:-5,earlyN:3,lateN:3}
  });
+ const difference=card.locator('.difference');
+ await difference.locator('summary').press('Enter');
+ await expect(difference).toContainText('Trebaju barem tri.');
+ await expect(difference.locator('.step')).toHaveCount(5);
+ await expect(difference).toContainText('Bez mjerenja · 2 km');
+ await expect(difference.locator('table')).toContainText('0 g');
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:820});
+  expect(await difference.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+ }
  const panel=card.locator('.economy');
  await expect(panel.getByRole('table')).toHaveCount(0);
  await panel.getByText('Kako se razlikovao korak?').press('Enter');
@@ -179,7 +197,7 @@ test('route matching is lazy and compares physical offsets independently of ordi
  await expect(panel).toContainText('A − B · −7 bpm');
  await expect(panel).toContainText('Uspon · 0 m');
  await panel.getByRole('combobox').selectOption({index:1});
- await expect(panel).toContainText('Čeoni vjetar · —');
+ await expect(panel).toContainText('Vjetar · —');
  await expect(panel).toContainText('Nedostaje puls.');
  await expect(panel).not.toContainText('−7 bpm');
  await trigger.press('Enter');

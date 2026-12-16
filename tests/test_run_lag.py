@@ -143,3 +143,119 @@ class LagTests(TestCase):
     @patch('studio_analytics.run_lag.choose_pairs', return_value=([], False))
     def test_solver_limit_is_distinct_from_no_matches(self, _solver):
         self.assertTrue(self.result()['windows'][0]['carbsPairs']['limited'])
+
+    def test_decimal_exposure_and_control_boundaries_are_inclusive(self):
+        self.rows = [obs(10), obs(20)]
+        self.food[day(12)]['carbs'] = 100.2
+        self.food[day(22)]['carbs'] = 130.2
+        self.food[day(11)]['carbs'] = 100.3
+        self.food[day(21)]['carbs'] = 130.3
+        self.loads[day(11)]['load'] = 100.3
+        self.loads[day(21)]['load'] = 130.3
+
+        def count():
+            return self.result()['individual'][1]['carbsPairs']['n']
+
+        self.assertEqual(count(), 1)
+        self.food[day(22)]['carbs'] = 130.19999
+        self.assertEqual(count(), 0)
+        self.food[day(22)]['carbs'] = 130.2
+        self.food[day(21)]['carbs'] = 130.30001
+        self.assertEqual(count(), 0)
+
+    def test_decimal_high_intake_exactly_at_threshold(self):
+        for i in range(5, 33):
+            self.food[day(i)]['carbs'] = 200.3
+        self.food[day(2)]['carbs'] = 230.345
+        self.food[day(3)]['carbs'] = 230.34499
+        seq = self.result()['sequences']
+        self.assertAlmostEqual(seq['reference']['threshold'], 230.345)
+        self.assertEqual([x['day'] for x in seq['highDays']], [day(2)])
+
+    def test_isolated_day_controls_each_newer_day_separately(self):
+        self.rows = [obs(10), obs(20, pulse=137)]
+        self.food[day(23)].update(carbs=180, kcal=2300)
+        data = self.result()
+        self.assertEqual([d['day'] for d in data['individual']], [day(i) for i in range(1, 5)])
+        self.assertEqual(data['windows'][0]['carbsPairs'], data['individual'][0]['carbsPairs'])
+        target = data['individual'][2]
+        self.assertEqual(target['carbsPairs']['pairs'][0]['highIntake'], 180)
+        self.assertEqual(target['kcalPairs']['pairs'][0]['delta'], -3)
+        self.assertEqual(data['windows'][2]['carbsPairs']['n'], 0)
+        self.food[day(22)]['carbs'] = 131
+        self.food[day(21)]['carbs'] = 69  # Same cumulative intake, different daily inputs.
+        self.assertEqual(self.result()['individual'][2]['carbsPairs']['n'], 0)
+        self.food[day(21)]['carbs'] = self.food[day(22)]['carbs'] = 100
+        self.food[day(22)]['kcal'] = None
+        target = self.result()['individual'][2]
+        self.assertEqual((target['carbsPairs']['n'], target['kcalPairs']['n']), (1, 0))
+
+    def test_isolated_day_reserves_intervening_inputs_of_anchor_and_pairs(self):
+        self.rows = [obs(1), obs(10), obs(12), obs(20), obs(30)]
+        for i in (5, 14, 16):
+            self.food[day(i)]['carbs'] = 200
+        pairs = self.result()['individual'][3]['carbsPairs']
+        self.assertEqual(pairs['n'], 1)
+        self.assertNotEqual(pairs['pairs'][0]['high'], day(1))
+
+    def test_sequences_use_a_prior_fixed_baseline_and_only_prior_following_days(self):
+        self.runs = [run(1), run(3, 'long')]
+        self.loads[day(1)].update(activityCount=1, load=40)
+        self.food[day(3)]['carbs'] = 130
+        self.food[day(1)]['carbs'] = 500  # No later complete day before the anchor.
+        self.food[day(2)]['kcal'] = None
+        seq = self.result()['sequences']
+        self.assertEqual(seq['reference'], dict(n=28, center=100, threshold=130))
+        self.assertEqual(seq['highDays'], [dict(day=day(3), nextDay=day(2), nextKcal=None)])
+        self.assertTrue(seq['easyPair'] and seq['longRest'] and seq['highRest'])
+        self.loads[day(2)]['activityCoverage'] = False
+        seq = self.result()['sequences']
+        self.assertIsNone(seq['longRest'])
+        self.assertIsNone(seq['highRest'])
+        self.loads[day(2)].update(activityCoverage=True, activityCount=1)
+        self.assertFalse(self.result()['sequences']['highRest'])
+
+    def test_sparse_sequences_preserve_unknowns(self):
+        self.food = {day(3): self.food[day(3)]}
+        self.coverage[day(1)] = self.coverage[day(3)] = False
+        seq = self.result()['sequences']
+        self.assertIsNone(seq['reference']['threshold'])
+        self.assertIsNone(seq['highRest'])
+        self.assertIsNone(seq['longRest'])
+        self.assertIsNone(seq['easyPair'])
+        self.assertIsNone(seq['highLoad']['bucket'])
+
+    def test_unknown_run_types_do_not_count_as_missing_events(self):
+        self.runs = [run(1, 'undecided'), run(4, 'undecided')]
+        seq = self.result()['sequences']
+        self.assertIsNone(seq['longRest'])
+        self.assertIsNone(seq['easyPair'])
+
+    def test_high_load_uses_individual_positive_activities_before_elapsed_window(self):
+        baseline = [run(i+5, trainingLoad=i*10) for i in range(1, 10)]
+
+        def context(*recent):
+            data = lag(self.anchor, [], self.food, self.loads, [], self.coverage,
+                       activities=[*baseline, *recent, run(0, trainingLoad=900)])
+            return data['sequences']['highLoad']
+
+        self.assertEqual(context()['bucket'], 0)
+        self.assertEqual(context(run(1, trainingLoad=70, isSauna=True))['bucket'], 0)
+        self.assertEqual(context(run(1, trainingLoad=69))['bucket'], 0)
+        self.assertEqual(context(run(1, trainingLoad=70))['bucket'], 24)
+        data = context(run(2, trainingLoad=80))
+        self.assertEqual((data['n'], data['threshold'], data['hours'], data['bucket']), (9, 70, 49, 72))
+        self.assertIsNone(context(run(2, trainingLoad=80, startedAt=None))['bucket'])
+        self.assertIsNone(context(run(2, trainingLoad=None))['bucket'])
+        self.coverage[day(1)] = False
+        self.assertIsNone(context(run(2, trainingLoad=80))['bucket'])
+
+    def test_high_load_groups_do_not_learn_from_later_activities(self):
+        self.rows = [obs(10), obs(20), obs(30)]
+        self.runs = [run(i) for i in (10, 20, 30)]
+        activity = [run(i, trainingLoad=100-i) for i in range(1, 40)]
+        data = lag(self.anchor, self.rows, self.food, self.loads, self.runs, self.coverage,
+                   activities=activity)['sequences']['highLoad']
+        self.assertEqual(data['groups'][0]['n'], 2)
+        self.assertIsNone(data['groups'][0]['pulse'])
+        self.assertIsNone(data['groups'][0]['delta'])

@@ -201,6 +201,7 @@ test('progression stays on demand, compares fixed dates, handles keyboard, quart
   await summary.click();
   await expect(chart).toContainText('Privremena usporedba');
   const more=chart.getByRole('button',{name:'Učitaj još trčanja'});
+  await more.scrollIntoViewIfNeeded();
   await more.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
   await expect(more).toBeInViewport();
   await more.click();
@@ -483,7 +484,7 @@ test('interval sources refresh independently, compare the same transition and ke
   await expect(s).toContainText('Prethodni prikaz je sačuvan');
   await expect(s).toContainText('Prati ponavljanje #3');
   await s.getByText('Učitaj uspon i vjetar').click();
-  await expect(s).toContainText(/Uspon 0 m · čeoni vjetar [−-]2,3 km\/h/);
+  await expect(s).toContainText(/Uspon 0 m · vjetar 2,3 km\/h u leđa/);
   await s.getByText('Usporedi serije i UH · 90 dana').click();
   await s.getByText('Pronađi ranije serije').click();
   await s.getByText(/na istom mjestu · 2/).click();

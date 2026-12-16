@@ -27,16 +27,24 @@ def _within(a, b, limit):
     return difference <= limit or isclose(difference, limit, rel_tol=1e-12)
 
 
-def _similar_load(row):
-    a, b = row['first'], row['second']
-    if any(side[k] is None for side in (a, b) for k in ('power', 'ascent', 'head')):
-        return False
-    # Use the pair mean so swapping activities cannot change membership.
-    mean_power = (a['power'] + b['power']) / 2
-    return (min(a['power'], b['power']) > 0
-            and _within(a['power'], b['power'], mean_power * POWER_PCT / 100)
-            and _within(a['ascent'], b['ascent'], ASCENT_M)
-            and _within(a['head'], b['head'], HEAD_KMH))
+def _included(row, key):
+    a, b = row['first'][key], row['second'][key]
+    if a is None or b is None or (key == 'power' and min(a, b) <= 0):
+        return None
+    if key == 'power':
+        return _within(a, b, (a+b)/2 * POWER_PCT / 100)
+    return _within(a, b, ASCENT_M if key == 'ascent' else HEAD_KMH)
+
+
+def stages(rows):
+    """Nested descriptive subsets. A change in the median is not a factor effect."""
+    result = [dict(key='pace', missing=0, excluded=0, **_paired(rows, 'pulse'))]
+    for key in ('power', 'ascent', 'head'):
+        checks = [(_included(row,key),row) for row in rows]
+        rows = [row for ok,row in checks if ok]
+        result.append(dict(key=key, missing=sum(ok is None for ok,_ in checks),
+                           excluded=sum(ok is False for ok,_ in checks), **_paired(rows,'pulse')))
+    return result
 
 
 def _change(rows, common_km):
@@ -56,8 +64,9 @@ def economy(comparison):
     """Use only the validated, pace-matched rows returned by run_duel.compare_splits."""
     rows = [row for row in comparison['km'] if row['comparable']]
     metrics = {key: _paired(rows, key) for key in METRICS}
-    strict = _paired((row for row in rows if _similar_load(row)), 'pulse')
-    return dict(matched=len(rows), minimum=MIN_PAIRS, metrics=metrics,
+    steps = stages(rows)
+    strict = steps[-1]
+    return dict(matched=len(rows), minimum=MIN_PAIRS, metrics=metrics, stages=steps,
                 strict=dict(n=strict['n'], pulseDelta=strict['delta'], powerPct=POWER_PCT,
                             ascentM=ASCENT_M, headKmh=HEAD_KMH),
                 change=_change(rows, comparison['commonKm']))

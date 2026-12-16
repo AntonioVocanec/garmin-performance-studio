@@ -80,6 +80,8 @@ class ExpectedPulse(TestCase):
         before = self.predict()
         self.current.update(avgHeartRate=125, trainingLoad=1000)
         self.data[20] = metrics(self.current)
+        for key in ('basic', 'adjusted'):
+            before[key]['delta'] = -15
         self.assertEqual(self.predict(), dict(before, actual=125, delta=-15))
 
     def test_fold_fits_all_earlier_eligible_runs_before_anchor_similarity_filter(self):
@@ -150,3 +152,65 @@ class ExpectedPulse(TestCase):
         r = self.predict()
         self.assertEqual(r['n'], 6)
         self.assertEqual(set(r['factors']), {'pace', 'duration'})
+
+    def test_tiers_do_not_inherit_the_verified_range_or_error(self):
+        for size, tier in ((8, 'verified'), (7, 'adjusted'), (3, 'adjusted'), (2, 'none')):
+            self.rows = self.rows[:size]
+            r = self.predict()
+            self.assertEqual(r['tier'], tier)
+            for key in ('basic', 'adjusted'):
+                self.assertEqual(r[key]['n'], size)
+                self.assertEqual(r[key]['center'], 140 if size>=3 else None)
+                self.assertEqual(r[key]['delta'], 8 if size>=3 else None)
+            if tier != 'verified':
+                self.assertTrue(all(r[k] is None for k in ('center','low','high','mae','delta')))
+
+    def test_basic_references_use_pace_and_intent_even_when_distance_differs(self):
+        for run in self.runs[:5]:
+            run.update(distanceMeters=2000, durationSeconds=600)
+        self.runs[1]['paceSecondsPerKm'] += 7
+        self.runs[2]['plan']['intent'] = 'recovery'
+        self.runs[5]['type'] = 'trail_running'
+        r = self.predict()
+        self.assertEqual(r['tier'], 'basic')
+        self.assertEqual(r['basic']['factors'], ['pace'])
+        self.assertEqual(r['basic']['dates'], [self.runs[i]['date'] for i in [0,3,4,6,7]])
+        self.assertEqual(r['basic']['center'], 140)
+        self.assertEqual(r['adjusted']['n'], 2)
+        self.assertIsNone(r['adjusted']['center'])
+
+    def test_production_filter_evaluates_matching_before_deduplicating_dates(self):
+        store = SimpleNamespace(read=lambda r: self.data[r['id']])
+        unsuitable = activity(1, id='00', paceSecondsPerKm=355)
+        self.data['00'] = metrics(unsuitable)
+        model = expected(self.current, [], [unsuitable] + self.runs[:3], store, validation_loads={})
+        self.assertEqual((model['tier'], model['basic']['n'], model['adjusted']['n']),
+                         ('adjusted', 3, 3))
+
+    def test_summary_conflict_for_short_runs_and_unmeasured_finish(self):
+        for meters, seconds in ((2000,600), (4900,1470)):
+            self.current.update(distanceMeters=meters, durationSeconds=seconds, avgHeartRate=234)
+            self.data[20]['km'] = [dict(km=i, pulse=140, pace=300, stopped=0, coverage=1, pulseCoverage=1)
+                                   for i in range(1, meters//1000+1)]
+            self.assertEqual(self.predict()['status'], 'sensor')
+        # A higher pulse in the unmeasured 900 m could explain this difference.
+        self.current['avgHeartRate']=154
+        self.assertEqual(self.predict()['actual'],154)
+
+    def test_conflicting_short_history_excludes_only_that_sample(self):
+        self.runs[0].update(distanceMeters=2000,durationSeconds=600,avgHeartRate=194)
+        model=expected(self.current,[],self.runs,SimpleNamespace(read=lambda r:self.data[r['id']]),
+                       validation_loads={})
+        self.assertEqual(model['basic']['dates'],[r['date'] for r in self.runs[1:]])
+        self.assertEqual(model['adjusted']['n'],7)
+
+    def test_impossible_empirical_bounds_keep_only_descriptive_tiers(self):
+        for base, outlier in ((60,224),(224,60)):
+            for day, pulse in enumerate([base]*5+[outlier]*3,1):
+                self.runs[day-1]['avgHeartRate']=pulse
+                self.data[day]=metrics(self.runs[day-1])
+            r=self.predict()
+            self.assertEqual((r['status'],r['tier']),('uncertain','adjusted'))
+            self.assertEqual(r['adjusted']['center'],base)
+            self.assertEqual(len(r['checks']),3)
+            self.assertTrue(all(r[k] is None for k in ('center','low','high','mae','delta')))

@@ -232,6 +232,10 @@ def attach_energy_routes(router,core,service,run):
                         components = active is not None and resting is not None and min(active, resting) >= 0
                         if sumComponents and components:
                             total = active + resting
+                        if day in history:
+                            # Never choose between duplicate daily summaries by arrival order.
+                            history[day] = {'totalCalories': None, 'stale': True}
+                            continue
                         history[day] = {'totalCalories': total, **({'stale': True} if stale(result) else {})}
                         if sumComponents and components:
                             history[day].update(activeCalories=active, restingCalories=resting)

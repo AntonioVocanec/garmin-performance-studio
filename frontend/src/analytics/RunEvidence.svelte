@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import {tick} from 'svelte';
  import RunSectionPicker from './RunSectionPicker.svelte';
  import RunVerdict from './RunVerdict.svelte';
@@ -121,7 +122,7 @@
   <small>{row.run.section?'Odabrana dionica · ':''}{amount(row.run.distanceMeters===null?null:row.run.distanceMeters/1000,'km')} · {paceText(row.run.paceSecondsPerKm)} · {amount(row.run.avgHeartRate,'bpm')}</small>
   <small>San {row.run.sleepSeconds==null?'—':hoursMinutes(row.run.sleepSeconds)} · opterećenje {fmt(row.run.load)}</small>
   <small>UH {dates(row)} · {amount(row.carbs,'g')} · energija {amount(row.kcal,'kcal')}</small>
-  {#if row.conditions}<small>{amount(row.conditions.temp,'°C')} · uzdužni vjetar {amount(row.conditions.head,'km/h')} · bočni {amount(row.conditions.cross,'km/h')}</small>{/if}
+  {#if row.conditions}<small>{amount(row.conditions.temp,'°C')} · vjetar {windText(row.conditions.head)} · bočni {amount(row.conditions.cross,'km/h')}</small>{/if}
   {#if row.run.retained.length}<small>Zadržana su neka ranija mjerenja oporavka.</small>{/if}
   {#each row.run.food.slice(0,filters.exposure) as food}
    {#if !food.complete || !food.entries || food.carbs==null || food.estimated}
@@ -248,7 +249,7 @@
         <small>Po odabiru se dohvaća do osam trčanja. Open-Meteo prima datume i područja zaokružena na 0,1°. GPS trag ostaje u aplikaciji.</small>
         <button type="button" class="btn" disabled={weatherBusy} onclick={loadWeather}>{weatherBusy?'Učitavam uvjete…':available>weatherCount?'Učitaj uvjete sličnih trčanja':'Ponovi dohvat nepotpunih uvjeta'}</button>
        {/if}
-       <small>Temperatura se smije razlikovati do 3 °C, uzdužna i bočna komponenta vjetra do 3 km/h, a nagib u svakoj četvrtini do jednog postotnog boda. Ako su dostupni podaci za obje polovice, provjeravamo vjetar i u svakoj polovici. Sličan profil ne potvrđuje istu trasu.</small>
+       <small>Temperatura se smije razlikovati do 3 °C, vjetar u prsa ili leđa i bočni vjetar do 3 km/h, a nagib u svakoj četvrtini do jednog postotnog boda. Ako su dostupni podaci za obje polovice, provjeravamo vjetar i u svakoj polovici. Sličan profil ne potvrđuje istu trasu.</small>
       </div>
      {/if}
      <button type="button" class="btn" onclick={()=>update({...initialFilters,metric:filters.metric})}>Vrati zadane uvjete</button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import {hoursMinutes,numberText as fmt} from '../lib/analyticsApi';
  import {dayTest,completeIntake,type LoadWindow} from '../lib/runStability';
  import {signed,median} from '../lib/runVerdict';
@@ -79,8 +80,8 @@
    add('Vrijeme',weather.length?5:0,weather.join(' · ')||'Nema podataka za vrijeme treninga.');
    const wind=insight?.halfWind;
    add('Vjetar na ruti',insight?.head!=null?5:0,insight?.head==null?'Nema pouzdane procjene.':
-      'Procjena '+fmt(Math.abs(insight.head))+' km/h '+(insight.head>=0?'u prsa':'u leđa')+
-      (wind&&wind.length===4?' · promjena čeonog vjetra u drugoj polovici '+signed(wind[2]-wind[0],1)+' km/h.':'.'));
+      'Procjena · '+windText(insight.head)+
+      (wind&&wind.length===4?' · prva polovica '+windText(wind[0])+', druga '+windText(wind[2])+'.':'.'));
    const up=insight?.ascent??run.elevationGain;
    const climbs=(group?.references??[]).flatMap(({run:r})=>{
      const h=(r as typeof run).elevationGain;
@@ -143,7 +144,7 @@
      if(tasks.length>1)lines.unshift('Unutar 5 s/km od cilja bilo je '+tasks.filter(r=>Math.abs(r.pace!-r.target!)<=5).length+' od '+tasks.length+' ciljanih dionica.');
    }
    const wind=insight?.halfWind;
-   if(wind?.length===4&&wind[2]-wind[0]>=5)lines.push('Čeoni vjetar u drugoj polovici ojačao je za '+fmt(wind[2]-wind[0])+' km/h.');
+   if(wind?.length===4&&wind[2]-wind[0]>=5)lines.push('Vjetar je u drugoj polovici bio nepovoljniji za '+fmt(wind[2]-wind[0])+' km/h.');
    const adverse=findings.filter(x=>x.state===2);
    if(adverse.length)lines.push('Vrijedi provjeriti · '+adverse.slice(0,2).map(x=>x.title.toLowerCase()).join(' i ')+'.');
    if(carbGap!=null&&!series)lines.push('Dan prije unio si '+fmt(Math.abs(carbGap))+' g '+(carbGap<0?'manje':'više')+' UH od medijana '+(matchedDays?'prije sličnih trčanja.':'potvrđenih dana.'));

@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  import {kinds,metrics,total,kilometer,pace,diff,type Local,type Intake,type Metric} from '../lib/runPerformance';
  let {data,change,archive=false}:{data:Local;change:(value:Local)=>void;archive?:boolean}=$props();
@@ -78,10 +79,10 @@
   <div class="scroll"><table>
    <thead><tr><th>km</th><th>min/km</th><th>bpm</th><th>{metrics[metric][0]}</th><th>Trag / puls</th></tr></thead>
    <tbody>{#each data.km as r}<tr class:mark={f?.event&&r.km>=f.event.start&&r.km<=f.event.end}>
-    <th>{r.km}</th><td>{pace(r.pace)}</td><td>{fmt(r.pulse)}</td><td>{fmt(r[metric],2)}</td><td>{fmt(r.coverage*100,0)}% / {r.pulseCoverage==null?'—':fmt(r.pulseCoverage*100,0)+'%'}</td>
+    <th>{r.km}</th><td>{pace(r.pace)}</td><td>{fmt(r.pulse)}</td><td>{metric==='head'?windText(r[metric]):fmt(r[metric],2)}</td><td>{fmt(r.coverage*100,0)}% / {r.pulseCoverage==null?'—':fmt(r.pulseCoverage*100,0)+'%'}</td>
    </tr>{/each}</tbody>
   </table></div>
-  <small>Samo cijeli kilometri s dovoljnim pokrićem. Pozitivan vjetar puše u prsa. Veći broj sekundi po kilometru znači sporiji tempo.</small>
+  <small>Samo cijeli kilometri s dovoljnim pokrićem. Veći broj sekundi po kilometru znači sporiji tempo.</small>
  {:else}<small>Za ovaj trening još nema lokalnih mjerenja po kilometrima.</small>{/if}
  {#if archive}<button type="button" class="btn" disabled={busy} onclick={()=>save()}>Dohvati mjerenja s Garmina</button>{/if}
 </section>

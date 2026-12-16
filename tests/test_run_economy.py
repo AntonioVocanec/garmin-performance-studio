@@ -22,6 +22,20 @@ def compare(a, b):
 
 
 class Economy(TestCase):
+    def test_nested_matches_separate_missing_from_outside_and_preserve_sign(self):
+        a,b = data(7,pulse=135),data(7)
+        a['km'][0]['power']=None
+        a['km'][1]['power']=340
+        a['km'][2]['ascent']=8
+        a['km'][3]['head']=4
+        steps=compare(a,b)['economy']['stages']
+        self.assertEqual([(r['n'],r['missing'],r['excluded']) for r in steps],
+                         [(7,0,0),(5,1,1),(4,0,1),(3,0,1)])
+        self.assertEqual([r['delta'] for r in steps],[-5]*4)
+        self.assertEqual([r['delta'] for r in compare(b,a)['economy']['stages']],[5]*4)
+        a['km'][4]['head']=None
+        self.assertIsNone(compare(a,b)['economy']['stages'][-1]['delta'])
+
     def test_signed_median_of_paired_differences_in_native_units(self):
         a = data(3, pace=298, cadence=178, strideLength=1.12, groundContactTime=236)
         b = data(3)

@@ -34,7 +34,9 @@ export function formatPace(seconds:number){
 }
 export function distance(m:number){return fmt(m/1000,3)}
 export function extent(b:Block){return distance(b.startMeters)+'–'+distance(b.endMeters)+' km'}
+import {windText} from './runWind';
 export function value(key:Key,n:number|null){
+ if(key==='head')return windText(n);
  if(n==null)return '—';
  return (key==='pace'?formatPace(n):fmt(n))+' '+units[key];
 }

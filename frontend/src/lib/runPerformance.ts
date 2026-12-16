@@ -4,7 +4,7 @@ export const kinds={gel:'Gel',drink:'Napitak',water:'Voda',food:'Hrana'};
 export const names:Record<string,string>={easy:'Lagano trčanje',recovery:'Oporavak',long:'Dužina',tempo:'Tempo',intervals:'Intervali',undecided:'Bez namjene'};
 export const metrics={
  cadence:['Kadenca','koraka/min'],strideLength:['Korak','m'],power:['Snaga','W'],
- groundContactTime:['Dodir s tlom','ms'],head:['Čeoni vjetar','km/h'],ascent:['Uspon','m/km']
+ groundContactTime:['Dodir s tlom','ms'],head:['Vjetar u prsa ili u leđa','km/h'],ascent:['Uspon','m/km']
 };
 export type Metric=keyof typeof metrics;
 export type Intake={minute:number;kind:keyof typeof kinds;carbs:number;ml:number};
@@ -82,7 +82,7 @@ export type Prediction={actual?:string;intent:string;day:string;status:string;pa
 export type Match={stable?:boolean;key:'pulse'|'pace';delta:number;threshold:number;n:number;dates:string[];center:number;low:number;high:number};
 export type Insight={comparisons?:Record<string,{current:number;center:number;threshold:number;n:number}>;main:Match;other:Match|null;conflict:boolean;intervals:boolean;
  factors:{key:string;delta:number;n:number;contrast:N;count:number;control:number}[]};
-export const factors:Record<string,[string,string]>={climb:['veći uspon','m/km'],head:['jači čeoni vjetar','km/h'],
+export const factors:Record<string,[string,string]>={climb:['veći uspon','m/km'],head:['jači vjetar u prsa ili slabiji u leđa','km/h'],
  sleep:['kraći san','min'],load:['veće opterećenje dan prije',''],carbs:['manje UH dan prije','g']};
 export function interpretation(e:Insight){
  const m=e.main;

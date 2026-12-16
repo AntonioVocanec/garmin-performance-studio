@@ -1,6 +1,8 @@
 <script lang="ts">
  import {useNotes} from '../lib/runNotes.svelte';
  const notes=useNotes();
+ import RunIsolatedDays,{type DayContext} from './RunIsolatedDays.svelte';
+ import RunRepeatReference,{intervalText,type Repeats} from './RunRepeatReference.svelte';
  import RunReturn from './RunReturn.svelte';
  import {untrack} from 'svelte';
  import {nutritionApi} from '../lib/nutritionApi';
@@ -15,21 +17,31 @@
    carbsPairs:Pairs;kcalPairs:Pairs;
  };
  type Group={n:number;pulse:N;delta:N};
- type Lag={
+ type Lag=DayContext & {
    windows:Period[];longHours:N;longBucket:N;restDays:N;similar:number;
    afterLong:(Group&{hours:number})[];rest:(Group&{days:number})[];
  };
+ type Reference={n:number;dates:string[];center:N;delta:N;factors:string[]};
  type Expected={
-   status:'ok'|'task'|'sensor'|'history'|'validation';actual:N;center:N;low:N;high:N;delta:N;
+   tier?:'none'|'basic'|'adjusted'|'verified';basic?:Reference;adjusted?:Reference;repeats?:Repeats|null;
+   status:'ok'|'task'|'sensor'|'history'|'validation'|'uncertain';actual:N;center:N;low:N;high:N;delta:N;
    n:number;dates:string[];mae:N;checks:{day:string;n:number;actual:number;predicted:number}[];factors:string[];
  };
  type Report={ok:true;day:string;activityId:string;lag:Lag;expected:Expected};
  const factors:Record<string,string>={pace:'tempo',duration:'trajanje',ascent:'uspon',power:'snaga',
-   temp:'temperatura',humidity:'vlažnost zraka',head:'čeoni vjetar',load:'opterećenje'};
+   temp:'temperatura',humidity:'vlažnost zraka',head:'vjetar u prsa ili u leđa',load:'opterećenje'};
  const amount=(value:N,unit:string)=>value==null?'—':fmt(value)+' '+unit;
  const restLabel=(days:number)=>days===1?'1 dan':days===3?'3 ili više dana':days+' dana';
  const hoursLabel=(hours:number)=>hours===0?'Bez dugog u 96 h':hours===24?'Do 24 h':'Više od '+(hours-24)+' do '+hours+' h';
+ function reference(e:Expected){
+   return e.tier==='adjusted'?e.adjusted:e.tier==='basic'?e.basic:null;
+ }
  function reason(e:Expected){
+   if(e.repeats)return intervalText(e.repeats);
+   if(e.status==='uncertain')return 'Ranije pogreške bile su prevelike za pouzdan raspon. Dostupna je samo usporedba s medijanom.';
+   const r=reference(e);
+   if(r?.center!=null&&r.delta!=null)return (e.tier==='basic'?'Osnovna':'Prilagođena')+' usporedba · uobičajeno '+fmt(r.center)+' bpm, izmjereno '+fmt(e.actual)+' bpm ('+diff(r.delta)+' bpm). Pogreška procjene još nije provjerena.';
+   if(e.status==='history'&&e.basic)return 'Za osnovnu usporedbu imamo '+e.basic.n+' od 3 potrebna datuma pri sličnom tempu.';
    switch(e.status){
     case 'task':return 'Procjena vrijedi za lagana i regeneracijska cestovna trčanja od barem 2 km.';
     case 'sensor':return 'Za procjenu nedostaju pouzdana mjerenja odabranog trčanja.';
@@ -53,15 +65,17 @@
  const period=$derived(report?.lag.windows.find(w=>w.days===days));
  type Burn={date:string;totalCalories:N;provisional:boolean;stale?:boolean};
  let calories=$state.raw<Burn[]|null>(null),loadingEnergy=$state(false);
+ let energyFailed=$state(false);
  let energyRequest:AbortController|undefined;
  async function checkEnergy(){
   if(loadingEnergy||!period)return;
-  loadingEnergy=true;
+  loadingEnergy=true;energyFailed=false;
   const controller=energyRequest=new AbortController();
   try{
-   const data=await nutritionApi<{history:Burn[]}>('/trends/expenditure?start='+shift(day,-7)+'&end='+shift(day,-1),'GET',undefined,controller.signal);
-   if(!controller.signal.aborted)calories=Array.isArray(data.history)?data.history:[];
-  }catch{if(!controller.signal.aborted)calories=[]}
+   const data=await nutritionApi<{status?:string;history:Burn[]}>('/trends/expenditure?start='+shift(day,-7)+'&end='+shift(day,-1),'GET',undefined,controller.signal);
+   if(data.status==='unavailable'||!Array.isArray(data.history))throw Error();
+   if(!controller.signal.aborted)calories=data.history;
+  }catch{if(!controller.signal.aborted){calories=null;energyFailed=true}}
   finally{if(!controller.signal.aborted)loadingEnergy=false}
  }
  const balance=$derived.by(()=>{
@@ -81,12 +95,12 @@
   const trend=selected.limited?'Odabir parova nije potvrđen.':selected.n>=3&&selected.delta!=null?
    'Medijan razlika pulsa uz veći unos UH · '+diff(selected.delta)+' bpm ('+selected.n+' parova). Povezanost ne dokazuje uzrok.':
    'Za usporedbu pulsa uz veći unos UH imamo '+selected.n+' od 3 potrebna para.';
-  onInsight(insight(report)+(days===1&&notes.carbs?'':' '+(days===1?'Dan prije':days+' dana prije')+' · '+trend));
+  onInsight(insight(report)+(days===1&&notes.carbs?'':' '+(days===1?'Dan prije':'Ukupno za '+days+' dana prije trčanja')+' · '+trend));
  });
  // A closed section retains the last insight until its source data changes.
  $effect(()=>{
    day;activityId;refresh;
-   report=null;failed=false;calories=null;loadingEnergy=false;
+   report=null;failed=false;calories=null;loadingEnergy=false;energyFailed=false;
    const publish=untrack(()=>onInsight);
    publish('');
    return ()=>{energyRequest?.abort();publish('')};
@@ -152,9 +166,12 @@
   {:else}
    {@const e=report.expected}
    {@const lag=report.lag}
-   <h4>Osobni model očekivanog pulsa</h4>
+   <h4>{e.repeats?'Puls po ponavljanjima':'Osobni model očekivanog pulsa'}</h4>
    <small>Povijest za sve provjere u ovom odjeljku · 180 dana prije odabranog trčanja. Za intervale uspoređujemo medijane tempa i pulsa radnih dionica istog rasporeda.</small>
-   {#if e.status==='ok'}
+   {#if e.repeats}
+    <RunRepeatReference report={e.repeats}/>
+   {:else if e.status==='ok'}
+    <strong>Provjerena procjena</strong>
     <div class="metrics">
      <span>Okvirni raspon<strong>{fmt(e.low)}–{fmt(e.high)} bpm</strong></span>
      <span>Izmjereno<strong>{fmt(e.actual)} bpm</strong></span>
@@ -178,6 +195,22 @@
     <p>{reason(e)}</p>
    {/if}
 
+   {#if e.basic&&e.adjusted&&!e.repeats&&e.actual!=null}
+    <details class="tiers">
+     <summary>Kako se razlikuju razine procjene?</summary>
+     {#each [e.basic,e.adjusted] as r,i}
+      <div class="row">
+       <span>{i?'Prilagođena':'Osnovna'}<small>Broj datuma · {r.n}</small></span>
+       <b>{amount(r.center,'bpm')}<small>{r.delta==null?'Trebaju 3 datuma':'Razlika '+diff(r.delta)+' bpm'}</small></b>
+      </div>
+      <small>{i?'Slična duljina i trajanje (±20 %). Dodatne uvjete provjeravamo kad postoje oba mjerenja.':'Ista namjena i sličan tempo (±6 s/km). Udaljenost se može razlikovati.'}</small>
+      {#if i&&r.factors.length}<small>U barem jednom paru provjereni su {r.factors.map(k=>factors[k]).filter(Boolean).join(', ')}.</small>{/if}
+      {#if r.dates.length}<small>{r.dates.map(dateText).join(' · ')}</small>{/if}
+     {/each}
+     <p>Za provjerenu procjenu trebaju barem 5 prilagođenih datuma i 3 prethodne provjere. Broj provjera · {e.checks.length}.</p>
+    </details>
+   {/if}
+
    <h4>Prehrana i opterećenje prije trčanja</h4>
    <label>Prethodni kalendarski dani
     <select bind:value={days}>
@@ -194,6 +227,7 @@
      <span>Dani bez aktivnosti<strong>{fmt(period.restDays)}</strong></span>
     </div>
     <small>Dani s oba podatka o unosu · {period.diaryDays}/{period.days}. Dani s opterećenjem · {period.loadDays}/{period.days}. Crtica označava da podatak nedostaje.</small>
+    {#if energyFailed&&period.kcal!=null}<p role="status">Dohvat potrošnje nije uspio. Pokušaj ponovno.</p>{/if}
     {#if period.kcal!=null}
      {#if balance!=null}
       <p>Unos minus Garminova procjena ukupne potrošnje · <b>{diff(balance)} kcal</b> za odabrano razdoblje.</p>
@@ -211,6 +245,8 @@
      <p>Tempo se smije razlikovati do 6 s/km, a ukupno opterećenje do 30. Razlika unosa mora biti barem 15 % većeg unosa i u prosjeku barem 30 g ugljikohidrata ili 200 kcal dnevno.</p>
     </details>
    {/if}
+
+   <RunIsolatedDays {lag} {calories} {energyFailed} {loadingEnergy} {checkEnergy}/>
 
    <h4>Puls nakon odmora i dugog trčanja</h4>
    <p>Broj ranijih trčanja pri sličnom tempu (±6 s/km) · {lag.similar}.</p>

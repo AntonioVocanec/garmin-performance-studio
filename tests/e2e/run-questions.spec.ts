@@ -115,6 +115,7 @@ test('reject a stale activity and persist only the local question and period on 
  await expect(card).toContainText('Nedovoljno parova');
  expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),storage)).toEqual({key:'earlier',days:365});
  await page.reload();
+ await expect(summary).toBeVisible();
  await expect(summary).toContainText('365 dana');
  await expect(summary).toContainText('0 parova · Nedovoljno parova');
  const before=requests.length;

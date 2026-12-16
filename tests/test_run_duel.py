@@ -87,6 +87,28 @@ class Duel(TestCase):
             with self.subTest(meters=meters,pulse=pulse):
                 self.assertEqual(sensor(run(distanceMeters=meters,avgHeartRate=pulse),data())['status'],status)
 
+    def test_summary_bounds_for_short_runs_and_unmeasured_finish(self):
+        for meters, seconds in ((3000,900), (4900,1470)):
+            with self.subTest(meters=meters):
+                a = run(distanceMeters=meters, durationSeconds=seconds, avgHeartRate=234)
+                b = run(2, distanceMeters=meters, durationSeconds=seconds)
+                result = self.compare(data(), data(), a, b)
+                self.assertEqual(result['first']['sensor']['status'], 'check')
+                self.assertEqual(result['second']['sensor']['status'], 'ok')
+                self.assertEqual(result['matched'], 0)
+                self.assertTrue(all(step['delta'] is None for step in result['economy']['stages']))
+        # A faster pulse on the final 900 m could explain this difference.
+        self.assertEqual(sensor(dict(a, avgHeartRate=155), data())['status'], 'ok')
+
+    def test_summary_bounds_do_not_fabricate_missing_measurements(self):
+        a = run(distanceMeters=4900, avgHeartRate=234)
+        for seconds in (None, 0, -1, float('inf'), float('nan'), 'unknown', True):
+            self.assertEqual(sensor(dict(a, durationSeconds=seconds), data())['status'], 'ok')
+        for field in ('pulseCoverage', 'coverage', 'pulse', 'pace'):
+            partial = data()
+            partial['km'][2][field] = None
+            self.assertEqual(sensor(dict(a, durationSeconds=1470), partial)['status'], 'incomplete')
+
     def test_previous_counts_follow_strict_comparison(self):
         anchor, prior = run(), run(2,date='2026-03-01',avgHeartRate=145)
         old = data(pulse=145)

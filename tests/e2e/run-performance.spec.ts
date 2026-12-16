@@ -58,8 +58,8 @@ for(const width of [320,862,1440]){
   await filters.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   await expect(filters).toBeInViewport();
   await filters.click();
-  await expect(curve.getByLabel(/Uzdužni vjetar/)).toBeVisible();
-  await curve.getByLabel(/Uzdužni vjetar/).check();
+  await expect(curve.getByLabel(/Vjetar u prsa ili u leđa/)).toBeVisible();
+  await curve.getByLabel(/Vjetar u prsa ili u leđa/).check();
   await expect(curve.locator('article').first()).toContainText('Potrebna su 3 datuma');
   await expect(root).toContainText('tipično od 12. km');
   const progress=root.locator('.backfill');

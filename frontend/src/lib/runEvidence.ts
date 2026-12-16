@@ -249,7 +249,7 @@ function contextFor(anchor:EvidenceRow,rows:EvidenceRow[]){
   append('Uspon','m',r=>r.run.elevationGain);
   append('Temperatura','°C',r=>r.conditions?.temp);
   append('Vlaga','%',r=>r.conditions?.humidity);
-  append('Čeoni vjetar (+), leđni (−)','km/h',r=>r.conditions?.head);
+  append('Vjetar u prsa (+) ili u leđa (−)','km/h',r=>r.conditions?.head);
   append('Bočni vjetar','km/h',r=>r.conditions?.cross);
   append('Promjena pulsa pri sličnom tempu','bpm',r=>r.conditions?.similarPace?r.conditions.pulseDelta:null);
   return result;

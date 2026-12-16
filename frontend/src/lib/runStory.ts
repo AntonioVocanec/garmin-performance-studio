@@ -62,7 +62,7 @@ export function runStory(local:Local,today:string,spent:Record<string,number>|nu
  if(pair&&prev){
   if(prev.head!=null&&r.head!=null){
    const wind=r.head-prev.head;
-   conditions.push(Math.abs(wind)<1?'Procijenjeni čeoni vjetar bio je sličan.':'Na ovom trčanju vjetar je bio '+fmt(Math.abs(wind))+' km/h '+(wind>0?'nepovoljniji':'povoljniji')+' prema procjeni u smjeru kretanja.');
+   conditions.push(Math.abs(wind)<1?'Prema procjeni, vjetar na ruti bio je sličan.':'Prema procjeni, vjetar je bio '+(wind>0?'nepovoljniji':'povoljniji')+' za '+fmt(Math.abs(wind))+' km/h.');
   }
   if(prev.temp!=null&&r.temp!=null&&Math.abs(r.temp-prev.temp)>=1){
    conditions.push('Temperatura je bila '+fmt(Math.abs(r.temp-prev.temp))+' °C '+(r.temp<prev.temp?'niža':'viša')+'.');

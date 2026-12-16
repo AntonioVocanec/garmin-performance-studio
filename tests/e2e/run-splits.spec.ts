@@ -63,7 +63,7 @@ test('a kilometre opens its neighbour, reverses signed differences and returns f
   await expect(row(/^Tempo/)).toHaveText(['5:08','5:26','+18 s/km']);
   await expect(row(/^Puls/)).toHaveText(['136','142','+6']);
   await expect(row(/^Uspon/)).toHaveText(['1,6','1,4','−0,2']);
-  await expect(row(/^Uzdužno/)).toContainText(['U leđa','U prsa','Promjena smjera']);
+  await expect(row(/^U prsa ili u leđa/)).toContainText(['U leđa','U prsa','Promjena smjera']);
   await expect(row(/^Bočno/)).toHaveText(['8,4','7,9','−0,5']);
   await expect(table).not.toContainText('21 km/h');
   await swap.press('Space');
@@ -75,7 +75,7 @@ test('a kilometre opens its neighbour, reverses signed differences and returns f
   await expect(row(/^Bočno/)).toHaveText(['7,9','8,4','+0,5']);
   await expect(panel).toContainText('6 bpm niži, a tempo 18 s/km brži');
   await second.selectOption('4');
-  await expect(row(/^Uzdužno/).last()).toHaveText('+3,6');
+  await expect(row(/^U prsa ili u leđa/).last()).toHaveText('+3,6');
   await first.selectOption('1');
   await expect(row(/^Uspon/)).toHaveText(['0','0','0']);
   await expect(panel).toContainText('ne možemo izdvojiti učinak');
@@ -95,13 +95,13 @@ test('short and uncovered splits retain measured zeroes, missing metrics and usa
   await expect(row(/^Tempo/)).toHaveText(['5:05','5:05','0 s/km']);
   await expect(row(/^Puls/)).toHaveText(['130','—','—']);
   await expect(row(/^Pokrivenost/)).toContainText(['100 %','75 %']);
-  await expect(row(/^Uzdužno/).first()).toHaveText('0');
-  await expect(row(/^Uzdužno/).last()).toHaveText('+9,8');
+  await expect(row(/^U prsa ili u leđa/).first()).toHaveText('0');
+  await expect(row(/^U prsa ili u leđa/).last()).toHaveText('+9,8');
   await second.selectOption('4');
   await expect(panel).toContainText('Za 4. km prikazano je 170 m');
   await expect(panel).toContainText('Za usporedbu pulsa i tempa nedostaju podaci');
   await expect(row(/^Tempo/)).toHaveText(['5:05','—','—']);
-  for(const name of [/^Uzdužno/,/^Bočno/,/^Uspon/])await expect(row(name)).toHaveText(['0','—','—']);
+  for(const name of [/^U prsa ili u leđa/,/^Bočno/,/^Uspon/])await expect(row(name)).toHaveText(['0','—','—']);
   for(const width of [320,390,768,1366]){
     await page.setViewportSize({width,height:844});
     expect(await region.evaluate(element=>[element,...element.querySelectorAll('table,td,th,select')]

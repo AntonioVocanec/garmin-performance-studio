@@ -10,8 +10,8 @@
  import {useNotes} from '../lib/runNotes.svelte';
  const notes=useNotes();
  let preferred=$state('');
- let {archiveOnly,context,loads,insight,intake,local,inspect,openDiary,showLap,intent}:{
-  archiveOnly:boolean;context:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
+ let {detailed,archiveOnly,context,loads,insight,intake,local,inspect,openDiary,showLap,intent}:{
+  detailed:boolean;archiveOnly:boolean;context:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
   insight:import('./RunConditions.svelte').SharedConditions|null;intake:()=>void;local:Local;inspect:(start:number,len:number)=>void;openDiary:(d:string)=>void;showLap?:(n:number)=>void;intent:string}=$props();
  const diaryHelp={
   empty:'Nema evidentiranih obroka.',open:'Dnevnik još nije potvrđen.',
@@ -94,7 +94,7 @@
  const view=$derived([run,...d.history]);
 </script>
 <div class="diagnostics">
- {#if d.overview?.previous}<RunDayContrast {local} {openDiary} {intent}/>{/if}
+ {#if d.overview?.previous}<RunDayContrast {detailed} {local} {openDiary} {intent}/>{/if}
  {#if !d.overview?.previous}
   <h5>Kako sam trčao?</h5>
   {#if !focus&&!earliest&&!ease&&!target}
@@ -108,6 +108,7 @@
    {:else if hit===d.work.length}<b>Održao si zadani tempo u svim radnim ponavljanjima.</b>
    {:else}<b>Zadnje ponavljanje · {pace(focus.pace)} uz cilj {pace(focus.target)} min/km.</b>{/if}
   </p>
+  {#if detailed||!d.overview}
   <div class="strip" aria-label="Radna ponavljanja">
    {#each d.work as lap}
     {@const gap=lap.pace-lap.target}
@@ -124,6 +125,9 @@
    {#if d.work.some(r=>r.pace>r.target+5)}<span class="slower">↓ Sporije</span>{/if}
    {#if d.work.some(r=>r.pace<r.target-5)}<span>↑ Brže</span>{/if}
   </div>
+  {:else}
+   <p>U cilju {hit} od {d.work.length} ponavljanja · odstupanje do 5 s/km.</p>
+  {/if}
  {:else if earliest}
   <p><b>Od {earliest}. km</b> {#if miss}dva puna kilometra zaredom više od 5 s/km iza cilja {pace(anchor?.target??null)} min/km. Na {earliest}. km tempo je bio {pace(local.km.find(r=>r.km===earliest)?.pace??null)} min/km.
    {:else if event}{event.kind==='pulse'?'puls je rastao pri sličnom tempu':'tempo je bio sporiji'} ({diff(event.pace)} s/km, {diff(event.pulse)} bpm u odnosu na početak tog dijela). {local.fatigue?.structured?'Promjena je unutar bloka.':'Bez plana nije jasno je li promjena namjerna.'}{/if}</p>
@@ -151,21 +155,26 @@
    {#if local.explanation.conflict}Tempo i puls daju različitu sliku. Uzrok nije jasan.{/if}
   </p>
  {/if}
- {#if d.overview&&!d.overview.previous}
+ {#if !d.overview?.previous}
   <h5>Što je moglo pridonijeti?</h5>
-  <p>{run.load!=null?'Opterećenje dan prije · '+fmt(run.load):'Opterećenje dan prije nije poznato.'} {run.carbs!=null?'Unos UH · '+fmt(run.carbs)+' g.':'Nedostaje potvrđen unos UH.'}</p>
+  <p>{run.load!=null?'Opterećenje dan prije · '+fmt(run.load):'Opterećenje dan prije nije poznato.'}
+   {#if run.carbs!=null&&d.overview}
+    Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g{#if detailed&&carbBaseline&&carbBaseline.n>=3} · obično {fmt(carbBaseline.center)} g prije sličnih trčanja{/if}
+   {:else if run.carbs==null}Nedostaje potvrđen unos ugljikohidrata.{/if}
+  </p>
   <h5>Koliko je zaključak pouzdan?</h5>
-  <p>{usual?.stable===true?'Osobna usporedba ostaje postojana i bez pojedinog datuma.':'Za pouzdanu osobnu usporedbu trebamo više sličnih trčanja.'} Iz ovih podataka ne možemo utvrditi uzrok.</p>
-  <RunDayContrast {local} {openDiary} {intent}/>{/if}
+  <p>{usual?.stable===true?(detailed?'Osobna usporedba ostaje postojana i bez pojedinog datuma.':'Usporedba je postojana.'):usual?.stable===false?'Rezultat ovisi o jednom ranijem trčanju.':'Za pouzdanu usporedbu trebamo više sličnih trčanja.'} Iz ovih podataka ne možemo utvrditi uzrok.</p>
+  {#if d.overview}<RunDayContrast {detailed} {local} {openDiary} {intent}/>{/if}
+ {/if}
  <RunHighlights {local} {context} {loads} {insight} {preferred} {archiveOnly} {openDiary} {intent}>
  {#if !notes.carbs||run.carbs==null}
- <p class="carbs">
+ <p class="carbs" hidden={!detailed&&!!d.overview&&run.carbs!=null}>
   {#if run.carbs==null}
    <b>Ugljikohidrati (UH) · nedostaje podatak</b><br/>
    {run.diaryIssue?diaryHelp[run.diaryIssue]:'Provjeri obroke i potvrdu dnevnika.'}
    <a href="#nutrition-diary" onclick={()=>openDiary(run.diary)}>Provjeri dnevnik za {dateText(run.diary)}</a>
   {:else}
-   {#if !d.overview?.previous}<span class="caption">Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g{#if carbBaseline&&carbBaseline.n>=3}{' · '}obično {fmt(carbBaseline.center)} g prije sličnih trčanja{/if}</span>{/if}
+   {#if !d.overview}<span class="caption">Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g{#if carbBaseline&&carbBaseline.n>=3}{' · '}obično {fmt(carbBaseline.center)} g prije sličnih trčanja{/if}</span>{/if}
    {#if pastPulse?.limited}Odabir parova za usporedbu ugljikohidrata i pulsa nije potvrđen.
    {:else if pastPulse?.delta!=null&&count>=3}
     {#if pastPulse.pattern}

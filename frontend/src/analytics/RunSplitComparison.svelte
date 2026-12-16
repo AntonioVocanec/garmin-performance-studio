@@ -151,7 +151,7 @@
     <td>{fmt(first.ascent)}</td><td>{fmt(second.ascent)}</td><td>{signed(delta(first.ascent,second.ascent))}</td>
    </tr>
    <tr>
-    <th scope="row">Uzdužno <small>km/h</small></th>
+    <th scope="row">U prsa ili u leđa <small>km/h</small></th>
     {@render longitudinal(headA)}{@render longitudinal(headB)}
     <td>{changed?'Promjena smjera':signed(delta(magnitude(headA),magnitude(headB)))}</td>
    </tr>

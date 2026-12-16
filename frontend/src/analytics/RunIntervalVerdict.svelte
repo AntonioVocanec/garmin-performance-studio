@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import type {Earlier,Fuel,Lap,Series} from './RunRepeats.svelte';
  import {taskChoices,mainTask,order,intersection,signed,missingDiaries} from '../lib/runVerdict';
  import {recoveryTest,sensitivity} from '../lib/runStability';
@@ -41,7 +42,8 @@
   const available=scope.filter(r=>r.head!=null&&r.ascent!=null);
   if(!available.length)return scope.length?'Za zajedničku procjenu uspona i vjetra nema dovoljno traga.':'';
   const wind=available.map(r=>r.head!),rise=available.map(r=>r.ascent!);
-  return 'Na '+available.length+' od '+scope.length+' dionica procijenjeni čeoni vjetar bio je od '+fmt(Math.min(...wind))+' do '+fmt(Math.max(...wind))+' km/h, a uspon od '+fmt(Math.min(...rise))+' do '+fmt(Math.max(...rise))+' m. Minus označava vjetar u leđa.';
+  const low=Math.min(...wind),high=Math.max(...wind);
+  return 'Na '+available.length+' od '+scope.length+' dionica procijenjeni vjetar bio je od '+windText(high<=0?high:low)+' do '+windText(high<=0?low:high)+', a uspon od '+fmt(Math.min(...rise))+' do '+fmt(Math.max(...rise))+' m.';
  });
  const easy=$derived.by(()=>{
    if(!task.focus)return [];

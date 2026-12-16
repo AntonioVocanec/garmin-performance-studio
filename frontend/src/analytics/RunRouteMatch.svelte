@@ -1,4 +1,5 @@
 <script lang="ts">
+ import {windText} from '../lib/runWind';
  import RunReturn from './RunReturn.svelte';
  import {onDestroy} from 'svelte';
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
@@ -17,8 +18,8 @@
   limited:'Zapis prelazi granice obrade za usporedbu rute.'
  };
  type Match=Query&{ok:true;status:'ready'|keyof typeof unavailable;segments:Segment[];warnings:string[]};
- let {query}:{query:Query}=$props();
- let data=$state.raw<Match|null>(null),error=$state(false),index=$state(0);
+ let {query,open=$bindable(false),index=$bindable(0)}:{query:Query;open?:boolean;index?:number}=$props();
+ let data=$state.raw<Match|null>(null),error=$state(false);
  let wind=$state<'idle'|'pending'|'done'|'error'>('idle');
  const missingWind=$derived(data?.segments.some(s=>s.first.head==null||s.second.head==null));
  const selected=$derived(data?.status==='ready'?data.segments[index]:undefined);
@@ -73,7 +74,7 @@
  }
 </script>
 
-<details class="route-match" ontoggle={event=>{if(event.currentTarget.open&&!request)void load()}}>
+<details class="route-match" bind:open ontoggle={event=>{if(event.currentTarget.open&&!request)void load()}}>
  <summary>Isti dijelovi rute</summary>
  <RunReturn/>
  <small>Prema GPS zapisu tražimo barem 1 km u istom smjeru. Procjena može zamijeniti bliske paralelne staze. Udaljenosti su od početka svakog trčanja.</small>
@@ -104,7 +105,7 @@
        <strong>{part.pace==null?'—':pace(part.pace)+' min/km'}</strong>
        <strong>{unit(part.pulse,'bpm')}</strong>
        <span>Uspon · {unit(part.ascent,'m')}</span>
-       <span>Čeoni vjetar · {unit(part.head,'km/h')}</span>
+       <span>Vjetar · {windText(part.head)}</span>
        <span>Stajanje · {unit(part.stopped,'s')}</span>
       </div>
      {/each}
@@ -116,7 +117,7 @@
     {/if}
     {#each selected.warnings as warning}<small>{warning}</small>{/each}
    </div>
-   <small>Crtica označava mjerenje koje nedostaje. Vjetar je procjena modela. Pozitivna vrijednost znači vjetar u prsa, negativna u leđa.</small>
+   <small>Crtica označava mjerenje koje nedostaje. Vjetar je procjena modela.</small>
    {#if wind==='done'}
     <p role="status">{missingWind?'Provjera je završena. Za dio rute i dalje nema procjene vjetra.':'Provjera vjetra je završena.'}</p>
    {/if}
