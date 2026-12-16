@@ -544,7 +544,7 @@ test('one interval verdict separates early and late repetitions from pace groups
  const s=panel.getByRole('region',{name:'Analiza intervala'});
  const top=s.locator('.verdict');
  await expect(panel.locator('.diagnostics .strip button')).toHaveCount(8);
- await expect(panel.locator('.diagnostics')).toContainText('brojevi sa sata bez oporavka');
+ await expect(panel.locator('.diagnostics')).toContainText('Brze dionice · 8 · brojevi sa sata');
  await expect(top).toContainText('u svih 8 brzih dionica');
  await expect(top).toContainText('12 bpm viši');
  await expect(top).toContainText('Razlika u promjeni pulsa do 60 s iznosi +6 bpm');
@@ -1003,6 +1003,69 @@ test('tier B is separate from direct matches and series flags sustained loss by 
  await s.getByText('Usporedi dotadašnji rad').click();
  await expect(s.locator('.peers')).toContainText('Usporedivo · 0 od 1');
  await expect(s.locator('.peers')).toContainText('B · Slična faza');
+});
+
+test('interval progression distinguishes the task index from the lap and keeps keyboard focus on the selected split',async({page})=>{
+ const work=Array.from({length:10},(_,i)=>{
+   const pace=i%2?295:[230,232,239,243,245][i/2];
+   const meters=i%2?200:400;
+   return {number:i+1,unit:'DISTANCE',meters,seconds:pace*meters/1000,pace,pulse:146+i,
+     target:i%2?295:240,planned:meters,rest:null,drop:null};
+ });
+ const fatigue={state:'ready',change:'slowerHigher',pace:13,pulse:6,fade:5,fastStart:true,
+   strongFinish:false,drop:-4,dropFirst:16,dropLast:12,checkpoint:60,hrQuality:true};
+ const series={work,planState:'archived',chartState:'ready',protocol:['mixed'],trends:[
+   {numbers:[1,3,5,7,9],pace:15,pulse:8,fatigue},
+   {numbers:[2,4,6,8,10],pace:0,pulse:8,fatigue:{state:'mixed'}}
+ ]};
+ await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,activityId,day,
+   actual:[],plan:[],series,food:{grams:210,two:420}}}));
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ const task=s.getByLabel('Zadatak za zaključak');
+ await task.selectOption('0');
+ const progression=s.locator('.progression');
+ await expect(progression).toContainText('Tempo je bio sporiji uz viši puls');
+ await expect(progression).toContainText('#5 (3. ponavljanje ovog zadatka)');
+ await expect(progression).toContainText('Prva dva ponavljanja');
+ await expect(progression).toContainText('4 bpm manji');
+ await progression.locator('summary').press('Enter');
+ await expect(progression.getByText(/Zadnjih 2 prema prvih 2/)).toBeVisible();
+ for(const width of [320,390,862]){
+   await page.setViewportSize({width,height:800});
+   expect(await progression.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+ }
+ await s.getByLabel('Mjera ponavljanja').selectOption('pulse');
+ await progression.getByRole('button',{name:'Pokaži ponavljanje #5 na grafu'}).press('Enter');
+ await expect(s.getByLabel('Mjera ponavljanja')).toHaveValue('pace');
+ await expect(s.getByRole('button',{name:/^Ponavljanje 5 ·/,pressed:true})).toBeFocused();
+ await expect(task).toHaveValue('0');
+ await task.selectOption('1');
+ await expect(s.locator('.verdict')).toContainText('Raspored rada i oporavka');
+ await expect(progression).toHaveCount(0);
+});
+
+test('interval recovery separates HR rises from drops and avoids pulse claims for incomplete measurements',async({page})=>{
+ const work=Array.from({length:10},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:96,pace:240,
+   pulse:i<5?140+i*2:null,target:i<5?240:242,planned:400,rest:60,drop:null}));
+ const base={state:'ready',change:'steady',pace:0,pulse:null,fade:null,fastStart:false,
+   strongFinish:false,drop:null,dropFirst:null,dropLast:null,checkpoint:null,hrQuality:false};
+ const series={work,planState:'ready',chartState:'ready',protocol:['different goals'],trends:[
+   {numbers:[1,2,3,4,5],pace:0,pulse:8,fatigue:{...base,change:'stableHigher',pulse:6,hrQuality:true,
+    drop:-3.3,dropFirst:2.25,dropLast:-1,checkpoint:30}},
+   {numbers:[6,7,8,9,10],pace:0,pulse:null,fatigue:base}
+ ]};
+ await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,activityId,day,
+   actual:[],plan:[],series,food:{grams:210,two:420}}}));
+ const {panel}=await setup(page,{known:true,intervals:true});
+ const s=panel.getByRole('region',{name:'Analiza intervala'});
+ const progression=s.locator('.progression');
+ await expect(progression).toContainText('Puls je bio viši pri sličnom tempu.');
+ await expect(progression).toContainText('pao za 2,25 bpm, a u kasnijima porastao za 1 bpm');
+ await s.getByLabel('Zadatak za zaključak').selectOption('1');
+ await expect(progression).toContainText('Puls izostavljen iz usporedbe polovica');
+ await expect(progression).not.toContainText('bpm');
+ await expect(progression.locator('button')).toHaveCount(0);
 });
 
 test('local history compares periods and keeps in-run intake separate',async({page})=>{

@@ -59,6 +59,28 @@ def measure_work(data):
     return value('pace'),value('pulse')
 
 
+def pulse_quality(data, distance):
+    """Missing local splits are different from explicitly incomplete HR measurements."""
+    splits = data.get('km', [])
+    expected = int((distance or 0) / 1000)
+    good = {s['km'] for s in splits if valid_pair(s.get('pace'),s.get('pulse'))
+            and (s.get('pulseCoverage') or 0)>=.9 and 1<=s['km']<=expected}
+    checked = any(s.get('pulseCoverage') is not None for s in splits)
+    return dict(measured=len(good), expected=expected, partial=checked and len(good)<.9*expected)
+
+
+def stability(value, peers, floor):
+    """Would removing any single reference date change the displayed verdict?"""
+    if len(peers)<=3:
+        return None
+    def verdict(values):
+        center=median(values)
+        threshold=max(floor,1.5*median(abs(v-center) for v in values))
+        return 0 if abs(value-center)<threshold else (1 if value>center else -1)
+    original=verdict(peers)
+    return all(verdict(peers[:i]+peers[i+1:])==original for i in range(len(peers)))
+
+
 def explain(anchor,prior,store,food,loads,sleep,*,readiness=None):
     is_series=anchor['plan']['intent']=='intervals'
     data=store.read(anchor)
@@ -68,6 +90,8 @@ def explain(anchor,prior,store,food,loads,sleep,*,readiness=None):
         intake=food.get(yesterday,{})
         valid=intake.get('entries') and intake.get('complete') and not intake.get('estimated')
         pace,pulse=measure_work(local) if is_series else (r.get('paceSecondsPerKm'),r.get('avgHeartRate'))
+        if pulse_quality(local,r.get('distanceMeters'))['partial']:
+            pulse=None
         climb=finite(r.get('elevationGain'))
         return dict(date=r['date'],pace=finite(pace),pulse=finite(pulse),head=headwind(local,km),
                     temp=finite(local.get('temperature')),humidity=finite(local.get('humidity')),
@@ -103,6 +127,7 @@ def explain(anchor,prior,store,food,loads,sleep,*,readiness=None):
         gap=a[metric]-center['center']
         threshold=max(floor,1.5*median(abs(r[metric]-center['center']) for r in peers))
         result.append(dict(**center,key=metric,delta=gap,threshold=threshold,
+                           stable=stability(a[metric],[r[metric] for r in peers],floor),
                            dates=sorted(r['date'] for r in peers)))
     if not result:
         return None

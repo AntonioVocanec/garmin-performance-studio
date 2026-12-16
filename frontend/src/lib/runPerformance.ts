@@ -69,7 +69,7 @@ export type Estimate={dates:string[];pace:Range;pulse:Range};
 type Miss={error:number;bias:number};
 export type Validation={intent:string;n:number;pace:Miss;pulse:Miss};
 export type Prediction={actual?:string;intent:string;day:string;status:string;pace:N;pulse:N};
-export type Match={key:'pulse'|'pace';delta:number;threshold:number;n:number;dates:string[];center:number;low:number;high:number};
+export type Match={stable?:boolean;key:'pulse'|'pace';delta:number;threshold:number;n:number;dates:string[];center:number;low:number;high:number};
 export type Insight={comparisons?:Record<string,{current:number;center:number;threshold:number;n:number}>;main:Match;other:Match|null;conflict:boolean;intervals:boolean;
  factors:{key:string;delta:number;n:number;contrast:N;count:number;control:number}[]};
 export const factors:Record<string,[string,string]>={climb:['veći uspon','m/km'],head:['jači čeoni vjetar','km/h'],
@@ -110,15 +110,26 @@ export function point(samples:Sample[],key:'pulse'|'pace',x:number):Range{
 }
 
 type DiaryIssue='empty'|'open'|'estimate'|'unknown'|null;
-type Observation={diaryIssue?:DiaryIssue;secondIssue?:DiaryIssue;day:string;diary:string;second:string;carbs:N;two:N;during:N;load:N;pace:N;pulse:N;finish:N;onset:N};
+type Conditions={head:N;temp:N;humidity:N;sleep:N;km:number};
+type Quality='ok'|'partial'|'missing'|'unverified';
+export type RunOverview={
+ earlier:{n:number;delta:N;lower:number;higher:number};
+ days:{day:string;carbs:N;kcal:N;load:N;count:N;issue:DiaryIssue}[];
+ quality:Quality;
+ previous:null|Conditions&{day:string;pace:number;pulse:number;quality:Quality;n:number;lower:number;higher:number};
+ weather:{key:'head'|'temp'|'humidity';known:number;n:number;gap:number;delta:N;up:number;down:number}[];
+};
+type PairPattern={periodSigns:number[];level:'insufficient'|'mixed'|'possible'|'repeated';minimum:number;sign:number;supporting:number;stable:boolean;matchedSleep:number;sleepSign:number};
+type Observation=Partial<Conditions>&{measured?:number;expected?:number;diaryIssue?:DiaryIssue;secondIssue?:DiaryIssue;day:string;diary:string;second:string;carbs:N;two:N;during:N;load:N;pace:N;pulse:N;finish:N;onset:N};
 type Peer={day:string;pace:N;pulse:N};
 export type PairPeriod={n:number;delta:N;up:number;down:number};
 export type Diagnostics={
+ overview?:RunOverview;
  excluded?:{day:string;reason:string}[];
  current:Observation;history:Observation[];
  parts:(PeerBlock&{peers:Peer[]})[];
  work:{restReason?:'gap'|'boundary'|'samples'|'none'|null;number:number;meters:number;target:number;pace:number;startHR:N;endHR:N;rest:N;floatSeconds:N;recovery:N;restKind:string|null;drop30:N;drop60:N;drop90:N;peers:(Peer&{same:boolean;number:number})[]}[];
  groups:{numbers:number[];first:N;delta:Record<string,number>}[];
- contrasts:{key:string;outcome:string;delta:N;omitted?:Record<string,string>;periods?:PairPeriod[];pairs:{low:string;high:string;delta:number}[]}[];
+ contrasts:{pattern?:PairPattern;key:string;outcome:string;delta:N;omitted?:Record<string,string>;periods?:PairPeriod[];pairs:{low:string;high:string;delta:number}[]}[];
 };
 type PeerBlock={kind:string;start:number;end:number;pace:N;pulse:N;target:N;n:number;miss:N;eased:boolean};

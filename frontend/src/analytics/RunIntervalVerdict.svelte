@@ -4,11 +4,12 @@
  import {recoveryTest,sensitivity} from '../lib/runStability';
  import {previousWork} from '../lib/runPositions';
  import RunPositionAudit from './RunPositionAudit.svelte';
+ import RunFatigue from './RunFatigue.svelte';
  import {formatPace} from '../lib/runProgression';
  import {numberText as fmt} from '../lib/analyticsApi';
- let {summarized=false,factors,diaries,group,choose,showLap,terrain,series,food,history,day,lap,two=$bindable(false),checked,more,loading,search,known,priorOnly,openDiary}:
+ let {summarized=false,factors,diaries,group,choose,showLap,inspectPace,terrain,series,food,history,day,lap,two=$bindable(false),checked,more,loading,search,known,priorOnly,openDiary}:
   {summarized?:boolean;factors:import('svelte').Snippet;diaries?:import('./RunRepeats.svelte').DiaryCandidate[];group:number;showLap:(n:number)=>void;choose:(i:number)=>void;terrain:{ascent:number|null;head:number|null}[];series:Series;food:Fuel;history:Earlier[];day:string;lap:Lap;two:boolean;checked:boolean;more:boolean;loading:boolean;
-   search:()=>void;known:boolean;priorOnly:boolean;openDiary:(d:string)=>void}=$props();
+   search:()=>void;known:boolean;priorOnly:boolean;openDiary:(d:string)=>void;inspectPace:(n:number)=>void}=$props();
  const choices=$derived(taskChoices(series));
  const task=$derived(mainTask(series,group));
  let preferHalf=$state(false);
@@ -33,6 +34,7 @@
  const grams=$derived(two?food.two:food.grams);
  const ref=$derived(fuel.reference);
  const trend=$derived(task.pattern);
+ const selected=$derived(group>=0?series.trends[group]:series.trends.find(t=>t.numbers[0]===task.chosen[0]?.number)??(choices.length===1?series.trends[0]:undefined));
  const keyLap=$derived(task.run?.band==='slow'?task.run.start:task.focus?.at(-1)?.fast);
  const effort=$derived(keyLap&&keyLap>1?previousWork(series.work,series.links??[],keyLap):null);
  const conditions=$derived.by(()=>{
@@ -77,6 +79,9 @@
 {/if}
 <div class="verdict" aria-live="polite">
  {#if !summarized||choices.length>1||task.sets>1||task.chosen.length!==series.work.length}<h3>{title}</h3>{:else}<h3>Kako se mijenjao napor?</h3>{/if}
+ {#if selected?.fatigue}
+  {#key selected}<RunFatigue result={selected.fatigue} numbers={selected.numbers} {inspectPace}/>{/key}
+ {/if}
  {#if stats&&task.focus}
   {#if test?.total}
    <p class="result">Nakon bržeg oporavka puls je na početku brze dionice bio <b>{pulse(test.total.start)}</b>, a nakon {cutoff} <b>{pulse(test.total.end)}</b> u odnosu na oporavak po planu.</p>
@@ -112,11 +117,11 @@
   {#if checked}
    <RunPositionAudit links={task.focus} {history} {day} {series} point={mark===1?30:60} choose={showLap}/>
   {/if}
- {:else if trend&&trend.half>=2}
+ {:else if (!selected?.fatigue||selected.fatigue.state==='mixed')&&trend&&trend.half>=2}
   {@const pace=trend.last.pace-trend.first.pace}
   <p>U zadnjih {trend.half} ponavljanja medijan tempa bio je
    <b>{pace===0?'jednak':fmt(Math.abs(pace),2)+' s/km '+(pace>0?'sporiji':'brži')}</b> nego u prvih {trend.half}.
-   {#if trend.first.pulse!=null&&trend.last.pulse!=null}Medijan pulsa bio je <b>{pulse(trend.last.pulse-trend.first.pulse)}</b>.{/if}</p>
+   {#if !selected?.fatigue&&trend.first.pulse!=null&&trend.last.pulse!=null}Medijan pulsa bio je <b>{pulse(trend.last.pulse-trend.first.pulse)}</b>.{/if}</p>
  {:else if !series.protocol}<p>Mjerenja sa sata ostaju dostupna. Za procjenu cilja provjeri plan ispod zaključka.</p>{/if}
  {#if effort&&effort.count&&effort.pace!=null}
   <p class="prior">Prije #{keyLap} već si odradio <b>{fmt(effort.meters,0)} m</b> rada tempom {formatPace(effort.pace)} min/km{effort.pulse==null?'':', uz medijan pulsa '+fmt(effort.pulse)+' bpm'}.
@@ -126,8 +131,10 @@
  {/if}
  {#if !task.focus}
   {@render coverage()}
-  {#if task.run?.band==='slow'}
-   <p class="next">Na sljedećoj istoj seriji provjeri počinje li usporavanje ponovno kod ponavljanja #{task.run.start}.</p>
+  {#if selected?.fatigue?.fade!=null}
+   <p class="next">Sljedeći put usporedi koliko dugo držiš početni tempo na istom zadatku.</p>
+  {:else if task.run?.band==='slow'}
+   <p class="next">Na sljedećoj istoj seriji provjeri odstupanje od cilja kod ponavljanja #{task.run.start}.</p>
   {:else if series.protocol}
    <p class="next">Na sljedećem istom zadatku usporedi tempo i puls na ponavljanju #{lap.number}.</p>
   {/if}

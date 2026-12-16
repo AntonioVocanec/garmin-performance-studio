@@ -103,6 +103,11 @@
      date=day;
      revision=dailyRevision();
    }
+   window.addEventListener('popstate',event=>{
+     const prior=event.state?.returnToRun;
+     if(location.hash==='#run-analysis'&&prior)analyseRun(prior);
+     if(location.hash==='#nutrition-diary'&&event.state?.runDiaryDay)selectDay(event.state.runDiaryDay);
+   },{signal});
    panel.addEventListener('toggle',sync,{signal});
    // Once the runner interacts with the analysis, late dashboard updates must
    // no longer scroll the deep link back to its heading between press and click.
@@ -181,8 +186,13 @@
    if(input && input.value!==day){input.value=day;input.dispatchEvent(new Event('change',{bubbles:true}));}
  }
  function openDiary(day:string){
+   const run=report?.workouts.find(w=>w.run.id===id)?.run;
+   if(location.hash==='#run-analysis'&&run){
+     history.replaceState({...history.state,returnToRun:{activityId:run.id,activityType:run.type,date:run.date}},'');
+   }
    selectDay(day);
    if(window.location.hash!=='#nutrition-diary')window.location.hash='#nutrition-diary';
+   if(location.hash==='#nutrition-diary')history.replaceState({...history.state,runDiaryDay:day},'');
  }
  function pace(value:number|null){
    if(value===null)return '—';

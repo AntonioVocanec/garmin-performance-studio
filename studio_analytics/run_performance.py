@@ -316,7 +316,7 @@ def register_performance(router,core,sections):
                 from .run_diagnostics import report
                 from .run_evidence import _diaries
                 from .training import daily_loads
-                inputs = (_diaries(db,day-180*DAY,day), daily_loads(db,day-181*DAY,day-DAY))
+                inputs = (_diaries(db,day-181*DAY,day), daily_loads(db,day-181*DAY,day-DAY))
                 snapshot = _RunSnapshot(store)
                 run['diagnostics']=report(db,run,rows,snapshot,inputs=inputs)
                 readiness={}

@@ -6,7 +6,7 @@
  export type Actual={startMeters:number;endMeters:number;kind:string;seconds:number;pulse:number|null;pace:number|null;plannedEnd?:number;target?:number|null};
  export type Lap={pulseCoverage?:number|null;startHR?:number|null;hr30?:number|null;hr60?:number|null;endHR?:number|null;secondsOff?:number;number:number;meters:number;seconds:number;pace:number;pulse:number|null;rest:number|null;drop:number|null;
    target:number|null;planned:number|null;unit:string|null};
- type Trend={pattern?:Pattern;numbers:number[];pace:number;pulse:number|null;similarPace:boolean;similarPulse:boolean};
+ type Trend={fatigue?:import('./RunFatigue.svelte').Fatigue;pattern?:Pattern;numbers:number[];pace:number;pulse:number|null;similarPace:boolean;similarPulse:boolean};
  export type Series={retryAfter?:{plan?:number|null;pulse?:number|null};snapshot?:string;timing?:{plan?:number;pulse?:number};links?:Link[];chartState?:string;planState?:string;work:Lap[];trends:Trend[];protocol:unknown};
  export type Fuel={secondDay?:string|null;secondGrams?:number|null;two?:number|null;sleep?:number|null;hrv?:number|null;load?:number|null;ascent?:number|null;day:string|null;grams:number|null};
  export type DiaryCandidate={id:string;day:string;food:Fuel};
@@ -31,6 +31,14 @@
  import {shift} from '../lib/analyticsApi';
  let lastChecked=$state(''),lastAttempt=$state<string|undefined>(),pairResult=$state('');
  export function showLap(n:number){group=-1;index=n-1;chart?.scrollIntoView({block:'center'})}
+ async function inspectPace(n:number){
+   const i=work.findIndex(r=>r.number===n);
+   if(i<0)return;
+   mode='pace';index=i;
+   await tick();
+   chart?.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus({preventScroll:true});
+   chart?.scrollIntoView({block:'center'});
+ }
  function reason(item:Earlier){
   if(item.match==='different')return 'drukčiji raspored';
   if(item.status&&item.status!=='ready')return issue[item.status]??'zapis intervala nije potvrđen';
@@ -276,7 +284,7 @@
    <button class="btn" onclick={async()=>{sourcesOpen=true;await tick();sources?.focus();sources?.scrollIntoView({block:'center'})}}>Otvori izvore</button>
   </div>
  {/if}
- <RunIntervalVerdict {summarized} {factors} {diaries} {showLap} {group} choose={i=>{group=i;index=0}} {terrain} {series} {food} history={currentHistory} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
+ <RunIntervalVerdict {summarized} {factors} {diaries} {showLap} {inspectPace} {group} choose={i=>{group=i;index=0}} {terrain} {series} {food} history={currentHistory} {day} {lap} bind:two checked={page>=0} {more} {known} {priorOnly}
    loading={loading||!!reading||expired} {search} {openDiary}/>
  {#if resumable&&!series.protocol&&series.snapshot&&!expired}
   <p role="status">Praćenje ponavljanja #{$watched?.number} čeka potvrđen plan. Nakon dohvata plana provjera će se nastaviti.</p>
@@ -290,7 +298,7 @@
    <summary>C · Kako se mijenjala kvaliteta serije?</summary>
    {#each quality(series) as task}
     <p><b>{formatPace(task.target)} min/km · #{task.first} – #{task.last}</b> · {task.n} ponavljanja</p>
-    <p>{task.slow?'Usporavanje od #'+task.slow+'.':'Nema dva uzastopna usporavanja izvan cilja.'}
+    <p>{task.slow?'Usporavanje od #'+task.slow+' · prvi sporiji par izvan cilja.':'Nema dva uzastopna usporavanja izvan cilja.'}
      {task.high?'Viši početni puls od #'+task.high+'.':''}</p>
     <small>Zadnja dva prema prva dva · tempo {signed(task.pace,1)} s/km · početni puls {task.start==null?'bez mjerenja':signed(task.start,1)+' bpm'}.</small>
    {/each}

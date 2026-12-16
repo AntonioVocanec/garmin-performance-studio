@@ -7,6 +7,7 @@ from time import monotonic
 from statistics import median
 from .health import finite
 from .run_structure import _TARGET
+from .run_interval_fatigue import interval_fatigue
 from .run_track import _chart_points
 
 
@@ -72,7 +73,7 @@ def recovery(samples, start, end):
     if end-start<20:
         return None
     def edge(a,b):
-        values=[p.hr for p in samples if a<=p.time<=b and p.hr and 0<p.hr<260]
+        values=[p.hr for p in samples if a<=p.time<=b and p.hr and 40<=p.hr<=240]
         return median(values) if len(values)>=2 else None
     x,y=edge(start,start+8),edge(end-8,end)
     return round(x-y,1) if x is not None and y is not None else None
@@ -147,7 +148,7 @@ def rest_metrics(samples, row, pause):
             or not -2 <= pause['_to']-pause['_from']-pause['seconds'] <= 1):
         result['restReason']='gap'
         return result
-    end = {p.time:p.hr for p in (samples or ()) if row['_to']-8<=p.time<row['_to'] and p.hr and 0<p.hr<260}
+    end = {p.time:p.hr for p in (samples or ()) if row['_to']-8<=p.time<row['_to'] and p.hr and 40<=p.hr<=240}
     if len(end)>=2 and max(end)>=row['_to']-3:
         for t in (30,60,90):
             point = checkpoint(samples,pause,t)
@@ -165,7 +166,7 @@ def series(rows,samples=()):
         if not samples or '_from' not in r or r['seconds']<20:
             return None
         a=r['_from'] if first else r['_to']-8
-        values={p.time:p.hr for p in samples if a<=p.time<a+8 and p.hr and 0<p.hr<260}
+        values={p.time:p.hr for p in samples if a<=p.time<a+8 and p.hr and 40<=p.hr<=240}
         return median(values.values()) if len(values)>=2 else None
     work=[]
     signature=[]
@@ -208,13 +209,18 @@ def series(rows,samples=()):
         trends.append(dict(pattern=pattern(group),numbers=[x['number'] for x in group],pace=dp,pulse=dh,
                            similarPace=abs(dp)<=10,similarPulse=dh is not None and abs(dh)<=5))
     links=transitions(work)
-    active=[r for r in rows if r['kind']=='active']
-    for number in easier_numbers(work,links):
+    indices=[i for i,r in enumerate(rows) if r['kind']=='active']
+    active=[rows[i] for i in indices]
+    easy=easier_numbers(work,links)
+    for number in easy:
         prev=work[number-2]
         if prev['rest'] is None:
             float_lap=active[number-1]
             prev.update(rest_metrics(samples,active[number-2],float_lap))
             prev.update(floatSeconds=float_lap['seconds'])
+    for trend in trends:
+        group=[work[n-1] for n in trend['numbers']]
+        trend['fatigue']=interval_fatigue(group,rows,indices,easy)
     return dict(work=work,trends=trends,links=links,protocol=signature if groups else None)
 
 
@@ -228,7 +234,7 @@ def checkpoint(samples, row, offset):
     # timer boundary. Never extend the sample window across that boundary.
     if t > row['_to'] or not -2 <= row['_to'] - row['_from'] - row['seconds'] <= 1:
         return None
-    points = {p.time:p.hr for p in samples if t-6 <= p.time < t and p.hr and 0 < p.hr < 260}
+    points = {p.time:p.hr for p in samples if t-6 <= p.time < t and p.hr and 40 <= p.hr <= 240}
     if len(points) < 2 or max(points) < t-3 or max(points)-min(points) < 1:
         return None
     return median(points.values())
@@ -304,7 +310,7 @@ def _pulse(reader, run, rows, force=False):
             return 'identity', (), None
         lap_dynamics(chart,rows)
         samples = tuple(_Pulse(p.time, p.hr) for p in _chart_points(chart, rows[0]['_from'])
-                        if p.hr and 0 < p.hr < 260 and rows[0]['_from'] <= p.time < rows[-1]['_to'])
+                        if p.hr and 40 <= p.hr <= 240 and rows[0]['_from'] <= p.time < rows[-1]['_to'])
         return ('ready' if samples else 'missing'), samples, None
     except TimeoutError:
         return 'timeout', (), None
@@ -358,7 +364,7 @@ def pulse_coverage(samples, row):
         return None
     covered = 0.
     cursor = start
-    for t in sorted({p.time for p in samples if start <= p.time < end and p.hr and 0 < p.hr < 260}):
+    for t in sorted({p.time for p in samples if start <= p.time < end and p.hr and 40 <= p.hr <= 240}):
         left, right = max(cursor,t-2.5), min(end,t+2.5)
         covered += max(0., right-left)
         cursor = max(cursor,right)

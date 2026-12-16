@@ -4,7 +4,8 @@ from datetime import date, timedelta
 from statistics import median
 
 from .health import finite
-from .run_patterns import same_task
+from .run_patterns import same_task, valid_pair
+from . import run_comparison as comparison
 from .run_evidence import _diaries
 from .training import daily_loads
 
@@ -211,19 +212,26 @@ def contrasts(rows, current=None, end=None):
                 # The first recent two-day diary shares a day with the older window.
                 windows = ([r for r in rows if r['day'] < split],
                            [r for r in rows if r['day'] >= split and (key!='two' or r['day']!=split)])
-                item['periods'] = [period_summary(match_pairs(w,current,key,outcome)[0]) for w in windows]
+                grouped = [match_pairs(w,current,key,outcome)[0] for w in windows]
+                item['periods'] = [period_summary(p) for p in grouped]
+                item['pattern'] = comparison.pattern(item, {r['day']:r for r in rows}, grouped)
             result.append(item)
     return result
 
 
 def report(db, run, history, store, *, inputs=None):
     end = date.fromisoformat(run['date'])
-    food, loads = inputs if inputs is not None else (_diaries(db,end-180*DAY,end), daily_loads(db,end-181*DAY,end-DAY))
+    food, loads = inputs if inputs is not None else (_diaries(db,end-181*DAY,end), daily_loads(db,end-181*DAY,end-DAY))
     data = store.read(run)
     interval = run['plan']['intent']=='intervals'
     parts = [] if interval else blocks(run,data)
     work = tasks(data) if interval else []
     current = observation(run,data,food,loads,store)
+    sleep = {d:v/60 for d,v in db.execute("""SELECT observation_date,value FROM health_observations
+        WHERE metric='sleepSeconds' AND observation_date BETWEEN ? AND ?""",(str(end-180*DAY),str(end)))
+        if finite(v) and v>0}
+    current.update(comparison.measurements(run,data,sleep))
+    previous_data = {}
     past = {}
     excluded = []
     distance = run.get('distanceMeters') or 0
@@ -270,7 +278,14 @@ def report(db, run, history, store, *, inputs=None):
             if (a['kind']==b['kind'] and a['n'] and b['n'] and abs(a['start']-b['start'])<=1000
                     and abs(a['end']-b['end'])<=1000 and abs((a['target'] or 0)-(b['target'] or 0))<=5):
                 a['peers'].append(dict(day=day,pace=b['pace'],pulse=b['pulse']))
-        past[day] = observation(old,prior,food,loads,store)
+        row = observation(old,prior,food,loads,store)
+        row.update(comparison.measurements(old,prior,sleep))
+        if not valid_pair(row['pace'],row['pulse']) or comparison.quality(row)=='partial':
+            row['pulse'] = None
+        past[day] = row
+        if day==current['diary']:
+            previous_data = prior
     rows = sorted(past.values(),key=lambda x:x['day'],reverse=True)
-    return dict(parts=parts,work=work,groups=series_summary(work),current=current,
+    overview = comparison.overview(end,run,current,past.get(current['diary']),data,previous_data,food,loads,rows,diary_issue)
+    return dict(parts=parts,work=work,groups=series_summary(work),current=current,overview=overview,
                 history=rows,excluded=excluded,contrasts=contrasts(rows,current,end))

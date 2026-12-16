@@ -517,3 +517,35 @@ test('saved laps, load and personal order are available without the watch',async
   await expect(root.locator('.highlights')).toContainText('48 h · nepotpuno');
   expect(await root.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
 });
+
+test('direct comparison distinguishes calendar days, energy and baseline and returns from diary', async({page})=>{
+  await page.setViewportSize({width:360,height:800});
+  const day='2026-10-31';
+  const days=['28','29','30'].map((n,i)=>({day:'2026-10-'+n,carbs:i*100,kcal:2000,load:i,count:i,issue:null}));
+  const current={day,diary:days[2].day,second:days[1].day,carbs:200,km:8,pulse:139,pace:312,expected:8,measured:8,sleep:420};
+  const overview={days,quality:'ok',weather:[],earlier:{n:1,delta:null},previous:{
+    day:current.diary,pace:314,pulse:149,km:8.1,n:7,lower:6,higher:1,quality:'ok',sleep:800}};
+  await page.route('**/api/analytics/run-local?**',route=>route.fulfill({json:{
+    ok:true,day,activityId:'301',km:[],events:[],revision:0,work:[],duration:1700,
+    diagnostics:{overview,current,history:[],parts:[],work:[],groups:[],contrasts:[{key:'carbs',outcome:'pulse',pairs:[],delta:null}]}
+  }}));
+  await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{ok:true,data:{status:'available',
+    history:days.map((m,i)=>({date:m.day,totalCalories:2200,provisional:i===1}))}}}));
+  const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  const card=panel.locator('.diagnostics');
+  await expect(card).toContainText('10 bpm niži nego jučer');
+  await expect(card).toContainText('6 od 7');
+  await expect(card).toContainText('Provjeri trajanje sna za 30.10.');
+  await card.locator('.method summary').press('Enter');
+  const compare=card.getByRole('button',{name:'Usporedi unos s potrošnjom'});
+  await compare.press('Enter');
+  await expect(card.locator('.meal').first()).toContainText('200 kcal');
+  await expect(card.locator('.meal').nth(1)).toContainText('Potrošnja nije dostupna');
+  await expect(card.getByRole('button',{name:'Ponovi usporedbu s Garminom'})).toBeFocused();
+  await card.locator('.meal a').first().press('Enter');
+  await expect(page).toHaveURL(/#nutrition-diary$/);
+  await expect(page.locator('#date')).toHaveValue('2026-10-28');
+  await page.goBack();
+  await expect(page).toHaveURL(/#run-analysis$/);
+  await expect(page.locator('#date')).toHaveValue(day);
+});

@@ -36,13 +36,13 @@
    const gap=Math.max(low-r.current,r.current-high);
    // Suppress marginal crossings of the personal band in the headline.
    if(gap<minWidth/2){add(label,text);continue}
-   const phrase=key==='sleepSeconds'?(r.current>high?'San je trajao dulje':'San je trajao kraće'):
+   const phrase=key==='sleepSeconds'?(r.current>high?'San uoči ovog trčanja trajao je dulje':'San uoči ovog trčanja trajao je kraće'):
     (key==='hrv'?'Varijabilnost pulsa tijekom noći bila je ':label+' bio je ')+ (key==='hrv'?(r.current>high?'viša':'niža'):(r.current>high?'viši':'niži'));
    add(label,text,gap>0?phrase+' nego inače.':'',gap>0?1+gap/Math.max(minWidth,high-low):0,
     key==='restingHeartRate'?(r.current>high?1:0):r.current<low?1:0);
   }
   const prior=context?.previousTraining;
-  const wind=insight?.head,up=insight?.ascent;
+  const wind=local.diagnostics?.current.head??insight?.head,up=insight?.ascent;
   const carbs=local.diagnostics?.current.carbs;
   for(const [key,label,unit,above,below,fallback] of [
     ['load','Opterećenje dan prije','','veće','manje',prior?.activityCoverage&&prior.load!=null?fmt(prior.load):null],
@@ -52,12 +52,12 @@
   ] as const){
    const c=local.explanation?.comparisons?.[key];
    if(!c||c.n<3||!(c.threshold>0)||(key==='carbs'&&carbs==null)){
-    add(label,fallback==null?undefined:fallback+' · bez usporedbe');continue;
+    add(label,fallback==null?undefined:fallback+' · bez osobnog raspona');continue;
    }
    const delta=c.current-c.center,ratio=Math.abs(delta)/c.threshold;
    const action=key==='head'?(delta>0?'Čeoni vjetar bio je jači':'Čeoni vjetar bio je slabiji'):
      label+(key==='load'?' bilo je ':' bio je ')+(delta>0?above:below);
-   add(label,fmt(c.current)+unit+' · obično '+fmt(c.center)+unit+' ('+c.n+' datuma)'+
+   add(label,fmt(c.current)+unit+' · obično '+fmt(Math.abs(c.center)<.05?0:c.center)+unit+' ('+c.n+' datuma)'+
     (key==='head'?' · po kilometrima, minus znači u leđa':''),
     ratio>=1?action+' nego na sličnim trčanjima.':'',ratio>=1?ratio:0,Math.sign(delta)*(key==='carbs'?-1:1),key==='head'||key==='climb');
   }
@@ -67,7 +67,7 @@
   ] as const){
    const c=local.explanation?.comparisons?.[key];
    const v=value??c?.current;
-   const note=c&&c.n>=3?' · obično '+fmt(c.center)+unit+' ('+c.n+' datuma)':' · bez usporedbe';
+   const note=c&&c.n>=3?' · obično '+fmt(Math.abs(c.center)<.05?0:c.center)+unit+' ('+c.n+' datuma)':' · bez osobnog raspona';
    add(label,v==null?undefined:fmt(v)+unit+note,'',0,0,true);
   }
   return list.sort((a,b)=>b.score-a.score);
@@ -76,8 +76,8 @@
  import {pace} from '../lib/runPerformance';
  import type {Snippet} from 'svelte';
  const main=$derived(local.explanation?.main);
- const hard=$derived(main&&main.delta>=main.threshold&&!local.explanation?.conflict);
- const signals=$derived(rows.filter(r=>r.score>0));
+ const hard=$derived(main&&main.stable!==false&&local.diagnostics?.overview?.quality!=='partial'&&main.delta>=main.threshold&&!local.explanation?.conflict);
+ const signals=$derived(rows.filter(r=>r.score>0&&!(r.score===Infinity&&local.diagnostics?.overview&&r.label==='San'&&((local.diagnostics.current.sleep??360)>720||(local.diagnostics.current.sleep??360)<180))));
  const unusual=$derived(signals.find(r=>r.score===Infinity));
  const support=$derived(signals.filter(r=>r.direction===1&&r.score!==Infinity));
  const against=$derived(signals.filter(r=>r.direction===-1));
@@ -105,7 +105,7 @@
   {#if hard&&!support.length}Uzrok ostaje nejasan.{:else}To ne dokazuje uzrok.{/if}
  {:else if signals.length}
   {signals[0].note} To ne dokazuje uzrok.
- {:else}
+ {:else if !unusual&&!rows.some(r=>r.score===Infinity)}
   {rows.some(r=>r.value.includes('obično'))?'U podacima koje možemo usporediti nema većih odstupanja.':'Za usporedbu oporavka i uvjeta još nema dovoljno podataka.'}
  {/if}
 </div>
@@ -137,6 +137,18 @@
      {#each ordered as row}
       <div class:marked={row.score>0}><b>{row.label}</b> {row.value}</div>
      {/each}
+     {#if local.diagnostics?.overview}
+      <div class="weather-pattern">
+       <b>Puls i vremenski uvjeti</b>
+       {#each local.diagnostics.overview.weather as item}
+        <p>{{temp:'Viša temperatura',humidity:'Veća vlaga',head:'Jači čeoni vjetar'}[item.key]} · prag za par ≥ {item.gap} {{temp:'°C',humidity:'postotnih bodova',head:'km/h'}[item.key]}
+        <br/>{#if item.delta!=null}
+         Medijan razlike pulsa · {item.delta>0?'+':''}{fmt(item.delta)} bpm. Viši u {item.up}, niži u {item.down} od {item.n} parova.
+        {:else}Odabrano {item.n} od 3 para · raniji datumi s mjerenjem · {item.known}.{/if}</p>
+       {/each}
+       <small>Za svaki uvjet zasebno uparujemo sva ranija slična trčanja s dovoljno mjerenja pulsa uz razliku tempa do 6 s/km i opterećenja dan prije do 30. Prvo biramo najsličnije parove. Svaki datum koristimo jednom po uvjetu. Drugi čimbenici mogu se razlikovati.</small>
+      </div>
+     {/if}
      <small>San, varijabilnost pulsa (HRV) i puls u mirovanju uspoređujemo s osobnim rasponom iz prethodnih 28 dana.
       Ostale usporedbe traže barem tri slična ranija trčanja. Ističemo odstupanja prema veličini u odnosu na uobičajene promjene. Procjene temperature i vlage opisuju uvjete.</small>
     {/if}

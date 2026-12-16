@@ -45,7 +45,7 @@ def execution(data, anchor, plan, *, timed=False):
         role = {'INTERVAL_WARMUP':'warmup','INTERVAL_COOLDOWN':'cooldown',
                 'INTERVAL_RECOVERY':'recovery','INTERVAL_REST':'recovery'}.get(kind,'active')
         result.append(dict(startMeters=round(start,3),endMeters=round(start+d,3),seconds=s,
-                           pulse=hr if hr and 0<hr<260 else None, pace=1000*s/d if d else None,kind=role))
+                           pulse=hr if hr and 40<=hr<=240 else None, pace=1000*s/d if d else None,kind=role))
         if timed:
             result[-1].update(_from=a,_to=b)
         start+=d

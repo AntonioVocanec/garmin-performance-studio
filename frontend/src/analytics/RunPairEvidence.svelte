@@ -46,9 +46,10 @@
  function pattern(periods:PairPeriod[]){
   const [a,b]=periods;
   if(a.n<3||b.n<3)return 'Još nema dovoljno parova za oba razdoblja.';
-  if(!direction(a)||!direction(b))return 'Nema dosljednog smjera u oba razdoblja.';
-  if(direction(a)!==direction(b))return 'Smjer razlike promijenio se između razdoblja.';
-  const up=direction(b)>0;
+  const [first,second]=choice.pattern?.periodSigns??[direction(a),direction(b)];
+  if(!first||!second)return 'Nema dosljednog smjera u oba razdoblja.';
+  if(first!==second)return 'Smjer razlike promijenio se između razdoblja.';
+  const up=second>0;
   const text=choice.outcome==='pulse'?(up?'viši puls':'niži puls'):choice.outcome==='finish'?
    (up?'veće usporavanje':'manje usporavanje'):(up?'kasniji početak promjene':'raniji početak promjene');
   return 'U oba razdoblja uz manji unos zabilježen je '+text+'. To ne dokazuje uzrok.';
@@ -56,6 +57,16 @@
 </script>
 
 <section class="coverage" aria-label="Napredak usporedbe">
+ {#if choice.pattern}
+  {@const pattern=choice.pattern}
+  <strong>{{insufficient:'Nedovoljno podataka',mixed:'Rezultati se razlikuju',possible:'Mogući osobni obrazac',repeated:'Ponavljajući osobni obrazac'}[pattern.level]}</strong>
+  {#if pattern.sign}
+   <p>Uz manji unos · {choice.outcome==='pulse'?(pattern.sign>0?'viši puls':'niži puls'):choice.outcome==='finish'?(pattern.sign>0?'sporija završnica prema početku':'brža završnica prema početku'):(pattern.sign>0?'kasniji početak promjene':'raniji početak promjene')} u {pattern.supporting} od {count} parova.</p>
+   <small>{pattern.stable?'Smjer je postojan i kada izostavimo bilo koji par.':count===3?'Za provjeru stabilnosti nedostaje još jedan par.':'Nalaz je osjetljiv na izostavljanje jednog para.'}</small>
+  {/if}
+  <small>Uz sličan san (razlika do 1 h) · {pattern.matchedSleep} parova. {pattern.matchedSleep<3?'Premalo za zasebnu usporedbu.':!pattern.sleepSign?'Nema dosljednog smjera.':!pattern.sign?'U tom užem uzorku postoji smjer razlike.':pattern.sign===pattern.sleepSign?'Smjer ostaje isti.':'Smjer je suprotan.'}</small>
+  <small>Tražimo razliku od barem {pattern.minimum} {unit} u istom smjeru u najmanje dvije trećine parova. Za ponavljajući obrazac tražimo i stabilan rezultat te isti smjer u oba razdoblja od 90 dana. Usporedba ne dokazuje uzrok.</small>
+ {/if}
  <strong>{missing===0?'Dovoljno parova za usporedbu':missing===1?'Nedostaje još jedan par':'Nedostaju još '+missing+' para'}</strong>
  <p>U paru su dva ranija slična trčanja s različitim unosom. Svako trčanje brojimo samo jednom.</p>
  <div class="scale"><progress max="3" value={Math.min(3,count)} aria-label="Napredak do tri para"></progress>Usporedivi parovi · {count}</div>
