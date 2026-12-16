@@ -14,10 +14,25 @@ export const metrics = {
 };
 
 export const labels: Record<Status,string> = {
-  within: 'U rasponu', low: 'Ispod raspona', high: 'Iznad raspona',
-  missing: 'Bez mjerenja', calibrating: 'Kalibracija', unknown: 'Bez statusa'
+  within: 'Unutar osobnog raspona', low: 'Ispod osobne granice', high: 'Iznad osobne granice',
+  missing: 'Nedostupno mjerenje', calibrating: 'Nedovoljno podataka za osobni raspon', unknown: 'Stanje nije dostupno'
 };
 export const outside = (a: Assessment) => a.status === 'low' || a.status === 'high';
+
+export function readingLabel(a: Assessment) {
+  if (a.value === null) return labels.missing;
+  return a.low === null || a.high === null ? labels.calibrating : labels[a.status];
+}
+
+export function delta(id: Metric, difference: number) {
+  return (difference > 0 ? '+' : '') + fmt(id,difference,false) + ' ' +
+    (id === 'oxygen' ? 'p. b.' : metrics[id].unit);
+}
+
+export function deviation(id: Metric, a: Assessment) {
+  const limit = a.status === 'high' ? a.high : a.status === 'low' ? a.low : null;
+  return limit === null || a.value === null ? '' : delta(id,a.value-limit);
+}
 
 export function fmt(id: Metric, value: number | null, signed = true) {
   if (value == null) return '—';
@@ -47,6 +62,8 @@ export function demoHistory(): Report[] {
 export const examples = [
   { title: 'Odstupanja', index: last, id: 'heart' },
   { title: 'U rasponu', index: 54, id: 'heart' },
+  { title: 'Puls 50', index: 50, id: 'heart' },
+  { title: '4 od 5 mjerenja', index: 45, id: 'oxygen' },
   { title: 'Djelomični podaci', index: 51, id: 'oxygen' },
   { title: 'Bez mjerenja', index: 39, id: 'heart' },
   { title: 'Kalibracija', index: 13, id: 'hrv' },

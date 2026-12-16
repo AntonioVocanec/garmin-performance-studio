@@ -1,8 +1,8 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import History from './History.svelte';
-  import { ids, type Metric, type Report, type Status } from './model';
-  import { dateLabel, examples, fmt, labels, last, metrics, outside, rangeText } from './demo';
+  import { ids, type Metric, type Report } from './model';
+  import { dateLabel, delta, deviation, examples, fmt, labels, last, metrics, outside, rangeText, readingLabel } from './demo';
   import Outliers from './Outliers.svelte';
   import './health.css';
 
@@ -12,28 +12,34 @@
   let days = $state(14);
   const night = $derived(original[selected]);
   const date = $derived(night.date);
-  // A simulated reading belongs only to its source snapshot, even after a silent sync.
-  let simulation = $state.raw<{source:Report; value:number} | null>(null);
-  const adjustment = $derived(simulation?.source===night ? simulation.value : null);
-  const edited = $derived(adjustment!==null && adjustment!==night.readings[metric].value);
-  const rows = $derived(ids.map(id=>{
-    const reading = night.readings[id];
-    if (metric!==id || !edited || adjustment===null) return {id,...reading};
-    const status: Status = reading.low===null || reading.high===null ? reading.status :
-      adjustment < reading.low ? 'low' : adjustment > reading.high ? 'high' : 'within';
-    return {id,...reading,value:adjustment,status};
-  }));
-  const current = $derived(rows.find(row=>row.id===metric)!);
+  const current = $derived(night.readings[metric]);
   const info = $derived(metrics[metric]);
-  const count = $derived(personal && !edited ? night.outliers : rows.filter(outside).length);
-  const compared = $derived(rows.filter(row=>outside(row)||row.status==='within').length);
-  const summary = $derived(!compared ? (personal ? night.outliers===null ? 'Bez zapisa' : 'Bez usporedbe' :
-    rows.every(r=>r.status==='missing') ? 'Bez mjerenja' : 'Kalibracija')
-    : count===0 ? 'Bez odstupanja' : count===1 ? '1 odstupanje' : count+' odstupanja');
-  const difference = $derived(current.status==='high' ? current.value! - current.high! :
-    current.status==='low' ? current.low! - current.value! : null);
+  const readings = $derived(Object.values(night.readings));
+  const measured = $derived(readings.filter(r=>r.value!==null).length);
+  const comparable = (r:Report['readings'][Metric])=>outside(r)||r.status==='within';
+  const compared = $derived(readings.filter(comparable).length);
+  const count = $derived(personal ? night.outliers : readings.filter(outside).length);
+  const summary = $derived(!measured ? 'Bez mjerenja' : !compared || count===null ?
+    (personal ? 'Bez usporedbe' : 'Kalibracija') : count===0 ? 'Bez odstupanja' :
+    count===1 ? '1 odstupanje' : count+' odstupanja');
+  const past = $derived(original.slice(0,selected+1).map(n=>n.readings[metric]).filter(comparable));
+  const occurrences = $derived(past.filter(outside).length);
+  const hasRange = $derived(current.low!==null && current.high!==null);
+
+  // The graph, summary and historical events always read the original snapshot.
+  let simulation = $state.raw<{source:Report; value:number} | null>(null);
+  const adjustment = $derived(simulation?.source===night && simulation.value!==current.value ? simulation.value : null);
+  const simulatedStatus = $derived(adjustment===null || current.low===null || current.high===null ? null :
+    adjustment<current.low ? 'low' : adjustment>current.high ? 'high' : 'within');
   let overview: HTMLDivElement;
   let detail: HTMLElement;
+  let log = $state<HTMLDetailsElement>();
+
+  function openLog() {
+    if (!log) return;
+    log.open = true;
+    focusReport(log.querySelector('summary'));
+  }
 
   function choose(index: number, id = metric) {
     selected = index;
@@ -44,7 +50,7 @@
   function showMetric(id:Metric, event:MouseEvent) {
     if (metric!==id) choose(selected,id);
     if (event.detail>0 && detail.getBoundingClientRect().top > window.innerHeight*.45) {
-      detail.scrollIntoView({block:'nearest'});
+      detail.scrollIntoView({block:'start'});
     }
   }
   function focusReport(target:HTMLElement | null) {
@@ -52,7 +58,6 @@
     target.focus({preventScroll:true});
     const align=()=>target.scrollIntoView({block:'start',behavior:'instant'});
     align();
-    // WebKit can restore the old scroll position at the end of a touch gesture.
     requestAnimationFrame(()=>{
       if (target.isConnected && document.activeElement===target) align();
     });
@@ -63,64 +68,70 @@
   }
 </script>
 
-<div class="hs" class:standalone>
-  {#if standalone}
-    <div class="hs-brand">
-      <div><Icon name="logo" size={34}/> Garmin Performance Studio <span>Trening &amp; Load</span></div>
-      <span><Icon name="offline" size={17}/> {personal?'Privatno · offline':'Izvanmrežna proba'}</span>
-    </div>
-  {/if}
-
-  <div class="hs-heading" bind:this={overview} tabindex="-1">
-    <div>
-      {#if standalone}<h1>Health Status</h1>{:else}<h2>Noćna mjerenja</h2>{/if}
-      {#if personal}
-        <p>Garmin Connect · {dateLabel(original[0].date,true)} – {dateLabel(original[last].date)}</p>
-      {:else}
-        <p>Ogledni podaci · lokalna procjena raspona</p>
-      {/if}
-    </div>
-    {#if personal}<button class="hs-jump" onclick={()=>focusReport(document.getElementById('hs-outliers'))}>Sve noći s odstupanjima <Icon name="down" size={16}/></button>{/if}
-    <div class="hs-date" role="group" aria-label={personal?'Garminov datum buđenja':'Datum buđenja u oglednom primjeru'}>
-      <button aria-label="Prethodna noć" disabled={selected===0} onclick={()=>choose(selected-1)}><Icon name="left" size={19}/></button>
+{#snippet nightNav(graph:boolean)}
+  <div class="hs-date" role="group" aria-label={graph?'Odabir noći na grafu':'Datum buđenja'}>
+    <button aria-label={graph?'Prethodna noć na grafu':'Prethodna noć'} disabled={selected===0} onclick={()=>choose(selected-1)}><Icon name="left" size={18}/></button>
+    {#if graph}
+      <time datetime={date}>{dateLabel(date)}</time>
+    {:else}
       <label>
         <Icon name="calendar" size={17}/>{dateLabel(date)}
         <select aria-label="Datum buđenja" value={selected} onchange={event=>choose(Number(event.currentTarget.value))}>
-          {#each original as night,i}<option value={i}>{dateLabel(night.date)}</option>{/each}
+          {#each original as item,i}<option value={i}>{dateLabel(item.date)}</option>{/each}
         </select>
       </label>
-      <button aria-label="Sljedeća noć" disabled={selected===last} onclick={()=>choose(selected+1)}><Icon name="right" size={19}/></button>
+    {/if}
+    <button aria-label={graph?'Sljedeća noć na grafu':'Sljedeća noć'} disabled={selected===last} onclick={()=>choose(selected+1)}><Icon name="right" size={18}/></button>
+  </div>
+{/snippet}
+
+<div class="night-report" class:standalone>
+  <div class="hs-heading" bind:this={overview} tabindex="-1">
+    <div>
+      {#if standalone}
+        <span class="hs-path">Trening &amp; Load <span>›</span> Oporavak</span>
+        <h1>Health Status</h1>
+      {:else}
+        <h2>Noćna mjerenja</h2>
+      {/if}
+      <p>{personal ? (standalone?'Garmin Connect · offline':'Garmin Connect') : 'Ogledni podaci · offline'} · {dateLabel(original[0].date,true)} – {dateLabel(original[last].date)}</p>
+    </div>
+    <div class="hs-morning">
+      <span>Jutro nakon spavanja</span>
+      {@render nightNav(false)}
     </div>
   </div>
 
-  <div class="hs-grid">
-    <div class="hs-overview hs-box">
-      <div class="hs-summary" role="status">
-        <span class="hs-moon"><Icon name="moon" size={29}/></span>
-        <div>
-          <strong>{summary}</strong>
-          {#if personal && edited}<p class="hs-warning">Simulacija · izvorni zapis je sačuvan</p>{/if}
-          <p>Uspoređeno {compared} od 5 pokazatelja</p>
-        </div>
-      </div>
+  <div class="hs-summary" role="status" aria-atomic="true">
+    <strong class:flagged={compared>0 && !!count}><Icon name="moon" size={22}/>{summary}</strong>
+    <span class:partial={measured<ids.length}>{measured<ids.length && measured>0?'Nepotpuno · ':''}{measured} od 5 mjerenja</span>
+    {#if compared!==measured}<span>Uspoređeno {compared} od 5</span>{/if}
+    {#if personal}<button class="hs-jump" onclick={openLog}>Povijest odstupanja <Icon name="down" size={16}/></button>{/if}
+  </div>
+
+  <div class="hs-layout">
+    <div class="hs-readings hs-box">
+      <h3>Pokazatelji</h3>
       <div class="hs-rows" role="group" aria-label="Noćni pokazatelji">
-        {#each rows as row}
-          {@const def = metrics[row.id]}
-          <button class="hs-row" data-status={row.status} aria-pressed={metric===row.id}
-            aria-controls="hs-detail" onclick={event=>showMetric(row.id,event)}>
-            <span class="hs-icon"><Icon name={row.id} size={23}/></span>
-            <span class="hs-name">{def.name}<span>{row.status==='high'?'↑ ':row.status==='low'?'↓ ':''}{labels[row.status]}</span></span>
-            <span class="hs-amount">{fmt(row.id,row.value)}{#if row.value!=null} <small>{def.unit}</small>{/if}</span>
-            <Icon name="right" size={16}/>
+        {#each ids as id}
+          {@const r = night.readings[id]}
+          {@const def = metrics[id]}
+          <button class="hs-row" data-status={r.status} aria-pressed={metric===id}
+            aria-controls="hs-detail" onclick={event=>showMetric(id,event)}>
+            <span class="hs-icon"><Icon name={id} size={22}/></span>
+            <span class="hs-name">{def.name}</span>
+            <span class="hs-amount">{fmt(id,r.value)}{#if r.value!==null}<small>{def.unit}</small>{/if}</span>
+            <span class="hs-state">{readingLabel(r)}{#if outside(r)} · {deviation(id,r)}{/if}</span>
+            {#if r.low!==null && r.high!==null}<span class="hs-limits">Raspon {rangeText(id,r)}</span>{/if}
           </button>
         {/each}
       </div>
     </div>
 
-    <div class="hs-detail hs-box" id="hs-detail" bind:this={detail} data-status={current.status}>
+    <section class="hs-detail hs-box" id="hs-detail" aria-label="Detalj pokazatelja" bind:this={detail} data-status={current.status}>
       <div class="hs-top">
         <h3>{info.name}</h3>
-        <div class="hs-period" role="group" aria-label="Razdoblje grafa">
+        <div class="hs-window" role="group" aria-label="Razdoblje grafa">
           {#each [7,14,28] as n}
             <button aria-pressed={days===n} onclick={()=>days=n}>{n} noći</button>
           {/each}
@@ -129,61 +140,63 @@
       <div class="hs-values" aria-live="polite" aria-atomic="true">
         <span class="hs-hidden">{info.name}, {dateLabel(date)}</span>
         <div><strong>{fmt(metric,current.value)}</strong> {current.value===null?'':info.unit}</div>
-        <span class="hs-badge">
-          {#if difference!=null}
-            {current.status==='high'?'↑':'↓'} {fmt(metric,difference,false)} {metric==='oxygen'?'p. b.':info.unit} {current.status==='high'?'iznad':'ispod'} raspona
-          {:else}{labels[current.status]}{/if}
-        </span>
-        {#if edited}<span class="hs-edited">{personal?'Simulacija':'Izmijenjeno'}</span>{/if}
+        <span class="hs-badge">{readingLabel(current)}{#if outside(current)} · {deviation(metric,current)}{/if}</span>
       </div>
       <p class="hs-baseline">
-        {#if current.low!==null}
-          Osobni raspon <b>{rangeText(metric,current)}</b> · {personal?'Garmin Connect':current.count+' od 28 noći'}
-        {:else if personal}
-          {night.outliers===null?'Garmin Connect nema zapis za ovu noć.':'Osobni raspon nije dostupan.'}
-        {:else}
+        {#if hasRange}
+          Osobni raspon <b>{rangeText(metric,current)}</b>
+        {:else if !personal}
           Za raspon treba 21 mjerenje u prethodnih 28 noći. Dostupno je {current.count}.
-        {/if}
+        {:else if night.outliers===null}Nema Garminova zapisa za ovu noć.
+        {:else if current.value===null}Osobni raspon nije dostupan.{/if}
+        {#if current.value!==null}<span>Noćno mjerenje · točan sat nije dostupan</span>{/if}
       </p>
-      <div class="hs-step" role="group" aria-label="Odabir noći na grafu">
-        <button aria-label="Prethodna noć na grafu" disabled={selected===0} onclick={()=>choose(selected-1)}><Icon name="left" size={18}/></button>
-        <time datetime={date}>{dateLabel(date)}</time>
-        <button aria-label="Sljedeća noć na grafu" disabled={selected===last} onclick={()=>choose(selected+1)}><Icon name="right" size={18}/></button>
+      {#if outside(current)}
+        <p class="hs-repeat">{past.length===1 ? 'Jedina usporediva noć' : occurrences===1 ? 'Pojedinačno odstupanje' : 'Ponovljeno odstupanje'} · {occurrences} od {past.length} usporedivih noći do odabranog jutra</p>
+      {/if}
+      <div class="hs-step">
+        <b>Povijest mjerenja</b>
+        {@render nightNav(true)}
       </div>
       <History nights={original} {current} {selected} {metric} {days} choose={index=>choose(index)}/>
-      <div class="hs-key">
-        <span><i></i>Osobni raspon</span><span><i></i>Odstupanje</span>
-        {#if personal}<span>× Bez mjerenja</span>{:else if current.low===null}<span>● Kalibracija</span>{/if}
-        <span>Odaberi noć na grafu</span>
-      </div>
-      <div class="hs-sim">
-        {#if current.value!==null && current.status!=='unknown'}
-          <label for="hs-value"><Icon name="sliders" size={17}/> {personal?'Simulacija':'Isprobaj vrijednost'}</label>
-          <input type="range" id="hs-value" min={Math.min(info.min,night.readings[metric].value!)} max={Math.max(info.max,night.readings[metric].value!)} step={info.step}
-            value={current.value} aria-label={'Isprobaj vrijednost · '+info.name}
-            aria-valuetext={fmt(metric,current.value)+' '+info.unit}
-            oninput={event=>simulation={source:night,value:event.currentTarget.valueAsNumber}}/>
-          <button disabled={!edited} onclick={()=>simulation=null}><Icon name="reset" size={16}/>Vrati</button>
+      <div class="hs-sim" class:active={adjustment!==null}>
+        {#if current.value!==null && hasRange && comparable(current)}
+          <div class="hs-track">
+            <label for="hs-value"><Icon name="sliders" size={17}/> Simulacija</label>
+            <input type="range" id="hs-value" min={Math.min(info.min,current.value)} max={Math.max(info.max,current.value)} step={info.step}
+              value={adjustment??current.value} aria-label={'Isprobaj vrijednost · '+info.name}
+              aria-valuetext={fmt(metric,adjustment??current.value)+' '+info.unit}
+              oninput={event=>simulation={source:night,value:event.currentTarget.valueAsNumber}}/>
+            <button disabled={adjustment===null} onclick={()=>simulation=null}><Icon name="reset" size={16}/>Vrati</button>
+          </div>
+          {#if adjustment!==null && simulatedStatus}
+            <div class="hs-warning" role="status">
+              <div>Izvorno mjerenje <b>{fmt(metric,current.value)} {info.unit}</b></div>
+              <div>Simulirana vrijednost <b>{fmt(metric,adjustment)} {info.unit}</b></div>
+              <div>Razlika <b>{delta(metric,adjustment-current.value)}</b></div>
+              <p>Simulirano stanje · {labels[simulatedStatus]}</p>
+            </div>
+          {/if}
         {:else}
-          <span>Odaberi noć s dostupnim mjerenjem.</span>
+          <p>Za simulaciju su potrebni mjerenje i usporediv osobni raspon.</p>
         {/if}
       </div>
-      {#if personal && current.value!==null}
-        <p class="hs-source">Garmin · {fmt(metric,night.readings[metric].value)} {info.unit} · {labels[night.readings[metric].status]}</p>
-      {/if}
-    </div>
+    </section>
   </div>
 
   {#if personal}
-    <Outliers nights={original} {jump} {selected} {metric}/>
+    <details class="hs-help hs-log" bind:this={log}>
+      <summary>Povijest odstupanja i nepotpuni podaci <Icon name="down" size={16}/></summary>
+      <Outliers nights={original} {jump} {selected} {metric}/>
+    </details>
   {:else}
-  <div class="hs-examples" role="group" aria-label="Ogledne noći">
-    <b>Primjeri</b>
-    {#each examples as example}
-      <button aria-pressed={selected===example.index && !edited}
-        onclick={()=>choose(example.index,example.id)}>{example.title}</button>
-    {/each}
-  </div>
+    <div class="hs-examples" role="group" aria-label="Ogledne noći">
+      <b>Primjeri</b>
+      {#each examples as example}
+        <button aria-pressed={selected===example.index && adjustment===null}
+          onclick={()=>choose(example.index,example.id)}>{example.title}</button>
+      {/each}
+    </div>
   {/if}
 
   <details class="hs-help">
@@ -191,18 +204,12 @@
     <div>
       <p><b>{info.name}.</b> {info.note}</p>
       {#if personal}
-      {#if standalone}
-        <p>Ova privatna datoteka sadrži podatke preuzete iz Garmin Connecta. Otvara se bez interneta i ne osvježava se automatski. Datum označava jutro nakon spavanja.</p>
+        <p>Garmin Connect daje mjerenja, granice i odstupanja za svaku noć. {standalone?'Ova privatna snimka ne osvježava se automatski.':'Datum aplikacije određuje kraj razdoblja od 56 noći. Odabir jutra u alatu ostaje lokalan.'}</p>
       {:else}
-        <p>Datum označava jutro nakon spavanja. Prikaz obuhvaća 56 noći do datuma odabranog u aplikaciji. Unutar grafa možeš pregledati druge noći bez promjene datuma aplikacije. Dok je alat otvoren, najnoviji tjedan provjerava se svakih pet minuta, a stariji tjedni svakih šest sati.</p>
+        <p>Primjer koristi 56 izmišljenih noći. Raspon je lokalna procjena od 5. do 95. percentila najmanje 21 mjerenja u prethodnih 28 noći. Garminove osobne granice dostupne su u privatnom prikazu.</p>
       {/if}
-      <p>Vrijednosti, granice, statusi i broj odstupanja dolaze iz Garminova zapisa za svaku noć. Plavi pojas označava tadašnji osobni raspon. Narančaste točke označavaju odstupanja. Razlika uz vrijednost računa se do prekoračene granice. Za Pulse Ox razlika je u postotnim bodovima.</p>
-      <p>Klizač privremeno simulira drukčije mjerenje prema istim granicama. Gumb Vrati ili promjena odabira vraća izvorno mjerenje. Popis odstupanja uvijek prikazuje izvorne podatke. Odstupanje samo po sebi ne utvrđuje uzrok ni dijagnozu.</p>
-      {:else}
-      <p>Datum označava jutro nakon spavanja. Ova proba koristi 56 izmišljenih noći, neovisno o datumu u aplikaciji. Promjene klizačem vrijede samo za odabranu noć i pokazatelj. Promjenom odabira vraćaju se ogledne vrijednosti.</p>
-      <p>Garmin obično treba 3 do 4 tjedna noćnih mjerenja. U ovoj probi za svaku noć zasebno uzimamo prethodnih 28 noći. Ako imamo barem 21 mjerenje, plavi pojas pokazuje raspon od 5. do 95. percentila, uključujući granice. To je procjena za probu. Garminova točna formula nije potvrđena.</p>
-      <p>Plave točke su unutar raspona, narančaste izvan njega. Sive označavaju kalibraciju, a × izostanak mjerenja. U sažetak ulaze samo pokazatelji s mjerenjem i rasponom. Odstupanje samo po sebi ne utvrđuje uzrok ni dijagnozu.</p>
-      {/if}
+      <p>Razlika uz stanje mjeri se do prekoračene granice. Kod Pulse Ox izražena je u postotnim bodovima. Ponavljanje broji noći s odstupanjem tog pokazatelja u dostupnoj povijesti do odabranog jutra, u oba smjera.</p>
+      <p>Klizač uspoređuje simuliranu vrijednost s izvornim mjerenjem. Promjena noći ili pokazatelja poništava simulaciju. Sažetak i graf ostaju izvorni.</p>
     </div>
   </details>
 </div>

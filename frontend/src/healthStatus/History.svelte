@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Assessment, Metric, Report } from './model';
-  import { dateLabel, fmt, labels, metrics, outside, rangeText } from './demo';
+  import { dateLabel, fmt, metrics, outside, rangeText, readingLabel } from './demo';
 
   let { nights, current, selected, metric, days, choose }: {
     nights: Report[]; current: Assessment; selected: number; metric: Metric; days: number; choose: (index:number)=>void;
@@ -14,34 +14,44 @@
   const stop = $derived(Math.min(nights.length-1, Math.max(days-1, selected, Math.min(end,selected+days-1))));
   $effect(() => { end = stop; });
   const start = $derived(stop-days+1);
-  // Slider edits are a one-night preview. Other points retain their original reference history.
-  const points = $derived(nights.slice(start,stop+1).map(({date,readings},i) =>
-    ({ ...(start+i===selected ? current : readings[metric]), date, index:start+i })));
+  // The graph uses the original assessment even while the slider previews a different value.
+  const points = $derived(nights.slice(start,stop+1).map(({date,readings},i) => {
+    const reading = start+i===selected ? current : readings[metric];
+    const hasRange = reading.low!==null && reading.high!==null;
+    const mark = reading.value===null ? 'missing' : !hasRange ? 'unknown' :
+      outside(reading) ? 'outlier' : reading.status==='within' ? 'within' : 'unknown';
+    return {...reading, date, index:start+i, mark};
+  }));
   const axis = $derived.by(()=>{
-    const numbers = points.flatMap(p=>[p.value,p.low,p.high]).filter(v=>v!=null);
-    const step = metrics[metric].step;
-    const min = numbers.length ? Math.min(...numbers) : 0;
-    const max = numbers.length ? Math.max(...numbers) : 0;
-    const interval = Math.max(step,Math.ceil((max-min)/(4*step))*step);
-    const upper = Math.ceil((max+min)/(2*step))*step + 2*interval;
+    const numbers = points.flatMap(p=>p.low!==null && p.high!==null ? [p.value,p.low,p.high] : [p.value]).filter(v=>v!=null);
+    if (!numbers.length) return [];
+    // Work in whole display steps so rounding never puts the lowest reading below the axis.
+    const scale = 1/metrics[metric].step;
+    const min = Math.floor(Math.min(...numbers)*scale);
+    const max = Math.ceil(Math.max(...numbers)*scale);
+    const interval = Math.max(1,Math.ceil((max-min)/4));
+    const upper = Math.ceil((max+min)/2) + 2*interval;
     const top = metric==='oxygen' ? Math.min(100,upper) : upper;
-    return Array.from({length:5},(_,i)=>Number((top-interval*i).toFixed(1)));
+    return Array.from({length:5},(_,i)=>(top-interval*i)/scale);
   });
   const left = $derived(metric==='temperature' ? 42 : 34);
   // Hidden dashboard panels can briefly measure zero during resize or tab changes.
-  const dx = $derived(Math.max(1,(width-left-6)/days));
+  const dx = $derived(Math.max(1,(width-left-9)/days));
   const x = (i:number) => left + dx*(i+.5);
   const y = (v:number) => 12 + height*(axis[0]-v)/(axis[0]-axis[4]);
-  const tickCount = $derived(width < 425 ? 3 : days === 7 ? 7 : 6);
+  const tickCount = $derived(width < 230 ? 2 : width < 425 ? 3 : days === 7 ? 7 : 6);
   const ticks = $derived(Array.from({length:tickCount},(_,i)=>Math.round(i*(days-1)/(tickCount-1))));
   const inspect = $derived(hover == null ? null : points.find(p=>p.index===hover));
   function move(event:KeyboardEvent) {
     if (event.key === 'Escape') hover = null;
-    const forward = event.key === 'ArrowRight';
-    if (!forward && event.key !== 'ArrowLeft') return;
-    event.preventDefault();
     const target = event.currentTarget as HTMLButtonElement;
-    const next = forward ? target.nextElementSibling : target.previousElementSibling;
+    let next;
+    if (event.key === 'ArrowRight') next = target.nextElementSibling;
+    else if (event.key === 'ArrowLeft') next = target.previousElementSibling;
+    else if (event.key === 'Home') next = target.parentElement?.querySelector('button');
+    else if (event.key === 'End') next = target.parentElement?.querySelector('button:last-of-type');
+    else return;
+    event.preventDefault();
     if (next instanceof HTMLButtonElement) next.focus({preventScroll:true});
   }
 </script>
@@ -50,34 +60,42 @@
   <svg width="100%" height="216" aria-hidden="true">
     {#each axis as tick}
       <text x={left-7} y={y(tick)+4} text-anchor="end">{fmt(metric,tick,false)}</text>
-      <path d={'M'+left+' '+y(tick)+'H'+width} stroke="#2b3848" stroke-dasharray="3 4"/>
+      <path d={'M'+left+' '+y(tick)+'H'+width} stroke="var(--line-hs)" stroke-dasharray="3 4"/>
     {/each}
     {#each points as p,i}
       {#if p.low !== null && p.high !== null}
-        <rect x={x(i)-dx/2} y={y(p.high)} width={dx+.25} height={Math.max(1,y(p.low)-y(p.high))} fill="#388fee" opacity=".19"/>
+        <rect x={x(i)-dx/2} y={y(p.high)} width={dx+.25} height={Math.max(1,y(p.low)-y(p.high))} fill="var(--blue)" opacity=".16"/>
         {#each [p.high,p.low] as edge}
-          <path d={'M'+(x(i)-dx/2)+' '+y(edge)+'h'+dx} stroke="#559ee5" opacity=".65"/>
+          <path d={'M'+(x(i)-dx/2)+' '+y(edge)+'h'+dx} stroke="var(--blue)" opacity=".65"/>
         {/each}
       {/if}
     {/each}
     {#each points as p,i}
       {@const prev = points[i-1]}
       {#if p.value !== null && prev?.value != null}
-        <line x1={x(i-1)} x2={x(i)} y1={y(prev.value)} y2={y(p.value)} stroke={p.status==='calibrating'?'#abbacb':'#72baff'} stroke-width="2.3"/>
+        <line x1={x(i-1)} x2={x(i)} y1={y(prev.value)} y2={y(p.value)} stroke="var(--blue)" opacity=".85" stroke-width="2"/>
       {/if}
     {/each}
     {#each points as p,i}
       {@const active = p.index===selected}
-      {@const color = outside(p) ? 'var(--orange)' : p.status==='within' ? 'var(--blue)' : '#abbacb'}
+      {@const color = p.mark==='within' ? 'var(--blue)' : 'var(--dim)'}
+      {@const r = Math.min(active || p.index===hover ? 5 : 4,dx*.38)}
       {#if active || p.index===hover}
-        <path d={'M'+x(i)+' 4V187'} stroke={color} opacity=".7" stroke-dasharray="3 4"/>
+        <path d={'M'+x(i)+' 4V187'} stroke={active ? '#87e8cb' : 'var(--dim)'} stroke-dasharray="3 4"/>
       {/if}
       {#if p.value !== null}
-        {#if active}<circle cx={x(i)} cy={y(p.value)} r="12" fill={color} opacity=".17"/>{/if}
-        <circle cx={x(i)} cy={y(p.value)} r={active || p.index===hover ? 6 : Math.min(4,dx*.36)}
-          fill={color} stroke={active ? '#fff' : '#102038'} stroke-width="1.6"/>
+        {#if active}
+          <circle cx={x(i)} cy={y(p.value)} r={r+3} fill="#10242e" stroke="#87e8cb" stroke-width="2"/>
+        {/if}
+        {#if p.mark==='outlier'}
+          <rect x={-r} y={-r} width={2*r} height={2*r} transform={'translate('+x(i)+' '+y(p.value)+') rotate(45)'}
+            fill="var(--orange)" stroke="#10242e" stroke-width="1"/>
+        {:else}
+          <circle cx={x(i)} cy={y(p.value)} r={r} fill={color} stroke="#10242e" stroke-width="1"/>
+        {/if}
       {:else}
-        <text x={x(i)} y="96" text-anchor="middle">×</text>
+        <path d="M-1 -1L1 1 M-1 1L1 -1" transform={'translate('+x(i)+' 179) scale('+r+')'}
+          vector-effect="non-scaling-stroke" stroke={active ? '#87e8cb' : 'var(--dim)'} stroke-width="1.6"/>
       {/if}
     {/each}
     {#each ticks as i}
@@ -85,30 +103,45 @@
     {/each}
   </svg>
   {#each points as p,i}
-    <button class="hs-point" style:left={x(i)-dx/2+'px'} style:width={dx+'px'}
+    <button type="button" class="hs-point" style:left={x(i)-dx/2+'px'} style:width={dx+'px'}
       aria-pressed={p.index===selected} tabindex={p.index===selected ? 0 : -1}
-      aria-label={dateLabel(p.date)+', '+(p.value===null?'':fmt(metric,p.value)+' '+metrics[metric].unit+', ')+labels[p.status]+', '+rangeText(metric,p)}
+      aria-label={dateLabel(p.date)+', '+(p.value===null?'':fmt(metric,p.value)+' '+metrics[metric].unit+', ')+readingLabel(p)+', '+rangeText(metric,p)}
       onkeydown={move} onclick={()=>{choose(p.index); hover=null;}}
       onpointermove={event=>{if(event.pointerType==='mouse') hover=p.index;}} onpointerleave={()=>hover=null}
       onfocus={()=>hover=p.index} onblur={()=>hover=null}></button>
   {/each}
   {#if inspect}
-    <div class="hs-tooltip" class:below={inspect.value!==null && y(inspect.value)<90}
-      style:left={Math.max(0, Math.min(width-195,x(inspect.index-start)-95))+'px'}>
+    <div class="hs-tooltip" aria-hidden="true" class:below={inspect.value!==null && y(inspect.value)<96}
+      style:left={Math.max(0, Math.min(width-218,x(inspect.index-start)-109))+'px'}>
       {dateLabel(inspect.date)}<br/>
-      <b>{fmt(metric,inspect.value)} {inspect.value===null?'':metrics[metric].unit} · {labels[inspect.status]}</b><br/>
-      {rangeText(metric,inspect)}
+      <b>{#if inspect.value!==null}{fmt(metric,inspect.value)} {metrics[metric].unit} · {/if}{readingLabel(inspect)}</b>
+      {#if inspect.low!==null && inspect.high!==null}<br/>Raspon {rangeText(metric,inspect)}{/if}
     </div>
   {/if}
 </div>
 
+<div class="history-key">
+  {#if points.some(p=>p.low!==null && p.high!==null)}<span><i class="band"></i>Osobni raspon</span>{/if}
+  {#if points.some(p=>p.mark==='within')}<span><i class="within"></i>U rasponu</span>{/if}
+  {#if points.some(p=>p.mark==='outlier')}<span><i class="outlier"></i>Odstupanje</span>{/if}
+  {#if points.some(p=>p.mark==='unknown')}<span><i></i>Bez procjene</span>{/if}
+  {#if points.some(p=>p.value===null)}<span><b aria-hidden="true">×</b>Bez mjerenja</span>{/if}
+</div>
+
 <style>
-  .hs-chart {position:relative; margin:18px 0 10px; height:216px}
-  text {font:12px 'Segoe UI',sans-serif; fill:#a6b7cd}
-  .hs-chart .hs-point {position:absolute; top:0; height:100%; min-width:0; padding:0; border:0; background:transparent; cursor:pointer}
-  .hs-point:hover {background:#9cd6ff0a}
-  .hs-tooltip {pointer-events:none;position:absolute;top:-34px;z-index:1;background:#0a1322; border:1px solid #485d78; padding:9px 10px;
-    color:#c9d8eb;font-size:12px;border-radius:9px;box-shadow:0 6px 16px #0005;width:195px;max-width:100%}
-  .hs-tooltip b {color:#fff}
-  .hs-tooltip.below {top:110px}
+  .hs-chart {position:relative; margin:12px 0 10px; height:216px; min-width:0}
+  text {font:12px 'Segoe UI',sans-serif; font-variant-numeric:tabular-nums; fill:var(--dim)}
+  .hs-chart .hs-point {position:absolute; top:0; height:100%; min-width:0; padding:0; border:0; border-radius:4px; background:transparent; cursor:pointer}
+  .hs-chart .hs-point:hover {background:#85deff0a}
+  .hs-chart .hs-point:focus-visible {outline:2px solid #85deff; outline-offset:0}
+  .hs-tooltip {pointer-events:none;position:absolute;top:0;z-index:1;background:#0b141a; border:1px solid var(--line-hs); padding:8px 10px;
+    color:var(--dim);font-size:13px;border-radius:10px;box-shadow:0 6px 16px #0005;width:218px;max-width:100%}
+  .hs-tooltip b {color:var(--ink)}
+  .hs-tooltip.below {top:auto;bottom:2px}
+  .history-key {display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--dim);font-size:13px}
+  .history-key span {display:flex;align-items:center;gap:7px}
+  .history-key i {width:8px;height:8px;border-radius:50%;background:var(--dim)}
+  .history-key .within {background:var(--blue)}
+  .history-key .band {width:16px;height:10px;border:1px solid var(--blue);border-radius:2px;background:color-mix(in srgb,var(--blue) 16%,transparent)}
+  .history-key .outlier {transform:rotate(45deg);border-radius:0;background:var(--orange)}
 </style>

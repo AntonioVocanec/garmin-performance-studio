@@ -1,4 +1,4 @@
-# Health Status u kartici Trening & Load
+# Health Status V2 u kartici Trening & Load
 
 ## Zaštita pri redizajnu kartice Trening & Load
 
@@ -9,6 +9,12 @@ Drugi razgovori smiju samo premjestiti cijelu sekciju zajedno sa zaštitnom napo
 Zaštita obuhvaća komponente u `frontend/src/healthStatus/`, `garmin_health_status.py`, rutu `/api/health-status`, dohvat iz Garmina, osobne granice, odstupanja, grafove, simulaciju, osvježavanje, izvoz i testove alata. Vrijedi i za posredne izmjene kroz zajednički kod ili CSS. Ako premještanje zahtijeva promjenu ponašanja, ostavite alat na mjestu i uputite zahtjev u izvorni razgovor.
 
 ## Trening & Load → Health Status
+
+Health Status koristi vlastiti omotač `.night-report`. Stilovi prikaza ostaju unutar njega, a graf i popis odstupanja imaju lokalne stilove. Za integraciju s Hill Scoreom provjeriti oba redoslijeda otvaranja i čitljivost svih pet naziva i vrijednosti na uskom zaslonu. U postojećoj kartici ostaju ista navigacija i zaštićeni identifikatori.
+
+Datum označava jutro nakon spavanja. Izvor ne navodi točan sat noćnog mjerenja. Broj dostupnih mjerenja i broj usporedivih pokazatelja mogu se razlikovati. Prikaz ponavljanja za odabrani pokazatelj broji noći s odstupanjem u oba smjera među usporedivim noćima od početka dostupnog prozora do odabranog jutra uključivo. To ne podrazumijeva da su odstupanja uzastopna. Ako je dostupna samo jedna usporediva noć, alat to posebno navodi.
+
+Odabir razdoblja od 7, 14 ili 28 noći mijenja prikaz grafa. Klizač se pojavljuje uz usporedivo mjerenje. Samo odjeljak simulacije uspoređuje novu vrijednost s osobnim granicama i prikazuje razliku prema izvorniku. Sažetak, graf, popis pokazatelja i povijest odstupanja koriste izvorne podatke. Za Pulse Ox razlika je u postotnim bodovima.
 
 Poveznica `#health-status` otvara pregled 56 noći do datuma odabranog u aplikaciji. Moguće je birati noć, pokazatelj i razdoblje grafa te otvoriti svako odstupanje. Izbor unutar alata ne mijenja datum cijele aplikacije. Promjena datuma aplikacije otvara novo razdoblje. Simulacija se poništava pri promjeni noći, pokazatelja ili uspješnom osvježavanju podataka. Popis odstupanja prikazuje izvorne zapise.
 
