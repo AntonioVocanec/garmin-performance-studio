@@ -15,6 +15,8 @@ garmin-dashboard.sqlite3-*
 *-run-monitor.json*
 *.sqlite3
 *.sqlite3-*
+*-hill.json
+*-hill.json.part
 
 # Local build and editor files
 node_modules/

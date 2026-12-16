@@ -32,6 +32,38 @@ async function expectActiveViewCentered(page: Page) {
   expect(Math.abs(bounds.center - bounds.viewport / 2)).toBeLessThanOrEqual(1);
 }
 
+for (const direct of [false, true]) {
+  test(`opens Hill Score from ${direct ? "a direct link" : "Trening & Load"}`, async ({ page }) => {
+    await mockDashboardApi(page);
+    const days = Array.from({length:90}, (_,i)=>({
+      date:new Date(Date.UTC(2026,1,1+i)).toISOString().slice(0,10),
+      score:i===89?72:71, strength:66, endurance:65, vo2:null
+    }));
+    await page.route('**/api/analytics/hill-score**', route=>route.fulfill({json:{
+      ok:true, updated:'2026-05-01T10:00:00+02:00', refreshing:false, issues:[], retryAfter:0,
+      snapshot:{start:days[0].date, end:days.at(-1)!.date, days, activities:[]}
+    }}));
+    await page.goto(direct ? "/#hill-score" : "/");
+    const root = page.locator("#dashboard-view-performance #hill-score-root");
+    if (!direct) {
+      await showView(page, "Trening & Load");
+      await expect(root).toBeEmpty();
+      await page.locator('.quick-nav-links a[href="#hill-score"]').click();
+    }
+    await expect(page).toHaveURL(/#hill-score$/);
+    await expect(page.getByRole("tab", { name: "Trening & Load" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#hill-score-panel")).toHaveAttribute("open", "");
+    await expect(root).toBeVisible();
+    await expect(root.locator('.hs-score b')).toHaveText('72');
+    const date = await page.locator('#date').inputValue();
+    await root.getByRole('button',{name:'7 dana'}).click();
+    await root.getByRole('button',{name:'Prethodni dan'}).click();
+    await expect(root.locator('.hs-score b')).toHaveText('71');
+    await expect(page.locator('#date')).toHaveValue(date);
+    await expect(page.locator("#my-performance-panel")).not.toHaveAttribute("open", "");
+  });
+}
+
 test("renders Garmin and Runna overview without browser errors", async ({ page }) => {
   const browserErrors: string[] = [];
   page.on("pageerror", (error) => browserErrors.push(error.message));
@@ -98,7 +130,7 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   const performanceSectionOrder = await page.locator("#dashboard-view-performance .section").evaluateAll(nodes => nodes.map(node => node.id));
   expect(performanceSectionOrder).toEqual(expect.arrayContaining(["training-load", "garmin-performance-profile", "training-patterns", "performance-trends", "weekly-review", "plan-and-execution", "gear-overview", "activity-details"]));
   expect(await page.locator('#dashboard-view-performance > [data-nav-group]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-nav-group'))))
-    .toEqual(['performance-plan','activity-details','run-analysis','running-economy','my-performance','training-load','running-comparison','training-trends','gear-overview']);
+    .toEqual(['performance-plan','activity-details','run-analysis','running-economy','my-performance','hill-score','health-status','training-load','running-comparison','training-trends','gear-overview']);
   const volumeSwitch = page.locator("#training-load .volume-sport-switch");
   await expect(volumeSwitch.getByRole("button", { name: "Trčanje" })).toHaveAttribute("aria-pressed", "true");
   await expect(volumeSwitch.getByRole("button", { name: "Biciklizam" })).toBeVisible();

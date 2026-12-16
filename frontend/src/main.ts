@@ -205,6 +205,10 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     const {default: component} = await import('./analytics/MyPerformance.svelte');
     return target => mount(component, {target});
   });
+  mountOnOpen('performance', 'hill-score-root', async () => {
+    const {default: component} = await import('./analytics/HillLive.svelte');
+    return target => mount(component, {target});
+  });
   mountOnOpen('performance', 'health-status-root', async () => {
     const {default: component} = await import('./healthStatus/LiveHealthStatus.svelte');
     return target => mount(component, {target});

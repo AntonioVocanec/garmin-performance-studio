@@ -586,14 +586,16 @@ main.shell { padding-bottom:24px; }
 #health-status-panel>summary::after{content:"";width:.5rem;height:.5rem;margin-inline:auto .35rem;transform:rotate(45deg);border-right:2px solid var(--cyan);border-bottom:2px solid var(--cyan)}
 #health-status-panel[open]>summary::after{transform:rotate(225deg)}
 @media(max-width:480px){#health-status-panel[open]>summary span{display:none}}
-#run-analysis-panel>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:.25rem 0}
-#run-analysis-panel>summary::-webkit-details-marker{display:none}
-#run-analysis-panel>summary strong{font-size:1.08rem;letter-spacing:-.015em}
-#run-analysis-panel>summary .quiet{color:var(--muted);font-size:var(--text-detail);letter-spacing:normal}
-#run-analysis-panel>summary::after{content:"";width:.5rem;height:.5rem;margin-inline:auto .35rem;transform:rotate(45deg);border-right:2px solid var(--cyan);border-bottom:2px solid var(--cyan)}
-#run-analysis-panel[open]>summary::after{transform:rotate(225deg)}
+:is(#run-analysis-panel,#hill-score-panel)>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:.25rem 0}
+:is(#run-analysis-panel,#hill-score-panel)>summary::-webkit-details-marker{display:none}
+:is(#run-analysis-panel,#hill-score-panel)>summary strong{font-size:1.08rem;letter-spacing:-.015em}
+:is(#run-analysis-panel,#hill-score-panel)>summary .quiet{color:var(--muted);font-size:var(--text-detail);letter-spacing:normal}
+:is(#run-analysis-panel,#hill-score-panel)>summary::after{content:"";width:.5rem;height:.5rem;margin-inline:auto .35rem;transform:rotate(45deg);border-right:2px solid var(--cyan);border-bottom:2px solid var(--cyan)}
+:is(#run-analysis-panel,#hill-score-panel)[open]>summary::after{transform:rotate(225deg)}
+#hill-score-panel>summary {padding-inline:1rem}
+#hill-score-root {padding-inline:clamp(.5rem,1.2vw,1.25rem)}
 @media(max-width:600px){
-  #run-analysis-panel>summary .quiet{order:1;flex-basis:100%}
+  :is(#run-analysis-panel,#hill-score-panel)>summary .quiet{order:1;flex-basis:100%}
 }
 #history-window-control { margin-block:.5rem 1rem; padding:.5rem .75rem; }
 .navigation-dock {
@@ -617,7 +619,7 @@ main.shell > .quick-nav, .navigation-dock[hidden], .navigation-dock .quick-nav:n
   color:var(--cyan); border-color:var(--line); background:var(--surface-hi); box-shadow:inset 0 -2px var(--cyan);
 }
 .navigation-dock .quick-nav { padding:0 4px; border-bottom:1px solid var(--line); }
-.navigation-dock .quick-nav:has(a[data-dashboard-view="performance"]:not([hidden])) {width:min(100%,64rem)}
+.navigation-dock .quick-nav:has(a[data-dashboard-view="performance"]:not([hidden])) {width:min(100%,70rem)}
 .navigation-dock .quick-nav-links { width:100%; min-width:0; flex-wrap:nowrap; justify-content:safe center; scroll-snap-type:none; }
 .navigation-dock .quick-nav a { flex:none; min-width:44px; min-height:44px; justify-content:center; white-space:nowrap; }
 .navigation-dock .quick-nav::before,.navigation-dock .quick-nav::after { position:absolute; z-index:1; top:30%; bottom:30%; width:3px; border-radius:3px; background:var(--muted); pointer-events:none; }

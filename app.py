@@ -18,6 +18,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import server as core
+from studio_analytics.hill_sync import HillSync
 from weather_forecast import ForecastUnavailable, forecast
 
 logger = logging.getLogger("garmin-dashboard.backups")
@@ -77,6 +78,7 @@ async def _report_diagnostics():
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     core.initialize_archive()
+    _app.state.hill = HillSync(core)
     with core.archive_connection() as db:
         db.execute("UPDATE nutrition_ai_requests SET state='interrupted',error='Prethodni proces je prekinut; provjeri ishod prije novog zahtjeva.' WHERE state='running'")
     try:
@@ -85,7 +87,8 @@ async def lifespan(_app: FastAPI):
     except (OSError, sqlite3.Error):
         logger.exception("Startup SQLite backup failed")
     tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics()),
-             asyncio.create_task(_analytics_router.run_history.serve())]
+             asyncio.create_task(_analytics_router.run_history.serve()),
+             asyncio.create_task(_app.state.hill.serve())]
     if core.GARMIN_MCP_EXECUTABLE:
         tasks.append(asyncio.create_task(core.garmin_mcp_source.client.serve(
             core.GARMIN_MCP_EXECUTABLE, core.GARMIN_CONNECT_TOKEN_PATH,
@@ -495,6 +498,12 @@ def post_activity_rpe(activity_id: str, payload: ActivityRpeInput) -> dict[str, 
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except sqlite3.Error as exc:
         raise HTTPException(status_code=500, detail="RPE nije spremljen u lokalnu bazu.") from exc
+
+
+@app.get("/api/analytics/hill-score", tags=["analytics"])
+def get_hill_score(request: Request, response: Response, force: bool = False):
+    response.headers["Cache-Control"] = "private, no-store"
+    return request.app.state.hill.read(force)
 
 
 @app.get("/api/dashboard", tags=["dashboard"])
