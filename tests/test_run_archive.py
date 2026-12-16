@@ -58,6 +58,16 @@ class ArchiveTests(TestCase):
         self.run_data['plan']['intent']='intervals'
         self.assertIsNone(fatigue(self.run_data,dict(km=rows)))
 
+    def test_sensor_check_excludes_steady_trend(self):
+        from studio_analytics.run_performance import summarize
+        run = dict(self.run_data, name='test', plan={'intent':'easy'}, type='running', distanceMeters=6000,
+                   paceSecondsPerKm=300, avgHeartRate=155, elevationGain=0)
+        data = dict(km=[dict(km=i,pace=300,pulse=140 if i<4 else 170,pulseCoverage=1,stopped=0)
+                        for i in range(1,7)])
+        result = summarize(run, data)
+        self.assertTrue(result['sensorCheck'])
+        self.assertFalse(result['steady'])
+
     def test_date_balanced_backtest_uses_previous_runs_only(self):
         rows=[dict(date=str(i),steady=True,intent='easy',km=8,climb=1,pace=300 if i<4 else 315,
                    pulse=130,finish=None,protocol=None) for i in [1,1,2,3,4]]

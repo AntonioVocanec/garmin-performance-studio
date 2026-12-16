@@ -76,11 +76,12 @@
   return weights?.find(v=>v.date<=day&&Date.parse(day)-Date.parse(v.date)<=6*86400000&&v.weightKg>0);
  }
  async function load(){
-   loading=true;failed=false;
+   const retry=failed||weights!==null;
+   loading=true;failed=false;weights=null;
    const start=new Date(Date.parse(d.history.at(-1)?.second??run.second)-6*86400000).toISOString().slice(0,10);
    try{
-    const x=await nutritionApi<{history:Weight[];latest?:Weight;status:string}>('/trends/weight?start='+start+'&end='+run.diary);
-    if(x.status==='unavailable')throw Error();
+    const x=await nutritionApi<{history:Weight[];latest?:Weight;status:string;stale?:boolean}>('/trends/weight?start='+start+'&end='+run.diary+(retry?'&force=true':''));
+    if(x.status==='unavailable'||x.stale)throw Error();
     weights=[...x.history,...(x.latest?[x.latest]:[])].sort((a,b)=>b.date.localeCompare(a.date));
    }catch{failed=true}finally{loading=false}
  }
@@ -122,9 +123,9 @@
  {:else if target}<p><b>Blok {fmt(target.start/1000)} – {fmt(target.end/1000)} km</b> · medijan {pace(target.pace)} uz cilj {pace(target.target)} min/km.</p>
  {:else if local.fatigue && local.fatigue.tested>=2 && !d.overview?.previous}
   <p class="lead"><span class="caption">Tijekom ovog trčanja</span><b>Nema jasnog usporavanja dva kilometra zaredom.</b></p>
- {:else if !local.explanation}<p>Za procjenu usporavanja nedostaju usporedive dionice.</p>
+ {:else if !local.explanation&&!d.overview?.previous}<p>Za procjenu usporavanja nedostaju usporedive dionice.</p>
  {/if}
- {#if usual && local.explanation}
+ {#if usual && local.explanation && !(local.facts && d.overview?.previous)}
   {@const pulse=usual.key==='pulse'}
   {@const direction=pulse?(usual.delta>0?'viši':'niži'):(usual.delta>0?'sporiji':'brži')}
   {@const unit=pulse?'otkucaja/min':'s/km'}
@@ -147,7 +148,8 @@
    <a href="#nutrition-diary" onclick={()=>openDiary(run.diary)}>Provjeri dnevnik za {dateText(run.diary)}</a>
   {:else}
    {#if !d.overview?.previous}<span class="caption">Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g{#if carbBaseline&&carbBaseline.n>=3}{' · '}obično {fmt(carbBaseline.center)} g prije sličnih trčanja{/if}</span>{/if}
-   {#if pastPulse?.delta!=null&&count>=3}
+   {#if pastPulse?.limited}Odabir parova za usporedbu ugljikohidrata i pulsa nije potvrđen.
+   {:else if pastPulse?.delta!=null&&count>=3}
     {#if pastPulse.pattern}
      <b>{pastPulse.pattern.level==='mixed'?'Nema dosljednog obrasca':pastPulse.pattern.level==='repeated'?'Ponavljajući osobni obrazac':'Mogući osobni obrazac'}</b>
      {#if pastPulse.pattern.sign}Uz manji unos UH puls je bio {pastPulse.pattern.sign>0?'viši':'niži'} u {pastPulse.pattern.supporting} od {count} parova. Uzrok nije potvrđen.
@@ -158,7 +160,7 @@
     {:else if support===count}U svim parovima ({count}/{count}) razlika pulsa je zanemariva. To ne potvrđuje uzrok.
     {:else}Usporedbe ({count}) ne pokazuju dosljednu promjenu pulsa uz manji unos. <b>Uzrok ostaje nejasan.</b>{/if}
    {:else}
-    {#if !d.overview?.previous}<b>Još ne znamo jesu li ugljikohidrati povezani s pulsom.</b>{:else}<b>Ugljikohidrati i puls</b>{/if}
+    {#if !d.overview?.previous}<b>Još ne znamo jesu li ugljikohidrati povezani s pulsom.</b>{:else}<b>Ugljikohidrati dan prije i puls</b>{/if}
     <span class="meter"><progress aria-label="Parovi za usporedbu s pulsom" value={count} max="3"></progress>Dostupno je {count} od 3 para</span>
     <span class="caption">{#if !d.overview?.previous}Par · dva slična trčanja, različit unos.{/if}{#if count===2&&pastPulse?.pairs.some(p=>p.delta<-.05)&&pastPulse?.pairs.some(p=>p.delta>.05)}{' '}Uz manji unos puls je jednom bio viši, a jednom niži.{/if}</span>
    {/if}
@@ -233,7 +235,8 @@
    <p>{run.during==null?'Za ovo trčanje još nema unosa. Ako si pio samo vodu, možeš zabilježiti 0 g UH.':'Tijekom trčanja · '+fmt(run.during)+' g UH'}</p>
   {/if}
   {#key input+'-'+outcome}
-   <RunPairEvidence {choice} {d} {openDiary} unit={units[outcome]} available={values.length}/>
+   {#if choice.limited}<p>Odabir neovisnih parova nije potvrđen. Rezultat ne prikazujemo.</p>{:else}
+   <RunPairEvidence {choice} {d} {openDiary} unit={units[outcome]} available={values.length}/>{/if}
   {/key}
   {#if choice.delta!=null}
    {@const up=choice.pairs.filter(p=>p.delta>0).length}
@@ -270,7 +273,7 @@
    {#if input==='two'}{#if run.secondIssue}<small>{dateText(run.second)} · {diaryHelp[run.secondIssue]}</small>{/if}<button class="btn" onclick={()=>openDiary(run.second)}>Dnevnik · {dateText(run.second)}</button>{/if}
   {/if}
   <button class="btn" disabled={loading} onclick={load}>{loading?'Dohvaćam vaganja…':'Provjeri UH po kg'}</button>
-  {#if weights}<small>Koristi se zadnje Garminovo vaganje do dana unosa, najviše 6 dana ranije. {weight(run.diary)?'Vaganje za odabrani unos · '+dateText(weight(run.diary)!.date):'Nema odgovarajućeg vaganja.'}</small>{/if}
+  {#if weights}<small>Ovdje računamo približan unos po kg prema zadnjem vaganju do dana unosa, najviše 6 dana ranije. Za masu prije starta otvori „Provjeri usporedbu i 3 dana prehrane”. {weight(run.diary)?'Vaganje za odabrani unos · '+dateText(weight(run.diary)!.date):'Nema odgovarajućeg vaganja.'}</small>{/if}
   {#if failed}<small role="alert">Garminova vaganja nisu dostupna. Pokušaj ponovno.</small>{/if}
   <details>
    <summary>Pregledaj zapise i dnevnike · {view.length}</summary>

@@ -549,3 +549,43 @@ test('direct comparison distinguishes calendar days, energy and baseline and ret
   await expect(page).toHaveURL(/#run-analysis$/);
   await expect(page.locator('#date')).toHaveValue(day);
 });
+
+test('dated story separates measured splits, reference, earlier food and provisional energy',async({page})=>{
+  const day='2026-10-31';
+  const days=['28','29','30'].map((n,i)=>({day:'2026-10-'+n,carbs:i===2?180:350,kcal:2000,load:0,count:0,issue:null}));
+  const current={day,diary:days[2].day,second:days[1].day,carbs:180,km:8,pulse:139,pace:312,expected:8,measured:8,sleep:420};
+  const overview={days,quality:'ok',weather:[],earlier:{n:0,delta:null,limited:true},previous:{
+    day:current.diary,pace:312,pulse:149,km:8,n:7,lower:7,higher:0,quality:'ok',sleep:390}};
+  const sensor={status:'ok',warnings:[],measured:8,expected:8};
+  const facts={sensor,previousSensor:{...sensor},splits:{matched:7,lower:7,higher:0,continuous:false,firstKm:1,lastKm:8},
+    longRun:{activityId:'21',day:days[0].day,hours:70,bucket:72},previousLong:{activityId:'20',day:days[0].day,hours:46,bucket:48},
+    reference:{n:8,center:200},windows:[],bins:[]};
+  const contrasts=[{key:'carbs',outcome:'pulse',pairs:[],delta:null,limited:true}];
+  await page.route('**/api/analytics/run-local?**',route=>route.fulfill({json:{
+    ok:true,day,activityId:'301',km:[],events:[],revision:0,work:[],duration:1700,facts,
+    diagnostics:{overview,current,history:[],parts:[],work:[],groups:[],contrasts}
+  }}));
+  let provisional=true;
+  await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{ok:true,data:{status:'available',
+    history:days.map(m=>({date:m.day,totalCalories:2200,provisional}))}}}));
+  const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  const card=panel.locator('.diagnostics'),story=card.locator('.story');
+  await expect(story).toContainText('10 bpm niži nego jučer');
+  await expect(story).toContainText('na svih 7 usporedivih');
+  await expect(story).toContainText('iznad uobičajenog');
+  await expect(story).not.toContainText('Od početka dužine');
+  await expect(card.locator('.carbs')).toContainText('nije potvrđen');
+  await card.locator('.method > summary').press('Enter');
+  await page.setViewportSize({width:320,height:820});
+  await expect(card.getByRole('table',{name:'Usporedba uvjeta i sna'})).toBeVisible();
+  expect(await card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
+  await expect(card.locator('.meal').last()).toContainText('Potrošnja nije dostupna');
+  await expect(story).not.toContainText('ispod');
+  provisional=false;
+  await card.getByRole('button',{name:'Ponovi usporedbu s Garminom'}).press('Enter');
+  await expect(story).toContainText('200 kcal ispod');
+  facts.previousSensor.status='check';
+  await page.reload();
+  await expect(story).toContainText('provjeri zapis pulsa');
+  await expect(story).not.toContainText('niži');
+});

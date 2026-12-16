@@ -1,0 +1,221 @@
+"""Paired local split measurements. No route assumptions or data writes."""
+from datetime import date, timedelta
+
+from .health import finite
+from .run_archive import DYNAMICS
+from .run_conditions import MIN_COVERAGE
+from .run_evidence import _diaries
+from .run_patterns import structure
+
+
+LIMITS = dict(DYNAMICS, pace=(90, 900), pulse=(40, 240), head=(-250, 250), ascent=(0, 1000))
+DAY = timedelta(days=1)
+
+
+def _metric(row, key):
+    v = finite(row.get(key))
+    lo, hi = LIMITS[key]
+    return v if v is not None and lo <= v <= hi else None
+
+
+def _distance(run):
+    m = finite(run.get('distanceMeters'))
+    return m / 1000 if m and m > 0 else None
+
+
+def _stopping(row):
+    seconds = finite(row.get('stopped'))
+    return seconds is None or not 0 <= seconds <= 5
+
+
+def _cadence(split, row):
+    """Some archives carry one-foot cadence. Cross-check using m/step and s/km."""
+    value, length, pace = (split[k] for k in ('cadence', 'strideLength', 'pace'))
+    if value is None:
+        return None, False
+    if length and pace and not _stopping(row):
+        estimate = 60000 / (length * pace)
+        if value < 125 and 120 <= value*2 <= 250 and abs(value*2-estimate) <= .07*estimate:
+            return value*2, True
+        if abs(value-estimate) > .2*estimate:
+            return None, False
+    # Without a cross-check there is no safe way to distinguish one foot from both.
+    return (value if value >= 120 else None), False
+
+
+def _measurements(run, data):
+    expected = int(_distance(run) or 0)
+    splits, pauses = {}, set()
+    adjusted = duplicate = False
+    for row in data.get('km', []):
+        i = row.get('km')
+        if type(i) is not int or not 1 <= i <= min(500, expected):
+            continue
+        if i in splits:
+            splits[i] = None
+            duplicate = True
+            continue
+        split = {k:_metric(row,k) for k in LIMITS}
+        if 'coverage' in row and not MIN_COVERAGE <= (finite(row['coverage']) or 0) <= 1:
+            split['pace'] = None
+        if not .9 <= (finite(row.get('pulseCoverage')) or 0) <= 1:
+            split['pulse'] = None
+        if _stopping(row):
+            pauses.add(i)
+        split['cadence'], scaled = _cadence(split, row)
+        adjusted |= scaled
+        splits[i] = split
+    return expected, splits, pauses, adjusted, duplicate
+
+
+def _quality(run, measurements):
+    expected, splits, pauses, _, duplicate = measurements
+    reliable = {i:r for i,r in splits.items() if r and r['pulse'] is not None and r['pace'] is not None}
+    measured = len(reliable)
+    warnings = []
+    summary = _metric({'pulse':run.get('avgHeartRate')},'pulse')
+    if not summary or not _metric({'pace':run.get('paceSecondsPerKm')}, 'pace'):
+        warnings.append('Nedostaje pouzdan prosječni puls ili tempo treninga.')
+    if duplicate:
+        warnings.append('Isti kilometar ima više zapisa. Izostavljen je iz usporedbe.')
+    # Compare against a time-weighted average only for near-whole runs without gaps.
+    meters = finite(run.get('distanceMeters'))
+    if summary and measured == expected and expected >= 4 and meters is not None and meters <= 1000*expected + 200:
+        average = sum(r['pace']*r['pulse'] for r in reliable.values()) / sum(r['pace'] for r in reliable.values())
+        if abs(average-summary) >= 12:
+            warnings.append('Prosjek pulsa na satu razlikuje se od izračuna iz punih kilometara za barem 12 bpm.')
+    aligned = []
+    jump = coincidence = None
+    previous = None
+    for i in sorted(reliable):
+        row = reliable[i]
+        if i in pauses:
+            continue
+        # A first-kilometre warm-up alone is not evidence of an abrupt signal change.
+        if (_intent(run) in ('easy','recovery') and previous == i-1 and i > 2 and jump is None and
+                abs(row['pace']-reliable[previous]['pace']) <= 6 and
+                abs(row['pulse']-reliable[previous]['pulse']) >= 30):
+            jump = i
+        if row['cadence'] is None or abs(row['pulse']-row['cadence']) > 2:
+            aligned.clear()
+        else:
+            if previous != i-1:
+                aligned.clear()
+            aligned.append(row['cadence'])
+            # Constant HR and cadence can coincide by chance. Require a moving pattern.
+            if len(aligned) >= 3 and max(aligned)-min(aligned) >= 5 and coincidence is None:
+                coincidence = i
+        previous = i
+    if jump:
+        warnings.append(f'Na {jump}. km puls se promijenio za barem 30 bpm pri sličnom tempu. Provjeri zapis pulsa.')
+    if coincidence:
+        warnings.append('Puls je pratio promjenu kadence kroz najmanje tri kilometra. Provjeri senzor. Slične vrijednosti same ne dokazuju pogrešku.')
+    status = 'check' if warnings else 'ok'
+    if not expected or not splits:
+        warnings.append('Bez spremljenih punih kilometara nije moguće provjeriti puls po dionicama.')
+        if status == 'ok':
+            status = 'unknown'
+    elif measured < expected:
+        warnings.append(f'Pouzdano izmjeren puls i tempo na {measured} od {expected} punih kilometara.')
+        if status == 'ok':
+            status = 'incomplete'
+    return dict(status=status, warnings=warnings, measured=measured, expected=expected)
+
+
+def sensor(run, data):
+    """Quality screen over kilometre aggregates, not a sensor diagnosis."""
+    return _quality(run, _measurements(run,data))
+
+
+def _intent(run):
+    return (run.get('plan') or {}).get('intent') or 'undecided'
+
+
+def _task_issues(first, second, data, prior_data):
+    warnings = []
+    if first.get('type') != second.get('type'):
+        warnings.append('Vrste trčanja razlikuju se.')
+    a,b = _intent(first), _intent(second)
+    if 'undecided' in (a,b):
+        warnings.append('Namjena jednog ili oba treninga nije utvrđena.')
+    elif a != b:
+        warnings.append('Namjene treninga razlikuju se.')
+    elif a == 'intervals':
+        if not data.get('protocol') or data['protocol'] != prior_data.get('protocol'):
+            warnings.append('Nema potvrđenog zajedničkog rasporeda intervala.')
+    elif a in ('long','tempo'):
+        left, right = structure(first,data), structure(second,prior_data)
+        if (not left or len(left)!=len(right) or
+                any(x.get('kind')!=y.get('kind') or
+                    abs((x.get('targetPace') or x.get('target') or 0)-(y.get('targetPace') or y.get('target') or 0))>5 or
+                    any(x.get(k)!=y.get(k) for k in ('startMeters','endMeters'))
+                    for x,y in zip(left,right))):
+            warnings.append('Nema jednakih potvrđenih blokova treninga.')
+    lengths = [_distance(first), _distance(second)]
+    if not all(lengths):
+        warnings.append('Nedostaje duljina treninga.')
+    elif min(lengths) < .8*max(lengths):
+        warnings.append('Duljine se razlikuju za više od 20 % duljeg treninga.')
+    return warnings
+
+
+def _compare(first, second, data, prior_data, left, right, checks):
+    warnings = _task_issues(first,second,data,prior_data)
+    if any(c['status']=='check' for c in checks):
+        warnings.append('Prije usporedbe pulsa provjeri upozorenja o mjerenjima.')
+    compatible = not warnings
+    if left[3] or right[3]:
+        warnings.append('Za dio kilometara kadenca je procijenjena udvostručenjem zapisa uz provjeru tempa i duljine koraka.')
+    if max(left[0],right[0])>500:
+        warnings.append('Prikaz je ograničen na prvih 500 punih kilometara.')
+    if abs((date.fromisoformat(first['date'])-date.fromisoformat(second['date'])).days)<3:
+        warnings.append('Dio prehrambenih dnevnika zajednički je za oba trčanja.' if first['date']!=second['date']
+                        else 'Oba treninga su istog dana i imaju iste prethodne dnevnike.')
+    rows, matched = [], []
+    for i in range(1,1+min(500,max(left[0],right[0]))):
+        a,b = left[1].get(i),right[1].get(i)
+        comparable = (compatible and i not in left[2] and i not in right[2]
+                      and all(x and x['pulse'] is not None and x['pace'] is not None for x in (a,b))
+                      and abs(a['pace']-b['pace'])<=6)
+        rows.append(dict(km=i,first=a,second=b,comparable=comparable))
+        if comparable:
+            matched.append((i,a['pulse']-b['pulse']))
+    return dict(km=rows, matched=len(matched), lower=sum(v<0 for _,v in matched),
+                higher=sum(v>0 for _,v in matched), firstKm=matched[0][0] if matched else None,
+                lastKm=matched[-1][0] if matched else None,
+                continuous=bool(matched and len(matched)==min(left[0],right[0])),warnings=warnings)
+
+
+def compare_splits(first, second, data, prior_data):
+    a,b = _measurements(first,data), _measurements(second,prior_data)
+    return _compare(first,second,data,prior_data,a,b,(_quality(first,a),_quality(second,b)))
+
+
+def _side(db,run,measurements,check):
+    count,splits,_,_,_ = measurements
+    first,last = splits.get(1), splits.get(count)
+    change = None
+    if count>=2 and first and last:
+        change = {k:(last[k]-first[k] if None not in (first[k],last[k]) else None) for k in LIMITS}
+    end = date.fromisoformat(run['date'])
+    diaries = _diaries(db,end-DAY,end)
+    food = []
+    for offset in (3,2,1):
+        day = str(end-offset*DAY)
+        record = diaries.get(day,{})
+        ready = record.get('entries') and record.get('complete') and not record.get('estimated')
+        food.append(dict(day=day,carbs=finite(record.get('carbs')) if ready else None,
+                         kcal=finite(record.get('kcal')) if ready else None))
+    return dict(day=run['date'],activityId=str(run['id']),intent=_intent(run),km=_distance(run),
+                pace=_metric({'pace':run.get('paceSecondsPerKm')},'pace'),
+                pulse=_metric({'pulse':run.get('avgHeartRate')},'pulse'),sensor=check,food=food,change=change)
+
+
+def duel(db, first, second, store):
+    if str(first['id'])==str(second['id']):
+        raise ValueError('Odaberi dva različita treninga.')
+    data, prior_data = store.read(first), store.read(second)
+    a,b = _measurements(first,data), _measurements(second,prior_data)
+    checks = _quality(first,a),_quality(second,b)
+    return dict(ok=True,first=_side(db,first,a,checks[0]),second=_side(db,second,b,checks[1]),
+                **_compare(first,second,data,prior_data,a,b,checks))

@@ -1,4 +1,8 @@
 <script lang="ts">
+ import {untrack} from 'svelte';
+ import RunMass from './RunMass.svelte';
+ import RunRecoveryWindow from './RunRecoveryWindow.svelte';
+ import {runStory} from '../lib/runStory';
  import {zagrebToday} from '../lib/api';
  import {numberText as fmt,hoursMinutes} from '../lib/analyticsApi';
  import {nutritionApi} from '../lib/nutritionApi';
@@ -32,21 +36,42 @@
  const last=$derived(meals.at(-1)?.carbs);
  const both=$derived(last!=null&&before!=null);
  let loading=$state(false),totals=$state<Record<string,number>|null>(null);
+ const facts=$derived(local.facts);
+ const story=$derived(runStory(local,zagrebToday(),totals));
+ let request:AbortController|undefined;
+ $effect(()=>{
+  const automatic=facts&&today&&prev&&meals.at(-1)?.kcal!=null;
+  void local.activityId;
+  totals=null;
+  loading=false;
+  if(automatic)untrack(()=>void compareEnergy());
+  return ()=>request?.abort();
+ });
  async function compareEnergy(){
   if(loading)return;
+  const controller=request=new AbortController();
   loading=true;
   const result:Record<string,number>={};
   try{
-   const data=await nutritionApi<{status:string;history:{date:string;totalCalories:N;provisional:boolean}[]}>('/trends/expenditure?start='+meals[0].day+'&end='+now.diary);
+   const data=await nutritionApi<{status:string;history:{date:string;totalCalories:N;provisional:boolean;stale?:boolean}[]}>('/trends/expenditure?start='+meals[0].day+'&end='+now.diary,'GET',undefined,controller.signal);
    for(const r of data.history){
-    if(r.provisional===false&&r.totalCalories!=null&&r.totalCalories>0&&Number.isFinite(r.totalCalories))result[r.date]=r.totalCalories;
+    if(!r.stale&&r.provisional===false&&r.totalCalories!=null&&r.totalCalories>0&&Number.isFinite(r.totalCalories))result[r.date]=r.totalCalories;
    }
   }catch{ /* The food log remains available offline. */ }
-  finally{totals=result;loading=false}
+  finally{if(!controller.signal.aborted){totals=result;loading=false}}
  }
 </script>
 
-{#if prev&&delta!=null}
+{#if prev&&story}
+ <div class="yesterday story">
+  <strong>{story.headline||'Za usporedbu provjeri datum i podatke trčanja.'}</strong>
+  {#if story.course}<p>{story.course}</p>{/if}
+  {#if story.history}<p class="reference">{story.history}</p>{/if}
+  {#if story.weather}<p>{story.weather}</p>{/if}
+  {#if story.context}<p>{story.context}</p>{/if}
+  {#if story.caution}<p class="caution">{story.caution}</p>{/if}
+ </div>
+{:else if prev&&delta!=null}
  <div class="yesterday">
   <strong>{today?'Danas':dateText(now.day)} {similar?'pri sličnom tempu':'pri različitom tempu'} puls je bio
    {Math.abs(delta)<.05?'jednak kao':fmt(Math.abs(delta))+'\u00a0bpm '+(delta<0?'niži':'viši')+' nego'} {today?'jučer':dateText(prev.day)}{today?'.':''}</strong>
@@ -63,27 +88,52 @@
   {:else}<p>Za usporedbu prehrane nedostaje potpun dnevnik.</p>{/if}
  </div>
 {/if}
+{#if facts&&!prev&&facts.sensor.status==='check'}<p class="attention">Provjeri zapis pulsa prije tumačenja rezultata.</p>{/if}
 {#if reason}<p class="attention">{reason}</p>{/if}
 <details class="method">
  <summary>Provjeri usporedbu i 3 dana prehrane<span aria-hidden="true"></span></summary>
  {#if prev}
   <b>Trčanja i uvjeti</b>
-  <p>Uspoređujemo istu vrstu i namjenu trčanja uz razliku duljine do 20 %. Kilometre istog rednog broja uspoređujemo ako se tempo razlikuje do 6 s/km, pokrivenost pulsa je barem 90 % i stajanje traje do 5 s. Rute mogu biti različite.</p>
-  <div class="matrix">
-   <span></span><b>{short(now.day)}</b><b>{short(prev.day)}</b>
-   <span>Temperatura</span><span>{value(now.temp,' °C')}</span><span>{value(prev.temp,' °C')}</span>
-   <span>Vlaga</span><span>{value(now.humidity,' %')}</span><span>{value(prev.humidity,' %')}</span>
-   <span>Vjetar (km/h)</span><span>{value(now.head)}</span><span>{value(prev.head)}</span>
-   <span>San</span><span>{sleep(now.sleep)}</span><span>{sleep(prev.sleep)}</span>
-  </div>
+  {#if facts}
+   <div class="versus">
+    {#each [now,prev] as r}
+     <span>{label(r.day)}</span><b>{value(r.pulse)} bpm</b><span>{pace(r.pace)} min/km</span><span>{fmt(r.km!,2)} km</span>
+    {/each}
+   </div>
+  {/if}
+  <p>Uspoređujemo istu vrstu i namjenu trčanja uz razliku duljine do 20 %. Kilometre istog rednog broja uspoređujemo ako se tempo razlikuje do 6 s/km, pokrivenost dionice je barem 95 %, pulsa barem 90 %, a stajanje traje do 5 s. Rute mogu biti različite.</p>
+  <table class="matrix" aria-label="Usporedba uvjeta i sna">
+   <thead><tr><th scope="col">Uvjeti</th><th scope="col">{short(now.day)}</th><th scope="col">{short(prev.day)}</th></tr></thead>
+   <tbody>
+    <tr><th scope="row">Temperatura</th><td>{value(now.temp,' °C')}</td><td>{value(prev.temp,' °C')}</td></tr>
+    <tr><th scope="row">Vlaga</th><td>{value(now.humidity,' %')}</td><td>{value(prev.humidity,' %')}</td></tr>
+    <tr><th scope="row">Vjetar (km/h)</th><td>{value(now.head)}</td><td>{value(prev.head)}</td></tr>
+    <tr><th scope="row">San</th><td>{sleep(now.sleep)}</td><td>{sleep(prev.sleep)}</td></tr>
+   </tbody>
+  </table>
   <small>Vjetar je medijan procjena po kilometrima. Minus znači vjetar u leđa. Crtica označava podatak koji nedostaje.</small>
  {/if}
- {#if pulse&&pulse!==usual}
+ {#if facts}
+  {#each [facts.sensor,facts.previousSensor] as sensor,i}
+   {#if sensor}
+    <p class:attention={sensor.status!=='ok'}>{short(i?prev!.day:now.day)} · Puls i tempo · {sensor.measured}/{sensor.expected} km. {sensor.warnings.join(' ')}</p>
+   {/if}
+  {/each}
+  {#if prev}
+   <small>Razliku tempa manju od 1 s/km opisujemo kao praktički jednak tempo. Procjene vjetra razlikuju se za manje od 1 km/h kad ih opisujemo kao slične.</small>
+   {#each [usual,local.explanation?.other] as ref}
+    {#if ref}
+     <p>{ref.key==='pulse'?'Puls pri sličnom tempu':'Tempo pri sličnom pulsu'} · medijan {ref.key==='pulse'?fmt(ref.center)+' bpm':pace(ref.center)+' min/km'} ({ref.n} datuma). Razlika · {diff(ref.delta)} {ref.key==='pulse'?'bpm':'s/km'}.</p>
+    {/if}
+   {/each}
+  {/if}
+ {:else if pulse&&pulse!==usual}
   <p>U odnosu na {pulse.n} ranijih datuma pri sličnom tempu · {diff(pulse.delta)} bpm. Osobni medijan je {fmt(pulse.center)} bpm.</p>
  {/if}
- <b>Provjera usporedbe</b>
+ <b>Provjera usporedbe{usual?' · '+(usual.key==='pace'?'tempo':'puls'):''}</b>
  <p>{usual?.stable===true?'Zaključak prema uobičajenom ostaje isti kad redom izostavimo po jedan raniji datum.':usual?.stable===false?'Bez jednog ranijeg datuma mijenja se smjer ili važnost razlike.':'Za provjeru osjetljivosti trebaju barem četiri usporediva ranija datuma.'}</p>
- <small>Puls je dovoljno pokriven na {now.measured} od {now.expected} punih kilometara odabranog trčanja. To ne potvrđuje točnost senzora.</small>
+ <small>{#if !facts}Puls je dovoljno pokriven na {now.measured} od {now.expected} punih kilometara odabranog trčanja. {/if}Pokrivenost pulsa ne potvrđuje točnost senzora.</small>
+ {#if facts}<RunRecoveryWindow {facts} {intent}/>{/if}
  <b>Tri dana prije trčanja</b>
  {#each meals as m}
   {@const spent=totals?.[m.day]}
@@ -98,23 +148,30 @@
    </div>
   </div>
  {/each}
+ {#if facts?.reference.center!=null}
+  <small>Uobičajeni unos · medijan {fmt(facts.reference.center)} g UH ({facts.reference.n} potpunih dnevnika u 28 dana prije ta tri dana). Za isticanje tražimo barem 7 dnevnika te dva dana s unosom barem 15 % i 30 g iznad medijana.</small>
+ {/if}
  {#if prev}<p>Datumi {short(meals[0].day)} i {short(meals[1].day)} zajednički su trodnevnim razdobljima prije oba trčanja. Dnevnik obuhvaća cijeli dan.</p>{/if}
  {#if meals.some(m=>m.kcal!=null)}
   <button class="btn" onclick={compareEnergy} aria-disabled={loading}>{loading?'Dohvaćam potrošnju…':totals?'Ponovi usporedbu s Garminom':'Usporedi unos s potrošnjom'}</button>
   {#if totals}<small role="status">{Object.keys(totals).length?'Razlika je unos umanjen za Garminovu procjenu ukupne potrošnje. Ne pokazuje zalihe glikogena.':'Nema dostupnih procjena potrošnje. Pokušaj ponovno.'}</small>{/if}
  {/if}
+ {#if facts}<RunMass {local}/>{/if}
  <b>Što je s unosom dva i tri dana ranije?</b>
- <p>{#if lag.delta==null}Odabrano je {lag.n} od 3 potrebna para. Još ne možemo procijeniti povezanost s pulsom.
+ <p>{#if lag.limited}Odabir neovisnih parova nije potvrđen. Rezultat ne prikazujemo.
+ {:else if lag.delta==null}Odabrano je {lag.n} od 3 potrebna para. Još ne možemo procijeniti povezanost s pulsom.
  {:else}Uz veći raniji unos razlika pulsa je {diff(lag.delta)} bpm (medijan). Niži u {lag.lower}, viši u {lag.higher} od {lag.n} parova. To ne dokazuje odgođeni učinak.{/if}</p>
- <small>Uspoređujemo ranija trčanja bez preklapanja dnevnika. Prednost dajemo najsličnijim parovima. Zbroj UH dva i tri dana prije mora se razlikovati za barem 60 g i 15 % većeg unosa. Dan prije dopuštamo razliku do 30 g UH i 30 u opterećenju, a u tempu do 6 s/km.</small>
+ <small>Uspoređujemo ranija trčanja bez preklapanja dnevnika. Tražimo najveći broj neovisnih parova pa najmanje ukupno odstupanje. Zbroj UH dva i tri dana prije mora se razlikovati za barem 60 g i 15 % većeg unosa. Dan prije dopuštamo razliku do 30 g UH i 30 u opterećenju, a u tempu do 6 s/km.</small>
 </details>
 <style>
  .yesterday,.method{font-variant-numeric:tabular-nums;line-height:1.45}
  strong{display:block;font-size:1.06rem;line-height:1.4;text-wrap:pretty}
- .versus,.matrix{display:grid;align-items:center;gap:.45rem .7rem;padding:.65rem 0;grid-template-columns:repeat(4,auto);justify-content:space-between;color:var(--muted);font-size:.88rem}
- .matrix{grid-template-columns:1.2fr 1fr 1fr;text-align:right}
- .matrix span:nth-child(3n+1){text-align:left}
- .versus b,.matrix b,b{color:var(--text)}
+ .versus{display:grid;align-items:center;gap:.45rem .7rem;padding:.65rem 0;grid-template-columns:repeat(4,auto);justify-content:space-between;color:var(--muted);font-size:.88rem}
+ .matrix{min-width:0;border-collapse:collapse;width:100%;font-size:.86rem;color:var(--muted)}
+ .matrix td,.matrix th{white-space:normal;text-align:right;padding:.3rem .1rem;font:inherit;letter-spacing:normal;text-transform:none}
+ .matrix thead th{font-weight:650}
+ .matrix th:first-child{text-align:left}
+ .versus b,.matrix th,b{color:var(--text)}
  .versus b:first-of-type{color:var(--cyan)}
  .versus,.meal,.matrix{border-bottom:1px solid var(--line)}
  .attention{color:#ffd394;font-size:.9rem}
@@ -128,7 +185,9 @@
  button{white-space:normal;margin-top:.6rem;max-width:100%}
  small{display:block;color:var(--muted);font-size:.87rem;margin:.35rem 0}
  .method>b{display:block;margin-top:.8rem}
- .yesterday{container-type:inline-size}
+ .story p{margin:.65rem 0;text-wrap:pretty}
+ .story .caution{color:var(--muted);font-size:.94rem}
+ .yesterday,.method{container-type:inline-size}
  @container (max-width: 355px){
   .versus{grid-template-columns:1fr 1fr;text-align:right;gap:.12rem .45rem}
   .versus>*:nth-child(odd){text-align:left}

@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from statistics import median
 
 from .health import finite
+from .run_pairing import choose_pairs
 from .run_patterns import valid_pair, headwind, pulse_quality
 
 DAY = timedelta(days=1)
@@ -53,16 +54,14 @@ def conditions(rows):
                 pace, load = abs(a['pace']-b['pace']), abs(a['load']-b['load'])
                 if pace <= 6 and load <= 30 and abs(a[key]-b[key]) >= gap:
                     low, high = (a,b) if a[key]<b[key] else (b,a)
-                    candidates.append((pace/6 + load/30, low, high))
-        used, pairs = set(), []
-        for _, low, high in sorted(candidates, key=lambda x:x[0]):
-            if low['day'] in used or high['day'] in used:
-                continue
-            used.update([low['day'], high['day']])
-            pairs.append(high['pulse']-low['pulse'])
+                    candidates.append((pace/6 + load/30, (low['day'],), (high['day'],),
+                                       high['pulse']-low['pulse']))
+        pairs, exact = choose_pairs(candidates)
         result.append(dict(key=key, gap=gap, n=len(pairs), known=len(known),
                            delta=median(pairs) if len(pairs)>=3 else None,
                            up=sum(v>0 for v in pairs), down=sum(v<0 for v in pairs)))
+        if not exact:
+            result[-1]['limited'] = True
     return result
 
 
@@ -100,7 +99,7 @@ def earlier_intake(rows, end, food, diary_issue):
     for row in rows:
         day = date.fromisoformat(row['day'])
         days = {str(day-i*DAY) for i in (1,2,3)}
-        if (row['carbs'] is None or row['load'] is None or quality(row)!='ok'
+        if (day>=end or row['carbs'] is None or row['load'] is None or quality(row)!='ok'
                 or days & reserved or any(diary_issue(food,d) for d in days)):
             continue
         earlier = sum(food[d]['carbs'] for d in days if d!=row['diary'])
@@ -111,12 +110,10 @@ def earlier_intake(rows, end, food, diary_issue):
             (lo,x,dx),(hi,y,dy) = sorted((a,b),key=lambda t:t[0])
             pace, load, carbs = (abs(x[k]-y[k]) for k in ('pace','load','carbs'))
             if not dx & dy and hi-lo>=max(60,hi*.15) and pace<=6 and load<=30 and carbs<=30:
-                matches.append((pace/6+load/30+carbs/30,dx|dy,y['pulse']-x['pulse']))
-    values = []
-    for _, days, delta in sorted(matches,key=lambda t:t[0]):
-        if not days & reserved:
-            reserved.update(days)
-            values.append(delta)
+                matches.append((pace/6+load/30+carbs/30,dx,dy,y['pulse']-x['pulse']))
+    values, exact = choose_pairs(matches)
+    if not exact:
+        return dict(n=0,delta=None,lower=0,higher=0,limited=True)
     return dict(n=len(values),delta=median(values) if len(values)>=3 else None,
                 lower=sum(v<0 for v in values),higher=sum(v>0 for v in values))
 

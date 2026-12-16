@@ -6,6 +6,7 @@ from statistics import median
 from .health import finite
 from .run_patterns import same_task, valid_pair
 from . import run_comparison as comparison
+from .run_pairing import choose_pairs
 from .run_evidence import _diaries
 from .training import daily_loads
 
@@ -135,19 +136,21 @@ def observation(run, data, food, loads, store):
         f = fatigue(run,data) or {}
         finish = (f.get('finish') or {}).get('pace')
         onset = (f.get('event') or {}).get('start') if f.get('structured') else None
-    return dict(day=run['date'],diary=d1,second=d2,carbs=one,two=one+two if None not in (one,two) else None,
+    return dict(activityId=str(run['id']),day=run['date'],diary=d1,second=d2,carbs=one,two=one+two if None not in (one,two) else None,
                 diaryIssue=diary_issue(food,d1),secondIssue=diary_issue(food,d2),
                 during=sum(e['carbs'] for e in events) if events else None,load=loads.get(d1,{}).get('load'),
                 pace=pace,pulse=pulse,onset=onset,finish=finish)
 
 
-def match_pairs(rows, current, key, outcome):
+def match_pairs(rows, current, key, outcome, *, status=None):
     # The furthest gate reached with any candidate explains an unpaired date.
     gates = ('alone', 'gap', 'paceGap', 'loadGap', 'overlap', 'taken')
     choices, eligible, omitted, progress = [], [], {}, {}
     reserved = {current['day'], current['diary']} if current and key == 'two' else set()
     for row in rows:
         day = row['day']
+        if current and day >= current['day']:
+            continue
         missing = next((field for field in (key, outcome, 'load', 'pace') if row[field] is None), None)
         if missing:
             omitted[day] = missing
@@ -176,15 +179,19 @@ def match_pairs(rows, current, key, outcome):
                 gate = 4
             else:
                 gate = 5
-                choices.append((pace/6 + load/30, lo, hi, days))
+                left = (lo['day'],lo['diary']) if key=='two' else (lo['day'],)
+                right = (hi['day'],hi['diary']) if key=='two' else (hi['day'],)
+                choices.append((pace/6 + load/30, left, right, (lo,hi)))
             for day in (a['day'], b['day']):
                 progress[day] = max(progress[day], gate)
 
     pairs = []
-    for _, lo, hi, days in sorted(choices, key=lambda x:x[0]):
-        if reserved.intersection(days):
-            continue
-        reserved.update(days)
+    matches, exact = choose_pairs(choices)
+    if not exact:
+        if status is not None:
+            status['limited'] = True
+        return [], omitted
+    for lo, hi in matches:
         for day in (lo['day'],hi['day']):
             progress.pop(day, None)
         pairs.append(dict(low=lo['day'], high=hi['day'], delta=lo[outcome]-hi[outcome]))
@@ -205,16 +212,20 @@ def contrasts(rows, current=None, end=None):
         split = str(end - 90*DAY)
     for key in ('carbs','two','during'):
         for outcome in ('pulse','finish','onset'):
-            pairs, omitted = match_pairs(rows, current, key, outcome)
+            status = {}
+            pairs, omitted = match_pairs(rows, current, key, outcome, status=status)
             item = dict(key=key, outcome=outcome, pairs=pairs, omitted=omitted,
                         delta=middle(r['delta'] for r in pairs) if len(pairs)>=3 else None)
             if end:
                 # The first recent two-day diary shares a day with the older window.
                 windows = ([r for r in rows if r['day'] < split],
                            [r for r in rows if r['day'] >= split and (key!='two' or r['day']!=split)])
-                grouped = [match_pairs(w,current,key,outcome)[0] for w in windows]
-                item['periods'] = [period_summary(p) for p in grouped]
-                item['pattern'] = comparison.pattern(item, {r['day']:r for r in rows}, grouped)
+                grouped = [match_pairs(w,current,key,outcome,status=status)[0] for w in windows]
+                if not status:
+                    item['periods'] = [period_summary(p) for p in grouped]
+                    item['pattern'] = comparison.pattern(item, {r['day']:r for r in rows}, grouped)
+            if status:
+                item.update(limited=True, pairs=[], delta=None, omitted={})
             result.append(item)
     return result
 
@@ -287,5 +298,7 @@ def report(db, run, history, store, *, inputs=None):
             previous_data = prior
     rows = sorted(past.values(),key=lambda x:x['day'],reverse=True)
     overview = comparison.overview(end,run,current,past.get(current['diary']),data,previous_data,food,loads,rows,diary_issue)
+    items = contrasts(rows,current,end)
+    limited = any(r.get('limited') for r in [*items,*overview['weather'],overview['earlier']])
     return dict(parts=parts,work=work,groups=series_summary(work),current=current,overview=overview,
-                history=rows,excluded=excluded,contrasts=contrasts(rows,current,end))
+                history=rows,excluded=excluded,contrasts=items,pairingLimited=limited)

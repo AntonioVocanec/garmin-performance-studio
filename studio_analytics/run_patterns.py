@@ -243,7 +243,7 @@ def revision_id(revision):
     return sha256(str(revision).encode()).hexdigest()
 
 
-def evaluations(db,folder,day,plan):
+def evaluations(db,folder,day,plan,store=None):
     try:
         state=read_state(folder,'expectations.json')
     except (OSError,ValueError,TypeError,AttributeError):
@@ -294,6 +294,11 @@ def evaluations(db,folder,day,plan):
             continue
         r=candidates[0]
         check.update(actual=r['date'])
+        if store:
+            from .run_duel import sensor
+            if sensor(dict(r,plan={'intent':p['intent']}),store.read(r))['status']=='check':
+                check.update(status='missing')
+                continue
         if valid_pair(r['paceSecondsPerKm'],r['avgHeartRate']):
             check.update(status='linked' if explicit else 'unique',
                          pace=r['paceSecondsPerKm']-p['pace'],pulse=r['avgHeartRate']-p['pulse'])

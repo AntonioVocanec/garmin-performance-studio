@@ -78,6 +78,29 @@ class RunEvidenceTests(unittest.TestCase):
     def report(self, days=28, treadmill=False):
         return run_evidence(self.db, self.day, '1', days, self.day, treadmill)
 
+    def test_indoor_long_run_counts_towards_recovery_but_is_not_an_outdoor_peer(self):
+        from contextlib import nullcontext
+        from studio_analytics.run_performance import register_performance
+        self.activity(0, '111')
+        self.activity(2, '222', kind='treadmill_running', km=20, plan='Long Run')
+        for n in range(6):
+            self.db.execute("INSERT INTO analytics_activity_coverage VALUES (?,1,?)", (self.when(n), STAMP))
+        self.readonly()
+        app = FastAPI()
+        register_performance(app, SimpleNamespace(iso_today=lambda:self.day,
+                             archive_connection=lambda:nullcontext(self.db)), None)
+        with TestClient(app) as client:
+            response = client.get('/run-local', params=dict(day=self.when(0), activityId='111'))
+            self.assertEqual(response.status_code, 200)
+            result = response.json()
+            self.assertEqual(result['facts']['longRun']['hours'], 47)
+            self.assertEqual(result['facts']['longRun']['bucket'], 48)
+            self.assertFalse(result['diagnostics']['history'])
+            params = dict(day=self.when(0), activityId='111', otherId='222', otherDay=self.when(2))
+            self.assertEqual(client.get('/run-duel', params=params).status_code, 404)
+            params['otherId'] = '111'
+            self.assertEqual(client.get('/run-duel', params=params).status_code, 422)
+
     def test_calendar_boundaries_multiple_runs_and_activity_identity(self):
         self.activity(0, '1')
         self.activity(0, '2')  # Today's other run must not become a reference.

@@ -99,6 +99,7 @@
  const ordered=$derived(weatherFirst?[...rows].sort((a,b)=>Number(b.weather)-Number(a.weather)):rows);
  let proof=$state(false),laps=$state(false);
 </script>
+{#snippet standout()}
 <div class="standout">
  {#if highlighted.length}
   <strong>Što odskače?</strong> {highlighted.map(r=>r.note).join(' ')}
@@ -109,6 +110,8 @@
   {rows.some(r=>r.value.includes('obično'))?'U podacima koje možemo usporediti nema većih odstupanja.':'Za usporedbu oporavka i uvjeta još nema dovoljno podataka.'}
  {/if}
 </div>
+{/snippet}
+{#if !local.facts||!local.diagnostics?.overview?.previous}{@render standout()}{/if}
 {@render children()}
 <div class="more">
  {#if preferred&&!(preferred==='Dionice'&&!order.includes('laps'))}<small>Prvo prema tvojim ocjenama · {preferred}</small>{/if}
@@ -119,6 +122,7 @@
      {#if loading.length&&!open}<span class="load">Prije starta · {loading.map(x=>x.hours+'\u00a0h '+(x.load==null?'—':fmt(x.load))).join(' · ')}</span>{/if}
     </span> <span aria-hidden="true">{open?'−':'+'}</span></button>
     {#if open}
+     {#if local.facts&&local.diagnostics?.overview?.previous}{@render standout()}{/if}
      {#if hard}
       <div class="evidence-note">
        <b>Što se podudara s {main?.key==='pulse'?'višim pulsom':'sporijim tempom'}?</b>
@@ -142,11 +146,11 @@
        <b>Puls i vremenski uvjeti</b>
        {#each local.diagnostics.overview.weather as item}
         <p>{{temp:'Viša temperatura',humidity:'Veća vlaga',head:'Jači čeoni vjetar'}[item.key]} · prag za par ≥ {item.gap} {{temp:'°C',humidity:'postotnih bodova',head:'km/h'}[item.key]}
-        <br/>{#if item.delta!=null}
+        <br/>{#if item.limited}Odabir neovisnih parova nije potvrđen.{:else if item.delta!=null}
          Medijan razlike pulsa · {item.delta>0?'+':''}{fmt(item.delta)} bpm. Viši u {item.up}, niži u {item.down} od {item.n} parova.
         {:else}Odabrano {item.n} od 3 para · raniji datumi s mjerenjem · {item.known}.{/if}</p>
        {/each}
-       <small>Za svaki uvjet zasebno uparujemo sva ranija slična trčanja s dovoljno mjerenja pulsa uz razliku tempa do 6 s/km i opterećenja dan prije do 30. Prvo biramo najsličnije parove. Svaki datum koristimo jednom po uvjetu. Drugi čimbenici mogu se razlikovati.</small>
+       <small>Za svaki uvjet zasebno uparujemo sva ranija slična trčanja s dovoljno mjerenja pulsa uz razliku tempa do 6 s/km i opterećenja dan prije do 30. Prvo tražimo najveći broj neovisnih parova. Među tim skupovima biramo ukupno najsličnije parove. Svaki datum koristimo jednom po uvjetu. Drugi čimbenici mogu se razlikovati.</small>
       </div>
      {/if}
      <small>San, varijabilnost pulsa (HRV) i puls u mirovanju uspoređujemo s osobnim rasponom iz prethodnih 28 dana.

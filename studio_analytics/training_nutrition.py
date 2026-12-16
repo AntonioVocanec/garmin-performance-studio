@@ -211,31 +211,33 @@ def context_contrast(current, references):
     return result
 
 
-def preceding_load(anchor, activities, coverage):
+def activity_start(row):
+    local = ZoneInfo('Europe/Zagreb')
+    raw = row.get('startedAt')
+    if not isinstance(raw, str) or len(raw) < 16 or raw[:10] != row['date']:
+        return None
+    try:
+        value = datetime.fromisoformat(raw)
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=local)
+            if value.utcoffset() != value.replace(fold=1).utcoffset():
+                return None
+        return value.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return None
+
+
+def preceding_load(anchor, activities, coverage, *, windows=(24, 48, 72)):
     """Count activity starts in elapsed hours, never a partial archive as rest."""
     local = ZoneInfo('Europe/Zagreb')
 
-    def start(row):
-        raw = row.get('startedAt')
-        if not isinstance(raw, str) or len(raw) < 16 or raw[:10] != row['date']:
-            return None
-        try:
-            value = datetime.fromisoformat(raw)
-            if value.tzinfo is None:
-                value = value.replace(tzinfo=local)
-                if value.utcoffset() != value.replace(fold=1).utcoffset():
-                    return None
-            return value.astimezone(UTC)
-        except (ValueError, OverflowError):
-            return None
-
-    end = start(anchor)
+    end = activity_start(anchor)
     if end is None:
         return []
-    entries = [(row, start(row)) for row in activities
+    entries = [(row, activity_start(row)) for row in activities
                if not row['isSauna'] and str(row['id']) != str(anchor['id'])]
     result = []
-    for hours in (24, 48, 72):
+    for hours in windows:
         begin = end - timedelta(hours=hours)
         first = begin.astimezone(local).date()
         last = end.astimezone(local).date()

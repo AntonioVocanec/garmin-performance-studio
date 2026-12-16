@@ -176,10 +176,12 @@ def summarize(run, data):
     f=fatigue(run,data,profile=True) or {}
     work=data.get('work',[]) if intent=='intervals' else []
     easy=data.get('easy',[])
-    steady=bool(intent in ('easy','recovery') and run['type']=='running' and km>=2
+    from .run_duel import sensor
+    suspect=sensor(run,data)['status']=='check'
+    steady=bool(not suspect and intent in ('easy','recovery') and run['type']=='running' and km>=2
                 and pace and 120<=pace<=720 and pulse and 40<=pulse<=240)
     return dict(date=run['date'],id=str(run['id']),name=run['name'],type=run['type'],intent=intent,km=km,
-                pace=pace,pulse=pulse,steady=steady,stored=len(data.get('km',[])),
+                pace=pace,pulse=pulse,steady=steady,sensorCheck=suspect,stored=len(data.get('km',[])),
                 duration=run.get('durationSeconds'),head=patterns.headwind(data,km,absolute=True),
                 changes=patterns.interval_shifts(data) if work else f.get('changes',[]),
                 climb=run['elevationGain']/km if km and run['elevationGain'] is not None else None,
@@ -212,6 +214,10 @@ def preparation(db,day,runs,future=False,store=None):
     def similar(r):
         if r['plan'].get('status')=='inferred':
             return False
+        if store:
+            from .run_duel import sensor
+            if sensor(r,store.read(r))['status']=='check':
+                return False
         if intent not in ('long','tempo'):
             return True
         old=patterns.structure(r,store.read(r) if store else None)
@@ -302,15 +308,19 @@ def register_performance(router,core,sections):
                         or request.headers.get('content-type','').partition(';')[0].strip().lower()!='application/json'):
             raise HTTPException(403,'Otvori iz ove aplikacije.')
 
-    def outdoor(db,start,day):
+    def all_runs(db,start,day):
         rows=[r for r in read_activities(db,start,day) if r['isRun'] and not r['isSauna']]
         annotate_runs(db,rows,start,day)
-        return [r for r in rows if r['type'] in OUTDOOR]
+        return rows
+
+    def outdoor(db,start,day):
+        return [r for r in all_runs(db,start,day) if r['type'] in OUTDOOR]
 
     def selected(response,day,key,request=None,explain=False):
         check(response,day,request)
         with core.archive_connection() as db:
-            rows=outdoor(db,day-180*DAY,day)
+            context=all_runs(db,day-180*DAY,day)
+            rows=[r for r in context if r['type'] in OUTDOOR]
             run=next((r for r in rows if r['date']==str(day) and str(r['id'])==key),None)
             if explain and run and db is not None:
                 from .run_diagnostics import report
@@ -318,10 +328,15 @@ def register_performance(router,core,sections):
                 from .training import daily_loads
                 inputs = (_diaries(db,day-181*DAY,day), daily_loads(db,day-181*DAY,day-DAY))
                 snapshot = _RunSnapshot(store)
-                run['diagnostics']=report(db,run,rows,snapshot,inputs=inputs)
+                from .run_context_window import evidence, screen
+                trusted, skipped = screen(run, rows, snapshot)
+                run['diagnostics']=report(db,run,trusted,snapshot,inputs=inputs)
+                run['diagnostics']['excluded'].extend(skipped)
+                facts=evidence(db,run,context,snapshot,run['diagnostics'],inputs[0])
                 readiness={}
-                run['explanation']=patterns.insight(db,run,rows,snapshot,inputs=inputs,readiness=readiness)
-                run['localDetail']=dict(detail(run,snapshot),readiness=readiness)
+                run['explanation']=(None if facts['sensor']['status']=='check' else
+                                    patterns.insight(db,run,trusted,snapshot,inputs=inputs,readiness=readiness))
+                run['localDetail']=dict(detail(run,snapshot),readiness=readiness,facts=facts)
         if not run:
             raise HTTPException(404,'Trčanje nije pronađeno.')
         return run
@@ -337,11 +352,15 @@ def register_performance(router,core,sections):
             if not db.in_transaction:
                 db.execute('BEGIN')
             runs=outdoor(db,first-365*DAY,day)
-            plan=preparation(db,day,[r for r in runs if r['date']>=str(day-364*DAY)],store=store)
+            snapshot=_RunSnapshot(store)
+            plan=preparation(db,day,[r for r in runs if r['date']>=str(day-364*DAY)],store=snapshot)
             diaries=_diaries(db,start,day)
-            saved=patterns.evaluations(db,store.folder,day,plan)
+            saved=patterns.evaluations(db,store.folder,day,plan,snapshot)
         ids=set(plan.pop('sources')) if plan else set()
-        rows=[summarize(r,store.read(r)) for r in runs if r['date']>=str(start) or str(r['id']) in ids]
+        # A flagged recording remains available in the picker but never trains a trend.
+        all_rows=[summarize(r,snapshot.read(r)) for r in runs]
+        trusted=[r for r,s in zip(runs,all_rows) if not s['sensorCheck']]
+        rows=[r for r in all_rows if not r['sensorCheck'] and (r['date']>=str(start) or r['id'] in ids)]
         if plan:
             eligible=[r for r in rows if r['id'] in ids]
             plan['expected']=patterns.expectation(eligible,{r['date'] for r in eligible},plan['day'])
@@ -353,12 +372,12 @@ def register_performance(router,core,sections):
         edges=[str(first+(days*i//4)*DAY) for i in range(5)]
         periods=[(a,[r for r in now if a<=r['date']<b]) for a,b in zip(edges,edges[1:])]
         return dict(ok=True,day=day,first=first,start=start,days=days,plan=plan,
-                    validation=patterns.validation(runs,str(first),store),current=day==core.iso_today(),today=core.iso_today(),
+                    validation=patterns.validation(trusted,str(first),snapshot),current=day==core.iso_today(),today=core.iso_today(),
                     comparisons=comparisons(now,before,periods),error=backtest(rows,str(first)),
                     samples=[{k:r[k] for k in ('date','km','duration','head','climb','pulse','pace','intent')}
                              for r in rows if r['steady']],
-                    profiles=patterns.profiles(rows,store,runs,diaries),saved=saved,
-                    runs=[{k:v for k,v in r.items() if k not in ('protocol','changes')} for r in reversed(now)])
+                    profiles=patterns.profiles(rows,snapshot,trusted,diaries),saved=saved,
+                    runs=[{k:v for k,v in r.items() if k not in ('protocol','changes')} for r in reversed(all_rows) if r['date']>=str(first)])
 
     @router.post('/run-expectation')
     def freeze(body:ForecastRequest,response:Response,request:Request):
@@ -377,6 +396,24 @@ def register_performance(router,core,sections):
     def local(response:Response,day:date,activityId:str=Query(pattern=_ID)):
         run=selected(response,day,activityId,explain=True)
         return dict(run.get('localDetail') or detail(run,store),explanation=run.get('explanation'),diagnostics=run.get('diagnostics'))
+
+    @router.get('/run-duel')
+    def compare(response:Response,day:date,otherDay:date,activityId:str=Query(pattern=_ID),otherId:str=Query(pattern=_ID)):
+        from .run_duel import duel
+        check(response,day)
+        check(response,otherDay)
+        if activityId==otherId:
+            raise HTTPException(422,'Odaberi dva različita treninga.')
+        with core.archive_connection() as db:
+            if not db.in_transaction:
+                db.execute('BEGIN')
+            def find(when,key):
+                match=next((r for r in outdoor(db,when-180*DAY,when)
+                            if r['date']==str(when) and str(r['id'])==key),None)
+                if match is None:
+                    raise HTTPException(404,'Trčanje nije pronađeno za odabrani datum.')
+                return match
+            return duel(db,find(day,activityId),find(otherDay,otherId),_RunSnapshot(store))
 
     @router.post('/run-archive')
     def archive(response:Response,request:Request,body:Selection):

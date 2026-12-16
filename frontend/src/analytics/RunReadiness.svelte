@@ -13,6 +13,7 @@
  }
 </script>
 {#snippet nutrition()}
+ {#if pairs?.limited}<p>Ugljikohidrati i puls · nije potvrđen odabir neovisnih parova.</p>{:else}
  <b>Ugljikohidrati i puls · {n>=3?'dovoljno parova ('+n+')':n+' od 3 para'}</b>
  <p>{n>=3?'Broj parova sam po sebi ne dokazuje povezanost.':n===2?'Nedostaje još jedan par.':'Nedostaju još '+(3-n)+' para.'}
   Za svaki par trebaju dva različita ranija datuma. Svaki datum koristimo samo jednom. U ovoj provjeri uspoređujemo trčanja međusobno, pa se broj razlikuje od usporedbe s odabranim treningom.</p>
@@ -22,6 +23,7 @@
  {:else if n<3}
   <small>Prije sljedećeg sličnog treninga zabilježi obroke prethodnog dana. U „UH i izvedba” vidiš zašto je pojedini datum izostavljen.</small>
  {/if}
+{/if}
 {/snippet}
 <div class="readiness-panel">
  {#if foodFirst}{@render nutrition()}{/if}

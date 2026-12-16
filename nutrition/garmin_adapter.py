@@ -180,6 +180,9 @@ def attach_energy_routes(router,core,service,run):
             raise DomainError('Odaberi raspon do 366 dana.', 422)
         return min(end, core.iso_today())
 
+    def stale(source):
+        return source.get('freshness') == 'stale' or bool(source.get('partial'))
+
     @router.get('/trends/weight')
     def trend_weight(start: date, end: date, force: bool = False):
         def work():
@@ -187,7 +190,7 @@ def attach_energy_routes(router,core,service,run):
             result = core.garmin_weight_history(start, through, force) if through >= start else {'ok': True}
             history = result.get('data', []) if result.get('ok') else []
             if history:
-                return {'status': 'available', 'history': history}
+                return {'status': 'available', 'history': history, **({'stale': True} if stale(result) else {})}
             fallback = core.garmin_latest_weight(through, force)
             latest = fallback.get('data') if fallback.get('ok') else None
             if result.get('ok') and fallback.get('ok'):
@@ -196,7 +199,8 @@ def attach_energy_routes(router,core,service,run):
                 status = 'partial'
             else:
                 status = 'unavailable'
-            return {'status': status, 'history': [], 'latest': latest, 'historyAvailable': bool(result.get('ok'))}
+            return {'status': status, 'history': [], 'latest': latest, 'historyAvailable': bool(result.get('ok')),
+                    **({'stale': True} if stale(result) or stale(fallback) else {})}
         return run(work)
 
     @router.get('/trends/expenditure')
@@ -228,7 +232,7 @@ def attach_energy_routes(router,core,service,run):
                         components = active is not None and resting is not None and min(active, resting) >= 0
                         if sumComponents and components:
                             total = active + resting
-                        history[day] = {'totalCalories': total}
+                        history[day] = {'totalCalories': total, **({'stale': True} if stale(result) else {})}
                         if sumComponents and components:
                             history[day].update(activeCalories=active, restingCalories=resting)
             status = 'available' if not failures else 'unavailable' if failures == chunks else 'partial'

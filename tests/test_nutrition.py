@@ -648,6 +648,23 @@ class NutritionTests(unittest.TestCase):
             response = trend(date(2026,11,8),end)['data']
             self.assertEqual(response,{'status':'partial','history':[],'latest':expected,'historyAvailable':False})
 
+    def test_run_context_distinguishes_stale_garmin_snapshots(self):
+        from nutrition.routes import create_router
+        day = date(2026, 11, 14)
+        item = {'date': str(day), 'weightKg': 70}
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=lambda: day,
+                               initialize_archive=lambda: None, ENV={}, OPENAI_LAB_MODEL='test',
+                               as_number=lambda x:x, records=lambda x:x,
+                               garmin_weight_history=lambda *_: {'ok': True, 'data': [item], 'freshness':'stale'},
+                               garmin_latest_weight=lambda *_: {'ok': True, 'data': item, 'partial':True},
+                               safe_call=lambda *_: {'ok':True, 'freshness':'stale', 'data':[
+                                   {'calendarDate':str(day), 'calories':{'burnedTotal':2100}}]})
+        routes = {route.name:route.endpoint for route in create_router(core).routes}
+        self.assertTrue(routes['trend_weight'](day,day)['data']['stale'])
+        core.garmin_weight_history=lambda *_: {'ok':False}
+        self.assertTrue(routes['trend_weight'](day,day)['data']['stale'])
+        self.assertTrue(routes['trend_expenditure'](day,day)['data']['history'][0]['stale'])
+
     def test_weight_goals_record_baseline_and_first_eligible_completion_only_once(self):
         from nutrition.models import WeightGoal
         from nutrition.routes import create_router

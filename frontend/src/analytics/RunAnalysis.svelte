@@ -14,6 +14,7 @@
  import RunBackup from './RunBackup.svelte';
  import RunPurposeHistory from './RunPurposeHistory.svelte';
  import RunPurpose from './RunPurpose.svelte';
+ import RunDuel from './RunDuel.svelte';
  import RunJourney from './RunJourney.svelte';
  import RunTrackingNotice from './RunTrackingNotice.svelte';
  import RunInquiry from './RunInquiry.svelte';
@@ -294,6 +295,9 @@
       refresh={sourceRefresh} changed={()=>sourceRefresh++} showPlan={()=>journey?.openPlan()}
       inspect={(start,len)=>inquiry?.openInterval(start,len)}/>
     {/if}
+    {#if ['running','track_running','trail_running'].includes(selected.run.type)}
+     <RunDuel name={selected.run.name ?? ''} day={reportDay} activityId={runId} refresh={revision+sourceRefresh}/>
+    {/if}
     {#if ['running','track_running','trail_running'].includes(selected.run.type)&&(selected.run.distanceMeters??0)>=1000}
      <RunJourney {reviewNames} bind:this={journey} id={runId} day={reportDay} total={selected.run.distanceMeters!}
       intent={selected.run.plan?.intent??'undecided'} refresh={sourceRefresh}
@@ -362,11 +366,11 @@
     {#key selected.run.id}
      <RunInquiry {reviewNames} total={selected.run.distanceMeters??0} outdoor={["running","trail_running","track_running"].includes(selected.run.type)} bind:this={inquiry} day={reportDay} id={runId} treadmill={requestBelt}
        metric={metric||comparison?.metric||'avgHeartRate'} onMetric={next=>metric=next}
-       {revision} {sourceRefresh} {insight} openDiary={selectDay}/>
+       {revision} {sourceRefresh} {insight} {openDiary}/>
     {/key}
    {/if}
    <div class="next">
-    <a href="#nutrition-diary" onclick={()=>selectDay(report!.food.date)}>Otvori prethodni dnevnik</a>
+    <a href="#nutrition-diary" onclick={()=>openDiary(report!.food.date)}>Otvori prethodni dnevnik</a>
     {#if comparison && period!=='84' && (selected.windowDays??report.windowDays)<84 && comparison.status!=='missingCurrent' &&
        (comparison.distinctDates<3 || carbContrast(comparison).availableDays<3)}
      <button class="btn widen" onclick={()=>period='84'}>Potraži slična trčanja do 84 dana unatrag</button>
@@ -374,10 +378,10 @@
    </div>
    <details class="intake">
     <summary>Dnevnik i izvori UH · {shortDay(report.food.date)} – {shortDay(report.date)}</summary>
-    <RunFuel food={report.food} usual={report.usual} runDay={report.runDayFood} openDiary={selectDay}/>
+    <RunFuel food={report.food} usual={report.usual} runDay={report.runDayFood} {openDiary}/>
    </details>
   {:else}
-   <a href="#nutrition-diary" onclick={()=>selectDay(report!.food.date)}>Otvori prethodni dnevnik</a>
+   <a href="#nutrition-diary" onclick={()=>openDiary(report!.food.date)}>Otvori prethodni dnevnik</a>
   {/if}
   <details>
    <summary>Referentna trčanja, dnevnik i pokrivenost</summary>

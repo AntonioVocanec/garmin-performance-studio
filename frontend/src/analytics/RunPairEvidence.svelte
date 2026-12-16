@@ -6,7 +6,7 @@
   choice:Diagnostics['contrasts'][number];d:Diagnostics;openDiary:(day:string)=>void;unit:string;available:number
  }=$props();
  const labels:Record<string,string>={
-  type:'Druga vrsta trčanja',intentUnknown:'Namjena nije utvrđena',intent:'Druga namjena treninga',
+  sensor:'Provjeri zapis pulsa',type:'Druga vrsta trčanja',intentUnknown:'Namjena nije utvrđena',intent:'Druga namjena treninga',
   noDistance:'Nedostaje udaljenost',duplicate:'Drugo trčanje tog dana već je odabrano',
   distance:'Razlika u duljini veća je od 20 %',structure:'Drugi blokovi ili ciljevi tempa',
   protocol:'Nema istog rasporeda intervala',empty:'Nema upisanih obroka',open:'Dnevnik još nije potvrđen',
@@ -71,7 +71,7 @@
  <p>U paru su dva ranija slična trčanja s različitim unosom. Svako trčanje brojimo samo jednom.</p>
  <div class="scale"><progress max="3" value={Math.min(3,count)} aria-label="Napredak do tri para"></progress>Usporedivi parovi · {count}</div>
  <small>Pregledano · {d.history.length+(d.excluded?.length??0)} ranijih trčanja. Po vrsti, namjeni i duljini odgovara ih {d.history.length}. Poznat unos ima {available}. U parove ulazi {count*2}. Za usporedbu trebaju najmanje 3 para.</small>
- <small>Ovdje tražimo parove među ranijim trčanjima. Na vrhu uspoređujemo ranija trčanja s odabranim treningom.</small>
+ <small>Među ranijim trčanjima prvo tražimo najveći broj neovisnih parova. Potom biramo skup s najmanjim ukupnim odstupanjem. Na vrhu uspoređujemo ranija trčanja s odabranim treningom.</small>
  {#if missing}
   {#if next}
    <p>Za trčanje {dateText(next.day)} provjeri {choice.key==='two'?'jedan od dva prethodna dana':'dan prije'}. {labels[next.reason]}. Dopuni samo poznate podatke. To ne jamči novi par.</p>

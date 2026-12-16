@@ -1,0 +1,67 @@
+import sqlite3
+from datetime import date
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from studio_analytics.run_patterns import revision_id
+from studio_analytics.run_performance import register_performance
+
+
+class CheckedHistory(TestCase):
+    def test_shared_intent_and_checked_run_exclusion(self):
+        db = sqlite3.connect(':memory:', check_same_thread=False)
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE activities(activity_id,activity_date,name,sport,is_run,distance_meters,
+                duration_seconds,pace_seconds_per_km,average_heart_rate,training_load,elevation_gain);
+            CREATE TABLE analytics_activity_snapshots(activity_id,data_json,fetched_at);
+            CREATE TABLE analytics_activity_coverage(activity_date,complete,fetched_at);
+            CREATE TABLE runna_plan(event_date,title,distance_km);
+            CREATE TABLE activity_reviews(activity_id,watch_rpe,watch_feel,manual_rpe,manual_feel);
+            CREATE TABLE activity_rpe(activity_id,rpe);
+            CREATE TABLE nutrition_diary_days(entry_date,complete);
+            CREATE TABLE nutrition_food_log_entries(entry_date,meal,snapshot_json,voided);
+            CREATE TABLE health_observations(observation_date,value,metric);
+            CREATE TABLE overview_plan_history(revision,current,removed,day,payload,plan_id);
+            CREATE TABLE overview_link_history(revision,activity_id,current,action);
+            INSERT INTO overview_link_history VALUES (1,'3',1,'confirm');
+            INSERT INTO overview_plan_history VALUES (1,1,0,'2026-03-03','{}',1);
+        """)
+        # Two manual examples support later names. Run 3 conflicts with all four split pulses.
+        db.executemany("INSERT INTO activities VALUES (?,?,'Easy Run 4km','running',1,4000,1200,300,?,10,1)",
+                       [(str(i), f'2026-03-0{i}', 170 if i == 3 else 140) for i in range(1, 6)])
+        db.commit()
+        db.execute('PRAGMA query_only=ON')
+        app = FastAPI()
+        core = SimpleNamespace(iso_today=lambda: date(2026, 3, 5), archive_connection=lambda: db)
+        register_performance(app, core, None)
+        choices = {'2026-03-01/1': 'easy', '2026-03-02/2': 'easy'}
+        state = {revision_id(1): dict(day='2026-03-03', created='2026-03-01', intent='easy', pace=300, pulse=140, km=4)}
+        splits = [dict(km=i, pulse=140, pace=300, pulseCoverage=1, stopped=0, ascent=0, moving=300)
+                  for i in range(1, 5)]
+        selected = dict(day='2026-03-05', activityId='5')
+        with (patch('studio_analytics.run_purpose.choices', return_value=(choices, False)),
+              patch('studio_analytics.run_performance.LocalRuns.read',
+                    side_effect=lambda run, kind: dict(km=splits) if kind == 'metrics' else {}),
+              patch('studio_analytics.run_patterns.read_state', return_value=state),
+              TestClient(app) as client):
+            pair = dict(selected, otherDay='2026-03-04', otherId='4')
+            duel = client.get('/run-duel', params=pair)
+            self.assertEqual(duel.headers['cache-control'], 'private, no-store')
+            self.assertEqual(duel.json()['matched'], 4)
+            self.assertEqual(client.get('/run-duel', params=dict(pair, otherId='5')).status_code, 422)
+            self.assertEqual(client.get('/run-duel', params=dict(pair, otherId='3')).status_code, 404)
+            flagged = dict(selected, otherDay='2026-03-03', otherId='3')
+            self.assertEqual(client.get('/run-duel', params=flagged).json()['matched'], 0)
+            local = client.get('/run-local', params=selected).json()['diagnostics']
+            self.assertEqual([r['activityId'] for r in local['history']], ['4', '2', '1'])
+            self.assertIn(dict(day='2026-03-03', reason='sensor'), local['excluded'])
+            perf = client.get('/run-performance', params=dict(day=selected['day'])).json()
+            self.assertEqual([r['id'] for r in perf['runs'] if r['sensorCheck']], ['3'])
+            self.assertEqual(len(perf['samples']), 4)
+            saved, = perf['saved']
+            self.assertEqual((saved['status'], saved['pace'], saved['pulse']), ('missing', None, None))
