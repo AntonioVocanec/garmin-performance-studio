@@ -1098,27 +1098,38 @@ def normalize_garmin_gear_inventory(
 
 def _normalize_running_economy(rows_raw: object, target: date) -> dict[str, object] | None:
     rows = rows_raw if isinstance(rows_raw, list) else []
-    history = []
+    daily = {}
+    earliest = (target - timedelta(days=364)).isoformat()
     for row in rows:
         if not isinstance(row, dict):
             continue
         row_date = str(row.get("calendarDate") or "")[:10]
         score = as_number(row.get("score"))
-        if row_date and score is not None and row_date <= target.isoformat():
-            history.append({"date": row_date, "score": score, "classification": row.get("classification")})
-    history.sort(key=lambda item: str(item["date"]))
+        if score is None or score <= 0 or not earliest <= row_date <= target.isoformat():
+            continue
+        try:
+            if date.fromisoformat(row_date).isoformat() != row_date:
+                continue
+        except ValueError:
+            continue
+        classification = row.get("classification")
+        previous = daily.get(row_date)
+        if not isinstance(classification, str) or not classification.strip():
+            classification = previous["classification"] if previous and previous["score"] == score else None
+        daily[row_date] = {"date": row_date, "score": score, "classification": classification}
+    history = [daily[key] for key in sorted(daily)]
     if not history:
         return None
     latest = history[-1]
     window_start = (target - timedelta(days=89)).isoformat()
     window = [row for row in history if str(row["date"]) >= window_start]
-    start_score = window[0]["score"] if window else None
+    start_score = window[0]["score"] if len(window) >= 2 else None
     return {
         "date": latest["date"],
         "score": latest["score"],
         "classification": latest["classification"],
         "windowStart": window[0]["date"] if window else None,
-        "windowEnd": latest["date"],
+        "windowEnd": latest["date"] if window else None,
         "change90d": latest["score"] - start_score if start_score is not None else None,
         "sampleDays90d": len(window),
         "history": history,
@@ -1407,6 +1418,7 @@ def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) 
                     "gear": normalize_garmin_gear_inventory(gear_rows, gear_defaults, raw.get("activityTypes")),
                     "racePredictions": _normalize_race_predictions(raw.get("race")),
                     "runningEconomy": _normalize_running_economy(raw.get("economy"), target),
+                    "runningEconomyUnavailable": "economy" in errors,
                     "ecg": _normalize_ecg_readings(ecg_rows, ecg_detail, target),
                     "personalRecords": _normalize_personal_records(raw.get("records")),
                     "bodyComposition": _normalize_body_composition(raw.get("body"), target),

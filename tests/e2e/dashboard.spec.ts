@@ -98,7 +98,7 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   const performanceSectionOrder = await page.locator("#dashboard-view-performance .section").evaluateAll(nodes => nodes.map(node => node.id));
   expect(performanceSectionOrder).toEqual(expect.arrayContaining(["training-load", "garmin-performance-profile", "training-patterns", "performance-trends", "weekly-review", "plan-and-execution", "gear-overview", "activity-details"]));
   expect(await page.locator('#dashboard-view-performance > [data-nav-group]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-nav-group'))))
-    .toEqual(['performance-plan','activity-details','run-analysis','training-load','running-comparison','training-trends','gear-overview']);
+    .toEqual(['performance-plan','activity-details','run-analysis','running-economy','my-performance','training-load','running-comparison','training-trends','gear-overview']);
   const volumeSwitch = page.locator("#training-load .volume-sport-switch");
   await expect(volumeSwitch.getByRole("button", { name: "Trčanje" })).toHaveAttribute("aria-pressed", "true");
   await expect(volumeSwitch.getByRole("button", { name: "Biciklizam" })).toBeVisible();

@@ -1,4 +1,5 @@
 import {changedNutrition, dailyRead} from './dailyNutritionCache';
+import type { Point as EconomyPoint } from '../economy/model';
 const localDateFormat = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Zagreb", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -208,7 +209,8 @@ export function getGarminProfile(date: string, force = false, signal?: AbortSign
     date: string;
     gear: { items: Array<Record<string, unknown>>; count: number; activeCount: number; retiredCount: number; available: boolean };
     racePredictions: { date: string | null; predictions: Array<{ label: string; timeSeconds: number }> } | null;
-    runningEconomy: { date: string; score: number; classification: string; history: Array<{ date: string; score: number }> } | null;
+    runningEconomy: (EconomyPoint & { history: EconomyPoint[] }) | null;
+    runningEconomyUnavailable?: boolean;
     ecg: { readings: Array<Record<string, unknown>>; latest: Record<string, unknown> | null; waveform: { samples: number[]; sampleRate: number | null; sampleStride: number; sampleCount: number; durationSeconds: number | null } | null };
     personalRecords: Array<Record<string, unknown>>;
     bodyComposition: { latest: Record<string, unknown> | null; previous: Record<string, unknown> | null; changeKg: number | null; sampleCount: number; history: Array<{ date: string; weightKg: number | null }> };

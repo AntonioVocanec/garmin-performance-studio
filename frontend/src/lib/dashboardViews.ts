@@ -73,6 +73,7 @@ const views: Array<{
       { id: "performance-plan", label: "Plan", items: ["plan-and-execution", "training-patterns"] },
       { id: "activity-details", label: "Aktivnosti", items: ["gear-activity-disclosure"] },
       { id: "run-analysis", label: "Analiza trčanja" },
+      { id: "running-economy", label: "Running Economy" },
       { id: "my-performance", label: "Moja izvedba" },
       { id: "training-load", label: "Opterećenje" },
       { id: "running-comparison", label: "Usporedbe" },
@@ -725,7 +726,7 @@ export function initializeDashboardViews(): void {
     if (event.isTrusted && event.target instanceof Element && event.target.closest("summary,button,input,select,textarea")) noteUserScroll();
   });
   // A late dashboard refresh must not pull the form away between press and release.
-  for (const id of ["my-performance-root", "run-analysis-root"]) {
+  for (const id of ["my-performance-root", "run-analysis-root", "running-economy-root"]) {
     const report = document.getElementById(id);
     report?.addEventListener("pointerdown", noteUserScroll, {passive:true});
     report?.addEventListener("focusin", noteUserScroll);

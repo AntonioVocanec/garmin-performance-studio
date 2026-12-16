@@ -16,6 +16,8 @@ import { whenDashboardView } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
 import {useOverviewV1, daily, skin, checkIn} from '../overview/day';
 import {mountOverview} from '../overview/mount';
+import {label as economyClass, series as economySeries} from '../economy/model';
+import {economyProfile} from '../economy/profile';
 
 function batteryFetchNote(history) {
   const value = Date.parse(history.fetchedAt);
@@ -462,7 +464,28 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const value=Math.max(0,Math.round(Number(seconds))),hours=Math.floor(value/3600),minutes=Math.floor(value%3600/60),remaining=value%60;
     return hours?`${hours}:${String(minutes).padStart(2,"0")}:${String(remaining).padStart(2,"0")}`:`${minutes}:${String(remaining).padStart(2,"0")}`;
   };
-  const economyClass=value=>({ELITE:"Elitno",SUPERIOR:"Izvrsno utrenirano",EXPERT:"Vrlo utrenirano",WELL_TRAINED:"Dobro utrenirano",TRAINED:"Utrenirano",INTERMEDIATE:"Srednje utrenirano",UNTRAINED:"Početno"}[String(value||"").toUpperCase()]||String(value||"Nema klasifikacije").replaceAll("_"," "));
+  function showEconomy(target, status, raw=null) {
+    const points=economySeries(raw,target,365), latest=points.at(-1);
+    economyProfile.set({target,status,points});
+    const recent=economySeries(raw,target,90);
+    const change=recent.length>=2 ? latest.score-recent[0].score : null;
+    $("running-economy-score").textContent=num(latest?.score,2);
+    $("running-economy-classification").textContent=latest?economyClass(latest.classification):"—";
+    $("running-economy-date").textContent=latest?fullDate.format(new Date(latest.date+"T12:00:00")):"Garmin Connect";
+    $("running-economy-change").textContent=change==null?"—":(change>0?"+":"")+num(change,2)+" ml O₂/kg/km";
+    $("running-economy-coverage").textContent=status==="ready"?num(recent.length):"—";
+    const chart=$("running-economy-chart");
+    disposeChartsInside(chart);
+    chart.replaceChildren();
+    if(points.length>=2){
+      renderLineChart(chart.id,points,"score",{color:chartColors.cyan,height:150,dateKey:"date",unit:" ml O₂/kg/km",formatValue:value=>num(value,2),ariaLabel:"Garmin Running Economy u ml O₂/kg/km",sourceLabel:"Garmin Connect"},"Garmin Running Economy");
+    }else{
+      const empty=document.createElement("div");
+      empty.className="empty-chart";
+      empty.textContent=status==="loading"?"Učitavam procjene…":status==="error"?"Dohvat procjena nije uspio.":latest?"Za usporedbu treba još jedan zapis.":"Nema Garminovih procjena.";
+      chart.append(empty);
+    }
+  }
   const rhythmLabel=value=>({SINUS_NORMAL:"Sinusni ritam",AFIB_POSSIBLE:"Moguća fibrilacija atrija · Garmin klasifikacija",UNCLASSIFIED:"Neodređen zapis",INCONCLUSIVE:"Neodređen zapis",NOISE:"Smetnje u zapisu",HIGH_HR:"Puls izvan klasifikacijskog raspona",LOW_HR:"Puls izvan klasifikacijskog raspona"})[String(value||"").toUpperCase()]||String(value||"Nema klasifikacije").replaceAll("_"," ");
   const renderEcgReadingList=()=>{
     const readings=[...ecgReadingsById.values()];
@@ -523,17 +546,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("race-predictions-date").textContent=race.date?`Ažurirano ${fmtDate(race.date)}`:"Garmin Connect";
     $("race-predictions-grid").innerHTML=predictions.length?predictions.map(item=>`<div class="race-prediction"><span>${escapeHtml(item.label)}</span><b>${raceTime(item.timeSeconds)}</b><small>Garminova procjena</small></div>`).join(""):'<div class="empty-chart">Garmin Race Predictor nije vratio procjene.</div>';
 
-    const economy=data.runningEconomy||{};
-    $("running-economy-score").textContent=economy.score==null?"—":num(economy.score,0);
-    $("running-economy-classification").textContent=economyClass(economy.classification);
-    $("running-economy-date").textContent=economy.date?fmtDate(economy.date):"Garmin Connect";
-    $("running-economy-change").textContent=economy.change90d==null?"—":`${Number(economy.change90d)>0?"+":Number(economy.change90d)<0?"−":""}${num(Math.abs(Number(economy.change90d)),0)} boda`;
-    $("running-economy-coverage").textContent=num(economy.sampleDays90d);
-    const economyChart=$("running-economy-chart"),economyHistory=economy.history||[];
-    disposeChartsInside(economyChart);
-    if(economyHistory.filter(row=>row.score!=null).length>=2){
-      renderLineChart("running-economy-chart",economyHistory,"score",{color:chartColors.cyan,height:150,dateKey:"date",formatValue:value=>num(value,0),ariaLabel:"Garmin Running Economy score tijekom dostupne povijesti",sourceLabel:"Garmin Connect"},"Garmin Running Economy");
-    }else economyChart.innerHTML='<div class="empty-chart">Nema dovoljno Garminovih zapisa za trend.</div>';
+    showEconomy(data.date,data.runningEconomyUnavailable?"error":"ready",data.runningEconomy);
 
     const records=data.personalRecords||[];
     const recordAnnotations=records.flatMap(item=>{
@@ -570,6 +583,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   let garminProfileController=null;
   const loadGarminProfile=async(target,forceRefresh=false)=>{
     garminProfileController?.abort();const controller=new AbortController();garminProfileController=controller;
+    showEconomy(target,"loading");
     ecgSelectionController?.abort();ecgReadingsById=new Map();ecgDetailsById.clear();selectedEcgId=null;$("ecg-readings").innerHTML='<div class="loading">Učitavam dostupna očitanja…</div>';
     $("gear-inventory-summary").innerHTML='<div class="loading">Učitavam Garminovu opremu…</div>';
     $("gear-active-list").innerHTML="";$("race-predictions-grid").innerHTML='<div class="loading">Učitavam procjene…</div>';
@@ -589,6 +603,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         if(garminProfileController===controller && secondaryDates.get("profile")===target)secondaryDates.delete("profile");
         return;
       }
+      if(result.data.date!==target)throw new Error("Datum profila ne odgovara odabranom danu.");
       latestGarminProfile=result.data;renderGarminProfile(result.data);
     }catch(error){
       if(garminProfileController===controller && secondaryDates.get("profile")===target)secondaryDates.delete("profile");
@@ -597,7 +612,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       $("gear-inventory-summary").innerHTML=`<div class="error">${escapeHtml(error.message||"Garmin Connect nije dostupan.")}</div>`;
       $("gear-active-list").innerHTML="";$("race-predictions-grid").innerHTML='<div class="empty-chart">Garminove procjene trenutačno nisu dostupne.</div>';
       $("personal-records-grid").innerHTML='<div class="empty-chart">Osobni rekordi trenutačno nisu dostupni.</div>';
-      $("running-economy-chart").innerHTML='<div class="empty-chart">Running Economy trenutačno nije dostupan.</div>';
+      showEconomy(target,"error");
       if (!v1) { $("weight-latest").textContent="—";$("weight-context").textContent="Garminova vaganja trenutačno nisu dostupna."; }
       $("ecg-rhythm").textContent="ECG trenutačno nije dostupan";$("ecg-date").textContent=error.message||"Provjeri lokalnu Garmin Connect sesiju.";
       $("ecg-waveform-chart").innerHTML='<div class="empty-chart">Nije moguće učitati Garminova ECG očitanja.</div>';
