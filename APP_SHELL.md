@@ -1,5 +1,13 @@
 # App Shell i navigacija
 
+## Trening & Load — zaštita Analize trčanja
+
+**Drugi razgovori smiju samo premjestiti cijelu Analizu trčanja i njezinu stavku u navigaciji.** Razvoj je pauziran. Izmjene koda, unutarnjeg izgleda i ponašanja alata dopuštene su isključivo u izvornom razgovoru za Analizu trčanja, označenom u lokalnom `AGENTS.md`. Ako ne možeš potvrditi da radiš u tom razgovoru, vrijedi samo dopuštenje za premještanje.
+
+- Premjesti sekciju zajedno s pripadajućim komentarom. Sačuvaj `#run-analysis`, `#run-analysis-panel` i `#run-analysis-root`. Pravilo vrijedi i na novoj lokaciji.
+- Pri redizajnu drugih dijelova aplikacije očuvaj tekstove, kontrole, učitavanje, izračune, zaključke, praćenje, API, podatke i testove ponašanja Analize trčanja. To vrijedi i za posredne izmjene kroz zajedničke stilove i servise.
+- Nakon premještanja provjeri otvaranje iz navigacije, izravnom poveznicom i iz detalja aktivnosti. Provjeri da odabir datuma, odabir aktivnosti i povratak u analizu rade kao prije. Ako premještanje zahtijeva promjenu unutar alata, ostavi alat na postojećem mjestu i prijavi što je potrebno izmijeniti.
+
 ## Zadani prikaz V1.1
 
 Za Pregled se koristi osam prilagodljivih kartica, uključujući `day-movement` s procjenom gubitka znojem. Na uskim zaslonima naziv aplikacije se sažima. Datum, osvježavanje i dnevni prečaci ostaju dostupni. Ranije adrese vode na aktualne kartice ili vrh Pregleda. Stari moduli ostaju isključeni.
