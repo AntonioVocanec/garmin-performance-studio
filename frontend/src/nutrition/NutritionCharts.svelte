@@ -91,7 +91,12 @@
  const subsetPoints=$derived(week?.points??dailyEnergy(subset,expenditure?.history??[],energy,{today,recordedOnly:true}));
  const energyPoints=$derived(subsetPoints.filter(p=>p.date!==omitted));
  const budget=$derived(summarizeEnergy(energyPoints,'budget'));
- const balance=$derived(summarizeEnergy(energyPoints,'balance'));
+ const finalized=$derived(energyPoints.filter(p=>p.balance!==null));
+ const finalIntake=$derived(finalized.reduce((sum,p)=>sum+p.intake!,0));
+ const finalSpent=$derived(finalized.reduce((sum,p)=>sum+p.expenditure!,0));
+ const todayPoint=$derived(energyPoints.find(p=>p.date===today));
+ const todayConfirmed=$derived(days.some(d=>d.date===today&&d.complete));
+ const goalParts=$derived(diary?.date===today&&diary.targets.calorieGoalMode==='garmin'?diary.goalParts:null);
  const groupedLabel=$derived(grouping==='day'?undefined:grouping==='week'?'Tjedni prosjeci':'Mjesečni prosjeci');
 
  onMount(()=>{
@@ -283,20 +288,43 @@
    {:else if sourceDays===null}<p class="quiet" role="status">Učitavam dnevne zbrojeve…</p>
    {:else if !all.length}<p class="quiet">Nema zapisa za ovo razdoblje.</p>
    {:else}
+   {#if todayPoint}
+    {@const gap=todayPoint.intake!==null&&todayPoint.goal!==null&&todayPoint.goal>0?todayPoint.intake-todayPoint.goal:null}
+    <section class="today-goal" aria-label="Današnji unos i cilj">
+     <div class="line"><h4>Danas · {short(today)}</h4><span>{todayConfirmed?'Dnevnik potvrđen':'Dnevnik otvoren'}</span></div>
+     {#if gap!==null}
+      <strong>{Math.abs(gap)<0.5?'Na dnevnom cilju':fmt(Math.abs(gap))+' kcal '+(gap<0?'ispod':'iznad')+' cilja'}</strong>
+      <p>Uneseno {fmt(todayPoint.intake)} kcal · cilj {fmt(todayPoint.goal)} kcal</p>
+      {#if goalParts && Number.isFinite(goalParts.restingCalories) && Number.isFinite(goalParts.activeCalories) && goalParts.restingCalories+goalParts.activeCalories===todayPoint.goal}
+       <p class="quiet">Cilj za danas · {fmt(goalParts.restingCalories)} kcal mirovanja + {fmt(goalParts.activeCalories)} aktivnih kcal</p>
+      {/if}
+     {:else}
+      <p>{todayPoint.intake===null?'Današnji unos kalorija nije poznat.':'Današnji kalorijski cilj nije dostupan.'}</p>
+     {/if}
+     <p class="quiet">{todayPoint.expenditure===null?'Garminova potrošnja još nije dostupna.':'Garmin dosad · '+fmt(todayPoint.expenditure)+' kcal. Potrošnja još nije konačna.'}</p>
+    </section>
+   {/if}
    <WeeklyEnergyTrend week={stats} {today} {avgGoal} goalDays={goalPoints.length}/>
    <div class="energy-results">
      <div role="group" aria-labelledby="intake-goal-title">
        <h5 id="intake-goal-title">Unos prema osobnom cilju</h5>
        <strong>{dailyGap(budget.average,'budget')}</strong>
-       <p class="quiet">Potvrđeni dnevnici · {budget.available} / {days.length} dana{energyPoints.some(p=>p.date===today&&p.budget!==null)?' · uključujući danas':''}</p>
+       <p class="quiet">Potvrđeni dnevnici · {budget.available} / {days.length} dana{todayPoint&&todayPoint.budget!==null?' · uključujući danas':''}</p>
      </div>
      <div role="group" aria-labelledby="intake-expenditure-title">
        <h5 id="intake-expenditure-title">Unos prema Garminovoj potrošnji</h5>
-       <strong>{dailyGap(balance.average,'balance')}</strong>
        {#if stats.cumulative!==null}
-        <p>Ukupno <b>{display(Math.abs(stats.cumulative))} kcal</b>{stats.cumulative>0?' više od potrošnje':stats.cumulative<0?' manje od potrošnje':' razlike'}</p>
+        <strong>{dailyGap(stats.cumulative/stats.count,'balance')}</strong>
+        <p class="quiet">Završeni dani s potvrđenim unosom i potrošnjom · {stats.count} / {days.length} dana</p>
+        <details class="balance-math">
+         <summary>Kako je dobiven prosjek?</summary>
+         <p>Ukupno za {stats.count} {stats.count===1?'dan':'dana'}</p>
+         <p>Uneseno {display(finalIntake)} kcal − potrošeno {display(finalSpent)} kcal</p>
+         <p>Razlika <b>{display(stats.cumulative,true)} kcal</b> ÷ {stats.count} ≈ {display(stats.cumulative/stats.count,true)} kcal dnevno</p>
+        </details>
+       {:else}
+        <p>Nema završenih dana s potvrđenim unosom i poznatom potrošnjom.</p>
        {/if}
-       <p class="quiet">Potvrđeni dani s konačnom potrošnjom · {balance.available} / {days.length} dana{days.some(d=>d.date===today)?' · bez današnjeg dana':''}</p>
      </div>
    </div>
    <div class="line kpi-foot">
@@ -307,8 +335,8 @@
     <div class="reveal compare">
      <h3>Kako se računa sažetak?</h3>
      <p>Dnevni prosjeci uključuju dostupne vrijednosti u odabiru. Osobni cilj je prosjek ciljeva koji su vrijedili na dane s evidentiranim unosom.</p>
-     <p>Za usporedbu s ciljem svaki dan oduzimamo tadašnji cilj od unosa. Usporedba za 7 dana odgovara sažetku pri zaključivanju za isti datum uz odabir „Svi dani” bez izostavljanja dana.</p>
-     <p>Za usporedbu s potrošnjom od unosa oduzimamo Garminovu konačnu potrošnju. Zbroj tih razlika dijelimo brojem usporedivih dana. Zaokružujemo tek rezultat.</p>
+     <p>Za usporedbu s ciljem svaki dan oduzimamo tadašnji cilj od unosa. Kod Garminova cilja baza je medijan dostupnih kalorija mirovanja iz prethodnih sedam dana. Dodajemo aktivne kalorije tog dana. Usporedba za 7 dana odgovara sažetku pri zaključivanju za isti datum uz odabir „Svi dani” bez izostavljanja dana.</p>
+     <p>Potvrda dnevnika znači da si završio unos hrane. Garmin i dalje bilježi potrošnju do kraja dana. Za završene dane od unosa oduzimamo Garminovu ukupnu potrošnju. Zbroj tih razlika dijelimo brojem usporedivih dana. Zaokružujemo tek rezultat.</p>
     </div>
    {/if}
    {#if detail==='compare'}
@@ -459,7 +487,14 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 .energy-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
 .energy-results>div{padding-left:12px;border-left:3px solid var(--cyan)}
 .energy-results>div+div{border-color:var(--mint)}
-.energy-results h5{font-size:.89rem;color:var(--muted);margin-bottom:3px}
+.energy-results h5{font-size:.89rem;color:var(--muted);margin:0 0 3px}
+.today-goal{font-variant-numeric:tabular-nums;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.today-goal h4{margin:0;font-size:1rem}
+.today-goal span,.today-goal p,.balance-math summary{font-size:var(--text-detail)}
+.today-goal span,.balance-math summary{color:var(--cyan)}
+.today-goal strong{display:block;font-size:1.28rem;margin-top:6px}
+.today-goal p{margin:3px 0 0}
+.balance-math summary{cursor:pointer;min-height:44px;padding:10px 0}
 .energy-results strong{font-size:1rem}
 .energy-results p{font-size:var(--text-caption);margin:2px 0 0}
 .energy-results>div{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

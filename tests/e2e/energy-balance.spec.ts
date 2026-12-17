@@ -178,33 +178,47 @@ test('all widths, segment tooltip and dialog, daily goal only, no weekly report 
 test('confirmed today counts for the goal while Garmin balance uses only finished days',async({page},info)=>{
   await setup(page);
   await page.setViewportSize({width:390,height:844});
+  await page.route('**/api/nutrition/diary?**',r=>r.fulfill({json:{ok:true,data:{
+    ...diary(query(r.request().url()),'2678'),complete:true,targets:{calories:'2995',calorieGoalMode:'garmin'},
+    goalParts:{restingCalories:2100,activeCalories:895,daysUsed:7}
+  }}}));
   await page.route('**/api/nutrition/analytics?**',r=>{
     const start=query(r.request().url(),'start');
-    const data=[3400,3400,3400,3400,3400,3344,2679].map((k,i)=>({
-      ...diary(shift(start,i),String(k)),complete:true,targets:{calories:'2986'}
+    const data=[3400,3400,3400,3400,3400,3345,2678].map((k,i)=>({
+      ...diary(shift(start,i),String(k)),complete:true,targets:{calories:i===6?'2995':i===5?'2982':'2985'}
     }));
     return r.fulfill({json:{ok:true,data}});
   });
   await page.route('**/api/nutrition/energy?**',r=>{
     const date=query(r.request().url());
-    const history=[3000,3000,3000,3000,3000,2903].map((totalCalories,i)=>({date:shift(date,i-6),totalCalories}));
+    const history=[3000,3000,3000,3000,3000,2904].map((totalCalories,i)=>({date:shift(date,i-6),totalCalories}));
     return r.fulfill({json:{ok:true,data:{...energy(date),totalCalories:2600,activeCalories:1230,history}}});
   });
   await page.goto('/#nutrition-trends');
   const results=page.locator('.energy-results');
   await expect(page.locator('.energy-week b')).toHaveText(['3.289 kcal','2.986 kcal','2.929 kcal']);
+  const current=page.getByRole('region',{name:'Današnji unos i cilj'});
+  await expect(current).toContainText('Dnevnik potvrđen');
+  await expect(current).toContainText('317 kcal ispod cilja');
+  await expect(current).toContainText('2.100 kcal mirovanja + 895 aktivnih kcal');
+  await expect(current).toContainText('Garmin dosad · 2.600 kcal');
   await expect(results).toContainText('303 kcal iznad cilja dnevno');
   await expect(results).toContainText('7 / 7 dana · uključujući danas');
   await expect(results).toContainText('407 kcal više od potrošnje dnevno');
-  await expect(results).toContainText('Ukupno 2.441 kcal više od potrošnje');
-  await expect(results).toContainText('6 / 7 dana · bez današnjeg dana');
+  await expect(results).not.toContainText('bez današnjeg dana');
+  await expect(results).toContainText('6 / 7 dana');
+  await expect(results.locator('.balance-math b')).toBeHidden();
   await page.locator('.composition').evaluate(node=>node.scrollIntoView({block:'start',behavior:'instant'}));
   await page.screenshot({path:info.outputPath('comparison.png')});
+  await results.locator('summary').click();
+  await expect(results.locator('.balance-math')).toContainText('Uneseno 20.345 kcal − potrošeno 17.904 kcal');
+  await expect(results.locator('.balance-math')).toContainText('+2.441 kcal ÷ 6 ≈ +407 kcal dnevno');
   await page.getByRole('button',{name:/^Potvrđeni do jučer/}).click();
-  await expect(results).toContainText('405 kcal iznad cilja dnevno');
+  await expect(current).toHaveCount(0);
+  await expect(results).toContainText('406 kcal iznad cilja dnevno');
   await expect(results).toContainText('6 / 6 dana');
   await expect(results).not.toContainText('uključujući danas');
-  await expect(results).toContainText('Ukupno 2.441 kcal više od potrošnje');
+  await expect(results.locator('.balance-math b')).toHaveText('+2.441 kcal');
 });
 
 test('one weekly trend combines the selected dates, calories, goals and balances, without extra reads',async({page},info)=>{
@@ -224,7 +238,7 @@ test('one weekly trend combines the selected dates, calories, goals and balances
   await expect(stats).toHaveCount(1);
   await expect(page.locator('.energy-results')).toContainText('5 / 7 dana');
   await expect(stats.locator('b')).toHaveText(['2.244 kcal','2.300 kcal','2.147 kcal']);
-  await expect(page.locator('.energy-results')).toContainText('Ukupno 300 kcal više od potrošnje');
+  await expect(page.locator('.balance-math b')).toHaveText('+300 kcal');
   await expect(graph.locator('canvas').first()).toBeVisible();
   await expect(graph).toHaveAttribute('aria-label',/Cilj: 2\.300 kcal/);
   await table.locator('summary').click();
