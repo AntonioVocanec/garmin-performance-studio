@@ -5,8 +5,9 @@
 **Razvoj je pauziran. Samo izvorni razgovor za Running Economy smije mijenjati kod i ponašanje alata.** To je razgovor u kojem je nastala implementacija `6c6e168`. Ako ne možeš potvrditi da radiš u tom razgovoru, vrijedi samo dopuštenje za premještanje.
 
 - U drugim razgovorima smiješ premjestiti isključivo cijelu sekciju zajedno sa zaštitnom napomenom i pripadajućom stavkom navigacije. Pravilo prati alat i nakon premještanja.
-- Sačuvaj `#running-economy`, `#running-economy-panel`, `#running-economy-root`, unutarnji izgled, tekstove, kontrole, odabir datuma, izračune, graf, razrede, sažetak u Trendovima, Garminov dohvat, obradu podataka i offline izvoz. Ne mijenjaj ih ni posredno kroz zajedničke stilove, komponente, API ili testove.
-- Nakon premještanja provjeri otvaranje iz navigacije, iz Trendova i putem izravne poveznice. Ako je potreban zahvat u sam alat, ostavi ga nepromijenjenim i prijavi nalaz za izvorni razgovor.
+- Sačuvaj `#running-economy`, `#running-economy-panel`, `#running-economy-root`, unutarnji izgled, tekstove, kontrole, odabir datuma, izračune, graf, razrede, Garminov dohvat, obradu podataka i offline izvoz. Ne mijenjaj ih ni posredno kroz zajedničke stilove, komponente, API ili testove.
+- U Trening & Load zadrži samo samostalni Running Economy u Izvedbi. Ne vraćaj sažetak u Trendove. Zasebni offline izvoz ostaje zaštićen.
+- Nakon premještanja provjeri otvaranje iz navigacije i putem izravne poveznice. Ako je potreban zahvat u sam alat, ostavi ga nepromijenjenim i prijavi nalaz za izvorni razgovor.
 
 ## Izvanmrežna proba
 
@@ -32,14 +33,14 @@ Razdoblje obuhvaća 28, 90 ili 365 kalendarskih dana uključujući odabrani datu
 
 Početni odabir je zadnja dostupna procjena u razdoblju. Dodirom točke ili strelicama odaberi drugu. Home i End skaču na prvu i zadnju. Gumb „Zadnja procjena” vraća zadnju točku. Romb označava referencu, početno prvu procjenu. Izbornik „Referenca” mijenja osnovu usporedbe. Od odabrane vrijednosti oduzima se referentna. Pad s 211 na 199 iznosi 12 ml O₂/kg/km, odnosno 5,69 % referentne vrijednosti. To ne utvrđuje uzrok ili promjenu vremena utrke. Minimum i broj dana odnose se na cijelo razdoblje. Usporedba zahtijeva dva različita datuma. Dvije jednake vrijednosti na različite datume daju „Bez promjene”.
 
-U Trendovima se promjena i broj dana s procjenom uvijek odnose na zadnjih 90 kalendarskih dana do datuma aplikacije. Graf obuhvaća do 365 dana. Uz graf su stvarni datumi podataka i tablica s izvozom CSV. Odabir točke na grafu otvara tu procjenu u punom alatu. Ako je izvan trenutačnog raspona, alat proširuje prikaz na 365 dana. Izravna poveznica i običan povratak kroz navigaciju čuvaju valjan odabir na istom datumu. Izbor točke ne mijenja datum aplikacije.
+U samostalnom offline HTML-u, u Trendovima se promjena i broj dana s procjenom uvijek odnose na zadnjih 90 kalendarskih dana do datuma aplikacije. Graf obuhvaća do 365 dana. Uz graf su stvarni datumi podataka i tablica s izvozom CSV. Odabir točke na grafu otvara tu procjenu u punom alatu. Ako je izvan trenutačnog raspona, alat proširuje prikaz na 365 dana. Izravna poveznica i običan povratak kroz navigaciju čuvaju valjan odabir na istom datumu. Izbor točke ne mijenja datum aplikacije.
 
-## Predaja za integraciju nakon odobrenja
+## Integracija u Trening & Load
 
-- U Izvedbu premjesti cijeli zaštićeni odjeljak i njegovu navigacijsku stavku. Sačuvaj zaštitnu napomenu, tri identifikatora iznad i postojeće otvaranje preko `mountOnOpen`.
-- U Trendovima sačuvaj jedan `article.running-economy-panel`. Funkcija `showEconomy` povezuje ga s komponentom `Summary.svelte` i postojećim grafom. Sažetak i puni alat koriste isti odgovor profila. Pri promjeni grupe nemoj ponovno stvarati njihove DOM čvorove.
+- U Izvedbi zadrži cijeli zaštićeni odjeljak i njegovu navigacijsku stavku. Sačuvaj zaštitnu napomenu, tri identifikatora iznad i postojeće otvaranje preko `mountOnOpen`.
+- Funkcija `showEconomy` ažurira podatke samostalnog alata iz zajedničkog Garminova profila. Komponenta `Summary.svelte` služi samo za offline izvoz.
 - `Offline.svelte`, `Preview.svelte` i `Personal.svelte` služe samostalnom izvozu. U glavni prikaz ne prenosi probnu navigaciju, drugi unos datuma, izmišljene podatke ni osobni HTML.
-- Provjeri oba puta povratka, izravnu poveznicu, granice raspona i datum bez mjerenja. Sažetak mora na tri probne procjene prikazati dva dana i −3, a puni prikaz tri dana i −8. U 28 dana ostaje samo jedna procjena bez razlike.
+- Provjeri izravnu poveznicu, povratak kroz navigaciju, granice raspona i datum bez mjerenja. U Trendovima provjeri da nema dodatne kartice i da Race Predictor zauzima cijeli red.
 
 ## Provjera
 

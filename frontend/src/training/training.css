@@ -109,7 +109,7 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 .ps-menu{display:flex;width:fit-content;max-width:100%;margin:0 0 var(--ps-gap);padding:4px;gap:3px;border-radius:15px;background:#0d1c24;border:1px solid #243b45;flex-wrap:wrap}
 .ps-menu button{min-height:40px;padding:8px 16px}
 .ps-menu button[aria-pressed=true]{color:var(--ps-mint);background:#1c3e3d}
-:is(#gear-overview,#training-load,#activity-details,#training-patterns,#plan-and-execution,#weekly-plan-disclosure,#performance-trends-disclosure) .panel:not(.running-economy-panel),
+:is(#gear-overview,#training-load,#activity-details,#training-patterns,#plan-and-execution,#weekly-plan-disclosure,#performance-trends-disclosure) .panel,
 #ps-agenda,#ps-archive,.ps-dialog,#dashboard-view-performance #ecg-exams{padding:clamp(16px,1.55vw,24px);border:1px solid var(--ps-line);border-radius:21px;background:var(--ps-card);min-width:0}
 #ecg-exams :is(.panel-title,.ecg-chart-heading,.ecg-readings-head){flex-wrap:wrap}
 #ecg-exams .ecg-reading-row:focus-visible{outline-offset:-2px}

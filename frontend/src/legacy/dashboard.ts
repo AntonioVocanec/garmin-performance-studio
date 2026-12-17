@@ -16,8 +16,6 @@ import { whenDashboardView } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
 import {useOverviewV1, daily, skin, checkIn} from '../overview/day';
 import {mountOverview} from '../overview/mount';
-import {mount} from 'svelte';
-import EconomySummary from '../economy/Summary.svelte';
 import {series as economySeries} from '../economy/model';
 import {economyProfile} from '../economy/profile';
 
@@ -466,13 +464,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const value=Math.max(0,Math.round(Number(seconds))),hours=Math.floor(value/3600),minutes=Math.floor(value%3600/60),remaining=value%60;
     return hours?`${hours}:${String(minutes).padStart(2,"0")}:${String(remaining).padStart(2,"0")}`:`${minutes}:${String(remaining).padStart(2,"0")}`;
   };
-  let economySummary;
   function showEconomy(target, status, raw=null) {
     economyProfile.set({target,status,points:economySeries(raw,target,365)});
-    economySummary ??= mount(EconomySummary, {
-      target:document.querySelector('.running-economy-panel'),
-      props:{renderLineChart,disposeChartsInside}
-    });
   }
   const rhythmLabel=value=>({SINUS_NORMAL:"Sinusni ritam",AFIB_POSSIBLE:"Moguća fibrilacija atrija · Garmin klasifikacija",UNCLASSIFIED:"Neodređen zapis",INCONCLUSIVE:"Neodređen zapis",NOISE:"Smetnje u zapisu",HIGH_HR:"Puls izvan klasifikacijskog raspona",LOW_HR:"Puls izvan klasifikacijskog raspona"})[String(value||"").toUpperCase()]||String(value||"Nema klasifikacije").replaceAll("_"," ");
   const renderEcgReadingList=()=>{

@@ -302,8 +302,8 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#gear-retired-details")).toContainText("Retired racer");
   await openTrends(page);
   await expect(page.locator("#race-predictions-grid")).toContainText("22:10");
-  await expect(page.locator("#running-economy-score")).toHaveText("211");
-  await expect(page.locator("#running-economy-classification")).toContainText("Utrenirano");
+  await expect(page.locator("#running-economy-root")).toHaveCount(1);
+  await expect(page.locator("#garmin-performance-profile")).not.toContainText(/running economy/i);
   await expect(page.locator("#personal-records-grid")).toContainText("Najbrži 1 km");
   await openEcg(page);
   await expect(page.locator("#ecg-rhythm")).toHaveText("Sinusni ritam");
