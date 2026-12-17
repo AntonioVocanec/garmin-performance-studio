@@ -1,0 +1,54 @@
+{
+  "releaseId": "GPS-20261217-run-wind-local-01",
+  "verifiedAt": "2026-12-17T13:54:27.446708+01:00",
+  "filesPerOrigin": 192,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 7015,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 53,
+  "previousRouteCount": 163,
+  "currentRouteCount": 164,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "preservation": {
+    "checked": 53,
+    "changed": []
+  },
+  "pythonPassed": 942,
+  "svelteErrors": 0,
+  "svelteWarnings": 0,
+  "build": "ok",
+  "playwrightCandidatePassed": 246,
+  "playwrightLiveAssetsMockApiPassed": 153,
+  "browsers": [
+    "chromium",
+    "firefox",
+    "webkit"
+  ],
+  "simulatedOpenMeteo": {
+    "parallelReaders": 5,
+    "firstProcessCalls": 1,
+    "secondProcessCalls": 0,
+    "offlineSummary": true
+  },
+  "liveChecks": {
+    "realSessionPairs": 6,
+    "localReopen": true,
+    "routeWindForBoth": true,
+    "offlineSummaryInFreshProcess": true
+  },
+  "preservedComparisonSources": true,
+  "changedGetParameters": [
+    "/api/activities/{activity_id}/conditions",
+    "/api/analytics/run-route-match"
+  ],
+  "newPost": "/api/activities/{activity_id}/conditions/forget"
+}

@@ -255,3 +255,7 @@ Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dan
 ## GPS-20261217-running-comparison-splits-01
 
 17. prosinca 2026. · Trening & Load V3.1 · Usporedbe · Splitovi i struktura · DEPLOYED & VERIFIED · `094f6696` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-running-comparison-splits-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-running-comparison-splits-01/release-manifest.json) · [Provjere](releases/GPS-20261217-running-comparison-splits-01/verification.json)
+
+## GPS-20261217-run-wind-local-01
+
+17. prosinca 2026. · Trening & Load V3.1 · Analiza trčanja · automatski vjetar na ruti i lokalna pohrana · DEPLOYED & VERIFIED · `c75dc4c8` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-run-wind-local-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-run-wind-local-01/release-manifest.json) · [Provjere](releases/GPS-20261217-run-wind-local-01/verification.json)
