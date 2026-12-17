@@ -1,3 +1,4 @@
+import { macroGrams } from '../../lib/nutritionApi';
 import { showHistory } from './history.js';
 import { guideFor, guideHtml, notice } from './guide';
 import layout from './layout.html?raw';
@@ -232,7 +233,7 @@ export function mountManual(host, data, actions, engine) {
                     ' ' +
                     units(k) +
                     (gap > 0 ? ' do cilja' : ' iznad cilja');
-        return `<button data-focus="${k}" aria-pressed="${focus === k}" style="--accent:${colors[i]}"><span>${labels[k]}${focus === k ? ' ✓' : ''}</span><span><b>${read(original, k)}</b> <span class="unit">/ ${amount(g, k)} ${units(k)}</span></span><span class="track"><i style="width:${gap === null ? 0 : Math.min(100, (v / g) * 100)}%"></i></span><small>${detail}</small></button>`;
+        return `<button data-focus="${k}" aria-pressed="${focus === k}" style="--accent:${colors[i]}"><span>${labels[k]}${focus === k ? ' ✓' : ''}</span><span><b>${read(original, k)}</b> <span class="unit">/ ${k === 'kcal' ? amount(g, k) : macroGrams(g)} ${units(k)}</span></span><span class="track"><i style="width:${gap === null ? 0 : Math.min(100, (v / g) * 100)}%"></i></span><small>${detail}</small></button>`;
       })
       .join('')}</div>
  <div class="spread"><small>${day.complete ? 'Potvrđen dnevnik' : 'Otvoren dnevnik'}${day.provisional ? ' · Privremeni cilj' : ''} · ${day.entries.length} unosa</small>${day !== today ? '<button id="today" class="link">Odabrani dan</button>' : ''}<small>Odaberi prioritet klikom na nutrijent</small></div>`;

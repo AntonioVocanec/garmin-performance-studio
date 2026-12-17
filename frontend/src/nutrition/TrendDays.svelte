@@ -1,5 +1,5 @@
 <script lang="ts">
- import {fmt} from '../lib/nutritionApi';
+ import {fmt,macroGrams} from '../lib/nutritionApi';
  import {display,percentage} from '../lib/energyBalance';
  import {byMeal,contributions,dayLabel,grams,metricNumber,metricText,type Summary} from '../lib/trendComparison';
 
@@ -50,7 +50,7 @@
  <div class="meter">
    <small>{label}</small>
    <b>{estimate&&value!==null?'≈ ':''}{suffix==='kcal'?display(value)+' kcal':metricText(summary.key,value,partial)}
-     {#if goal!==null}<small>/ {suffix==='kcal'?fmt(goal)+' kcal':metricText(summary.key,goal)}</small>{/if}
+     {#if goal!==null}<small>/ {suffix==='kcal'?fmt(goal)+' kcal':['protein','carbs','fat','fiber'].includes(summary.key)?macroGrams(goal)+' g':metricText(summary.key,goal)}</small>{/if}
    </b>
    {#if ratio!==null&&diff!==null}
      <progress max="100" value={Math.min(100,ratio)} aria-label={label} aria-valuetext={ratioLabel}></progress>
