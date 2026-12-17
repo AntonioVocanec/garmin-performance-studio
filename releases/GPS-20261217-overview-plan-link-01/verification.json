@@ -1,0 +1,26 @@
+{
+  "releaseId": "GPS-20261217-overview-plan-link-01",
+  "verifiedAt": "2026-12-17T14:28:32+01:00",
+  "preflight": {
+    "pythonOverview": 91,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "playwright": 54,
+    "initialRegressionReproduced": true
+  },
+  "production": {
+    "assetsPerOrigin": 192,
+    "previousResources": 53,
+    "apiPaths": 164,
+    "restart": true,
+    "weeklyTotalsVerified": true,
+    "manualDecisionPreserved": true,
+    "initialChecksPassed": 23,
+    "finalChecksPassed": 24,
+    "checksPerGroup": 6,
+    "sqliteVersion": 21,
+    "unchangedTablesDuringActivation": 53,
+    "integrity": "ok",
+    "foreignKeyViolations": 0
+  }
+}

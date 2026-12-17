@@ -263,3 +263,7 @@ Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dan
 ## GPS-20261217-vo2-watch-01
 
 17. prosinca 2026. · VO₂ Max · Garminov prikaz na satu · DEPLOYED & VERIFIED · `b54c2e8b` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-vo2-watch-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-vo2-watch-01/release-manifest.json) · [Provjere](releases/GPS-20261217-vo2-watch-01/verification.json)
+
+## GPS-20261217-overview-plan-link-01
+
+17. prosinca 2026. · Pregled · Povezivanje Runna plana i Garmin aktivnosti · DEPLOYED & VERIFIED · `8b00a7e0` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-overview-plan-link-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-overview-plan-link-01/release-manifest.json) · [Provjere](releases/GPS-20261217-overview-plan-link-01/verification.json)
