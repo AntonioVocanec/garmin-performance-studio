@@ -4,7 +4,7 @@
  import {fmt,nutritionApi,type Energy,type WeightGoal,type Diary} from '../lib/nutritionApi';
  import {averageEnergy,dailyEnergy,groupTrendDays,nutrientStatus,nutrientSummary,summarizeEnergy,visibleMetrics,isMicro,unitFor,type Grouping,type TrendMetricKey} from '../lib/nutritionTrends';
  import {dailyGap,weekSummary,energySummary as energyStats} from '../lib/energyWeek';
- import {display} from '../lib/energyBalance';
+ import {display,fullDayEstimate} from '../lib/energyBalance';
  import TrendComparison from './TrendComparison.svelte';
  import {closed,diaryCarbs,type DiaryDay} from '../lib/trendComparison';
  import WeightGoals from './WeightGoals.svelte';
@@ -212,6 +212,7 @@
      totalCalories:row?.totalCalories??null,activeCalories:row?.activeCalories??null,restingCalories:row?.restingCalories??null,
      localEstimate:null,provisional:selectedDay===today||!!row?.provisional};
  });
+ const dailyEstimate=$derived(selectedDay===today?fullDayEstimate(daily):null);
  const shortFormat=new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'short',timeZone:'UTC'});
  const short=(d:string)=>shortFormat.format(new Date(d+'T12:00Z'));
  const rollTo=$derived([0,1,2,3,4].find(i=>historyThroughDate.filter(d=>d.date>=rangeStart(date,i)).length>=2));
@@ -361,8 +362,8 @@
    <div class="contexts">
     <button class="context" aria-expanded={detail==='daily'} onclick={()=>toggle('daily')}>
      <span class="ico">{@render icon('fire')}</span>
-     <span class="context-text"><b>Dnevna potrošnja</b><small>{selectedDay===today?'Danas · dosad':short(selectedDay)+(daily?.totalCalories==null?'':' · cijeli dan')}</small></span>
-     <span class="context-n">{fmt(daily?.totalCalories)} <small>kcal</small></span>{@render arrow(detail==='daily'?'up':'down')}
+     <span class="context-text"><b>Dnevna potrošnja</b><small>{dailyEstimate?'Danas · procjena za cijeli dan':selectedDay===today?'Danas · dosad':short(selectedDay)+(daily?.totalCalories==null?'':' · cijeli dan')}</small></span>
+     <span class="context-n">{dailyEstimate?'≈ ':''}{fmt(dailyEstimate?.total??daily?.totalCalories)} <small>kcal</small></span>{@render arrow(detail==='daily'?'up':'down')}
     </button>
    {#if detail==='daily'}
     <div class="reveal">
@@ -374,7 +375,7 @@
         <button aria-label="Sljedeći dan potrošnje" disabled={focus===days.at(-1)} onclick={()=>step(1)}>{@render arrow('right')}</button>
       </div>
      </div>
-     <TrendEnergy date={selectedDay} energy={daily} diary={selectedDay===date?diary:focus??null}/>
+     <TrendEnergy date={selectedDay} energy={daily} estimate={dailyEstimate} diary={selectedDay===date?diary:focus??null}/>
      <button class="text-btn" disabled={!focus} onclick={()=>jumpTo('.day')}>Prikaži obroke tog dana {@render arrow('down')}</button>
     </div>
    {/if}

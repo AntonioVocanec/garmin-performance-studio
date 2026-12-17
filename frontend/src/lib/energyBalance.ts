@@ -58,6 +58,13 @@ export function macroRows(diary:Diary) {
   });
 }
 
+// localEstimate uses the preceding calendar day's resting energy, never today's partial reading.
+export function fullDayEstimate(energy:Energy|null) {
+  if(!energy?.provisional || energy.status==='unavailable')return null;
+  const total=amount(energy.localEstimate), active=amount(energy.activeCalories);
+  return total!=null && active!=null && total>active ? {total,rest:total-active} : null;
+}
+
 export function expenditure(energy:Energy|null) {
   const valid=energy?.status==='unavailable'?null:energy;
   const active=amount(valid?.activeCalories), rest=amount(valid?.restingCalories);

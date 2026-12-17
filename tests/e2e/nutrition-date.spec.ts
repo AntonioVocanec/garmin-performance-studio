@@ -115,11 +115,11 @@ test('separates active and resting energy from the full day projection across vi
   await page.goto('/#nutrition-trends');
   await openDaily(page);
   const current=card(page);
-  await expect(current.locator('strong')).toHaveText('1.083 kcal');
-  await expect(current).toContainText('770 kcal');
-  await expect(current.getByRole('region',{name:'Procjena za cijeli dan'})).toContainText('313 + 2.093');
-  await expect(current).toContainText('≈ 2.406 kcal');
-  await expect(balance(page)).toContainText('1.058 kcal');
+  await expect(page.getByRole('button',{name:/Dnevna potrošnja/})).toContainText('≈ 2.406 kcal');
+  await expect(current.locator('strong')).toHaveText('≈ 2.406 kcal');
+  await expect(current.locator('.readings b')).toHaveText(['313 kcal','2.093 kcal']);
+  await expect(current.getByRole('region',{name:'Procjena za cijeli dan'})).toContainText('Garmin dosad · mirovanje 770 kcal · ukupno 1.083 kcal');
+  await expect(current).toContainText('Unos prema procjeni za cijeli dan −265 kcal');
   await expect(current).not.toContainText('Potrošnja do zadnje sinkronizacije');
   await expect(page.getByText('Prosjek dnevno iz evidentiranih unosa.',{exact:false})).toHaveCount(0);
   await expect(page.locator('#nutrition-macro-chart canvas').first()).toBeVisible();
@@ -145,7 +145,7 @@ test('separates active and resting energy from the full day projection across vi
       if(!part.height)return 0;
       return part.width/e.getBoundingClientRect().width;
     });
-    expect(ratio).toBeCloseTo(313/1083,2);
+    expect(ratio).toBeCloseTo(313/2406,2);
     const overflow=await page.locator('#app-content,.nutrition .panel,.nutrition .metric,.nutrition .periods button').evaluateAll(elements=>
       elements.filter(e=>e.clientWidth>0 && e.scrollWidth>e.clientWidth+1).map(e=>e.className));
     expect(overflow,String(width)).toEqual([]);
@@ -170,8 +170,9 @@ test('keeps zero, incomplete sources and a full day estimate separate',async({pa
   });
   await page.goto('/#nutrition-trends');
   await openDaily(page);
-  await expect(card(page).locator('strong')).toHaveText('760 kcal');
-  await expect(card(page)).toContainText('0 + 2.000');
+  await expect(card(page).locator('strong')).toHaveText('≈ 2.000 kcal');
+  await expect(card(page).locator('.readings b')).toHaveText(['0 kcal','2.000 kcal']);
+  await expect(card(page)).toContainText('Garmin dosad · mirovanje 760 kcal · ukupno 760 kcal');
   await choose(page,B);
   await expect(card(page)).toContainText('Nedostupno');
   await expect(card(page).locator('strong')).toHaveText('— kcal');

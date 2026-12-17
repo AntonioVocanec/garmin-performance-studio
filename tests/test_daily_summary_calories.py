@@ -2,9 +2,28 @@ import unittest
 from datetime import date
 
 import server as core
+from nutrition.garmin_adapter import energy_context
 
 
 class DailySummaryCaloriesTests(unittest.TestCase):
+    def test_only_the_previous_calendar_day_supplies_the_full_day_estimate(self) -> None:
+        def energy(day, rows):
+            summary = core.normalize_daily_summary(rows, day)
+            return energy_context({'date': str(day), 'normalized': {'dailySummary': summary}}, day)
+
+        rows = [
+            {'calendarDate': '2026-12-30', 'calories': {'burnedResting': 2087}},
+            {'calendarDate': '2026-12-31', 'calories': {'burnedActive': 908, 'burnedResting': 1692}},
+        ]
+        current = energy(date(2026, 12, 31), rows)
+        self.assertEqual(current['restingCalories'], 1692)
+        self.assertEqual(current['localEstimate'], 2995)
+        rows[1]['calories']['burnedResting'] = 2091
+        rows.append({'calendarDate': '2027-01-01', 'calories': {'burnedActive': 0, 'burnedResting': 15}})
+        tomorrow = date(2027, 1, 1)
+        self.assertEqual(energy(tomorrow, rows)['localEstimate'], 2091)
+        self.assertIsNone(energy(tomorrow, rows[::2])['localEstimate'])
+
     def test_returns_previous_day_resting_calories_separately_from_selected_day(self) -> None:
         target = date(2026, 11, 2)
         rows = [
