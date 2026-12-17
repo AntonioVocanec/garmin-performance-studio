@@ -1,0 +1,24 @@
+{
+  "releaseId": "GPS-20261217-economy-dedup-01",
+  "verifiedAt": "2026-12-17T14:45:33+01:00",
+  "approvedPatchSha256": "4e7eaa4fe850c8ff7582dc32b61a9ed73ad0c539d6b4153769f38d8204332e0d",
+  "preflight": {
+    "playwrightPassed": 72,
+    "pythonPassed": 4,
+    "nodePassed": 7,
+    "svelteErrors": 0,
+    "svelteWarnings": 0
+  },
+  "production": {
+    "loopbackAssets": 192,
+    "privateHttpsAssets": 192,
+    "openApiPaths": 164,
+    "openApiUnchanged": true,
+    "sqliteVersion": 21,
+    "unchangedTablesDuringActivation": 53,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "playwrightMockApiPassed": 36,
+    "restart": false
+  }
+}
