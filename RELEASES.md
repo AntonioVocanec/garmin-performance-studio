@@ -277,3 +277,7 @@ Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dan
 17. prosinca 2026. · Prehrana · Jedan iznos mirovanja u procjeni dnevne potrošnje · DEPLOYED & VERIFIED · `d91f1ac9` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-nutrition-today-03/ACTIVATION.md) · [Manifest](releases/GPS-20261217-nutrition-today-03/release-manifest.json) · [Provjere](releases/GPS-20261217-nutrition-today-03/verification.json)
 
 17. prosinca 2026. · Prehrana · Jedinstvena baza mirovanja za Moj dan i Trendove · DEPLOYED & VERIFIED · `2de0f750` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-nutrition-resting-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-nutrition-resting-01/release-manifest.json) · [Provjere](releases/GPS-20261217-nutrition-resting-01/verification.json)
+
+17. prosinca 2026. · Prehrana · Isti cilj u Planeru i pri potvrdi dnevnika · DEPLOYED & VERIFIED · `c7466230` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-nutrition-planner-goal-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-nutrition-planner-goal-01/release-manifest.json) · [Provjere](releases/GPS-20261217-nutrition-planner-goal-01/verification.json)
+
+17. prosinca 2026. · Prehrana · Dostupan cilj pri prvom otvaranju Planera · DEPLOYED & VERIFIED · `050b0060` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-nutrition-planner-goal-02/ACTIVATION.md) · [Manifest](releases/GPS-20261217-nutrition-planner-goal-02/release-manifest.json) · [Provjere](releases/GPS-20261217-nutrition-planner-goal-02/verification.json)

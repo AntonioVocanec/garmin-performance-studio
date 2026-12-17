@@ -1,0 +1,63 @@
+{
+  "releaseId": "GPS-20261217-nutrition-planner-goal-01",
+  "verifiedAt": "2026-12-17T21:04:22.162307+01:00",
+  "filesPerOrigin": 193,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 7395,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 0,
+  "previousRouteCount": 164,
+  "currentRouteCount": 164,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "nutritionPreservation": {
+    "checked": 31,
+    "differences": {}
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 1366,
+      "liveGoalIndependentCheck": true,
+      "periodDelta": true,
+      "filters": true,
+      "previousRestingBaseline": true,
+      "singleRestingAmount": true,
+      "diaryTrendProfileParity": true,
+      "plannerGap": true,
+      "dayNavigation": true,
+      "noOverflow": true,
+      "errors": 0,
+      "productionWrites": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "liveGoalIndependentCheck": true,
+      "periodDelta": true,
+      "filters": true,
+      "previousRestingBaseline": true,
+      "singleRestingAmount": true,
+      "diaryTrendProfileParity": true,
+      "plannerGap": true,
+      "dayNavigation": true,
+      "noOverflow": true,
+      "errors": 0,
+      "productionWrites": 0
+    }
+  },
+  "qa": {
+    "pythonNutrition": 151,
+    "chromium": 39,
+    "firefox": 3,
+    "webkit": 3,
+    "check": "0 errors, 0 warnings",
+    "physicalPhone": "OPEN"
+  }
+}
