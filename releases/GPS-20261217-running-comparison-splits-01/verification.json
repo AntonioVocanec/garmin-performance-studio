@@ -1,0 +1,33 @@
+{
+  "releaseId": "GPS-20261217-running-comparison-splits-01",
+  "verifiedAt": "2026-12-17T13:39:37+01:00",
+  "preflight": {
+    "targetedPlaywrightPassed": 51,
+    "realPairScenarios": 6,
+    "svelteErrors": 0,
+    "svelteWarnings": 0
+  },
+  "production": {
+    "loopbackAssets": 192,
+    "privateHttpsAssets": 192,
+    "openApiPaths": 163,
+    "openApiUnchanged": true,
+    "sqliteVersion": 21,
+    "unchangedTablesDuringActivation": 53,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "realPairScenarios": 6,
+    "tools": 15,
+    "navigationScenarios": 6,
+    "browsers": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "widths": [
+      390,
+      1366
+    ],
+    "restart": false
+  }
+}
