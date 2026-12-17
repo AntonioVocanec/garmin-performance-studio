@@ -1,0 +1,66 @@
+{
+  "releaseId": "GPS-20261217-nutrition-goal-gaps-01",
+  "verifiedAt": "2026-12-17T21:29:34.020138+01:00",
+  "filesPerOrigin": 190,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 7613,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 52,
+  "previousRouteCount": 164,
+  "currentRouteCount": 164,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "nutritionPreservation": {
+    "checked": 31,
+    "differences": {}
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 1366,
+      "liveGoalIndependentCheck": true,
+      "periodDelta": true,
+      "filters": true,
+      "previousRestingBaseline": true,
+      "singleRestingAmount": true,
+      "diaryTrendProfileParity": true,
+      "plannerGap": true,
+      "macroTargets": true,
+      "remainingVerified": true,
+      "dayNavigation": true,
+      "noOverflow": true,
+      "errors": 0,
+      "productionWrites": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "liveGoalIndependentCheck": true,
+      "periodDelta": true,
+      "filters": true,
+      "previousRestingBaseline": true,
+      "singleRestingAmount": true,
+      "diaryTrendProfileParity": true,
+      "plannerGap": true,
+      "macroTargets": true,
+      "remainingVerified": true,
+      "dayNavigation": true,
+      "noOverflow": true,
+      "errors": 0,
+      "productionWrites": 0
+    }
+  },
+  "qa": {
+    "chromium": 49,
+    "firefox": 6,
+    "webkit": 6,
+    "check": "0 errors, 0 warnings",
+    "physicalPhone": "OPEN"
+  }
+}
