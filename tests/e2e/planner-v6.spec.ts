@@ -11,6 +11,7 @@ for(const delayed of [false,true])test('V6 reloads the current catalogue without
     date: stamp,
     targets: { calories: '1800', protein: '146.875', carbs: '323.125', fat: '52.222', fiber: '30' },
     complete: false,
+    fiberInfo: {knownSum:'3',partial:true,withReferences:'12.4',referencesPartial:false},
     nutrients: macros,
     entries: [{ meal: 'breakfast', unit: 'g', name: 'Test', id: 'd', quantity: '100', nutrients: macros }],
   };
@@ -65,6 +66,8 @@ for(const delayed of [false,true])test('V6 reloads the current catalogue without
   for (const [key, grams] of Object.entries({protein:147, carbs:323, fat:52, fiber:30})) {
     await expect(panel.locator('#metrics [data-focus='+key+']')).toContainText('Cilj '+grams+' g');
   }
+  await expect(panel.locator('#metrics [data-focus=protein]')).toContainText('128 g do cilja');
+  await expect(panel.locator('#metrics [data-focus=fiber]')).toContainText('18 g do cilja');
   await panel.locator('[data-focus=protein]').click();
   await expect(panel.locator('[data-focus=protein]')).toBeFocused();
   await notify();

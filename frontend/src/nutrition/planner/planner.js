@@ -1,3 +1,4 @@
+import { goalGap } from '../../lib/energyBalance';
 import { macroGrams } from '../../lib/nutritionApi';
 import { showHistory } from './history.js';
 import { guideFor, guideHtml, notice } from './guide';
@@ -217,23 +218,9 @@ export function mountManual(host, data, actions, engine) {
     $('#summary').innerHTML = `<div class="metrics">${keys
       .map((k, i) => {
         const v = original[k],
-          g = goal[k],
-          gap = g > 0 && has(original, k) ? g - v : null;
-        const detail =
-          gap === null
-            ? 'Bez usporedbe'
-            : partial(original, k) && gap > 0
-              ? 'Dio unosa'
-              : k === 'fiber' && gap <= 0
-                ? 'Cilj pokriven'
-                : Math.abs(gap) < 0.01
-                  ? 'Na cilju'
-                  : (partial(original, k) ? '≥ ' : '') +
-                    amount(Math.abs(gap), k) +
-                    ' ' +
-                    units(k) +
-                    (gap > 0 ? ' do cilja' : ' iznad cilja');
-        return `<button data-focus="${k}" aria-pressed="${focus === k}" style="--accent:${colors[i]}"><span>${labels[k]}${focus === k ? ' ✓' : ''}</span><span><b>${read(original, k)}</b> <span class="unit">/ ${k === 'kcal' ? amount(g, k) : macroGrams(g)} ${units(k)}</span></span><span class="track"><i style="width:${gap === null ? 0 : Math.min(100, (v / g) * 100)}%"></i></span><small>${detail}</small></button>`;
+          g = goal[k];
+        const detail = goalGap(v, g, units(k), partial(original, k));
+        return `<button data-focus="${k}" aria-pressed="${focus === k}" style="--accent:${colors[i]}"><span>${labels[k]}${focus === k ? ' ✓' : ''}</span><span><b>${read(original, k)}</b> <span class="unit">/ ${k === 'kcal' ? amount(g, k) : macroGrams(g)} ${units(k)}</span></span><span class="track"><i style="width:${!has(original, k) || !(g > 0) ? 0 : Math.min(100, (v / g) * 100)}%"></i></span><small>${detail}</small></button>`;
       })
       .join('')}</div>
  <div class="spread"><small>${day.complete ? 'Potvrđen dnevnik' : 'Otvoren dnevnik'}${day.provisional ? ' · Privremeni cilj' : ''} · ${day.entries.length} unosa</small>${day !== today ? '<button id="today" class="link">Odabrani dan</button>' : ''}<small>Odaberi prioritet klikom na nutrijent</small></div>`;
@@ -406,21 +393,8 @@ export function mountManual(host, data, actions, engine) {
             units(k) +
             ' ' +
             { kcal: '', protein: 'proteina', carbs: 'ugljikohidrata', fiber: 'vlakana', fat: 'masti' }[k];
-    const gap = goal[k] > 0 && known(after, k) ? goal[k] - after[k] : null;
-    const gapText =
-      gap == null
-        ? ''
-        : k === 'fiber' && gap <= 0
-          ? 'Cilj vlakana je pokriven.'
-          : Math.abs(gap) < 0.01
-            ? 'Na cilju.'
-            : labels[k] +
-              ' · ' +
-              amount(Math.abs(gap), k) +
-              ' ' +
-              units(k) +
-              (gap > 0 ? ' do cilja.' : ' iznad cilja.');
-    return `<b>${heading}${k !== 'kcal' && energy != null ? ' · ' + sign(energy, 'kcal') + ' kcal' : ''}</b><small>${gapText} ${k !== 'kcal' && diff != null ? (Math.abs(diff) < 0.5 ? 'Na kalorijskom cilju.' : amount(Math.abs(diff), 'kcal') + ' kcal ' + (diff > 0 ? 'do' : 'iznad') + ' cilja.') : ''}</small>`;
+    const gapText = labels[k] + ' · ' + goalGap(after[k], goal[k], units(k), partial(after, k)) + '.';
+    return `<b>${heading}${k !== 'kcal' && energy != null ? ' · ' + sign(energy, 'kcal') + ' kcal' : ''}</b><small>${gapText} ${k !== 'kcal' && diff != null ? goalGap(after.kcal, goal.kcal, 'kcal') + '.' : ''}</small>`;
   }
   function deltas() {
     return (

@@ -38,6 +38,18 @@ const definitions=[
   ['fat','Masti','amber',9],['fiber','Vlakna','mint',0],
 ] as const;
 
+// Subtract before rounding. A partial intake is a lower bound, not an exact gap.
+export function goalGap(value:number|null,goal:number|null,unit:'g'|'kcal',partial=false) {
+  if(goal==null || !Number.isFinite(goal))return 'Bez cilja';
+  if(value==null || !Number.isFinite(value))return 'Nema podatka';
+  const gap=goal-value;
+  if(Math.abs(gap)<1e-8)return partial?'Najmanje do cilja':'Na cilju';
+  if(partial && gap>0)return 'Još najviše '+fmt(Math.ceil(gap))+' '+unit;
+  if(partial && gap<=-1)return 'Najmanje '+fmt(Math.floor(-gap))+' '+unit+' iznad cilja';
+  if(partial)return 'Iznad cilja';
+  return display(Math.abs(gap))+' '+unit+(gap>0?' do cilja':' iznad cilja');
+}
+
 export function macroRows(diary:Diary) {
   const values=comparisonNutrients(diary);
   const fiber=dailyFiber(diary.fiberInfo,diary.nutrients.fiber);
@@ -48,11 +60,9 @@ export function macroRows(diary:Diary) {
       key==='carbs'&&!reported?values.carbs:diary.nutrients[key]);
     const goal=amount(diary.targets[key]);
     const ratio=percent(grams,goal);
-    const gap=grams!==null && goal!==null ? grams-goal : null;
     const partial=key==='fiber'?fiber.partial:!!info?.partial;
     const approximate=reported || !!info?.estimated || (key==='fiber' && fiber.estimated);
-    const delta=gap===null?'':partial&&gap===0?'Najmanje do cilja':gap===0?'Na cilju':
-      (Math.abs(gap)<.5?'< 1':fmt(Math.abs(gap)))+' g '+(gap>0?'iznad cilja':'do cilja');
+    const delta=goalGap(grams,goal,'g',partial);
     return {key,name,color,grams,goal,reported,partial,approximate,ratio,delta,
       kcal:grams!==null && factor?amount(grams*factor):null};
   });

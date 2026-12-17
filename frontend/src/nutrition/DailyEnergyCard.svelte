@@ -77,7 +77,7 @@
               <i style:width={Math.min(50,Math.max(0,(ratio-100)/2))+'%'}></i>
             </div>
           {/if}
-          <small>{#if ratio!==null}{partial?'≥ ':row.approximate?'≈ ':''}{partial?Math.floor(ratio)+' %':percentage(ratio)} cilja · {/if}{grams===null?'Nema podatka':goal===null?'Bez cilja':partial && grams<goal?'Još najviše '+Math.ceil(goal-grams)+' g':row.delta}</small>
+          <small>{#if ratio!==null}{partial?'≥ ':row.approximate?'≈ ':''}{partial?Math.floor(ratio)+' %':percentage(ratio)} cilja · {/if}{row.delta}</small>
         </div>
       {/each}
     </div>

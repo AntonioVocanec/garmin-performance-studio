@@ -1,7 +1,7 @@
 import {expect,test,type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 import {shift} from '../../frontend/src/lib/analyticsApi';
-import {comparison,energySummary,expenditure,macroRows,percent} from '../../frontend/src/lib/energyBalance';
+import {goalGap,comparison,energySummary,expenditure,macroRows,percent} from '../../frontend/src/lib/energyBalance';
 import {weekSummary} from '../../frontend/src/lib/energyWeek';
 import type {Diary, Energy} from '../../frontend/src/lib/nutritionApi';
 
@@ -389,4 +389,17 @@ test('touch access and over-scale macros remain readable on mobile',{tag:'@touch
     await dialog.getByRole('button',{name:'Zatvori'}).tap();
     await expect(dialog).toBeHidden();
   }finally{await page.close()}
+});
+
+test('daily gaps subtract exact amounts before rounding and distinguish partial or missing intake',()=>{
+  expect(goalGap(170.7,302.8,'g')).toBe('132 g do cilja');
+  expect(goalGap(80.1,56.55,'g')).toBe('24 g iznad cilja');
+  expect(goalGap(1683.1,2000,'kcal')).toBe('317 kcal do cilja');
+  expect(goalGap(999.99,1000,'kcal')).toBe('<1 kcal do cilja');
+  expect(goalGap(1,1,'g')).toBe('Na cilju');
+  expect(goalGap(null,30,'g')).toBe('Nema podatka');
+  expect(goalGap(0,30,'g')).toBe('30 g do cilja');
+  expect(goalGap(2,null,'g')).toBe('Bez cilja');
+  expect(goalGap(12.9,30,'g',true)).toBe('Još najviše 18 g');
+  expect(goalGap(34.1,30,'g',true)).toBe('Najmanje 4 g iznad cilja');
 });

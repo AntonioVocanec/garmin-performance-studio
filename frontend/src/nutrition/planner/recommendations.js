@@ -1,3 +1,4 @@
+import { goalGap } from '../../lib/energyBalance';
 import { macroGrams } from '../../lib/nutritionApi';
 import { createEngine } from './engine.js';
 import { mountManual } from './planner.js';
@@ -96,9 +97,8 @@ export function mount(host, data, actions) {
     $('#metrics').innerHTML = keys
       .map((k, i) => {
         const g = day.goals[k],
-          v = day.values[k],
-          gap = g - v;
-        return `<button data-focus="${k}" aria-pressed="${focus === k}"><span>${names[i]}${focus === k ? ' ✓' : ''}</span><b>${show(day.values, k)} <small>${unit(k)}</small></b>${k !== 'kcal' && g != null ? `<small>Cilj ${macroGrams(g)} g</small>` : ''}<div class="bar"><i style="width:${Math.max(0, Math.min(100, (v / g || 0) * 100))}%"></i></div><small>${!comparable(day, k) ? (g == null ? 'Bez cilja' : k === 'kcal' ? 'Cilj ' + fmt(g) + ' kcal' : 'Bez usporedbe') : Math.abs(gap) < 0.05 ? 'Na cilju' : fmt(Math.abs(gap), k === 'kcal' ? 0 : 1) + ' ' + unit(k) + (gap > 0 ? ' do cilja' : ' iznad')}</small></button>`;
+          v = day.values[k];
+        return `<button data-focus="${k}" aria-pressed="${focus === k}"><span>${names[i]}${focus === k ? ' ✓' : ''}</span><b>${show(day.values, k)} <small>${unit(k)}</small></b>${k !== 'kcal' && g != null ? `<small>Cilj ${macroGrams(g)} g</small>` : ''}<div class="bar"><i style="width:${Math.max(0, Math.min(100, (v / g || 0) * 100))}%"></i></div><small>${goalGap(v, g, unit(k), day.values.partial?.includes(k))}</small></button>`;
       })
       .join('');
     const pending = alerts.filter((e) => !session.has(day.date + '/' + e.id));

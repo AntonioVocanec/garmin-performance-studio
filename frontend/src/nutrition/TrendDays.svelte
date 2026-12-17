@@ -1,6 +1,7 @@
 <script lang="ts">
  import {fmt,macroGrams} from '../lib/nutritionApi';
- import {display,percentage} from '../lib/energyBalance';
+ import {dailyFiber} from '../lib/fiber';
+ import {display,percentage,goalGap} from '../lib/energyBalance';
  import {byMeal,contributions,dayLabel,grams,metricNumber,metricText,type Summary} from '../lib/trendComparison';
 
  let {summary,today,selected=$bindable(),omitted,restore,omit,hasToday,onToday,backToPattern}:
@@ -54,7 +55,7 @@
    </b>
    {#if ratio!==null&&diff!==null}
      <progress max="100" value={Math.min(100,ratio)} aria-label={label} aria-valuetext={ratioLabel}></progress>
-     <small>{ratioLabel} · {partial?'poznati dio':diff===0?(limit?'na granici':'na cilju'):(suffix==='kcal'?display(Math.abs(diff))+' kcal':metricText(summary.key,Math.abs(diff)))+(limit?(diff>0?' ispod granice':' iznad granice'):(diff>0?' do cilja':' iznad cilja'))}</small>
+     <small>{ratioLabel} · {suffix==='kcal'||['protein','carbs','fat','fiber'].includes(summary.key)?goalGap(value,goal,suffix==='kcal'?'kcal':'g',partial):partial?'poznati dio':diff===0?(limit?'na granici':'na cilju'):(suffix==='kcal'?display(Math.abs(diff))+' kcal':metricText(summary.key,Math.abs(diff)))+(limit?(diff>0?' ispod granice':' iznad granice'):(diff>0?' do cilja':' iznad cilja'))}</small>
    {:else}<small>{value===null?'Nema podatka':goal===null?'Cilj nije zadan':'Cilj je nula'}</small>{/if}
  </div>
 {/snippet}
@@ -99,7 +100,12 @@
    <div aria-live="polite">
     <div class="columns">
      {@render meter('Uneseno',day.point.intake,day.point.goal,'kcal')}
+     {#if day.key==='fiber' && day.day.fiberInfo?.withReferences!=null}
+      {@const fiber=dailyFiber(day.day.fiberInfo)}
+      {@render meter(summary.label,Number(fiber.grams),day.goal,'g',fiber.partial,true,true)}
+     {:else}
      {@render meter(summary.label+(summary.limit&&day.goal!==null?' · granica':''),day.value,day.goal,summary.unit,day.partial,day.estimated,day.approximate)}
+     {/if}
     </div>
     <p class="note">Potrošnja {display(day.point.expenditure)} kcal{#if day.point.delta!==null} · bilanca {display(day.point.delta,true)} kcal{day.point.balance===null?' dosad':''}{/if}</p>
     {#if day.micro}

@@ -301,7 +301,7 @@
     <section class="today-goal" aria-label="Današnji unos i cilj">
      <div class="line"><h4>Danas · {short(today)}</h4><span>{todayConfirmed?'Dnevnik potvrđen':'Dnevnik otvoren'}</span></div>
      {#if gap!==null}
-      <strong>{Math.abs(gap)<0.5?'Na dnevnom cilju':fmt(Math.abs(gap))+' kcal '+(gap<0?'ispod':'iznad')+' cilja'}</strong>
+      <strong>{gap===0?'Na dnevnom cilju':display(Math.abs(gap))+' kcal '+(gap<0?'ispod':'iznad')+' cilja'}</strong>
       <p>Uneseno {fmt(todayPoint.intake)} kcal · cilj {fmt(todayPoint.goal)} kcal</p>
       {#if goalParts && Number.isFinite(goalParts.restingCalories) && Number.isFinite(goalParts.activeCalories) && goalParts.restingCalories+goalParts.activeCalories===todayPoint.goal}
        <p class="quiet">Cilj za danas · {fmt(goalParts.restingCalories)} kcal mirovanja + {fmt(goalParts.activeCalories)} aktivnih kcal</p>
