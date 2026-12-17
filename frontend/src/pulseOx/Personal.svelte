@@ -40,7 +40,7 @@
 </script>
 
 <section class="analysis" aria-label="Osobna analiza visinske prilagodbe">
-  <article class="overview">
+  <article class="ox-summary">
     <div class="top">
       <div><h2>Visinska prilagodba</h2>
         {#if nights.length}<p>{day(nights[0].date)} – {day(nights[nights.length-1].date)} · 21–05 h po datumu jutra</p>{/if}
@@ -207,7 +207,7 @@
   article,details {margin:0;padding:var(--pad);background:linear-gradient(155deg,#10242e,#101e28 65%,#0e1e26);border:1px solid var(--line);border-radius:21px;min-width:0}
   .coverage,.legend {display:flex;gap:4px 16px;flex-wrap:wrap;align-items:center;color:var(--mute);font-size:13px}
   .coverage {justify-content:space-between;border-top:1px solid var(--line);padding-top:6px}
-  .overview {padding-bottom:13px}
+  .ox-summary {padding-bottom:13px}
   .legend span:before {content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mint);margin-right:7px}
   .legend span+span:before {background:var(--purple)}
   .height strong,.chosen strong {color:var(--purple)}
@@ -233,10 +233,10 @@
   .verdict svg {flex:none;color:#94dce6}
   .verdict h3 {color:#bceaf4;font-size:18px}
   .metrics {display:grid;grid-template-columns:repeat(4,1fr);margin:var(--gap) 0}
-  .metrics div {border-left:1px solid var(--line);padding-left:clamp(10px,2.4cqw,26px)}
+  .metrics div {min-width:0;border-left:1px solid var(--line);padding-left:clamp(10px,2.4cqw,26px)}
   .metrics div:first-child {padding:0;border:0}
   .metrics span,.metrics p {color:var(--mute);font-size:13px}
-  .metrics strong {display:block;font-size:clamp(22px,3cqw,32px);font-weight:600;letter-spacing:-.035em;margin-top:3px}
+  .metrics strong {display:block;font-size:clamp(22px,3cqw,32px);font-weight:600;letter-spacing:-.035em;margin-top:6px;line-height:1.28;white-space:nowrap}
   .metrics div:first-child strong,.quick button,.reset {color:var(--mint)}
   .metrics small {font-size:.64em;margin-left:.15em}
   .compare {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(325px,1fr);gap:var(--gap)}
@@ -262,7 +262,7 @@
   .group.upper b,.group.upper strong {color:var(--purple)}
   .group b:before {content:'';display:inline-block;background:currentColor;border-radius:50%;width:9px;height:9px;margin-right:8px}
   .delta {margin:12px 0 6px}
-  .current-night {display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;border-top:1px solid var(--line);padding:10px 0}
+  .current-night {display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;border-top:1px solid var(--line);padding:14px 0}
   .current-night span {margin-left:auto;color:var(--mute)}
   .current-night span b {color:var(--mint)}
   .date {justify-content:start;min-width:0}
@@ -303,5 +303,11 @@
     .quick button {padding:0 4px}
     .coverage {padding-bottom:4px;font-size:12px}
   }
-  @container(max-width:330px){.hours {grid-template-columns:repeat(2,1fr)}.metrics strong {font-size:19px}}
+  @container(max-width:370px){
+    .metrics {grid-template-columns:1fr;gap:12px}
+    .metrics div {display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:5px;border:0;padding:0}
+    .metrics strong {grid-area:1/2/3/3;margin:0;font-size:clamp(16px,5.8cqw,20px)}
+    .metrics p {margin:0;line-height:1.3}
+  }
+  @container(max-width:330px){.hours {grid-template-columns:repeat(2,1fr)}}
 </style>

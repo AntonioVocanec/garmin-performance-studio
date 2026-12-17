@@ -242,6 +242,36 @@ test('restores personal range, day, hour, height visibility and filters independ
   expect(requests[1]).toBe('2026-03-03');
 });
 
+test('personal metrics fill the summary and keep numbers and units together', async ({page}) => {
+  await page.route('**/api/pulse-ox**', route => {
+    const end = new URL(route.request().url()).searchParams.get('date')!;
+    const profiles = syntheticProfiles(end,97.25);
+    const earlier = Array.from({length:110},(_,i)=>{
+      const date = new Date(Date.parse(end)-(137-i)*86400000).toISOString().slice(0,10);
+      const hours = [0,1,2,3,4,21,22,23].map(hour=>({
+        date,hour,spo2:i%2 ? 96.9 : 97.7,elevation:139.6,sampleCount:5
+      }));
+      return {date,hours};
+    });
+    return route.fulfill({json:{ok:true,profiles,analysis:{end,earlier,native:null}}});
+  });
+  await page.goto('/#pulse-ox-acclimation');
+  const metrics = page.locator('#pulse-ox-root .metrics');
+  await expect(metrics.locator('strong').last()).toHaveText(/137\s*\/\s*137/);
+  for (const width of [320,390,400,768,864,1197,1366,1920]) {
+    await page.setViewportSize({width,height:900});
+    await expect.poll(()=>metrics.evaluate(row=>{
+      const card = row.closest('article')!;
+      const box = row.getBoundingClientRect();
+      const morning = card.querySelector('.current-night')!.getBoundingClientRect();
+      return box.width > card.clientWidth * .85 && box.bottom <= morning.top &&
+        [...row.querySelectorAll('strong')].every(value=>
+          value.scrollWidth <= value.clientWidth+1 &&
+          value.getBoundingClientRect().height <= parseFloat(getComputedStyle(value).lineHeight)+1);
+    }),{message:'Unbroken, full-width metrics at '+width}).toBe(true);
+  }
+});
+
 test.describe('Pulse Ox container and navigation', () => {
   test.use({hasTouch:true});
   for (const width of [320,390,768,1366,1440,1920]) {
