@@ -70,6 +70,13 @@
  const grouping=$derived<Grouping>(periodIndex<2?'day':periodIndex<4?'week':'month');
  let confirmed=$state(false),omitted=$state<string|null>(null);
  const all=$derived(sourceDays??[]);
+ // A bounded diary read can finish before the same day's Garmin goal arrives.
+ const plannerDiary=$derived.by(()=>{
+   if(!diary || diary.date!==date || diary.targets.calorieGoalMode!=='garmin' || diary.targets.calories!=null)return diary;
+   const targets=all.find(day=>day.date===date)?.targets;
+   if(targets?.calorieGoalMode!=='garmin' || targets.calories==null)return diary;
+   return {...diary,targets};
+ });
  const subset=$derived(confirmed&&all.some(d=>closed(d,today))?all.filter(d=>closed(d,today)):all);
  const reported=$derived(diaryCarbs(subset));
  const days=$derived(subset.filter(d=>d.date!==omitted));
@@ -424,7 +431,7 @@
        {#await import('./planner/Planner.svelte')}
         <p>Učitavam planer…</p>
        {:then planner}
-        {#key date}<planner.default {diary} {today} {shelf} {meals} {onLog} {onFind} {onDate} viewDay={(d)=>viewDiary(d)} inPeriod={(d)=>days.some(x=>x.date===d)} {revision} {sourceRefresh}/>{/key}
+        {#key date}<planner.default diary={plannerDiary!} {today} {shelf} {meals} {onLog} {onFind} {onDate} viewDay={(d)=>viewDiary(d)} inPeriod={(d)=>days.some(x=>x.date===d)} {revision} {sourceRefresh}/>{/key}
        {:catch}<p>Planer nije dostupan. Ponovno učitaj stranicu.</p>{/await}
       {:else}<p class="quiet">Čekam dnevnik za {formatDate(date)}.</p>{/if}
      {/if}

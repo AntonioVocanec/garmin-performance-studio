@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mockDashboardApi } from './fixtures';
 
-test('V6 reloads the current catalogue without losing the selected meal, and defers updates for a hidden draft', async ({
+for(const delayed of [false,true])test('V6 reloads the current catalogue without losing the selected meal, and defers updates for a hidden draft (delayed goal '+delayed+')', async ({
   page,
 }) => {
   await mockDashboardApi(page);
@@ -17,11 +17,15 @@ test('V6 reloads the current catalogue without losing the selected meal, and def
   await page.clock.setFixedTime(new Date(stamp + 'T12:00:00Z'));
   const serve = (path: string, data: unknown) =>
     page.route('**/api/nutrition/' + path, (r) => r.fulfill({ json: { ok: true, data } }));
-  await serve('diary?**', { ...day, calorieGoalProvisional: true, targets: { ...day.targets, calorieGoalMode: 'garmin', calories: '2350' } });
+  await serve('diary?**', { ...day, calorieGoalProvisional: true, targets: { ...day.targets, calorieGoalMode: 'garmin', calories: delayed ? null : '2350' } });
   await serve('trends/*?**', { status: 'available', history: [] });
   await serve('energy?**', { status: 'unavailable' });
   await serve('inventory?**', []);
-  await serve('analytics?**', [{ ...day, date: '2026-03-30', complete: true, items: day.entries }]);
+  await page.route('**/api/nutrition/analytics?**', route=>{
+    const past={ ...day, date: '2026-03-30', complete: true, items: day.entries };
+    const current={ ...day, targets:{...day.targets,calorieGoalMode:'garmin',calories:'2350'} };
+    return route.fulfill({ json:{ ok:true, data:route.request().url().includes('intelligence=true')?[past]:[past,current] } });
+  });
   await serve('foods?planner=true', []);
   let reads = 0;
   const writes: string[] = [];
