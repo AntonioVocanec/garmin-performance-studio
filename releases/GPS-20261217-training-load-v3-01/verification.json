@@ -1,0 +1,248 @@
+{
+  "releaseId": "GPS-20261217-training-load-v3-01",
+  "verifiedAt": "2026-12-17T08:05:15.429374+01:00",
+  "filesPerOrigin": 187,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6758,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 53,
+  "previousRouteCount": 161,
+  "currentRouteCount": 162,
+  "routeValidation": "ok",
+  "api": {
+    "paths": 162,
+    "operations": 188,
+    "openapiSha256": "735e110c07e8bccf2d353febb0f1e50e16186eb133ec4b33f0a511042bd06656",
+    "hashConvention": "SHA-256 of sorted JSON keys"
+  },
+  "database": {
+    "version": 21,
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0
+  },
+  "databaseDuringActivation": {
+    "checked": 53,
+    "changed": []
+  },
+  "previousActivation": "a9a321a21c5f1e3a9246e38215190340a66b79ed",
+  "previousLocalFilesPreserved": 23,
+  "sourceHashConvention": "SHA-256 LF",
+  "overlayTracked": false,
+  "protectedSourcesSha256": {
+    "RUNNING_ECONOMY.md": "8f28edb5a9bd57eefa9b79ad853f76f92677491c1026dac6f1c12b593d89dded",
+    "frontend/src/economy/Bands.svelte": "a28767e98ff69631f946b77caa076bdb281309c15fed9a114c7641e198b954d8",
+    "frontend/src/economy/Economy.svelte": "92c2c8730ff0ad0e40a06f271df0af8c3b58e977867f57a658a994644f0288a1",
+    "frontend/src/economy/Offline.svelte": "9c71843bbcc2c50ce9c86efe8067d38a03f134a3447e58b23e2cd821648641f7",
+    "frontend/src/economy/Personal.svelte": "040be7ef44646fa7471444acafbf60154302b53b66d3f5682f596ba4dc308cd8",
+    "frontend/src/economy/Preview.svelte": "c4d44dec6e09c7d1ea2cf37a2687c960daae67f06854cc9628de14443d8baa35",
+    "frontend/src/economy/ProfileEconomy.svelte": "099ac5ab72ad3012fdf88cf90b28d5c495663e029ca8d7eaa2fce4450505c3c5",
+    "frontend/src/economy/Summary.svelte": "7b0d55aa28a14ae0d27b2949993152f5f585f050dd2a2df938af0ad8a3b189c0",
+    "frontend/src/economy/Trend.svelte": "f7ec616a0354b8b97e433b7c014cc2a89165760c09fe14b190918f80ad0274f4",
+    "frontend/src/economy/format.ts": "b06bfead726d5f1dda0e49cd84e030d1236b35e862435a2a5497ac4019630e3d",
+    "frontend/src/economy/profile.ts": "36d4d59e2abb10a37a925c415817374c6caa7c3dfe1ba0c4b98420bf4c9388d1",
+    "scripts/build-economy-preview.mjs": "e542b7da1074348709f9117d530e672a61772ba7efe6a16c6d552007aada2220",
+    "tests/e2e/running-economy.spec.ts": "4c3991d70a1f5cd816c0d2dcfb12310000df58aad0ce11808c9e8e2389476e94",
+    "tests/economy-model.test.mjs": "d148a010718faf0c613ac936514214e87dd6a625db0da3e699871c7174105224",
+    "tests/economy-offline.test.mjs": "4e5d4d88c5544eec14d4684b1f6e31e951dd9f61cf1c65d4fb82433c94593d14",
+    "tests/test_running_economy.py": "61de850184b7078705c011d0e854c6aafc7acd3d419fd9cfdf3f51ee2f0294ae",
+    "TRAINING_READINESS.md": "ad63359d9de603c398f1b4db68e11fed33720b4d88ca6c26ea7f443e22d07547",
+    "frontend/src/readiness/Intelligence.svelte": "58b4c36476526760de21fe23a59b1536da6af68fa3b2b80ab6dd0b9867d461c9",
+    "frontend/src/readiness/LiveReadiness.svelte": "c0e8a302522d4e51bb661fb5ee4134fa7b06f53637914af0be2809e8daf3c84a",
+    "frontend/src/readiness/Research.svelte": "b6cfc94f2259c1307e41b95511f377d7d57e67d48562ac566e82c6818a2d95d2",
+    "frontend/src/readiness/TrainingReadiness.svelte": "1ce6e4ac9fcf4572470d45cc63dcfe9a5179695bcbe64ab76da9ccf418c947bb",
+    "frontend/src/readiness/intelligence.css": "da4aae75d62f912c14bd85e020f7fc9f184cdd0a2eb2bccf38ad99f3ccb90eee",
+    "frontend/src/readiness/readiness.css": "5e2578e8eaad37e5f5a27a7b0ed0849244dd2e76debe4afa9919cae979f859e0",
+    "frontend/src/readiness/research.css": "c2d9355ed330bf65d27b52552c91692b621751899da7ea52beda5e49389cea55",
+    "scripts/build-readiness-preview.mjs": "6f52f427d06035edd37b440de179cda58e5970e2938e4b922a339924701b4bfa",
+    "tests/e2e/training-readiness.spec.ts": "5e1e4420e5ed1e3c17a709805bd72eb032eff679ecf4d90c6f0117f613d53741",
+    "tests/test_readiness_context.py": "15263ad2608b8439f87f25e409d81495bbb9f114e98dde62f7b3132451b17ef5",
+    "PULSE_OX.md": "9cff46dff215d9bb33bf648bf66532a5c2e0b416903075e03b9703164aa49a74",
+    "frontend/src/pulseOx/Dashboard.svelte": "2d13b0e6089dfe92bd6eae0bea5c9a76c499648905c74d8ef17643b2304e8bc5",
+    "frontend/src/pulseOx/NightPlot.svelte": "1e0b3874cc1d37693d5da0165aecadf5755e81b0bda12e02c465e3d3081c7438",
+    "frontend/src/pulseOx/Personal.svelte": "44d3c77e4d948485a3977c7b893d8270465df358f7d62c1f41465b8baaa18eef",
+    "frontend/src/pulseOx/Plot.svelte": "ee29fed2cbccf91a91ff989366193874901b703a8c982c1a3b0277999da49ca2",
+    "frontend/src/pulseOx/Preview.svelte": "bf1ca8749d49b744a9c02d14711cf2e972b29cfe7ed8c5c01545753e0f8c38ef",
+    "frontend/src/pulseOx/Report.svelte": "8abc8c263dfe46c1762a2ee57b5408c44278eeb13c32cbe5169f5b54f07d0710",
+    "frontend/src/pulseOx/Views.svelte": "37292d626b0e9b810cae44f1981799ab4edf2796ff481df14e3f8a596c64e8f0",
+    "frontend/src/pulseOx/model.ts": "7a74ad9cd04bfa07b7f0ac006cdb62afad32d7f4df08c10673484c04174205f2",
+    "tests/e2e/pulse-ox.spec.ts": "e34fe356fd4dca9ed68b673c7ee8ea5c4fe5cc303a42d724827623c398a47663",
+    "tests/pulse-ox-model.test.mjs": "638a1988bc816e967e37dcebaa52fcdabe7716861525733bbe692d993c2fc3d1",
+    "HEALTH_STATUS.md": "09c81d5f458e75507771d6c731badf6b8ef89979326c93286cde1b069a66ebae",
+    "frontend/src/healthStatus/HealthStatus.svelte": "826a9b2fd8517593cfd9e4d1b9fac53f803a18ce7dfeca784e2d86e01eef36d6",
+    "frontend/src/healthStatus/History.svelte": "2a371a676762659366cc947af980201d752f2f252c11dfac56f0ac9e8105b2ae",
+    "frontend/src/healthStatus/demo.ts": "a64cd104a7510045d76a9407f6cce553ab70296794e3d2f35441598b7c48ff82",
+    "frontend/src/healthStatus/health.css": "21fbaecaebde3784a118f76cae01eb6af1c574ce0e3fa30273211a835c16c0d2",
+    "tests/e2e/health-status.spec.ts": "0b9a3dc0ee0571d9bd2e3a0b76b458bc277487f461b5cdfe7a76a1fa25924e90",
+    "HILL_SCORE.md": "73101390a138858213e15130afa7260db0e4bfa0a331f1170fd7e53a68694c89",
+    "frontend/src/analytics/HillLive.svelte": "269dbf9749f69d2d17660a211e6957c5557662b158bf205f8d85e635ee6ad334",
+    "frontend/src/analytics/HillPersonal.svelte": "4924c8cd998f1a9e74e23303e48da55a8890b8cb4279b541cde1a778d6b9135f",
+    "frontend/src/analytics/HillScore.svelte": "134cf8a2348f149110abf735d23325e4b63ec29777e6588b3fd92c80f330ad0c",
+    "frontend/src/analytics/HillTrend.svelte": "b3c0954bcaa0e6c093cd398760a4db545891752588a5d22d032b9c6d9280be0b",
+    "frontend/src/analytics/hill.css": "ae81acc40409f4d0032f2fd5c3d7d2e191ade2cfcfced7d94c436f91772e5a42",
+    "frontend/src/analytics/hillPersonal.css": "9eda5e6b2d1ba93accfd4b60cb21274b0efc781e40804c785b4b47bfe486aa65",
+    "frontend/src/hill-preview.ts": "118e6e7005b015f519597be0cca34990f3ca1770702d9f59cc424243590775b6",
+    "scripts/hill-preview.mjs": "c953903e909c398d7214fc70bc02241adf8ee92b027c51a00202ea5ca2d3b41a",
+    "tests/e2e/dashboard.spec.ts": "9b5e68d66337f7d578e9a4ca2eabf241791e6f4183bd0de4b1a7de19ceae62e8",
+    "tests/e2e/hill-score.spec.ts": "fe9190e64049cca4ad79e5d37b91b7b273a4b3f9696a2160de2f9fedfb0330cb",
+    "tests/hill-personal.test.mjs": "9a3ff18bd5c3b7330364e9923e39df1b789de0bbeced333acdeab112e7b303f6",
+    "tests/hill-preview.test.mjs": "9d4539cfd5e473f625e92308bc1dda85a057ca9d6776041df2b4bafb738381bc",
+    "RUN_ANALYSIS_V2.md": "1b319f3139b3fa3cd5d61e86ad54300ae7f93d4b996913bbe8449ccf5a8a298c",
+    "frontend/src/analytics/NutritionPatterns.svelte": "67f24cd8db70f2f6321953aa2e1ed5be30a7a56adc563c815731d1c7a0179405",
+    "frontend/src/analytics/RunAnalysis.svelte": "fc87efecc28ce8e7e97e3b7da30177001275367852528babaee45180831da29d",
+    "frontend/src/analytics/RunConclusion.svelte": "7f770802c720f2c110fe538bda8bcf1f260e4d0e865ac476a84b557179e19d5b",
+    "frontend/src/analytics/RunConditions.svelte": "0f417b161e86e306d00212d622e17492ee2f54fb3d8b69cb418fbf9ff7d72ae2",
+    "frontend/src/analytics/RunContext.svelte": "76ce2324e9b2f6aa04ff6177041c6964c8c5858ce5d17488a3c29dd62512c4e1",
+    "frontend/src/analytics/RunDayContrast.svelte": "f895281c5bb614388af62eaa0c6f4583fc7ec8d162556385ac281d7cccde65e4",
+    "frontend/src/analytics/RunDiagnostics.svelte": "d5757438024c2ac8a6904f8122d754ae825342f7d545d3be9bddaade3c5ca797",
+    "frontend/src/analytics/RunEnergyBalance.svelte": "8bba9ba06cb927f53b2e1851906e558828ed65fda017679163340c76aa33a3c4",
+    "frontend/src/analytics/RunEvidence.svelte": "f1fbcaa57bf98dd1bc08b45fdd3b0a954544cf7b02c751dbc5d1aa620b2a5bf0",
+    "frontend/src/analytics/RunFactors.svelte": "dc36303041fc2acae7a126d402e7589b028937c8f37937564b96f779a798c370",
+    "frontend/src/analytics/RunFatigue.svelte": "89a0a03ba51d58e839135e709c78dc3107e31ceea69d21d17ce04d3f585b5830",
+    "frontend/src/analytics/RunFeedback.svelte": "09249f7375db040cd57065617dab04a16bc55d2ee36ebf5521c3a81e8f720446",
+    "frontend/src/analytics/RunHeader.svelte": "79344ea5dece829310ae5d30c856abe7837361b394af3de5e00be684d770da01",
+    "frontend/src/analytics/RunIntakePairs.svelte": "5feaeede74818a730c2eab5fb2f9071de7280a274515f8479dd77f71e9908e4e",
+    "frontend/src/analytics/RunInterpretation.svelte": "3fe0bb6ac194a362030d5d66e8c0c892531e2e4233207aa0783cb94b7089bd80",
+    "frontend/src/analytics/RunIntervalVerdict.svelte": "bd1975c30773992a60985ac9ed87302eb8f94761af339afd6086fea95e16b11e",
+    "frontend/src/analytics/RunIsolatedDays.svelte": "f75cf32156313465466df4dcc7efc90910f29fec4785481bd20f6074f227fdea",
+    "frontend/src/analytics/RunJourney.svelte": "1bfdf646a5b012a11bbe02c6337544699080d22fbb5b89da7ee16f9543377c30",
+    "frontend/src/analytics/RunLocal.svelte": "12793f10c84635e83f30d6a1caac3cd97974bcf27af523e5eea4045a06b25748",
+    "frontend/src/analytics/RunMass.svelte": "022f7b9437b5a620a9448fd649ede0d5cf41f25d26875c9854decc77dee1a405",
+    "frontend/src/analytics/RunMonitor.svelte": "769958f5ce230f84f9ebb0d2c48898fcd16b0be702d8303ed1334f8b434f19af",
+    "frontend/src/analytics/RunPersonalQuestions.svelte": "a55f9859415782bb35e2c038639f0ed1d4a622771907882324cce60a86bd2a79",
+    "frontend/src/analytics/RunRepeats.svelte": "70059bf6f4913f92b3417013043397f2ffbf53fa3abc029cc6d7bdfba4ffe41f",
+    "frontend/src/analytics/RunRetrospective.svelte": "558cddf65e7de93f69fa1056bab0d34ab732a58a2ca5fa1cb7e239acf73d3ba3",
+    "frontend/src/analytics/RunSeriesHistory.svelte": "466a19e9ef212c8926fab917173c7a5908ebca8db7ef64f59e8f0f2f1ffe0ac6",
+    "frontend/src/analytics/run-analysis.css": "830e6e42d775351777a9b02907530f70a289dab0e7f53539f32f81173060c060",
+    "frontend/src/lib/runMonitor.svelte.ts": "bf59b9f79a49cf2af51051459998d1233b71977eda7b1f0f092459f357b99103",
+    "frontend/src/lib/trainingFuel.ts": "8d9e529d7278caa371eb039c403d3fda06caf098707debd0bb4fa15810015ee5",
+    "preview/run-analysis/seed.py": "91f82eebfa0081f03c1b284933afbfa2304b4e0517f4d459c9bd4a6aacface3a",
+    "studio_analytics/routes.py": "830e611e70999bc364662e35c9af937b3cc700c1680f1204d840ec9a8deda2ad",
+    "studio_analytics/run_section_sources.py": "1d7b5ef0b9df84f446c0d10b4124a7abe1ccc8b109a9d06cc201854e377a1664",
+    "studio_analytics/run_sections.py": "373eebf23555dd2257b779ece5ab83294a856304e9a651b6f661f17f654d7175",
+    "studio_analytics/run_track.py": "668f74babde8a91e142187cb08eff79298f5af66a845618981580171ea541afc",
+    "tests/e2e/analytics.spec.ts": "f48a9eb31ca48f4063af073c623a4d019a0fb6ddb435f7c6162e55ad3a8c9969",
+    "tests/e2e/run-conditions.spec.ts": "37e0306f2d3396e9be8514bd6de880fa0d94f0e183b1135c5fe82cdcb1873538",
+    "tests/e2e/run-mass.spec.ts": "62e181258b985e4537ac7f400591488035d48f0e3f916c3ba455a3a6e451d073",
+    "tests/e2e/run-outlook.spec.ts": "b702b287bb7c3bdf85ded6541c325d4f5423b650c9c516a2e11c966b8e3226ff",
+    "tests/e2e/run-purpose.spec.ts": "94b014087f237a536b86c004843dc39f5c58d00504c77eb8c503f8dab73369a3",
+    "tests/e2e/run-questions.spec.ts": "9ee13cd9adaa66df5da055ed43c31cdc37b3ccdb48f1e2bbcb8466ee9eae6bd0",
+    "tests/test_run_interpretation.py": "ae43276b3bb6efbebc3cbaa1a521ce262c17b41343dc323b6aec79f0068dd2f2",
+    "tests/test_run_sections.py": "f136c5ce637ce72833fbb39038cf73326b6833be9e158ed8a5a2cd6e6a328298"
+  },
+  "sharedFilesReviewed": [
+    "frontend/index.html",
+    "frontend/src/legacy/dashboard.ts"
+  ],
+  "protectedNotes": 6,
+  "protectedPanels": 6,
+  "protectedRoots": 6,
+  "qa": {
+    "scope": "Selected regression checks and interactive scenarios. Counts from different suites overlap.",
+    "python": {
+      "passed": 910
+    },
+    "node": {
+      "passed": 43
+    },
+    "svelte": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "chromium": {
+      "selectedPassed": 186,
+      "v3SpecPassed": 4,
+      "distinctPassed": 188,
+      "overlap": 2,
+      "oldEntryStepsExcluded": 2
+    },
+    "firefoxWebKit": {
+      "passed": 106,
+      "suites": [
+        "run-purpose",
+        "pulse-ox",
+        "training-load-v3"
+      ]
+    },
+    "userScenarios": {
+      "runna": 6,
+      "activitiesAndReturn": 18,
+      "loadAndCoverage": 48,
+      "navigation": 27,
+      "total": 99,
+      "engines": [
+        "Chromium",
+        "Firefox",
+        "WebKit"
+      ],
+      "widths": [
+        320,
+        390,
+        768,
+        1040,
+        1041,
+        1440
+      ]
+    },
+    "resize": {
+      "widthPassed": 3,
+      "heightPassed": 3
+    },
+    "integration": {
+      "passed": 138,
+      "perBrowser": 46,
+      "engines": [
+        "Chromium",
+        "Firefox",
+        "WebKit"
+      ],
+      "widths": [
+        390,
+        1366
+      ],
+      "additionalWebKitKeyboard": 46,
+      "staticFiles": "SHA-256 verified against sealed package",
+      "inputs": "synthetic",
+      "productionFormsSubmitted": 0
+    },
+    "pwa": {
+      "transition": "previous to V3 to previous to V3",
+      "enginesPassed": 3,
+      "apiCached": false,
+      "environment": "local simulation with unchanged service worker"
+    },
+    "production": {
+      "staticFiles": "from production on loopback",
+      "readOnlyEndpoints": [
+        "/api/analytics/overview-week",
+        "/api/analytics/training-log"
+      ],
+      "widths": [
+        390,
+        1440
+      ],
+      "archivedActivitiesAndCoverageMatch": true,
+      "weekAndPlanRowsMatch": true,
+      "otherApiResponses": "isolated fixtures",
+      "formSubmissions": 0,
+      "localReadSampleMs": 21
+    },
+    "overview": {
+      "previousPassed": 7,
+      "previousFailures": 2,
+      "currentPassed": 7,
+      "currentFailures": 2,
+      "expandedWithCurrentRpeLocationPassed": 3
+    },
+    "limitations": [
+      "Two old navigation steps in analytics.spec.ts no longer reach their target. The corresponding comparison and fatigue scenarios pass in training-load-v3.spec.ts. The shared protected test file is unchanged.",
+      "Two cases in overview-run-analysis.spec.ts time out on both versions. With expanded Overview and the existing V2 RPE selector in RunHeader, all three cases pass in an isolated copy.",
+      "The run-duel.spec.ts wind action after changing the pair intermittently timed out in testing and failed 4 of 24 parallel baseline repetitions. It passed in the final selection. Owner follow-up recommended.",
+      "During parallel WebKit runs a click sometimes missed an offscreen control or selected an SVG point instead of the text row. Explicitly bringing the intended controls into view and checking active state gave the recorded passing results.",
+      "No physical device or assistive technology session. Production checks did not submit user forms or force a sync."
+    ]
+  }
+}
