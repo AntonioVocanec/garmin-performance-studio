@@ -1,0 +1,105 @@
+{
+  "releaseId": "GPS-20261217-readiness-v2-02",
+  "verifiedAt": "2026-12-17T04:53:35.967963+01:00",
+  "filesPerOrigin": 189,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6547,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 52,
+  "previousRouteCount": 161,
+  "currentRouteCount": 161,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "databaseTables": {
+    "checked": 53,
+    "changed": []
+  },
+  "sourceFilesMatched": {
+    "hill-score": 13,
+    "health-status": 6,
+    "pulse-ox": 11
+  },
+  "untrackedProductionFilesPreserved": 23,
+  "tests": {
+    "pythonPassed": 902,
+    "nodePassed": 35,
+    "playwrightPassed": {
+      "chromium": {
+        "hill-score": 15,
+        "health-status": 20,
+        "pulse-ox": 17,
+        "running-economy": 3,
+        "training-readiness": 8
+      },
+      "firefox": {
+        "hill-score": 15,
+        "health-status": 20,
+        "pulse-ox": 17,
+        "running-economy": 3,
+        "training-readiness": 8
+      },
+      "webkit": {
+        "hill-score": 15,
+        "health-status": 20,
+        "pulse-ox": 17,
+        "running-economy": 3,
+        "training-readiness": 8
+      }
+    },
+    "readinessWidths": [
+      320,
+      390,
+      768,
+      1366,
+      1920
+    ],
+    "additionalWebKitRepeatsPassed": 16,
+    "svelteCheck": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "productionBuild": "passed with chunk size notice",
+    "offline": {
+      "chromium": 320,
+      "webkit": 390,
+      "firefox": 1366,
+      "combinationsPerEngine": 78,
+      "networkRequests": 0
+    }
+  },
+  "liveChromium": {
+    "loopbackWidth": 1366,
+    "tailscaleWidth": 390,
+    "before": "passed",
+    "candidateWithLiveApi": "passed",
+    "after": "passed",
+    "historyDays": 90,
+    "latestReadingMatched": true,
+    "upcomingPlansCountMatched": true,
+    "pageErrors": 0,
+    "httpErrors": 0,
+    "writeRequests": 0,
+    "serviceWorkers": "blocked",
+    "modules": [
+      "Overview",
+      "Training Readiness",
+      "Hill Score",
+      "Health Status",
+      "Pulse Ox",
+      "Running Economy",
+      "Run Analysis",
+      "Nutrition",
+      "Laboratory"
+    ]
+  },
+  "physicalDevices": false,
+  "screenReader": false
+}
