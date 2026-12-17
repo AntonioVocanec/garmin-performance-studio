@@ -150,6 +150,35 @@ class WeekTests(unittest.TestCase):
         by_km = {p['distanceKm']:p['link']['activityId'] for p in today['plans']}
         self.assertEqual(by_km, {7: LONG_ID, 3:'5'})
 
+    def test_completed_calendar_details_are_not_a_new_prescription(self):
+        sparse = {**scheduled(title='Tempo'), 'distanceKm': None, 'title': 'Tempo'}
+        full = {**sparse, 'distanceKm': 7, 'description': 'Tempo session', 'durationSeconds': 2300}
+        self.seed(sparse)
+        self.seed(full)
+        result = self.fetch()
+        current = result['days'][-1]['plans'][0]
+        self.assertFalse(current['changed'])
+        self.assertEqual(current['link']['state'], 'matched')
+        self.assertEqual(current['link']['activityId'], LONG_ID)
+        self.assertEqual(result['totals']['completed'], 3)
+        self.assertFalse(result['totals']['partial'])
+        self.assertEqual(self.change(current, action='revoke')['days'][-1]['plans'][0]['link']['state'], 'revoked')
+        self.seed({**full, 'distanceKm': 8})
+        self.assertEqual(self.fetch()['days'][-1]['plans'][0]['link']['state'], 'needsReview')
+
+    def test_missing_distance_does_not_override_an_earlier_manual_choice(self):
+        sparse = {**scheduled(title='Tempo'), 'distanceKm': None, 'title': 'Tempo'}
+        self.seed(sparse)
+        self.change(self.fetch()['days'][-1]['plans'][0])
+        self.seed({**sparse, 'distanceKm': 7, 'description': 'Tempo session'})
+        self.assertEqual(self.fetch()['days'][-1]['plans'][0]['link']['state'], 'needsReview')
+
+    def test_changed_instructions_without_old_distance_still_require_review(self):
+        sparse = {**scheduled(title='Tempo'), 'distanceKm': None, 'title': 'Tempo', 'description': 'Intervals'}
+        self.seed(sparse)
+        self.seed({**sparse, 'distanceKm': 7, 'description': 'Tempo session'})
+        self.assertEqual(self.fetch()['days'][-1]['plans'][0]['link']['state'], 'needsReview')
+
     def test_change_plan_confirm_reopen_undo_and_retry(self):
         self.seed()
         original = self.fetch()['days'][-1]['plans'][0]

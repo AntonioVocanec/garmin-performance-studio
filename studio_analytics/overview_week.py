@@ -85,6 +85,29 @@ def _read_activities(db, days, coverage, today):
         day['activities'].sort(key=lambda a: (a['date'], a['id']))
 
 
+def _filled_in_plan(db, key, data):
+    """A first, sparse all-day calendar entry can later acquire its missing target."""
+    if not data.get('allDay') or not data.get('distanceKm') or is_report(data):
+        return False
+    # Keep stored revisions for compare-and-set. Never reinterpret a user decision,
+    # cancellation, reschedule or an earlier change of prescription.
+    prior = db.execute("""SELECT payload FROM overview_plan_history
+        WHERE plan_id=? AND current=0 AND removed=0 AND changed=0
+        AND NOT EXISTS (SELECT 1 FROM overview_plan_history WHERE plan_id=? AND current=0 AND changed=1)
+        AND NOT EXISTS (SELECT 1 FROM overview_link_history WHERE plan_id=? AND current=0)""", (key, key, key)).fetchone()
+    if not prior:
+        return False
+    old = json.loads(prior[0])
+    if old.get('description') or old.get('distanceKm') or old.get('_withdrawn'):
+        return False
+    if (visible_plan(old) or {}).get('distanceKm') is not None:
+        return False
+    same = ('date', 'start', 'allDay', 'title', '_sequence')
+    optional = ('durationRangeSeconds', 'durationSeconds', 'intervalDistanceKm', 'runnaUrl')
+    return (all(old.get(k) == data.get(k) for k in same)
+            and all(not old.get(k) or old[k] == data.get(k) for k in optional))
+
+
 def _read_plans(db, days, today):
     rows = db.execute('''SELECT plan_id,revision,payload,day,last_seen,previous_km,changed
         FROM overview_plan_history WHERE current=1 AND removed=0 AND day BETWEEN ? AND ?
@@ -99,6 +122,8 @@ def _read_plans(db, days, today):
         plan = visible_plan(data)
         if plan is None or (day > today and plan.get('planSource') == 'completedInstructions'):
             continue
+        if changed and previous is None and _filled_in_plan(db, key, data):
+            changed = False
         plan.update(id=key, revision=revision, changed=bool(changed), previousKm=previous,
                     lastSeen=stamp, archived=day < today or stamp[:10] < today)
         days[day]['plans'].append(plan)

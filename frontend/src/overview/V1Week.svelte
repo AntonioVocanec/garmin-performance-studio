@@ -33,8 +33,13 @@
     const runs=days.flatMap(d=>d.activities.filter(a=>a.isRun&&!a.isSauna));
     const known=days.every(d=>['complete','future'].includes(d.activityCoverage)&&d.planCoverage==='complete')&&runs.every(a=>a.distanceMeters!=null);
     const sum=(matched:boolean)=>known?runs.filter(a=>ids.has(a.id)===matched).reduce((n,a)=>n+a.distanceMeters!,0)/1000:null;
-    const pending=days.flatMap(d=>d.plans.filter(p=>(p.date>s.today||p.date===s.today&&(!weekChoice(p,d).time||weekChoice(p,d).time>=time))&&p.link.state==='none'));
-    const future=days.every(d=>d.planCoverage==='complete'&&!d.plans.some(needsReview))&&pending.every(p=>p.distanceKm!=null)
+    const upcoming=days.filter(d=>d.date>=s.today);
+    const pending=upcoming.flatMap(d=>d.plans.filter(p=>{
+      if(p.date>s.today)return true;
+      const at=weekChoice(p,d).time;
+      return !at||at>=time;
+    })).filter(p=>!['confirmed','matched'].includes(p.link.state));
+    const future=upcoming.every(d=>d.planCoverage==='complete')&&pending.every(p=>!needsReview(p)&&p.distanceKm!=null)
       ?pending.reduce((n,p)=>n+p.distanceKm!,0):null;
     return {linked:sum(true),extra:sum(false),future};
   });

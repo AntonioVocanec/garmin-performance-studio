@@ -237,3 +237,9 @@ test('V1.1 • a lost acknowledgement can be checked without repeating the decis
   await expect(page.locator('#day-summary')).not.toContainText('U planu je');
   expect(writes).toHaveLength(1);
 });
+
+test('a past review does not hide remaining scheduled kilometres',async({page})=>{
+  await setup(page);
+  await expect(page.locator('[data-v13-totals]')).toContainText('Preostali termini · 8 km');
+  await expect(page.locator('[data-wk-day]').nth(4)).toHaveAccessibleName(/Provjeri/);
+});
