@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 import unittest
 
 from server import _normalize_running_economy
@@ -7,6 +7,27 @@ from server import _normalize_running_economy
 class RunningEconomyTests(unittest.TestCase):
     def normalize(self, rows):
         return _normalize_running_economy(rows, date(2026, 12, 16))
+
+    def test_calendar_gaps_do_not_count_as_daily_estimates(self):
+        target = date(2026, 12, 16)
+        scores = {120: 210, 40: 205, 0: 202}
+        rows = [
+            {"calendarDate": (target - timedelta(days=age)).isoformat(), "score": scores.get(age)}
+            for age in range(365)
+        ]
+        result = _normalize_running_economy(rows, target)
+        self.assertEqual([point["score"] for point in result["history"]], [210, 205, 202])
+        self.assertEqual(result["sampleDays90d"], 2)
+        self.assertEqual(result["change90d"], -3)
+        self.assertEqual(result["windowStart"], rows[40]["calendarDate"])
+        self.assertEqual(result["windowEnd"], target.isoformat())
+
+        # Moving back one day excludes 202. The 90 days still end on the requested date.
+        previous = _normalize_running_economy(rows, target - timedelta(days=1))
+        self.assertEqual(previous["date"], rows[40]["calendarDate"])
+        self.assertEqual(previous["score"], 205)
+        self.assertEqual(previous["sampleDays90d"], 1)
+        self.assertIsNone(previous["change90d"])
 
     def test_bad_rows_are_not_estimates(self):
         rows = [None, {}, {"calendarDate": "2026-02-31", "score": 200}]

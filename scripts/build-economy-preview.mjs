@@ -19,7 +19,11 @@ function snapshot() {
 }
 const result = await build({
   root,
-  define: personal ? {__PERSONAL_ECONOMY__: snapshot()} : {},
+  define: {
+    // Vite library mode leaves ECharts' environment check for a host bundler.
+    "process.env.NODE_ENV": JSON.stringify("production"),
+    ...(personal ? {__PERSONAL_ECONOMY__: snapshot()} : {}),
+  },
   configFile: false,
   envDir: false,
   publicDir: false,

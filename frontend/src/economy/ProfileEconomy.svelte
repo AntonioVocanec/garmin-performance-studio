@@ -4,7 +4,7 @@
 </script>
 
 <div class="in-dashboard">
-  <Economy {...$economyProfile} source="Garmin Connect" personal/>
+  <Economy {...$economyProfile} source="Garmin Connect"/>
 </div>
 
 <style>

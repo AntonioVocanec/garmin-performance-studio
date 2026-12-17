@@ -2,21 +2,28 @@
   import type { Point } from './model';
   import { dateText, numberText } from './format';
 
-  let {rows, index = $bindable(), daily=false}: {rows:Point[]; index:number; daily?:boolean} = $props();
+  let {rows, index = $bindable(), reference=0, daily=false}: {
+    rows:Point[]; index:number; reference?:number; daily?:boolean
+  } = $props();
+  const day = 86_400_000;
   const first = $derived(Date.parse(rows[0].date));
-  const span = $derived(Date.parse(rows[rows.length-1].date) - first);
+  const span = $derived((Date.parse(rows[rows.length-1].date) - first)/day);
   const values = $derived(rows.map(row=>row.score));
-  const low = $derived(Math.floor(Math.min(...values))-1);
+  const low = $derived(Math.max(0,Math.floor(Math.min(...values))-1));
   const high = $derived(low + 4*Math.ceil((Math.max(...values)+1-low)/4));
-  const intervals = $derived(span < 4*86400000 ? [0,4] : [0,1,2,3,4]);
+  // Place every label on the same UTC day as its tick, including short ranges.
+  const intervals = $derived(span === 0 ? [0] : span < 4 ? [0,span] : [0,1,2,3,4].map(n=>Math.round(span*n/4)));
+  function position(offset:number) {
+    return span ? 100*offset/span : 50;
+  }
   const dots = $derived(rows.map(row=>({
-    x:100*(Date.parse(row.date)-first)/span,
+    x:position((Date.parse(row.date)-first)/day),
     y:100*(high-row.score)/(high-low)
   })));
   const lines = $derived.by(()=>{
     const segments:string[][] = [];
     dots.forEach((dot,i)=>{
-      if (!i || (daily && Date.parse(rows[i].date)-Date.parse(rows[i-1].date)>86400000)) segments.push([]);
+      if (!i || (daily && Date.parse(rows[i].date)-Date.parse(rows[i-1].date)>day)) segments.push([]);
       segments[segments.length-1].push(dot.x+','+dot.y);
     });
     return segments.map(segment=>({
@@ -45,7 +52,7 @@
 <div class="field">
   <div class="plot" class:dense={daily && rows.length>40} role="slider" tabindex="0" aria-label="Odaberi zapis na grafu"
     aria-valuemin={1} aria-valuemax={rows.length} aria-valuenow={index+1}
-    aria-valuetext={dateText(rows[index].date)+', '+numberText(rows[index].score)+' ml O₂/kg/km'}
+    aria-valuetext={dateText(rows[index].date)+', '+numberText(rows[index].score)+' ml O₂/kg/km'+(index===reference?', referentna točka':'')}
     onpointerup={select} onkeydown={navigate}>
     {#each [0,25,50,75,100] as pos}
       <div class="rule" style:top={pos+'%'}><span>{numberText(high-(high-low)*pos/100)}</span></div>
@@ -53,39 +60,45 @@
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <defs>
         <linearGradient id="economy-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#55daca" stop-opacity=".25"/>
-          <stop offset="100%" stop-color="#55daca" stop-opacity=".01"/>
+          <stop offset="0%" stop-color="#87e8cb" stop-opacity=".2"/>
+          <stop offset="100%" stop-color="#87e8cb" stop-opacity=".01"/>
         </linearGradient>
       </defs>
       {#each lines as segment}
         <polygon points={segment.from+',100 '+segment.line+' '+segment.to+',100'} fill="url(#economy-fill)"/>
-        <polyline points={segment.line} fill="none" stroke="#76e1cc" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+        <polyline points={segment.line} fill="none" stroke="#87e8cb" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       {/each}
     </svg>
-    {#each dots as p,i}
-      <i class:chosen={i===index} style:left={p.x+'%'} style:top={p.y+'%'}></i>
-    {/each}
+    {#if reference!==index}
+      <div class="cursor baseline" style:left={dots[reference].x+'%'}></div>
+    {/if}
     <div class="cursor" style:left={dots[index].x+'%'}></div>
+    {#each dots as p,i}
+      <i class:chosen={i===index} class:reference={i===reference} style:left={p.x+'%'} style:top={p.y+'%'}></i>
+    {/each}
   </div>
   <div class="ticks" aria-hidden="true">
-    {#each intervals as n}
-      <span class:minor={n%2===1} style:left={n*25+'%'}>{dateText(new Date(first+span*n/4).toISOString().slice(0,10),true)}</span>
+    {#each intervals as offset,i}
+      <span class:minor={intervals.length>2 && i%2===1} style:left={position(offset)+'%'}>{dateText(new Date(first+offset*day).toISOString().slice(0,10),true)}</span>
     {/each}
   </div>
 </div>
 
 <style>
-  .field{margin:28px 16px 16px 55px;font-size:12px;color:#a6bbc4}
-  .plot{position:relative;height:184px;cursor:crosshair;outline-offset:6px;touch-action:pan-y}
-  .plot:focus-visible{outline:2px solid #7ae9d5}
-  .rule{position:absolute;width:100%;border-top:1px dashed #30434d}
-  .rule span{position:absolute;transform:translateY(-55%);right:calc(100% + 13px)}
+  .field{margin:24px 23px 12px 42px;font-size:12px;color:#b0c6d0;container-type:inline-size}
+  .plot{position:relative;height:184px;cursor:crosshair;outline-offset:6px;touch-action:pan-y pinch-zoom;user-select:none}
+  .plot:focus-visible{outline:2px solid #85deff}
+  .rule{position:absolute;width:100%;border-top:1px dashed #304851}
+  .rule span{position:absolute;white-space:nowrap;transform:translateY(-55%);right:calc(100% + 13px)}
   svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-  i{position:absolute;width:7px;height:7px;transform:translate(-50%,-50%);border-radius:100%;background:#10252b;border:1.75px solid #76e1cc}
-  .chosen{background:#e8fffb;border:3px solid #57dac3;box-shadow:0 0 0 6px #61e6d12b;width:14px;height:14px;z-index:1}
-  .dense i:not(.chosen){width:3px;height:3px;border:0;background:#76e1cc}
-  .cursor{position:absolute;inset-block:0;border-left:1px dashed #a3f6eb90}
+  i{position:absolute;width:8px;height:8px;transform:translate(-50%,-50%);border-radius:50%;background:#10242e;border:2px solid #87e8cb}
+  .dense i:not(.chosen,.reference){width:3px;height:3px;border:0;background:#87e8cb}
+  .reference{width:12px;height:12px;border-radius:2px;transform:translate(-50%,-50%) rotate(45deg);background:#c7b5ff;border-color:#10242e;outline:1px solid #c7b5ff;z-index:1}
+  .chosen{background:#87e8cb;border:2px solid #10242e;box-shadow:0 0 0 2px #87e8cb,0 0 0 6px #87e8cb26;width:13px;height:13px;z-index:2}
+  .chosen.reference{outline:2px solid #c7b5ff;outline-offset:2px;box-shadow:none}
+  .cursor{position:absolute;inset-block:0;border-left:1px dashed #87e8cb99}
+  .baseline{border-color:#c7b5ff99}
   .ticks{margin-top:12px;height:18px;position:relative}
   .ticks span{position:absolute;white-space:nowrap;transform:translateX(-50%)}
-  @container (max-width:530px){.field{margin-left:35px;margin-right:20px}.plot{height:150px}.minor{display:none}.rule span{right:calc(100% + 7px)}}
+  @container (max-width:530px){.field{margin-left:34px}.plot{height:150px}.minor{display:none}.rule span{right:calc(100% + 7px)}}
 </style>

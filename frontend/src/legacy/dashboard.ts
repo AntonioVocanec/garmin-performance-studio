@@ -16,7 +16,9 @@ import { whenDashboardView } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
 import {useOverviewV1, daily, skin, checkIn} from '../overview/day';
 import {mountOverview} from '../overview/mount';
-import {label as economyClass, series as economySeries} from '../economy/model';
+import {mount} from 'svelte';
+import EconomySummary from '../economy/Summary.svelte';
+import {series as economySeries} from '../economy/model';
 import {economyProfile} from '../economy/profile';
 
 function batteryFetchNote(history) {
@@ -464,27 +466,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const value=Math.max(0,Math.round(Number(seconds))),hours=Math.floor(value/3600),minutes=Math.floor(value%3600/60),remaining=value%60;
     return hours?`${hours}:${String(minutes).padStart(2,"0")}:${String(remaining).padStart(2,"0")}`:`${minutes}:${String(remaining).padStart(2,"0")}`;
   };
+  let economySummary;
   function showEconomy(target, status, raw=null) {
-    const points=economySeries(raw,target,365), latest=points.at(-1);
-    economyProfile.set({target,status,points});
-    const recent=economySeries(raw,target,90);
-    const change=recent.length>=2 ? latest.score-recent[0].score : null;
-    $("running-economy-score").textContent=num(latest?.score,2);
-    $("running-economy-classification").textContent=latest?economyClass(latest.classification):"—";
-    $("running-economy-date").textContent=latest?fullDate.format(new Date(latest.date+"T12:00:00")):"Garmin Connect";
-    $("running-economy-change").textContent=change==null?"—":(change>0?"+":"")+num(change,2)+" ml O₂/kg/km";
-    $("running-economy-coverage").textContent=status==="ready"?num(recent.length):"—";
-    const chart=$("running-economy-chart");
-    disposeChartsInside(chart);
-    chart.replaceChildren();
-    if(points.length>=2){
-      renderLineChart(chart.id,points,"score",{color:chartColors.cyan,height:150,dateKey:"date",unit:" ml O₂/kg/km",formatValue:value=>num(value,2),ariaLabel:"Garmin Running Economy u ml O₂/kg/km",sourceLabel:"Garmin Connect"},"Garmin Running Economy");
-    }else{
-      const empty=document.createElement("div");
-      empty.className="empty-chart";
-      empty.textContent=status==="loading"?"Učitavam procjene…":status==="error"?"Dohvat procjena nije uspio.":latest?"Za usporedbu treba još jedan zapis.":"Nema Garminovih procjena.";
-      chart.append(empty);
-    }
+    economyProfile.set({target,status,points:economySeries(raw,target,365)});
+    economySummary ??= mount(EconomySummary, {
+      target:document.querySelector('.running-economy-panel'),
+      props:{renderLineChart,disposeChartsInside}
+    });
   }
   const rhythmLabel=value=>({SINUS_NORMAL:"Sinusni ritam",AFIB_POSSIBLE:"Moguća fibrilacija atrija · Garmin klasifikacija",UNCLASSIFIED:"Neodređen zapis",INCONCLUSIVE:"Neodređen zapis",NOISE:"Smetnje u zapisu",HIGH_HR:"Puls izvan klasifikacijskog raspona",LOW_HR:"Puls izvan klasifikacijskog raspona"})[String(value||"").toUpperCase()]||String(value||"Nema klasifikacije").replaceAll("_"," ");
   const renderEcgReadingList=()=>{

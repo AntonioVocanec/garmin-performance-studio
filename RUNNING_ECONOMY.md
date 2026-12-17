@@ -12,7 +12,7 @@
 
 Nakon `pnpm install --frozen-lockfile` pokreni `pnpm preview:economy`. Otvori `tmp/Running-Economy.html` izravno u pregledniku. Svi stilovi, programski kod, ilustracija i primjeri nalaze se u toj datoteci. Otvaranje ne zahtijeva poslužitelj, mrežu ni Garminovu prijavu.
 
-Izbornik Prikaz nudi napredak, veću potrošnju, jedan zapis, praznu povijest i ručni unos. Podaci primjera su izmišljeni. Za ručnu usporedbu prepiši barem dvije procjene s različitim datumima. Ponovni unos za isti dan zamjenjuje zapis. Osvježavanje stranice briše unose.
+Izvedba otvara puni alat. Trendovi prikazuju sažetak. Pregled u samostalnom HTML-u služi za probu povratka na isti datum. Izbornik Prikaz prvo nudi tri sintetičke procjene 210, 205 i 202. Dostupni su i napredak, veća potrošnja, jedan zapis, prazna povijest i ručni unos. Za ručnu usporedbu prepiši barem dvije procjene s različitim datumima. Ponovni unos za isti dan zamjenjuje zapis. Osvježavanje stranice briše unose.
 
 ## Osobna offline kopija
 
@@ -28,9 +28,18 @@ Priručnik ne navodi pondere ni potpunu formulu. Studio prikazuje izvorne procje
 
 ## Čitanje grafa
 
-Razdoblje obuhvaća 28, 90 ili 365 kalendarskih dana uključujući odabrani datum aplikacije. U ručnoj probi završava najnovijim unosom. Dani bez zapisa ostaju prazni. Linija povezuje točke prema stvarnom razmaku datuma. Svaki datum ima najviše jedan valjan zapis. Dva dana s jednakom vrijednošću mogu prikazivati istu Garminovu procjenu.
+Razdoblje obuhvaća 28, 90 ili 365 kalendarskih dana uključujući odabrani datum aplikacije. Početni raspon je 365 dana. U ručnoj probi najnoviji unos određuje najkasniji dostupni datum. Dnevni graf čuva stvarne razmake i prekida liniju na dane bez procjene. Primjeri napretka, veće potrošnje i ručnog unosa povezuju unesene točke. Svaki datum ima najviše jednu valjanu procjenu. Dva dana s jednakom vrijednošću mogu prikazivati istu Garminovu procjenu.
 
-Početni odabir je zadnji dostupan zapis u razdoblju. Dodirom točke ili strelicama odaberi drugi zapis. Home i End skaču na prvi i zadnji. Promjena se računa od prvog zapisa do odabranog. Primjerice, pad s 211 na 199 iznosi 12 ml O₂/kg/km, odnosno 5,69 % početne vrijednosti. To ne utvrđuje uzrok ili promjenu vremena utrke. Minimum i broj dana odnose se na cijelo razdoblje. Jedan zapis nije dovoljan za razliku.
+Početni odabir je zadnja dostupna procjena u razdoblju. Dodirom točke ili strelicama odaberi drugu. Home i End skaču na prvu i zadnju. Gumb „Zadnja procjena” vraća zadnju točku. Romb označava referencu, početno prvu procjenu. Izbornik „Referenca” mijenja osnovu usporedbe. Od odabrane vrijednosti oduzima se referentna. Pad s 211 na 199 iznosi 12 ml O₂/kg/km, odnosno 5,69 % referentne vrijednosti. To ne utvrđuje uzrok ili promjenu vremena utrke. Minimum i broj dana odnose se na cijelo razdoblje. Usporedba zahtijeva dva različita datuma. Dvije jednake vrijednosti na različite datume daju „Bez promjene”.
+
+U Trendovima se promjena i broj dana s procjenom uvijek odnose na zadnjih 90 kalendarskih dana do datuma aplikacije. Graf obuhvaća do 365 dana. Uz graf su stvarni datumi podataka i tablica s izvozom CSV. Odabir točke na grafu otvara tu procjenu u punom alatu. Ako je izvan trenutačnog raspona, alat proširuje prikaz na 365 dana. Izravna poveznica i običan povratak kroz navigaciju čuvaju valjan odabir na istom datumu. Izbor točke ne mijenja datum aplikacije.
+
+## Predaja za integraciju nakon odobrenja
+
+- U Izvedbu premjesti cijeli zaštićeni odjeljak i njegovu navigacijsku stavku. Sačuvaj zaštitnu napomenu, tri identifikatora iznad i postojeće otvaranje preko `mountOnOpen`.
+- U Trendovima sačuvaj jedan `article.running-economy-panel`. Funkcija `showEconomy` povezuje ga s komponentom `Summary.svelte` i postojećim grafom. Sažetak i puni alat koriste isti odgovor profila. Pri promjeni grupe nemoj ponovno stvarati njihove DOM čvorove.
+- `Offline.svelte`, `Preview.svelte` i `Personal.svelte` služe samostalnom izvozu. U glavni prikaz ne prenosi probnu navigaciju, drugi unos datuma, izmišljene podatke ni osobni HTML.
+- Provjeri oba puta povratka, izravnu poveznicu, granice raspona i datum bez mjerenja. Sažetak mora na tri probne procjene prikazati dva dana i −3, a puni prikaz tri dana i −8. U 28 dana ostaje samo jedna procjena bez razlike.
 
 ## Provjera
 

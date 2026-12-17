@@ -3,7 +3,8 @@
   let {score}: {score?:number} = $props();
   let sex = $state<'M'|'F'>('M');
   let example = $state<number | null>(null);
-  const current = $derived(example ?? Math.round(score || 205));
+  const initial = $derived(Math.round(score ?? 205));
+  const current = $derived(example ?? initial);
   const active = $derived(rating(current,sex));
   const key = $derived(sex==='M' ? 'male' : 'female');
   const colors = ['#fa90c7','#bb96ff','#6bb9ff','#7cdda2','#f1d26d','#ffa770','#ff8186'];
@@ -16,7 +17,7 @@
 
 <aside aria-label="Istraži Garminove razrede">
   <h3>Garminovi razredi</h3>
-  <p>Isprobaj vrijednost bez promjene profila.</p>
+  <p>Isprobaj razrede bez promjene profila.</p>
   <div class="switch" role="group" aria-label="Referentna tablica">
     <button type="button" aria-pressed={sex==='M'} onclick={()=>sex='M'}>Muškarci</button>
     <button type="button" aria-pressed={sex==='F'} onclick={()=>sex='F'}>Žene</button>
@@ -25,7 +26,7 @@
     <div>Primjer <strong>{current}</strong> ml O₂/kg/km</div>
     <button type="button" class="reset" disabled={example===null} onclick={()=>example=null}>Vrati</button>
   </div>
-  <input type="range" min={Math.min(170,current,Math.round(score || 205))} max={Math.max(245,current,Math.round(score || 205))}
+  <input type="range" min={Math.min(170,current,initial)} max={Math.max(245,current,initial)}
     value={current} oninput={e=>example=e.currentTarget.valueAsNumber}
     aria-label="Primjer ekonomičnosti" aria-valuetext={current+' ml O₂/kg/km · '+label(active)} style:accent-color={color}/>
   <ul>
@@ -37,28 +38,34 @@
       </li>
     {/each}
   </ul>
-  <p>Razred primjera slijedi odabranu tablicu za cijele brojeve. Početna vrijednost prati odabrani zapis ako postoji.</p>
+  <details>
+    <summary>Kako radi primjer?</summary>
+    <p>Za primjer se odabrana procjena zaokružuje na cijeli broj. Kad nema procjene, primjer počinje s 205 ml O₂/kg/km. Razred primjera ovisi o odabranoj tablici. Gumb „Vrati” vraća početnu vrijednost primjera.</p>
+  </details>
 </aside>
 
 <style>
-  aside{height:100%;padding:var(--pad);background:#101c24;border:1px solid #293c46;border-radius:20px;min-width:0}
-  h3{margin:0;color:#f1f8f8;font-size:21px;letter-spacing:-.03em}
-  p{margin:5px 0 0;color:#afc2ca;font-size:14px}
-  .switch{display:flex;gap:4px;padding:4px;background:#091319;border-radius:12px;margin:18px 0 10px}
-  button{font:inherit;font-weight:600;cursor:pointer;min-height:44px;background:transparent;color:#aabdc7;border:1px solid transparent;border-radius:9px}
+  aside{padding:var(--pad);background:linear-gradient(155deg,#10242e,#101e28 65%,#0e1e26);border:1px solid #304851;border-radius:21px;min-width:0;container-type:inline-size}
+  h3{margin:0;color:#f4fafc;font-size:21px;letter-spacing:-.03em}
+  p{margin:5px 0 0;color:#b0c6d0;font-size:14px}
+  .switch{display:flex;gap:4px;padding:4px;background:#0b141a;border-radius:12px;margin:16px 0 10px}
+  button{font:inherit;font-weight:600;cursor:pointer;min-height:44px;background:transparent;color:#b0c6d0;border:1px solid transparent;border-radius:9px}
   .switch button{flex:1}
-  button:hover:not(:disabled){color:white;border-color:#587581}
-  button[aria-pressed=true]{color:#edf7f7;background:#243a45;border-color:#345260}
-  .sample{display:flex;justify-content:space-between;align-items:center;color:#b5c8cf;gap:6px;flex-wrap:wrap}
-  .sample strong{font-size:23px;margin:0 3px;color:#f4f8fa}
-  .reset{color:#86e6d3;font-size:14px;padding:0 6px}
+  button:hover:not(:disabled){border-color:#587581}
+  button[aria-pressed=true]{color:#87e8cb;background:#87e8cb1a;border-color:#87e8cb66}
+  .sample{display:flex;justify-content:space-between;align-items:center;color:#b0c6d0;gap:6px;flex-wrap:wrap}
+  .sample strong{font-size:23px;margin:0 3px;color:#f4fafc}
+  .reset{color:#87e8cb;font-size:14px;padding:0 6px;min-width:44px}
   .reset:disabled{color:#94a9b5;cursor:default}
   input{cursor:pointer;display:block;width:100%;height:44px;margin:0}
-  ul{list-style:none;padding:0;margin:8px 0 14px;display:grid;gap:2px}
-  li{padding:9px 10px;display:flex;align-items:center;border:1px solid transparent;border-radius:9px;color:#c5d5db;gap:10px}
+  ul{list-style:none;padding:0;margin:6px 0 12px;display:grid;gap:2px}
+  li{padding:9px 10px;display:flex;align-items:center;border:1px solid transparent;border-radius:9px;color:#f4fafc;gap:10px}
   li.active{border-color:color-mix(in srgb,var(--tone) 50%,transparent);background:color-mix(in srgb,var(--tone) 10%,transparent);color:var(--tone);font-weight:650}
   i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--tone)}
   li strong{margin-left:auto;font-weight:600;white-space:nowrap}
-  p:last-child{font-size:13px}
-  @container (max-width:380px){li{gap:6px;padding:9px 6px;font-size:13px}}
+  details{border-top:1px solid #304851}
+  summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;list-style:none;font-size:14px;font-weight:600;cursor:pointer;color:#b0c6d0}
+  summary::after{content:'+';font-size:21px;color:#87e8cb}
+  details[open] summary::after{content:'−'}
+  @container (max-width:285px){li{gap:6px;padding:9px 6px;font-size:13px}.sample{font-size:13px}}
 </style>

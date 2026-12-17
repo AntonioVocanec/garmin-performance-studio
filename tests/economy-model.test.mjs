@@ -41,6 +41,23 @@ test("latest profile overrides a conflicting day without inheriting the wrong cl
   assert.deepEqual(series({ ...raw, score: null }, raw.date, 1), [raw.history[0]]);
 });
 
+test("28, 90 and 365 days end on the requested date, even in a gap", () => {
+  const target = "2026-12-16";
+  const scores = new Map([[120, 210], [40, 205], [0, 202]]);
+  const history = Array.from({ length: 365 }, (_, age) => ({
+    date: new Date(Date.parse(target) - age * 86_400_000).toISOString().slice(0, 10),
+    score: scores.get(age) ?? null,
+  }));
+  const raw = { ...history[0], history };
+  const values = (date, days) => series(raw, date, days).map(point => point.score);
+  assert.deepEqual(values(target, 365), [210, 205, 202]);
+  assert.deepEqual(values(target, 90), [205, 202]);
+  assert.deepEqual(values(target, 28), [202]);
+  assert.deepEqual(values("2026-12-15", 365), [210, 205]);
+  assert.deepEqual(values("2026-12-15", 90), [205]);
+  assert.deepEqual(values("2026-12-15", 28), []);
+});
+
 test("accepts a single summary, without manufacturing a classification", () => {
   const raw = { date: "2024-02-29", score: 211 };
   assert.deepEqual(series(raw, "2024-03-01", 2), [{ ...raw, classification: null }]);
