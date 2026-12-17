@@ -83,3 +83,20 @@ test('Overview links to one accessible VO2 graph without changing the day',async
   await page.goBack()
   await expect(item.locator('a[href="#vo2-max"]')).toBeVisible()
 })
+
+test('VO2 watch headline preserves the detailed history',async({page})=>{
+  await mockDashboardApi(page,{expandedOverview:true})
+  await page.route('**/api/dashboard?**', r=>{
+    const p=dashboardPayload(new URL(r.request().url()).searchParams.get('date')!)
+    Object.assign(p.normalized.garminTraining.vo2Max,{watchValue:61})
+    return r.fulfill({json:p})
+  })
+  await page.goto('/')
+  const item=page.locator('#day-measurements')
+  await item.getByRole('button',{name:'Kretanje',exact:true}).click()
+  await expect(item).toContainText('61 ml/kg/min')
+  await item.locator('a[href="#vo2-max"]').click()
+  await expect(page.locator('#vo2-max-root .vo-value')).toHaveText('61 ml/kg/min')
+  await expect(page.locator('#vo2-max-root .vo-selector strong')).toHaveText('59,6')
+  await expect(page.locator('#garmin-vo2max-value')).toHaveText('61')
+})

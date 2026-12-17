@@ -591,6 +591,7 @@ def _normalize_garmin_vo2max(raw: object, target: date, window_days: int = 90) -
     window_end = min(target, iso_today())
     start = window_end - timedelta(days=window_days - 1)
     values_by_date: dict[str, float] = {}
+    watch_by_date: dict[str, int | None] = {}
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -605,9 +606,11 @@ def _normalize_garmin_vo2max(raw: object, target: date, window_days: int = 90) -
         if row_date < start or row_date > window_end:
             continue
         precise = as_number(generic.get("vo2MaxPreciseValue"))
-        value = precise if precise is not None else as_number(generic.get("vo2MaxValue"))
+        watch = as_number(generic.get("vo2MaxValue"))
+        value = precise if precise is not None else watch
         if value is not None and value > 0:
             values_by_date[row_date.isoformat()] = value
+            watch_by_date[row_date.isoformat()] = int(watch) if watch and watch > 0 and watch.is_integer() else None
 
     measured = [{"date": row_date, "value": value} for row_date, value in sorted(values_by_date.items())]
     if not measured:
@@ -623,6 +626,7 @@ def _normalize_garmin_vo2max(raw: object, target: date, window_days: int = 90) -
     return {
         "date": latest["date"],
         "value": latest["value"],
+        "watchValue": watch_by_date[latest["date"]],
         "startDate": first["date"],
         "endDate": latest["date"],
         "change": latest["value"] - first["value"] if len(measured) > 1 else None,

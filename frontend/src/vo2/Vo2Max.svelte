@@ -44,7 +44,7 @@
     <div class="vo-reading">
       <h2>VO₂ Max · Trčanje</h2>
       {#if all.last && all.age!==null}
-        <div class="vo-value">{headline(all.last.value)} <small>ml/kg/min</small></div>
+        <div class="vo-value">{headline(all.last.value, snapshot.date===all.last.date ? snapshot.watchValue : null)} <small>ml/kg/min</small></div>
         Garmin · {label(all.last.date)} · {ageLabel(all.age)}
       {:else}Nema trkačke procjene u posljednjih 90 dana.{/if}
     </div>
@@ -158,7 +158,7 @@
     <p>VO₂ Max označava najveću količinu kisika koju tijelo može iskoristiti u minuti po kilogramu tjelesne mase. Sat procjenjuje tu vrijednost iz odnosa brzine i pulsa na pouzdanim dijelovima aktivnosti. Laboratorijski test izravno mjeri potrošnju kisika.</p>
     <p>Za trkačku procjenu važni su GPS na otvorenom, pouzdano očitanje pulsa, točna dob i maksimalni puls u profilu. Potrebno trajanje i intenzitet ovise o uređaju. Biciklističke procjene prate se odvojeno.</p>
     <p>Izvor u aplikaciji je dnevna povijest trkačkih procjena iz Garmin Connecta. Dnevni zapis ne potvrđuje novo mjerenje. Prosjek uključuje samo dane s podatkom. Promjena uspoređuje zadnji i prvi dostupni zapis prije zaokruživanja. Kod jednakih ekstrema prikazan je zadnji datum.</p>
-    <p>Naslov prikazuje posljednji zapis u 90 dana na jednu decimalu. Starost se računa do odabranog datuma. Tablica prikazuje izvorne vrijednosti, a statistika najviše dvije decimale. Strelice pomiču odabir po zapisima, klizač po danima.</p>
+    <p>Naslov prikazuje Garminovu cjelobrojnu procjenu kao na satu. Ako ona nedostaje, prikazuje se procjena na jednu decimalu. Graf, tablica i izračuni koriste precizniji zapis kad je dostupan. Starost se računa do odabranog datuma. Strelice pomiču odabir po zapisima, klizač po danima.</p>
     <p>Razlika krajnjih vrijednosti opisuje promjenu između zapisa. Rijetki zapisi i duge praznine ograničavaju zaključke o trendu. Running Economy opisuje potrošnju kisika po kilometru (ml/kg/km).</p>
     <small>Izvori · Garmin Support, Garmin VO2 Max Requirements · Firstbeat, Automated Fitness Level Estimation with Heart Rate and Speed Data (2017).</small>
   </details>

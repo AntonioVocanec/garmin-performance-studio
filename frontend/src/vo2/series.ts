@@ -1,5 +1,5 @@
 type Day = {date: string, value: number | null, sport?: string};
-export type Snapshot = {sport: 'running', windowEnd: string, history: Day[]};
+export type Snapshot = {sport: 'running', windowEnd: string, history: Day[], date?: string, watchValue?: number | null};
 
 export function summarize(snapshot: Snapshot, length: number) {
   const end = Date.parse(snapshot.windowEnd);
@@ -38,7 +38,8 @@ export function number(v: number | null | undefined, signed = false) {
     maximumFractionDigits: 2, signDisplay: signed ? 'exceptZero' : 'auto'
   });
 }
-export function headline(v: number) {
+export function headline(v: number, watch?: number | null) {
+  if (watch != null && Number.isInteger(watch) && watch > 0) return String(watch);
   return v.toLocaleString('hr-HR', {minimumFractionDigits:1, maximumFractionDigits:1});
 }
 export function ageLabel(age:number) {

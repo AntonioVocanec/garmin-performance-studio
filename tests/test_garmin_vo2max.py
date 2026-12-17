@@ -22,6 +22,7 @@ class GarminVo2MaxTests(unittest.TestCase):
         result = core._normalize_garmin_vo2max(raw, self.target)
 
         self.assertEqual(result["value"], 59.6)
+        self.assertEqual(result["watchValue"], 60)
         self.assertEqual(result["startDate"], "2026-08-04")
         self.assertEqual(result["endDate"], "2026-11-01")
         self.assertAlmostEqual(result["change"], 3.8)
@@ -49,7 +50,20 @@ class GarminVo2MaxTests(unittest.TestCase):
         result = core._normalize_garmin_vo2max(raw, self.target)
 
         self.assertEqual(result["dataDays"], 1)
+        self.assertIsNone(result["watchValue"])
         self.assertIsNone(result["change"])
+
+    def test_watch_value_follows_the_same_winning_record_without_rounding(self):
+        def row(day, precise, watch):
+            return {"generic": {"calendarDate": day, "vo2MaxPreciseValue": precise, "vo2MaxValue": watch}}
+        rows = [row("2026-10-31", 59.2, 59), row("2026-11-01", 60.4, 61)]
+        result = core._normalize_garmin_vo2max(rows, self.target)
+        self.assertEqual(result["watchValue"], 61)
+        self.assertEqual(result["value"], 60.4)
+        self.assertAlmostEqual(result["change"], 1.2)
+        for invalid in [None, 0, 60.4, True]:
+            duplicate = row("2026-11-01", 60.3, invalid)
+            self.assertIsNone(core._normalize_garmin_vo2max(rows + [duplicate], self.target)["watchValue"])
 
 
 if __name__ == "__main__":

@@ -1123,7 +1123,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("garmin-training-status-note").textContent=status?`Garminov omjer akutnog i kroničnog opterećenja: ${status.loadRatio==null?"nije dostupan":num(status.loadRatio,2)} · ${garminAcwrStatusLabels[String(status.acwrStatus||"").toUpperCase()]||"status nije dostupan"}. Kronični optimalni raspon: ${status.chronicLoadMin==null||status.chronicLoadMax==null?"nije dostupan":`${num(status.chronicLoadMin,0)}–${num(status.chronicLoadMax,0)}`}.`:source?.message||"Nema Garmin Training Status podataka za odabrani datum.";
 
     const hasVo2=Number.isFinite(vo2?.value)&&vo2.value>0&&vo2.date<=dateInput.value;
-    $("garmin-vo2max-value").textContent=hasVo2?num(vo2.value,1):"—";
+    $("garmin-vo2max-value").textContent=hasVo2?num(vo2.watchValue ?? vo2.value,1):"—";
     $("garmin-vo2max-date").textContent=hasVo2?fmtIsoDay(vo2.date):"Nedostupno";
 
     const focusLabels={AEROBIC_HIGH_SHORTAGE:"Nedostaje visok aerobni load",AEROBIC_LOW_SHORTAGE:"Nedostaje niski aerobni load",ANAEROBIC_SHORTAGE:"Nedostaje anaerobni load",BALANCED:"Raspodjela je uravnotežena"};
