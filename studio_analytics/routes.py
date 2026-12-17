@@ -198,9 +198,13 @@ def create_router(core,detail_loader=None,detail_paths=None):
         check(day)
         if day.year<2: raise HTTPException(422,'Odaberi valjani datum.')
         from .training_nutrition import training_nutrition_day
+        store = None
+        if treadmill and window is not None:
+            from .run_archive import LocalRuns
+            store = LocalRuns(getattr(core, 'ARCHIVE_PATH', None))
         with core.archive_connection() as db:
             if not db.in_transaction: db.execute('BEGIN')
-            return training_nutrition_day(db,day,core.iso_today(),treadmill,window,confirmed)
+            return training_nutrition_day(db,day,core.iso_today(),treadmill,window,confirmed,store=store)
 
     @router.get('/run-evidence')
     def run_evidence_history(response: Response, day: date,

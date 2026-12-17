@@ -25,6 +25,7 @@
  import RunTrackingNotice from './RunTrackingNotice.svelte';
  import RunInquiry from './RunInquiry.svelte';
  import RunConditions,{type SharedConditions} from './RunConditions.svelte';
+ import RunSimilarSession from './RunSimilarSession.svelte';
  import RunInterpretation from './RunInterpretation.svelte';
  import RunHeader from './RunHeader.svelte';
  import type {SourceStatus} from './RunConditions.svelte';
@@ -45,7 +46,7 @@
  import {carbContrast, bestComparison, shortDay,
    type Metric, type Food, type Run, type Context, type Group, type Usual} from '../lib/trainingFuel';
 
- type Workout={precedingLoad?:import("../lib/runStability").LoadWindow[];priorRuns?:number;longerRuns?:number;verdict?:string;start?:string;windowDays?:number;windowReason?:string;coverage?:Report['coverage'];planExcluded?:number;run:Run;groups:Group[];mixed:boolean;method:string};
+ type Workout={differentSegmentsDay?:string;similarSession?:import("../lib/runPerformance").SimilarSession;precedingLoad?:import("../lib/runStability").LoadWindow[];priorRuns?:number;longerRuns?:number;verdict?:string;start?:string;windowDays?:number;windowReason?:string;coverage?:Report['coverage'];planExcluded?:number;run:Run;groups:Group[];mixed:boolean;method:string};
  type Report={date:string;latestRunDate?:string|null;start:string;windowDays:number;food:Food;usual?:Usual;runDayFood?:Food;context:Context;workouts:Workout[];
    coverage:{completeDays:number;expectedDays:number;selectedDayComplete:boolean}};
 
@@ -325,6 +326,12 @@
      {/snippet}
    </RunHeader>
    {#if !beltOff}
+    {#if requestBelt && !updating && selected.run.type==='treadmill_running' && selected.differentSegmentsDay}
+     <p>Trening na traci od {shortDay(selected.differentSegmentsDay)} ima isti naziv, ali Garminove radne dionice se razlikuju.</p>
+    {/if}
+    {#if requestBelt && !updating && selected.run.type==='treadmill_running' && selected.similarSession && selected.run.distanceMeters}
+     <RunSimilarSession activityId={selected.run.id} treadmill reload={()=>retry++} session={selected.similarSession} day={selected.run.date} km={selected.run.distanceMeters/1000} detailed={true}/>
+    {/if}
     <RunInterpretation kilometers={journey?.kilometers()??null} showRange={k=>journey?.showRange(k)} recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision+weatherRefresh} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
       priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} {openDiary} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
       food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}

@@ -1,5 +1,6 @@
 <script lang="ts">
  import {windText} from '../lib/runWind';
+ import {useNotes} from '../lib/runNotes.svelte';
  import {zagrebToday} from '../lib/api';
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  import {dateText,names,pace,type N,type PerformanceData} from '../lib/runPerformance';
@@ -25,12 +26,24 @@
  let loading=$state(false),loadError=$state(false),pending=$state(false),error=$state(false);
  let all=$state.raw<PerformanceData['runs']>([]),result=$state.raw<Duel|null>(null);
  let metric=$state<Key>('pulse'),slot=$state(0),width=$state(0);
+ const notes=useNotes();
  let visited=$state(false);
- $effect(()=>{if(open)visited=true});
+ let suggested:typeof notes.suggestedPeer;
+ let missingPeer=$state(false);
+ // Suggest once, on first opening. A later refresh must not replace a manual choice.
+ $effect(()=>{
+   if(!open||visited)return;
+   const peer=notes.suggestedPeer;
+   if(peer?.anchor===activityId&&peer.day<day){
+     suggested=peer;
+     if(Date.parse(day)-Date.parse(peer.day)>=90*86400000)end=peer.day;
+   }
+   visited=true;
+ });
  const through=$derived(end||day);
  function applyDate(e:Event & {currentTarget:HTMLInputElement}){
    const input=e.currentTarget;
-   if(input.value&&input.validity.valid&&input.value!==through){otherId='';end=input.value}
+   if(input.value&&input.validity.valid&&input.value!==through){suggested=undefined;missingPeer=false;otherId='';end=input.value}
    else input.value=through;
  }
  const runs=$derived(all.filter(r=>r.id!==activityId));
@@ -60,7 +73,12 @@
       if(data.day!==last||!Array.isArray(data.runs))throw Error();
       all=data.runs.filter(r=>/^\d+$/.test(r.id)&&r.date<=last);
       const list=all.filter(r=>r.id!==first);
-      if(!list.some(r=>r.id===otherId))otherId=list[0]?.id??'';
+      if(suggested){
+        const peer=suggested;
+        otherId=list.find(r=>r.id===peer.id&&r.date===peer.day)?.id??'';
+        missingPeer=!otherId;
+        suggested=undefined;
+      }else if(!list.some(r=>r.id===otherId))otherId=list[0]?.id??'';
     })
     .catch(()=>{if(!ctrl.signal.aborted)loadError=true})
     .finally(()=>{if(!ctrl.signal.aborted)loading=false});
@@ -121,7 +139,8 @@
   <div class="controls">
    <label>Usporedi s trčanjem B
     <select aria-label="Usporedi s trčanjem B" bind:value={otherId} disabled={!runs.length}>
-     {#if !runs.length}<option value="">{loading?'Učitavam…':'Nema trčanja'}</option>{/if}
+     {#if !runs.length}<option value="">{loading?'Učitavam…':'Nema trčanja'}</option>
+     {:else if missingPeer}<option disabled value="">Odaberi trčanje</option>{/if}
      {#each runs as run (run.id)}
       <option value={run.id}>{dateText(run.date)} · {run.km>0?fmt(run.km,2)+' km':'—'} · {runName(run.id,run.date,names[run.intent])}</option>
      {/each}
@@ -136,6 +155,8 @@
    <p role="alert">Popis trčanja nije dostupan. <button class="btn" onclick={()=>relist++}>Ponovi dohvat</button></p>
   {:else if loading||pending}
    <p role="status">Učitavam {loading?'trčanja iz arhive':'usporedbu'}…</p>
+  {:else if !other&&missingPeer}
+   <p role="alert">Trčanje iz zaključka nije na popisu. Odaberi drugo trčanje ili promijeni razdoblje.</p>
   {:else if !other}
    <p>U ovom razdoblju nema drugog trčanja na otvorenom. Promijeni završni datum.</p>
   {:else if error||!result}

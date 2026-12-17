@@ -325,6 +325,50 @@ class TrainingNutritionTests(unittest.TestCase):
         self.assertEqual(enabled['workouts'][0]['groups'][0]['count'],1)
         self.assertEqual(enabled['workouts'][0]['method'],'prior7-treadmill-recorded-v1')
         self.assertFalse(enabled['workouts'][0]['groups'][0]['notable'])
+        self.assertNotIn('similarSession',enabled['workouts'][0])
+
+    def test_treadmill_name_match_requires_opt_in_and_stays_within_subtype_and_scan(self):
+        from unittest.mock import Mock
+        self.enable_context()
+        self.run_row(1,0,340,140,'treadmill_running',0)
+        self.run_row(2,1,341,139,'running',0)
+        self.run_row(3,8,355,152,'treadmill_running',0)
+        self.db.execute("UPDATE activities SET name='Tempo 2-1-1 (5km)'")
+        self.db.commit()
+        self.db.execute('PRAGMA query_only=ON')
+        store = Mock()
+        disabled = training_nutrition_day(self.db,self.day,self.day,window='auto',store=store)
+        self.assertNotIn('similarSession',disabled['workouts'][0])
+        store.read.assert_not_called()
+        narrow = training_nutrition_day(self.db,self.day,self.day,treadmill=True,window='7')
+        self.assertNotIn('similarSession',narrow['workouts'][0])
+        enabled = training_nutrition_day(self.db,self.day,self.day,treadmill=True,window='auto')
+        workout = enabled['workouts'][0]
+        self.assertEqual((workout['similarSession']['id'],workout['similarSession']['basis']),('3','title'))
+        self.assertTrue(all(not group['count'] for group in workout['groups']))
+
+    def test_treadmill_uses_stored_garmin_segments_without_fetch_or_write(self):
+        from unittest.mock import Mock
+        from studio_analytics.run_archive import LocalRuns
+        self.enable_context()
+        for key in (1,2,3):
+            self.run_row(key,key-1,340,140,'treadmill_running',None)
+        self.db.execute("UPDATE activities SET name='Tempo ladder' WHERE activity_id IN ('1','2')")
+        self.db.commit()
+        self.db.execute('PRAGMA query_only=ON')
+        def recorded(run,kind):
+            self.assertEqual(kind,'metrics')
+            middle = 3000 if run['id']=='2' else 2000
+            return dict(actualBlocks=[dict(kind='active',startMeters=0,endMeters=middle),
+                                      dict(kind='active',startMeters=middle,endMeters=5000)])
+        store = Mock(spec=LocalRuns)
+        store.read.side_effect = recorded
+        result = training_nutrition_day(self.db,self.day,self.day,treadmill=True,window='7',store=store)
+        peer = result['workouts'][0]['similarSession']
+        self.assertEqual((peer['id'],peer['basis'],peer['label']),('3','blocks','2 km + 3 km'))
+        self.assertEqual(store.read.call_count,3)
+        store.update.assert_not_called()
+        store.write.assert_not_called()
 
     def test_practical_threshold_and_strict_mad(self):
         def summary(values,days,delta):

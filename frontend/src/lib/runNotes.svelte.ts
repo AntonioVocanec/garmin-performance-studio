@@ -32,6 +32,7 @@ class Notes {
   return analytics<Local>('/run-local?'+new URLSearchParams({day,activityId}),signal);
  }
  monitor=new Monitor();
+ suggestedPeer?:{anchor:string;day:string;id:string};
  duel=$state('');
  route=$state('');
  pattern=$state('');

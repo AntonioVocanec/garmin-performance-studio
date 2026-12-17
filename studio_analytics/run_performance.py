@@ -285,6 +285,12 @@ class Selection(BaseModel):
     day:date
 
 
+class SegmentPair(Selection):
+    otherId:str=Field(pattern=_ID)
+    otherDay:date
+    treadmill:bool=Field(default=False,strict=True)
+
+
 class Fuel(Selection):
     revision:int=Field(ge=0,strict=True)
     events:list[Event]=Field(max_length=100)
@@ -333,6 +339,12 @@ def register_performance(router,core,sections):
                 run['diagnostics']=report(db,run,trusted,snapshot,inputs=inputs)
                 run['diagnostics']['excluded'].extend(skipped)
                 facts=evidence(db,run,context,snapshot,run['diagnostics'],inputs[0])
+                # This descriptive match must never train the baseline, diary pairs or yesterday's comparison.
+                if facts['sensor']['status']!='check':
+                    from .run_similarity import similar_session
+                    peer=similar_session(run,trusted,snapshot,report=run['diagnostics'])
+                    if peer:
+                        run['diagnostics']['similarSession']=peer
                 readiness={}
                 run['explanation']=(None if facts['sensor']['status']=='check' else
                                     patterns.insight(db,run,trusted,snapshot,inputs=inputs,readiness=readiness))
@@ -544,6 +556,47 @@ def register_performance(router,core,sections):
                                 values=tuple(x if x is not None else y for x,y in zip(values,current))
                             source['_progressionWind']=values
         return dict(result,**match_route(*pair,sections,_RunSnapshot(store)))
+
+    @router.post('/run-archive/segments')
+    def verify_segments(response:Response,request:Request,body:SegmentPair):
+        # Only an explicit check may read the two watch records. Never download the history.
+        from .run_review import watch
+        from .run_similarity import similar_session
+        from .run_duel import sensor
+        check(response,body.day,request)
+        span=84 if body.treadmill else 180
+        if not body.day-span*DAY <= body.otherDay < body.day:
+            raise HTTPException(422,'Odaberi ranije trčanje iz usporedbe.')
+        with core.archive_connection() as db:
+            rows=all_runs(db,body.otherDay,body.day)
+        pair=[]
+        for key,day in ((body.activityId,body.day),(body.otherId,body.otherDay)):
+            row=next((r for r in rows if str(r['id'])==key and r['date']==str(day)),None)
+            if not row or (row['type']!='treadmill_running' if body.treadmill else row['type'] not in OUTDOOR):
+                raise HTTPException(404,'Trčanje nije pronađeno.')
+            pair.append(row)
+        first,second=pair
+        if (any(sensor(row,store.read(row))['status']=='check' for row in pair)
+                or not similar_session(first,[second],store)):
+            raise HTTPException(409,'Usporedba se promijenila. Osvježi analizu.')
+        measured=[]
+        for row in pair:
+            if store.read(row).get('actualBlocks'):
+                continue
+            laps,status=watch(core,row,[])
+            if status=='limited':
+                raise HTTPException(429,'Garmin privremeno ograničava dohvat. Pokušaj kasnije.')
+            if status!='ready':
+                return dict(ok=True,status='missing' if status in ('none','missing') else 'unavailable')
+            measured.append((row,laps))
+        for row,laps in measured:
+            # Save only measured boundaries and elapsed times, never raw samples or plan data.
+            try:
+                store.update(row,actualBlocks=store.measured(laps))
+            except (ValueError,OSError):
+                raise HTTPException(503,'Dionice nije moguće spremiti lokalno.') from None
+        peer=similar_session(first,[second],store)
+        return dict(ok=True,status='different' if not peer else 'verified' if peer['basis']=='blocks' else 'missing')
 
     @router.post('/run-archive')
     def archive(response:Response,request:Request,body:Selection):

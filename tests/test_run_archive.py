@@ -27,6 +27,50 @@ class ArchiveTests(TestCase):
         self.run_data,self.raw=example(1,10,6000,pause=25)
         self.run_data.update(plan={'intent':'long'},isRun=True,isSauna=False,durationSeconds=1440)
 
+    def test_preserve_measured_sequence_separately_from_plan(self):
+        planned=[dict(kind='fast',startMeters=0,endMeters=1000)]
+        actual=[dict(kind='active',startMeters=0,endMeters=985,seconds=300,pulse=133,_from=10)]
+        self.local.review(self.run_data, dict(plan=planned,actual=actual,sourceStatus='ready'))
+        self.local.review(self.run_data, dict(plan=planned,sourceStatus='timeout'))
+        saved=self.local.read(self.run_data)
+        self.assertEqual(saved['actualBlocks'],[dict(kind='active',startMeters=0,endMeters=985,seconds=300)])
+        self.assertEqual(saved['blocks'][0]['endMeters'],1000)
+        self.local.review(self.run_data,dict(sourceStatus='totals'))
+        self.assertEqual(self.local.read(self.run_data)['actualBlocks'],[])
+
+    def test_verify_named_pair_only_after_request_and_without_storing_raw_samples(self):
+        class Core:
+            ARCHIVE_PATH=self.path
+            iso_today=staticmethod(lambda:date(2026,1,10))
+            archive_connection=staticmethod(lambda:nullcontext(None))
+        app=FastAPI()
+        register_performance(app,Core(),None)
+        rows=[dict(self.run_data,id=str(i),date=f'2026-01-0{i}',type='treadmill_running',
+                   name='400m Repeats',plan=dict(status='missing',intent='undecided')) for i in [1,2]]
+        body=dict(day=rows[1]['date'],activityId='2',otherDay=rows[0]['date'],otherId='1')
+        path='/run-archive/segments'
+        parts=[dict(kind='active',startMeters=i*400,endMeters=(i+1)*400,seconds=110,pulse=160,_from=10) for i in range(2)]
+        with patch('studio_analytics.run_performance.read_activities',return_value=rows), \
+                patch('studio_analytics.run_performance.annotate_runs'), \
+                patch('studio_analytics.run_review.watch') as watch, TestClient(app) as client:
+            self.assertEqual(client.post(path,json=body).status_code,404)
+            body.update(treadmill=True)
+            self.assertEqual(client.post(path,json=body,headers={'Sec-Fetch-Site':'cross-site'}).status_code,403)
+            self.assertEqual(client.post(path,json=dict(body,otherDay=body['day'])).status_code,422)
+            self.assertEqual(client.post(path,json=dict(body,otherId='7')).status_code,404)
+            watch.assert_not_called()
+            watch.return_value=([],'limited')
+            self.assertEqual(client.post(path,json=body).status_code,429)
+            watch.return_value=([],'none')
+            self.assertEqual(client.post(path,json=body).json()['status'],'missing')
+            watch.return_value=(parts,'ready')
+            watch.reset_mock()
+            for _ in range(2):
+                self.assertEqual(client.post(path,json=body).json(),dict(ok=True,status='verified'))
+            self.assertEqual(watch.call_count,2)
+            for row in rows:
+                self.assertEqual(self.local.read(row)['actualBlocks'],LocalRuns.measured(parts))
+
     def test_distance_time_quality_and_privacy(self):
         chart=self.raw['chart']
         chart['metricDescriptors'].append(dict(key='directPower',metricsIndex=7,unit={'key':'W'}))

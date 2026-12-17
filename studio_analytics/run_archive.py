@@ -166,12 +166,21 @@ class LocalRuns:
             if rows:
                 self.update(run,km=rows)
 
+    @staticmethod
+    def measured(actual):
+        return [{k:b.get(k) for k in ('kind','startMeters','endMeters','seconds')} for b in actual]
+
     def review(self,run,data):
         fields={}
         actual=data.get('actual') or []
         blocks=data.get('plan') or (actual if len(actual)>1 else [])
         if blocks:
             fields['blocks']=[{k:b.get(k) for k in ('kind','startMeters','endMeters','targetPace')} for b in blocks]
+        # 'blocks' can come from the plan. Preserve the measured sequence separately.
+        if data.get('sourceStatus') in ('totals','identity','none') or data.get('state')=='mismatch':
+            fields['actualBlocks']=[]
+        elif actual and data.get('sourceStatus')=='ready':
+            fields['actualBlocks']=self.measured(actual)
         series=data.get('series')
         if data.get('state')=='mismatch' or series and series.get('planState')=='mismatch':
             fields.update(protocol=None,work=[],easy=[],steps=[])

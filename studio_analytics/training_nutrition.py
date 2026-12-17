@@ -257,7 +257,22 @@ def preceding_load(anchor, activities, coverage, *, windows=(24, 48, 72)):
     return result
 
 
-def training_nutrition_day(db, end, today, treadmill=False, window=None, confirmed=False):
+def _treadmill_session(run, records, store, workout):
+    """Descriptive match from local records only, independent of the statistical groups."""
+    from .run_archive import LocalRuns
+    from .run_context_window import screen
+    from .run_duel import sensor
+    from .run_performance import _RunSnapshot
+    from .run_similarity import similar_session
+
+    snapshot = _RunSnapshot(store if store is not None else LocalRuns(None))
+    if sensor(run, snapshot.read(run))['status'] == 'check':
+        return None
+    trusted, _ = screen(run, records, snapshot)
+    return similar_session(run, trusted, snapshot, report=workout)
+
+
+def training_nutrition_day(db, end, today, treadmill=False, window=None, confirmed=False, *, store=None):
     enhanced = window is not None
     limit = WINDOWS[-1] if window == 'auto' else int(window or WINDOW)
     first = end-limit*DAY
@@ -345,6 +360,10 @@ def training_nutrition_day(db, end, today, treadmill=False, window=None, confirm
                     verdict=outcome,windowDays=length,windowReason=report['windowReason'],
                     start=report['start'],coverage=covered(length),
                     planExcluded=excluded,priorRuns=len(prior),longerRuns=longer) if enhanced else {})))
+        if enhanced and treadmill and anchor['type'] == 'treadmill_running':
+            peer = _treadmill_session(anchor, records, store, workouts[-1])
+            if peer:
+                workouts[-1]['similarSession'] = peer
     result = dict(ok=True,method='training-nutrition-day-v2' if enhanced else 'training-nutrition-day-v1',
         intakeMethod='recorded-intake-v1',date=str(end),start=str(first),windowDays=span,
         food=food_context(food, include_goal_status=enhanced) | {'pending':pending,'contributions':food['contributions']},

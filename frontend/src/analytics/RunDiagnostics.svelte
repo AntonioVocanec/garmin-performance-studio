@@ -1,6 +1,7 @@
 <script lang="ts">
  import {numberText as fmt} from '../lib/analyticsApi';
  import {zagrebToday} from '../lib/api';
+ import RunSimilarSession from './RunSimilarSession.svelte';
  import RunDayContrast from './RunDayContrast.svelte';
  import RunPairEvidence from './RunPairEvidence.svelte';
  import RunHighlights from './RunHighlights.svelte';
@@ -10,8 +11,8 @@
  import {useNotes} from '../lib/runNotes.svelte';
  const notes=useNotes();
  let preferred=$state('');
- let {detailed,archiveOnly,context,loads,insight,intake,local,inspect,openDiary,showLap,intent}:{
-  detailed:boolean;archiveOnly:boolean;context:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
+ let {detailed,reload,archiveOnly,context,loads,insight,intake,local,inspect,openDiary,showLap,intent}:{
+  detailed:boolean;reload:()=>void;archiveOnly:boolean;context:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
   insight:import('./RunConditions.svelte').SharedConditions|null;intake:()=>void;local:Local;inspect:(start:number,len:number)=>void;openDiary:(d:string)=>void;showLap?:(n:number)=>void;intent:string}=$props();
  const diaryHelp={
   empty:'Nema evidentiranih obroka.',open:'Dnevnik još nije potvrđen.',
@@ -42,6 +43,21 @@
  };
  const target=$derived(miss??d.parts.find(b=>b.target&&b.n));
  const usual=$derived(local.explanation?.main);
+ const candidate=$derived(d.similarSession && d.similarSession.day<run.day && d.similarSession.id!==local.activityId?d.similarSession:null);
+ const sameAsYesterday=$derived(candidate && d.overview?.previous?.day===candidate.day &&
+   d.history.some(r=>r.day===candidate?.day&&r.activityId===candidate?.id));
+ const session=$derived(sameAsYesterday?null:candidate);
+ $effect(()=>{
+   if(!candidate)return;
+   const peer={anchor:local.activityId,day:candidate.day,id:candidate.id};
+   notes.suggestedPeer=peer;
+   return ()=>{if(notes.suggestedPeer===peer)notes.suggestedPeer=undefined};
+ });
+ const shortBlocks=$derived.by(()=>{
+   if(intent!=='tempo'||!local.fatigue?.structured)return false;
+   const active=d.parts.filter(p=>!['warmup','recovery','cooldown','progression'].includes(p.kind));
+   return active.length>0&&active.every(p=>p.end-p.start<3990);
+ });
  const band=(gap:number)=>gap>5?'sporije':gap< -5?'brže':'u cilju';
  type Lap=Diagnostics['work'][number];
  function seconds(lap:Lap){
@@ -133,13 +149,21 @@
    {:else if event}{event.kind==='pulse'?'puls je rastao pri sličnom tempu':'tempo je bio sporiji'} ({diff(event.pace)} s/km, {diff(event.pulse)} bpm u odnosu na početak tog dijela). {local.fatigue?.structured?'Promjena je unutar bloka.':'Bez plana nije jasno je li promjena namjerna.'}{/if}</p>
  {:else if ease}<p><b>Usporavanje nakon {fmt(ease.start/1000)} km prati plan.</b> U lakšem dijelu tempo je {pace(ease.pace)} min/km.</p>
  {:else if target}<p><b>Blok {fmt(target.start/1000)} – {fmt(target.end/1000)} km</b> · medijan {pace(target.pace)} uz cilj {pace(target.target)} min/km.</p>
+ {:else if shortBlocks&&!d.overview?.previous}
+  <p>Radne dionice su prekratke za procjenu usporavanja. Za nju trebaju četiri puna kilometra u istom bloku.</p>
  {:else if local.fatigue && local.fatigue.tested>=2 && !d.overview?.previous}
   <p class="lead"><span class="caption">Tijekom ovog trčanja</span><b>Nema jasnog usporavanja dva kilometra zaredom.</b></p>
  {:else if !local.explanation&&!d.overview?.previous}<p>Za procjenu usporavanja nedostaju usporedive dionice.</p>
  {/if}
  {#if !d.overview?.previous}
   <h5>Što je bilo drukčije?</h5>
-  {#if !usual}<p>{focus?'Ponavljanja su uspoređena s ciljem iz plana.':'Nema dovoljno sličnih ranijih trčanja za osobnu usporedbu.'}</p>{/if}
+  {#if !usual&&!session&&!d.differentSegmentsDay}<p>{focus?'Ponavljanja su uspoređena s ciljem iz plana.':'Nema dovoljno sličnih ranijih trčanja za osobnu usporedbu.'}</p>{/if}
+ {/if}
+ {#if !candidate && d.differentSegmentsDay}
+  <p>Trening od {dateText(d.differentSegmentsDay)} ima isti naziv, ali Garminove radne dionice se razlikuju. Zato ga nismo uzeli za usporedbu.</p>
+ {/if}
+ {#if candidate && run.km!=null}
+  <RunSimilarSession activityId={local.activityId} {reload} session={candidate} day={run.day} km={run.km} {detailed} compact={!!sameAsYesterday}/>
  {/if}
  {#if usual && local.explanation && !(local.facts && d.overview?.previous)}
   {@const pulse=usual.key==='pulse'}
@@ -159,11 +183,11 @@
   <h5>Što je moglo pridonijeti?</h5>
   <p>{run.load!=null?'Opterećenje dan prije · '+fmt(run.load):'Opterećenje dan prije nije poznato.'}
    {#if run.carbs!=null&&d.overview}
-    Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g{#if detailed&&carbBaseline&&carbBaseline.n>=3} · obično {fmt(carbBaseline.center)} g prije sličnih trčanja{/if}
-   {:else if run.carbs==null}Nedostaje potvrđen unos ugljikohidrata.{/if}
+    <br/>Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g{#if detailed&&carbBaseline&&carbBaseline.n>=3} · obično {fmt(carbBaseline.center)} g prije sličnih trčanja{/if}
+   {:else if run.carbs==null}<br/>Nedostaje potvrđen unos ugljikohidrata.{/if}
   </p>
   <h5>Koliko je zaključak pouzdan?</h5>
-  <p>{usual?.stable===true?(detailed?'Osobna usporedba ostaje postojana i bez pojedinog datuma.':'Usporedba je postojana.'):usual?.stable===false?'Rezultat ovisi o jednom ranijem trčanju.':'Za pouzdanu usporedbu trebamo više sličnih trčanja.'} Iz ovih podataka ne možemo utvrditi uzrok.</p>
+  <p>{usual?.stable===true?(detailed?'Osobna usporedba ostaje postojana i bez pojedinog datuma.':'Usporedba je postojana.'):usual?.stable===false?'Rezultat ovisi o jednom ranijem trčanju.':session&&!usual?'Jedan raniji trening nije dovoljan da znamo što ti je uobičajeno.':'Za pouzdanu usporedbu trebamo više sličnih trčanja.'} Iz ovih podataka ne možemo utvrditi uzrok.</p>
   {#if d.overview}<RunDayContrast {detailed} {local} {openDiary} {intent}/>{/if}
  {/if}
  <RunHighlights {local} {context} {loads} {insight} {preferred} {archiveOnly} {openDiary} {intent}>
@@ -190,7 +214,7 @@
    {:else}
     {#if !d.overview?.previous}<b>Još ne znamo jesu li ugljikohidrati povezani s pulsom.</b>{:else}<b>Ugljikohidrati dan prije i puls</b>{/if}
     <span class="meter"><progress aria-label="Parovi za usporedbu s pulsom" value={count} max="3"></progress>Dostupno je {count} od 3 para</span>
-    <span class="caption">{#if !d.overview?.previous}Par · dva slična trčanja, različit unos.{/if}{#if count===2&&pastPulse?.pairs.some(p=>p.delta<-.05)&&pastPulse?.pairs.some(p=>p.delta>.05)}{' '}Uz manji unos puls je jednom bio viši, a jednom niži.{/if}</span>
+    <span class="caption">{#if session}Za usporedbu UH trebamo slična trčanja s različitim potvrđenim unosom. Sam naziv treninga nije dovoljan.{:else if !d.overview?.previous}Par · dva slična trčanja, različit unos.{/if}{#if count===2&&pastPulse?.pairs.some(p=>p.delta<-.05)&&pastPulse?.pairs.some(p=>p.delta>.05)}{' '}Uz manji unos puls je jednom bio viši, a jednom niži.{/if}</span>
    {/if}
   {/if}
  </p>

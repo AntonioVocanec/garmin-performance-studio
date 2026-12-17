@@ -225,7 +225,7 @@
   <small role="status">{current?'Osvježavam podatke. Prethodna usporedba ostaje dostupna.':'Još učitavam usporedbe iz arhive.'}</small>
  {/if}
  {#if current?.diagnostics}
-  {#key id}<RunDiagnostics {detailed} archiveOnly={loading||failed||stale||!review?.series||review.series.planState!=='ready'||review.series.chartState!=='ready'} context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
+  {#key id}<RunDiagnostics {detailed} reload={()=>localRevision++} archiveOnly={loading||failed||stale||!review?.series||review.series.planState!=='ready'||review.series.chartState!=='ready'} context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
  {/if}
  {#if outdoor&&!current?.diagnostics?.overview}<RunInsights/>{/if}
  {#if targets.length===1&&!review?.series&&!current?.diagnostics?.parts.some(b=>b.eased)}
