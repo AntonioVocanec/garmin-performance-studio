@@ -275,3 +275,5 @@ Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dan
 17. prosinca 2026. · Prehrana · Današnji cilj i procjena potrošnje iz jučerašnjeg mirovanja · DEPLOYED & VERIFIED · `648bd726` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-nutrition-today-02/ACTIVATION.md) · [Manifest](releases/GPS-20261217-nutrition-today-02/release-manifest.json) · [Provjere](releases/GPS-20261217-nutrition-today-02/verification.json)
 
 17. prosinca 2026. · Prehrana · Jedan iznos mirovanja u procjeni dnevne potrošnje · DEPLOYED & VERIFIED · `d91f1ac9` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-nutrition-today-03/ACTIVATION.md) · [Manifest](releases/GPS-20261217-nutrition-today-03/release-manifest.json) · [Provjere](releases/GPS-20261217-nutrition-today-03/verification.json)
+
+17. prosinca 2026. · Prehrana · Jedinstvena baza mirovanja za Moj dan i Trendove · DEPLOYED & VERIFIED · `2de0f750` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-nutrition-resting-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-nutrition-resting-01/release-manifest.json) · [Provjere](releases/GPS-20261217-nutrition-resting-01/verification.json)
