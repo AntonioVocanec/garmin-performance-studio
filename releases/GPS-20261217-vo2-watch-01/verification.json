@@ -1,0 +1,27 @@
+{
+  "releaseId": "GPS-20261217-vo2-watch-01",
+  "verifiedAt": "2026-12-17T14:18:46+01:00",
+  "preflight": {
+    "pythonVO2": 4,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "playwright": 45,
+    "initialFailures": 3
+  },
+  "production": {
+    "assetsPerOrigin": 192,
+    "previousResources": 53,
+    "apiPaths": 164,
+    "restart": true,
+    "normalAndForcedDashboardMatch": true,
+    "preciseHistoryRetained": true,
+    "activeWatchScenarios": 6,
+    "activeComparisons": 6,
+    "activeNavigation": 6,
+    "localWindAfterRestart": true,
+    "sqliteVersion": 21,
+    "unchangedTablesDuringActivation": 53,
+    "integrity": "ok",
+    "foreignKeyViolations": 0
+  }
+}
