@@ -1,7 +1,7 @@
 import {expect, test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
-test('all existing detail links stay in Overview and only exams and results use Laboratory', async ({page}) => {
+test('all existing detail links stay in Overview and only reports use Laboratory', async ({page}) => {
   await page.setViewportSize({width: 390, height: 844});
   await page.emulateMedia({reducedMotion:'reduce'});
   await mockDashboardApi(page);
@@ -36,9 +36,9 @@ test('all existing detail links stay in Overview and only exams and results use 
     expect(labRead()).toEqual([]);
   }
   await page.locator('#dashboard-tab-lab').click();
-  await expect(lab.locator(':scope > [data-nav-group]')).toHaveCount(2);
+  await expect(lab.locator(':scope > [data-nav-group]')).toHaveCount(1);
   await expect(lab.locator('#blood-labs')).toBeVisible();
-  await expect(lab.locator('#ecg-exams')).toBeVisible();
+  await expect(lab.locator('#ecg-exams')).toHaveCount(0);
   await expect(lab.locator('#journal-form,#sleep-recovery,#data-sources,#garmin-measurements,#skin-temperature,#correlation-lab')).toHaveCount(0);
   await expect.poll(labRead).toEqual(['/api/lab-reports']);
 });

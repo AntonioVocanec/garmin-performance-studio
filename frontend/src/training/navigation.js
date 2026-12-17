@@ -14,6 +14,7 @@ const tools = {
   'gear-overview':['shoe'],
   'activity-details':['run','Izvedba'],
   'run-analysis':['route'],
+  'vo2-max':['target'],
   'running-economy':['bolt'],
   'hill-score':['mountain'],
   'my-performance':['gauge'],
@@ -21,7 +22,8 @@ const tools = {
   'training-trends':['trend'],
   'training-readiness':['heart','Oporavak'],
   'health-status':['pulse'],
-  'pulse-ox-acclimation':['chart']
+  'pulse-ox-acclimation':['chart'],
+  'ecg-exams':['activity']
 }
 const compact = matchMedia('(max-width:1040px)')
 let current='training-load', initialized=false, ctx, request, week=0, page=0, activeId
@@ -66,7 +68,7 @@ function createLayout(){
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&view.classList.contains('ps-wide'))focus.querySelector('button').click()
   })
-  // The same thirteen anchors move between sidebar and mobile dock.
+  // The same anchors move between sidebar and mobile dock.
   nav=document.querySelector('.navigation-dock .quick-nav')
   const more=[]
   for(const a of nav.querySelectorAll('a[data-dashboard-view="performance"]')){
@@ -85,6 +87,7 @@ function createLayout(){
     more.push(`<a href="#${id}" data-ps-dest="${id}">${a.innerHTML}</a>`)
   }
   view.prepend(div('ps-rail'))
+  $('ps-rail').addEventListener('pointerdown',e=>{pressedPointer=e.pointerId},true)
   document.querySelector('.navigation-dock').prepend(div('ps-mobile',`<button type="button" id="ps-more" aria-haspopup="dialog" aria-label="Svi alati">${icon('dots',18)}<span>Više</span></button>`))
   document.body.insertAdjacentHTML('beforeend',`<dialog class="ps-dialog" id="ps-tools" aria-label="Svi alati"><button class="ps-close" aria-label="Zatvori">${icon('close')}</button><nav>${more.join('')}</nav></dialog>`)
   $('ps-more').onclick=()=>$('ps-tools').showModal()
@@ -92,7 +95,10 @@ function createLayout(){
   // Some browsers deliver resize before updating the media query. Keep
   // the change event for the new host and resize for height-only changes.
   compact.addEventListener('change',placeNavigation)
-  window.addEventListener('resize',placeNavigation)
+  window.addEventListener('resize',event=>{
+    // Chart repaints emit synthetic resize events, including during pointer input.
+    if(event.isTrusted)placeNavigation()
+  })
   dateButtons()
   const load=$('training-load')
   const box=div('ps-summary','Pripremam sažetak…')
@@ -129,7 +135,7 @@ function createLayout(){
   new MutationObserver(filterGear).observe($('gear-retired-list'),{childList:true})
   filterGear()
   initialized=true
-  connectRange()
+
 }
 function filterGear(){
   const text=$('ps-gear').querySelector('input').value.trim().toLocaleLowerCase('hr')
@@ -140,20 +146,28 @@ function filterGear(){
   if(text&&$('gear-retired-list').querySelector(':scope > :not([hidden])'))$('gear-retired-details').open=true
 }
 
+// Do not realign the rail between pointerdown and the browser's click.
+let pressedPointer
+function releaseRail(e){
+  if(e.pointerId===pressedPointer)pressedPointer=undefined
+}
+window.addEventListener('pointerup',releaseRail,true)
+window.addEventListener('pointercancel',releaseRail,true)
+window.addEventListener('blur',()=>{pressedPointer=undefined})
 function placeNavigation(){
   if(!initialized)return
   const on=activeView==='performance'
   const parent=on ? $(compact.matches?'ps-mobile':'ps-rail') : document.querySelector('.navigation-dock')
   if(nav.parentElement!==parent)parent.prepend(nav)
   nav.setAttribute('aria-label',on?'Alati treninga':'Brza navigacija po dashboardu')
-  if(on)requestAnimationFrame(()=>{
+  if(on){
     const rail=$('ps-rail')
     const link=rail.querySelector(`[data-ps-dest="${current}"]`)
-    if(!link)return
+    if(!link||pressedPointer!==undefined)return
     const box=link.getBoundingClientRect(),frame=rail.getBoundingClientRect()
     if(box.bottom>frame.bottom-2)rail.scrollTop+=Math.ceil(box.bottom-frame.bottom)+2
     else if(box.top<frame.top+2)rail.scrollTop-=Math.ceil(frame.top-box.top)+2
-  })
+  }
 }
 
 function navigate({detail:{view,hash}}){
@@ -162,8 +176,8 @@ function navigate({detail:{view,hash}}){
   document.body.dataset.ps=view
   if(view==='performance'&&!initialized)createLayout()
   if(!initialized)return
-  placeNavigation()
   if(view!=='performance'){
+    placeNavigation()
     request?.abort()
     weekRequest?.abort()
     return
@@ -173,6 +187,8 @@ function navigate({detail:{view,hash}}){
   const next=$(id)?.closest('[data-nav-group]')?.dataset.navGroup
   if(next&&next!==current&&$('dashboard-view-performance').classList.contains('ps-wide'))$('ps-focus').querySelector('button').click()
   current=next||'training-load'
+  placeNavigation()
+  if(current==='vo2-max')openVo2()
   for(const group of $('dashboard-view-performance').querySelectorAll('[data-nav-group]')){
     const active=group.dataset.navGroup===current
     group.hidden=!active
@@ -389,6 +405,8 @@ function dateButtons(){
   $('ps-next').onclick=()=>choose(shift(input.value,1))
   $('ps-today').onclick=()=>choose(zagrebToday())
   input.addEventListener('change',()=>{
+    failedDay=null
+    updateVo2()
     syncDate()
     request?.abort()
     weekRequest?.abort()
@@ -400,26 +418,51 @@ function dateButtons(){
     }
   })
 }
-function connectRange(){
-  const info=document.createElement('div')
-  info.className='note'
-  const reset=document.createElement('button')
-  reset.type='button'
-  reset.className='btn'
-  reset.textContent='Vrati zadani raspon'
-  reset.onclick=()=>document.querySelector('[data-history-window="auto"]')?.click()
-  $('garmin-vo2max-chart').before(info)
-  const showRange=()=>{
-    const active=document.querySelector('[data-history-window][aria-pressed="true"]')?.dataset.historyWindow
-    info.hidden=!active||active==='auto'
-    if(!info.hidden)info.replaceChildren($('history-window-summary').textContent+' Broj dana s procjenom odnosi se na izvornih 90 dana. ',reset)
+// The dashboard owns the request. A pending day is settled by its publication or error.
+let vo2Mount, vo2Pending, failedDay
+function updateVo2(payload=dashboardSnapshot){
+  const day=$('date').value
+  if(!day||!vo2Mount)return
+  vo2Pending?.(null)
+  vo2Pending=undefined
+  let result
+  if(payload?.date===day){
+    const value=payload.normalized?.garminTraining?.vo2Max
+    const source=payload.sources?.garminTraining
+    result=!value&&(source?.ok===false||source?.partial) ? undefined : value??null
+  }else if(day!==failedDay){
+    result=new Promise(resolve=>{vo2Pending=resolve})
   }
-  new MutationObserver(showRange).observe($('history-window-summary'),{childList:true})
-  showRange()
+  vo2Mount.then(controller=>{
+    if(controller)controller.update(day,result===undefined?Promise.reject():Promise.resolve(result),()=>$('refresh').click())
+  })
 }
+function openVo2(){
+  if(!vo2Mount){
+    const root=$('vo2-max-root')
+    vo2Mount=import('../vo2/dashboard').then(module=>module.mountVo2(root)).catch(()=>{
+      vo2Mount=undefined
+      const retry=document.createElement('button')
+      retry.textContent='Ponovno učitaj VO₂ Max'
+      retry.onclick=()=>{root.replaceChildren();openVo2()}
+      root.replaceChildren(retry)
+    })
+  }
+  updateVo2()
+}
+window.addEventListener('dashboard:day-error',e=>{
+  failedDay=e.detail
+  if(failedDay===$('date').value)updateVo2(null)
+})
+window.addEventListener('pagehide',e=>{
+  if(e.persisted)return
+  vo2Pending?.(null)
+  vo2Mount?.then(controller=>controller?.destroy())
+  vo2Mount=undefined
+})
 
 window.addEventListener('dashboard:navigation',navigate,true)
-window.addEventListener('analytics:dashboard',e=>update(e.detail))
+window.addEventListener('analytics:dashboard',e=>{failedDay=null;updateVo2(e.detail);update(e.detail)})
 window.addEventListener('dashboard:scroll-activity',()=>{
   if(current!=='activity-details'&&activeView==='performance')nav.querySelector('[href="#activity-details"]')?.click()
 })

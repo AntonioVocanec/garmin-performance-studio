@@ -1,0 +1,246 @@
+<script lang="ts">
+  import Terrain from './Terrain.svelte';
+  import { tick } from 'svelte';
+  import { summarize, number, label, headline, ageLabel, type Snapshot } from './series';
+
+  let {snapshot,status='ready',retry}: {
+    snapshot: Snapshot, status?: 'ready'|'loading'|'error', retry?: ()=>void
+  } = $props();
+  let length = $state(90);
+  let picked = $state<string | null>(null);
+  let table = $state(false);
+  let slider = $state<HTMLInputElement>();
+  let all = $derived(summarize(snapshot,90));
+  let week = $derived(summarize(snapshot,7));
+  let s = $derived(length===90 ? all : length===7 ? week : summarize(snapshot,28));
+  let current = $derived(s.days.find(d=>d.date===picked) ?? s.last ?? s.days[length-1]);
+  async function showDay(date:string) {
+    table=false;
+    picked=date;
+    await tick();
+    slider?.focus();
+  }
+  let prev = $derived(s.points.filter(p => p.index < current.index).at(-1));
+  let next = $derived(s.points.find(p => p.index > current.index));
+  let bottom = $derived(Math.floor((s.low?.value ?? 0) * 2 - 0.1) / 2);
+  let span = $derived(Math.max(1, Math.ceil(((s.peak?.value ?? 0) - bottom + 0.05) * 2) / 2));
+  function x(i:number) { return 100 * i / (length - 1); }
+  function y(v:number) { return 100 - 100 * (v-bottom) / span; }
+  let width = $state(600);
+  let ticks = $derived(width < 450 ? 2 : 4);
+  function range(n:number) { length = n; picked = null; }
+</script>
+
+<section class="vo" aria-label="VO₂ Max za trčanje">
+  {#if status==='loading'}
+    <article role="status">Učitavam trkačke procjene…</article>
+  {:else if status==='error'}
+    <article role="alert">Garminove procjene trenutačno nisu dostupne.
+      {#if retry}<button onclick={retry}>Pokušaj ponovno</button>{/if}
+    </article>
+  {:else}
+  <div class="vo-head">
+    <div class="vo-art"><Terrain/></div>
+    <div class="vo-reading">
+      <h2>VO₂ Max · Trčanje</h2>
+      {#if all.last && all.age!==null}
+        <div class="vo-value">{headline(all.last.value)} <small>ml/kg/min</small></div>
+        Garmin · {label(all.last.date)} · {ageLabel(all.age)}
+      {:else}Nema trkačke procjene u posljednjih 90 dana.{/if}
+    </div>
+    {#if s.delta!==null && s.first && s.last}
+      <div class="vo-change">
+        <small>Promjena · {length} dana</small>
+        <div>{number(s.delta,true)} <small>ml/kg/min</small></div>
+        <small>{label(s.first.date,true)} – {label(s.last.date,true)}</small>
+      </div>
+    {/if}
+  </div>
+  <div class="vo-tools">
+    <div><h2>Povijest procjena</h2><small>{label(s.days[0].date)} – {label(snapshot.windowEnd)}</small></div>
+    <div class="vo-switch" role="group" aria-label="Razdoblje">
+      {#each [7,28,90] as n}
+        <button aria-pressed={length===n} onclick={()=>range(n)}>{n} dana</button>
+      {/each}
+    </div>
+  </div>
+  {#if s.first && s.last && s.peak && s.low}
+    <div class="vo-layout">
+      <article>
+        <div class="vo-top">
+          <div class="vo-legend"><i></i> Procjena <span>ml/kg/min</span></div>
+          <button onclick={()=>table=!table}>{table ? 'Prikaži graf' : 'Svi dani'}</button>
+        </div>
+        {#if table}
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex (Scrollable table needs keyboard access in Safari.) -->
+          <div class="vo-scroll" tabindex="0" role="region" aria-label="Dnevni zapisi">
+            <table><thead><tr><th>Datum</th><th>ml/kg/min</th></tr></thead>
+              <tbody>{#each [...s.days].reverse() as day}
+                <tr><td><button onclick={()=>showDay(day.date)} aria-label={'Prikaži na grafu ' + label(day.date)}>{label(day.date)}</button></td>
+                  <td>{day.value===null?'Bez zapisa':day.value.toLocaleString('hr-HR',{maximumFractionDigits:15})}</td></tr>
+              {/each}</tbody>
+            </table>
+          </div>
+        {:else}
+          <div class="vo-plot" bind:clientWidth={width}>
+            <div aria-hidden="true">
+              {#each [0,1,2,3,4] as j}
+                <div class="vo-line" style:top={j*25+'%'}><span>{number(bottom+span*(4-j)/4)}</span></div>
+              {/each}
+              {#each Array(ticks+1) as _,j}
+                {@const day=s.days[Math.round(j*(length-1)/ticks)]}
+                <span class="vo-tick" style:left={x(day.index)+'%'}>{label(day.date,true)}</span>
+              {/each}
+              <svg width="100%" height="100%" class="vo-data">
+                {#each s.points as p,i}
+                  {@const before=s.points[i-1]}
+                  {#if before}
+                    <line x1={x(before.index)+'%'} y1={y(before.value)+'%'} x2={x(p.index)+'%'} y2={y(p.value)+'%'}
+                      stroke="#65deca" stroke-width="2" stroke-dasharray={p.index-before.index>1?'3 5':'none'}/>
+                  {/if}
+                  <circle cx={x(p.index)+'%'} cy={y(p.value)+'%'} r={length===90?2.6:4} fill="#82f7db"/>
+                {/each}
+                <line x1={x(current.index)+'%'} x2={x(current.index)+'%'} y2="100%" stroke="#ffd19e"/>
+                {#if current.value!==null}
+                  <circle cx={x(current.index)+'%'} cy={y(current.value)+'%'} r="6" fill="#ffca91" stroke="#132830" stroke-width="2"/>
+                {/if}
+              </svg>
+            </div>
+            <input type="range" min="0" max={length-1} bind:this={slider} value={current.index} aria-label="Odaberi dan na grafu"
+              aria-valuetext={label(current.date)+' '+(current.value===null?'bez zapisa':number(current.value)+' ml/kg/min')}
+              oninput={e=>picked=s.days[e.currentTarget.valueAsNumber].date}/>
+          </div>
+          <div class="vo-selector">
+            <button aria-label="Prethodni zapis" disabled={!prev} onclick={()=>picked=prev!.date}>‹</button>
+            <div aria-live="polite">{label(current.date)} <strong>{current.value===null?'Bez zapisa':number(current.value)}</strong></div>
+            <button aria-label="Sljedeći zapis" disabled={!next} onclick={()=>picked=next!.date}>›</button>
+          </div>
+          <div class="vo-hint"><small>Isprekidana crta premošćuje dane bez procjene.</small>
+            <button onclick={()=>showDay(s.last!.date)}>Na zadnji zapis</button></div>
+        {/if}
+      </article>
+      <aside>
+        <h3>Osobna statistika</h3>
+        <small>{s.points.length}/{length} dana s procjenom · ml/kg/min</small>
+        {#if s.delta===null}
+          <p>Za promjenu su potrebna barem dva zapisa u razdoblju.</p>
+        {/if}
+        {#if s.points.length>1}
+        <dl>
+          <div><dt>Prosjek</dt><dd>{number(s.mean)}</dd></div>
+          <div><dt>Najviša <small>{label(s.peak.date,true)}</small></dt><dd>{number(s.peak.value)}</dd></div>
+          <div><dt>Najniža <small>{label(s.low.date,true)}</small></dt><dd>{number(s.low.value)}</dd></div>
+          {#if s.previous && s.points.length>2}
+            <div><dt>Od prethodnog zapisa <small>{label(s.previous.date,true)}</small></dt><dd>{number(s.step,true)}</dd></div>
+          {/if}
+        </dl>
+        {/if}
+        {#if all.mean!==null && all.last && all.points.length>1}
+          <p>Odstupanje zadnje procjene od prosjeka za 90 dana{length===90?'':' ('+number(all.mean)+')'} · <b>{number(all.last.value-all.mean,true)}</b> ml/kg/min</p>
+        {/if}
+        {#if week.delta!==null && all.delta!==null && week.first?.date!==all.first?.date}
+          <small>Promjena kroz 7 dana ({week.points.length}/7) <b>{number(week.delta,true)}</b> · 90 dana ({all.points.length}/90) <b>{number(all.delta,true)}</b></small>
+        {:else}
+          <small>Nema dovoljno različitih zapisa za usporedbu promjena kroz 7 i 90 dana.</small>
+        {/if}
+      </aside>
+    </div>
+  {:else}
+    <article>0/{length} dana s procjenom.
+      {#if all.last}U ovom razdoblju nema zapisa. Zadnji dostupni zapis je izvan odabira.
+        <button onclick={()=>range(90)}>Prikaži 90 dana</button>
+      {:else}Nema dostupnih podataka za usporedbu.{/if}
+    </article>
+  {/if}
+  {/if}
+  <details>
+    <summary>Kako Garmin procjenjuje VO₂ Max?</summary>
+    <p>VO₂ Max označava najveću količinu kisika koju tijelo može iskoristiti u minuti po kilogramu tjelesne mase. Sat procjenjuje tu vrijednost iz odnosa brzine i pulsa na pouzdanim dijelovima aktivnosti. Laboratorijski test izravno mjeri potrošnju kisika.</p>
+    <p>Za trkačku procjenu važni su GPS na otvorenom, pouzdano očitanje pulsa, točna dob i maksimalni puls u profilu. Potrebno trajanje i intenzitet ovise o uređaju. Biciklističke procjene prate se odvojeno.</p>
+    <p>Izvor u aplikaciji je dnevna povijest trkačkih procjena iz Garmin Connecta. Dnevni zapis ne potvrđuje novo mjerenje. Prosjek uključuje samo dane s podatkom. Promjena uspoređuje zadnji i prvi dostupni zapis prije zaokruživanja. Kod jednakih ekstrema prikazan je zadnji datum.</p>
+    <p>Naslov prikazuje posljednji zapis u 90 dana na jednu decimalu. Starost se računa do odabranog datuma. Tablica prikazuje izvorne vrijednosti, a statistika najviše dvije decimale. Strelice pomiču odabir po zapisima, klizač po danima.</p>
+    <p>Razlika krajnjih vrijednosti opisuje promjenu između zapisa. Rijetki zapisi i duge praznine ograničavaju zaključke o trendu. Running Economy opisuje potrošnju kisika po kilometru (ml/kg/km).</p>
+    <small>Izvori · Garmin Support, Garmin VO2 Max Requirements · Firstbeat, Automated Fitness Level Estimation with Heart Rate and Speed Data (2017).</small>
+  </details>
+</section>
+<style>
+  .vo{min-width:0;container-type:inline-size;color:var(--text,#edf5f4);font:15px/1.5 Inter,ui-sans-serif,system-ui,sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark;overflow-wrap:anywhere}
+  .vo *{box-sizing:border-box}
+  .vo-tools,.vo-top,.vo-legend,.vo-selector,dl div,.vo-hint{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  small,.vo-legend span{font-size:13px;color:var(--ps-muted,#b0c6d0);font-weight:450;letter-spacing:0}
+  .vo-head,article,aside,details{background:var(--ps-card,#102229);border:1px solid var(--ps-line,#304851);border-radius:16px;padding:18px;min-width:0}
+  .vo-head{position:relative;overflow:hidden;background:#102631;display:flex;gap:5%;align-items:center}
+  .vo-art{position:absolute;inset:0 0 0 auto;width:46%;mask-image:linear-gradient(to right,transparent,#000 66%)}
+  .vo-reading,.vo-change{position:relative;font-size:14px;color:#d9e8e9}
+  .vo-change div{font-weight:660;font-size:24px;color:var(--ps-mint,#87e8cb)}
+  h2,h3,dl,dd{margin:0;font:inherit}
+  h2,h3{font-size:17px;font-weight:680;letter-spacing:-.3px}
+  .vo-value{font-size:42px;font-weight:700;letter-spacing:-1px;line-height:1.28;color:white}
+  .vo-value small{font-size:15px;color:#dbedef}
+  .vo-tools{margin:18px 0 12px}
+  button,summary{cursor:pointer;font:inherit;font-weight:620}
+  button{border:1px solid #35515a;color:#daedef;background:transparent;border-radius:12px;min-height:44px;padding:0 12px;font-size:14px}
+  button:hover:enabled{background:#294951}button:disabled{opacity:.42;cursor:default}
+  .vo-switch{display:flex;background:#122831;border-radius:14px;padding:4px}
+  .vo-switch button{border:0;flex:1;white-space:nowrap}
+  .vo-switch button[aria-pressed=true]{background:var(--ps-mint,#87e8cb);color:#082322}
+  .vo-layout{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(295px,1fr);gap:16px}
+  .vo-legend{font-weight:600;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+  .vo-plot span{white-space:nowrap}
+  i{background:#7decd6;width:10px;height:10px;border-radius:50%}
+  .vo-plot{position:relative;height:184px;margin:26px 20px 46px 52px;font-size:12px;color:#b1c6cb}
+  .vo-line{position:absolute;width:100%;border-top:1px solid #294048}
+  .vo-line span{position:absolute;right:calc(100% + 10px);transform:translateY(-50%)}
+  .vo-tick{position:absolute;top:calc(100% + 9px);transform:translateX(-50%)}
+  .vo-data{position:absolute;overflow:visible}
+  input{position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);margin:0;opacity:0;cursor:crosshair}
+  .vo :focus-visible,.vo-plot:focus-within{outline:3px solid #ffd09c;outline-offset:4px}
+  .vo-selector{background:#192f37;border-radius:13px;text-align:center;margin-bottom:10px}
+  .vo-selector button{font-size:24px;min-width:46px}
+  strong{color:#ffd09c;margin-left:10px}
+  aside{display:flex;flex-direction:column}
+  .vo-hint button{white-space:nowrap}
+  aside p{font-size:14px;margin:12px 0}
+  aside b{color:#87e8cb}
+  dd{white-space:nowrap}
+  .vo-scroll button{color:#85deff;padding:0 4px;border:0;text-decoration:underline}
+  .vo-scroll table{min-width:0;display:table;white-space:normal}
+  .vo-scroll td,.vo-scroll th{white-space:normal;padding:5px}
+  .vo input{padding:0;border:0;max-width:none;min-width:0;touch-action:pan-y}
+  .vo .vo-data{max-width:none}
+
+  dl{margin-top:10px}
+  dl div{border-top:1px solid #2b4149;padding:10px 0}
+  dl div:last-child{padding-bottom:8px}
+  dt{color:#c6d9df}dt small{margin-left:4px}dd{font-weight:650}
+  .vo-scroll{overflow:auto;height:330px;margin-top:12px}
+  table{width:100%;text-align:left;border-collapse:collapse}
+  td,th{padding:9px;border-bottom:1px solid #2b4149}
+  th{position:sticky;top:0;background:#18333c}
+  td:last-child,th:last-child{text-align:right}
+  details{margin-top:16px;padding:0 24px}summary{padding:19px 0}
+  details[open]{padding-bottom:20px}p{margin:0 0 14px;color:#cbdbde;max-width:80ch}
+  @container(max-width:790px){
+    .vo-layout{grid-template-columns:minmax(0,1fr)}
+    .vo-art{width:33%}
+  }
+  @container(max-width:650px){
+    .vo-tools{align-items:stretch;flex-direction:column;margin:14px 0 10px}
+    .vo-head,article,aside,details{padding:14px;border-radius:14px}
+    .vo-head{align-items:start;gap:8px;flex-direction:column}
+    .vo-art{width:48%;opacity:.4}
+    .vo-change{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}
+    .vo-change div{font-size:16px}
+    .vo-reading{font-size:13px}
+    .vo-plot{height:160px;margin-left:44px}
+    .vo-selector{font-size:13px;gap:3px}.vo-selector strong{display:block;margin:0}
+    .vo-legend{gap:4px}.vo-legend span{width:100%}.vo-top button{white-space:nowrap}
+    details{padding-block:0}.vo-switch button{padding:0 3px}
+    .vo-hint{flex-wrap:wrap}
+  }
+  @container(max-width:360px){
+    .vo-art{display:none}
+    .vo-switch button,.vo-scroll button,.vo-scroll table{font-size:13px}
+    .vo-switch{flex-wrap:wrap}
+  }
+</style>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockDashboardApi } from "./fixtures";
+import { dashboardPayload, mockDashboardApi } from "./fixtures";
 
 async function showView(page: Page, name: "Pregled" | "Trening & Load" | "Laboratorij") {
   const tab = page.getByRole("tab", { name });
@@ -67,73 +67,223 @@ test.describe('Hill Score navigation', () => {
   }
 });
 
+test("orders all 15 tools in Trening & Load", async ({ page }) => {
+  await mockDashboardApi(page);
+  await page.goto("/#training-load");
+  await showView(page, "Trening & Load");
+  const tools = [
+    "training-load", "performance-plan", "gear-overview", "activity-details", "run-analysis",
+    "vo2-max", "running-economy", "hill-score", "my-performance", "running-comparison",
+    "training-trends", "training-readiness", "health-status", "pulse-ox-acclimation", "ecg-exams",
+  ];
+  const links = page.locator(".quick-nav [data-ps-dest]");
+  await expect(links).toHaveCount(tools.length);
+  expect(await links.evaluateAll(nodes => nodes.map(node => node.getAttribute("href"))))
+    .toEqual(tools.map(id => "#" + id));
+  const groups = page.locator("#dashboard-view-performance > [data-nav-group]");
+  expect(await groups.evaluateAll(nodes => nodes.map(node => node.getAttribute("data-nav-group"))))
+    .toEqual(tools);
+
+  await page.getByRole("tab", { name: "Trening & Load" }).press("End");
+  await expect(page.getByRole("tab", { name: "Laboratorij" })).toHaveAttribute("aria-selected", "true");
+  await expectLabWithoutEcg(page);
+});
+
+async function openEcg(page: Page) {
+  await showView(page, "Trening & Load");
+  const compact = await page.locator("#ps-more").isVisible();
+  if (compact) await page.locator("#ps-more").click();
+  const link = page.locator(compact ? "#ps-tools" : ".quick-nav").getByRole("link", { name: "ECG očitanja" });
+  await expect(link).toHaveAttribute("href", "#ecg-exams");
+  await link.click();
+  await expect(page).toHaveURL(/#ecg-exams$/);
+  await expect(page.locator("#dashboard-view-performance #ecg-exams")).toBeVisible();
+}
+
+async function expectLabWithoutEcg(page: Page) {
+  await expect(page.locator("#dashboard-view-lab > [data-nav-group]")).toHaveCount(1);
+  await expect(page.locator("#dashboard-view-lab #blood-labs")).toBeVisible();
+  await expect(page.locator("#dashboard-view-lab #ecg-exams")).toHaveCount(0);
+  await expect(page.locator("#ecg-exams")).toHaveCount(1);
+  await expect(page.locator("#dashboard-view-performance #ecg-exams")).toHaveCount(1);
+  await expect(page.locator("#dashboard-view-performance #ecg-exams")).toBeHidden();
+  await expect(page.locator('.quick-nav [href="#ecg-exams"]')).toBeHidden();
+}
+
+async function mockOverviewAndTrends(page: Page) {
+  // Thursday keeps the calendar week and the rolling seven days distinct.
+  const today = "2026-12-17";
+  await page.clock.setFixedTime(new Date(today + "T22:00:00+01:00"));
+  await mockDashboardApi(page);
+  const shift = (date: string, n: number) => new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
+
+  const data = dashboardPayload(today).normalized;
+  const plans = data.runnaSchedule.upcomingRuns.map((run, i) => ({
+    ...run, id: "p" + i, revision: "r1", distanceStatus: "known", archived: false,
+    link: { version: 0, state: "none", candidates: [], activityId: null },
+  }));
+  await page.route("**/api/analytics/overview-week?**", route => {
+    const start = new URL(route.request().url()).searchParams.get("start")!;
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const date = shift(start, i);
+      return { date, plans: plans.filter(p => p.date === date), activities: [], planCoverage: "complete",
+        activityCoverage: date > today ? "future" : "complete" };
+    });
+    const planned = days.flatMap(d => d.plans);
+    const plannedKm = planned.reduce((sum, p) => sum + p.distanceKm, 0);
+    return route.fulfill({ json: { ok: true, today, start, end: days[6].date, days,
+      totals: { plannedKm, planned: planned.length, completed: 0, actualKm: 0, remainingKm: plannedKm, seconds: 0, partial: false } } });
+  });
+  await page.route("**/api/analytics/training-log?**", route => {
+    const date = new URL(route.request().url()).searchParams.get("day")!;
+    const coverage = Object.fromEntries(Array.from({ length: 365 }, (_, i) => [shift(date, -i), true]));
+    return route.fulfill({ json: { ok: true, date, activities: data.activities, coverage, history: [] } });
+  });
+  await page.route("**/api/dashboard?**", route => {
+    const date = new URL(route.request().url()).searchParams.get("date")!;
+    const p = dashboardPayload(date);
+    const n = p.normalized;
+    Object.assign(n.dailySummary, { date, bodyBatteryLatest: 70 });
+    for (const point of n.recovery.bodyBatteryHistory.points) point.timestamp = Date.parse(date + "T" + point.time + ":00+01:00");
+    Object.assign(n.recovery, { stressHistory: { date, points: [
+      { time: "21:40", value: 18 }, { time: "21:45", value: 20 },
+    ] } });
+    n.runnaSchedule.referenceDate = today;
+    n.runnaSchedule.plan7d = { runCount: 3, knownDistanceKm: 17, distanceCoverage: 3 };
+    n.recoveryTrends = Array.from({ length: 35 }, (_, i) => ({
+      date: shift(date, -i - 1), sleepSeconds: 25200, hrv: 66, restingHeartRate: 44, stress: 18, bodyBattery: 72,
+    }));
+    Object.assign(n, { overviewZones: { date, runs: 1, dayRuns: 1,
+      zones: [0, 0, 20, 30, 50].map((seconds, i) => ({ zone: i+1, dayCovered: 1, covered: 1, daySeconds: seconds, seconds })) } });
+    return route.fulfill({ json: p });
+  });
+}
+
+async function openTrends(page: Page) {
+  const trends = page.locator('.quick-nav [href="#training-trends"]');
+  await expect(trends).toHaveAccessibleName(/Trendovi/);
+  await expect(trends).toBeVisible();
+  await trends.click();
+  await expect(trends).toHaveAttribute("aria-current", "location");
+  await expect(page.locator("#performance-trends-disclosure")).toHaveAttribute("open", "");
+  await expect(page.locator("#performance-timeline-chart canvas")).toBeVisible();
+}
+
 test("renders Garmin and Runna overview without browser errors", async ({ page }) => {
   const browserErrors: string[] = [];
   page.on("pageerror", (error) => browserErrors.push(error.message));
-  await mockDashboardApi(page);
+  await mockOverviewAndTrends(page);
+  // Capture the responses requested by the app. V1 no longer renders the old detail panels.
+  const dashboard = page.waitForResponse("**/api/dashboard?**");
+  const temperature = page.waitForResponse("**/api/skin-temperature**");
+  const profile = page.waitForResponse("**/api/garmin-profile**");
   await page.goto("/");
+  const payload = await (await dashboard).json();
+  expect(payload.sources.hydration).toMatchObject({ ok: true, count: 0 });
+  const { sleepDebt, dailySummary, training, garminTraining } = payload.normalized;
+  expect(sleepDebt).toMatchObject({ debtSeconds: 5400, average7dSeconds: 25200,
+    sleepRegularity14d: { bedtimeSdMinutes: 18, wakeTimeSdMinutes: 22, bedtimeDays: 13, wakeTimeDays: 14, daysExpected: 14 } });
+  expect(garminTraining.loadFocus).toBeNull();
+  expect(dailySummary).toMatchObject({ activeCalories: 620, previousDayRestingCalories: 2111, totalCalories: 2664 });
+  expect(dailySummary.activeCalories + dailySummary.previousDayRestingCalories).toBe(2731);
+  expect(training.trainingBalance.current).toMatchObject({ durationCoverage: 4, activityCount: 4 });
+  expect(training.heartRateZoneComparison28d).toMatchObject({
+    recent: { coveredRuns: 9, runCount: 12 }, previous: { coveredRuns: 8, runCount: 11 },
+  });
 
   await expect(page).toHaveTitle("Garmin Performance Studio");
   await expect(page.getByRole("tab", { name: "Pregled" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator('#day-summary [data-health="sleep"]')).toContainText('6 h 30 min');
   await expect(page.locator('#day-runna')).toBeVisible();
-  await openOverviewDetails(page,'daily-signals');
-  await expect(page.locator("#today-energy")).toHaveText("70");
-  await expect(page.locator("#today-interpretation")).toHaveText("Sleep Debt · 1 h 30 min manjka sna");
-  await expect(page.locator("#hero-executive-copy")).toContainText("Prosjek sna zadnjih 7 dana je 7 h 00 min");
-  await expect(page.locator("#today-training-status")).toHaveText("Produktivan");
-  await expect(page.locator("#today-acwr")).toHaveText("0,9 · Optimalno");
-  await expect(page.locator("#today-load-focus")).toHaveText("Nije dostupan");
-  await expect(page.locator("#today-sleep-duration")).toHaveText("6 h 30 min");
-  await expect(page.locator("#today-sleep-context")).toContainText("82/100 · Dobro");
-  await expect(page.locator("#today-sleep-baseline")).toContainText("−30 min prema medijanu 7 h 00 min");
-  await expect(page.locator("#today-hrv")).toHaveText("64 ms");
-  await expect(page.locator("#today-hrv-context")).toContainText("−2 ms prema medijanu 66 ms");
-  await expect(page.getByText("Ostale dnevne metrike",{exact:true})).toHaveCount(0);
-  await openOverviewDetails(page,'activity-goals');
-  await expect(page.locator("#activity-goals .layout-3")).toBeVisible();
-  await expect(page.locator("#health-overview .health-deep-dive")).not.toHaveAttribute("open", "");
-  await expect(page.locator("#training-week-summary a")).toHaveAttribute("href","#training-load");
-  const linkBottoms = await page.locator("#daily-signals .today-hero-link").evaluateAll(links =>
-    links.map(link => link.getBoundingClientRect().bottom));
-  expect(Math.max(...linkBottoms) - Math.min(...linkBottoms)).toBeLessThanOrEqual(1);
-  await openOverviewDetails(page,'training-plan');
-  const scheduleRows = page.locator("#schedule .schedule-row");
-  await expect(scheduleRows).toHaveCount(3);
-  await expect(scheduleRows.nth(0)).toBeVisible();
-  await expect(scheduleRows.nth(1)).toBeHidden();
-  await page.locator("#schedule .schedule-more > summary").click();
-  await expect(scheduleRows.nth(1)).toBeVisible();
-  const steps=page.locator('#schedule .next-run .run-steps');
-  await expect(steps).toBeVisible();
-  await expect(steps).toContainText('Keep the pace comfortable');
-  await expect(steps).toContainText('relaxed aerobic consistency.');
-  await expect(scheduleRows.nth(0)).toHaveAttribute("data-zebra", "odd");
-  await expect(scheduleRows.nth(1)).toHaveAttribute("data-zebra", "even");
-  const scheduleRowBackgrounds = await scheduleRows.evaluateAll((rows) => rows.slice(0, 2).map((row) => getComputedStyle(row).backgroundColor));
-  expect(scheduleRowBackgrounds[0]).not.toBe(scheduleRowBackgrounds[1]);
-  await expect(page.locator("#today-rhr")).toContainText("bpm");
-  await page.locator("#health-overview .health-deep-dive > summary").click();
-  await expect(page.locator("#overview-skin-context")).toContainText("0,4 °C");
-  await page.locator('.health-skin-context a').click();
-  await expect(page).toHaveURL(/#skin-temperature$/);
-  await expect(page.locator("#dashboard-tab-overview")).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#skin-temperature")).toBeVisible();
-  await expect(page.locator("#skin-temperature-current")).toHaveText("+0,4 °C");
-  await expect(page.locator("#skin-temperature-median")).toHaveText("+0,2 °C");
-  await expect(page.locator("#skin-temperature-coverage")).toHaveText("22/28");
-  await expect(page.locator("#skin-temperature-calibration")).toContainText("19 dana");
-  await page.locator("#skin-temperature-chart").scrollIntoViewIfNeeded();
-  await expect(page.locator("#skin-temperature-chart canvas")).toBeVisible();
+  const summary = page.locator("#day-summary");
+  await expect(summary.locator('[data-health="sleep"]')).toContainText("Ocjena 82 / 100");
+  await expect(summary.locator('[data-health="sleep"]')).toContainText("30 min kraće");
+  await expect(summary.locator('[data-health="bb"]')).toContainText("70/100");
+  await expect(summary.locator('[data-health="hrv"]')).toContainText("64ms");
+  await expect(summary.locator('[data-health="hrv"]')).toContainText("−2 ms od medijana");
+  await expect(summary.locator('[data-health="rhr"]')).toContainText("43bpm");
+  await expect(page.getByText("Ostale dnevne metrike", { exact: true })).toHaveCount(0);
+  const metrics = summary.locator("[data-health]");
+  await expect(metrics).toHaveCount(4);
+  const bottoms = await metrics.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().bottom));
+  expect(Math.max(...bottoms) - Math.min(...bottoms)).toBeLessThanOrEqual(1);
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog).toHaveCount(0);
+  await summary.locator("#v1-write").click();
+  await expect(dialog).toContainText("Bez odgovora");
+  await page.keyboard.press("Escape");
+  await summary.locator("#v13-about").click();
+  await expect(dialog).toContainText("Medijan 7 h 0 min");
+  await expect(dialog).toContainText("Medijan 66 ms");
+  await expect(dialog).toContainText("Medijan 44 bpm");
+  await expect(dialog).toContainText("28/28 dana");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Proširi sve" }).click();
+  await expect(page.locator(".v1-section > .v1-body:visible")).toHaveCount(8);
+
+  const runna = page.locator("#day-runna");
+  await expect(runna).toContainText("Easy run · 5 km");
+  await expect(runna).toContainText("Sutra · 07:00");
+  await expect(runna.getByText(/Keep the pace comfortable/).filter({ visible: true }).first()).toBeVisible();
+  await expect(runna).toContainText("relaxed aerobic consistency.");
+  await expect(page.getByText("Recovery jog · 4 km", { exact: true })).toBeHidden();
+  await runna.getByRole("button", { name: "Raspored", exact: true }).click();
+  await expect(dialog).toContainText("Raspored treninga");
+  const rows = dialog.locator("button").filter({ hasText: /km/ });
+  await expect(rows).toHaveCount(4);
+  for (const [i, title] of ["Easy run · 5 km", "Recovery jog · 4 km", "Tempo · 8 km", "Long run · 12 km"].entries()) {
+    await expect(rows.nth(i)).toBeVisible();
+    await expect(rows.nth(i)).toContainText(title);
+  }
+  await expect(dialog.locator('a[href="#performance-plan"]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator("#day-week")).toContainText("9 km");
+  await page.locator("#day-week").getByText("Sljedećih 7 dana").click();
+  await expect(page.locator("#day-week")).toContainText("17 km");
+
+  const goals = page.locator("#day-movement");
+  for (const [index, value, percent] of [[0, "8.500 / 10.000", "85%"], [2, "120 / 150 min", "80%"]] as const) {
+    const goal = goals.locator('[data-goal="' + index + '"]');
+    await expect(goal).toContainText(value);
+    await goal.click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(goals.locator("svg text")).toHaveText(percent);
+  }
+  await goals.locator("summary").click();
+  await expect(goals.locator("summary")).toHaveText("Aktivna potrošnja · 620 kcal");
+  await expect(goals).toContainText("Kalorije aktivnosti već mogu biti uključene");
+  await expect(goals).not.toContainText("2.664");
+
+  const skin = (await (await temperature).json()).data;
+  expect(skin).toMatchObject({ currentDeviationC: 0.4, medianDeviationC: 0.2, nightsAvailable: 22,
+    nightsExpected: 28, calibrationDays: 19 });
+  expect(skin.history.filter((point: { deviationC: number | null }) => point.deviationC !== null)).toHaveLength(22);
+  const measurements = page.locator("#day-measurements");
+  await measurements.getByText("Oporavak", { exact: true }).click();
+  for (const value of ["64 ms", "43 bpm", "70 / 100", "20 / 100", "+0,4 °C"]) {
+    await expect(measurements).toContainText(value);
+  }
+  await measurements.getByText("Zone pulsa", { exact: true }).click();
+  await expect(measurements).toContainText("1 min 40 s");
+  await expect(measurements).toContainText("50 %");
+  await measurements.getByText("7 dana", { exact: true }).click();
+  await expect(measurements).toContainText("Udio je izračunat iz dostupnog vremena u zonama");
+  const load = page.locator("#day-load");
+  await expect(load).toContainText("Produktivan");
+  await expect(load).toContainText("0,9");
+  await expect(load).toContainText("18,6 km");
+  await load.locator('a[href="#training-load"]').click();
   await showView(page, "Trening & Load");
+  await page.locator('[data-part="ratios"]').click();
   await expect(page.locator("#garmin-acwr")).toHaveText("0,9 · Optimalno");
   await expect(page.locator("#garmin-training-status-note")).toContainText("0,9 · Optimalno");
   await expect(page.locator("#garmin-training-status-note")).not.toContainText("38%");
-  await expect(page.locator("#training-load .load-priority-grid .panel-title h3")).toHaveText(["Training Status", "Training load", "Running Tolerance"]);
+  await expect(page.locator("#training-load .load-priority-grid .panel-title h3")).toHaveText(["Training Status", "Opterećenje trčanja", "Running Tolerance"]);
   const performanceSectionOrder = await page.locator("#dashboard-view-performance .section").evaluateAll(nodes => nodes.map(node => node.id));
   expect(performanceSectionOrder).toEqual(expect.arrayContaining(["training-load", "garmin-performance-profile", "training-patterns", "performance-trends", "weekly-review", "plan-and-execution", "gear-overview", "activity-details"]));
-  expect(await page.locator('#dashboard-view-performance > [data-nav-group]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-nav-group'))))
-    .toEqual(['performance-plan','activity-details','run-analysis','running-economy','my-performance','training-readiness','hill-score','health-status','training-load','pulse-ox-acclimation','running-comparison','training-trends','gear-overview']);
+  await page.locator('[data-part="volume"]').click();
   const volumeSwitch = page.locator("#training-load .volume-sport-switch");
   await expect(volumeSwitch.getByRole("button", { name: "Trčanje" })).toHaveAttribute("aria-pressed", "true");
   await expect(volumeSwitch.getByRole("button", { name: "Biciklizam" })).toBeVisible();
@@ -145,74 +295,73 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await expect(page.locator("#weekly-volume-secondary")).toHaveText("20 min");
   await volumeSwitch.getByRole("button", { name: "Trčanje" }).click();
   await expect(page.locator("#weekly-volume-secondary")).toHaveText("6:11/km");
+  await page.locator('.quick-nav [href="#gear-overview"]').click();
+  expect((await (await profile).json()).data.bodyComposition.latest.weightKg).toBe(72.4);
   await expect(page.locator("#gear-active-list")).toContainText("Daily trainer");
   await expect(page.locator("#gear-active-list")).toContainText("Kiwi");
   await expect(page.locator("#gear-retired-details")).toContainText("Retired racer");
+  await openTrends(page);
   await expect(page.locator("#race-predictions-grid")).toContainText("22:10");
   await expect(page.locator("#running-economy-score")).toHaveText("211");
   await expect(page.locator("#running-economy-classification")).toContainText("Utrenirano");
   await expect(page.locator("#personal-records-grid")).toContainText("Najbrži 1 km");
-  await showView(page, "Pregled");
-  await openDisclosure(page, "overview-details");
-  await openDisclosure(page, "sleep-disclosure");
-  await openDisclosure(page, "sources-disclosure");
-  await openDisclosure(page, "measurements-disclosure");
-  await expect(page.locator("#sources .source").filter({ hasText: "Hidratacija" })).toContainText("Nema zapisa");
-  await expect(page.locator("#weight-latest")).toHaveText("72,4 kg");
-  await showView(page, "Laboratorij");
+  await openEcg(page);
   await expect(page.locator("#ecg-rhythm")).toHaveText("Sinusni ritam");
   await expect(page.locator("#ecg-waveform-chart canvas")).toBeVisible();
+  await showView(page, "Laboratorij");
+  await expectLabWithoutEcg(page);
   await showView(page, "Pregled");
-  await expect(page.locator("#sleep-debt")).toHaveText("1 h 30 min");
-  await page.locator("#sleep-recovery").getByRole("tab", { name: "Oporavak" }).click();
-  await expect(page.locator("#body-battery-start")).toHaveText("34");
-  await expect(page.locator("#body-battery-latest")).toHaveText("70");
-  await expect(page.locator("#body-battery-min")).toHaveText("34");
-  await expect(page.locator("#body-battery-max")).toHaveText("70");
-  await page.locator("#body-battery-day-chart").scrollIntoViewIfNeeded();
-  await expect(page.locator("#body-battery-day-chart canvas")).toBeVisible();
-  await expect(page.locator("#body-battery-day-note")).toContainText("06:15–21:45 · 3 zapisa");
+  await summary.locator('[data-health="bb"]').click();
+  await expect(dialog.locator('svg[width="100%"]')).toBeVisible();
+  for (const text of ["06:15", "21:45", "Najniže", "34 /100", "Najviše", "70 /100", "Broj uzoraka", "3"]) {
+    await expect(dialog).toContainText(text);
+  }
+  const prev = dialog.getByRole("button", { name: "Prethodno mjerenje" });
+  await prev.click();
+  await expect(dialog).toContainText("57 /100");
+  await prev.click();
+  await expect(dialog).toContainText("34 /100");
+  await expect(prev).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#day-flow")).toContainText("3 uzoraka");
+  await expect(page.locator("#day-flow")).toContainText("Indoor Cycling");
+  const stress = page.locator('#day-flow [data-metric="stress"]');
+  await expect(stress).toContainText("20");
+  await stress.click();
+  await expect(stress).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('#day-flow svg[viewBox="0 0 1000 100"]').first()).toBeVisible();
   await showView(page, "Trening & Load");
-  await openDisclosure(page, "weekly-plan-disclosure");
+  await page.locator('.quick-nav [href="#performance-plan"]').click();
+  await page.locator('[data-part="archive"]').click();
   await expect(page.locator("#planned30-count")).toHaveText("Nedostupno");
   await expect(page.locator("#matched30-count")).toHaveText("Nedostupno");
   await expect(page.locator("#match-rate")).toHaveText("Nedostupno");
   await expect(page.locator("#actual30-distance")).toHaveText("24 km");
+  await openTrends(page);
+  await page.locator('[data-part="weekly"]').click();
   await expect(page.locator("#weekly-run-summary")).toContainText("3 trčanja · 18,6 km");
   await expect(page.locator("#weekly-sleep-debt")).toHaveText("1 h 30 min");
   await expect(page.locator("#weekly-rpe-average")).toHaveText("6 / 10");
   await expect(page.locator("#weekly-events")).toContainText("Sauna");
   await expect(page.locator("#weekly-next-run-title")).toHaveText("Easy run · 5 km");
-  await expect(page.locator("#weekly-guidance")).toContainText("Sljedeći Runna trening ostaje");
-  await showView(page, "Trening & Load");
+  await expect(page.locator("#weekly-guidance")).toContainText("Prosjek sna je ispod postavljenog cilja");
+  await expect(page.locator("#weekly-review")).toContainText("Sljedeći Runna trening");
+  await page.locator('.quick-nav [href="#performance-plan"]').click();
+  await page.locator('[data-part="archive"]').click();
   await expect(page.locator("#plan30-coverage-note")).toContainText("12/30 dana");
   const archivedWeek = page.locator("#plan-actual-weeks tr").first().locator("td");
   await expect(archivedWeek.nth(1)).toHaveText("Nije u arhivi");
   await expect(archivedWeek.nth(2)).toHaveText("—");
   await expect(archivedWeek.nth(3)).toContainText("Nije usporedivo");
-  await showView(page, "Pregled");
-  await openDisclosure(page, "overview-details");
-  await openDisclosure(page, "sleep-disclosure");
-  await expect(page.locator("#bedtime-variability")).toHaveText("±18 / ±22 min");
-  await expect(page.locator("#bedtime-variability")).toHaveAttribute("title", /13\/14 noći · buđenje 14\/14 noći/);
-  await showView(page, "Pregled");
-  await expect(page.locator("#schedule .next-title")).toHaveText("Easy run · 5 km");
-  await expect(page.locator("#steps-goal-ring")).toHaveAttribute("aria-label", /85% cilja/);
-  await expect(page.locator("#exercise-goal-ring")).toHaveAttribute("aria-label", /80% cilja/);
-  await expect(page.locator("#activity-calories")).toHaveText("620 kcal");
-  await expect(page.locator("#activity-calories-context")).toContainText("Mirovanje · procjena prema jučer≈2.111 kcal");
-  await expect(page.locator("#activity-calories-context")).toContainText("Procijenjeno ukupno danas≈2.731 kcal");
-  await expect(page.locator("#activity-calories-context")).not.toContainText("2.664");
-  await expect(page.locator("#calories-label")).toHaveText("Aktivne / ukupno procijenjeno kcal");
-  await expect(page.locator("#calories")).toHaveText("620 / 2.731 kcal");
-  await showView(page, "Trening & Load");
-  await openDisclosure(page, "performance-trends-disclosure");
-  await expect(page.locator("#run-trend-distance")).toHaveText("22,5 km");
-  await expect(page.locator("#run-trend-pace")).toHaveText("6:05/km");
-  await expect(page.locator("#load-ratio-28")).toHaveText("1,5");
+  await page.locator('[data-part="calendar"]').click();
   await expect(page.locator("#training-calendar .calendar-week")).toHaveCount(13);
   await expect(page.locator("#pattern-distance-28")).toHaveText("70 km");
   await expect(page.locator("#run-monotony")).toHaveText("1,2");
+  await page.locator('.quick-nav [href="#training-trends"]').click();
+  await page.locator('[data-part="progress"]').click();
+  await expect(page.locator("#run-trend-distance")).toHaveText("22,5 km");
+  await expect(page.locator("#run-trend-pace")).toHaveText("6:05/km");
+  await expect(page.locator("#load-ratio-28")).toHaveText("1,5");
   await expect(page.locator("#performance-timeline-chart canvas")).toBeVisible();
   await expect(page.locator("#performance-timeline-chart")).toHaveAttribute("role", "img");
   await expect(page.locator("#performance-timeline-chart")).toHaveAttribute("aria-label", /trenažno opterećenje/);
@@ -223,24 +372,18 @@ test("renders Garmin and Runna overview without browser errors", async ({ page }
   await page.locator("#performance-timeline").getByRole("button", { name: "Opterećenje", exact: true }).click();
   await expect(page.locator("#performance-timeline-chart canvas")).toBeVisible();
   await showView(page, "Pregled");
-  await openDisclosure(page, "overview-details");
-  await openDisclosure(page, "sleep-disclosure");
-  await openDisclosure(page, "advanced-analytics-disclosure");
-  await expect(page.locator("#training-balance-rows")).toContainText("Biciklizam");
-  await expect(page.locator("#training-balance-coverage")).toContainText("4/4 trajanje");
-  await expect(page.locator("#hr-zone-comparison-chart canvas")).toBeVisible();
-  await expect(page.locator("#hr-zone-comparison-coverage")).toContainText("9/12 · 8/11");
-  await expect(page.locator("#hr-zone-comparison-note")).toContainText("dostupnim Garminovim zonama");
-  await page.locator("#sleep-recovery").getByRole("tab", { name: "Oporavak" }).click();
-  await page.locator("#recovery-rhr-chart").scrollIntoViewIfNeeded();
-  await expect(page.locator("#recovery-rhr-chart canvas")).toBeVisible();
-  await expect(page.locator("#recovery-chart")).toContainText("Crta · medijan prethodnih 28 dana");
-  await page.locator("#sleep-recovery").getByRole("tab", { name: "Stres" }).click();
-  await expect(page.locator("#stress-trend-chart canvas")).toBeVisible();
-  await page.locator("#sleep-recovery").getByRole("tab", { name: "San" }).click();
-  await page.locator("#sleep-chart").scrollIntoViewIfNeeded();
-  await expect(page.locator("#sleep-chart").locator("xpath=preceding-sibling::div[1]")).toContainText("Crta · medijan prethodnih 28 dana");
-  await expect(page.locator("#journal-status")).toContainText("nema unosa");
+  for (const [key, median] of [["sleep", "7 h 0 min"], ["hrv", "66 ms"], ["rhr", "44 bpm"]]) {
+    const signal = summary.locator('[data-health="' + key + '"]');
+    await signal.click();
+    await expect(dialog).toContainText("Osobni medijan");
+    await expect(dialog).toContainText(median);
+    await expect(dialog).toContainText("28 od prethodnih 28 dana");
+    await dialog.getByText("7 dana", { exact: true }).click();
+    await expect(dialog.locator('svg[width="100%"]')).toBeVisible();
+    await expect(dialog).toContainText("7 / 7");
+    await page.keyboard.press("Escape");
+    await expect(signal).toBeFocused();
+  }
   expect(browserErrors).toEqual([]);
 });
 
@@ -362,18 +505,55 @@ test("shows a covered 28-day personal report against the preceding 28 days", asy
 
 test("shows Garmin VO₂ max with its sparse ninety-day history", async ({ page }) => {
   await mockDashboardApi(page);
-  await page.goto("/");
-  await showView(page, "Trening & Load");
-  await openDisclosure(page, "performance-trends-disclosure");
-
+  await page.route("**/api/dashboard?**", route => {
+    const day = new URL(route.request().url()).searchParams.get("date")!;
+    const payload = dashboardPayload(day);
+    const vo2 = payload.normalized.garminTraining.vo2Max;
+    // Keep both endpoints and one intermediate estimate. The last estimate predates the dashboard day.
+    vo2.history = vo2.history.filter(point => point.date !== vo2.startDate);
+    vo2.startDate = vo2.windowStart;
+    const yesterday = new Date(day + "T00:00:00Z");
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    vo2.date = yesterday.toISOString().slice(0, 10);
+    vo2.endDate = vo2.date;
+    vo2.history[vo2.history.length - 1].date = vo2.date;
+    return route.fulfill({ json: payload });
+  });
+  await page.goto("/#training-load");
   await expect(page.locator("#garmin-training-status")).toHaveText("Produktivan");
+  await page.locator('[data-part="fitness"]').click();
+  const day = await page.locator("#date").inputValue();
+  const estimate = new Date(day + "T12:00:00");
+  estimate.setDate(estimate.getDate() - 1);
+  const format = new Intl.DateTimeFormat("hr-HR", { weekday: "short", day: "2-digit", month: "2-digit" });
   await expect(page.locator("#garmin-vo2max-value")).toHaveText("59,6");
-  await expect(page.locator("#garmin-vo2max-change")).toHaveText("+3,8");
-  await expect(page.locator("#garmin-vo2max-coverage")).toHaveText("3/90");
-  await page.locator("#garmin-vo2max-chart").scrollIntoViewIfNeeded();
-  await expect(page.locator("#garmin-vo2max-chart canvas")).toBeVisible();
-  await expect(page.locator("#garmin-vo2max-chart")).toHaveAttribute("role", "img");
-  await expect(page.locator("#garmin-vo2max-note")).toContainText("dani bez podatka nemaju vlastitu procjenu");
+  await expect(page.locator("#garmin-vo2max-date")).toHaveText(format.format(estimate));
+  const link = page.getByRole("link", { name: "Detalji VO₂ Max", exact: true });
+  await expect(link).toHaveAttribute("href", "#vo2-max");
+  await link.click();
+  await expect(page).toHaveURL(/#vo2-max$/);
+  const root = page.locator("#vo2-max #vo2-max-panel[open] #vo2-max-root");
+  await expect(root.locator(".vo-value")).toContainText("59,6");
+  await expect(root.locator(".vo-change")).toContainText("+3,8");
+  await expect(root).toContainText("3/90 dana s procjenom");
+  await expect(page.locator("#garmin-vo2max-chart")).toHaveCount(0);
+  await expect(root.locator(".vo-plot svg.vo-data")).toBeVisible();
+  const slider = root.getByRole("slider", { name: "Odaberi dan na grafu" });
+  await slider.press("End");
+  await expect(slider).toHaveAttribute("aria-valuetext", /bez zapisa/);
+  await expect(root.locator(".vo-selector strong")).toHaveText("Bez zapisa");
+  await slider.press("ArrowLeft");
+  await expect(slider).toHaveAttribute("aria-valuetext", /59,6 ml\/kg\/min/);
+  await expect(page.locator("#date")).toHaveValue(day);
+});
+
+test("counts four VO₂ Max estimates from history despite three declared days", async ({ page }) => {
+  await mockDashboardApi(page);
+  await page.goto("/#vo2-max");
+  const root = page.locator("#vo2-max-root");
+  await expect(root.locator(".vo-value")).toContainText("59,6");
+  await expect(root.locator(".vo-change")).toContainText("+3,8");
+  await expect(root).toContainText("4/90 dana s procjenom");
 });
 
 test("correlates two metrics only on shared dates and exposes the paired records", async ({ page }) => {
@@ -405,14 +585,16 @@ test("correlates two metrics only on shared dates and exposes the paired records
 test("selects an ECG reading and loads that reading's own signal", async ({ page }) => {
   const { ecgDetailRequests } = await mockDashboardApi(page);
   await page.goto("/");
-  await showView(page, "Laboratorij");
-  await page.locator(".navigation-dock").getByRole("link", { name: "ECG pretrage" }).click();
+  await openEcg(page);
 
   const readings = page.locator("#ecg-readings .ecg-reading-row");
   await expect(readings).toHaveCount(2);
   await expect(readings.nth(0)).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#ecg-heart-rate")).toHaveText("58 bpm");
 
+  await expect(page.locator("#ecg-rhythm")).toHaveText("Sinusni ritam");
+  await expect(page.locator("#ecg-hrv")).toHaveText("203 ms");
+  await expect(page.locator("#ecg-waveform-chart canvas")).toBeVisible();
   await readings.nth(1).click();
   await expect(page.locator("#ecg-rhythm")).toHaveText("Neodređen zapis");
   await expect(page.locator("#ecg-date")).toContainText("10. 10.");
@@ -420,6 +602,16 @@ test("selects an ECG reading and loads that reading's own signal", async ({ page
   await expect(page.locator("#ecg-hrv")).toHaveText("190 ms");
   await expect(readings.nth(0)).toHaveAttribute("aria-pressed", "false");
   await expect(readings.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#ecg-waveform-chart canvas")).toBeVisible();
+  expect(ecgDetailRequests).toEqual(["ecg-0"]);
+
+  await showView(page, "Laboratorij");
+  await expectLabWithoutEcg(page);
+  await page.goBack();
+  await expect(page).toHaveURL(/#ecg-exams$/);
+  await expect(readings.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await readings.first().click();
+  await expect(page.locator("#ecg-heart-rate")).toHaveText("58 bpm");
   await expect(page.locator("#ecg-waveform-chart canvas")).toBeVisible();
   expect(ecgDetailRequests).toEqual(["ecg-0"]);
 });
@@ -633,7 +825,7 @@ test("lands on the final equipment section without opening activity details on m
 });
 
 test("switches dashboard views accessibly and resizes charts when a view opens", async ({ page }) => {
-  await mockDashboardApi(page);
+  await mockOverviewAndTrends(page);
   await page.route("**/api/skin-temperature**", route => {
     const date = new URL(route.request().url()).searchParams.get("date");
     return route.fulfill({json:{ok:true,data:{date,periodStart:date,periodEnd:date,
@@ -645,48 +837,52 @@ test("switches dashboard views accessibly and resizes charts when a view opens",
   const performanceTab = page.getByRole("tab", { name: "Trening & Load" });
   const labTab = page.getByRole("tab", { name: "Laboratorij" });
   await expect(overviewTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#sleep-recovery")).toBeHidden();
+  await expect(page.locator("#day-measurements-panel")).toBeHidden();
 
   await overviewTab.focus();
   await page.keyboard.press("ArrowRight");
   await expect(performanceTab).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#training-load")).toBeVisible();
+  await expect(page.locator("#performance-trends-disclosure")).toBeHidden();
   await expect(page.locator("#performance-trends-disclosure")).not.toHaveAttribute("open", "");
   await expect(page.locator("#performance-timeline-chart canvas")).toBeHidden();
-  await expect(page.getByRole("navigation", { name: "Brza navigacija po dashboardu" }).getByRole("link", { name: "Trendovi" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Brza navigacija po dashboardu" }).getByRole("link", { name: "Trendovi" }).click();
-  await expect(page.locator("#performance-trends-disclosure")).toHaveAttribute("open", "");
-  await expect(page.locator("#performance-timeline-chart canvas")).toBeVisible();
+  await openTrends(page);
+  const chart = page.locator("#performance-timeline-chart canvas");
+  const initial = await chart.evaluate(node => node.clientWidth);
+  expect(initial).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 1120, height: 800 });
+  await expect.poll(() => chart.evaluate(node => node.clientWidth)).toBeLessThan(initial);
+  await expect(chart).toBeVisible();
 
   await performanceTab.focus();
   await page.keyboard.press("End");
   await expect(labTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator("#sleep-recovery")).toBeHidden();
-  await expect(page.locator("#blood-labs")).toBeVisible();
-  await expect(page.locator("#ecg-exams")).toBeVisible();
+  await expect(page.locator("#day-measurements-panel")).toBeHidden();
+  await expectLabWithoutEcg(page);
   await overviewTab.click();
-  await page.locator(".navigation-dock").getByRole("link", { name: "Detalji", exact: true }).click();
-  await expect(page.locator("#overview-details")).toHaveAttribute("open", "");
-  await expect(page.locator("#measurements-disclosure")).not.toHaveAttribute("open", "");
-  await expect(page.locator("#advanced-analytics-disclosure")).not.toHaveAttribute("open", "");
-  await expect(page.locator("#journal-sources-disclosure")).not.toHaveAttribute("open", "");
-  await openDisclosure(page, "measurements-disclosure");
-  await expect(page.locator("#measurements-disclosure")).toHaveAttribute("open", "");
-  await expect(page.locator("#garmin-measurements")).toBeVisible();
-  await openDisclosure(page, "advanced-analytics-disclosure");
-  await expect(page.locator("#advanced-analytics-disclosure")).toHaveAttribute("open", "");
-  await expect(page.locator("#dashboard-view-overview #lab-deep-dive")).toBeVisible();
-
-  await overviewTab.click();
-  await page.locator("#health-overview .health-deep-summary").click();
-  const health = page.locator("#health-overview .health-deep-dive");
-  await expect(health.locator("#overview-skin-context")).toContainText("0 °C");
-  await expect(health.locator("#health-overview-summary")).not.toContainText(/Body Battery|koraci|82\/100/);
-  await expect(health.locator(".health-trend").first()).toContainText(/\/7 sada · .*\/7 prije/);
-  await health.getByRole('link', {name: /Trajanje sna/}).click();
+  const measurements = page.locator("#day-measurements");
+  const fold = measurements.locator(".v1-fold");
+  await expect(fold).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#day-flow-panel")).toBeHidden();
+  await expect(page.locator("#day-movement-panel")).toBeHidden();
+  await fold.press("Enter");
+  await expect(fold).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#day-measurements-panel")).toBeVisible();
+  await measurements.getByText("Oporavak", { exact: true }).click();
+  await expect(measurements.getByText("0 °C", { exact: true })).toBeVisible();
+  await expect(measurements).not.toContainText(/koraci|82\/100/);
+  await measurements.getByText("San", { exact: true }).click();
+  await measurements.getByText("Trend sna").click();
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog).toContainText("6 h 30 min");
+  await expect(dialog).toContainText("Osobni medijan");
+  await expect(dialog.locator('svg[width="100%"]')).toBeVisible();
+  await dialog.getByText("7 dana", { exact: true }).click();
+  await expect(dialog).toContainText("7 / 7");
   await expect(overviewTab).toHaveAttribute("aria-selected", "true");
-  await expect(page).toHaveURL(/#lab-recovery-panel-sleep$/);
-  await expect(page.locator('#lab-recovery-tab-sleep')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press("Escape");
+  await expect(measurements.getByText("Trend sna")).toBeFocused();
+  await expect(page.locator("#date")).toHaveValue("2026-12-17");
 });
 
 test("respects reduced-motion preferences for view animations and scrolling", async ({ page }) => {

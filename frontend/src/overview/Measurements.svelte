@@ -55,7 +55,7 @@
 {#snippet item(name:string,key:string,value:string,color='')}
   <div>
     <dt>{#if color}<i style:background={color}></i>{/if}{name}</dt>
-    <dd>{value}{#if quality(key)} <small> · {quality(key)}</small>{/if}</dd>
+    <dd>{value}{#if quality(key)} <small> · {quality(key)}</small>{/if}{#if key==='vo2Max'} <a href="#vo2-max">Detalji VO₂ Max</a>{/if}</dd>
   </div>
 {/snippet}
 <div class="ov-measure">

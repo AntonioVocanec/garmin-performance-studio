@@ -110,7 +110,14 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 .ps-menu button{min-height:40px;padding:8px 16px}
 .ps-menu button[aria-pressed=true]{color:var(--ps-mint);background:#1c3e3d}
 :is(#gear-overview,#training-load,#activity-details,#training-patterns,#plan-and-execution,#weekly-plan-disclosure,#performance-trends-disclosure) .panel:not(.running-economy-panel),
-#ps-agenda,#ps-archive,.ps-dialog{padding:clamp(16px,1.55vw,24px);border:1px solid var(--ps-line);border-radius:21px;background:var(--ps-card);min-width:0}
+#ps-agenda,#ps-archive,.ps-dialog,#dashboard-view-performance #ecg-exams{padding:clamp(16px,1.55vw,24px);border:1px solid var(--ps-line);border-radius:21px;background:var(--ps-card);min-width:0}
+#ecg-exams :is(.panel-title,.ecg-chart-heading,.ecg-readings-head){flex-wrap:wrap}
+#ecg-exams .ecg-reading-row:focus-visible{outline-offset:-2px}
+@media(max-width:600px){
+  #ecg-exams .ecg-latest{grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+  #ecg-exams .ecg-vitals>span{min-width:0;text-align:left;flex:1}
+  #ecg-exams .ecg-reading-summary small{white-space:normal;overflow-wrap:anywhere}
+}
 #training-load :is(.layout-2,.load-priority-grid,.garmin-performance-grid){margin-top:0;gap:var(--ps-gap)}
 #training-load .training-balance-comparison{margin-top:var(--ps-gap)}
 #training-load .garmin-performance-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -333,7 +340,7 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 @media (min-width:1041px) and (max-height:850px) {
   #ps-rail h3 {margin-block:9px 3px}
   #ps-rail a {
-    min-height:clamp(36px,calc((100dvh - 245px) / 13),44px);
+    min-height:clamp(36px,calc((100dvh - 245px) / 15),44px);
     padding-block:6px;
   }
 }
@@ -427,3 +434,7 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 #ps-gear[hidden] {display:none!important}
 
 :is(#ps-rail,#ps-mobile) .quick-nav-links a[hidden],#ps-archive[hidden],#ps-related[hidden]{display:none!important}
+
+/* Keep the dashboard header in view during native initial fragment scrolling. */
+#dashboard-view-performance > .tool-group:target,
+#dashboard-view-performance > .tool-group > :target {scroll-margin-block-start:112px}

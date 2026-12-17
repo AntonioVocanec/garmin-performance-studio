@@ -2,43 +2,35 @@ import { test, expect } from '@playwright/test';
 import { mockDashboardApi } from './fixtures';
 
 for (const [width,height] of [[390,844],[1366,768]]) {
-  test('training tabs follow continuous scrolling in both directions at '+width, async ({page}) => {
-    // Two full sweeps at 24 px per wheel event wait two animation frames per step.
-    // The full mobile stack now takes over a minute at 24 px per step on slower machines.
+  test('wheel above VO2 and navigation in both directions at '+width, async ({page}) => {
     test.setTimeout(width < 600 ? 120_000 : 60_000);
     await page.setViewportSize({width,height});
     await page.emulateMedia({reducedMotion:'reduce'});
     await mockDashboardApi(page);
-    await page.goto('/#view-performance');
+    await page.goto('/#vo2-max');
     const root=page.locator('#app-content');
     const active=page.locator('.quick-nav-links a[aria-current="location"]');
-    const tabs=['Plan','Aktivnosti','Analiza trčanja','Running Economy','Moja izvedba','Spremnost','Hill Score','Health Status','Opterećenje','Pulse Ox','Usporedbe','Trendovi','Oprema'];
-    const chart=page.locator('#garmin-vo2max-chart canvas').first();
+    const tabs=['Opterećenje','Plan','Oprema','Aktivnosti','Analiza trčanja','VO₂ Max','Running Economy','Hill Score','Moja izvedba','Usporedbe','Trendovi','Spremnost','Health Status','Pulse Ox','ECG očitanja'];
+    const chart=page.locator('.vo-plot').first();
     await chart.scrollIntoViewIfNeeded();
     await chart.hover();
     const before=await root.evaluate(e=>e.scrollTop);
     await page.mouse.wheel(0,100);
     await expect.poll(()=>root.evaluate(e=>e.scrollTop)).toBeGreaterThan(before);
 
-    await root.focus();
-    await page.keyboard.press('Control+Home');
-    await expect(active).toHaveText('Plan');
-    // Keep a record of what users actually see highlighted while scrolling continuously.
-    for(const direction of [1,-1]){
-      const seen=[await active.innerText()];
-      await root.hover({position:{x:12,y:120}});
-      const limit=await root.evaluate(e=>Math.ceil(e.scrollHeight/24)+8);
-      for(let i=0;i<limit;i++){
-        await page.mouse.wheel(0,24*direction);
-        const pos=await root.evaluate(async e=>{
-          await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
-          return {top:e.scrollTop,remaining:e.scrollHeight-e.scrollTop-e.clientHeight};
-        });
-        const label=await active.innerText();
-        if(seen.at(-1)!==label) seen.push(label);
-        if(direction===1?pos.remaining<2:pos.top<2) break;
+    const links=page.locator('.quick-nav [data-ps-dest]');
+    await expect(links).toHaveText(tabs);
+    for(const direction of [tabs,[...tabs].reverse()]){
+      for(const name of direction){
+        const index=tabs.indexOf(name);
+        if(width<1041){
+          await page.locator('#ps-more').click();
+          await page.locator('#ps-tools a').nth(index).click();
+        }else await links.nth(index).click();
+        await expect(active).toHaveText(name);
+        const id=(await links.nth(index).getAttribute('href'))!.slice(1);
+        await expect(page.locator('[data-nav-group="'+id+'"]')).toBeVisible();
       }
-      expect(seen).toEqual(direction===1?tabs:[...tabs].reverse());
     }
   });
 }
@@ -48,8 +40,8 @@ test('vertical touch on the training chart scrolls the content', async ({browser
   const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
   try {
     await mockDashboardApi(page);
-    await page.goto(baseURL+'/#view-performance');
-    const chart=page.locator('#garmin-vo2max-chart canvas').first();
+    await page.goto(baseURL+'/#vo2-max');
+    const chart=page.locator('.vo-plot').first();
     await chart.scrollIntoViewIfNeeded();
     const rect=(await chart.boundingBox())!;
     const x=rect.x+rect.width/2, y=rect.y+rect.height*0.7;

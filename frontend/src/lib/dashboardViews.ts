@@ -75,6 +75,7 @@ const views: Array<{
       { id: "gear-overview", label: "Oprema" },
       { id: "activity-details", label: "Aktivnosti", items: ["gear-activity-disclosure"] },
       { id: "run-analysis", label: "Analiza trčanja" },
+      { id: "vo2-max", label: "VO₂ Max" },
       { id: "running-economy", label: "Running Economy" },
       { id: "hill-score", label: "Hill Score" },
       { id: "my-performance", label: "Moja izvedba" },
@@ -83,6 +84,7 @@ const views: Array<{
       { id: "training-readiness", label: "Spremnost" },
       { id: "health-status", label: "Health Status" },
       { id: "pulse-ox-acclimation", label: "Pulse Ox" },
+      { id: "ecg-exams", label: "ECG očitanja" },
     ],
   },
   {
@@ -94,10 +96,9 @@ const views: Array<{
     id: "lab",
     label: "Laboratorij",
     title: "Laboratorij",
-    description: "Spremljeni nalazi, usporedbe rezultata i ECG pretrage.",
+    description: "Spremljeni nalazi i usporedbe rezultata.",
     links: [
       { id: "blood-labs", label: "Nalazi" },
-      { id: "ecg-exams", label: "ECG pretrage" },
     ],
   },
 ];
@@ -315,9 +316,9 @@ export function initializeDashboardViews(): void {
     const measurements = overviewPanel.querySelector<HTMLElement>("#garmin-measurements");
     const ecg = measurements?.querySelector<HTMLElement>(".ecg-panel");
     if (measurements && ecg) {
-      // The profile response supplies both measurements. Only the ECG belongs with examinations.
+      // Move the existing panel before the overview hides its legacy measurements.
       ecg.id = "ecg-exams";
-      panels.get("lab")!.append(ecg);
+      panels.get("performance")!.append(ecg);
       measurements.querySelector(".section-note")!.textContent = "Vaganja iz Garmin Connecta";
       measurements.querySelector(".layout-2")?.classList.remove("layout-2");
     }
@@ -733,7 +734,7 @@ export function initializeDashboardViews(): void {
   // The graph and date tabs can be in use before deferred dashboard charts finish.
   document.getElementById('training-load')?.addEventListener('pointerdown', noteUserScroll, {passive:true});
   // A late dashboard refresh must not pull the form away between press and release.
-  for (const id of ["my-performance-root", "run-analysis-root", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root"]) {
+  for (const id of ["my-performance-root", "run-analysis-root", "vo2-max-root", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams"]) {
     const report = document.getElementById(id);
     report?.addEventListener("pointerdown", noteUserScroll, {passive:true});
     report?.addEventListener("focusin", noteUserScroll);

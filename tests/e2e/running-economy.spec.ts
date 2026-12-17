@@ -79,6 +79,7 @@ test('Trendovi and Pregled preserve the local range and selection without writin
   await trend.click();
   await expect(page.locator('#running-economy-coverage')).toHaveText('2');
   await expect(page.locator('#running-economy-change')).toHaveText('−3 ml O₂/kg/km');
+  await expect(page.locator('#running-economy-chart canvas')).toBeVisible();
   await page.locator('.running-economy-panel a').click();
   await expect(score).toHaveText('205');
   await page.getByRole('tab',{name:'Pregled'}).click();
@@ -135,7 +136,19 @@ test('daily history keeps calendar gaps and jumps to changes on a narrow screen'
   expect(await root.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
 });
 
-test('Running Economy opens in Trening & Load and uses the existing profile', async ({page})=>{
+for (const width of [390,1366]) test('Running Economy opens in Trening & Load and uses the existing profile at '+width, async ({page})=>{
+  await page.setViewportSize({width,height:844});
+  await page.clock.setFixedTime(new Date('2026-12-16T12:00:00Z'));
+  const mobile=width<=1040;
+  const navigation=page.locator(mobile?'#ps-tools':'#ps-rail');
+  const openTools=async ()=>{
+    if(mobile){
+      const more=page.locator('#ps-more');
+      await expect(more).toHaveText('Više');
+      await more.click();
+    }
+    await expect(navigation).toBeVisible();
+  };
   const errors: string[] = [];
   page.on('pageerror', e=>errors.push(e.message));
   let requests=0;
@@ -143,12 +156,30 @@ test('Running Economy opens in Trening & Load and uses the existing profile', as
   await mockDashboardApi(page);
   await page.goto('/#running-economy');
   const root=page.locator('#running-economy-root');
-  await expect(page.locator('.quick-nav-links a[href="#run-analysis"] + a[href="#running-economy"]')).toHaveText('Running Economy');
+  await expect(page).toHaveURL(/#running-economy$/);
+  await expect(page.locator('#running-economy-panel')).toHaveAttribute('open','');
   await expect(page.locator('#dashboard-tab-performance')).toHaveAttribute('aria-selected','true');
   await expect(root.locator('.measure strong')).toHaveText('211');
   await expect(root.locator('.classification')).toHaveText('Utrenirano');
+  await expect(root).toBeInViewport();
+  const date=await page.locator('#date').inputValue();
+  await openTools();
+  const economy=navigation.locator('a[href="#running-economy"]');
+  await expect(navigation.locator('a[href="#run-analysis"] + a[href="#vo2-max"] + a[href="#running-economy"]')).toHaveText('Running Economy');
+  await expect(economy).toHaveAttribute('aria-current',mobile?'page':'location');
+  for(const [id,name] of [['run-analysis','Analiza trčanja'],['vo2-max','VO₂ Max'],['running-economy','Running Economy']]){
+    if(id!=='run-analysis') await openTools();
+    const link=navigation.getByRole('link',{name,exact:true});
+    await expect(link).toHaveAttribute('href','#'+id);
+    await expect(link).toBeVisible();
+    await expect(link).toBeEnabled();
+    await link.click();
+    await expect(page).toHaveURL(url=>url.hash==='#'+id);
+    await expect(page.locator('#'+id+'-panel')).toHaveAttribute('open','');
+  }
+  await expect(root).toBeInViewport();
   await expect(page.locator('#running-economy-score')).toHaveText('211');
-  const [year, month, day]=(await page.locator('#date').inputValue()).split('-');
+  const [year, month, day]=date.split('-');
   await expect(page.locator('#running-economy-date')).toHaveText(day+'. '+month+'. '+year+'.');
   await root.getByRole('button',{name:'365 d'}).click();
   await root.getByRole('button',{name:'Žene'}).click();
@@ -156,10 +187,14 @@ test('Running Economy opens in Trening & Load and uses the existing profile', as
   await expect(root.locator('li[aria-current]')).toContainText('Elitno');
   await expect(root.locator('.measure strong')).toHaveText('211');
   await expect(root.locator('.classification')).toHaveText('Utrenirano');
-  await page.locator('.quick-nav-links a[href="#training-trends"]').click();
+  await openTools();
+  await navigation.locator('a[href="#training-trends"]').click();
+  // The lazy chart above the link changes its position when it mounts.
+  await expect(page.locator('#running-economy-chart canvas')).toBeVisible();
   await page.locator('.running-economy-panel a').click();
   await expect(page).toHaveURL(/#running-economy$/);
   await expect(root).toBeInViewport();
+  await expect(page.locator('#date')).toHaveValue(date);
   expect(requests).toBe(1);
   expect(errors).toEqual([]);
 });

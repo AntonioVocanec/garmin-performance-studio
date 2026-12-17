@@ -1232,7 +1232,9 @@ def _normalize_ecg_readings(rows_raw: object, detail_raw: object, target: date) 
     entries = [_normalize_ecg_summary(row) for row in source_rows if isinstance(row, dict)] if isinstance(source_rows, list) else []
     entries = [row for row in entries if row and row.get("date") and str(row["date"]) <= target.isoformat()]
     entries.sort(key=lambda row: str(row["localTime"]), reverse=True)
-    waveform = _normalize_ecg_waveform(detail_raw, str(entries[0]["date"])) if entries else None
+    detail_id = (_normalize_ecg_summary(detail_raw) or {}).get("id")
+    matched = entries and (not detail_id or detail_id == entries[0]["id"])
+    waveform = _normalize_ecg_waveform(detail_raw, str(entries[0]["date"])) if matched else None
     return {"readings": entries[:12], "latest": entries[0] if entries else None, "waveform": waveform}
 
 
@@ -1245,7 +1247,7 @@ def safe_garmin_ecg_detail_call(ecg_id: str, force_refresh: bool = False) -> dic
                 api = _get_garmin_connect_client()
                 raw = api.get_ecg(ecg_id)
             summary = _normalize_ecg_summary(raw)
-            if not summary:
+            if not summary or (summary.get("id") and summary["id"] != ecg_id):
                 return {"ok": False, "message": "Garmin Connect nije vratio ovo ECG očitanje."}
             waveform = _normalize_ecg_waveform(raw, summary.get("date"))
             return {"ok": True, "data": {"reading": summary, "waveform": waveform}}
@@ -1491,8 +1493,8 @@ def safe_garmin_connect_profile_call(target: date, force_refresh: bool = False) 
                             _native_limit(exc)
                             errors.append("gearDefaults")
                 ecg_rows = raw.get("ecg")
-                ecg_content = ecg_rows.get("content", []) if isinstance(ecg_rows, dict) else []
-                latest_ecg = _normalize_ecg_summary(ecg_content[0]) if isinstance(ecg_content, list) and ecg_content and isinstance(ecg_content[0], dict) else None
+                # Choose the very same filtered and sorted record that the panel presents.
+                latest_ecg = _normalize_ecg_readings(ecg_rows, None, target)["latest"]
                 ecg_detail = None
                 if latest_ecg and latest_ecg.get("id"):
                     try:

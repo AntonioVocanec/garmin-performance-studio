@@ -37,7 +37,7 @@ test('V3 shared navigation keeps a single selected tool across tabs',async({page
   await mockDashboardApi(page);
   await page.goto('/#training-load');
   const links=page.locator('.quick-nav a[data-dashboard-view="performance"]');
-  await expect(links).toHaveCount(13);
+  await expect(links).toHaveCount(15);
   const groups=page.locator('#dashboard-view-performance > [data-nav-group]:visible');
   await expect(groups).toHaveCount(1);
   await expect(groups).toHaveAttribute('data-nav-group','training-load');

@@ -280,6 +280,12 @@
       <div id="run-analysis-root"></div>
     </details>
   </section>
+  <section class="section" id="vo2-max" aria-label="VO₂ Max">
+    <details class="panel analytics-panel" id="vo2-max-panel">
+      <summary><strong>VO₂ Max</strong><span class="quiet">Garminova trkačka procjena</span></summary>
+      <div id="vo2-max-root"></div>
+    </details>
+  </section>
   <!-- ZAŠTIĆENO: Running Economy. Razvoj je pauziran. Izmjene koda i ponašanja
        dopuštene su samo u izvornom razgovoru za Running Economy (vidi RUNNING_ECONOMY.md).
        Drugi razgovori smiju samo premjestiti cijelu sekciju s ovom napomenom i
@@ -351,7 +357,10 @@
     <article class="panel garmin-performance-card"><div class="panel-title"><h3>Load Focus</h3><span class="badge" id="garmin-load-focus-feedback">Garmin · 4 tjedna</span></div><div id="garmin-load-focus-bands" class="load-focus-bands"><div class="quiet">Load Focus još nije učitan.</div></div><div class="note">Crtica označava Garminov ciljni raspon; točka je trenutačni load.</div></article>
     <article class="panel garmin-performance-card"><div class="panel-title"><h3>Running Tolerance</h3><span class="badge" id="running-tolerance-feedback">Garmin · 28 dana</span></div><div class="tolerance-headline"><b id="running-tolerance-load">—</b><span>akutni impact load</span><b id="running-tolerance-usage">—</b></div><div class="tolerance-track" role="img" aria-label="Akutni impact load u odnosu na Running Tolerance"><i id="running-tolerance-fill"></i></div><div class="tolerance-stats"><div><b id="running-tolerance-limit">—</b><span>Tolerancija</span></div><div><b id="running-tolerance-distance">—</b><span>Akutna udaljenost</span></div><div><b id="running-tolerance-status">—</b><span>U odnosu na toleranciju</span></div></div><div id="running-tolerance-chart" class="chart-wrap tolerance-chart"></div><div class="note">Impact load je biomehaničko opterećenje izraženo u km ekvivalentnog opterećenja; razlikuje se od Garmin activity loada.</div></article>
     <article class="panel garmin-performance-card"><div class="panel-title"><h3>Endurance Score</h3><span class="badge" id="endurance-score-date">Garmin · 28 dana</span></div><div class="endurance-score-hero"><b id="endurance-score-value">—</b><span id="endurance-score-class">Garminova procjena izdržljivosti</span></div><div class="tolerance-stats"><div><b id="endurance-score-average">—</b><span>Prosjek · 28 dana</span></div><div><b id="endurance-score-maximum">—</b><span>Maksimum · 28 dana</span></div><div><b id="endurance-score-change">—</b><span>Promjena u razdoblju</span></div></div><div id="endurance-score-chart" class="chart-wrap endurance-chart"></div><div class="note">Prikazuje Garminov Endurance Score i njegov nedavni trend, bez dodatnog lokalnog bodovanja.</div></article>
-    <article class="panel garmin-performance-card garmin-vo2max-card"><div class="panel-title"><h3>VO₂ max · trčanje</h3><span class="badge" id="garmin-vo2max-date">Garmin · zadnjih 90 dana</span></div><div class="garmin-vo2max-overview"><div class="garmin-vo2max-value"><b id="garmin-vo2max-value">—</b><span>ml/kg/min</span></div><div class="garmin-vo2max-stats"><div><b id="garmin-vo2max-change">—</b><span>Promjena u razdoblju</span></div><div><b id="garmin-vo2max-coverage">—</b><span>Dani s dostupnom vrijednošću</span></div><div><b id="garmin-vo2max-range">—</b><span>Raspon zapisa</span></div></div></div><div id="garmin-vo2max-chart" class="chart-wrap garmin-vo2max-chart"><div class="loading">Učitavam Garmin VO₂ max povijest…</div></div><div class="note" id="garmin-vo2max-note">Garminova trkačka procjena; nedostajući dani ostaju prazni jer se VO₂ max ne ažurira nužno svaki dan.</div></article>
+    <article class="panel garmin-performance-card garmin-vo2max-card"><div class="panel-title"><h3>VO₂ max · trčanje</h3><span class="badge" id="garmin-vo2max-date">—</span></div>
+      <div class="garmin-vo2max-value"><b id="garmin-vo2max-value">—</b><span>ml/kg/min</span></div>
+      <a class="ps-link" href="#vo2-max">Detalji VO₂ Max</a>
+    </article>
   </div></section>
 
   <section class="section" id="training-patterns">

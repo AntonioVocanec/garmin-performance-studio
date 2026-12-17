@@ -499,7 +499,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   };
   const selectEcgReading=async id=>{
     id=String(id||"");const reading=ecgReadingsById.get(id);if(!reading)return;
-    ecgSelectionController?.abort();const controller=new AbortController();ecgSelectionController=controller;selectedEcgId=id;renderEcgReadingList();
+    ecgSelectionController?.abort();const controller=new AbortController();ecgSelectionController=controller;selectedEcgId=id;
+    for(const button of $("ecg-readings").querySelectorAll("[data-ecg-reading-id]")){
+      const selected=button.dataset.ecgReadingId===id;
+      button.setAttribute("aria-pressed",String(selected));
+      button.querySelector(".ecg-reading-action").textContent=selected?"Odabrano":"Prikaži";
+    }
     const cached=ecgDetailsById.get(id);if(cached){renderEcgSignal(cached.reading||reading,cached.waveform);return}
     renderEcgSignal(reading,null,true);
     try{
@@ -1117,21 +1122,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("garmin-chronic-range").textContent=status?.chronicLoadMin==null||status?.chronicLoadMax==null?"—":`${num(status.chronicLoadMin,0)}–${num(status.chronicLoadMax,0)}`;
     $("garmin-training-status-note").textContent=status?`Garminov omjer akutnog i kroničnog opterećenja: ${status.loadRatio==null?"nije dostupan":num(status.loadRatio,2)} · ${garminAcwrStatusLabels[String(status.acwrStatus||"").toUpperCase()]||"status nije dostupan"}. Kronični optimalni raspon: ${status.chronicLoadMin==null||status.chronicLoadMax==null?"nije dostupan":`${num(status.chronicLoadMin,0)}–${num(status.chronicLoadMax,0)}`}.`:source?.message||"Nema Garmin Training Status podataka za odabrani datum.";
 
-    const vo2Chart=$("garmin-vo2max-chart"),vo2History=Array.isArray(vo2?.history)?vo2.history:[],vo2Values=vo2History.filter(point=>point.value!=null&&Number.isFinite(Number(point.value)));
-    disposeChartsInside(vo2Chart);
-    $("garmin-vo2max-value").textContent=vo2?.value==null?"—":num(vo2.value,1);
-    $("garmin-vo2max-date").textContent=vo2?`Garmin · ${num(vo2.windowDays||90)} dana`:"Garmin · nedostupno";
-    const vo2Change=vo2?.change==null?null:Number(vo2.change);
-    $("garmin-vo2max-change").textContent=vo2Change==null?"—":`${vo2Change>0?"+":vo2Change<0?"−":""}${num(Math.abs(vo2Change),1)}`;
-    $("garmin-vo2max-coverage").textContent=vo2?`${num(vo2.dataDays)}/${num(vo2.windowDays||90)}`:"—";
-    $("garmin-vo2max-range").textContent=vo2?.startDate&&vo2?.endDate?`${fmtIsoDay(vo2.startDate)} – ${fmtIsoDay(vo2.endDate)}`:"—";
-    if(vo2Values.length>=2){
-      renderLineChart("garmin-vo2max-chart",vo2History,"value",{color:"#69d7ef",height:190,unit:" ml/kg/min",dateKey:"date",formatValue:value=>num(value,1),zoom:true,connectNulls:true,ariaLabel:"Garminova dnevna procjena VO₂ max za trčanje tijekom zadnjih 90 dana",sourceLabel:"Garmin Connect"},"VO₂ max · trčanje");
-      $("garmin-vo2max-note").textContent="Garminova trkačka procjena. Linija povezuje samo zabilježena mjerenja; dani bez podatka nemaju vlastitu procjenu.";
-    }else{
-      vo2Chart.innerHTML=`<div class="empty-chart">${vo2Values.length===1?"Dostupan je jedan Garminov zapis; trend će se prikazati kada bude dostupna još jedna vrijednost.":escapeHtml(source?.message||"Garmin Connect nije vratio povijesni VO₂ max za trčanje.")}</div>`;
-      $("garmin-vo2max-note").textContent="VO₂ max je Garminova procjena trkačke aerobne sposobnosti; ne predstavlja laboratorijski izmjeren rezultat.";
-    }
+    const hasVo2=Number.isFinite(vo2?.value)&&vo2.value>0&&vo2.date<=dateInput.value;
+    $("garmin-vo2max-value").textContent=hasVo2?num(vo2.value,1):"—";
+    $("garmin-vo2max-date").textContent=hasVo2?fmtIsoDay(vo2.date):"Nedostupno";
 
     const focusLabels={AEROBIC_HIGH_SHORTAGE:"Nedostaje visok aerobni load",AEROBIC_LOW_SHORTAGE:"Nedostaje niski aerobni load",ANAEROBIC_SHORTAGE:"Nedostaje anaerobni load",BALANCED:"Raspodjela je uravnotežena"};
     const focusCode=String(focus?.feedback||"").toUpperCase();
@@ -1931,7 +1924,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const detailsVisible=!v1 && view==="overview" && $("overview-details").open;
     const concept=$("dashboard-view-overview").hasAttribute("data-concept");
     if(view==="overview")jobs.push(["skin",loadSkinTemperature]);
-    if(view==="performance" || view==="lab" || (detailsVisible && $("measurements-disclosure").open))jobs.push(["profile",loadGarminProfile]);
+    if(view==="performance" || (detailsVisible && $("measurements-disclosure").open))jobs.push(["profile",loadGarminProfile]);
     if((view==="overview" && concept) || (detailsVisible && ($("journal-sources-disclosure").open || $("advanced-analytics-disclosure").open)))jobs.push(["journal",loadJournal]);
     for(const [key,read] of jobs) {
       const ttl=key==="skin"?300_000:key==="profile"?3_600_000:Infinity;
@@ -2071,6 +2064,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       if(shell.dataset.activeView==="nutrition")return;
       if(startup && initialGate)window.dispatchEvent(new Event("dashboard:initial-error"));
       if(snapshot){showDayState("stale","Osvježavanje nije uspjelo. Prikazani su posljednji podaci za odabrani dan.");return;}
+      window.dispatchEvent(new CustomEvent('dashboard:day-error',{detail:target}));
       if(changingDay)showDayState("error","Podaci za odabrani dan nisu dostupni.");
       // The error text below replaces overview content. A cached return must render it again.
       presented.delete("overview");
