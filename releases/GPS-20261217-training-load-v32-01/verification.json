@@ -1,0 +1,25 @@
+{
+  "releaseId": "GPS-20261217-training-load-v32-01",
+  "verifiedAt": "2026-12-17T21:13:01+01:00",
+  "analysisPatchSha256": "4a8ae515f0d6670701d7b309108c4806e3f723431d31d563945b523ecbd6e2e4",
+  "analysisQAReportSha256": "3daa121d2c4013cee698fa36343c571cf1c9e5c9c7bf375d451ea38eff3528ce",
+  "preflight": {
+    "playwrightPassed": 261,
+    "pythonRunTestsPassed": 408,
+    "nodePassed": 43,
+    "svelteErrors": 0,
+    "svelteWarnings": 0
+  },
+  "production": {
+    "loopbackAssets": 190,
+    "privateHttpsAssets": 190,
+    "openApiPaths": 164,
+    "openApiUnchanged": true,
+    "sqliteVersion": 21,
+    "unchangedTablesDuringActivation": 53,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "playwrightMockApiPassed": 69,
+    "restart": false
+  }
+}
