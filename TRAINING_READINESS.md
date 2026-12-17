@@ -12,6 +12,16 @@
 
 U **Trening & Load → Spremnost** (`#training-readiness`) alat se otvara na glavnom prikazu **Garmin i Runna**. Podtabovi **Istraživanje** i **Kalendar** dijele isti odabrani datum. Odabir datuma u kalendaru vraća prethodni prikaz. Alat koristi vlastiti pomični raspon od 90 dana, neovisno o datumu Pregleda.
 
+## Spremnost V2 u produkcijskom sučelju
+
+Glavni prikaz povezuje odabrano Garminovo očitanje, šest čimbenika i dostupne Runna planove. **Zadnje očitanje** otvara posljednji stvarni zapis, čak i kad zadnji dan u snimci nema mjerenja. Strelicama se prelazi na susjedni dan. Odabir vremena mijenja detalje očitanja, a jutarnja usporedba u Istraživanju zadržava svoju referencu. Kalendar razlikuje dane bez očitanja, dane bez jutarnje ocjene i dane s više buđenja. Izbor prvog ili zadnjeg buđenja mijenja prikaz jutarnjih vrijednosti u kalendaru.
+
+Pri prelasku između prikaza ostaju odabrani lokalni datum i očitanje. Promjena datuma Pregleda ne filtrira arhivu Spremnosti. Pri osvježavanju istog raspona alat traži ručno odabrano očitanje prema vremenu i vrsti zapisa. Kod promjene početka raspona ponovno se otvara početni prikaz.
+
+Nedostupna ocjena ostaje bez vrijednosti. Plan bez zabilježene izvedbe i budući trening ne dobivaju izmišljenu ocjenu. Nepotpuna snimka ne zamjenjuje posljednju ispravnu. Alat koristi Garminove izvorne ocjene i ne izračunava zamjenski rezultat.
+
+Za samostalnu provjeru redizajna iz postojeće privatne snimke `tmp/readiness-research.json` pokreni `node scripts/build-readiness-preview.mjs --integration`. Izlaz `tmp/Training-Readiness-Oporavak.html` sadrži samo alat i ostaje izvan Gita i produkcijske izgradnje. Za sintetičke testove najprije pokreni `pnpm preview:readiness`, zatim `node --test tests/readiness*.test.mjs`.
+
 ## Produkcijski dohvat
 
 `GET /api/analytics/training-readiness` vraća zadnju uspješnu snimku i stanje sinkronizacije uz `private, no-store`. Prvi posjet pokreće dohvat. Poslužitelj sa spremljenom snimkom provjerava svake minute treba li osvježiti podatke nakon 30 minuta ili pri promjeni dana u Zagrebu. Otvoreni panel provjerava stanje svake minute, a tijekom dohvata češće. **Osvježi spremnost** pokreće ručni dohvat najviše jednom u minuti uz poštovanje Garminovog ograničenja zahtjeva. Nakon neuspjeha automatski pokušaj slijedi za pet minuta ili kasnije ako izvor traži dulju stanku.

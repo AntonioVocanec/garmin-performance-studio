@@ -5,7 +5,8 @@ import { svelte } from '@sveltejs/vite-plugin-svelte';
 
 // Keep the trial portable. No dashboard boot, API, service worker or public assets.
 const dir = new URL('../tmp/', import.meta.url);
-const research = process.argv.includes('--research');
+const integration = process.argv.includes('--integration');
+const research = integration || process.argv.includes('--research');
 const intelligence = research || process.argv.includes('--intelligence');
 const personal = intelligence || process.argv.includes('--garmin');
 const source = fileURLToPath(new URL('../frontend/src/readiness/source.ts', import.meta.url)).replaceAll('\\', '/');
@@ -46,19 +47,20 @@ const html = `<!doctype html>
 <title>Training Readiness · Garmin Performance Studio</title>
 <style>
 * { box-sizing:border-box }
-body { margin:0; color-scheme:dark; color:#edf5f4; background:radial-gradient(ellipse at 15% 0%,#102631,transparent 58%),#080f14; min-height:100vh; font:16px/1.45 'Segoe UI',system-ui,sans-serif }
-main { max-width:1160px; margin:auto; padding:clamp(12px,3vw,34px) clamp(10px,2.4vw,28px) 48px }
-nav { display:flex; gap:10px; align-items:center; color:#aec1cd; font-size:.86rem; padding:0 4px 16px; flex-wrap:wrap }
-nav svg { color:#62e1ce; width:27px }
-nav b { color:#e4eff4 }
-@media(max-width:500px){nav {font-size:.76rem;gap:6px} nav svg {width:20px}}
+body { margin:0; color-scheme:dark; color:#f4fafc; background:#0b141a; min-height:100vh; font:16px/1.45 'Segoe UI',system-ui,sans-serif }
+main { max-width:1240px; margin:auto; padding:clamp(12px,3vw,34px) clamp(10px,2.4vw,28px) 48px }
+nav { display:flex; gap:10px; align-items:center; color:#b0c6d0; font-size:.86rem; padding:0 4px 16px; flex-wrap:wrap }
+.offline { margin-left:auto; background:#13332f; color:#87e8cb; font-size:12px; font-weight:650; border-radius:10px; padding:5px 10px }
+nav svg { color:#87e8cb; width:27px }
+nav b { color:#f4fafc }
+@media(max-width:500px){nav {font-size:.8rem;gap:6px} nav b,nav b+span {display:none} nav svg {width:20px}}
 ${css}
 </style></head>
 <body><main>
-<nav aria-label="Položaj alata"><svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 16h6l4-12 5 16 4-10 2 6h3"/></svg><b>Garmin Performance Studio</b><span aria-hidden="true">/</span> Trening &amp; Load</nav>
+<nav aria-label="Položaj alata"><svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 16h6l4-12 5 16 4-10 2 6h3"/></svg><b>Garmin Performance Studio</b><span aria-hidden="true">/</span> Trening &amp; Load <span aria-hidden="true">/</span> Oporavak <span class="offline">Offline</span></nav>
 <div id="preview"></div></main>
 <script>${js.replace(/<\/script/gi,'<\\/script')}</script></body></html>`;
 await mkdir(dir, {recursive:true});
-const target = new URL(research ? 'Training-Readiness-V2.0.html' : intelligence ? 'Training-Readiness-V1.2.html' : personal ? 'Training-Readiness-V1.1.html' : 'Training-Readiness.html', dir);
+const target = new URL(integration ? 'Training-Readiness-Oporavak.html' : research ? 'Training-Readiness-V2.0.html' : intelligence ? 'Training-Readiness-V1.2.html' : personal ? 'Training-Readiness-V1.1.html' : 'Training-Readiness.html', dir);
 await writeFile(target, html);
 console.log(fileURLToPath(target));

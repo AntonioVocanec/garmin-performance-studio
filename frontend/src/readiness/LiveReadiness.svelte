@@ -11,7 +11,7 @@
   let report = $state.raw<Result>();
   let snapshot = $state.raw<Archive>();
   let busy = $state(false);
-  let failed = $state(false);
+  let failed = $state('');
   let wait = $state(0);
   let timer: number;
   let controller: AbortController | undefined;
@@ -28,15 +28,18 @@
       const result = await requestJson<Result>('/api/analytics/training-readiness'+(force?'?force=true':''),
         {signal:request.signal});
       if (request.signal.aborted) return;
-      if (result.snapshot && (result.snapshot.days?.length !== 90 || !result.snapshot.runna ||
-          !result.snapshot.syncedAt || !result.snapshot.days.every(d=>d.work && d.study)))
-        throw new Error('Invalid readiness response');
+      if (result.snapshot && (result.snapshot.days?.length !== 90 || !Array.isArray(result.snapshot.runna?.upcoming) ||
+          !result.snapshot.syncedAt || !result.snapshot.days.every(d=>Array.isArray(d?.readings) &&
+            Array.isArray(d.work?.plans) && Array.isArray(d.work?.activities) && d.study?.food && Array.isArray(d.study.runs)))) {
+        failed = 'Snimka spremnosti nije potpuna.';
+        return;
+      }
       if (result.snapshot && result.snapshot.syncedAt !== snapshot?.syncedAt) snapshot = result.snapshot;
       report = result;
-      failed = false;
+      failed = '';
       wait = result.retryAfter;
     } catch {
-      if (!request.signal.aborted) failed = true;
+      if (!request.signal.aborted) failed = 'Veza s aplikacijom nije dostupna.';
     } finally {
       if (controller === request) {
         busy = false;
@@ -68,13 +71,15 @@
 <div class="readiness-sync">
   <div role="status">
     {#if failed}
-      <p class="warning">Veza s aplikacijom nije dostupna. {snapshot ? 'Prikazujemo zadnje učitane podatke.' : 'Pokušat ćemo ponovno.'}</p>
+      <p class="warning">{failed} {snapshot ? 'Prikazujemo zadnje učitane podatke.' : 'Pokušat ćemo ponovno.'}</p>
     {:else if pending || (!report && busy)}
       <p>Osvježavam podatke o spremnosti…</p>
+    {:else if !report?.snapshot && !report?.message}
+      <p class="warning">Snimka spremnosti još nije dostupna. {snapshot ? 'Prikazujemo zadnje učitane podatke.' : ''}</p>
     {:else if report?.message || report?.stale || !snapshot}
       <p class="warning">{report?.message ?? 'Osvježavanje je na čekanju.'} {snapshot?'Prikazujemo zadnje spremljene podatke.':''}</p>
     {:else}
-      <p>Garmin Connect · 90 dana · osvježavanje svakih 30 min</p>
+      <p>Automatsko osvježavanje svakih 30 min</p>
     {/if}
   </div>
   <button class="btn" disabled={busy || pending || wait>0} onclick={()=>load(true)}>
@@ -89,8 +94,9 @@
 
 <style>
   .readiness-sync {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
-    padding:14px 0;font-size:var(--text-detail);color:var(--muted)}
+    padding:12px 0;font-size:14px;color:#b0c6d0}
   p {margin:3px 0 0}
   .warning {color:var(--amber)}
   button {min-height:44px}
+  button:focus-visible {outline:2px solid #85deff;outline-offset:2px}
 </style>

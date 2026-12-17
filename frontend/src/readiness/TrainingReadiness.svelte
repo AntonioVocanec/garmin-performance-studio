@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
+  import { description } from './intelligence';
   import Gauge from './Gauge.svelte';
   import Intelligence from './Intelligence.svelte';
   import Research from './Research.svelte';
@@ -11,22 +12,25 @@
 
   let {archive, standalone = false}: {archive: Archive; standalone?: boolean} = $props();
   const {days, syncedAt} = $derived(archive);
-  const research = $derived(!!days[0].study);
+  const research = $derived(days.some(d => d.study != null));
+  const completeStudy = $derived(days.every(d => d.study?.food && d.study.runs && d.work));
   let view = $state('details');
   let returnView = $state('details');
   function showView(name:string) {
     if (name==='calendar' && view!=='calendar') returnView=view;
     view=name;
   }
-  const latest = $derived(days.reduce((last,d,i) => d.readings.length ? i : last, 0));
+  const latest = $derived(days.reduce((last,d,i) => d.readings.length ? i : last, -1));
+  const lastReading = $derived(days[latest]?.readings.at(-1));
   const total = $derived(days.reduce((sum,d) => sum + d.readings.length, 0));
   const empty: Snapshot = {time:'—',moment:'Bez očitanja',score:null,recovery:null,load:null};
-  let selected = $state(untrack(() => latest));
+  let selected = $state(untrack(() => latest < 0 ? days.length - 1 : latest));
   let period = $state(untrack(() => syncedAt ? days.length : 14));
   let lastWake = $state(false);
   const start = $derived(Math.max(0,days.length - period));
   const windowDays = $derived(days.slice(start));
   const day = $derived(days[selected]);
+  const end = $derived(days.at(-1));
   // Keep the chosen reading when a sync inserts earlier measurements.
   let pinned = $state<{date:string; time:string; moment:string; index:number}>();
   const sample = $derived.by(() => {
@@ -40,6 +44,7 @@
     const run = day.work?.plans.find(p=>p.activity!=null && p.match!=='distance')?.activity;
     return (run != null ? day.work?.activities[run]?.after : null) ?? Math.max(0,readings.length - 1);
   });
+  const selectedActivity = $derived(day.work?.activities.find(a => a.after === sample));
   function pin(index:number) {
     const entry = day.readings[index];
     pinned = entry ? {date:day.date, time:entry.time, moment:entry.moment, index} : undefined;
@@ -57,6 +62,16 @@
   const dateText = (date:string) => dateFormat.format(new Date(date));
   const dayNumber = (date:string) => Number(date.slice(-2));
   const shortDate = (date:string) => dayNumber(date) + '. ' + Number(date.slice(5,7)) + '.';
+  function dayLabel(i:number) {
+    const d = days[i];
+    const wake = morning(d,lastWake);
+    const count = d.readings.length;
+    return [dateText(d.date), count ? count + ' očitanja' : 'Bez očitanja',
+      repeated.has(d) ? 'Više buđenja' : '',
+      wake ? 'Buđenje ' + wake.time + ', ' + (wake.score ?? 'bez ocjene') : count ? 'Bez jutarnje ocjene' : '',
+      level(wake?.score ?? null)?.name,
+      d.work?.plans.map(description).join(', ')].filter(Boolean).join(' · ');
+  }
   const months = $derived.by(() => {
     const groups = new Map<string,number[]>();
     for (let i=start; i<days.length; i++) {
@@ -75,7 +90,7 @@
     lastWake = last;
     if (repeated.has(day)) pin(day.readings.indexOf(morning(day,last)!));
   }
-  let heading: HTMLDivElement;
+  let heading = $state<HTMLDivElement>();
   let intelligence = $state<HTMLDivElement>();
   function openRun(index:number,readingIndex:number) {
     selected=index;
@@ -85,11 +100,12 @@
   async function step(index: number, event: MouseEvent) {
     await select(index);
     if (event.detail === 0 && (index === 0 || index === days.length - 1)) {
-      heading.querySelector<HTMLButtonElement>('.tr-date button:enabled')?.focus({preventScroll:true});
+      heading?.querySelector<HTMLButtonElement>('.tr-date button:enabled')?.focus({preventScroll:true});
     }
   }
   async function select(index: number, event?: MouseEvent, latest = false) {
-    if (research && view==='calendar' && event) view=latest ? 'details' : returnView;
+    const leaving = research && view==='calendar' && !!event;
+    if (leaving) view=returnView;
     selected = index;
     if (index < start) period = days.length;
     const entries = days[index].readings;
@@ -97,12 +113,24 @@
     pin(Math.max(0, latest ? entries.length - 1 : wake ? entries.indexOf(wake) : 0));
     await tick();
     if (event) {
-      // Touch and pointer users need to see the result above the chart.
-      // Keep keyboard focus in the chart for comparing consecutive mornings.
-      const top = heading.closest('#app-content')?.getBoundingClientRect().top ?? 0;
-      if (event.detail > 0 && heading.getBoundingClientRect().top < top) {
-        heading.scrollIntoView({block:'start', behavior:'instant'});
-      }
+      if (leaving || latest) revealSelection();
+      else if (event.detail > 0) heading?.scrollIntoView({block:'start',behavior:'instant'});
+    }
+  }
+  function revealSelection() {
+    heading?.focus({preventScroll:true});
+    heading?.scrollIntoView({block:'start',behavior:'instant'});
+  }
+  function openLatest(event:MouseEvent) {
+    if (!lastReading) return;
+    view='details';
+    void select(latest,event,true);
+  }
+  function showReading(i:number) {
+    pin(i);
+    if (view === 'calendar') {
+      view='details';
+      void tick().then(revealSelection);
     }
   }
   const factors = $derived([
@@ -118,74 +146,114 @@
     {label:'Akutno opterećenje', period:'Nedavni treninzi', value:reading.load,
       icon:'M4 20v-6h3v6zM11 20V9h3v11zM18 20V4h3v16z',
       info:'Nedavni treninzi nose veću težinu. Vrijednost se tumači u odnosu na tvoje uobičajeno opterećenje. Veći broj sam po sebi ne znači veću spremnost.'},
-    {label:'Povijest sna', period:'3 noći', value:reading.factors?.[4].grade ?? day.nights,
+    {label:'Povijest sna', period:'3 noći', value:reading.factors?.[4]?.grade ?? day.nights,
       icon:'M3 19V6M3 16h18v3M3 11h18v5M6 11V8h5v3',
       info:'Posljednje tri noći daju kontekst sinoćnjem snu. Jedna dobra noć može uslijediti nakon dvije lošije.'},
-    {label:'Povijest stresa', period:'3 dana', value:reading.factors?.[5].grade ?? day.stress,
+    {label:'Povijest stresa', period:'3 dana', value:reading.factors?.[5]?.grade ?? day.stress,
       icon:'M3 7q4-4 9 0t9 0M3 12q4-4 9 0t9 0M3 17q4-4 9 0t9 0',
       info:'Garmin vrednuje stres u budnom dijelu posljednja tri dana. Povoljnija ocjena znači povoljniji utjecaj na spremnost.'},
   ]);
 </script>
 
 <div class="tr-preview">
-  <div class="tr-heading" bind:this={heading}>
+  {#if !day || !end}
+    <p class="tr-empty" role="status">Snimka spremnosti nema dostupnih dana.</p>
+  {:else}
+  {#snippet latestLink()}
+    <button class="tr-latest" disabled={!lastReading} onclick={openLatest}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>
+      {#if lastReading}
+        <span>Zadnje očitanje · {shortDate(days[latest].date)} u {lastReading.time}{#if research}<small>Otvori Garmin i Runna</small>{/if}</span>
+      {:else}Nema dostupnih očitanja{/if}
+    </button>
+  {/snippet}
+  {#snippet readings()}
+    {#if day.readings.length}
+      <div class="tr-times" role="group" aria-label="Očitanja tijekom dana">
+        {#each day.readings as item, i}
+          {@const sport=day.work?.activities.find(a=>a.after===i)?.sport}
+          <button aria-pressed={i === sample} onclick={() => showReading(i)}>
+            <strong>{sport ?? (item.moment === 'Buđenje' && i !== morningIndex ? 'Drugo buđenje' : item.moment)}</strong>
+            <span>{item.time} · {item.score ?? '—'}/100</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+  {/snippet}
+  <div class="tr-heading" bind:this={heading} tabindex="-1" role="group" aria-label="Odabrani dan spremnosti">
     <div>
-      <span class="tr-tag">{research ? 'Garmin × Runna × Prehrana · V2.0' : archive.runna ? 'Garmin × Runna · offline V1.2' : syncedAt ? 'Garmin Connect · offline V1.1' : 'Offline proba · ogledni podaci'}</span>
-      {#if standalone}<h1>{research?'Personal Readiness Research':'Training Readiness'}</h1>{:else}<h3>Spremnost za trening</h3>{/if}
-      {#if syncedAt}<div class="tr-source">{total} očitanja · Dohvaćeno {syncText}</div>{/if}
+      {#if standalone}<h1>Spremnost za trening</h1>{/if}
+      <div class="tr-source">
+        {#if syncedAt}
+          Garmin Connect{archive.runna ? ' · Runna' : ''}{research?' · Prehrana':''}
+          <span>Osvježeno {syncText}</span>
+        {:else}
+          Offline proba · ogledni podaci
+        {/if}
+      </div>
     </div>
     <div class="tr-date">
       <button aria-label="Prethodni dan" disabled={selected === 0} onclick={event => step(selected - 1, event)}>‹</button>
-      <time datetime={day.date}>{dateText(day.date)}</time>
+      <div><small>Odabrani dan</small><time datetime={day.date}>{dateText(day.date)}</time></div>
       <button aria-label="Sljedeći dan" disabled={selected === days.length - 1} onclick={event => step(selected + 1, event)}>›</button>
     </div>
   </div>
+  <div class="tr-toolbar">
+    {#if research}
+      <div class="pr-nav rd-options" role="group" aria-label="Prikaz spremnosti">
+        {#each [['details','Garmin i Runna'],['research','Istraživanje'],['calendar','Kalendar']] as item}
+          <button aria-pressed={view===item[0]} onclick={()=>showView(item[0])}>{item[1]}</button>
+        {/each}
+      </div>
+      {@render latestLink()}
+    {/if}
+  </div>
+  <div class="tr-coverage">Kraj snimke {shortDate(end.date)} {end.date.slice(0,4)}. · {days.length} dana · {total} očitanja</div>
+  {#if !total}<p class="tr-empty" role="status">Garmin u ovom razdoblju nema očitanja spremnosti.</p>{/if}
   {#if research}
-    <div class="pr-nav" role="group" aria-label="Prikaz spremnosti">
-      {#each [['details','Garmin i Runna'],['research','Istraživanje'],['calendar','Kalendar']] as item}
-        <button aria-pressed={view===item[0]} onclick={()=>showView(item[0])}>{item[1]}</button>
-      {/each}
-      <button onclick={()=>{ void select(latest,undefined,true); if (view==='calendar') view='details'; }}>Najnoviji dan</button>
-    </div>
     <div hidden={view!=='research'}>
+      {#if completeStudy}
       <Research {days} {selected} {standalone} go={(i,reading,detail)=>{
         openRun(i,reading);
         if (detail) view='details';
-        heading.scrollIntoView({block:'start'});
+        void tick().then(revealSelection);
       }}/>
+      {:else}
+        <p class="tr-empty">Snimka nema sve potrebne dnevne zapise za istraživanje. Dostupna očitanja možeš pregledati u Kalendaru.</p>
+      {/if}
     </div>
   {/if}
   <div hidden={view!=='details'}>
   <div class="tr-main">
     <section class="tr-score" aria-label="Spremnost za trening">
-      {#if day.readings.length}
-      <div class="tr-times" class:tr-many={syncedAt && day.readings.length > 2} role="group" aria-label="Očitanja tijekom dana">
-        {#each day.readings as item, i}
-          {@const sport=day.work?.activities.find(a=>a.after===i)?.sport}
-          <button aria-pressed={i === sample} onclick={() => pin(i)}>
-            <strong>{sport ?? (item.moment === 'Buđenje' && i !== morningIndex ? 'Drugo buđenje' : item.moment)}</strong><span>{item.time} · {item.score ?? '—'}/100</span>
-          </button>
-        {/each}
+      <div class="tr-stamp">
+        <strong>{reading.time}</strong>
+        <span>{reading.moment}{selectedActivity ? ' · '+selectedActivity.sport : ''}</span>
       </div>
-      {/if}
       <div class="tr-summary" role="status" aria-atomic="true">
         <span class="tr-sr">{dateText(day.date)} {reading.moment} {reading.time}</span>
         <Gauge score={reading.score}/>
-        <strong class="tr-level" style:color={zone?.color}>{zone?.name ?? 'Nema ocjene'}</strong>
-        {#if reading.message}<div class="tr-message">Garmin · {reading.message}</div>{/if}
-        <p>{comparison(day, reading,lastWake)}</p>
-        {#if archive.runna}
-          <button class="tr-intel-link" onclick={() => { intelligence?.focus({preventScroll:true}); intelligence?.scrollIntoView({block:'start'}); }}>Runna i objašnjenje ↓</button>
-        {/if}
-        {#if repeated.has(day)}<small>Za trend se koristi {lastWake ? 'zadnje' : 'prvo'} buđenje u {baseline?.time}.</small>{/if}
-        {#if reading.primary === false}<small>Zapis sa sporednog uređaja.</small>{/if}
+        <div class="tr-verdict">
+          <strong class="tr-level" style:color={zone?.color}>{zone?.name ?? 'Nema ocjene'}</strong>
+          {#if reading.message}<div class="tr-message">Garmin · {reading.message}</div>{/if}
+          <p>{comparison(day, reading,lastWake)}</p>
+          {#if baseline}<small>{repeated.has(day) ? lastWake ? 'Zadnje buđenje' : 'Prvo buđenje' : 'Buđenje'} u {baseline.time} · {baseline.score ?? '—'}/100</small>{/if}
+          {#if reading.primary === false}<small>Zapis sa sporednog uređaja.</small>{/if}
+        </div>
       </div>
+      {@render readings()}
+      {#if archive.runna && day.work}
+        <button class="tr-intel-link" onclick={() => { intelligence?.focus({preventScroll:true}); intelligence?.scrollIntoView({block:'start'}); }}>Runna i objašnjenje ↓</button>
+      {/if}
     </section>
     <section class="tr-factors" aria-label="Čimbenici spremnosti">
       <div class="tr-line">
         <svelte:element this={standalone ? 'h2' : 'h3'}>Šest čimbenika</svelte:element>
-        <span>Očitanje u {reading.time}</span>
+        <span>{day.readings.length ? 'Očitanje u '+reading.time : 'Bez očitanja'}</span>
       </div>
+      {#if !day.readings.length}
+        <p class="tr-absent">Za odabrani dan nema očitanja ni pripadajućih čimbenika.</p>
+      {:else}
       {#each factors as factor, i}
         {@const evaluation = reading.factors?.[i]}
         <details>
@@ -207,6 +275,7 @@
           {/if}
         </details>
       {/each}
+      {/if}
     </section>
   </div>
   {#if archive.runna && day.work}
@@ -216,6 +285,16 @@
   {/if}
   </div>
   <div hidden={research && view!=='calendar'}>
+  {#if research}
+    <div class="tr-day-detail">
+      <div class="tr-line">
+        <strong>{dateText(day.date)} · {day.readings.length ? reading.moment+' u '+reading.time : 'Bez očitanja'}</strong>
+        <button onclick={()=>showReading(sample)}>Otvori detalje dana →</button>
+      </div>
+      {#each day.work?.plans ?? [] as plan}<p>Runna · {description(plan)}</p>{/each}
+      {@render readings()}
+    </div>
+  {/if}
   <section class="tr-trend" aria-label="Jutarnji trend">
     <div class="tr-line">
       <svelte:element this={standalone ? 'h2' : 'h3'}>Spremnost pri buđenju</svelte:element>
@@ -224,7 +303,7 @@
     {#if syncedAt}
       <div class="tr-line tr-period">
         <span>{shortDate(windowDays[0].date)} – {shortDate(days[days.length - 1].date)} {days[days.length - 1].date.slice(0,4)}.</span>
-        <div role="group" aria-label="Razdoblje trenda">
+        <div class="rd-options" role="group" aria-label="Razdoblje trenda">
           {#each [14,30,90] as length}
             <button aria-pressed={period === length} onclick={() => changePeriod(length)}>{length} dana</button>
           {/each}
@@ -232,14 +311,15 @@
       </div>
       {#if repeatCount}
         <div class="tr-line tr-period tr-wakes">
-          <span>Više buđenja u danu · {repeatCount} {repeatCount === 1 ? 'dan' : 'dana'} s oznakom *</span>
-          <div role="group" aria-label="Koje buđenje ulazi u trend">
+        <span>Više buđenja u danu · {repeatCount} {repeatCount === 1 ? 'dan' : 'dana'} s oznakom *</span>
+          <div class="rd-options" role="group" aria-label="Koje buđenje ulazi u trend">
             <button aria-pressed={!lastWake} onclick={() => chooseWake(false)}>Prvo buđenje</button>
             <button aria-pressed={lastWake} onclick={() => chooseWake(true)}>Zadnje buđenje</button>
           </div>
         </div>
       {/if}
     {/if}
+    <p class="tr-legend">Ocjena pri {lastWake ? 'zadnjem' : 'prvom'} buđenju · <b>••</b> više očitanja · * više buđenja · — bez jutarnje ocjene</p>
     {#if period > 14}
       <div class="tr-months">
         {#each months as [month, indices]}
@@ -254,8 +334,9 @@
                 <button aria-pressed={selected === i} onclick={event => select(i,event)}
                   style:grid-column={j === 0 ? (new Date(d.date).getUTCDay()+6)%7+1 : undefined}
                   style:--band={band?.color ?? '#8ba3af'}
-                  aria-label={dateText(d.date) + (repeated.has(d) ? ' Više buđenja.' : '') + (band ? ' Buđenje ' + score + ' od 100, ' + band.name : ' Bez jutarnje ocjene')}>
+                  aria-label={dayLabel(i)} title={dayLabel(i)}>
                   <small>{dayNumber(d.date)}.{repeated.has(d) ? '*' : ''}</small><b>{band ? score : '—'}</b>
+                  <span class="tr-more">{d.readings.length > 1 ? '••' : d.readings.length ? '•' : ''}</span>
                 </button>
               {/each}
             </div>
@@ -269,7 +350,8 @@
         {@const score = morning(d,lastWake)?.score ?? null}
         {@const band = level(score)}
         <button aria-pressed={selected === i} onclick={event => select(i, event)}
-          aria-label={dateText(d.date) + (band ? ' Buđenje ' + score + ' od 100, ' + band.name : ' Bez jutarnje ocjene')}>
+          aria-label={dayLabel(i)} title={dayLabel(i)}>
+          <span class="tr-more">{d.readings.length > 1 ? '••' : d.readings.length ? '•' : ''}</span>
           <b>{band ? score : '—'}</b>
           <span class="tr-track">
             {#if band}<span style:height={score + '%'} style:background={band.color}></span>{/if}
@@ -280,13 +362,14 @@
     </div>
     {/if}
     <div class="tr-caption">
-      <span>Odaberi dan za detalje. {period > 14 ? 'Podebljana je ocjena pri buđenju.' : ''} Crtica označava dan bez ocjene pri buđenju.</span>
-      <button onclick={event => select(latest, event, true)}>Zadnje očitanje ↑</button>
+      <span>Odaberi dan za detalje. Dani bez očitanja nemaju točku.</span>
+      {@render latestLink()}
     </div>
   </section>
   </div>
   <details class="tr-explain">
-    <summary>Kako Garmin određuje spremnost?</summary>
+    <summary>O alatu i Garminovim razinama</summary>
+    <p>Training Readiness {research ? 'V2.0' : archive.runna ? 'V1.2' : syncedAt ? 'V1.1' : 'V1'} · Odabir dana vrijedi samo za Spremnost. Vrijeme osvježavanja prikazano je za Zagreb.</p>
     <p>Sat tijekom dana ažurira ocjenu od 1 do 100. U obzir uzima svih šest čimbenika, osobito san zadnje noći i preostalo vrijeme oporavka. Garmin u opisu metode ne navodi točne pondere.</p>
     <div class="tr-scale">
       {#each levels as band}
@@ -300,4 +383,5 @@
       <p>Ocjene u ovoj probi su izmišljeni primjeri. Promjene možeš usporediti, ali iz njih se ne može odrediti koliko je bodova donio pojedini čimbenik. Prosjek obuhvaća samo prikazana jutra s ocjenom.</p>
     {/if}
   </details>
+  {/if}
 </div>

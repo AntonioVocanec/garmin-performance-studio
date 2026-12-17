@@ -1,6 +1,6 @@
 <script lang="ts">
   import {level,morning,type ReadinessDay} from './readiness';
-  import {description,km,short} from './intelligence';
+  import {description,km,linkLabel,short} from './intelligence';
   import {factors,format,isFood,number,outcomes,overview,preRun,sensitivity,summary,usable,value,type Factor,type Metric,type Outcome} from './research';
   let {days,selected,standalone,go}:{
     days:ReadinessDay[];selected:number;standalone:boolean;
@@ -11,10 +11,10 @@
   const food=$derived(study.food);
   const wake=$derived(morning(day));
   let chosen=$state<{index:number;run:number}|null>(null);
-  const runIndex=$derived(chosen?.index===selected?chosen.run:0);
+  const runIndex=$derived(chosen?.index===selected && study.runs[chosen.run]?chosen.run:0);
   const run=$derived(study.runs[runIndex]);
   const activity=$derived(run ? day.work?.activities[run.activity] : undefined);
-  const plan=$derived(day.work?.plans.find(p=>p.activity===run?.activity));
+  const plan=$derived(run && day.work?.plans.find(p=>p.activity===run.activity));
   const pre=$derived(preRun(day,run));
   const post=$derived(activity?.after==null?null:day.readings[activity.after]);
   let x=$state<Factor>('carbs');
@@ -26,7 +26,7 @@
   const range=$derived(sensitivity(pts));
   const rho=(v:number|null)=>v==null?'—':v.toFixed(2).replace('.',',').replace('-','−');
   const key=$derived([selected,runIndex,x,y,period].join('/'));
-  const focus=$derived(picked?.key===key?picked.index:pts.length-1);
+  const focus=$derived(picked?.key===key && pts[picked.index]?picked.index:pts.length-1);
   const point=$derived(pts[focus]);
   const measured=$derived(point?days[point.index]:null);
   const factorKeys=Object.keys(factors) as Factor[];
@@ -42,7 +42,11 @@
       return {output,n:sample.points.length,median:sample.xMedian};
     })
   })));
-  const intake=$derived(days.slice(data.start,selected+1).filter(d=>usable(d.study!.food)).length);
+  const windowDays=$derived(days.slice(data.start,selected+1));
+  const intake=$derived(windowDays.filter(d=>usable(d.study!.food)).length);
+  const measuredDays=$derived(windowDays.filter(d=>d.readings.length).length);
+  const coverage=$derived(data.available?number(100*pts.length/data.available,0)+' %':'—');
+  const dateLabel=(date:string)=>short(date)+' '+date.slice(0,4)+'.';
   function chooseY(next:Outcome) {
     if (y==='wake' && next!=='wake') x='before';
     if (next==='wake' && x==='before') x='carbs';
@@ -52,7 +56,7 @@
   function visit(index:number,idx:number,details=false) {
     const d=days[index];
     const r=d.study!.runs[idx];
-    const a=r?d.work!.activities[r.activity]:null;
+    const a=r?d.work?.activities[r.activity]:null;
     const m=morning(d);
     chosen={index,run:idx};
     go(index,a?.before ?? (m ? d.readings.indexOf(m) : 0),details);
@@ -88,18 +92,18 @@
       <span class="pr-label">San · noć prije</span>
       <strong>{format('sleepSeconds',study.sleepSeconds)}</strong>
       <span>Ocjena sna {wake?.sleep ?? '—'}</span>
-      <span>{study.sleepMismatch?'Nesklad zapisa · izvan analize':'Prvo buđenje · '+(wake?.time ?? '—')}</span>
+      {#if study.sleepMismatch}<span>Nesklad zapisa · izvan analize</span>{/if}
     </article>
     <article>
       <span class="pr-label">Noćni HRV</span>
       <strong>{format('hrv',study.hrv)}</strong>
       <span>Prosjek 7 noći · {format('weekly',wake?.hrvMs)}</span>
-      <span>{wake?.factors?.[2].grade ?? 'Bez ocjene'} · Garmin</span>
+      <span>{wake?.factors?.[2]?.grade ?? 'Bez ocjene'} · Garmin</span>
     </article>
     <article>
       <span class="pr-label">Spremnost pri buđenju</span>
       <strong style:color={level(wake?.score??null)?.color}>{wake?.score ?? '—'} <small>/ 100</small></strong>
-      <span>{level(wake?.score??null)?.name ?? 'Bez ocjene'}</span>
+      <span>Prvo buđenje · {wake?.time ?? '—'} · {level(wake?.score??null)?.name ?? 'Bez ocjene'}</span>
       <span>Prije starta · {pre?.score ?? '—'} {pre?'u '+pre.time:''}</span>
     </article>
   </div>
@@ -109,15 +113,16 @@
       <svelte:element this={standalone?'h2':'h3'}>{plan ? description(plan) : run?'Garmin trčanje':'Dan bez zabilježenog trčanja'}</svelte:element>
       {#if study.runs.length>1}
         <select aria-label="Odaberi trčanje" value={runIndex} onchange={e=>chosen={index:selected,run:Number(e.currentTarget.value)}}>
-          {#each study.runs as r,i}<option value={i}>Start u {day.work?.activities[r.activity].start}</option>{/each}
+          {#each study.runs as r,i}<option value={i}>Start · {day.work?.activities[r.activity]?.start ?? '—'}</option>{/each}
         </select>
       {/if}
-      <button onclick={()=>visit(selected,runIndex,true)}>Otvori Garmin i Runna →</button>
+      <button onclick={()=>visit(selected,runIndex,true)}>Garmin i Runna{activity?.before!=null?' · prije starta':wake?' · prvo buđenje':''} →</button>
     </div>
     {#if run && activity}
+      {#if plan}<small class="pr-match" class:pr-estimate={plan.match==='distance'}>{linkLabel[plan.match]}</small>{/if}
       <div class="pr-run-grid">
         <div class="pr-actual">
-          <b>{activity.distance==null?'—':km(activity.distance/1000)} · {activity.start} – {activity.end}</b>
+          <b>{activity.distance==null?'—':km(activity.distance/1000)} · {activity.start ?? '—'} – {activity.end ?? '—'}</b>
           <span>Spremnost {pre?.score??'—'} → {post?.score??'—'} · prije i poslije</span>
           <span>Uspon {run.elevation??'—'} m · {run.power==null?'—':number(run.power,0)+' W'} · RPE {run.rpe??'—'}</span>
         </div>
@@ -144,6 +149,7 @@
               <b>{format(row.factor,row.current)}</b>
               {#each row.controls as control}
                 <button aria-pressed={x===row.factor && y===control.output}
+                  data-group={control.output==='pace'?'Sličan puls':'Sličan tempo'}
                   aria-label={factors[row.factor]+', '+outcomes[control.output]+', '+(control.n>=3?format(row.factor,control.median):'bez medijana')+', '+control.n+' parova'}
                   onclick={()=>{y=control.output;x=row.factor;}}>
                   {control.n>=3?format(row.factor,control.median):'—'} ({control.n})
@@ -162,7 +168,7 @@
   <section class="pr-explorer" aria-label="Istraži povezanost">
     <div class="pr-flex">
       <svelte:element this={standalone?'h2':'h3'}>Istraži povezanost</svelte:element>
-      <div role="group" aria-label="Razdoblje istraživanja">
+      <div class="rd-options" role="group" aria-label="Razdoblje istraživanja">
         {#each [14,30,90] as n}<button aria-pressed={period===n} onclick={()=>period=n}>{n} dana</button>{/each}
       </div>
     </div>
@@ -203,9 +209,10 @@
         {/if}
       </div>
       <div class="pr-result" role="status" aria-atomic="true">
-        <span class="pr-label">{short(days[data.start].date)} – {short(day.date)} · {y==='wake'?'jutra':'ranija trčanja'}</span>
+        <span class="pr-label">{dateLabel(days[data.start].date)} – {dateLabel(day.date)}</span>
+        <div class="pr-days">Dani s očitanjem · {measuredDays} / {windowDays.length}</div>
         <div class="pr-numbers"><strong>{pts.length} / {data.available}</strong><b>ρ {rho(data.rho)}</b></div>
-        <div class="pr-count">Parovi s obje mjere / {y==='wake'?'jutra s ocjenom':'usporediva trčanja'}</div>
+        <div class="pr-count">Parovi s obje mjere / {y==='wake'?'jutra s ocjenom':'usporediva trčanja'}<br/>Pokrivenost · {coverage}</div>
         <p>{summary(pts,data.rho,x,y)}</p>
         {#if range}
           <div class="pr-range">
@@ -214,13 +221,13 @@
             {#if range.low<0 && range.high>0}<small>Smjer se mijenja ovisno o izostavljenom danu.</small>{/if}
           </div>
         {/if}
-        <small>{pts.length<10?'Za koeficijent tražim barem 10 parova.':'Spearmanova korelacija opisuje smjer povezanosti.'} Povezanost ne dokazuje uzrok.</small>
+        <small>{pts.length<10?'Za koeficijent treba barem 10 parova.':'Spearmanova korelacija opisuje smjer povezanosti.'} Povezanost ne dokazuje uzrok.</small>
         {#if isFood(x)}
           <small>Zaključeni dnevnici bez procjena · {intake}. {x==='carbs'?'UH su grami iz dnevnika. Definicije se mogu razlikovati među namirnicama.':''}</small>
         {:else if y==='wake'}
           <small>Garmin već koristi san i HRV status pri izračunu spremnosti. Dio povezanosti proizlazi iz samog izračuna.</small>
         {/if}
-        {#if y!=='wake'}<small>Odabrani trening nije u uzorku. Za medijan izvedbe koriste se sva odgovarajuća trčanja, a za graf samo ona s obje mjere.</small>{/if}
+        {#if y!=='wake'}<small>Odabrani trening nije u uzorku. Medijan izvedbe uključuje sva usporediva trčanja. Na grafu su samo ona s obje mjere. Ruta, vrijeme i umor mogu se razlikovati.</small>{/if}
       </div>
     </div>
     {#if point && measured}
