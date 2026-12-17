@@ -169,19 +169,18 @@ export function createEngine(data) {
       : s === 'breakfast'
         ? r.category === 'breakfast' || (sweet(r) && r.category !== 'dessert')
         : isMain(r.category) && !sweet(r));
-  const baseLine = (d, remove, adds) => {
-    const vs = [d.values, ...remove.map((e) => scaled(e.values, -1)), ...adds];
-    const b = total(vs);
-    for (const k of keys)
-      if (!valid(b, k)) {
-        const remaining = d.entries.filter((x) => !remove.includes(x));
-        b[k] = [...remaining.map((e) => e.values), ...adds].reduce(
-          (s, v) => (Number.isFinite(v[k]) ? (s ?? 0) + v[k] : s),
-          null,
-        );
-      }
-    return b;
-  };
+  // The diary keeps a known subtotal when some ingredients lack data.
+  // Ranking still uses total(), which requires complete candidate amounts.
+  const diarySum = (vs) => ({
+    ...map((k) => vs.reduce((s, v) => Number.isFinite(v[k]) ? (s ?? 0) + v[k] : s, vs.length ? null : 0)),
+    partial: keys.filter((k) => vs.some((v) => !valid(v, k))),
+    estimated: keys.filter((k) => vs.some((v) => v.estimated?.includes(k))),
+  });
+  const retained = (d, remove) =>
+    !remove.length && d.entries.length
+      ? d.values
+      : diarySum(d.entries.filter((e) => !remove.includes(e)).map((e) => e.values));
+  const baseLine = (d, remove, adds) => diarySum([retained(d, remove), ...adds]);
   const dist = (v, g, k) => (k === 'fiber' ? Math.max(0, g - v) : Math.abs(g - v));
   const gain = (d, v, k) =>
     comparable(d, k) && valid(v, k) ? dist(d.values[k], d.goals[k], k) - dist(v[k], d.goals[k], k) : null;
@@ -399,6 +398,8 @@ export function createEngine(data) {
     valid,
     gain,
     baseLine,
+    retained,
+    diarySum,
     comparable,
     names,
     normalized,

@@ -47,7 +47,7 @@ for(const delayed of [false,true])test('V6 reloads the current catalogue without
             minutes: 15,
             ingredients: [{ foodId: 'f', quantity: '200' }],
             perPortion: macros,
-            nutritionPerPortion: { nutrients: macros },
+            nutritionPerPortion: { nutrients: {...macros, protein:'90', kcal:'620'} },
           },
         ],
       },
@@ -78,6 +78,9 @@ for(const delayed of [false,true])test('V6 reloads the current catalogue without
   await expect(panel.locator('#q')).toHaveValue('1.25');
   await panel.locator('[data-plan=tools]').click();
   await expect(panel.locator('#summary [data-focus=protein]')).toContainText('13 % cilja · 128 g do cilja');
+  await panel.locator('#policy').selectOption('protein');
+  await expect(panel.locator('#qty')).toHaveValue('1,421');
+  await expect(panel.locator('#bars')).toContainText('> 100 %');
   await panel.locator('#qty').fill('1,38');
   await panel.locator('[data-plan=add]').click();
   await notify();

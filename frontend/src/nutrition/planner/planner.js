@@ -101,14 +101,7 @@ export function mountManual(host, data, actions, engine) {
     original,
     limit = 1.5;
   const byKey = (f) => Object.fromEntries(keys.map((k) => [k, f(k)]));
-  function sum(vs) {
-    const v = byKey((k) =>
-      !vs.length ? 0 : vs.some((x) => has(x, k)) ? vs.reduce((s, x) => s + (x[k] ?? 0), 0) : null,
-    );
-    v.partial = keys.filter((k) => vs.some((x) => !known(x, k)));
-    v.estimated = keys.filter((k) => vs.some((x) => est(x, k)));
-    return v;
-  }
+  const sum = engine.diarySum;
   const scale = (v, q) => ({ ...v, ...byKey((k) => (has(v, k) ? v[k] * q : null)) }),
     change = (k) => {
       const old = sum(removed.map((e) => e.values));
@@ -181,9 +174,7 @@ export function mountManual(host, data, actions, engine) {
     removed = type === 'add' ? [] : type === 'meal' ? set : set.filter((e) => e.id === target);
     original = day.values;
     goal = day.goals;
-    base = removed.length
-      ? sum(day.entries.filter((e) => !removed.includes(e)).map((e) => e.values))
-      : original;
+    base = engine.retained(day, removed);
     rows = data.recipes
       .map(rank)
       .sort(
@@ -262,6 +253,8 @@ export function mountManual(host, data, actions, engine) {
  <div class="cap"><label>Automatski odabir<select id="limit">${opts({ 1: 'Do 1 porcije', 1.5: 'Do 1,5 porcija', 2: 'Do 2 porcije', 3: 'Do 3 porcije' }, limit)}</select></label><small>${goal.kcal > 0 && known(base, 'kcal') ? 'Automatski unutar kcal cilja' : 'Nema potpune usporedbe s ciljem'}</small></div>
  ${removed.length ? `<div class="note"><b>Uklanja se samo u simulaciji · ${fig(sum(removed.map((e) => e.values)), 'kcal')}</b><small>${removed.map((e) => esc(e.name)).join(' + ')}</small></div>` : ''}`;
   }
+  // The diary accepts three decimals. Project exactly the portion sent for confirmation.
+  const diaryPortion = (n) => Math.max(0.001, +n.toFixed(3));
   function portionFor(r, how) {
     const old = sum(removed.map((e) => e.values));
     if (
@@ -272,7 +265,7 @@ export function mountManual(host, data, actions, engine) {
       known(r.values, 'kcal') &&
       r.values.kcal > 0
     )
-      return old.kcal / r.values.kcal;
+      return diaryPortion(old.kcal / r.values.kcal);
     if (
       how === 'protein' &&
       goal.protein > base.protein &&
@@ -285,7 +278,7 @@ export function mountManual(host, data, actions, engine) {
           ? (goal.kcal - base.kcal) / r.values.kcal
           : limit;
       const safe = Math.floor(Math.min(limit, budget) * 1000) / 1000;
-      return safe >= 0.001 ? Math.min(safe, (goal.protein - base.protein) / r.values.protein) : null;
+      return safe >= 0.001 ? diaryPortion(Math.min(safe, (goal.protein - base.protein) / r.values.protein)) : null;
     }
     if (how === 'manual' && q > 0 && q <= 20) return q;
     return null;
@@ -454,7 +447,7 @@ export function mountManual(host, data, actions, engine) {
       const s = stock(r, q);
       $('#result').innerHTML = `<div class="note" aria-live="polite">${explain()}
  ${policy === 'protein' && goal.protein - after.protein > 0.05 ? `<small class="warn">Ovaj recept ne može pokriti sav manjak u zadanim granicama. Ostaje ${fmt(goal.protein - after.protein)} g proteina.</small>` : ''}
- ${policy === 'equal' ? '<small>Kalorije obroka ostaju iste. Količina u polju je zaokružena.</small>' : ''}
+ ${policy === 'equal' ? '<small>Za približno iste kalorije računamo s prikazanom porcijom.</small>' : ''}
  ${q < 0.25 ? '<small class="warn">Vrlo mala porcija. Provjeri preračunate količine sastojaka prije pripreme.</small>' : ''}
  ${policy === 'auto' && !picked.ok ? '<small class="warn">' + (picked.noRoom ? 'Ni četvrtina porcije ne stane u kalorijski cilj.' : picked.missing ? 'Nedostaje cilj ili potpuni podatak za ovaj prioritet.' : 'Nijedna porcija ne smanjuje ukupno odstupanje.') + ' Prikazana je 1 probna porcija.</small>' : ''}
  ${q > 3 ? '<small class="warn">Matematički izračun prelazi 3 porcije. Provjeri je li količina izvediva.</small>' : ''}</div>
@@ -977,7 +970,7 @@ export function mountManual(host, data, actions, engine) {
     removed = serving ? [serving] : [];
     original = day.values;
     goal = day.goals;
-    base = sum(day.entries.filter((e) => e !== serving).map((e) => e.values));
+    base = engine.retained(day, removed);
     if (!keys.includes(focus)) metric = focus = 'kcal';
   }
   function recipeControls() {
@@ -1718,7 +1711,7 @@ export function mountManual(host, data, actions, engine) {
     const a = ev.target.closest('a');
     if (!a || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) return;
     if (a.hash === '#nutrition-diary' && day.date !== data.date) actions.onDate(day.date);
-    if (a.id === 'logRecipe') actions.log(picked.r.source, Math.max(0.001, +q.toFixed(3)), slot);
+    if (a.id === 'logRecipe') actions.log(picked.r.source, q, slot);
     if (a.id === 'findRecipe') actions.find(picked.r.source);
   });
   render();
