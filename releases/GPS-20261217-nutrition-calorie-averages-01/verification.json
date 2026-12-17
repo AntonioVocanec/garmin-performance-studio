@@ -1,0 +1,53 @@
+{
+  "releaseId": "GPS-20261217-nutrition-calorie-averages-01",
+  "verifiedAt": "2026-12-17T19:55:59.283084+01:00",
+  "filesPerOrigin": 193,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 7231,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 55,
+  "previousRouteCount": 164,
+  "currentRouteCount": 164,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "nutritionPreservation": {
+    "checked": 31,
+    "differences": {}
+  },
+  "browserSmoke": {
+    "loopback": {
+      "width": 1366,
+      "liveGoalIndependentCheck": true,
+      "filters": true,
+      "completionIntercepted": true,
+      "focusRestored": true,
+      "errors": 0,
+      "productionWrites": 0
+    },
+    "tailscale": {
+      "width": 390,
+      "liveGoalIndependentCheck": true,
+      "filters": true,
+      "completionIntercepted": true,
+      "focusRestored": true,
+      "errors": 0,
+      "productionWrites": 0
+    }
+  },
+  "qa": {
+    "chromium": 48,
+    "firefox": 3,
+    "webkit": 3,
+    "pythonNutrition": 156,
+    "check": "0 errors, 0 warnings",
+    "physicalPhone": "OPEN"
+  }
+}
