@@ -1,7 +1,7 @@
 <script lang="ts">
  import {fmt,macroGrams} from '../lib/nutritionApi';
  import {dailyFiber} from '../lib/fiber';
- import {display,percentage,goalGap} from '../lib/energyBalance';
+ import {display,goalPercentage,percent,goalGap} from '../lib/energyBalance';
  import {byMeal,contributions,dayLabel,grams,metricNumber,metricText,type Summary} from '../lib/trendComparison';
 
  let {summary,today,selected=$bindable(),omitted,restore,omit,hasToday,onToday,backToPattern}:
@@ -44,10 +44,10 @@
 {/snippet}
 
 {#snippet meter(label:string,value:number|null,goal:number|null,suffix:string,partial=false,estimate=false,approximate=false)}
- {@const ratio=value!==null&&goal!==null&&goal>0?100*value/goal:null}
+ {@const ratio=percent(value,goal)}
  {@const diff=value!==null&&goal!==null?goal-value:null}
  {@const limit=suffix!=='kcal'&&summary.limit}
- {@const ratioLabel=ratio===null?'':(partial?'≥ '+Math.floor(ratio)+' %':(approximate?'≈ ':'')+percentage(ratio))+(limit?' granice':' cilja')}
+ {@const ratioLabel=ratio===null?'':goalPercentage(ratio,partial,approximate)+(limit?' granice':' cilja')}
  <div class="meter">
    <small>{label}</small>
    <b>{estimate&&value!==null?'≈ ':''}{suffix==='kcal'?display(value)+' kcal':metricText(summary.key,value,partial)}

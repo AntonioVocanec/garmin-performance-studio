@@ -1,7 +1,7 @@
 import {expect,test,type Page} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 import {shift} from '../../frontend/src/lib/analyticsApi';
-import {goalGap,comparison,energySummary,expenditure,macroRows,percent} from '../../frontend/src/lib/energyBalance';
+import {goalPercentage,goalGap,comparison,energySummary,expenditure,macroRows,percent} from '../../frontend/src/lib/energyBalance';
 import {weekSummary} from '../../frontend/src/lib/energyWeek';
 import type {Diary, Energy} from '../../frontend/src/lib/nutritionApi';
 
@@ -35,6 +35,14 @@ test('daily model keeps both references, signs and unknowns distinct',()=>{
   expect(energySummary(day,energy('2026-03-29'),'balance').rings[1].value).toBeNull();
   expect(comparison(0,0)).toEqual({delta:0,covered:0,difference:0});
   expect(percent(0,0)).toBeNull();
+  expect(goalPercentage(percent(0,10))).toBe('0 %');
+  expect(goalPercentage(percent(0.01,10))).toBe('< 1 %');
+  expect(goalPercentage(percent(99.9,100))).toBe('< 100 %');
+  expect(goalPercentage(percent(100,100))).toBe('100 %');
+  expect(goalPercentage(percent(100.1,100))).toBe('> 100 %');
+  expect(goalPercentage(percent(15,10),false,true)).toBe('≈ 150 %');
+  expect(goalPercentage(percent(9.99,10),true)).toBe('≥ 99 %');
+  expect(goalPercentage(percent(null,10))).toBe('—');
   expect(percent(1,null)).toBeNull();
   for(const n of [0,50,100,150,200,300]){
     day.nutrients.protein=String(n*1.6);

@@ -33,6 +33,12 @@ export function percentage(ratio:number|null) {
   return fmt(ratio)+' %';
 }
 
+export function goalPercentage(ratio:number|null,partial=false,estimated=false) {
+  if(ratio===null)return '—';
+  if(partial)return '≥ '+Math.floor(ratio)+' %';
+  return (estimated?'≈ ':'')+percentage(ratio);
+}
+
 const definitions=[
   ['protein','Proteini','violet',4],['carbs','Ugljikohidrati','cyan',4],
   ['fat','Masti','amber',9],['fiber','Vlakna','mint',0],

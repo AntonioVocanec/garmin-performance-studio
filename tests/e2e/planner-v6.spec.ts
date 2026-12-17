@@ -66,8 +66,8 @@ for(const delayed of [false,true])test('V6 reloads the current catalogue without
   for (const [key, grams] of Object.entries({protein:147, carbs:323, fat:52, fiber:30})) {
     await expect(panel.locator('#metrics [data-focus='+key+']')).toContainText('Cilj '+grams+' g');
   }
-  await expect(panel.locator('#metrics [data-focus=protein]')).toContainText('128 g do cilja');
-  await expect(panel.locator('#metrics [data-focus=fiber]')).toContainText('18 g do cilja');
+  await expect(panel.locator('#metrics [data-focus=protein]')).toContainText('13 % cilja · 128 g do cilja');
+  await expect(panel.locator('#metrics [data-focus=fiber]')).toContainText('≈ 41 % cilja · 18 g do cilja');
   await panel.locator('[data-focus=protein]').click();
   await expect(panel.locator('[data-focus=protein]')).toBeFocused();
   await notify();
@@ -77,6 +77,7 @@ for(const delayed of [false,true])test('V6 reloads the current catalogue without
   await expect(panel.locator('#grid')).toContainText('Ručno prilagođeno');
   await expect(panel.locator('#q')).toHaveValue('1.25');
   await panel.locator('[data-plan=tools]').click();
+  await expect(panel.locator('#summary [data-focus=protein]')).toContainText('13 % cilja · 128 g do cilja');
   await panel.locator('#qty').fill('1,38');
   await panel.locator('[data-plan=add]').click();
   await notify();

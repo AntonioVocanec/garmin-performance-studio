@@ -4,7 +4,7 @@
   import type {Snippet} from 'svelte';
   import {fmt, macroGrams, comparisonNutrients, carbExplanation, type Diary, type Energy} from '../lib/nutritionApi';
   import EnergySummary from './EnergySummary.svelte';
-  import {amount,macroRows,percentage} from '../lib/energyBalance';
+  import {amount,macroRows,goalPercentage} from '../lib/energyBalance';
 
   let {diary:original, mealLabels, energy, energyPending, busy, actions, oncomplete}: {
     diary: Diary; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean; actions: Snippet; oncomplete: (trigger:HTMLButtonElement) => void;
@@ -73,11 +73,11 @@
           <strong>{key==='fiber'?compactFiber(fiber,grams):(partial?'≥ ':'')+macroGrams(grams,reported)}{goal !== null ? ' / '+macroGrams(goal) : ''} g</strong>
           {#if goal && ratio!==null && grams!==null}
             <div class="scale" class:overflow={ratio>200}>
-              <progress aria-label={label} aria-valuetext={percentage(ratio)+' cilja'} value={Math.min(grams,goal)} max={goal}></progress>
+              <progress aria-label={label} aria-valuetext={goalPercentage(ratio,partial,row.approximate)+' cilja'} value={Math.min(grams,goal)} max={goal}></progress>
               <i style:width={Math.min(50,Math.max(0,(ratio-100)/2))+'%'}></i>
             </div>
           {/if}
-          <small>{#if ratio!==null}{partial?'≥ ':row.approximate?'≈ ':''}{partial?Math.floor(ratio)+' %':percentage(ratio)} cilja · {/if}{row.delta}</small>
+          <small>{#if ratio!==null}{goalPercentage(ratio,partial,row.approximate)} cilja · {/if}{row.delta}</small>
         </div>
       {/each}
     </div>

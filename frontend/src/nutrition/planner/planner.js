@@ -1,4 +1,4 @@
-import { goalGap } from '../../lib/energyBalance';
+import { goalGap, goalPercentage, percent as goalPercent } from '../../lib/energyBalance';
 import { macroGrams } from '../../lib/nutritionApi';
 import { showHistory } from './history.js';
 import { guideFor, guideHtml, notice } from './guide';
@@ -219,8 +219,9 @@ export function mountManual(host, data, actions, engine) {
       .map((k, i) => {
         const v = original[k],
           g = goal[k];
+        const ratio = goalPercent(v, g);
         const detail = goalGap(v, g, units(k), partial(original, k));
-        return `<button data-focus="${k}" aria-pressed="${focus === k}" style="--accent:${colors[i]}"><span>${labels[k]}${focus === k ? ' ✓' : ''}</span><span><b>${read(original, k)}</b> <span class="unit">/ ${k === 'kcal' ? amount(g, k) : macroGrams(g)} ${units(k)}</span></span><span class="track"><i style="width:${!has(original, k) || !(g > 0) ? 0 : Math.min(100, (v / g) * 100)}%"></i></span><small>${detail}</small></button>`;
+        return `<button data-focus="${k}" aria-pressed="${focus === k}" style="--accent:${colors[i]}"><span>${labels[k]}${focus === k ? ' ✓' : ''}</span><span><b>${read(original, k)}</b> <span class="unit">/ ${k === 'kcal' ? amount(g, k) : macroGrams(g)} ${units(k)}</span></span><span class="track"><i style="width:${Math.min(100, ratio ?? 0)}%"></i></span><small>${ratio === null ? '' : goalPercentage(ratio, partial(original, k), est(original, k)) + ' cilja · '}${detail}</small></button>`;
       })
       .join('')}</div>
  <div class="spread"><small>${day.complete ? 'Potvrđen dnevnik' : 'Otvoren dnevnik'}${day.provisional ? ' · Privremeni cilj' : ''} · ${day.entries.length} unosa</small>${day !== today ? '<button id="today" class="link">Odabrani dan</button>' : ''}<small>Odaberi prioritet klikom na nutrijent</small></div>`;
@@ -366,7 +367,7 @@ export function mountManual(host, data, actions, engine) {
     const high =
       Math.max(110, ...visible.map((k) => (100 * Math.max(original[k], after[k])) / goal[k])) * 1.03;
     const pct = (v, k) =>
-      (partial(v, k) ? '≥' : est(v, k) ? '≈' : '') + fmt((100 * v[k]) / goal[k], 0) + ' %';
+      goalPercentage(goalPercent(v[k], goal[k]), partial(v, k), est(v, k));
     $('#bars').innerHTML = visible.length
       ? '<small>Prije → poslije · crtica označava cilj</small>' +
         visible
