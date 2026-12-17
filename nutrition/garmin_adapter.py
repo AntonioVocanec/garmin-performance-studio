@@ -7,9 +7,18 @@ from garmin_reads import dashboard_reads
 from datetime import date, timedelta
 from calendar import monthrange
 from math import isfinite
-from statistics import median
 from . import models, weight_goals
 from .repository import DomainError
+
+
+def _daily_energy_parts(summary):
+    rest = summary.get('previousDayRestingCalories')
+    active = summary.get('activeCalories')
+    if rest is not None and (not isfinite(rest) or rest <= 0):
+        rest = None
+    if active is not None and (not isfinite(active) or active < 0):
+        active = None
+    return rest, active, rest + active if rest is not None and active is not None else None
 
 
 def energy_context(payload, today):
@@ -43,8 +52,7 @@ def energy_context(payload, today):
     active=None if unavailable else summary.get('activeCalories')
     resting=None if unavailable else summary.get('restingCalories')
     total=None if unavailable else summary.get('totalCalories')
-    previous=summary.get('previousDayRestingCalories')
-    estimate=active+previous if day==str(today) and active is not None and previous is not None and not unavailable else None
+    estimate=_daily_energy_parts(summary)[2] if day==str(today) and not unavailable else None
     reason = None
     if source.get('status') == 504 or activity_source.get('status') == 504:
         reason = 'timeout'
@@ -67,19 +75,14 @@ def garmin_calorie_goals(core, days, force=False):
         cutoff = first.toordinal() + 48
         batch = [day for day in remaining if day.toordinal() <= cutoff]
         remaining = remaining[len(batch):]
-        start = date.fromordinal(max(1, min(first, today).toordinal() - 7))
+        start = date.fromordinal(max(1, min(first, today).toordinal() - 1))
         source = core.safe_call('usersummary-service/v2/dailysummaries',
                                 {'startDate': str(start), 'endDate': str(min(batch[-1], today))}, force)
-        daily = core.records(source.get('data', {})) if source.get('ok') else []
-        results.update((day, _daily_goal(core, day, source, daily)) for day in batch)
+        results.update((day, _daily_goal(core, day, source, today)) for day in batch)
     return results
 
 
-def _daily_goal(core, day, source, daily):
-    today = core.iso_today()
-    # Resting calories on a day in progress may be incomplete.
-    base_through = date.fromordinal(max(1, min(day, today).toordinal() - 1))
-    start = date.fromordinal(max(1, base_through.toordinal() - 6))
+def _daily_goal(core, day, source, today):
     result = {
         'date': str(day), 'status': 'unavailable', 'restingCalories': None, 'activeCalories': None,
         'targetCalories': None, 'daysUsed': 0, 'fetchedAt': None, 'provisional': day >= today,
@@ -87,25 +90,10 @@ def _daily_goal(core, day, source, daily):
     if not source.get('ok'):
         return result
 
-    base_days = {}
-    active = None
-    for row in daily:
-        if not isinstance(row, dict) or not isinstance(row.get('calories'), dict):
-            continue
-        key = str(row.get('calendarDate') or '')[:10]
-        calories = row['calories']
-        if str(start) <= key <= str(base_through) and key < str(day):
-            resting = core.as_number(calories.get('burnedResting'))
-            if resting is not None and isfinite(resting) and resting > 0:
-                base_days[key] = resting
-        if key == str(day) and day <= today:
-            value = core.as_number(calories.get('burnedActive'))
-            if value is not None and isfinite(value) and value >= 0:
-                active = value
-    resting = median(base_days.values()) if base_days else None
-    target = resting + active if resting is not None and active is not None else None
+    summary = core.normalize_daily_summary(source.get('data'), day) if day <= today else {}
+    resting, active, target = _daily_energy_parts(summary)
     return {**result, 'restingCalories':resting, 'activeCalories':active, 'targetCalories':target,
-            'daysUsed':len(base_days), 'fetchedAt':source.get('_fetchedAt'),
+            'daysUsed':int(resting is not None), 'fetchedAt':source.get('_fetchedAt'),
             'status':'missingBase' if resting is None else 'missingActivity' if active is None else 'available'}
 
 

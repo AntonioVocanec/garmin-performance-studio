@@ -119,8 +119,7 @@ export function energySummary(diary:Diary,energy:Energy|null,mode:Mode) {
         parts.restingCalories+parts.activeCalories===goal?
         [{name:'Baza mirovanja',kcal:parts.restingCalories,color:'mint'},{name:'Aktivno',kcal:parts.activeCalories,color:'cyan'}]:
         [{name:'Dnevni cilj',kcal:goal,color:'cyan'}],
-      note:garmin?'Medijan mirovanja iz prethodnih sedam dana'+(parts?' ('+parts.daysUsed+' dana s podacima)':'')+
-        ' uvećan za dnevne aktivne kalorije. Treninzi se već ubrajaju u aktivne kalorije.':
+      note:garmin?(parts?'Mirovanje prethodnog dana i aktivne kalorije odabranog dana. Treninzi su već uključeni.':'Garminov cilj za odabrani datum.'):
         'Vrijedi cilj iz profila za odabrani datum. Aktivne kalorije ne dodaju se automatski.'}:
     {title:'Potrošnja',value:spent.total,slices:spent.slices,source:spendSource,
       note:'Mirovanje · '+display(spent.rest)+' kcal. Aktivno · '+display(spent.active)+' kcal. Aktivne kalorije razdvajamo samo kada su poznate za sve treninge i odgovaraju dnevnom zbroju.'},

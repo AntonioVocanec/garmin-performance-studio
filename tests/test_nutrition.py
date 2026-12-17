@@ -510,25 +510,28 @@ class NutritionTests(unittest.TestCase):
             release.set()
             finished.wait(5)
 
-    def test_garmin_calorie_goal_uses_completed_resting_median_and_adds_activity_once(self):
+    def test_garmin_calorie_goal_uses_previous_day_resting_and_adds_activity_once(self):
         from nutrition.garmin_adapter import garmin_calorie_goal
+        from server import normalize_daily_summary
         day=date(2026,11,14)
         records=[
             {'calendarDate':'2026-11-06','calories':{'burnedResting':100}},
             {'calendarDate':'2026-11-10','calories':{'burnedResting':1900}},
-            {'calendarDate':'2026-11-11','calories':{'burnedResting':2100}},
+            {'calendarDate':'2026-11-11','calories':{'burnedResting':1800}},
             {'calendarDate':'2026-11-13','calories':{'burnedResting':2000}},
             {'calendarDate':'2026-11-14','calories':{'burnedResting':120,'burnedActive':350,'burnedTotal':470}},
         ]
         fetch=SimpleNamespace(response={'ok':True,'data':records,'_fetchedAt':'test'})
         with patch.object(fetch,'safe_call',create=True,side_effect=lambda *_:fetch.response) as safe:
-            core=SimpleNamespace(iso_today=lambda:day,safe_call=safe,records=lambda value:value,as_number=lambda x:x)
+            core=SimpleNamespace(iso_today=lambda:day,safe_call=safe,normalize_daily_summary=normalize_daily_summary)
             computed=garmin_calorie_goal(core,day,force=True)
             safe.assert_called_once_with('usersummary-service/v2/dailysummaries',
-                                         {'startDate':'2026-11-07','endDate':'2026-11-14'},True)
+                                         {'startDate':'2026-11-13','endDate':'2026-11-14'},True)
             self.assertEqual(computed['restingCalories'],2000)
             self.assertEqual(computed['targetCalories'],2350)
-            self.assertEqual(computed['daysUsed'],3)
+            self.assertEqual(computed['daysUsed'],1)
+            trend=energy_context({'date':str(day),'normalized':{'dailySummary':normalize_daily_summary(records,day)}},day)
+            self.assertEqual(computed['targetCalories'],trend['localEstimate'])
             self.assertTrue(computed['provisional'])
             records[-1]['calories']['burnedActive']=0
             self.assertEqual(garmin_calorie_goal(core,day)['targetCalories'],2000)
@@ -537,7 +540,7 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(missing['status'],'missingActivity')
             self.assertIsNone(missing['targetCalories'])
             old=garmin_calorie_goal(core,date(2026,11,13))
-            self.assertEqual(old['restingCalories'],1900)
+            self.assertIsNone(old['restingCalories'])
             self.assertFalse(old['provisional'])
             fetch.response={'ok':True,'data':[]}
             self.assertEqual(garmin_calorie_goal(core,day)['status'],'missingBase')
@@ -561,10 +564,11 @@ class NutritionTests(unittest.TestCase):
 
     def test_energy_refresh_propagates_force_and_preserves_frozen_goals(self):
         from nutrition.routes import create_router
+        from server import normalize_daily_summary
         day = date(2026, 11, 14)
         rows = [{'calendarDate':'2026-11-13','calories':{'burnedResting':1900}},
                 {'calendarDate':str(day),'calories':{'burnedResting':500,'burnedActive':200}}]
-        core = SimpleNamespace(archive_connection=self.connection, iso_today=lambda:day,
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=lambda:day, normalize_daily_summary=normalize_daily_summary,
                                safe_call=MagicMock(return_value={'ok':True, 'data':rows}),
                                as_number=lambda x:x, records=lambda x:x, initialize_archive=lambda:None,
                                ENV={}, OPENAI_LAB_MODEL='test')

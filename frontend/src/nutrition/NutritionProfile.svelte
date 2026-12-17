@@ -227,9 +227,9 @@
            <dd>{automatic.targetCalories===null?'Čeka podatke':fmt(automatic.targetCalories)+' kcal'}</dd></div>
        </dl>
        {#if automatic.daysUsed}
-         <p class="quiet">Garminova baza · medijan iz {automatic.daysUsed} od 7 prethodnih dovršenih dana.</p>
+         <p class="quiet">Garminova baza · mirovanje za cijeli prethodni dan.</p>
        {:else}
-         <p class="quiet">Za bazu treba barem jedan dovršeni dan s Garminovom potrošnjom u mirovanju.</p>
+         <p class="quiet">Nedostaje Garminov podatak o mirovanju prethodnog dana.</p>
        {/if}
        {#if automatic.status==='missingActivity'}
          <p class="quiet">Garmin još nema aktivne kalorije za odabrani datum.</p>
