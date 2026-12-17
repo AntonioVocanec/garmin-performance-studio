@@ -510,6 +510,34 @@ class NutritionTests(unittest.TestCase):
             release.set()
             finished.wait(5)
 
+    def test_completion_uses_same_current_goal_as_diary_and_planner(self):
+        from nutrition.models import Day
+        from nutrition.routes import create_router
+        from server import normalize_daily_summary
+        day = self.service.today()
+        yesterday = str(day - timedelta(days=1))
+        self.service.save_profile(Profile(effectiveDate=day-timedelta(days=30), calorieGoalMode='garmin').model_dump())
+        self.service.log('sample', dict(kind='estimate',date=day,meal='breakfast',quantity=100,
+            sourceId=None,estimatedName='Sample',estimatedNutrients={'kcal':'2150'}))
+
+        def cached_summary(path, params, force):
+            # The longer range is cached before the latest activity synced.
+            active = 350 if params['startDate'] == yesterday else 50
+            return {'ok':True, 'data':[
+                {'calendarDate':yesterday,'calories':{'burnedResting':2000}},
+                {'calendarDate':str(day),'calories':{'burnedActive':active,'burnedResting':600}}]}
+
+        core = SimpleNamespace(archive_connection=self.connection, iso_today=self.service.today,
+            safe_call=cached_summary, normalize_daily_summary=normalize_daily_summary,
+            initialize_archive=lambda:None, ENV={}, OPENAI_LAB_MODEL='test')
+        routes = {route.name:route.endpoint for route in create_router(core).routes}
+        diary = routes['diary'](day, False)['data']
+        self.assertEqual(diary['targets']['calories'], '2350')
+        completed = routes['complete_day'](day, Day(complete=True))['data']
+        self.assertEqual(completed['targets'], diary['targets'])
+        for key in ('weeklyCalories', 'calories'):
+            self.assertEqual(completed['completionSummary'][key]['averageDelta'], '-200')
+
     def test_garmin_calorie_goal_uses_previous_day_resting_and_adds_activity_once(self):
         from nutrition.garmin_adapter import garmin_calorie_goal
         from server import normalize_daily_summary

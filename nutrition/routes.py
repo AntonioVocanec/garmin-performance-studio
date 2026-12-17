@@ -3,6 +3,7 @@ import base64
 import binascii
 import json
 import sqlite3
+from time import monotonic
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from threading import BoundedSemaphore
 from datetime import date, timedelta
@@ -25,7 +26,7 @@ _goal_workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix='nutrition-
 _goal_slots = BoundedSemaphore(4)
 
 
-def bounded_goal_lookup(provider, days):
+def bounded_goal_lookup(provider, days, timeout=1.0):
     if not _goal_slots.acquire(blocking=False):
         return {}
     try:
@@ -35,7 +36,7 @@ def bounded_goal_lookup(provider, days):
         raise
     job.add_done_callback(lambda _: _goal_slots.release())
     try:
-        return job.result(timeout=1.0)
+        return job.result(timeout=timeout)
     except FutureTimeout:
         return {}
 
@@ -88,7 +89,21 @@ def create_router(core):
     def read_with_goals(start, end, action, completed_goals=None, *, interactive=False, force=False):
         def work():
             provider = (lambda days: garmin_calorie_goals(core, days, True)) if force else service.garmin_goals
-            lookup = (lambda days: bounded_goal_lookup(provider, days)) if interactive else None
+            def lookup(days):
+                # Garmin caches each date range separately. Read the selected day
+                # with the same cache key as the diary, even for a 28-day summary.
+                if end not in days or len(days) == 1:
+                    return bounded_goal_lookup(provider, days) if interactive else provider(days)
+                history = [day for day in days if day != end]
+                if not interactive:
+                    return {**provider([end]), **provider(history)}
+                deadline = monotonic() + 1.0
+                selected = bounded_goal_lookup(provider, [end])
+                remaining = deadline - monotonic()
+                if remaining > 0:
+                    selected.update(bounded_goal_lookup(provider, history, remaining))
+                return selected
+
             garmin = {} if interactive and start > core.iso_today() else service.garmin_targets_for_range(start, end, lookup)
             with core.archive_connection() as db:
                 result = action(db, garmin)

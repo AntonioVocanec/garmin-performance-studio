@@ -17,7 +17,7 @@ test('V6 reloads the current catalogue without losing the selected meal, and def
   await page.clock.setFixedTime(new Date(stamp + 'T12:00:00Z'));
   const serve = (path: string, data: unknown) =>
     page.route('**/api/nutrition/' + path, (r) => r.fulfill({ json: { ok: true, data } }));
-  await serve('diary?**', day);
+  await serve('diary?**', { ...day, calorieGoalProvisional: true, targets: { ...day.targets, calorieGoalMode: 'garmin', calories: '2350' } });
   await serve('trends/*?**', { status: 'available', history: [] });
   await serve('energy?**', { status: 'unavailable' });
   await serve('inventory?**', []);
@@ -56,6 +56,7 @@ test('V6 reloads the current catalogue without losing the selected meal, and def
     );
   const slot = panel.locator('#plan-slot');
   await slot.selectOption('lunch');
+  await expect(panel.locator('#metrics [data-focus=kcal]')).toContainText(/2[.\s]?100 kcal do cilja/);
   await expect(panel.locator('#grid')).toContainText('Testni ručak 1');
   await panel.locator('[data-focus=protein]').click();
   await expect(panel.locator('[data-focus=protein]')).toBeFocused();
