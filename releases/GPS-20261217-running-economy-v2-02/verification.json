@@ -1,0 +1,175 @@
+{
+  "releaseId": "GPS-20261217-running-economy-v2-02",
+  "verifiedAt": "2026-12-17T05:10:01.934099+01:00",
+  "filesPerOrigin": 189,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6601,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 54,
+  "previousRouteCount": 161,
+  "currentRouteCount": 161,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "databaseDuringActivation": {
+    "checked": 53,
+    "changed": []
+  },
+  "databaseAfterLiveChecks": {
+    "checked": 53,
+    "changed": [
+      "analytics_activity_coverage",
+      "analytics_activity_snapshots",
+      "health_fetches",
+      "health_observations",
+      "overview_plan_coverage",
+      "overview_plan_history",
+      "runna_plan"
+    ]
+  },
+  "previousSourceFilesVerified": {
+    "GPS-20261216-hill-score-v2-02": 13,
+    "GPS-20261216-health-status-v2-02": 6,
+    "GPS-20261216-pulse-ox-v12-02": 11,
+    "GPS-20261217-readiness-v2-02": 11
+  },
+  "untrackedProductionFilesPreserved": 23,
+  "sourceScope": "19 paths, 3 shared files scoped to the Running Economy summary, no other tool or backend changes",
+  "priorSharedBlobs": {
+    "frontend/index.html": "df8527d06720938daf753be41ada7a0b42a1df4b",
+    "frontend/src/legacy/dashboard.ts": "cae9484c8d2a80290b6f6eeb0fc9cab3c2b7d56e",
+    "frontend/src/styles.css": "a049d03e84d0f4e614d9c58f3613fc40b04cfc65"
+  },
+  "tests": {
+    "pythonPassed": 903,
+    "nodePassed": 43,
+    "checkErrors": 0,
+    "checkWarnings": 0,
+    "identicalBuilds": 2,
+    "runningEconomy": {
+      "chromium": 9,
+      "firefox": 9,
+      "webkit": 9
+    },
+    "widths": [
+      320,
+      390,
+      768,
+      1366,
+      1920
+    ],
+    "initialNavigationFailure": "WebKit click during scroll, retested with reduced motion",
+    "broadRegressionInitialPassed": {
+      "chromium": 103,
+      "firefox": 103,
+      "webkit": 100
+    },
+    "broadRegressionInitialFailed": 3,
+    "isolatedComparison": {
+      "previous": {
+        "chromium": 7,
+        "firefox": 7,
+        "webkit": 7
+      },
+      "candidate": {
+        "chromium": 7,
+        "firefox": 7,
+        "webkit": 7
+      }
+    },
+    "webkitRecheck": "Saved laps passed on both. Both nutrition fixtures failed on both with service worker enabled and passed on both with service worker blocked.",
+    "personalExportOffline": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ]
+  },
+  "liveChromium": {
+    "before": {
+      "loopback": {
+        "width": 1366,
+        "err": [],
+        "bad": [],
+        "writes": []
+      },
+      "tailscale": {
+        "width": 390,
+        "err": [],
+        "bad": [],
+        "writes": []
+      }
+    },
+    "candidate": {
+      "loopback": {
+        "width": 1366,
+        "err": [],
+        "bad": [],
+        "writes": []
+      },
+      "tailscale": {
+        "width": 390,
+        "err": [],
+        "bad": [],
+        "writes": []
+      }
+    },
+    "after": {
+      "loopback": {
+        "width": 1366,
+        "err": [],
+        "bad": [],
+        "writes": []
+      },
+      "tailscale": {
+        "width": 390,
+        "err": [],
+        "bad": [],
+        "writes": []
+      }
+    }
+  },
+  "controlledCache": {
+    "before": {
+      "loopback": {
+        "serviceWorker": true,
+        "navigations": 2,
+        "scriptAndStyleCount": 91,
+        "passes": 2,
+        "cacheMatches": true
+      },
+      "tailscale": {
+        "serviceWorker": true,
+        "navigations": 2,
+        "scriptAndStyleCount": 91,
+        "passes": 2,
+        "cacheMatches": true
+      }
+    },
+    "after": {
+      "loopback": {
+        "serviceWorker": true,
+        "navigations": 2,
+        "scriptAndStyleCount": 91,
+        "passes": 2,
+        "cacheMatches": true
+      },
+      "tailscale": {
+        "serviceWorker": true,
+        "navigations": 2,
+        "scriptAndStyleCount": 91,
+        "passes": 2,
+        "cacheMatches": true
+      }
+    }
+  },
+  "rollbackDrill": "previous, candidate, previous in isolated directory, all 189 checksums matched each time",
+  "physicalDevices": false,
+  "screenReader": false
+}
