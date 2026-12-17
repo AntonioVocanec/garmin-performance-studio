@@ -1,0 +1,50 @@
+{
+  "releaseId": "GPS-20261217-training-load-v31-01",
+  "verifiedAt": "2026-12-17T13:09:56+01:00",
+  "preflight": {
+    "pythonPassed": 913,
+    "nodePassed": 60,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "chromium": {
+      "passed": 115,
+      "failed": 36,
+      "alsoFailedOnPrevious": 36
+    },
+    "firefoxPassed": 24,
+    "webkit": {
+      "passed": 22,
+      "failed": 2,
+      "isolatedRepeatPassed": 12
+    },
+    "protectedPassed": 88
+  },
+  "production": {
+    "loopbackAssets": 190,
+    "privateHttpsAssets": 190,
+    "retainedFiles": 6993,
+    "openApiPaths": 162,
+    "openApiUnchanged": true,
+    "sqliteVersion": 21,
+    "unchangedTables": 53,
+    "integrity": "ok",
+    "foreignKeyViolations": 0,
+    "realEcgMatched": true,
+    "ecgBrowserScenarios": 6,
+    "syntheticNavigationScenarios": 6,
+    "browsers": [
+      "chromium",
+      "firefox",
+      "webkit"
+    ],
+    "widths": [
+      390,
+      1366
+    ]
+  },
+  "limits": [
+    "Historical dashboard and overview tests remain unresolved",
+    "WebKit mock failures in calendar and ECG with service workers enabled",
+    "No physical device tests"
+  ]
+}

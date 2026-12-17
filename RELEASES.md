@@ -243,3 +243,7 @@ Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dan
 ## GPS-20261217-run-analysis-v2-maintenance-01
 
 17. prosinca 2026. · Analiza trčanja V2 · promjena trčanja B i privola za vjetar · DEPLOYED & VERIFIED · `e8de1720` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-run-analysis-v2-maintenance-01/ACTIVATION.md)
+
+## GPS-20261217-training-load-v31-01
+
+17. prosinca 2026. · Trening & Load V3.1 · VO₂ Max i ECG očitanja · DEPLOYED & VERIFIED · `c43800b4` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-training-load-v31-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-training-load-v31-01/release-manifest.json) · [Provjere](releases/GPS-20261217-training-load-v31-01/verification.json)
