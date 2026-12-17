@@ -244,13 +244,40 @@ test('only an explicit wind check requests weather and changing the pair resets 
  await expect(panel).toContainText('A − B · −7 bpm');
  await expect(action).toHaveCount(0);
  await trigger.press('Enter');
+ await expect(panel.locator('.parts')).toBeHidden();
  await trigger.press('Enter');
  await expect(panel.locator('.parts')).toBeVisible();
  await card.getByRole('combobox',{name:'Usporedi s trčanjem B'}).selectOption('303');
  await expect(card.locator('.pair')).toContainText('Večernje trčanje');
+ await expect(panel).toHaveJSProperty('open',false);
  await trigger.press('Enter');
  await expect(action).toBeVisible();
  expect(requests).toEqual(['302 local','302 true','302 true','303 local']);
+});
+
+test('a queued route toggle cannot open the next pair or request its data',async({page})=>{
+ const {card}=await open(page);
+ const requests:string[]=[];
+ await page.route(routePath,route=>{
+  const params=new URL(route.request().url()).searchParams;
+  requests.push(params.get('otherId')+' '+(params.get('wind')??'local'));
+  const missing={...segment,comparable:false,first:{...firstPart,head:null}};
+  return route.fulfill({json:{...ready,otherId:'303',segments:[missing]}});
+ });
+ const panel=card.locator('.route-match');
+ // Change B in the same task as opening the old disclosure, before its native toggle.
+ await card.getByRole('combobox',{name:'Usporedi s trčanjem B'}).evaluate((select:HTMLSelectElement)=>{
+  const summary=select.closest('.duel')!.querySelector<HTMLElement>('.route-match > summary')!;
+  summary.click();
+  select.value='303';
+  select.dispatchEvent(new Event('change',{bubbles:true}));
+ });
+ await expect(card.locator('.pair')).toContainText('Večernje trčanje');
+ await expect(panel).toHaveJSProperty('open',false);
+ expect(requests).toEqual([]);
+ await panel.locator(':scope > summary').tap();
+ await expect(panel.getByRole('button',{name:'Provjeri vjetar na dionicama'})).toBeVisible();
+ expect(requests).toEqual(['303 local']);
 });
 
 test('switching pairs drops stale route data, rejects mismatches and never substitutes ordinal splits',async({page})=>{

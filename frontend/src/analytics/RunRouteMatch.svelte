@@ -46,6 +46,12 @@
  // This instance belongs to one validated pair. Reopening its disclosure reuses the result.
  let request:AbortController|undefined;
  onDestroy(()=>request?.abort());
+ function toggle(panel:HTMLDetailsElement){
+  // A queued toggle from a detached pair must not reopen the next pair.
+  if(!panel.isConnected)return;
+  open=panel.open;
+  if(open&&!request)void load();
+ }
  async function load(checkWind=false){
   if(checkWind&&wind==='pending')return;
   const pair=query,ctrl=new AbortController();
@@ -74,7 +80,7 @@
  }
 </script>
 
-<details class="route-match" bind:open ontoggle={event=>{if(event.currentTarget.open&&!request)void load()}}>
+<details class="route-match" {open} ontoggle={event=>toggle(event.currentTarget)}>
  <summary>Isti dijelovi rute</summary>
  <RunReturn/>
  <small>Prema GPS zapisu tražimo barem 1 km u istom smjeru. Procjena može zamijeniti bliske paralelne staze. Udaljenosti su od početka svakog trčanja.</small>

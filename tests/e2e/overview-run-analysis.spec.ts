@@ -25,7 +25,7 @@ async function analysisApi(page:Page, date:string, runs:Record<string,unknown>[]
 test('Overview opens the chosen second run in Analysis on the first click and changes selection on a cached return', async ({page}) => {
   const date = '2026-10-31';
   await page.clock.setFixedTime(new Date(date+'T15:00:00Z'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   const errors:string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   const data = dashboardPayload(date);
@@ -62,10 +62,14 @@ test('Overview opens the chosen second run in Analysis on the first click and ch
   await expect(page).toHaveURL(/#run-analysis$/);
   const selected = page.locator('#run-analysis').getByRole('combobox',{name:'Odaberi trčanje'});
   await expect(selected).toHaveValue('1004');
-  const rating=page.locator('#run-analysis .run-details').first();
+  const rating=page.locator('#run-analysis .workout .numbers');
+  const context=page.locator('#run-analysis .workout .run-details');
   await expect(rating).toContainText('7/10');
-  await expect(rating).toContainText('Snažno');
-  await expect(rating).not.toContainText('ručno');
+  await expect(rating).toContainText('Garmin');
+  await expect(rating).not.toContainText(/ručno/i);
+  await expect(context).toContainText('Snažno');
+  await expect(context).not.toContainText(/ručno/i);
+  await expect(context).not.toContainText('7/10');
   await expect(page.locator('#date')).toHaveValue(date);
   await expect.poll(() => conditions.at(-1)).toBe('1004');
   expect(requested).toEqual([date]);
@@ -73,6 +77,7 @@ test('Overview opens the chosen second run in Analysis on the first click and ch
   await page.goBack();
   await first.locator(analysis).click();
   await expect(selected).toHaveValue('1001');
+  await expect(rating).not.toContainText('7/10');
   await expect(page.locator('#run-analysis .run-details')).toHaveCount(0);
   expect(reviews).toEqual([]);
   await expect.poll(() => conditions.at(-1)).toBe('1001');
@@ -90,7 +95,7 @@ test('Overview opens the chosen second run in Analysis on the first click and ch
 
 test('Overview rest day opens the latest run on its own date without borrowing results from today', async ({page}) => {
   await page.clock.setFixedTime(new Date('2026-11-01T10:00:00Z'));
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   const date = '2026-10-31';
   const run = {id:'1004',type:'trail_running',isRun:true,date:date+'T18:00:00',
     name:'Večernje trčanje',distanceMeters:5800,paceSecondsPerKm:304,avgHeartRate:133};
