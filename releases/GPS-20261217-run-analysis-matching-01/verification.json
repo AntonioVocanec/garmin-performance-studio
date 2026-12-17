@@ -1,0 +1,57 @@
+{
+  "releaseId": "GPS-20261217-run-analysis-matching-01",
+  "verifiedAt": "2026-12-17T13:34:27.885953+01:00",
+  "filesPerOrigin": 190,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6910,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 52,
+  "previousRouteCount": 162,
+  "currentRouteCount": 163,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "preflight": {
+    "pythonPassed": 938,
+    "nodePassed": 43,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "build": "ok",
+    "playwright": {
+      "firstPass": 373,
+      "firstTotal": 378,
+      "firefoxEcgRepeated": 6,
+      "webkitReferencesAndSplitsRepeated": 7,
+      "integrationRepeated": 63,
+      "firstFailures": [
+        "Firefox ECG canvas 1366",
+        "WebKit run-reference 360, 390, 1440",
+        "WebKit run-splits keyboard"
+      ],
+      "note": "All five passed on repeat without code changes. Suites overlap."
+    }
+  },
+  "productionAssetTests": 63,
+  "productionTestScope": "Live frontend files, synthetic isolated API responses",
+  "databasePreservation": {
+    "checked": 53,
+    "changed": []
+  },
+  "apiAdded": [
+    "POST /api/analytics/run-archive/segments"
+  ],
+  "existingApiPathsUnchanged": 162,
+  "realPairsReadOnlyBeforeAndAfter": 6,
+  "actualGarminEffortSequencePairs": 2,
+  "limits": [
+    "No physical device or screen reader",
+    "No new remote Garmin sync. Segment retrieval tested with simulated responses."
+  ]
+}
