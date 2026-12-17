@@ -1,0 +1,288 @@
+{
+  "releaseId": "GPS-20261217-run-analysis-v2-01",
+  "verifiedAt": "2026-12-17T06:46:11.644381+01:00",
+  "filesPerOrigin": 189,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6705,
+  "backendRestart": true,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 52,
+  "previousRouteCount": 161,
+  "currentRouteCount": 161,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "databaseDuringActivation": {
+    "checked": 53,
+    "changed": []
+  },
+  "databaseAfterNavigation": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21,
+    "changedTables": [
+      "analytics_activity_coverage",
+      "analytics_activity_snapshots",
+      "health_fetches",
+      "health_observations",
+      "overview_plan_coverage",
+      "overview_plan_history",
+      "runna_plan"
+    ]
+  },
+  "api": {
+    "paths": 161,
+    "operations": 187,
+    "openapiSha256": "8de7f957eda74d53436a708def79c8fa789830b0bdeffe7db7ac09e0d6b21239"
+  },
+  "staticIds": 393,
+  "protectedPanels": 6,
+  "protectedRoots": 6,
+  "protectedNotes": 6,
+  "previousActivation": "95a267cdafdb1c7999e356c8c57c77c7eb21f547",
+  "protectedSourcesSha256": {
+    "RUNNING_ECONOMY.md": "8f28edb5a9bd57eefa9b79ad853f76f92677491c1026dac6f1c12b593d89dded",
+    "frontend/index.html": "b33f821df1e54cec7a765e90cce6cacfd6f3ab211696bea709a4405d6894324a",
+    "frontend/src/economy/Bands.svelte": "a28767e98ff69631f946b77caa076bdb281309c15fed9a114c7641e198b954d8",
+    "frontend/src/economy/Economy.svelte": "92c2c8730ff0ad0e40a06f271df0af8c3b58e977867f57a658a994644f0288a1",
+    "frontend/src/economy/Offline.svelte": "9c71843bbcc2c50ce9c86efe8067d38a03f134a3447e58b23e2cd821648641f7",
+    "frontend/src/economy/Personal.svelte": "040be7ef44646fa7471444acafbf60154302b53b66d3f5682f596ba4dc308cd8",
+    "frontend/src/economy/Preview.svelte": "c4d44dec6e09c7d1ea2cf37a2687c960daae67f06854cc9628de14443d8baa35",
+    "frontend/src/economy/ProfileEconomy.svelte": "099ac5ab72ad3012fdf88cf90b28d5c495663e029ca8d7eaa2fce4450505c3c5",
+    "frontend/src/economy/Summary.svelte": "7b0d55aa28a14ae0d27b2949993152f5f585f050dd2a2df938af0ad8a3b189c0",
+    "frontend/src/economy/Trend.svelte": "f7ec616a0354b8b97e433b7c014cc2a89165760c09fe14b190918f80ad0274f4",
+    "frontend/src/economy/format.ts": "b06bfead726d5f1dda0e49cd84e030d1236b35e862435a2a5497ac4019630e3d",
+    "frontend/src/economy/profile.ts": "36d4d59e2abb10a37a925c415817374c6caa7c3dfe1ba0c4b98420bf4c9388d1",
+    "frontend/src/legacy/dashboard.ts": "f5e289867235ec01ffc2929e386639371498cdf52737e92c5a22a294f176f98c",
+    "frontend/src/styles.css": "4beb08346504da028d95dd572ea34fa60edc9b4ba2b05d4d59b975218517efcf",
+    "scripts/build-economy-preview.mjs": "e542b7da1074348709f9117d530e672a61772ba7efe6a16c6d552007aada2220",
+    "tests/e2e/running-economy.spec.ts": "4c3991d70a1f5cd816c0d2dcfb12310000df58aad0ce11808c9e8e2389476e94",
+    "tests/economy-model.test.mjs": "d148a010718faf0c613ac936514214e87dd6a625db0da3e699871c7174105224",
+    "tests/economy-offline.test.mjs": "4e5d4d88c5544eec14d4684b1f6e31e951dd9f61cf1c65d4fb82433c94593d14",
+    "tests/test_running_economy.py": "61de850184b7078705c011d0e854c6aafc7acd3d419fd9cfdf3f51ee2f0294ae",
+    "TRAINING_READINESS.md": "ad63359d9de603c398f1b4db68e11fed33720b4d88ca6c26ea7f443e22d07547",
+    "frontend/src/readiness/Intelligence.svelte": "58b4c36476526760de21fe23a59b1536da6af68fa3b2b80ab6dd0b9867d461c9",
+    "frontend/src/readiness/LiveReadiness.svelte": "c0e8a302522d4e51bb661fb5ee4134fa7b06f53637914af0be2809e8daf3c84a",
+    "frontend/src/readiness/Research.svelte": "b6cfc94f2259c1307e41b95511f377d7d57e67d48562ac566e82c6818a2d95d2",
+    "frontend/src/readiness/TrainingReadiness.svelte": "1ce6e4ac9fcf4572470d45cc63dcfe9a5179695bcbe64ab76da9ccf418c947bb",
+    "frontend/src/readiness/intelligence.css": "da4aae75d62f912c14bd85e020f7fc9f184cdd0a2eb2bccf38ad99f3ccb90eee",
+    "frontend/src/readiness/readiness.css": "5e2578e8eaad37e5f5a27a7b0ed0849244dd2e76debe4afa9919cae979f859e0",
+    "frontend/src/readiness/research.css": "c2d9355ed330bf65d27b52552c91692b621751899da7ea52beda5e49389cea55",
+    "scripts/build-readiness-preview.mjs": "6f52f427d06035edd37b440de179cda58e5970e2938e4b922a339924701b4bfa",
+    "tests/e2e/training-readiness.spec.ts": "5e1e4420e5ed1e3c17a709805bd72eb032eff679ecf4d90c6f0117f613d53741",
+    "tests/test_readiness_context.py": "15263ad2608b8439f87f25e409d81495bbb9f114e98dde62f7b3132451b17ef5",
+    "PULSE_OX.md": "9cff46dff215d9bb33bf648bf66532a5c2e0b416903075e03b9703164aa49a74",
+    "frontend/src/pulseOx/Dashboard.svelte": "2d13b0e6089dfe92bd6eae0bea5c9a76c499648905c74d8ef17643b2304e8bc5",
+    "frontend/src/pulseOx/NightPlot.svelte": "1e0b3874cc1d37693d5da0165aecadf5755e81b0bda12e02c465e3d3081c7438",
+    "frontend/src/pulseOx/Personal.svelte": "44d3c77e4d948485a3977c7b893d8270465df358f7d62c1f41465b8baaa18eef",
+    "frontend/src/pulseOx/Plot.svelte": "ee29fed2cbccf91a91ff989366193874901b703a8c982c1a3b0277999da49ca2",
+    "frontend/src/pulseOx/Preview.svelte": "bf1ca8749d49b744a9c02d14711cf2e972b29cfe7ed8c5c01545753e0f8c38ef",
+    "frontend/src/pulseOx/Report.svelte": "8abc8c263dfe46c1762a2ee57b5408c44278eeb13c32cbe5169f5b54f07d0710",
+    "frontend/src/pulseOx/Views.svelte": "37292d626b0e9b810cae44f1981799ab4edf2796ff481df14e3f8a596c64e8f0",
+    "frontend/src/pulseOx/model.ts": "7a74ad9cd04bfa07b7f0ac006cdb62afad32d7f4df08c10673484c04174205f2",
+    "tests/e2e/pulse-ox.spec.ts": "e34fe356fd4dca9ed68b673c7ee8ea5c4fe5cc303a42d724827623c398a47663",
+    "tests/pulse-ox-model.test.mjs": "638a1988bc816e967e37dcebaa52fcdabe7716861525733bbe692d993c2fc3d1",
+    "HEALTH_STATUS.md": "09c81d5f458e75507771d6c731badf6b8ef89979326c93286cde1b069a66ebae",
+    "frontend/src/healthStatus/HealthStatus.svelte": "826a9b2fd8517593cfd9e4d1b9fac53f803a18ce7dfeca784e2d86e01eef36d6",
+    "frontend/src/healthStatus/History.svelte": "2a371a676762659366cc947af980201d752f2f252c11dfac56f0ac9e8105b2ae",
+    "frontend/src/healthStatus/demo.ts": "a64cd104a7510045d76a9407f6cce553ab70296794e3d2f35441598b7c48ff82",
+    "frontend/src/healthStatus/health.css": "21fbaecaebde3784a118f76cae01eb6af1c574ce0e3fa30273211a835c16c0d2",
+    "tests/e2e/health-status.spec.ts": "0b9a3dc0ee0571d9bd2e3a0b76b458bc277487f461b5cdfe7a76a1fa25924e90",
+    "HILL_SCORE.md": "73101390a138858213e15130afa7260db0e4bfa0a331f1170fd7e53a68694c89",
+    "frontend/src/analytics/HillLive.svelte": "269dbf9749f69d2d17660a211e6957c5557662b158bf205f8d85e635ee6ad334",
+    "frontend/src/analytics/HillPersonal.svelte": "4924c8cd998f1a9e74e23303e48da55a8890b8cb4279b541cde1a778d6b9135f",
+    "frontend/src/analytics/HillScore.svelte": "134cf8a2348f149110abf735d23325e4b63ec29777e6588b3fd92c80f330ad0c",
+    "frontend/src/analytics/HillTrend.svelte": "b3c0954bcaa0e6c093cd398760a4db545891752588a5d22d032b9c6d9280be0b",
+    "frontend/src/analytics/hill.css": "ae81acc40409f4d0032f2fd5c3d7d2e191ade2cfcfced7d94c436f91772e5a42",
+    "frontend/src/analytics/hillPersonal.css": "9eda5e6b2d1ba93accfd4b60cb21274b0efc781e40804c785b4b47bfe486aa65",
+    "frontend/src/hill-preview.ts": "118e6e7005b015f519597be0cca34990f3ca1770702d9f59cc424243590775b6",
+    "scripts/hill-preview.mjs": "c953903e909c398d7214fc70bc02241adf8ee92b027c51a00202ea5ca2d3b41a",
+    "tests/e2e/dashboard.spec.ts": "9b5e68d66337f7d578e9a4ca2eabf241791e6f4183bd0de4b1a7de19ceae62e8",
+    "tests/e2e/hill-score.spec.ts": "fe9190e64049cca4ad79e5d37b91b7b273a4b3f9696a2160de2f9fedfb0330cb",
+    "tests/hill-personal.test.mjs": "9a3ff18bd5c3b7330364e9923e39df1b789de0bbeced333acdeab112e7b303f6",
+    "tests/hill-preview.test.mjs": "9d4539cfd5e473f625e92308bc1dda85a057ca9d6776041df2b4bafb738381bc"
+  },
+  "sourceHashConvention": "SHA-256 LF",
+  "overlayTracked": false,
+  "previousLocalFilesPreserved": 23,
+  "sourceReview": {
+    "offlineFiles": 35,
+    "unchanged": 33,
+    "changed": [
+      "frontend/src/analytics/RunJourney.svelte",
+      "tests/e2e/run-purpose.spec.ts"
+    ]
+  },
+  "candidate": {
+    "loopback": {
+      "width": 1366,
+      "err": [],
+      "bad": [],
+      "writes": []
+    },
+    "tailscale": {
+      "width": 390,
+      "err": [],
+      "bad": [],
+      "writes": []
+    }
+  },
+  "production": {
+    "loopback": {
+      "width": 1366,
+      "err": [],
+      "bad": [],
+      "writes": []
+    },
+    "tailscale": {
+      "width": 390,
+      "err": [],
+      "bad": [],
+      "writes": []
+    }
+  },
+  "pwaBefore": {
+    "loopback": {
+      "serviceWorker": true,
+      "navigations": 2,
+      "scriptAndStyleCount": 91,
+      "passes": 2,
+      "cacheMatches": true
+    },
+    "tailscale": {
+      "serviceWorker": true,
+      "navigations": 2,
+      "scriptAndStyleCount": 91,
+      "passes": 2,
+      "cacheMatches": true
+    }
+  },
+  "pwaAfter": {
+    "loopback": {
+      "serviceWorker": true,
+      "navigations": 2,
+      "scriptAndStyleCount": 91,
+      "passes": 2,
+      "cacheMatches": true
+    },
+    "tailscale": {
+      "serviceWorker": true,
+      "navigations": 2,
+      "scriptAndStyleCount": 91,
+      "passes": 2,
+      "cacheMatches": true
+    }
+  },
+  "liveSections": {
+    "origins": 2,
+    "identityAndLocalDate": true,
+    "allKilometres": true,
+    "finalQuarter": true,
+    "customRange": true,
+    "displayMatches": true
+  },
+  "numeric": {
+    "realRuns": 11,
+    "completeTraces": 11,
+    "requestedWindows": 110,
+    "measured": 109,
+    "insufficientTime": 1,
+    "betweenSamples": 88,
+    "windowsWithStops": 12,
+    "tracksWithStops": 4,
+    "tracksWithPauses": 2,
+    "naturalMissingPulseInRequestedWindows": 0,
+    "additionalFullKm": 118,
+    "wholeRuns": 11,
+    "checksPerDistanceDefinition": 5355,
+    "independentTolerance": 1e-06,
+    "maximumAbsoluteBpmError": 5.684341886080802e-14,
+    "maximumAbsolutePaceSecondsPerKmError": 5.684341886080802e-14,
+    "maximumRoundedBpmError": 0,
+    "maximumRoundedPaceError": 0,
+    "apiAndDisplayChecks": 261,
+    "apiAndDisplayMeasured": 252,
+    "apiBelowMinimumTailLength": 9,
+    "formulaChanges": false,
+    "thresholdChanges": false
+  },
+  "qa": {
+    "python": 908,
+    "node": 43,
+    "svelteErrors": 0,
+    "svelteWarnings": 0,
+    "matchingBuildFiles": 189,
+    "rayonThreads": 4,
+    "chromiumSixTools": 174,
+    "firefoxAndWebKitPurposeAndPulseOx": 98,
+    "analyticsChromium": 12,
+    "overviewIsolated": 13,
+    "additionalChromium": {
+      "passed": 54,
+      "existingFailures": 3,
+      "skipped": 1
+    },
+    "pairedLegacy": {
+      "total": 33,
+      "baselineFailures": 30,
+      "initialCandidateFailures": 31,
+      "updatedDatedSleepAssertionPassed": true
+    },
+    "webkitNutrition": {
+      "withSW": {
+        "baselinePassed": 4,
+        "baselineFailed": 2,
+        "candidatePassed": 4,
+        "candidateFailed": 2
+      },
+      "blockedSW": {
+        "baselinePassed": 6,
+        "candidatePassed": 6
+      },
+      "controlledRealServerPassed": 1
+    },
+    "QA1": {
+      "synthetic": 812,
+      "edgesBefore": 12,
+      "edgesAfter": 15
+    },
+    "QA2": {
+      "firstPass": 22,
+      "initialTotal": 24,
+      "targetedRerunPassed": 2,
+      "exportRestore": 123,
+      "pulseOx": 72,
+      "transitionSequences": 5,
+      "viewportBrowserPairs": 9
+    },
+    "QA3": {
+      "scenarios": 18,
+      "layoutChecks": 135,
+      "keyboardChecks": 27,
+      "widths": [
+        320,
+        375,
+        390,
+        430,
+        768,
+        1024,
+        1366,
+        1440,
+        1920
+      ]
+    },
+    "QA4": {
+      "cumulativeSources": 60,
+      "hotfixSources": 2,
+      "pwaBrowserEngines": 3,
+      "cacheAssetsPerEngine": 89
+    }
+  },
+  "commonRedesignIncluded": false
+}
