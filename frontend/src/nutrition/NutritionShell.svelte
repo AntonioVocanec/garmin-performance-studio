@@ -583,12 +583,11 @@
      openLinkedMeal({recipe:saved});
    }else await load();
  }
- async function confirmDiary(){
+ async function confirmDiary(trigger:HTMLButtonElement){
    if(!diary||diary.date!==date||busy||loading)return;
    const day=date, complete=!diary.complete, revision=contextRevision;
    const supplementPlan=complete ? diary.supplementCompletion?.token : undefined;
    let stalePlan=false;
-   const trigger=document.activeElement instanceof HTMLElement?document.activeElement:null;
    let summary:DiaryCompletionSummary|undefined;
    await action(()=>api<Diary & {completionSummary?:DiaryCompletionSummary}>(`/diary/days/${day}`,'PUT',{complete,supplementPlan}),{
      apply:result=>{summary=result?.completionSummary},

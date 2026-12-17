@@ -7,7 +7,7 @@
   import {amount,macroRows,percentage} from '../lib/energyBalance';
 
   let {diary:original, mealLabels, energy, energyPending, busy, actions, oncomplete}: {
-    diary: Diary; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean; actions: Snippet; oncomplete: () => void;
+    diary: Diary; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean; actions: Snippet; oncomplete: (trigger:HTMLButtonElement) => void;
   } = $props();
   const diary = $derived(original.recorded ? {...original,...original.recorded,entries:original.entries.filter(entry=>!entry.plan)} : original);
   const target = $derived(amount(diary.targets.calories));
@@ -119,7 +119,7 @@
       {/if}
     </details>
   </section>
-  <button type="button" class="completion" role="switch" aria-checked={diary.complete} disabled={busy} onclick={oncomplete}
+  <button type="button" class="completion" role="switch" aria-checked={diary.complete} disabled={busy} onclick={e=>oncomplete(e.currentTarget)}
     aria-describedby={diary.supplementCompletion?.count||diary.supplementCompletion?.manual?'supplement-completion-note':undefined}>
     {diary.complete?'Dnevnik je potpun':'Dnevnik je otvoren'} <span class="switch" aria-hidden="true"></span>
   </button>

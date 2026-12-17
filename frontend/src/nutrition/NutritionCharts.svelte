@@ -3,7 +3,7 @@
  import {onMount,onDestroy,tick} from 'svelte';
  import {fmt,nutritionApi,type Energy,type WeightGoal,type Diary} from '../lib/nutritionApi';
  import {averageEnergy,dailyEnergy,groupTrendDays,nutrientStatus,nutrientSummary,summarizeEnergy,visibleMetrics,isMicro,unitFor,type Grouping,type TrendMetricKey} from '../lib/nutritionTrends';
- import {weekSummary,energySummary as energyStats} from '../lib/energyWeek';
+ import {dailyGap,weekSummary,energySummary as energyStats} from '../lib/energyWeek';
  import {display} from '../lib/energyBalance';
  import TrendComparison from './TrendComparison.svelte';
  import {closed,diaryCarbs,type DiaryDay} from '../lib/trendComparison';
@@ -191,16 +191,9 @@
        intakeKey:'intake',targetKey:'comparableExpenditure',aboveColor:'#ff9c9c',aboveLabel:'Iznad potrošnje',
      }}:{})});
  });
- function energySummary(average:number|null,kind:'balance'|'budget'){
-   if(average===null)return 'Nema dovoljno podataka';
-   if(Math.round(Math.abs(average))===0)return kind==='balance'?'Unos i potrošnja su približno jednaki':'Unos je približno na cilju';
-   const label=kind==='balance'?(average<0?'manje od potrošnje':'više od potrošnje'):(average<0?'ispod cilja':'iznad cilja');
-   return fmt(Math.abs(average),0)+' kcal '+label+' dnevno';
- }
-
  let detail=$state(''),selected=$state(''),fromSwap=$state(false);
  const stats=$derived(energyStats(energyPoints));
- const goalPoints=$derived(energyPoints.filter(d=>d.intake!==null&&d.goal!==null));
+ const goalPoints=$derived(energyPoints.filter(d=>d.intake!==null&&d.goal!==null&&d.goal>0));
  const avgGoal=$derived(goalPoints.length?goalPoints.reduce((a,d)=>a+d.goal!,0)/goalPoints.length:null);
  const count=$derived(all.filter(d=>closed(d,today)).length);
  const focus=$derived(days.find(d=>d.date===selected)??(confirmed||omitted===date?days.at(-1):days.find(d=>d.date===date)));
@@ -275,7 +268,7 @@
  <article class="panel composition" aria-labelledby="tit">
    <div class="line title"><h3 id="tit">Energija i sastav prehrane</h3>
    <div class="segments filter" role="group" aria-label="Obuhvat">
-    <button disabled={!count} aria-pressed={confirmed&&!!count} onclick={()=>setFilter(true)}>Potvrđeni · {count}</button>
+    <button disabled={!count} aria-pressed={confirmed&&!!count} onclick={()=>setFilter(true)}>Potvrđeni do jučer · {count}</button>
     <button aria-pressed={!confirmed||!count} onclick={()=>setFilter(false)}>Svi dani · {all.length}</button>
    </div></div>
    <div class="line mainrange">
@@ -290,16 +283,32 @@
    {:else if sourceDays===null}<p class="quiet" role="status">Učitavam dnevne zbrojeve…</p>
    {:else if !all.length}<p class="quiet">Nema zapisa za ovo razdoblje.</p>
    {:else}
-   <WeeklyEnergyTrend week={stats}/>
+   <WeeklyEnergyTrend week={stats} {today} {avgGoal} goalDays={goalPoints.length}/>
+   <div class="energy-results">
+     <div role="group" aria-labelledby="intake-goal-title">
+       <h5 id="intake-goal-title">Unos prema osobnom cilju</h5>
+       <strong>{dailyGap(budget.average,'budget')}</strong>
+       <p class="quiet">Potvrđeni dnevnici · {budget.available} / {days.length} dana{energyPoints.some(p=>p.date===today&&p.budget!==null)?' · uključujući danas':''}</p>
+     </div>
+     <div role="group" aria-labelledby="intake-expenditure-title">
+       <h5 id="intake-expenditure-title">Unos prema Garminovoj potrošnji</h5>
+       <strong>{dailyGap(balance.average,'balance')}</strong>
+       {#if stats.cumulative!==null}
+        <p>Ukupno <b>{display(Math.abs(stats.cumulative))} kcal</b>{stats.cumulative>0?' više od potrošnje':stats.cumulative<0?' manje od potrošnje':' razlike'}</p>
+       {/if}
+       <p class="quiet">Potvrđeni dani s konačnom potrošnjom · {balance.available} / {days.length} dana{days.some(d=>d.date===today)?' · bez današnjeg dana':''}</p>
+     </div>
+   </div>
    <div class="line kpi-foot">
-    <button class="stat-note" aria-expanded={detail==='basis'} onclick={()=>toggle('basis')}>Prosječni cilj <b>{fmt(avgGoal)} kcal</b><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v7M10 6v.2"/></svg></button>
+    <button class="stat-note" aria-expanded={detail==='basis'} onclick={()=>toggle('basis')}>Kako se računa? <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 9v7M10 6v.2"/></svg></button>
     <button class="text-btn" aria-expanded={detail==='compare'} onclick={()=>toggle('compare')}>{@render icon('compare')}Usporedi razdoblja {@render arrow(detail==='compare'?'up':'down')}</button>
    </div>
    {#if detail==='basis'}
     <div class="reveal compare">
      <h3>Kako se računa sažetak?</h3>
-     <p>Prosječni cilj uzima u obzir kalorijski cilj koji je vrijedio svakog dana s evidentiranim unosom. Za unos i potrošnju broje se dostupni dani.</p>
-     <p>Bilanca je razlika unosa i potrošnje. Zbrajaju se samo završeni dani s potvrđenim dnevnikom i poznatom potrošnjom. Procjena za tekući dan ostaje odvojena.</p>
+     <p>Dnevni prosjeci uključuju dostupne vrijednosti u odabiru. Osobni cilj je prosjek ciljeva koji su vrijedili na dane s evidentiranim unosom.</p>
+     <p>Za usporedbu s ciljem svaki dan oduzimamo tadašnji cilj od unosa. Usporedba za 7 dana odgovara sažetku pri zaključivanju za isti datum uz odabir „Svi dani” bez izostavljanja dana.</p>
+     <p>Za usporedbu s potrošnjom od unosa oduzimamo Garminovu konačnu potrošnju. Zbroj tih razlika dijelimo brojem usporedivih dana. Zaokružujemo tek rezultat.</p>
     </div>
    {/if}
    {#if detail==='compare'}
@@ -378,24 +387,6 @@
    {:else if expenditure?.status==='unavailable'}<p class="quiet">Garminova potrošnja trenutačno nije dostupna.</p>
    {:else if expenditure?.status==='partial'}<p class="quiet">Garminova potrošnja dostupna je za dio razdoblja.</p>{/if}
    <div class:weekly={periodIndex===0}><div id="nutrition-energy-chart"></div></div>
-   {#if periodIndex===0}
-    <p class="quiet chart-key">Prosjeci uključuju dostupne vrijednosti u odabiru. Zbroj bilanci i oznaka unosa iznad potrošnje obuhvaćaju samo potvrđene dane s konačnom potrošnjom.</p>
-   {/if}
-   <section class="energy-comparison" aria-labelledby="energy-comparison-title">
-   <h4 id="energy-comparison-title">Dnevni prosjek za potvrđene dane</h4>
-   <div class="nutrition-grid energy-results">
-     <div role="group" aria-labelledby="intake-goal-title">
-       <h5 id="intake-goal-title">Unos prema osobnom cilju</h5>
-       <strong>{energySummary(budget.average,'budget')}</strong>
-       <p class="quiet">Usporedba za {budget.available} / {days.length} dana</p>
-     </div>
-     <div role="group" aria-labelledby="intake-expenditure-title">
-       <h5 id="intake-expenditure-title">Unos prema Garminovoj potrošnji</h5>
-       <strong>{energySummary(balance.average,'balance')}</strong>
-       <p class="quiet">Usporedba za {balance.available} / {days.length} dana</p>
-     </div>
-   </div>
-   </section>
    <section id="zamjena">
     <details class="intelligence" id="nutrition-intelligence" bind:open={intelligenceOpen}>
      <summary>Planer obroka <small>Nutrition Intelligence · recepti i zamjene</small></summary>
@@ -439,7 +430,6 @@ button{min-height:44px;min-width:0;border:1px solid transparent;cursor:pointer;b
 .periods button{flex:1;white-space:nowrap;padding:4px 5px}
 .dates{margin-left:auto}
 .kpi-foot{font-size:.82rem;color:var(--muted);margin:3px 0 7px;gap:0 .5rem}
-.kpi-foot b{color:var(--text);font-weight:550}
 button.text-btn{color:var(--cyan);border-color:transparent;gap:6px;padding:3px 0;font-weight:570;font-size:.82rem}
 button.text-btn:hover{border-color:transparent;text-decoration:underline;background:transparent}
 .text-btn svg{width:16px}
@@ -466,12 +456,13 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 .chart-heading{padding-top:1rem;border-top:1px solid var(--line);margin:1rem 0 .85rem}
 .chart-heading h3{font-size:1.13rem}
 .chart-heading span{font-size:.83rem;color:var(--muted)}
-.energy-comparison{border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
-.energy-results{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin-top:14px}
+.energy-results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
 .energy-results>div{padding-left:12px;border-left:3px solid var(--cyan)}
 .energy-results>div+div{border-color:var(--mint)}
 .energy-results h5{font-size:.89rem;color:var(--muted);margin-bottom:3px}
-.energy-results strong{font-size:1.05rem}
+.energy-results strong{font-size:1rem}
+.energy-results p{font-size:var(--text-caption);margin:2px 0 0}
+.energy-results>div{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 @container(max-width:50rem){
  .mainrange{gap:6px}.dates{font-size:.79rem}
  .periods button{font-size:.8rem}
@@ -533,7 +524,6 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 .trends button:focus-visible,.datepick label:focus-within{outline:2px solid var(--cyan);outline-offset:2px}
 .shortcut,.stat-note{display:inline-flex;align-items:center;gap:6px;color:var(--cyan);padding:2px}
 .stat-note{color:var(--muted)}
-.stat-note b{color:var(--text)}
 .contexts .reveal{margin:0;grid-column:1/-1;min-width:0}
 .context[aria-expanded=true]{grid-row:1}
 .contexts .context{grid-row:1}
@@ -544,7 +534,7 @@ button.text-btn:hover{border-color:transparent;text-decoration:underline;backgro
 .mainrange .dates,.weight small,.chart-heading span{font-size:var(--text-caption);color:var(--muted)}
 .periods{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));flex:1}
 .context{width:100%}
-.chart-key{margin-top:.7rem}
+
 @container(max-width:46rem){.contexts .context{grid-row:auto}}
 @container(max-width:28rem){.pagebar{justify-content:center}.pagebar .datepick{width:100%;justify-content:space-between}.shortcut{order:2}.segments button{overflow-wrap:anywhere}}
  /* Keep all four kcal columns together. Date and diary status head each day. */

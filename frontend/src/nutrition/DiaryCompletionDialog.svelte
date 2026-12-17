@@ -1,20 +1,22 @@
 <script module lang="ts">
+ type Comparison={averageDelta:string|null;days:number;windowDays:number};
  export type DiaryCompletionSummary={
    date:string;streak:number;supplementsTaken?:number;supplementShortages?:number;
    week:{date:string;state:'complete'|'incomplete'|'upcoming'}[];
-   calories:{averageDelta:string|null;days:number;windowDays:number};
+   calories:Comparison;weeklyCalories?:Comparison;
  };
 </script>
 
 <script lang="ts">
  import {onMount} from 'svelte';
+ import {dailyGap} from '../lib/energyWeek';
  import {fmt} from '../lib/nutritionApi';
 
  let {summary,onclose}:{summary:DiaryCompletionSummary;onclose:()=>void}=$props();
  let dialog:HTMLDialogElement;
  const weekdays=['Pon','Uto','Sri','Čet','Pet','Sub','Ned'];
  const labels={complete:'potvrđen',incomplete:'nije potvrđen',upcoming:'nakon odabranog datuma'};
- const difference=$derived(summary.calories.averageDelta===null?null:Math.round(Number(summary.calories.averageDelta)));
+ const periods=$derived(summary.weeklyCalories?[summary.weeklyCalories,summary.calories]:[summary.calories]);
  onMount(()=>dialog.showModal());
 </script>
 
@@ -35,13 +37,15 @@
      </li>
    {/each}
  </ol>
- <p>Kalorijski cilj · zadnjih {summary.calories.windowDays} dana</p>
- {#if difference===null}
-   <p class="quiet">Prosjek još nije dostupan.</p>
- {:else}
-   <p>{difference===0?'U prosjeku si bio na cilju.':'Prosječno '+fmt(Math.abs(difference),0)+' kcal dnevno '+(difference>0?'iznad cilja.':'ispod cilja.')}</p>
-   <p class="quiet">Izračun iz {summary.calories.days} od {summary.calories.windowDays} dana.</p>
- {/if}
+ <h4>Unos prema osobnom cilju</h4>
+ {#each periods as period}
+   <div class="period">
+     <span>Zadnjih {period.windowDays} dana</span>
+     <strong>{dailyGap(period.averageDelta===null?null:Number(period.averageDelta),'budget')}</strong>
+     <small>{period.days} od {period.windowDays} dana za usporedbu</small>
+   </div>
+ {/each}
+ <p class="quiet">Računaju se potvrđeni dnevnici s poznatim unosom i ciljem. Planirani obroci se ne ubrajaju.</p>
  <button type="button" class="btn nutrition-primary" onclick={()=>dialog.close()}>Gotovo</button>
 </dialog>
 
@@ -54,5 +58,8 @@
  li[aria-current] {font-weight:750}
  li span:last-child {color:var(--muted)}
  li span.complete:last-child {color:var(--mint);font-weight:750}
+ .period{display:grid;gap:2px;margin:.65rem 0;font-variant-numeric:tabular-nums}
+ .period span,.period small,.quiet{font-size:var(--text-detail);color:var(--muted)}
+ .period:first-of-type span{color:var(--cyan)}
  .btn {min-height:44px}
 </style>

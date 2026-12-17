@@ -362,6 +362,29 @@ class NutritionTests(unittest.TestCase):
             self.assertEqual(diary['fiberInfo']['total'],2)
             self.assertEqual(self.service.trend_days(db,day,day,recorded_only=True)[0]['fiberInfo'],diary['fiberInfo'])
 
+    def test_completion_and_trends_compare_only_logged_energy_in_each_window(self):
+        day = self.service.today()
+        self.service.save_profile(Profile(effectiveDate=day-timedelta(days=29), calories=2000).model_dump())
+        for offset, kcal in [(0, 2300), (6, 2306), (7, 1000), (27, 0), (28, 9000), (4, 5000)]:
+            when = day-timedelta(days=offset)
+            self.service.log('kcal-'+str(offset), dict(kind='estimate',date=when,meal='breakfast',quantity=100,
+                sourceId=None,estimatedName='Sample',estimatedNutrients={'kcal':str(kcal)}))
+        for offset in (0, 1):
+            self.service.save_plan(dict(date=day-timedelta(days=offset),meal='dinner',
+                recipeVersionId=self.recipe['versionId'],portions='1',status='planned'))
+        with self.connection() as db:
+            for offset in (0, 1, 2, 6, 7, 27, 28):
+                db.execute('INSERT OR REPLACE INTO nutrition_diary_days VALUES (?,1)',(str(day-timedelta(days=offset)),))
+            report = self.service.diary_completion_summary(db, day)
+            self.assertEqual(report['weeklyCalories'], dict(windowDays=7, days=2, averageDelta='303'))
+            self.assertEqual(report['calories'], dict(windowDays=28, days=4, averageDelta='-598.5'))
+            trends = self.service.trend_days(db,day-timedelta(days=27),day,trend_details=True)
+            for summary in (report['weeklyCalories'],report['calories']):
+                totals = [d.get('recordedKcal',d['nutrients']['kcal']) for d in trends[-summary['windowDays']:] if d['complete']]
+                values = [Decimal(x)-2000 for x in totals if x is not None]
+                self.assertEqual(len(values),summary['days'])
+                self.assertEqual(sum(values)/len(values),Decimal(summary['averageDelta']))
+
     def test_fiber_complete_planned_and_recorded_have_separate_totals(self):
         day = self.service.today()
         recipe = self.fiber_recipe([8,3,2,0], portions=2)

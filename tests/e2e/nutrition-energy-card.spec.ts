@@ -115,7 +115,7 @@ for (const [width,kcal,target,remaining,caption] of [
   });
 }
 
-test('completed diary shows its streak, week and a 28-day average with historical goals', async({page,request,browserName})=>{
+test('completed diary shows its streak, week and both averages with historical goals', async({page,request,browserName},info)=>{
   const [monday,tuesday,wednesday]=browserName==='firefox'
     ? ['2025-02-10','2025-02-11','2025-02-12']
     : ['2024-01-15','2024-01-16','2024-01-17'];
@@ -124,13 +124,14 @@ test('completed diary shows its streak, week and a 28-day average with historica
     expect(response.ok(),await response.text()).toBe(true);
     return (await response.json()).data;
   };
-  for(const [effectiveDate,calories] of [[monday,1000],[wednesday,1800]] as const){
+  const earlier=browserName==='firefox'?'2025-02-02':'2024-01-07';
+  for(const [effectiveDate,calories] of [[earlier,1000],[wednesday,1800]] as const){
     const profile=await api('GET','/profile');
     await api('PUT','/profile',{effectiveDate,calories,expectedVersion:profile.version});
   }
   const known=await api('POST','/foods',{name:'Probne kalorije '+crypto.randomUUID(),source:'Test',nutrients:{kcal:100}});
   const unknown=await api('POST','/foods',{name:'Bez energetskog podatka '+crypto.randomUUID(),source:'Test'});
-  for(const [date,sourceId,quantity] of [[monday,known.id,'1500'],[tuesday,unknown.id,'100'],[wednesday,known.id,'1400']]){
+  for(const [date,sourceId,quantity] of [[earlier,known.id,'229'],[monday,known.id,'1500'],[tuesday,unknown.id,'100'],[wednesday,known.id,'1906']]){
     await api('POST','/diary/entries',{date,meal:'lunch',kind:'food',sourceId,quantity,consumeInventory:false});
     if(date!==wednesday)await api('PUT','/diary/days/'+date,{complete:true});
   }
@@ -143,6 +144,8 @@ test('completed diary shows its streak, week and a 28-day average with historica
   const toggle=page.getByRole('switch',{name:/^Dnevnik je (otvoren|potpun)$/});
   const calendarStatus=page.locator('.nutrition-toolbar').getByText(/Dnevnik nije zaključen|Potvrđen dan/);
   await expect(toggle).not.toBeChecked();
+  await expect(page.locator('.donut').first()).toContainText('1.906');
+  await toggle.evaluate(element=>element.scrollIntoView({block:'center',behavior:'instant'}));
   await expect(calendarStatus).toHaveCount(0);
   await toggle.click();
   const summary=page.getByRole('dialog',{name:'Dnevnik je potpun'});
@@ -150,8 +153,14 @@ test('completed diary shows its streak, week and a 28-day average with historica
   await expect(summary.getByRole('listitem',{name:'Pon, potvrđen'})).toBeVisible();
   await expect(summary.getByRole('listitem',{name:'Sri, potvrđen'})).toHaveAttribute('aria-current','date');
   await expect(summary.getByRole('listitem',{name:'Čet, nakon odabranog datuma'})).toBeVisible();
-  await expect(summary).toContainText('Prosječno 50 kcal dnevno iznad cilja.');
-  await expect(summary).toContainText('Izračun iz 2 od 28 dana.');
+  await expect(summary.locator('.period')).toHaveCount(2);
+  for (const [i, length] of [7, 28].entries()) {
+    const row=summary.locator('.period').nth(i);
+    await expect(row).toContainText('Zadnjih '+length+' dana');
+    await expect(row).toContainText(i===0?'303 kcal iznad cilja dnevno':'55 kcal ispod cilja dnevno');
+    await expect(row).toContainText((i===0?2:3)+' od '+length+' dana');
+  }
+  await page.screenshot({path:info.outputPath('completion.png')});
   await summary.getByRole('button',{name:'Gotovo'}).click();
   await expect(toggle).toBeChecked();
   await expect(calendarStatus).toHaveCount(0);

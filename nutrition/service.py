@@ -990,23 +990,22 @@ class NutritionService:
             key = record['entry_date']
             calories_by_day.setdefault(key, []).append(json.loads(record['snapshot_json']).get('kcal'))
             targets[key] = json.loads(record['target']) if record['target'] else {}
-        for plan in self._diary_plans(db, start, day, active_only=True):
-            key = plan['entry_date']
-            if key in completed:
-                calories_by_day.setdefault(key, []).append(plan['nutrients']['kcal'])
-                if key not in targets:
-                    period = db.execute('SELECT data_json FROM nutrition_target_periods WHERE effective_date<=? '
-                                        'ORDER BY effective_date DESC LIMIT 1', (key,)).fetchone()
-                    targets[key] = json.loads(period[0]) if period else {}
-        deviations = []
+        # Match trend_details: only recorded food contributes, even on a confirmed day.
+        deviations = {}
         resolved = self.resolve_targets(db, targets, garmin)
         for key, calories in calories_by_day.items():
             target = resolved[key].get('calories')
             if target is not None and Decimal(str(target)) > 0 and all(value is not None for value in calories):
-                deviations.append(sum(Decimal(str(value)) for value in calories) - Decimal(str(target)))
-        average = text(sum(deviations) / len(deviations)) if deviations else None
+                deviations[key] = sum(Decimal(str(value)) for value in calories) - Decimal(str(target))
+
+        def comparison(window):
+            first = date.fromordinal(max(1, day.toordinal() - window + 1)).isoformat()
+            values = [value for key, value in deviations.items() if key >= first]
+            return {'averageDelta': text(sum(values) / len(values)) if values else None,
+                    'days': len(values), 'windowDays': window}
+
         return {'date':day.isoformat(), 'streak':streak, 'week':week,
-                'calories':{'averageDelta':average, 'days':len(deviations), 'windowDays':28}}
+                'calories':comparison(28), 'weeklyCalories':comparison(7)}
 
     def _diary_plans(self, db, start, end, *, active_only=False, meal=None):
         # A plan keeps its original identity for shopping and versioned updates.
@@ -1133,7 +1132,7 @@ class NutritionService:
             if info['knownSum'] is not None and not info['partial']:
                 summary['nutrients']['fiber'] = info['knownSum']
             count = logged_counts.get(day, 0)
-            if count != len(entries):
+            if count != len(entries) or (trend_details and not count):
                 summary['recordedKcal'] = total(entries[:count])['kcal'] if count else None
             known = {'fiber': info['knownSum']} if info['partial'] else {}
             for key in (('protein', 'fat', 'addedSugars') if trend_details else ()) + ('carbs', 'sugars', 'saturatedFat'):
