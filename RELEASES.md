@@ -227,3 +227,7 @@ Budući obroci uređuju se u dnevniku. Postojeći planovi doprinose sažetku dan
 ## GPS-20261217-running-economy-v2-02
 
 17. prosinca 2026. · Running Economy V2 i sažetak u Trendovima · DEPLOYED & VERIFIED · `c399e716` · SQLite 21. [Prethodno izdanje Spremnosti](releases/GPS-20261217-readiness-v2-02/ACTIVATION.md) · [Aktivacija i povrat](releases/GPS-20261217-running-economy-v2-02/ACTIVATION.md) · [Manifest](releases/GPS-20261217-running-economy-v2-02/release-manifest.json) · [Provjere](releases/GPS-20261217-running-economy-v2-02/verification.json)
+
+## GPS-20261217-pulse-ox-layout-01
+
+17. prosinca 2026. · Pulse Ox Acclimation V1.2 · raspored Visinske prilagodbe · DEPLOYED & VERIFIED · `a62f664c` · SQLite 21. [Aktivacija i povrat](releases/GPS-20261217-pulse-ox-layout-01/ACTIVATION.md) · [Manifest](releases/GPS-20261217-pulse-ox-layout-01/release-manifest.json) · [Provjere](releases/GPS-20261217-pulse-ox-layout-01/verification.json)

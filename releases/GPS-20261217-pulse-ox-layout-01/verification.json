@@ -1,0 +1,248 @@
+{
+  "releaseId": "GPS-20261217-pulse-ox-layout-01",
+  "verifiedAt": "2026-12-17T06:24:00.309872+01:00",
+  "filesPerOrigin": 189,
+  "health": {
+    "loopback": "ok",
+    "tailscale": "ok"
+  },
+  "previousHashedAssetsRetained": 6653,
+  "backendRestart": false,
+  "schemaChange": false,
+  "priorOnlyAssetsVerifiedPerOrigin": 52,
+  "previousRouteCount": 161,
+  "currentRouteCount": 161,
+  "routeValidation": "ok",
+  "database": {
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0,
+    "version": 21
+  },
+  "activationTableComparison": {
+    "checked": 53,
+    "changed": []
+  },
+  "afterNavigation": {
+    "checked": 53,
+    "changedCacheAndHistoryTables": [],
+    "unchangedNutritionTables": 31,
+    "integrityCheck": "ok",
+    "foreignKeyViolations": 0
+  },
+  "browser_before": {
+    "loopback": {
+      "width": 1366,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Health Status",
+        "Both V2 tools",
+        "Pulse personal",
+        "Pulse readings",
+        "Health after Pulse",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return",
+        "Pulse return",
+        "Overview after Pulse",
+        "Pulse direct reload",
+        "Pulse plot"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0,
+      "cardFits": false,
+      "nightAndDayContract": true,
+      "garminOK": true,
+      "runnaCalendarOK": true,
+      "runnaArchiveOK": true
+    },
+    "tailscale": {
+      "width": 390,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Health Status",
+        "Both V2 tools",
+        "Pulse personal",
+        "Pulse readings",
+        "Health after Pulse",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return",
+        "Pulse return",
+        "Overview after Pulse",
+        "Pulse direct reload",
+        "Pulse plot"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0,
+      "cardFits": true,
+      "nightAndDayContract": true,
+      "garminOK": true,
+      "runnaCalendarOK": true,
+      "runnaArchiveOK": true
+    }
+  },
+  "browser_after": {
+    "loopback": {
+      "width": 1366,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Health Status",
+        "Both V2 tools",
+        "Pulse personal",
+        "Pulse readings",
+        "Health after Pulse",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return",
+        "Pulse return",
+        "Overview after Pulse",
+        "Pulse direct reload",
+        "Pulse plot"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0,
+      "cardFits": true,
+      "nightAndDayContract": true,
+      "garminOK": true,
+      "runnaCalendarOK": true,
+      "runnaArchiveOK": true
+    },
+    "tailscale": {
+      "width": 390,
+      "steps": [
+        "Hill direct",
+        "Measure",
+        "Personal profile",
+        "Health Status",
+        "Both V2 tools",
+        "Pulse personal",
+        "Pulse readings",
+        "Health after Pulse",
+        "Hill return",
+        "Overview V1",
+        "Hill selection",
+        "Health return",
+        "running-economy",
+        "training-readiness",
+        "run-analysis",
+        "Laboratory",
+        "Nutrition V6",
+        "Overview return",
+        "Pulse return",
+        "Overview after Pulse",
+        "Pulse direct reload",
+        "Pulse plot"
+      ],
+      "pageErrors": 0,
+      "blockedWrites": 0,
+      "errors": 0,
+      "overflow": 0,
+      "cardFits": true,
+      "nightAndDayContract": true,
+      "garminOK": true,
+      "runnaCalendarOK": true,
+      "runnaArchiveOK": true
+    }
+  },
+  "visualReview": {
+    "reviewers": 4,
+    "thresholdPercent": 80,
+    "betterThanPrevious": {
+      "A": 4,
+      "B": 4
+    },
+    "firstChoice": {
+      "A": 4,
+      "B": 0
+    },
+    "finalMatchesAAtWidths": [
+      320,
+      390,
+      768,
+      1366,
+      1920
+    ],
+    "syntheticScreenshots": true
+  },
+  "isolatedQA": {
+    "pythonPassed": 7,
+    "nodePassed": 15,
+    "pnpmCheck": "0 errors, 0 warnings",
+    "pnpmBuild": "passed",
+    "playwrightPassed": 210,
+    "playwrightByEngine": {
+      "chromium": {
+        "pulse-ox": 18,
+        "health-status": 20,
+        "hill-score": 15,
+        "training-readiness": 8,
+        "running-economy": 9
+      },
+      "firefox": {
+        "pulse-ox": 18,
+        "health-status": 20,
+        "hill-score": 15,
+        "training-readiness": 8,
+        "running-economy": 9
+      },
+      "webkit": {
+        "pulse-ox": 18,
+        "health-status": 20,
+        "hill-score": 15,
+        "training-readiness": 8,
+        "running-economy": 9
+      }
+    },
+    "summaryWidths": [
+      320,
+      390,
+      400,
+      768,
+      864,
+      1197,
+      1366,
+      1920
+    ]
+  },
+  "preserved": {
+    "hill": "c3ea24ad",
+    "health": "1b96fcee",
+    "nutritionV6": "d69ee5cd",
+    "pulseOx": "d13d7fcd",
+    "readiness": "03fe3840",
+    "runningEconomy": "35c83e37"
+  }
+}
