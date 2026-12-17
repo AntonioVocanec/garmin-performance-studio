@@ -118,7 +118,9 @@ test('separates active and resting energy from the full day projection across vi
   await expect(page.getByRole('button',{name:/Dnevna potrošnja/})).toContainText('≈ 2.406 kcal');
   await expect(current.locator('strong')).toHaveText('≈ 2.406 kcal');
   await expect(current.locator('.readings b')).toHaveText(['313 kcal','2.093 kcal']);
-  await expect(current.getByRole('region',{name:'Procjena za cijeli dan'})).toContainText('Garmin dosad · mirovanje 770 kcal · ukupno 1.083 kcal');
+  await expect(current.getByRole('region',{name:'Procjena za cijeli dan'})).toContainText('mirovanje za cijeli jučerašnji dan');
+  await expect(current).not.toContainText('770 kcal');
+  await expect(current).not.toContainText('1.083 kcal');
   await expect(current).toContainText('Unos prema procjeni za cijeli dan −265 kcal');
   await expect(current).not.toContainText('Potrošnja do zadnje sinkronizacije');
   await expect(page.getByText('Prosjek dnevno iz evidentiranih unosa.',{exact:false})).toHaveCount(0);
@@ -172,7 +174,7 @@ test('keeps zero, incomplete sources and a full day estimate separate',async({pa
   await openDaily(page);
   await expect(card(page).locator('strong')).toHaveText('≈ 2.000 kcal');
   await expect(card(page).locator('.readings b')).toHaveText(['0 kcal','2.000 kcal']);
-  await expect(card(page)).toContainText('Garmin dosad · mirovanje 760 kcal · ukupno 760 kcal');
+  await expect(card(page)).not.toContainText('760 kcal');
   await choose(page,B);
   await expect(card(page)).toContainText('Nedostupno');
   await expect(card(page).locator('strong')).toHaveText('— kcal');

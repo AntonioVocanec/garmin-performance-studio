@@ -31,8 +31,7 @@
  {/if}
  {#if estimate}
   <section class="forecast" aria-label="Procjena za cijeli dan">
-   <p>Računamo današnje aktivne kalorije i jučerašnje mirovanje za cijeli dan. Današnje mirovanje ulazi u sutrašnju procjenu kad Garmin pošalje konačan iznos.</p>
-   <p>Garmin dosad · mirovanje {fmt(rest)} kcal · ukupno {fmt(total)} kcal</p>
+   <p>Procjena uključuje današnje aktivne kalorije i mirovanje za cijeli jučerašnji dan.</p>
   </section>
  {/if}
  {#if diary?.date===date}
@@ -65,7 +64,6 @@
  .energy-split {height:6px;border-radius:6px;overflow:hidden}
  .energy-split div {background:var(--cyan);height:100%}
  .forecast {margin-top:1rem;border-radius:.75rem;padding:.8rem 1rem;background:color-mix(in srgb,var(--cyan) 6%,var(--surface))}
- .forecast p+p {margin-top:.35rem;color:var(--text)}
  .diary {margin-top:1rem;padding-top:.85rem;border-top:1px solid var(--line)}
  .diary p {gap:.25rem .5rem}
  .diary b {color:var(--text);font-size:.95rem;white-space:nowrap}
