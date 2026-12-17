@@ -6,6 +6,7 @@
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+#run-analysis-panel > summary strong{font-size:clamp(20px,2vw,26px);letter-spacing:-.03em}
 #run-analysis-panel > summary {
   font-size: clamp(1.15rem, 2vw, 1.45rem);
   letter-spacing: -.025em;
@@ -98,4 +99,76 @@
   #run-analysis-panel[open]>summary .quiet,#my-performance-panel[open]>summary .quiet{display:none}
   #run-analysis-panel .analysis{margin-top:.25rem}
   #my-performance-panel>summary strong{white-space:nowrap}
+}
+
+/* Local Overview V1 palette. Do not change other Training & Load modules. */
+#run-analysis-panel {
+  --bg:#0b141a;--surface:#10212b;--surface-hi:#142b36;--line:#304851;
+  --text:#f4fafc;--muted:#b0c6d0;--cyan:#85deff;--mint:#87e8cb;--violet:#c7b5ff;
+  --ra-card:linear-gradient(155deg,#10242e,#101e28 65%,#0e1e26);
+  --ra-pad:clamp(16px,1.55vw,24px);--ra-gap:clamp(12px,1.4vw,22px);
+  --text-detail:14px;color:var(--text);background:var(--bg);min-width:0;
+  padding:0;border:none;font-size:15px;line-height:1.48;container:run-view / inline-size;
+}
+#run-analysis-panel > summary strong{font-size:clamp(20px,2vw,26px);letter-spacing:-.03em}
+#run-analysis-panel > summary {padding:10px 0;min-height:44px}
+#run-analysis-root {min-width:0}
+#run-analysis-root .analysis {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ra-gap);margin:.6rem 0 0}
+#run-analysis-root .analysis > * {min-width:0;max-width:100%;box-sizing:border-box}
+#run-analysis-panel :is(button,input,summary,select,a,[tabindex]):focus-visible{outline:2px solid #85deff;outline-offset:2px}
+#run-analysis-root .analysis :is(select,input,button){max-width:100%;min-width:0}
+#run-analysis-root .analysis :is(button,summary){white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+#run-analysis-root .analysis :is(a,button,summary,select){touch-action:manipulation}
+#run-analysis-root .analysis :is(button,summary){min-height:44px}
+#run-analysis-root .analysis :is(.ra-card,aside[aria-label="Zajedničko tumačenje"]),
+#run-analysis-root .analysis > details {
+ border:1px solid var(--line);border-radius:21px;padding:var(--ra-pad);
+ background:var(--ra-card);margin:0;scroll-margin-top:16px;
+}
+#run-analysis-root .analysis > details:not([open]){padding-block:7px}
+#run-analysis-root .ra-card > h3{margin:0 0 12px;color:var(--text);font-size:20px;letter-spacing:-.03em}
+#run-analysis-root .ra-card > details{margin:0;border-top:1px solid var(--line);padding-block:5px}
+#run-analysis-root .ra-card > details > summary{color:var(--text);font-weight:620;align-content:center}
+#run-analysis-root .ra-card > details > summary:hover{color:var(--mint)}
+#run-analysis-root .scope {display:block;font-size:14px;color:var(--muted);margin:6px 0 0}
+#run-analysis-root .analysis .comparison-header h4{font-size:20px;letter-spacing:-.025em}
+#run-analysis-root .analysis .switch{margin:0;flex-wrap:wrap}
+@container run-view (min-width:880px){
+ #run-analysis-root .analysis:has(> .run-choice){grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ #run-analysis-root .analysis:has(> .run-choice)>*{grid-column:1/-1}
+ #run-analysis-root .analysis:has(> .run-choice)>.switch{grid-column:1;grid-row:1}
+ #run-analysis-root .analysis:has(> .run-choice)>.run-choice{grid-column:2;grid-row:1}
+ #run-analysis-root .analysis .run-choice select{width:100%;min-width:0;text-overflow:ellipsis}
+}
+#run-analysis-root .analysis .switch .picker{width:9.6rem}
+#run-analysis-root .analysis .switch .picker span{color:var(--mint);background:var(--surface)}
+#run-analysis-root .analysis .run-choice{margin:0}
+#run-analysis-root .analysis .performance{gap:12px}
+#run-analysis-root .performance button{border-radius:15px;padding:15px}
+#run-analysis-root .performance button[aria-pressed=true]{border-color:var(--mint);background:#87e8cb0d;box-shadow:none}
+#run-analysis-root .performance button[aria-pressed=true] span{color:var(--mint)}
+#run-analysis-root .performance button:not([aria-pressed=true]) span{color:var(--violet)}
+#run-analysis-root .analysis .display button{padding:6px 12px}
+#run-analysis-root .analysis .display button[aria-pressed=true]{background:#87e8cb1a;border-color:#87e8cb69;color:var(--mint);box-shadow:none}
+#run-analysis-root .analysis .story{padding:0;background:transparent;border:none}
+#run-analysis-root .analysis .story > strong{display:block;color:var(--text);font-size:clamp(20px,2.4cqi,26px);max-width:58ch;letter-spacing:-.028em;line-height:1.27}
+#run-analysis-root .analysis .story h5{font-size:15px;color:var(--mint);margin:16px 0 4px}
+#run-analysis-root .analysis .story h5:first-child{margin-top:5px}
+#run-analysis-root .analysis .story p{max-width:88ch}
+#run-analysis-root .analysis .story .caution{color:var(--muted);font-size:14px}
+#run-analysis-root .analysis .ra-index{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#run-analysis-root .analysis .ra-index button{font:inherit;font-size:14px;color:var(--mint);background:#112731;border:1px solid var(--line);border-radius:12px;padding:6px 12px}
+#run-analysis-root .analysis .ra-index button:hover{border-color:var(--mint)}
+#run-analysis-root .analysis .analysis-help a{display:flex;align-items:center;min-height:44px}
+#run-analysis-root .analysis table{max-width:100%}
+@container run-view (max-width:560px){
+ #run-analysis-root .analysis .performance{grid-template-columns:minmax(0,1fr)}
+ #run-analysis-root .analysis .switch select{flex:1 1 6rem;max-width:100%;text-overflow:ellipsis}
+ #run-analysis-root .analysis .switch .picker{width:8.2rem}
+ #run-analysis-panel > summary span.quiet{display:none}
+ #run-analysis-root .analysis .run-choice{gap:8px}
+ #run-analysis-root .analysis .run-choice select{width:100%;min-width:0;text-overflow:ellipsis}
+ #run-analysis-root .analysis .period {width:100%}
+ #run-analysis-root .analysis .ra-index{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #run-analysis-root .analysis .ra-index button{padding:6px}
 }

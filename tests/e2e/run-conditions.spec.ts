@@ -144,6 +144,9 @@ test('outdoor conditions load once before expansion and keep weather, route and 
   const km=region.getByRole('list',{name:'Uvjeti po kilometrima'}).getByRole('listitem');
   await expect(km).toHaveCount(3);
   await expect(region).toContainText('0,6 mm');
+  await expect(region.locator('dt').filter({hasText:'Vjetar na području'})).toHaveCount(0);
+  await expect(region).toContainText('Na ruti ga računamo prema smjeru kretanja');
+  await expect(region).toContainText('Vjetar na području · 12 km/h');
   await expect(region).toContainText('cijele sate');
   await expect(region).toContainText('0°');
   await expect(region.getByText('Zatišje').locator('..')).toContainText('50 m');
@@ -203,6 +206,24 @@ test('a short finish cannot win the wind headline and distance halves show pulse
   await expect(table.getByRole('row',{name:/Stajanje/}).getByRole('cell')).toHaveText(['10','0','−10']);
 });
 
+test('missing recovery and food name the missing data and link to the correct day',async({page})=>{
+  const {panel}=await openRuns(page,(route,id)=>route.fulfill({json:conditions(id)}));
+  await panel.getByText('San, opterećenje i promjena pulsa',{exact:true}).click();
+  const context=panel.locator('aside .context');
+  await expect(context).toContainText('San uoči trčanja · 31. 10. Nema mjerenja');
+  await expect(context).toContainText('Opterećenje dan prije · 30. 10. Nema mjerenja');
+  await expect(context).toContainText('Arhiva nije potpuna');
+  const factors=panel.locator('.evaluation');
+  await factors.getByText('Što je moglo utjecati?',{exact:true}).click();
+  await expect(factors).toContainText('U Garmin Connectu provjeri mjerenja za 31.10.2026.');
+  await expect(factors.locator('p.next')).toHaveCount(0);
+  const diary=factors.locator('a.diary-check');
+  await expect(diary).toHaveText('Otvori dnevnik za 30.10.2026. · dodaj unos UH i energije');
+  await diary.click();
+  await expect(page).toHaveURL(/#nutrition-diary$/);
+  await expect(page.locator('#date')).toHaveValue('2026-10-30');
+});
+
 test('a retry can recover weather before route wind, without treating missing data as calm',async({page})=>{
   let attempts=0;
   const {region,retry,summary}=await openRuns(page,(route,id)=>{
@@ -228,6 +249,7 @@ test('a retry can recover weather before route wind, without treating missing da
   await summary.click();
   await expect(region).toContainText('0 mm');
   await expect(region).toContainText('Nema zapisa smjera kretanja.');
+  await expect(region).toContainText('Regionalna procjena ne govori');
   await expect(region).toContainText('Vjetar nije poznat');
   await expect(region).not.toContainText('Zatišje');
   await expect(region).not.toContainText('U prsa');
@@ -384,7 +406,9 @@ test('dated pair reasons, independent periods, local feedback and anonymous prac
   await feedback.getByRole('button',{name:'Ukloni ocjenu'}).click();
   await expect(feedback).toContainText('Ocjena je uklonjena');
   const popup=page.waitForEvent('popup');
-  await feedback.getByRole('link',{name:/četiri primjera/}).click();
+  const help=page.locator('#run-analysis-panel .analysis-help');
+  await help.locator('summary').click();
+  await help.getByRole('link',{name:/četiri primjera/}).click();
   const quiz=await popup;
   await quiz.getByRole('checkbox').check();
   for(const n of [1,2,0,1])await quiz.getByRole('button').nth(n).click();

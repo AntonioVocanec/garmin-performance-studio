@@ -36,12 +36,30 @@ def priority(r):
     return (r.get('intent') or 'undecided') == 'undecided', not complete
 
 
+def connect_chart(core, key, params):
+    """Read the chart from the existing Connect session for this analysis only."""
+    def fetch():
+        if not core._external_reads.acquire(timeout=core.DASHBOARD_SOURCE_BUDGET):
+            return dict(ok=False, status=503)
+        try:
+            api = core._get_garmin_connect_client()
+            return dict(ok=True, data=api.get_activity_details(
+                key, maxchart=params['maxChartSize'], maxpoly=params['maxPolylineSize']))
+        except Exception as exc:
+            core._native_limit(exc)
+            return dict(ok=False, status=503)
+        finally:
+            core._external_reads.release()
+    return core.cached_call(f"run-connect-chart:{key}:{params['maxChartSize']}:{params['maxPolylineSize']}", fetch)
+
+
 class SectionReader:
     """Keep the reduced track briefly in this server process. Never return it to a client."""
 
-    def __init__(self, read, paths):
+    def __init__(self, read, paths, connect=None):
         self.read = read
         self.paths = paths
+        self.connect = connect
         self.cache = OrderedDict()
         self.lock = Lock()
         self.inflight = {}
@@ -58,9 +76,12 @@ class SectionReader:
             entry = self.cache.get(self.key(run))
             return entry[1] if entry else None
 
-    def _source(self, path, params, issues=None):
+    def _source(self, path, params, issues=None, chart_id=None):
         try:
             response = self.read(path, params)
+            if (chart_id and self.connect and isinstance(response, dict)
+                    and not response.get('ok') and response.get('status') == 404):
+                response = self.connect(chart_id, params)
         except (OSError, ValueError, OverflowError):
             return {}
         if issues is not None and isinstance(response,dict) and response.get('status')==429:
@@ -76,12 +97,12 @@ class SectionReader:
         if not summary or str(summary.get('activityId')) != run['id']:
             return {'legs':(), 'limited':bool(issues)}
         path, params = paths['chart']
-        chart = self._source(path, params,issues)
+        chart = self._source(path, params, issues, run['id'])
         if not chart or str(chart.get('activityId')) != run['id']:
             return {'legs':(), 'limited':bool(issues)}
         result = prepare_source(run, summary, chart)
         if chart.get('detailsAvailable') is not False and sum(x.meters for x in result['legs']) < .95*run['distanceMeters']:
-            geo = self._source(path, {**params, 'maxPolylineSize': 1200},issues)
+            geo = self._source(path, {**params, 'maxPolylineSize': 1200}, issues, run['id'])
             if geo:
                 result = prepare_source(run, summary, chart, geo)
         if issues:

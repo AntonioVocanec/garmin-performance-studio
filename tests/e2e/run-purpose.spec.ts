@@ -196,6 +196,7 @@ test('progression stays on demand, compares fixed dates, handles keyboard, quart
   const {panel}=await setup(page,{known:true});
   await page.setViewportSize({width:390,height:900});
   const summary=panel.locator('.journey > summary');
+  await expect(summary).toHaveText('Dionice u odnosu na ranija trčanja');
   const chart=panel.getByRole('region',{name:'Tijek trčanja po dionicama'});
   expect(calls).toHaveLength(0);
   await summary.click();
@@ -212,6 +213,14 @@ test('progression stays on demand, compares fixed dates, handles keyboard, quart
   await expect(chart.locator('.detail')).toContainText('5–10 km');
   await chart.getByRole('button',{name:'Zadnja četvrtina'}).click();
   await expect(chart.locator('.detail')).toContainText('15,375–20,5 km');
+  const back=chart.getByRole('button',{name:'Vrati na početak'});
+  await back.focus();
+  await page.keyboard.press('Enter');
+  await expect(chart.getByRole('button',{name:'Zadnja četvrtina'})).toBeFocused();
+  await expect(chart.getByLabel('Odaberi dio tijeka trčanja')).toHaveValue('0');
+  await page.keyboard.press('Enter');
+  await expect(back).toBeFocused();
+  await expect(chart.getByLabel('Odaberi dio tijeka trčanja')).toHaveValue('-1');
   await chart.getByRole('button',{name:'Tempo',exact:true}).click();
   await expect(chart.locator('.detail')).toContainText('5:19 min/km');
   await chart.getByRole('button',{name:'Vjetar',exact:true}).click();
@@ -997,6 +1006,7 @@ test('tier B is separate from direct matches and series flags sustained loss by 
  });
  const {panel}=await setup(page,{known:true,intervals:true});
  const s=panel.getByRole('region',{name:'Analiza intervala'});
+ await expect(s.locator('.quality summary')).toContainText('Kako su ponavljanja pratila zadani tempo?');
  await s.locator('.quality summary').click();
  await expect(s.locator('.quality')).toContainText('Usporavanje od #4');
  await expect(s.locator('.quality')).toContainText('Viši početni puls od #3');
@@ -1030,6 +1040,7 @@ test('interval progression distinguishes the task index from the lap and keeps k
  await expect(progression).toContainText('#5 (3. ponavljanje ovog zadatka)');
  await expect(progression).toContainText('Prva dva ponavljanja');
  await expect(progression).toContainText('4 bpm manji');
+ await expect(progression.locator('summary')).toHaveText('Ima li znakova porasta umora kroz seriju?');
  await progression.locator('summary').press('Enter');
  await expect(progression.getByText(/Zadnjih 2 prema prvih 2/)).toBeVisible();
  for(const width of [320,390,862]){

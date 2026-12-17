@@ -59,7 +59,7 @@
    <tbody>{#each data.work as w}<tr><th>#{w.number} {data.easy.includes(w.number)?'lakše':''}</th><td>{fmt(w.meters,0)}</td><td>{pace(w.pace)}</td><td>{pace(w.target)}</td><td>{fmt(w.startHR)} → {fmt(w.endHR)}</td><td>{w.rest!=null?fmt(w.rest)+' s / '+fmt(w.drop)+' bpm':'—'}</td></tr>{/each}</tbody>
   </table></div>
  {/if}
- <h4>Tijek trčanja</h4>
+ <h4>{archive?'Tijek trčanja':'Tijek ovog trčanja po kilometrima'}</h4>
  {#if f?.event}
   <p>Od {f.event.start}. do {f.event.end}. km · puls {diff(f.event.pulse)} bpm · tempo {diff(f.event.pace)} s/km.
    {f.structured?'Usporedba unutar istog bloka.':'Bez potvrđene strukture promjena može biti planirana.'}</p>

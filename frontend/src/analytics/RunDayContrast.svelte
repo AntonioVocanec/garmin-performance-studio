@@ -3,6 +3,7 @@
  import {untrack} from 'svelte';
  import RunInsights from './RunInsights.svelte';
  import RunEconomy from './RunEconomy.svelte';
+ import RunEnergyBalance from './RunEnergyBalance.svelte';
  import RunMass from './RunMass.svelte';
  import RunRecoveryWindow from './RunRecoveryWindow.svelte';
  import {runStory} from '../lib/runStory';
@@ -74,10 +75,22 @@
  <div class="yesterday story">
   <h5>Kako sam trčao?</h5>
   <strong>{story.headline||'Za usporedbu provjeri datum i podatke trčanja.'}</strong>
+  {#if story.trust && now.diary===prev.day && now.pulse!=null && now.pace!=null}
+   <div class="matched" aria-label="Jedan par trčanja">
+    {#each [now,prev] as r,i}
+     {@const sensor=i?facts?.previousSensor:facts?.sensor}
+     <div>
+      <span>{today?(i?'Jučer':'Danas'):short(r.day)}</span>
+      <b>{fmt(r.pulse)} bpm</b> {pace(r.pace)} min/km
+      {#if sensor && sensor.expected>0}<small>Mjerenja · {sensor.measured}/{sensor.expected} km</small>{/if}
+     </div>
+    {/each}
+   </div>
+  {/if}
   <h5>Što je bilo drukčije?</h5>
   {#if !story.course&&!story.timing&&!story.history}<p>Nemamo dodatnu pouzdanu usporedbu s ranijim trčanjima.</p>{/if}
   {#if story.course}<p>{story.course}</p>{/if}
-  {#if story.timing}<p class="timing">{story.timing}</p>{/if}
+  {#if story.timing}<p class="timing" hidden={!detailed&&!!story.course}>{story.timing}</p>{/if}
   {#if story.controls}<p hidden={!detailed}>{story.controls}</p>{/if}
   {#if story.history}<p class="reference" hidden={!detailed&&!!story.course&&!local.explanation?.conflict}>{story.history}</p>{/if}
   <h5>Što je moglo pridonijeti?</h5>
@@ -123,7 +136,7 @@
  <summary>Provjeri usporedbu i 3 dana prehrane<span aria-hidden="true"></span></summary>
  {#if prev}
   <b>Trčanja i uvjeti</b>
-  {#if facts}
+  {#if facts && !(story?.trust && now.diary===prev.day && now.pulse!=null && now.pace!=null)}
    <div class="versus">
     {#each [now,prev] as r}
      <span>{label(r.day)}</span><b>{value(r.pulse)} bpm</b><span>{pace(r.pace)} min/km</span><span>{fmt(r.km!,2)} km</span>
@@ -176,7 +189,7 @@
     {:else}<b>{value(m.carbs,' g UH')}</b> · {value(m.kcal,' kcal')}{/if}
     <small>{m.count===0?'Bez zabilježene aktivnosti':'Opterećenje · '+value(m.load)}</small>
     {#if spent!=null&&m.kcal!=null}
-     <small>Garmin · {fmt(spent,0)} kcal<br/>Razlika · {diff(m.kcal-spent,0)} kcal</small>
+     <small>Garmin · {fmt(spent,0)} kcal<RunEnergyBalance balance={m.kcal-spent} places={0}/></small>
     {:else if totals&&m.kcal!=null}<small>Potrošnja nije dostupna.</small>{/if}
    </div>
   </div>
@@ -187,13 +200,13 @@
  {#if prev}<p>Datumi {short(meals[0].day)} i {short(meals[1].day)} zajednički su trodnevnim razdobljima prije oba trčanja. Dnevnik obuhvaća cijeli dan.</p>{/if}
  {#if meals.some(m=>m.kcal!=null)}
   <button class="btn" onclick={compareEnergy} aria-disabled={loading}>{loading?'Dohvaćam potrošnju…':totals?'Ponovi usporedbu s Garminom':'Usporedi unos s potrošnjom'}</button>
-  {#if totals}<small role="status">{Object.keys(totals).length?'Razlika je unos umanjen za Garminovu procjenu ukupne potrošnje. Ne pokazuje zalihe glikogena.':'Nema dostupnih procjena potrošnje. Pokušaj ponovno.'}</small>{/if}
+  {#if totals}<small role="status">{Object.keys(totals).length?'Garmin procjenjuje ukupnu potrošnju. Manjak znači negativnu bilancu i pozitivan deficit. Iz toga ne možemo procijeniti zalihe glikogena.':'Nema dostupnih procjena potrošnje. Pokušaj ponovno.'}</small>{/if}
  {/if}
  {#if facts}<RunMass {local}/>{/if}
  <b>Što je s unosom dva i tri dana ranije?</b>
  <p>{#if lag.limited}Odabir neovisnih parova nije potvrđen. Rezultat ne prikazujemo.
  {:else if lag.delta==null}Odabrano je {lag.n} od 3 potrebna para. Još ne možemo procijeniti povezanost s pulsom.
- {:else}Uz veći raniji unos razlika pulsa je {diff(lag.delta)} bpm (medijan). Niži u {lag.lower}, viši u {lag.higher} od {lag.n} parova. To ne dokazuje odgođeni učinak.{/if}</p>
+ {:else}Puls uz veći unos UH − puls uz manji unos UH · {diff(lag.delta)} bpm (medijan). Niži u {lag.lower}, viši u {lag.higher} od {lag.n} parova. To ne dokazuje odgođeni učinak.{/if}</p>
  <small>Uspoređujemo ranija trčanja bez preklapanja dnevnika. Tražimo najveći broj neovisnih parova pa najmanje ukupno odstupanje. Zbroj UH dva i tri dana prije mora se razlikovati za barem 60 g i 15 % većeg unosa. Dan prije dopuštamo razliku do 30 g UH i 30 u opterećenju, a u tempu do 6 s/km.</small>
 </details>
 <style>
@@ -220,6 +233,17 @@
  .method>b{display:block;margin-top:.8rem}
  .yesterday h5{font-size:.87rem;font-weight:650;letter-spacing:normal;color:var(--cyan);margin:.85rem 0 .25rem;text-transform:none}
  .yesterday h5:first-child{margin-top:0}
+ .matched{display:flex;flex-wrap:wrap;gap:8px 26px;margin:12px 0;color:var(--muted);font-size:14px}
+ .matched div{padding:2px 0 2px 12px;border-left:3px solid var(--mint);line-height:1.55}
+ .matched div+div{border-color:var(--violet)}
+ .matched span{display:block;font-weight:600}
+ .matched b{color:var(--text);font-size:16px}
+ .matched small{margin:0;font-size:13px}
+ @container (max-width:430px){
+  .matched{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .matched div{padding-inline-start:7px;font-size:13px}
+  .matched b{display:block}
+ }
  .story p{margin:.22rem 0;text-wrap:pretty}
  .story .caution{color:var(--muted);font-size:.94rem}
  .yesterday,.method{container-type:inline-size}

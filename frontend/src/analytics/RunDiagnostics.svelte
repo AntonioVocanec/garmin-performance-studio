@@ -89,7 +89,7 @@
  }
  function quantity(day:string,v:N){
   const m=weight(day);
-  return v==null?'—':fmt(v)+' g'+(m?' · '+fmt(v/m.weightKg,2)+' g/kg':'');
+  return v==null?'—':fmt(v)+' g'+(m?' · '+fmt(v/m.weightKg,2)+' g/kg · vaganje '+dateText(m.date):'');
  }
  const view=$derived([run,...d.history]);
 </script>
@@ -151,7 +151,7 @@
    {pulse?'puls':'tempo'} je bio
    {#if Math.abs(usual.delta)<usual.threshold}<b>uobičajen</b> ({diff(usual.delta)} {unit})
    {:else}<b>{fmt(Math.abs(usual.delta))} {unit} {direction}</b> nego inače{/if}
-   {pulse?'pri sličnom tempu':'pri sličnom pulsu'}.
+   {pulse?'pri sličnom tempu':'pri sličnom pulsu'}. Medijan · {pulse?fmt(usual.center)+' bpm':pace(usual.center)+' min/km'}.
    {#if local.explanation.conflict}Tempo i puls daju različitu sliku. Uzrok nije jasan.{/if}
   </p>
  {/if}
@@ -177,6 +177,7 @@
    {#if !d.overview}<span class="caption">Ugljikohidrati (UH) dan prije · {fmt(run.carbs)} g{#if carbBaseline&&carbBaseline.n>=3}{' · '}obično {fmt(carbBaseline.center)} g prije sličnih trčanja{/if}</span>{/if}
    {#if pastPulse?.limited}Odabir parova za usporedbu ugljikohidrata i pulsa nije potvrđen.
    {:else if pastPulse?.delta!=null&&count>=3}
+    <span class="caption">Puls uz manji unos UH − puls uz veći unos UH · {diff(pastPulse.delta)} bpm · parova {count}</span>
     {#if pastPulse.pattern}
      <b>{pastPulse.pattern.level==='insufficient'?'Nedovoljno parova':pastPulse.pattern.level==='mixed'?'Nema dosljednog obrasca':pastPulse.pattern.level==='repeated'?'Ponavljajući osobni obrazac':'Mogući osobni obrazac'}</b>
      {#if pastPulse.pattern.sign}Uz manji unos UH puls je bio {pastPulse.pattern.sign>0?'viši':'niži'} u {pastPulse.pattern.supporting} od {count} parova. Uzrok nije potvrđen.
@@ -270,7 +271,7 @@
    {@const up=choice.pairs.filter(p=>p.delta>0).length}
    {@const down=choice.pairs.filter(p=>p.delta<0).length}
    <p>Uz manji unos · {outcome==='pulse'?'viši puls':outcome==='finish'?'veće usporavanje':'kasnija promjena'} {up} · {outcome==='pulse'?'niži puls':outcome==='finish'?'manje usporavanje':'ranija promjena'} {down} · jednako {choice.pairs.length-up-down}.</p>
-   <b>Uz niži unos · {diff(choice.delta)} {units[outcome]}</b> u odnosu na viši unos. Medijan razlika ne utvrđuje uzrok.
+   <b>Uz niži unos · {diff(choice.delta)} {units[outcome]}</b> u odnosu na viši unos. {outcomeName[outcome]} uz manji unos − {outcomeName[outcome].toLowerCase()} uz veći unos · parova {choice.pairs.length}. Medijan razlika ne utvrđuje uzrok.
   {/if}
   {#if outcome==='finish'}<p>Promjena završnog tempa prema početku istog zadatka traži najmanje četiri puna usporediva kilometra ili četiri jednaka radna ponavljanja.</p>
   {:else if outcome==='onset'}<p>Uspoređujemo samo datume s uočenom promjenom. Izostanak promjene ne znači početak na nuli.</p>{/if}

@@ -2,7 +2,7 @@
  import {untrack} from 'svelte';
  import {useNotes} from '../lib/runNotes.svelte';
  import {dateText,diff} from '../lib/runPerformance';
- import {changeLabel,factors,levels,maxWatches,watchId,type Watch} from '../lib/runMonitor.svelte';
+ import {changeLabel,factors,levels,pulseContrast,maxWatches,watchId,type Watch} from '../lib/runMonitor.svelte';
  let {choice,refresh}:{choice?:Watch;refresh?:number}=$props();
  const monitor=useNotes().monitor;
  const items=$derived(monitor.data?.items??[]);
@@ -86,7 +86,7 @@
      {#if change}<small class="update">{change}</small>{/if}
     </summary>
     {#if result.delta!=null&&result.level!=='limited'&&result.count!=null&&result.count>=3}
-     <p>Medijan razlika pulsa {factors[watch.key].when} · <strong>{diff(result.delta)} bpm</strong>. Povezanost ne dokazuje uzrok.</p>
+     <p>{pulseContrast[watch.key]} · medijan · <strong>{diff(result.delta)} bpm</strong>. Povezanost ne dokazuje uzrok.</p>
      {#if result.level==='stable'}<small>Smjer ostaje i kad izostavimo bilo koji pojedini par.</small>{/if}
     {/if}
     <p>Broj parova pri uključivanju · {item.initial??'nepotvrđeno'}. Pri zadnjoj provjeri · {result.count??'nepotvrđeno'}.</p>

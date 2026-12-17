@@ -8,7 +8,7 @@
 </script>
 <script lang="ts">
  import {watchFeelNames} from './WatchRating.svelte';
- let {run,compact=false}:{run:RunDetails;compact?:boolean}=$props();
+ let {run,compact=false,header=false}:{run:RunDetails;compact?:boolean;header?:boolean}=$props();
  const plan=$derived(run.plan);
  const review=$derived(run.review);
 </script>
@@ -21,7 +21,7 @@
   {:else if plan && !compact}
    <span>{plan.status==='missing'?'Nema Runna plana za ovaj datum.':plan.status==='unclassified'?'Runna · vrsta treninga nije prepoznata.':'Runna plan nije jednoznačno povezan s trčanjem.'}</span>
   {/if}
-  {#if review?.rpe!=null}<span>Napor <b>{review.rpe}/10</b> · {source(review.rpeSource)}</span>{/if}
+  {#if !header&&review?.rpe!=null}<span>Napor <b>{review.rpe}/10</b> · {source(review.rpeSource)}</span>{/if}
   {#if review?.feel!=null}<span>Osjećaj <b>{watchFeelNames[review.feel]}</b> · {source(review.feelSource)}</span>{/if}
   {#if !compact && review?.rpe==null && review?.feel==null}<span>Osvrt nije evidentiran.</span>{/if}
  </div>

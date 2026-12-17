@@ -191,6 +191,7 @@
   </select>
   {#if !checked||more||priorOnly}<button class="btn" disabled={loading} onclick={search}>{loading?'Provjeravam…':!checked?'Provjeri UH na istom ponavljanju':priorOnly?'Provjeri sve ranije serije':'Uključi još serija'}</button>{/if}
  </div>
+ <small>Razdoblje za UH dijele zaključak o intervalima i osobna povijest ponavljanja.</small>
  {#if checked}
   <details class="common">
    <summary>UH i izvedba · #{lap.number} · {fuel.included.length} ranijih datuma</summary>
@@ -205,7 +206,7 @@
       {/if}
      {/each}
     </div>
-    <small>Tempo u min/km, puls u bpm. Ranije vrijednosti su medijani. {fuel.short?'Δ označava razliku prikazanih vrijednosti.':''}</small>
+    <small>Tempo u min/km, puls u bpm. Ranije vrijednosti su medijani. {fuel.short?'Δ 30 s = puls nakon 30 s − puls na početku.':''}</small>
    {/if}
    {#if fuel.groups.length}
     {#each fuel.groups as g,i}

@@ -1,6 +1,7 @@
 <script lang="ts">
  import {useNotes} from '../lib/runNotes.svelte';
  const notes=useNotes();
+ import RunEnergyBalance from './RunEnergyBalance.svelte';
  import RunIsolatedDays,{type DayContext} from './RunIsolatedDays.svelte';
  import RunRepeatReference,{intervalText,type Repeats} from './RunRepeatReference.svelte';
  import RunReturn from './RunReturn.svelte';
@@ -94,7 +95,7 @@
   if(!report||!period)return;
   const selected=period.carbsPairs;
   const trend=selected.limited?'Odabir parova nije potvrđen.':selected.n>=3&&selected.delta!=null?
-   'Medijan razlika pulsa uz veći unos UH · '+diff(selected.delta)+' bpm ('+selected.n+' parova). Povezanost ne dokazuje uzrok.':
+   'Puls uz veći unos UH − puls uz manji unos UH · medijan '+diff(selected.delta)+' bpm. Broj parova · '+selected.n+'. Povezanost ne dokazuje uzrok.':
    'Za usporedbu pulsa uz veći unos UH imamo '+selected.n+' od 3 potrebna para.';
   onInsight(insight(report)+(days===1&&notes.carbs?'':' '+(days===1?'Dan prije':'Ukupno za '+days+' dana prije trčanja')+' · '+trend));
  });
@@ -126,6 +127,7 @@
 {#snippet comparison(summary:Pairs,label:string,unit:string)}
  <div class="comparison">
   <b>{label} · broj parova {summary.n}</b>
+  {#if summary.n&&!summary.limited}<small>Puls uz veći unos − puls uz manji unos.</small>{/if}
   {#if summary.limited}
    <p>Odabir parova nije potvrđen.</p>
   {:else if summary.delta==null||summary.n<3}
@@ -137,11 +139,11 @@
   {#if summary.pairs.length}
    <details>
     <summary>Trčanja u parovima · {label}</summary>
-    {#each summary.pairs as pair}
+    {#each summary.pairs as pair,i}
      <div class="pair">
-      <span>{dateText(pair.low)} · {fmt(pair.lowIntake)} {unit} · {fmt(pair.lowPulse)} bpm</span>
-      <span>{dateText(pair.high)} · {fmt(pair.highIntake)} {unit} · {fmt(pair.highPulse)} bpm</span>
-      <b>Razlika pulsa · {diff(pair.delta)} bpm</b>
+      <span>Manji unos · {dateText(pair.low)} · {fmt(pair.lowIntake)} {unit} · {fmt(pair.lowPulse)} bpm</span>
+      <span>Veći unos · {dateText(pair.high)} · {fmt(pair.highIntake)} {unit} · {fmt(pair.highPulse)} bpm</span>
+      <b>Par {i+1} · veći − manji · {diff(pair.delta)} bpm</b>
      </div>
     {/each}
    </details>
@@ -219,6 +221,7 @@
      {#each lag.windows as w}<option value={w.days}>{w.days===1?'1 dan':w.days+' dana'}</option>{/each}
     </select>
    </label>
+   <small>Odabir mijenja zbrojeve i parove u ovoj usporedbi te njezin sažetak u zaključku.</small>
    {#if period}
     <p>{dateText(period.start)}{period.days>1?' – '+dateText(period.end):''}</p>
     <small>Zbroj za pune kalendarske dane prije datuma trčanja. Točan razmak između obroka i starta nije poznat.</small>
@@ -232,7 +235,9 @@
     {#if energyFailed&&period.kcal!=null}<p role="status">Dohvat potrošnje nije uspio. Pokušaj ponovno.</p>{/if}
     {#if period.kcal!=null}
      {#if balance!=null}
-      <p>Unos minus Garminova procjena ukupne potrošnje · <b>{diff(balance)} kcal</b> za odabrano razdoblje.</p>
+      <p>Garminova potrošnja za odabrane dane · {fmt(period.kcal-balance)} kcal</p>
+      <RunEnergyBalance {balance}/>
+      <small>Manjak energije znači negativnu bilancu i pozitivan deficit. Kod viška su predznaci obrnuti.</small>
      {:else}
       <button class="btn" disabled={loadingEnergy} onclick={checkEnergy}>{loadingEnergy?'Provjeravam…':calories?'Ponovi provjeru potrošnje':'Usporedi s potrošnjom'}</button>
       {#if calories&&!loadingEnergy}<small>Za razliku trebaju konačne, ažurne procjene potrošnje za svaki dan.</small>{/if}
@@ -243,7 +248,7 @@
     {@render comparison(period.kcalPairs,'Energija','kcal')}
     <details>
      <summary>Kako uspoređujemo unos?</summary>
-     <p>Datumi u paru označavaju trčanja. Minus znači niži puls uz veći unos. U paru ranijih trčanja od pulsa nakon većeg unosa oduzimamo puls nakon manjeg unosa. Uspoređujemo isti broj dana prije svakog trčanja.</p>
+     <p>Datumi u paru označavaju trčanja. Minus znači niži puls uz veći unos. Uspoređujemo isti broj dana prije svakog trčanja.</p>
      <p>Tempo se smije razlikovati do 6 s/km, a ukupno opterećenje do 30. Razlika unosa mora biti barem 15 % većeg unosa i u prosjeku barem 30 g ugljikohidrata ili 200 kcal dnevno.</p>
     </details>
    {/if}
@@ -252,7 +257,7 @@
 
    <h4>Puls nakon odmora i dugog trčanja</h4>
    <p>Broj ranijih trčanja pri sličnom tempu (±6 s/km) · {lag.similar}.</p>
-   <small>Za medijan trebaju barem 3 trčanja u skupini. Razliku prikazujemo kad i polazište ima barem 3 trčanja.</small>
+   <small>Razlika = medijan pulsa skupine − medijan polazišta. Za svaki medijan trebaju barem 3 trčanja.</small>
    <h5>Uzastopni dani bez zabilježene aktivnosti</h5>
    {#if lag.restDays==null}<small>Za odabrano trčanje broj dana nije poznat.</small>{/if}
    {#each lag.rest as group}

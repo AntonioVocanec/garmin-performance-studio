@@ -26,7 +26,17 @@
  import RunInquiry from './RunInquiry.svelte';
  import RunConditions,{type SharedConditions} from './RunConditions.svelte';
  import RunInterpretation from './RunInterpretation.svelte';
- import WorkoutSummary from './WorkoutSummary.svelte';
+ import RunHeader from './RunHeader.svelte';
+ import type {SourceStatus} from './RunConditions.svelte';
+ import checkUrl from './runner-check.html?url&no-inline';
+ let sources=$state.raw<SourceStatus|null>(null);
+ function showSources(value:SourceStatus){sources=value}
+ function showActivity(run:Run){
+   if(location.hash==='#run-analysis'){
+     history.replaceState({...history.state,returnToRun:{activityId:run.id,activityType:run.type,date:run.date}},'');
+   }
+   document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}));
+ }
  import NutritionPatterns from './NutritionPatterns.svelte';
  import {analytics,dashboardSnapshot,hoursMinutes,numberText as fmt,selectedDate} from '../lib/analyticsApi';
 
@@ -54,7 +64,8 @@
  let selectionDay=$state('');
  let treadmill=$state(false);
  const requestBelt=$derived(treadmill && selectionDay===date);
- const selected=$derived(report?.workouts.find(w=>w.run.id===id)??report?.workouts[0]);
+ const requested=$derived(selectionDay===date&&!!id);
+ const selected=$derived(requested?report?.workouts.find(w=>w.run.id===id):report?.workouts[0]);
  // An updated report wraps the same run in a new object. Keep child requests keyed to scalar values.
  const runId=$derived(selected?.run.id??'');
  const runType=$derived(selected?.run.type);
@@ -174,8 +185,8 @@
      id=target.activityId;
      selectionDay=date;
      treadmill=false;
-   }
-   analysisTarget.set(null);
+     analysisTarget.set(null);
+   }else if(target.date!==selectedDate())analysisTarget.set(null);
  });
 
  $effect(()=>{
@@ -200,7 +211,7 @@
        }
      }
      report=result;
-     if(selectionDay!==day||!result.workouts.some(w=>w.run.id===id)){
+     if(selectionDay!==day||!id){
        id=result.workouts[0]?.run.id??'';
        if(selectionDay!==day){treadmill=false;metric='';}
        selectionDay=day;
@@ -275,7 +286,7 @@
   <div class="switch" class:past={date!==zagrebToday()}>
    {#if recent.length}
     <select aria-label="Odaberi drugo trčanje" onchange={e=>pickRecent(e.currentTarget)}>
-     <option value="">{date!==zagrebToday()?'Trčanje':'Drugo trčanje'}</option>
+     <option value="">{date!==zagrebToday()?'Drugi datum':'Drugo trčanje'}</option>
      {#each recent as run (run.id)}
       <option value={run.id}>{dateText(run.date)} {run.time} · {run.name}</option>
      {/each}
@@ -301,61 +312,26 @@
   <p role="status">Učitavanje lokalnih podataka…</p>
  {:else if open&&report}
   {#if report.workouts.length>1}
-   <label class="run-choice">Trčanje <select aria-label="Odaberi trčanje" value={selected?.run.id} onchange={event=>{id=event.currentTarget.value;treadmill=false;metric=''}}>
-    {#each report.workouts as workout (workout.run.id)}<option value={workout.run.id}>{workout.run.name||'Trčanje'}</option>{/each}
+   <label class="run-choice">Taj dan <select aria-label="Odaberi trčanje" value={selected?.run.id??''} onchange={event=>{id=event.currentTarget.value;treadmill=false;metric=''}}>
+    {#each report.workouts as workout (workout.run.id)}<option value={workout.run.id}>{workout.run.startedAt?workout.run.startedAt.slice(11,16)+' · ':''}{workout.run.name||'Trčanje'}</option>{/each}
    </select></label>
   {/if}
   {#if selected}
-   <WorkoutSummary name={selected.run.name || 'Trčanje'} date={report.date}
-     tempo={pace(selected.run.paceSecondsPerKm)} pulse={metricValue(selected.run.avgHeartRate,'bpm')}
-     effort={selected.run.review || selected.run.rpe===null?null:fmt(selected.run.rpe)}>
+   <RunHeader run={selected.run} food={report.food} sources={sources?.id===runId?sources:null}
+     tempo={pace(selected.run.paceSecondsPerKm)} pulse={metricValue(selected.run.avgHeartRate,'bpm')}>
      {#snippet action()}
-      <a href="#activity-details" onclick={()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:selected!.run}))}>Otvori detalje aktivnosti</a>
-      {#if inOverview}<a href="#day-flow" style="margin-inline-start:1rem" onclick={showInFlow}>Prikaži u Tijeku dana</a>{/if}
+      <a href="#activity-details" onclick={()=>showActivity(selected!.run)}>Otvori detalje aktivnosti</a>
+      {#if inOverview}<a href="#day-flow" onclick={showInFlow}>Prikaži u Tijeku dana</a>{/if}
      {/snippet}
-   </WorkoutSummary>
+   </RunHeader>
    {#if !beltOff}
     <RunInterpretation kilometers={journey?.kilometers()??null} showRange={k=>journey?.showRange(k)} recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision+weatherRefresh} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
       priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} {openDiary} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
       food={report.food} usual={report.usual} sleep={report.context.metrics.sleepSeconds.retained?null:report.context.metrics.sleepSeconds.reference.current}
       load={report.context.previousTraining.load} covered={report.context.previousTraining.activityCoverage}/>
    {/if}
-   <RunContext run={selected.run}/>
-   {#key selected.run.id}
-    {#if selected.run.plan && ['running','track_running','trail_running'].includes(selected.run.type)}
-     <RunPurpose id={runId} day={reportDay} plan={selected.run.plan} total={selected.run.distanceMeters??0}
-      refresh={sourceRefresh} changed={()=>sourceRefresh++} showPlan={()=>journey?.openPlan()}
-      inspect={(start,len)=>inquiry?.openInterval(start,len)}/>
-    {/if}
-    {#if ['running','track_running','trail_running'].includes(selected.run.type)}
-     <RunPersonalQuestions day={reportDay} activityId={runId} refresh={revision+sourceRefresh} {openDiary} weatherChanged={()=>weatherRefresh++}/>
-     <RunRetrospective day={reportDay} activityId={runId} refresh={revision+sourceRefresh+weatherRefresh} onInsight={modelNote}/>
-     <RunDuel name={selected.run.name ?? ''} day={reportDay} activityId={runId} refresh={revision+sourceRefresh+weatherRefresh}/>
-    {/if}
-    {#if ['running','track_running','trail_running'].includes(selected.run.type)&&(selected.run.distanceMeters??0)>=1000}
-     <RunJourney {reviewNames} bind:this={journey} id={runId} day={reportDay} total={selected.run.distanceMeters!}
-      intent={selected.run.plan?.intent??'undecided'} refresh={sourceRefresh}
-      inspect={(start,len,options)=>inquiry?.openInterval(start,len,options)}/>
-    {/if}
-   {/key}
-   {#key runId+reportDay}<RunPurposeHistory bind:this={prior} day={reportDay} refresh={sourceRefresh} changed={()=>sourceRefresh++}/>{/key}
-   <RunBackup changed={()=>sourceRefresh++}/>
-   <RunConditions activityId={runId} activityType={runType??''} revision={sourceRefresh} onReport={acceptConditions}/>
-   {#if selected.run.type==='treadmill_running'}
-    <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
-    {#if treadmill}<p class="quiet">Nagib, kalibracija i identitet trake mogu biti nepotvrđeni.</p>{/if}
-   {/if}
-  {:else}
-   <p>{report.coverage.selectedDayComplete?'Nema evidentiranog trčanja za taj dan.':'Arhiva za odabrani dan nije potvrđena kao potpuna. Nema dostupnog trčanja.'}</p>
-   {#if report.latestRunDate}
-    <button class="btn" onclick={()=>changeRunDate(report!.latestRunDate!)}>Prikaži zadnje trčanje · {shortDay(report.latestRunDate)}</button>
-   {:else}
-    <p class="quiet">Odaberi datum trčanja na vrhu stranice za usporedbu s prehranom.</p>
-   {/if}
-  {/if}
- {/if}
- {#if open && (!report || (selected && !beltOff))}
-  {#if updating}<p role="status">Učitavanje novog razdoblja…</p>{/if}
+   {#if !beltOff}
+    <section class="ra-card ra-reference" aria-label="Tempo i puls">
   <div class="comparison-header">
    {#if selected && report}<h4>Usporedba s prethodnih {selected.windowDays??report.windowDays} dana</h4>{/if}
   <label class="period">Usporedno razdoblje
@@ -365,13 +341,11 @@
    </select>
   </label>
   </div>
- {/if}
- {#if open && report && !error}
-  {#if selected}
-   {#if !beltOff}
+  <small class="scope">Razdoblje i potvrđene namjene vrijede za ovaj sažetak. Ostale usporedbe imaju vlastiti raspon.</small>
     <label class="belt"><input type="checkbox" bind:checked={confirmed}/> Samo potvrđene namjene u sažetku</label>
     {#if confirmed&&(selected.run.plan?.intent==='undecided'||selected.run.plan?.status==='inferred')}<small>Potvrdi namjenu odabranog trčanja za strogu usporedbu.</small>{/if}
     {#if groups.length}
+     <small class="scope">Puls ili tempo odaberi na kartici. Isti izbor koriste istraživanje i obrasci prehrane.</small>
      <div class="performance" role="group" aria-label="Odaberi pokazatelj za analizu UH">
       {#each groups as group (group.metric)}
        {@const partialIntent=group.samePurpose!=null&&group.samePurpose<group.count}
@@ -385,7 +359,7 @@
          <strong>{group.notable&&!partialIntent?'Osjetno ':''}{position(group.delta,group.metric==='paceSecondsPerKm')} · {metricValue(Math.abs(group.delta),group.unit)}</strong>
         {/if}
         {#if group.reference!=null}
-         <small>{group.metric==='paceSecondsPerKm'?'Medijan '+pace(group.reference):'Prosjek '+metricValue(group.reference,'bpm')} · {group.distinctDates} {group.distinctDates===1?'datum':'datuma'}{group.distinctDates<3?' · mali uzorak':''}</small>
+         <small>{group.count} trčanja · {group.metric==='paceSecondsPerKm'?'Medijan '+pace(group.reference):'Prosjek '+metricValue(group.reference,'bpm')} · {group.distinctDates} {group.distinctDates===1?'datum':'datuma'}{group.distinctDates<3?' · mali uzorak':''}</small>
          {#if group.inferredCount}<small>Iz naziva prepoznato · {group.inferredCount}</small>{/if}
          {#if partialIntent}
           <small>Opisno · ista namjena potvrđena za {group.samePurpose} od {group.count} trčanja</small>
@@ -394,8 +368,63 @@
        </button>
       {/each}
      </div>
+    {:else}
+     <p>Nema usporedivih trčanja za odabrane uvjete.</p>
     {/if}
+    {#if coverage}<small class="scope">Arhiva aktivnosti · {coverage.completeDays} od {coverage.expectedDays} dana. Razlike su opisne i ne dokazuju uzrok.</small>{/if}
+    </section>
    {/if}
+   <section class="ra-card ra-tools" aria-label="Detalji izvedbe">
+   <h3>Izvedba i usporedbe</h3>
+   {#key selected.run.id}
+    {#if selected.run.plan && ['running','track_running','trail_running'].includes(selected.run.type)}
+     <RunPurpose id={runId} day={reportDay} plan={selected.run.plan} total={selected.run.distanceMeters??0}
+      refresh={sourceRefresh} changed={()=>sourceRefresh++} showPlan={()=>journey?.openPlan()}
+      inspect={(start,len)=>inquiry?.openInterval(start,len)}/>
+    {/if}
+    {#if ['running','track_running','trail_running'].includes(selected.run.type)}
+     <RunRetrospective day={reportDay} activityId={runId} refresh={revision+sourceRefresh+weatherRefresh} onInsight={modelNote}/>
+     <RunDuel name={selected.run.name ?? ''} day={reportDay} activityId={runId} refresh={revision+sourceRefresh+weatherRefresh}/>
+    {/if}
+    {#if ['running','track_running','trail_running'].includes(selected.run.type)&&(selected.run.distanceMeters??0)>=1000}
+     <RunJourney {reviewNames} bind:this={journey} id={runId} day={reportDay} total={selected.run.distanceMeters!}
+      intent={selected.run.plan?.intent??'undecided'} refresh={sourceRefresh}
+      inspect={(start,len,options)=>inquiry?.openInterval(start,len,options)}/>
+    {/if}
+   {/key}
+   {#key runId+reportDay}<RunPurposeHistory bind:this={prior} day={reportDay} refresh={sourceRefresh} changed={()=>sourceRefresh++}/>{/key}
+   <RunBackup changed={()=>sourceRefresh++}/>
+   </section>
+   {#if !beltOff&&['running','track_running','trail_running'].includes(selected.run.type)}
+   <section class="ra-card ra-weather" aria-label="Uvjeti i osobni čimbenici">
+    <h3>Uvjeti i oporavak</h3>
+   <RunConditions analysis activityId={runId} activityType={runType??''} revision={sourceRefresh} onReport={acceptConditions} onSources={showSources}/>
+    {#key runId}
+     <RunPersonalQuestions day={reportDay} activityId={runId} refresh={revision+sourceRefresh} {openDiary} weatherChanged={()=>weatherRefresh++}/>
+    {/key}
+   </section>
+   {/if}
+   {#if selected.run.type==='treadmill_running'}
+    <label class="belt"><input type="checkbox" checked={treadmill} onchange={ev=>{treadmill=ev.currentTarget.checked}}> Usporedi zabilježene treninge na traci</label>
+    {#if treadmill}<p class="quiet">Nagib, kalibracija i identitet trake mogu biti nepotvrđeni.</p>{/if}
+   {/if}
+  {:else if requested}
+   <p role="status">Odabrano trčanje nije dostupno za ovaj datum.</p>
+   {#if report.workouts.length}<button class="btn" onclick={()=>{id=report!.workouts[0].run.id;metric='';treadmill=false}}>Prikaži dostupno trčanje</button>{/if}
+  {:else}
+   <p>{report.coverage.selectedDayComplete?'Nema evidentiranog trčanja za taj dan.':'Arhiva za odabrani dan nije potvrđena kao potpuna. Nema dostupnog trčanja.'}</p>
+   {#if report.latestRunDate}
+    <button class="btn" onclick={()=>changeRunDate(report!.latestRunDate!)}>Prikaži zadnje trčanje · {shortDay(report.latestRunDate)}</button>
+   {/if}
+   <p class="quiet">Za drugi dan odaberi datum uz ikonu kalendara u Analizi trčanja.</p>
+  {/if}
+ {/if}
+ {#if open && updating && selected && !beltOff}<p role="status">Učitavanje novog razdoblja…</p>
+ {/if}
+ {#if open && report && !error}
+  <section class="ra-card ra-food">
+  <h3>Prehrana i praćenje</h3>
+  {#if selected}
    {#if !beltOff}
     {#key selected.run.id}
      <RunInquiry {reviewNames} total={selected.run.distanceMeters??0} outdoor={["running","trail_running","track_running"].includes(selected.run.type)} bind:this={inquiry} day={reportDay} id={runId} treadmill={requestBelt}
@@ -417,7 +446,7 @@
   {:else}
    <a href="#nutrition-diary" onclick={()=>openDiary(report!.food.date)}>Otvori prethodni dnevnik</a>
   {/if}
-  <details>
+  <details class="ra-method">
    <summary>Referentna trčanja, dnevnik i pokrivenost</summary>
   {#if comparison}
    {@const item=carbContrast(comparison)}
@@ -473,11 +502,19 @@
    {/if}
   </details>
   <NutritionPatterns metric={comparison?.metric??(metric||'avgHeartRate')} onMetric={(next:string)=>metric=next} {date} {revision} {sourceRefresh} subtype={runType} treadmill={requestBelt}/>
+  </section>
+ {/if}
+ {#if open}
+  <details class="analysis-help">
+   <summary>Pomoć i primjeri</summary>
+   <p>Četiri izmišljena treninga za vježbu čitanja rezultata. Odgovori ostaju na ovom uređaju.</p>
+   <a href={checkUrl} target="_blank" rel="noopener noreferrer">Provjeri razumljivost na četiri primjera ↗</a>
+   <a href={checkUrl} download="provjera-trcanja.html">Preuzmi primjere za drugog trkača</a>
+  </details>
  {/if}
 </div>
 
 <style>
- .analysis :global(.workout){margin:.2rem 0;padding:.3rem 0;gap:.2rem 1rem}
  .comparison-header,.next{display:flex;align-items:center;justify-content:space-between;gap:.35rem 1rem;flex-wrap:wrap}
  .comparison-header h4{margin:0}
  .next{font-size:var(--text-detail);margin:0 0 .4rem}
@@ -502,7 +539,6 @@
    .switch input{padding-inline:.22rem}
    .switch button{padding-inline:.42rem}
    .switch.past select{flex-basis:3.8rem}
-   .analysis :global(.workout h4){font-size:1rem}
    .analysis :global(.workout .action a){font-size:var(--text-detail)}
  }
  .run-choice {margin:.75rem 0 0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.8rem}

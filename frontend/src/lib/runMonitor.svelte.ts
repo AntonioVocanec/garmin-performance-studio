@@ -15,6 +15,17 @@ export const factors={
   temp:{label:'Temperatura',when:'pri višoj temperaturi',unit:'°C',rule:'Razlika u temperaturi mora biti barem 4 °C.'},
   head:{label:'Vjetar u prsa ili u leđa',when:'uz jači vjetar u prsa ili slabiji u leđa',unit:'km/h',rule:'Razlika mora biti barem 3 km/h. Pri promjeni smjera zbrajamo brzine.'}
  };
+export const pulseContrast:Record<keyof typeof factors,string>={
+  carbs:'Puls uz veći unos UH − puls uz manji unos UH',
+  earlier:'Puls uz veći zbroj UH − puls uz manji zbroj UH',
+  rest:'Puls nakon dana bez zabilježene aktivnosti − puls nakon dana sa zabilježenom aktivnosti',
+  sleep:'Puls nakon duljeg sna − puls nakon kraćeg sna',
+  load:'Puls uz veće opterećenje − puls uz manje opterećenje',
+  long:'Puls uz dulji razmak od dužine − puls uz kraći razmak',
+  deficit:'Puls uz veći deficit − puls uz manji deficit',
+  temp:'Puls pri višoj temperaturi − puls pri nižoj temperaturi',
+  head:'Puls uz nepovoljniji vjetar − puls uz povoljniji vjetar'
+};
 export const levels={insufficient:'Nedovoljno parova',mixed:'Bez jasnog obrasca',possible:'Mogući obrazac',stable:'Postojan obrazac u ovom uzorku'};
 export type Watch={day:string;activityId:string;key:keyof typeof factors;days:number};
 type Result={through:string;checked:string;count:number|null;delta:number|null;level:keyof typeof levels|'limited';recent:[string,string,string|null][]};

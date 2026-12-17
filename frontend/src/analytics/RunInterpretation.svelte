@@ -67,7 +67,7 @@
 
 <aside aria-label="Zajedničko tumačenje">
  {#key run.id}
-  <RunConclusion {days} {kilometers} {showRange} {recovery} {loads} {food} {usual} {reviewNames} {run} {group} {refresh} {inspect} {openDiary} {sleep} load={covered?load:null} insight={halves}
+  <RunConclusion {days} {kilometers} {showRange} {recovery} {loads} {food} {usual} {reviewNames} {run} {group} {refresh} {inspect} {openDiary} insight={halves}
     carbGap={contrast&&!estimated?baseline?.delta??null:null} matchedDays={comparable} eligible={!!linked&&comparable&&!estimated}/>
  {/key}
  <details class="food-history">
@@ -133,14 +133,16 @@
  <button class="btn" onclick={showComparisons}>Provjeri ponavlja li se razlika</button>
  <details>
   <summary>San, opterećenje i promjena pulsa</summary>
-  <p class="limit">San i opterećenje uz sva slična trčanja za odabrani pokazatelj. Ovdje mogu biti i datumi bez dnevnika.</p>
+  <p class="limit">Usporedba s medijanom prije sličnih trčanja u prethodnih {days} dana · {pace?'tempo pri sličnom pulsu':'puls pri sličnom tempu'}. Usporedba može uključiti datume s mjerenjima bez dnevnika prehrane.</p>
  <div class="context">
-  <div>San <b>{sleep==null?'—':hoursMinutes(sleep)}</b>
-   {#if context?.sleepSeconds?.delta!=null}<small>{difference('sleepSeconds',context.sleepSeconds)}</small>{/if}
+  <div>San uoči trčanja · {shortDay(run.date)} <b>{sleep==null?'Nema mjerenja':hoursMinutes(sleep)}</b>
+   {#if sleep!=null && context?.sleepSeconds?.delta!=null}<small>{difference('sleepSeconds',context.sleepSeconds)}</small>
+   {:else if sleep!=null}<small>Nema medijana za usporedbu sna.</small>{/if}
   </div>
-  <div>Prethodno opterećenje <b>{fmt(load)}</b>
+  <div>Opterećenje dan prije · {shortDay(recovery.previousTraining.date||food.date)} <b>{load==null?'Nema mjerenja':fmt(load)}</b>
    {#if !covered}<small>Arhiva nije potpuna</small>
-   {:else if context?.load?.delta!=null}<small>{difference('load',context.load)}</small>{/if}
+   {:else if load!=null && context?.load?.delta!=null}<small>{difference('load',context.load)}</small>
+   {:else if load!=null}<small>Nema medijana za usporedbu opterećenja.</small>{/if}
   </div>
  </div>
   {#if halves?.pulseDelta!=null && halves.paceDelta!=null}

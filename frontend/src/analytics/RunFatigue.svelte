@@ -50,7 +50,7 @@
   {/if}
   {#if pulse==null}<p class="note">Puls izostavljen iz usporedbe polovica zbog nedovoljno pouzdanih mjerenja.</p>{/if}
   <details>
-   <summary>Kako se mijenjala serija?</summary>
+   <summary>Ima li znakova porasta umora kroz seriju?</summary>
    <p>Zadnjih {half} prema prvih {half} ponavljanja istog zadatka · tempo <b>{result.pace===0?'jednak':fmt(Math.abs(result.pace))+' s/km '+(result.pace>0?'sporiji':'brži')}</b>{#if pulse!=null}{' '}· puls <b>{pulse===0?'jednak':fmt(Math.abs(pulse))+' bpm '+(pulse>0?'viši':'niži')}</b>{/if}.</p>
    <p>Uspoređujemo medijane. Do 5 s/km razlike tempo smatramo sličnim.{#if numbers.length%2}{' '}Srednje ponavljanje izostavljamo.{/if}</p>
    {#if fade!=null}

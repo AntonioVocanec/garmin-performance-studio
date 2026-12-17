@@ -9,7 +9,7 @@
  import {useNotes} from '../lib/runNotes.svelte';
  const notes=useNotes();
  import RunRepeats,{type Series,type Fuel} from './RunRepeats.svelte';
- import {analytics,numberText as fmt,hoursMinutes} from '../lib/analyticsApi';
+ import {analytics,numberText as fmt} from '../lib/analyticsApi';
  import {roles,extent,formatPace,type Block} from '../lib/runProgression';
  import {shortDay,type Group,type Run} from '../lib/trainingFuel';
  import type {SharedConditions} from './RunConditions.svelte';
@@ -20,11 +20,11 @@
  type Pair={day:string;pulse:number;pace:number;ascent:number;sleep:number|null;load:number|null;diary:string|null;carbs:number|null};
  type Review={metricsUpdated?:string|null;demand?:import('../lib/runBaseline').Demand|null;drift?:Drift|null;watchSuggestion?:string;intakePairs?:MatchedIntake[];diaries?:import('./RunRepeats.svelte').DiaryCandidate[];retryAfter?:number|null;ok:boolean;activityId:string;day:string;actual:Actual[];plan:Block[];sourceStatus?:string;finishReason?:string;series?:Series;food?:Fuel;relevant?:string[];finish:null|{
    start:number;end:number;partial:boolean;pairs?:{day:string;pulse:number;pace:number}[];wide?:{days:string[];pulse:number;pace:number;roles:number}|null;pair:Pair|null}};
- let {days,kilometers,showRange,recovery,loads,food,usual,reviewNames,run,group,insight,refresh,sleep,load,carbGap,matchedDays,eligible,inspect,openDiary}:{
+ let {days,kilometers,showRange,recovery,loads,food,usual,reviewNames,run,group,insight,refresh,carbGap,matchedDays,eligible,inspect,openDiary}:{
    days:number;kilometers:import('../lib/runProgression').Journey|null;showRange:(key:'pulse'|'pace')=>void;
    recovery:import('../lib/trainingFuel').Context;loads?:import('../lib/runStability').LoadWindow[];
    food:import('../lib/trainingFuel').Food;usual?:import('../lib/trainingFuel').Usual;
-   reviewNames:(ids:string[])=>void;run:Run;group?:Group;insight:SharedConditions|null;refresh:number;sleep:number|null;load:number|null;
+   reviewNames:(ids:string[])=>void;run:Run;group?:Group;insight:SharedConditions|null;refresh:number;
    carbGap:number|null;matchedDays:boolean;eligible:boolean;inspect:(start:number,len:number)=>void;openDiary:(day:string)=>void
  }=$props();
  const id=$derived(String(run.id)),day=$derived(run.date);
@@ -33,6 +33,14 @@
    try{return localStorage.getItem(displayKey)==='full'}catch{return false}
  }
  let detailed=$state(readDisplay()),saveFailed=$state(false);
+ function jump(selector:string){
+   const el=document.querySelector<HTMLElement>('#run-analysis-panel '+selector);
+   if(!el)return;
+   if(el instanceof HTMLDetailsElement)el.open=true;
+   const control=el.querySelector<HTMLElement>('summary,button,select')??el;
+   control.focus({preventScroll:true});
+   el.scrollIntoView({block:'start'});
+ }
  function chooseDisplay(full:boolean){
    detailed=full;
    try{
@@ -188,13 +196,28 @@
 {/snippet}
 <section tabindex="-1" aria-label="Zaključak o trčanju" aria-busy={loading}>
  <div class="label">Zaključak
-  {#if current?.diagnostics}
+  {#if current?.diagnostics||!loading}
    <div class="display" role="group" aria-label="Prikaz zaključka">
     <button type="button" aria-pressed={!detailed} onclick={()=>chooseDisplay(false)}>Sažeto</button>
     <button type="button" aria-pressed={detailed} onclick={()=>chooseDisplay(true)}>Detaljno</button>
    </div>
   {:else if loading}<span>Provjeravam dionice…</span>{/if}
  </div>
+   {#if detailed}
+    <nav class="ra-index" aria-label="Skoči na temu">
+     <button onclick={()=>jump('.ra-reference')}>Tempo i puls</button>
+     {#if outdoor}
+      <button onclick={()=>jump('#run-retrospective')}>Očekivana izvedba</button>
+      <button onclick={()=>jump('.duel')}>Usporedba trčanja</button>
+      {#if (run.distanceMeters??0)>=1000}<button onclick={()=>jump('.journey')}>Dionice</button>{/if}
+      <button onclick={()=>jump('.ra-weather details')}>Uvjeti</button>
+      <button onclick={()=>jump('.personal-questions')}>Osobna pitanja</button>
+     {/if}
+     <button onclick={()=>jump('.inquiry')}>Prehrana</button>
+     {#if review?.intakePairs?.length}<button onclick={()=>jump('.intake-pairs')}>Parovi UH</button>{/if}
+     <button onclick={()=>jump('#run-followup')}>Praćenje</button>
+    </nav>
+   {/if}
  {#if saveFailed}<small role="status">Preglednik nije mogao zapamtiti odabrani prikaz.</small>{/if}
  {#if !review?.series&&(!current?.diagnostics||targets.length||run.plan?.intent==='undecided')}<h3>{title}</h3>{/if}
  {#if slow}<small role="status">Još čekam dionice sa sata. Ostale podatke možeš pregledati odmah.</small>{/if}
@@ -232,13 +255,13 @@
     <p>{e.start}. – {e.end}. km prema {e.base}. i {e.base+1}. km · puls {signed(e.pulse)} bpm, tempo {signed(e.pace)} s/km, uspon {signed(e.ascent)} m/km.</p>
     {#if e.targetGap!=null}<small>Tempo prema cilju · {signed(e.targetGap)} s/km.</small>{/if}
     <button class="btn" onclick={()=>inspect((e.start-1)*1000,(e.end-e.start+1)*1000)}>Istraži promjenu od {e.start}. km</button>
-    <small>Za ponavljanje na drugim treninzima otvori „Tijek trčanja” i odaberi 1 km.</small>
+    <small>Za ponavljanje na drugim treninzima otvori „Dionice u odnosu na ranija trčanja” i odaberi 1 km.</small>
    {:else}<p>{d.tested<2?'Nema dovoljno usporedivih kilometara.':'Nema potvrđenog odstupanja na dva uzastopna kilometra.'}</p>{/if}
    <small>Od drugog kilometra uspoređujemo s prva dva puna kilometra u istom dijelu. Tražimo barem dva uzastopna kilometra s pulsom višim za 5 bpm uz tempo unutar 8 s/km ili s usporavanjem od 10 s/km uz pad pulsa do 3 bpm. Provjeravamo i tempo u kretanju. Stanke dulje od 5 s i rupe prekidaju niz. {d.structured?'Granice blokova razdvajaju usporedbe.':'Bez potvrđenih granica promjena može biti planirana.'}</small>
   </details>
  {/if}
- {#snippet comparisonDetails()}
  {#if review?.intakePairs?.length}<RunIntakePairs rows={review.intakePairs}/>{/if}
+ {#snippet comparisonDetails()}
  {#if finish}
   <p><b>{fmt(finish.start/1000,3)}–{fmt(finish.end/1000,3)} km</b>
    {#if pair}
@@ -288,13 +311,13 @@
  {#if review?.relevant?.length}
   <button class="btn" onclick={()=>reviewNames(review!.relevant!)}>Provjeri namjene za završnicu · {review.relevant.length}</button>
  {/if}
+ {#if insight?.temp!=null || insight?.head!=null || insight?.ascent!=null}
  <div class="facts">
-  {#if sleep!=null}<span>San <b>{hoursMinutes(sleep)}</b></span>{/if}
-  {#if load!=null}<span>Opterećenje dan prije <b>{fmt(load)}</b></span>{/if}
   {#if insight?.temp!=null}<span>Temperatura <b>{fmt(insight.temp)} °C</b></span>{/if}
   {#if insight?.head!=null}<span>Vjetar <b>{windText(insight.head)}</b></span>{/if}
   {#if insight?.ascent!=null}<span>Uspon <b>{fmt(insight.ascent)} m</b></span>{/if}
  </div>
+ {/if}
  {#if finish}<button class="btn" onclick={()=>inspect(finish!.start,finish!.end-finish!.start)}>Istraži završnicu</button>{/if}
  {/snippet}
  {#if current?.diagnostics}

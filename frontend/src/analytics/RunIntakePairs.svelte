@@ -16,6 +16,7 @@
  let {rows}:{rows:MatchedIntake[]}=$props();
  let days=$state(1),metric=$state('pulse');
  const row=$derived(rows.find(x=>x.days===days&&x.metric===metric));
+ const measure=$derived(metric==='pulse'?'puls':'tempo');
  const unit=$derived(metric==='pulse'?'bpm':'s/km');
  let conditions=$state.raw<Record<string,SharedConditions|null>>({}),busy=$state(false);
  let ctrl:AbortController|undefined;
@@ -49,6 +50,7 @@
 </script>
 <details class="intake-pairs">
  <summary>Osobna usporedba UH · 90 dana</summary>
+ <small>Ova dva odabira vrijede samo za usporedbu UH u 90 dana.</small>
  <div class="picks">
   <select aria-label="Dani unosa za osobnu usporedbu" bind:value={days}>
    <option value={1}>Dan prije</option><option value={2}>Dva dana ukupno</option>
@@ -60,9 +62,12 @@
  {#if row}
   <p>Prije ovog trčanja · <b>{row.intake==null?'nema potpunog unosa':fmt(row.intake)+' g'}</b>. Uspoređujemo samo ranija trčanja međusobno.</p>
   <strong>Broj parova · {row.pairs.length} · {row.available}/{row.dates} datuma s potrebnim podacima</strong>
-  <small>Bez potpunog potvrđenog dnevnika ili s procjenom · {row.skipped.diary??0}. Nepotpuna mjerenja ili neusporedivi uvjeti · {row.skipped.context??0}.</small>
+  {#if row.pairs.length}<small>{metric==='pulse'?'Puls':'Tempo'} uz manji unos UH − {measure} uz veći unos UH.</small>{/if}
+  {#if row.skipped.diary||row.skipped.context}
+   <small>Nepotpun dnevnik ili procjena · {row.skipped.diary??0}. Nepotpuna mjerenja ili neusporedivi uvjeti · {row.skipped.context??0}.</small>
+  {/if}
   {#if row.center!=null}
-   <p>Uz manje UH, medijan razlike iznosi <b>{signed(row.center,1)} {unit}</b>. {metric==='pulse'?'Plus označava viši puls.':'Plus označava sporiji tempo.'}
+   <p>Medijan razlika · <b>{signed(row.center,1)} {unit}</b>. {row.center===0?'Medijan razlika je nula.':metric==='pulse'?(row.center>0?'Puls je uz manje UH bio viši.':'Puls je uz manje UH bio niži.'):(row.center>0?'Tempo je uz manje UH bio sporiji.':'Tempo je uz manje UH bio brži.')}
     {row.stable?'Razlika ostaje i kad izostavimo bilo koji pojedini par.':'Nema stabilnog obrasca iznad praga.'}</p>
   {/if}
   {#if row.pairs.length<3}
@@ -77,14 +82,14 @@
     <p role="status">U sličnim uvjetima · {similar.length}/{row.pairs.length} parova. {pending.length?'Obrada nije dovršena.':similar.length>=3?'Medijan razlike '+signed(median(similar.map(p=>p.delta)),1)+' '+unit+'.':'Nema tri para s usporedivim uvjetima.'}</p>
    {/if}
   {/if}
-  {#each row.pairs as pair}
+  {#each row.pairs as pair,i}
    <article>
     {#if conditions[pair.low.id]!==undefined&&conditions[pair.high.id]!==undefined}
      <small>{!conditions[pair.low.id]||!conditions[pair.high.id]?'Nedostaju uvjeti':similar.includes(pair)?'Slični uvjeti':'Različiti uvjeti'}</small>
     {/if}
-    <b>{signed(pair.delta,1)} {unit} · manje prema više UH</b>
+    <b>Par {i+1} · {signed(pair.delta,1)} {unit}</b>
     {#each [pair.low,pair.high] as r}
-     <small>{shortDay(r.day)} · {fmt(r.grams)} g · {fmt(r.meters/1000,1)} km · {formatPace(r.pace)} min/km · {fmt(r.pulse)} bpm · san {hoursMinutes(r.sleep)} · opterećenje {fmt(r.load)} · uspon {fmt(r.ascent)} m{r.inferred?' · namjena iz naziva':''}</small>
+     <small>{r===pair.low?'Manji unos':'Veći unos'} · {shortDay(r.day)} · {fmt(r.grams)} g · {fmt(r.meters/1000,1)} km · {formatPace(r.pace)} min/km · {fmt(r.pulse)} bpm · san {hoursMinutes(r.sleep)} · opterećenje {fmt(r.load)} · uspon {fmt(r.ascent)} m{r.inferred?' · namjena iz naziva':''}</small>
     {/each}
    </article>
   {/each}
@@ -92,7 +97,7 @@
    <small>Ista vrsta i namjena. Razlike unutar para do 10 % udaljenosti, 20 m uspona, 1 h sna, 30 jedinica opterećenja prethodnog dana i {metric==='pulse'?'8 s/km tempa':'3 bpm pulsa'}. Unos se razlikuje za najmanje {30*days} g i 15 % višeg unosa. Dnevnici se ne ponavljaju unutar izračuna. Dani su kalendarski, bez pretpostavke o vremenu obroka.</small>
    <small>Za stabilan obrazac tražimo barem tri para i razliku od najmanje {metric==='pulse'?'3 bpm':'5 s/km'} u istom smjeru i nakon izostavljanja jednog para. To su pragovi prikaza. Vjetar, temperatura i drugi čimbenici mogu se razlikovati. Povezanost ne utvrđuje uzrok.</small>
   </details>
- {/if}
+ {:else}<p>Za ovaj odabir nema usporedbe.</p>{/if}
 </details>
 <style>
  details{font-size:var(--text-detail);line-height:1.55;border-top:1px solid var(--line);overflow-wrap:anywhere}

@@ -59,6 +59,7 @@
  <select aria-label="Razdoblje UH za serije" bind:value={two}>
   <option value={false}>UH dan prije</option><option value={true}>UH prethodna dva dana</option>
  </select>
+ <small>Odabir dana za UH vrijedi i za zaključak o intervalima.</small>
  <div class="grid header"><span>Mjera</span><span>Sada</span><span>Ranije · medijan</span></div>
  {#each stats as s}
   <div class="grid"><span>{s.name} {s.unit}</span><b>{s.current}</b><span>{#if s.n}{s.median} · {s.n}/{rows.length}{:else}—{/if}{#if s.range}<small>{s.range}</small>{/if}</span></div>

@@ -7,7 +7,7 @@
  import {analytics,hoursMinutes,numberText as fmt,shift} from '../lib/analyticsApi';
  import {dateText,diff,pace} from '../lib/runPerformance';
 
- import {factors,levels} from '../lib/runMonitor.svelte';
+ import {factors,levels,pulseContrast} from '../lib/runMonitor.svelte';
  import RunMonitor from './RunMonitor.svelte';
  const reasons={open:'dnevnik nije potvrđen',estimate:'unos uključuje procjenu',unknown:'nedostaje količina ugljikohidrata',empty:'nema unosa'};
  const sources={carbs:'Ugljikohidrati dan prije',sleep:'San',load:'Opterećenje',weather:'Temperatura i vlaga',head:'Vjetar u prsa ili u leđa'};
@@ -70,7 +70,7 @@
    const prefix=factor.label+' · '+days+' dana · ';
    const result=q.limited?'odabir parova nije potvrđen.':count<3?
     pairCount(count)+' od najmanje 3. Još nema dovoljno podataka za obrazac.':
-    pairCount(count)+'. '+levels[q.level]+'. '+(q.delta!=null?'Medijan razlika pulsa '+factor.when+' iznosi '+diff(q.delta)+' bpm. ':'')+
+    pairCount(count)+'. '+levels[q.level]+'. '+(q.delta!=null?pulseContrast[key]+' · medijan '+diff(q.delta)+' bpm. ':'')+
      'Povezanost ne dokazuje uzrok.';
    notes.pattern=prefix+result;
    notes.carbs=key==='carbs'&&days===180&&!q.limited;
@@ -129,7 +129,7 @@
   finally{if(!signal.aborted)weatherBusy=false}
  }
  function value(n:number){
-  if(key==='deficit')return n===0?'Bez razlike':fmt(Math.abs(n))+' kcal '+(n>0?'manjka':'viška');
+  if(key==='deficit')return n===0?'0 kcal':diff(n)+' kcal '+(n>0?'manjka':'viška');
   if(key==='head')return windText(n);
   if(key==='rest')return n===1?'Bez zabilježene aktivnosti':'Zabilježena aktivnost';
   if(key==='sleep')return hoursMinutes(n*60);
@@ -162,6 +162,7 @@
     </select>
    </label>
   </div>
+  <small>Razdoblje vrijedi za odabrano pitanje. Ranije uključena praćenja zadržavaju svoj raspon.</small>
   <label class="remember">
    <input type="checkbox" checked={remember} onchange={e=>{saveChoice(e.currentTarget.checked);e.currentTarget.checked=remember}}/>
    Zapamti pitanje i razdoblje u ovom pregledniku.
@@ -179,7 +180,7 @@
     <small>Prije odabranog trčanja · {days} dana</small>
     <b>Kako se pri sličnom tempu razlikuje moj puls {factor.when}?</b>
     <p><strong class:stable={q.stable&&!q.limited}>{q.limited?'Odabir parova nije potvrđen':levels[q.level]}</strong>{#if !q.limited} · {pairCount(count)}{/if}</p>
-    {#if key==='deficit'}<small>Uspoređujemo potvrđene dnevnike bez procjena s konačnom Garminovom potrošnjom dan prije. Podaci o potrošnji spremaju se pri redovitom osvježavanju.</small>
+    {#if key==='deficit'}<small>Deficit = potrošnja − unos. Uspoređujemo potvrđene dnevnike bez procjena s konačnom Garminovom potrošnjom dan prije. Podaci o potrošnji spremaju se pri redovitom osvježavanju.</small>
     {:else if key==='long'}<small>{factor.rule}</small>{/if}
     {#if q.limited}
      <p>Ne možemo potvrditi neovisne parove. Pokušaj s kraćim razdobljem.</p>
@@ -191,6 +192,7 @@
      <p>Medijan prikazujemo tek od tri para. {report.intent==='undecided'?'Provjeri namjenu trčanja.':days<365?'Možeš proširiti razdoblje.':''}</p>
     {/if}
     {#if count&&!q.limited}
+     <small>{pulseContrast[key]}.</small>
      <small>Puls {factor.when} · niži {q.lower}/{count} · viši {q.higher}/{count} · jednak {count-q.lower-q.higher}/{count}.</small>
     {/if}
     <small>Par čine dva ranija slična trčanja. Odabrano trčanje nije u paru. Razlika ne dokazuje uzrok.</small>
@@ -249,7 +251,7 @@
    {/if}
    <details>
     <summary>Kako provjeravamo obrazac?</summary>
-    <p>{report.intent==='intervals'?'Uspoređujemo radne dionice istog rasporeda.':'Uspoređujemo cijela trčanja iste namjene.'} Datumi u paru označavaju trčanja. {nutrition?'Unos se odnosi na dane prije njih.':''} Razliku računamo kao puls uz veću vrijednost čimbenika umanjen za puls uz manju.{key==='rest'?' Za odmor od pulsa nakon dana bez aktivnosti oduzimamo puls nakon dana s aktivnosti.':''}</p>
+    <p>{report.intent==='intervals'?'Uspoređujemo radne dionice istog rasporeda.':'Uspoređujemo cijela trčanja iste namjene.'} Datumi u paru označavaju trčanja. {nutrition?'Unos se odnosi na dane prije njih.':''}</p>
     <p>Svaki datum koristimo samo jednom. U paru tempo smije odstupati do 6 s/km.
      {#if key!=='load'&&key!=='rest'}Opterećenje dan prije smije odstupati do 30 bodova.{/if}</p>
     <p>{factor.rule} {nutrition?'Dnevnici se ne smiju preklapati.':''}</p>

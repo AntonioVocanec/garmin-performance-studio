@@ -1,6 +1,5 @@
 <script lang="ts">
  import {onMount} from 'svelte';
- import checkUrl from './runner-check.html?url&no-inline';
  import {dateText} from '../lib/runPerformance';
  let {activityId,day,preferred=$bindable('')}:{activityId:string;day:string;preferred?:string}=$props();
  const orderKey='gps.run.feedback.order.v1';
@@ -169,14 +168,10 @@
   <small>Za prikaz na drugim uređajima spremi ocjenu, razlog, datum i oznaku trčanja na ovaj poslužitelj. Prijašnje ocjene prenosiš zasebno. Garmin ne prima ocjene.</small>
   <button class="btn" onclick={toggle}>Uključi sinkronizaciju ocjena</button>
  {/if}
- <a href={checkUrl} target="_blank" rel="noopener noreferrer">Provjeri razumljivost na četiri primjera ↗</a>
- <small>Otvara se zasebna stranica s izmišljenim treninzima. Odgovori se ne šalju.</small>
- <a href={checkUrl} download="provjera-trcanja.html">Preuzmi primjere za drugog trkača</a>
 </details>
 <style>
  details{margin-top:.45rem;border-top:1px solid var(--line)}
- summary,a{cursor:pointer;min-height:44px;padding:.65rem 0;color:var(--cyan);font-weight:600}
- a{display:block;border-top:1px solid var(--line);margin-top:.7rem}
+ summary{cursor:pointer;min-height:44px;padding:.65rem 0;color:var(--cyan);font-weight:600}
  small{display:block;color:var(--muted);font-size:.86rem}
  div{display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}
  label{display:grid;grid-template-columns:minmax(0,1fr);gap:.3rem;margin-bottom:.6rem}

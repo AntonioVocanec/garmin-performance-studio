@@ -296,7 +296,7 @@
  {/if}
  {#if quality(series).length}
   <details class="quality">
-   <summary>C · Kako se mijenjala kvaliteta serije?</summary>
+   <summary>C · Kako su ponavljanja pratila zadani tempo?</summary>
    {#each quality(series) as task}
     <p><b>{formatPace(task.target)} min/km · #{task.first} – #{task.last}</b> · {task.n} ponavljanja</p>
     <p>{task.slow?'Usporavanje od #'+task.slow+' · prvi sporiji par izvan cilja.':'Nema dva uzastopna usporavanja izvan cilja.'}

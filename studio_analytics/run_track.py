@@ -267,7 +267,7 @@ def _segments(a, b, geometry, active):
         left = right
 
 
-def _track(points, start, end, total, timer):
+def _track(points, start, end, total, timer, arrivals=None):
     if len(points) < 2 or points[0].time < start-2 or points[-1].time > end+2:
         return []
     steps = [b.time-a.time for a,b in pairwise(points)]
@@ -341,10 +341,15 @@ def _track(points, start, end, total, timer):
             legs.extend(_segments(a, b, segment, active))
     if timer is not None and end-start-timer > stopped_seconds+2:
         return []
+    if arrivals is not None:
+        # The first sample at an exact cut precedes any stop at that distance.
+        for point in points:
+            if point.distance is not None:
+                arrivals.setdefault(point.distance, point.time)
     return legs if any(leg.meters for leg in legs) else []
 
 
-def extract_track(activity: dict, summary_data: dict, chart_data: dict) -> list[Leg]:
+def extract_track(activity: dict, summary_data: dict, chart_data: dict, *, arrivals=None) -> list[Leg]:
     """Split valid movements at recorded kilometres. Gaps retain their original distances."""
     interval = bounds(activity, summary_data)
     if (not interval or not isinstance(chart_data, dict) or chart_data.get('detailsAvailable') is False
@@ -367,6 +372,6 @@ def extract_track(activity: dict, summary_data: dict, chart_data: dict) -> list[
                 points = _recover_positions(points, polyline, start, end)
             else:
                 points = polyline
-        return _track(points, start, end, total, finite(summary.get('duration')))
+        return _track(points, start, end, total, finite(summary.get('duration')), arrivals)
     except (ValueError, TypeError, OverflowError):
         return []

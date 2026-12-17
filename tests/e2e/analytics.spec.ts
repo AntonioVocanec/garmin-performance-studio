@@ -112,7 +112,7 @@ test('training nutrition labels the result and keeps reference nutrition and sel
  await expect(panel).toContainText('Osjetno brži · 12 s/km');
  await expect(panel).toContainText('Osjetno viši · 4 bpm');
  await expect(panel).toContainText('2 od 4 dnevnika');
- await expect(panel).toContainText('San 7 h 0 min');
+ await expect(panel).toContainText('San uoči trčanja · 01. 11. 7 h 0 min');
  await expect(panel).toContainText('1 h 18 min manje od medijana');
  await expect(panel).toContainText('Potpuni dnevnici prije sličnih trčanja · 2/4');
  await expect(panel.getByRole('complementary',{name:'Zajedničko tumačenje'})).not.toContainText('40 g više od medijana');

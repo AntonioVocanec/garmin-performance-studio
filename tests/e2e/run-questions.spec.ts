@@ -80,6 +80,7 @@ test('earlier pairs connect each intake to its own pulse, and link to a specific
  await key.selectOption('sleep');
  await expect(first).toContainText('6 h 1 min');
  await expect(card).toContainText('nakon duljeg sna · 0 bpm');
+ await expect(card).toContainText('Puls nakon duljeg sna − puls nakon kraćeg sna');
  await key.selectOption('rest');
  await expect(first).toContainText('Bez zabilježene aktivnosti');
  await expect(card).toContainText('Nedovoljno parova');

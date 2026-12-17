@@ -64,7 +64,9 @@ test('weight is opt-in and only verified pre-run measurements enter carbohydrate
  await button.press('Enter');
  await expect(panel).toContainText('prije starta');
  await expect(panel).toContainText('70 kg (+1 kg)');
- await expect(panel).toContainText('3 g/kg');
+ await expect(panel).toContainText('3 g/kg prema vaganju prije starta 31.10.2026.');
+ await panel.getByText('Datumi vaganja prije starta · 3').press('Enter');
+ await expect(panel.getByText('21.10.2026. · 70 kg · 4 g/kg')).toBeVisible();
  await expect(panel).toContainText('Broj ranijih datuma u usporedbi · 3');
  await expect(panel).toContainText('4 g/kg');
  await expect(panel).toContainText('148 bpm');

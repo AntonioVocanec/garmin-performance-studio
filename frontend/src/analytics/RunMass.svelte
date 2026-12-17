@@ -84,9 +84,9 @@
    const mass=before(h.day,h.startMs);
    if(mass!=null)matched.set(h.day,{mass,ratio:h.carbs/mass,pulse:h.pulse,pace:h.pace});
   }
-  return [...matched.values()];
+  return [...matched.entries()].map(([day,values])=>({day,...values}));
  });
- const median=(key:keyof typeof peers[number])=>percentile(peers.map(r=>r[key]));
+ const median=(key:'mass'|'ratio'|'pulse'|'pace')=>percentile(peers.map(r=>r[key]));
 </script>
 
 <div class="mass">
@@ -120,7 +120,7 @@
   {:else if ratio==null}
    <p>Za izračun nedostaje potvrđen unos ugljikohidrata dan prije trčanja.</p>
   {:else}
-   <p>Dan prije trčanja unio si {fmt(current.carbs)} g ugljikohidrata, odnosno <b>{fmt(ratio,2)} g/kg</b> prema masi prije starta.</p>
+   <p>Dan prije trčanja unio si {fmt(current.carbs)} g ugljikohidrata, odnosno <b>{fmt(ratio,2)} g/kg</b> prema vaganju prije starta {dateText(current.day)}</p>
    {#if current.pulse==null||current.pace==null||local.facts?.sensor.status!=='ok'}
     <small>Za usporedbu provjeri tempo i zapis pulsa odabranog trčanja.</small>
    {:else if result.historyAvailable!==false}
@@ -135,6 +135,12 @@
        <tr><th scope="row">Puls</th><td>{fmt(current.pulse)} bpm</td><td>{fmt(median('pulse'))} bpm</td></tr>
       </tbody>
      </table>
+     <details>
+      <summary>Datumi vaganja prije starta · {peers.length}</summary>
+      {#each peers as peer}
+       <small>{dateText(peer.day)} · {fmt(peer.mass,2)} kg · {fmt(peer.ratio,2)} g/kg</small>
+      {/each}
+     </details>
     {:else}<p>Usporedivi raniji datumi · {peers.length} od potrebna 3.</p>{/if}
     <small>U prethodnih 180 dana tražimo slična trčanja uz razliku tempa do 6 s/km, pokrivenost pulsa na najmanje 90 % punih kilometara, vaganje prije starta i potvrđen unos dan ranije. Iz tih podataka ne možemo zaključiti jesu li masa ili prehrana utjecale na puls.</small>
    {/if}

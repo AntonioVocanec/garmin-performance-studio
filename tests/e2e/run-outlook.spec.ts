@@ -19,7 +19,7 @@ const checks=[22,25,28].map((n,i)=>({day:iso(n),n:5+i,actual:142,predicted:140})
 const expected={status:'ok',actual:139,center:140,low:138,high:142,delta:-1,n:8,mae:2,checks,
  dates:[10,13,16,18,20,22,25,28].map(iso),factors:['pace','duration','head']};
 
-async function setup(page:Page,mismatch=false,extraLag={},extraExpected={}){
+async function setup(page:Page,mismatch=false,extraLag={},extraExpected={},intakePairs?:unknown[]){
  await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
  await page.setViewportSize({width:320,height:820});
  await mockDashboardApi(page);
@@ -54,6 +54,9 @@ async function setup(page:Page,mismatch=false,extraLag={},extraExpected={}){
    const sparse={...expected,status:'history',n:1,dates:[iso(28)],center:null,low:null,high:null,delta:null,checks:[],mae:null};
    return route.fulfill({json:{ok:true,day,activityId,lag:{...lag,...extraLag},expected:id==='301'?{...expected,...extraExpected}:sparse}});
  });
+ if(intakePairs)await page.route('**/api/analytics/run-review?**',route=>route.fulfill({json:{
+   ok:true,activityId:'301',day,intakePairs,actual:[],plan:[],finish:null
+ }}));
  await page.goto('/#run-analysis');
  const panel=page.locator('#run-analysis-panel');
  const card=panel.locator('.outlook'),summary=card.locator(':scope > summary');
@@ -107,6 +110,32 @@ test('retrospective pulse, matched intake totals and elapsed recovery are lazy a
  await expect(summary).toBeFocused();
  await expect(card).toContainText('138–142 bpm');
  expect(requests).toEqual(['301']);
+});
+
+test('opposite intake comparisons and energy signs name both operands',async({page})=>{
+ const samples=pairs.map(p=>({...p,lowPulse:150,highPulse:145,delta:-5}));
+ const sampleWindow={...windows[0],carbsPairs:{...windows[0].carbsPairs,delta:-5,lower:3,higher:0,pairs:samples}};
+ const obs={meters:3000,load:20,sleep:25200,ascent:0,pace:312,inferred:false};
+ const personal={days:1,metric:'pulse',intake:0,dates:6,available:6,skipped:{},stable:true,center:5,
+  pairs:samples.map((p,i)=>({
+   low:{...obs,id:String(100+2*i),day:p.low,grams:p.lowIntake,pulse:p.lowPulse},
+   high:{...obs,id:String(101+2*i),day:p.high,grams:p.highIntake,pulse:p.highPulse},delta:5
+  }))};
+ const {panel,card}=await setup(page,false,{windows:[sampleWindow,...windows.slice(1)]},{},[personal]);
+ const earlier=card.locator('.comparison').first();
+ await expect(earlier).toContainText('broj parova 3');
+ await expect(earlier).toContainText('Puls uz veći unos − puls uz manji unos');
+ await expect(earlier).toContainText('Nakon većeg unosa · −5 bpm');
+ const recent=panel.locator('.intake-pairs');
+ await recent.locator(':scope > summary').press('Enter');
+ await expect(recent).toContainText('Broj parova · 3');
+ await expect(recent).toContainText('Puls uz manji unos UH − puls uz veći unos UH');
+ await expect(recent).toContainText('Medijan razlika · +5 bpm');
+ await expect(recent.locator('article').first()).toContainText('Par 1 · +5 bpm');
+ await page.route('**/api/nutrition/trends/expenditure?**',r=>r.fulfill({json:{ok:true,data:{history:[{date:iso(30),totalCalories:2300,provisional:false}]}}}));
+ await card.getByRole('button',{name:'Usporedi s potrošnjom'}).click();
+ await expect(card).toContainText('Bilanca (unos − potrošnja) −300 kcal');
+ await expect(card).toContainText('Deficit (potrošnja − unos) +300 kcal');
 });
 
 test('wrong activity is rejected and changing runs clears the prior insight',async({page})=>{

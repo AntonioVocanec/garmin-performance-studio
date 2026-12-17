@@ -73,8 +73,8 @@
  }
  function difference(delta:number|null){
    if(delta==null)return '—';
-   if(Math.abs(delta)<.05)return pace?'Jednak tempo':'Jednak puls';
-   return fmt(Math.abs(delta))+(pace?' s/km '+(delta>0?'sporije':'brže'):' bpm '+(delta>0?'viši puls':'niži puls'));
+   if(Math.abs(delta)<.05)return pace?'0 s/km · jednak tempo':'0 bpm · jednak puls';
+   return (delta>0?'+':'−')+fmt(Math.abs(delta))+(pace?' s/km '+(delta>0?'sporije':'brže'):' bpm '+(delta>0?'viši puls':'niži puls'));
  }
  function dates(row:EvidenceRow){
    const [before,earlier]=row.run.food;
@@ -143,6 +143,7 @@
      {#if candidates.length}<button class="btn" onclick={()=>reviewNames(candidates)}>Provjeri namjene za dionicu · {candidates.length}</button>{/if}
     {/if}
    {/if}
+   <small>Pokazatelj dijele sažetak, istraživanje i obrasci prehrane. Razdoblje, dane unosa i obrok biraš za ovu usporedbu i njezino praćenje.</small>
    <div class="toolbar-row">
     <label>Pokazatelj
      <select aria-label="Pokazatelj usporedbe" value={filters.metric} onchange={event=>update({metric:event.currentTarget.value})}>
@@ -189,6 +190,7 @@
        <dt>{measured} · {shortDay(report.day)}</dt>
        <dd>{performance(result.anchor)}</dd>
        <dd>{difference(result.delta)}</dd>
+       {#if result.delta!=null}<dd>Odabrano trčanje − medijan ranijih</dd>{/if}
       </div>
       <div>
        <dt>Uključeno</dt>
@@ -343,6 +345,7 @@
        <p><b>Nema parova koji zadovoljavaju odabrane uvjete.</b></p>
       {/if}
       {#if result.pairMedian!=null}
+       <small>{measured} uz manji unos UH − {pace?'tempo':'puls'} uz veći unos UH.</small>
        <p>Nakon manjeg unosa UH · <b>{difference(result.pairMedian)}</b> (medijan razlika).</p>
       {/if}
       <small>Datumi za uparivanje · {result.pairCandidates} · raspon prihvaćenih parova {result.pairSpan} dana</small>

@@ -116,7 +116,7 @@
  {/if}
 {/snippet}
 <details class="journey" bind:open>
- <summary bind:this={summary}>Tijek trčanja <span>Usporedi dionice kroz cijeli trening</span></summary>
+ <summary bind:this={summary}>Dionice u odnosu na ranija trčanja</summary>
  {#if open}
   <section aria-label="Tijek trčanja po dionicama" aria-busy={loading}>
    <div class="top">
@@ -293,9 +293,7 @@
       <small>Zaustavljanje {fmt(current.current.stoppedSeconds)} s · tempo u kretanju {value('pace',current.current.movingPace)}</small>
      {/if}
      <div class="actions">
-      {#if slot>=0}
-       <button class="btn" onclick={()=>slot=-1}>Zadnja četvrtina</button>
-      {:else}<button class="btn" onclick={()=>slot=0}>Vrati na početak</button>{/if}
+      <button class="btn" onclick={()=>slot=slot>=0?-1:0}>{slot>=0?'Zadnja četvrtina':'Vrati na početak'}</button>
       {#if portion>=1000&&current.current.pulse!==null}
        <button class="btn accent" onclick={()=>inspect(Math.ceil(current!.startMeters),portion,{days,unknown,sameRoute,profile,metric})}>Istraži i prati dionicu</button>
       {/if}

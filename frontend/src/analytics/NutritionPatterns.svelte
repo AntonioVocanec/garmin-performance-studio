@@ -60,8 +60,8 @@
  const median=$derived(differences.length && comparisons.length===pattern?.pairs?
    (differences[Math.floor((differences.length-1)/2)]+differences[Math.floor(differences.length/2)])/2:null);
  function change(delta:number){
-   if(Math.abs(delta)<.05)return paceMetric?'jednak tempo':'jednak puls';
-   return fmt(Math.abs(delta))+(paceMetric?' s/km '+(delta>0?'sporije':'brže'):' bpm '+(delta>0?'viši puls':'niži puls'));
+   if(Math.abs(delta)<.05)return paceMetric?'0 s/km · jednak tempo':'0 bpm · jednak puls';
+   return (delta>0?'+':'−')+fmt(Math.abs(delta))+(paceMetric?' s/km '+(delta>0?'sporije':'brže'):' bpm '+(delta>0?'viši puls':'niži puls'));
  }
  function carbSeries(m:M){
    const recorded=m.recorded;
@@ -109,6 +109,7 @@
 <details class="panel nutrition-details" bind:open>
  <summary bind:this={historyHeading}><strong>Povijest prehrane i oporavka</strong></summary>
  {#if open}
+ <small>Razdoblje vrijedi za ovu povijest prehrane i oporavka.</small>
  <label>Razdoblje evidencije <select bind:value={span}><option value={28}>28 dana</option><option value={90}>90 dana</option></select></label>
  {#if error}<p role="alert">{error} <button onclick={()=>retry++}>Pokušaj ponovno</button></p>{:else if !report||!row}<p role="status">Učitavanje lokalne evidencije…</p>{:else}
  {#if subtype==='treadmill_running' && !treadmill}
@@ -119,6 +120,7 @@
   {@const unit=kcal?'kcal':'g'}
   <details class="patterns" bind:open={pairsOpen}>
    <summary>Obrasci prehrane i usporedivih trčanja</summary>
+   <small>Pokazatelj izvedbe dijele sažetak, istraživanje i obrasci prehrane. Odabir UH ili energije vrijedi samo za ove obrasce.</small>
    <div class="controls">
     {#if available.length>1}
      <label>Pokazatelj izvedbe
@@ -146,6 +148,7 @@
      <strong>{p.pairs<5?'Premalo parova za zaključak':p.spanDays<14?'Prekratko razdoblje':'Smjer nije dosljedan'} · {p.pairs} {p.pairs===1?'par':p.pairs<5?'para':'parova'}.</strong>
     {/if}
     {#if median!==null}
+     <small>{paceMetric?'Tempo':'Puls'} uz manji unos − {paceMetric?'tempo':'puls'} uz veći unos.</small>
      <p>Uz manji unos · <b>{change(median)}</b> <small>(medijan razlika za parove s različitim unosom, n = {differences.length})</small></p>
     {:else if comparisons.length>0 && !differences.length}
      <p>U svim prikazanim parovima unos je jednak na prikazanoj preciznosti.</p>

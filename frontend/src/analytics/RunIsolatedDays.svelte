@@ -1,6 +1,6 @@
 <script module lang="ts">
  import type {N} from '../lib/runPerformance';
- type Pair={low:string;high:string;lowIntake:number;highIntake:number;lowPulse:number;highPulse:number};
+ type Pair={low:string;high:string;lowIntake:number;highIntake:number;lowPulse:number;highPulse:number;delta:number};
  type Pairs={n:number;delta:N;limited:boolean;pairs:Pair[]};
  type Day={offset:number;day:string;carbs:N;kcal:N;load:N;rest:N;carbsPairs:Pairs;kcalPairs:Pairs};
  type HighDay={day:string;nextDay:string;nextKcal:N};
@@ -17,6 +17,7 @@
 </script>
 
 <script lang="ts">
+ import RunEnergyBalance from './RunEnergyBalance.svelte';
  import {numberText as fmt} from '../lib/analyticsApi';
  import {dateText,diff} from '../lib/runPerformance';
  let {lag,calories,energyFailed,loadingEnergy,checkEnergy}:{
@@ -45,8 +46,9 @@
    <summary>Provjeri parove · {label}</summary>
    <small>Za svako trčanje prikazani su datum, unos odabranog dana prije trčanja i puls na trčanju. Prvo je naveden manji unos.</small>
    {#each p.pairs as pair}
-    <p>{dateText(pair.low)} · {fmt(pair.lowIntake)} {unit} · {fmt(pair.lowPulse)} bpm<br/>
-       {dateText(pair.high)} · {fmt(pair.highIntake)} {unit} · {fmt(pair.highPulse)} bpm</p>
+    <p>Manji unos · {dateText(pair.low)} · {fmt(pair.lowIntake)} {unit} · {fmt(pair.lowPulse)} bpm<br/>
+       Veći unos · {dateText(pair.high)} · {fmt(pair.highIntake)} {unit} · {fmt(pair.highPulse)} bpm<br/>
+       <b>Veći − manji · {diff(pair.delta)} bpm</b></p>
    {/each}
   </details>
  {/if}
@@ -64,6 +66,7 @@
     </summary>
     <p>Opterećenje · {amount(item.load)}. {item.rest==null?'Aktivnost nije poznata.':item.rest?'Bez zabilježene aktivnosti.':'Zabilježena aktivnost.'}</p>
     <b>Razlika pulsa uz veći unos {item.offset===1?'dan':item.offset+' dana'} prije trčanja</b>
+    <small>Puls uz veći unos − puls uz manji unos, medijan razlika po parovima.</small>
     {@render comparison(item.carbsPairs,'Ugljikohidrati','g')}
     {@render comparison(item.kcalPairs,'Energija','kcal')}
    </details>
@@ -93,7 +96,8 @@
     {@const balance=nextBalance(day)}
     <div class="balance">
      <b>{dateText(day.day)} veći unos UH</b>
-     <span>{dateText(day.nextDay)} · {day.nextKcal==null?'Nedostaje potvrđen unos energije':!calories?'Unos '+amount(day.nextKcal,' kcal'):balance==null?'Nedostaje konačna potrošnja':'Unos minus potrošnja '+diff(balance)+' kcal'}</span>
+     <span>{dateText(day.nextDay)} · {day.nextKcal==null?'Nedostaje potvrđen unos energije':calories&&balance==null?'Nedostaje konačna potrošnja':'Unos '+amount(day.nextKcal,' kcal')}</span>
+     {#if balance!=null}<RunEnergyBalance {balance}/>{/if}
     </div>
    {/each}
    {#if lag.individual?.filter(d=>d.offset>=2&&d.offset<=4&&d.carbs!=null).length!==3}

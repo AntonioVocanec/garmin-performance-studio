@@ -1,4 +1,5 @@
 <script module lang="ts">
+ export type SourceStatus={id:string;weather:string;wind:string;trace:string;values:{km:number;hr:number|null}[]};
  export type SharedConditions={
    metricsUpdated?:string|null; halfWind?:number[]; activityId:string; temp:number|null; humidity:number|null; wind:number|null;
    head:number|null; cross:number|null; coverage:number; pulseDelta:number|null;
@@ -21,8 +22,8 @@
    segments:Segment[];reason:string|null;
    insight?:SharedConditions; halves?:Section[]; timerCoverage?:number|null;
  };
- let {activityId,activityType,revision=0,onReport}:{
-   activityId:string;activityType:string;revision?:number;onReport?:(value:SharedConditions|null)=>void;
+ let {activityId,activityType,revision=0,onReport,onSources,analysis=false}:{
+   activityId:string;activityType:string;revision?:number;analysis?:boolean;onSources?:(value:SourceStatus)=>void;onReport?:(value:SharedConditions|null)=>void;
  }=$props();
  const eligible=$derived(/^[1-9][0-9]{0,19}$/.test(activityId) &&
    ['running','track_running','trail_running'].includes(activityType));
@@ -65,6 +66,18 @@
    const value=eligible && insight?.activityId===activityId ? insight : null;
    const notify=onReport;
    if(notify)untrack(()=>notify(value));
+ });
+
+ $effect(()=>{
+   if(!onSources)return;
+   const active=report?.activityId===activityId?report:null;
+   const empty=!eligible?'Nije primjenjivo':pending?'Provjeravam…':'Nedostupno';
+   const fraction=active?.timerCoverage;
+   const values=active?.segments.map(s=>({km:s.km,hr:s.hr}))??[];
+   onSources({id:activityId,weather:active?labels[active.weather.status]:empty,
+     wind:active?labels[active.wind.status]:empty,values,
+     trace:!active?empty:!values.length||fraction===0?'Nedostupno':
+       fraction==null?'Nepotvrđeno':fraction>=.95?'Dostupno':'Djelomično'});
  });
 
  // A manual retry keeps the current details readable. A different run or refresh invalidates them.
@@ -138,10 +151,15 @@
       {#if weather.status==='available' || weather.status==='partial'}
        <dl class="facts">
         <div><dt>Kiša</dt><dd>{value(weather.rain,'mm')}</dd></div>
-        <div><dt>Vjetar na području</dt><dd>{value(weather.wind,'km/h')}</dd></div>
+        {#if !analysis}<div><dt>Vjetar na području</dt><dd>{value(weather.wind,'km/h')}</dd></div>{/if}
         <div><dt>Udari vjetra</dt><dd>{value(weather.gust,'km/h')}</dd></div>
         <div><dt>Vjetar iz smjera</dt><dd>{weather.direction==null?'—':fmt(weather.direction,0)+'°'}</dd></div>
        </dl>
+       {#if analysis && weather.wind==null}
+        <p>Brzina vjetra na području nije dostupna.</p>
+       {:else if analysis && !hasRoute}
+        <p>Regionalna procjena ne govori je li ti vjetar puhao u prsa ili u leđa. Za to trebamo i smjer kretanja na ruti.</p>
+       {/if}
        {#if weather.rain!=null && weather.rain>0}
         <p>Količina kiše obuhvaća cijele sate koje je trčanje zahvatilo. Dio je mogao pasti prije ili poslije trčanja.</p>
        {/if}

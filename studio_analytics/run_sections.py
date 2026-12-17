@@ -82,14 +82,17 @@ def _identity(run):
 def prepare_source(run, summary, chart, geo=None):
     """Validate raw Garmin responses and retain only supported, timed intervals."""
     interval = run_track.bounds(run, summary)
-    legs = run_track.extract_track(run, summary, chart)
+    arrivals = {}
+    legs = run_track.extract_track(run, summary, chart, arrivals=arrivals)
     if (geo and isinstance(chart, dict) and chart.get('detailsAvailable') is not False
             and str(chart.get('activityId')) == str(run['id'])):
-        alternative = run_track.extract_track(run, summary, geo)
+        alternative_arrivals = {}
+        alternative = run_track.extract_track(run, summary, geo, arrivals=alternative_arrivals)
         if sum(x.meters for x in alternative) > sum(x.meters for x in legs):
             legs = alternative
+            arrivals = alternative_arrivals
     timer = finite(summary['summaryDTO'].get('duration')) if interval else None
-    return dict(legs=tuple(legs), timer=timer, recordedSeconds=sum(leg.seconds for leg in legs),
+    return dict(legs=tuple(legs), arrivals=arrivals, timer=timer, recordedSeconds=sum(leg.seconds for leg in legs),
                 identity=_identity(run),
                 start=interval[0] if interval else None, end=interval[1] if interval else None,
                 duration=interval[1]-interval[0] if interval else None)
@@ -201,6 +204,13 @@ def _measure(row, source, offset, length):
     # A long unobserved stop can distort pace even when distance is complete.
     # Bound missing active time by both the section's elapsed gaps and the
     # unaccounted timer time of the whole trace. Paused watch time is excluded.
+    # A gap outside a measured boundary does not belong to this window.
+    # Keep whole-activity bounds at the start and finish, including stops.
+    arrivals = source.get('arrivals', {})
+    if offset > 0:
+        before = arrivals.get(offset, before)
+    if finish < total-1e-8:
+        after = arrivals.get(finish, after)
     missing = max(0., after-before-metrics.seconds) if before is not None and after is not None else None
     timer = finite(source.get('timer'))
     if timer is not None:

@@ -72,6 +72,21 @@ def example(activity_id, day, distance, *, intent='easy', shift=0, reverse=False
 
 
 class RunSectionTests(TestCase):
+    def test_gap_outside_exact_distance_boundaries_does_not_hide_valid_kilometre(self):
+        run, trace = example(7, 18, 2200)
+        # A 30 second gap between the actual 1000 and 1100 m samples.
+        del trace['chart']['activityDetailMetrics'][51:55]
+        source = prepare_source(run, **trace)
+        def window(start):
+            return compare_sections(None, dict(anchor=run, candidates=[]), start, 1000,
+                                    sources={run['id']: source})['anchor']
+        for start in (0, 1100):
+            with self.subTest(start=start):
+                row = window(start)
+                self.assertEqual(row['paceSecondsPerKm'], 300)
+                self.assertAlmostEqual(row['avgHeartRate'], 120.5 + start/1000)
+        self.assertEqual(window(500)['reason'], 'sectionCoverage')
+
     def setUp(self):
         self.anchor, current = example(1, 28, 3000)
         self.prior, earlier = example(2, 20, 6000)
@@ -293,6 +308,24 @@ class RunSectionTests(TestCase):
 
 
 class SectionReaderTests(TestCase):
+    def test_only_missing_chart_can_use_authenticated_connect_detail(self):
+        run = self.report['anchor']
+        calls = []
+        def native(key, params):
+            calls.append(key)
+            return dict(ok=True, data=self.sources[key]['chart'])
+        for status in (401, 403, 429, 503, 404):
+            def read(path, params):
+                return self.read(path, params) if path[1]=='summary' else dict(ok=False, status=status)
+            reader = SectionReader(read, self.paths, native)
+            result = reader.load(run)
+            self.assertEqual(bool(result['legs']), status==404)
+            self.assertEqual(result.get('limited', False), status==429)
+            reader.load(run)
+        self.assertEqual(calls, ['1'])
+        self.assertTrue(SectionReader(self.read, self.paths, native).load(run)['legs'])
+        self.assertEqual(calls, ['1'])
+
     def setUp(self):
         anchor, current = example(1, 28, 3000)
         self.report = dict(day=anchor['date'], anchor=anchor, candidates=[])
