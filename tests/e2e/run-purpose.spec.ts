@@ -225,8 +225,8 @@ test('progression stays on demand, compares fixed dates, handles keyboard, quart
   await expect(chart.locator('.detail')).toContainText('5:19 min/km');
   await chart.getByRole('button',{name:'Vjetar',exact:true}).click();
   await expect(chart).toContainText('Open-Meteo');
-  expect(calls.map(q=>q.get('wind'))).toEqual(['false','false']);
-  await chart.getByRole('button',{name:'Učitaj vjetar po dionicama'}).click();
+  await expect(chart.getByRole('button',{name:'Učitaj vjetar po dionicama'})).toHaveCount(0);
+  expect(calls.map(q=>q.get('wind'))).toEqual(['false','false','true']);
   await expect(chart.locator('.detail')).toContainText('4 km/h');
   expect(calls.at(-1)?.get('wind')).toBe('true');
   await chart.getByRole('button',{name:'Puls',exact:true}).click();

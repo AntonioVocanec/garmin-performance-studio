@@ -690,12 +690,30 @@ def get_selected_pace_pulse(activity_id:str,snapshot:str,start:float,end:float):
 
 
 @app.get("/api/activities/{activity_id}/conditions", tags=["activities"])
-def get_run_conditions(activity_id: str, response: Response) -> dict[str, object]:
+def get_run_conditions(activity_id: str, response: Response, retry: bool = False) -> dict[str, object]:
     from studio_analytics.run_conditions import conditions
+    from studio_analytics.run_section_sources import connect_chart
     response.headers["Cache-Control"] = "private, no-store"
     from studio_analytics.run_archive import LocalRuns
     return conditions(_catalog_activity(activity_id), _detail_paths(activity_id), core.safe_call,
-                      local=LocalRuns(core.ARCHIVE_PATH))
+                      local=LocalRuns(core.ARCHIVE_PATH), retry=retry,
+                      connect=lambda key, params: connect_chart(core, key, params))
+
+
+@app.post("/api/activities/{activity_id}/conditions/forget", tags=["activities"])
+def forget_run_weather(activity_id: str, request: Request, response: Response):
+    from studio_analytics.run_archive import LocalRuns
+    from studio_analytics.run_wind_cache import WindHistory
+    if (request.headers.get('sec-fetch-site','same-origin')!='same-origin'
+            or request.headers.get('content-type','').partition(';')[0].strip().lower()!='application/json'):
+        raise HTTPException(403, 'Otvori iz ove aplikacije.')
+    response.headers["Cache-Control"] = "private, no-store"
+    run = _catalog_activity(activity_id)
+    try:
+        WindHistory(LocalRuns(core.ARCHIVE_PATH),run).forget()
+    except OSError:
+        raise HTTPException(503, 'Spremljeno vrijeme nije moguće obrisati.') from None
+    return dict(ok=True,activityId=activity_id)
 
 
 @app.get("/api/activities/{activity_id}", tags=["activities"])

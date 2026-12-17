@@ -192,7 +192,7 @@ test('route matching is lazy and compares physical offsets independently of ordi
  expect(requests).toHaveLength(0);
  await page.route(routePath,route=>{
   expect(route.request().method()).toBe('GET');
-  expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual({day,activityId:'301',otherId:'302',otherDay});
+  expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual({day,activityId:'301',otherId:'302',otherDay,wind:'true'});
   const excluded={...segment,comparable:false,second:{...secondPart,pulse:null,head:null},warnings:['Nedostaje puls.']};
   return route.fulfill({json:{...ready,segments:[segment,excluded]}});
  });
@@ -216,7 +216,7 @@ test('route matching is lazy and compares physical offsets independently of ordi
  }
 });
 
-test('only an explicit wind check requests weather and changing the pair resets consent',async({page})=>{
+test('opening a shared route automatically requests wind, retries missing data and resets on change',async({page})=>{
  const {card}=await open(page);
  const requests:string[]=[];
  await page.route(routePath,route=>{
@@ -224,20 +224,20 @@ test('only an explicit wind check requests weather and changing the pair resets 
   const peer=params.get('otherId')!;
   const wind=params.get('wind');
   expect(route.request().method()).toBe('GET');
-  expect(Object.fromEntries(params)).toEqual({day,activityId:'301',otherId:peer,otherDay,...(wind?{wind:'true'}:{})});
+  expect(Object.fromEntries(params)).toEqual({day,activityId:'301',otherId:peer,otherDay,wind:'true',...(peer==='302'&&requests.length>0?{retry:'true'}:{})});
   requests.push(peer+' '+(wind??'local'));
   const missing={...segment,comparable:false,first:{...firstPart,head:null},warnings:['Nedostaje procjena vjetra.']};
-  return route.fulfill({json:{...ready,otherId:peer,segments:[wind&&requests.length>=3?segment:missing]}});
+  return route.fulfill({json:{...ready,otherId:peer,segments:[peer==='302'&&wind&&requests.length>=3?segment:missing]}});
  });
  const panel=card.locator('.route-match');
  const trigger=panel.getByText('Isti dijelovi rute');
- const action=panel.getByRole('button',{name:'Provjeri vjetar na dionicama'});
+ const action=panel.getByRole('button',{name:'Ponovi dohvat vjetra'});
  await trigger.press('Enter');
  await expect(action).toBeVisible();
  await expect(panel).toContainText('Open-Meteo');
  await expect(panel).toContainText('0,1°');
  await expect(panel).toContainText('GPS trag se ne šalje');
- expect(requests).toEqual(['302 local']);
+ expect(requests).toEqual(['302 true']);
  await action.press('Enter');
  await expect(panel).toContainText('i dalje nema procjene vjetra');
  await action.press('Enter');
@@ -252,7 +252,7 @@ test('only an explicit wind check requests weather and changing the pair resets 
  await expect(panel).toHaveJSProperty('open',false);
  await trigger.press('Enter');
  await expect(action).toBeVisible();
- expect(requests).toEqual(['302 local','302 true','302 true','303 local']);
+ expect(requests).toEqual(['302 true','302 true','302 true','303 true']);
 });
 
 test('a queued route toggle cannot open the next pair or request its data',async({page})=>{
@@ -276,8 +276,8 @@ test('a queued route toggle cannot open the next pair or request its data',async
  await expect(panel).toHaveJSProperty('open',false);
  expect(requests).toEqual([]);
  await panel.locator(':scope > summary').tap();
- await expect(panel.getByRole('button',{name:'Provjeri vjetar na dionicama'})).toBeVisible();
- expect(requests).toEqual(['303 local']);
+ await expect(panel.getByRole('button',{name:'Ponovi dohvat vjetra'})).toBeVisible();
+ expect(requests).toEqual(['303 true']);
 });
 
 test('switching pairs drops stale route data, rejects mismatches and never substitutes ordinal splits',async({page})=>{

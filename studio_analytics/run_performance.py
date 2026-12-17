@@ -533,7 +533,7 @@ def register_performance(router,core,sections):
 
     @router.get('/run-route-match')
     def route_match(response:Response,request:Request,day:date,otherDay:date,activityId:str=Query(pattern=_ID),
-                    otherId:str=Query(pattern=_ID),wind:bool=False):
+                    otherId:str=Query(pattern=_ID),wind:bool=True,retry:bool=False):
         from .run_route_match import match_route, supported
         from .run_progression import _projected_wind
         if request.headers.get('sec-fetch-site','same-origin')!='same-origin':
@@ -550,7 +550,7 @@ def register_performance(router,core,sections):
                 if wind and source.get('legs'):
                     current=source.get('_progressionWind') or ()
                     if not current or None in current:
-                        values=_projected_wind(source)
+                        values=_projected_wind(source,retry=retry)
                         if values:
                             if len(current)==len(values):
                                 values=tuple(x if x is not None else y for x,y in zip(values,current))

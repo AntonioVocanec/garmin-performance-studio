@@ -143,3 +143,19 @@ class RunWeatherTests(unittest.TestCase):
             self.assertTrue(a.result())
             self.assertEqual(a.result(), b.result())
         self.http.assert_called_once()
+
+
+    def test_manual_retry_replaces_negative_and_incomplete_cache_but_reuses_zero_wind(self):
+        args=(10,20,TODAY,TODAY+600)
+        self.http.side_effect=TimeoutError()
+        self.assertFalse(weather.history(*args))
+        self.assertFalse(weather.history(*args))
+        self.http.assert_called_once()
+        values=sample()
+        values['hourly']['wind_direction_10m'][0]=None
+        self.http.side_effect=lambda *a,**kw:BytesIO(json.dumps(values).encode())
+        self.assertIsNone(weather.history(*args,retry=True)[TODAY].direction)
+        values['hourly']['wind_speed_10m'][0]=0
+        self.assertEqual(weather.history(*args,retry=True)[TODAY].wind,0)
+        self.assertEqual(weather.history(*args,retry=True)[TODAY].wind,0)
+        self.assertEqual(self.http.call_count,3)

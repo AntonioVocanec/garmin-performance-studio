@@ -15,7 +15,7 @@
  const labels={available:'Dostupno',partial:'Djelomično',unavailable:'Nedostupno',not_applicable:'Nije primjenjivo'};
  type Status=keyof typeof labels;
  type Conditions={
-   activityId:string;
+   activityId:string;windCache?:'local'|'saved'|'offline';
    weather:{status:Status;source:string|null;temp:number|null;humidity:number|null;rain:number|null;
      wind:number|null;direction:number|null;gust:number|null};
    wind:{status:Status;coverage:number;headMeters:number;tailMeters:number;crossMeters:number;calmMeters?:number};
@@ -48,7 +48,21 @@
    }
    return best;
  });
- const retryable=$derived(failed || [weather?.status,wind?.status].some(s=>s==='partial'||s==='unavailable'));
+ let sent=0;
+ let deleting=$state(false),deleteFailed=$state(false);
+ async function forget(){
+   const current=report;
+   if(!current||deleting||pending)return;
+   deleting=true;deleteFailed=false;
+   try{
+     const result=await requestJson<{activityId:string}>('/api/activities/'+current.activityId+'/conditions/forget',
+       {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+     if(result.activityId!==current.activityId)throw Error();
+     if(current===report)report={...current,windCache:undefined};
+   }catch{if(current===report)deleteFailed=true}
+   finally{deleting=false}
+ }
+ const retryable=$derived(failed || report?.windCache==='offline' || [weather?.status,wind?.status].some(s=>s==='partial'||s==='unavailable'));
 
  function compare(opener:HTMLButtonElement,index=0){
    // Use adjacent recorded segments even when the GPS trace skips a kilometre.
@@ -83,18 +97,19 @@
  // A manual retry keeps the current details readable. A different run or refresh invalidates them.
  $effect(()=>{
    activityId;activityType;revision;
-   report=null;
+   report=null;deleteFailed=false;
    expanded=false;
  });
  $effect(()=>{
    activityType;revision;retry;
-   const id=activityId;
+   const id=activityId,manual=retry!==sent;
+   sent=retry;
    if(!eligible)return;
    const controller=new AbortController();
    const {signal}=controller;
    failed=false;
    pending=true;
-   void requestJson<Conditions>('/api/activities/'+id+'/conditions',{signal,cache:'no-store'}).then(data=>{
+   void requestJson<Conditions>('/api/activities/'+id+'/conditions'+(manual?'?retry=true':''),{signal,cache:'no-store'}).then(data=>{
      if(signal.aborted)return;
      if(data.activityId!==id || !Object.hasOwn(labels,data.weather?.status) ||
        !Object.hasOwn(labels,data.wind?.status) || !Array.isArray(data.segments))throw new Error();
@@ -132,6 +147,7 @@
       </span>
       <span>
        {@render status('Vjetar na ruti',wind.status)}
+       {#if report.windCache==='offline'}<span class="reading">Spremljena procjena · bez veze s Garminom</span>{/if}
        {#if hasRoute}
         <span class="reading">Obrađeno <b>{coverage(wind.coverage)} rute</b></span>
         {#if insight?.head!=null}<span class="reading">Prosjek · {along(insight.head)}</span>{/if}
@@ -249,6 +265,11 @@
          </li>
         {/each}
        </ol>
+      {/if}
+      {#if report.windCache}
+       <p>Satne procjene spremljene su lokalno za ovo trčanje. Brisanje uklanja tu kopiju, a sažeci po kilometrima ostaju u analizi.</p>
+       <button class="btn" type="button" disabled={pending||deleting} onclick={forget}>Obriši lokalnu kopiju vremena</button>
+       {#if deleteFailed}<p role="alert">Brisanje nije uspjelo. Pokušaj ponovno.</p>{/if}
       {/if}
       {#if weather.source}
        <p>Procjena za šire područje trčanja prema modelu

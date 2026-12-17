@@ -59,8 +59,7 @@ class Patterns(TestCase):
         for r in self.rows:
             self.store.update(r,km=[dict(km=n,pulse=130,ascent=0,head=0) for n in range(1,4)])
         q.control(Control(action='start',days=90))
-        self.assertIsNone(q.status(1,True))
-        q.set_wind(True)
+        self.assertTrue(q.wind_allowed())
         self.assertEqual(q.status(1,True)[0]['id'],'3')
         q.wind_load=lambda r:self.store.weather(r,dict(status='available',temp=0,humidity=71))
         with patch('studio_analytics.run_queue.time',return_value=1):
@@ -127,6 +126,7 @@ class Patterns(TestCase):
             calls.append(r['id'])
             self.store.update(r,km=[dict(km=k,pulse=130,ascent=0) for k in (1,2,3)])
         q=self.queue(fetch)
+        q.set_wind(False)  # Isolate resuming the base queue while weather is paused.
         self.assertEqual(q.tick(),10)
         q.control(Control(action='start',days=180))
         self.store.update(run(2),km=[dict(km=1,pulse=None,ascent=0)])
@@ -254,13 +254,12 @@ class Patterns(TestCase):
             read.return_value=[run(5)]
             self.assertEqual(statuses(),['unique','revoked'])
 
-    def test_history_wind_has_separate_consent_and_no_duplicate_count(self):
+    def test_history_wind_automatic_without_duplicate_count(self):
         q=self.queue(lambda _:self.fail('all base measurements present'))
         for r in self.rows:
             self.store.update(r,km=[dict(km=n,pulse=130,ascent=0) for n in range(1,4)])
         q.control(Control(action='start',days=180))
-        self.assertIsNone(q.status(1,True))
-        q.set_wind(True)
+        self.assertTrue(q.wind_allowed())
         q.wind_load=lambda r:self.store.update(r,km=[dict(km=n,head=0) for n in range(1,4)])
         with patch('studio_analytics.run_queue.time',return_value=1):
             q.tick()

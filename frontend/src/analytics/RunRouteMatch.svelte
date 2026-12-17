@@ -60,7 +60,8 @@
   if(checkWind)wind='pending';
   try{
    const params=new URLSearchParams(pair);
-   if(checkWind)params.set('wind','true');
+   params.set('wind','true');
+   if(checkWind)params.set('retry','true');
    const result=await analytics<Match>('/run-route-match?'+params,ctrl.signal);
    if(ctrl.signal.aborted)return;
    if(result.activityId!==pair.activityId||result.otherId!==pair.otherId||
@@ -128,8 +129,8 @@
     <p role="status">{missingWind?'Provjera je završena. Za dio rute i dalje nema procjene vjetra.':'Provjera vjetra je završena.'}</p>
    {/if}
    {#if missingWind}
-    <small>Provjerom šalješ servisu Open-Meteo samo datum i položaj područja zaokružen na 0,1°. GPS trag se ne šalje.</small>
-    <button class="btn" disabled={wind==='pending'} onclick={()=>load(true)}>Provjeri vjetar na dionicama</button>
+    <small>Za procjenu koja nedostaje Open-Meteo automatski prima samo datum i područje zaokruženo na 0,1°. GPS trag se ne šalje.</small>
+    <button class="btn" disabled={wind==='pending'} onclick={()=>load(true)}>Ponovi dohvat vjetra</button>
     {#if wind==='pending'}<p role="status">Provjeravam vjetar…</p>
     {:else if wind==='error'}<p role="alert">Provjera vjetra nije uspjela. Možeš pokušati ponovno.</p>{/if}
    {/if}

@@ -17,7 +17,8 @@ def conditions(source, start, end):
         return None
     mid=legs[(left+right)//2]
     try:
-        hours=run_weather.history(round(mid.lat,1),round(mid.lon,1),source['start'],source['end'])
+        from .run_wind_cache import history
+        hours=history(source,mid)
     except (OSError,ValueError,OverflowError):
         return None
     if not hours:

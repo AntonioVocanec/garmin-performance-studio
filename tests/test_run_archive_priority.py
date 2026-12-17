@@ -71,7 +71,7 @@ class QueuePlan(TestCase):
         with patch('studio_analytics.run_monitor.active_watches',side_effect=HTTPException(503),create=True):
             self.assertEqual(self.plan()[1]['focus'],'latest')
 
-    def test_interval_before_unrelated_backfill_and_opt_in_preserved(self):
+    def test_interval_before_automatic_weather_and_explicit_pause_preserved(self):
         self.rows[1]['plan']['intent']='intervals'
         store=LocalRuns(self.root/'test.sqlite')
         store.update(self.rows[-1],**self.archive['6'])
@@ -80,7 +80,10 @@ class QueuePlan(TestCase):
         q.control(Control(action='start',days=90))
         self.assertEqual(q.status(0)['priorityPlan']['next'],'intervals')
         self.assertEqual(q.status(0,True)[0]['id'],'3')
+        self.assertTrue(q.wind_allowed())
+        q.set_wind(False)
         self.assertFalse(q.wind_allowed())
+        self.assertFalse(History(self.core,store,lambda *_:self.rows,None).wind_allowed())
 
     def test_legacy_recovery_refresh_once_and_not_on_known_hr_gaps(self):
         r=self.rows[0]

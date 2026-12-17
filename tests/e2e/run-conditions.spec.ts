@@ -116,7 +116,7 @@ async function openRuns(page:Page,respond:(route:Route,id:string)=>Promise<void>
   const calls:string[]=[];
   await page.route('**/api/activities/*/conditions**',route=>{
     const url=new URL(route.request().url());
-    expect(url.search).toBe('');
+    expect(['','?retry=true']).toContain(url.search);
     expect(route.request().method()).toBe('GET');
     const id=url.pathname.split('/')[3];
     calls.push(id);
@@ -228,6 +228,7 @@ test('a retry can recover weather before route wind, without treating missing da
   let attempts=0;
   const {region,retry,summary}=await openRuns(page,(route,id)=>{
     attempts++;
+    expect(new URL(route.request().url()).search).toBe(attempts===1?'':'?retry=true');
     const data=conditions(id);
     if(attempts===1)return route.fulfill({status:503,json:{ok:false,error:'Ne prikazuj interni odgovor'}});
     if(attempts===2)return route.fulfill({json:{...data,reason:'Nema zapisa smjera kretanja.',
@@ -639,4 +640,27 @@ test('dated story separates measured splits, reference, earlier food and provisi
   await expect(brief).toHaveAttribute('aria-pressed','true');
   await expect(card.locator('.carbs')).toBeHidden();
   await expect(story.locator('strong')).toContainText('provjeri zapis pulsa');
+});
+
+
+test('saved wind, offline notice and manual retry remain bound to one run at 320px',async({page})=>{
+  await page.setViewportSize({width:320,height:820});
+  const requests:string[]=[];
+  const {region,retry,summary,select}=await openRuns(page,async(route,id)=>{
+    const query=new URL(route.request().url()).search;
+    requests.push(id+query);
+    return route.fulfill({json:{...conditions(id),windCache:requests.length===1?'offline':'local'}});
+  });
+  await expect(summary).toContainText('bez veze s Garminom');
+  await retry.click();
+  await expect(summary).not.toContainText('bez veze s Garminom');
+  await select.selectOption('302');
+  await expect(summary).toContainText('Vjetar na ruti');
+  await summary.press('Enter');
+  const erase=region.getByRole('button',{name:'Obriši lokalnu kopiju vremena'});
+  await page.route('**/api/activities/302/conditions/forget',route=>route.fulfill({json:{ok:true,activityId:'302'}}));
+  await erase.click();
+  await expect(erase).toHaveCount(0);
+  expect(requests).toEqual(['301','301?retry=true','302']);
+  expect(await region.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
 });

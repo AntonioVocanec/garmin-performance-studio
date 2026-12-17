@@ -109,7 +109,7 @@ for(const mode of ['matched','missing','older']){
   }else{
    await expect(picker).toHaveValue('201');
    await expect(duel.locator('.route-match')).toHaveJSProperty('open',true);
-   await expect.poll(()=>requests).toEqual([past+'/201','route 201 local']);
+   await expect.poll(()=>requests).toEqual([past+'/201','route 201 true']);
    await expect(duel.locator('input[type=date]')).toHaveValue(mode==='older'?past:'2026-10-31');
   }
   await picker.selectOption('203');

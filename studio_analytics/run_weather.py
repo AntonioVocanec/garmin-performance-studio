@@ -96,11 +96,13 @@ _cache: OrderedDict[tuple, tuple[float, dict[int, Hour]]] = OrderedDict()
 _pending: dict[tuple, Future] = {}
 
 
-def _day(lat, lon, midnight, recent):
+def _day(lat, lon, midnight, recent, retry_hours=()):
     key = lat, lon, midnight, recent
     with _lock:
         saved = _cache.get(key)
-        if saved and saved[0] > monotonic():
+        # A manual retry should not replay a failed request or incomplete hours.
+        if saved and saved[0] > monotonic() and all(
+                t in saved[1] and _complete(saved[1][t]) for t in retry_hours):
             _cache.move_to_end(key)
             return saved[1]
         job = _pending.get(key)
@@ -131,7 +133,12 @@ def _day(lat, lon, midnight, recent):
     return rows
 
 
-def history(lat: float, lon: float, start: float, end: float) -> dict[int, Hour]:
+def _complete(hour):
+    return (None not in (hour.temp,hour.humidity,hour.wind,hour.rain,hour.gust)
+            and (hour.wind == 0 or hour.direction is not None))
+
+
+def history(lat: float, lon: float, start: float, end: float, *, retry=False) -> dict[int, Hour]:
     """Return the UTC hour boundaries enclosing the activity, or no series."""
     now = time()
     if not (_within(lat, -90, 90) and _within(lon, -180, 180)
@@ -144,8 +151,9 @@ def history(lat: float, lon: float, start: float, end: float) -> dict[int, Hour]
     result = {}
     for midnight in range(first // _DAY * _DAY, last + 1, _DAY):
         # Leave a margin for the archive's five-day ERA5 publication delay.
-        rows = _day(lat, lon, midnight, midnight > today - 7 * _DAY)
-        for stamp in range(max(first, midnight), min(last + 1, midnight + _DAY), _HOUR):
+        stamps = range(max(first, midnight), min(last + 1, midnight + _DAY), _HOUR)
+        rows = _day(lat, lon, midnight, midnight > today - 7 * _DAY, stamps if retry else ())
+        for stamp in stamps:
             if stamp not in rows:
                 return {}
             result[stamp] = rows[stamp]

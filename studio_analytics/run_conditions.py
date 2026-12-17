@@ -250,17 +250,43 @@ def _valid_source(response):
     return {}
 
 
-def conditions(activity, paths, read, local=None):
+def conditions(activity, paths, read, local=None, *, retry=False, connect=None):
     """Read only the selected activity. Reuse the normal Garmin detail cache when possible."""
     if activity.get('type') not in ('running', 'trail_running', 'track_running') or activity.get('isSauna'):
         return _report(activity, 'Vanjski uvjeti prikazuju se za trčanja na otvorenom.', 'not_applicable')
-    summary = _valid_source(read(*paths['summary']))
+    from .run_wind_cache import WindHistory
+    cache = WindHistory(local, activity) if getattr(local,'folder',None) else None
+
+    def request(path, params):
+        try:
+            reply = read(path,params,True) if retry else read(path,params)
+            if (connect and path == paths['chart'][0] and not reply.get('ok')
+                    and reply.get('status') == 404):
+                reply = connect(str(activity['id']), params)
+        except (TimeoutError,OSError):
+            reply = {'ok':False,'status':503}
+        # Garmin may retain ok=True on a stale snapshot during a quota cooldown.
+        data = reply.get('data')
+        stale = (reply.get('freshness') == 'stale' and isinstance(data,dict)
+                 and str(data.get('activityId')) == str(activity['id']))
+        temporary = (not reply.get('ok') or stale) and reply.get('status') in (408,429,500,502,503,504)
+        return _valid_source(reply),temporary
+
+    summary, offline = request(*paths['summary'])
+    if offline and cache:
+        saved = cache.offline(_report(activity))
+        if saved:
+            return saved
     interval = run_track.bounds(activity, summary)
     if not interval or interval[1] > time():
         return _report(activity, 'Nema potvrđenog vremena početka i završetka ovog trčanja.')
     start, end = interval
     total = finite(summary['summaryDTO'].get('distance')) or finite(activity.get('distanceMeters'))
-    chart = _valid_source(read(*paths['chart']))
+    chart, offline = request(*paths['chart'])
+    if offline and cache:
+        saved = cache.offline(_report(activity))
+        if saved:
+            return saved
     legs = run_track.extract_track(activity, summary, chart)
     traced = sum(leg.meters for leg in legs)
     if (total and traced < MIN_COVERAGE*total and chart
@@ -268,7 +294,7 @@ def conditions(activity, paths, read, local=None):
         # Some devices supply GPS only as a separate polyline. Do not change the
         # original chart cache key used for the pace / pulse snapshot.
         path, params = paths['chart']
-        geo = _valid_source(read(path, {**params, 'maxPolylineSize': 1200}))
+        geo, _ = request(path, {**params, 'maxPolylineSize': 1200})
         alternative = run_track.extract_track(activity, summary, geo)
         if sum(leg.meters for leg in alternative) > traced:
             legs = alternative
@@ -277,7 +303,11 @@ def conditions(activity, paths, read, local=None):
     if not location:
         return _report(activity, 'Lokacija trčanja nije dostupna. Vrijeme i smjer vjetra nisu procijenjeni.')
     # One coarse area for the entire workout. No activity ID, route, or exact time in the query.
-    hours = run_weather.history(round(location[0], 1), round(location[1], 1), start, end)
+    area = round(location[0],1),round(location[1],1)
+    if cache and legs:
+        hours = cache.history(area,start,end,legs,retry)
+    else:
+        hours = run_weather.history(*area,start,end,**({'retry':True} if retry else {}))
     report = _report(activity)
     weather = _weather(hours, start, end)
     if weather:
@@ -304,5 +334,8 @@ def conditions(activity, paths, read, local=None):
         notes.append('Vjetar je procijenjen samo na dijelu rute s usklađenim podacima.')
     elif weather and report['wind']['status'] == 'unavailable':
         notes.append('Nedostaje brzina ili smjer vjetra za rutu.')
+    if cache and cache.saved:
+        cache.remember(report)
+        report['windCache'] = 'local' if cache.hit else 'saved'
     report['reason'] = ' '.join(notes) or None
     return report

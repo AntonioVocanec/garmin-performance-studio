@@ -55,14 +55,15 @@ def _ranges(total, step, blocks):
     return spans
 
 
-def _projected_wind(source, *, weather=None):
+def _projected_wind(source, *, weather=None, retry=False):
     """Only this helper initiates a weather read, once per selected track."""
     legs = source.get('legs')
     if not legs or source.get('start') is None or source.get('end') is None:
         return ()
     mid = legs[len(legs)//2]
     try:
-        hours = run_weather.history(round(mid.lat, 1), round(mid.lon, 1), source['start'], source['end'])
+        from .run_wind_cache import history
+        hours = history(source,mid,retry=retry)
     except (OSError, ValueError, OverflowError):
         return ()
     if not hours:
@@ -113,8 +114,12 @@ def _weather(info, context, anchor_id, cohort, spans, wind):
     todo = [key for key in keys if (key==anchor_id or batches[key]==info['batch'])
             and sources[key]['legs'] and not complete(key)]
     if todo:
+        def load(source):
+            # A requested batch can already contain a failed or incomplete attempt.
+            return _projected_wind(source, retry='_progressionWind' in source)
+
         with ThreadPoolExecutor(max_workers=2) as pool:
-            for key, values in zip(todo, pool.map(_projected_wind, (sources[k] for k in todo))):
+            for key, values in zip(todo, pool.map(load, (sources[k] for k in todo))):
                 # The reduced source lives only for the reader's bounded TTL.
                 sources[key]['_progressionWind'] = values
                 series[key] = _wind_series(sources[key], spans)

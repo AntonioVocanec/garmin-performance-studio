@@ -17,7 +17,7 @@
  }=$props();
  let open=$state(false),question=$state<Question>('carbs');
  let choice=$state<HTMLSelectElement>();
- let consent=$state(false),weatherConsent=$state(false);
+ let consent=$state(false);
  const needsWeather=$derived(!!section&&(question==='heat'||question==='wind'));
  const active=$derived($tracking.questions.some(s=>s.id===id&&s.day===day));
  const later=$derived($tracking.questions.some(s=>s.day<day));
@@ -56,9 +56,9 @@
    return !item.section||outdoor&&item.section.offsetMeters+item.section.lengthMeters<=total;
  }
  function save(){
-   if(part&&(!consent||issue||(needsWeather&&!weatherConsent)))return;
+   if(part&&(!consent||issue))return;
    void addQuestion(proposed);
-   consent=false;weatherConsent=false;
+   consent=false;
  }
  onMount(()=>{
    async function select(event:Event){
@@ -124,7 +124,7 @@
     <p>Za praćenje je potrebna potvrđena namjena oba treninga. Za ovaj datum namjena nije poznata.</p>
    {:else}
     <label>Što želiš provjeriti?
-     <select bind:value={question} bind:this={choice} onchange={()=>{weatherConsent=false;consent=false}}>
+     <select bind:value={question} bind:this={choice} onchange={()=>{consent=false}}>
       {#each Object.entries(titles) as [k,title]}
        {#if !(indoor&&weatherQuestion(k as Question))&&!(part&&k==='drift')}<option value={k}>{title}</option>{/if}
       {/each}
@@ -150,15 +150,13 @@
     {:else}
      {#if part}
       {#if needsWeather}
-       <label class="consent"><input type="checkbox" bind:checked={weatherConsent} aria-label="Dopusti procjenu vremena na dionici"/>
-        <span>Dopuštam da za ovu provjeru Open-Meteo automatski primi datume i područja zaokružena na 0,1°. GPS trag ostaje u Studiju. Uklanjanjem pitanja prestaje dohvat.</span>
-       </label>
+       <small>Po spremanju pitanja Studio automatski provjerava uvjete. Open-Meteo prima datume i područja zaokružena na 0,1° bez GPS traga. Uklanjanjem pitanja prestaje dohvat.</small>
       {/if}
       <label class="consent"><input type="checkbox" bind:checked={consent} aria-label="Dopusti automatsku provjeru dionice"/>
        <span>Dopuštam da Studio pri otvaranju ili osvježavanju analize automatski učita Garminove zapise za ovu dionicu i prvu skupinu kasnijih trčanja. Dodatne zapise učitavam po izboru.</span>
       </label>
      {/if}
-     <button class="btn" disabled={$tracking.busy||!!part&&!consent||needsWeather&&!weatherConsent} onclick={save}>{part?'Spremi praćenje dionice':'Prati sljedeće slično trčanje'}</button>
+     <button class="btn" disabled={$tracking.busy||!!part&&!consent} onclick={save}>{part?'Spremi praćenje dionice':'Prati sljedeće slično trčanje'}</button>
     {/if}
    {/if}
   {/if}

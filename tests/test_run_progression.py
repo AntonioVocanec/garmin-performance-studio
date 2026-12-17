@@ -21,7 +21,7 @@ def blocks(*ends):
     return result
 
 
-def weather(lat, lon, start, end):
+def weather(lat, lon, start, end, *, retry=False):
     return {start+i*3600: Hour(5, 65, 0, 10, 90, 12) for i in range(3)}
 
 
@@ -266,6 +266,7 @@ class RunProgressionTests(TestCase):
         self.history.side_effect = weather
         retry = self.compare(wind=True)
         self.assertEqual(self.history.call_count, 4)
+        self.assertEqual(self.history.call_args.kwargs, {'retry':True})
         self.assertIsNone(retry['section']['windRetryBatch'])
 
     def test_opt_in_after_progressive_loading_only_fills_requested_batch(self):

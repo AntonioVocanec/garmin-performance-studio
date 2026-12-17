@@ -406,8 +406,8 @@ test('equal distance and warm-up choices keep course, gradient and entire workou
   await expect(question.locator('option')).toHaveCount(8);
   await question.selectOption('wind');
   await tracking.getByLabel('Dopusti automatsku provjeru dionice').check();
-  await expect(tracking.getByRole('button',{name:'Spremi praćenje dionice'})).toBeDisabled();
-  await tracking.getByLabel('Dopusti procjenu vremena na dionici').check();
+  await expect(tracking.getByLabel('Dopusti procjenu vremena na dionici')).toHaveCount(0);
+  await expect(tracking).toContainText('automatski provjerava uvjete');
   await expect(tracking.getByRole('button',{name:'Spremi praćenje dionice'})).toBeEnabled();
   await expect(tracking).toContainText('Dionica 0,5 – 2,5 km');
   await question.selectOption('effort');

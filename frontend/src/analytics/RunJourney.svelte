@@ -200,21 +200,17 @@
       <b>{e.kind==='pulse'?'Porast pulsa':'Usporavanje'} · {e.start}. – {e.end}. km</b>
       <small>U odnosu na početak istog dijela. Slična promjena unutar jednog kilometra · {d.matches?.length??0}/{d.checked??0} ranijih datuma s potpunim zapisom.{info.partial?' Pregled još traje.':''}</small>
       {#if d.matches?.length}<small>{d.matches.map(x=>shortDay(x)).join(' · ')}</small>{/if}
-      <small>U odnosu na početna dva kilometra bloka · uspon {fmt(e.ascent)} m/km{d.wind!=null?' · '+(Math.abs(d.wind)<.05?'vjetar je bio sličan':'vjetar je bio '+(d.wind>0?'nepovoljniji':'povoljniji')+' za '+fmt(Math.abs(d.wind))+' km/h'):'. Za vjetar odaberi pokazatelj i pokreni dohvat.'}</small>
+      <small>U odnosu na početna dva kilometra bloka · uspon {fmt(e.ascent)} m/km{d.wind!=null?' · '+(Math.abs(d.wind)<.05?'vjetar je bio sličan':'vjetar je bio '+(d.wind>0?'nepovoljniji':'povoljniji')+' za '+fmt(Math.abs(d.wind))+' km/h'):'. Za procjenu odaberi Vjetar.'}</small>
       <button class="btn" onclick={()=>{metric=e.kind==='pulse'?'pulse':'pace';slot=e.start-1}}>Označi {e.start}. km</button>
      </div>
     {/if}
     <div class="seg" role="group" aria-label="Pokazatelj tijeka trčanja">
      {#each keys as key}
-      <button aria-pressed={metric===key} onclick={()=>metric=key}>{names[key]}</button>
+      <button aria-pressed={metric===key} onclick={()=>{metric=key;if(key==='head'&&!wind){wind=true;reload()}}}>{names[key]}</button>
      {/each}
     </div>
-    {#if metric==='head'&&!wind}
-     <small>Za procjenu vjetra na dionicama Open-Meteo prima datume i područja zaokružena na 0,1°. GPS trag ostaje u Studiju.</small>
-     <button class="btn" onclick={()=>{wind=true;reload()}}>Učitaj vjetar po dionicama</button>
-    {:else}
      {#if metric==='head'}
-      <small>Pozitivne vrijednosti znače vjetar u prsa, negativne u leđa. Procjena na temelju vremenskog modela.</small>
+      <small>Pozitivne vrijednosti znače vjetar u prsa, negativne u leđa. Procjena se učitava automatski. Open-Meteo prima datum i područje zaokruženo na 0,1° bez GPS traga.</small>
       {#if info.windNextBatch!=null}<button class="btn" disabled={loading} onclick={()=>reload(info.windNextBatch!,true)}>Učitaj još podataka o vjetru</button>{/if}
       {#if info.windRetryBatch!=null}<button class="btn" disabled={loading} onclick={()=>reload(info.windRetryBatch!,true)}>Ponovi dohvat vjetra</button>{/if}
      {/if}
@@ -234,7 +230,6 @@
        {/if}
       </div>
      {/if}
-    {/if}
     <div class="detail">
      <div class="top">
       <strong>{slot<0?'Zadnja četvrtina':current.tail?'Završnica':roles[current.kind]??'Dionica'} · {extent(current)}</strong>

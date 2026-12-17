@@ -195,6 +195,9 @@ class RunConditionsTests(TestCase):
         self.assertEqual(report['wind']['calmMeters'], 2000)
         self.assertEqual(report['wind']['crossMeters'], 0)
         self.assertEqual(report['wind']['status'], 'available')
+        self.assertEqual(self.query()['weather']['wind'],0)
+        self.weather.assert_called_once()
+        self.assertEqual(self.client.post('/api/activities/42/conditions/forget',json={}).status_code,200)
         self.hours[START] = replace(WIND, direction=None)
         report = self.query()
         self.assertEqual(report['weather']['status'], 'partial')
@@ -238,6 +241,17 @@ class RunConditionsTests(TestCase):
         self.assertEqual(self.query()['wind']['status'], 'unavailable')
         self.assertEqual(self.read.call_count, 2)
 
+    def test_connect_chart_only_for_missing_detail_endpoint(self):
+        with patch('studio_analytics.run_section_sources.connect_chart') as connect:
+            connect.return_value=dict(ok=True,data=self.chart)
+            for status in (401,403,429,503,404):
+                self.read.side_effect=[dict(ok=True,data=self.summary),dict(ok=False,status=status)]
+                self.assertEqual(self.query()['wind']['status']=='available',status==404)
+            connect.assert_called_once_with(app.core,'42',app._detail_paths('42')['chart'][1])
+            connect.return_value=dict(ok=True,data=dict(self.chart,activityId='99'))
+            self.read.side_effect=[dict(ok=True,data=self.summary),dict(ok=False,status=404)]
+            self.assertEqual(self.query()['wind']['status'],'unavailable')
+
     def test_bad_ids_indoor_stale_mismatched_and_unfinished_never_send_coordinates(self):
         for key, code in [('bad',400),('99',404),('24',200)]:
             response = self.client.get('/api/activities/'+key+'/conditions')
@@ -252,3 +266,58 @@ class RunConditionsTests(TestCase):
         for _ in range(2):
             self.assertEqual(self.query()['weather']['status'], 'unavailable')
         self.weather.assert_not_called()
+
+
+    def test_persistent_conditions_reused_by_sections_and_after_offline_restart(self):
+        from studio_analytics.run_archive import LocalRuns
+        from studio_analytics.run_section_sources import SectionReader
+        from studio_analytics.run_progression import _projected_wind
+        from studio_analytics.run_section_weather import conditions as section_weather
+        report=self.query()
+        self.assertEqual(report['windCache'],'saved')
+        run=app._catalog_activity('42')
+        store=LocalRuns(app.core.ARCHIVE_PATH)
+        path=store.path(run,'wind')
+        raw=path.read_text()
+        for token in ('startTime','Latitude','Longitude','10.0321','polyline','heartRate','heading'):
+            self.assertNotIn(token,raw)
+        self.weather.side_effect=AssertionError('unexpected network request')
+        self.assertEqual(self.query()['windCache'],'local')
+        reader=SectionReader(self.garmin,app._detail_paths)
+        reader.local=LocalRuns(app.core.ARCHIVE_PATH)
+        run['id']=str(run['id'])
+        source=reader.load(run)
+        self.assertEqual(_projected_wind(source)[0],20)
+        self.assertAlmostEqual(section_weather(source,0,1000)['head'],20)
+        self.weather.assert_called_once()
+        self.read.side_effect=TimeoutError()
+        offline=self.query()
+        self.assertEqual(offline['windCache'],'offline')
+        self.assertEqual(offline['wind'], report['wind'])
+        self.assertFalse(offline['segments'])
+        stale=dict(ok=True,freshness='stale',partial=True,status=429,data=self.summary)
+        self.read.side_effect=[stale,dict(stale,data={'activityId':'99'}),TimeoutError()]
+        self.assertEqual(self.query()['windCache'],'offline')
+        self.assertEqual(self.query()['wind']['status'],'unavailable')
+        url='/api/activities/42/conditions/forget'
+        self.assertEqual(self.client.post(url,json={},headers={'Sec-Fetch-Site':'cross-site'}).status_code,403)
+        self.assertTrue(path.exists())
+        self.assertEqual(self.client.post(url,json={}).status_code,200)
+        self.assertFalse(path.exists())
+        self.assertEqual(self.query()['wind']['status'],'unavailable')
+
+    def test_changed_trace_rechecks_weather_and_incomplete_hours_can_retry(self):
+        self.query()
+        self.chart['geoPolylineDTO']['polyline'][10]['lon']+=.00001
+        self.hours[START]=replace(WIND,direction=None)
+        result=self.query()
+        self.assertEqual(result['wind']['status'],'unavailable')
+        self.assertEqual(self.weather.call_count,2)
+        self.read.side_effect=TimeoutError()
+        self.assertEqual(self.query()['wind']['status'],'unavailable')
+        self.hours[START]=WIND
+        self.read.side_effect=lambda path,params,force:self.garmin(path,params)
+        response=self.client.get('/api/activities/42/conditions?retry=true')
+        self.assertEqual(response.json()['windCache'],'saved')
+        self.weather.assert_called_with(0,10.0,START,START+600,retry=True)
+        self.assertTrue(all(call.args[-1] for call in self.read.call_args_list[-2:]))

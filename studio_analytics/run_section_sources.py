@@ -109,6 +109,9 @@ class SectionReader:
             result['limited']=True
         elif getattr(self,'local',None):
             self.local.track(run,result,chart)
+            if result['legs'] and getattr(self.local,'folder',None):
+                from .run_wind_cache import WindHistory
+                result['_windHistory'] = WindHistory(self.local,run)
         return result
 
     def load(self, run):

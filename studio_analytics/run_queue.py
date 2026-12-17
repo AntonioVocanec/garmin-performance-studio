@@ -160,7 +160,7 @@ class History:
 
 
     def state(self):
-        return dict({'days':90,'enabled':False,'until':0,'skipped':{},'limited':False,'failures':0},
+        return dict({'days':90,'enabled':False,'wind':True,'until':0,'skipped':{},'limited':False,'failures':0},
                     **read_state(self.store.folder,'queue.json'))
 
     def save(self,s):
