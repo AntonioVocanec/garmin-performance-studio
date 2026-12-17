@@ -1,0 +1,429 @@
+/* Training & Load. Keep shared tab controls and all report styles in their own modules. */
+body[data-ps=performance] {
+  --ps-mint:#87e8cb;
+  --ps-muted:#b0c6d0;
+  --ps-line:#304851;
+  --ps-gap:clamp(12px,1.4vw,22px);
+  --ps-card:linear-gradient(155deg,#10242e,#101e28 65%,#0e1e26);
+}
+body[data-ps=performance] .topbar {flex-wrap:wrap;gap:12px 20px}
+body[data-ps=performance] .toolbar {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+body[data-ps=performance] #date {min-width:0;height:44px;border-radius:12px;padding:0 9px;border:1px solid var(--ps-line);font-weight:620;background:#11262f}
+body[data-ps=performance] #refresh {min-height:44px;margin-left:6px;border-radius:12px;font-size:14px}
+.ps-step,.ps-actions button,.ps-close,#ps-mobile button,.ps-menu button,#ps-toggle {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;color:#c5d8e0;cursor:pointer;background:transparent;
+  font:inherit;font-weight:630;font-size:14px;padding:7px 10px;min-height:44px;border:1px solid transparent;border-radius:12px;line-height:1.28;
+}
+:is(.ps-step,.ps-actions button,.ps-close,#ps-mobile button,.ps-menu button,#ps-toggle):hover:not(:disabled) {background:#1b343f;color:white}
+.ps-step:disabled,.ps-actions button:disabled {opacity:.34;cursor:default}
+body :is(.ps-step,#ps-rail a,#ps-mobile a,#ps-more,.ps-menu button,.ps-dialog a,.ps-actions button,#ps-items a,#ps-toggle,#ps-related a,.ps-day a,.ps-day summary,.ps-close):focus-visible {
+  outline:2px solid #85deff;outline-offset:-2px;
+}
+body:not([data-ps=performance]) .toolbar .ps-step,
+#ps-focus,#ps-mobile,#ps-toggle,.quick-nav .ps-group,
+#dashboard-view-performance>.dashboard-view-heading,
+#training-load>.section-head,#activity-details>.section-head .section-note,
+#activity-details.has-log .activity-history-panel,
+#gear-activity-disclosure>summary,#weekly-plan-disclosure>summary,#performance-trends-disclosure>summary {display:none}
+
+/* The production navigation moves between the rail and a single scrollable touch strip. */
+body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
+#dashboard-view-performance:not([hidden]) {display:grid;grid-template-columns:210px minmax(0,1fr);align-items:start;gap:var(--ps-gap)}
+#dashboard-view-performance>.tool-group {margin:0;min-width:0;grid-column:2}
+#dashboard-view-performance>.tool-group[hidden],#training-load>[hidden],#performance-plan>[hidden],
+#training-trends>[hidden],#gear-overview .gear-inventory-grid>[hidden] {display:none!important}
+#training-load,#training-patterns,#plan-and-execution,#gear-overview {margin-top:0}
+#ps-rail {
+  position:sticky;top:10px;grid-row:1;align-self:start;max-height:calc(100dvh - 174px);
+  overflow-y:auto;scrollbar-width:thin;padding:0 6px 6px 0;
+}
+:is(#ps-rail,#ps-mobile) .quick-nav {
+  position:relative;inset:auto;z-index:auto;display:block;width:100%;min-width:0;max-width:100%;
+  margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;backdrop-filter:none;
+}
+#ps-rail .quick-nav-links {display:grid;grid-template-columns:minmax(0,1fr);gap:2px;overflow:visible}
+:is(#ps-rail,#ps-tools) h3 {display:block;margin:20px 10px 5px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:710;color:#8ca9b6}
+:is(#ps-rail,#ps-tools) h3:first-of-type {margin-top:8px}
+:is(#ps-rail,#ps-tools,#ps-mobile) a {
+  display:flex;align-items:center;gap:10px;color:#c4d6df;padding:10px 12px;min-height:44px;font-weight:560;
+  line-height:1.28;border:1px solid transparent;border-radius:12px;text-decoration:none;font-size:15px;
+  white-space:normal;overflow-wrap:anywhere;
+}
+:is(#ps-rail,#ps-tools) a:hover {background:#172c36;color:white}
+:is(#ps-rail,#ps-tools,#ps-mobile) a[aria-current],#ps-mobile button.selected {
+  color:var(--ps-mint);background:#163334;border-color:#26514e;
+}
+:is(#ps-rail,#ps-tools) a[aria-current] {font-weight:680}
+:is(#ps-rail,#ps-tools,#ps-mobile) a svg {flex:none}
+@media(min-width:1041px) {
+  /* Native fragment positioning in WebKit must leave the toolbar above the graph in view. */
+  #app-content #training-load {scroll-margin-block-start:224px}
+  body[data-ps=performance] #ps-focus {display:block;margin-right:12px}
+  #dashboard-view-performance.ps-wide:not([hidden]) {display:block}
+  #dashboard-view-performance.ps-wide #ps-rail {display:none}
+}
+@media(min-width:1041px) and (max-width:1240px) {
+  #dashboard-view-performance:not([hidden]) {grid-template-columns:188px minmax(0,1fr)}
+  #ps-rail a {font-size:14px;gap:9px;padding-inline:8px}
+}
+@media(max-width:1040px) {
+  #ps-rail {display:none}
+  #dashboard-view-performance:not([hidden]) {display:block}
+  body[data-ps=performance] #ps-mobile {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+    width:min(100%,46rem);min-width:0;gap:4px;padding:4px;border-bottom:1px solid var(--ps-line);
+  }
+  #ps-mobile .quick-nav-links {
+    display:flex;flex-wrap:nowrap;justify-content:flex-start;gap:2px;overflow-x:auto;
+    overscroll-behavior-x:contain;scrollbar-width:none;scroll-snap-type:none;
+  }
+  #ps-mobile .quick-nav::before,#ps-mobile .quick-nav::after {display:none}
+  #ps-mobile a,#ps-mobile button {
+    flex:none;flex-direction:column;justify-content:center;text-align:center;padding:5px 9px;gap:3px;
+    min-width:56px;min-height:48px;font-size:12px;font-weight:620;border-radius:10px;line-height:1.25;white-space:nowrap;
+  }
+  #ps-more {background:#122631}
+}
+@media(max-width:760px) {
+  body[data-ps=performance] .topbar {align-items:center;flex-direction:row}
+  body[data-ps=performance] .toolbar {width:100%;flex-wrap:nowrap}
+  body[data-ps=performance] #date {flex:1}
+}
+@media(max-width:540px) {
+  body[data-ps=performance] .topbar {display:grid;grid-template-columns:40px minmax(0,1fr) auto 40px 62px;gap:6px 3px}
+  body[data-ps=performance] .brand-lockup {grid-area:1/1/2/3;min-width:0;gap:7px}
+  body[data-ps=performance] .brand {font-size:16px;line-height:1.13}
+  body[data-ps=performance] .brand-mark {flex:none;width:33px;height:33px}
+  body[data-ps=performance] .toolbar {display:contents}
+  body[data-ps=performance] #refresh {grid-area:1/3/2/6;justify-self:end;padding-inline:9px;font-size:13px;margin:0}
+  #ps-prev {grid-area:2/1}
+  body[data-ps=performance] #date {grid-area:2/2/3/4;width:100%;padding-inline:6px;font-size:16px}
+  #ps-next {grid-area:2/4}
+  #ps-today {grid-area:2/5}
+  .ps-step {padding-inline:3px}
+  #ps-mobile a,#ps-mobile button {padding-inline:6px;min-width:48px}
+}
+
+/* Tool controls, activity log and weekly plan. */
+
+.ps-menu{display:flex;width:fit-content;max-width:100%;margin:0 0 var(--ps-gap);padding:4px;gap:3px;border-radius:15px;background:#0d1c24;border:1px solid #243b45;flex-wrap:wrap}
+.ps-menu button{min-height:40px;padding:8px 16px}
+.ps-menu button[aria-pressed=true]{color:var(--ps-mint);background:#1c3e3d}
+:is(#gear-overview,#training-load,#activity-details,#training-patterns,#plan-and-execution,#weekly-plan-disclosure,#performance-trends-disclosure) .panel:not(.running-economy-panel),
+#ps-agenda,#ps-archive,.ps-dialog{padding:clamp(16px,1.55vw,24px);border:1px solid var(--ps-line);border-radius:21px;background:var(--ps-card);min-width:0}
+#training-load :is(.layout-2,.load-priority-grid,.garmin-performance-grid){margin-top:0;gap:var(--ps-gap)}
+#training-load .training-balance-comparison{margin-top:var(--ps-gap)}
+#training-load .garmin-performance-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#training-load .garmin-performance-grid .panel{grid-column:auto}
+:is(#gear-activity-disclosure,#weekly-plan-disclosure,#performance-trends-disclosure){padding:0;background:transparent;border:0;margin:0;box-shadow:none}
+:is(#gear-activity-disclosure,#weekly-plan-disclosure,#performance-trends-disclosure)>.section-disclosure-content{margin:0;padding:0;border:0}
+#ps-archive{padding:14px}
+#activity-details.has-log{display:grid;grid-template-columns:minmax(274px,30%) minmax(0,1fr);align-items:start;gap:15px;margin-top:0}
+#activity-details>.layout-2{grid-template-columns:100%;margin:0;min-width:0}
+#activity-details>.section-head{grid-area:1/1/2/-1;margin:0}
+#activity-details .activity-rpe-form .journal-fields{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.ps-filters,#ps-gear{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#ps-gear{margin-bottom:16px}
+.ps-filters label,#ps-gear label{display:flex;gap:7px;padding:0 10px;border-radius:12px;background:#0b1720;align-items:center;width:100%;max-width:340px;color:var(--ps-muted);border:1px solid var(--ps-line)}
+.ps-filters input,#ps-gear input,.ps-filters select{color:#f4fafc;padding:0;border:0;min-width:0;width:100%;background:transparent;min-height:42px;font:inherit;font-size:16px}
+.ps-filters select{padding-inline:10px;background:#102630;border:1px solid var(--ps-line);border-radius:12px}
+#ps-items{font-size:14px;color:var(--ps-muted)}
+#ps-items a{display:grid;gap:3px;color:inherit;text-decoration:none;border-top:1px solid #263d46;padding:12px 9px;overflow-wrap:anywhere}
+#ps-items a strong{color:#edf6f6;font-weight:640;font-size:15px}
+#ps-items a small{font-size:13px}
+#ps-items a:hover,#ps-items a[aria-current]{background:#183938;border-radius:12px}
+#ps-items a[aria-current] strong{color:var(--ps-mint)}
+.ps-between,.ps-actions{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px}
+.ps-actions{gap:0}
+.ps-between h2{color:#f4fafc;letter-spacing:-.03em;font-size:22px;margin:0}
+#ps-agenda p,.ps-day,#ps-gear span{color:var(--ps-muted);font-size:15px}
+.ps-day{display:grid;grid-template-columns:125px minmax(0,1fr);gap:12px;align-items:baseline;padding:12px;border-top:1px solid #263f49;min-height:62px}
+.ps-day[aria-current]{background:#193538;border-radius:14px;color:var(--ps-mint)}
+.ps-day b{margin-left:4px}
+.ps-day details{border:none;background:none;padding:0}
+.ps-day details p{white-space:pre-line;overflow-wrap:anywhere}
+.ps-day summary{list-style:none;padding-block:9px;font-size:16px;color:#f4fafc;cursor:pointer;display:flex;gap:12px;align-items:center;font-weight:640}
+.ps-day summary span{flex:1;min-width:0}
+.ps-day summary small{color:var(--ps-mint);font-weight:530;font-size:14px}
+.ps-day details[open] summary svg{transform:rotate(180deg)}
+.ps-day a{color:var(--ps-mint)}
+.ps-dialog{color:#f4fafc;width:min(92vw,480px);max-height:87dvh;overscroll-behavior:contain}
+.ps-dialog::backdrop{background:#040c12c9;backdrop-filter:blur(4px)}
+.ps-close{float:right;position:sticky;top:0;background:#16333f;z-index:1}
+
+@media(max-width:860px){
+  #activity-details.has-log{display:block}
+  #activity-details>.section-head:has(#return-run-history[hidden]){display:none}
+  #ps-archive{max-height:55dvh;overflow-y:auto;margin:8px 0}
+  #activity-details.has-log #ps-toggle{display:inline-flex;background:#14303a;margin-bottom:8px}
+  .ps-chosen #ps-archive{display:none}
+  #training-load .garmin-performance-grid,#training-load .load-priority-grid{grid-template-columns:1fr}
+  .ps-day{grid-template-columns:91px minmax(0,1fr);padding:10px 4px;gap:8px}
+  .ps-day summary{font-size:15px;flex-wrap:wrap;gap:6px}
+}
+@media(max-width:680px){
+  .ps-menu{width:100%;gap:0}
+  .ps-menu button{flex:1;white-space:nowrap;font-size:13px;padding:6px 7px;min-height:44px}
+  .ps-day summary span{flex-basis:100%}
+  .ps-day summary svg{margin-left:auto}
+}
+@media(max-width:410px){
+  .ps-menu button{font-size:12px;padding-inline:4px}
+  .ps-day{grid-template-columns:1fr;gap:0}
+  .ps-day summary{min-height:44px}
+}
+@media(max-width:360px){
+  .ps-menu button{font-size:12px;padding-inline:3px;white-space:normal}
+}
+
+#ps-related:not([hidden]){display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}
+#ps-related a{display:inline-flex;align-items:center;gap:7px;min-height:44px;background:#193936;color:var(--ps-mint);font-size:14px;text-decoration:none;padding:10px 14px;border:1px solid #2c5653;border-radius:12px}
+#ps-related a:hover{background:#234e48}
+#ps-summary .ps-measures{margin-top:12px;color:#c5d8e0;font-size:14px}
+#ps-summary .ps-measures summary{padding:9px 0;color:var(--ps-mint);cursor:pointer}
+#ps-summary .ps-measures div{max-height:300px;overflow:auto}
+#ps-summary .ps-measures table{width:100%;border-collapse:collapse;min-width:0}
+#ps-summary .ps-measures :is(td,th){border-bottom:1px solid #27404a;padding:6px 8px;text-align:right}
+#ps-summary .ps-measures th:first-child{text-align:left}
+#ps-summary .ps-measures thead{position:sticky;top:0;background:#11252f}
+
+/* Training summary. */
+
+#ps-summary {
+  --ps-line:#2c434f; --ps-purple:#c7b5ff;
+  --ps-pad:clamp(16px,1.55vw,24px);
+  display:grid; grid-template-columns:minmax(0,1fr); gap:var(--ps-gap);
+  container:ps-summary / inline-size; min-width:0; color:#f4fafc; line-height:1.45;
+  font-size:15px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; color-scheme:dark;
+}
+#ps-summary[hidden] {display:none!important}
+#ps-summary * {box-sizing:border-box}
+#ps-summary :is(a,button) {
+  display:inline-flex; align-items:center; gap:6px; cursor:pointer; font:inherit;
+  letter-spacing:normal; text-transform:none; text-decoration:none; text-align:left;
+  margin:0; padding:0; border:0; min-height:0; width:auto; background:none; color:inherit; box-shadow:none;
+}
+#ps-summary :is(a,button) svg {flex:none}
+#ps-summary :is(a,button,[tabindex]):focus-visible {outline:2px solid #85deff;outline-offset:2px}
+#ps-summary :is(h2,p) {margin:0;color:inherit}
+#ps-summary h2 {font-size:clamp(20px,4.8cqi,26px);font-weight:710;line-height:1.2;letter-spacing:-.03em}
+#ps-summary p {font-size:14px;color:var(--ps-muted);margin-top:12px}
+#ps-summary .ps-top, #ps-summary .ps-pair {display:grid;grid-template-columns:1.18fr 1fr 1fr;gap:var(--ps-gap)}
+#ps-summary .ps-pair {grid-template-columns:minmax(0,1.38fr) minmax(0,1fr)}
+#ps-summary .ps-box {
+  min-width:0; padding:var(--ps-pad); border:1px solid #304851; border-radius:21px;
+  background:var(--ps-card);
+  box-shadow:0 12px 35px #030c111a; position:relative; isolation:isolate; container-type:inline-size;
+}
+#ps-summary .ps-flex {display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap}
+#ps-summary .ps-label {display:flex;align-items:center;gap:8px;font-size:12px;font-weight:720;letter-spacing:.08em;text-transform:uppercase;color:var(--ps-accent,var(--ps-mint))}
+#ps-summary .ps-detail {color:var(--ps-muted);font-size:14px}
+#ps-summary .ps-detail b {color:#f4fafc;font-weight:650}
+#ps-summary .ps-link {font-size:14px;font-weight:660;min-height:36px;color:var(--ps-accent,var(--ps-mint))}
+#ps-summary .ps-link:hover {color:#cefa82}
+#ps-summary .ps-top .ps-box {display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding-bottom:calc(var(--ps-pad) - 6px)}
+#ps-summary .ps-top .ps-link {margin-top:auto}
+#ps-summary .ps-hero {overflow:clip}
+#ps-summary .ps-mountains {position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+#ps-summary .ps-hero :is(.ps-label,h2,.ps-detail,.ps-link) {text-shadow:0 1px 5px #0b141a,0 1px 10px #0b141a}
+#ps-summary .ps-hero h2 {font-size:clamp(24px,8cqi,32px);max-width:85%;margin-top:9px;text-wrap:balance}
+#ps-summary .ps-hero .ps-detail {color:#e4edf0}
+#ps-summary .ps-km {--ps-accent:var(--ps-purple)}
+#ps-summary .ps-indicator .ps-flex {width:100%;margin-top:4px;flex-wrap:nowrap}
+#ps-summary .ps-indicator strong {font-size:clamp(28px,11cqi,38px);font-weight:710;letter-spacing:-.035em;line-height:1.2}
+#ps-summary .ps-indicator small {font-size:.6em;color:var(--ps-muted)}
+#ps-summary .ps-spark {width:31%;max-width:94px;fill:var(--ps-accent,var(--ps-mint))}
+#ps-summary .ps-controls {margin-block:14px}
+#ps-summary .ps-options {display:inline-flex;max-width:100%;background:#0b141a;border:1px solid var(--ps-line);border-radius:13px;padding:3px;gap:2px;flex-wrap:wrap}
+#ps-summary .ps-options button {padding:5px 11px;min-height:34px;justify-content:center;color:var(--ps-muted);font-size:13px;font-weight:650;border-radius:9px}
+#ps-summary .ps-options button:hover {color:#fff;background:#1f3842}
+#ps-summary .ps-options [aria-pressed=true] {background:var(--ps-mint);color:#0b141a}
+#ps-summary .ps-legend {font-size:13px;color:var(--ps-muted);margin:8px 0}
+#ps-summary .ps-legend :is(div,span) {display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap}
+#ps-summary .ps-legend div {gap:5px 13px}
+#ps-summary .ps-legend b {color:#fff}
+#ps-summary .ps-legend i {width:9px;height:9px;border-radius:50%}
+#ps-summary .tl-plot {position:relative;width:100%;min-width:0;cursor:crosshair;touch-action:pan-y pinch-zoom;user-select:none}
+#ps-summary .tl-plot > svg {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#ps-summary .tl-plot text {fill:var(--ps-muted);font-size:11px;font-weight:500;letter-spacing:0}
+#ps-summary .tl-plot path:is([stroke="#dce4e6"],[stroke="#ebf0f1"]) {stroke:var(--ps-line)}
+#ps-summary .tl-plot .tl-column {opacity:.72}
+#ps-summary .tl-plot .tl-column.is-lit {opacity:1}
+#ps-summary .tl-tip {
+  position:absolute;pointer-events:none;top:5px;max-width:100%;padding:10px 12px;background:#0b141a;
+  color:#e4edf0;font-size:13px;line-height:1.55;border-radius:11px;border:1px solid #304851;box-shadow:0 6px 20px #0003;z-index:1;
+}
+#ps-summary .tl-tip strong {display:block;margin-bottom:4px;color:#fff}
+#ps-summary .tl-tip span {display:flex;align-items:center;gap:7px}
+#ps-summary .tl-tip i {display:block;flex:0 0 7px;height:7px;border-radius:50%}
+#ps-summary .tl-tip b {color:white;white-space:nowrap;margin-left:auto;padding-left:9px}
+#ps-summary .tl-plot-empty {padding:2rem .25rem;text-align:center;color:var(--ps-muted);font-size:14px}
+#ps-summary .ps-schedule {display:flex;flex-direction:column}
+#ps-summary .ps-schedule .ps-detail {margin-block:8px 12px}
+#ps-summary .ps-week {display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:13px}
+#ps-summary .ps-week span {display:grid;justify-items:center;gap:6px;color:var(--ps-muted);font-size:12px}
+#ps-summary .ps-week b {
+  display:grid;place-items:center;min-height:31px;width:min(100%,36px);border:1px solid transparent;
+  border-radius:10px;font-size:14px;font-weight:650;
+}
+#ps-summary .ps-week .ps-done b {background:#143f3c;color:var(--ps-mint)}
+#ps-summary .ps-week .ps-planned b {background:#302e4b;color:var(--ps-purple)}
+#ps-summary .ps-week [aria-current=date] b {border-color:var(--ps-mint);color:#fff}
+#ps-summary .ps-plan-items {max-height:288px;overflow:auto;scrollbar-width:thin}
+#ps-summary .ps-row {
+  display:flex;align-items:center;width:100%;min-width:0;gap:12px;border-top:1px solid var(--ps-line);border-radius:0;
+  padding:13px 0;text-align:left;justify-content:flex-start;
+}
+#ps-summary .ps-row:focus-visible {outline-offset:-2px}
+#ps-summary .ps-row strong {color:var(--ps-muted);font-size:13px;min-width:29px}
+#ps-summary .ps-row b {font-weight:650;color:#f4fafc}
+#ps-summary .ps-grow {flex:1;min-width:0}
+#ps-summary .ps-row small {display:block;font-size:13px;color:var(--ps-muted);margin-top:2px}
+#ps-summary .ps-row :is(svg,.ps-symbol), #ps-summary a.ps-row:hover .ps-grow b {color:var(--ps-mint)}
+#ps-summary .ps-symbol {display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:13px;background:#143f3c}
+#ps-summary .ps-values {text-align:right}
+#ps-summary .ps-latest h2 {margin-bottom:14px}
+#ps-summary .ps-latest .ps-row:last-child {padding-bottom:2px}
+@container ps-summary (max-width:880px) {
+  #ps-summary .ps-pair {grid-template-columns:minmax(0,1fr)}
+  #ps-summary .ps-plan-items {max-height:none}
+}
+@container ps-summary (max-width:740px) {
+  #ps-summary .ps-top {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #ps-summary .ps-hero {grid-column:1/-1}
+  #ps-summary .ps-link {min-height:40px}
+}
+@container ps-summary (max-width:540px) {
+  #ps-summary .ps-top {grid-template-columns:minmax(0,1fr)}
+  #ps-summary .ps-top .ps-box {padding:16px}
+  #ps-summary .ps-options {width:100%}
+  #ps-summary .ps-options button {flex:1 1 auto;padding:5px 6px;min-height:40px}
+  #ps-summary .ps-spark {max-height:40px}
+  #ps-summary .ps-row {gap:8px;font-size:14px}
+  #ps-summary .ps-row small {font-size:12px}
+}
+@container ps-summary (max-width:360px) {
+  #ps-summary .ps-symbol {display:none}
+  #ps-summary .ps-row b:not(.ps-grow b) {font-size:13px}
+  #ps-summary .ps-week span {font-size:11px}
+  #ps-summary .ps-options button {font-size:12px;padding-inline:4px}
+}
+
+#training-load .training-balance-comparison:not(:has(> *)),
+#training-load #garmin-training-status-note,
+#training-load #garmin-load-focus-bands.v2-no-focus,
+#training-load .garmin-performance-card:has(.v2-no-focus) #garmin-load-focus-feedback,
+#training-load .v2-no-tolerance,
+#performance-timeline:has([data-performance-timeline]:not([data-performance-timeline="load"])[aria-pressed="true"]) > .stats-grid,
+#performance-timeline #load-history-note:empty,
+#training-trends .run-trend-stat > small:empty {
+  display: none !important;
+}
+
+/* Retain a heading for assistive navigation and the visible weekly date range. */
+#training-trends:has([data-part="weekly"][aria-pressed="true"]) #weekly-review > .section-head > h2 {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Keep the last destination clear of the fixed dock on short laptops. */
+@media (min-width:1041px) and (max-height:850px) {
+  #ps-rail h3 {margin-block:9px 3px}
+  #ps-rail a {
+    min-height:clamp(36px,calc((100dvh - 245px) / 13),44px);
+    padding-block:6px;
+  }
+}
+
+/* Preserve the week/day axes and keyboard order. All 13 weeks stay visible. */
+#training-patterns .training-calendar-wrap {
+  --day-height:28px;
+  grid-template-columns:30px minmax(0,1fr);
+  row-gap:12px;
+  align-items:start;
+  padding-block:4px;
+  overflow:visible;
+}
+#training-patterns :is(.calendar-weekdays,.calendar-week) {
+  grid-template-rows:18px repeat(7,var(--day-height));
+  align-items:center;
+  gap:3px;
+}
+#training-patterns .calendar-weekdays + .calendar-weekdays {display:none}
+#training-patterns .calendar-day {height:var(--day-height);border-radius:5px;scroll-margin:5px}
+#training-patterns .calendar-day:hover:not(:disabled) {transform:none}
+#training-patterns .calendar-day[aria-pressed=true] {outline-color:var(--ps-mint)}
+#training-patterns .calendar-day:focus-visible {outline-color:white}
+@media (min-width:850px) {
+  #training-patterns > .layout-2 {grid-template-columns:minmax(440px,1fr) minmax(0,1fr)}
+}
+@media (max-width:849px) {
+  #training-patterns > .layout-2 {grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:459px) {
+  #training-patterns .training-calendar-wrap:has(.calendar-week) {
+    --day-height:32px;
+  }
+  #training-patterns .training-calendar-wrap:has(.calendar-week) .calendar-weekdays {
+    display:grid;
+    grid-column:1;
+  }
+  #training-calendar:has(.calendar-week) {
+    grid-area:1 / 2 / span 2;
+    grid-template-columns:repeat(7,minmax(0,1fr));
+    gap:12px 3px;
+  }
+}
+
+#ps-agenda summary {min-height:44px;overflow-wrap:anywhere}
+#ps-agenda .ps-day a {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  min-height:44px;
+}
+#running-comparison form.analytics-controls input {width:100%;min-width:0}
+@media (max-width:540px) {
+  /* The summary uses a single stack of indicators, as in the daily view. */
+  #ps-summary .ps-top {gap:0}
+  #ps-summary .ps-top .ps-hero {border-radius:21px 21px 0 0}
+  #ps-summary .ps-top .ps-indicator {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    border-radius:0;
+    border-top:0;
+    padding-block:6px 14px;
+    row-gap:3px;
+  }
+  #ps-summary .ps-top .ps-indicator:last-child {border-radius:0 0 21px 21px}
+  #ps-summary .ps-indicator .ps-link {grid-area:1/2}
+  #ps-summary .ps-indicator :is(.ps-flex,.ps-detail) {grid-column:1/-1;margin:0}
+  #ps-agenda h2 {font-size:clamp(18px,4.6vw,22px);text-wrap:balance}
+  #ps-agenda .ps-actions {width:100%}
+  #activity-details .activity-top {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:4px 8px;
+  }
+  #activity-details .activity-top > div {display:contents}
+  #activity-details .activity-top .label {font-size:12px;letter-spacing:.06em}
+  #activity-details #activity-date {grid-area:1/2}
+  #activity-details :is(#activity-name,#activity-type) {grid-column:1/-1;overflow-wrap:anywhere}
+}
+
+/* Missing coverage must not expose a ratio or a historic comparison as verified. */
+#dashboard-view-performance.ps-unverified :is(#training-load .load-priority-grid,
+  #training-trends .run-trends-panel, #training-trends #performance-timeline, #plan-and-execution) {display:none!important}
+.ps-verify {padding:12px 16px;color:var(--ps-muted);line-height:1.55;border-left:3px solid var(--ps-mint)}
+.ps-verify button {margin:4px 6px}
+#activity-chart-note:empty,#weekly-guidance[hidden],#training-load .garmin-performance-card.v2-no-metrics > :not(.panel-title,.note){display:none!important}
+#training-load .garmin-performance-card.v2-no-metrics {align-self:start}
+
+#ps-gear[hidden] {display:none!important}
+
+:is(#ps-rail,#ps-mobile) .quick-nav-links a[hidden],#ps-archive[hidden],#ps-related[hidden]{display:none!important}

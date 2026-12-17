@@ -1,0 +1,477 @@
+import './training.css'
+import {enhance} from './coverage.js'
+import {renderSummary,planLabel,planState} from './summary.js'
+import {icon,fmt,weekday,num,time,esc,download} from './ui.js'
+import {selectedRun} from '../lib/selectedRun'
+import {analytics, dashboardSnapshot, shift} from '../lib/analyticsApi'
+import {zagrebToday} from '../lib/api'
+import {getOverviewWeek} from '../overview/weekApi'
+
+const $ = id => document.getElementById(id)
+const tools = {
+  'training-load':['activity','Trening'],
+  'performance-plan':['calendar'],
+  'gear-overview':['shoe'],
+  'activity-details':['run','Izvedba'],
+  'run-analysis':['route'],
+  'running-economy':['bolt'],
+  'hill-score':['mountain'],
+  'my-performance':['gauge'],
+  'running-comparison':['compare'],
+  'training-trends':['trend'],
+  'training-readiness':['heart','Oporavak'],
+  'health-status':['pulse'],
+  'pulse-ox-acclimation':['chart']
+}
+const compact = matchMedia('(max-width:1040px)')
+let current='training-load', initialized=false, ctx, request, week=0, page=0, activeId
+let activeView, nav, weekRequest
+const usesLog = () => activeView==='performance' &&
+  ['training-load','performance-plan','activity-details','training-trends'].includes(current)
+
+const div=(id,html='')=>{const el=document.createElement('div');el.id=id;el.innerHTML=html;return el}
+const repaint=()=>requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))
+const parts=new Map()
+function segments(host,items){
+  const bar=div('ps-'+host.id+'-menu',items.map(([id,text])=>`<button type="button" data-part="${id}">${text}</button>`).join(''))
+  bar.setAttribute('role','group');bar.setAttribute('aria-label','Prikaz alata')
+  bar.className='ps-menu'
+  host.prepend(bar)
+  function show(key){
+    for(const [id,,nodes] of items){
+      const on=id===key
+      bar.querySelector('[data-part="'+id+'"]').setAttribute('aria-pressed',String(on))
+      for(const node of nodes.filter(Boolean)){
+        node.hidden=!on
+        if(node.tagName==='DETAILS')node.open=on
+      }
+    }
+    repaint()
+  }
+  bar.onclick=e=>{const id=e.target.closest('button')?.dataset.part;if(id)show(id)}
+  parts.set(host.id,show)
+  show(items[0][0])
+}
+
+function createLayout(){
+  const view=$('dashboard-view-performance')
+  const focus=div('ps-focus',`<button type="button" class="ps-step" aria-pressed="false">${icon('expand',18)}<span>Proširi prikaz</span></button>`)
+  document.querySelector('.toolbar').prepend(focus)
+  focus.querySelector('button').onclick=()=>{
+    const active=view.classList.toggle('ps-wide')
+    focus.querySelector('button').setAttribute('aria-pressed',String(active))
+    focus.querySelector('span').textContent=active?'Vrati izbornik':'Proširi prikaz'
+    repaint()
+  }
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!document.querySelector('dialog[open]')&&view.classList.contains('ps-wide'))focus.querySelector('button').click()
+  })
+  // The same thirteen anchors move between sidebar and mobile dock.
+  nav=document.querySelector('.navigation-dock .quick-nav')
+  const more=[]
+  for(const a of nav.querySelectorAll('a[data-dashboard-view="performance"]')){
+    const id=a.hash.slice(1)
+    const [glyph,group]=tools[id]
+    if(group){
+      const heading=document.createElement('h3')
+      heading.textContent=group
+      heading.className='ps-group'
+      a.before(heading)
+      more.push(`<h3>${group}</h3>`)
+    }
+    const label=a.textContent
+    a.dataset.psDest=id
+    a.innerHTML=icon(glyph,19)+`<span>${esc(label)}</span>`
+    more.push(`<a href="#${id}" data-ps-dest="${id}">${a.innerHTML}</a>`)
+  }
+  view.prepend(div('ps-rail'))
+  document.querySelector('.navigation-dock').prepend(div('ps-mobile',`<button type="button" id="ps-more" aria-haspopup="dialog" aria-label="Svi alati">${icon('dots',18)}<span>Više</span></button>`))
+  document.body.insertAdjacentHTML('beforeend',`<dialog class="ps-dialog" id="ps-tools" aria-label="Svi alati"><button class="ps-close" aria-label="Zatvori">${icon('close')}</button><nav>${more.join('')}</nav></dialog>`)
+  $('ps-more').onclick=()=>$('ps-tools').showModal()
+  $('ps-tools').onclick=e=>{if(e.target.closest('a,button')||e.target===$('ps-tools'))$('ps-tools').close()}
+  // Some browsers deliver resize before updating the media query. Keep
+  // the change event for the new host and resize for height-only changes.
+  compact.addEventListener('change',placeNavigation)
+  window.addEventListener('resize',placeNavigation)
+  dateButtons()
+  const load=$('training-load')
+  const box=div('ps-summary','Pripremam sažetak…')
+  load.prepend(box)
+  segments(load,[['summary','Sažetak',[box]],['ratios','Omjeri',[load.querySelector('.load-priority-grid')]],
+    ['volume','Volumen i zone',[...load.querySelectorAll(':scope > .layout-2')]],
+    ['fitness','Forma',[load.querySelector('.garmin-performance-grid')]]])
+  const plan=$('performance-plan'), agenda=div('ps-agenda')
+  plan.prepend(agenda)
+  segments(plan,[['week','Raspored',[agenda]],['calendar','Kalendar i ritam',[$('training-patterns')]],['archive','Plan i izvedba',[$('plan-and-execution')]]])
+  segments($('training-trends'),[['progress','Napredak i forma',[$('performance-trends-disclosure')]],['weekly','Tjedni osvrt',[$('weekly-plan-disclosure')]]])
+  const archiveBlock=div('ps-archive',`<div class="ps-filters"><label>${icon('search')}<input type="search" placeholder="Pretraži aktivnosti" aria-label="Pretraži aktivnosti"></label>
+    <select aria-label="Vrsta aktivnosti"><option value="">Sve aktivnosti</option><option value="run">Trčanja</option><option value="other">Ostali sportovi</option><option value="sauna">Sauna</option></select></div>
+    <div id="ps-items"></div>`)
+  $('activity-details').prepend(archiveBlock)
+  archiveBlock.insertAdjacentHTML('beforebegin','<button id="ps-toggle" aria-expanded="true">Popis aktivnosti</button>')
+  $('ps-toggle').onclick=()=>{
+    const closed=$('activity-details').classList.toggle('ps-chosen')
+    $('ps-toggle').setAttribute('aria-expanded',String(!closed))
+    $('ps-toggle').textContent=closed?'Prikaži popis aktivnosti':'Sakrij popis aktivnosti'
+  }
+  $('activity-details').querySelector('.activity-top').insertAdjacentHTML('afterend',
+    `<div id="ps-related" hidden><a href="#running-comparison">${icon('compare')} Usporedi</a></div>`)
+  selectedRun.subscribe(run=>{
+    $('ps-related').hidden=!run
+    if(run)activeId=run.activityId
+  })
+  archiveBlock.hidden=true
+  archiveBlock.oninput=()=>{page=0;list()}
+  const gear=$('gear-overview')
+  gear.querySelector('.gear-inventory-panel').prepend(div('ps-gear',`<label>${icon('search')}<input type="search" placeholder="Pronađi opremu" aria-label="Pronađi opremu"></label><span role="status"></span>`))
+  $('ps-gear').oninput=filterGear
+  new MutationObserver(filterGear).observe($('gear-active-list'),{childList:true})
+  new MutationObserver(filterGear).observe($('gear-retired-list'),{childList:true})
+  filterGear()
+  initialized=true
+  connectRange()
+}
+function filterGear(){
+  const text=$('ps-gear').querySelector('input').value.trim().toLocaleLowerCase('hr')
+  const cards=[...document.querySelectorAll('#gear-active-list .gear-card, #gear-retired-list .gear-card')]
+  $('ps-gear').hidden=!cards.length
+  for(const node of cards)node.hidden=!!text&&!node.textContent.toLocaleLowerCase('hr').includes(text)
+  $('ps-gear').querySelector('span').textContent=text?'Pronađeno '+cards.filter(n=>!n.hidden).length:''
+  if(text&&$('gear-retired-list').querySelector(':scope > :not([hidden])'))$('gear-retired-details').open=true
+}
+
+function placeNavigation(){
+  if(!initialized)return
+  const on=activeView==='performance'
+  const parent=on ? $(compact.matches?'ps-mobile':'ps-rail') : document.querySelector('.navigation-dock')
+  if(nav.parentElement!==parent)parent.prepend(nav)
+  nav.setAttribute('aria-label',on?'Alati treninga':'Brza navigacija po dashboardu')
+  if(on)requestAnimationFrame(()=>{
+    const rail=$('ps-rail')
+    const link=rail.querySelector(`[data-ps-dest="${current}"]`)
+    if(!link)return
+    const box=link.getBoundingClientRect(),frame=rail.getBoundingClientRect()
+    if(box.bottom>frame.bottom-2)rail.scrollTop+=Math.ceil(box.bottom-frame.bottom)+2
+    else if(box.top<frame.top+2)rail.scrollTop-=Math.ceil(frame.top-box.top)+2
+  })
+}
+
+function navigate({detail:{view,hash}}){
+  const entering=activeView!=='performance'
+  activeView=view
+  document.body.dataset.ps=view
+  if(view==='performance'&&!initialized)createLayout()
+  if(!initialized)return
+  placeNavigation()
+  if(view!=='performance'){
+    request?.abort()
+    weekRequest?.abort()
+    return
+  }
+  syncDate()
+  const id=hash.replace(/^#/,'')
+  const next=$(id)?.closest('[data-nav-group]')?.dataset.navGroup
+  if(next&&next!==current&&$('dashboard-view-performance').classList.contains('ps-wide'))$('ps-focus').querySelector('button').click()
+  current=next||'training-load'
+  for(const group of $('dashboard-view-performance').querySelectorAll('[data-nav-group]')){
+    const active=group.dataset.navGroup===current
+    group.hidden=!active
+    if(group.dataset.navGroup==='training-trends'){
+      for(const item of group.querySelectorAll(':scope > details'))item.open=active&&!item.hidden
+      continue
+    }
+    const outer=group.querySelector(':scope > details,:scope > section > details.panel')
+    if(outer)outer.open=active
+  }
+  if(['plan-and-execution','training-patterns'].includes(id))parts.get('performance-plan')(id==='training-patterns'?'calendar':'archive')
+  if(['weekly-plan-disclosure','weekly-review'].includes(id))parts.get('training-trends')('weekly')
+  if(['performance-trends-disclosure','performance-trends','garmin-performance-profile','history-window-control'].includes(id))parts.get('training-trends')('progress')
+  for(const a of $('ps-tools').querySelectorAll('[data-ps-dest]')){
+    if(a.dataset.psDest===current)a.setAttribute('aria-current','page')
+    else a.removeAttribute('aria-current')
+  }
+  if(usesLog() && (entering || !ctx || ctx.payload!==dashboardSnapshot))update(dashboardSnapshot)
+  repaint()
+}
+
+function stepButton(field,n,label,disabled=false){
+  return `<button type="button" data-ps-${field}="${n}" aria-label="${label}" ${disabled?'disabled':''}>${icon(n===-1?'left':'right')}</button>`
+}
+function agenda(){
+  if(!ctx)return
+  const {date}=ctx
+  const {plans,notice:planNotice}=ctx.schedule
+  const monday=mondayOf(date,week)
+  const days=Array.from({length:7},(_,i)=>shift(monday,i))
+  const items=plans.filter(p=>days.includes(p.date))
+  const km=!planNotice&&items.length&&items.every(p=>Number.isFinite(p.km))?' · '+num(items.reduce((s,p)=>s+p.km,0),1)+' km':''
+  $('ps-agenda').innerHTML=`<div class="ps-between"><h2>Runna · ${fmt(monday)} – ${fmt(days[6])} ${days[6].slice(0,4)}.</h2>
+  <div class="ps-actions">${stepButton('week',-1,'Prethodni tjedan',week<=-52)}<button data-ps-week="0">Odabrani tjedan</button>${stepButton('week',1,'Sljedeći tjedan',week>=52)}</div></div>
+  <p>${items.length?'U planu '+items.length+km:planNotice?'':'Ovaj tjedan nema Runna treninga.'}</p>
+  ${planNotice?`<p role="status">${esc(planNotice)}</p>`:''}
+  ${days.map(day=>{
+    const tasks=items.filter(p=>p.date===day)
+    return `<div class="ps-day" ${day===date?'aria-current="date"':''}><span>${weekday(day)} <b>${fmt(day)}</b></span><div>${tasks.map(p=>`<details data-plan-key="${esc(p.key)}"><summary>
+      <span>${esc(planLabel(p))}${Number.isFinite(p.km)?' · '+num(p.km,1)+' km':''}</span><small>${planState(p,date)}</small>
+      ${icon('chevron',16)}</summary>${p.start?`<p>${esc(p.start)}</p>`:''}
+      ${p.description?`<p>${esc(p.description)}</p>`:'<p>Opis nije spremljen u arhivi.</p>'}
+      ${p.id?`<a href="#activity-details" data-ps-activity="${esc(p.id)}">Otvori aktivnost ${icon('arrow',16)}</a>`:''}</details>`).join('')||'<span>Bez zapisa u planu</span>'}</div></div>`
+  }).join('')}`
+}
+function list(locate=false){
+  if(!ctx)return
+  const host=$('ps-archive')
+  const available=ctx.activities.length>0
+  $('activity-details').classList.toggle('has-log',available)
+  host.hidden=!available
+  if(!available)return
+  const text=host.querySelector('input').value.toLocaleLowerCase('hr').trim()
+  const kind=host.querySelector('select').value
+  const items=ctx.activities.filter(a=>(!kind||kind===(a.isSauna?'sauna':a.isRun?'run':'other'))&&
+    [a.name,a.type,a.date,fmt(a.date)].join(' ').toLocaleLowerCase('hr').includes(text))
+  if(locate){
+    const row=items.findIndex(a=>String(a.id)===String(activeId))
+    if(row>=0)page=Math.floor(row/12)
+    else if((text||kind)&&ctx.activities.some(a=>String(a.id)===String(activeId))){
+      const selected=ctx.activities.find(a=>String(a.id)===String(activeId))
+      if(text&&![selected.name,selected.type,selected.date,fmt(selected.date)].join(' ').toLocaleLowerCase('hr').includes(text))host.querySelector('input').value=''
+      if(kind&&kind!==(selected.isSauna?'sauna':selected.isRun?'run':'other'))host.querySelector('select').value=''
+      return list(true)
+    }
+  }
+  page=Math.max(0,Math.min(page,Math.ceil(items.length/12)-1))
+  const from=page*12
+  $('ps-items').innerHTML=`<div class="ps-between"><span role="status">${items.length?`${from+1}–${Math.min(from+12,items.length)} od ${items.length}`:'Nema rezultata'}</span>
+    <div class="ps-actions">${stepButton('page',-1,'Prethodne aktivnosti',!page)}${stepButton('page',1,'Sljedeće aktivnosti',from+12>=items.length)}
+    <button data-export aria-label="Izvezi rezultate u CSV">${icon('download',16)}</button></div></div>
+    ${items.slice(from,from+12).map(a=>`<a href="#activity-details" data-ps-activity="${esc(a.id)}" ${String(activeId)===String(a.id)?'aria-current="true"':''}>
+      <strong>${esc(a.name||a.type)}</strong><small>${fmt(a.date)} ${a.date.slice(0,4)}. · ${Number.isFinite(a.distanceMeters)&&a.distanceMeters>0?num(a.distanceMeters/1000,2)+' km · ':''}${time(a.durationSeconds)}</small></a>`).join('')}`
+  $('ps-items').querySelector('[data-export]').onclick=()=>download('Aktivnosti-'+ctx.date,[['Datum','Naziv','Sport','Metri','Sekunde','Opterećenje','Prosječan puls'],...items.map(a=>[a.date,a.name,a.type,a.distanceMeters,a.durationSeconds,a.trainingLoad,a.avgHeartRate])])
+}
+function coverageStatus(state,payload){
+  const root=$('dashboard-view-performance')
+  root.classList.toggle('ps-unverified',!!state)
+  root.querySelectorAll('.ps-verify').forEach(n=>n.remove())
+  if(!state)return
+  const error=state==='failure'
+  for(const id of ['training-load','training-trends','performance-plan','activity-details']){
+    const host=$('ps-'+id+'-menu')||$('ps-archive')
+    if(!host)continue
+    const note=document.createElement('div')
+    note.className='ps-verify'
+    note.setAttribute('role','status')
+    note.textContent=error?'Arhiva nije učitana. Nije moguće potvrditi potpunost podataka. ':'Provjeravam obuhvat arhive…'
+    if(error){
+      const button=document.createElement('button')
+      button.type='button';button.className='btn';button.textContent='Pokušaj ponovno'
+      button.onclick=()=>update(payload)
+      note.append(button)
+    }
+    host.after(note)
+  }
+}
+
+const mondayOf=(date,offset)=>shift(date,offset*7-(new Date(date).getUTCDay()+6)%7)
+function schedule(data, log){
+  if(!data)return {plans:[],notice:'Runna raspored nije dostupan. Osvježi podatke za novi pokušaj.'}
+  const index=new Map(log.activities.map(a=>[String(a.id),a]))
+  const plans=data.days.flatMap(day=>day.plans.map(p=>{
+    const link=p.link
+    const linked=['matched','confirmed'].includes(link.state) && day.date<=log.date
+    const match=linked && index.get(String(link.activityId))
+    return {key:p.id,date:day.date,name:p.title,km:p.distanceKm,
+      start:p.allDay?'':String(p.start||'').split('T').at(-1).slice(0,5),
+      description:p.description,matched:!!match,id:match?match.id:null,
+      state:day.date>log.date||linked&&!match?'none':link.state}
+  }))
+  const incomplete=data.days.some(d=>d.planCoverage!=='complete')
+  return {plans,notice:incomplete?'Plan za dio tjedna može biti nepotpun ili zastario.':''}
+}
+async function openWeek(offset,planKey){
+  if(!ctx)return
+  weekRequest?.abort()
+  const controller=weekRequest=new AbortController()
+  const log=ctx
+  week=offset
+  if(!week)log.schedule=log.selectedWeek
+  else{
+    $('ps-agenda').textContent='Učitavam tjedan…'
+    const data=await getOverviewWeek(mondayOf(log.date,week),controller.signal).catch(()=>null)
+    if(controller.signal.aborted||log!==ctx)return
+    log.schedule=schedule(data,log)
+  }
+  agenda()
+  if(planKey){
+    const row=Array.from($('ps-agenda').querySelectorAll('details')).find(el=>el.dataset.planKey===planKey)
+    if(row){
+      row.open=true
+      // The top-level hash navigation scrolls first. Follow the specific
+      // workout in the next frame, including a second plan on the same day.
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(current!=='performance-plan'||!row.isConnected||!row.open)return
+        window.dispatchEvent(new Event('dashboard:restore-scroll'))
+        const summary=row.querySelector('summary')
+        summary.focus({preventScroll:true})
+        summary.scrollIntoView({block:'center',behavior:'instant'})
+      }))
+    }
+  }
+}
+
+function resetLog(){
+  ctx=null
+  $('activity-details').classList.remove('has-log')
+  $('ps-archive').hidden=true
+  for(const id of ['ps-summary','ps-agenda','ps-items'])$(id).replaceChildren()
+}
+
+let pending
+async function update(payload){
+  if(!usesLog() || !payload?.date || payload.date!==$('date').value)return
+  if(pending===payload && !request?.signal.aborted)return
+  request?.abort()
+  weekRequest?.abort()
+  const controller=request=new AbortController()
+  const {signal}=controller
+  pending=payload
+  coverageStatus('pending',payload)
+  if(ctx?.date!==payload.date){
+    page=week=0
+    resetLog()
+  }
+  const matches=()=>!signal.aborted && $('date').value===payload.date
+  try{
+    const [log,selected]=await Promise.all([
+      analytics('/training-log?day='+encodeURIComponent(payload.date),signal),
+      getOverviewWeek(mondayOf(payload.date,0),signal).catch(()=>null)
+    ])
+    if(!matches())return
+    if(log.date!==payload.date||!Array.isArray(log.activities)||!log.coverage)throw Error('Arhiva')
+    const days=Object.keys(log.coverage).filter(d=>log.coverage[d]===true&&d<=log.date)
+    const windows=Object.fromEntries([7,28,35,56,90,365].map(n=>{
+      const start=shift(log.date,1-n)
+      return [n,days.filter(d=>d>=start).length]
+    }))
+    const selectedWeek=schedule(selected,log)
+    ctx={...log,payload,windows,selectedWeek,schedule:selectedWeek,plans:selectedWeek.plans,planNotice:selectedWeek.notice}
+    renderSummary($('ps-summary'),ctx)
+    if(week)void openWeek(week)
+    else agenda()
+    list()
+    enhance(ctx)
+    coverageStatus(null)
+  }catch(error){
+    if(!matches())return
+    resetLog()
+    coverageStatus('failure',payload)
+  }finally{
+    if(request===controller)pending=null
+  }
+}
+
+function syncDate(){
+  const date=$('date').value
+  $('ps-today').disabled=date===zagrebToday()
+  $('ps-next').disabled=!date||date>=zagrebToday()
+  $('ps-prev').disabled=!date||date<='1900-01-01'
+}
+function dateButtons(){
+  const input=$('date')
+  function choose(day){
+    if(!day||input.value===day)return
+    input.value=day
+    input.dispatchEvent(new Event('change',{bubbles:true}))
+  }
+  input.insertAdjacentHTML('beforebegin',`<button type="button" class="ps-step" id="ps-prev" aria-label="Prethodni dan">${icon('left')}</button>`)
+  input.insertAdjacentHTML('afterend',`<button type="button" class="ps-step" id="ps-next" aria-label="Sljedeći dan">${icon('right')}</button>
+    <button type="button" class="ps-step" id="ps-today">Danas</button>`)
+  $('ps-prev').onclick=()=>choose(shift(input.value,-1))
+  $('ps-next').onclick=()=>choose(shift(input.value,1))
+  $('ps-today').onclick=()=>choose(zagrebToday())
+  input.addEventListener('change',()=>{
+    syncDate()
+    request?.abort()
+    weekRequest?.abort()
+    if(ctx?.date!==input.value){
+      resetLog()
+      page=week=0
+      activeId=null
+      coverageStatus('pending')
+    }
+  })
+}
+function connectRange(){
+  const info=document.createElement('div')
+  info.className='note'
+  const reset=document.createElement('button')
+  reset.type='button'
+  reset.className='btn'
+  reset.textContent='Vrati zadani raspon'
+  reset.onclick=()=>document.querySelector('[data-history-window="auto"]')?.click()
+  $('garmin-vo2max-chart').before(info)
+  const showRange=()=>{
+    const active=document.querySelector('[data-history-window][aria-pressed="true"]')?.dataset.historyWindow
+    info.hidden=!active||active==='auto'
+    if(!info.hidden)info.replaceChildren($('history-window-summary').textContent+' Broj dana s procjenom odnosi se na izvornih 90 dana. ',reset)
+  }
+  new MutationObserver(showRange).observe($('history-window-summary'),{childList:true})
+  showRange()
+}
+
+window.addEventListener('dashboard:navigation',navigate,true)
+window.addEventListener('analytics:dashboard',e=>update(e.detail))
+window.addEventListener('dashboard:scroll-activity',()=>{
+  if(current!=='activity-details'&&activeView==='performance')nav.querySelector('[href="#activity-details"]')?.click()
+})
+document.addEventListener('analytics:activity-selected',e=>{
+  activeId=String(e.detail.id)
+  if(ctx&&current==='activity-details')list(true)
+})
+document.addEventListener('analytics:activity-select',()=>{
+  if(initialized&&matchMedia('(max-width:860px)').matches&&$('activity-details').classList.contains('has-log')&&
+      !$('activity-details').classList.contains('ps-chosen'))$('ps-toggle').click()
+})
+
+document.addEventListener('click',e=>{
+  if(activeView!=='performance'||!(e.target instanceof Element))return
+  const el=e.target.closest('button,a')
+  if(!el)return
+  const d=el.dataset
+  // Use the canonical anchor so date and selected-run handoff stay identical.
+  if(el.tagName==='A' && el.closest('#ps-tools')){
+    const original=nav.querySelector(`[href="${el.hash}"]`)
+    if(original){
+      e.preventDefault()
+      $('ps-tools').close()
+      original.click()
+      return
+    }
+  }
+  if(d.psLoad){
+    parts.get('training-load')(d.psLoad)
+    document.querySelector('#ps-training-load-menu [aria-pressed=true]')?.focus()
+  }
+  if(el.closest('#ps-related')&&el.hash==='#running-comparison'&&activeId){
+    const runs=(ctx?.activities||[]).filter(a=>a.isRun&&!a.isSauna)
+      .sort((a,b)=>b.date.localeCompare(a.date)||String(b.id).localeCompare(String(a.id)))
+    const index=runs.findIndex(a=>String(a.id)===String(activeId))
+    const target=$('running-comparison')
+    target.dataset.referenceRun=String(activeId)
+    target.dataset.referenceOffset=String(Math.floor(Math.max(0,index)/50)*50)
+  }
+  if(el.closest('#ps-summary')&&el.hash==='#performance-plan'&&ctx){
+    parts.get('performance-plan')('week')
+    void openWeek(0,d.planKey)
+  }
+  if(d.psWeek&&ctx)void openWeek(Number(d.psWeek)===0?0:week+Number(d.psWeek))
+  if(d.psPage&&ctx){
+    page+=Number(d.psPage)
+    list()
+    $('ps-archive').scrollIntoView({block:'nearest'})
+    $('ps-items').querySelector(`[data-ps-page="${d.psPage}"]:not(:disabled)`)?.focus({preventScroll:true})
+  }
+  if(d.psActivity&&ctx){
+    const detail=ctx.activities.find(a=>String(a.id)===d.psActivity)
+    if(detail)queueMicrotask(()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail})))
+  }
+},true)

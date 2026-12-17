@@ -41,10 +41,8 @@ for(const width of [320,360,390,1440]){
       groups:['paceSecondsPerKm','avgHeartRate'].map(metric=>({metric,count:1,distinctDates:1,reasons:{},accepted:[runs[1]]}))}});
   });
   await page.goto('/');await page.getByRole('tab',{name:'Trening & Load',exact:true}).click();
-  await page.locator('#performance-trends-disclosure > summary').click();
+  await page.locator('.quick-nav a[href="#running-comparison"]').click();
   const comparison=page.locator('#running-comparison');
-  await comparison.locator(':scope > summary').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-  await comparison.locator(':scope > summary').click();
   await expect(comparison).toHaveJSProperty('open',true);
   const current=page.locator('#compare-run-102');
   await current.scrollIntoViewIfNeeded();
@@ -90,6 +88,7 @@ for(const width of [320,360,390,1440]){
   await panel.getByText('Kako su odabrana trčanja?').first().click();
   await panel.getByRole('link',{name:/Ranije trčanje/}).first().click();
   await expect(page.locator('#activity-details')).toBeVisible();
+  await page.locator('.quick-nav a[href="#running-comparison"]').click();
   await expect(period).toHaveValue('28');
   expect(calls.filter(id=>id==='102')).toHaveLength(2);
   await page.locator('#compare-run-101').check();

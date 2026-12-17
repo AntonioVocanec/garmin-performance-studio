@@ -34,7 +34,7 @@
  <p>Parovi u smjeru promjene · {fmt(result.agreement===null?null:100*result.agreement)} % (prag {fmt(100*report.limits.agreement)} %). Jednaki parovi ulaze u nazivnik.</p>
  <p>Izostavljanje pojedinog datuma · {result.sensitivity.stable===null?'nema praktične promjene ili dovoljno datuma za provjeru':result.sensitivity.stable?'smjer i praktični prag očuvani':'smjer ili praktični prag nisu očuvani'}. Raspon razlika {fmt(result.sensitivity.minimum)} – {fmt(result.sensitivity.maximum)} {unit}.</p>
  <p>Strože usklađeni parovi · {result.matching.pairs.length} (potrebno {report.limits.minPairs}). Medijan razlike {fmt(result.matching.medianDelta)} {unit}. Razlika medijana pratećeg {pace?'pulsa':'tempa'} {fmt(result.matching.companionDelta)} {pace?'bpm':'s/km'}.</p>
- {#each result.reasons as reason}<p>{reasons[reason]}</p>{/each}
+ {#each result.reasons.slice(1) as reason}<p>{reasons[reason]}</p>{/each}
  <p>Svaki datum ima jednaku težinu. Odabir drugog polaznog trčanja može promijeniti skup. Ruta, struktura treninga i pauze mogu se razlikovati.</p>
  </details>
 </details>

@@ -33,7 +33,7 @@
    <p><strong>{value(g.current,g.unit)}</strong>
    {#if g.count} · {g.metric==='paceSecondsPerKm'?'Medijan':'Prosjek'} {value(g.reference,g.unit)} · {difference(g)}<br/>
     {g.count===1?'Pojedinačna usporedba (1)':'Usporediva trčanja: '+g.count}
-   {:else} · Nema usporedivih trčanja · 0 prihvaćenih.{/if}</p>
+   {:else} · Nema usporedivih trčanja.{/if}</p>
    {#if !g.count}
     {#if g.current==null}<p>Aktualno mjerenje za ovaj pokazatelj nedostaje.</p>{/if}
     {#each Object.entries(report.measurementCoverage??{}).filter(([key,v])=>key!==g.metric && !v.current) as [key]}

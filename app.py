@@ -475,6 +475,19 @@ def remove_life_event(event_id: str) -> dict[str, bool]:
         raise HTTPException(status_code=500, detail="Događaj nije moguće ukloniti.") from exc
 
 
+@app.get("/api/analytics/training-log", tags=["analytics"])
+def get_training_log(day: date, request: Request, response: Response):
+    from studio_analytics.training_log import training_log
+
+    if not 1900 <= day.year <= 2199:
+        raise HTTPException(422, "Odaberi ispravan datum.")
+    response.headers["Cache-Control"] = "private, no-store"
+    snapshot = getattr(getattr(request.app.state, "readiness", None), "data", None)
+    with core.archive_connection() as db:
+        db.execute("BEGIN")
+        return training_log(db, day, snapshot)
+
+
 @app.get("/api/activities/{activity_id}/rpe", tags=["activities"])
 def get_activity_rpe(activity_id: str) -> dict[str, object]:
     if not activity_id.isascii() or not activity_id.isdigit() or len(activity_id) > 20:

@@ -19,12 +19,32 @@
  function choose(id:string,checked:boolean){report=null;selected=checked?[...selected,id]:selected.filter(v=>v!==id);result=null;same=false;void search()}
  onMount(()=>{
    const disclosure=document.querySelector<HTMLDetailsElement>('#running-comparison')!;
+   // The details link can arrive before this lazy component is mounted.
+   const takeReference=()=>{
+     const {referenceRun:id,referenceOffset}=disclosure.dataset;
+     delete disclosure.dataset.referenceRun;
+     delete disclosure.dataset.referenceOffset;
+     if(!id||!/^\d{1,20}$/.test(id))return;
+     selected=[id];same=false;query='';result=null;report=null;runs=[];suggested=[];total=0;treadmillAnchor='';
+     const page=Number(referenceOffset);
+     offset=Number.isSafeInteger(page)&&page>=0&&page%50===0?page:0;
+   };
    end=selectedDate();open=disclosure.open;
-   const toggle=()=>{if(open===disclosure.open)return;open=disclosure.open;if(open)void search();else controller?.abort()};
-   const change=()=>{controller?.abort();report=null;end=selectedDate();selected=[];same=false;result=null;offset=0;runs=[];suggested=[];if(open)void search()};
+   const toggle=()=>{
+     if(open===disclosure.open)return;
+     open=disclosure.open;
+     if(open){
+       // A trip to the linked activity leaves the reference window intact.
+       if(disclosure.dataset.referenceRun || !runs.length || busy || error) {
+         takeReference();
+         void search()
+       }
+     }else controller?.abort()
+   };
+   const change=()=>{controller?.abort();report=null;end=selectedDate();selected=[];same=false;result=null;offset=0;runs=[];suggested=[];if(open){takeReference();void search()}};
    const stop=onVisibleDate('performance',change);
    disclosure.addEventListener('toggle',toggle);
-   if(open)void search();
+   if(open){takeReference();void search()}
    return ()=>{stop();disclosure.removeEventListener('toggle',toggle)};
  });onDestroy(()=>controller?.abort());
  const metrics=[['distanceMeters','Udaljenost','m'],['durationSeconds','Trajanje','s'],['avgHeartRate','Puls','bpm'],['elevationGain','Uspon','m'],['averageCadence','Kadenca','spm'],['strideLength','Duljina koraka','m'],['groundContactTime','Dodir tla','ms'],['averagePower','Snaga','W'],['verticalOscillation','Vertikalna oscilacija','cm'],['verticalRatio','Vertikalni omjer','%']];

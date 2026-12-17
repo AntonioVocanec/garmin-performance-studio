@@ -81,10 +81,9 @@
    </header>
   {/if}
   <section class="prep">
-   <header><span>{data.current===false?'Prvi nepovezani trening od odabranog datuma':'Sljedeći trening'} · Runna</span>{#if plan}<strong>{dateText(plan.day)}</strong>{/if}</header>
    {#if plan}
     <div class="task">
-     <strong>Zadatak iz plana</strong>
+     <header><span>{data.current===false?'Prvi nepovezani trening od odabranog datuma':'Zadatak iz plana'} · Runna</span><strong>{dateText(plan.day)}</strong></header>
      <h3>{names[plan.intent]} {plan.fast?'· uključuje brži blok':''} {plan.km?'· '+fmt(plan.km,2)+' km':''}
      {plan.duration?'· '+plan.duration.map(s=>fmt(s/60,0)).join('–')+' min':''}</h3>
      <small>{plan.title}</small>
@@ -124,7 +123,7 @@
      {#each plan.loads as l}<p>Prethodno {l.days} kalendarskih dana · {fmt(l.load)} · pokriveno {l.known}/{l.days}</p>{/each}
      <small>Razdoblja se preklapaju. Današnji zapis je privremen. Crtica označava nepotpune podatke.</small>
     </details>
-   {:else}<p>U lokalnom planu za sljedeća dva tjedna nema prepoznatog nadolazećeg trčanja.</p>{/if}
+   {:else}<p>U Runna planu za sljedeća dva tjedna nema prepoznatog nadolazećeg trčanja.</p>{/if}
    {#if !plan}<RunOutlook {plan} saved={data.saved} refresh={()=>reload++}/>{/if}
    {#if data.validation}
     <details><summary>Koliko bi procjena bila precizna na ranijim treninzima?</summary>

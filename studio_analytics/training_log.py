@@ -1,0 +1,37 @@
+"""Read the searchable training year without Garmin requests or writes."""
+from datetime import timedelta
+
+from .health import finite
+from .training import read_activities
+
+
+_FIELDS = ("date", "id", "name", "type", "isRun", "isSauna", "startedAt",
+           "distanceMeters", "durationSeconds", "trainingLoad", "avgHeartRate",
+           "paceSecondsPerKm", "elevationGain")
+
+
+def _measured_load(snapshot, day):
+    # The published snapshot is replaced as a whole by the normal background job.
+    # Do not call read(), which can schedule a refresh when another tool opens.
+    start, end = str(day - timedelta(days=89)), str(day)
+    for row in (snapshot or {}).get("days", []):
+        if not start <= row["date"] <= end:
+            continue
+        readings = [r for r in row["readings"] if r.get("primary") and
+                    (load := finite(r.get("load"))) is not None and load >= 0]
+        if readings:
+            last = readings[-1]
+            if all(r["load"] == last["load"] for r in readings if r.get("time") == last.get("time")):
+                yield {"date": row["date"], "acuteLoad": finite(last["load"])}
+
+
+def training_log(db, day, snapshot=None):
+    start = day - timedelta(days=364)
+    activities = [{key: item.get(key) for key in _FIELDS}
+                  for item in read_activities(db, start, day)]
+    activities.sort(key=lambda a: (a["date"], a["startedAt"] or "", str(a["id"])), reverse=True)
+    coverage = {key: bool(complete) for key, complete in db.execute(
+        """SELECT activity_date, complete FROM analytics_activity_coverage
+           WHERE activity_date BETWEEN ? AND ?""", (str(start), str(day)))}
+    return dict(ok=True, date=str(day), activities=activities, coverage=coverage,
+                history=list(_measured_load(snapshot, day)))

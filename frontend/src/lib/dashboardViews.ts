@@ -70,19 +70,19 @@ const views: Array<{
     title: "Trening i izvedba",
     description: "Plan, opterećenje, trendovi i detalji aktivnosti.",
     links: [
+      { id: "training-load", label: "Opterećenje" },
       { id: "performance-plan", label: "Plan", items: ["plan-and-execution", "training-patterns"] },
+      { id: "gear-overview", label: "Oprema" },
       { id: "activity-details", label: "Aktivnosti", items: ["gear-activity-disclosure"] },
       { id: "run-analysis", label: "Analiza trčanja" },
       { id: "running-economy", label: "Running Economy" },
-      { id: "my-performance", label: "Moja izvedba" },
-      { id: "training-readiness", label: "Spremnost" },
       { id: "hill-score", label: "Hill Score" },
-      { id: "health-status", label: "Health Status" },
-      { id: "training-load", label: "Opterećenje" },
-      { id: "pulse-ox-acclimation", label: "Pulse Ox" },
+      { id: "my-performance", label: "Moja izvedba" },
       { id: "running-comparison", label: "Usporedbe" },
       { id: "training-trends", label: "Trendovi", items: ["weekly-plan-disclosure", "performance-trends-disclosure"] },
-      { id: "gear-overview", label: "Oprema" },
+      { id: "training-readiness", label: "Spremnost" },
+      { id: "health-status", label: "Health Status" },
+      { id: "pulse-ox-acclimation", label: "Pulse Ox" },
     ],
   },
   {
@@ -618,7 +618,7 @@ export function initializeDashboardViews(): void {
     // A link to the baseline opens that panel, not its optional history queries.
     if (tabPanel || targetId==='day-runna') return;
     target.querySelectorAll<HTMLDetailsElement>(":scope > details:not([open])").forEach((nested) => {
-      nested.open = true;
+      if (!nested.hidden) nested.open = true;
     });
   };
 
@@ -680,6 +680,7 @@ export function initializeDashboardViews(): void {
     stopFollowingAnchor();
     if (!target) return;
     const destination = () => {
+      if (activeView === "performance" && target.closest("[data-nav-group]")) return 0;
       const offset = 12;
       const notice = target.closest("#overview-details [hidden]")?.previousElementSibling;
       const visibleTarget = notice?.classList.contains("overview-future-note") ? notice : target;
@@ -729,6 +730,8 @@ export function initializeDashboardViews(): void {
   overviewPanel.querySelector("#overview-details")?.addEventListener("click", event => {
     if (event.isTrusted && event.target instanceof Element && event.target.closest("summary,button,input,select,textarea")) noteUserScroll();
   });
+  // The graph and date tabs can be in use before deferred dashboard charts finish.
+  document.getElementById('training-load')?.addEventListener('pointerdown', noteUserScroll, {passive:true});
   // A late dashboard refresh must not pull the form away between press and release.
   for (const id of ["my-performance-root", "run-analysis-root", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root"]) {
     const report = document.getElementById(id);

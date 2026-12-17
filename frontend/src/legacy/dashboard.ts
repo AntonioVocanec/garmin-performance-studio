@@ -3,7 +3,7 @@ import {syncDashboardDay} from '../lib/dashboardDate';
 import {finishSourceRefresh} from "../lib/sourceRefresh";
 import {captureToday,takeToday} from '../lib/tabResume';
 import {strideMeters,referenceNote} from '../lib/analyticsApi';
-import { freshDaily, previousDaily, onRemoteNutritionChange } from '../lib/dailyNutritionCache';
+import { forgetDaily, freshDaily, previousDaily, onRemoteNutritionChange } from '../lib/dailyNutritionCache';
 import { workoutTitle } from '../lib/workoutTitle';
 import {overviewDistance, overviewWindow, instructionLines, runnaTimestamp} from '../lib/overviewRunna';
 import {overviewActivity} from '../lib/overviewActivity';
@@ -520,7 +520,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const pct=Number(item.usagePercent),used=item.totalDistanceKm,max=item.maximumDistanceKm,remaining=item.remainingDistanceKm,durationUsed=item.usedDurationSeconds,durationMax=item.maximumDurationSeconds;
       const hasDistance=used!=null&&max!=null,hasDuration=durationUsed!=null&&durationMax!=null,over=Number.isFinite(pct)&&pct>=100;
       const usageText=hasDistance?`${num(used,1)} / ${num(max,0)} km`:hasDuration?`${duration(durationUsed)} / ${duration(durationMax)}`:used!=null?`${num(used,1)} km ukupno`:"Garmin nije zabilježio potrošnju";
-      const remainingText=hasDistance?over?`Prag premašen za ${num(Math.max(0,used-max),1)} km`:`Preostalo do praga ${num(remaining,1)} km`:hasDuration?`Preostalo ${duration(item.remainingDurationSeconds)}`:`${num(item.totalActivities)} povezanih aktivnosti`;
+      const remainingText=hasDistance?over?`Prag premašen za ${num(Math.max(0,used-max),1)} km`:`Preostalo do praga ${num(remaining,1)} km`:hasDuration?`Preostalo ${duration(item.remainingDurationSeconds)}`:"Prag nije zadan";
       const tags=[item.isDefault?`Zadano · ${(item.defaultSports||[]).map(humanType).join(", ")||"aktivnost"}`:"",item.firstUseDate?`U uporabi od ${fmtDate(item.firstUseDate)}`:"",item.totalActivities!=null?`${num(item.totalActivities)} aktivnosti`:""].filter(Boolean);
       const typeLabel=({SHOES:"Obuća",BIKE:"Bicikl",RACKET:"Reket",OTHER:"Oprema"})[String(item.type||"").toUpperCase()]||String(item.type||"Oprema").replaceAll("_"," ");
       return `<article class="gear-card"><div class="gear-card-top"><div><span class="badge">${escapeHtml(typeLabel)}${isRetired?" · arhivirano":""}</span><h4>${escapeHtml(item.name||"Oprema")}</h4>${item.customName?`<div class="gear-card-sub">${escapeHtml(item.customName)}</div>`:""}</div>${item.usagePercent!=null?`<span class="badge">${num(item.usagePercent,0)}%</span>`:""}</div>${tags.length?`<div class="gear-card-tags">${tags.map(tag=>`<span>${escapeHtml(tag)}</span>`).join("")}</div>`:""}<div class="gear-wear-meta"><span>${hasDistance?"Udaljenost prema Garminovu pragu":"Korištenje"}</span><b>${escapeHtml(usageText)}</b></div>${item.usagePercent!=null?`<div class="gear-usage-track"><i class="${over?"over":""}" style="width:${Math.min(100,Math.max(0,pct))}%"></i></div>`:""}<div class="gear-card-note">${escapeHtml(remainingText)}${item.notes?` · ${escapeHtml(item.notes)}`:""}</div></article>`;
@@ -532,7 +532,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
 
     const race=data.racePredictions||{},predictions=race.predictions||[];
     $("race-predictions-date").textContent=race.date?`Ažurirano ${fmtDate(race.date)}`:"Garmin Connect";
-    $("race-predictions-grid").innerHTML=predictions.length?predictions.map(item=>`<div class="race-prediction"><span>${escapeHtml(item.label)}</span><b>${raceTime(item.timeSeconds)}</b><small>Garminova procjena</small></div>`).join(""):'<div class="empty-chart">Garmin Race Predictor nije vratio procjene.</div>';
+    $("race-predictions-grid").innerHTML=predictions.length?predictions.map(item=>`<div class="race-prediction"><span>${escapeHtml(item.label)}</span><b>${raceTime(item.timeSeconds)}</b></div>`).join(""):'<div class="empty-chart">Garmin Race Predictor nije vratio procjene.</div>';
 
     showEconomy(data.date,data.runningEconomyUnavailable?"error":"ready",data.runningEconomy);
 
@@ -574,6 +574,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     showEconomy(target,"loading");
     ecgSelectionController?.abort();ecgReadingsById=new Map();ecgDetailsById.clear();selectedEcgId=null;$("ecg-readings").innerHTML='<div class="loading">Učitavam dostupna očitanja…</div>';
     $("gear-inventory-summary").innerHTML='<div class="loading">Učitavam Garminovu opremu…</div>';
+    $("gear-retired-details").open=false;
+    $("gear-retired-details").hidden=true;
+    $("gear-retired-list").replaceChildren();
+    $("gear-retired-count").textContent="—";
+    $("race-predictions-date").textContent="—";
+    $("personal-records-count").textContent="—";
     $("gear-active-list").innerHTML="";$("race-predictions-grid").innerHTML='<div class="loading">Učitavam procjene…</div>';
     $("personal-records-grid").innerHTML='<div class="loading">Učitavam Garminove rekorde…</div>';
     $("ecg-rhythm").textContent="Učitavam ECG očitanja…";
@@ -711,6 +717,11 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   };
   const renderPlanActual=(summary,activitySource)=>{
     if(!summary){
+      for(const id of ["planned30-count","matched30-count","match-rate","actual30-distance",
+        "planned14-count","planned14-distance","planned14-coverage","plan-archive-count","plan-actual-asof"]){
+        $(id).textContent="—";
+      }
+      for(const id of ["plan30-coverage-note","plan-archive-start","plan-match-note"])$(id).textContent="";
       $("plan-archive-note").textContent="Runna arhiva nije dostupna.";
       $("plan-actual-weeks").innerHTML='<tr><td colspan="5" class="quiet">Nije moguće učitati lokalnu Runna arhivu.</td></tr>';
       return;
@@ -724,21 +735,21 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const fallbackCovered=Number.isFinite(coverageStart)&&Number.isFinite(targetDate)?Math.max(0,Math.min(expectedDays,Math.floor((targetDate-coverageStart)/86400000)+1)):0;
     const coveredDays=past.coveredDays==null?fallbackCovered:Number(past.coveredDays)||0;
     const pastCoverageComplete=past.coverageComplete===true||(past.coverageComplete==null&&fallbackCovered>=expectedDays);
-    const archiveDateLabel=summary.archiveStartDate?fmtIsoDay(summary.archiveStartDate):"još nema spremljenih planova";
-    $("plan-archive-note").textContent=`Runna arhiva od ${archiveDateLabel} · povijesno pokriće ${num(coveredDays)}/${num(expectedDays)} dana`;
+    const archiveDateLabel=summary.archiveStartDate?`Runna arhiva od ${fmtIsoDay(summary.archiveStartDate)}`:"Još nema spremljenih planova";
+    $("plan-archive-note").textContent=pastCoverageComplete
+      ?`${archiveDateLabel} · pokriveno ${num(coveredDays)}/${num(expectedDays)} dana`
+      :archiveDateLabel;
 
     const unavailable=pastCoverageComplete?"—":"Nedostupno";
     $("planned30-count").textContent=pastCoverageComplete?num(past.plannedRunCount):unavailable;
     $("matched30-count").textContent=activitySource?.ok===false?"Nedostupno":activitySource?.partial?"Nepotpuno":pastCoverageComplete?num(past.matchedRunCount):unavailable;
     $("match-rate").textContent=activitySource?.ok===false?"Nedostupno":activitySource?.partial?"Nije pouzdano":!pastCoverageComplete||past.matchRatePct==null?unavailable:num(past.matchRatePct,0)+"%";
     $("actual30-distance").textContent=activitySource?.ok===false?"Nedostupno":past.actualDistanceKm==null?(Number(past.actualRunCount)?"Udaljenost —":activitySource?.partial?"Nepotpuna povijest":"Nema trčanja"):`${activitySource?.partial?"≥ ":""}${num(past.actualDistanceKm,1)} km`;
-    $("plan30-coverage-note").textContent=activitySource?.ok===false
-      ?"Runna plan je dostupan, ali Garminova povijest aktivnosti trenutačno nije dostupna za izračun izvedbe."
-      :activitySource?.partial
-      ?`Runna plan je dostupan; Garminova povijest je djelomična pa se ukupna izvedba i postotak uparivanja ne mogu pouzdano potvrditi. Dostupno je najmanje ${num(past.actualRunCount)} trčanja${past.actualDistanceKm==null?"":` · ${num(past.actualDistanceKm,1)} km`}.`
-      :pastCoverageComplete
-      ?`Povijesni plan pokriva ${num(expectedDays)}/${num(expectedDays)} dana. Planirano ${num(past.plannedRunCount)} trčanja${past.plannedDistanceKm==null?"":` · ${num(past.plannedDistanceKm,1)} km`}; Garmin bilježi ${num(past.actualRunCount)} trčanja i ${past.actualDistanceKm==null?"—":`${num(past.actualDistanceKm,1)} km`}.${activitySource?.partial?" Povijest aktivnosti je djelomična; izvedba je samo zabilježeni minimum.":""}`
-      :`Planirano, upareno i postotak nisu izračunljivi: Runna arhiva pokriva ${num(coveredDays)}/${num(expectedDays)} dana od ${archiveDateLabel}. Garminova odrađena kilometraža prikazana je zasebno.`;
+    const coverage=pastCoverageComplete?"":`Runna arhiva pokriva ${num(coveredDays)}/${num(expectedDays)} dana. `;
+    $("plan30-coverage-note").textContent=coverage+(activitySource?.ok===false
+      ?"Garminova povijest nije dostupna za usporedbu."
+      :activitySource?.partial?`Djelomična povijest · najmanje ${num(past.actualRunCount)} trčanja.`
+      :`Garmin · ${num(past.actualRunCount)} trčanja${!pastCoverageComplete||past.plannedDistanceKm==null?"":` · planirano ${num(past.plannedDistanceKm,1)} km`}`);
 
     const nextCount=Number(next.plannedRunCount)||0,knownDistance=Number(next.knownDistanceCount)||0;
     $("planned14-count").textContent=nextCount?num(nextCount):"Nema treninga";
@@ -746,19 +757,23 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("planned14-coverage").textContent=nextCount?num(knownDistance)+"/"+num(nextCount):"—";
     $("plan-archive-count").textContent=num(summary.archivedPlanCount);
     $("plan-archive-start").textContent=summary.archiveStartDate
-      ?`${num(summary.archivedPlanCount)} spremljenih planiranih treninga · od ${archiveDateLabel}`
+      ?"Spremljeni Runna treninzi"
       :"Brojat će se Runna treninzi nakon prvog uspješnog spremanja.";
     $("plan-match-note").textContent=!pastCoverageComplete
-      ?`Povijesno uparivanje zasad nije reprezentativno: dostupno ${num(coveredDays)}/${num(expectedDays)} dana Runna arhive.`
+      ?"Za uparivanje je potreban plan za cijelo razdoblje."
       :past.plannedRunCount
-        ?`Upareno ${num(past.matchedRunCount)} od ${num(past.plannedRunCount)} planova. Neupareno trčanje nije automatski proglašeno propuštenim.`
+        ?"Za neupareno trčanje ishod ostaje nepoznat."
         :"U proteklih 30 dana nema arhiviranih Runna planova za usporedbu.";
 
-    const weeks=summary.weeks||[],asOf=dateInput.value;
+    // The archive query ends 13 days after the selected day, even when
+    // the server returns the calendar boundaries of an additional full week.
+    const asOf=dateInput.value,through=isoShift(asOf,13);
+    const weeks=(summary.weeks||[]).filter(w=>w.start<=through);
     $("plan-actual-asof").textContent="Status do "+fmtIsoDay(asOf);
     $("plan-actual-weeks").innerHTML=weeks.length?weeks.map(w=>{
       const plannedCount=Number(w.plannedRunCount)||0,actualCount=Number(w.actualRunCount)||0;
       const futureWeek=String(w.start)>asOf;
+      const partialWeek=w.end>through;
       const planKnown=w.planCoverageComplete===true||(w.planCoverageComplete==null&&summary.archiveStartDate&&String(summary.archiveStartDate)<=String(w.start));
       const dueCount=Number(w.duePlannedRunCount??(futureWeek?0:plannedCount))||0;
       const todayCount=Number(w.todayPlannedRunCount)||0;
@@ -768,10 +783,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const planText=!planKnown?"Nije u arhivi":plannedCount?num(plannedCount):"Nema plana";
       const plannedKm=!planKnown?"—":w.plannedDistanceKm==null?(plannedCount?"Nije navedeno":"—"):num(w.plannedDistanceKm,1)+" km";
       let statusText;
-      if(!planKnown)statusText="Nije usporedivo · Runna plan nije arhiviran";
-      else if(futureWeek)statusText=plannedCount?`Nadolazi · ${num(plannedCount)} planirano`:"Nema planiranih treninga";
-      else if(activitySource?.ok===false&&!futureWeek)statusText="Izvedba nije dostupna · Garminova povijest nedostaje";
-      else if(!plannedCount)statusText="Nema planiranog Runna treninga";
+      if(!planKnown)statusText="Nije usporedivo";
+      else if(futureWeek)statusText=plannedCount?"Nadolazi":partialWeek?"Do tada nema zapisa":"Nema planiranih treninga";
+      else if(activitySource?.ok===false||!plannedCount)statusText="—";
       else{
         const parts=[];
         if(dueCount)parts.push(`Upareno ${num(matchedDue)}/${num(dueCount)} dospjelih`);
@@ -785,7 +799,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       else if(actualCount)actualText=`${activitySource?.partial?"Najmanje ":""}${num(actualCount)} trč. · ${w.actualDistanceKm==null?"udaljenost nije dostupna":`${num(w.actualDistanceKm,1)} km`}`;
       else actualText=activitySource?.partial?"Nema trčanja u dostupnom uzorku":"Nema zabilježenih trčanja";
       const rowClass=!planKnown?"plan-week-unknown":futureWeek?"plan-week-future":"";
-      return `<tr class="${rowClass}"><td data-label="Tjedan">${escapeHtml(fmtIsoDay(w.start))} — ${escapeHtml(fmtIsoDay(w.end))}</td><td data-label="Runna plan">${escapeHtml(planText)}</td><td data-label="Planirana udaljenost">${escapeHtml(plannedKm)}</td><td data-label="Status plana">${escapeHtml(statusText)}</td><td data-label="Garmin izvedba">${escapeHtml(actualText)}</td></tr>`;
+      const limit=partialWeek?`<br><small>Plan je obuhvaćen do ${escapeHtml(fmtIsoDay(through))}</small>`:"";
+      return `<tr class="${rowClass}"><td data-label="Tjedan">${escapeHtml(fmtIsoDay(w.start))} — ${escapeHtml(fmtIsoDay(w.end))}${limit}</td><td data-label="Runna plan">${escapeHtml(planText)}</td><td data-label="Planirana udaljenost">${escapeHtml(plannedKm)}</td><td data-label="Status plana">${escapeHtml(statusText)}</td><td data-label="Garmin izvedba">${escapeHtml(actualText)}</td></tr>`;
     }).join(""):'<tr><td colspan="5" class="quiet">Još nema tjednog pregleda Runna plana.</td></tr>';
   };
   const renderCalendarDayDetail=day=>{
@@ -793,13 +808,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(!day){host.innerHTML='<div class="calendar-day-empty">Odaberi dan da vidiš zabilježena trčanja i njihove sažetke.</div>';return}
     const sessions=Array.isArray(day.sessions)?day.sessions:[],count=day.count==null?null:Number(day.count)||0,isFuture=day.count==null&&day.distanceKm==null,km=day.distanceKm==null?null:Number(day.distanceKm),dateLabel=fmtIsoDay(day.date);
     const partialHistory=lastDashboardPayload?.sources?.activities?.partial===true;
-    const daySummary=isFuture?"Budući dan":count?`${partialHistory?"Najmanje ":""}${num(count)} ${count===1?"trčanje":"trčanja"} · ${km==null?"udaljenost nije zabilježena":`${num(km,1)} km`}`:partialHistory?"Nema zapisa · povijest djelomična":"Odmor · nema zabilježenog trčanja";
+    const daySummary=isFuture?"Budući dan":count?`${partialHistory?"Najmanje ":""}${num(count)} ${count===1?"trčanje":"trčanja"} · ${km==null?"udaljenost nije zabilježena":`${num(km,1)} km`}`:partialHistory?"Nema zapisa · povijest djelomična":"Bez zabilježenog trčanja";
     const rows=sessions.map(activity=>{
       const id=activity.id==null?"":String(activity.id),distance=Number(activity.distanceMeters),meta=[distance>0?`${num(distance/1000,2)} km`:"udaljenost nije zabilježena",activity.durationSeconds!=null?duration(activity.durationSeconds,true):null,activity.paceSecondsPerKm!=null?pace(activity.paceSecondsPerKm):null,activity.avgHeartRate!=null?`${num(activity.avgHeartRate)} bpm`:null].filter(Boolean).join(" · ");
       const title=activity.name||humanType(activity.type);
       return `<button type="button" class="calendar-run-item" data-calendar-activity-id="${escapeHtml(id)}"${id?"":" disabled"} aria-label="Otvori detalje aktivnosti ${escapeHtml(title)}"><span class="calendar-run-icon" aria-hidden="true">↗</span><span class="calendar-run-copy"><b>${escapeHtml(title)}</b><small>${escapeHtml(meta||"Garminov sažetak aktivnosti")}</small></span><span class="calendar-run-action">Detalji</span></button>`;
     }).join("");
-    host.innerHTML=`<div class="calendar-day-head"><div><span class="calendar-day-kicker">Odabrani dan</span><h4>${escapeHtml(dateLabel)}</h4></div><span class="badge">${escapeHtml(daySummary)}</span></div>${rows?`<div class="calendar-run-list">${rows}</div>`:`<p class="calendar-day-empty">${isFuture?"Za budući datum još nema Garmin zapisa.":partialHistory?"U dostupnoj, djelomičnoj povijesti nema zapisa za ovaj dan.":"Nema Garminovih trčanja zabilježenih za ovaj dan."}</p>`}`;
+    host.innerHTML=`<div class="calendar-day-head"><div><span class="calendar-day-kicker">Odabrani dan</span><h4>${escapeHtml(dateLabel)}</h4></div><span class="badge">${escapeHtml(daySummary)}</span></div>${rows?`<div class="calendar-run-list">${rows}</div>`:""}`;
   };
   const renderTrainingPatterns=(t,activitySource,payloadDate)=>{
     const pattern=t.trainingPatterns||{},days=pattern.dailyRunCalendar||[],calendar=$("training-calendar");
@@ -825,7 +840,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         const km=day.distanceKm==null?null:Number(day.distanceKm)||0,count=day.count==null?null:Number(day.count)||0;
         const sessions=Array.isArray(day.sessions)?day.sessions:[];sessions.forEach(activity=>{if(activity?.id!=null)calendarActivitiesById.set(String(activity.id),activity)});
         const level=km==null?0:km>0&&maxKm?Math.min(4,Math.max(1,Math.ceil(km/maxKm*4))):count>0?1:0;
-        const isFuture=day.count==null&&day.distanceKm==null,dateLabel=fmtIsoDay(day.date),text=isFuture?`${dateLabel} · budući dan`:count?`${dateLabel} · ${activitySource?.partial?"najmanje ":""}${num(count)} ${count===1?"trčanje":"trčanja"} · ${km==null?"udaljenost nije zabilježena":`${num(km,1)} km`}`:activitySource?.partial?`${dateLabel} · nema zapisa u djelomičnoj povijesti`:`${dateLabel} · odmor`;
+        const isFuture=day.count==null&&day.distanceKm==null,dateLabel=fmtIsoDay(day.date),text=isFuture?`${dateLabel} · budući dan`:count?`${dateLabel} · ${activitySource?.partial?"najmanje ":""}${num(count)} ${count===1?"trčanje":"trčanja"} · ${km==null?"udaljenost nije zabilježena":`${num(km,1)} km`}`:activitySource?.partial?`${dateLabel} · nema zapisa u djelomičnoj povijesti`:`${dateLabel} · bez zabilježenog trčanja`;
         const isSelected=String(day.date).slice(0,10)===selectedCalendarDate,index=week*7+weekday;
         return `<button type="button" class="calendar-day" data-date="${escapeHtml(day.date)}" data-level="${level}" data-week="${week}" data-weekday="${weekday}" data-calendar-index="${index}" aria-pressed="${isSelected}" aria-label="${escapeHtml(text)}${isFuture?"":". Odaberi dan za pregled trčanja."}" title="${escapeHtml(text)}"${isFuture?" disabled":""} tabindex="${isSelected?0:-1}"></button>`;
       }).join("")+'</div>';
@@ -873,7 +888,6 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       return Number(row[coverageKey])<Number(row.activityCount)?`${value} · ${num(row[coverageKey])}/${num(row.activityCount)} zapisa`:value;
     };
     const cell=(row)=>!row||activitySource?.partial&&Number(row.activityCount)===0?'<span class="sport-balance-empty">Nedovoljno zapisa</span>':`<strong>${activitySource?.partial?"≥ ":""}${num(row.activityCount)} ${Number(row.activityCount)===1?"aktivnost":"aktivnosti"}</strong><small>${escapeHtml(metricText(row,"durationSeconds","durationCoverage"))} · ${escapeHtml(metricText(row,"distanceKm","distanceCoverage"))}</small><small>Garmin load ${escapeHtml(metricText(row,"trainingLoad","loadCoverage"))}</small>`;
-    $("training-balance-rows").innerHTML=order.length?order.map(key=>`<tr><td>${escapeHtml(byKey.get(key)?.label||key)}</td><td>${cell(rowsByWindow.current.get(key))}</td><td>${cell(rowsByWindow.previous.get(key))}</td></tr>`).join(""):'<tr><td colspan="3" class="quiet">Nema zabilježenih aktivnosti u ova dva tjedna.</td></tr>';
     $("training-balance-rows").innerHTML=order.length?order.map(key=>`<tr><td>${escapeHtml(byKey.get(key)?.label||key)}</td><td data-label="Zadnjih 7 dana">${cell(rowsByWindow.current.get(key))}</td><td data-label="Prethodnih 7 dana">${cell(rowsByWindow.previous.get(key))}</td></tr>`).join(""):activitySource?.partial?'<tr><td colspan="3" class="quiet">Nema zapisa u dostupnom uzorku; povijest je djelomična.</td></tr>':'<tr><td colspan="3" class="quiet">Nema zabilježenih aktivnosti u ova dva tjedna.</td></tr>';
     const count=Number(current.activityCount)||0,durationCoverage=Number(current.durationCoverage)||0,distanceCoverage=Number(current.distanceCoverage)||0,loadCoverage=Number(current.loadCoverage)||0;
     $("training-balance-coverage").textContent=activitySource?.partial?`Djelomična povijest${count?` · najmanje ${num(count)} aktivnosti`:""}`:count?`${durationCoverage}/${count} trajanje · ${distanceCoverage}/${count} udaljenost · ${loadCoverage}/${count} load`:"Nema aktivnosti";
@@ -922,7 +936,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("weekly-volume-change-label").textContent=`Promjena prema prethodnom tjednu${activitySource?.partial?" · djelomična povijest":""}`;
     $("weekly-volume-count-label").textContent=`${activitySource?.partial?"Zabilježene aktivnosti":"Aktivnosti"} · zadnjih 7 dana`;
     $("weekly-volume-secondary-label").textContent=selected.key==="running"?"Prosječni tempo · zadnjih 7 dana":"Trajanje aktivnosti · zadnjih 7 dana";
-    const note=$("weekly-volume-note");note.hidden=false;note.textContent=`Udaljenost se zbraja samo iz Garmin aktivnosti s poznatom vrijednošću.${activitySource?.partial?" Izvor je djelomičan pa tjedni zbrojevi mogu biti nepotpuni.":""} Sauna i aktivnosti bez udaljenosti nisu prikazane kao kilometraža.`;
+    const note=$("weekly-volume-note");note.hidden=false;note.textContent=`Kilometraža uključuje samo poznate udaljenosti bez saune.${activitySource?.partial?" Izvor je djelomičan pa tjedni zbrojevi mogu biti nepotpuni.":""}`;
   };
   const renderWeeklyReview=(n,payload)=>{
     const training=n.training||{},activitySource=payload.sources?.activities,activityUnavailable=activitySource?.ok===false,partialHistory=activitySource?.partial===true,confirmedEmpty=activitySource?.ok===true&&!partialHistory&&activitySource.count===0,balance=training.trainingBalance||{},current=balance.current||{},previous=balance.previous||{},running=(current.sports||[]).find(row=>row.key==="running"),priorRunning=(previous.sports||[]).find(row=>row.key==="running"),sleepDebt=n.sleepDebt||{},targetSeconds=Number(payload.settings?.sleepTargetMinutes||n.sleep?.sleepTargetMinutes||480)*60,context=n.weeklyContext||{},rpe=context.rpe||{},events=context.lifeEvents||[],schedule=n.runnaSchedule||{},next=schedule.nextRun;
@@ -943,12 +957,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("weekly-events").innerHTML=Object.entries(grouped).length?Object.entries(grouped).map(([key,value])=>`<span class="weekly-event-chip">${escapeHtml(labels[key]||key)}${value.count>1?` <b>×${num(value.count)}</b>`:""} · do ${num(value.maxImpact)}/5</span>`).join(""):'<span class="quiet">Nema zabilježenih događaja u ovom prozoru.</span>';
     $("weekly-next-run-title").textContent=next?.title||"Nema budućeg treninga u Runna feedu";
     $("weekly-next-run-date").textContent=next?`${schedule.referenceDate&&schedule.referenceDate!==payload.date?"Aktualni feed · ":""}${fmtIsoDay(next.date)}${next.distanceKm==null?"":` · ${num(next.distanceKm,1)} km`}${next.start?` · ${fmtDateTime(next.start)}`:""}`:"Plan nije dostupan ili nema nadolazećih treninga.";
-    const guidance=[];
-    if(weeklyDebt!=null&&weeklyDebt>0)guidance.push(`Sleep debt iznosi ${duration(weeklyDebt)}; prosjek sna je ${averageSleep==null?"nedostupan":duration(averageSleep)}${averageSleep!=null&&averageSleep<targetSeconds?", ispod postavljenog cilja":""}.`);
-    if(runKm!=null&&priorKm!=null&&priorKm>0&&runKm!==priorKm)guidance.push(`Trkačka kilometraža ${runKm>priorKm?"porasla":"pala"} je ${num(Math.abs((runKm/priorKm-1)*100),0)}% prema prethodnom tjednu.`);
-    if(rpe.average!=null)guidance.push(`Osobni prosječni RPE ${num(rpe.average,1)}/10 temelji se na ${num(rpe.recordedCount)} od ${num(rpe.coverageCount)} evidentiranih aktivnosti.`);
-    if(next)guidance.push(`Sljedeći Runna trening ostaje ${next.title}; plan se ne mijenja automatski.`);
-    $("weekly-guidance").textContent=guidance.length?guidance.join(" "):"Nema dovoljno unesenih podataka za tjednu napomenu. Runna plan ostaje izvor sljedećeg treninga.";
+    const belowTarget=averageSleep!=null && targetSeconds>0 && averageSleep<targetSeconds;
+    $("weekly-guidance").hidden=!belowTarget;
+    $("weekly-guidance").textContent=belowTarget?"Prosjek sna je ispod postavljenog cilja.":"";
   };
   const renderMonthlyReview=(n,payload)=>{
     const target=String(payload.date||"").slice(0,10),recentStart=isoShift(target,-27),previousStart=isoShift(target,-55),previousEnd=isoShift(target,-28),recentEnd=target;
@@ -1080,7 +1091,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       note.textContent=`Za usporedbu je potrebno najmanje 180 dana aktivnosti; dostupno ${num(trend.historyDays||0)} dana.`;
       fields.forEach(id=>$(id).textContent="—");return;
     }
-    note.textContent="Usporedba Garmin trčanja: zadnjih 90 dana prema prosjeku cijelog 365-dnevnog razdoblja. Promjena opisuje volumen i tempo, ne kvalitetu treninga.";
+    note.textContent="Kraće razdoblje ulazi i u godišnji prosjek. Promjena opisuje volumen i tempo.";
     const change=(value,base)=>base>0?(value/base-1)*100:null;
     const deltaText=value=>changeMarkup(value,value==null?"Promjena —":`Promjena ${value>0?"+":value<0?"−":""}${num(Math.abs(value),0)}%`);
     $("run-trend-distance").textContent=`${num(recent.kmPerWeek,1)} km`;
@@ -1316,17 +1327,39 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(selectedActivityId)rpeDraft={id:selectedActivityId,rpe:$("activity-rpe").value,note:$("activity-rpe-note").value,original:rpeOriginal};
   });
   const activityDetailCache=new Map();
+  const savingRpe=new Set();
   window.addEventListener("overview:check-rpe-draft",event=>{
     const id=event.detail?.id;
-    if(id&&(rpeDraft?.id===id||selectedActivityId===id&&$("activity-rpe-save").disabled))event.preventDefault();
+    if(id&&(rpeDraft?.id===id||savingRpe.has(id)||selectedActivityId===id&&$("activity-rpe-save").disabled))event.preventDefault();
   });
-  window.addEventListener("overview:rpe-saved",event=>{
-    const {activityId:id,entry}=event.detail||{};
+  let weeklyRefresh=0;
+  async function onRpeSaved(event){
+    const {activityId:id,entry,date}=event.detail||{};
+    if(!id||!date||isoShift(date,0)!==date)return;
     const cached=activityDetailCache.get(id);
-    if(!cached)return;
-    cached.detail={...cached.detail,localRpe:entry};
-    if(selectedActivityId===id)renderActivityCard(cached.activity,cached.detail,cached.message);
-  });
+    if(cached){
+      cached.detail={...cached.detail,localRpe:entry};
+      if(selectedActivityId===id)renderActivityCard(cached.activity,cached.detail,cached.message);
+    }
+
+    // One rating belongs to the seven trailing-week windows ending on
+    // this day and the following six days. Only re-read the visible date.
+    for(let i=0;i<7;i++)forgetDaily("dashboard:"+isoShift(date,i));
+    const end=dateInput.value;
+    if(end<date||end>isoShift(date,6))return;
+    const token=++weeklyRefresh;
+    const current=()=>dateInput.value===end&&weeklyRefresh===token;
+    $("weekly-rpe-average").textContent="—";
+    $("weekly-rpe-coverage").textContent="Osvježavam ocjene napora…";
+    try{
+      const updated=await getDashboard(end);
+      if(current())prepareSection("weekly-plan-disclosure",updated,()=>renderWeeklyReview(updated.normalized,updated));
+    }catch{
+      if(current())$("weekly-rpe-coverage").textContent="Ocjene nisu osvježene. Ponovno otvori datum.";
+    }
+  }
+  window.addEventListener("overview:rpe-saved",onRpeSaved);
+  window.addEventListener("training:rpe-saved",onRpeSaved);
   let activityRender=0;
   const range=activityRange($("session-pace-pulse"),()=>{
     const row=activityDetailCache.get(selectedActivityId);
@@ -1345,7 +1378,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const isSauna=Boolean(activity.isSauna)||/sauna/i.test(String(activity.name||"")+" "+String(activity.type||"")),isRun=!isSauna&&Boolean(activity.isRun),distance=[detail.distanceMeters,activity.distanceMeters].map(Number).find(value=>Number.isFinite(value)&&value>0),durationSeconds=[detail.durationSeconds,activity.durationSeconds].map(Number).find(value=>Number.isFinite(value)&&value>0),averageHeartRate=detail.averageHeartRate??activity.avgHeartRate,maxHeartRate=detail.maxHeartRate??activity.maxHeartRate,calories=detail.calories??activity.calories,trainingLoad=detail.trainingLoad??activity.trainingLoad,ascent=detail.elevationGain??activity.elevationGain,paceSeconds=activity.paceSecondsPerKm??(distance&&durationSeconds?durationSeconds*1000/distance:null),effect=detail.aerobicTrainingEffect??activity.trainingEffect;
     const kind=isSauna?`<span class="activity-kind sauna">🧖 SAUNA</span>`:isRun?`<span class="activity-kind run">🏃 TRČANJE</span>`:`<span class="activity-kind">${escapeHtml(humanType(activity.type))}</span>`;
     const aerobicEffect=detail.aerobicTrainingEffect??activity.trainingEffect;
-    const extras=[trainingLoad!=null?`Load ${num(trainingLoad,0)}`:"",aerobicEffect!=null?`Aerobic TE ${num(aerobicEffect,1)}`:"",detail.anaerobicTrainingEffect!=null?`Anaerobic TE ${num(detail.anaerobicTrainingEffect,1)}`:""].filter(Boolean);
+    const extras=[aerobicEffect!=null?`Aerobic TE ${num(aerobicEffect,1)}`:"",detail.anaerobicTrainingEffect!=null?`Anaerobic TE ${num(detail.anaerobicTrainingEffect,1)}`:""].filter(Boolean);
     const renderId=++activityRender;
     selectRun(isRun && activity.id ? String(activity.id) : null, activity.type, String(activity.date || "").slice(0,10));
     const displayed=range(isRun&&!loading?detail.sessionPacePulse:undefined);
@@ -1371,7 +1404,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       expectedDate:String(activity.date||"").slice(0,10)||undefined
     };
     $("activity-rpe").value=draft?.rpe??localRpe?.rpe??"";$("activity-rpe-note").value=draft?.note??localRpe?.note??"";
-    $("activity-rpe-save").disabled=!activity.id||loading;
+    $("activity-rpe-save").disabled=!activity.id||loading||savingRpe.has(String(activity.id));
     $("activity-rpe-status").textContent=activity.id?(localRpe?.updatedAt?`Spremljeno · ${fmtDateTime(localRpe.updatedAt)}`:"Procjena se sprema lokalno uz ovu aktivnost."):
       "Odaberi aktivnost za unos procjene.";
     const gear=detail.gear||{},gearItems=gear.items||[];
@@ -1415,9 +1448,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const selectedMetric=traceMetrics.find(metric=>metric.key===selectedTraceMetric);
     $("activity-chart-title").textContent=selectedMetric?.title||"Tijek aktivnosti";
     $("activity-chart-unit").textContent=selectedMetric?.unit||"proteklo vrijeme";
-    if(loading){disposeChartsInside($("activity-hr-chart"));$("activity-hr-chart").innerHTML=`<div class="empty-chart">Učitavam detalje i vremenske uzorke aktivnosti…</div>`;$("activity-chart-note").textContent="Dohvaćam Garminove detaljne podatke."}
+    if(loading){disposeChartsInside($("activity-hr-chart"));$("activity-hr-chart").innerHTML=`<div class="empty-chart">Učitavam detalje i vremenske uzorke aktivnosti…</div>`;$("activity-chart-note").textContent=""}
     else if(selectedMetric){const metricCount=trace.filter(point=>point[selectedMetric.key]!=null&&point.elapsedSeconds!=null).length,activityId=String(activity.id??selectedActivityId);void chartModule().then(module=>{if(renderId===activityRender&&selectedActivityId===activityId)module.renderActivityMetric("activity-hr-chart",trace,selectedMetric.key,selectedMetric.color,selectedMetric.unit,selectedMetric.format,`${selectedMetric.title} · ${activity.name||humanType(activity.type)}`,axis)});$("activity-chart-note").textContent=`${num(metricCount)} uzoraka · proteklo vrijeme · dostupni Garminovi zapisi.`+(displayed?.scope==='selected_range'&&!axis?' Vremenska os nije potvrđena za označavanje odabira.':'')}
-    else{disposeChartsInside($("activity-hr-chart"));$("activity-hr-chart").innerHTML=`<div class="empty-chart">${escapeHtml(message||"Garmin nije vratio dovoljno vremenskih uzoraka za graf ove aktivnosti.")}</div>`;$("activity-chart-note").textContent=averageHeartRate!=null?`Sažetak sadrži prosječni puls (${num(averageHeartRate)} bpm), ali nema vremenskih uzoraka za graf.`:"Nema dostupnih vremenskih uzoraka za graf."}
+    else{disposeChartsInside($("activity-hr-chart"));$("activity-hr-chart").innerHTML=`<div class="empty-chart">${escapeHtml(message||"Garmin nije vratio dovoljno vremenskih uzoraka za graf ove aktivnosti.")}</div>`;$("activity-chart-note").textContent=""}
   };
   const renderActivityList=(activities,selectedId,activitySource=lastDashboardPayload?.sources?.activities)=>{
     const host=$("activity-list");
@@ -1431,23 +1464,26 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   const scrollToActivityDetails=()=>window.dispatchEvent(new Event('dashboard:scroll-activity'));
   const selectActivity=async(id,scrollIntoView=false,providedActivity=null)=>{
     id=String(id||"");const activity=providedActivity||visibleActivities.find(item=>String(item.id)===id);if(!activity||!id)return;
+    // Reveal the group before running its lazy renderer, otherwise a first
+    // selection from the plan can be overwritten by the default activity.
+    if(scrollIntoView)scrollToActivityDetails();
     const activityDisclosure=$("activity-details")?.closest("details.section-disclosure");if(activityDisclosure && scrollIntoView){
       activityDisclosure.open=true;
       // The selected link supplies the activity. Do not fetch the default list row first.
       deferredSections.get(activityDisclosure.id)?.({selectingActivity:true});
     }
     activityController?.abort();const request=new AbortController();activityController=request;selectedActivityId=id;selectedRow=activity;renderActivityList(visibleActivities,id);
+    document.dispatchEvent(new CustomEvent("analytics:activity-selected",{detail:activity}));
     const cached=activityDetailCache.get(id);
-    if(cached){renderActivityCard(cached.activity,cached.detail,cached.message);if(scrollIntoView)scrollToActivityDetails();return;}
+    if(cached){renderActivityCard(cached.activity,cached.detail,cached.message);return;}
     renderActivityCard(activity,{},null,true);
-    if(scrollIntoView)scrollToActivityDetails();
     try{
       const response=await getActivityDetails(id,false,request.signal);if(request.signal.aborted||selectedActivityId!==id)return;
       response.detail={...(response.detail||{}),localRpe:response.localRpe||null};
       activityDetailCache.set(id,response);renderActivityCard(response.activity||activity,response.detail||{},response.message||null);
     }catch(error){
       if(request.signal.aborted||error.name==="AbortError"||selectedActivityId!==id)return;
-      renderActivityCard(activity,{},error.message||"Detalje aktivnosti nije moguće učitati.");$("activity-chart-note").textContent=error.message||"Detalje aktivnosti nije moguće učitati.";
+      renderActivityCard(activity,{},error.message||"Detalje aktivnosti nije moguće učitati.");
     }
     // The chosen anchor follows layout changes until the user scrolls.
   };
@@ -1680,10 +1716,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     const zones=t.heartRateZones7d||[],zoneColors=["#58c7bb","#70c9a1","#aedb7c","#efc66f","#ef9185"];$("zone-bars").innerHTML=zones.some(z=>z.seconds>0)?zones.map((z,i)=>`<div class="zone-row"><span>Z${z.zone}</span><div class="zone-track"><i style="width:${Math.max(0,Math.min(100,Number(z.percentage)||0))}%;--zone-color:${zoneColors[i]}"></i></div><span class="zone-time">${duration(z.seconds)}</span></div>`).join(""):'<div class="quiet">Podaci o vremenu u zonama nisu dostupni u sažetku ovih aktivnosti.</div>';
     prepareSection("gear-activity-disclosure",payload,(options)=>{
       const activities=n.activities||[],activityRows=sources.activities?.ok===false?[]:(activities.length?activities:(a.id?[a]:[])).slice(0,12);
-      const priorId=activityDay===payload.date ? selectedActivityId : activityResume?.id;
+      // Opening the analysis can switch the dashboard to the selected run's
+      // local day. Back must keep that ID even with two runs on the same day.
+      const keepSelection=activityDay===payload.date || String(selectedRow?.date??"").slice(0,10)===payload.date;
+      const priorId=keepSelection ? selectedActivityId : activityResume?.id;
       // A linked reference may be older than the twelve rows in the activity list.
       const choice=takeLinkedRun() ?? activityRows.find(row=>String(row.id)===priorId)
-        ?? (activityDay===payload.date && selectedRow && !visibleActivities.some(row=>String(row.id)===priorId) ? selectedRow : null)
+        ?? (keepSelection && selectedRow && !visibleActivities.some(row=>String(row.id)===priorId) ? selectedRow : null)
         ?? activityRows[0];
       if(activityResume?.trace)selectedTraceMetric=activityResume.trace;
       activityResume=null;
@@ -1851,16 +1890,27 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     });
   }
   $("activity-rpe-form").addEventListener("submit",async event=>{
-    event.preventDefault();const id=selectedActivityId,button=$("activity-rpe-save");if(!id)return;
+    event.preventDefault();const id=selectedActivityId,button=$("activity-rpe-save");if(!id||button.disabled||savingRpe.has(id))return;
+    const original=rpeOriginal;
+    savingRpe.add(id);
     button.disabled=true;$("activity-rpe-status").className="journal-status";$("activity-rpe-status").textContent="Spremam procjenu…";
     try{
       const submitted=rpeDraft;
-      const result=await saveActivityRpe(id,{rpe:$("activity-rpe").value===""?null:Number($("activity-rpe").value),note:$("activity-rpe-note").value,...rpeOriginal});
+      const result=await saveActivityRpe(id,{rpe:$("activity-rpe").value===""?null:Number($("activity-rpe").value),note:$("activity-rpe-note").value,...original});
+      if(result.activityId!==id||original?.expectedDate&&result.date!==original.expectedDate)throw Error("Provjeri identitet spremljene aktivnosti.");
       if(rpeDraft===submitted)rpeDraft=null;
-      const cached=activityDetailCache.get(id);if(cached){cached.detail={...cached.detail,localRpe:result.entry};if(selectedActivityId===id)renderActivityCard(cached.activity,cached.detail,cached.message)}
-      else{$("activity-rpe-status").textContent=result.entry?.updatedAt?`Spremljeno · ${fmtDateTime(result.entry.updatedAt)}`:"Procjena je uklonjena."}
-    }catch(error){$("activity-rpe-status").className="journal-status error";$("activity-rpe-status").textContent=error.message}
-    finally{button.disabled=false}
+      else if(rpeDraft?.id===id)rpeDraft.original={expectedDate:result.date,expectedRpe:result.entry?.rpe??null,expectedNote:result.entry?.note??""};
+      window.dispatchEvent(new CustomEvent("training:rpe-saved",{detail:result}));
+      if(selectedActivityId===id){
+        if(rpeDraft?.id===id)$("activity-rpe-status").textContent="Novije izmjene još nisu spremljene.";
+        else $("activity-rpe-status").textContent=result.entry?.updatedAt?`Spremljeno · ${fmtDateTime(result.entry.updatedAt)}`:"Procjena je uklonjena.";
+      }
+    }catch(error){
+      if(selectedActivityId===id){$("activity-rpe-status").className="journal-status error";$("activity-rpe-status").textContent=error.message}
+    }finally{
+      savingRpe.delete(id);
+      if(selectedActivityId===id)button.disabled=false;
+    }
   });
   const shell=document.querySelector("main.shell");
   const dayNotice=shell.querySelector(".dashboard-day-feedback");
@@ -2275,6 +2325,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     observer.observe(section);
   });
   const trainingCalendar=$("training-calendar");
+  const weekdays=trainingCalendar.parentElement.querySelector(".calendar-weekdays");
+  if(weekdays)weekdays.after(weekdays.cloneNode(true));
+  trainingCalendar.addEventListener("focusin",event=>{
+    if(event.target.matches(".calendar-day:focus-visible")){
+      event.target.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
+    }
+  });
   trainingCalendar.addEventListener("click",event=>{
     const button=event.target.closest(".calendar-day");if(!button||button.disabled)return;
     selectedCalendarDate=button.dataset.date;

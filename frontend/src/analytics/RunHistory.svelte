@@ -1,6 +1,5 @@
 <script lang="ts">
  import {contentScrollRoot} from "../lib/dashboardViews";
- import {decisionAnchor} from '../lib/decisionAnchor';
  import DynamicsChange,{type DynamicsReport} from './DynamicsChange.svelte';
  import PerformanceChange,{type Changes} from './PerformanceChange.svelte';
  import {onDestroy} from 'svelte';
@@ -36,7 +35,21 @@
    const origin=event.currentTarget as HTMLElement,root=contentScrollRoot(),offset=origin.getBoundingClientRect().top;
    document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}));
    const b=document.getElementById('return-run-history');
-   if(b){b.hidden=false;b.onclick=()=>{clearReturn();window.dispatchEvent(new Event("dashboard:restore-scroll"));origin.focus({preventScroll:true});root.scrollBy({top:origin.getBoundingClientRect().top-offset,behavior:'instant'})}}
+   if(!b)return;
+   b.hidden=false;
+   b.onclick=()=>{
+     clearReturn();
+     document.querySelector<HTMLAnchorElement>('.quick-nav a[href="#running-comparison"]')?.click();
+     window.dispatchEvent(new Event("dashboard:restore-scroll"));
+     origin.focus({preventScroll:true});
+     root.scrollBy({top:origin.getBoundingClientRect().top-offset,behavior:'instant'});
+     // On mobile the viewport may settle after the panel changes.
+     requestAnimationFrame(()=>requestAnimationFrame(()=>{
+       if(document.activeElement!==origin)return;
+       const item=origin.getBoundingClientRect(),view=root.getBoundingClientRect();
+       if(item.top<view.top||item.bottom>view.bottom)origin.scrollIntoView({block:'center',behavior:'instant'});
+     }));
+   };
  }
  const conditions:Record<string,string>={unknown:'uvjeti nepoznati',partial:'djelomično poznati uvjeti',different:'poznate razlike u uvjetima',confirmed:'podudarnost evidentiranih uvjeta potvrđena'};
  function description(r:Run){return r.date+' · '+r.name+' · '+fmt(r.distanceMeters==null?null:r.distanceMeters/1000,2)+' km · '+pace(r.paceSecondsPerKm)+' min/km · '+fmt(r.avgHeartRate,0)+' bpm · uspon '+fmt(r.elevationGain)+' m'+(r.conditions?' · '+conditions[r.conditions.status]:'')}
@@ -48,7 +61,6 @@
  {#if treadmill}<p><b>Opisna usporedba na traci</b> · Povijest od 84 dana. Nagib, kalibracija i oprema mogu se razlikovati.</p>{/if}
  <p><b>Polazno trčanje · {report.anchor.name}</b><br/>{description(report.anchor)}</p>
  <p>{report.start} – {report.end} · {report.coverage.completeDays}/{report.coverage.expectedDays} prethodna cijela dana potpuno arhivirana. Na završni datum ulaze samo potvrđeni raniji počeci.</p>
- <button onclick={()=>decisionAnchor.set({id,treadmill,name:report!.anchor.name})}>Odaberi kao kontekst današnjeg treninga</button>
  <label>Mjerenje povijesti <select bind:value={metric}><option value="paceSecondsPerKm">Tempo pri sličnom pulsu</option><option value="avgHeartRate">Puls pri sličnom tempu</option></select></label>
  {#if report.dynamicsChange}<DynamicsChange report={report.dynamicsChange}/>{/if}
  {#if report.performanceChange}<PerformanceChange report={report.performanceChange} {metric}/>{/if}
