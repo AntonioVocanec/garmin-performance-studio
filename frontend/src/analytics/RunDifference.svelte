@@ -1,12 +1,9 @@
 <script lang="ts">
  import {numberText as fmt} from '../lib/analyticsApi';
- import {dateText,type N} from '../lib/runPerformance';
+ import {type N} from '../lib/runPerformance';
  import {type Stage,type Economy,difference,pulseTiming} from '../lib/runEconomy';
- import {useNotes} from '../lib/runNotes.svelte';
- import RunReturn from './RunReturn.svelte';
  type Side={sensor:{status?:string};day:string;pulse:N;temperature?:N;longHours?:N;longAbsent?:boolean;previousLoad?:N;food:{carbs:N}[]};
  let {first,second,steps,economy}:{first:Side;second:Side;steps:Stage[];economy:Economy}=$props();
- const notes=useNotes();
  const labels={pace:'Sličan tempo',power:'+ snaga',ascent:'+ uspon',head:'+ vjetar u prsa ili u leđa'};
  const total=$derived(first.pulse==null||second.pulse==null?null:first.pulse-second.pulse);
  const last=$derived(steps.find(r=>r.key==='head'));
@@ -16,11 +13,6 @@
  const finding=$derived(suspect?'Provjeri pouzdanost zapisa pulsa na oba trčanja.':
     last?.delta!=null?'Uz sličan tempo, snagu, uspon i vjetar razlika je '+difference('pulse',last.delta)+' (medijan na '+last.n+' km).':
     'Uz sličan tempo, snagu, uspon i vjetar imamo '+(last?.n??0)+' km. Trebaju barem tri.');
- $effect(()=>{
-  const direction=total==null?'':Math.abs(total)<.05?'jednak':fmt(Math.abs(total))+' bpm '+(total<0?'niži':'viši');
-  notes.duel=(ok?'Na odabranom trčanju prosječni puls bio je '+direction+' u usporedbi s trčanjem B ('+dateText(second.day)+'). ':'')+finding+(timing?' '+timing:'')+' Uzrok nije utvrđen.';
-  return ()=>{notes.duel=''};
- });
  const amount=(v:N|undefined,u='')=>v==null?'—':fmt(v)+u;
  const recovery=(side:Side)=>side.longAbsent?'Bez dužine u 96 h':amount(side.longHours,' h');
  const context=$derived([
@@ -54,7 +46,6 @@
   </table>
   <small>Crtica označava nedostatak podataka. Skup uspoređenih kilometara mijenja se. Iz promjene medijana ne možemo izračunati koliko je otkucaja uzrokovao pojedini čimbenik.</small>
  </details>
- <RunReturn/>
 </section>
 <style>
  .difference{min-width:0;margin:.8rem 0;padding:.75rem;background:var(--surface-hi);border-radius:.7rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

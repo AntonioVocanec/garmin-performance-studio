@@ -47,12 +47,6 @@
  const sameAsYesterday=$derived(candidate && d.overview?.previous?.day===candidate.day &&
    d.history.some(r=>r.day===candidate?.day&&r.activityId===candidate?.id));
  const session=$derived(sameAsYesterday?null:candidate);
- $effect(()=>{
-   if(!candidate)return;
-   const peer={anchor:local.activityId,day:candidate.day,id:candidate.id};
-   notes.suggestedPeer=peer;
-   return ()=>{if(notes.suggestedPeer===peer)notes.suggestedPeer=undefined};
- });
  const shortBlocks=$derived.by(()=>{
    if(intent!=='tempo'||!local.fatigue?.structured)return false;
    const active=d.parts.filter(p=>!['warmup','recovery','cooldown','progression'].includes(p.kind));

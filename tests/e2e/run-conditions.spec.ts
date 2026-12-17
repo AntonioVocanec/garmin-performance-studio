@@ -1,4 +1,5 @@
 import {expect, test, type Page, type Route} from '@playwright/test';
+import {mockOutdoorPair} from './run-conditions-fixture';
 import {mockDashboardApi} from './fixtures';
 
 test.use({serviceWorkers:'block'});
@@ -9,19 +10,7 @@ test('activity link opens the correct run on its own date even with two runs',as
   await page.clock.setFixedTime(new Date('2026-11-02T09:00:00Z'));
   await mockDashboardApi(page);
   const days:string[]=[];
-  await page.route('**/api/analytics/training-nutrition?**',route=>{
-    const date=new URL(route.request().url()).searchParams.get('day')!;
-    days.push(date);
-    const metric={value:null,knownSum:null,total:0,covered:0,estimated:false};
-    const food={date:'2026-10-30',complete:false,entryCount:0,targets:{},
-      metrics:{carbs:{...metric,unit:'g',recorded:metric},kcal:{...metric,unit:'kcal'}}};
-    return route.fulfill({json:{ok:true,date,start:food.date,windowDays:7,food,
-      context:{metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},
-        previousTraining:{date:food.date,load:null,activityCoverage:false,activityCount:0}},
-      workouts:['1001','1002'].map(id=>({run:{id,type:'running',date,name:'Trčanje '+id,isRun:true,
-        paceSecondsPerKm:312,avgHeartRate:139,rpe:null},groups:[],mixed:false,verdict:'unavailable'})),
-      coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true}}});
-  });
+  await mockOutdoorPair(page,days);
   await page.goto('/#activity-details');
   await page.locator('.activity-select[data-activity-id="1002"]').click();
   await expect(page.locator('#activity-name')).toHaveText('Run');
@@ -59,8 +48,10 @@ test('activity link opens the correct run on its own date even with two runs',as
   await expect(page.getByRole('combobox',{name:'Odaberi trčanje'})).toHaveValue('1002');
 });
 
-test('activity panel automatically follows the selected outdoor run only',async({page})=>{
+test('activity links to the only conditions panel in analysis',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
   await mockDashboardApi(page);
+  await mockOutdoorPair(page);
   const calls:string[]=[];
   await page.route('**/api/activities/*/conditions',route=>{
     const id=new URL(route.request().url()).pathname.split('/')[3];
@@ -69,14 +60,26 @@ test('activity panel automatically follows the selected outdoor run only',async(
   });
   await page.goto('/#activity-details');
   const region=page.locator('#activity-conditions-root');
-  await page.locator('.activity-select[data-activity-id="1001"]').click();
-  await expect(region.getByText('Dostupno',{exact:true})).toHaveCount(2);
-  await region.locator('summary').click();
-  await expect(region.getByText('U prsa 8,3 km/h')).toBeVisible();
-  await page.locator('.activity-select[data-activity-id="1000"]').click();
+  await page.locator('.activity-select[data-activity-id="1001"]').press('Enter');
+  await expect(page.locator('#activity-name')).toHaveText('Easy run');
+  const link=region.getByRole('link',{name:'Otvori analizu trčanja'});
+  await expect(link).toBeVisible();
   await expect(region.locator('section')).toHaveCount(0);
-  await page.locator('.activity-select[data-activity-id="1002"]').click();
-  await expect(region.getByText('Dostupno',{exact:true})).toHaveCount(2);
+  await page.locator('.activity-select[data-activity-id="1000"]').press('Enter');
+  await expect(page.locator('#activity-name')).toHaveText('Sauna');
+  await expect(link).toHaveCount(0);
+  await page.locator('.activity-select[data-activity-id="1001"]').press('Enter');
+  await expect(page.locator('#activity-name')).toHaveText('Easy run');
+  await expect(link).toBeVisible();
+  expect(calls).toEqual([]);
+  await link.click();
+  const analysis=page.locator('#run-analysis-panel');
+  const weather=analysis.getByRole('region',{name:'Vrijeme i vjetar na ruti'});
+  await expect(weather.getByText('Dostupno',{exact:true})).toHaveCount(2);
+  await weather.locator('summary').click();
+  await expect(weather.getByText('U prsa 8,3 km/h')).toBeVisible();
+  await analysis.getByLabel('Odaberi trčanje',{exact:true}).selectOption('1002');
+  await expect(weather.getByText('Dostupno',{exact:true})).toHaveCount(2);
   expect(calls).toEqual(['1001','1002']);
 });
 
@@ -597,7 +600,7 @@ test('dated story separates measured splits, reference, earlier food and provisi
   const contrasts=[{key:'carbs',outcome:'pulse',pairs:[],delta:null,limited:true}];
   await page.route('**/api/analytics/run-local?**',route=>route.fulfill({json:{
     ok:true,day,activityId:'301',km:[],events:[],revision:0,work:[],duration:1700,facts,
-    diagnostics:{overview,current,history:[],parts:[],work:[],groups:[],contrasts}
+    diagnostics:{overview,current,history:[{...overview.previous,activityId:'280',diary:'2026-10-29',second:'2026-10-28',carbs:null,two:null,during:null,load:null,finish:null,onset:null}],parts:[],work:[],groups:[],contrasts}
   }}));
   let provisional=true;
   await page.route('**/api/nutrition/trends/expenditure?**',route=>route.fulfill({json:{ok:true,data:{status:'available',
@@ -615,7 +618,7 @@ test('dated story separates measured splits, reference, earlier food and provisi
   await expect(brief).toHaveAttribute('aria-pressed','true');
   await expect(story.locator('h5')).toHaveCount(4);
   await expect(card.locator('.carbs')).toBeHidden();
-  await expect(story.getByRole('button',{name:'Razlika pulsa'})).toBeVisible();
+  await expect(panel.getByRole('link',{name:'Usporedi ova dva trčanja · 30.10.2026.'})).toHaveAttribute('href','#running-comparison');
   await full.press('Enter');
   await expect(full).toHaveAttribute('aria-pressed','true');
   await expect(card.locator('.carbs')).toBeVisible();

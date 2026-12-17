@@ -11,20 +11,13 @@ async function open(page:Page,economy?:Economy){
  await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
  await page.setViewportSize({width:320,height:820});
  await mockDashboardApi(page);
- const missing={value:null,knownSum:null,total:0,covered:0,estimated:false};
- const food={date:otherDay,complete:false,entryCount:0,targets:{},metrics:{carbs:{...missing,unit:'g',recorded:missing},kcal:{...missing,unit:'kcal'}}};
- const context={metrics:{sleepSeconds:{reference:{current:null,median28d:null,unit:'s'}}},
-    previousTraining:{date:otherDay,load:null,activityCoverage:false,activityCount:0}};
- const run={id:'301',type:'running',date:day,name:'Lagana trka',distanceMeters:3000,isRun:true,paceSecondsPerKm:312,avgHeartRate:139,rpe:null};
- const workouts=[{run,groups:[],mixed:false,verdict:'unavailable'}];
- await page.route('**/api/analytics/training-nutrition?**',route=>route.fulfill({json:{
-    ok:true,date:day,start:'2026-10-24',windowDays:7,food,context,workouts,coverage:{completeDays:7,expectedDays:7,selectedDayComplete:true}
- }}));
- await page.route('**/api/analytics/run-performance?**',route=>{
-   const end=new URL(route.request().url()).searchParams.get('day');
-   const runs=end!==day?[]:[run,{id:'302',date:otherDay,km:3,name:'Jutarnje trčanje'},{id:'303',date:otherDay,km:3,name:'Večernje trčanje'},{id:'304',date:otherDay,km:3,name:'Dužina'}];
-   return route.fulfill({json:{ok:true,day:end,runs}});
- });
+ const runs=['Lagana trka','Jutarnje trčanje','Večernje trčanje','Dužina'].map((name,i)=>({
+   id:String(301+i),date:i?otherDay:day,name,type:'running',trace:[],distanceMeters:3000,paceSecondsPerKm:312
+ }));
+ await page.route('**/api/analytics/activities?**',r=>r.fulfill({json:{ok:true,items:runs,total:runs.length,suggestions:[]}}));
+ await page.route('**/api/analytics/running-comparison',r=>r.fulfill({json:{
+   ok:true,runs,routeStatus:'Ruta nije provjerena',warnings:[]}}));
+ await page.route('**/api/analytics/run-review?**',r=>r.fulfill({json:{ok:true,actual:[],sourceStatus:'none'}}));
  const requests:string[]=[];
  await page.route('**/api/analytics/run-duel?**',route=>{
    expect(route.request().method()).toBe('GET');
@@ -57,31 +50,35 @@ async function open(page:Page,economy?:Economy){
    const matched=peer==='304'?0:1;
    return route.fulfill({json:{ok:true,first,second,matched,lower:peer==='302'?1:0,higher:peer==='303'?1:0,warnings:[],km:matched?km:[]}});
  });
- await page.goto('/#run-analysis');
- const card=page.locator('#run-analysis-panel .duel');
- const summary=card.locator(':scope > summary');
- await expect(summary).toBeVisible();
- expect(requests).toHaveLength(0);
- await summary.press('Enter');
- await expect(card.locator('.pair')).toContainText('146 bpm');
+ await page.goto('/#running-comparison');
+ for(const run of runs)await page.locator('#compare-run-'+run.id).check();
+ expect(requests).toEqual([]);
+ await page.getByRole('button',{name:'Usporedi trčanja',exact:true}).click();
+ const card=page.locator('#running-comparison .comparison-output');
+ await expect(card.locator('.duel')).toBeVisible();
+ expect(requests).toEqual(['302']);
  return {card,requests};
 }
 
 test('two runs show aligned splits and missing measurements without inventing zero',async({page})=>{
  const {card,requests}=await open(page);
- const picker=card.getByRole('combobox',{name:'Usporedi s trčanjem B'});
+ const picker=card.getByRole('combobox',{name:'Trčanje B'});
  expect(requests).toContain('302');
  await expect(picker.locator('option')).toHaveCount(3);
- await expect(picker.locator('option').first()).toContainText('#1 · Jutarnje trčanje');
- await expect(card.locator('.pair')).toContainText('#1 · Jutarnje trčanje');
- await expect(card.locator('.pair')).toContainText('Lagana trka');
+ await expect(picker.locator('option').first()).toContainText('Jutarnje trčanje');
+ await expect(card.locator('.names')).toContainText('Jutarnje trčanje');
+ await expect(card.locator('.names')).toContainText('Lagana trka');
  await expect(card).toContainText('Uključen u usporedbu pulsa.');
  await expect(card).toContainText('Tempo A 5:12 · B 5:14 min/km. Dopuštena razlika ≤ 6 s/km.');
+ await card.getByRole('button',{name:'Kilometri',exact:true}).click();
+ await card.getByRole('button',{name:'Dionice',exact:true}).click();
+ expect(requests).toEqual(['302']);
+ await card.locator('.chart > summary').press('Enter');
  await expect(card.locator('.ticks')).toBeVisible();
  await expect(card).toContainText('B · Provjeri zapis na satu.');
  const diff=card.locator('.picked');
  await expect(diff).toContainText('−7 bpm');
- const graph=card.getByRole('slider');
+ const graph=card.locator('.duel').getByRole('slider');
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:820});
   await expect(card.locator('.plot svg')).toBeVisible();
@@ -120,17 +117,12 @@ test('two runs show aligned splits and missing measurements without inventing ze
   await page.setViewportSize({width,height:820});
   expect(await card.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
  }
- await picker.selectOption('303');
- await expect(card.locator('.pair')).toContainText('#2 · Večernje trčanje');
+ await picker.selectOption({index:1});
+ await expect(card.locator('.names')).toContainText('Večernje trčanje');
  await expect(card).toContainText('bio je viši na 1 od 1');
- await picker.selectOption('304');
+ await picker.selectOption({index:2});
  await expect(card).toContainText('nema punih kilometara');
- const until=card.getByLabel('Prikaži 90 dana do');
- await until.focus();
- await until.fill('2026-09-10');
- await until.blur();
- await expect(card).toContainText('nema drugog trčanja');
- await expect(card.locator('.pair')).toHaveCount(0);
+ expect(requests).toEqual(['302','303','304']);
 });
 
 test('paired mechanics count each measure separately and show pulse changes and strict controls',async({page})=>{
@@ -247,8 +239,8 @@ test('opening a shared route automatically requests wind, retries missing data a
  await expect(panel.locator('.parts')).toBeHidden();
  await trigger.press('Enter');
  await expect(panel.locator('.parts')).toBeVisible();
- await card.getByRole('combobox',{name:'Usporedi s trčanjem B'}).selectOption('303');
- await expect(card.locator('.pair')).toContainText('Večernje trčanje');
+ await card.getByRole('combobox',{name:'Trčanje B'}).selectOption({index:1});
+ await expect(card.locator('.names')).toContainText('Večernje trčanje');
  await expect(panel).toHaveJSProperty('open',false);
  await trigger.press('Enter');
  await expect(action).toBeVisible();
@@ -266,13 +258,13 @@ test('a queued route toggle cannot open the next pair or request its data',async
  });
  const panel=card.locator('.route-match');
  // Change B in the same task as opening the old disclosure, before its native toggle.
- await card.getByRole('combobox',{name:'Usporedi s trčanjem B'}).evaluate((select:HTMLSelectElement)=>{
-  const summary=select.closest('.duel')!.querySelector<HTMLElement>('.route-match > summary')!;
+ await card.getByRole('combobox',{name:'Trčanje B'}).evaluate((select:HTMLSelectElement)=>{
+  const summary=select.closest('.comparison-output')!.querySelector<HTMLElement>('.route-match > summary')!;
   summary.click();
-  select.value='303';
+  select.selectedIndex=1;
   select.dispatchEvent(new Event('change',{bubbles:true}));
  });
- await expect(card.locator('.pair')).toContainText('Večernje trčanje');
+ await expect(card.locator('.names')).toContainText('Večernje trčanje');
  await expect(panel).toHaveJSProperty('open',false);
  expect(requests).toEqual([]);
  await panel.locator(':scope > summary').tap();
@@ -296,8 +288,8 @@ test('switching pairs drops stale route data, rejects mismatches and never subst
  const trigger=panel.getByText('Isti dijelovi rute');
  await trigger.press('Enter');
  await expect.poll(()=>calls).toBe(1);
- await card.getByRole('combobox',{name:'Usporedi s trčanjem B'}).selectOption('303');
- await expect(card.locator('.pair')).toContainText('Večernje trčanje');
+ await card.getByRole('combobox',{name:'Trčanje B'}).selectOption({index:1});
+ await expect(card.locator('.names')).toContainText('Večernje trčanje');
  release();
  await expect(panel).not.toHaveAttribute('open','');
  await trigger.press('Enter');
@@ -351,7 +343,7 @@ test('half-kilometre comparisons require consent, keep valid zero, and separate 
   await page.setViewportSize({width,height:820});
   await expect.poll(()=>pane.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(2);
  }
- await card.getByRole('combobox',{name:'Usporedi s trčanjem B'}).selectOption('303');
+ await card.getByRole('combobox',{name:'Trčanje B'}).selectOption({index:1});
  await expect(button).toBeVisible();
  expect(calls).toBe(1);
  await expect(pane).not.toContainText('5,5 bpm');

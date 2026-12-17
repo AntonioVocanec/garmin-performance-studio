@@ -1090,7 +1090,7 @@ test('local history compares periods and keeps in-run intake separate',async({pa
     const params=new URL(route.request().url()).searchParams;
     return route.fulfill({json:{ok:true,day:params.get('day'),days:Number(params.get('days')),first:before(27),start:before(55),
       plan:{day,title:'Dužina',km:20,intent:'long',food:[nutrition(1),nutrition(2)],reference:[{n:3,carbs:280,kcal:2000}],
-       loads:[],rolling:[],similar:4},runs:[{date:day,id:activityId,km:12,stored:1,name:'Dužina',intent:'long'}],
+       loads:[],rolling:[],similar:4},runs:[{date:day,id:activityId,type:'running',km:12,stored:1,name:'Dužina',intent:'long'}],
       comparisons:[{key:'pace',anchor:120,now:{value:300,n:4},before:{value:310,n:3},delta:-10}],
       error:{pace:{value:3,n:3},pulse:{value:null,n:0}}}});
   });
@@ -1102,6 +1102,11 @@ test('local history compares periods and keeps in-run intake separate',async({pa
     local.revision++;local.events=body.events;
     return r.fulfill({json:local});
   });
+  await page.route('**/api/analytics/training-nutrition?**',r=>r.fulfill({json:{
+    ok:true,date:day,start:before(28),windowDays:28,food,context,
+    coverage:{completeDays:28,expectedDays:28,selectedDayComplete:true},
+    workouts:['888',activityId].map(id=>({run:{...anchor,id,isRun:true},groups:[],mixed:false,verdict:'unavailable'}))
+  }}));
   await page.goto('/#my-performance');
   const panel=page.locator('#my-performance-root');
   await expect(panel).toContainText('290 g UH');
@@ -1110,18 +1115,24 @@ test('local history compares periods and keeps in-run intake separate',async({pa
   await loaded;
   await expect(panel).toContainText(/[−-]10 s\/km/);
   await panel.locator('.record').click();
-  const form=panel.getByRole('region',{name:'Mjerenja i unos tijekom treninga'});
-  await form.evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
-  await expect(panel.getByLabel('Minuta od starta')).toBeInViewport();
-  await panel.getByLabel('Minuta od starta').fill('4');
-  await panel.getByLabel('UH (g)').fill('25');
-  await panel.getByRole('button',{name:'Dodaj unos'}).click();
-  await expect(panel).toContainText('4. min · 1. km · Gel');
-  expect(await panel.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3);
-  const remove=panel.getByRole('button',{name:'Ukloni'});
+  await expect(panel.getByRole('button',{name:'Dohvati mjerenja s Garmina',exact:true})).toBeVisible();
+  await expect(panel.getByLabel('Minuta od starta')).toHaveCount(0);
+  await panel.getByRole('link',{name:'Unos tijekom trčanja i mjerenja'}).press('Enter');
+  const analysis=page.locator('#run-analysis-panel');
+  await expect(analysis.getByLabel('Odaberi trčanje',{exact:true})).toHaveValue(activityId);
+  await expect(analysis).not.toHaveAttribute('data-open-intake');
+  const form=analysis.getByRole('region',{name:'Mjerenja i unos tijekom treninga'});
+  await expect(form).toBeVisible();
+  await expect(form.getByLabel('Minuta od starta')).toBeInViewport();
+  await form.getByLabel('Minuta od starta').fill('4');
+  await form.getByLabel('UH (g)').fill('25');
+  await form.getByRole('button',{name:'Dodaj unos'}).click();
+  await expect(form).toContainText('4. min · 1. km · Gel');
+  expect(await form.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThan(3);
+  const remove=form.getByRole('button',{name:'Ukloni'});
   await remove.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
   await expect(remove).toBeInViewport();
   await remove.click();
-  await expect(panel).toContainText('Nema zapisa o unosu');
+  await expect(form).toContainText('Nema zapisa o unosu');
   expect(local.events).toEqual([]);
 });

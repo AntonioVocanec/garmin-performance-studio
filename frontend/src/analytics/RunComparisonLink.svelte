@@ -1,0 +1,23 @@
+<script lang="ts">
+ import {dateText} from '../lib/runPerformance';
+ import type {Run} from '../lib/trainingFuel';
+ let {run,peer}:{run:Run;peer?:{day:string;id:string}|null}=$props();
+ const a=$derived({id:String(run.id),date:run.date,type:run.type});
+ // Both same-task sources require the same Garmin subtype. Never infer an ID from a date.
+ const b=$derived(peer&&peer.day<a.date&&peer.id!==a.id&&/^[1-9]\d{0,19}$/.test(peer.id)
+   ?{id:String(peer.id),date:peer.day,type:run.type}:undefined);
+ function transfer(event:MouseEvent){
+   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return;
+   const target=document.getElementById('running-comparison');
+   if(target)target.dataset.analysisPair=JSON.stringify({a,b});
+ }
+</script>
+
+{#if /^[1-9]\d{0,19}$/.test(a.id)}
+ <a class="btn compare" href="#running-comparison" onclick={transfer}>
+  {b?'Usporedi ova dva trčanja · '+dateText(b.date):'Usporedi s drugim trčanjem'}
+ </a>
+{/if}
+<style>
+ .compare{display:inline-flex;align-items:center;min-height:44px;max-width:100%;margin-block:.5rem;white-space:normal;overflow-wrap:anywhere}
+</style>

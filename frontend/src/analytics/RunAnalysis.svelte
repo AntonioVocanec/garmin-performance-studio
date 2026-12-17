@@ -18,7 +18,7 @@
  import RunRetrospective from './RunRetrospective.svelte';
  const notes=createNotes();
  function modelNote(message:string){notes.model=message}
- import RunDuel from './RunDuel.svelte';
+ import RunComparisonLink from './RunComparisonLink.svelte';
  import RunPersonalQuestions from './RunPersonalQuestions.svelte';
  import RunJourney from './RunJourney.svelte';
  import RunMonitor from './RunMonitor.svelte';
@@ -181,13 +181,20 @@
  $effect(()=>{
    const target=$analysisTarget;
    if(!target||!open)return;
+   const panel=document.getElementById('run-analysis-panel');
    if(target.date===date){
+     notes.intake=panel?.dataset.openIntake==='1'?{id:target.activityId,day:target.date}:null;
+     if(panel)delete panel.dataset.openIntake;
      if(id!==target.activityId)metric='';
      id=target.activityId;
      selectionDay=date;
      treadmill=false;
      analysisTarget.set(null);
-   }else if(target.date!==selectedDate())analysisTarget.set(null);
+   }else if(target.date!==selectedDate()){
+     if(panel)delete panel.dataset.openIntake;
+     notes.intake=null;
+     analysisTarget.set(null);
+   }
  });
 
  $effect(()=>{
@@ -313,7 +320,7 @@
   <p role="status">Učitavanje lokalnih podataka…</p>
  {:else if open&&report}
   {#if report.workouts.length>1}
-   <label class="run-choice">Taj dan <select aria-label="Odaberi trčanje" value={selected?.run.id??''} onchange={event=>{id=event.currentTarget.value;treadmill=false;metric=''}}>
+   <label class="run-choice">Taj dan <select aria-label="Odaberi trčanje" value={selected?.run.id??''} onchange={event=>{notes.intake=null;id=event.currentTarget.value;treadmill=false;metric=''}}>
     {#each report.workouts as workout (workout.run.id)}<option value={workout.run.id}>{workout.run.startedAt?workout.run.startedAt.slice(11,16)+' · ':''}{workout.run.name||'Trčanje'}</option>{/each}
    </select></label>
   {/if}
@@ -331,6 +338,9 @@
     {/if}
     {#if requestBelt && !updating && selected.run.type==='treadmill_running' && selected.similarSession && selected.run.distanceMeters}
      <RunSimilarSession activityId={selected.run.id} treadmill reload={()=>retry++} session={selected.similarSession} day={selected.run.date} km={selected.run.distanceMeters/1000} detailed={true}/>
+    {/if}
+    {#if requestBelt&&!updating&&selected.run.type==='treadmill_running'}
+     <RunComparisonLink run={selected.run} peer={selected.similarSession}/>
     {/if}
     <RunInterpretation kilometers={journey?.kilometers()??null} showRange={k=>journey?.showRange(k)} recovery={report.context} loads={selected.precedingLoad} {reviewNames} refresh={sourceRefresh+revision+weatherRefresh} inspect={(start,len)=>inquiry?.openInterval(start,len)} showComparisons={()=>inquiry?.showComparisons()} showSections={()=>inquiry?.showSections()}
       priorRuns={selected.priorRuns} longerRuns={selected.longerRuns} days={selected.windowDays??report.windowDays} {openDiary} group={comparison} mixed={selected.mixed} run={selected.run} {insight}
@@ -391,7 +401,6 @@
     {/if}
     {#if ['running','track_running','trail_running'].includes(selected.run.type)}
      <RunRetrospective day={reportDay} activityId={runId} refresh={revision+sourceRefresh+weatherRefresh} onInsight={modelNote}/>
-     <RunDuel name={selected.run.name ?? ''} day={reportDay} activityId={runId} refresh={revision+sourceRefresh+weatherRefresh}/>
     {/if}
     {#if ['running','track_running','trail_running'].includes(selected.run.type)&&(selected.run.distanceMeters??0)>=1000}
      <RunJourney {reviewNames} bind:this={journey} id={runId} day={reportDay} total={selected.run.distanceMeters!}

@@ -1,5 +1,6 @@
 <script lang="ts">
  import {windText} from '../lib/runWind';
+ import RunComparisonLink from './RunComparisonLink.svelte';
  import RunInsights from './RunInsights.svelte';
  import RunIntakePairs,{type Drift,type MatchedIntake} from './RunIntakePairs.svelte';
  import RunDiagnostics from './RunDiagnostics.svelte';
@@ -128,9 +129,30 @@
   expanded=true;
   await tick();
   const control=document.getElementById('run-intake-control');
-  control?.focus({preventScroll:true});
-  control?.scrollIntoView({block:'center'});
+  if(!control||!control.getClientRects().length)return;
+  window.dispatchEvent(new Event('dashboard:restore-scroll'));
+  control.focus({preventScroll:true});
+  const align=()=>control.scrollIntoView({block:'center',behavior:'instant'});
+  align();
+  // WebKit can restore the heading position after the lazy panel opens.
+  // Follow the control only during initial layout, never after user input.
+  const stop=new AbortController();
+  const observer=new IntersectionObserver(([entry])=>{
+    if(!control.isConnected||document.activeElement!==control)return stop.abort();
+    if(!entry.isIntersecting)align();
+  });
+  const timer=setTimeout(()=>stop.abort(),1200);
+  stop.signal.addEventListener('abort',()=>{clearTimeout(timer);observer.disconnect()});
+  for(const event of ['pointerdown','keydown','wheel','touchstart','dashboard:navigation']){
+    window.addEventListener(event,()=>stop.abort(),{capture:true,signal:stop.signal,passive:true});
+  }
+  observer.observe(control);
  }
+ $effect(()=>{
+   if(!current||notes.intake?.id!==id||notes.intake.day!==day)return;
+   notes.intake=null;
+   void intake();
+ });
  let repeats=$state<RunRepeats>();
  let localSlow=$state(false);
  $effect(()=>{
@@ -170,6 +192,14 @@
    return ()=>clearTimeout(timer);
  });
  const current=$derived(outdoor&&local?.activityId===id&&local.day===day.slice(0,10)?local:null);
+ const peer=$derived.by(()=>{
+   const d=current?.diagnostics;
+   if(d?.similarSession)return d.similarSession;
+   const previous=d?.overview?.previous;
+   if(!previous)return;
+   const rows=d.history.filter(r=>r.day===previous.day);
+   if(rows.length===1&&rows[0].activityId)return {id:rows[0].activityId,day:previous.day};
+ });
  const actual=$derived(review?.actual??[]);
  const targets=$derived(actual.filter(r=>r.target!=null&&r.pace!=null));
  const hit=$derived(targets.filter(r=>Math.abs(r.pace!-r.target!)<=5));
@@ -208,7 +238,6 @@
      <button onclick={()=>jump('.ra-reference')}>Tempo i puls</button>
      {#if outdoor}
       <button onclick={()=>jump('#run-retrospective')}>Očekivana izvedba</button>
-      <button onclick={()=>jump('.duel')}>Usporedba trčanja</button>
       {#if (run.distanceMeters??0)>=1000}<button onclick={()=>jump('.journey')}>Dionice</button>{/if}
       <button onclick={()=>jump('.ra-weather details')}>Uvjeti</button>
       <button onclick={()=>jump('.personal-questions')}>Osobna pitanja</button>
@@ -227,6 +256,7 @@
  {#if current?.diagnostics}
   {#key id}<RunDiagnostics {detailed} reload={()=>localRevision++} archiveOnly={loading||failed||stale||!review?.series||review.series.planState!=='ready'||review.series.chartState!=='ready'} context={recovery} {loads} {insight} {intake} local={current} {openDiary} {inspect} intent={run.plan?.intent??'undecided'} showLap={review?.series?(n)=>repeats?.showLap(n):undefined}/>{/key}
  {/if}
+ {#if outdoor}<RunComparisonLink {run} {peer}/>{/if}
  {#if outdoor&&!current?.diagnostics?.overview}<RunInsights/>{/if}
  {#if targets.length===1&&!review?.series&&!current?.diagnostics?.parts.some(b=>b.eased)}
   {@const t=targets[0]}

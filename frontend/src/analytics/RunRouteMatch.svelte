@@ -1,11 +1,9 @@
 <script lang="ts">
  import {windText} from '../lib/runWind';
- import RunReturn from './RunReturn.svelte';
  import {onDestroy} from 'svelte';
  import {analytics,numberText as fmt} from '../lib/analyticsApi';
  import {difference} from '../lib/runEconomy';
- import {useNotes} from '../lib/runNotes.svelte';
- import {dateText,pace,type N} from '../lib/runPerformance';
+ import {pace,type N} from '../lib/runPerformance';
 
  type Query={day:string;activityId:string;otherDay:string;otherId:string};
  type Part={startMeters:N;endMeters:N;pace:N;pulse:N;ascent:N;head:N;stopped:N};
@@ -23,22 +21,6 @@
  let wind=$state<'idle'|'pending'|'done'|'error'>('idle');
  const missingWind=$derived(data?.segments.some(s=>s.first.head==null||s.second.head==null));
  const selected=$derived(data?.status==='ready'?data.segments[index]:undefined);
- const notes=useNotes();
- $effect(()=>{
-  const s=selected;
-  const peer='trčanje B ('+dateText(query.otherDay)+')';
-  if(s&&s.lengthMeters!=null){
-   const part='Zajednička dionica '+fmt(s.lengthMeters/1000,2)+' km';
-   if(s.comparable&&s.first.pulse!=null&&s.second.pulse!=null&&s.first.pace!=null&&s.second.pace!=null){
-    const gap=s.first.pulse-s.second.pulse;
-    const change=Math.abs(gap)<.05?'jednak':fmt(Math.abs(gap))+' bpm '+(gap<0?'niži':'viši');
-    notes.route=part+' · u odnosu na '+peer+' puls na odabranom trčanju bio je '+change+
-     ' pri tempu '+pace(s.first.pace)+' prema '+pace(s.second.pace)+' min/km.';
-   }else notes.route=part+' · za usporedbu s trčanjem B ('+dateText(query.otherDay)+') nema pouzdane razlike pulsa. '+(s.warnings[0]??'');
-  }else if(data)notes.route=unavailable[data.status==='ready'?'none':data.status];
-  else notes.route='';
-  return ()=>{notes.route=''};
- });
  const sides=['first','second'] as const;
  const unit=(n:N,u:string)=>n==null?'—':fmt(n)+' '+u;
  const km=(n:N)=>n==null?'—':fmt(n/1000,3);
@@ -83,7 +65,6 @@
 
 <details class="route-match" {open} ontoggle={event=>toggle(event.currentTarget)}>
  <summary>Isti dijelovi rute</summary>
- <RunReturn/>
  <small>Prema GPS zapisu tražimo barem 1 km u istom smjeru. Procjena može zamijeniti bliske paralelne staze. Udaljenosti su od početka svakog trčanja.</small>
  {#if error}
   <p role="alert">Usporedba rute nije dostupna. <button class="btn" onclick={()=>load()}>Ponovi dohvat rute</button></p>

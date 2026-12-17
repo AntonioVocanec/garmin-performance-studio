@@ -74,50 +74,48 @@ test('matching blocks do not infer missing heart rate',async({page})=>{
 });
 
 for(const mode of ['matched','missing','older']){
- test('the route shortcut uses the exact suggested date and ID on first opening · '+mode,async({page})=>{
+ test('analysis hands exact dates and identities to comparisons · '+mode,async({page})=>{
   const past=mode==='older'?'2026-06-01':'2026-10-10';
   const panel=await setupTempo(page,'title',143,past);
-  const card=panel.locator('.similar-session');
-  await expect(card).toContainText('Puls jednak');
+  const runs=[{id:'301',date:'2026-10-31',name:'Tempo A'},{id:'201',date:mode==='missing'?'2026-10-09':past,name:'Tempo B'}]
+    .map(r=>({...r,type:'running',trace:[],distanceMeters:8290,paceSecondsPerKm:311}));
   const requests:string[]=[];
-  await page.route('**/api/analytics/run-performance?**',route=>{
-   const params=new URL(route.request().url()).searchParams;
-   const day=params.get('day');
-   const runs=[{id:'480',date:day,name:'Easy',km:5},{id:'203',date:past,name:'Drugi tempo',km:8},
-    {id:'201',date:mode==='missing'?'2026-10-09':past,name:'Tempo 3-2-1',km:10.5}];
-   return route.fulfill({json:{ok:true,day,runs}});
+  await page.route('**/api/analytics/running-comparison',route=>{
+   expect(route.request().postDataJSON().activityIds).toEqual(['301','201']);
+   return route.fulfill({json:{ok:true,runs,routeStatus:'',warnings:[]}});
   });
   await page.route('**/api/analytics/run-duel?**',route=>{
    const q=new URL(route.request().url()).searchParams;
    requests.push(q.get('otherDay')+'/'+q.get('otherId'));
-   const first={activityId:'301',day:'2026-10-31',intent:'tempo',pulse:143,pace:311,km:8.29,
-    food:[],change:null,sensor:{warnings:[],measured:8,expected:8}};
-   const second={...first,activityId:q.get('otherId'),day:q.get('otherDay'),km:10.5,pace:306};
-   return route.fulfill({json:{ok:true,first,second,matched:0,lower:0,higher:0,warnings:[],km:[]}});
+   return route.fulfill({json:{ok:true,first:{activityId:'301',day:'2026-10-31'},second:{activityId:'201',day:past},km:[]}});
   });
-  await page.route('**/api/analytics/run-route-match?**',route=>{
-   const q=new URL(route.request().url()).searchParams;
-   requests.push('route '+q.get('otherId')+' '+(q.get('wind')??'local'));
-   return route.fulfill({json:{...Object.fromEntries(q),ok:true,status:'none',warnings:[],segments:[]}});
-  });
-  await panel.getByRole('button',{name:/Usporedi rutu/}).first().press('Enter');
-  const duel=panel.locator('.duel');
-  const picker=duel.getByRole('combobox',{name:'Usporedi s trčanjem B'});
+  await expect(panel.getByRole('combobox',{name:'Usporedi s trčanjem B'})).toHaveCount(0);
+  await panel.getByRole('link',{name:/Usporedi ova dva trčanja/}).press('Enter');
+  await expect(page).toHaveURL(/#running-comparison$/);
+  const target=page.locator('#running-comparison');
   if(mode==='missing'){
-   await expect(duel.getByRole('alert')).toContainText('nije na popisu');
+   await expect(target).toContainText('Datumi trčanja ne odgovaraju');
    expect(requests).toEqual([]);
   }else{
-   await expect(picker).toHaveValue('201');
-   await expect(duel.locator('.route-match')).toHaveJSProperty('open',true);
-   await expect.poll(()=>requests).toEqual([past+'/201','route 201 true']);
-   await expect(duel.locator('input[type=date]')).toHaveValue(mode==='older'?past:'2026-10-31');
+   await expect(target.locator('.names')).toContainText('Tempo B');
+   await expect.poll(()=>requests).toEqual([past+'/201']);
   }
-  await picker.selectOption('203');
-  await expect(duel.locator('.pair')).toContainText('Drugi tempo');
-  await expect(duel.locator('.route-match')).toHaveJSProperty('open',false);
-  expect(requests.at(-1)).toBe(past+'/203');
+  await expect(target).not.toHaveAttribute('data-analysis-pair');
+  await target.getByRole('link',{name:/Povratak u Analizu/}).click();
+  await expect(panel.getByLabel('Odaberi trčanje',{exact:true})).toHaveValue('301');
  });
 }
+
+test('analysis can send A alone after the selection changes',async({page})=>{
+ const panel=await setupTempo(page);
+ await page.route('**/api/analytics/activities?**',r=>r.fulfill({json:{ok:true,items:[],total:0,suggestions:[]}}));
+ await panel.getByLabel('Odaberi trčanje',{exact:true}).selectOption('302');
+ await panel.getByRole('link',{name:'Usporedi s drugim trčanjem'}).click();
+ const target=page.locator('#running-comparison');
+ await expect(target).toContainText('Odaberi drugo trčanje.');
+ await target.getByRole('link',{name:/Povratak u Analizu/}).click();
+ await expect(panel.getByLabel('Odaberi trčanje',{exact:true})).toHaveValue('302');
+});
 
 test('intervals compare whole sessions even when effort medians differ',async({page})=>{
  const panel=await setupTempo(page,'blocks',138,'2026-10-10','intervals');
@@ -133,10 +131,14 @@ test('treadmill comparisons require opt-in and disappear on switch',async({page}
  const belt=panel.getByRole('checkbox',{name:/Usporedi zabilježene treninge na traci/});
  await expect(belt).toBeVisible();
  await expect(panel.locator('.similar-session')).toHaveCount(0);
+ const compare=panel.getByRole('link',{name:/Usporedi ova dva trčanja/});
+ await expect(compare).toHaveCount(0);
  await belt.check();
  await expect(panel.locator('.similar-session')).toContainText('5 bpm viši');
+ await expect(compare).toHaveCount(1);
  await panel.getByRole('combobox',{name:'Odaberi trčanje'}).selectOption('302');
  await expect(belt).not.toBeChecked();
+ await expect(compare).toHaveCount(0);
  await expect(panel.locator('.similar-session')).toHaveCount(0);
 });
 

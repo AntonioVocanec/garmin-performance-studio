@@ -2,8 +2,8 @@
  import {useNotes} from '../lib/runNotes.svelte';
  let {detailed=true}:{detailed?:boolean}=$props();
  const notes=useNotes();
- const labels={duel:'Provjera razlike',route:'Usporedba trase',pattern:'Osobno pitanje',model:'Puls i oporavak'};
- const actions={duel:'Razlika pulsa',route:'Usporedi rutu',pattern:'Provjeri obrazac',model:'Očekivani puls'};
+ const labels={pattern:'Osobno pitanje',model:'Puls i oporavak'};
+ const actions={pattern:'Provjeri obrazac',model:'Očekivani puls'};
  const keys=Object.keys(labels) as (keyof typeof labels)[];
 </script>
 {#if keys.some(key=>notes[key])}

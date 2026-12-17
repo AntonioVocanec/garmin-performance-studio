@@ -172,6 +172,7 @@ function chart(state) {
       ${controls('Razdoblje grafa','duration',[7,28,90].map(n => [n,n+' d']),state.count)}
     </div>
     <div class="ps-graph">${graph(state)}</div>
+    <a class="ps-link" href="#performance-trends">Napredak kroz 52 tjedna ${icon('arrow',16)}</a>
   </section>`
 }
 
@@ -186,34 +187,34 @@ export function planLabel(p){
   return name.trim()||'Runna trening'
 }
 
-function schedule(day, plans, notice) {
+function schedule(day, {plans,notice,totals,today}, rows) {
   const end = shift(day, (7-new Date(day).getUTCDay())%7)
   const week = days(end,7)
   const items = plans.filter(p => week.includes(p.date)).sort((a,b) =>
     (a.date+(a.start||'')).localeCompare(b.date+(b.start||'')))
-  const matched = items.filter(p => p.matched).length
+  // Current week totals use the same linked distances as Overview. Never
+  // include later activities when inspecting an earlier day mid-week.
+  const snapshot = day < today && day < end
+  const actual = snapshot || !totals ? total(rows.filter(r => week.includes(r.date)).map(r => r.km)) : totals.actualKm
+  const km = n => value(n) == null ? '—' : num(n,2)+' km'
+  const next = items.find(p => !p.matched && p.date >= day && p.state === 'none')
   return `<section class="ps-box ps-schedule">
     <div class="ps-flex"><h2>Tjedan · Runna</h2><a class="ps-link" href="#performance-plan">Plan ${icon('arrow',16)}</a></div>
-    <div class="ps-flex ps-detail"><span>${range(week)}</span>${items.length ? `<b>Povezano ${matched}/${items.length}</b>` : ''}</div>
-    <div class="ps-week">${week.map(date => {
-      const tasks = items.filter(p => p.date === date)
-      const done = tasks.length && tasks.every(p => p.matched)
-      return `<span ${date === day ? 'aria-current="date"' : ''} class="${done ? 'ps-done' : tasks.length ? 'ps-planned' : ''}">
-        ${weekday(date)}<b>${Number(date.slice(8))}</b></span>`
-    }).join('')}</div>
-    ${notice ? `<p>${esc(notice)}</p>` : ''}
-    <div class="ps-plan-items">
-    ${items.map(p => `<a href="#performance-plan" data-plan-key="${esc(p.key)}" class="ps-row">
-      <strong>${weekday(p.date)}</strong>
-      <span class="ps-grow"><b>${esc(planLabel(p))}</b>
-        <small>${p.start ? esc(p.start)+' · ' : ''}${planState(p,day)}</small>
-      </span>
-      ${value(p.km) != null ? `<b>${num(p.km,1)} km</b>` : ''}
-      ${p.matched ? icon('check',16) : icon('right',16)}
-    </a>`).join('') || (notice ? '' : '<p>Ovaj tjedan nema Runna treninga.</p>')}
-    </div>
+    <div class="ps-flex ps-detail"><span>${range(week)}</span></div>
+    <dl class="ps-distance">
+      <div><dt>U planu</dt><dd>${km(totals?.plannedKm)}</dd></div>
+      <div><dt>Otrčano do odabranog dana</dt><dd>${km(actual)}</dd></div>
+      ${snapshot ? '' : `<div><dt>Do cilja po terminima</dt><dd>${km(totals?.remainingKm)}</dd></div>`}
+    </dl>
+    ${notice ? `<p>${esc(notice)}</p>` : totals?.partial && !snapshot ? '<p>Podaci za tjedan su nepotpuni. Provjeri poveznice u Planu.</p>' : ''}
+    ${next ? `<a href="#performance-plan" data-plan-key="${esc(next.key)}" class="ps-row">
+      <span class="ps-grow"><small>Sljedeći termin · ${weekday(next.date)} ${esc(next.start||'')}</small>
+      <b>${esc(planLabel(next))}${value(next.km)==null?'':' · '+num(next.km,1)+' km'}</b></span>${icon('right',16)}</a>` :
+      notice ? '' : `<p>${items.length?'Nema novog termina za prikaz. Provjeri status u Planu.':'Ovaj tjedan nema Runna treninga.'}</p>`}
   </section>`
 }
+
+
 
 function recentActivity(item) {
   const date = dateOf(item)
@@ -240,7 +241,7 @@ export function renderSummary(root, ctx) {
   state.mode = state.modes.find(mode => mode.key === selectedMode) || state.mode
   if ([7,28,90].includes(days)) state.count = days
   root.innerHTML = `<div class="ps-top">${hero(status)}${indicator(rows,'load')}${indicator(rows,'km')}</div>
-    <div class="ps-pair">${chart(state)}${schedule(ctx.payload.date,ctx.plans,ctx.planNotice)}</div>
+    <div class="ps-pair">${chart(state)}${schedule(ctx.payload.date,ctx.selectedWeek,state.rows)}</div>
     <section class="ps-box ps-latest"><h2>Zadnje aktivnosti</h2><a class="ps-link" href="#activity-details">Sve aktivnosti ${icon('arrow',16)}</a>
       ${recent.slice(0,4).map(recentActivity).join('') || '<p>Do odabranog datuma nema zabilježenih aktivnosti.</p>'}
     </section>`

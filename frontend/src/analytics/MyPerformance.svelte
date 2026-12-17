@@ -9,7 +9,22 @@
  import RunBackfill from './RunBackfill.svelte';
  import RunProfile from './RunProfile.svelte';
  import RunOutlook from './RunOutlook.svelte';
- import RunLocal from './RunLocal.svelte';
+ let saving=$state(false);
+ async function archive(run:PerformanceData['runs'][number]){
+  if(saving)return;
+  saving=true;issue='';
+  try{
+   const updated=await analytics<Local>('/run-archive',undefined,{day:run.date,activityId:run.id});
+   if(updated.activityId!==run.id||updated.day!==run.date)throw Error();
+   run.stored=updated.km.length;
+   run.repeats=updated.work.length;
+   if(current===run){
+    local=updated;
+    issue=updated.km.length?'Mjerenja su spremljena.':'Nema dovoljno pouzdanih mjerenja za cijeli kilometar.';
+   }
+  }catch{if(current===run)issue='Dohvat mjerenja nije uspio. Pokušaj ponovno.'}
+  finally{saving=false}
+ }
  let day=$state(''),span=$state(28),reload=$state(0),limit=$state(10);
  let data=$state<PerformanceData|null>(null),error=$state(''),id=$state(''),local=$state<Local|null>(null),issue=$state('');
  let trend=$state(1);
@@ -66,6 +81,7 @@
  });
 </script>
 <div class="history">
+ <p class="quiet">Procjena izvedbe temelji se na tvojim ranijim trčanjima. <a href="#training-readiness">Provjeri današnju spremnost</a></p>
  <header>
   <label>Razdoblje <select bind:value={span}>{#each [28,56,90,180,365] as n}<option value={n}>{n} dana</option>{/each}</select></label>
   <button class="btn" onclick={()=>reload++}>Osvježi izvedbu</button>
@@ -144,6 +160,7 @@
   {#if data.profiles}<RunProfile profiles={data.profiles} first={data.first}/>{/if}
   <section>
    <h3>Kako se mijenja izvedba?</h3>
+   <p>Usporedi tempo pri sličnom pulsu ili puls pri sličnom tempu. Za ukupni volumen i rekorde otvori <a href="#performance-trends">Trendove</a>.</p>
    <p>{dateText(data.first)} – {dateText(data.day)} · {data.runs.length} vanjskih trčanja</p>
    <small>Prethodno razdoblje od {dateText(data.start)} do {dateText(shift(data.first,-1))} Broj u zagradi označava dane. Razlika medijana prikazuje se od 3 datuma u oba razdoblja.</small>
    <label>Trend kroz četiri dijela razdoblja
@@ -186,8 +203,18 @@
     </button>
     {#if id===r.id}
      <a href="#run-analysis" onclick={()=>analyseRun({activityId:r.id,activityType:r.type,date:r.date})}>Otvori Analizu trčanja</a>
-     {#if local}<RunLocal data={local} archive change={d=>{if(d.activityId===id){local=d;r.stored=d.km.length;r.repeats=d.work.length}}}/>
-     {:else}<p role="status">{issue||'Učitavam mjerenja…'}</p>{/if}
+     <div class="archive-actions">
+      {#if local}
+       <small>{local.km.length} km s mjerenjima · {local.work.length} dionica · {local.revision==null?'Unosi nedostupni':'Broj unosa hrane i tekućine: '+local.events.length}</small>
+       <button class="btn" disabled={saving} onclick={()=>archive(r)}>Dohvati mjerenja s Garmina</button>
+      {/if}
+      {#if issue||!local}<p role="status">{issue||'Učitavam mjerenja…'}</p>{/if}
+      <a href="#run-analysis" onclick={event=>{
+       if(event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+       document.getElementById('run-analysis-panel')!.dataset.openIntake='1';
+       analyseRun({activityId:r.id,activityType:r.type,date:r.date});
+      }}>Unos tijekom trčanja i mjerenja</a>
+     </div>
     {/if}
    {:else}<p>Nema zapisa u odabranom razdoblju.</p>{/each}
    {#if limit<data.runs.length}<button class="btn" onclick={()=>limit+=10}>Prikaži još treninga</button>{/if}
@@ -195,6 +222,7 @@
  {/if}
 </div>
 <style>
+ .archive-actions{display:grid;justify-items:start;gap:.65rem;margin:.75rem 0 1.25rem}.archive-actions a{padding:.75rem 0}
  .reminder{display:grid;gap:.22rem;border-left:3px solid var(--mint);padding:.55rem .8rem}
  .reminder a{color:var(--cyan);min-height:44px;align-content:center}
  .history,section,article,.record span{display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem;overflow-wrap:anywhere;min-width:0}

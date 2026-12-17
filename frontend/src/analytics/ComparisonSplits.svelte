@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ComparisonContext from './ComparisonContext.svelte';
   import {analytics,numberText as fmt} from '../lib/analyticsApi';
   import {pace,dateText} from '../lib/runPerformance';
   import {difference,measures,splitReasons,type SplitReason} from '../lib/runEconomy';
@@ -13,10 +14,14 @@
   type Duel={first:Key;second:Key;km:Km[]};
   let {runs}:{runs:Run[]}=$props();
   let dynamics=$state(false);
-  let index=$state(1), mode=$state<'laps'|'km'>('laps'), retry=$state(0);
+  let index=$state(1), mode=$state<'laps'|'km'>('laps'), lapRetry=$state(0), duelRetry=$state(0);
   const a=$derived(runs[0]), b=$derived(runs[index]);
-  let laps=$state.raw<(Lap[]|null)[]>([]), km=$state.raw<Km[]>([]);
-  let loading=$state(false);
+  let laps=$state.raw<(Lap[]|null)[]>([]);
+  let duel=$state.raw<Duel|null>(null);
+  const km=$derived(duel?.km??[]);
+  let loadingLaps=$state(true),loadingDuel=$state(true);
+  const loading=$derived(mode==='laps'?loadingLaps:loadingDuel);
+  const outdoor=$derived([a,b].every(r=>['running','trail_running','track_running'].includes(r.type)));
   const roles:Record<string,string>={warmup:'Zagrijavanje',cooldown:'Rastrčavanje',recovery:'Oporavak',active:'Rad',fast:'Brzo',easy:'Lagano',steady:'Stalni tempo',progression:'Progresija'};
   const key=(r:Run)=>({day:r.date,activityId:r.id});
   const matches=(r:Run,k:Key)=>k?.activityId===r.id&&k.day===r.date;
@@ -34,18 +39,25 @@
   }
   $effect(()=>{
     const first=a, second=b, ctrl=new AbortController();
-    retry;
-    loading=true;
-    if(mode==='laps'){
-      Promise.all([load(first,ctrl.signal),load(second,ctrl.signal)]).then(rows=>{
-        if(!ctrl.signal.aborted){laps=rows;loading=false}
-      });
-    }else{
-      const params=new URLSearchParams({...key(first),otherDay:second.date,otherId:second.id});
-      analytics<Duel>('/run-duel?'+params,ctrl.signal).then(data=>{
-        if(!ctrl.signal.aborted)km=matches(first,data.first)&&matches(second,data.second)?data.km:[];
-      }).catch(()=>{if(!ctrl.signal.aborted)km=[]}).finally(()=>{if(!ctrl.signal.aborted)loading=false});
-    }
+    lapRetry;
+    loadingLaps=true;
+    Promise.all([load(first,ctrl.signal),load(second,ctrl.signal)]).then(rows=>{
+      if(!ctrl.signal.aborted){laps=rows;loadingLaps=false}
+    });
+    return ()=>ctrl.abort();
+  });
+  $effect(()=>{
+    const first=a, second=b;
+    if(!outdoor && mode!=='km'){duel=null;loadingDuel=false;return}
+    const ctrl=new AbortController();
+    duelRetry;
+    duel=null;
+    loadingDuel=true;
+    const params=new URLSearchParams({...key(first),otherDay:second.date,otherId:second.id});
+    analytics<Duel>('/run-duel?'+params,ctrl.signal).then(data=>{
+      if(!ctrl.signal.aborted && matches(first,data.first) && matches(second,data.second) && Array.isArray(data.km))duel=data;
+    }).catch(()=>{ /* The lap view remains usable offline. */ })
+      .finally(()=>{if(!ctrl.signal.aborted)loadingDuel=false});
     return ()=>ctrl.abort();
   });
   const differentTasks=$derived(km.length>0 && km.every(row=>row.reason==='task'));
@@ -71,7 +83,7 @@
   {@render values(l)}
 {/snippet}
 {#snippet delta(x:Point,y:Point)}
-  <small>B − A · {difference('pace',x.pace==null||y.pace==null?null:y.pace-x.pace)} · {difference('pulse',x.pulse==null||y.pulse==null?null:y.pulse-x.pulse)}</small>
+  <small>A − B · {difference('pace',x.pace==null||y.pace==null?null:x.pace-y.pace)} · {difference('pulse',x.pulse==null||y.pulse==null?null:x.pulse-y.pulse)}</small>
 {/snippet}
 
 <section class="splits" aria-label="Splitovi i struktura">
@@ -108,7 +120,7 @@
       {/each}
     </div>
     {#if aligned && laps[0] && laps[1]}
-      <p class="quiet">Garminove dionice po redoslijedu. Razlika tempa ispod nule znači da je B brži. Duljine se mogu razlikovati.</p>
+      <p class="quiet">Garminove dionice po redoslijedu. Razlika tempa ispod nule znači da je A brži. Duljine se mogu razlikovati.</p>
       {#each laps[0] as x,i}
         {@const y=laps[1][i]}
         <div class="split">
@@ -127,7 +139,7 @@
       {/each}
     {/if}
   {:else}
-    <p class="quiet">Puni kilometri od starta. Isti kilometar može obuhvaćati različite faze treninga.</p>
+    <p class="quiet">Puni kilometri od starta. Negativna razlika tempa znači da je A brži. Isti kilometar može obuhvaćati različite faze treninga.</p>
     {#if km.length}
       <label><input type="checkbox" bind:checked={dynamics}/> Dinamika, snaga i uspon</label>
     {/if}
@@ -154,9 +166,17 @@
     {:else}<p>Nema potvrđenih kilometarskih zapisa za ovaj par.</p>{/each}
   {/if}
   {#if !loading && (mode==='km'?!km.length:laps.some(r=>!r))}
-    <button class="btn" onclick={()=>retry++}>Pokušaj ponovno</button>
+    <button class="btn" onclick={()=>mode==='km'?duelRetry++:lapRetry++}>Pokušaj ponovno</button>
   {/if}
 </section>
+{#if outdoor}
+  {#if loadingDuel}<p role="status">Učitavam kontekst para…</p>
+  {:else if duel}
+    {#key a.id+':'+b.id}<ComparisonContext {a} {b} {duel}/>{/key}
+  {:else if mode==='laps'}
+    <p>Kontekst para nije dostupan. <button class="btn" onclick={()=>duelRetry++}>Ponovi dohvat konteksta</button></p>
+  {/if}
+{/if}
 <style>
   .splits{border-block:1px solid var(--line);margin:1rem 0;padding:1rem 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
   h3{margin:0 0 .8rem}

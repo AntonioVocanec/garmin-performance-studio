@@ -1,7 +1,8 @@
 import {expect, test, type Page} from '@playwright/test';
+import {mockOutdoorPair} from './run-conditions-fixture';
 import {mockDashboardApi} from './fixtures';
 
-test.use({serviceWorkers:'block'});
+test.use({serviceWorkers:'block',reducedMotion:'reduce'});
 
 const segments=[
   {km:1,meters:1000,coverage:1,head:-12.5,cross:6.1,pace:305,hr:130,ascent:0},
@@ -12,6 +13,7 @@ const segments=[
 
 async function open(page:Page,partial=false){
   await mockDashboardApi(page);
+  await mockOutdoorPair(page);
   const calls:string[]=[];
   await page.route('**/api/activities/*/conditions',route=>{
     const activityId=new URL(route.request().url()).pathname.split('/')[3];
@@ -33,8 +35,10 @@ async function open(page:Page,partial=false){
     }});
   });
   await page.goto('/#activity-details');
-  await page.locator('.activity-select[data-activity-id="1001"]').click();
-  const region=page.locator('#activity-conditions-root').getByRole('region',{name:'Vrijeme i vjetar na ruti'});
+  await page.locator('.activity-select[data-activity-id="1001"]').press('Enter');
+  await expect(page.locator('#activity-name')).toHaveText('Easy run');
+  await page.locator('#activity-conditions-root').getByRole('link',{name:'Otvori analizu trčanja'}).click();
+  const region=page.locator('#run-analysis-panel').getByRole('region',{name:'Vrijeme i vjetar na ruti'});
   const summary=region.locator('summary');
   await summary.press('Enter');
   const list=region.getByRole('list',{name:'Uvjeti po kilometrima'});
@@ -118,7 +122,7 @@ test('a new activity cannot inherit a split comparison and one kilometre cannot 
   const {compare,panel,summary,list,calls}=await open(page);
   await compare.click();
   await expect(panel).toBeVisible();
-  await page.locator('.activity-select[data-activity-id="1002"]').click();
+  await page.locator('#run-analysis-panel').getByLabel('Odaberi trčanje',{exact:true}).selectOption('1002');
   await expect(summary).toBeVisible();
   await expect(panel).toHaveCount(0);
   await summary.click();

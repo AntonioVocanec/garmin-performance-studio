@@ -301,7 +301,7 @@ function schedule(data, log){
       state:day.date>log.date||linked&&!match?'none':link.state}
   }))
   const incomplete=data.days.some(d=>d.planCoverage!=='complete')
-  return {plans,notice:incomplete?'Plan za dio tjedna može biti nepotpun ili zastario.':''}
+  return {plans,totals:data.totals,today:data.today,notice:incomplete?'Plan za dio tjedna može biti nepotpun ili zastario.':''}
 }
 async function openWeek(offset,planKey){
   if(!ctx)return
@@ -369,7 +369,7 @@ async function update(payload){
       return [n,days.filter(d=>d>=start).length]
     }))
     const selectedWeek=schedule(selected,log)
-    ctx={...log,payload,windows,selectedWeek,schedule:selectedWeek,plans:selectedWeek.plans,planNotice:selectedWeek.notice}
+    ctx={...log,payload,windows,selectedWeek,schedule:selectedWeek}
     renderSummary($('ps-summary'),ctx)
     if(week)void openWeek(week)
     else agenda()

@@ -267,16 +267,6 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 #ps-summary .tl-plot-empty {padding:2rem .25rem;text-align:center;color:var(--ps-muted);font-size:14px}
 #ps-summary .ps-schedule {display:flex;flex-direction:column}
 #ps-summary .ps-schedule .ps-detail {margin-block:8px 12px}
-#ps-summary .ps-week {display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-bottom:13px}
-#ps-summary .ps-week span {display:grid;justify-items:center;gap:6px;color:var(--ps-muted);font-size:12px}
-#ps-summary .ps-week b {
-  display:grid;place-items:center;min-height:31px;width:min(100%,36px);border:1px solid transparent;
-  border-radius:10px;font-size:14px;font-weight:650;
-}
-#ps-summary .ps-week .ps-done b {background:#143f3c;color:var(--ps-mint)}
-#ps-summary .ps-week .ps-planned b {background:#302e4b;color:var(--ps-purple)}
-#ps-summary .ps-week [aria-current=date] b {border-color:var(--ps-mint);color:#fff}
-#ps-summary .ps-plan-items {max-height:288px;overflow:auto;scrollbar-width:thin}
 #ps-summary .ps-row {
   display:flex;align-items:center;width:100%;min-width:0;gap:12px;border-top:1px solid var(--ps-line);border-radius:0;
   padding:13px 0;text-align:left;justify-content:flex-start;
@@ -293,7 +283,6 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 #ps-summary .ps-latest .ps-row:last-child {padding-bottom:2px}
 @container ps-summary (max-width:880px) {
   #ps-summary .ps-pair {grid-template-columns:minmax(0,1fr)}
-  #ps-summary .ps-plan-items {max-height:none}
 }
 @container ps-summary (max-width:740px) {
   #ps-summary .ps-top {grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -312,7 +301,6 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 @container ps-summary (max-width:360px) {
   #ps-summary .ps-symbol {display:none}
   #ps-summary .ps-row b:not(.ps-grow b) {font-size:13px}
-  #ps-summary .ps-week span {font-size:11px}
   #ps-summary .ps-options button {font-size:12px;padding-inline:4px}
 }
 
@@ -438,3 +426,7 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 /* Keep the dashboard header in view during native initial fragment scrolling. */
 #dashboard-view-performance > .tool-group:target,
 #dashboard-view-performance > .tool-group > :target {scroll-margin-block-start:112px}
+
+#ps-summary .ps-distance{display:grid;gap:.7rem;margin:1rem 0}
+#ps-summary .ps-distance div{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;border-bottom:1px solid var(--line);padding-bottom:.65rem}
+#ps-summary .ps-distance dd{margin:0;white-space:nowrap;font-weight:650;font-variant-numeric:tabular-nums}

@@ -1,9 +1,7 @@
 <script lang="ts">
  import {windText} from '../lib/runWind';
- import {useNotes} from '../lib/runNotes.svelte';
- import {zagrebToday} from '../lib/api';
- import {analytics,numberText as fmt} from '../lib/analyticsApi';
- import {dateText,names,pace,type N,type PerformanceData} from '../lib/runPerformance';
+ import {numberText as fmt} from '../lib/analyticsApi';
+ import {dateText,pace,type N} from '../lib/runPerformance';
 
  import {difference,measures,splitReasons,type SplitReason,type Economy,type Measure as Key} from '../lib/runEconomy';
  import RunDifference from './RunDifference.svelte';
@@ -21,88 +19,21 @@
    ok:true;first:Side;second:Side;matched:number;lower:number;higher:number;warnings:string[];economy?:Economy;
    km:{km:number;first:Split|null;second:Split|null;comparable:boolean;reason?:SplitReason|null}[];
  };
- let {day,activityId,name='',refresh=0}:{day:string;activityId:string;name?:string;refresh?:number}=$props();
- let open=$state(false),end=$state(''),otherId=$state(''),retry=$state(0),relist=$state(0);
- let loading=$state(false),loadError=$state(false),pending=$state(false),error=$state(false);
- let all=$state.raw<PerformanceData['runs']>([]),result=$state.raw<Duel|null>(null);
+ type Run={id:string;date:string;type:string;name:string};
+ let {a:first,b:second,duel}:{a:Run;b:Run;duel:unknown}=$props();
+ function valid(data:unknown):data is Duel{
+   const d=data as Duel|null;
+   const matches=(run:Run,side?:Side)=>side?.activityId===run.id&&side.day===run.date&&
+     Array.isArray(side.sensor?.warnings)&&Array.isArray(side.food);
+   return d?.ok===true&&first.id!==second.id&&matches(first,d.first)&&matches(second,d.second)&&
+     [d.lower,d.higher,d.matched].every(n=>Number.isSafeInteger(n)&&n>=0)&&d.lower+d.higher<=d.matched&&
+     Array.isArray(d.km)&&Array.isArray(d.warnings);
+ }
+ const result=$derived(valid(duel)?duel:null);
+ const query=$derived({day:first.date,activityId:first.id,otherDay:second.date,otherId:second.id});
  let metric=$state<Key>('pulse'),slot=$state(0),width=$state(0);
- const notes=useNotes();
- let visited=$state(false);
- let suggested:typeof notes.suggestedPeer;
- let missingPeer=$state(false);
- // Suggest once, on first opening. A later refresh must not replace a manual choice.
- $effect(()=>{
-   if(!open||visited)return;
-   const peer=notes.suggestedPeer;
-   if(peer?.anchor===activityId&&peer.day<day){
-     suggested=peer;
-     if(Date.parse(day)-Date.parse(peer.day)>=90*86400000)end=peer.day;
-   }
-   visited=true;
- });
- const through=$derived(end||day);
- function applyDate(e:Event & {currentTarget:HTMLInputElement}){
-   const input=e.currentTarget;
-   if(input.value&&input.validity.valid&&input.value!==through){suggested=undefined;missingPeer=false;otherId='';end=input.value}
-   else input.value=through;
- }
- const runs=$derived(all.filter(r=>r.id!==activityId));
- function runName(id:string,date:string,fallback:string){
-   const same=all.filter(r=>r.date===date);
-   const index=same.findIndex(r=>r.id===id);
-   const label=same[index]?.name||fallback||'Trčanje';
-   return same.length>1&&index>=0?'#'+(index+1)+' · '+label:label;
- }
- const other=$derived(runs.find(r=>r.id===otherId));
- const query=$derived(other?{day,activityId,otherDay:other.date,otherId:other.id}:null);
- let routeOpen=$state(false),routeIndex=$state(0);
- // A background refresh of the same pair must preserve the user's selected GPS section.
- $effect(()=>{query;routeOpen=false;routeIndex=0});
  const keys=Object.keys(measures) as Key[];
  const sides=['first','second'] as const;
-
- // Neither the list nor the comparison is needed until the runner opens the tool.
- $effect(()=>{
-   if(!visited)return;
-   relist;
-   const last=through,first=activityId,ctrl=new AbortController();
-   loading=true;loadError=false;all=[];
-   void analytics<PerformanceData>('/run-performance?'+new URLSearchParams({day:last,days:'90',picker:'true'}),ctrl.signal)
-    .then(data=>{
-      if(ctrl.signal.aborted)return;
-      if(data.day!==last||!Array.isArray(data.runs))throw Error();
-      all=data.runs.filter(r=>/^\d+$/.test(r.id)&&r.date<=last);
-      const list=all.filter(r=>r.id!==first);
-      if(suggested){
-        const peer=suggested;
-        otherId=list.find(r=>r.id===peer.id&&r.date===peer.day)?.id??'';
-        missingPeer=!otherId;
-        suggested=undefined;
-      }else if(!list.some(r=>r.id===otherId))otherId=list[0]?.id??'';
-    })
-    .catch(()=>{if(!ctrl.signal.aborted)loadError=true})
-    .finally(()=>{if(!ctrl.signal.aborted)loading=false});
-   return ()=>ctrl.abort();
- });
- $effect(()=>{
-   const pair=query;
-   result=null;error=false;pending=false;
-   if(!visited||!pair)return;
-   retry;refresh;
-   const ctrl=new AbortController();
-   pending=true;
-   void analytics<Duel>('/run-duel?'+new URLSearchParams(pair),ctrl.signal)
-    .then(data=>{
-      if(ctrl.signal.aborted)return;
-      if(!data.ok||data.first.day!==pair.day||data.first.activityId!==pair.activityId||
-        data.second.day!==pair.otherDay||data.second.activityId!==pair.otherId||!Array.isArray(data.km))throw Error();
-      slot=0;
-      result=data;
-    })
-    .catch(()=>{if(!ctrl.signal.aborted)error=true})
-    .finally(()=>{if(!ctrl.signal.aborted)pending=false});
-   return ()=>ctrl.abort();
- });
 
  const rows=$derived(result?.km??[]);
  const selected=$derived(rows[slot]);
@@ -132,48 +63,9 @@
  }
 </script>
 
-<details class="duel" bind:open>
- <summary>Usporedi dva trčanja</summary>
- {#if visited}
-  <small>Trčanje A je ono koje analiziraš. Za drugo trčanje odaberi B ili promijeni razdoblje.</small>
-  <div class="controls">
-   <label>Usporedi s trčanjem B
-    <select aria-label="Usporedi s trčanjem B" bind:value={otherId} disabled={!runs.length}>
-     {#if !runs.length}<option value="">{loading?'Učitavam…':'Nema trčanja'}</option>
-     {:else if missingPeer}<option disabled value="">Odaberi trčanje</option>{/if}
-     {#each runs as run (run.id)}
-      <option value={run.id}>{dateText(run.date)} · {run.km>0?fmt(run.km,2)+' km':'—'} · {runName(run.id,run.date,names[run.intent])}</option>
-     {/each}
-    </select>
-   </label>
-   <label>Prikaži 90 dana do
-    <input type="date" aria-label="Prikaži 90 dana do" max={zagrebToday()} value={through}
-     onchange={applyDate} onblur={applyDate}/>
-   </label>
-  </div>
-  {#if loadError}
-   <p role="alert">Popis trčanja nije dostupan. <button class="btn" onclick={()=>relist++}>Ponovi dohvat</button></p>
-  {:else if loading||pending}
-   <p role="status">Učitavam {loading?'trčanja iz arhive':'usporedbu'}…</p>
-  {:else if !other&&missingPeer}
-   <p role="alert">Trčanje iz zaključka nije na popisu. Odaberi drugo trčanje ili promijeni razdoblje.</p>
-  {:else if !other}
-   <p>U ovom razdoblju nema drugog trčanja na otvorenom. Promijeni završni datum.</p>
-  {:else if error||!result}
-   <p role="alert">Usporedba nije dostupna. <button class="btn" onclick={()=>retry++}>Ponovi usporedbu</button></p>
-  {:else}
-   <div class="pair">
-    {#each sides as side,i}
-     {@const r=result[side]}
-     <div>
-      <b class:second={i===1}>{i?'B':'A'} · {dateText(r.day)}</b>
-      <span>{runName(r.activityId,r.day,i?other.name:name)}</span>
-      <span>{names[r.intent]??'Trčanje'} · {r.km==null?'—':fmt(r.km,2)+' km'}</span>
-      <strong>{r.pulse==null?'—':fmt(r.pulse)+' bpm'}</strong>
-      <span>{r.pace==null?'—':pace(r.pace)+' min/km'}</span>
-     </div>
-    {/each}
-   </div>
+<section class="duel" aria-label="Kontekst usporedbe">
+ {#if result}
+   <h4>Kako se razlikovao puls?</h4>
    {#if result.matched}
     {@const shared=Math.min(result.first.sensor.expected,result.second.sensor.expected)}
     <small>Kilometre uspoređujemo po rednom broju. Rute se mogu razlikovati. Zajednički puni kilometri · {shared}. Kriterije usporedbe pulsa zadovoljava {result.matched}.</small>
@@ -195,10 +87,10 @@
     <RunDifference first={result.first} second={result.second} economy={result.economy} steps={result.economy.stages}/>
    {/if}
    {#if result.economy}<RunEconomy economy={result.economy}/>{/if}
-   {#if query}
-    {#key result}<RunRouteMatch {query} bind:open={routeOpen} bind:index={routeIndex}/>{/key}
-   {/if}
+   <RunRouteMatch {query}/>
 
+   <details class="chart">
+    <summary>Grafikon po kilometrima · puls, tempo i ostala mjerenja</summary>
    {#if rows.some(r=>r.first||r.second)}
     <label>Pokazatelj
      <select aria-label="Pokazatelj za oba trčanja" bind:value={metric}>
@@ -206,7 +98,7 @@
      </select>
     </label>
     {#if values.length}
-     <div class="legend"><span>A · {dateText(day)}</span><span class="second">B · {dateText(other.date)}</span></div>
+     <div class="legend"><span>A · {dateText(first.date)}</span><span class="second">B · {dateText(second.date)}</span></div>
      {#if metric==='pulse'&&result.matched}<small class="ticks">Kilometri uključeni u usporedbu pulsa</small>{/if}
      <div class="graph">
       <div class="axis" aria-hidden="true">
@@ -255,17 +147,17 @@
       <strong>A − B · {a!=null&&b!=null?change(a-b):'nema obaju mjerenja'}</strong>
      </div>
      {#if metric==='pulse'||metric==='pace'}
-      {@const first=selected.first?.pace??null}
-      {@const second=selected.second?.pace??null}
+      {@const paceA=selected.first?.pace??null}
+      {@const paceB=selected.second?.pace??null}
       <small aria-live="polite">
        <b>{selected.comparable?'Uključen u usporedbu pulsa.':'Izostavljen iz usporedbe pulsa.'}</b>
-       Tempo A {pace(first)} · B {pace(second)} min/km. Dopuštena razlika ≤ 6 s/km. Provjeravamo nezaokruženi tempo.
+       Tempo A {pace(paceA)} · B {pace(paceB)} min/km. Dopuštena razlika ≤ 6 s/km. Provjeravamo nezaokruženi tempo.
        {#if !selected.comparable}
         {#if selected.reason&&Object.hasOwn(splitReasons,selected.reason)}
          {splitReasons[selected.reason]}
-        {:else if first==null||second==null||selected.first?.pulse==null||selected.second?.pulse==null}
+        {:else if paceA==null||paceB==null||selected.first?.pulse==null||selected.second?.pulse==null}
          Nedostaje tempo ili puls.
-        {:else if Math.abs(first-second)>6}Razlika u tempu prelazi granicu.
+        {:else if Math.abs(paceA-paceB)>6}Razlika u tempu prelazi granicu.
         {:else}Uvjeti za usporedbu treninga ili pouzdanost mjerenja nisu zadovoljeni.{/if}
        {/if}
       </small>
@@ -288,9 +180,8 @@
     {/if}
    {:else}<p>U arhivi nema punih kilometara za grafikon.</p>{/if}
 
-   {#if query}
-    {#key result}<RunHalves {query}/>{/key}
-   {/if}
+   </details>
+   <RunHalves {query}/>
 
    <details>
     <summary>Prehrana prije oba trčanja</summary>
@@ -306,25 +197,20 @@
     {/each}
     <small>UH su ugljikohidrati. Crtica označava nedostatak potvrđenog podatka. Zajednički datumi mogu se ponoviti. Iz ove usporedbe ne možemo izdvojiti učinak prehrane.</small>
    </details>
-  {/if}
+ {:else if duel}
+  <p role="status">Za ovaj par nema potpunih podataka o uvjetima i mjerenjima.</p>
  {/if}
-</details>
+</section>
 <style>
  details > summary::before{content:'›';display:inline-block;margin-inline-end:.65rem;color:var(--cyan);font-size:1.12em;line-height:1;transform-origin:center}
  details[open] > summary::before{transform:rotate(90deg)}
  details > summary{list-style:none}
- .duel{font-size:.94rem;line-height:1.45;min-width:0}
- .controls,.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.6rem}
+ .duel{font-size:.94rem;line-height:1.45;min-width:0;overflow-wrap:anywhere;border-top:1px solid var(--line);margin-top:.75rem;padding-top:.75rem}
  label{display:grid;min-width:0;gap:.25rem;color:var(--muted);font-size:.88rem}
  select,input{font:inherit;width:100%;min-width:0;min-height:44px}
- input[type=date]{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:.6rem;padding:.5rem}
- .pair{margin:.75rem 0;grid-template-columns:repeat(2,minmax(0,1fr))}
- .pair>div{display:grid;grid-template-rows:auto 1fr auto auto auto;align-content:start;overflow-wrap:anywhere;gap:.18rem;border-top:2px solid var(--cyan);padding:.55rem .45rem;background:var(--surface-hi);border-radius:.4rem}
- .pair>div+div{border-color:#c3abff}
- .pair b,.picked span,.legend span{color:var(--cyan)}
- .pair span,small{color:var(--muted);font-size:.86rem}
+ .picked span,.legend span{color:var(--cyan)}
+ small{color:var(--muted);font-size:.86rem}
  .duel .second{color:#c3abff}
- .pair strong{font-size:1.1rem}
  p,small{display:block;margin:.45rem 0}
  .legend,.nav,.picked,.food{display:flex;align-items:center;justify-content:space-between;gap:.35rem .7rem;flex-wrap:wrap}
  .legend{font-size:.82rem;margin-top:.85rem}
