@@ -1,3 +1,4 @@
+import {renderProgress} from './progress.js'
 import './training.css'
 import {statusPanel} from './statusPanel.js'
 import {nativePerformanceRanges} from './nativePerformanceRanges.js'
@@ -108,7 +109,7 @@ function createLayout(){
   const load=$('training-load')
   const box=div('ps-summary','Pripremam sažetak…')
   load.prepend(box)
-  segments(load,[['summary','Sažetak',[box]],['ratios','Omjeri',[load.querySelector('.load-priority-grid')]],
+  segments(load,[['summary','Sažetak',[box,$('gps-activity-progress')]],['ratios','Omjeri',[load.querySelector('.load-priority-grid')]],
     ['volume','Volumen i zone',[...load.querySelectorAll(':scope > .layout-2')]],
     ['fitness','Forma',[load.querySelector('.garmin-performance-grid')]]])
   const plan=$('performance-plan'), agenda=div('ps-agenda')
@@ -209,6 +210,7 @@ function navigate({detail:{view,hash}}){
     if(outer)outer.open=active
   }
   if(['running-tolerance','running-tolerance-chart'].includes(id))parts.get('training-load')('ratios')
+  if(['gps-activity-progress','activity-progress-chart'].includes(id))parts.get('training-load')('summary')
   if(id==='training-chronic-history')parts.get('training-load')('fitness')
   if(['plan-and-execution','training-patterns'].includes(id))parts.get('performance-plan')(id==='training-patterns'?'calendar':'archive')
   if(['weekly-plan-disclosure','weekly-review'].includes(id))parts.get('training-trends')('weekly')
@@ -345,7 +347,8 @@ async function openWeek(offset,planKey){
   }
 }
 
-function resetLog(){
+function resetLog(failed=false){
+  renderProgress(null,failed)
   ctx=null
   $('activity-details').classList.remove('has-log')
   $('ps-archive').hidden=true
@@ -385,6 +388,7 @@ async function update(payload){
     const selectedWeek=schedule(selected,log)
     ctx={...log,payload,windows,selectedWeek,schedule:selectedWeek}
     renderSummary($('ps-summary'),ctx)
+    renderProgress(ctx)
     if(week)void openWeek(week)
     else agenda()
     list()
@@ -393,7 +397,7 @@ async function update(payload){
     coverageStatus(null)
   }catch(error){
     if(!matches())return
-    resetLog()
+    resetLog(true)
     renderChronicHistory($('training-chronic-history'),payload.date,null)
     window.dispatchEvent(new CustomEvent('training:timeline-archive',{detail:{day:payload.date,log:null}}))
     coverageStatus('failure',payload)

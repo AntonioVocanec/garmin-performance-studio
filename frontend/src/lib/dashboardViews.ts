@@ -128,6 +128,8 @@ const sectionViews: Record<string, ViewId> = {
   "weekly-review": "performance",
   "plan-and-execution": "performance",
   "training-load": "performance",
+  "gps-activity-progress": "performance",
+  "activity-progress-chart": "performance",
   "training-patterns": "performance",
   "performance-trends": "performance",
   "garmin-performance-profile": "performance",

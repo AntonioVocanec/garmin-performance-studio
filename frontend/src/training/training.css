@@ -456,3 +456,56 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
   .native-performance-periods{display:flex}
   .native-performance-periods button{flex:1 1 auto;padding-inline:5px}
 }
+
+#gps-activity-progress .gp-controls{
+  display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:6px 9px
+}
+#gps-activity-progress .gp-selected-week{
+  color:inherit;font-size:clamp(15px,3.8vw,22px);font-weight:730;line-height:1.28
+}
+#gps-activity-progress .gp-week-state{color:var(--ps-muted,#b4cad1);font-size:var(--text-caption);margin:2px 0 0}
+#gps-activity-progress .gp-sport{
+  max-width:min(100%,165px);min-height:44px;background:#132b35;color:#dcf4ef;
+  border:1px solid #45636d;border-radius:9px;padding:4px 8px;font-size:13px;font-weight:650
+}
+#gps-activity-progress .gp-metrics{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:9px 0 5px
+}
+#gps-activity-progress [data-metrics=time].gp-metrics{grid-template-columns:minmax(0,1fr)}
+#gps-activity-progress .gp-metric{
+  min-width:0;min-height:54px;padding:6px 7px;text-align:left;background:#16323f;
+  color:var(--ps-muted,#b4cad1);border:1px solid #3c6170;border-radius:9px;cursor:pointer
+}
+#gps-activity-progress .gp-metric[aria-pressed=true]{background:#1d4849;color:#b9fae1;border-color:#5b9c8b}
+#gps-activity-progress .gp-metric strong{
+  display:block;margin-top:3px;color:#e1f4ef;font-size:clamp(13px,3.8vw,22px);line-height:1.03;font-weight:780;
+  overflow-wrap:anywhere;font-variant-numeric:tabular-nums
+}
+#gps-activity-progress .gp-metric small{font-size:var(--text-caption);line-height:1.08;overflow-wrap:anywhere}
+#gps-activity-progress :is(.gp-sport,button,.tl-plot):focus-visible{outline:2px solid #a2dcff;outline-offset:2px}
+#gps-activity-progress .gp-empty{padding:22px 4px;margin:0;color:#b9d1da;font-size:var(--text-detail)}
+#gps-activity-progress :is(.gp-period,.gp-comparison,.gp-coverage,.gp-foot){
+  margin:0;color:var(--ps-muted,#b4cad1);font-size:var(--text-caption);overflow-wrap:anywhere
+}
+#gps-activity-progress .gp-period{margin-top:9px;font-weight:650}
+#gps-activity-progress .gp-range{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:8px}
+#gps-activity-progress .gp-range button{
+  background:#132b35;color:#dcf4ef;border:1px solid #45636d;border-radius:9px;
+  min-height:44px;padding:5px 9px;white-space:nowrap;font-size:var(--text-caption);font-weight:650
+}
+#gps-activity-progress .gp-range button[aria-pressed=true]{background:#1d4849;color:#b9fae1;border-color:#5b9c8b}
+#gps-activity-progress .gp-insight{border-top:1px solid var(--ps-line,#395b66);margin-top:12px;padding-top:10px}
+#gps-activity-progress .gp-insight h4{margin:0;color:#e1f4ef;font-size:var(--text-detail);line-height:1.35}
+#gps-activity-progress .gp-insight p{margin:4px 0 0;color:var(--ps-muted,#b4cad1);font-size:var(--text-detail);overflow-wrap:anywhere}
+#gps-activity-progress .gp-insight-value{color:#e1f4ef}
+#gps-activity-progress .gp-insight .gp-insight-dates{font-size:var(--text-caption)}
+@media(max-width:415px){
+  #gps-activity-progress[data-gp-span="365"] .tl-day-dot{r:1.8}
+  #gps-activity-progress .gp-range button{padding-inline:6px}
+}
+#gps-activity-progress :is(.gp-comparison,.gp-coverage,.gp-foot):not(:empty){margin-top:5px}
+#gps-activity-progress .gp-comparison{font-weight:700;color:#d6e8e7}
+#gps-activity-progress .tl-plot line{stroke:#dbe9ff;stroke-width:1.2;stroke-dasharray:none}
+@media(max-width:415px){
+  #gps-activity-progress .gp-metric{padding-inline:5px}
+}
