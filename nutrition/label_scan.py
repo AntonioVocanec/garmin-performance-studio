@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
 
+from .ai import NUTRITION_PREVIEW_MODEL
 from .micronutrients import LABELS
 from .models import Input
 from .photo import analyze_image, request_image
@@ -219,5 +220,5 @@ def request_label(key, model, jpeg):
 
 
 def analyze_label(core, service, raw, key):
-    model = core.ENV.get('NUTRITION_LABEL_MODEL') or core.ENV.get('NUTRITION_PHOTO_MODEL') or 'gpt-4.1-mini'
+    model = core.ENV.get('NUTRITION_LABEL_MODEL') or core.ENV.get('NUTRITION_PHOTO_MODEL') or NUTRITION_PREVIEW_MODEL
     return analyze_image(core, service, raw, key, kind='label-v2', reserve=4000, model=model, analyze=request_label)

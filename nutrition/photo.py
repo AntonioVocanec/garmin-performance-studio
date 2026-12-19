@@ -10,7 +10,7 @@ from pydantic import Field, StringConstraints
 from starlette.concurrency import run_in_threadpool
 from typing import Annotated, Literal
 
-from .ai import check_ai_budget
+from .ai import NUTRITION_PREVIEW_MODEL, check_ai_budget, preview_options
 from .models import Input
 from .repository import DomainError, dumps, now, rows, uid
 
@@ -95,6 +95,7 @@ def request_image(key, model, jpeg, instructions, schema, schema_name, *, detail
         'text': {'format': {'type':'json_schema','name':schema_name,'strict':True,
                             'schema':schema.model_json_schema()}},
     }
+    body.update(preview_options(model))
     request = OpenAIRequest('https://api.openai.com/v1/responses', data=dumps(body).encode(), method='POST',
                             headers={'Authorization':'Bearer '+key, 'Content-Type':'application/json'})
     try:
@@ -128,7 +129,7 @@ def request_photo(key, model, jpeg, description=''):
 
 def analyze_photo(core, service, raw, key, description=''):
     return analyze_image(core, service, raw, key, kind='photo', reserve=TOKEN_RESERVATION,
-                         model=core.ENV.get('NUTRITION_PHOTO_MODEL') or 'gpt-4.1-mini',
+                         model=core.ENV.get('NUTRITION_PHOTO_MODEL') or NUTRITION_PREVIEW_MODEL,
                          analyze=(lambda api_key, model, jpeg: request_photo(api_key, model, jpeg, description)) if description else request_photo,
                          context=description)
 

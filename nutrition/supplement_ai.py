@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 from PIL import Image, ImageOps
 from pydantic import Field
 
-from .ai import request_ai_output
+from .ai import NUTRITION_PREVIEW_MODEL, request_ai_output
 from .models import Input
 from .photo import budgeted_analysis, request_image
 from .repository import DomainError, dumps
@@ -141,7 +141,7 @@ def _label_draft(transcription):
 
 def review_label(core, nutrition, key, front, label):
     fingerprint = 'supplement_label:' + sha256(front).hexdigest() + ':' + sha256(label).hexdigest()
-    model = core.ENV.get('NUTRITION_PHOTO_MODEL') or 'gpt-4.1-mini'
+    model = core.ENV.get('NUTRITION_PHOTO_MODEL') or NUTRITION_PREVIEW_MODEL
 
     def action():
         images = [('Prednja strana istog proizvoda', model_photo(front)), ('Deklaracija istog proizvoda', model_photo(label))]
@@ -205,14 +205,15 @@ def explain(core, nutrition, key, name):
     if not info:
         return {'explanation': None, 'sources': []}
     public_evidence = {'ingredient': name, **info}
-    model = core.ENV.get('NUTRITION_AI_MODEL') or 'gpt-4.1-mini'
+    model = core.ENV.get('NUTRITION_AI_MODEL') or NUTRITION_PREVIEW_MODEL
     fingerprint = 'supplement_explain:' + sha256(dumps(public_evidence).encode()).hexdigest()
 
     def action():
         result = request_ai_output(core.OPENAI_API_KEY, model, public_evidence,
             'Na hrvatskom pojasni navedenu ulogu sastojka. Koristi samo priloženi javni opis, uvjete i izvor. '
             'Ne dodaj tvrdnje, dijagnoze, upute za doziranje ni nove poveznice. Uz nedovoljne dokaze vrati null.',
-            Explanation, 'supplement_explanation', 500, [])
+            Explanation, 'supplement_explanation', 500, [],
+            fast_preview=True)
         return {'explanation': result.explanation, 'sources': [info['source']] if result.explanation else []}
 
     return budgeted_analysis(core, nutrition, key, fingerprint, 'supplement_explain', 1000, action)
@@ -243,12 +244,13 @@ def prepare_purpose(core, nutrition, ingredients):
     key = purpose_key(evidence)
 
     def action():
-        model = core.ENV.get('NUTRITION_AI_MODEL') or 'gpt-4.1-mini'
+        model = core.ENV.get('NUTRITION_AI_MODEL') or NUTRITION_PREVIEW_MODEL
         result = request_ai_output(core.OPENAI_API_KEY, model, evidence,
             'Sažmi javne opise na hrvatskom, po jedna kratka rečenica po sastojku. '
             'Ingredient mora biti ključ iz ulaza. Koristi samo priložene opise. '
             'Izostavi nepoznato. Bez novih tvrdnji, dijagnoza, doza, uputa, HTML-a i poveznica.',
-            PurposeSummary, 'supplement_purpose_summary', 1800, [])
+            PurposeSummary, 'supplement_purpose_summary', 1800, [],
+            fast_preview=True)
         return {row.ingredient: row.description for row in result.items if row.ingredient in evidence}
     try:
         budgeted_analysis(core, nutrition, key, key, 'supplement_purpose', 2000, action)

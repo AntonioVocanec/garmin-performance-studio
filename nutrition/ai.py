@@ -334,7 +334,16 @@ def request_recipes(key,model,items,*,creative=False,review=None):
     return request_ai_output(key,model,payload,instructions,output_model,schema_name,4000,definitions)
 
 
-def request_ai_output(key,model,items,instructions,output_model,schema_name,max_tokens,definitions):
+NUTRITION_PREVIEW_MODEL = 'gpt-6-luna'
+
+
+def preview_options(model):
+    # Only the verified Luna model gets this latency option. Arbitrary explicit
+    # overrides keep their original wire contract, even if the name is similar.
+    return {'reasoning': {'effort': 'none'}} if model == NUTRITION_PREVIEW_MODEL else {}
+
+
+def request_ai_output(key,model,items,instructions,output_model,schema_name,max_tokens,definitions,*,fast_preview=False):
     schema=output_model.model_json_schema()
     for obj in [schema,*schema.get('$defs',{}).values()]:
         if obj.get('type')=='object':
@@ -357,6 +366,8 @@ def request_ai_output(key,model,items,instructions,output_model,schema_name,max_
         }
     body={'model':model,'store':False,'max_output_tokens':max_tokens,'instructions':instructions,'input':dumps(items),
           'text':{'format':{'type':'json_schema','name':schema_name,'strict':True,'schema':schema}}}
+    if fast_preview:
+        body.update(preview_options(model))
     req=Request('https://api.openai.com/v1/responses',data=dumps(body).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'},method='POST')
     for attempt in range(2):
         try:

@@ -8,7 +8,7 @@ from fastapi import Header
 from pydantic import Field, StringConstraints
 
 from . import models as m
-from .ai import check_ai_budget, request_ai_output
+from .ai import NUTRITION_PREVIEW_MODEL, check_ai_budget, request_ai_output
 from .usda_quality import preview_food
 from .providers.usda import fetch_usda, food_from_usda
 from .repository import DomainError, digest, dumps, now, rows, uid
@@ -76,9 +76,10 @@ def interpret(core, service, text, key):
         db.execute('INSERT INTO nutrition_ai_requests VALUES (?,?,?,?,?,?,NULL,NULL)',
                    (request_id, key, fingerprint, 'running', now(), TOKENS))
     try:
-        model = core.ENV.get('NUTRITION_MEAL_TEXT_MODEL') or 'gpt-4.1-mini'
+        model = core.ENV.get('NUTRITION_MEAL_TEXT_MODEL') or NUTRITION_PREVIEW_MODEL
         result = request_ai_output(core.OPENAI_API_KEY, model, {'mealDescription':text},
-                                   INSTRUCTIONS, MealItems, 'nutrition_meal_text', TOKENS, [])
+                                   INSTRUCTIONS, MealItems, 'nutrition_meal_text', TOKENS, [],
+                                   fast_preview=True)
         data = result.model_dump()
     except Exception as error:
         with core.archive_connection() as db:
