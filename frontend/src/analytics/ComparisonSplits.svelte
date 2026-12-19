@@ -4,7 +4,7 @@
   import {pace,dateText} from '../lib/runPerformance';
   import {difference,measures,splitReasons,type SplitReason} from '../lib/runEconomy';
 
-  type Run={id:string;date:string;name:string;type:string};
+  type Run={id:string;date:string;name:string;type:string;distanceMeters?:number|null};
   const extra=['power','cadence','strideLength','groundContactTime','ascent'] as const;
   type Point={pace:number|null;pulse:number|null} & Partial<Record<typeof extra[number],number|null>>;
   type Lap=Point & {kind:string;startMeters:number;endMeters:number;seconds:number};
@@ -14,14 +14,21 @@
   type Duel={first:Key;second:Key;km:Km[]};
   let {runs}:{runs:Run[]}=$props();
   let dynamics=$state(false);
-  let index=$state(1), mode=$state<'laps'|'km'>('laps'), lapRetry=$state(0), duelRetry=$state(0);
+  let index=$state(1), selectedMode=$state<{pair:string;mode:'laps'|'km'}>(), lapRetry=$state(0), duelRetry=$state(0);
   const a=$derived(runs[0]), b=$derived(runs[index]);
   let laps=$state.raw<(Lap[]|null)[]>([]);
   let duel=$state.raw<Duel|null>(null);
   const km=$derived(duel?.km??[]);
   let loadingLaps=$state(true),loadingDuel=$state(true);
-  const loading=$derived(mode==='laps'?loadingLaps:loadingDuel);
   const outdoor=$derived([a,b].every(r=>['running','trail_running','track_running'].includes(r.type)));
+  const pair=$derived(a.date+'/'+a.id+'|'+b.date+'/'+b.id);
+  const mode=$derived(selectedMode?.pair===pair?selectedMode.mode:outdoor?'km':'summary');
+  const loading=$derived(mode==='laps'?loadingLaps:mode==='km'&&loadingDuel);
+  const setMode=(mode:'laps'|'km')=>{selectedMode={pair,mode};};
+  const missing=$derived(duel ? [
+    {label:'A',run:a,available:km.some(row=>row.first!=null&&Object.values(row.first).some(v=>typeof v==='number'&&Number.isFinite(v)))},
+    {label:'B',run:b,available:km.some(row=>row.second!=null&&Object.values(row.second).some(v=>typeof v==='number'&&Number.isFinite(v)))},
+  ].filter(side=>!side.available && (side.run.distanceMeters??0)>=1000) : []);
   const roles:Record<string,string>={warmup:'Zagrijavanje',cooldown:'Rastrčavanje',recovery:'Oporavak',active:'Rad',fast:'Brzo',easy:'Lagano',steady:'Stalni tempo',progression:'Progresija'};
   const key=(r:Run)=>({day:r.date,activityId:r.id});
   const matches=(r:Run,k:Key)=>k?.activityId===r.id&&k.day===r.date;
@@ -38,6 +45,7 @@
     return null;
   }
   $effect(()=>{
+    if(mode!=='laps'){laps=[];loadingLaps=false;return;}
     const first=a, second=b, ctrl=new AbortController();
     lapRetry;
     loadingLaps=true;
@@ -48,7 +56,7 @@
   });
   $effect(()=>{
     const first=a, second=b;
-    if(!outdoor && mode!=='km'){duel=null;loadingDuel=false;return}
+    if(!outdoor){duel=null;loadingDuel=false;return}
     const ctrl=new AbortController();
     duelRetry;
     duel=null;
@@ -101,10 +109,12 @@
     {/each}
   </div>
   <div class="pair tabs">
-    <button class="btn" aria-pressed={mode==='laps'} onclick={()=>mode='laps'}>Dionice</button>
-    <button class="btn" aria-pressed={mode==='km'} onclick={()=>mode='km'}>Kilometri</button>
+    <button class="btn" aria-pressed={mode==='laps'} onclick={()=>setMode('laps')}>Dionice</button>
+    <button class="btn" aria-pressed={mode==='km'} disabled={!outdoor} onclick={()=>setMode('km')}>Kilometri</button>
   </div>
-  {#if loading}<p role="status">Učitavam dionice…</p>
+  {#if mode==='summary'}
+    <p class="quiet">Prikazan je lokalni sažetak. Dionice se učitavaju samo ako ih odabereš.</p>
+  {:else if loading}<p role="status">{mode==='km'?'Učitavam spremljene kilometre…':'Učitavam dionice…'}</p>
   {:else if mode==='laps'}
     <div class="pair totals">
       {#each laps as rows,i}
@@ -140,6 +150,10 @@
     {/if}
   {:else}
     <p class="quiet">Puni kilometri od starta. Negativna razlika tempa znači da je A brži. Isti kilometar može obuhvaćati različite faze treninga.</p>
+    <p class="quiet">Prikaz koristi samo spremljena kilometarska mjerenja, bez automatskog Garminova dohvata.</p>
+    {#if missing.length}
+      <p class="km-archive">Za {missing.length===2?'oba trčanja':'trčanje '+missing[0].label} spremljen je sažetak, ali nema potvrđenih kilometarskih zapisa.</p>
+    {/if}
     {#if km.length}
       <label><input type="checkbox" bind:checked={dynamics}/> Dinamika, snaga i uspon</label>
     {/if}
@@ -165,7 +179,7 @@
       </div>
     {:else}<p>Nema potvrđenih kilometarskih zapisa za ovaj par.</p>{/each}
   {/if}
-  {#if !loading && (mode==='km'?!km.length:laps.some(r=>!r))}
+  {#if !loading && (mode==='km'?!duel:mode==='laps'&&laps.some(r=>!r))}
     <button class="btn" onclick={()=>mode==='km'?duelRetry++:lapRetry++}>Pokušaj ponovno</button>
   {/if}
 </section>

@@ -7,6 +7,7 @@
  import {pace,dateText,names,diff,type Local,type PerformanceData,type N} from '../lib/runPerformance';
  import RunCurve from './RunCurve.svelte';
  import RunBackfill from './RunBackfill.svelte';
+ import RunFullArchive from './RunFullArchive.svelte';
  import RunProfile from './RunProfile.svelte';
  import RunOutlook from './RunOutlook.svelte';
  let saving=$state(false);
@@ -156,6 +157,7 @@
    {/if}
   </section>
   <RunBackfill/>
+  <RunFullArchive/>
   {#if data.samples}<RunCurve samples={data.samples} first={data.first}/>{/if}
   {#if data.profiles}<RunProfile profiles={data.profiles} first={data.first}/>{/if}
   <section>

@@ -491,6 +491,7 @@ def get_training_status_history(day: date, response: Response, days: int = Query
 
 @app.get("/api/analytics/training-log", tags=["analytics"])
 def get_training_log(day: date, request: Request, response: Response):
+    from studio_analytics.chronic_snapshot import view as chronic_snapshot
     from studio_analytics.training_log import training_log
 
     if not 1900 <= day.year <= 2199:
@@ -499,7 +500,8 @@ def get_training_log(day: date, request: Request, response: Response):
     snapshot = getattr(getattr(request.app.state, "readiness", None), "data", None)
     with core.archive_connection() as db:
         db.execute("BEGIN")
-        return training_log(db, day, snapshot)
+        data = training_log(db, day, snapshot)
+    return {**data, **chronic_snapshot(day, core.iso_today())}
 
 
 @app.get("/api/activities/{activity_id}/rpe", tags=["activities"])
@@ -659,6 +661,32 @@ def _detail_paths(activity_id):
         "workouts": (f"activity-service/activity/{activity_id}/workouts", None),
     }
 
+def _cached_comparison_detail(run):
+    """Reuse only an already local, exact activity cache; never fetch or archive."""
+    from studio_analytics.activity_review import native_summary
+    from studio_analytics.pace_pulse import compare_session
+
+    key, day = str(run['id']), run['date']
+    sources = core.cached_activity_sources(_detail_paths(key))
+    if not sources or _source_state(sources['summary']) != 'available':
+        return {}
+    summary = sources['summary'].get('data')
+    if native_summary(summary, key, day) is None:
+        return {}
+
+    normalized = core.normalize_activity_details(summary)
+    fields = ('averageCadence','strideLength','groundContactTime','verticalOscillation','verticalRatio','averagePower')
+    result = {field: normalized[field] for field in fields if normalized.get(field) is not None}
+    chart = sources['chart'].get('data')
+    if (_source_state(sources['chart']) == 'available' and isinstance(chart, dict)
+            and str(chart.get('activityId')) == key):
+        aligned_trace = []
+        compare_session(run, summary, chart, 'available', 'available', trace_out=aligned_trace)
+        if aligned_trace:
+            result['trace'] = aligned_trace
+    return result
+
+
 def _source_state(source):
     if not source.get('ok'):return 'unavailable'
     if source.get('freshness')=='stale':return 'stale'
@@ -749,6 +777,14 @@ def get_activity_detail(activity_id: str, force: bool = False) -> dict[str, obje
                     else "partial" if chart_result.get("partial") else "available")
     from studio_analytics.activity_quality import analyze
     detail = core.normalize_activity_details(summary_data, chart_data, workouts_data)
+    if activity.get("isRun") and not activity.get("isSauna"):
+        from studio_analytics.activity_review import existing_detail_rating
+        try:
+            stamp = date.fromisoformat(str(activity.get("date") or "")[:10])
+            detail["garminSelfEvaluation"] = existing_detail_rating(core, activity_id, stamp, results["summary"])
+        except (sqlite3.Error, HTTPException, ValueError):
+            pass
+
     summary = summary_data.get("summaryDTO", summary_data) if isinstance(summary_data, dict) else {}
     detail["dataQuality"] = analyze(chart_data if isinstance(chart_data, dict) else {},
                                     summary if isinstance(summary, dict) else {}, activity, chart_status)
@@ -796,7 +832,7 @@ def frontend_index() -> Path:
 from nutrition.routes import create_router as create_nutrition_router
 app.include_router(create_nutrition_router(core))
 from studio_analytics.routes import create_router as create_analytics_router
-_analytics_router = create_analytics_router(core, get_activity_detail, _detail_paths)
+_analytics_router = create_analytics_router(core, detail_paths=_detail_paths, local_comparison_detail=_cached_comparison_detail)
 app.include_router(_analytics_router)
 from studio_analytics.run_queue import ForegroundRuns
 app.add_middleware(ForegroundRuns,history=_analytics_router.run_history)

@@ -32,7 +32,7 @@ def backup_runs(db_path, destination):
         try:
             with ZipFile(temp,'x',ZIP_DEFLATED) as z:
                 for p in folder.iterdir():
-                    if re.fullmatch(r'[a-f0-9]{64}\.(metrics|fuel)\.json|expectations\.json',p.name):
+                    if re.fullmatch(r'[a-f0-9]{64}\.(metrics|fuel)\.json|expectations\.json|all-running-archive-v1\.json',p.name):
                         if p.is_symlink() or not p.is_file():
                             raise ValueError('storage')
                         z.writestr(p.name,p.read_bytes())
@@ -123,6 +123,7 @@ class History:
         self.next_monitor=0
         self.predict=None
         self.wind_load=None
+        self.full_archive=None
         self.wake=None
 
     def set_wind(self,enabled,limit=None):
@@ -293,12 +294,17 @@ class History:
                 return 10
             with LOCK:
                 s=self.state()
-                if not s['enabled']:
-                    return 10
-                if s['until']>now:
+                ordinary=s['enabled']
+                if ordinary and s['until']>now:
                     return min(60,s['until']-now)
-            candidate=self.status(now,True)
+            candidate=self.status(now,True) if ordinary else None
             if not candidate:
+                if self.full_archive:
+                    try:
+                        if self.full_archive.tick():
+                            return 20
+                    except Exception:
+                        LOG.warning('Optional full running archive paused for a local error.')
                 return 120
             row,key=candidate
             wind=key.startswith('wind:')

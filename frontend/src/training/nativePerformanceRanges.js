@@ -1,0 +1,159 @@
+import {analytics} from '../lib/analyticsApi'
+import {acceptsHistory,chartFields,civil,periods,rangeModel} from './nativePerformanceModel.js'
+import {archiveActivityKind,archiveActivityStart} from './activityArchiveRow.js'
+import {createToleranceRunChooser} from './nativeToleranceActivities.js'
+
+const idFor = {endurance:'endurance-score-chart',tolerance:'running-tolerance-chart'}
+const names = {endurance:'Endurance Score',tolerance:'Running Tolerance'}
+const dateFmt = new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})
+const scoreFmt = new Intl.NumberFormat('hr-HR',{maximumFractionDigits:0})
+const formatDay = day => dateFmt.format(new Date(day+'T00:00:00Z')).replace(/\.$/,'')
+const tools = Object.fromEntries(Object.keys(names).map(k=>[k,{period:7,day:null,history:null,loading:false,error:false,paint:0}]))
+let current=null, nextDashboard=null, currentLog=null, charts=null, chartImport=null
+const byId=id=>document.getElementById(id)
+const drawModules=()=>chartImport ||= import('../lib/charts').then(m=>charts=m).catch(error=>{chartImport=null;throw error})
+
+function showEmpty(host, text) {
+  charts?.disposeChartsInside(host)
+  const note=document.createElement('div')
+  note.className='empty-chart'
+  note.textContent=text
+  host.replaceChildren(note)
+}
+
+function initialize(metric,host) {
+  const t=tools[metric]
+  if (t.group?.isConnected) return
+  const wrapper=document.createElement('div')
+  wrapper.className='native-performance-controls'
+  wrapper.innerHTML='<div class="native-performance-periods" role="group" aria-label="Razdoblje grafikona">'+
+    periods.map(n=>'<button type="button" data-native-performance-period="'+n+'">'+n+' dana</button>').join('')+
+    '</div><p class="native-performance-coverage" role="status"></p><button hidden class="btn native-performance-retry" type="button">Ponovno učitaj arhivu</button>'
+  const trend=document.createElement('div')
+  trend.className='native-performance-trend'
+  host.before(trend)
+  trend.append(wrapper,host)
+  if(metric==='tolerance'){
+    const links=document.createElement('div')
+    links.className='native-tolerance-run-picker'
+    links.hidden=true
+    trend.append(links)
+    t.runs=createToleranceRunChooser(links,{
+      read:(anchor,signal)=>currentLog?.date===anchor?Promise.resolve(currentLog):analytics('/training-log?day='+encodeURIComponent(anchor),signal),
+      kind:archiveActivityKind,start:archiveActivityStart,
+      open:run=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}))
+    })
+  }
+  t.group=wrapper
+  t.buttons=[...wrapper.querySelectorAll('[data-native-performance-period]')]
+  t.coverage=wrapper.querySelector('[role=status]')
+  t.retry=wrapper.querySelector('.native-performance-retry')
+  t.retry.onclick=()=>load(metric)
+  for(const button of t.buttons)button.onclick=()=>{
+    t.period=Number(button.dataset.nativePerformancePeriod)
+    render(metric)
+  }
+}
+
+function render(metric) {
+  const t=tools[metric], host=byId(idFor[metric])
+  if (!host||!civil(t.day)||current!==metric) return
+  const mark=++t.paint, day=t.day, n=t.period
+  initialize(metric,host)
+  for(const button of t.buttons)button.setAttribute('aria-pressed',String(Number(button.dataset.nativePerformancePeriod)===n))
+  const live=nextDashboard?.day===day?nextDashboard[metric]:[]
+  const data=rangeModel(metric,day,n,t.history?.rows??[],live)
+  if(t.runs)t.runs.restrict(new Set(data.rows.filter(r=>chartFields.tolerance.some(k=>r[k]!==null)).map(r=>r.date)))
+  const perLine=Object.values(data.counts??{})
+  const context='Garmin Connect · '+data.count+'/'+n+' dana s mjerenjem.'
+  const partial=metric==='tolerance'&&perLine.some(x=>x!==data.count)
+    ? ' Akutni impact load '+data.counts.acuteImpactLoadKm+'/'+n+'; tolerancija '+data.counts.acuteToleranceKm+'/'+n+'.' : ''
+  const first=data.first&&data.count<n?' Prvi potpuni zapis: '+formatDay(data.first)+'.':''
+  const snapshot=t.history?.snapshotThrough&&t.history.snapshotThrough<day
+    ? ' Arhiva do '+formatDay(t.history.snapshotThrough)+'.':''
+  const status=t.loading?' Provjeravam privatnu arhivu.':t.error?' Privatna arhiva nije dostupna.':''
+  t.coverage.textContent=context+partial+first+snapshot+status
+  t.retry.hidden=!t.error||t.loading
+  if (!perLine.some(x=>x>0)) {
+    showEmpty(host,t.loading?'Učitavam Garminovu povijest.':'Nema Garminovih zapisa za odabrano razdoblje.')
+    return
+  }
+  drawModules().then(m=>{
+    if(current!==metric||mark!==t.paint||day!==t.day||!host.isConnected)return
+    const heading=names[metric]+' · Garmin · '+n+' dana'
+    if (metric==='endurance') m.renderLineChart(host.id,data.rows,'score',{
+      color:'#b9a2fa',height:130,formatValue:v=>scoreFmt.format(v),dateKey:'date',ariaLabel:heading,
+      sourceLabel:'Garmin Connect',localRange:true
+    },names[metric])
+    else m.renderPairLineChart(host.id,data.rows,'acuteImpactLoadKm','acuteToleranceKm','#b9a2fa','#69d7ef',
+      'Akutni impact load · km','Tolerancija · km',heading,{sourceLabel:'Garmin Connect',unit:'km',localRange:true,
+        annotations:false,onPointInspected:point=>t.runs?.restrict(new Set([point.date])),
+        onMeasuredPointSelected:point=>t.runs?.pick(point?.date,day)})
+  }).catch(()=>{if(mark===t.paint&&current===metric)showEmpty(host,'Grafikon nije moguće prikazati.')})
+}
+
+async function load(metric) {
+  const t=tools[metric]
+  if (!t||current!==metric||!civil(t.day)||t.loading) return
+  const controller = new AbortController()
+  const day=t.day
+  t.controller=controller;t.loading=true;t.error=false
+  render(metric)
+  try {
+    const data=await analytics('/native-performance-history?'+new URLSearchParams({metric,day}),controller.signal)
+    if(controller.signal.aborted||current!==metric||t.day!==day)return
+    if(!acceptsHistory(data,metric,day))throw new Error('Unconfirmed chart history')
+    t.history=data
+  } catch {
+    if(controller.signal.aborted||current!==metric||t.day!==day)return
+    t.error=true
+  } finally {
+    if(t.controller===controller) {
+      t.controller=null;t.loading=false
+      if(!controller.signal.aborted&&current===metric&&t.day===day)render(metric)
+    }
+  }
+}
+
+function close() {
+  const t=tools[current]
+  current=null
+  if(!t)return
+  t.paint++
+  t.runs?.clear(true)
+  t.controller?.abort()
+  t.controller=null;t.loading=false
+}
+
+function open(tool,day) {
+  const metric=tool==='endurance-score'?'endurance':tool==='running-tolerance'?'tolerance':null
+  if(current!==metric)close()
+  if(!metric||!civil(day)){close();return}
+  current=metric
+  const t=tools[metric]
+  if(t.day!==day){
+    t.runs?.clear(true)
+    t.controller?.abort()
+    t.controller=null;t.loading=false;t.error=false;t.history=null;t.day=day
+  }
+  if(!t.history&&!t.error)load(metric)
+  else render(metric)
+}
+
+function publish(day,data) {
+  if (!civil(day)||day!==byId('date')?.value) return
+  // Old dashboard caches may have unknown-to-zero or groupMax fallbacks. They are not history.
+  const verified=data?.nativeDailyHistoryVersion===1
+  nextDashboard={
+    day,
+    endurance:verified?data.enduranceScore?.history??[]:[],
+    tolerance:verified?data.toleranceHistory??[]:[]
+  }
+  if(current&&day===tools[current].day)render(current)
+}
+
+function publishLog(day,log){
+  if (day===byId('date')?.value&&log?.ok===true&&log.date===day&&Array.isArray(log.activities))currentLog=log
+}
+
+export const nativePerformanceRanges = {open,close,publish,publishLog}

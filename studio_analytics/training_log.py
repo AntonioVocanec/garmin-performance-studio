@@ -1,6 +1,7 @@
 """Read the searchable training year without Garmin requests or writes."""
 from datetime import timedelta
 
+from .acute_snapshot import read_older_acute
 from .health import finite
 from .training import read_activities
 
@@ -33,5 +34,9 @@ def training_log(db, day, snapshot=None):
     coverage = {key: bool(complete) for key, complete in db.execute(
         """SELECT activity_date, complete FROM analytics_activity_coverage
            WHERE activity_date BETWEEN ? AND ?""", (str(start), str(day)))}
+    # Existing recent primary-device readings have precedence. The private
+    # archive contributes Acute only, never Chronic, Ratio or readiness.
+    history = read_older_acute(start, day)
+    history.update((row["date"], row) for row in _measured_load(snapshot, day))
     return dict(ok=True, date=str(day), activities=activities, coverage=coverage,
-                history=list(_measured_load(snapshot, day)))
+                history=[history[key] for key in sorted(history)])

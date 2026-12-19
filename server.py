@@ -701,35 +701,21 @@ def _normalize_garmin_training_metrics(
             "bands": normalized_bands,
         }
 
-    tolerance_rows = tolerance_raw if isinstance(tolerance_raw, list) else []
-    tolerance_history: list[dict[str, object]] = []
-    for row in tolerance_rows:
-        if not isinstance(row, dict):
-            continue
-        row_date = str(row.get("calendarDate") or "")[:10]
-        if not row_date:
-            continue
-        tolerance_history.append({
-            "date": row_date,
-            "acuteImpactLoadKm": (as_number(row.get("acuteImpactLoad")) or 0) / 1000,
-            "acuteDistanceKm": (as_number(row.get("acuteDistance")) or 0) / 1000,
-            "acuteToleranceKm": (as_number(row.get("acuteTolerance")) or 0) / 1000,
-        })
-    tolerance_history.sort(key=lambda row: str(row["date"]))
-    tolerance_row = next((row for row in tolerance_rows if isinstance(row, dict) and str(row.get("calendarDate") or "")[:10] == target.isoformat()), None)
+    from studio_analytics.native_performance_history import (
+        exact_day, normalized_endurance_days, normalized_tolerance_days,
+    )
+
+    tolerance_history = normalized_tolerance_days(tolerance_raw, target)
+    tolerance_row = next((row for row in tolerance_history if row["date"] == target.isoformat()), None)
     tolerance: dict[str, object] | None = None
     if tolerance_row:
-        acute_impact_km = (as_number(tolerance_row.get("acuteImpactLoad")) or 0) / 1000
-        acute_tolerance_km = (as_number(tolerance_row.get("acuteTolerance")) or 0) / 1000
-        acute_distance_km = (as_number(tolerance_row.get("acuteDistance")) or 0) / 1000
+        acute = tolerance_row["acuteImpactLoadKm"]
+        limit = tolerance_row["acuteToleranceKm"]
+        ratio = acute / limit * 100 if acute is not None and limit is not None and limit > 0 else None
         tolerance = {
-            "date": target.isoformat(),
-            "acuteImpactLoadKm": acute_impact_km,
-            "acuteDistanceKm": acute_distance_km,
-            "acuteToleranceKm": acute_tolerance_km,
-            "usedPercent": acute_impact_km / acute_tolerance_km * 100 if acute_tolerance_km > 0 else None,
-            "status": "above" if acute_impact_km > acute_tolerance_km else "within" if acute_tolerance_km > 0 else None,
-            "feedback": tolerance_row.get("runningToleranceFeedBackPhrase"),
+            **tolerance_row,
+            "usedPercent": ratio,
+            "status": None if ratio is None else "above" if ratio > 100 else "within",
             "history": tolerance_history,
         }
 
@@ -776,6 +762,8 @@ def _normalize_garmin_training_metrics(
         "trainingStatus": status,
         "loadFocus": load_focus,
         "runningTolerance": tolerance,
+        "toleranceHistory": tolerance_history,
+        "nativeDailyHistoryVersion": 1,
         "enduranceScore": endurance,
         "vo2Max": _normalize_garmin_vo2max(vo2max_raw, target),
     }

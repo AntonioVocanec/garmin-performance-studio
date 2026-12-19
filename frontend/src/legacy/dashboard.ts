@@ -18,6 +18,8 @@ import {useOverviewV1, daily, skin, checkIn} from '../overview/day';
 import {mountOverview} from '../overview/mount';
 import {series as economySeries} from '../economy/model';
 import {economyProfile} from '../economy/profile';
+import {TIMELINE_WINDOWS, timelineWindow} from '../training/performanceTimeline';
+import {nativePerformanceRanges} from '../training/nativePerformanceRanges';
 
 function batteryFetchNote(history) {
   const value = Date.parse(history.fetchedAt);
@@ -27,9 +29,8 @@ function batteryFetchNote(history) {
 }
 
 let chartModulePromise;
-let chartRange = null, chartAnnotations = [];
+let chartAnnotations = [];
 const chartModule=()=>chartModulePromise??=(import("../lib/charts").then(module => {
-  module.setChartDateRange(chartRange?.start || null, chartRange?.end || null);
   module.setChartAnnotations(chartAnnotations);
   return module;
 }).catch(error=>{chartModulePromise=null;throw error}));
@@ -179,36 +180,9 @@ const $=id=>document.getElementById(id), dateInput=$("date");
   const garminAcwrStatusLabels={OPTIMAL:"Optimalno",LOW:"Nisko",HIGH:"Povišeno",VERY_LOW:"Nisko",VERY_HIGH:"Povišeno"};
   const garminLoadFocusLabels={AEROBIC_HIGH_SHORTAGE:"Manjak visokog aerobnog opterećenja",AEROBIC_LOW_SHORTAGE:"Manjak niskog aerobnog opterećenja",ANAEROBIC_SHORTAGE:"Manjak anaerobnog opterećenja",BALANCED:"Raspodjela opterećenja uravnotežena"};
   const isoShift=(value,days)=>{const date=new Date(`${String(value||"").slice(0,10)}T12:00:00Z`);if(Number.isNaN(date.valueOf()))return"";date.setUTCDate(date.getUTCDate()+days);return date.toISOString().slice(0,10)};
-  let selectedHistoryWindow="auto",activeHistoryRange=null;
-  const historyWindowSummary=$("history-window-summary"),historyWindowError=$("history-window-error"),historyCustomForm=$("history-custom-range"),historyRangeStart=$("history-range-start"),historyRangeEnd=$("history-range-end");
-  const historyWindowButtons=Array.from(document.querySelectorAll("[data-history-window]"));
-  const presetHistoryRange=days=>({start:isoShift(dateInput.value,-(Number(days)-1)),end:dateInput.value});
-  const historyRangeText=range=>{
+  const timelineRangeText=range=>{
     const format=value=>new Date(`${value}T12:00:00`).toLocaleDateString("hr-HR",{day:"2-digit",month:"2-digit",year:"numeric"});
     return `${format(range.start)} – ${format(range.end)}`;
-  };
-  const syncHistoryWindowControls=()=>{
-    historyWindowButtons.forEach(button=>{
-      const selected=button.dataset.historyWindow===selectedHistoryWindow;
-      button.setAttribute("aria-pressed",String(selected));
-      if(button.dataset.historyWindow==="custom")button.setAttribute("aria-expanded",String(!historyCustomForm.hidden));
-    });
-    if(selectedHistoryWindow==="auto")historyWindowSummary.textContent="Svaki graf koristi svoj zadani povijesni prozor.";
-    else historyWindowSummary.textContent=`Trendovi filtrirani: ${historyRangeText(activeHistoryRange)} · prikazuju se samo zapisi dostupni pojedinom izvoru.`;
-    historyRangeStart.max=dateInput.value;historyRangeEnd.max=dateInput.value;
-  };
-  const applyHistoryWindow=(mode,range=null)=>{
-    selectedHistoryWindow=mode;activeHistoryRange=range;
-    window.dispatchEvent(new CustomEvent('analytics:range',{detail:range}));
-    historyWindowError.textContent="";
-    chartRange = range;
-    if(chartModulePromise) void chartModulePromise.then(module=>module.setChartDateRange(chartRange?.start||null,chartRange?.end||null));
-    syncHistoryWindowControls();
-  };
-  const openCustomHistoryRange=()=>{
-    const draft=activeHistoryRange||presetHistoryRange(28);
-    historyRangeStart.value=draft.start;historyRangeEnd.value=draft.end;
-    historyCustomForm.hidden=false;syncHistoryWindowControls();historyRangeStart.focus();
   };
 let calendarDaysByDate=new Map(),calendarActivitiesById=new Map(),selectedCalendarDate=null;
 let latestSkinTemperature=null,latestGarminProfile=null,lastDashboardPayload=null,latestJournalHistory=[];
@@ -1132,7 +1106,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     });
     $("garmin-load-focus-bands").innerHTML=focusRows.join("");
 
-    const impactChart=$("running-tolerance-chart"),toleranceHistory=Array.isArray(tolerance?.history)?tolerance.history:[];
+    nativePerformanceRanges.publish(metrics.date,metrics);
     if(tolerance){
       const used=Number(tolerance.usedPercent),ratio=Number.isFinite(used)?used:null,over=tolerance.status==="above";
       $("running-tolerance-feedback").textContent=String(tolerance.feedback||"").toUpperCase()==="MEDIUM_LOAD"?"Srednje opterećenje":String(tolerance.feedback||"").replaceAll("_"," ")||"Garmin · 28 dana";
@@ -1144,10 +1118,8 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       $("running-tolerance-status").textContent=ratio==null?"—":over?"Iznad tolerancije":"Unutar tolerancije";
       $("running-tolerance-fill").style.width=`${Math.max(0,Math.min(100,ratio||0))}%`;
       $("running-tolerance-fill").parentElement.dataset.state=over?"above":ratio!=null&&ratio>=80?"near":"within";
-      if(toleranceHistory.length>1)renderPairLineChart("running-tolerance-chart",toleranceHistory,"acuteImpactLoadKm","acuteToleranceKm",chartColors.violet,chartColors.cyan,"Akutni impact load · km","Tolerancija · km","Running Tolerance · Garmin · 28 dana",{sourceLabel:"Garmin Connect",unit:"km"});
-      else impactChart.innerHTML='<div class="empty-chart">Nema dovoljno Garminovih zapisa za trend.</div>';
     }else{
-      $("running-tolerance-feedback").textContent="Garmin · nedostupno";$("running-tolerance-load").textContent="—";$("running-tolerance-usage").textContent="—";$("running-tolerance-limit").textContent="—";$("running-tolerance-distance").textContent="—";$("running-tolerance-status").textContent="Nema podataka";$("running-tolerance-fill").style.width="0%";impactChart.innerHTML=`<div class="empty-chart">${escapeHtml(source?.message||"Running Tolerance nije dostupan za odabrani datum.")}</div>`;
+      $("running-tolerance-feedback").textContent="Garmin · nedostupno";$("running-tolerance-load").textContent="—";$("running-tolerance-usage").textContent="—";$("running-tolerance-limit").textContent="—";$("running-tolerance-distance").textContent="—";$("running-tolerance-status").textContent="Nema podataka";$("running-tolerance-fill").style.width="0%";
     }
 
     const enduranceChart=$("endurance-score-chart"),enduranceHistory=Array.isArray(endurance?.history)?endurance.history:[];
@@ -1175,40 +1147,61 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       $("hr-zone-comparison-note").textContent=activitySource?.partial?"Povijest aktivnosti je djelomična; neki zapisi možda nedostaju.":"Vrijeme u zonama prikazuje se kad ga Garmin vrati u sažecima trčanja.";
     }
   };
-  let performanceTimelineMode="load",performanceTimelineInputs=null;
+  let performanceTimelineMode="load",performanceTimelineDays=7,performanceTimelineArchive=null;
   const renderPerformanceTimeline=()=>{
-    if(!performanceTimelineInputs)return;
-    const {training,activitySource}=performanceTimelineInputs,mode=performanceTimelineMode;
-    document.querySelectorAll("[data-performance-timeline]").forEach(button=>button.setAttribute("aria-pressed",String(button.dataset.performanceTimeline===mode)));
-    if(activitySource?.ok===false||activitySource?.partial){disposeChartsInside($("performance-timeline-chart"));$("performance-timeline-chart").innerHTML=`<div class="empty-chart">${activitySource?.ok===false?"Garminova povijest aktivnosti nije dostupna.":"Povijest aktivnosti je djelomična; vremenska crta bi mogla prikazati nedostajuće dane kao nulto opterećenje."}</div>`;$("performance-timeline-context").textContent=activitySource?.ok===false?activitySource.message||"Opterećenje i trendovi aktivnosti prikazat će se nakon uspješnog dohvaćanja povijesti.":"Vremenska crta je privremeno skrivena dok povijest aktivnosti nije potpuna.";return;}
-    let points=[],series=[],unit="",description="",sourceLabel="Garmin aktivnosti",dateKey="date",endDateKey;
+    const parent=$("performance-timeline"), chart=$("performance-timeline-chart");
+    const mode=performanceTimelineMode, days=performanceTimelineDays, selectedDay=dateInput.value;
+    for(const button of parent.querySelectorAll("[data-performance-timeline]"))
+      button.setAttribute("aria-pressed",String(button.dataset.performanceTimeline===mode));
+    for(const button of parent.querySelectorAll("[data-performance-window]"))
+      button.setAttribute("aria-pressed",String(Number(button.dataset.performanceWindow)===days));
+    const failed=performanceTimelineArchive?.day===selectedDay && !performanceTimelineArchive.log;
+    const source=timelineWindow(performanceTimelineArchive?.log,selectedDay,days);
+    if(!source){
+      disposeChartsInside(chart);
+      const note=failed?"Lokalna povijest aktivnosti nije dostupna.":"Učitavam lokalnu povijest aktivnosti.";
+      const placeholder=document.createElement("div");placeholder.className="empty-chart";placeholder.textContent=note;
+      chart.replaceChildren(placeholder);
+      $("performance-timeline-context").textContent=note;
+      $("load-history-note").textContent="";
+      return;
+    }
+    let points, series, unit, sourceLabel, note, endDateKey;
     if(mode==="load"){
-      points=training.dailyLoadTrend||[];unit="load";
+      points=source.load;unit="load";sourceLabel="Lokalna arhiva Garminovih aktivnosti";
       series=[
-        {key:"run7d",label:"Trčanje · 7d",color:"#69d7ef",formatValue:value=>num(value,1)},
-        {key:"run42d",label:"Trčanje · 42d",color:"#b9a2fa",formatValue:value=>num(value,1)},
-        {key:"allActivity7d",label:"Sve · 7d",color:chartColors.sky,formatValue:value=>num(value,1),initiallySelected:false},
-        {key:"allActivity42d",label:"Sve · 42d",color:chartColors.plum,formatValue:value=>num(value,1),initiallySelected:false},
+        {key:"run7d",label:"Trčanje · 7 d",color:"#69d7ef",formatValue:value=>num(value,1)},
+        {key:"run42d",label:"Trčanje · 42 d",color:"#b9a2fa",formatValue:value=>num(value,1)},
+        {key:"allActivity7d",label:"Sve · 7 d",color:chartColors.sky,formatValue:value=>num(value,1),initiallySelected:false},
+        {key:"allActivity42d",label:"Sve · 42 d",color:chartColors.plum,formatValue:value=>num(value,1),initiallySelected:false},
       ];
-      description=`Garminov eksponencijalni load kroz 7 i 42 dana · “Sve” uključuje sve sportove · ${num(training.loadHistoryDays)} dana povijesti.${activitySource?.partial?" Povijest aktivnosti je djelomična.":""}`;
-      sourceLabel="Garmin activity load";
+      note="Studio računa eksponencijalne prosjeke (7 i 42 dana) iz zabilježenog opterećenja aktivnosti. Ovo nije Garminov Acute Load. Nedostajući podaci prekidaju liniju i izračun počinje iznova nakon praznine.";
+      if(source.measurableRun<days || source.measurableAll<days)note+=` Potvrđeno opterećenje: trčanje ${source.measurableRun}/${days}, sve aktivnosti ${source.measurableAll}/${days} dana.`;
     }else{
-      points=(training.performanceTrends52w||[]).map(point=>({...point,date:point.start}));
-      endDateKey="end";
+      const daily=days===7;
+      points=source.growth;endDateKey="end";sourceLabel="Lokalna arhiva Garminovih trčanja";
       if(mode==="distance"){
-        unit="km";
-        series=[{key:"distanceKm",label:"Kilometraža / tjedan",color:"#69d7ef",formatValue:value=>num(value,1)}];
-        description=`Ukupna udaljenost po kalendarskom tjednu · 52 tjedna.${activitySource?.partial?" Povijest aktivnosti je djelomična; prazna razdoblja mogu značiti nedostupne zapise.":""}`;
+        unit="km";series=[{key:"distanceKm",label:daily?"Dnevna kilometraža":"Tjedna kilometraža",color:"#69d7ef",formatValue:value=>num(value,1)}];
+        note="Tjedni zbrojevi uključuju samo dane unutar odabranog raspona. Nula označava potvrđenu odsutnost kilometraže, a bez potvrde vrijednost ostaje prazna.";
       }else{
-        unit="/km";
-        series=[{key:"avgPaceSecondsPerKm",label:"Prosječni tempo",color:"#b9a2fa",formatValue:value=>pace(value).replace("/km","")}];
-        description=`Tjedni prosječni tempo trčanja · niža vrijednost znači brži tempo.${activitySource?.partial?" Povijest aktivnosti je djelomična.":""}`;
+        unit="/km";series=[{key:"avgPaceSecondsPerKm",label:"Prosječni tempo",color:"#b9a2fa",formatValue:value=>pace(value).replace("/km","")}];
+        note="Tempo je ukupno trajanje podijeljeno s ukupnom udaljenošću trčanja. Bez potvrđenih mjerenja nema točke.";
       }
     }
-    $("performance-timeline-context").textContent=description;
-    renderTimelineSeriesChart("performance-timeline-chart",points,series,{height:245,dateKey,endDateKey,unit,zoom:true,ariaLabel:`Garminova vremenska crta: ${mode==="load"?"trenažno opterećenje":mode==="distance"?"tjedna kilometraža":"prosječni tempo"}`,sourceLabel},mode==="load"?"Garmin activity load":mode==="distance"?"Tjedna kilometraža":"Prosječni tempo");
+    $("performance-timeline-context").textContent=`${days} dana · ${timelineRangeText(source)} · potvrđena povijest ${source.covered}/${days} dana`;
+    $("load-history-note").textContent=note;
+    const title=mode==="load"?"Opterećenje aktivnosti":mode==="distance"?"Kilometraža":"Prosječni tempo";
+    renderTimelineSeriesChart(chart.id,points,series,{height:245,endDateKey,unit,zoom:true,ariaLabel:title,sourceLabel},title);
   };
   document.querySelectorAll("[data-performance-timeline]").forEach(button=>button.addEventListener("click",()=>{performanceTimelineMode=button.dataset.performanceTimeline;renderPerformanceTimeline()}));
+  document.querySelectorAll("[data-performance-window]").forEach(button=>button.addEventListener("click",()=>{
+    const days=Number(button.dataset.performanceWindow);if(!TIMELINE_WINDOWS.includes(days))return;
+    performanceTimelineDays=days;renderPerformanceTimeline();
+  }));
+  window.addEventListener("training:timeline-archive",event=>{
+    if(event.detail?.day!==dateInput.value)return;
+    performanceTimelineArchive=event.detail;renderPerformanceTimeline();
+  });
   const renderPerformance=(t,range,activitySource)=>{
 
     const noObservedActivity=activitySource?.partial&&Number(t.activityCount365d)===0;
@@ -1216,7 +1209,6 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("load-ratio-28").textContent=activitySource?.ok===false||noObservedActivity||t.trainingLoadVsPrevious28dRatio==null?"—":num(t.trainingLoadVsPrevious28dRatio,2);
     const trends=t.performanceTrends52w||[];
     $("performance-history").textContent=activitySource?.ok===false?"Garminova povijest aktivnosti nije dostupna":activitySource?.partial&&Number(t.activityCount365d)===0?"Djelomična povijest; broj aktivnosti nije moguće potvrditi":`${activitySource?.partial?"Najmanje ":""}${t.activityCount365d==null?"—":num(t.activityCount365d)} aktivnosti · podaci od ${fmtIsoDay(range?.activityStart||trends[0]?.start||"")} do ${fmtIsoDay(range?.end||trends.at(-1)?.end||"")}${activitySource?.partial?" · djelomična povijest":""}`;
-    performanceTimelineInputs={training:t,range,activitySource};renderPerformanceTimeline();
     $("load-history-note").textContent="Lokalni Garmin activity load iz dostupnih aktivnosti · "+num(t.loadHistoryDays)+" dana. Linije su eksponencijalni prosjeci kroz 7 i 42 dana; nisu Garminov Training Status.";
     $("all-load-7").textContent=activitySource?.ok===false||noObservedActivity||t.allActivityLoad7d==null?"—":num(t.allActivityLoad7d,0);
     $("other-load-7").textContent=activitySource?.ok===false||noObservedActivity||t.otherSportLoad7d==null?"—":num(t.otherSportLoad7d,0);
@@ -1393,6 +1385,21 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     $("activity-rpe-save").disabled=!activity.id||loading||savingRpe.has(String(activity.id));
     $("activity-rpe-status").textContent=activity.id?(localRpe?.updatedAt?`Spremljeno · ${fmtDateTime(localRpe.updatedAt)}`:"Procjena se sprema lokalno uz ovu aktivnost."):
       "Odaberi aktivnost za unos procjene.";
+
+    const nativeReview: {watchRpe?:number|null;watchFeel?:number|null}|undefined = detail.garminSelfEvaluation;
+    let nativeReviewLine=document.getElementById("activity-garmin-self-evaluation");
+    if(!nativeReviewLine){
+      nativeReviewLine=document.createElement("p");
+      nativeReviewLine.id="activity-garmin-self-evaluation";
+      nativeReviewLine.className="quiet";
+      $("activity-rpe-status").before(nativeReviewLine);
+    }
+    const feels: Record<number,string>={0:"😞 Vrlo slabo",25:"🙁 Slabo",50:"😐 Uobičajeno",75:"🙂 Snažno",100:"😄 Vrlo snažno"};
+    const rpe=nativeReview?.watchRpe, feel=nativeReview?.watchFeel;
+    const nativeLabels=[typeof rpe==="number"&&rpe>=0&&rpe<=10?`Napor ${rpe}/10`:"",
+      typeof feel==="number"&&Object.hasOwn(feels,feel)?`Osjećaj: ${feels[feel]}`:""].filter(Boolean);
+    nativeReviewLine.textContent=nativeLabels.length?`Garmin · ${nativeLabels.join(" · ")}`:"";
+    nativeReviewLine.hidden=loading||nativeLabels.length===0;
     const gear=detail.gear||{},gearItems=gear.items||[];
     $("activity-gear-items").innerHTML=loading?'<div class="quiet">Dohvaćam Garmin opremu…</div>':!gear.available?`<div class="quiet">${escapeHtml(gear.message||message||"Garminova oprema nije dostupna za ovu aktivnost.")}</div>`:gearItems.length?gearItems.map(item=>{
       const metrics=[item.totalDistanceKm!=null?`${num(item.totalDistanceKm,1)} km ukupno`:"",item.totalActivities!=null?`${num(item.totalActivities)} aktivnosti`:"",item.maximumDistanceKm!=null?`prag ${num(item.maximumDistanceKm,0)} km`:"",item.remainingDistanceKm!=null?`preostalo ${num(item.remainingDistanceKm,0)} km`:"",item.usagePercent!=null?`${num(item.usagePercent,0)}% praga`:""].filter(Boolean);
@@ -2358,20 +2365,6 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }
     const target=chartDate(detail.date);if(target&&target!==dateInput.value){dateInput.value=target;dateInput.dispatchEvent(new Event("change",{bubbles:true}))}
   });
-  $("history-window-control").addEventListener("click",event=>{
-    const button=event.target.closest("[data-history-window]");if(!button)return;
-    const mode=button.dataset.historyWindow;
-    if(mode==="custom"){openCustomHistoryRange();return}
-    if(mode==="auto"){historyCustomForm.hidden=true;applyHistoryWindow("auto");return}
-    const range=presetHistoryRange(mode);historyCustomForm.hidden=true;applyHistoryWindow(mode,range);
-  });
-  historyCustomForm.addEventListener("submit",event=>{
-    event.preventDefault();const start=historyRangeStart.value,end=historyRangeEnd.value;
-    if(!start||!end){historyWindowError.textContent="Odaberi početni i završni datum.";return}
-    if(start>end){historyWindowError.textContent="Početni datum mora biti prije završnog.";return}
-    if(end>dateInput.value){historyWindowError.textContent="Kraj razdoblja ne može biti nakon datuma pregleda.";return}
-    applyHistoryWindow("custom",{start,end});
-  });
   onRemoteNutritionChange(key=>{
     if(key.startsWith("dashboard:") && shell.dataset.activeView!=="nutrition")void load(false);
   });
@@ -2401,11 +2394,6 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   dateInput.addEventListener("change",event=>{
     selectedCalendarDate=null;
     // Keep the outgoing layout in place under the date mask until the new snapshot is ready.
-    if(selectedHistoryWindow!=="auto"&&selectedHistoryWindow!=="custom")applyHistoryWindow(selectedHistoryWindow,presetHistoryRange(selectedHistoryWindow));
-    else if(selectedHistoryWindow==="custom"&&activeHistoryRange?.end>dateInput.value){
-      const end=dateInput.value,start=activeHistoryRange.start>end?isoShift(end,-27):activeHistoryRange.start;
-      historyRangeStart.value=start;historyRangeEnd.value=end;applyHistoryWindow("custom",{start,end});
-    }else syncHistoryWindowControls();
     activeController?.abort();activeTarget=null;
     activityController?.abort();journalController?.abort();
     if(shell.dataset.activeView!=="nutrition")void load(event.detail?.forceRefresh === true);
@@ -2427,6 +2415,5 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   document.getElementById("app-content").addEventListener("focusin",event=>{
     if(observedCharts.get(event.target.id)===event.target)flushChart(event.target.id);
   });
-  syncHistoryWindowControls();
   void load(false,initial);
 }

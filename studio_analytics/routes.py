@@ -46,8 +46,10 @@ class RunComparison(BaseModel):
     sameRouteConfirmed:bool=False
 
 
-def create_router(core,detail_loader=None,detail_paths=None):
+def create_router(core,detail_loader=None,detail_paths=None,*,local_comparison_detail=None):
     router=APIRouter(prefix='/api/analytics',tags=['analytics'])
+    from .native_performance_history import register_native_performance_history
+    register_native_performance_history(router, core)
     from .run_section_sources import SectionReader, connect_chart
     from .run_tracking import register_tracking
     from .overview_week import register_week
@@ -312,26 +314,34 @@ def create_router(core,detail_loader=None,detail_paths=None):
         return training_response(core,start,end,sport)
 
     @router.post('/running-comparison')
-    def compare(body:RunComparison):
+    def compare(body:RunComparison,response:Response):
+        response.headers['Cache-Control']='private, no-store'
         if len(set(body.activityIds))!=len(body.activityIds) or any(not s.isascii() or not s.isdigit() or len(s)>20 for s in body.activityIds):
-            raise HTTPException(422,'Identifikatori trčanja nisu valjani.')
+            raise HTTPException(422,'Identifikatori trcanja nisu valjani.')
         from .training import read_activities
         from .running import comparison
+        from sqlite3 import Error as ArchiveError
         with core.archive_connection() as db:
             records=read_activities(db,date.min,core.iso_today())
         items=[]
         for key in body.activityIds:
             row=next((i for i in records if str(i['id'])==key),None)
-            if not row or not row.get('isRun') or row.get('isSauna'):raise HTTPException(422,'Odabrana aktivnost nije dostupno trčanje.')
-            item=dict(row);item['trace']=[];item['detailSource']={'ok':False,'message':'Detalji nisu dostupni.'}
-            if detail_loader:
+            if not row or not row.get('isRun') or row.get('isSauna'):
+                raise HTTPException(422,'Odabrana aktivnost nije dostupno trcanje.')
+            item=dict(row)
+            item['trace']=[]
+            item['detailSource']={'ok':False,'kind':'local-summary','message':'Prikazan je sažetak iz lokalne arhive.'}
+            if local_comparison_detail:
                 try:
-                    result=detail_loader(key);detail=result.get('detail',{})
-                    for field in ['averageCadence','strideLength','groundContactTime','verticalOscillation','verticalRatio','averagePower']:
-                        if detail.get(field) is not None:item[field]=detail[field]
-                    item['trace']=detail.get('trace',[])
-                    item['detailSource']={'ok':bool(item['trace']),'message':result.get('message')}
-                except (core.GarminError,HTTPException):
+                    detail=local_comparison_detail(row)
+                    if isinstance(detail,dict) and detail:
+                        # Current catalogue fields and any verified archived value retain precedence.
+                        for field in ('averageCadence','strideLength','groundContactTime','verticalOscillation','verticalRatio','averagePower'):
+                            if item.get(field) is None and detail.get(field) is not None:item[field]=detail[field]
+                        trace=detail.get('trace')
+                        item['trace']=trace if isinstance(trace,list) else []
+                        item['detailSource']={'ok':True,'kind':'local-cache','message':'Dodatna lokalno spremljena mjerenja.'}
+                except (ArchiveError,HTTPException,ValueError,TypeError):
                     pass
             items.append(item)
         try:return comparison(items,body.sameRouteConfirmed)

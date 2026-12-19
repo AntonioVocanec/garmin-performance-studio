@@ -56,16 +56,8 @@
    }else{end=day;start=shift(end,-(Number(span)||56)+1)}
    void load();
   };
-  const globalRange=(event:Event)=>{
-   latestDay=selectedDate();today=zagrebToday();
-   const range=(event as CustomEvent<Range|null>).detail;
-   if(range){start=range.start;end=range.end;span='custom'}
-   else{span='56';end=latestDay;start=shift(end,-55)}
-   void load();
-  };
   input?.addEventListener('change',change);
-  window.addEventListener('analytics:range',globalRange);
-  return()=>{input?.removeEventListener('change',change);window.removeEventListener('analytics:range',globalRange)};
+  return()=>input?.removeEventListener('change',change);
  });
  $effect(()=>{
   if(!opened)return;

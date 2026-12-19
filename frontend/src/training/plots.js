@@ -29,7 +29,8 @@ function scale(points, bars, min, max, stepCount) {
 
 /** Format supplies the numeric part of tick and tooltip labels. Units appear in the tooltip. */
 export function plot({id, labels, axisLabels, series, unit='', digits=0, kind='line',
-  height=246, format, min, max}) {
+  height=246, format, min, max, notifySelection=false, band, shade=true, showDots=false, showEmptyReference=false,
+  selectedIndex, retainSelection=false, inlineSelection=false, straight=false, avoidAxisLabelOverlap=false}) {
   const bars = kind === 'bar';
   const fmt = new Intl.NumberFormat('hr-HR', {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const print = format || (v => fmt.format(v));
@@ -41,6 +42,20 @@ export function plot({id, labels, axisLabels, series, unit='', digits=0, kind='l
     };
   });
   const points = rows.flatMap(r => r.data).filter(Number.isFinite);
+  if (!points.length&&!showEmptyReference) return '<div class="tl-plot-empty">Nema mjerenja za odabrano razdoblje.</div>';
+  const printBound=typeof band?.format==='function'?band.format:print;
+  const range = !bars && band ? {
+    name: band.name, color:/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(band.color) ? band.color : '#79a888',
+    opacity:Number.isFinite(band.opacity)?clamp(band.opacity,.1,.6):.29,
+    curved:band.curved===true?true:undefined,
+    days:labels.map((_,i) => {
+      const row = band.values?.[i];
+      return Number.isFinite(row?.min) && Number.isFinite(row?.max) && row.min<=row.max
+        ? {min:row.min,max:row.max,text:printBound(row.min)+' – '+printBound(row.max),note:typeof row.note==='string'?row.note:''}
+        : null;
+    })
+  } : null;
+  if (range) for (const day of range.days) if (day) points.push(day.min,day.max);
   if (!points.length) return '<div class="tl-plot-empty">Nema mjerenja za odabrano razdoblje.</div>';
   height = clamp(Number(height)||246, 108, 900);
   const ticks = scale(points, bars, min, max, height > 205 ? 5 : 3);
@@ -49,12 +64,13 @@ export function plot({id, labels, axisLabels, series, unit='', digits=0, kind='l
     // Narrow numeric ranges may need finer ticks than the headline number.
     tickLabels = ticks.map(v => v.toLocaleString('hr-HR',{maximumFractionDigits:6}));
   }
-  const state = {bars, labels, axisLabels:axisLabels||labels, rows, ticks, tickLabels};
-  const aria = rows.map(r => r.name).join(', ') + '. Strelicama odaberi mjerenje.';
+  const initial=Number.isInteger(selectedIndex)?clamp(selectedIndex,0,labels.length-1):labels.length-1;
+  const state = {bars, labels, axisLabels:axisLabels||labels, rows, ticks, tickLabels, notifySelection,range,shade,showDots,initial,retainSelection,inlineSelection,straight,...(avoidAxisLabelOverlap?{avoidAxisLabelOverlap}:{})};
+  const aria = rows.map(r => r.name).join(', ') + (range?' i '+range.name.toLowerCase()+'. Strelicama odaberi dan.':'. Strelicama odaberi mjerenje.');
   return `<div class="tl-plot" style="height:${height}px" data-plot="${esc(id)}"
     data-chart="${esc(JSON.stringify(state))}" role="slider" tabindex="0"
     aria-label="${esc(aria)}" aria-valuemin="1" aria-valuemax="${labels.length}"
-    aria-valuenow="${labels.length}"></div>`;
+    aria-valuenow="${initial+1}"></div>`;
 }
 
 // Cubic interpolation through uniformly spaced samples. A zero tangent at
@@ -74,13 +90,49 @@ function line(points) {
   return path;
 }
 
+// Curve one contiguous range segment in plot-coordinate space (smaller y is
+// the upper edge). Match both edges' x controls and keep paired y controls
+// ordered so even a narrowing or touching range cannot cross between dates.
+// Limit each tangent by its adjacent secants to preserve monotone intervals,
+// never overshoot a sampled edge, and keep a continuous tangent at each join.
+export function acuteBandPaths(upper, lower) {
+  function tangent(points, i) {
+    const p=points[i], a=points[i-1], b=points[i+1];
+    const left=a?(p[1]-a[1])/(p[0]-a[0]):null;
+    const right=b?(b[1]-p[1])/(b[0]-p[0]):null;
+    if (left==null || right==null) return left??right??0;
+    return left*right<=0?0:Math.sign(left)*Math.min(Math.abs(left),Math.abs(right));
+  }
+  const slopes=upper.map((p,i)=>{
+    const up=tangent(upper,i), low=tangent(lower,i), spread=lower[i][1]-p[1];
+    const step=Math.max(i?p[0]-upper[i-1][0]:0,i+1<upper.length?upper[i+1][0]-p[0]:0);
+    const skew=Math.abs(low-up)*step;
+    const scale=skew?Math.min(1,3*spread/skew):1;
+    return [up*scale,low*scale];
+  });
+  const point=([x,y])=>dot(x)+' '+dot(y);
+  const cubic=([a,b,c])=>'C'+point(a)+' '+point(b)+' '+point(c);
+  function edge(points,index) {
+    return points.slice(1).map((b,j)=>{
+      const a=points[j], dx=(b[0]-a[0])/3;
+      return [a,[a[0]+dx,a[1]+slopes[j][index]*dx],
+        [b[0]-dx,b[1]-slopes[j+1][index]*dx],b];
+    });
+  }
+  const top=edge(upper,0),bottom=edge(lower,1);
+  const upPath='M'+point(upper[0])+top.map(c=>cubic(c.slice(1))).join('');
+  const downPath='M'+point(lower[0])+bottom.map(c=>cubic(c.slice(1))).join('');
+  return {upper:upPath,lower:downPath,
+    fill:upPath+'L'+point(lower.at(-1))+bottom.slice().reverse().map(c=>cubic([c[2],c[1],c[0]])).join('')+'Z'};
+}
+
 function mount(el) {
-  const {bars, labels, axisLabels, rows, ticks, tickLabels} = JSON.parse(el.dataset.chart);
+  const {bars, labels, axisLabels, rows, ticks, tickLabels, notifySelection,range,shade,showDots,initial,retainSelection,inlineSelection,straight,avoidAxisLabelOverlap} = JSON.parse(el.dataset.chart);
   const n = labels.length, end = n-1, fill = 'tl-shade-'+(++sequence);
   const estimate = s => String(s).length * 6.7;
   const left = Math.ceil(Math.max(...tickLabels.map(estimate))) + 12;
   const low = ticks[0], high = ticks.at(-1), top = 11;
-  let w, h, bottom, step, x, y, tip, marker, guide, selected=end, visible=false;
+  let w, h, bottom, step, x, y, tip, marker, guide, selected=initial??end, committed=selected, visible=false;
   function draw() {
     if (!el.clientWidth || (el.clientWidth === w && el.clientHeight === h)) return;
     w = el.clientWidth;
@@ -96,14 +148,46 @@ function mount(el) {
         <text x="${left-10}" y="${yy+4}" text-anchor="end">${esc(tickLabels[i])}</text>`;
     }).join('');
     const maxLabel = Math.max(...axisLabels.map(estimate));
-    const count = Math.min(n,Math.max(1, Math.floor((right-left)/(maxLabel+18))+1),9);
-    const dates = Array.from({length:count}, (_,j) => {
+    const getDates = count => Array.from({length:count}, (_,j) => {
       const i = count===1 ? end : Math.round(j*end/(count-1));
       const width = estimate(axisLabels[i]);
-      const xx = clamp(x(i), width/2+1, w-width/2-1);
-      return `<text x="${dot(xx)}" y="${h-5}" text-anchor="middle">${esc(axisLabels[i])}</text>`;
-    }).join('');
-    const layers = [], traces = [];
+      return {i,width,xx:clamp(x(i), width/2+1, w-width/2-1)};
+    });
+    let count = Math.min(n,Math.max(1, Math.floor((right-left)/(maxLabel+18))+1),9);
+    let dateTicks = getDates(count);
+    if (avoidAxisLabelOverlap) {
+      // Rounding to a real point and clamping the last date at the edge shorten the effective gap.
+      const fit = points => points.every(({xx,width},i) => !i ||
+        xx-width/2 >= points[i-1].xx+points[i-1].width/2+4);
+      while (count>1&&!fit(dateTicks)) dateTicks=getDates(--count);
+    }
+    const dates = dateTicks.map(({i,xx}) =>
+      `<text x="${dot(xx)}" y="${h-5}" text-anchor="middle">${esc(axisLabels[i])}</text>`
+    ).join('');
+    const layers = [], traces = [], bands=[];
+    if (range) {
+      let segment=[];
+      const finishRange=()=>{
+        if (!segment.length) return;
+        let upper=segment.map(({i,max})=>[x(i),y(max)]),lower=segment.map(({i,min})=>[x(i),y(min)]);
+        if (segment.length===1) {
+          const xx=upper[0][0],r=Math.min(5,step*.42);
+          upper=[[Math.max(left,xx-r),upper[0][1]],[Math.min(right,xx+r),upper[0][1]]];
+          lower=[[Math.max(left,xx-r),lower[0][1]],[Math.min(right,xx+r),lower[0][1]]];
+        }
+        const points=p=>p.map(([px,py])=>dot(px)+' '+dot(py)).join('L');
+        // A single valid day keeps its small flat patch; null days already
+        // close the current segment and never get bridged.
+        const curves=range.curved&&segment.length>1?acuteBandPaths(upper,lower):null;
+        const area=curves?curves.fill:'M'+points(upper)+'L'+points(lower.slice().reverse())+'Z';
+        const edge=curves?curves.upper+curves.lower:'M'+points(upper)+'M'+points(lower);
+        bands.push(`<path class="tl-range-area" d="${area}" fill="${range.color}" fill-opacity="${range.opacity}"/>`,
+          `<path class="tl-range-edge" d="${edge}" fill="none" stroke="${range.color}" stroke-opacity=".85"${curves?'':' stroke-dasharray="3 3"'}/>`);
+        segment=[];
+      };
+      range.days.forEach((v,i)=>{if(v)segment.push({i,...v});else finishRange();});
+      finishRange();
+    }
     rows.forEach(({color,data},k) => {
       if (bars) {
         const group = Math.min(52, step*0.68), dx = group/rows.length;
@@ -127,10 +211,13 @@ function mount(el) {
         if (segment.length === 1) {
           traces.push(`<circle cx="${a.x}" cy="${a.y}" r="3" fill="${color}"/>`);
         } else {
-          const path = line(segment);
-          if (!k) layers.push(`<path d="${path}L${b.x} ${bottom}H${a.x}Z" fill="url(#${fill})"/>`);
+          const path = straight
+            ? segment.map((p,i)=>(i?'L':'M')+dot(p.x)+' '+dot(p.y)).join('')
+            : line(segment);
+          if (!k&&shade!==false) layers.push(`<path d="${path}L${b.x} ${bottom}H${a.x}Z" fill="url(#${fill})"/>`);
           traces.push(`<path d="${path}" fill="none" stroke="${color}" stroke-width="${k?2:2.6}"
             stroke-linecap="round" stroke-linejoin="round" ${k?'stroke-dasharray="5 5"':''}/>`);
+          if (showDots) for (const point of segment) traces.push(`<circle class="tl-day-dot" cx="${dot(point.x)}" cy="${dot(point.y)}" r="2.75" fill="${color}" stroke="#14252c" stroke-width=".6"/>`);
         }
         segment=[];
       }
@@ -145,7 +232,7 @@ function mount(el) {
         <stop stop-color="${rows[0].color}" stop-opacity=".24"/>
         <stop offset="1" stop-color="${rows[0].color}" stop-opacity=".012"/>
       </linearGradient></defs>
-      ${grid}${dates}${layers.join('')}
+      ${grid}${dates}${bands.join('')}${layers.join('')}
       <line y1="${top}" y2="${bottom}" stroke="#91aaa9" stroke-dasharray="3 4"/>
       ${traces.join('')}<g></g></svg>
       <div class="tl-tip" aria-hidden="true"></div>`;
@@ -159,12 +246,14 @@ function mount(el) {
     selected = clamp(index,0,end);
     visible = active;
     const xx = x(selected);
-    const caption = rows.map(r=>r.name+' '+r.values[selected]).join(', ');
+    const window=range?.days?.[selected], note=window?.note;
+    const caption = rows.map(r=>r.name+' '+r.values[selected]).join(', ')
+      +(range?', '+range.name+' '+(window?.text??'nije dostupan')+(note?', '+note:''):'');
     el.setAttribute('aria-valuenow',selected+1);
     el.setAttribute('aria-valuetext',labels[selected]+', '+caption);
     guide.setAttribute('x1',xx);
     guide.setAttribute('x2',xx);
-    guide.style.opacity = active && !bars ? '1' : '0';
+    guide.style.opacity = (active || inlineSelection) && !bars ? '1' : '0';
     if (bars) {
       for (const bar of el.querySelectorAll('.tl-column')) bar.classList.toggle('is-lit',Number(bar.dataset.i)===selected);
     } else {
@@ -172,24 +261,43 @@ function mount(el) {
         <circle cx="${xx}" cy="${y(data[selected])}" r="8" fill="${color}" opacity=".13"/>
         <circle cx="${xx}" cy="${y(data[selected])}" r="4.3" fill="${color}" stroke="white" stroke-width="2"/>`).join('');
     }
-    tip.hidden = !active;
-    if (!active) return;
+    tip.hidden = !active || inlineSelection;
+    if (!active || inlineSelection) return;
     tip.innerHTML = `<strong>${esc(labels[selected])}</strong>` + rows.map(r =>
-      `<span><i style="background:${r.color}"></i>${esc(r.name)}<b>${esc(r.values[selected])}</b></span>`).join('');
+      `<span><i style="background:${r.color}"></i>${esc(r.name)}<b>${esc(r.values[selected])}</b></span>`).join('')
+      +(range?`<span><i style="background:${range.color}"></i>${esc(range.name)}<b>${esc(window?.text??'nije dostupan')}</b></span>`:'')
+      +(note?`<small class="tl-range-tip-note">${esc(note)}</small>`:'');
     const width = tip.offsetWidth;
     const pos = xx+width+14 > w ? xx-width-14 : xx+14;
     tip.style.left = clamp(pos,0,w-width)+'px';
   }
-  const hide = () => select(end,false);
+  const hide = () => select(retainSelection?committed:end,false);
   function point(event) {
     if (!tip) return;
     const px = event.clientX-el.getBoundingClientRect().left;
     const i = Math.round((px-x(0))/step);
     if (!visible || i!==selected) select(i,true);
   }
-  el.addEventListener('pointermove',point);
-  el.addEventListener('pointerdown',point);
-  el.addEventListener('pointercancel',hide);
+  const notify=()=>{
+    if(retainSelection)committed=selected;
+    if(notifySelection)el.dispatchEvent(new CustomEvent('plot:select',{detail:selected}));
+  };
+  let tapStart;
+  el.addEventListener('pointermove',event=>{
+    if(!inlineSelection)point(event);
+  });
+  el.addEventListener('pointerdown',event=>{
+    if(inlineSelection&&event.pointerType==='touch'){
+      tapStart=[event.clientX,event.clientY];
+    }else{point(event);notify();}
+  });
+  if(inlineSelection)el.addEventListener('pointerup',event=>{
+    if(event.pointerType==='touch'&&tapStart&&Math.hypot(event.clientX-tapStart[0],event.clientY-tapStart[1])<10){
+      point(event);notify();
+    }
+    tapStart=undefined;
+  });
+  el.addEventListener('pointercancel',()=>{tapStart=undefined;hide();});
   el.addEventListener('pointerleave',e=>{ if(e.pointerType!=='touch') hide(); });
   el.addEventListener('focus',()=>{ if(el.matches(':focus-visible')) select(selected,true); });
   el.addEventListener('blur',hide);
@@ -199,6 +307,7 @@ function mount(el) {
     else if (Object.hasOwn(idx,e.key)) {
       e.preventDefault();
       select(idx[e.key],true);
+      notify();
     }
   });
   draw();

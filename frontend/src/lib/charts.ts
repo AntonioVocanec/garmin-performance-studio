@@ -28,7 +28,7 @@ function dayCoverageLabel(total: number, available: number): string {
   return `${period} · ${days(available)} s vrijednostima`;
 }
 
-/** Nutrition dates are independent of the Performance history-window override. */
+/** Nutrition uses the dates supplied by its own controls. */
 export function renderNutritionSeries(
   id: string,
   points: Point[],
@@ -182,6 +182,7 @@ interface LineChartOptions {
   formatValue?: ValueFormatter;
   zoom?: boolean;
   connectNulls?: boolean;
+  annotations?: boolean;
   sourceLabel?: string;
   endDateKey?: string;
 }
@@ -202,6 +203,19 @@ interface ChartContextOptions {
   sourceLabel?: string;
   unit?: string;
   referenceLabel?: string;
+}
+
+interface PairChartOptions extends ChartContextOptions {
+  annotations?: boolean;
+  onMeasuredPointSelected?: (point:Point|null)=>void;
+  onPointInspected?: (point:Point)=>void;
+}
+
+interface MeasuredPointPicker {
+  keys: string[];
+  select: (point:Point|null)=>void;
+  inspect?: (point:Point)=>void;
+  annotations: boolean;
 }
 
 interface TimelineSeries {
@@ -270,13 +284,13 @@ interface TimeSeriesBinding {
   click: (event: MouseEvent) => void;
   keydown: (event: KeyboardEvent) => void;
   blur: () => void;
+  gestures?: AbortController;
 }
 const timeSeriesBindings = new WeakMap<HTMLElement, TimeSeriesBinding>();
 const chartInspectorData = new WeakMap<HTMLDetailsElement, ChartInspectorData>();
 const axisFont = 12;
 const textColor = "#aebfc4";
 const gridColor = "#29383e";
-let activeChartDateRange: { start: string; end: string } | null = null;
 let activeChartAnnotations: ChartAnnotation[] = [];
 interface RangedChart {
   host: HTMLElement;
@@ -373,23 +387,6 @@ function setChartContext(target: HTMLElement, labels: string[]): void {
 function registerRangedChart(id: string, render: () => void): void {
   const host = targetFor(id);
   if (host) rangedChartRenderers.set(id, { host, render, dirty: false });
-}
-
-function filterPointsByRange(points: Point[], dateKey = "date", endDateKey?: string): Point[] {
-  if (!activeChartDateRange) return points;
-  const range = activeChartDateRange;
-  return points.filter((point) => {
-    const start = String(point[dateKey] ?? "").slice(0, 10);
-    const end = String((endDateKey && point[endDateKey]) ?? point[dateKey] ?? "").slice(0, 10);
-    return Boolean(start && end && start <= range.end && end >= range.start);
-  });
-}
-
-export function setChartDateRange(start: string | null, end: string | null): void {
-  const range = start && end && start <= end ? { start, end } : null;
-  if (activeChartDateRange?.start === range?.start && activeChartDateRange?.end === range?.end) return;
-  activeChartDateRange = range;
-  invalidateRangedCharts();
 }
 
 export function setChartAnnotations(annotations: ChartAnnotation[]): void {
@@ -586,19 +583,46 @@ function bindTimeSeriesInteractions(
   endDateKey?: string,
   describePoint: (point: Point) => string = () => "",
   timeAxis = false,
+  picker?: MeasuredPointPicker,
 ): void {
   const previous = timeSeriesBindings.get(target);
   if (previous) {
     target.removeEventListener("click", previous.click);
     target.removeEventListener("keydown", previous.keydown);
     target.removeEventListener("blur", previous.blur);
+    previous.gestures?.abort();
   }
+  const gestures=picker ? new AbortController() : undefined;
+  let down: {id:number; x:number; y:number; valid:boolean}|null=null;
+  if(gestures){
+    const settings={capture:true,passive:true,signal:gestures.signal};
+    target.addEventListener("pointerdown",event=>{
+      if(down){down.valid=false;return;}
+      if(!event.isPrimary||event.button!==0)return;
+      down={id:event.pointerId,x:event.clientX,y:event.clientY,valid:true};
+    },settings);
+    target.addEventListener("pointermove",event=>{
+      if(down?.id===event.pointerId&&Math.hypot(event.clientX-down.x,event.clientY-down.y)>8)down.valid=false;
+    },settings);
+    target.addEventListener("pointerup",event=>{
+      if(down?.id!==event.pointerId)return;
+      const isTap=down.valid&&Math.hypot(event.clientX-down.x,event.clientY-down.y)<=8;
+      down=null;
+      if(isTap)pickAt(event.clientX,event.clientY);
+    },settings);
+    target.addEventListener("pointercancel",()=>{down=null;},settings);
+    target.addEventListener("pointerleave",()=>{down=null;},settings);
+    document.addEventListener("scroll",()=>{if(down)down.valid=false;},settings);
+  }
+  const isMeasured=(point:Point|undefined)=>Boolean(point&&picker?.keys.some(key=>valueOf(point,key)!=null));
   let selectedIndex = -1;
   const initialLabel = target.getAttribute("aria-label") ?? "Graf vremenske serije";
-  const click = (event: MouseEvent) => {
+  if(picker)target.setAttribute("aria-description",
+    "Strelicama pregledaj datume. Enter prikazuje dostupna trčanja za odabrano mjerenje. Escape zatvara pregled.");
+  const pickAt=(clientX:number,clientY:number)=>{
     const rect = target.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
     if (!chart.containPixel({ gridIndex: 0 }, [x, y])) return;
     const axisValue = chart.convertFromPixel({ xAxisIndex: 0 }, x);
     if (axisValue == null) return;
@@ -616,7 +640,25 @@ function bindTimeSeriesInteractions(
     const index = /^\d{4}-\d{2}-\d{2}$/.test(exactDate)
       ? points.findIndex((point) => String(point[dateKey] ?? "").slice(0, 10) === exactDate)
       : Number.isFinite(Number(axisValue)) ? Math.round(Number(axisValue)) : -1;
-    if (index >= 0 && index < points.length) emitDateSelection(target, points, dateKey, index, endDateKey);
+    if(index<0||index>=points.length)return;
+    if(!picker){emitDateSelection(target,points,dateKey,index,endDateKey);return;}
+    const point=points[index];
+    if(!isMeasured(point))return; // do not snap to another date across an unknown gap
+    const hit=picker.keys.some((key,seriesIndex)=>{
+      const value=valueOf(point,key);
+      if(value==null)return false;
+      const pixel=chart.convertToPixel({seriesIndex},[String(point[dateKey]),value]);
+      return Array.isArray(pixel)&&pixel.length===2&&Number.isFinite(pixel[0])&&Number.isFinite(pixel[1])
+        &&Math.hypot(x-pixel[0],y-pixel[1])<=13;
+    });
+    if(!hit)return;
+    selectPoint(index);
+    picker.select(point);
+  };
+  const click=(event:MouseEvent)=>{
+    // The local tolerance picker uses a real stationary pointer-up. Ignore the
+    // synthetic click Chrome or the chart may also emit after a touch gesture.
+    if(!picker)pickAt(event.clientX,event.clientY);
   };
   const selectPoint = (index: number) => {
     if (index < 0 || index >= points.length) return;
@@ -626,9 +668,10 @@ function bindTimeSeriesInteractions(
     const end = String((endDateKey && point[endDateKey]) ?? point[dateKey] ?? "").slice(0, 10);
     const dateLabel = end && end !== start ? `${fullDate(start)} – ${fullDate(end)}` : fullDate(start);
     const description = describePoint(point).trim();
-    const context = annotationSummary(point, dateKey, endDateKey);
+    const context = picker?.annotations===false?"-":annotationSummary(point, dateKey, endDateKey);
     target.setAttribute("aria-label", `${initialLabel}. Odabrano: ${dateLabel}. ${description}${context !== "—" ? `. Kontekst: ${context}` : ""}`);
-    chart.dispatchAction({ type: "showTip", seriesIndex: 0, dataIndex: index });
+    const seriesIndex=picker ? Math.max(0,picker.keys.findIndex(key=>valueOf(point,key)!=null)) : 0;
+    chart.dispatchAction({ type: "showTip", seriesIndex, dataIndex: index });
   };
   const keydown = (event: KeyboardEvent) => {
     let index = selectedIndex;
@@ -638,20 +681,23 @@ function bindTimeSeriesInteractions(
     else if (event.key === "End") index = points.length - 1;
     else if (event.key === "Enter" && selectedIndex >= 0) {
       event.preventDefault();
-      emitDateSelection(target, points, dateKey, selectedIndex, endDateKey);
+      if(picker)picker.select(isMeasured(points[selectedIndex])?points[selectedIndex]:null);
+      else emitDateSelection(target, points, dateKey, selectedIndex, endDateKey);
       return;
     } else if (event.key === "Escape") {
       event.preventDefault();
       selectedIndex = -1;
+      picker?.select(null);
       target.setAttribute("aria-label", initialLabel);
       chart.dispatchAction({ type: "hideTip" });
       return;
     } else return;
     event.preventDefault();
     selectPoint(index);
+    if(points[index])picker?.inspect?.(points[index]);
   };
   const blur = () => chart.dispatchAction({ type: "hideTip" });
-  timeSeriesBindings.set(target, { click, keydown, blur });
+  timeSeriesBindings.set(target, { click, keydown, blur, gestures });
   target.addEventListener("click", click);
   target.addEventListener("keydown", keydown);
   target.addEventListener("blur", blur);
@@ -687,10 +733,7 @@ function setTimeSeriesContext(
   const expectedCount = points.length * seriesKeys.length;
   const actualPeriod = formatDateRange(points, dateKey, options.endDateKey);
   const labels = [
-    activeChartDateRange
-      ? `Odabrano ${contextDate(activeChartDateRange.start)} – ${contextDate(activeChartDateRange.end)}`
-      : options.periodLabel ?? `Podaci ${actualPeriod}`,
-    activeChartDateRange ? `Zapisi ${points.length ? actualPeriod : "nisu dostupni"}` : "",
+    options.periodLabel ?? `Podaci ${actualPeriod}`,
     expectedCount ? `${valueCount} od ${expectedCount} točaka s podatkom` : "Nema zapisa u odgovoru izvora",
     options.unit ? `Jedinica ${options.unit.trim()}` : "",
     options.sourceLabel ?? "",
@@ -722,6 +765,7 @@ function disposeTarget(target: HTMLElement): void {
     target.removeEventListener("click", timeSeries.click);
     target.removeEventListener("keydown", timeSeries.keydown);
     target.removeEventListener("blur", timeSeries.blur);
+    timeSeries.gestures?.abort();
     timeSeriesBindings.delete(target);
   }
   const binding = bindings.get(target);
@@ -800,7 +844,7 @@ function makeLineOption(
   const formatValue = options.formatValue ?? ((value: number) => value.toLocaleString("hr-HR", { maximumFractionDigits: 1 }));
   const dateKey = options.dateKey ?? "date";
   const labels = points.map((point) => String(point[dateKey] ?? ""));
-  const annotationData = annotationLines(points, dateKey, options.endDateKey);
+  const annotationData = options.annotations===false?[]:annotationLines(points, dateKey, options.endDateKey);
   const markerData = [
     ...(options.referenceLine ? [{
       yAxis: options.referenceLine.value,
@@ -906,7 +950,7 @@ export function renderLineChart(
 ): void {
   const originalPoints = points;
   registerRangedChart(id, () => renderLineChart(id, originalPoints, key, options, name));
-  const displayPoints = filterPointsByRange(originalPoints, options.dateKey ?? "date", options.endDateKey);
+  const displayPoints = originalPoints;
   const valueCount = displayPoints.filter((point) => valueOf(point, key) != null).length;
   const target = targetFor(id);
   if (!target) return;
@@ -1184,11 +1228,11 @@ export function renderPairLineChart(
   labelA: string,
   labelB: string,
   ariaLabel: string,
-  context: ChartContextOptions = {},
+  context: PairChartOptions = {},
 ): void {
   const originalPoints = points;
   registerRangedChart(id, () => renderPairLineChart(id, originalPoints, keyA, keyB, colorA, colorB, labelA, labelB, ariaLabel, context));
-  const displayPoints = filterPointsByRange(originalPoints, context.dateKey ?? "date", context.endDateKey);
+  const displayPoints = originalPoints;
   const valueCountA = displayPoints.filter((point) => valueOf(point, keyA) != null).length;
   const valueCountB = displayPoints.filter((point) => valueOf(point, keyB) != null).length;
   const target = targetFor(id);
@@ -1204,7 +1248,7 @@ export function renderPairLineChart(
   const chartTarget = prepareTarget(id, displayPoints, ariaLabel, 150, Math.max(valueCountA, valueCountB));
   if (!chartTarget) return;
   const chart = echarts.getInstanceByDom(chartTarget);
-  const base = makeLineOption(displayPoints, keyA, { color: colorA, ariaLabel, height: 150, dateKey: context.dateKey, endDateKey: context.endDateKey }, labelA);
+  const base = makeLineOption(displayPoints, keyA, { color: colorA, ariaLabel, height: 150, dateKey: context.dateKey, endDateKey: context.endDateKey, annotations: context.annotations }, labelA);
   const baseSeries = Array.isArray(base.series) ? base.series[0] : undefined;
   chart?.setOption({
     animation: false,
@@ -1230,7 +1274,7 @@ export function renderPairLineChart(
         const point = displayPoints[index];
         if (!point) return "";
         const fmt = (value: number | null) => value == null ? "—" : value.toLocaleString("hr-HR", { maximumFractionDigits: 1 });
-        return `${fullDate(point[context.dateKey ?? "date"])}<br/><span style="color:${colorA}">●</span> ${labelA}: <b>${fmt(valueOf(point, keyA))}</b><br/><span style="color:${colorB}">●</span> ${labelB}: <b>${fmt(valueOf(point, keyB))}</b>${annotationTooltip(point, context.dateKey ?? "date", context.endDateKey)}`;
+        return `${fullDate(point[context.dateKey ?? "date"])}<br/><span style="color:${colorA}">●</span> ${labelA}: <b>${fmt(valueOf(point, keyA))}</b><br/><span style="color:${colorB}">●</span> ${labelB}: <b>${fmt(valueOf(point, keyB))}</b>${context.annotations===false?"":annotationTooltip(point, context.dateKey ?? "date", context.endDateKey)}`;
       },
     },
     series: [
@@ -1246,6 +1290,8 @@ export function renderPairLineChart(
       context.dateKey ?? "date",
       context.endDateKey,
       (point) => `${labelA}: ${formatInspectorValue(valueOf(point, keyA))}; ${labelB}: ${formatInspectorValue(valueOf(point, keyB))}`,
+      false,
+      context.onMeasuredPointSelected?{keys:[keyA,keyB],select:context.onMeasuredPointSelected,inspect:context.onPointInspected,annotations:context.annotations!==false}:undefined
     );
   }
 }
@@ -1259,7 +1305,7 @@ export function renderTimelineSeriesChart(
 ): void {
   registerRangedChart(id, () => renderTimelineSeriesChart(id, originalPoints, series, options, title));
   const dateKey = options.dateKey ?? "date";
-  const displayPoints = filterPointsByRange(originalPoints, dateKey, options.endDateKey);
+  const displayPoints = originalPoints;
   const target = targetFor(id);
   if (!target) return;
   const seriesKeys = series.map((item) => item.key);
@@ -1451,7 +1497,7 @@ export function renderWeeklyVolume(id: string, points: Point[], sportLabel = "Tr
   const ariaLabel = `Tjedna udaljenost za ${sportLabel} u kilometrima`;
   const originalPoints = points;
   registerRangedChart(id, () => renderWeeklyVolume(id, originalPoints, sportLabel));
-  const displayPoints = filterPointsByRange(originalPoints, "start", "end");
+  const displayPoints = originalPoints;
   const values = displayPoints.map((point) => valueOf(point, "distanceKm"));
   const target = targetFor(id);
   if (!target) return;

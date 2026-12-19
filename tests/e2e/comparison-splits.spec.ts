@@ -7,7 +7,9 @@ for(const width of [320,390,1366])test('Compare recorded laps, kilometres and in
   const runs=Array.from({length:5},(_,i)=>({id:String(101+i),name:'Tempo training '+i,differences:{paceSecondsPerKm:i===1?-10:0,avgHeartRate:i===1?3:0},date:'2026-11-0'+(i+1),type:'running',trace:[],distanceMeters:5000,paceSecondsPerKm:300}));
   await page.route('**/api/analytics/activities?**',r=>r.fulfill({json:{ok:true,items:runs,total:5,suggestions:[]}}));
   await page.route('**/api/analytics/running-comparison',r=>r.fulfill({json:{ok:true,runs:runs.filter(x=>r.request().postDataJSON().activityIds.includes(x.id)),routeStatus:'Ruta nije provjerena',warnings:[]}}));
+  let nativeDetails=0
   await page.route('**/api/analytics/run-review?**',r=>{
+    nativeDetails++;
     const params=new URL(r.request().url()).searchParams;
     const id=params.get('activityId');
     const actual=['warmup','active','recovery','active','cooldown'].map((kind,i)=>({
@@ -24,6 +26,10 @@ for(const width of [320,390,1366])test('Compare recorded laps, kilometres and in
   for(const run of runs)await page.locator('#compare-run-'+run.id).check();
   await page.getByRole('button',{name:'Usporedi trčanja',exact:true}).click();
   const panel=page.getByRole('region',{name:'Splitovi i struktura'});
+  await expect(panel.getByRole('button',{name:'Kilometri'})).toHaveAttribute('aria-pressed','true');
+  await expect(panel.locator('.split')).toHaveCount(2);
+  expect(nativeDetails).toBe(0);
+  await panel.getByRole('button',{name:'Dionice'}).click();
   await expect(panel.locator('.split')).toHaveCount(5);
   await expect(panel.locator('.split').nth(1)).toContainText('+10 s/km');
   await expect(panel.locator('.split').nth(2)).not.toContainText('0 bpm');
@@ -39,10 +45,14 @@ for(const width of [320,390,1366])test('Compare recorded laps, kilometres and in
   await panel.getByRole('button',{name:'Dionice'}).click();
   expect(requests).toBe(1);
   await panel.locator('select').selectOption({index:1});
+  await expect(panel.getByRole('button',{name:'Kilometri'})).toHaveAttribute('aria-pressed','true');
+  await panel.getByRole('button',{name:'Dionice'}).click();
   await expect(panel).toContainText('Strukture se razlikuju');
   await expect(panel).not.toContainText('A − B');
   for(const index of [2,3]){
     await panel.locator('select').selectOption({index});
+    await expect(panel.getByRole('button',{name:'Kilometri'})).toHaveAttribute('aria-pressed','true');
+    await panel.getByRole('button',{name:'Dionice'}).click();
     await expect(panel).toContainText('Nema potvrđenih dionica za B');
     await expect(panel.locator('.split')).toHaveCount(5);
   }

@@ -45,10 +45,10 @@ def annotate_runs(db, records, start, end):
         if unavailable:
             run['plan']['settingsUnavailable'] = True
         watch, feel, manual, manual_feel = reviews.get(str(run['id']), (None,)*4)
-        run['review'] = dict(rpe=watch if watch is not None else manual,
-                             rpeSource='Garmin' if watch is not None else 'manual' if manual is not None else None,
-                             feel=feel if feel is not None else manual_feel,
-                             feelSource='Garmin' if feel is not None else 'manual' if manual_feel is not None else None)
+        run['review'] = dict(rpe=manual if manual is not None else watch,
+                             rpeSource='manual' if manual is not None else 'Garmin' if watch is not None else None,
+                             feel=manual_feel if manual_feel is not None else feel,
+                             feelSource='manual' if manual_feel is not None else 'Garmin' if feel is not None else None)
 
     if not unavailable:
         from .run_insights import annotate_names

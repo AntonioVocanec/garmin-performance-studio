@@ -430,3 +430,29 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 #ps-summary .ps-distance{display:grid;gap:.7rem;margin:1rem 0}
 #ps-summary .ps-distance div{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;border-bottom:1px solid var(--line);padding-bottom:.65rem}
 #ps-summary .ps-distance dd{margin:0;white-space:nowrap;font-weight:650;font-variant-numeric:tabular-nums}
+
+#running-tolerance-chart.echarts-host,#running-tolerance-chart.echarts-host canvas{
+  touch-action:pan-y pinch-zoom!important
+}
+.native-tolerance-run-picker{margin-top:8px;padding:8px 0 0;border-top:1px solid var(--ps-line)}
+.native-tolerance-selected{margin:0;color:var(--ps-text,#e3f0f3);font-size:var(--text-detail);font-weight:680}
+.native-tolerance-run-note{margin:3px 0 0;color:var(--ps-muted);font-size:var(--text-caption)}
+.native-tolerance-run-note:empty{display:none}
+.native-tolerance-run-actions{list-style:none;padding:0;margin:6px 0 0;display:grid;gap:4px}
+.native-tolerance-run-action{
+  min-height:44px;width:100%;text-align:left;justify-content:flex-start;white-space:normal;
+  overflow-wrap:anywhere;padding:7px 10px;border:1px solid var(--ps-line);border-radius:8px;
+  background:var(--ps-bg,#101f28);color:var(--ps-mint);font-size:var(--text-detail);font-weight:650
+}
+.native-tolerance-run-action:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+.native-performance-periods{display:inline-flex;flex-wrap:wrap;gap:4px;padding:3px;background:var(--ps-bg,#101f28);border:1px solid var(--ps-line);border-radius:11px;max-width:100%}
+.native-performance-periods button{min-height:44px;padding:4px 11px;background:transparent;color:var(--ps-muted);border:0;border-radius:8px;font-size:12px;font-weight:650}
+.native-performance-periods button[aria-pressed=true]{background:var(--ps-mint);color:#0b141a}
+.native-performance-periods button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+.native-performance-coverage{margin:6px 0 0;color:var(--ps-muted);font-size:var(--text-caption);line-height:1.45}
+.native-performance-retry{min-height:44px;margin-top:6px}
+@media(max-width:480px){
+  .native-performance-periods{display:flex}
+  .native-performance-periods button{flex:1 1 auto;padding-inline:5px}
+}

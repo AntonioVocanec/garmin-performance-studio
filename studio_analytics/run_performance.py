@@ -629,6 +629,10 @@ def register_performance(router,core,sections):
 
     from .run_queue import History, register_history
     history=History(core,store,outdoor,download)
+    from .full_run_archive import FullRunArchive, register_full_run_archive
+    full_archive=FullRunArchive(core,store,all_runs)
+    history.full_archive=full_archive
+    register_full_run_archive(router,full_archive,check)
     def wind_load(run):
         from .run_progression import _projected_wind
         source=sections.load(run)

@@ -2,29 +2,35 @@
   import { series, label, type Point } from './model';
   import { dateText, numericDate, numberText, signed } from './format';
   import { economyCursor } from './profile';
+  import {restDisplay,type RestEvidence} from './restTrend';
   import Runner from './Runner.svelte';
   import Trend from './Trend.svelte';
   import Bands from './Bands.svelte';
 
-  let {points, status, target, source, daily=true}: {
-    points:Point[]; status:'ready'|'loading'|'error'; target:string; source:string; daily?:boolean
+  let {points, status, target, source, daily=true, proof=null, today=''}: {
+    points:Point[]; status:'ready'|'loading'|'error'; target:string; source:string; daily?:boolean; proof?:RestEvidence|null; today?:string
   } = $props();
   const days = $derived($economyCursor.days);
   const rows = $derived(series({history:points},target,days));
+  const visible = $derived(proof && daily && today && status==='ready'
+    ? restDisplay(points,target,days,today,proof) : rows.map(row=>({...row,inheritedFrom:undefined})));
   const cursor = $derived($economyCursor.target===target ? $economyCursor : null);
-  const found = $derived(rows.findIndex(p=>p.date===cursor?.date));
-  const index = $derived(found<0 ? rows.length-1 : found);
-  const reference = $derived(Math.max(0,rows.findIndex(p=>p.date===cursor?.reference)));
-  const selected = $derived(rows[index]);
-  const start = $derived(rows[reference]);
+  const found = $derived(visible.findIndex(p=>p.date===cursor?.date));
+  const index = $derived(found<0 ? visible.length-1 : found);
+  const rawReference = $derived(rows.find(p=>p.date===cursor?.reference) ?? rows[0]);
+  const reference = $derived(visible.findIndex(p=>p.date===rawReference?.date));
+  const selected = $derived(visible[index]);
   const latest = $derived(rows.at(-1));
-  const change = $derived(!selected || index===reference ? null : selected.score-start.score);
-  const best = $derived(Math.min(...rows.map(p=>p.score)));
-  const changes = $derived(rows.flatMap((p,i)=> i===0 || rows[i-1].score!==p.score ? [i] : []));
+  const inherited = $derived(selected?.inheritedFrom);
+  const change = $derived(!selected || inherited || !rawReference || selected.date===rawReference.date ? null : selected.score-rawReference.score);
+  const best = $derived(rows.length ? Math.min(...rows.map(p=>p.score)) : null);
+  const changes = $derived(rows.filter((p,i)=> i===0 || rows[i-1].score!==p.score));
 
   function choose(i:number) {
-    $economyCursor={target,days,date:rows[i].date,reference:start.date};
+    const row=visible[i];
+    if(row)$economyCursor={target,days,date:row.date,reference:rawReference?.date??''};
   }
+  function chooseMeasured() { const n=visible.findIndex(p=>p.date===latest?.date);if(n>=0)choose(n); }
   function period(days:number) {
     $economyCursor={target,days,date:'',reference:''};
   }
@@ -36,22 +42,24 @@
       <div class="toolbar-row">
         <span class="origin">{source}</span>
         <div class="periods" role="group" aria-label="Razdoblje prikaza">
-          {#each [28,90,365] as n}
+          {#each [7,28,90,365] as n}
             <button type="button" aria-pressed={days===n} onclick={()=>period(n)}>{n} d</button>
           {/each}
         </div>
       </div>
-      {#if selected && latest}
+      {#if selected}
         <div class="headline">
           <div class="data" aria-live="polite" aria-atomic="true">
-            <div class="sub">{index===rows.length-1?'Zadnja procjena':'Odabrana procjena'} · <time datetime={selected.date}>{dateText(selected.date)}</time></div>
+            <div class="sub">{inherited?'Zadnja poznata':selected.date===latest?.date?'Zadnja procjena':'Odabrana procjena'} · <time datetime={inherited??selected.date}>{dateText(inherited??selected.date)}</time></div>
             <div class="measure"><strong>{numberText(selected.score)}</strong> <span>ml O₂/kg/km</span></div>
             {#if selected.classification}<b class="classification">{label(selected.classification)}</b>{/if}
           </div>
           <div class="runner"><Runner/></div>
         </div>
-        {#if latest.date!==target}
-          <p class="missing">Za {numericDate(target)} nema procjene.{index!==rows.length-1?' Zadnja je od '+numericDate(latest.date):''}</p>
+        {#if inherited}
+          <p class="missing inherited-note">Za {numericDate(selected.date)} potvrđen je dan bez trčanja. Prikaz je prenesen, nije novo mjerenje.</p>
+        {:else if latest?.date!==target}
+          <p class="missing">Za {numericDate(target)} nema procjene.{latest && selected.date!==latest.date?' Zadnja je od '+numericDate(latest.date):''}</p>
         {/if}
         <div class="stats">
           <div>
@@ -59,47 +67,49 @@
             <strong class:improved={change!==null && change<0} class:increased={change!==null && change>0} aria-live="polite">
               {#if change===null}—
               {:else if change===0}Bez promjene
-              {:else}{signed(change)} <small>ml O₂/kg/km ({numberText(100*Math.abs(change)/start.score)} %)</small>
+              {:else}{signed(change)} <small>ml O₂/kg/km ({numberText(100*Math.abs(change)/(rawReference?.score??1))} %)</small>
               {/if}
             </strong>
           </div>
           <div><span>Dana s procjenom</span><strong>{rows.length} <small>/ {days}</small></strong></div>
-          <div><span>Najniža u {days} d</span><strong>{numberText(best)}</strong></div>
+          <div><span>Najniža u {days} d</span><strong>{best===null?'-':numberText(best)}</strong></div>
         </div>
-        {#if rows.length>1}
+        {#if visible.length>1 || inherited}
           <div class="legend">
-            <label>
-              <span>Referenca</span>
-              <select aria-label="Referentna točka" value={start.date}
-                onchange={e=>$economyCursor={target,days,date:selected.date,reference:e.currentTarget.value}}>
-                {#each rows as row}
-                  <option value={row.date}>{numericDate(row.date)} · {numberText(row.score)}</option>
-                {/each}
-              </select>
-            </label>
-            <span class="pick">Odabir · {numberText(selected.score)}</span>
+            {#if rawReference && rows.length>1}
+              <label>
+                <span>Referenca</span>
+                <select aria-label="Referentna tocka" value={rawReference.date}
+                  onchange={e=>$economyCursor={target,days,date:selected.date,reference:e.currentTarget.value}}>
+                  {#each rows as row}
+                    <option value={row.date}>{numericDate(row.date)} · {numberText(row.score)}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+            <span class="pick">{inherited?'Prenesena vrijednost':'Odabir'} · {numberText(selected.score)}</span>
           </div>
-          <Trend {rows} bind:index={()=>index,choose} {reference} {daily}/>
+          <Trend rows={visible} bind:index={()=>index,choose} {reference} {daily}/>
           <div class="controls">
-            <button type="button" aria-label="Prethodni zapis" disabled={index<=0} onclick={()=>choose(index-1)}>←</button>
-            <span>{index+1} / {rows.length}</span>
-            <button type="button" aria-label="Sljedeći zapis" disabled={index===rows.length-1} onclick={()=>choose(index+1)}>→</button>
-            <button class="last" type="button" disabled={index===rows.length-1} onclick={()=>choose(rows.length-1)}>Zadnja procjena</button>
+            <button type="button" aria-label="Prethodna točka" disabled={index<=0} onclick={()=>choose(index-1)}>←</button>
+            <span>{index+1} / {visible.length}</span>
+            <button type="button" aria-label="Sljedeća točka" disabled={index===visible.length-1} onclick={()=>choose(index+1)}>→</button>
+            <button class="last" type="button" disabled={!latest || selected.date===latest.date} onclick={chooseMeasured}>Zadnja procjena</button>
           </div>
           {#if index===reference}<p class="hint">Referenca i odabir su isto mjerenje.</p>{/if}
         {:else}
-          <p class="message">Za usporedbu treba još jedan zapis.</p>
+          <p class="message">Za usporedbu treba jos jedan zapis.</p>
         {/if}
-        <p class="hint">Niža vrijednost znači ekonomičnije trčanje.{daily && rows.length>1?' Prekidi označavaju dane bez procjene.':''}</p>
+        <p class="hint">Niza vrijednost znaci ekonomicnije trcanje.{daily && visible.length>1?' Prekidi oznacavaju dane bez procjene.':''}{visible.some(r=>r.inheritedFrom)?' Isprekidana linija označava zadnju poznatu vrijednost na potvrđen dan bez trčanja.':''}</p>
         {#if daily && rows.length>1}
           <details class="milestones" open={changes.length<=7}>
             <summary>Prva procjena i promjene ({changes.length})</summary>
             <div role="group" aria-label="Prvi zapis i promjene procjene">
-              {#each changes as i}
-                <button type="button" aria-pressed={i===index} onclick={()=>choose(i)}
-                  aria-label={dateText(rows[i].date)+' · '+numberText(rows[i].score)+' ml O₂/kg/km'}>
-                  {dateText(rows[i].date,true)}
-                  <b>{numberText(rows[i].score)}</b>
+              {#each changes as row}
+                <button type="button" aria-pressed={row.date===selected.date} onclick={()=>choose(visible.findIndex(p=>p.date===row.date))}
+                  aria-label={dateText(row.date)+' · '+numberText(row.score)+' ml O2/kg/km'}>
+                  {dateText(row.date,true)}
+                  <b>{numberText(row.score)}</b>
                 </button>
               {/each}
             </div>
