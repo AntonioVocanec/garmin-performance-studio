@@ -65,8 +65,10 @@ def observe(db_path, target, row, today):
         temp.replace(path)
 
 
-def window(db_path, end, today):
-    start = max(end - timedelta(days=89), today - timedelta(days=RETENTION_DAYS - 1)).isoformat()
+def window(db_path, end, today, days=90):
+    if not 1 <= days <= RETENTION_DAYS:
+        raise ValueError("Invalid history window")
+    start = max(end - timedelta(days=days - 1), today - timedelta(days=RETENTION_DAYS - 1)).isoformat()
     with _lock:
         rows = _read(_path(db_path))
     return [{"date": d, "code": c} for d, c in sorted(rows.items()) if start <= d <= min(end, today).isoformat()]

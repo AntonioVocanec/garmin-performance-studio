@@ -1,7 +1,7 @@
 import {esc} from './ui.js'
 import {zagrebToday} from '../lib/api'
 
-const periods = [7, 28, 90]
+const periods = [7, 28, 90, 365]
 // Categorical colours adapted for the dark Studio UI, not Garmin's exact RGB palette.
 const labels = new Map([
   ['PRODUCTIVE','Produktivan'], ['PEAKING','Vrhunska forma'], ['MAINTAINING','Održavanje forme'],
@@ -10,6 +10,7 @@ const labels = new Map([
   ['PAUSED','Pauzirano'], ['UNKNOWN','Neprepoznat Garminov status'], ['MISSING','Nema zapisa']
 ])
 const short = new Intl.DateTimeFormat('hr-HR',{day:'numeric', month:'short',timeZone:'UTC'})
+const month = new Intl.DateTimeFormat('hr-HR',{month:'short',year:'2-digit',timeZone:'UTC'})
 const long = new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'})
 const clock = day => new Date(day+'T00:00:00Z')
 const valid = day => typeof day==='string' && /^\d{4}-\d{2}-\d{2}$/.test(day)
@@ -44,6 +45,19 @@ export function timeline(end,n,history=[],current=null) {
   })
 }
 
+function yearTrack(rows) {
+  const months=new Map()
+  rows.forEach((row,i)=>{
+    const key=row.date.slice(0,7)
+    const group=months.get(key)??[]
+    group.push('<i data-code="'+row.code+'" data-index="'+i+'" style="grid-column:'+Number(row.date.slice(8))+'"></i>')
+    months.set(key,group)
+  })
+  return '<div class="ps-status-year" aria-hidden="true">'+[...months].map(([key,days])=>
+    '<div class="ps-status-month"><span>'+month.format(clock(key+'-01'))+'</span><div>'+days.join('')+'</div></div>'
+  ).join('')+'</div>'
+}
+
 export function renderStatusHistory(host,{date,history,current},previous={}) {
   let n=periods.includes(previous.period)?previous.period:28
   let selected=valid(previous.date)?previous.date:date
@@ -67,14 +81,17 @@ export function renderStatusHistory(host,{date,history,current},previous={}) {
     rangeHost.innerHTML='<div class="ps-status-now"><span>'+(date===zagrebToday()?'Danas':'Odabrani dan')+' · '+long.format(clock(date))+'</span><strong><i aria-hidden="true" data-code="'+endCode+'"></i>'+labels.get(endCode)+'</strong></div>'
       +'<p class="ps-status-caption">Zabilježeno: <b>'+observed+' od '+n+' dana</b>. '
       +(observed===0?'U ovom razdoblju nema datiranih Garminovih statusa.':known<observed?'Neprepoznati statusi prikazani su zasebno.':'Dani bez očitanja ostaju prazni.')+'</p>'
+      +(n===365?yearTrack(rows):'')
       +'<div class="ps-status-track"><div class="ps-status-band" aria-hidden="true">'
-      +rows.map(row=>'<i data-code="'+row.code+'"></i>').join('')
+      +(n===365?'':rows.map(row=>'<i data-code="'+row.code+'"></i>').join(''))
       +'</div><input type="range" min="0" max="'+(n-1)+'" step="1" aria-label="Dan na vremenskoj crti statusa treninga"></div>'
       +'<div class="ps-status-axis" aria-hidden="true"><span>'+short.format(clock(rows[0].date))+'</span><span>'+short.format(clock(date))+'</span></div>'
       +'<div class="ps-status-pick"><button type="button" data-step="-1" aria-label="Prethodni dan na crti">‹</button><output aria-live="polite"></output><button type="button" data-step="1" aria-label="Sljedeći dan na crti">›</button></div>'
       +'<ul class="ps-status-legend" aria-label="Legenda statusa">'+[...labels].filter(([key])=>counts.has(key)).map(([key,label])=>'<li><i data-code="'+key+'" aria-hidden="true"></i>'+esc(label)+'</li>').join('')+'</ul>'
     const input=rangeHost.querySelector('input'), output=rangeHost.querySelector('output')
     const buttons=rangeHost.querySelectorAll('[data-step]')
+    const year=rangeHost.querySelector('.ps-status-year')
+    let marker
     function select(i){
       const row=rows[i]
       selected=row.date
@@ -83,11 +100,20 @@ export function renderStatusHistory(host,{date,history,current},previous={}) {
       const description=long.format(clock(selected))+' · '+labels.get(row.code)
       input.setAttribute('aria-valuetext',description)
       output.textContent=description
+      if(year){
+        marker?.classList.remove('ps-status-marker')
+        marker=year.querySelector('[data-index="'+i+'"]')
+        marker?.classList.add('ps-status-marker')
+      }
       buttons[0].disabled=i===0;buttons[1].disabled=i===n-1
     }
     const idx=rows.findIndex(row=>row.date===selected)
     select(idx<0 ? n-1 : idx)
     input.oninput=()=>select(Number(input.value))
+    if(year)year.onclick=event=>{
+      const marker=event.target.closest('[data-index]')
+      if(marker)select(Number(marker.dataset.index))
+    }
     for(const b of buttons)b.onclick=()=>select(Number(input.value)+Number(b.dataset.step))
   }
   for(const b of host.querySelectorAll('[data-status-period]'))b.onclick=()=>{n=Number(b.dataset.statusPeriod);draw()}

@@ -2,7 +2,7 @@
 
 **Trening & Load → Izvedba → Training Status** (`#training-status`) nalazi se između Analize trčanja i VO₂ Max. Sažetak u Opterećenju i Pregled nisu izmijenjeni.
 
-Alat prikazuje status na odabrani datum, a ispod njega vremensku crtu kroz 7, 28 ili 90 kalendarskih dana (zadano 28). Oba su kraja uključena. Datumi prate odabrani dan Studija u vremenskoj zoni Europe/Zagreb. Odabir dana na crti mijenja samo detalj, ne datum cijelog dashboarda. Boja nije jedina informacija: dostupni su tekst, legenda, dodir, kontrole za prethodni/sljedeći dan i standardne tipke klizača.
+Alat prikazuje status na odabrani datum, a ispod njega vremensku crtu kroz 7, 28, 90 ili 365 kalendarskih dana (zadano 28). Godišnji se prikaz prelama u mjesečne redove, s jednom kategorijom po danu. Oba su kraja uključena. Datumi prate odabrani dan Studija u vremenskoj zoni Europe/Zagreb. Odabir dana na crti mijenja samo detalj, ne datum cijelog dashboarda. Boja nije jedina informacija: dostupni su tekst, legenda, dodir, kontrole za prethodni/sljedeći dan i standardne tipke klizača.
 
 ## Što predstavlja jedan dan
 
@@ -16,6 +16,6 @@ Alat prikazuje status na odabrani datum, a ispod njega vremensku crtu kroz 7, 28
 
 Privatna datoteka uz odabranu bazu, `<GARMIN_DASHBOARD_DB_PATH>-training-status.json`, sadrži samo verziju, ISO-datum i normaliziranu kategoriju. Nema sirovih Garminovih zapisa, identifikatora uređaja, ključeva ni zdravstvenih mjerenja. Jedan zapis po datumu; čita se najviše posljednjih 365 dana od današnjeg dana, a kod sljedećeg valjanog upisa uklanjaju se stariji zapisi. Oštećena datoteka ne prepisuje se, a greška očitavanja nije prazna povijest. Privremena datoteka i atomska zamjena štite od djelomičnog upisa u radu jednog poslužitelja.
 
-`GET /api/analytics/training-status-history?day=YYYY-MM-DD` vraća najviše 90 dana lokalnih opažanja uz `Cache-Control: private, no-store`. Sam GET ne piše na disk i ne otvara Garminovu sesiju. Promjena razdoblja ne šalje zahtjev. Ne uvodi se migracija SQLite baze, automatski povijesni dohvat ni novi Garminov poziv.
+`GET /api/analytics/training-status-history?day=YYYY-MM-DD` vraća do 90 dana lokalnih opažanja po zadanom, odnosno do 365 s parametrom `days=365` uz `Cache-Control: private, no-store`. Sam GET ne piše na disk i ne otvara Garminovu sesiju. Promjena razdoblja ne šalje zahtjev. Ne uvodi se migracija SQLite baze, automatski povijesni dohvat ni novi Garminov poziv.
 
 Datoteka je lokalna i izvan Gita. SQLite sigurnosna kopija sama po sebi je **ne sadrži**. Pri prijenosu na drugi uređaj kopirati je zasebno uz odgovarajuću bazu; ne dijeliti je javno. Kod povrata aplikacije sačuvati novije zapise i korisničku bazu; prethodna verzija naprosto ne čita datoteku.

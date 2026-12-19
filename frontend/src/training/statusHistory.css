@@ -46,6 +46,12 @@
 .ps-status-legend {display:flex;flex-wrap:wrap;gap:7px 17px;margin:0;padding:0;list-style:none;font-size:.83rem}
 .ps-status-legend li {display:flex;align-items:center;gap:6px}
 .ps-status-legend i {width:13px;height:13px;border-radius:3px}
+.ps-status-year {display:grid;gap:4px;margin:12px 0 0;touch-action:pan-y}
+.ps-status-month {display:grid;grid-template-columns:5em minmax(0,1fr);align-items:center;font-size:.73rem;gap:4px;color:#b4c7cd}
+.ps-status-month > div {display:grid;grid-template-columns:repeat(31,minmax(0,1fr));gap:1px;min-width:0}
+.ps-status-month i {min-height:17px;border-radius:1.5px;cursor:pointer}
+.ps-status-marker {outline:1px solid #fff;outline-offset:0;z-index:1}
+.ps-status-history[data-period="365"] .ps-status-band {height:7px;background:#3c525c}
 @media(max-width:600px) {
   .ps-status-history .ps-options {display:flex}
   .ps-status-history .ps-options button {padding:8px 10px}

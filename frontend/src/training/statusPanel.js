@@ -22,7 +22,7 @@ async function request(p) {
   const root=host()
   root.textContent='Učitavam povijest statusa treninga…'
   try {
-    const data=await analytics('/training-status-history?day='+encodeURIComponent(p.day),p.controller.signal)
+    const data=await analytics('/training-status-history?days=365&day='+encodeURIComponent(p.day),p.controller.signal)
     if(!visible(p))return
     if(data?.date!==p.day||!Array.isArray(data.observations))throw Error('Invalid response')
     p.rows=data.observations

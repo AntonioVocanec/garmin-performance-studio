@@ -476,14 +476,14 @@ def remove_life_event(event_id: str) -> dict[str, bool]:
 
 
 @app.get("/api/analytics/training-status-history", tags=["analytics"])
-def get_training_status_history(day: date, response: Response):
+def get_training_status_history(day: date, response: Response, days: int = Query(90, ge=1, le=365)):
     from studio_analytics.status_history import window
 
     if not 1900 <= day.year <= 2199:
         raise HTTPException(422, "Odaberi ispravan datum.")
     response.headers["Cache-Control"] = "private, no-store"
     try:
-        return {"ok": True, "date": str(day), "observations": window(core.ARCHIVE_PATH, day, core.iso_today())}
+        return {"ok": True, "date": str(day), "observations": window(core.ARCHIVE_PATH, day, core.iso_today(), days)}
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "Povijest statusa treninga trenutačno nije dostupna.",
                             headers={"Cache-Control": "private, no-store"}) from exc

@@ -40,6 +40,7 @@ class StatusHistoryTest(unittest.TestCase):
         self.assertEqual(ages(data), [89,28,27,7,6,0])
         self.assertEqual(data[-1]['code'],'PEAKING')
         self.assertEqual(ages(window(self.db, self.today - timedelta(days=1), self.today)), [90,89,28,27,7,6])
+        self.assertEqual(ages(window(self.db,self.today,self.today,365)), [364,90,89,28,27,7,6,0])
         self.assertEqual(len(json.loads(self.file.read_bytes())['days']),8)
         mtime=self.file.stat().st_mtime_ns
         self.record(self.today, "PEAKING_TAPER")
@@ -89,6 +90,10 @@ class StatusHistoryTest(unittest.TestCase):
             self.assertEqual(response.json(),dict(ok=True,date=str(self.today),observations=[
                 {'date':str(self.today),'code':'PRODUCTIVE'}]))
             self.assertEqual([x[0] for x in api.method_calls],['get_training_status','get_running_tolerance','get_endurance_score','get_max_metrics_range'])
+            self.record(self.today-timedelta(days=364), 'PEAKING')
+            self.assertEqual(len(client.get(path).json()['observations']),1)
+            self.assertEqual(len(client.get(path+'&days=365').json()['observations']),2)
+            self.assertEqual(client.get(path+'&days=366').status_code,422)
             self.assertEqual(client.get('/api/analytics/training-status-history?day=1600-01-01').status_code,422)
 
     def test_empty_read_does_not_create_storage(self):
