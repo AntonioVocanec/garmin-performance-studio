@@ -357,8 +357,8 @@
   </div>
   <div class="garmin-performance-grid" aria-label="Garminove napredne metrike treninga">
     <article class="panel garmin-performance-card"><div class="panel-title"><h3>Training Status</h3><span class="badge" id="garmin-training-status-date">Garmin · odabrani dan</span></div><div class="garmin-status-hero"><b id="garmin-training-status">—</b><span id="garmin-training-sport">Garminov status treninga</span></div><div class="garmin-metric-stats"><div class="stat-box"><b id="garmin-acute-load">—</b><span>Akutni load</span></div><div class="stat-box"><b id="garmin-chronic-load">—</b><span>Kronični load</span></div><div class="stat-box"><b id="garmin-acwr">—</b><span>ACWR · Garmin</span></div><div class="stat-box"><b id="garmin-chronic-range">—</b><span>Garminov optimalni kronični raspon</span></div></div><div class="note" id="garmin-training-status-note">Podatak dolazi iz Garmin Connect Training Statusa.</div></article>
-    <article class="panel garmin-performance-card"><div class="panel-title"><h3>Load Focus</h3><span class="badge" id="garmin-load-focus-feedback">Garmin · 4 tjedna</span></div><div id="garmin-load-focus-bands" class="load-focus-bands"><div class="quiet">Load Focus još nije učitan.</div></div><div class="note">Crtica označava Garminov ciljni raspon; točka je trenutačni load.</div></article>
-    <article class="panel garmin-performance-card"><div class="panel-title"><h3>Running Tolerance</h3><span class="badge" id="running-tolerance-feedback">Garmin · 28 dana</span></div><div class="tolerance-headline"><b id="running-tolerance-load">—</b><span>akutni impact load</span><b id="running-tolerance-usage">—</b></div><div class="tolerance-track" role="img" aria-label="Akutni impact load u odnosu na Running Tolerance"><i id="running-tolerance-fill"></i></div><div class="tolerance-stats"><div><b id="running-tolerance-limit">—</b><span>Tolerancija</span></div><div><b id="running-tolerance-distance">—</b><span>Akutna udaljenost</span></div><div><b id="running-tolerance-status">—</b><span>U odnosu na toleranciju</span></div></div><div id="running-tolerance-chart" class="chart-wrap tolerance-chart"></div><div class="note">Impact load je biomehaničko opterećenje izraženo u km ekvivalentnog opterećenja; razlikuje se od Garmin activity loada.</div></article>
+    <article class="panel garmin-performance-card"><div class="panel-title"><h3>Load Focus</h3><span class="badge" id="garmin-load-focus-feedback">Garmin · 4 tjedna</span></div><div id="garmin-load-focus-bands" class="load-focus-bands"><div class="quiet">Load Focus još nije učitan.</div></div><div class="note">Crtica označava Garminov ciljni raspon; točka je trenutačni load.</div><div id="training-chronic-history"></div></article>
+    <article class="panel garmin-performance-card" id="running-tolerance"><div class="panel-title"><h3>Running Tolerance</h3><span class="badge" id="running-tolerance-feedback">Garmin · 28 dana</span></div><div class="tolerance-headline"><b id="running-tolerance-load">—</b><span>akutni impact load</span><b id="running-tolerance-usage">—</b></div><div class="tolerance-track" role="img" aria-label="Akutni impact load u odnosu na Running Tolerance"><i id="running-tolerance-fill"></i></div><div class="tolerance-stats"><div><b id="running-tolerance-limit">—</b><span>Tolerancija</span></div><div><b id="running-tolerance-distance">—</b><span>Akutna udaljenost</span></div><div><b id="running-tolerance-status">—</b><span>U odnosu na toleranciju</span></div></div><div id="running-tolerance-chart" class="chart-wrap tolerance-chart"></div><div class="note">Impact load je biomehaničko opterećenje izraženo u km ekvivalentnog opterećenja; razlikuje se od Garmin activity loada.</div></article>
     <article class="panel garmin-performance-card"><div class="panel-title"><h3>Endurance Score</h3><span class="badge" id="endurance-score-date">Garmin · 28 dana</span></div><div class="endurance-score-hero"><b id="endurance-score-value">—</b><span id="endurance-score-class">Garminova procjena izdržljivosti</span></div><div class="tolerance-stats"><div><b id="endurance-score-average">—</b><span>Prosjek · 28 dana</span></div><div><b id="endurance-score-maximum">—</b><span>Maksimum · 28 dana</span></div><div><b id="endurance-score-change">—</b><span>Promjena u razdoblju</span></div></div><div id="endurance-score-chart" class="chart-wrap endurance-chart"></div><div class="note">Prikazuje Garminov Endurance Score i njegov nedavni trend, bez dodatnog lokalnog bodovanja.</div></article>
     <article class="panel garmin-performance-card garmin-vo2max-card"><div class="panel-title"><h3>VO₂ max · trčanje</h3><span class="badge" id="garmin-vo2max-date">—</span></div>
       <div class="garmin-vo2max-value"><b id="garmin-vo2max-value">—</b><span>ml/kg/min</span></div>
@@ -377,42 +377,25 @@
   <section class="section" id="performance-trends">
     <div class="section-head"><h2>Napredak trčanja · 52 tjedna</h2><span class="section-note" id="performance-history">Učitavam godišnju povijest…</span></div>
   <p class="quiet">Prati ukupni volumen i rezultate kroz vrijeme. Za tempo pri sličnom pulsu otvori <a href="#my-performance">Moju izvedbu</a>.</p>
-  <section class="history-window-control" id="history-window-control" aria-labelledby="history-window-title">
-    <div class="history-window-copy">
-      <h2 id="history-window-title">Razdoblje trendova</h2>
-      <p id="history-window-summary" aria-live="polite">Svaki graf koristi svoj zadani povijesni prozor.</p>
-    </div>
-    <div class="history-window-actions">
-      <div class="history-window-presets" role="group" aria-label="Zajedničko razdoblje grafova">
-        <button type="button" data-history-window="auto" aria-pressed="true">Po grafu</button>
-        <button type="button" data-history-window="7" aria-pressed="false">7 d</button>
-        <button type="button" data-history-window="28" aria-pressed="false">28 d</button>
-        <button type="button" data-history-window="90" aria-pressed="false">90 d</button>
-        <button type="button" data-history-window="180" aria-pressed="false">180 d</button>
-        <button type="button" data-history-window="365" aria-pressed="false">365 d</button>
-        <button type="button" data-history-window="custom" aria-pressed="false" aria-expanded="false" aria-controls="history-custom-range">Vlastito</button>
-      </div>
-      <form class="history-custom-range" id="history-custom-range" hidden>
-        <label>Od <input type="date" id="history-range-start" aria-label="Početak razdoblja trendova"/></label>
-        <label>Do <input type="date" id="history-range-end" aria-label="Kraj razdoblja trendova"/></label>
-        <button type="submit" class="btn">Primijeni</button>
-      </form>
-      <small class="history-window-hint" id="history-window-hint">Pokazivač na grafovima prati isti datum. Fokusiraj graf pa koristi ←/→ za kretanje, Home/End za početak/kraj i Enter za otvaranje dana ili aktivnosti.</small>
-      <div class="history-window-legend" aria-label="Oznake u grafovima">
-        <span><i class="activity"></i>Aktivnost</span><span><i class="event"></i>Događaj iz dnevnika</span><span><i class="record"></i>Osobni rekord</span>
-      </div>
-      <small class="history-window-error" id="history-window-error" role="alert"></small>
-    </div>
-  </section>
     <article class="panel run-trends-panel"><div class="panel-title"><h3>Trend aktivnosti · zadnjih 90 dana prema 365-dnevnoj osnovi</h3><span class="badge">Garmin trčanja</span></div><div class="run-trend-grid"><div class="run-trend-stat"><span>Kilometri / tjedan</span><b id="run-trend-distance">—</b><small id="run-trend-distance-context">—</small></div><div class="run-trend-stat"><span>Trčanja / tjedan</span><b id="run-trend-frequency">—</b><small id="run-trend-frequency-context">—</small></div><div class="run-trend-stat"><span>Prosječni tempo</span><b id="run-trend-pace">—</b><small id="run-trend-pace-context">—</small></div></div><div class="note" id="run-trend-note">Trend se prikazuje uz dovoljnu povijest i potpun Garmin izvor.</div></article>
     <article class="panel performance-timeline-panel" id="performance-timeline">
-      <div class="panel-title"><div><h3>Trening kroz vrijeme</h3><span class="panel-sub" id="performance-timeline-context">Odaberi metriku za prikaz na vremenskoj crti.</span></div><span class="badge">Garmin · do 365 dana</span></div>
+      <div class="panel-title"><div><h3>Trening kroz vrijeme</h3><span class="panel-sub" id="performance-timeline-context" aria-live="polite">Odaberi metriku za prikaz na vremenskoj crti.</span></div><span class="badge">Garmin · do 365 dana</span></div>
+      <div class="timeline-window-switch" role="group" aria-label="Razdoblje treninga kroz vrijeme">
+        <button type="button" data-performance-window="7" aria-pressed="true" aria-controls="performance-timeline-chart">7 dana</button>
+        <button type="button" data-performance-window="28" aria-pressed="false" aria-controls="performance-timeline-chart">28 dana</button>
+        <button type="button" data-performance-window="90" aria-pressed="false" aria-controls="performance-timeline-chart">90 dana</button>
+        <button type="button" data-performance-window="365" aria-pressed="false" aria-controls="performance-timeline-chart">365 dana</button>
+      </div>
       <div class="timeline-mode-switch" role="group" aria-label="Metrika vremenske crte">
         <button type="button" data-performance-timeline="load" aria-pressed="true">Opterećenje</button>
         <button type="button" data-performance-timeline="distance" aria-pressed="false">Kilometraža</button>
         <button type="button" data-performance-timeline="pace" aria-pressed="false">Tempo</button>
       </div>
       <div id="performance-timeline-chart" class="chart-wrap"></div>
+      <small class="trend-chart-hint">Pokazivač na grafovima prati isti datum. Fokusiraj graf pa koristi ←/→ za kretanje, Home/End za početak/kraj i Enter za otvaranje dana ili aktivnosti.</small>
+      <div class="trend-chart-legend" aria-label="Oznake u grafovima">
+        <span><i class="activity"></i>Aktivnost</span><span><i class="event"></i>Događaj iz dnevnika</span><span><i class="record"></i>Osobni rekord</span>
+      </div>
       <div class="stats-grid"><div class="stat-box"><b id="all-load-7">—</b><span>Load · sve aktivnosti / 7d</span></div><div class="stat-box"><b id="other-load-7">—</b><span>Load · ostali sportovi / 7d</span></div><div class="stat-box"><b id="other-count-7">—</b><span>Ostale aktivnosti / 7d</span></div><div class="stat-box"><b id="all-load-base">—</b><span>Tjedni prosjek · prethodna 3 tjedna</span></div></div>
       <div class="note" id="load-history-note">Garminov load prikazuje eksponencijalne prosjeke kroz 7 i 42 dana. Nije TSS ni Garmin Training Status. Klikni legendu za uključivanje ili isključivanje linija.</div>
     </article>

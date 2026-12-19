@@ -8,4 +8,4 @@ export const economyProfile = writable<{
 }>({target:'', status:'loading', points:[]});
 
 // Local to Running Economy. Keep dates (not array indices) across profile refreshes.
-export const economyCursor = writable({target:'', days:365, date:'', reference:''});
+export const economyCursor = writable({target:'', days:7, date:'', reference:''});

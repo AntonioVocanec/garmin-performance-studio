@@ -160,7 +160,8 @@ for (const view of views) {
   }
 }
 Object.assign(sectionViews, {
-  "training-decision": "overview", "history-window-control": "performance",
+  "training-decision": "overview", "performance-timeline": "performance",
+  "running-tolerance": "performance", "running-tolerance-chart": "performance", "training-chronic-history": "performance",
 });
 if(useOverviewV1())for(const key of cards)sectionViews[catalog[key][2]]="overview";
 
@@ -880,6 +881,7 @@ export function initializeDashboardViews(): void {
   });
 
   function currentTarget(id: string) {
+    if (id === "history-window-control") return "performance-timeline";
     if (!v1 || sectionViews[id] !== 'overview' || id === 'overview-today' || cards.some(k => catalog[k][2] === id)) return id;
     if (id === 'activity-goals') return 'day-movement';
     if (id === 'training-plan' || id === 'training-decision') return 'day-runna';

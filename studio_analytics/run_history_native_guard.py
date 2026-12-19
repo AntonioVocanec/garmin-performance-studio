@@ -1,0 +1,95 @@
+"""An explicit archive-only saved Garmin session. Never refresh, sign in or redirect."""
+from importlib.metadata import version
+import os
+from pathlib import Path
+import re
+from threading import Lock
+from urllib.parse import urlsplit
+
+
+class NativeHold(Exception):
+    def __init__(self,status,reason):
+        super().__init__(reason)
+        self.status=status
+        self.reason=reason
+
+
+class ExistingActivitySession:
+    def __init__(self,core):
+        self.core=core
+        self._lock=Lock()
+
+    def _session(self):
+        try:
+            if version('garminconnect')!='0.3.20':
+                raise ValueError('unsupported SDK')
+            from garminconnect import Garmin
+            api=Garmin()
+            path=os.getenv('GARMIN_CONNECT_TOKEN_PATH') or getattr(self.core,'ENV',{}).get('GARMIN_CONNECT_TOKEN_PATH') or Path.home()/'.garminconnect'
+            api.client.load(str(Path(path).expanduser())) # established login only; never inspect token data
+            if (not api.client.is_authenticated or api.client._token_expires_soon()
+                    or any(a.max_retries.total!=0 for a in api.client._api_session.adapters.values())):
+                raise ValueError('session unavailable')
+            return api
+        except Exception:
+            raise NativeHold(401,'existing_session') from None
+
+    def read(self,kind,id_):
+        if not re.fullmatch(r'[1-9][0-9]{0,19}',str(id_)) or kind not in ('summary','track','typed'):
+            raise NativeHold(422,'invalid_activity')
+        if not self._lock.acquire(False):
+            raise NativeHold(503,'busy')
+        try:
+            with self.core._garmin_connect_api_lock:
+                cooldown=max(self.core._cooldown('garmin:activity-service'),self.core._cooldown('garmin-auth'))
+                if cooldown:
+                    raise NativeHold(429,'source_cooldown')
+                if not self.core._external_reads.acquire(False):
+                    raise NativeHold(503,'busy')
+                try:
+                    return self._get(kind,str(id_))
+                finally:
+                    self.core._external_reads.release()
+        finally:
+            self._lock.release()
+
+    def _get(self,kind,id_):
+        api=self._session()
+        client=api.client
+        suffix={'summary':'','track':'/details','typed':'/typedsplits'}[kind]
+        expected_path=f'{api.garmin_connect_activity}/{id_}{suffix}'
+        params={'maxChartSize':'10000','maxPolylineSize':'0'} if kind=='track' else None
+        original=client._api_session.request
+        sent=False
+        blocked=None
+        def deny():
+            raise NativeHold(401,'renewal_refused')
+        def one_get(method,url,**kw):
+            nonlocal sent,blocked
+            target=urlsplit(url)
+            if (sent or method!='GET' or target.scheme!='https' or not target.hostname
+                    or not(target.hostname=='garmin.com' or target.hostname.endswith('.garmin.com'))
+                    or target.path!=expected_path or target.query or target.fragment or target.username or target.password
+                    or (kw.get('params') if params else (kw.get('params') or None))!=params):
+                blocked=NativeHold(503,'unexpected_request')
+                raise blocked
+            sent=True
+            kw.update(timeout=12,allow_redirects=False)
+            response=original(method,url,**kw)
+            status=response.status_code
+            if not 200<=status<300:
+                blocked=NativeHold(status,'http')
+                raise blocked
+            return response
+        client._refresh_session=deny
+        client._api_session.request=one_get
+        try:
+            result=(api.get_activity_details(id_,maxchart=10000,maxpoly=0) if kind=='track' else
+                    api.get_activity_typed_splits(id_) if kind=='typed' else api.get_activity(id_))
+        except NativeHold:
+            raise
+        except Exception:
+            raise (blocked or NativeHold(503,'request_failed')) from None
+        if not sent or not isinstance(result,dict):
+            raise NativeHold(502,'envelope')
+        return result

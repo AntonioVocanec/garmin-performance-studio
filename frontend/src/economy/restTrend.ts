@@ -1,0 +1,57 @@
+import type { Point } from './model';
+
+export type DisplayPoint = Point & { inheritedFrom?: string };
+export type RestEvidence = { day:string; complete: ReadonlySet<string>; train: ReadonlySet<string> };
+const DAY=86_400_000, YEAR=365;
+const civil=(d:unknown):d is string=>typeof d==='string' && /^\d{4}-\d{2}-\d{2}$/.test(d)
+  && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0,10)===d;
+export function restEvidence(raw:unknown, day:string):RestEvidence|null {
+  if(!civil(day)||!raw||typeof raw!=='object')return null;
+  const r=raw as Record<string,unknown>;
+  if(r.ok!==true||r.date!==day||!Array.isArray(r.activities)||!r.coverage||typeof r.coverage!=='object'||Array.isArray(r.coverage))return null;
+  const first=new Date(Date.parse(day)-(YEAR-1)*DAY).toISOString().slice(0,10);
+  const bounded=(d:string)=>first<=d&&d<=day;
+  const complete=new Set(Object.entries(r.coverage).filter(([d,v])=>v===true&&civil(d)&&bounded(d)).map(([d])=>d));
+  const train=new Set<string>();
+  for(const a of r.activities){
+    if(!a||!civil(a.date))return null; // An undated activity prevents certifying rest from this envelope.
+    if(!bounded(a.date))continue;
+    if(typeof a.isRun!=='boolean'||a.id==null||!String(a.id).trim())complete.delete(a.date);
+    else if(a.isRun||typeof a.type==='string'&&/(?:^|[_ -])(?:run|running)(?:$|[_ -])/i.test(a.type))train.add(a.date);
+  }
+  return {day,complete,train};
+}
+
+// Raw points are the validated Garmin series. Carry only through continuous proof;
+// real measurements win and can restart a dashed segment after an unknown day.
+export function restDisplay(raw:Point[], end:string, length:number, today:string, proof:RestEvidence|null):DisplayPoint[]{
+  const next=raw.filter(p=>civil(p.date)&&Number.isFinite(p.score)&&p.score>0&&p.date<=end&&p.date<=today);
+  if(!civil(end)||!civil(today)||!Number.isInteger(length)||length<1||length>YEAR)return [];
+  const last=Date.parse(end), from=last-(length-1)*DAY;
+  if(proof?.day!==end)return next.filter(p=>Date.parse(p.date)>=from);
+  const byDay=new Map(next.map(p=>[p.date,p]));
+  let source:Point|undefined;
+  const display:DisplayPoint[]=[];
+  for(let off=YEAR-1;off>=0;off--){
+    const time=last-off*DAY,date=new Date(time).toISOString().slice(0,10);
+    const real=byDay.get(date);
+    if(real){source=real;if(time>=from)display.push(real);continue;}
+    if(date>=today||!proof.complete.has(date)||proof.train.has(date)){source=undefined;continue;}
+    if(source&&time>=from)display.push({date,score:source.score,classification:source.classification,inheritedFrom:source.date});
+  }
+  return display;
+}
+
+const cache=new Map<string,{time:number;proof:RestEvidence}>();
+export function rememberEconomyRest(raw:unknown,day:string):RestEvidence|null {
+  const proof=restEvidence(raw,day);
+  if(proof){
+    cache.delete(day);cache.set(day,{time:Date.now(),proof});
+    if(cache.size>3)cache.delete(cache.keys().next().value!);
+  }
+  return proof;
+}
+export function cachedEconomyRest(day:string) {
+  const hit=cache.get(day);
+  return hit&&Date.now()-hit.time<120_000 ? hit.proof : null;
+}

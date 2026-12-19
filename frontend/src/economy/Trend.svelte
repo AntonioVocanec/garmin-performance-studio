@@ -1,9 +1,9 @@
 <script lang="ts">
-  import type { Point } from './model';
+  import type { DisplayPoint } from './restTrend';
   import { dateText, numberText } from './format';
 
   let {rows, index = $bindable(), reference=0, daily=false}: {
-    rows:Point[]; index:number; reference?:number; daily?:boolean
+    rows:DisplayPoint[]; index:number; reference?:number; daily?:boolean
   } = $props();
   const day = 86_400_000;
   const first = $derived(Date.parse(rows[0].date));
@@ -23,7 +23,8 @@
   const lines = $derived.by(()=>{
     const segments:string[][] = [];
     dots.forEach((dot,i)=>{
-      if (!i || (daily && Date.parse(rows[i].date)-Date.parse(rows[i-1].date)>day)) segments.push([]);
+      if(rows[i].inheritedFrom)return;
+      if (!segments.length || rows[i-1]?.inheritedFrom || (daily && Date.parse(rows[i].date)-Date.parse(rows[i-1].date)>day)) segments.push([]);
       segments[segments.length-1].push(dot.x+','+dot.y);
     });
     return segments.map(segment=>({
@@ -31,6 +32,10 @@
     }));
   });
 
+  const carried=$derived(dots.flatMap((dot,i)=>rows[i].inheritedFrom && i>0 &&
+    Date.parse(rows[i].date)-Date.parse(rows[i-1].date)===day
+    ? [dots[i-1].x+','+dots[i-1].y+' '+dot.x+','+dot.y] : []));
+  const inheritedLabel=(row:DisplayPoint)=>row.inheritedFrom ? 'Zadnja poznata · '+dateText(row.inheritedFrom) : undefined;
   function select(event: PointerEvent & {currentTarget: HTMLElement}) {
     if (event.button !== 0) return;
     const rect = event.currentTarget.getBoundingClientRect();
@@ -52,7 +57,7 @@
 <div class="field">
   <div class="plot" class:dense={daily && rows.length>40} role="slider" tabindex="0" aria-label="Odaberi zapis na grafu"
     aria-valuemin={1} aria-valuemax={rows.length} aria-valuenow={index+1}
-    aria-valuetext={dateText(rows[index].date)+', '+numberText(rows[index].score)+' ml O₂/kg/km'+(index===reference?', referentna točka':'')}
+    aria-valuetext={dateText(rows[index].date)+', '+numberText(rows[index].score)+' ml O₂/kg/km'+(index===reference?', referentna točka':'')+(inheritedLabel(rows[index])?', '+inheritedLabel(rows[index]):'')}
     onpointerup={select} onkeydown={navigate}>
     {#each [0,25,50,75,100] as pos}
       <div class="rule" style:top={pos+'%'}><span>{numberText(high-(high-low)*pos/100)}</span></div>
@@ -68,13 +73,17 @@
         <polygon points={segment.from+',100 '+segment.line+' '+segment.to+',100'} fill="url(#economy-fill)"/>
         <polyline points={segment.line} fill="none" stroke="#87e8cb" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       {/each}
+      {#each carried as segment}
+        <polyline class="carry-line" points={segment} fill="none" stroke="#b1d5cd" stroke-width="2.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+      {/each}
     </svg>
-    {#if reference!==index}
+    {#if reference>=0 && reference!==index}
       <div class="cursor baseline" style:left={dots[reference].x+'%'}></div>
     {/if}
     <div class="cursor" style:left={dots[index].x+'%'}></div>
     {#each dots as p,i}
-      <i class:chosen={i===index} class:reference={i===reference} style:left={p.x+'%'} style:top={p.y+'%'}></i>
+      <i class:chosen={i===index} class:reference={i===reference} class:inherited-point={!!rows[i].inheritedFrom}
+        data-inherited-from={rows[i].inheritedFrom} title={inheritedLabel(rows[i])} style:left={p.x+'%'} style:top={p.y+'%'}></i>
     {/each}
   </div>
   <div class="ticks" aria-hidden="true">
@@ -96,6 +105,8 @@
   .reference{width:12px;height:12px;border-radius:2px;transform:translate(-50%,-50%) rotate(45deg);background:#c7b5ff;border-color:#10242e;outline:1px solid #c7b5ff;z-index:1}
   .chosen{background:#87e8cb;border:2px solid #10242e;box-shadow:0 0 0 2px #87e8cb,0 0 0 6px #87e8cb26;width:13px;height:13px;z-index:2}
   .chosen.reference{outline:2px solid #c7b5ff;outline-offset:2px;box-shadow:none}
+  i.inherited-point,.dense i.inherited-point:not(.chosen){border:1.5px dashed #b1d5cd;background:#10242e;width:8px;height:8px}
+  .inherited-point.chosen{box-shadow:0 0 0 2px #b1d5cd88,0 0 0 6px #b1d5cd18}
   .cursor{position:absolute;inset-block:0;border-left:1px dashed #87e8cb99}
   .baseline{border-color:#c7b5ff99}
   .ticks{margin-top:12px;height:18px;position:relative}
