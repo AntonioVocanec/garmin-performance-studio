@@ -475,6 +475,20 @@ def remove_life_event(event_id: str) -> dict[str, bool]:
         raise HTTPException(status_code=500, detail="Događaj nije moguće ukloniti.") from exc
 
 
+@app.get("/api/analytics/training-status-history", tags=["analytics"])
+def get_training_status_history(day: date, response: Response):
+    from studio_analytics.status_history import window
+
+    if not 1900 <= day.year <= 2199:
+        raise HTTPException(422, "Odaberi ispravan datum.")
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return {"ok": True, "date": str(day), "observations": window(core.ARCHIVE_PATH, day, core.iso_today())}
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, "Povijest statusa treninga trenutačno nije dostupna.",
+                            headers={"Cache-Control": "private, no-store"}) from exc
+
+
 @app.get("/api/analytics/training-log", tags=["analytics"])
 def get_training_log(day: date, request: Request, response: Response):
     from studio_analytics.training_log import training_log

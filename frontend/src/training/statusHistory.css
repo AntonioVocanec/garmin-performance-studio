@@ -1,0 +1,54 @@
+#training-status-root {
+  display:block; min-width:0; max-width:100%; overflow-wrap:break-word;
+  color:var(--text,#e9f1f3); padding:clamp(16px,3vw,32px);
+}
+.ps-status-history .ps-status-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; }
+.ps-status-history h2 {margin:0; font-size:clamp(1.25rem,3vw,1.8rem);line-height:1.2}
+.ps-status-eyebrow {color:#8edfc8; letter-spacing:.12em;font-size:.7rem;font-weight:700;margin:0 0 .45rem}
+.ps-status-intro,.ps-status-caption,.ps-status-axis,.ps-status-legend {color:#b4c7cd}
+.ps-status-intro {max-width:65ch;margin:.65rem 0 1.15rem}
+.ps-status-caption {margin:.2rem 0}
+.ps-status-now {display:grid;gap:4px;margin:12px 0 16px}
+.ps-status-now span {font-size:.84rem;color:#b4c7cd}
+.ps-status-now strong {display:flex;align-items:center;gap:9px;font-size:1.35rem}
+.ps-status-now i {width:14px;height:14px;border-radius:4px}
+.ps-status-history .ps-options {display:inline-flex; gap:2px; padding:3px; border:1px solid #42575f; border-radius:12px;background:#102027}
+.ps-status-history button {background:none;color:inherit; border:0;font:inherit;line-height:1.1;cursor:pointer}
+.ps-status-history .ps-options button {border-radius:8px; padding:8px 12px;min-height:44px}
+.ps-status-history .ps-options button[aria-pressed=true] {color:#102027;background:#92e5cc;font-weight:700}
+.ps-status-history button:focus-visible,.ps-status-track:focus-within {outline:2px solid #fff;outline-offset:3px}
+.ps-status-track {position:relative;margin:10px 0 0;padding:12px 0; border-radius:5px}
+.ps-status-band {background:#18252b;display:flex;width:100%;height:28px;overflow:hidden;border-radius:5px}
+.ps-status-history [data-code] {--c:#6d7980;background:var(--c)}
+.ps-status-band i {flex:1;min-width:0}
+.ps-status-history [data-code=PRODUCTIVE] {--c:#61c778}
+.ps-status-history [data-code=PEAKING] {--c:#b487f0}
+.ps-status-history [data-code=MAINTAINING] {--c:#ebcb57}
+.ps-status-history [data-code=RECOVERY] {--c:#5caeed}
+.ps-status-history [data-code=STRAINED] {--c:#d578ad}
+.ps-status-history [data-code=UNPRODUCTIVE] {--c:#ec9852}
+.ps-status-history [data-code=DETRAINING] {--c:#a48b73}
+.ps-status-history [data-code=OVERREACHING] {--c:#ec6570}
+.ps-status-history [data-code=NO_STATUS] {--c:#8396a4}
+.ps-status-history [data-code=PAUSED] {--c:#9db7bc}
+.ps-status-history [data-code=UNKNOWN] {background:repeating-linear-gradient(45deg,#c8a9a0 0 3px,#70524d 3px 6px)}
+.ps-status-history [data-code=MISSING] {background:repeating-linear-gradient(125deg,#2c3c43 0 4px,#394c55 4px 6px)}
+.ps-status-track input {position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;margin:0;cursor:pointer;appearance:none;background:transparent;outline:0;touch-action:pan-y}
+.ps-status-track input::-webkit-slider-runnable-track {background:transparent;height:32px}
+.ps-status-track input::-moz-range-track {background:transparent;height:32px}
+.ps-status-track input::-webkit-slider-thumb {appearance:none;height:32px;width:8px;border:2px solid #fff;border-radius:3px;background:#18282e;box-shadow:0 0 0 1px #172429}
+.ps-status-track input::-moz-range-thumb {height:30px;width:5px;border:2px solid #fff;border-radius:3px;background:#18282e}
+.ps-status-axis {display:flex;justify-content:space-between;font-size:.8rem;margin-top:-3px}
+.ps-status-pick {display:flex;align-items:center;gap:8px;margin:12px 0 8px;justify-content:center}
+.ps-status-pick button {flex:0 0 44px;min-height:44px;background:#21343d;border-radius:9px;font-size:1.4rem}
+.ps-status-pick button:disabled {opacity:.4;cursor:default}
+.ps-status-pick output {min-width:0;text-align:center;font-weight:650;font-size:.95rem;line-height:1.4}
+.ps-status-legend {display:flex;flex-wrap:wrap;gap:7px 17px;margin:0;padding:0;list-style:none;font-size:.83rem}
+.ps-status-legend li {display:flex;align-items:center;gap:6px}
+.ps-status-legend i {width:13px;height:13px;border-radius:3px}
+@media(max-width:600px) {
+  .ps-status-history .ps-options {display:flex}
+  .ps-status-history .ps-options button {padding:8px 10px}
+  .ps-status-heading {align-items:flex-start}
+  .ps-status-pick output {flex:1}
+}

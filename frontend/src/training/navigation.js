@@ -1,4 +1,5 @@
 import './training.css'
+import {statusPanel} from './statusPanel.js'
 import {enhance} from './coverage.js'
 import {renderSummary,planLabel,planState} from './summary.js'
 import {icon,fmt,weekday,num,time,esc,download} from './ui.js'
@@ -14,6 +15,7 @@ const tools = {
   'gear-overview':['shoe'],
   'activity-details':['run','Izvedba'],
   'run-analysis':['route'],
+  'training-status':['trend'],
   'vo2-max':['target'],
   'running-economy':['bolt'],
   'hill-score':['mountain'],
@@ -173,6 +175,7 @@ function placeNavigation(){
 function navigate({detail:{view,hash}}){
   const entering=activeView!=='performance'
   activeView=view
+  if(view!=='performance')statusPanel.close()
   document.body.dataset.ps=view
   if(view==='performance'&&!initialized)createLayout()
   if(!initialized)return
@@ -188,6 +191,8 @@ function navigate({detail:{view,hash}}){
   if(next&&next!==current&&$('dashboard-view-performance').classList.contains('ps-wide'))$('ps-focus').querySelector('button').click()
   current=next||'training-load'
   placeNavigation()
+  if(current==='training-status')statusPanel.open($('date').value,dashboardSnapshot)
+  else statusPanel.close()
   if(current==='vo2-max')openVo2()
   for(const group of $('dashboard-view-performance').querySelectorAll('[data-nav-group]')){
     const active=group.dataset.navGroup===current
@@ -406,6 +411,7 @@ function dateButtons(){
   $('ps-today').onclick=()=>choose(zagrebToday())
   input.addEventListener('change',()=>{
     failedDay=null
+    if(activeView==='performance'&&current==='training-status')statusPanel.open(input.value,null)
     updateVo2()
     syncDate()
     request?.abort()
@@ -462,7 +468,7 @@ window.addEventListener('pagehide',e=>{
 })
 
 window.addEventListener('dashboard:navigation',navigate,true)
-window.addEventListener('analytics:dashboard',e=>{failedDay=null;updateVo2(e.detail);update(e.detail)})
+window.addEventListener('analytics:dashboard',e=>{failedDay=null;statusPanel.publish(e.detail);updateVo2(e.detail);update(e.detail)})
 window.addEventListener('dashboard:scroll-activity',()=>{
   if(current!=='activity-details'&&activeView==='performance')nav.querySelector('[href="#activity-details"]')?.click()
 })

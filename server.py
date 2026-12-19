@@ -811,6 +811,13 @@ def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict
                 available = sum(normalized.get(key) is not None for key in (
                     "trainingStatus", "loadFocus", "runningTolerance", "enduranceScore", "vo2Max"
                 ))
+                if available and normalized.get("trainingStatus"):
+                    from studio_analytics.status_history import observe
+                    try:
+                        observe(ARCHIVE_PATH, target, normalized["trainingStatus"], iso_today())
+                    except (OSError, ValueError):
+                        # An unavailable journal must never break current Training Status.
+                        logging.getLogger(__name__).warning("Training status history could not be updated")
                 if not available:
                     return {"ok": False, "message": "Garmin Connect nije vratio napredne metrike za odabrani datum."}
                 partial = available < 5 or bool(errors)

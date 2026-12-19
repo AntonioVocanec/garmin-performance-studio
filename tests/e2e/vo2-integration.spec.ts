@@ -21,7 +21,7 @@ for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
   await expect(root.locator('.vo-value')).toContainText('59,6')
   await expect(root.locator('.vo-change')).toContainText('+3,8')
   await expect(root).toContainText('3/90')
-  await expect(page.locator('.quick-nav [data-ps-dest]')).toHaveCount(15)
+  await expect(page.locator('.quick-nav [data-ps-dest]')).toHaveCount(16)
   await expect(page.locator('#garmin-vo2max-chart')).toHaveCount(0)
   const day=await page.locator('#date').inputValue()
   await root.getByRole('button',{name:'7 dana'}).click()

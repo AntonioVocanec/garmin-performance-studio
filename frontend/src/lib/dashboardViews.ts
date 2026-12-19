@@ -75,6 +75,7 @@ const views: Array<{
       { id: "gear-overview", label: "Oprema" },
       { id: "activity-details", label: "Aktivnosti", items: ["gear-activity-disclosure"] },
       { id: "run-analysis", label: "Analiza trčanja" },
+      { id: "training-status", label: "Training Status" },
       { id: "vo2-max", label: "VO₂ Max" },
       { id: "running-economy", label: "Running Economy" },
       { id: "hill-score", label: "Hill Score" },
@@ -734,7 +735,7 @@ export function initializeDashboardViews(): void {
   // The graph and date tabs can be in use before deferred dashboard charts finish.
   document.getElementById('training-load')?.addEventListener('pointerdown', noteUserScroll, {passive:true});
   // A late dashboard refresh must not pull the form away between press and release.
-  for (const id of ["my-performance-root", "run-analysis-root", "vo2-max-root", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams"]) {
+  for (const id of ["my-performance-root", "run-analysis-root", "training-status-root", "vo2-max-root", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams"]) {
     const report = document.getElementById(id);
     report?.addEventListener("pointerdown", noteUserScroll, {passive:true});
     report?.addEventListener("focusin", noteUserScroll);

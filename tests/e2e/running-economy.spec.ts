@@ -170,7 +170,7 @@ for (const width of [390,1366]) test('Running Economy opens in Trening & Load an
   const date=await page.locator('#date').inputValue();
   await openTools();
   const economy=navigation.locator('a[href="#running-economy"]');
-  await expect(navigation.locator('a[href="#run-analysis"] + a[href="#vo2-max"] + a[href="#running-economy"]')).toHaveText('Running Economy');
+  await expect(navigation.locator('a[href="#run-analysis"] + a[href="#training-status"] + a[href="#vo2-max"] + a[href="#running-economy"]')).toHaveText('Running Economy');
   await expect(economy).toHaveAttribute('aria-current',mobile?'page':'location');
   for(const [id,name] of [['run-analysis','Analiza trčanja'],['vo2-max','VO₂ Max'],['running-economy','Running Economy']]){
     if(id!=='run-analysis') await openTools();
