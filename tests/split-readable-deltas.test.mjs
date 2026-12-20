@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {splitDelta,pairedWork} from '../frontend/src/lib/splitDelta.ts'
+import {splitDelta,splitDeltaSummary,splitMetricReadings,pairedWork} from '../frontend/src/lib/splitDelta.ts'
 test('faster and lower readings use correct sign and units, independently',()=>{
  assert.deepEqual(splitDelta({pace:282,pulse:140},{pace:300,pulse:142}),{
    pace:'A je 18 s/km brži od B',pulse:'A ima 2 bpm niži prosječni puls od B'})
@@ -24,4 +24,13 @@ test('work pairing requires validated sequence, corroborated distance and compar
  assert.equal(pairedWork([lap('active',400,285)],[lap('active',400,295)],true),'structure')
  assert.equal(pairedWork([lap('active',400,285)],[lap()],true),'structure')
  assert.equal(pairedWork([lap('active',NaN)],[lap()],true),'structure')
+})
+
+test('compact card summary reuses signs, validity, ties and reliability; a missing metric has no delta',()=>{
+ assert.deepEqual(splitDeltaSummary({pace:304,pulse:141},{pace:316,pulse:143}),{pace:'12 s/km brži',pulse:'2 otk/min niži'})
+ assert.deepEqual(splitDeltaSummary({pace:316,pulse:143},{pace:304,pulse:141}),{pace:'12 s/km sporiji',pulse:'2 otk/min viši'})
+ assert.deepEqual(splitDeltaSummary({pace:304,pulse:141},{pace:304,pulse:141}),{pace:'jednak',pulse:'jednak'})
+ assert.deepEqual(splitDeltaSummary({pace:299.98,pulse:100},{pace:300,pulse:null}),{pace:'manje od 0,1 s/km brži',pulse:null})
+ assert.deepEqual(splitDeltaSummary({pace:304,pulse:141},{pace:316,pulse:143},true),{pace:'12 s/km brži',pulse:'nepouzdan za usporedbu'})
+ assert.deepEqual(splitMetricReadings({pace:Infinity,pulse:0}),{pace:null,pulse:null})
 })

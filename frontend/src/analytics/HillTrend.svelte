@@ -1,10 +1,11 @@
 <script lang="ts">
   import { numberText } from '../lib/analyticsApi';
   import { metrics, dayLabel, trend, type Reading, type Metric } from './hill';
+  import '../training/chartDateSteps.css';
 
-  let { days, index, metric, onMetric, onSelect, onSpan, connectMissing=false }: {
+  let { days, index, metric, onMetric, onSelect, onSpan, annual=false, connectMissing=false }: {
     days: Reading[], index: number, metric: Metric,
-    connectMissing?:boolean, onMetric: (key: Metric) => void, onSelect: (date: string) => void, onSpan: (n: number) => void
+    annual?:boolean, connectMissing?:boolean, onMetric: (key: Metric) => void, onSelect: (date: string) => void, onSpan: (n: number) => void
   } = $props();
 
   const id = $props.id();
@@ -31,7 +32,7 @@
       <button class="hill-return" onclick={() => {onMetric('score'); heading.focus({preventScroll:true});}}>← Hill Score</button>
     {/if}
     <div class="hill-period" role="group" aria-label="Razdoblje">
-      {#each [7,28,90] as count}
+      {#each (annual?[7,28,90,365]:[7,28,90]) as count}
         <button aria-pressed={count===days.length} onclick={() => onSpan(count)}>{count} dana</button>
       {/each}
     </div>
@@ -107,13 +108,20 @@
       <p class="hill-history-note">Crta povezuje dostupna mjerenja; označeni dani između njih nemaju mjerenje.</p>
     {/if}
   {/if}
+  <div class="chart-date-steps" role="group" aria-label="Datum Hill Scorea">
+    <button class="chart-date-step" type="button" aria-label="Prethodni dan" disabled={index===0} onclick={() => onSelect(days[index-1].date)}>
+      <span aria-hidden="true">‹</span>
+    </button>
+    <p class="chart-date-readout" aria-live="polite" aria-atomic="true">
+      <time datetime={day.date}>{dayLabel(day.date,true)}</time>
+    </p>
+    <button class="chart-date-step" type="button" aria-label="Sljedeći dan" disabled={index===last} onclick={() => onSelect(days[index+1].date)}>
+      <span aria-hidden="true">›</span>
+    </button>
+  </div>
   <div class="hill-chart-footer">
     <span>{#if data.count<days.length}<span class="hill-key">Bez mjerenja · {days.length-data.count}</span>{/if}
       {#if metric !== 'score'}{data.count}/{days.length} dana s mjerenjem{/if}</span>
-    <div>
-      <button aria-label="Prethodni dan" disabled={index===0} onclick={() => onSelect(days[index-1].date)}>‹</button>
-      <button disabled={index===last} onclick={() => onSelect(days[last].date)}>Zadnji dan</button>
-      <button aria-label="Sljedeći dan" disabled={index===last} onclick={() => onSelect(days[index+1].date)}>›</button>
-    </div>
+    <button type="button" disabled={index===last} onclick={() => onSelect(days[last].date)}>Zadnji dan</button>
   </div>
 </div>

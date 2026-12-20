@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { requestJson } from '../lib/api';
+  import { zagrebToday, requestJson } from '../lib/api';
   import { viewIsActive } from '../lib/dashboardViews';
   import HillScore from './HillScore.svelte';
   import type { HillSnapshot } from './hillPersonal';
-  import { dayLabel } from './hill';
+  import { dayLabel, type Reading } from './hill';
 
   type Result = {
     snapshot: HillSnapshot|null, refreshing: boolean, stale: boolean, updated: string|null,
@@ -22,8 +22,25 @@
   const visible = () => !document.hidden && viewIsActive('performance') &&
     document.querySelector<HTMLDetailsElement>('#hill-score-panel')?.open;
 
+  let annual=$state.raw<{end:string,days:Reading[]}|null>(null);
+  const localOnly=$derived(!snapshot && !!annual);
+  const active=$derived(snapshot??(annual?{start:annual.days[275].date,end:annual.end,days:annual.days.slice(-90),activities:[]}:null));
+  let lastArchive='',archiveRequest:AbortController|undefined;
+  async function readYear(day:string){
+    if(lastArchive===day)return;
+    lastArchive=day;annual=null;archiveRequest?.abort();
+    const c=archiveRequest=new AbortController();
+    try{
+      const data=await requestJson<{contract:string,scope:string,initialized:boolean,end:string,days:Reading[]}>('/api/analytics/hill-history?day='+day,{signal:c.signal,cache:'no-store'});
+      const valid=(r:Reading,i:number)=>r?.date===new Date(Date.parse(day)-(364-i)*86400000).toISOString().slice(0,10)
+        && ['score','strength','endurance','vo2'].every(k=>{const v=r[k as keyof Reading];return v===null||(typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=(k==='vo2'?120:100));});
+      if(!c.signal.aborted && data.contract==='hill-dated-v1' &&data.scope==='account' &&data.initialized===true&&data.end===day
+          &&Array.isArray(data.days)&&data.days.length===365&&data.days.every(valid))annual={end:day,days:data.days};
+    }catch{ /* Missing/corrupt archive may never substitute a sample chart. */ }
+  }
   async function load(force=false) {
     if (!visible() || busy) return;
+    void readYear(snapshot?.end??zagrebToday());
     clearTimeout(timer);
     busy = true;
     const request = controller = new AbortController();
@@ -34,6 +51,7 @@
       if (result.snapshot && (!Array.isArray(result.snapshot.days) || !result.snapshot.end || !Array.isArray(result.snapshot.activities)))
         throw new Error('Invalid Hill Score response');
       if (result.snapshot && (!snapshot || result.updated !== report?.updated)) snapshot = result.snapshot;
+      if(result.snapshot)void readYear(result.snapshot.end);
       report = result;
       failed = false;
       wait = result.retryAfter;
@@ -63,7 +81,7 @@
       window.addEventListener(event,resume,{signal:events.signal});
     const countdown = window.setInterval(()=>{ if (wait>0) wait--; },1000);
     resume();
-    return ()=>{ events.abort(); stop(); clearInterval(countdown); };
+    return ()=>{ events.abort(); stop(); archiveRequest?.abort(); clearInterval(countdown); };
   });
 </script>
 
@@ -78,7 +96,7 @@
       <p>Osvježavam podatke…{#if report?.progress} Profili · {report.progress.done}/{report.progress.total}{/if}</p>
     {:else if report?.message || report?.stale}
       <p class="warning">{report.message ?? 'Osvježavanje je na čekanju.'} {snapshot?'Prikazujemo zadnje spremljene podatke.':''}</p>
-    {:else if !snapshot}
+    {:else if !active}
       <p>Hill Score još nije dostupan.</p>
     {:else}
       <p>Automatsko osvježavanje svakih 30 min</p>
@@ -89,8 +107,9 @@
     Osvježi Hill Score{!pending && wait>0 ? ' ('+wait+' s)' : ''}
   </button>
 </div>
-{#if snapshot}
-  <HillScore {snapshot} />
+{#if active}
+  {#if localOnly}<p>Prikazujem spremljenu povijest. Profili pojedinih aktivnosti nisu ucitani.</p>{/if}
+  <HillScore snapshot={active} archiveOnly={localOnly} yearHistory={annual?.end===active.end?annual.days:null}/>
 {/if}
 
 <style>

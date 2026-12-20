@@ -3,7 +3,7 @@ import {civil} from './nativePerformanceModel.js'
 
 // Only local Studio reads, exact archive end, a short memory-only lifetime.
 // A date change or closed widget must never redirect another consumer's selection.
-const cache=new Map(), pending=new Map(), ttl=60_000, limit=3
+const cache=new Map(), pending=new Map(), ttl=120_000, limit=3
 const valid=(day,value)=>civil(day)&&value?.ok===true&&value.date===day&&Array.isArray(value.activities)
 export function rememberChartArchive(day,log){
   if(!valid(day,log))return null

@@ -289,6 +289,26 @@
       <div id="vo2-max-root"></div>
     </details>
   </section>
+  <section class="section" id="endurance-score" aria-label="Endurance Score">
+    <article class="panel garmin-performance-card"><div class="panel-title"><h3>Endurance Score</h3><span class="badge" id="endurance-score-date">Garmin · 28 dana</span></div><div class="endurance-score-hero"><b id="endurance-score-value">—</b><span id="endurance-score-class">Garminova procjena izdržljivosti</span></div><div class="tolerance-stats"><div><b id="endurance-score-average">—</b><span>Prosjek · 28 dana</span></div><div><b id="endurance-score-maximum">—</b><span>Maksimum · 28 dana</span></div><div><b id="endurance-score-change">—</b><span>Promjena · 28 dana</span></div></div><div id="endurance-score-chart" class="chart-wrap endurance-chart"></div><div class="note" id="endurance-score-note">Prikazuje Garminov Endurance Score i njegov nedavni trend, bez dodatnog lokalnog bodovanja.</div></article>
+  </section>
+  <section class="section" id="running-tolerance" aria-label="Running Tolerance">
+    <article class="panel garmin-performance-card"><div class="panel-title"><h3>Running Tolerance</h3><span class="badge" id="running-tolerance-feedback">Garmin · 28 dana</span></div><div class="tolerance-headline"><b id="running-tolerance-load">—</b><span>akutni impact load</span><b id="running-tolerance-usage">—</b></div><div class="tolerance-track" role="img" aria-label="Akutni impact load u odnosu na Running Tolerance"><i id="running-tolerance-fill"></i></div><div class="tolerance-stats"><div><b id="running-tolerance-limit">—</b><span>Tolerancija</span></div><div><b id="running-tolerance-distance">—</b><span>Akutna udaljenost</span></div><div><b id="running-tolerance-status">—</b><span>U odnosu na toleranciju</span></div></div><div id="running-tolerance-chart" class="chart-wrap tolerance-chart"></div><div class="note" id="running-tolerance-note">Impact load je biomehaničko opterećenje izraženo u km ekvivalentnog opterećenja; razlikuje se od Garmin activity loada.</div></article>
+  </section>
+  <section class="section" id="load-focus" aria-label="Load Focus">
+    <article class="panel garmin-performance-card" id="load-focus-tool">
+      <div class="panel-title"><h3>Load Focus</h3><span class="badge" id="garmin-load-focus-feedback">Garmin · 4 tjedna</span></div>
+      <p class="lf-date"></p>
+      <div class="lf-tabs" role="tablist" aria-label="Prikazi opterećenja">
+        <button id="lf-tab-focus" type="button" role="tab" data-lf-tab="focus" aria-controls="lf-panel-focus" aria-selected="true">Load Focus</button>
+        <button id="lf-tab-exercise" type="button" role="tab" data-lf-tab="exercise" aria-controls="lf-panel-exercise" aria-selected="false" tabindex="-1">Exercise Load</button>
+        <button id="lf-tab-training" type="button" role="tab" data-lf-tab="training" aria-controls="lf-panel-training" aria-selected="false" tabindex="-1">Training Load</button>
+      </div>
+      <div role="tabpanel" data-lf-panel="focus" id="lf-panel-focus" aria-labelledby="lf-tab-focus">Učitavam Garminov zapis…</div>
+      <div role="tabpanel" data-lf-panel="exercise" id="lf-panel-exercise" aria-labelledby="lf-tab-exercise" hidden></div>
+      <div role="tabpanel" data-lf-panel="training" id="lf-panel-training" aria-labelledby="lf-tab-training" hidden></div>
+    </article>
+  </section>
   <!-- ZAŠTIĆENO: Running Economy. Razvoj je pauziran. Izmjene koda i ponašanja
        dopuštene su samo u izvornom razgovoru za Running Economy (vidi RUNNING_ECONOMY.md).
        Drugi razgovori smiju samo premjestiti cijelu sekciju s ovom napomenom i
@@ -347,8 +367,73 @@
       <div id="pulse-ox-root"></div>
     </details>
   </section>
-  <section class="section" id="training-load"><article class="gps-progress" id="gps-activity-progress" aria-labelledby="activity-progress-title">
-                <h3 id="activity-progress-title" class="">Napredak aktivnosti</h3>
+  <section class="section" id="training-load">
+    <article id="ps-summary" aria-labelledby="training-load-summary-title">
+      <header class="load-summary-heading">
+        <div><p>Trening &amp; Load</p><h2 id="training-load-summary-title">Sažetak</h2></div>
+        <div class="load-summary-actions">
+          <button type="button" class="btn" id="training-load-expand" aria-expanded="false" aria-controls="training-load-analysis">Proširi</button>
+          <button type="button" class="btn" id="training-load-customize" aria-expanded="false" aria-controls="training-load-settings">Prilagodi</button>
+        </div>
+      </header>
+      <section id="training-load-settings" class="load-summary-settings" aria-labelledby="training-load-settings-title" hidden>
+        <h3 id="training-load-settings-title">Prilagodi Sažetak</h3>
+        <p>Odaberi što je vidljivo u ovoj kartici. Postavke ne mijenjaju Pregled.</p>
+        <div class="load-summary-settings-tabs" role="tablist" aria-label="Postavke Sažetka"></div>
+        <div id="training-load-options"></div>
+        <div class="load-summary-settings-actions">
+          <button type="button" data-load-pref-done class="btn">Gotovo</button>
+          <button type="button" data-load-pref-reset class="btn">Vrati zadano</button>
+        </div>
+      </section>
+      <div id="training-load-body" class="load-summary-body">
+        <div id="training-load-archive-marker" hidden></div>
+        <p class="load-summary-empty" id="training-load-empty" hidden>Svi su odjeljci skriveni. Odaberi Prilagodi da ih ponovno prikažeš.</p>
+        <section id="training-load-essentials" class="load-summary-block load-summary-essentials" data-load-visibility="week" aria-labelledby="training-load-essentials-title">
+          <div class="load-summary-block-head"><h3 id="training-load-essentials-title">Tvoj tjedan</h3><span class="badge">7 dana</span></div>
+          <div data-load-summary-slot="indicators"><p class="load-summary-placeholder">Učitavam tjedne pokazatelje…</p></div>
+        </section>
+        <section class="garmin-performance-card load-summary-status" id="training-load-status" data-load-visibility="status" aria-labelledby="training-load-status-title"><div class="load-summary-status-head"><h3 id="training-load-status-title">Training Status · Garmin</h3><b id="garmin-training-status">—</b><a class="training-card-detail" href="#training-status" aria-label="Detalji za Training Status">Detalji <span aria-hidden="true">→</span></a><span id="garmin-training-sport">Garminov status treninga</span><span id="garmin-training-status-date">Garmin · odabrani dan</span></div><div class="garmin-metric-stats"><div class="stat-box"><b id="garmin-acute-load">—</b><span>Akutni load</span></div><div class="stat-box"><b id="garmin-chronic-load">—</b><span>Kronični load</span></div><div class="stat-box"><b id="garmin-acwr">—</b><span>Garminov omjer</span></div><div class="stat-box"><b id="garmin-chronic-range">—</b><span>Garminov optimalni kronični raspon</span></div></div><div class="note" id="garmin-training-status-note">Podatak dolazi iz Garmin Connect Training Statusa.</div></section>
+        <section id="training-load-form" class="load-summary-block" aria-labelledby="training-load-form-title">
+          <div class="load-summary-block-head"><h3 id="training-load-form-title">Pokazatelji forme</h3><span class="badge">Izvedba</span></div>
+          <div class="load-summary-tools">
+            <article class="garmin-performance-card load-summary-tool" id="load-focus-summary" data-load-visibility="focus" aria-labelledby="lf-summary-title">
+      <div class="panel-title"><i class="load-summary-tool-icon" aria-hidden="true" data-load-tool-icon="focus"></i><h3 id="lf-summary-title">Load Focus</h3></div>
+      <p class="lf-summary-note" data-lf-summary-note>Učitavam Garminov zapis.</p>
+      <span class="badge" id="load-focus-summary-feedback" hidden></span>
+      <dl class="lf-summary-bands" data-lf-summary-bands></dl>
+      <a class="training-card-detail" href="#load-focus" aria-label="Detalji za Load Focus">Detalji <span aria-hidden="true">→</span></a>
+    </article>
+            <article class="garmin-performance-card load-summary-tool" id="running-tolerance-summary" data-load-visibility="tolerance">
+      <div class="panel-title"><i class="load-summary-tool-icon" aria-hidden="true" data-load-tool-icon="tolerance"></i><h3>Running Tolerance</h3></div>
+      <div class="tolerance-headline"><b id="running-tolerance-summary-usage">—</b><span id="running-tolerance-summary-status">Nema podataka</span></div>
+      <a class="training-card-detail" href="#running-tolerance" aria-label="Detalji za Running Tolerance">Detalji <span aria-hidden="true">→</span></a>
+    </article>
+            <article class="garmin-performance-card load-summary-tool" id="endurance-score-summary" data-load-visibility="endurance">
+      <div class="panel-title"><i class="load-summary-tool-icon" aria-hidden="true" data-load-tool-icon="endurance"></i><h3>Endurance Score</h3></div>
+      <div class="endurance-score-hero"><b id="endurance-score-summary-value">—</b><span id="endurance-score-summary-class">Garminova procjena izdržljivosti</span></div>
+      <a class="training-card-detail" href="#endurance-score" aria-label="Detalji za Endurance Score">Detalji <span aria-hidden="true">→</span></a>
+    </article>
+            <article class="garmin-performance-card load-summary-tool garmin-vo2max-card" id="training-load-vo2" data-load-visibility="vo2"><div class="panel-title"><i class="load-summary-tool-icon" aria-hidden="true" data-load-tool-icon="vo2"></i><h3>VO₂ max · trčanje</h3><span class="badge" id="garmin-vo2max-date">—</span></div>
+      <div class="garmin-vo2max-value"><b id="garmin-vo2max-value">—</b><span>ml/kg/min</span></div>
+      <a class="training-card-detail" href="#vo2-max" aria-label="Detalji za VO₂ Max">Detalji <span aria-hidden="true">→</span></a>
+    </article>
+          </div>
+        </section>
+        <section class="load-summary-block" id="training-load-analysis" aria-labelledby="training-load-analysis-title">
+          <h3 id="training-load-analysis-title">Volumen i opterećenje</h3>
+          <div class="load-summary-disclosures">
+          <details class="load-summary-disclosure" id="training-load-zones" data-load-visibility="zones" data-load-expandable>
+            <summary><span><strong>Vrijeme u HR zonama</strong><small>Trajanje, udjeli i aerobna baza.</small></span></summary>
+            <div class="load-summary-disclosure-body">
+              <article class="panel weekly-hr-zones"><div class="panel-title"><h3>Vrijeme u HR zonama</h3><span class="badge">7 dana</span></div><p id="zone-dominant" class="zone-dominant" hidden></p><div id="zone-bars" class="zone-list"><div class="quiet">Čekam zone aktivnosti.</div></div><aside class="zone-insight" id="zone-aerobic-insight" aria-labelledby="zone-aerobic-insight-label" hidden><strong id="zone-aerobic-insight-label">Aerobna baza</strong><p>Većina zabilježenog vremena bila je u zonama <span class="zone-insight-range">1–2</span>. Lagano trčanje pomaže graditi aerobnu bazu.</p></aside><div class="note" id="zone-note" hidden></div></article>
+            </div>
+          </details>
+          <details class="load-summary-disclosure" id="training-load-volume" data-load-visibility="volume" data-load-expandable>
+            <summary><span><strong>Napredak</strong><small>Vrijeme, udaljenost, uspon i aktivnosti po sportu.</small></span></summary>
+            <div class="load-summary-disclosure-body">
+              <article class="gps-progress" id="gps-activity-progress" aria-labelledby="weekly-volume-title">
+                <h3 id="weekly-volume-title" class="load-summary-sr-only">Napredak aktivnosti</h3>
                 <div class="gp-controls">
                   <div aria-live="polite">
                     <div class="gp-selected-week">Napredak</div>
@@ -364,7 +449,7 @@
                   <button type="button" data-progress-span="365" aria-pressed="false">365 dana</button>
                 </div>
                 <p class="gp-period">Zadnjih 90 dana · po tjednu</p>
-                <div id="activity-progress-chart"><p class="gp-empty">Učitavam arhivu aktivnosti.</p></div>
+                <div id="volume-chart"><p class="gp-empty">Učitavam arhivu aktivnosti.</p></div>
                 <p class="gp-comparison" aria-live="polite"></p>
                 <p class="gp-coverage"></p>
                 <p class="gp-foot"></p>
@@ -373,24 +458,24 @@
                   <p aria-live="polite"><strong class="gp-insight-value"></strong> <span class="gp-insight-compare"></span></p>
                   <p class="gp-insight-dates"></p>
                 </section>
-              </article><div class="section-head"><h2>Trening opterećenje</h2><span class="section-note">Trenutačno opterećenje, tolerancija i raspodjela intenziteta</span></div><div class="layout-3">
-    <article class="panel weekly-volume-panel" hidden><div class="panel-title"><h3 id="weekly-volume-title">Tjedna udaljenost</h3><span class="badge" id="weekly-volume-unit">km / tjedan</span></div><div class="chart-wrap" id="volume-chart"></div><div class="stats-grid"><div class="stat-box"><b id="weekly-volume-distance">—</b><span id="weekly-volume-distance-label">Udaljenost · zadnjih 7 dana</span></div><div class="stat-box"><b id="weekly-volume-change">—</b><span id="weekly-volume-change-label">Promjena prema prethodnom tjednu</span></div><div class="stat-box"><b id="weekly-volume-count">—</b><span id="weekly-volume-count-label">Aktivnosti · zadnjih 7 dana</span></div><div class="stat-box"><b id="weekly-volume-secondary">—</b><span id="weekly-volume-secondary-label">Trajanje aktivnosti · zadnjih 7 dana</span></div></div><div class="note" id="weekly-volume-note" hidden></div></article>
-    <article class="panel"><div class="panel-title"><h3>Opterećenje trčanja</h3><span class="badge">Garmin activity load</span></div><div class="ratio-wrap"><div class="ratio-ring" id="load-ring"><b id="load-ratio">—</b></div><div><div class="metric-value" style="font-size:16px;margin:0">Omjer opterećenja prema bazi</div><div class="ratio-caption">7 dana ÷ tjedni prosjek prethodna 3 tjedna</div></div></div><div class="kv-list"><div class="kv"><span>Opterećenje · 7 dana</span><b id="load-7">—</b></div><div class="kv"><span>Osobni nedavni tjedni prosjek</span><b id="load-base">—</b></div><div class="kv"><span>Prosjek · prethodna 4 tjedna</span><b id="load-base-28">—</b></div><div class="kv"><span>7d ÷ prethodna 4 tjedna</span><b id="load-ratio-28">—</b></div><div class="kv"><span>Aerobni Training Effect · zadnja aktivnost</span><b id="aerobic-effect">—</b></div><div class="kv"><span>Anaerobni Training Effect · zadnja aktivnost</span><b id="anaerobic-effect">—</b></div></div><div class="note">Omjeri koriste Garmin activity load i opisuju povijesnu usporedbu, ne Garmin Training Status ni model ozljede.</div></article>
-    <article class="panel"><div class="panel-title"><h3>Vrijeme u HR zonama</h3><span class="badge">7 dana</span></div><div id="zone-bars" class="zone-list"><div class="quiet">Čekam zone aktivnosti.</div></div><div class="note" id="zone-note">Zone su zbrojene iz sažetaka trčanja koje Garmin vraća.</div></article>
-  </div><div class="layout-2 training-balance-comparison">
-    <article class="panel sport-balance-panel"><div class="panel-title"><h3>Sportski miks · zadnjih 7 dana i prethodnih 7</h3><span class="badge" id="training-balance-coverage">—</span></div><div class="table-wrap"><table class="sport-balance-table"><thead><tr><th>Sport</th><th>Zadnjih 7 dana</th><th>Prethodnih 7 dana</th></tr></thead><tbody id="training-balance-rows"><tr><td colspan="3" class="quiet">Učitavam tjednu raspodjelu…</td></tr></tbody></table></div><div class="note" id="training-balance-note">Vrijednosti se zbrajaju iz aktivnosti; nedostajući Garminovi podaci ostaju prazni.</div></article>
-    <article class="panel hr-zone-comparison-panel"><div class="panel-title"><h3>Intenzitet trčanja · 4 tjedna prema prethodna 4</h3><span class="badge" id="hr-zone-comparison-coverage">—</span></div><p class="panel-sub">Udio ukupnog zabilježenog vremena u svakoj Garminovoj zoni pulsa.</p><div id="hr-zone-comparison-chart" class="chart-wrap"><div class="loading">Učitavam raspodjelu intenziteta…</div></div><div class="note" id="hr-zone-comparison-note">Usporedba koristi samo trčanja s dostupnim Garminovim podacima o zonama.</div></article>
-  </div>
-  <div class="garmin-performance-grid" aria-label="Garminove napredne metrike treninga">
-    <article class="panel garmin-performance-card"><div class="panel-title"><h3>Training Status</h3><span class="badge" id="garmin-training-status-date">Garmin · odabrani dan</span></div><div class="garmin-status-hero"><b id="garmin-training-status">—</b><span id="garmin-training-sport">Garminov status treninga</span></div><div class="garmin-metric-stats"><div class="stat-box"><b id="garmin-acute-load">—</b><span>Akutni load</span></div><div class="stat-box"><b id="garmin-chronic-load">—</b><span>Kronični load</span></div><div class="stat-box"><b id="garmin-acwr">—</b><span>ACWR · Garmin</span></div><div class="stat-box"><b id="garmin-chronic-range">—</b><span>Garminov optimalni kronični raspon</span></div></div><div class="note" id="garmin-training-status-note">Podatak dolazi iz Garmin Connect Training Statusa.</div></article>
-    <article class="panel garmin-performance-card"><div class="panel-title"><h3>Load Focus</h3><span class="badge" id="garmin-load-focus-feedback">Garmin · 4 tjedna</span></div><div id="garmin-load-focus-bands" class="load-focus-bands"><div class="quiet">Load Focus još nije učitan.</div></div><div class="note">Crtica označava Garminov ciljni raspon; točka je trenutačni load.</div><div id="training-chronic-history"></div></article>
-    <article class="panel garmin-performance-card" id="running-tolerance"><div class="panel-title"><h3>Running Tolerance</h3><span class="badge" id="running-tolerance-feedback">Garmin · 28 dana</span></div><div class="tolerance-headline"><b id="running-tolerance-load">—</b><span>akutni impact load</span><b id="running-tolerance-usage">—</b></div><div class="tolerance-track" role="img" aria-label="Akutni impact load u odnosu na Running Tolerance"><i id="running-tolerance-fill"></i></div><div class="tolerance-stats"><div><b id="running-tolerance-limit">—</b><span>Tolerancija</span></div><div><b id="running-tolerance-distance">—</b><span>Akutna udaljenost</span></div><div><b id="running-tolerance-status">—</b><span>U odnosu na toleranciju</span></div></div><div id="running-tolerance-chart" class="chart-wrap tolerance-chart"></div><div class="note">Impact load je biomehaničko opterećenje izraženo u km ekvivalentnog opterećenja; razlikuje se od Garmin activity loada.</div></article>
-    <article class="panel garmin-performance-card" id="endurance-score"><div class="panel-title"><h3>Endurance Score</h3><span class="badge" id="endurance-score-date">Garmin · 28 dana</span></div><div class="endurance-score-hero"><b id="endurance-score-value">—</b><span id="endurance-score-class">Garminova procjena izdržljivosti</span></div><div class="tolerance-stats"><div><b id="endurance-score-average">—</b><span>Prosjek · 28 dana</span></div><div><b id="endurance-score-maximum">—</b><span>Maksimum · 28 dana</span></div><div><b id="endurance-score-change">—</b><span>Promjena u razdoblju</span></div></div><div id="endurance-score-chart" class="chart-wrap endurance-chart"></div><div class="note">Prikazuje Garminov Endurance Score i njegov nedavni trend, bez dodatnog lokalnog bodovanja.</div></article>
-    <article class="panel garmin-performance-card garmin-vo2max-card"><div class="panel-title"><h3>VO₂ max · trčanje</h3><span class="badge" id="garmin-vo2max-date">—</span></div>
-      <div class="garmin-vo2max-value"><b id="garmin-vo2max-value">—</b><span>ml/kg/min</span></div>
-      <a class="ps-link" href="#vo2-max">Detalji VO₂ Max</a>
+              </article><div class="layout-2 training-balance-comparison"><article class="panel sport-balance-panel"><div class="panel-title"><h3>Sportski miks · zadnjih 7 dana i prethodnih 7</h3><span class="badge" id="training-balance-coverage">—</span></div><div class="table-wrap"><table class="sport-balance-table"><thead><tr><th>Sport</th><th>Zadnjih 7 dana</th><th>Prethodnih 7 dana</th></tr></thead><tbody id="training-balance-rows"><tr><td colspan="3" class="quiet">Učitavam tjednu raspodjelu…</td></tr></tbody></table></div><div class="note" id="training-balance-note">Vrijednosti se zbrajaju iz aktivnosti; nedostajući Garminovi podaci ostaju prazni.</div></article><article class="panel hr-zone-comparison-panel"><div class="panel-title"><h3>Intenzitet trčanja · 4 tjedna prema prethodna 4</h3><span class="badge" id="hr-zone-comparison-coverage">—</span></div><p class="panel-sub">Udio ukupnog zabilježenog vremena u svakoj Garminovoj zoni pulsa.</p><div id="hr-zone-comparison-chart" class="chart-wrap"><div class="loading">Učitavam raspodjelu intenziteta…</div></div><div class="note" id="hr-zone-comparison-note">Usporedba koristi samo trčanja s dostupnim Garminovim podacima o zonama.</div></article></div>
+            </div>
+          </details>
+          <details class="load-summary-disclosure" id="training-load-ratios" data-load-visibility="ratios" data-load-expandable>
+            <summary><span><strong>Omjeri trčanja</strong><small>Opterećenje trčanja prema osobnoj tjednoj bazi.</small></span></summary>
+            <div class="load-summary-disclosure-body">
+              <div class="load-priority-grid"><article class="panel"><div class="panel-title"><h3>Opterećenje trčanja</h3><span class="badge">Garmin activity load</span></div><div class="ratio-wrap"><div class="ratio-ring" id="load-ring"><b id="load-ratio">—</b></div><div><div class="metric-value" style="font-size:16px;margin:0">Omjer opterećenja prema bazi</div><div class="ratio-caption">7 dana ÷ tjedni prosjek prethodna 3 tjedna</div></div></div><div class="kv-list"><div class="kv"><span>Opterećenje · 7 dana</span><b id="load-7">—</b></div><div class="kv"><span>Osobni nedavni tjedni prosjek</span><b id="load-base">—</b></div><div class="kv"><span>Prosjek · prethodna 4 tjedna</span><b id="load-base-28">—</b></div><div class="kv"><span>7d ÷ prethodna 4 tjedna</span><b id="load-ratio-28">—</b></div><div class="kv"><span>Aerobni Training Effect · zadnja aktivnost</span><b id="aerobic-effect">—</b></div><div class="kv"><span>Anaerobni Training Effect · zadnja aktivnost</span><b id="anaerobic-effect">—</b></div></div><div class="note">Omjeri koriste Garmin activity load i opisuju povijesnu usporedbu, ne Garmin Training Status ni model ozljede.</div></article></div>
+            </div>
+          </details>
+          </div>
+        </section>
+        <section class="load-summary-block" id="training-load-context" data-load-visibility="context" aria-labelledby="training-load-context-title">
+          <h3 id="training-load-context-title" class="load-summary-sr-only">Plan i aktivnosti</h3>
+          <div class="load-summary-context" data-load-summary-slot="context"></div>
+        </section>
+      </div>
     </article>
-  </div></section>
+  </section>
 
   <section class="section" id="training-patterns">
     <div class="section-head"><h2>Ritam i raspodjela treninga</h2><span class="section-note" id="training-pattern-note">Garmin aktivnosti · zadnjih 13 tjedana</span></div>
@@ -405,7 +490,7 @@
   <p class="quiet">Prati ukupni volumen i rezultate kroz vrijeme. Za tempo pri sličnom pulsu otvori <a href="#my-performance">Moju izvedbu</a>.</p>
     <article class="panel run-trends-panel"><div class="panel-title"><h3>Trend aktivnosti · zadnjih 90 dana prema 365-dnevnoj osnovi</h3><span class="badge">Garmin trčanja</span></div><div class="run-trend-grid"><div class="run-trend-stat"><span>Kilometri / tjedan</span><b id="run-trend-distance">—</b><small id="run-trend-distance-context">—</small></div><div class="run-trend-stat"><span>Trčanja / tjedan</span><b id="run-trend-frequency">—</b><small id="run-trend-frequency-context">—</small></div><div class="run-trend-stat"><span>Prosječni tempo</span><b id="run-trend-pace">—</b><small id="run-trend-pace-context">—</small></div></div><div class="note" id="run-trend-note">Trend se prikazuje uz dovoljnu povijest i potpun Garmin izvor.</div></article>
     <article class="panel performance-timeline-panel" id="performance-timeline">
-      <div class="panel-title"><div><h3>Trening kroz vrijeme</h3><span class="panel-sub" id="performance-timeline-context" aria-live="polite">Odaberi metriku za prikaz na vremenskoj crti.</span></div><span class="badge">Garmin · do 365 dana</span></div>
+      <div class="panel-title"><div><h3 id="performance-timeline-title">Trening kroz vrijeme</h3><span class="panel-sub" id="performance-timeline-context" aria-live="polite">Odaberi metriku za prikaz na vremenskoj crti.</span></div><span class="badge">Garmin · do 365 dana</span></div>
       <div class="timeline-window-switch" role="group" aria-label="Razdoblje treninga kroz vrijeme">
         <button type="button" data-performance-window="7" aria-pressed="true" aria-controls="performance-timeline-chart">7 dana</button>
         <button type="button" data-performance-window="28" aria-pressed="false" aria-controls="performance-timeline-chart">28 dana</button>
@@ -417,15 +502,23 @@
         <button type="button" data-performance-timeline="distance" aria-pressed="false">Kilometraža</button>
         <button type="button" data-performance-timeline="pace" aria-pressed="false">Tempo</button>
       </div>
+      <div class="chart-date-steps timeline-date-steps" id="performance-timeline-date-steps" role="group" aria-label="Datum na grafikonu Trening kroz vrijeme" hidden>
+        <button type="button" class="chart-date-step" data-timeline-step="-1" aria-controls="performance-timeline-chart" aria-label="Prethodni datum ili razdoblje"><span aria-hidden="true">‹</span></button>
+        <output class="chart-date-readout" aria-live="polite" aria-atomic="true"><span data-timeline-date><time data-timeline-start></time><span data-timeline-separator hidden> – </span><time data-timeline-end hidden></time></span><small data-timeline-value></small></output>
+        <button type="button" class="chart-date-step" data-timeline-step="1" aria-controls="performance-timeline-chart" aria-label="Sljedeći datum ili razdoblje"><span aria-hidden="true">›</span></button>
+      </div>
       <div id="performance-timeline-chart" class="chart-wrap"></div>
-      <p class="quiet" id="performance-timeline-note"></p>
-      <small class="trend-chart-hint">Pokazivač na grafovima prati isti datum. Fokusiraj graf pa koristi ←/→ za kretanje, Home/End za početak/kraj i Enter za otvaranje dana ili aktivnosti.</small>
+      <small class="trend-chart-hint">Strelice pregledavaju dan ili tjedan u ovom grafu, bez promjene datuma aplikacije.</small>
       <div class="trend-chart-legend" aria-label="Oznake u grafovima">
         <span><i class="activity"></i>Aktivnost</span><span><i class="event"></i>Događaj iz dnevnika</span><span><i class="record"></i>Osobni rekord</span>
       </div>
       <div class="stats-grid"><div class="stat-box"><b id="all-load-7">—</b><span>Load · sve aktivnosti / 7d</span></div><div class="stat-box"><b id="other-load-7">—</b><span>Load · ostali sportovi / 7d</span></div><div class="stat-box"><b id="other-count-7">—</b><span>Ostale aktivnosti / 7d</span></div><div class="stat-box"><b id="all-load-base">—</b><span>Tjedni prosjek · prethodna 3 tjedna</span></div></div>
       <div class="note" id="load-history-note">Garminov load prikazuje eksponencijalne prosjeke kroz 7 i 42 dana. Nije TSS ni Garmin Training Status. Klikni legendu za uključivanje ili isključivanje linija.</div>
     </article>
+    <details class="panel daily-training-data" id="daily-training-data">
+      <summary><span><strong>Dnevni podaci i CSV</strong><small>7, 28 ili 90 dana · Garminova mjerenja, zbroj aktivnosti i kilometri trčanja.</small></span></summary>
+      <div class="daily-training-data-body" data-load-summary-slot="chart"><p class="load-summary-placeholder">Učitavam trend…</p></div>
+    </details>
     <article class="panel performance-dynamics"><div class="panel-title"><h3>Trčanje: posljednja 4 tjedna i 4 tjedna prije toga</h3><span class="badge">Samo Garmin trčanja</span></div><div class="table-wrap"><table><thead><tr><th>Metrika</th><th><span>Posljednja 4 tjedna</span><small class="period-range"><span class="period-dates" id="performance-current-range-date">—</span><span class="period-count" id="performance-current-range-count">—</span></small></th><th><span>4 tjedna prije toga</span><small class="period-range"><span class="period-dates" id="performance-previous-range-date">—</span><span class="period-count" id="performance-previous-range-count">—</span></small></th></tr></thead><tbody id="performance-dynamics"><tr><td colspan="3" class="quiet">Učitavam…</td></tr></tbody></table></div><div class="note" id="performance-dynamics-note">Uspoređuju se Garminova trčanja iz posljednja 4 tjedna i 4 tjedna prije njih. Broj trčanja uz naslov pokazuje koliko je aktivnosti uključeno.</div></article>
   </section>
   <section class="section" id="garmin-performance-profile">

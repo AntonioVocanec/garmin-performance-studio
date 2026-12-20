@@ -1,0 +1,8 @@
+.chart-date-steps{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:7px;margin:9px 0;min-width:0}
+.chart-date-steps[hidden]{display:none}
+.chart-date-step{display:inline-grid;place-items:center;box-sizing:border-box;min-width:44px;min-height:44px;width:44px;border:1px solid var(--ps-line,#385563);border-radius:9px;background:var(--ps-surface,#132b35);color:var(--ps-text,#e3f0f3);font-size:1.55rem;line-height:1;font-family:inherit}
+.chart-date-step:disabled{opacity:.42;cursor:default}
+.chart-date-step:focus-visible{outline:2px solid #85deff;outline-offset:2px}
+.chart-date-readout{text-align:center;min-width:0;overflow-wrap:anywhere;line-height:1.27;margin:0;color:var(--ps-muted,#adbfca);font-size:var(--text-caption,.81rem);font-variant-numeric:tabular-nums}
+.chart-date-readout time{display:block;color:var(--ps-text,#e3f0f3);font-weight:680}
+.chart-date-readout strong{display:block;color:inherit;font-weight:600;margin-top:3px}

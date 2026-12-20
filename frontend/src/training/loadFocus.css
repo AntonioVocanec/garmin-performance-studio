@@ -1,0 +1,126 @@
+#dashboard-view-performance #load-focus-tool {
+  min-width:0;padding:clamp(14px,2.4vw,25px);
+  container:load-focus / inline-size;
+}
+#load-focus-tool .panel-title {gap:8px;align-items:flex-start}
+#load-focus-tool > .panel-title > #garmin-load-focus-feedback,
+#load-focus-summary > #load-focus-summary-feedback {
+  min-inline-size:0;
+  justify-content:center;
+  text-align:center;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-wrap:balance;
+}
+#load-focus-summary > #load-focus-summary-feedback {
+  max-inline-size:100%;
+  margin:.28rem 0 .18rem;
+  color:#d5e8e4;
+}
+#load-focus-summary > #load-focus-summary-feedback[hidden] {display:none!important}
+#load-focus-summary .lf-summary-note {margin:.28rem 0 .34rem;color:var(--muted);font-size:var(--text-caption)}
+#load-focus-summary .lf-summary-bands {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:.45rem 0 .15rem;
+}
+#load-focus-summary .lf-summary-bands > div {
+  display:grid;grid-template-rows:minmax(2.6em,auto) auto auto;gap:.12rem;
+  min-inline-size:0;padding:6px;border:1px solid #334951;border-radius:8px;
+  background:#14252c;font-size:var(--text-caption);line-height:1.28;overflow-wrap:anywhere;
+}
+#load-focus-summary dt {color:#b4c7cd}
+#load-focus-summary dd {margin:0;color:#dcebea}
+#load-focus-summary .lf-summary-value {font-size:var(--text-detail);font-weight:750;color:#e3fbf5;font-variant-numeric:tabular-nums}
+#load-focus-summary .lf-summary-range {color:#b4c7cd}
+/* Apply category identity to the labels only; target state retains its own colors. */
+:is(#load-focus-tool,#load-focus-summary) :is([data-lf-summary-bucket=aerobicLow],.load-focus-band[data-key=aerobicLow],[data-lf-tone=aerobicLow]) {
+  --lf-category-ink:var(--chart-blue,#78bce8);
+}
+:is(#load-focus-tool,#load-focus-summary) :is([data-lf-summary-bucket=aerobicHigh],.load-focus-band[data-key=aerobicHigh],[data-lf-tone=aerobicHigh]) {
+  --lf-category-ink:#ffaf64;
+}
+:is(#load-focus-tool,#load-focus-summary) :is([data-lf-summary-bucket=anaerobic],.load-focus-band[data-key=anaerobic],[data-lf-tone=anaerobic]) {
+  --lf-category-ink:var(--chart-violet,#b9a2fa);
+}
+#load-focus-summary [data-lf-summary-bucket] > dt,
+#load-focus-tool .load-focus-band-head > b,
+#load-focus-summary > #load-focus-summary-feedback[data-lf-tone],
+#load-focus-tool > .panel-title > #garmin-load-focus-feedback[data-lf-tone] {
+  color:var(--lf-category-ink);
+}
+#load-focus-tool h3 {font-size:clamp(1.05rem,2vw,1.35rem);line-height:1.28;margin:0}
+#load-focus-tool h4 {font-size:clamp(.95rem,2vw,1.12rem);line-height:1.35;margin:0 0 .45rem}
+#load-focus-tool .lf-date {font-size:.83rem;color:#b1c9ce;margin:.28rem 0 .85rem}
+#load-focus-tool .lf-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;border:1px solid #40565f;background:#102027;border-radius:13px;margin:0 0 16px}
+#load-focus-tool .lf-tabs button {min-width:0;min-height:44px;background:transparent;color:#d0e0e3;padding:6px;border:0;border-radius:9px;font:inherit;font-size:.86rem;font-weight:650;line-height:1.2;overflow-wrap:normal}
+#load-focus-tool .lf-tabs button[aria-selected=true] {color:#0d2226;background:#8be3cd}
+#load-focus-tool :is(button,select,[role=slider]):focus-visible {outline:2px solid #fbfff8;outline-offset:3px}
+#load-focus-tool [role=tabpanel][hidden],#load-focus-tool .badge[hidden] {display:none!important}
+#load-focus-tool .lf-note {color:#b4c7cd;font-size:.86rem;line-height:1.45;margin:.45rem 0}
+#load-focus-tool .lf-covered {font-size:.84rem;margin:.5rem 0;color:#dcebea}
+#load-focus-tool .load-focus-bands {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:.8rem 0}
+#load-focus-tool .load-focus-band {min-width:0;display:grid;align-content:space-between;gap:12px;padding:12px;border:1px solid #334951;border-radius:11px;background:#14252c}
+#load-focus-tool .load-focus-band-head,#load-focus-tool .load-focus-band-foot {gap:6px;flex-wrap:wrap}
+#load-focus-tool .load-focus-band-head strong {font-variant-numeric:tabular-nums;color:#e3fbf5;font-weight:750}
+#load-focus-tool .load-focus-band[data-state=unknown] .load-focus-marker {background:#9eafb5;box-shadow:none}
+#load-focus-tool .load-focus-band-foot em {font-weight:680}
+#load-focus-tool .load-focus-track {margin:3px 4px;box-sizing:border-box}
+#load-focus-tool .load-focus-target {min-width:1px}
+#load-focus-tool .lf-legend {display:flex;align-items:center;gap:7px;margin:.5rem 0;font-size:.83rem;color:#dcebea}
+#load-focus-tool .lf-legend i {flex:0 0 9px;height:9px;border-radius:50%}
+#load-focus-tool .lf-day-picker {display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:.8rem 0;font-size:.9rem;font-weight:650;color:#dcebea}
+#load-focus-tool .lf-day-picker select {max-width:100%;min-height:44px;padding:6px 12px;color:#e9f4f3;background:#152830;border:1px solid #47616b;border-radius:9px;font:inherit}
+#load-focus-tool .lf-activities ul {list-style:none;padding:0;margin:0}
+#load-focus-tool .lf-activities li {display:flex;align-items:start;gap:8px;justify-content:space-between;padding:8px 0;border-top:1px solid #354951;font-size:.88rem}
+#load-focus-tool .lf-activities li span {overflow-wrap:anywhere;min-width:0}
+#load-focus-tool .lf-activities li b {flex:none;font-variant-numeric:tabular-nums;color:#ace4d5}
+#load-focus-tool .lf-training {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#load-focus-tool .lf-training > section {min-width:0;border:1px solid #334951;background:#14252c;border-radius:11px;padding:12px}
+#load-focus-tool [data-range-state] {border-left:2px solid #799098;padding-left:9px}
+@container load-focus (max-width:620px) {
+  #load-focus-tool .load-focus-bands,#load-focus-tool .lf-training {grid-template-columns:minmax(0,1fr)}
+}
+@container load-focus (max-width:315px) {
+  #load-focus-tool .lf-tabs button {font-size:.77rem;padding-inline:3px}
+  #load-focus-tool .lf-training > section {padding:8px}
+}
+
+#load-focus-tool .lf-estimate {
+  min-width:0;margin:.65rem 0 .45rem;padding:.68rem .72rem;
+  background:#162b29;border:1px solid #36564d;border-inline-start:3px solid #79d69c;border-radius:9px;
+}
+#load-focus-tool .lf-estimate[data-range-state=unavailable] {border-inline-start-color:#799098}
+#load-focus-tool .lf-estimate .lf-band-legend {margin:0;color:#e4faeb;font-size:.88rem}
+#load-focus-tool .lf-band-legend i {flex-basis:19px;height:7px;border-radius:2px;background:#47805a;border:1px dashed #66d888}
+#load-focus-tool .lf-estimate-source {margin:.28rem 0 0;color:#bedbd0;font-size:.78rem;line-height:1.35}
+#load-focus-tool .lf-estimate-summary {display:flex;align-items:baseline;gap:.26rem .55rem;flex-wrap:wrap;line-height:1.4;margin:.48rem 0 0;color:#d7e9e1;font-size:.82rem}
+#load-focus-tool .lf-estimate-summary strong {color:#ebf9ee;font-variant-numeric:tabular-nums}
+#load-focus-tool .lf-band-position {font-size:.77rem}
+#load-focus-tool .lf-estimate-day {color:#b4d2c2;font-size:.76rem;flex-basis:100%}
+#load-focus-tool .lf-estimate .lf-band-coverage {font-size:.77rem;margin:.5rem 0 0}
+#load-focus-tool .tl-range-tip-note {display:block;margin-top:.25em;color:#bedbd0;line-height:1.35}
+@container load-focus (max-width:315px) {
+  #load-focus-tool .lf-estimate {padding:.57rem .55rem}
+}
+
+
+#load-focus-tool .lf-focus-explanation {border:1px solid #3c5760;border-inline-start:3px solid #8ccfca;border-radius:9px;
+  padding:.65rem .75rem;margin:.75rem 0;background:#172a31;color:#dbeaec;font-size:.84rem;line-height:1.45}
+#load-focus-tool .lf-focus-explanation p {margin:.3rem 0}
+#load-focus-tool .lf-focus-explanation strong {color:#eefaf8}
+#load-focus-tool .lf-focus-explanation .lf-focus-explanation-source {margin:0 0 .45rem;font-size:.74rem;letter-spacing:.025em;color:#aed1d1}
+
+
+#load-focus-tool .lf-periods {
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;
+  margin:.45rem 0 .7rem;
+}
+#load-focus-tool .lf-periods button {
+  min-width:0;min-height:44px;padding:.35rem .15rem;font-size:clamp(.65rem,2.7vw,.85rem);
+  line-height:1.13;white-space:normal;
+}
+#load-focus-tool .lf-periods button[aria-pressed=true] {
+  background:#8be3cd;border-color:#8be3cd;color:#0d2226;
+}
+
+#load-focus-tool .lf-activities summary {cursor:pointer;color:var(--ps-muted,#adbfca);padding:8px 0;font-size:.86rem}
+#load-focus-tool .lf-focus-day {margin-top:4px;max-width:100%;white-space:normal;text-align:start}

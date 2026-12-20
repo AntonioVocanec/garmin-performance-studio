@@ -60,7 +60,7 @@ for (const width of [390,1366]) test('timeline paints independent load fills wit
   await expect.poll(()=>page.evaluate(()=>Array.from((window as any).__timelinePaints))).toEqual(expect.arrayContaining(['#79bbf6 0.100','#b9a2fa 0.090']))
   // Each fill uses one path between measured endpoints, even with a null day in the middle.
   await expect.poll(()=>page.evaluate(()=>Array.from((window as any).__timelineSubpaths))).toEqual([1])
-  await expect(timeline.locator('#performance-timeline-note')).toContainText('Za prazne dane nema vrijednosti')
+  await expect(page.locator('#load-history-note')).toContainText('Za prazne dane nema vrijednosti')
   const table=timeline.locator('[data-chart-inspector-for=performance-timeline-chart]')
   await table.locator('summary').click()
   expect(await table.locator('thead th').allTextContents()).toEqual(expect.arrayContaining([

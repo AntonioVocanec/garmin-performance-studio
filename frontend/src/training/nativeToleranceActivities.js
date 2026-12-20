@@ -104,5 +104,5 @@ export function createToleranceRunChooser(host,{read,kind,start,open,peek}){
       if(pending===controller){pending=null;render()}
     }
   }
-  return {pick,clear,restrict:days=>{if(picked&&!days.has(picked))clear()}}
+  return {pick,clear,isShowing:day=>picked===day,restrict:days=>{if(picked&&!days.has(picked))clear()}}
 }

@@ -1,12 +1,12 @@
-import {renderProgress} from './progress.js'
+import {readChartArchive} from './chartDayArchive.js'
 import './training.css'
 import {statusPanel} from './statusPanel.js'
-import {readChartArchive} from './chartDayArchive.js'
 import {nativePerformanceRanges} from './nativePerformanceRanges.js'
-import {renderChronicHistory} from './acuteHistory.js'
-import {rememberEconomyRest} from '../economy/restTrend'
+import {loadFocusPanel} from './loadFocus.js'
 import {enhance} from './coverage.js'
-import {renderSummary,planLabel,planState} from './summary.js'
+import {rememberEconomyRest} from '../economy/restTrend'
+import {renderSummary,clearSummary,planLabel,planState} from './summary.js'
+import {loadSummaryPortal} from './loadSummaryPortal.js'
 import {icon,fmt,weekday,num,time,esc,download} from './ui.js'
 import {selectedRun} from '../lib/selectedRun'
 import {analytics, dashboardSnapshot, shift} from '../lib/analyticsApi'
@@ -22,6 +22,9 @@ const tools = {
   'run-analysis':['route'],
   'training-status':['trend'],
   'vo2-max':['target'],
+  'endurance-score':['gauge'],
+  'running-tolerance':['activity'],
+  'load-focus':['chart'],
   'running-economy':['bolt'],
   'hill-score':['mountain'],
   'my-performance':['gauge'],
@@ -34,9 +37,9 @@ const tools = {
 }
 const compact = matchMedia('(max-width:1040px)')
 let current='training-load', initialized=false, ctx, request, week=0, page=0, activeId
-let activeView, nav, weekRequest, enduranceFocus=false
-const usesLog = () => activeView==='performance' && !(current==='training-load' && enduranceFocus) &&
-  ['training-load','performance-plan','activity-details','training-trends'].includes(current)
+let activeView, nav, weekRequest
+const usesLog = () => activeView==='performance' &&
+  ['training-load','performance-plan','activity-details','training-trends','load-focus'].includes(current)
 
 const div=(id,html='')=>{const el=document.createElement('div');el.id=id;el.innerHTML=html;return el}
 const repaint=()=>requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')))
@@ -107,12 +110,9 @@ function createLayout(){
     if(event.isTrusted)placeNavigation()
   })
   dateButtons()
-  const load=$('training-load')
-  const box=div('ps-summary','Pripremam sažetak…')
-  load.prepend(box)
-  segments(load,[['summary','Sažetak',[box,$('gps-activity-progress')]],['ratios','Omjeri',[load.querySelector('.load-priority-grid')]],
-    ['volume','Volumen i zone',[...load.querySelectorAll(':scope > .layout-2')]],
-    ['fitness','Forma',[load.querySelector('.garmin-performance-grid')]]])
+  loadFocusPanel.mount($('load-focus-tool'),$('load-focus-summary'))
+  loadFocusPanel.selectDay($('date').value)
+  loadSummaryPortal.mount()
   const plan=$('performance-plan'), agenda=div('ps-agenda')
   plan.prepend(agenda)
   segments(plan,[['week','Raspored',[agenda]],['calendar','Kalendar i ritam',[$('training-patterns')]],['archive','Plan i izvedba',[$('plan-and-execution')]]])
@@ -179,9 +179,12 @@ function placeNavigation(){
 
 function navigate({detail:{view,hash}}){
   const entering=activeView!=='performance'
-  enduranceFocus=view==='performance' && ['#endurance-score','#endurance-score-chart'].includes(hash)
   activeView=view
-  if(view!=='performance'){statusPanel.close();nativePerformanceRanges.close()}
+  if(view!=='performance'){
+    statusPanel.close()
+    nativePerformanceRanges.close()
+    loadFocusPanel.checkRatioVisibility()
+  }
   document.body.dataset.ps=view
   if(view==='performance'&&!initialized)createLayout()
   if(!initialized)return
@@ -200,7 +203,7 @@ function navigate({detail:{view,hash}}){
   if(current==='training-status')statusPanel.open($('date').value,dashboardSnapshot)
   else statusPanel.close()
   if(current==='vo2-max')openVo2()
-  nativePerformanceRanges.open(current==='training-load'?(enduranceFocus?'endurance-score':'running-tolerance'):null,$('date').value)
+  if(current==='training-load')loadSummaryPortal.revealFragment(id)
   for(const group of $('dashboard-view-performance').querySelectorAll('[data-nav-group]')){
     const active=group.dataset.navGroup===current
     group.hidden=!active
@@ -211,17 +214,16 @@ function navigate({detail:{view,hash}}){
     const outer=group.querySelector(':scope > details,:scope > section > details.panel')
     if(outer)outer.open=active
   }
-  if(['running-tolerance','running-tolerance-chart'].includes(id))parts.get('training-load')('ratios')
-  if(['gps-activity-progress','activity-progress-chart'].includes(id))parts.get('training-load')('summary')
-  if(['endurance-score','endurance-score-chart'].includes(id))parts.get('training-load')('fitness')
-  if(id==='training-chronic-history')parts.get('training-load')('fitness')
+  nativePerformanceRanges.open(current,$('date').value)
+  if(current==='load-focus')loadFocusPanel.openFragment(id)
   if(['plan-and-execution','training-patterns'].includes(id))parts.get('performance-plan')(id==='training-patterns'?'calendar':'archive')
   if(['weekly-plan-disclosure','weekly-review'].includes(id))parts.get('training-trends')('weekly')
-  if(['performance-trends-disclosure','performance-trends','garmin-performance-profile','performance-timeline'].includes(id))parts.get('training-trends')('progress')
+  if(['performance-trends-disclosure','performance-trends','garmin-performance-profile','performance-timeline','daily-training-data'].includes(id))parts.get('training-trends')('progress')
   for(const a of $('ps-tools').querySelectorAll('[data-ps-dest]')){
     if(a.dataset.psDest===current)a.setAttribute('aria-current','page')
     else a.removeAttribute('aria-current')
   }
+  loadFocusPanel.checkRatioVisibility()
   if(usesLog() && (entering || !ctx || ctx.payload!==dashboardSnapshot))update(dashboardSnapshot)
   repaint()
 }
@@ -287,7 +289,7 @@ function coverageStatus(state,payload){
   if(!state)return
   const error=state==='failure'
   for(const id of ['training-load','training-trends','performance-plan','activity-details']){
-    const host=$('ps-'+id+'-menu')||$('ps-archive')
+    const host=id==='training-load'?$('training-load-archive-marker'):$('ps-'+id+'-menu')||$('ps-archive')
     if(!host)continue
     const note=document.createElement('div')
     note.className='ps-verify'
@@ -351,17 +353,18 @@ async function openWeek(offset,planKey){
 }
 
 function resetLog(failed=false){
-  renderProgress(null,failed)
   ctx=null
   $('activity-details').classList.remove('has-log')
   $('ps-archive').hidden=true
-  for(const id of ['ps-summary','ps-agenda','ps-items'])$(id).replaceChildren()
+  clearSummary($('ps-summary'),failed)
+  for(const id of ['ps-agenda','ps-items'])$(id).replaceChildren()
 }
 
 let pending
 async function update(payload){
   if(!usesLog() || !payload?.date || payload.date!==$('date').value)return
   if(pending===payload && !request?.signal.aborted)return
+  loadFocusPanel.dashboard(payload)
   request?.abort()
   weekRequest?.abort()
   const controller=request=new AbortController()
@@ -385,13 +388,11 @@ async function update(payload){
       const start=shift(log.date,1-n)
       return [n,days.filter(d=>d>=start).length]
     }))
+    loadFocusPanel.history(payload.date,log)
     rememberEconomyRest(log,payload.date)
-    nativePerformanceRanges.publishLog(payload.date,log)
-    renderChronicHistory($('training-chronic-history'),payload.date,log,payload.normalized?.garminTraining?.trainingStatus)
     const selectedWeek=schedule(selected,log)
     ctx={...log,payload,windows,selectedWeek,schedule:selectedWeek}
     renderSummary($('ps-summary'),ctx)
-    renderProgress(ctx)
     if(week)void openWeek(week)
     else agenda()
     list()
@@ -401,7 +402,7 @@ async function update(payload){
   }catch(error){
     if(!matches())return
     resetLog(true)
-    renderChronicHistory($('training-chronic-history'),payload.date,null)
+    loadFocusPanel.history(payload.date,null)
     window.dispatchEvent(new CustomEvent('training:timeline-archive',{detail:{day:payload.date,log:null}}))
     coverageStatus('failure',payload)
   }finally{
@@ -411,7 +412,8 @@ async function update(payload){
 
 function syncDate(){
   const date=$('date').value
-  $('ps-today').disabled=date===zagrebToday()
+  const today=zagrebToday()
+  $('ps-today').disabled=date===today
   $('ps-next').disabled=!date||date>=zagrebToday()
   $('ps-prev').disabled=!date||date<='1900-01-01'
 }
@@ -430,13 +432,12 @@ function dateButtons(){
   $('ps-today').onclick=()=>choose(zagrebToday())
   let lastDay=input.value
   input.addEventListener('change',()=>{
-    // Do not cancel the active archive read if a date picker repeats the same selection.
     if(lastDay===input.value)return
     lastDay=input.value
     failedDay=null
+    loadFocusPanel.selectDay(input.value)
     if(activeView==='performance'&&current==='training-status')statusPanel.open(input.value,null)
-    if(activeView==='performance'&&current==='training-load')nativePerformanceRanges.open(enduranceFocus?'endurance-score':'running-tolerance',input.value)
-    renderChronicHistory($('training-chronic-history'),input.value,null)
+    if(activeView==='performance')nativePerformanceRanges.open(current,input.value)
     updateVo2()
     syncDate()
     request?.abort()
@@ -520,10 +521,6 @@ document.addEventListener('click',e=>{
       original.click()
       return
     }
-  }
-  if(d.psLoad){
-    parts.get('training-load')(d.psLoad)
-    document.querySelector('#ps-training-load-menu [aria-pressed=true]')?.focus()
   }
   if(el.closest('#ps-related')&&el.hash==='#running-comparison'&&activeId){
     const runs=(ctx?.activities||[]).filter(a=>a.isRun&&!a.isSauna)

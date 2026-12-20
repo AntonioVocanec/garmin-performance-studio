@@ -1,23 +1,22 @@
 import { icon, fmt, weekday, num, signed, esc, time, download } from './ui.js'
-import { plot, initPlots } from './plots.js'
+import { plot, initPlots, choosePlotIndex } from './plots.js'
+import { createChartDateSteps } from './chartDateSteps.js'
+import { renderProgress } from './progress.js'
+import { HISTORY_PERIODS, daysThrough, exerciseDays, validDay } from './loadFocusModel.js'
+import { addChronicBands } from './acuteChronicBand.js'
 
 const mint = '#87e8cb'
 const purple = '#c7b5ff'
-const statuses = {
-  PRODUCTIVE: 'Produktivan', MAINTAINING: 'Održavanje forme', RECOVERING: 'Oporavak',
-  STRAINED: 'Opterećen', UNPRODUCTIVE: 'Neproduktivan', DETRAINING: 'Pad forme',
-  OVERREACHING: 'Preopterećenje', PEAKING: 'Vrhunska forma'
-}
 const shift = (date, offset) => new Date(Date.parse(date) + offset * 86400000).toISOString().slice(0, 10)
 const days = (day, n) => Array.from({length: n}, (_, i) => shift(day, i+1-n))
 const dateOf = item => String(item?.date ?? '').slice(0, 10)
-const valid = date => /^\d{4}-\d\d-\d\d$/.test(date) && Number.isFinite(Date.parse(date))
+const valid = validDay
 const value = n => Number.isFinite(n) && n >= 0 ? n : null
 const total = values => values.every(Number.isFinite) ? values.reduce((a,b) => a+b, 0) : null
 const range = dates => `${fmt(dates[0])} – ${fmt(dates.at(-1))}`
 const dayTitle = date => `${weekday(date)}, ${fmt(date)} ${date.slice(0,4)}.`
 
-function measurements({ payload, activities = [], history = [], coverage }) {
+function measurements({ payload, activities = [], history = [], coverage = {}, chronicObservations = [] }) {
   const day = payload.date
   const activitiesByDay = new Map()
   const recent = activities.filter(a => valid(dateOf(a)) && dateOf(a) <= day && !a.isSauna)
@@ -32,7 +31,7 @@ function measurements({ payload, activities = [], history = [], coverage }) {
   const byDay = new Map()
   for (const s of [...history, status]) {
     if (!s) continue
-    const date = dateOf(s) || (s === status ? day : '')
+    const date = dateOf(s)
     if (valid(date) && date <= day) {
       const current = byDay.get(date)
       byDay.set(date, {
@@ -42,114 +41,120 @@ function measurements({ payload, activities = [], history = [], coverage }) {
       })
     }
   }
-  const rows = days(day, 90).map(date => {
+  const archiveDays=daysThrough(day,365)
+  const exerciseTotals=new Map(exerciseDays(day,{activities,coverage},365).map(r=>[r.date,r.total]))
+  const chronicByDay=new Map(addChronicBands(archiveDays.map(date=>({date})),chronicObservations)
+    .map(r=>[r.date,r.chronicLoad]))
+  const rows = archiveDays.map(date => {
     const items = activitiesByDay.get(date) || []
     // Archive coverage distinguishes confirmed rest days from an unverified day.
     const known = coverage[date] === true
     const meters = known ? total(items.filter(a => a.isRun).map(a => value(a.distanceMeters))) : null
     return {
       date, km: meters == null ? null : meters/1000,
+      runs: known ? items.filter(a => a.isRun).length : null,
       load: known ? total(items.map(a => value(a.trainingLoad))) : null,
-      acute: value(byDay.get(date)?.acuteLoad), chronic: value(byDay.get(date)?.chronicLoad)
+      measuredLoad:exerciseTotals.get(date)??null,
+      acute: value(byDay.get(date)?.acuteLoad), chronic: chronicByDay.get(date)??value(byDay.get(date)?.chronicLoad)
     }
   })
-  return {rows, recent, status: byDay.get(day)}
+  return {rows, recent}
 }
 
-function mountains() {
-  const ridge = (base, phase, color) => {
-    let path = 'M0 180'
-    for (let x = 0; x <= 420; x += 3) {
-      const y = base + 9*Math.sin(x/47+phase) + 10*Math.cos(x/27+phase) + 3*Math.cos(x/9)
-      path += `L${x} ${Math.round(y)}`
-    }
-    return `<path fill="${color}" d="${path}V180Z"/>`
-  }
-  return `<svg class="ps-mountains" viewBox="0 0 420 180" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-    <defs>
-      <linearGradient id="ps-sky" x2="1" y2=".6"><stop stop-color="#103637"/><stop offset=".6" stop-color="#277c7e"/><stop offset="1" stop-color="#89d6bc"/></linearGradient>
-      <linearGradient id="ps-shade"><stop stop-color="#10242e"/><stop offset=".44" stop-color="#10242e" stop-opacity=".93"/><stop offset=".9" stop-color="#10242e" stop-opacity=".12"/></linearGradient>
-    </defs>
-    <path fill="url(#ps-sky)" d="M0 0H420V180H0Z"/><circle fill="#ddf7b3" cx="354" cy="51" r="25"/>
-    <g fill="none" stroke="#dcffe4" opacity=".29"><circle cx="354" cy="51" r="34"/><circle cx="354" cy="51" r="44"/><circle cx="354" cy="51" r="56"/></g>
-    <path fill="#489797" d="M120 159L201 101L214 104 266 65 277 72 287 68 305 80 325 73 334 76 380 55 394 62 420 44V180H120Z"/>
-    <path fill="#94d3be" d="M260 74L266 65 277 72 287 68 305 80 290 74 283 80 270 72Z"/>
-    ${ridge(97,0,'#357d7f')}${ridge(113,1,'#226363')}${ridge(128,2,'#154b53')}${ridge(145,3,'#10373f')}
-    <path fill="url(#ps-shade)" d="M0 0H420V180H0Z"/>
-  </svg>`
+
+function weeklySpark(rows) {
+  const values=rows.slice(-7).map(row=>row.km)
+  if(values.filter(Number.isFinite).length<2)return ''
+  const max=Math.max(1,...values.filter(Number.isFinite))
+  const points=values.map((n,i)=>n==null?null:[5+i*28.3,36-30*n/max])
+  const path=[]
+  for(const [i,p] of points.entries())if(p)path.push((points[i-1]?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1))
+  const last=points.at(-1)
+  return '<svg class="load-summary-spark" viewBox="0 0 180 42" role="img" aria-label="Dnevni kilometri trčanja za zadnjih sedam dana">'+
+    '<path d="M4 37H176" class="week-baseline"/><path d="'+path.join(' ')+'" class="week-line"/>'+
+    (last?'<circle cx="'+last[0].toFixed(1)+'" cy="'+last[1].toFixed(1)+'" r="3.3"/>':'')+'</svg>'
 }
 
-function hero(status) {
-  const code = String(status?.feedback ?? '').split('_')[0].toUpperCase()
-  const label = statuses[code] || code || 'Bez statusa'
-  const ratio = value(status?.loadRatio)
-  const detail = ratio != null ? `Garminov omjer <b>${num(ratio,2)}</b>` :
-    value(status?.acuteLoad) != null ? `Akutno opterećenje <b>${num(status.acuteLoad)}</b>` : 'Nema mjerenja omjera'
-  return `<section class="ps-box ps-hero">${mountains()}
-    <span class="ps-label">${icon('mountain')} Garmin · Status treninga</span>
-    <h2>${esc(label)}</h2><span class="ps-detail">${detail}</span>
-    <button type="button" class="ps-link" data-ps-load="ratios">Omjeri trčanja ${icon('arrow',16)}</button>
-  </section>`
-}
-
-function indicator(rows, key) {
-  const km = key === 'km'
-  const digits = km ? 1 : 0
-  const current = rows.slice(-7).map(r => r[key])
-  const previous = rows.slice(-14,-7).map(r => r[key])
-  const a = total(current), b = total(previous)
-  const delta = b > 0 && a != null ? signed((a/b-1)*100) : ''
-  const max = Math.max(1,...current.filter(Number.isFinite))
-  const spark = current.map((v,i) => {
-    const h = Math.max(2, 40*v/max)
-    return `<rect x="${i*14}" y="${42-h}" width="9" height="${h}" rx="2" opacity="${v == null ? 0 : v ? 1 : .35}"/>`
-  }).join('')
-  return `<section class="ps-box ps-indicator ${km ? 'ps-km' : ''}">
-    <span class="ps-label">${icon(km ? 'run' : 'activity')} ${km ? 'Trčanje' : 'Opterećenje'} · 7 dana</span>
-    <div class="ps-flex"><strong>${num(a,digits)}${km && a != null ? ' <small>km</small>' : ''}</strong>
-      <svg viewBox="0 0 94 44" class="ps-spark" aria-hidden="true">${spark}</svg>
-    </div>
-    <span class="ps-detail">${a == null ? 'Nepotpuni zapisi u zadnjih 7 dana' :
-      b == null ? 'Nema potpune usporedbe' :
-      `${delta ? `<b>${delta}</b> · ` : ''}Prethodnih 7 dana <b>${num(b,digits)}${km ? ' km' : ''}</b>`}</span>
-    ${km?'':'<span class="ps-detail">Svi sportovi bez saune</span>'}
-    <button type="button" class="ps-link" data-ps-load="${km ? 'volume' : 'fitness'}">${km ? 'Volumen' : 'Forma'} ${icon('arrow',16)}</button>
-  </section>`
+function indicators(rows) {
+  const current=rows.slice(-7), previous=rows.slice(-14,-7)
+  const km=total(current.map(r=>r.km)), priorKm=total(previous.map(r=>r.km))
+  const load=total(current.map(r=>r.load)), priorLoad=total(previous.map(r=>r.load))
+  const count=total(current.map(r=>r.runs))
+  const change=priorKm>0&&km!=null?signed((km/priorKm-1)*100,1):null
+  const stat=(classes,label,value,decimals,unit,link)=>'<div class="ps-indicator '+classes+'"><span>'+label+'</span>'+
+    '<strong>'+num(value,decimals)+(unit&&value!=null?' <small>'+unit+'</small>':'')+'</strong>'+
+    (link?'<a class="load-summary-sr-only" href="'+link+'">Detalji: '+label+'</a>':'')+'</div>'
+  return '<div class="load-summary-week-recap"><div class="load-summary-indicators">'+
+    stat('ps-km','Pretrčano',km,1,'km','#training-load-volume')+
+    stat('ps-load','Opterećenje aktivnosti',load,0,'bod.','#lf-panel-exercise')+
+    stat('ps-runs','Trčanja',count,0,'','')+'</div>'+weeklySpark(rows)+'</div>'+
+    '<p class="load-summary-week-note">'+
+    (change?'<b>'+change+' kilometara</b> prema prethodnih sedam dana. ':km==null?
+      'Nema potpune potvrde kilometraže za svih sedam dana. ':'Nema potpune usporedbe kilometraže s prethodnih sedam dana. ')+
+    (load==null?'Zbroj opterećenja nije potpun. ':priorLoad!=null?'Prethodnih 7 dana: '+num(priorLoad)+' bod. ':'')+
+    'Opterećenje obuhvaća sve sportove bez saune.</p>'
 }
 
 function chartState(rows) {
   const garmin = [['acute','Akutno',mint], ['chronic','Kronično',purple]]
-    .filter(([key]) => rows.filter(row => row[key] != null).length >= 2)
+    .filter(([key]) => rows.some(row => row[key] != null))
   const note = garmin.length === 2 ? 'Garminov akutni i kronični load.' :
     garmin[0]?.[0] === 'acute' ? 'Garminov akutni load. Za kronični nema dovoljno mjerenja za trend.' :
     'Garminov kronični load. Za akutni nema dovoljno mjerenja za trend.'
   const modes = [
     ...(garmin.length ? [{key:'garmin', label:'Garmin', columns:garmin, note}] : []),
-    {key:'load', label:'Dnevni load', columns:[['load','Opterećenje',mint]],
+    {key:'load', label:'Dnevni load', columns:[['measuredLoad','Opterećenje',mint]],
       note:'Zbroj Garminovog opterećenja aktivnosti bez saune. Nula označava potvrđen dan bez opterećenja.'},
     {key:'km', label:'Trčanje', columns:[['km','Kilometri trčanja',purple]],
       note:'Ukupna udaljenost trčanja po danu. Nula označava potvrđen dan bez kilometara trčanja.'}
   ]
-  return {rows, modes, mode: modes[0], count: 28}
+  return {rows, modes, mode: modes[0], count: 7}
 }
 
-function graph({rows, mode, count}) {
+function graph({rows, mode, count, date}) {
   const period = rows.slice(-count)
   const series = mode.columns.map(([key,name,color]) => ({name,color,values:period.map(r => r[key])}))
   const garmin = mode.key === 'garmin'
   const km = mode.key === 'km'
-  const missing = period.filter(r => mode.columns.some(([k]) => r[k] == null)).length
-  const legend = series.map(s => `<span><i style="background:${s.color}"></i>${s.name} <b>${num(s.values.at(-1),km ? 1 : 0)}</b></span>`).join('')
-  return `<div class="ps-flex ps-legend" aria-live="polite">
-      <div><span>${fmt(period.at(-1).date)}</span>${legend}</div><span>${range(period.map(r => r.date))}</span>
+  const sourceCoverage=mode.columns.map(([key,label])=>label+': '+
+    period.filter(r=>r[key]!=null).length+' od '+period.length+' dana').join(' · ')
+  const legend = series.map(s => `<span><i style="background:${s.color}"></i>${s.name}</span>`).join('')
+  const selectedAt=period.findIndex(row=>row.date===date)
+  return `<div class="ps-flex ps-legend">
+      <div>${legend}</div><span>${range(period.map(r => r.date))}</span>
     </div>
     ${plot({id:'ps-history',labels:period.map(r => dayTitle(r.date)),axisLabels:period.map(r => fmt(r.date)),
-      series,kind:garmin?'line':'bar', digits:km?2:0, unit:km?'km':'',height:218})}
-    <p>${mode.note}${missing ? ` Bez potpunih podataka za ${missing} od ${count} dana.` : ''}</p>
+      series,kind:garmin?'line':'bar', digits:km?2:0, unit:km?'km':'',height:218,avoidAxisLabelOverlap:true,
+      notifySelection:true,retainSelection:true,tapSelection:true,selectedIndex:selectedAt<0?period.length-1:selectedAt})}
+    <div data-ps-history-steps></div>
+    <p>${mode.note}</p><p class="ps-history-coverage" role="status">${sourceCoverage}. Dani bez potvrđenog mjerenja ostaju prazni.</p>
     <details class="ps-measures"><summary>Tablica mjerenja</summary><div tabindex="0" role="region" aria-label="Dnevne vrijednosti">
       <table><thead><tr><th>Datum</th>${mode.columns.map(([,label])=>`<th>${label}</th>`).join('')}</tr></thead>
       <tbody>${period.slice().reverse().map(r=>`<tr><th>${fmt(r.date)}</th>${mode.columns.map(([k])=>`<td>${num(r[k],km?2:0)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     </div></details>`
+}
+
+function wireGraphDates(root,state,slot) {
+  const period=state.rows.slice(-state.count)
+  const chart=root.querySelector('[data-plot="ps-history"]')
+  const host=root.querySelector('[data-ps-history-steps]')
+  if(!host||!period.length)return
+  let index=period.findIndex(row=>row.date===state.date)
+  if(index<0)index=period.length-1
+  const steps=createChartDateSteps(host,{label:'Datum dnevnih podataka o treningu',onStep:direction=>{
+    const i=index+direction
+    if(period[i]&&!choosePlotIndex(chart,i))select(i)
+  }})
+  function select(i) {
+    const row=period[i]
+    if(!row)return
+    index=i;state.date=row.date;slot.dataset.loadTrendDate=row.date
+    const detail=state.mode.columns.map(([key,label])=>row[key]==null?label+': nema očitanja':
+      label+': '+num(row[key],state.mode.key==='km'?1:0)+(state.mode.key==='km'?' km':'')).join(' · ')
+    steps.set({day:row.date,detail,previous:i>0,next:i<period.length-1})
+  }
+  chart?.addEventListener('plot:select',event=>select(event.detail))
+  select(index)
 }
 
 export function planState(p,day) {
@@ -164,15 +169,14 @@ function chart(state) {
     ${options.map(([id,text]) => `<button type="button" data-ps-${key}="${id}" aria-pressed="${current === id}">${text}</button>`).join('')}
   </div>`
   return `<section class="ps-box ps-chart">
-    <div class="ps-flex"><h2>Trend opterećenja</h2>
+    <div class="ps-flex"><h4>Dnevna mjerenja</h4>
       <button type="button" class="ps-link" data-ps-csv aria-label="Preuzmi prikazani graf kao CSV">${icon('download',16)} CSV</button>
     </div>
     <div class="ps-flex ps-controls">
       ${controls('Podaci grafa','series',state.modes.map(t => [t.key,t.label]),state.mode.key)}
-      ${controls('Razdoblje grafa','duration',[7,28,90].map(n => [n,n+' d']),state.count)}
+      ${controls('Razdoblje grafa','duration',HISTORY_PERIODS.map(n => [n,n+' dana']),state.count)}
     </div>
     <div class="ps-graph">${graph(state)}</div>
-    <a class="ps-link" href="#performance-trends">Napredak kroz 52 tjedna ${icon('arrow',16)}</a>
   </section>`
 }
 
@@ -187,34 +191,22 @@ export function planLabel(p){
   return name.trim()||'Runna trening'
 }
 
-function schedule(day, {plans,notice,totals,today}, rows) {
+function schedule(day, {plans,notice}) {
   const end = shift(day, (7-new Date(day).getUTCDay())%7)
   const week = days(end,7)
   const items = plans.filter(p => week.includes(p.date)).sort((a,b) =>
     (a.date+(a.start||'')).localeCompare(b.date+(b.start||'')))
-  // Current week totals use the same linked distances as Overview. Never
-  // include later activities when inspecting an earlier day mid-week.
-  const snapshot = day < today && day < end
-  const actual = snapshot || !totals ? total(rows.filter(r => week.includes(r.date)).map(r => r.km)) : totals.actualKm
-  const km = n => value(n) == null ? '—' : num(n,2)+' km'
-  const next = items.find(p => !p.matched && p.date >= day && p.state === 'none')
-  return `<section class="ps-box ps-schedule">
-    <div class="ps-flex"><h2>Tjedan · Runna</h2><a class="ps-link" href="#performance-plan">Plan ${icon('arrow',16)}</a></div>
-    <div class="ps-flex ps-detail"><span>${range(week)}</span></div>
-    <dl class="ps-distance">
-      <div><dt>U planu</dt><dd>${km(totals?.plannedKm)}</dd></div>
-      <div><dt>Otrčano do odabranog dana</dt><dd>${km(actual)}</dd></div>
-      ${snapshot ? '' : `<div><dt>Do cilja po terminima</dt><dd>${km(totals?.remainingKm)}</dd></div>`}
-    </dl>
-    ${notice ? `<p>${esc(notice)}</p>` : totals?.partial && !snapshot ? '<p>Podaci za tjedan su nepotpuni. Provjeri poveznice u Planu.</p>' : ''}
-    ${next ? `<a href="#performance-plan" data-plan-key="${esc(next.key)}" class="ps-row">
-      <span class="ps-grow"><small>Sljedeći termin · ${weekday(next.date)} ${esc(next.start||'')}</small>
-      <b>${esc(planLabel(next))}${value(next.km)==null?'':' · '+num(next.km,1)+' km'}</b></span>${icon('right',16)}</a>` :
-      notice ? '' : `<p>${items.length?'Nema novog termina za prikaz. Provjeri status u Planu.':'Ovaj tjedan nema Runna treninga.'}</p>`}
-  </section>`
+  // Preserve the selected-week boundary. An incomplete plan can hide an earlier workout.
+  const next = !notice && items.find(p => !p.matched && p.date >= day && p.state === 'none')
+  const picked = next?.key != null && String(next.key).trim() ? next : null
+  return '<section class="ps-box ps-schedule"><div class="ps-flex"><h4>Runna</h4>'+
+    '<a class="ps-link" href="#performance-plan">Plan '+icon('arrow',16)+'</a></div>'+
+    (picked?'<a href="#performance-plan" data-plan-key="'+esc(picked.key)+'" class="ps-row"><span class="ps-grow">'+
+      '<small>Sljedeći termin · '+weekday(picked.date)+', '+fmt(picked.date)+(picked.start?' · '+esc(picked.start):'')+'</small>'+
+      '<b>'+esc(planLabel(picked))+(value(picked.km)==null?'':' · '+num(picked.km,1)+' km')+'</b></span>'+icon('right',16)+'</a>':
+      '<p>'+esc(notice||'Nema potvrđenog sljedećeg termina u odabranom tjednu.')+'</p>')+
+    '</section>'
 }
-
-
 
 function recentActivity(item) {
   const date = dateOf(item)
@@ -234,21 +226,28 @@ function recentActivity(item) {
 }
 
 export function renderSummary(root, ctx) {
-  const {rows, recent, status} = measurements(ctx)
+  renderProgress(ctx)
+  const {rows, recent} = measurements(ctx)
   const state = chartState(rows)
-  const selectedMode = root.querySelector('[data-ps-series][aria-pressed=true]')?.dataset.psSeries
-  const days = Number(root.querySelector('[data-ps-duration][aria-pressed=true]')?.dataset.psDuration)
+  const chartSlot = document.querySelector('#daily-training-data [data-load-summary-slot=chart]')
+  const selectedMode = chartSlot.dataset.loadTrendMode
+  const days = Number(chartSlot.dataset.loadTrendDays)
   state.mode = state.modes.find(mode => mode.key === selectedMode) || state.mode
-  if ([7,28,90].includes(days)) state.count = days
-  root.innerHTML = `<div class="ps-top">${hero(status)}${indicator(rows,'load')}${indicator(rows,'km')}</div>
-    <div class="ps-pair">${chart(state)}${schedule(ctx.payload.date,ctx.selectedWeek,state.rows)}</div>
-    <section class="ps-box ps-latest"><h2>Zadnje aktivnosti</h2><a class="ps-link" href="#activity-details">Sve aktivnosti ${icon('arrow',16)}</a>
-      ${recent.slice(0,4).map(recentActivity).join('') || '<p>Do odabranog datuma nema zabilježenih aktivnosti.</p>'}
-    </section>`
+  if (HISTORY_PERIODS.includes(days)) state.count = days
+  if(chartSlot.dataset.loadTrendAnchor===ctx.payload.date)state.date=chartSlot.dataset.loadTrendDate
+  chartSlot.dataset.loadTrendAnchor=ctx.payload.date
+  root.querySelector('[data-load-summary-slot=indicators]').innerHTML = indicators(rows)
+  chartSlot.innerHTML = chart(state)
+  root.querySelector('[data-load-summary-slot=context]').innerHTML = schedule(ctx.payload.date,ctx.selectedWeek)+
+    '<section class="ps-box ps-latest"><div class="ps-flex"><h4>Zadnje aktivnosti</h4>'+
+      '<a class="ps-link" href="#activity-details">Sve aktivnosti '+icon('arrow',16)+'</a></div>'+
+      (recent.slice(0,3).map(recentActivity).join('') || '<p>Do odabranog datuma nema zabilježenih aktivnosti.</p>')+
+    '</section>'
 
-  const el = root.querySelector('.ps-chart')
+  const el = chartSlot.querySelector('.ps-chart')
   if (!el) return
   initPlots(el)
+  wireGraphDates(el,state,chartSlot)
   el.addEventListener('click', event => {
     const button = event.target.closest('button')
     if (!button) return
@@ -265,8 +264,24 @@ export function renderSummary(root, ctx) {
     if (button.dataset.psSeries) state.mode = state.modes.find(v => v.key === button.dataset.psSeries)
     else if (button.dataset.psDuration) state.count = Number(button.dataset.psDuration)
     else return
+    chartSlot.dataset.loadTrendDays=String(state.count)
+    chartSlot.dataset.loadTrendMode=state.mode.key
     for (const option of button.parentElement.querySelectorAll('button')) option.setAttribute('aria-pressed',String(button === option))
     el.querySelector('.ps-graph').innerHTML = graph(state)
     initPlots(el)
+    wireGraphDates(el,state,chartSlot)
   })
+}
+
+export function clearSummary(root, failed = false) {
+  renderProgress(null,failed)
+  root.querySelector('[data-load-summary-slot=indicators]').innerHTML = failed
+    ? '<p class="load-summary-placeholder">Tjedni pokazatelji nisu dostupni bez provjerene arhive.</p>'
+    : '<p class="load-summary-placeholder">Učitavam tjedne pokazatelje…</p>'
+  document.querySelector('#daily-training-data [data-load-summary-slot=chart]').innerHTML = failed
+    ? '<p class="load-summary-placeholder">Trend nije dostupan bez provjerene arhive.</p>'
+    : '<p class="load-summary-placeholder">Učitavam trend…</p>'
+  root.querySelector('[data-load-summary-slot=context]').innerHTML = '<div class="load-summary-context-links">'+
+    '<a class="ps-link" href="#performance-plan">Runna plan '+icon('arrow',16)+'</a>'+
+    '<a class="ps-link" href="#activity-details">Sve aktivnosti '+icon('arrow',16)+'</a></div>'
 }

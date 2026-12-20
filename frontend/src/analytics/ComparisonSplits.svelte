@@ -2,20 +2,17 @@
   import ComparisonContext from './ComparisonContext.svelte';
   import {analytics,numberText as fmt} from '../lib/analyticsApi';
   import {pace,dateText} from '../lib/runPerformance';
-  import {measures,splitReasons,type SplitReason} from '../lib/runEconomy';
-  import {differentRunDistance,isWorkingLap,pairedWork,type WorkingLap} from '../lib/splitDelta';
-  import PairDelta from './PairDelta.svelte';
+  import {splitReasons,type SplitReason} from '../lib/runEconomy';
+  import {differentRunDistance,isWorkingLap,pairedWork,splitDeltaSummary,splitMetricReadings,type SplitMeasurement,type WorkingLap} from '../lib/splitDelta';
 
   type Run={id:string;date:string;name:string;type:string;distanceMeters?:number|null};
-  const extra=['power','cadence','strideLength','groundContactTime','ascent'] as const;
-  type Point={pace:number|null;pulse:number|null} & Partial<Record<typeof extra[number],number|null>>;
+  type Point=SplitMeasurement;
   type Lap=Point & WorkingLap;
   type Key={activityId:string;day:string};
   type Review=Key & {actual:Lap[];sourceStatus:string};
   type Km={km:number;first:Point|null;second:Point|null;comparable:boolean;reason?:SplitReason};
   type Duel={first:Key;second:Key;km:Km[]};
   let {runs}:{runs:Run[]}=$props();
-  let dynamics=$state(false);
   let index=$state(1), selectedMode=$state<{pair:string;mode:'laps'|'km'}>(), lapRetry=$state(0), duelRetry=$state(0);
   const a=$derived(runs[0]), b=$derived(runs[index]);
   let laps=$state.raw<(Lap[]|null)[]>([]);
@@ -28,8 +25,8 @@
   const loading=$derived(mode==='laps'?loadingLaps:mode==='km'&&loadingDuel);
   const setMode=(mode:'laps'|'km')=>{selectedMode={pair,mode};};
   const missing=$derived(duel ? [
-    {label:'A',run:a,available:km.some(row=>row.first!=null&&Object.values(row.first).some(v=>typeof v==='number'&&Number.isFinite(v)))},
-    {label:'B',run:b,available:km.some(row=>row.second!=null&&Object.values(row.second).some(v=>typeof v==='number'&&Number.isFinite(v)))},
+    {label:'A',run:a,available:km.some(row=>row.first!=null&&Object.values(splitMetricReadings(row.first)).some(v=>v!==null))},
+    {label:'B',run:b,available:km.some(row=>row.second!=null&&Object.values(splitMetricReadings(row.second)).some(v=>v!==null))},
   ].filter(side=>!side.available && (side.run.distanceMeters??0)>=1000) : []);
   const roles:Record<string,string>={warmup:'Zagrijavanje',cooldown:'Rastrčavanje',recovery:'Oporavak',active:'Rad',fast:'Brzo',easy:'Lagano',steady:'Stalni tempo',progression:'Progresija'};
   const key=(r:Run)=>({day:r.date,activityId:r.id});
@@ -84,16 +81,6 @@
   }
 </script>
 
-{#snippet values(p:Point|null)}
-  {#if p}
-    <strong>{p.pace==null?'—':pace(p.pace)+'/km'}</strong>
-    <span>{p.pulse==null?'—':fmt(p.pulse,0)+' bpm'}</span>
-  {:else}—{/if}
-{/snippet}
-{#snippet lap(l:Lap)}
-  <span>{fmt(length(l),0)} m · {clock(l.seconds)}</span>
-  {@render values(l)}
-{/snippet}
 {#snippet legend()}
   <div class="pair names" role="group" aria-label="Trčanja u usporedbi">
     {#each [a,b] as run,i}
@@ -104,8 +91,39 @@
     {/each}
   </div>
 {/snippet}
-{#snippet reading(p:Point|null,side:'A'|'B')}
-  <div class="split-reading"><b class="series-id" data-series={side}>{side}</b><div>{@render values(p)}</div></div>
+{#snippet noValue()}<span class="dash" aria-hidden="true">—</span><span class="split-sr">Nema zapisa</span>{/snippet}
+{#snippet card(title:string,columns:{side:'A'|'B';point:Point|null}[],compare=false,pulseFlag=false,note?:string,unverified?:'pace'|'pulse')}
+  <div class="split">
+    <table class="split-readings" class:single={columns.length===1} aria-label={title}>
+      <thead><tr>
+        <th scope="col" class="split-title">{title}</th>
+        {#each columns as {side}}<th scope="col"><b class="series-id" data-series={side}>{side}</b></th>{/each}
+      </tr></thead>
+      <tbody>
+        <tr data-split-metric="pace"><th scope="row">Tempo</th>
+          {#each columns as {side,point}}
+            {@const value=splitMetricReadings(point).pace}
+            <td data-series={side}>{#if value===null}{@render noValue()}{:else}<strong>{pace(value)}<small>/km</small></strong>{/if}</td>
+          {/each}
+        </tr>
+        <tr data-split-metric="pulse"><th scope="row">Puls</th>
+          {#each columns as {side,point}}
+            {@const value=splitMetricReadings(point).pulse}
+            <td data-series={side}>{#if value===null}{@render noValue()}{:else}<strong>{fmt(value,0)}<small>{'\u00a0bpm'}</small></strong>{/if}</td>
+          {/each}
+        </tr>
+      </tbody>
+    </table>
+    {#if note}<small class="confidence-note">{note}</small>{/if}
+    {#if compare}
+      {@const delta=splitDeltaSummary(columns[0].point,columns[1].point,pulseFlag)}
+      <div class="split-card-summary">
+        <b>A u odnosu na B</b>
+        <dl><div><dt>Tempo:</dt><dd>{#if delta.pace===null||unverified==='pace'}{@render noValue()}{:else}{delta.pace}{/if}</dd></div>
+          <div><dt>Puls:</dt><dd>{#if delta.pulse===null||unverified==='pulse'}{@render noValue()}{:else}{delta.pulse}{/if}</dd></div></dl>
+      </div>
+    {/if}
+  </div>
 {/snippet}
 <section class="splits" aria-label="Splitovi i struktura">
   <h3>Splitovi &amp; struktura</h3>
@@ -147,18 +165,14 @@
       {/if}
       {#each laps[0] as x,i}
         {@const y=laps[1][i]}
-        <div class="split">
-          <b>{i+1} · {roles[x.kind]??x.kind}</b>
-          <div class="pair"><div>{@render lap(x)}</div><div>{@render lap(y)}</div></div>
-          {#if workMatch==='paired'&&isWorkingLap(x)}<PairDelta first={x} second={y}/>{/if}
-        </div>
+        {@render card((i+1)+' · '+(roles[x.kind]??x.kind),[{side:'A',point:x},{side:'B',point:y}],workMatch==='paired'&&isWorkingLap(x))}
       {/each}
     {:else}
       {#if laps[0]&&laps[1]}<p>Strukture se razlikuju. Dionice su prikazane zasebno.</p>{/if}
       {#each laps as rows,i}
         {#if rows}
           <h4><b class="series-id" data-series={i?'B':'A'}>{i?'B':'A'}</b> {runs[i?index:0].name}</h4>
-          {#each rows as l,j}<div class="split"><b>{j+1} · {roles[l.kind]??l.kind}</b>{@render lap(l)}</div>{/each}
+          {#each rows as l,j}{@render card((j+1)+' · '+(roles[l.kind]??l.kind),[{side:i?'B':'A',point:l}])}{/each}
         {/if}
       {/each}
     {/if}
@@ -173,35 +187,20 @@
     {#if missing.length}
       <p class="km-archive">Za {missing.length===2?'oba trčanja':'trčanje '+missing[0].label} spremljen je sažetak, ali nema potvrđenih kilometarskih zapisa.</p>
     {/if}
-    {#if km.length}
-      <label><input type="checkbox" bind:checked={dynamics}/> Dinamika, snaga i uspon</label>
-    {/if}
     {#if differentTasks}
       <p class="quiet task-note">Različiti treninzi: iz ovih očitanja ne zaključuj o pulsu pri sličnom tempu.</p>
     {/if}
     {@render legend()}
     {#each km as row}
-      <div class="split">
-        <b>{row.km}. km</b>
-        <div class="pair readings">{@render reading(row.first,'A')}{@render reading(row.second,'B')}</div>
-        {#if dynamics}
-          {#each extra as metric}
-            {#if row.first?.[metric]!=null || row.second?.[metric]!=null}
-              <small>{measures[metric][0]} · {measures[metric][1]}</small>
-              <div class="pair"><span>{fmt(row.first?.[metric],2)}</span><span>{fmt(row.second?.[metric],2)}</span></div>
-            {/if}
-          {/each}
-        {/if}
-        {#if row.first&&row.second}
-          <PairDelta first={row.first} second={row.second} pulseFlag={row.reason==='sensor'}/>
-          {#if row.reason==='tempo'}
-            <small class="confidence-note">Razlika tempa prelazi prag od 6 s/km za usporedbu pulsa pri sličnom tempu.</small>
-          {:else if row.reason && !differentTasks && !['pace','pulse'].includes(row.reason)}
-            <small class="confidence-note">{splitReasons[row.reason]}</small>
-          {/if}
-        {:else}<small>Nema obaju punih zapisa.</small>{/if}
-      </div>
+      {@const note=!row.first||!row.second?'Nema obaju punih zapisa.':row.reason==='tempo'
+        ?'Razlika tempa prelazi prag od 6 s/km za usporedbu pulsa pri sličnom tempu.'
+        :row.reason&&!differentTasks&&!['pace','pulse'].includes(row.reason)?splitReasons[row.reason]
+        :!row.comparable&&!row.reason?'Očitanja nisu dovoljna za zaključak o izvedbi.':undefined}
+      {@render card(row.km+'. km',[{side:'A',point:row.first},{side:'B',point:row.second}],!!row.first&&!!row.second,row.reason==='sensor',note,row.reason==='pace'||row.reason==='pulse'?row.reason:undefined)}
     {:else}<p>Nema potvrđenih kilometarskih zapisa za ovaj par.</p>{/each}
+  {/if}
+  {#if !loading && (mode==='km'&&km.length>0 || mode==='laps'&&laps.some(rows=>!!rows?.length))}
+    <p class="split-key">— znači da nema podatka. Razlike se računaju prije zaokruživanja.</p>
   {/if}
   {#if !loading && (mode==='km'?!duel:mode==='laps'&&laps.some(r=>!r))}
     <button class="btn" onclick={()=>mode==='km'?duelRetry++:lapRetry++}>Pokušaj ponovno</button>
@@ -219,18 +218,19 @@
   .splits{border-block:1px solid var(--line);margin:1rem 0;padding:1rem 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
   h3{margin:0 0 .8rem}
   .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
-  .pair>div,.split{display:grid;gap:.22rem;align-content:start}
+  .pair>div{display:grid;gap:.22rem;align-content:start}
   .series-id{display:inline-grid;place-items:center;min-width:1.55em;height:1.55em;border-radius:.42em;font-size:.82rem;font-weight:750;line-height:1;font-variant-numeric:normal}
   .series-id[data-series="A"]{color:var(--cyan);background:rgba(105,215,239,.1)}
   .series-id[data-series="B"]{color:#c3abff;background:rgba(195,171,255,.1)}
   .pair.names{margin:.5rem 0 0;padding:.6rem 0;border-top:1px solid var(--line);align-items:start}
-  .names .legend-side,.readings .split-reading{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:.45rem}
-  .legend-title,.split-reading>div{display:grid;gap:.15rem;min-width:0}
+  .names .legend-side{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:.45rem;
+    padding:.3rem .44rem;border:1px solid #355160;border-radius:8px;background:#132731}
+  .names .legend-side:last-child{background:#242237;border-color:#55476a}
+  .legend-title{display:grid;gap:.15rem;min-width:0}
   .legend-title time{font-weight:650;font-size:.92rem;color:var(--text);line-height:1.25}
   .legend-title span{font-size:.77rem;line-height:1.25}
-  .split-reading strong{color:var(--text)}
-  .task-note{margin:.6rem 0 .25rem;padding-left:.6rem;border-left:2px solid var(--line)}
-  @media(max-width:370px){.pair{column-gap:.45rem}.names .legend-side,.readings .split-reading{gap:.3rem}}
+  .task-note{margin:.6rem 0 .25rem;padding-left:.6rem;border-left:2px solid #a89c7c}
+  @media(max-width:370px){.pair{column-gap:.45rem}.names .legend-side{gap:.3rem}}
   .tabs,.totals{margin:.8rem 0}
   .tabs button{min-width:0;padding:8px 4px;min-height:44px}
   button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#123335}
@@ -238,7 +238,31 @@
   .split-help{margin:.35rem 0 .5rem;font-size:.84rem;color:var(--muted)}
   .split-help summary{cursor:pointer;min-height:44px;align-content:center}
   .split-help p{margin:.15rem 0 .5rem}
-  .splits .split{grid-template-columns:minmax(0,1fr);padding:.75rem 0;border-top:1px solid var(--line);gap:.45rem}
+  .splits .split{display:block;min-width:0;margin:.45rem 0;padding:.32rem .48rem .38rem;
+    border:1px solid #335360;border-inline-start:3px solid #75bca8;border-radius:10px;background:#142b34}
+  .split-readings{width:100%;min-width:0;max-width:100%;border:0;border-collapse:separate;border-spacing:.28rem .13rem;table-layout:fixed;margin:0}
+  .split-readings th,.split-readings td{border:0;padding:.16rem .26rem;text-align:center;line-height:1.24}
+  .split-readings thead th{padding-top:.12rem;padding-bottom:.17rem}
+  .split-readings th:first-child{width:34%;text-align:left}
+  .split-readings.single th:first-child{width:60%}
+  .split-readings .split-title{color:var(--text,#eff8fa);font-size:.92rem;font-weight:720;overflow-wrap:anywhere}
+  .split-readings tbody th{color:#bbced7;font-size:.76rem;font-weight:650}
+  .split-readings td[data-series=A]{background:#18323f;border-radius:5px}
+  .split-readings td[data-series=B]{background:#2a2a3e;border-radius:5px}
+  .split-readings tbody tr+tr th{border-top:1px solid #345363}
+  .split-readings td strong{color:#eff8fa;font-size:.9rem;font-weight:720;white-space:nowrap}
+  .split-readings td small{color:#aec3ce;font-size:.69rem;font-weight:550;margin-inline-start:.09rem;line-height:1.12}
+  .dash{color:#bdcbd3}
+  .split-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .split-key{margin:.5rem .3rem;color:#adc2cb;font-size:.74rem;line-height:1.35}
+  .confidence-note{display:block;margin:.23rem .28rem 0;color:#b1c2cb;font-size:.74rem;line-height:1.37}
+  .split-card-summary{margin:.29rem .27rem 0;padding-top:.29rem;border-top:1px solid #375463;color:#bfced7;font-size:.71rem;line-height:1.27}
+  .split-card-summary>b{display:block;color:#cad9df;font-weight:680}
+  .split-card-summary dl,.split-card-summary dl>div{display:flex;flex-wrap:wrap;column-gap:.22rem;margin:0}
+  .split-card-summary dl{column-gap:.53rem;row-gap:.1rem;margin-top:.06rem}
+  .split-card-summary dt{font-weight:620}.split-card-summary dd{margin:0}
+  .split-card-summary dl>div+div::before{content:'·';color:#88a0ac;margin-inline-end:.13rem}
+  @media(max-width:350px){.split .split-readings td{padding-inline:.07rem}.split-readings .split-title{font-size:.86rem}}
   span,small{font-size:.875rem;color:var(--muted)}
   small{line-height:1.45}
 </style>

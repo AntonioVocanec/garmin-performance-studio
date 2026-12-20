@@ -11,3 +11,11 @@ An optional private Chronic Load snapshot supports up to 365 dated observations 
 **Moja izvedba → Popunjavanje arhive** exposes a separate one-time archive option. Status is passive and does not enroll any account. Explicit Start is required. Requests are serial and bounded (at most 48 reserved per UTC day and at least 20 seconds apart), use the existing Garmin session, and never force authentication. The viewer does not automatically request missing comparison details. Do not run overlapping historical jobs against the same source.
 
 The mocked browser suite uses the built frontend. Build with pnpm build, then run pnpm exec playwright test -c playwright.training-history.config.ts. Test data are synthetic; no production archives or provider credentials are required.
+
+## Rebuilding the scoped local review
+
+The comparison shows one shared A/B date legend. Each kilometre reads pace and pulse in one aligned table, then states the A/B difference in words. The new date arrows move only the chart cursor; they do not change the Studio date. Missing values remain missing, and sparse visual connections do not create measurements or activity links.
+
+The standalone Load Focus distinguishes Garmin's Load Ratio from Studio's running-only ratio and band. Annual Acute and Ratio charts only read already retained dates. Explicit Ratio archive filling remains bounded to 28 days and requires the optional, locally configured Garmin adapter. Chart view alone does not start filling. Hill and VO2 use separate, passive year readers; absent or invalid profile binding never exposes archives, and a missing series does not invent observations for the other.
+
+After building, run pnpm exec playwright test -c playwright.chart-local-review.config.ts and pnpm exec playwright test -c playwright.nutrition-quantity-review.config.ts. Both use a loopback-only static server with no API proxy; browser tests use synthetic responses. Unit tests for the plotted ranges and archive readers use no live Garmin service. Optional private archives are not part of this checkout. Only training displays, their required readers, and the two quantity/declaration changes are in scope; Summary goals, optional energy, and USDA work are not included.

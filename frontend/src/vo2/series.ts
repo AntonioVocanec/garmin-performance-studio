@@ -29,6 +29,19 @@ export function summarize(snapshot: Snapshot, length: number) {
   return {days, points, first, last, peak, low, mean, delta, age, previous, step};
 }
 
+// A clipped chart edge only, not a row, estimate, or stand-in for a selected day.
+export function clipRangeEntry(snapshot:Snapshot, first:{index:number;date:string;value:number}|undefined, length:number){
+  const available=snapshot.yearArchiveAvailable?365:90;
+  if(!first || first.index<=0 || length>=available)return null;
+  const horizon=summarize(snapshot,available);
+  const start=available-length;
+  const before=horizon.points.filter(p=>p.index<start).at(-1);
+  const inside=horizon.days[start+first.index];
+  if(!before || inside?.date!==first.date || inside.value!==first.value)return null;
+  const fraction=(start-before.index)/(inside.index-before.index);
+  return {value:before.value+(first.value-before.value)*fraction};
+}
+
 export function number(v: number | null | undefined, signed = false) {
   if (v == null) return 'â€”';
   // Remove floating point noise at half-cent boundaries only for display.

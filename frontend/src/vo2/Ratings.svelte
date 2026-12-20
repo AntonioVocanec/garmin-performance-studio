@@ -13,11 +13,11 @@
   function reset(){customSex=null;customBand=null;example=null;}
 </script>
 
-<details class="vo-ratings" style:--tone={personal?.tone??neutral}>
-  <summary>
+<aside class="vo-ratings" aria-label="Garminovi razredi" style:--tone={personal?.tone??neutral}>
+  <header>
     <span><strong>Garminovi razredi</strong><small>VO₂ Max · trčanje</small></span>
     {#if personal}<b data-actual-class={personal.id}>✓ {personal.label}</b>{:else}<span class="reference-tag">Referenca</span>{/if}
-  </summary>
+  </header>
   <div class="content">
     {#if personal&&own&&value!==null}
       <p>Tvoj zapis: <strong>{fmt(value)} ml/kg/min</strong> · {own.sex==='male'?'muškarci':'žene'}, {own.band}–{own.band+9} god.</p>
@@ -53,13 +53,12 @@
     </div>
     <a href={SOURCE} target="_blank" rel="noopener noreferrer">Izvor: Garmin · standardni razredi VO₂ Max</a>
   </div>
-</details>
+</aside>
 <style>
-  .vo-ratings{margin-top:14px;background:var(--ps-card,#102229);border:1px solid var(--ps-line,#304851);border-radius:16px;min-width:0;color:#e3edf2}
-  summary{display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer;min-height:44px}
-  summary>span:first-child{display:grid;flex:1}
-  summary::after{content:'⌄';font-size:20px;color:#a8c0ca}
-  .vo-ratings[open]>summary::after{transform:rotate(180deg)}
+  .vo-ratings{background:var(--ps-card,#102229);border:1px solid var(--ps-line,#304851);border-radius:16px;min-width:0;color:#e3edf2}
+  header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:13px 16px;min-height:44px}
+  header>span:first-child{display:grid}
+  header b[data-actual-class]{border:1px solid color-mix(in srgb,var(--tone) 45%,transparent);background:color-mix(in srgb,var(--tone) 9%,transparent);border-radius:999px;padding:3px 8px}
   small,.reference-tag,label,p{color:#bacbd4;font-size:.83rem} b[data-actual-class]{color:var(--tone);font-size:.87rem}
   .content{padding:0 16px 14px;max-width:49rem}.content p{margin:0 0 11px}
   .controls,.switch,.sample>div,li,li>div{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
@@ -71,5 +70,5 @@
   .check,.own-row strong{color:var(--level)}.sample{background:#12232d;padding:9px 10px;border-radius:9px}
   .sample>div{justify-content:space-between}.sample-grade{color:var(--sample-tone)}.sample input{width:100%;margin:2px 0;height:32px;accent-color:var(--sample-tone)}
   a{display:inline-block;margin-top:8px;font-size:.8rem;color:#a1cfff} :focus-visible{outline:2px solid #cce5ff;outline-offset:2px}
-  @media(max-width:480px){.content{padding-inline:10px}summary{padding:12px 10px}.controls{gap:4px}.switch button,select{padding-inline:6px;min-height:44px}}
+  @media(max-width:480px){.content{padding-inline:10px}header{padding:12px 10px}.controls{gap:4px}.switch button,select{padding-inline:6px;min-height:44px}}
 </style>

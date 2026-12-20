@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { numberText, shift } from '../lib/analyticsApi';
+  import { numberText } from '../lib/analyticsApi';
   import { zagrebToday } from '../lib/api';
   import HillLandscape from './HillLandscape.svelte';
   import HillTrend from './HillTrend.svelte';
@@ -10,10 +10,18 @@
   import { createChartDayActivities } from '../training/chartDayActivities.js';
   import './hill.css';
 
-  let { standalone = false, snapshot = null, updated = null, issues = [] }: {
-    standalone?: boolean, snapshot?: HillSnapshot|null, updated?: string|null, issues?: string[]
+  let { standalone = false, snapshot = null, updated = null, issues = [], yearHistory=null, archiveOnly=false }: {
+    yearHistory?: Reading[]|null, archiveOnly?:boolean, standalone?: boolean, snapshot?: HillSnapshot|null, updated?: string|null, issues?: string[]
   } = $props();
-  const source = $derived(snapshot?.days ?? exampleHistory());
+  const source = $derived.by(()=>{
+    if(!yearHistory)return snapshot?.days ?? exampleHistory();
+    const rows=new Map(yearHistory.map(r=>[r.date,{...r}]));
+    for(const r of snapshot?.days??[]){
+      const old=rows.get(r.date);rows.set(r.date,{date:r.date,
+        score:r.score??old?.score??null,strength:r.strength??old?.strength??null,endurance:r.endurance??old?.endurance??null,vo2:r.vo2??old?.vo2??null});
+    }
+    return [...rows.values()].sort((a,b)=>a.date.localeCompare(b.date));
+  });
   const sourceEnd = $derived(snapshot?.end ?? source.at(-1)!.date);
   const latest = $derived(source.filter(d => d.score != null).at(-1));
   const stamp = new Intl.DateTimeFormat('hr-HR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Zagreb'});
@@ -28,7 +36,7 @@
   let trigger = $state<HTMLButtonElement>();
   // Keep the manual exercise and the Garmin selection independent, including during a refresh.
   let chosenSpan = $state<number>();
-  const personalSpan = $derived(chosenSpan ?? (latest && latest.date < shift(sourceEnd,-27) ? 90 : 28));
+  const personalSpan = $derived(chosenSpan ?? 7);
   let personalDate = $state('');
   let personalMetric = $state<Metric>('score');
   let manualSpan = $state(28);
@@ -169,7 +177,7 @@
         <div class="hill-heading">
           <svelte:element this={standalone ? 'h1' : 'h2'}>Hill Score</svelte:element>
           {#if snapshot && !useCustom}
-            <button onclick={jumpToClimbs}>Moji usponi ↓</button>
+            <button disabled={archiveOnly || personalSpan>90} onclick={jumpToClimbs}>Moji usponi ↓</button>
           {/if}
         </div>
         <div class="hill-result">
@@ -181,7 +189,7 @@
         </div>
         {#if snapshot && !useCustom && latest && latest.date !== sourceEnd && selected !== latest.date}
           <button class="hill-latest" onclick={() => {
-            if (latest && latest.date < days[0].date) selectSpan(90);
+            if (latest && latest.date < days[0].date) selectSpan(yearHistory && latest.date < source.at(-90)!.date ? 365 : 90);
             if (latest) selectDate(latest.date);
           }}>Zadnje mjerenje · {latest.score} · {dayLabel(latest.date,true)} ↗</button>
         {/if}
@@ -226,12 +234,14 @@
     </div>
   </div>
 
-  <HillTrend connectMissing={!standalone && !useCustom && !!snapshot} {days} {index} {metric} onMetric={selectMetric} onSelect={selectChartDate} onSpan={selectSpan} />
+  <HillTrend connectMissing={!standalone && !useCustom && !!snapshot} annual={!useCustom && !!yearHistory} {days} {index} {metric} onMetric={selectMetric} onSelect={selectChartDate} onSpan={selectSpan} />
   {#if !standalone && !useCustom && snapshot && chartDate === selected && day?.[metric] != null}
     <div use:chartPicker={{anchor: sourceEnd, day: selected, measured: true}}></div>
   {/if}
 
-  {#if snapshot}
+  {#if snapshot && (archiveOnly || personalSpan>90) && !useCustom}
+    <p class="hill-history-note">{#if personalSpan>90}Godisnja arhiva prikazuje rezultat i sastavnice kad postoje. Profili aktivnosti nisu godisnje arhivirani.{:else}Arhiva prikazuje dostupne rezultate bez profila pojedinih aktivnosti.{/if}{#if !archiveOnly} <button type="button" onclick={()=>selectSpan(90)}>Profili za 90 dana</button>{/if}</p>
+  {:else if snapshot}
     <div hidden={useCustom}>
       <HillPersonal {snapshot} days={personalDays} selected={personalDay} onSelect={date => {chartDate = ''; personalDate = date;}} />
     </div>

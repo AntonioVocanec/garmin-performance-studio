@@ -25,31 +25,44 @@ export function enhance({date, payload, windows, activities = [], coverage}) {
   const planIncomplete = incomplete || (coverage && Array.from({length: 30}, (_, i) =>
     coverage[start(i + 1)] !== true).some(Boolean))
 
+  // These are Studio running-only ratios; the archive certifies the exact
+  // requested windows independently of the wider dashboard source's freshness.
+  const ranges = [[7, 0, 1], [28, 7, 3], [35, 7, 4]].map(([days, skip, weeks]) => {
+    const from = start(days), to = start(skip + 1)
+    const daysNeeded = days - skip
+    const confirmed = Array.from({length: daysNeeded}, (_, i) =>
+      coverage?.[start(skip + i + 1)] === true).filter(Boolean).length
+    const runs = activities.filter(a => a.isRun === true && a.date >= from && a.date <= to)
+    const unmeasured = runs.some(a => !Number.isFinite(a.trainingLoad) || a.trainingLoad < 0)
+    const value = !unmeasured && confirmed === daysNeeded && (skip === 0 || runs.length > 0) ?
+      runs.reduce((sum, a) => sum + a.trainingLoad, 0) / weeks : null
+    return {daysNeeded, confirmed, unmeasured, value}
+  })
+
   function ratios() {
-    const short = full(28) && !missingIn(28, true)
-    const long = full(35) && !missingIn(35, true)
+    const [recent, prev21, prev28] = ranges
+    const ratio = base => recent.value !== null && base.value > 0 ? recent.value / base.value : null
+    const short = ratio(prev21)
     const ring = byId('load-ring')
-    if (!short) {
-      write(byId('load-ratio'), '—')
-      ring?.style.setProperty('--ratio-angle', '0deg')
+    write(byId('load-ratio'), num(short, 2))
+    write(byId('load-ratio-28'), num(ratio(prev28), 2))
+    write(byId('load-7'), num(recent.value))
+    write(byId('load-base'), num(prev21.value))
+    write(byId('load-base-28'), num(prev28.value))
+    if (ring) {
+      const angle = Math.min(1, Math.max(0, (short ?? 0) / 2)) * 360 + 'deg'
+      if (ring.style.getPropertyValue('--ratio-angle') !== angle) ring.style.setProperty('--ratio-angle', angle)
     }
-    if (!long) {
-      write(byId('load-ratio-28'), '—')
-    }
-    if (!full(7) || missingIn(7, true)) write(byId('load-7'), '—')
-    if (!full(28) || missingIn(28, true, 7)) write(byId('load-base'), '—')
-    if (!full(35) || missingIn(35, true, 7)) write(byId('load-base-28'), '—')
-    if (!full(28) || missingIn(28, false, 7)) write(byId('all-load-base'), '—')
-    const reasons = []
-    if (!full(28)) reasons.push(count(28))
-    if (!full(35)) reasons.push(count(35))
+    // Leave the separate all-activity metric's existing gate alone.
+    if (!full(28) || missingIn(28, false, 7)) write(byId('all-load-base'), '-')
+    const reasons = ranges.filter(r => r.confirmed !== r.daysNeeded).map(r => r.confirmed + '/' + r.daysNeeded)
     const explanation = []
-    if (reasons.length) explanation.push('Potvrđeno ' + reasons.join(' i ') + ' dana.')
-    if (missingIn(35, true)) explanation.push('Za dio trčanja nedostaje opterećenje.')
-    if (incomplete) explanation.push('Garminova povijest nije potpuna.')
-    if (explanation.length) explanation.push('Omjer se prikazuje samo uz potpunu podlogu.')
+    if (reasons.length) explanation.push('Potvrđeni dani u nepotpunim razdobljima: ' + reasons.join(', ') + '.')
+    if (ranges.some(r => r.unmeasured)) explanation.push('Za dio trčanja nedostaje Garminovo opterećenje.')
+    if ([prev21, prev28].some(r => r.confirmed === r.daysNeeded && !r.unmeasured && !(r.value > 0)))
+      explanation.push('Omjer bez pozitivne tjedne baze nije dostupan.')
     write(ring?.closest('.panel')?.querySelector('.note'), explanation.join(' ') ||
-      'Oba omjera uspoređuju opterećenje trčanja s tvojim prethodnim tjednima.')
+      'Studio uspoređuje Garminovo opterećenje trčanja s prethodnim tjednima. Ovo nije Garmin Load Ratio.')
   }
 
   function trends() {
@@ -70,73 +83,18 @@ export function enhance({date, payload, windows, activities = [], coverage}) {
         'Za izračun nedostaje dio povijesti trčanja.'))
   }
 
-  function timeline() {
-    const mode = document.querySelector('#performance-timeline [aria-pressed="true"]')?.dataset.performanceTimeline
-    const notes = []
-    if (!full(365)) notes.push('Potvrđeno ' + count(365) + ' dana u godišnjoj povijesti.')
-    if (mode !== 'load') {
-      write(byId('load-history-note'), notes.join(' '))
-      return
-    }
-    if (!incomplete) {
-      write(byId('performance-timeline-context'),
-        'Studio računa eksponencijalne prosjeke za 7 i 42 dana iz opterećenja Garminovih aktivnosti.')
-    }
-    notes.unshift('Linije „Sve” i zbroj svih aktivnosti uključuju i saunu. Sažetak je izostavlja.')
-    if (missing.length) notes.push('Dio aktivnosti nema mjerenje opterećenja pa trend može biti podcijenjen.')
+  function timelineStats() {
     if (!full(7) || missingIn(7)) {
-      notes.push('Sedmodnevni zbroj svih aktivnosti nije potpun.')
-      write(byId('all-load-7'), '—')
-      if (!full(7) || missing.some(a => !a.isRun && a.date >= start(7))) write(byId('other-load-7'), '—')
+      write(byId('all-load-7'), '-')
+      if (!full(7) || missing.some(a => !a.isRun && a.date >= start(7))) write(byId('other-load-7'), '-')
     }
-    if (!full(28) || missingIn(28, false, 7)) notes.push('Za tjedni prosjek nedostaje dio podataka.')
-    write(byId('load-history-note'), notes.join(' '))
-  }
-
-  function tolerance() {
-    const value = payload.normalized.garminTraining?.runningTolerance
-    const endurance = payload.normalized.garminTraining?.enduranceScore
-    const emptyEndurance = ![endurance?.score,endurance?.periodAverage,endurance?.periodMax].some(Number.isFinite)
-      && !endurance?.history?.some(point => Number.isFinite(point.score))
-    const panel = byId('endurance-score-chart')?.closest('.panel')
-    panel?.classList.toggle('v2-no-metrics', emptyEndurance)
-    write(panel?.querySelector('.note'), emptyEndurance ? 'Za ovaj datum nema procjene izdržljivosti.' : 'Trend obuhvaća dostupne Garminove procjene u 28 dana.')
-    const emptyTolerance = ![value?.acuteToleranceKm,value?.acuteImpactLoadKm,value?.acuteDistanceKm].some(Number.isFinite)
-      && !value?.history?.some(point=>Number.isFinite(point.acuteImpactLoadKm)||Number.isFinite(point.acuteToleranceKm))
-    byId('running-tolerance-chart')?.closest('.panel')?.classList.toggle('v2-no-metrics', emptyTolerance)
-    const valid = value?.acuteToleranceKm > 0 && Number.isFinite(value.acuteImpactLoadKm) &&
-      Number.isFinite(value.usedPercent)
-    const track = byId('running-tolerance-fill')?.parentElement
-    if (track) track.classList.toggle('v2-no-tolerance', !valid)
-    if (value && !valid) {
-      write(byId('running-tolerance-usage'), '—')
-      write(byId('running-tolerance-status'), '—')
-      if (!(value.acuteToleranceKm > 0)) write(byId('running-tolerance-limit'), '—')
-      if (!Number.isFinite(value.acuteImpactLoadKm)) write(byId('running-tolerance-load'), '—')
-    }
-    // Legacy normalization already collapsed absent distances to zero.
-    // Keep confirmed zeroes possible without promising the raw field was present.
-    const uncertain = [value?.acuteImpactLoadKm, value?.acuteDistanceKm].includes(0)
-    write(track?.closest('.panel')?.querySelector('.note'),
-      'Impact load izražava biomehaničko opterećenje u ekvivalentnim kilometrima.' +
-      (uncertain ? ' Nula u ovoj arhivi može značiti i da mjerenje nedostaje.' : ''))
   }
 
   function refresh() {
     if (byId('date') && byId('date').value !== date) return
     ratios()
     trends()
-    timeline()
-    tolerance()
-    const bands = byId('garmin-load-focus-bands')
-    if (bands) {
-      const empty = bands.querySelectorAll('.load-focus-band.unavailable').length === 3
-      bands.classList.toggle('v2-no-focus', empty)
-      const note = bands.nextElementSibling
-      if (note?.classList.contains('note')) write(note, empty ?
-        'Garmin za ovaj datum nema raspodjelu opterećenja po vrstama napora.' :
-        'Crtica označava Garminov ciljni raspon, a točka trenutačno opterećenje.')
-    }
+    timelineStats()
     if (planIncomplete) {
       write(byId('plan-match-note'), 'Garminova povijest nije potpuna. Neupareno trčanje ne znači da je plan propušten.')
       write(byId('matched30-count'), '—')
@@ -152,8 +110,8 @@ export function enhance({date, payload, windows, activities = [], coverage}) {
 
   refresh()
   observer = new MutationObserver(refresh)
-  for (const id of ['load-ratio', 'run-trend-note', 'performance-timeline-context',
-    'garmin-load-focus-bands', 'running-tolerance-usage', 'plan-match-note', 'performance-dynamics-note', 'hr-zone-comparison-note']) {
+  for (const id of ['load-ratio', 'run-trend-note',
+    'plan-match-note', 'performance-dynamics-note', 'hr-zone-comparison-note']) {
     const node = byId(id)
     if (node) observer.observe(node, {childList: true})
   }

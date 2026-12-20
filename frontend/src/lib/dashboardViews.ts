@@ -70,13 +70,16 @@ const views: Array<{
     title: "Trening i izvedba",
     description: "Plan, opterećenje, trendovi i detalji aktivnosti.",
     links: [
-      { id: "training-load", label: "Opterećenje" },
+      { id: "training-load", label: "Sažetak" },
       { id: "performance-plan", label: "Plan", items: ["plan-and-execution", "training-patterns"] },
       { id: "gear-overview", label: "Oprema" },
       { id: "activity-details", label: "Aktivnosti", items: ["gear-activity-disclosure"] },
       { id: "run-analysis", label: "Analiza trčanja" },
       { id: "training-status", label: "Training Status" },
       { id: "vo2-max", label: "VO₂ Max" },
+      { id: "endurance-score", label: "Endurance Score" },
+      { id: "running-tolerance", label: "Running Tolerance" },
+      { id: "load-focus", label: "Load Focus" },
       { id: "running-economy", label: "Running Economy" },
       { id: "hill-score", label: "Hill Score" },
       { id: "my-performance", label: "Moja izvedba" },
@@ -128,10 +131,6 @@ const sectionViews: Record<string, ViewId> = {
   "weekly-review": "performance",
   "plan-and-execution": "performance",
   "training-load": "performance",
-  "gps-activity-progress": "performance",
-  "activity-progress-chart": "performance",
-  "endurance-score": "performance",
-  "endurance-score-chart": "performance",
   "training-patterns": "performance",
   "performance-trends": "performance",
   "garmin-performance-profile": "performance",
@@ -165,7 +164,28 @@ for (const view of views) {
 }
 Object.assign(sectionViews, {
   "training-decision": "overview", "performance-timeline": "performance",
-  "running-tolerance": "performance", "running-tolerance-chart": "performance", "training-chronic-history": "performance",
+  // The merged Training & Load portal keeps useful internal anchors.
+  "ps-summary": "performance", "training-load-status": "performance", "training-load-essentials": "performance",
+  "training-load-form": "performance", "training-load-vo2": "performance", "training-load-analysis": "performance",
+  "training-load-zones": "performance", "training-load-volume": "performance", "training-load-ratios": "performance",
+  "training-load-trend": "performance", "daily-training-data": "performance", "training-load-context": "performance", "zone-bars": "performance",
+  "volume-chart": "performance", "load-ring": "performance",
+  "endurance-score-summary": "performance", "running-tolerance-summary": "performance",
+  // The original Load Focus links now open the dedicated tool, without a second copy.
+  "load-focus-tool": "performance", "load-focus-summary": "performance", "garmin-load-focus-feedback": "performance",
+  "lf-tab-focus": "performance", "lf-tab-exercise": "performance", "lf-tab-training": "performance",
+  "lf-panel-focus": "performance", "lf-panel-exercise": "performance", "lf-panel-training": "performance",
+  "garmin-load-focus-bands": "performance",
+  // Old anchors now reveal the one standalone Endurance Score card.
+  "endurance-score-date": "performance", "endurance-score-value": "performance",
+  "endurance-score-class": "performance", "endurance-score-average": "performance",
+  "endurance-score-maximum": "performance", "endurance-score-change": "performance",
+  "endurance-score-chart": "performance",
+  // Preserve direct links to the original Running Tolerance nodes.
+  "running-tolerance-feedback": "performance", "running-tolerance-load": "performance",
+  "running-tolerance-usage": "performance", "running-tolerance-fill": "performance",
+  "running-tolerance-limit": "performance", "running-tolerance-distance": "performance",
+  "running-tolerance-status": "performance", "running-tolerance-chart": "performance",
 });
 if(useOverviewV1())for(const key of cards)sectionViews[catalog[key][2]]="overview";
 
@@ -497,20 +517,6 @@ export function initializeDashboardViews(): void {
     if (detailsInitialized) return;
     detailsInitialized = true;
     const performancePanel = panels.get("performance");
-    const trainingLoadSection = performancePanel?.querySelector<HTMLElement>("#training-load");
-    const trainingLoadGrid = trainingLoadSection?.querySelector<HTMLElement>(":scope > .layout-3");
-    const loadRatioCard = trainingLoadSection?.querySelector<HTMLElement>("#load-ring")?.closest<HTMLElement>(".panel");
-    const trainingStatusCard = trainingLoadSection?.querySelector<HTMLElement>("#garmin-training-status")?.closest<HTMLElement>(".garmin-performance-card");
-    const runningToleranceCard = trainingLoadSection?.querySelector<HTMLElement>("#running-tolerance-load")?.closest<HTMLElement>(".garmin-performance-card");
-    if (trainingLoadSection && trainingLoadGrid && loadRatioCard && trainingStatusCard && runningToleranceCard) {
-      const priorityGrid = document.createElement("div");
-      priorityGrid.className = "load-priority-grid";
-      priorityGrid.setAttribute("aria-label", "Najvažnije metrike statusa i opterećenja");
-      priorityGrid.append(trainingStatusCard, loadRatioCard, runningToleranceCard);
-      trainingLoadSection.insertBefore(priorityGrid, trainingLoadGrid);
-      trainingLoadGrid.classList.replace("layout-3", "layout-2");
-    }
-
     createDisclosureGroup(
       performancePanel,
       "performance-trends-disclosure",
@@ -625,7 +631,7 @@ export function initializeDashboardViews(): void {
     // A link to the baseline opens that panel, not its optional history queries.
     if (tabPanel || targetId==='day-runna') return;
     target.querySelectorAll<HTMLDetailsElement>(":scope > details:not([open])").forEach((nested) => {
-      if (!nested.hidden) nested.open = true;
+      if (!nested.hidden && nested.id !== "daily-training-data") nested.open = true;
     });
   };
 
@@ -687,7 +693,8 @@ export function initializeDashboardViews(): void {
     stopFollowingAnchor();
     if (!target) return;
     const destination = () => {
-      if (activeView === "performance" && target.closest("[data-nav-group]")) return 0;
+      const isNestedLoadSummary = target.id !== "ps-summary" && Boolean(target.closest("#ps-summary"));
+      if (activeView === "performance" && target.closest("[data-nav-group]") && !isNestedLoadSummary && target.id !== "daily-training-data") return 0;
       const offset = 12;
       const notice = target.closest("#overview-details [hidden]")?.previousElementSibling;
       const visibleTarget = notice?.classList.contains("overview-future-note") ? notice : target;
@@ -740,7 +747,7 @@ export function initializeDashboardViews(): void {
   // The graph and date tabs can be in use before deferred dashboard charts finish.
   document.getElementById('training-load')?.addEventListener('pointerdown', noteUserScroll, {passive:true});
   // A late dashboard refresh must not pull the form away between press and release.
-  for (const id of ["my-performance-root", "run-analysis-root", "training-status-root", "vo2-max-root", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams"]) {
+  for (const id of ["my-performance-root", "run-analysis-root", "training-status-root", "vo2-max-root", "endurance-score", "running-tolerance", "load-focus", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams"]) {
     const report = document.getElementById(id);
     report?.addEventListener("pointerdown", noteUserScroll, {passive:true});
     report?.addEventListener("focusin", noteUserScroll);
@@ -885,6 +892,7 @@ export function initializeDashboardViews(): void {
   });
 
   function currentTarget(id: string) {
+    if (id === "training-load-trend") return "daily-training-data";
     if (id === "history-window-control") return "performance-timeline";
     if (!v1 || sectionViews[id] !== 'overview' || id === 'overview-today' || cards.some(k => catalog[k][2] === id)) return id;
     if (id === 'activity-goals') return 'day-movement';

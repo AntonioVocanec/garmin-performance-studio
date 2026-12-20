@@ -9,7 +9,7 @@
   import { zagrebToday } from '../lib/api';
   import { cachedEconomyRest, rememberEconomyRest, type RestEvidence } from '../economy/restTrend';
   import { confirmedRestBridge } from './restBridges';
-  import { summarize, number, label, headline, ageLabel, type Snapshot } from './series';
+  import { summarize, clipRangeEntry, number, label, headline, ageLabel, type Snapshot } from './series';
 
   let {snapshot,status='ready',retry}: {
     snapshot: Snapshot, status?: 'ready'|'loading'|'error', retry?: ()=>void
@@ -79,12 +79,17 @@
       return ()=>picker.destroy();
     });
   });
+  const chartRating=$derived(head.last?actualRating(profile,head.last.date,head.last.value):null);
+  const chartTone=$derived(chartRating?.tone??neutral);
+  const entry=$derived(clipRangeEntry(snapshot,s.first,length));
   const selectedRating=$derived(actualRating(profile,current.date,current.value));
   const stroke=$derived(selectedRating?.tone??neutral);
-  let prev = $derived(s.points.filter(p => p.index < current.index).at(-1));
-  let next = $derived(s.points.find(p => p.index > current.index));
-  let bottom = $derived(Math.floor((s.low?.value ?? 0) * 2 - 0.1) / 2);
-  let span = $derived(Math.max(1, Math.ceil(((s.peak?.value ?? 0) - bottom + 0.05) * 2) / 2));
+  let prev = $derived(s.days[current.index-1]);
+  let next = $derived(s.days[current.index+1]);
+  const lower=$derived(s.low ? Math.min(s.low.value,entry?.value??s.low.value) : 0);
+  const upper=$derived(s.peak ? Math.max(s.peak.value,entry?.value??s.peak.value) : 0);
+  let bottom = $derived(Math.floor(lower * 2 - 0.1) / 2);
+  let span = $derived(Math.max(1, Math.ceil((upper - bottom + 0.05) * 2) / 2));
   function x(i:number) { return 100 * i / (length - 1); }
   function y(v:number) { return 100 - 100 * (v-bottom) / span; }
   let width = $state(600);
@@ -96,11 +101,15 @@
     for(let i=1;i<s.points.length;i++){
       const before=s.points[i-1],p=s.points[i], adjacent=p.index===before.index+1;
       const join=adjacent?'adjacent':confirmedRestBridge(s.days,before.index,p.index,snapshot.windowEnd,today,proof)?'confirmed-rest':'visual-gap';
-      out.push({before,p,join,tone:actualRating(profile,p.date,p.value)?.tone??neutral});
+      out.push({before,p,join});
     }
     return out;
   });
 </script>
+
+{#snippet ratingCard()}
+  {#key snapshot.windowEnd}<Ratings value={head.last?.value??null} date={head.last?.date??snapshot.windowEnd} {profile}/>{/key}
+{/snippet}
 
 <section class="vo" aria-label="VO₂ Max za trčanje">
   {#if status==='loading'}
@@ -141,7 +150,7 @@
     <div class="vo-layout">
       <article>
         <div class="vo-top">
-          <div class="vo-legend"><i style:background={stroke}></i> Procjena <span>ml/kg/min{selectedRating?' · odabir: '+selectedRating.label:''}</span></div>
+          <div class="vo-legend"><i style:background={chartTone}></i> Procjena <span>ml/kg/min{chartRating?' · boja: zadnji razred':''}</span></div>
           <button onclick={()=>table=!table}>{table ? 'Prikaži graf' : 'Svi dani'}</button>
         </div>
         {#if table}
@@ -166,14 +175,22 @@
               {/each}
               <svg width="100%" height="100%" class="vo-data">
                 <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">
+                  {#if entry}
+                    <polygon data-vo-area="range-entry" fill={chartTone} fill-opacity=".15"
+                      points={'0,100 0,'+y(entry.value)+' '+x(s.first.index)+','+y(s.first.value)+' '+x(s.first.index)+',100'}/>
+                  {/if}
                   {#each edges as edge}
-                    <polygon data-vo-area={edge.join} fill={edge.tone} fill-opacity=".15"
+                    <polygon data-vo-area={edge.join} fill={chartTone} fill-opacity=".15"
                       points={x(edge.before.index)+',100 '+x(edge.before.index)+','+y(edge.before.value)+' '+x(edge.p.index)+','+y(edge.p.value)+' '+x(edge.p.index)+',100'}/>
                   {/each}
                 </svg>
+                {#if entry}
+                  <line data-join="range-entry" x1="0%" y1={y(entry.value)+'%'} x2={x(s.first.index)+'%'} y2={y(s.first.value)+'%'}
+                    stroke={chartTone} stroke-width="2" stroke-linecap="round"/>
+                {/if}
                 {#each edges as edge}
                   <line data-join={edge.join} x1={x(edge.before.index)+'%'} y1={y(edge.before.value)+'%'}
-                    x2={x(edge.p.index)+'%'} y2={y(edge.p.value)+'%'} stroke={edge.tone} stroke-width="2" stroke-linecap="round"/>
+                    x2={x(edge.p.index)+'%'} y2={y(edge.p.value)+'%'} stroke={chartTone} stroke-width="2" stroke-linecap="round"/>
                 {/each}
                 {#each s.points as p}
                   <circle data-observed={p.date} cx={x(p.index)+'%'} cy={y(p.value)+'%'} r={length>=90?2.6:4}
@@ -190,57 +207,57 @@
               oninput={e=>choose(s.days[e.currentTarget.valueAsNumber].date)} onclick={e=>choose(s.days[e.currentTarget.valueAsNumber].date)} onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(current.date);}}}/>
           </div>
           <div class="vo-selector">
-            <button aria-label="Prethodni zapis" disabled={!prev} onclick={()=>choose(prev!.date)}>‹</button>
-            <div aria-live="polite">{label(current.date)} <strong style:color={selectedRating?.tone??undefined}>{current.value===null?'Bez zapisa':number(current.value)}</strong></div>
-            <button aria-label="Sljedeći zapis" disabled={!next} onclick={()=>choose(next!.date)}>›</button>
+            <button aria-label="Prethodni dan na grafu" disabled={!prev} onclick={()=>choose(prev!.date)}>‹</button>
+            <div aria-live="polite">{label(current.date)} <strong style:color={selectedRating?.tone??undefined}>{current.value===null?'Bez zapisa':number(current.value)}</strong>{#if selectedRating}<small class="vo-point-rating">{selectedRating.label}</small>{/if}</div>
+            <button aria-label="Sljedeći dan na grafu" disabled={!next} onclick={()=>choose(next!.date)}>›</button>
           </div>
           <div class="vo-day-activities" bind:this={host}></div>
           <div class="vo-hint">
-            <small>Točka označava Garminov zapis. Puna crta i ispuna povezuju postojeće zapise. Dionica bez točke nije novo mjerenje.</small>
+            <small>Točka označava Garminov zapis. Crta spaja postojeće zapise, uključujući raniji zapis izvan razdoblja ako ga imamo. Dionica bez točke nije novo mjerenje.</small>
             <button onclick={()=>showDay(s.last!.date)}>Na zadnji zapis</button></div>
         {/if}
-      </article>
-      <aside>
-        <h3>Osobna statistika</h3>
-        <small>{s.points.length}/{length} dana s procjenom · ml/kg/min</small>
-        {#if s.delta===null}
-          <p>Za promjenu su potrebna barem dva zapisa u razdoblju.</p>
-        {/if}
-        {#if s.points.length>1}
-        <dl>
-          <div><dt>Prosjek</dt><dd>{number(s.mean)}</dd></div>
-          <div><dt>Najviša <small>{label(s.peak.date,true)}</small></dt><dd>{number(s.peak.value)}</dd></div>
-          <div><dt>Najniža <small>{label(s.low.date,true)}</small></dt><dd>{number(s.low.value)}</dd></div>
-          {#if s.previous && s.points.length>2}
-            <div><dt>Od prethodnog zapisa <small>{label(s.previous.date,true)}</small></dt><dd>{number(s.step,true)}</dd></div>
+        <section class="vo-stats" aria-label="Osobna statistika">
+          <h3>Osobna statistika</h3>
+          <small>{s.points.length}/{length} dana s procjenom · ml/kg/min</small>
+          {#if s.delta===null}
+            <p>Za promjenu su potrebna barem dva zapisa u razdoblju.</p>
           {/if}
-        </dl>
-        {/if}
-        {#if all.mean!==null && all.last && all.points.length>1}
-          <p>Odstupanje zadnje procjene od prosjeka za 90 dana{length===90?'':' ('+number(all.mean)+')'} · <b>{number(all.last.value-all.mean,true)}</b> ml/kg/min</p>
-        {/if}
-        {#if week.delta!==null && all.delta!==null && week.first?.date!==all.first?.date}
-          <small>Promjena kroz 7 dana ({week.points.length}/7) <b>{number(week.delta,true)}</b> · 90 dana ({all.points.length}/90) <b>{number(all.delta,true)}</b></small>
-        {:else}
-          <small>Nema dovoljno različitih zapisa za usporedbu promjena kroz 7 i 90 dana.</small>
-        {/if}
-      </aside>
+          {#if s.points.length>1}
+          <dl>
+            <div><dt>Prosjek</dt><dd>{number(s.mean)}</dd></div>
+            <div><dt>Najviša <small>{label(s.peak.date,true)}</small></dt><dd>{number(s.peak.value)}</dd></div>
+            <div><dt>Najniža <small>{label(s.low.date,true)}</small></dt><dd>{number(s.low.value)}</dd></div>
+            {#if s.previous && s.points.length>2}
+              <div><dt>Od prethodnog zapisa <small>{label(s.previous.date,true)}</small></dt><dd>{number(s.step,true)}</dd></div>
+            {/if}
+          </dl>
+          {/if}
+          {#if all.mean!==null && all.last && all.points.length>1}
+            <p>Odstupanje zadnje procjene od prosjeka za 90 dana{length===90?'':' ('+number(all.mean)+')'} · <b>{number(all.last.value-all.mean,true)}</b> ml/kg/min</p>
+          {/if}
+          {#if week.delta!==null && all.delta!==null && week.first?.date!==all.first?.date}
+            <small>Promjena kroz 7 dana ({week.points.length}/7) <b>{number(week.delta,true)}</b> · 90 dana ({all.points.length}/90) <b>{number(all.delta,true)}</b></small>
+          {:else}
+            <small>Nema dovoljno različitih zapisa za usporedbu promjena kroz 7 i 90 dana.</small>
+          {/if}
+        </section>
+      </article>
+      {@render ratingCard()}
     </div>
   {:else}
-    <article>0/{length} dana s procjenom.
+    <div class="vo-layout"><article>0/{length} dana s procjenom.
       {#if all.last}U ovom razdoblju nema zapisa. Zadnji dostupni zapis je izvan odabira.
         <button onclick={()=>range(90)}>Prikaži 90 dana</button>
       {:else}Nema dostupnih podataka za usporedbu.{/if}
-    </article>
+    </article>{@render ratingCard()}</div>
   {/if}
-  {#key snapshot.windowEnd}<Ratings value={head.last?.value??null} date={head.last?.date??snapshot.windowEnd} {profile}/>{/key}
   {/if}
   <details>
     <summary>Kako Garmin procjenjuje VO₂ Max?</summary>
     <p>VO₂ Max označava najveću količinu kisika koju tijelo može iskoristiti u minuti po kilogramu tjelesne mase. Sat procjenjuje tu vrijednost iz odnosa brzine i pulsa na pouzdanim dijelovima aktivnosti. Laboratorijski test izravno mjeri potrošnju kisika.</p>
     <p>Za trkačku procjenu važni su GPS na otvorenom, pouzdano očitanje pulsa, točna dob i maksimalni puls u profilu. Potrebno trajanje i intenzitet ovise o uređaju. Biciklističke procjene prate se odvojeno.</p>
     <p>Izvor u aplikaciji je dnevna povijest trkačkih procjena iz Garmin Connecta. Dnevni zapis ne potvrđuje novo mjerenje. Prosjek uključuje samo dane s podatkom. Promjena uspoređuje zadnji i prvi dostupni zapis prije zaokruživanja. Kod jednakih ekstrema prikazan je zadnji datum.</p>
-    <p>Naslov prikazuje Garminovu cjelobrojnu procjenu kao na satu. Ako ona nedostaje, prikazuje se procjena na jednu decimalu. Graf, tablica i izračuni koriste precizniji zapis kad je dostupan. Starost se računa do odabranog datuma. Strelice pomiču odabir po zapisima, klizač po danima.</p>
+    <p>Naslov prikazuje Garminovu cjelobrojnu procjenu kao na satu. Ako ona nedostaje, prikazuje se procjena na jednu decimalu. Graf, tablica i izračuni koriste precizniji zapis kad je dostupan. Starost se računa do odabranog datuma. Strelice pomiču odabir za jedan dan, čak i kad nema zapisa. Klizačem možeš odabrati bilo koji dan u razdoblju.</p>
     <p>Razlika krajnjih vrijednosti opisuje promjenu između zapisa. Rijetki zapisi i duge praznine ograničavaju zaključke o trendu. Running Economy opisuje potrošnju kisika po kilometru (ml/kg/km).</p>
     <small>Izvori · Garmin Support, Garmin VO2 Max Requirements · Firstbeat, Automated Fitness Level Estimation with Heart Rate and Speed Data (2017).</small>
   </details>
@@ -248,9 +265,9 @@
 <style>
   .vo{min-width:0;container-type:inline-size;color:var(--text,#edf5f4);font:15px/1.5 Inter,ui-sans-serif,system-ui,sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark;overflow-wrap:anywhere}
   .vo *{box-sizing:border-box}
-  .vo-tools,.vo-top,.vo-legend,.vo-selector,dl div,.vo-hint{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .vo-tools,.vo-top,.vo-legend,.vo-selector,.vo-hint{display:flex;align-items:center;justify-content:space-between;gap:10px}
   small,.vo-legend span{font-size:13px;color:var(--ps-muted,#b0c6d0);font-weight:450;letter-spacing:0}
-  .vo-head,article,aside,details{background:var(--ps-card,#102229);border:1px solid var(--ps-line,#304851);border-radius:16px;padding:18px;min-width:0}
+  .vo-head,article,details{background:var(--ps-card,#102229);border:1px solid var(--ps-line,#304851);border-radius:16px;padding:18px;min-width:0}
   .vo-head{position:relative;overflow:hidden;background:#102631;display:flex;gap:5%;align-items:center}
   .vo-art{position:absolute;inset:0 0 0 auto;width:46%;mask-image:linear-gradient(to right,transparent,#000 66%)}
   .vo-reading,.vo-change{position:relative;font-size:14px;color:#d9e8e9}
@@ -266,7 +283,7 @@
   .vo-switch{display:flex;background:#122831;border-radius:14px;padding:4px}
   .vo-switch button{border:0;flex:1;white-space:nowrap}
   .vo-switch button[aria-pressed=true]{background:var(--ps-mint,#87e8cb);color:#082322}
-  .vo-layout{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(295px,1fr);gap:16px}
+  .vo-layout{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(295px,1fr);gap:16px;align-items:start}
   .vo-legend{font-weight:600;gap:8px;flex-wrap:wrap;justify-content:flex-start}
   .vo-plot span{white-space:nowrap}
   i{background:#7decd6;width:10px;height:10px;border-radius:50%}
@@ -279,11 +296,13 @@
   .vo :focus-visible,.vo-plot:focus-within{outline:3px solid #ffd09c;outline-offset:4px}
   .vo-selector{background:#192f37;border-radius:13px;text-align:center;margin-bottom:10px}
   .vo-selector button{font-size:24px;min-width:46px}
+  .vo-point-rating{margin-inline-start:6px}
   strong{color:#ffd09c;margin-left:10px}
-  aside{display:flex;flex-direction:column}
   .vo-hint button{white-space:nowrap}
-  aside p{font-size:14px;margin:12px 0}
-  aside b{color:#87e8cb}
+  .vo-stats{margin-top:12px;padding-top:12px;border-top:1px solid #2b4149}
+  .vo-stats h3{font-size:15px}
+  .vo-stats p{font-size:13px;margin:6px 0}
+  .vo-stats b{color:#87e8cb}
   dd{white-space:nowrap}
   .vo-scroll button{color:#85deff;padding:0 4px;border:0;text-decoration:underline}
   .vo-scroll table{min-width:0;display:table;white-space:normal}
@@ -291,10 +310,11 @@
   .vo input{padding:0;border:0;max-width:none;min-width:0;touch-action:pan-y}
   .vo .vo-data{max-width:none}
 
-  dl{margin-top:10px}
-  dl div{border-top:1px solid #2b4149;padding:10px 0}
-  dl div:last-child{padding-bottom:8px}
-  dt{color:#c6d9df}dt small{margin-left:4px}dd{font-weight:650}
+  .vo-stats dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:7px;margin:8px 0}
+  .vo-stats dl div{background:#152a33;border:1px solid #2b4149;border-radius:8px;padding:6px 8px;min-width:0}
+  .vo-stats dt{color:#c6d9df;font-size:12px}
+  .vo-stats dt small{display:block;font-size:11px}
+  .vo-stats dd{font-weight:650}
   .vo-scroll{overflow:auto;height:330px;margin-top:12px}
   table{width:100%;text-align:left;border-collapse:collapse}
   td,th{padding:9px;border-bottom:1px solid #2b4149}
@@ -308,7 +328,7 @@
   }
   @container(max-width:650px){
     .vo-tools{align-items:stretch;flex-direction:column;margin:14px 0 10px}
-    .vo-head,article,aside,details{padding:14px;border-radius:14px}
+    .vo-head,article,details{padding:14px;border-radius:14px}
     .vo-head{align-items:start;gap:8px;flex-direction:column}
     .vo-art{width:48%;opacity:.4}
     .vo-change{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}

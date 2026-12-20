@@ -35,7 +35,7 @@ for(const width of [320,390,1366])test('Compare recorded laps, kilometres and in
   await expect(panel.locator('.split').nth(2)).not.toContainText('0 bpm');
   await expect(panel.locator('.totals')).toContainText('4:50/km');
   await panel.getByRole('button',{name:'Kilometri'}).click();
-  await expect(panel).toContainText('3 otkucaja/min niži prosječni puls');
+  await expect(panel.locator('.split-card-summary dd').nth(1)).toHaveText('3 otk/min niži');
   await expect(panel).toContainText('Nema obaju punih zapisa');
   const box=page.locator('.summary-table');
   await expect(box.locator('tbody tr').first().locator('td').nth(1)).toContainText('Razlika 10 s/km');
@@ -48,6 +48,8 @@ for(const width of [320,390,1366])test('Compare recorded laps, kilometres and in
   await expect(panel.getByRole('button',{name:'Kilometri'})).toHaveAttribute('aria-pressed','true');
   await panel.getByRole('button',{name:'Dionice'}).click();
   await expect(panel).toContainText('Strukture se razlikuju');
+  await expect(panel.locator('.split-card-summary')).toHaveCount(0);
+  await expect(panel.locator('.split-readings.single').first().locator('thead .series-id')).toHaveText(['A']);
   await expect(panel).not.toContainText('A − B');
   for(const index of [2,3]){
     await panel.locator('select').selectOption({index});

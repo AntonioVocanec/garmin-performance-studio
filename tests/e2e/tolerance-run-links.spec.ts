@@ -1,8 +1,8 @@
 import {test, expect, type Page, type Locator} from '@playwright/test'
 import {dashboardPayload,mockDashboardApi} from './fixtures'
-import {readdirSync,readFileSync} from 'node:fs'
+import {existsSync,statSync,readdirSync,readFileSync} from 'node:fs'
 import {mkdir} from 'node:fs/promises'
-import {resolve} from 'node:path'
+import {resolve,sep} from 'node:path'
 
 const day='2026-12-19'
 const shift=(on:string,n:number)=>new Date(Date.parse(on)+n*86400000).toISOString().slice(0,10)
@@ -16,6 +16,7 @@ const runs=[act(81001,multiple,'Jutarnji lagani', 'running','06:10'),
  act(81002,multiple,'Vecernji intervali','running','18:10'),act(81003,single,'Samostalni tempo'),
  act(81004,multiple,'Sauna','indoor_cardio'),act(81005,multiple,'Probna voznja','cycling'),
  act(81006,shift(day,-5),'Starije trcanje'),act(81007,day,'Sauna','sauna'),act(81008,gap,'Graf nema mjerenje')]
+const baselineDonor='C:\\Users\\carti\\.codex\\worktrees\\gps-integrated-ranges-astra-20261219-v2\\dist'
 type Counter={logs:string[],details:string[],days:string[]}
 
 async function setup(page:Page):Promise<Counter>{
@@ -27,7 +28,6 @@ async function setup(page:Page):Promise<Counter>{
   calls.days.push(on)
   const p=dashboardPayload(on)
   const native=p.normalized.garminTraining as any
-  native.date=on
   native.nativeDailyHistoryVersion=1
   native.toleranceHistory=[]
   native.runningTolerance={date:on,acuteImpactLoadKm:28.2,acuteToleranceKm:40,acuteDistanceKm:25,
@@ -68,7 +68,7 @@ async function annotate(page:Page,root='dist'){
  },{date:gap,file})
 }
 
-async function probe(chart:Locator,on:string,root='dist'){
+async function probe(chart:Locator,on:string,root='dist',seriesIndex=1){
  const assets=resolve(root,'assets')
  const file=readdirSync(assets).find(x=>/^echarts-[A-Za-z0-9_-]+\.js$/.test(x))!
  const vendor=readFileSync(resolve(assets,file),'utf8')
@@ -76,20 +76,20 @@ async function probe(chart:Locator,on:string,root='dist'){
  const key=/(\w+)=\x60_echarts_instance_\x60/.exec(vendor)![1]
  const getter=new RegExp('function (\\w+)\\(\\w+\\)\\{return \\w+\\[\\w+\\(\\w+,'+key+'\\)\\]\\}').exec(vendor)![1]
  const member=new RegExp('\\b'+getter+' as (\\w+)').exec(vendor.slice(vendor.lastIndexOf('export{')))![1]
- return await chart.evaluate(async(host,{on,file,member})=>{
+ return await chart.evaluate(async(host,{on,file,member,seriesIndex})=>{
   const module=await import('/assets/'+file)
   const instance=module[member](host)
   const options=instance.getOption()
   const labels=options.xAxis[0].data
   const i=labels.indexOf(on)
   if(i<0)throw Error('Missing fixture date on chart')
-  const y=options.series[1].data[i]
-  const pixel=instance.convertToPixel({seriesIndex:1},[on,y??40])
+  const y=options.series[seriesIndex].data[i]
+  const pixel=instance.convertToPixel({seriesIndex},[on,y??40])
   const frame=host.getBoundingClientRect()
   return {x:frame.left+pixel[0],y:frame.top+pixel[1],measured:typeof y==='number',
    marks:options.series.reduce((n:number,s:any)=>n+(s.markLine?.data?.length??0),0),count:labels.length,
    continuity:options.series.map((s:any)=>[s.connectNulls,!!s.areaStyle,s.data[i]])}
- },{on,file,member})
+ },{on,file,member,seriesIndex})
 }
 
 test.use({serviceWorkers:'block',reducedMotion:'reduce'})
@@ -214,6 +214,31 @@ test('swiping or touching a blank grid spot does not select or navigate',async({
  }finally{await page.close()}
 })
 
+test('integrated-01 control exposes the same activity annotation after publication',async({browser,baseURL})=>{
+ const page=await browser.newPage({baseURL,viewport:{width:390,height:840},serviceWorkers:'block'})
+ try{
+  await page.route('**/*',r=>{
+   const url=new URL(r.request().url())
+   if(url.origin!==new URL(baseURL!).origin||r.request().method()!=='GET')return r.abort()
+   if(url.pathname.startsWith('/api/'))return r.fulfill({status:404,json:{ok:false}})
+   const file=resolve(baselineDonor,url.pathname==='/'?'index.html':'.'+url.pathname)
+   if(!file.startsWith(baselineDonor+sep)||!existsSync(file)||!statSync(file).isFile())return r.fulfill({status:404})
+   return r.fulfill({path:file})
+  })
+  await setup(page)
+  await page.goto('/#running-tolerance')
+  const chart=page.locator('#running-tolerance-chart')
+  await expect(chart.locator('canvas')).toBeVisible()
+  await annotate(page,baselineDonor)
+  await chart.focus()
+  await page.keyboard.press('Home')
+  for(let i=0;i<3;i++)await page.keyboard.press('ArrowRight')
+  await expect(chart).toHaveAttribute('aria-label',/Kontekst: Fixture marker/)
+  expect((await probe(chart,gap,baselineDonor)).marks).toBeGreaterThan(0)
+ }finally{await page.close()}
+})
+
+
 test('harmony: 10/11 prosinca delayed lookup, same-page repeat and warm reopen never show a stale run',async({page})=>{
  await page.setViewportSize({width:390,height:900})
  const reads:string[]=[], picked=['2026-12-10','2026-12-11']
@@ -271,4 +296,110 @@ test('harmony: failed archive is unavailable rather than a false empty and can b
  const before=reads;restore=true;await retry.click()
  await expect(picker.getByRole('button',{name:/Povratak zapisa/})).toBeVisible()
  expect(reads).toBe(before+1);await expect(page.locator('#date')).toHaveValue(day)
+})
+
+for(const width of [390,1366])test.describe('native date controls '+width,()=>{
+ test.use({hasTouch:width===390})
+ test('Dec 15 → 16 → 17, both independent series; no archive wait or stale date on return',async({page,context,baseURL})=>{
+  const origin=new URL(baseURL!).origin
+  await context.route('**/*',r=>{
+   const req=r.request(),url=new URL(req.url())
+   return url.origin===origin&&req.method()==='GET'&&!url.pathname.startsWith('/api/')?r.continue():r.abort()
+  })
+  await page.setViewportSize({width,height:900})
+  await setup(page)
+  const date15='2026-12-15',date16='2026-12-16',date17='2026-12-17',date18='2026-12-18'
+  const sample=[{date:date15,acuteImpactLoadKm:28,acuteToleranceKm:42},
+   {date:date16,acuteImpactLoadKm:30,acuteToleranceKm:null},
+   {date:date17,acuteImpactLoadKm:null,acuteToleranceKm:41},
+   {date:date18,acuteImpactLoadKm:null,acuteToleranceKm:null}]
+  const reads={history:0,archive:0}
+  let releaseHistory!:()=>void,releaseArchive!:()=>void
+  const history=new Promise<void>(yes=>{releaseHistory=yes}),archive=new Promise<void>(yes=>{releaseArchive=yes})
+  await page.route('**/api/dashboard?**',r=>{
+   const p=dashboardPayload(day)
+   Object.assign(p.normalized.garminTraining,{nativeDailyHistoryVersion:1,toleranceHistory:sample,
+    runningTolerance:{date:date15,acuteImpactLoadKm:28,acuteToleranceKm:42,acuteDistanceKm:25,usedPercent:70.5,status:'within'}})
+   return r.fulfill({json:p})
+  })
+  await page.route('**/api/analytics/native-performance-history?**',async r=>{
+   const query=new URL(r.request().url()).searchParams
+   const metric=query.get('metric')!,on=query.get('day')!
+   if(metric!=='tolerance')return r.fulfill({json:{ok:true,metric,day:on,from:shift(on,-364),source:tolSource,scope:'garmin-account',snapshotThrough:day,rows:[]}})
+   reads.history++;await history
+   return r.fulfill({json:{ok:true,metric,day:on,from:shift(on,-364),source:tolSource,scope:'garmin-account',snapshotThrough:day,rows:sample}})
+  })
+  await page.route('**/api/analytics/training-log?**',async r=>{
+   reads.archive++;await archive
+   return r.fulfill({json:{ok:true,date:day,coverage:{[date15]:true,[date16]:true,[date17]:true,[date18]:true},activities:[
+    act(88316,date16,'Trčanje 16'),act(88317,date17,'Trčanje 17'),act(88318,date18,'Bez procjene, ne nuditi'),
+    act(89317,date17,'Vožnja 17','cycling')
+   ]}})
+  })
+  try{
+   await page.goto('/#running-tolerance')
+   const box=page.locator('#running-tolerance'),chart=box.locator('#running-tolerance-chart'),picker=box.locator('.native-tolerance-run-picker')
+   const control=box.locator('.chart-date-steps'),dayText=control.locator('time')
+   const next=control.getByRole('button',{name:'Sljedeći dan na grafu'})
+   const prev=control.getByRole('button',{name:'Prethodni dan na grafu'})
+   await expect(dayText).toHaveAttribute('datetime',date17)
+   await expect(chart.locator('canvas')).toBeVisible()
+   await expect.poll(()=>reads).toEqual({history:1,archive:1})
+   async function tap(date:string,series:number) {
+    await chart.scrollIntoViewIfNeeded()
+    const {x,y,measured}=await probe(chart,date,'dist',series)
+    expect(measured).toBe(true)
+    if(width===390)await page.touchscreen.tap(x,y)
+    else await page.mouse.click(x,y)
+   }
+   await tap(date15,0)
+   await expect(dayText).toHaveAttribute('datetime',date15)
+   // Real purple point on a date with no blue measurement at all.
+   await tap(date16,0)
+   await expect(dayText).toHaveAttribute('datetime',date16)
+   await expect(control.locator('strong')).toContainText('30 km')
+   await expect(control.locator('strong')).toContainText('Tolerancija: bez zapisa')
+   // Real blue point on a date with no purple measurement. No archive reply yet.
+   await tap(date17,1)
+   await expect(dayText).toHaveAttribute('datetime',date17)
+   await expect(chart).toHaveAttribute('aria-label',/Odabrano:.*17.*41/)
+   await expect(picker.locator('[role=status]')).toContainText(/lokalnoj arhivi/)
+   await expect(picker.getByRole('button')).toHaveCount(0)
+
+   // Close and reopen while both original requests are still pending. Reopening must reuse them.
+   await page.evaluate(()=>location.hash='endurance-score')
+   await expect(box).toBeHidden()
+   await page.evaluate(()=>location.hash='running-tolerance')
+   await expect(dayText).toHaveAttribute('datetime',date17)
+   await expect(picker.locator('[role=status]')).toContainText(/lokalnoj arhivi/)
+   expect(reads).toEqual({history:1,archive:1})
+
+   // A later repaint cannot snap the readout back to Dec 15 or clear the current request.
+   releaseHistory()
+   await expect(box.locator('.native-performance-coverage')).not.toContainText('Provjeravam')
+   await expect(dayText).toHaveAttribute('datetime',date17)
+   await expect(chart).toHaveAttribute('aria-label',/Odabrano:.*17/)
+   releaseArchive()
+   await expect(picker.getByRole('button',{name:/Trčanje 17/})).toBeVisible()
+   await expect(picker.getByRole('button')).toHaveCount(1)
+   await expect(picker).not.toContainText('Trčanje 16')
+   await next.click()
+   await expect(dayText).toHaveAttribute('datetime',date18)
+   await expect(control).toContainText('Bez Garminova zapisa')
+   await expect(picker).toBeHidden()
+   await prev.press('Enter')
+   await expect(dayText).toHaveAttribute('datetime',date17)
+   await expect(picker.getByRole('button',{name:/Trčanje 17/})).toBeVisible()
+   await prev.click()
+   await expect(dayText).toHaveAttribute('datetime',date16)
+   await expect(picker.getByRole('button',{name:/Trčanje 16/})).toBeVisible()
+   expect(reads).toEqual({history:1,archive:1})
+   expect(await page.locator('#date').inputValue()).toBe(day)
+   await expect(page).toHaveURL(/#running-tolerance$/)
+   if(process.env.GPS_DATE_CONTROLS_PREVIEW==='1'){
+    await mkdir('qa-date-previews',{recursive:true})
+    await box.locator('.native-performance-trend').screenshot({path:'qa-date-previews/tolerance-both-series-'+width+'.png',animations:'disabled'})
+   }
+  }finally{releaseHistory();releaseArchive()}
+ })
 })

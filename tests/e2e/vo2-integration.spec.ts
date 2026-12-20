@@ -35,7 +35,7 @@ for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
   }
   await go('training-load')
   await expect(page.locator('#garmin-vo2max-value')).toHaveText('59,6')
-  await go('vo2-max')
+  await page.locator('.garmin-vo2max-card a').click()
   await expect(root.locator('tbody tr')).toHaveCount(7)
   await expect(page.locator('#date')).toHaveValue(day)
   expect(calls).toBe(1)

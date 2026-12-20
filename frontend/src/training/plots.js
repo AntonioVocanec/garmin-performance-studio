@@ -30,7 +30,7 @@ function scale(points, bars, min, max, stepCount) {
 /** Format supplies the numeric part of tick and tooltip labels. Units appear in the tooltip. */
 export function plot({id, labels, axisLabels, series, unit='', digits=0, kind='line',
   height=246, format, min, max, notifySelection=false, band, shade=true, showDots=false, showEmptyReference=false,
-  selectedIndex, retainSelection=false, inlineSelection=false, straight=false, avoidAxisLabelOverlap=false}) {
+  selectedIndex, retainSelection=false, inlineSelection=false, tapSelection=false, straight=false, connectMissing=false, avoidAxisLabelOverlap=false}) {
   const bars = kind === 'bar';
   const fmt = new Intl.NumberFormat('hr-HR', {minimumFractionDigits:digits, maximumFractionDigits:digits});
   const print = format || (v => fmt.format(v));
@@ -65,7 +65,7 @@ export function plot({id, labels, axisLabels, series, unit='', digits=0, kind='l
     tickLabels = ticks.map(v => v.toLocaleString('hr-HR',{maximumFractionDigits:6}));
   }
   const initial=Number.isInteger(selectedIndex)?clamp(selectedIndex,0,labels.length-1):labels.length-1;
-  const state = {bars, labels, axisLabels:axisLabels||labels, rows, ticks, tickLabels, notifySelection,range,shade,showDots,initial,retainSelection,inlineSelection,straight,...(avoidAxisLabelOverlap?{avoidAxisLabelOverlap}:{})};
+  const state = {bars, labels, axisLabels:axisLabels||labels, rows, ticks, tickLabels, notifySelection,range,shade,showDots,initial,retainSelection,inlineSelection,straight,...(tapSelection?{tapSelection}:{}),...(connectMissing?{connectMissing}:{}),...(avoidAxisLabelOverlap?{avoidAxisLabelOverlap}:{})};
   const aria = rows.map(r => r.name).join(', ') + (range?' i '+range.name.toLowerCase()+'. Strelicama odaberi dan.':'. Strelicama odaberi mjerenje.');
   return `<div class="tl-plot" style="height:${height}px" data-plot="${esc(id)}"
     data-chart="${esc(JSON.stringify(state))}" role="slider" tabindex="0"
@@ -127,7 +127,7 @@ export function acuteBandPaths(upper, lower) {
 }
 
 function mount(el) {
-  const {bars, labels, axisLabels, rows, ticks, tickLabels, notifySelection,range,shade,showDots,initial,retainSelection,inlineSelection,straight,avoidAxisLabelOverlap} = JSON.parse(el.dataset.chart);
+  const {bars, labels, axisLabels, rows, ticks, tickLabels, notifySelection,range,shade,showDots,initial,retainSelection,inlineSelection,tapSelection,straight,connectMissing,avoidAxisLabelOverlap} = JSON.parse(el.dataset.chart);
   const n = labels.length, end = n-1, fill = 'tl-shade-'+(++sequence);
   const estimate = s => String(s).length * 6.7;
   const left = Math.ceil(Math.max(...tickLabels.map(estimate))) + 12;
@@ -204,6 +204,35 @@ function mount(el) {
         });
         return;
       }
+      if (connectMissing) {
+        // The SVG joins adjacent *observations*; the data/selection remain exact-date.
+        // Keep the existing curve for uninterrupted days and use a straight join
+        // across gaps, where the shape of the curve is unknown.
+        const groups = [[]];
+        const pointAt = (v, i) => ({x:x(i),y:y(v),i});
+        data.forEach((v,i) => {
+          if (v == null) {
+            if (groups.at(-1).length) groups.push([]);
+          } else groups.at(-1).push(pointAt(v,i));
+        });
+        if (!groups.at(-1).length) groups.pop();
+        const points = groups.flat(), a=points[0], b=points.at(-1);
+        if (!a) return;
+        const coord=p=>dot(p.x)+' '+dot(p.y);
+        if (points.length>1) {
+          const path=groups.map((group,j)=>{
+            const stroke=straight?group.map((p,i)=>(i?'L':'M')+coord(p)).join(''):line(group);
+            return j?'L'+stroke.slice(1):stroke;
+          }).join('');
+          if (!k&&shade!==false) layers.push('<path class="tl-series-area" d="'+path+'L'+b.x+' '+bottom+'H'+a.x+'Z" fill="url(#'+fill+')"/>');
+          traces.push('<path class="tl-series-line" d="'+path+'" fill="none" stroke="'+color+
+            '" stroke-width="'+(k?2:2.6)+'" stroke-linecap="round" stroke-linejoin="round"/>');
+        }
+        if (showDots||points.length===1) for (const point of points)
+          traces.push('<circle class="tl-day-dot" data-i="'+point.i+'" cx="'+dot(point.x)+'" cy="'+dot(point.y)+
+            '" r="2.75" fill="'+color+'" stroke="#14252c" stroke-width=".6"/>');
+        return;
+      }
       let segment = [];
       function finish() {
         const a = segment[0], b = segment.at(-1);
@@ -229,10 +258,10 @@ function mount(el) {
     });
     el.innerHTML = `<svg width="${w}" height="${h}" aria-hidden="true">
       <defs><linearGradient id="${fill}" x1="0" x2="0" y1="${top}" y2="${bottom}" gradientUnits="userSpaceOnUse">
-        <stop stop-color="${rows[0].color}" stop-opacity=".24"/>
+        <stop stop-color="${rows[0].color}" stop-opacity="${connectMissing?'.14':'.24'}"/>
         <stop offset="1" stop-color="${rows[0].color}" stop-opacity=".012"/>
       </linearGradient></defs>
-      ${grid}${dates}${bands.join('')}${layers.join('')}
+      ${grid}${dates}${connectMissing?layers.join('')+bands.join(''):bands.join('')+layers.join('')}
       <line y1="${top}" y2="${bottom}" stroke="#91aaa9" stroke-dasharray="3 4"/>
       ${traces.join('')}<g></g></svg>
       <div class="tl-tip" aria-hidden="true"></div>`;
@@ -247,7 +276,8 @@ function mount(el) {
     visible = active;
     const xx = x(selected);
     const window=range?.days?.[selected], note=window?.note;
-    const caption = rows.map(r=>r.name+' '+r.values[selected]).join(', ')
+    const valueOf=r=>connectMissing&&r.data[selected]===null?'nema očitanja':r.values[selected];
+    const caption = rows.map(r=>r.name+' '+valueOf(r)).join(', ')
       +(range?', '+range.name+' '+(window?.text??'nije dostupan')+(note?', '+note:''):'');
     el.setAttribute('aria-valuenow',selected+1);
     el.setAttribute('aria-valuetext',labels[selected]+', '+caption);
@@ -264,7 +294,7 @@ function mount(el) {
     tip.hidden = !active || inlineSelection;
     if (!active || inlineSelection) return;
     tip.innerHTML = `<strong>${esc(labels[selected])}</strong>` + rows.map(r =>
-      `<span><i style="background:${r.color}"></i>${esc(r.name)}<b>${esc(r.values[selected])}</b></span>`).join('')
+      `<span><i style="background:${r.color}"></i>${esc(r.name)}<b>${esc(valueOf(r))}</b></span>`).join('')
       +(range?`<span><i style="background:${range.color}"></i>${esc(range.name)}<b>${esc(window?.text??'nije dostupan')}</b></span>`:'')
       +(note?`<small class="tl-range-tip-note">${esc(note)}</small>`:'');
     const width = tip.offsetWidth;
@@ -287,11 +317,11 @@ function mount(el) {
     if(!inlineSelection)point(event);
   });
   el.addEventListener('pointerdown',event=>{
-    if(inlineSelection&&event.pointerType==='touch'){
+    if((inlineSelection||tapSelection)&&event.pointerType==='touch'){
       tapStart=[event.clientX,event.clientY];
     }else{point(event);notify();}
   });
-  if(inlineSelection)el.addEventListener('pointerup',event=>{
+  if(inlineSelection||tapSelection)el.addEventListener('pointerup',event=>{
     if(event.pointerType==='touch'&&tapStart&&Math.hypot(event.clientX-tapStart[0],event.clientY-tapStart[1])<10){
       point(event);notify();
     }
@@ -311,14 +341,23 @@ function mount(el) {
     }
   });
   draw();
-  return draw;
+  return {draw, choose(index) {
+    if(!marker||!Number.isInteger(index)||index<0||index>end)return false;
+    select(index,false);
+    notify();
+    return true;
+  }};
 }
 
 const renders = new WeakMap();
 let observer;
+/** Use the same committed selection/event path as plot keyboard and pointer input. */
+export function choosePlotIndex(el,index) {
+  return el?renders.get(el)?.choose(index)??false:false;
+}
 export function initPlots(root=document) {
   if (!observer) observer = new ResizeObserver(entries=>{
-    for (const entry of entries) renders.get(entry.target)?.();
+    for (const entry of entries) renders.get(entry.target)?.draw();
   });
   observer.disconnect();
   for (const el of root.querySelectorAll('.tl-plot[data-chart]')) {

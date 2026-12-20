@@ -172,8 +172,14 @@ export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<s
 type Point = Record<string, unknown>;
 type ValueFormatter = (value: number) => string;
 
+interface LocalChartCursor {
+  current:()=>string|null;
+  bind:(jump:(date:string)=>void)=>void;
+}
 interface MeasuredPointOptions {
   annotations?: boolean;
+  localCursor?: LocalChartCursor;
+
   visualBridge?: boolean;
   onMeasuredPointSelected?: (point:Point|null)=>void;
   onPointInspected?: (point:Point)=>void;
@@ -189,7 +195,7 @@ interface LineChartOptions extends MeasuredPointOptions {
   formatValue?: ValueFormatter;
   zoom?: boolean;
   connectNulls?: boolean;
-  annotations?: boolean;
+  localRange?: boolean;
   sourceLabel?: string;
   endDateKey?: string;
 }
@@ -207,6 +213,7 @@ interface ChartContextOptions {
   dateKey?: string;
   endDateKey?: string;
   periodLabel?: string;
+  localRange?: boolean;
   sourceLabel?: string;
   unit?: string;
   referenceLabel?: string;
@@ -216,6 +223,7 @@ type PairChartOptions = ChartContextOptions & MeasuredPointOptions;
 
 interface MeasuredPointPicker {
   keys: string[];
+  localCursor?: LocalChartCursor;
   inspectUnmeasured?: boolean;
   select: (point:Point|null)=>void;
   inspect?: (point:Point)=>void;
@@ -236,6 +244,7 @@ interface TimelineChartOptions extends ChartContextOptions {
   ariaLabel: string;
   height?: number;
   zoom?: boolean;
+  dateNavigation?: {host:HTMLElement;anchor:string};
   unit?: string;
 }
 
@@ -649,6 +658,11 @@ function bindTimeSeriesInteractions(
     if(index<0||index>=points.length)return;
     if(!picker){emitDateSelection(target,points,dateKey,index,endDateKey);return;}
     const point=points[index];
+    // A native plot tap is a local calendar selection, not a series gesture.
+    // Axis resolution keeps the exact date even when line symbols overlap, a
+    // series is missing or its stroke is drawn below the other one.
+    if(picker.localCursor){chooseIndex(index,true);return;}
+
     if(!isMeasured(point)){
       if(picker.inspectUnmeasured){selectPoint(index);picker.inspect?.(point);picker.select(null);}
       return; // exact date; never snap to a neighbouring reading
@@ -682,6 +696,13 @@ function bindTimeSeriesInteractions(
     const seriesIndex=picker ? Math.max(0,picker.keys.findIndex(key=>valueOf(point,key)!=null)) : 0;
     chart.dispatchAction({ type: "showTip", seriesIndex, dataIndex: index });
   };
+  const chooseIndex=(index:number,withActivities:boolean)=>{
+    if(index<0||index>=points.length)return;
+    const point=points[index];
+    selectPoint(index);
+    picker?.inspect?.(point);
+    if(withActivities)picker?.select(isMeasured(point)?point:null);
+  };
   const keydown = (event: KeyboardEvent) => {
     let index = selectedIndex;
     if (event.key === "ArrowLeft") index = selectedIndex < 0 ? points.length - 1 : Math.max(0, selectedIndex - 1);
@@ -702,14 +723,21 @@ function bindTimeSeriesInteractions(
       return;
     } else return;
     event.preventDefault();
-    selectPoint(index);
-    if(points[index])picker?.inspect?.(points[index]);
+    chooseIndex(index,false);
   };
   const blur = () => chart.dispatchAction({ type: "hideTip" });
   timeSeriesBindings.set(target, { click, keydown, blur, gestures });
   target.addEventListener("click", click);
   target.addEventListener("keydown", keydown);
   target.addEventListener("blur", blur);
+  if(picker?.localCursor){
+    const find=(date:string|null)=>points.findIndex(point=>String(point[dateKey]).slice(0,10)===date);
+    const previousIndex=find(picker.localCursor.current());
+    if(previousIndex>=0)chooseIndex(previousIndex,false);
+    picker.localCursor.bind(date=>{
+      if(!chart.isDisposed()&&timeSeriesBindings.get(target)?.click===click)chooseIndex(find(date),true);
+    });
+  }
 }
 
 function formatDateRange(points: Point[], dateKey: string, endDateKey?: string): string {
@@ -741,6 +769,11 @@ function setTimeSeriesContext(
   );
   const expectedCount = points.length * seriesKeys.length;
   const actualPeriod = formatDateRange(points, dateKey, options.endDateKey);
+  if(options.localRange){
+    // Native panels report actual measured days separately; padded X-axis dates are not records.
+    setChartContext(target,[`Razdoblje ${actualPeriod}`,options.unit?`Jedinica ${options.unit.trim()}`:'']);
+    return;
+  }
   const labels = [
     options.periodLabel ?? `Podaci ${actualPeriod}`,
     expectedCount ? `${valueCount} od ${expectedCount} točaka s podatkom` : "Nema zapisa u odgovoru izvora",
@@ -875,7 +908,9 @@ function makeLineOption(
   const interval = Math.max(0, Math.ceil(points.length / 6) - 1);
   return {
     animation: false,
-    aria: { enabled: true, label: { description: options.ariaLabel } },
+    // With a native date cursor the host already supplies a more precise
+    // accessible label. The lazy library repaint must not overwrite it.
+    aria: { enabled: !options.localCursor, label: { description: options.ariaLabel } },
     grid: { top: 12, right: 9, bottom: options.zoom ? 35 : 24, left: 44, containLabel: false },
     tooltip: {
       ...tooltipBase,
@@ -931,7 +966,7 @@ function makeLineOption(
       data: points.map((point) => valueOf(point, key)),
       connectNulls: options.visualBridge || options.connectNulls || false,
       smooth: options.visualBridge ? false : 0.18,
-      showSymbol: points.length <= 24,
+      showSymbol: points.length <= 24 || (options.localRange === true && points.filter(point => valueOf(point, key) != null).length === 1),
       symbolSize: 5,
       lineStyle: { color: options.color, width: 2.5, cap: "round" },
       itemStyle: { color: options.color, borderColor: "#10191f", borderWidth: 2 },
@@ -968,6 +1003,7 @@ export function renderLineChart(
     endDateKey: options.endDateKey,
     sourceLabel: options.sourceLabel,
     unit: options.unit,
+    localRange: options.localRange,
     referenceLabel: options.referenceLine?.label
       ? `Crta · ${options.referenceLine.context ?? options.referenceLine.label}`
       : "",
@@ -983,8 +1019,8 @@ export function renderLineChart(
       const value = valueOf(point, key);
       return value == null ? "" : value.toLocaleString("hr-HR", { maximumFractionDigits: 6 });
     },
-  }], options.endDateKey);
-  const chartTarget = prepareTarget(id, displayPoints, options.ariaLabel, options.height ?? 150, valueCount);
+  }], options.endDateKey, options.localRange ? "Dnevni podaci i CSV" : undefined);
+  const chartTarget = prepareTarget(id, displayPoints, options.ariaLabel, options.height ?? 150, valueCount, options.localRange ? 1 : 2);
   if (!chartTarget) return;
   const chart = echarts.getInstanceByDom(chartTarget);
   chart?.setOption(makeLineOption(displayPoints, key, options, name), { notMerge: true, lazyUpdate: true });
@@ -1001,7 +1037,7 @@ export function renderLineChart(
       },
       false,
       options.onMeasuredPointSelected?{keys:[key],select:options.onMeasuredPointSelected,
-        inspect:options.onPointInspected,inspectUnmeasured:options.visualBridge,annotations:options.annotations!==false}:undefined
+        inspect:options.onPointInspected,localCursor:options.localCursor,inspectUnmeasured:options.visualBridge,annotations:options.annotations!==false}:undefined
     );
   }
 }
@@ -1256,11 +1292,11 @@ export function renderPairLineChart(
   setChartInspector(target, ariaLabel, displayPoints, context.dateKey ?? "date", [
     { label: labelA, value: (point) => formatInspectorValue(valueOf(point, keyA)), exportValue: (point) => valueOf(point, keyA)?.toLocaleString("hr-HR", { maximumFractionDigits: 6 }) ?? "" },
     { label: labelB, value: (point) => formatInspectorValue(valueOf(point, keyB)), exportValue: (point) => valueOf(point, keyB)?.toLocaleString("hr-HR", { maximumFractionDigits: 6 }) ?? "" },
-  ], context.endDateKey);
-  const chartTarget = prepareTarget(id, displayPoints, ariaLabel, 150, Math.max(valueCountA, valueCountB));
+  ], context.endDateKey, context.localRange ? "Dnevni podaci i CSV" : undefined);
+  const chartTarget = prepareTarget(id, displayPoints, ariaLabel, 150, Math.max(valueCountA, valueCountB), context.localRange ? 1 : 2);
   if (!chartTarget) return;
   const chart = echarts.getInstanceByDom(chartTarget);
-  const base = makeLineOption(displayPoints, keyA, { color: colorA, ariaLabel, height: 150, dateKey: context.dateKey, endDateKey: context.endDateKey, annotations: context.annotations, visualBridge:context.visualBridge }, labelA);
+  const base = makeLineOption(displayPoints, keyA, { color: colorA, ariaLabel, height: 150, dateKey: context.dateKey, endDateKey: context.endDateKey, localRange: context.localRange, annotations: context.annotations, visualBridge:context.visualBridge, localCursor:context.localCursor }, labelA);
   const baseSeries = Array.isArray(base.series) ? base.series[0] : undefined;
   chart?.setOption({
     animation: false,
@@ -1291,7 +1327,7 @@ export function renderPairLineChart(
     },
     series: [
       { ...baseSeries, name: labelA, type: "line", data: displayPoints.map((point) => valueOf(point, keyA)), itemStyle: { color: colorA }, lineStyle: { color: colorA, width: 2.4 }, areaStyle: { color: colorA, opacity: 0.05 }, blur: { lineStyle: { opacity: 0.14 }, itemStyle: { opacity: 0.14 }, areaStyle: { opacity: 0.01 } }, emphasis: { focus: "series", lineStyle: { width: 3.6 } } },
-      { ...baseSeries, name: labelB, type: "line", data: displayPoints.map((point) => valueOf(point, keyB)), itemStyle: { color: colorB }, lineStyle: { color: colorB, width: 2.4 }, areaStyle: { color: colorB, opacity: 0.04 }, blur: { lineStyle: { opacity: 0.14 }, itemStyle: { opacity: 0.14 }, areaStyle: { opacity: 0.01 } }, emphasis: { focus: "series", lineStyle: { width: 3.6 } } },
+      { ...baseSeries, name: labelB, type: "line", data: displayPoints.map((point) => valueOf(point, keyB)), ...(context.localRange?{showSymbol:displayPoints.length<=24||valueCountB===1}:{}), itemStyle: { color: colorB }, lineStyle: { color: colorB, width: 2.4 }, areaStyle: { color: colorB, opacity: 0.04 }, blur: { lineStyle: { opacity: 0.14 }, itemStyle: { opacity: 0.14 }, areaStyle: { opacity: 0.01 } }, emphasis: { focus: "series", lineStyle: { width: 3.6 } } },
     ],
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
   if (chart) {
@@ -1303,7 +1339,7 @@ export function renderPairLineChart(
       context.endDateKey,
       (point) => [keyA,keyB].map((k,i)=>`${i?labelB:labelA}: ${context.visualBridge&&valueOf(point,k)==null?"bez zapisa":formatInspectorValue(valueOf(point,k))}`).join("; "),
       false,
-      context.onMeasuredPointSelected?{keys:[keyA,keyB],select:context.onMeasuredPointSelected,inspect:context.onPointInspected,inspectUnmeasured:context.visualBridge,annotations:context.annotations!==false}:undefined
+      context.onMeasuredPointSelected?{keys:[keyA,keyB],select:context.onMeasuredPointSelected,inspect:context.onPointInspected,localCursor:context.localCursor,inspectUnmeasured:context.visualBridge,annotations:context.annotations!==false}:undefined
     );
   }
 }
@@ -1326,6 +1362,7 @@ export function renderTimelineSeriesChart(
     endDateKey: options.endDateKey,
     sourceLabel: options.sourceLabel,
     unit: options.unit,
+    localRange: options.localRange,
   });
   const valueCount = Math.max(0, ...series.map((item) => displayPoints.filter((point) => valueOf(point, item.key) != null).length));
   const formatValue = (item: TimelineSeries, value: number | null): string => {
@@ -1343,8 +1380,11 @@ export function renderTimelineSeriesChart(
     target.innerHTML = '<div class="empty-chart">Nema serija za prikaz.</div>';
     return;
   }
-  const chartTarget = prepareTarget(id, displayPoints, options.ariaLabel, options.height ?? 230, valueCount);
-  if (!chartTarget) return;
+  const chartTarget = prepareTarget(id, displayPoints, options.ariaLabel, options.height ?? 230, valueCount, options.localRange ? 1 : 2);
+  if (!chartTarget) {
+    if(options.dateNavigation){options.dateNavigation.host.hidden=true;target.removeAttribute("aria-describedby");}
+    return;
+  }
   const chart = echarts.getInstanceByDom(chartTarget);
   const base = makeLineOption(displayPoints, primary.key, {
     color: primary.color,
@@ -1407,16 +1447,106 @@ export function renderTimelineSeriesChart(
       emphasis: { focus: "series", scale: 1.2, lineStyle: { width: 3.6 } },
     })),
   } as EChartsOption, { notMerge: true, lazyUpdate: true });
-  if (chart) {
+  if (!chart) return;
+  if (!options.dateNavigation) {
     bindTimeSeriesInteractions(
-      chart,
-      chartTarget,
-      displayPoints,
-      dateKey,
-      options.endDateKey,
-      (point) => series.map((item) => `${item.label}: ${formatValue(item, valueOf(point, item.key))}`).join("; "),
+      chart,chartTarget,displayPoints,dateKey,options.endDateKey,
+      (point)=>series.map((item)=>`${item.label}: ${formatValue(item,valueOf(point,item.key))}`).join("; "),
     );
+    return;
   }
+  const {host,anchor}=options.dateNavigation;
+  const previous=host.querySelector<HTMLButtonElement>('[data-timeline-step="-1"]');
+  const next=host.querySelector<HTMLButtonElement>('[data-timeline-step="1"]');
+  const firstDay=host.querySelector<HTMLTimeElement>('[data-timeline-start]');
+  const lastDay=host.querySelector<HTMLTimeElement>('[data-timeline-end]');
+  const separator=host.querySelector<HTMLElement>('[data-timeline-separator]');
+  const valueReadout=host.querySelector<HTMLElement>('[data-timeline-value]');
+  if(!previous||!next||!firstDay||!lastDay||!separator||!valueReadout){host.hidden=true;return;}
+  const startOf=(point:Point)=>String(point[dateKey]??"").slice(0,10);
+  const endOf=(point:Point)=>String((options.endDateKey&&point[options.endDateKey])??point[dateKey]??"").slice(0,10);
+  const oldDay=host.dataset.anchor===anchor?host.dataset.endDay:null;
+  const saved=oldDay?displayPoints.findIndex(point=>startOf(point)<=oldDay&&endOf(point)>=oldDay):-1;
+  let index=saved>=0?saved:displayPoints.length-1;
+  let selectedSeries=new Set(series.filter(item=>item.initiallySelected!==false).map(item=>item.label));
+  const controls=new AbortController();
+  const update=(position:number,tip=false)=>{
+    if(controls.signal.aborted||position<0||position>=displayPoints.length)return;
+    const point=displayPoints[index=position];
+    const start=startOf(point),end=endOf(point);
+    const visible=series.filter(item=>selectedSeries.has(item.label));
+    const haveValue=visible.some(item=>valueOf(point,item.key)!=null);
+    const preview=haveValue?(series.length===1?formatValue(visible[0],valueOf(point,visible[0].key)):
+      visible.map(item=>`${item.label}: ${formatValue(item,valueOf(point,item.key))}`).join(" · ")):
+      (visible.length?"Bez zapisa":"Nijedna serija nije uključena");
+    host.dataset.anchor=anchor;
+    host.dataset.startDay=start;
+    host.dataset.endDay=end;
+    if(firstDay.dateTime!==start){firstDay.dateTime=start;firstDay.textContent=contextDate(start);}
+    if(lastDay.dateTime!==end){lastDay.dateTime=end;lastDay.textContent=contextDate(end);}
+    lastDay.hidden=separator.hidden=!end||end===start;
+    if(valueReadout.textContent!==preview)valueReadout.textContent=preview;
+    previous.setAttribute("aria-disabled",String(index===0));
+    next.setAttribute("aria-disabled",String(index===displayPoints.length-1));
+    host.hidden=false;
+    // Keep the graph's keyboard description exact even if the chosen bucket has no measurements.
+    const allValues=series.map(item=>`${item.label}: ${formatValue(item,valueOf(point,item.key))}`).join("; ");
+    const longDate=end&&end!==start?`${fullDate(start)} – ${fullDate(end)}`:fullDate(start);
+    chartTarget.setAttribute("aria-label",`${options.ariaLabel}. Odabrano: ${longDate}. ${allValues}`);
+    if(tip){
+      const seriesIndex=series.findIndex(item=>selectedSeries.has(item.label)&&valueOf(point,item.key)!=null);
+      if(seriesIndex>=0) chart.dispatchAction({type:"showTip",seriesIndex,dataIndex:index});
+      else chart.dispatchAction({type:"hideTip"});
+    }
+  };
+  const blur=()=>chart.dispatchAction({type:"hideTip"});
+  const keydown=(event:KeyboardEvent)=>{
+    const targets:Record<string,number>={ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:displayPoints.length-1};
+    if(event.key==="Escape"){event.preventDefault();blur();return;}
+    if(!Object.hasOwn(targets,event.key))return;
+    event.preventDefault();
+    update(targets[event.key],true);
+  };
+  // Only a stationary pointer click commits a local date; dragging/zooming never changes it.
+  let down:{id:number;x:number;y:number}|null=null;
+  const settings={capture:true,passive:true,signal:controls.signal};
+  chartTarget.addEventListener("pointerdown",event=>{
+    if(!event.isPrimary||event.button!==0){down=null;return;}
+    down={id:event.pointerId,x:event.clientX,y:event.clientY};
+  },settings);
+  chartTarget.addEventListener("pointermove",event=>{
+    if(down?.id===event.pointerId&&Math.hypot(event.clientX-down.x,event.clientY-down.y)>8)down=null;
+  },settings);
+  chartTarget.addEventListener("pointercancel",()=>{down=null;},settings);
+  chartTarget.addEventListener("pointerleave",()=>{down=null;},settings);
+  chartTarget.addEventListener("pointerup",event=>{
+    const tracked=down;down=null;
+    if(tracked?.id!==event.pointerId||Math.hypot(event.clientX-tracked.x,event.clientY-tracked.y)>8)return;
+    const rect=chartTarget.getBoundingClientRect();
+    const x=event.clientX-rect.left,y=event.clientY-rect.top;
+    if(!chart.containPixel({gridIndex:0},[x,y]))return;
+    const raw=chart.convertFromPixel({xAxisIndex:0},x);
+    if(raw==null)return;
+    const date=String(raw).slice(0,10);
+    const targetIndex=/^\d{4}-\d{2}-\d{2}$/.test(date)?displayPoints.findIndex(point=>startOf(point)===date):Math.round(Number(raw));
+    if(Number.isFinite(targetIndex))update(targetIndex,true);
+  },settings);
+  previous.addEventListener("click",()=>update(index-1,true),{signal:controls.signal});
+  next.addEventListener("click",()=>update(index+1,true),{signal:controls.signal});
+  chart.on("legendselectchanged",event=>{
+    if(typeof event!=="object"||event===null||!("selected" in event)||typeof event.selected!=="object"||event.selected===null)return;
+    selectedSeries=new Set(Object.entries(event.selected).filter(([,selected])=>selected===true).map(([name])=>name));
+    update(index);
+  });
+  chartTarget.setAttribute("aria-description","Strelice pregledavaju dan ili tjedan u ovom grafu. Home i End vode na početak ili kraj. Escape zatvara prikaz vrijednosti.");
+  chartTarget.setAttribute("aria-keyshortcuts","ArrowLeft ArrowRight Home End Escape");
+  chartTarget.setAttribute("aria-describedby",host.id);
+  chartTarget.removeAttribute("aria-live");
+  // Reuse the chart's disposal path for local button, keyboard and pointer listeners.
+  timeSeriesBindings.set(chartTarget,{click:()=>{},keydown,blur,gestures:controls});
+  chartTarget.addEventListener("keydown",keydown);
+  chartTarget.addEventListener("blur",blur);
+  update(index);
 }
 
 export function renderCorrelationScatter(

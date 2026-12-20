@@ -314,7 +314,7 @@ function repeat(){
   choose.metric=usableChoice?choose.manualMetric.key:
     distanceFirst.has(choose.sport)&&visibleMetrics.includes('distance')?'distance':'time'
   drawInsight(data?.totals)
-  const chart=mounted.querySelector('#activity-progress-chart')
+  const chart=mounted.querySelector('#volume-chart')
   const hadChartFocus=chart.contains(document.activeElement)
   if(!data){
     chart.innerHTML='<p class="gp-empty">'+(active==='error'?'Arhiva aktivnosti nije dostupna.':'Učitavam arhivu aktivnosti.')+'</p>'

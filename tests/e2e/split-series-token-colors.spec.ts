@@ -63,11 +63,13 @@ for(const width of [390,1366])for(const reverse of [false,true])test.describe('A
   const palette=await badges.evaluateAll(nodes=>nodes.map(node=>getComputedStyle(node).color))
   expect(palette).toEqual(['rgb(105, 215, 239)','rgb(195, 171, 255)'])
   const expected=reverse?/17,6 s\/km sporiji od/:/17,6 s\/km br.i od/
-  const deltas=scope.locator('.split-delta')
-  await tokenPaint(deltas.nth(0),palette[0],palette[1],expected)
+  const deltas=scope.locator('.split-card-summary')
+  const tags=scope.locator('.split').first().locator('thead .series-id')
+  expect(await tags.evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).color))).toEqual(palette)
+  await expect(deltas.nth(0).locator(':scope>b')).toHaveText('A u odnosu na B')
+  await expect(deltas.nth(0).locator('dd')).toHaveText(reverse?['17,6 s/km sporiji','2 otk/min viši']:['17,6 s/km brži','2 otk/min niži'])
+  await expect(deltas.nth(1).locator('dd .dash')).toHaveText(['—','—'])
   const pulse=reverse?/2 otkucaja\/min vi.i/:/2 otkucaja\/min ni.i/
-  await expect(deltas.nth(0).locator('div').nth(1)).toContainText(pulse)
-  await tokenPaint(deltas.nth(1),palette[0],palette[1],/nedostaje mjerenje za/)
   const chart=page.getByRole('region',{name:'Kontekst usporedbe'}).locator('.chart')
   await chart.locator(':scope > summary').click()
   const picked=chart.locator('.picked')

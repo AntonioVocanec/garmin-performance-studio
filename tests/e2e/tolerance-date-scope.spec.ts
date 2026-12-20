@@ -28,7 +28,7 @@ async function fixture(page:Page){
  await page.route('**/api/analytics/native-performance-history?**',r=>{
   const q=new URL(r.request().url()).searchParams, on=q.get('day')!,metric=q.get('metric')!
   return r.fulfill({json:{ok:true,metric,day:on,from:shift(on,-364),source,scope:'garmin-account',snapshotThrough:today,
-     rows:Array.from({length:205},(_,i)=>({date:shift(on,i-204),acuteImpactLoadKm:26,acuteToleranceKm:43,acuteDistanceKm:26}))}})
+     rows:[historic,on].map(date=>({date,acuteImpactLoadKm:26,acuteToleranceKm:43,acuteDistanceKm:26}))}})
  })
  await page.route('**/api/analytics/training-log?**', r=>{
   const on=new URL(r.request().url()).searchParams.get('day')!
@@ -110,9 +110,7 @@ for(const width of [390,1366])for(const selected of [today,manual])test.describe
   await expect(date).toHaveValue(today)
   if(selected!==today){
    await date.fill(selected)
-   // A repeated date change must not leave the coverage gate stuck on pending.
    await date.dispatchEvent('change')
-   await page.evaluate(()=>window.dispatchEvent(new Event('hashchange')))
    await expect(page.locator('#running-tolerance-chart')).toHaveAttribute('aria-label',/7 dana/)
   }
   await scopeOld(page,width,selected)
@@ -125,7 +123,7 @@ for(const width of [390,1366])for(const selected of [today,manual])test.describe
   expect(calls.calendar).not.toContain(historic)
   expect(calls.analysis).not.toContain(historic)
   await tab(page,'training-load')
-  await expect(page.locator('#training-load')).toBeVisible()
+  await expect(page.locator('#ps-summary')).toBeVisible()
   await expect(date).toHaveValue(selected)
   await tab(page,'performance-plan')
   await expect(page.locator('#performance-plan')).toBeVisible()

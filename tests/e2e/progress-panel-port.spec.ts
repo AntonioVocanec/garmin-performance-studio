@@ -19,7 +19,7 @@ for(const width of [390,1366])test('panel hierarchy and unchanged default '+widt
   const date=new URL(r.request().url()).searchParams.get('day')!;
   return r.fulfill({json:{ok:true,date,coverage:Object.fromEntries(Array.from({length:365},(_,i)=>[new Date(Date.parse(date)-i*86400000).toISOString().slice(0,10),true])),history:[],activities:[{id:'975',name:'Synthetic',date,type:'running',isRun:true,distanceMeters:5000,durationSeconds:1800,elevationGain:50}]}});
  });
- await page.goto('http://studio.invalid/#training-load');
+ await page.goto('http://studio.invalid/#training-load-volume');
  const target=page.locator('#gps-activity-progress'), panel=target.locator('.gp-insight');
  await expect(target.locator('[data-progress-span="90"]')).toHaveAttribute('aria-pressed','true');
  await expect(panel).toBeVisible();

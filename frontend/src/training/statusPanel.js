@@ -3,7 +3,8 @@ import {renderStatusHistory,category} from './statusHistory.js'
 import './statusHistory.css'
 
 // Only this detail tool reads the passive history. Date selectors never issue Garmin history requests.
-let panel, period=28
+const initialPeriod=7
+let panel, period=initialPeriod
 const host=()=>document.getElementById('training-status-root')
 const visible=p=>p===panel && !p.controller.signal.aborted
 function paint(p) {
@@ -42,11 +43,18 @@ function publish(payload) {
   panel.current=next
   paint(panel)
 }
-function close() {panel?.controller.abort();panel=null}
+function close(reset=true) {
+  panel?.controller.abort();panel=null
+  if(reset){
+    period=initialPeriod
+    const root=host()
+    if(root){delete root.dataset.period;delete root.dataset.day;delete root.dataset.cursor}
+  }
+}
 function open(day,payload) {
   if(!day)return
   if(panel?.day===day){publish(payload);return}
-  close()
+  close(false)
   panel={day,controller:new AbortController(),rows:null,current:null}
   publish(payload)
   void request(panel)

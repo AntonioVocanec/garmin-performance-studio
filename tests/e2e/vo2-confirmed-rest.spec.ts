@@ -7,9 +7,15 @@ const proven=new Set(['-363:-89','-89:-80','-70:-27','-12:-6','-6:-4']);
 const dataDays=offsets.length;
 for(const width of [320,390,1366]) test.describe('VO2 confirmed rest '+width,()=>{
   test.use({hasTouch:width<600});
-  test('warm archive checks every gap, with no added lookup or measured point',async({page})=>{
+  test('warm archive checks every gap, with no added lookup or measured point',async({page,context,baseURL})=>{
+    const origin=new URL(baseURL!).origin;
+    await context.route('**/*',r=>{
+      const req=r.request(),url=new URL(req.url());
+      return url.origin===origin&&req.method()==='GET'&&!url.pathname.startsWith('/api/')?r.continue():r.abort();
+    });
     await page.setViewportSize({width,height:900});
     await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
+    await page.route('**/api/**',r=>r.fulfill({json:{ok:false}}));
     await mockDashboardApi(page);
     await page.route('**/api/dashboard?**',r=>{
       const chosen=new URL(r.request().url()).searchParams.get('date')!;
@@ -60,18 +66,18 @@ for(const width of [320,390,1366]) test.describe('VO2 confirmed rest '+width,()=
         const a=points[i],adj=b-a===1,rest=proven.has(a+':'+b);
         return [{a,b,kind:adj?'adjacent':rest?'confirmed-rest':'visual-gap',dash:null}];
       });
-      const lines=chart.locator('line[data-join]');
+      const lines=chart.locator('line[data-join]:not([data-join="range-entry"])');
       await expect(lines).toHaveCount(edges.length);
       expect(await lines.evaluateAll((els,period)=>els.map(el=>{
         const offset=(attr:string)=>Math.round(parseFloat(el.getAttribute(attr)!)/100*(period-1))-(period-1);
         return {a:offset('x1'),b:offset('x2'),kind:el.getAttribute('data-join'),dash:el.getAttribute('stroke-dasharray')};
       }),length)).toEqual(edges);
       await expect(chart.locator('circle[data-observed]')).toHaveCount(points.length);
-      await expect(chart.locator('[data-vo-area]')).toHaveCount(edges.length);
-      await expect(root.locator('aside small').first()).toContainText(points.length+'/'+length);
+      await expect(chart.locator('[data-vo-area]:not([data-vo-area="range-entry"])')).toHaveCount(edges.length);
+      await expect(root.locator('.vo-stats small').first()).toContainText(points.length+'/'+length);
       expect(await root.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
       if(length===7) {
-        const input=root.getByRole('slider');
+        const input=root.getByRole('slider',{name:'Odaberi dan na grafu'});
         await input.scrollIntoViewIfNeeded();
         const b=(await input.boundingBox())!;
         if(width<600)await page.touchscreen.tap(b.x+b.width/6,b.y+b.height/2);
@@ -91,6 +97,7 @@ for(const width of [320,390,1366]) test.describe('VO2 confirmed rest '+width,()=
 test('direct VO2 visually bridges an unknown interval but does not request activities on its unmeasured days',async({page})=>{
   await page.setViewportSize({width:390,height:900});
   await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
+  await page.route('**/api/**',r=>r.fulfill({json:{ok:false}}));
   await mockDashboardApi(page);
   let logs=0;
   await page.route('**/api/analytics/training-log?**',r=>{logs++;return r.fulfill({json:{ok:false}});});

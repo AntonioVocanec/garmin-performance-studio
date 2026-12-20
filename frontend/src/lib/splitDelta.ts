@@ -13,24 +13,43 @@ export const differentRunDistance=(a:unknown,b:unknown)=>
  within(a,1,500000)&&within(b,1,500000)&&Math.abs(a-b)>1
 
 
-function missing(a:number|null,b:number|null){
- return 'nedostaje mjerenje za '+(a==null?(b==null?'A i B':'A'):'B')
-}
 function amount(n:number,unit:string){
  return Math.abs(n)<.05?'manje od 0,1 '+unit:format.format(Math.abs(n))+' '+unit
 }
 
+// Shared validation for the neutral comparisons and their two display styles.
+export function splitMetricReadings(value?:SplitMeasurement|null){
+ return {pace:pace(value?.pace),pulse:pulse(value?.pulse)}
+}
+type ReadingDelta={state:'missing';side:'A'|'B'|'A i B'}|{state:'equal'}|{state:'difference';signed:number}
+function readingDelta(a:number|null,b:number|null):ReadingDelta {
+ if(a==null||b==null)return {state:'missing',side:a==null?(b==null?'A i B':'A'):'B'}
+ return a===b?{state:'equal'}:{state:'difference',signed:a-b}
+}
+function compared(a?:SplitMeasurement|null,b?:SplitMeasurement|null){
+ const first=splitMetricReadings(a),second=splitMetricReadings(b)
+ return {pace:readingDelta(first.pace,second.pace),pulse:readingDelta(first.pulse,second.pulse)}
+}
+
 // Describe actual paired readings, independently of any pace-matched pulse analysis.
 export function splitDelta(a?:SplitMeasurement|null,b?:SplitMeasurement|null,pulseFlag=false){
- const aPace=pace(a?.pace), bPace=pace(b?.pace), aPulse=pulse(a?.pulse), bPulse=pulse(b?.pulse)
- const p=aPace==null||bPace==null ? missing(aPace,bPace)
-  : aPace===bPace?'A i B imaju jednak tempo'
-  : 'A je '+amount(aPace-bPace,'s/km')+' '+(aPace<bPace?'brži':'sporiji')+' od B'
- const h=pulseFlag?'puls nije dovoljno pouzdan za razliku'
-  : aPulse==null||bPulse==null?missing(aPulse,bPulse)
-  : aPulse===bPulse?'A i B imaju jednak prosječni puls'
-  : 'A ima '+amount(aPulse-bPulse,'bpm')+' '+(aPulse<bPulse?'niži':'viši')+' prosječni puls od B'
- return {pace:p,pulse:h}
+ const pair=compared(a,b), p=pair.pace, h=pair.pulse
+ return {
+  pace:p.state==='missing'?'nedostaje mjerenje za '+p.side:p.state==='equal'?'A i B imaju jednak tempo'
+   :'A je '+amount(p.signed,'s/km')+' '+(p.signed<0?'brži':'sporiji')+' od B',
+  pulse:pulseFlag?'puls nije dovoljno pouzdan za razliku':h.state==='missing'?'nedostaje mjerenje za '+h.side
+   :h.state==='equal'?'A i B imaju jednak prosječni puls'
+   :'A ima '+amount(h.signed,'bpm')+' '+(h.signed<0?'niži':'viši')+' prosječni puls od B'
+ }
+}
+
+// The card heading establishes A compared to B, so the two readings need no repeated subjects.
+export function splitDeltaSummary(a?:SplitMeasurement|null,b?:SplitMeasurement|null,pulseFlag=false){
+ const pair=compared(a,b), p=pair.pace, h=pair.pulse
+ return {
+  pace:p.state==='missing'?null:p.state==='equal'?'jednak':amount(p.signed,'s/km')+' '+(p.signed<0?'brži':'sporiji'),
+  pulse:pulseFlag?'nepouzdan za usporedbu':h.state==='missing'?null:h.state==='equal'?'jednak':amount(h.signed,'otk/min')+' '+(h.signed<0?'niži':'viši')
+ }
 }
 
 export function pairedWork(a:WorkingLap[],b:WorkingLap[],sameType:boolean){

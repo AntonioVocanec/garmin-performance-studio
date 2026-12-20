@@ -35,6 +35,8 @@ for (const width of [320,390,1366])test.describe('native-only effort header at '
   const name=page.locator('#activity-name'),row=page.locator('#activity-watch-summary')
   const button=page.locator('#activity-watch-effort'),feeling=page.locator('#activity-watch-feeling')
   const original=page.locator('#activity-garmin-self-evaluation')
+  // The user cannot open an activity with this tool before its route is mounted.
+  await expect(page.locator('#activity-details')).toBeVisible()
   const captured:string[]=[]
   for(const [index,c] of cases.entries()){
    const id=String(9300+index)

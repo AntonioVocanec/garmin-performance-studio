@@ -59,7 +59,7 @@ function yearTrack(rows) {
 }
 
 export function renderStatusHistory(host,{date,history,current},previous={}) {
-  let n=periods.includes(previous.period)?previous.period:28
+  let n=periods.includes(previous.period)?previous.period:7
   let selected=valid(previous.date)?previous.date:date
   const heading='Povijest statusa treninga'
   host.className='panel ps-status-history'
