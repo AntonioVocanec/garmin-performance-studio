@@ -102,6 +102,27 @@ GARMIN_CONNECT_TOKEN_PATH = (
 
 GARMIN_MCP_EXECUTABLE = os.getenv("GARMIN_MCP_EXECUTABLE", ENV.get("GARMIN_MCP_EXECUTABLE", ""))
 
+def load_mcp_ratio_companion() -> tuple[str, str] | None:
+    try:
+        config = json.loads((ROOT / ".studio-load-ratio.json").read_text(encoding="utf-8"))
+        if set(config) != {"python", "launcher"}:
+            raise ValueError
+        python, launcher = (Path(config[k]) for k in ("python", "launcher"))
+        if any(not p.is_absolute() or not p.is_file() for p in (python, launcher)):
+            raise ValueError
+        return str(python), str(launcher)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, TypeError):
+        logging.warning("Invalid Studio Garmin ratio companion configuration")
+        return None
+
+
+GARMIN_MCP_RATIO_COMPANION = load_mcp_ratio_companion()
+GARMIN_MCP_RATIO_HISTORY = bool(GARMIN_MCP_EXECUTABLE) and os.getenv(
+    "GARMIN_MCP_RATIO_HISTORY", ENV.get("GARMIN_MCP_RATIO_HISTORY", "1" if GARMIN_MCP_RATIO_COMPANION else "0")
+).strip() == "1"
+
 
 _token_lock = threading.Lock()
 _bearer_token = ""

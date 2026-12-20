@@ -53,3 +53,6 @@ storageState.json
 *.diagnostics.tmp
 
 *.diagnostics.history/
+
+# Optional local Garmin Ratio companion configuration.
+/.studio-load-ratio.json

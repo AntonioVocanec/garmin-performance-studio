@@ -81,6 +81,11 @@ async def lifespan(_app: FastAPI):
     core.initialize_archive()
     _app.state.hill = HillSync(core)
     _app.state.readiness = ReadinessSync(core)
+    from studio_analytics.load_ratio_history import LoadRatioHistory
+    mcp = core.garmin_mcp_source.client
+    _app.state.load_ratio_history = LoadRatioHistory(core.ARCHIVE_PATH, core.iso_today, mcp.ratio_status,
+        enabled=core.GARMIN_MCP_RATIO_HISTORY, available=lambda: mcp.session is not None,
+        contract_available=lambda: mcp.ratio_capability)
     with core.archive_connection() as db:
         db.execute("UPDATE nutrition_ai_requests SET state='interrupted',error='Prethodni proces je prekinut; provjeri ishod prije novog zahtjeva.' WHERE state='running'")
     try:
@@ -94,11 +99,13 @@ async def lifespan(_app: FastAPI):
              asyncio.create_task(_app.state.hill.serve())]
     if core.GARMIN_MCP_EXECUTABLE:
         tasks.append(asyncio.create_task(core.garmin_mcp_source.client.serve(
-            core.GARMIN_MCP_EXECUTABLE, core.GARMIN_CONNECT_TOKEN_PATH,
+            core.GARMIN_MCP_EXECUTABLE, core.GARMIN_CONNECT_TOKEN_PATH, load_ratio=core.GARMIN_MCP_RATIO_HISTORY,
+            companion=core.GARMIN_MCP_RATIO_COMPANION if core.GARMIN_MCP_RATIO_HISTORY else None,
         )))
     try:
         yield
     finally:
+        await _app.state.load_ratio_history.close()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -507,6 +514,25 @@ def get_training_status_history(day: date, response: Response, days: int = Query
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "Povijest statusa treninga trenutačno nije dostupna.",
                             headers={"Cache-Control": "private, no-store"}) from exc
+
+
+@app.get("/api/analytics/garmin-load-ratio-history", tags=["analytics"])
+async def get_garmin_load_ratio_history(day: date, request: Request, response: Response):
+    if not 1900 <= day.year <= 2199:
+        raise HTTPException(422, "Odaberi ispravan datum.")
+    response.headers["Cache-Control"] = "private, no-store"
+    return request.app.state.load_ratio_history.result(day)
+
+
+@app.post("/api/analytics/garmin-load-ratio-history", tags=["analytics"])
+async def start_garmin_load_ratio_history(day: date, request: Request, response: Response):
+    if (request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+            or request.headers.get("content-type", "").partition(";")[0].strip().lower() != "application/json"):
+        raise HTTPException(403, "Otvori iz ove aplikacije.")
+    if not 1900 <= day.year <= 2199 or day > core.iso_today():
+        raise HTTPException(422, "Odaberi ispravan datum u prošlosti ili danas.")
+    response.headers["Cache-Control"] = "private, no-store"
+    return request.app.state.load_ratio_history.start(day)
 
 
 @app.get("/api/analytics/training-log", tags=["analytics"])

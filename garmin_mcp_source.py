@@ -24,12 +24,17 @@ class GarminMcp:
         self.loop = None
         self.retry_after = 0.0
         self.reconnect = None
+        self.ratio_capability = False
 
-    async def serve(self, executable: str, tokens: str):
+    async def serve(self, executable: str, tokens: str, *, load_ratio=False, companion=None):
         self.loop = asyncio.get_running_loop()
-        params = StdioServerParameters(command=executable, env={
+        allowed = "get_sleep_data,get_heart_rates,get_daily_steps,get_stress_data"
+        if load_ratio:
+            allowed += ",get_studio_dated_load_ratio"
+        command, args = (companion[0], ["-I", "-B", companion[1]]) if companion else (executable, [])
+        params = StdioServerParameters(command=command, args=args, env={
             "GARMINTOKENS": tokens,
-            "GARMIN_ENABLED_TOOLS": "get_sleep_data,get_heart_rates,get_daily_steps,get_stress_data",
+            "GARMIN_ENABLED_TOOLS": allowed,
         })
         while True:
             try:
@@ -38,6 +43,17 @@ class GarminMcp:
                         async with ClientSession(*streams) as session:
                             async with asyncio.timeout(15):
                                 await session.initialize()
+                            if load_ratio:
+                                from studio_analytics.load_ratio_history import CATALOG
+                                try:
+                                    async with asyncio.timeout(3):
+                                        advertised = await session.list_tools()
+                                    self.ratio_capability = any(
+                                        tool.name == "get_studio_dated_load_ratio" and CATALOG in (tool.description or "")
+                                        for tool in advertised.tools
+                                    )
+                                except Exception:
+                                    self.ratio_capability = False
                             self.reconnect = asyncio.Event()
                             self.session = session
                             try:
@@ -45,9 +61,48 @@ class GarminMcp:
                             finally:
                                 self.session = None
                                 self.reconnect = None
+                                self.ratio_capability = False
             except Exception:
                 logger.warning("Garmin MCP unavailable; using direct Garmin access.")
             await asyncio.sleep(60)
+
+    async def ratio_status(self, day):
+        """Background-only read through the configured trusted local MCP session."""
+        from studio_analytics.load_ratio_history import ContractMissing, RateLimited, SourceAuthentication, SourceUnavailable
+        session = self.session
+        if session is None:
+            raise SourceUnavailable
+        if not self.ratio_capability:
+            raise ContractMissing
+        if time.monotonic() < self.retry_after:
+            raise RateLimited
+        from studio_diagnostics import observe
+        observe("outbound MCP tool")
+        try:
+            async with asyncio.timeout(12):
+                result = await session.call_tool("get_studio_dated_load_ratio", {"date": str(day)})
+        except Exception as exc:
+            # Do not reconnect or block the other dashboard MCP readers on this queue.
+            raise SourceUnavailable from exc
+        if len(result.content) != 1:
+            raise SourceUnavailable
+        raw = getattr(result.content[0], "text", "")
+        if not isinstance(raw, str) or len(raw) > 65536:
+            raise SourceUnavailable
+        if result.isError or not raw.lstrip().startswith("{"):
+            if re.search(r"\b429\b|too many requests", raw, re.I):
+                self.retry_after = max(self.retry_after, time.monotonic() + 300)
+                raise RateLimited
+            if raw.strip() == "Error: Garmin authentication unavailable.":
+                raise SourceAuthentication
+            raise SourceUnavailable
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            raise SourceUnavailable from None
+        if not isinstance(data, dict):
+            raise SourceUnavailable
+        return data
 
     def read(self, tool, arguments):
         session = self.session
