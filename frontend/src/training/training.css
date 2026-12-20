@@ -411,6 +411,33 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
   #activity-details :is(#activity-name,#activity-type) {grid-column:1/-1;overflow-wrap:anywhere}
 }
 
+/* Compact native Garmin self-review: one independent line directly below the name. */
+#activity-details .activity-watch-summary {
+  display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;min-width:0;margin:5px 0 2px;
+  color:var(--text);font-size:var(--text-detail);line-height:1.35;overflow-wrap:anywhere;grid-column:1/-1;
+}
+#activity-details .activity-watch-summary[hidden],#activity-details .activity-watch-summary [hidden]{display:none}
+#activity-details .activity-watch-source {font-size:var(--text-caption);color:var(--muted)}
+#activity-details #activity-watch-effort {
+  border:0;border-radius:999px;padding:4px 9px;min-height:30px;color:#0b141a;background:var(--activity-effort-fill);
+  font:inherit;font-weight:700;white-space:nowrap;line-height:1.25;
+}
+#activity-details #activity-watch-effort:focus-visible {outline:2px solid var(--text);outline-offset:2px}
+#activity-details #activity-watch-effort[data-tone="neutral"]{background:var(--surface-hi);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+#activity-details #activity-watch-effort[data-tone="light-blue"]{--activity-effort-fill:#8ecdf8}
+#activity-details #activity-watch-effort[data-tone="turquoise"]{--activity-effort-fill:#69d7d4}
+#activity-details #activity-watch-effort[data-tone="green"]{--activity-effort-fill:#84e0b0}
+#activity-details #activity-watch-effort[data-tone="yellow"]{--activity-effort-fill:#ecd07a}
+#activity-details #activity-watch-effort[data-tone="orange"]{--activity-effort-fill:#ffb878}
+#activity-details #activity-watch-effort[data-tone="red"]{--activity-effort-fill:#ff9a9e}
+#activity-details .activity-watch-explanation {
+  grid-column:1/-1;min-width:0;max-width:48ch;margin:3px 0 5px;padding:7px 10px;
+  overflow-wrap:anywhere;border:1px solid var(--line);border-radius:8px;
+  background:var(--surface-hi);color:var(--text);font-size:var(--text-caption);line-height:1.45;
+}
+#activity-details .activity-watch-explanation small {display:block;color:var(--muted);font:inherit}
+#activity-details .activity-watch-explanation[hidden]{display:none}
+
 /* Missing coverage must not expose a ratio or a historic comparison as verified. */
 #dashboard-view-performance.ps-unverified :is(#training-load .load-priority-grid,
   #training-trends .run-trends-panel, #training-trends #performance-timeline, #plan-and-execution) {display:none!important}
@@ -431,7 +458,8 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 #ps-summary .ps-distance div{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;border-bottom:1px solid var(--line);padding-bottom:.65rem}
 #ps-summary .ps-distance dd{margin:0;white-space:nowrap;font-weight:650;font-variant-numeric:tabular-nums}
 
-#running-tolerance-chart.echarts-host,#running-tolerance-chart.echarts-host canvas{
+:is(#endurance-score-chart,#running-tolerance-chart).echarts-host,
+:is(#endurance-score-chart,#running-tolerance-chart).echarts-host canvas{
   touch-action:pan-y pinch-zoom!important
 }
 .native-tolerance-run-picker{margin-top:8px;padding:8px 0 0;border-top:1px solid var(--ps-line)}

@@ -1,3 +1,4 @@
+import {withLocalArchive,fetchArchive} from './localArchive';
 import { mount, unmount } from 'svelte';
 import { fromStore, writable } from 'svelte/store';
 import type { Snapshot } from './series';
@@ -49,7 +50,7 @@ export async function mountVo2(target: HTMLElement) {
   const state = writable<View>();
   const view = fromStore(state);
   let instance: ReturnType<typeof mount> | undefined;
-  return vo2Controller(next => {
+  return withLocalArchive(vo2Controller(next => {
     state.set(next);
     instance ??= mount(Vo2Max, {target, props: {
       get snapshot() { return view.current.snapshot; },
@@ -59,5 +60,5 @@ export async function mountVo2(target: HTMLElement) {
   }, async () => {
     if (instance) await unmount(instance);
     instance = undefined;
-  });
+  }),fetchArchive);
 }

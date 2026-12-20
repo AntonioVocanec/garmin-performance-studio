@@ -130,6 +130,8 @@ const sectionViews: Record<string, ViewId> = {
   "training-load": "performance",
   "gps-activity-progress": "performance",
   "activity-progress-chart": "performance",
+  "endurance-score": "performance",
+  "endurance-score-chart": "performance",
   "training-patterns": "performance",
   "performance-trends": "performance",
   "garmin-performance-profile": "performance",
@@ -903,7 +905,10 @@ export function initializeDashboardViews(): void {
     event.preventDefault();
     const fromActivity = targetId === 'run-analysis' && anchor.dataset.dashboardView === 'performance'
       && (location.hash === '#activity-details' || lastSection.get('performance') === '#activity-details');
-    const chosen = fromActivity ? get(selectedRun) : null;
+    const activity = fromActivity ? get(selectedRun) : null;
+    // A Running Tolerance shortcut owns only its Activity Details. Ordinary
+    // Analysis follows the untouched dashboard date; explicit dated links still use analyseRun.
+    const chosen = activity?.detailOnly ? null : activity;
     const hash = `#${encodeURIComponent(targetId)}`;
     if (location.hash !== hash) history.pushState({ dashboardSection: targetId }, "", hash);
     if (nextView !== activeView) activateView(nextView);

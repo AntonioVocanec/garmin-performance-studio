@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { DisplayPoint } from './restTrend';
+  import {trendStrokes,type DisplayPoint} from './restTrend';
   import { dateText, numberText } from './format';
 
   let {rows, index = $bindable(), reference=0, daily=false}: {
@@ -20,21 +20,13 @@
     x:position((Date.parse(row.date)-first)/day),
     y:100*(high-row.score)/(high-low)
   })));
-  const lines = $derived.by(()=>{
-    const segments:string[][] = [];
-    dots.forEach((dot,i)=>{
-      if(rows[i].inheritedFrom)return;
-      if (!segments.length || rows[i-1]?.inheritedFrom || (daily && Date.parse(rows[i].date)-Date.parse(rows[i-1].date)>day)) segments.push([]);
-      segments[segments.length-1].push(dot.x+','+dot.y);
-    });
-    return segments.map(segment=>({
-      from:segment[0].split(',')[0], to:segment[segment.length-1].split(',')[0], line:segment.join(' ')
-    }));
-  });
-
-  const carried=$derived(dots.flatMap((dot,i)=>rows[i].inheritedFrom && i>0 &&
-    Date.parse(rows[i].date)-Date.parse(rows[i-1].date)===day
-    ? [dots[i-1].x+','+dots[i-1].y+' '+dot.x+','+dot.y] : []));
+  const strokes = $derived(trendStrokes(rows,daily).map(({kind,points})=>{
+    const rendered=points.map(i=>dots[i]);
+    return {
+      kind, from:rendered[0].x, to:rendered[rendered.length-1].x,
+      coordinates:rendered.map(({x,y})=>x+','+y).join(' ')
+    };
+  }));
   const inheritedLabel=(row:DisplayPoint)=>row.inheritedFrom ? 'Zadnja poznata · '+dateText(row.inheritedFrom) : undefined;
   function select(event: PointerEvent & {currentTarget: HTMLElement}) {
     if (event.button !== 0) return;
@@ -69,12 +61,12 @@
           <stop offset="100%" stop-color="#87e8cb" stop-opacity=".01"/>
         </linearGradient>
       </defs>
-      {#each lines as segment}
-        <polygon points={segment.from+',100 '+segment.line+' '+segment.to+',100'} fill="url(#economy-fill)"/>
-        <polyline points={segment.line} fill="none" stroke="#87e8cb" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      {#each strokes.filter(segment=>segment.kind==='measured') as segment}
+        <polygon points={segment.from+',100 '+segment.coordinates+' '+segment.to+',100'} fill="url(#economy-fill)"/>
+        <polyline class="measured-line" points={segment.coordinates} fill="none" stroke="#87e8cb" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       {/each}
-      {#each carried as segment}
-        <polyline class="carry-line" points={segment} fill="none" stroke="#b1d5cd" stroke-width="2.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+      {#each strokes.filter(segment=>segment.kind==='carry') as segment}
+        <polyline class="carry-line" points={segment.coordinates} fill="none" stroke="#87e8cb" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       {/each}
     </svg>
     {#if reference>=0 && reference!==index}

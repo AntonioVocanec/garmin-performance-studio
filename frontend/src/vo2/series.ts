@@ -1,5 +1,5 @@
 type Day = {date: string, value: number | null, sport?: string};
-export type Snapshot = {sport: 'running', windowEnd: string, history: Day[], date?: string, watchValue?: number | null};
+export type Snapshot = {sport: 'running', windowEnd: string, yearArchiveAvailable?: boolean, history: Day[], date?: string, watchValue?: number | null};
 
 export function summarize(snapshot: Snapshot, length: number) {
   const end = Date.parse(snapshot.windowEnd);
@@ -30,10 +30,10 @@ export function summarize(snapshot: Snapshot, length: number) {
 }
 
 export function number(v: number | null | undefined, signed = false) {
-  if (v == null) return '—';
+  if (v == null) return 'â€”';
   // Remove floating point noise at half-cent boundaries only for display.
   const clean = Number(v.toFixed(10));
-  if (signed && clean !== 0 && Math.abs(clean) < 0.005) return clean > 0 ? '+<0,01' : '−<0,01';
+  if (signed && clean !== 0 && Math.abs(clean) < 0.005) return clean > 0 ? '+<0,01' : 'âˆ’<0,01';
   return clean.toLocaleString('hr-HR', {
     maximumFractionDigits: 2, signDisplay: signed ? 'exceptZero' : 'auto'
   });

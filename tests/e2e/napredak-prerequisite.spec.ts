@@ -13,12 +13,12 @@ for(const width of [390,1366]) test('Napredak uses existing archive '+width,asyn
  await page.goto('/#gps-activity-progress');
  const panel=page.locator('#gps-activity-progress');
  await expect(panel).toBeVisible();
- await expect(panel.getByRole('button',{name:'7 dana',exact:true})).toHaveAttribute('aria-pressed','true');
- await expect(panel.locator('.gp-period')).toContainText('po danu');
+ await expect(panel.getByRole('button',{name:'90 dana',exact:true})).toHaveAttribute('aria-pressed','true');
+ await expect(panel.locator('.gp-period')).toContainText('po tjednu');
  await expect(panel.locator('[data-plot]')).toBeVisible();
  const before=reads;
- await panel.getByRole('button',{name:'90 dana',exact:true}).click();
- await expect(panel.locator('.gp-period')).toContainText('po tjednu');
+ await panel.getByRole('button',{name:'7 dana',exact:true}).click();
+ await expect(panel.locator('.gp-period')).toContainText('po danu');
  expect(reads).toBe(before);
  await expect(page.locator('.weekly-volume-panel')).toBeHidden();
 });

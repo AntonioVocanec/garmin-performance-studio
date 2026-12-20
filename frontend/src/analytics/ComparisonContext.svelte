@@ -8,6 +8,8 @@
  import RunEconomy from './RunEconomy.svelte';
  import RunHalves from './RunHalves.svelte';
  import RunRouteMatch from './RunRouteMatch.svelte';
+ import PairDelta from './PairDelta.svelte';
+ import {differentRunDistance} from '../lib/splitDelta';
  type Split=Record<Key,N>;
  type Side={
    temperature?:N;longHours?:N;longAbsent?:boolean;previousLoad?:N;
@@ -19,7 +21,7 @@
    ok:true;first:Side;second:Side;matched:number;lower:number;higher:number;warnings:string[];economy?:Economy;
    km:{km:number;first:Split|null;second:Split|null;comparable:boolean;reason?:SplitReason|null}[];
  };
- type Run={id:string;date:string;type:string;name:string};
+ type Run={id:string;date:string;type:string;name:string;distanceMeters?:number|null};
  let {a:first,b:second,duel}:{a:Run;b:Run;duel:unknown}=$props();
  function valid(data:unknown):data is Duel{
    const d=data as Duel|null;
@@ -144,25 +146,22 @@
      </div>
      <div class="picked" aria-live="polite">
       <span>A · {reading(a)}</span><span class="second">B · {reading(b)}</span>
-      <strong>A − B · {a!=null&&b!=null?change(a-b):'nema obaju mjerenja'}</strong>
+      {#if metric!=='pulse'&&metric!=='pace'}
+       <strong>A - B · {a!=null&&b!=null?change(a-b):'nema obaju mjerenja'}</strong>
+      {/if}
+      <PairDelta first={selected.first} second={selected.second} pulseFlag={selected.reason==='sensor'}/>
      </div>
-     {#if metric==='pulse'||metric==='pace'}
-      {@const paceA=selected.first?.pace??null}
-      {@const paceB=selected.second?.pace??null}
-      <small aria-live="polite">
-       <b>{selected.comparable?'Uključen u usporedbu pulsa.':'Izostavljen iz usporedbe pulsa.'}</b>
-       Tempo A {pace(paceA)} · B {pace(paceB)} min/km. Dopuštena razlika ≤ 6 s/km. Provjeravamo nezaokruženi tempo.
-       {#if !selected.comparable}
-        {#if selected.reason&&Object.hasOwn(splitReasons,selected.reason)}
-         {splitReasons[selected.reason]}
-        {:else if paceA==null||paceB==null||selected.first?.pulse==null||selected.second?.pulse==null}
-         Nedostaje tempo ili puls.
-        {:else if Math.abs(paceA-paceB)>6}Razlika u tempu prelazi granicu.
-        {:else}Uvjeti za usporedbu treninga ili pouzdanost mjerenja nisu zadovoljeni.{/if}
-       {/if}
-      </small>
-     {:else if !selected.comparable&&selected.reason&&Object.hasOwn(splitReasons,selected.reason)}
-      <small aria-live="polite">Izostavljen iz usporedbe pulsa. {splitReasons[selected.reason]}</small>
+     <small aria-live="polite">
+      <b>{selected.comparable?'Uključen u usporedbu pulsa pri sličnom tempu.':'Izostavljen iz usporedbe pulsa pri sličnom tempu.'}</b>
+      {#if !selected.comparable}
+       {#if selected.reason==='tempo'}Razlika tempa prelazi prag od 6 s/km.
+       {:else if selected.reason&&Object.hasOwn(splitReasons,selected.reason)}
+        {splitReasons[selected.reason]}
+       {:else}Nedostaju usporedivi podaci za taj kilometar.{/if}
+      {/if}
+     </small>
+     {#if differentRunDistance(first.distanceMeters,second.distanceMeters)}
+      <small class="distance-note">Trčanja nisu iste duljine. Razlike vrijede samo za zajedničke pune kilometre.</small>
      {/if}
      {#if metric==='head'}<small>Na grafu je vjetar u prsa iznad nule, a vjetar u leđa ispod nule. Pozitivna razlika znači nepovoljniji vjetar na trčanju A.</small>{/if}
      {#if metric==='pace'}<small>Brži tempo je više na grafu. Minus znači brže.</small>{/if}
@@ -208,7 +207,7 @@
  .duel{font-size:.94rem;line-height:1.45;min-width:0;overflow-wrap:anywhere;border-top:1px solid var(--line);margin-top:.75rem;padding-top:.75rem}
  label{display:grid;min-width:0;gap:.25rem;color:var(--muted);font-size:.88rem}
  select,input{font:inherit;width:100%;min-width:0;min-height:44px}
- .picked span,.legend span{color:var(--cyan)}
+ .picked > span,.legend span{color:var(--cyan)}
  small{color:var(--muted);font-size:.86rem}
  .duel .second{color:#c3abff}
  p,small{display:block;margin:.45rem 0}

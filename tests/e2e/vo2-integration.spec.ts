@@ -6,6 +6,7 @@ for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
   const errors:string[]=[]
   page.on('pageerror',err=>errors.push(err.message))
   await mockDashboardApi(page)
+  await page.route('**/api/analytics/vo2-history?**', r=>r.fulfill({status:503,json:{detail:'Synthetic archive not configured'}}))
   let calls=0
   await page.route('**/api/dashboard?**', r=>{
     const day=new URL(r.request().url()).searchParams.get('date')!
@@ -19,6 +20,8 @@ for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
   await page.goto('/#vo2-max')
   const root=page.locator('#vo2-max-root')
   await expect(root.locator('.vo-value')).toContainText('59,6')
+  await expect(root.getByRole('button',{name:'7 dana',exact:true})).toHaveAttribute('aria-pressed','true')
+  await root.getByRole('button',{name:'90 dana',exact:true}).click()
   await expect(root.locator('.vo-change')).toContainText('+3,8')
   await expect(root).toContainText('3/90')
   await expect(page.locator('.quick-nav [data-ps-dest]')).toHaveCount(16)

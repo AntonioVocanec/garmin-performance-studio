@@ -107,7 +107,7 @@ function sum(days){
 export const progressSpans=[7,28,90,365]
 const archiveLimit=365
 const distanceFirst=new Set(['run','ride','virtual','walk'])
-const choose={sport:'all',metric:'time',selection:null,requestedSport:null,manualMetric:null,span:7}
+const choose={sport:'all',metric:'time',selection:null,requestedSport:null,manualMetric:null,span:90}
 const calendarWeek=d=>shifted(d,-((new Date(d).getUTCDay()+6)%7))
 const emptyDay=date=>({date,verified:false,items:[]})
 export function progressData({day,span=90,activities=[],coverage={},sport='all'}){

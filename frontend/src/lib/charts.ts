@@ -172,7 +172,13 @@ export function renderRunningOverlay(id:string,runs:{name:string;trace?:Record<s
 type Point = Record<string, unknown>;
 type ValueFormatter = (value: number) => string;
 
-interface LineChartOptions {
+interface MeasuredPointOptions {
+  annotations?: boolean;
+  onMeasuredPointSelected?: (point:Point|null)=>void;
+  onPointInspected?: (point:Point)=>void;
+}
+
+interface LineChartOptions extends MeasuredPointOptions {
   color: string;
   height?: number;
   unit?: string;
@@ -205,11 +211,7 @@ interface ChartContextOptions {
   referenceLabel?: string;
 }
 
-interface PairChartOptions extends ChartContextOptions {
-  annotations?: boolean;
-  onMeasuredPointSelected?: (point:Point|null)=>void;
-  onPointInspected?: (point:Point)=>void;
-}
+type PairChartOptions = ChartContextOptions & MeasuredPointOptions;
 
 interface MeasuredPointPicker {
   keys: string[];
@@ -882,7 +884,7 @@ function makeLineOption(
         const reference = options.referenceLine?.label
           ? `<br/><span style="color:${options.referenceLine.color ?? chartReferenceColor}">┄</span> ${escapeTooltip(options.referenceLine.label)}`
           : "";
-        return `${fullDate(point[dateKey])}<br/><span style="color:${options.color}">●</span> ${name}: <b>${value == null ? "—" : `${formatValue(value)}${options.unit ?? ""}`}</b>${reference}${annotationTooltip(point, dateKey, options.endDateKey)}`;
+        return `${fullDate(point[dateKey])}<br/><span style="color:${options.color}">●</span> ${name}: <b>${value == null ? "—" : `${formatValue(value)}${options.unit ?? ""}`}</b>${reference}${options.annotations===false?"":annotationTooltip(point, dateKey, options.endDateKey)}`;
       },
     },
     xAxis: {
@@ -990,6 +992,9 @@ export function renderLineChart(
         const value = valueOf(point, key);
         return `${name}: ${value == null ? "nema podatka" : `${formatValue(value)}${options.unit ?? ""}`}`;
       },
+      false,
+      options.onMeasuredPointSelected?{keys:[key],select:options.onMeasuredPointSelected,
+        inspect:options.onPointInspected,annotations:options.annotations!==false}:undefined
     );
   }
 }

@@ -31,11 +31,11 @@ for(const width of [320,390,1366])test('Compare recorded laps, kilometres and in
   expect(nativeDetails).toBe(0);
   await panel.getByRole('button',{name:'Dionice'}).click();
   await expect(panel.locator('.split')).toHaveCount(5);
-  await expect(panel.locator('.split').nth(1)).toContainText('+10 s/km');
+  await expect(panel.locator('.split').nth(1)).toContainText('10 s/km sporiji');
   await expect(panel.locator('.split').nth(2)).not.toContainText('0 bpm');
   await expect(panel.locator('.totals')).toContainText('4:50/km');
   await panel.getByRole('button',{name:'Kilometri'}).click();
-  await expect(panel).toContainText('−3 bpm');
+  await expect(panel).toContainText('3 otkucaja/min niži prosječni puls');
   await expect(panel).toContainText('Nema obaju punih zapisa');
   const box=page.locator('.summary-table');
   await expect(box.locator('tbody tr').first().locator('td').nth(1)).toContainText('Razlika 10 s/km');

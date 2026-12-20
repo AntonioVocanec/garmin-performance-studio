@@ -1,7 +1,7 @@
 import {analytics} from '../lib/analyticsApi'
 import {acceptsHistory,chartFields,civil,periods,rangeModel} from './nativePerformanceModel.js'
 import {archiveActivityKind,archiveActivityStart} from './activityArchiveRow.js'
-import {createToleranceRunChooser} from './nativeToleranceActivities.js'
+import {createToleranceRunChooser as createMeasuredRunChooser} from './nativeToleranceActivities.js'
 
 const idFor = {endurance:'endurance-score-chart',tolerance:'running-tolerance-chart'}
 const names = {endurance:'Endurance Score',tolerance:'Running Tolerance'}
@@ -33,17 +33,15 @@ function initialize(metric,host) {
   trend.className='native-performance-trend'
   host.before(trend)
   trend.append(wrapper,host)
-  if(metric==='tolerance'){
-    const links=document.createElement('div')
-    links.className='native-tolerance-run-picker'
-    links.hidden=true
-    trend.append(links)
-    t.runs=createToleranceRunChooser(links,{
-      read:(anchor,signal)=>currentLog?.date===anchor?Promise.resolve(currentLog):analytics('/training-log?day='+encodeURIComponent(anchor),signal),
-      kind:archiveActivityKind,start:archiveActivityStart,
-      open:run=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:run}))
-    })
-  }
+  const links=document.createElement('div')
+  links.className='native-tolerance-run-picker'
+  links.hidden=true
+  trend.append(links)
+  t.runs=createMeasuredRunChooser(links,{
+    read:(anchor,signal)=>currentLog?.date===anchor?Promise.resolve(currentLog):analytics('/training-log?day='+encodeURIComponent(anchor),signal),
+    kind:archiveActivityKind,start:archiveActivityStart,
+    open:run=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:{...run,detailOnly:true}}))
+  })
   t.group=wrapper
   t.buttons=[...wrapper.querySelectorAll('[data-native-performance-period]')]
   t.coverage=wrapper.querySelector('[role=status]')
@@ -63,7 +61,7 @@ function render(metric) {
   for(const button of t.buttons)button.setAttribute('aria-pressed',String(Number(button.dataset.nativePerformancePeriod)===n))
   const live=nextDashboard?.day===day?nextDashboard[metric]:[]
   const data=rangeModel(metric,day,n,t.history?.rows??[],live)
-  if(t.runs)t.runs.restrict(new Set(data.rows.filter(r=>chartFields.tolerance.some(k=>r[k]!==null)).map(r=>r.date)))
+  if(t.runs)t.runs.restrict(new Set(data.rows.filter(r=>chartFields[metric].some(k=>r[k]!==null)).map(r=>r.date)))
   const perLine=Object.values(data.counts??{})
   const context='Garmin Connect · '+data.count+'/'+n+' dana s mjerenjem.'
   const partial=metric==='tolerance'&&perLine.some(x=>x!==data.count)
@@ -81,14 +79,16 @@ function render(metric) {
   drawModules().then(m=>{
     if(current!==metric||mark!==t.paint||day!==t.day||!host.isConnected)return
     const heading=names[metric]+' · Garmin · '+n+' dana'
+    const runSelection={
+      annotations:false,onPointInspected:point=>t.runs?.restrict(new Set([point.date])),
+      onMeasuredPointSelected:point=>t.runs?.pick(point?.date,day)
+    }
     if (metric==='endurance') m.renderLineChart(host.id,data.rows,'score',{
       color:'#b9a2fa',height:130,formatValue:v=>scoreFmt.format(v),dateKey:'date',ariaLabel:heading,
-      sourceLabel:'Garmin Connect',localRange:true
+      sourceLabel:'Garmin Connect',localRange:true,...runSelection
     },names[metric])
     else m.renderPairLineChart(host.id,data.rows,'acuteImpactLoadKm','acuteToleranceKm','#b9a2fa','#69d7ef',
-      'Akutni impact load · km','Tolerancija · km',heading,{sourceLabel:'Garmin Connect',unit:'km',localRange:true,
-        annotations:false,onPointInspected:point=>t.runs?.restrict(new Set([point.date])),
-        onMeasuredPointSelected:point=>t.runs?.pick(point?.date,day)})
+      'Akutni impact load · km','Tolerancija · km',heading,{sourceLabel:'Garmin Connect',unit:'km',localRange:true,...runSelection})
   }).catch(()=>{if(mark===t.paint&&current===metric)showEmpty(host,'Grafikon nije moguće prikazati.')})
 }
 

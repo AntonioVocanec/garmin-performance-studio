@@ -1,18 +1,36 @@
 <script lang="ts">
   import Terrain from './Terrain.svelte';
   import { tick } from 'svelte';
+  import { zagrebToday } from '../lib/api';
+  import { cachedEconomyRest, type RestEvidence } from '../economy/restTrend';
+  import { confirmedRestBridge } from './restBridges';
   import { summarize, number, label, headline, ageLabel, type Snapshot } from './series';
 
   let {snapshot,status='ready',retry}: {
     snapshot: Snapshot, status?: 'ready'|'loading'|'error', retry?: ()=>void
   } = $props();
-  let length = $state(90);
+  let length = $state(7);
+  $effect(()=>{if(status==='ready' && length===365 && !snapshot.yearArchiveAvailable)length=7;});
+  let proof = $state.raw<RestEvidence|null>(null);
+  $effect(()=>{
+    const day=snapshot.windowEnd;
+    proof=cachedEconomyRest(day)??null;
+    // The existing archive request can finish after the user has entered VO2.
+    // These bridges never start a request or cache activity rows themselves.
+    const published=(event:Event)=>{
+      const detail=(event as CustomEvent<{day?:string; log?:unknown}>).detail;
+      if(detail?.day===day)proof=detail.log ? cachedEconomyRest(day)??null : null;
+    };
+    window.addEventListener('training:timeline-archive',published);
+    return ()=>window.removeEventListener('training:timeline-archive',published);
+  });
   let picked = $state<string | null>(null);
   let table = $state(false);
   let slider = $state<HTMLInputElement>();
   let all = $derived(summarize(snapshot,90));
   let week = $derived(summarize(snapshot,7));
-  let s = $derived(length===90 ? all : length===7 ? week : summarize(snapshot,28));
+  let s = $derived(length===90 ? all : length===7 ? week : summarize(snapshot,length));
+  let head = $derived(length===365?s:all);
   let current = $derived(s.days.find(d=>d.date===picked) ?? s.last ?? s.days[length-1]);
   async function showDay(date:string) {
     table=false;
@@ -43,10 +61,10 @@
     <div class="vo-art"><Terrain/></div>
     <div class="vo-reading">
       <h2>VO₂ Max · Trčanje</h2>
-      {#if all.last && all.age!==null}
-        <div class="vo-value">{headline(all.last.value, snapshot.date===all.last.date ? snapshot.watchValue : null)} <small>ml/kg/min</small></div>
-        Garmin · {label(all.last.date)} · {ageLabel(all.age)}
-      {:else}Nema trkačke procjene u posljednjih 90 dana.{/if}
+      {#if head.last && head.age!==null}
+        <div class="vo-value">{headline(head.last.value, snapshot.date===head.last.date ? snapshot.watchValue : null)} <small>ml/kg/min</small></div>
+        Garmin · {label(head.last.date)} · {ageLabel(head.age)}
+      {:else}Nema trkačke procjene u prikazanom razdoblju.{/if}
     </div>
     {#if s.delta!==null && s.first && s.last}
       <div class="vo-change">
@@ -59,11 +77,13 @@
   <div class="vo-tools">
     <div><h2>Povijest procjena</h2><small>{label(s.days[0].date)} – {label(snapshot.windowEnd)}</small></div>
     <div class="vo-switch" role="group" aria-label="Razdoblje">
-      {#each [7,28,90] as n}
-        <button aria-pressed={length===n} onclick={()=>range(n)}>{n} dana</button>
+      {#each [7,28,90,365] as n}
+        <button disabled={n===365 && !snapshot.yearArchiveAvailable} aria-pressed={length===n} onclick={()=>range(n)}>{n} dana</button>
       {/each}
     </div>
   </div>
+  {#if !snapshot.yearArchiveAvailable}<small class="vo-archive-note">Godisnja arhiva trkackih procjena nije dostupna.</small>{/if}
+  {#if length===365 && snapshot.yearArchiveAvailable}<small class="vo-archive-note">{s.points.length}/365 dana s Garminovom procjenom za trcanje. Praznine ne znace nulu.</small>{/if}
   {#if s.first && s.last && s.peak && s.low}
     <div class="vo-layout">
       <article>
@@ -94,9 +114,12 @@
               <svg width="100%" height="100%" class="vo-data">
                 {#each s.points as p,i}
                   {@const before=s.points[i-1]}
-                  {#if before}
+                  {#if before && (length!==365 || p.index-before.index===1)}
+                    {@const gap=p.index-before.index>1}
+                    {@const rest=gap&&confirmedRestBridge(s.days,before.index,p.index,snapshot.windowEnd,zagrebToday(),proof)}
                     <line x1={x(before.index)+'%'} y1={y(before.value)+'%'} x2={x(p.index)+'%'} y2={y(p.value)+'%'}
-                      stroke="#65deca" stroke-width="2" stroke-dasharray={p.index-before.index>1?'3 5':'none'}/>
+                      data-join={rest?'confirmed-rest':gap?'unconfirmed':'adjacent'}
+                      stroke="#65deca" stroke-width="2" stroke-dasharray={gap&&!rest?'3 5':'none'}/>
                   {/if}
                   <circle cx={x(p.index)+'%'} cy={y(p.value)+'%'} r={length===90?2.6:4} fill="#82f7db"/>
                 {/each}
@@ -115,7 +138,12 @@
             <div aria-live="polite">{label(current.date)} <strong>{current.value===null?'Bez zapisa':number(current.value)}</strong></div>
             <button aria-label="Sljedeći zapis" disabled={!next} onclick={()=>picked=next!.date}>›</button>
           </div>
-          <div class="vo-hint"><small>Isprekidana crta premošćuje dane bez procjene.</small>
+          <div class="vo-hint">
+            {#if length===365}
+              <small>Dani bez Garminove procjene ostaju prazni.</small>
+            {:else}
+              <small>Puna crta može spojiti potvrđene dane bez trčanja. Isprekidana označava prazninu bez potvrde odmora.</small>
+            {/if}
             <button onclick={()=>showDay(s.last!.date)}>Na zadnji zapis</button></div>
         {/if}
       </article>

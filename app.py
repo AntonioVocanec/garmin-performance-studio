@@ -475,6 +475,26 @@ def remove_life_event(event_id: str) -> dict[str, bool]:
         raise HTTPException(status_code=500, detail="Događaj nije moguće ukloniti.") from exc
 
 
+@app.get("/api/analytics/vo2-history", tags=["analytics"])
+def dated_running_vo2_history(day: date, response: Response, request: Request):
+    from studio_analytics.vo2_dated_archive import account_ok, private_destination, read_window
+    if not 1900 <= day.year <= 2199 or day > core.iso_today():
+        raise HTTPException(422, "Odaberi ispravan datum.")
+    response.headers["Cache-Control"] = "private, no-store"
+    private = private_destination()
+    active=getattr(getattr(request.app.state, "hill", None), "data", None)
+    if not account_ok(private.parent, core.ARCHIVE_PATH, active):
+        raise HTTPException(503, "Lokalna arhiva nije dostupna za odabrani profil.",
+                            headers={"Cache-Control": "private, no-store"})
+    try:
+        # Passive read only. Opening a chart never triggers a Garmin request.
+        result = read_window(private, str(day), 365, today=str(core.iso_today()))
+        return {**result, "initialized": private.is_file()}
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, "Lokalna arhiva trkackih procjena nije dostupna.",
+                            headers={"Cache-Control": "private, no-store"}) from exc
+
+
 @app.get("/api/analytics/training-status-history", tags=["analytics"])
 def get_training_status_history(day: date, response: Response, days: int = Query(90, ge=1, le=365)):
     from studio_analytics.status_history import window

@@ -1,5 +1,6 @@
 // @ts-nocheck -- legacy DOM renderer; API access and validation live in typed api.ts.
 import {syncDashboardDay} from '../lib/dashboardDate';
+import {watchEffortInfo} from '../lib/watchEffortTone';
 import {finishSourceRefresh} from "../lib/sourceRefresh";
 import {captureToday,takeToday} from '../lib/tabResume';
 import {strideMeters,referenceNote} from '../lib/analyticsApi';
@@ -1294,12 +1295,13 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     renderBaseline(lastDashboardPayload.normalized||{},lastDashboardPayload.normalized?.recovery||{},lastDashboardPayload.normalized?.sleep||{});
   };
   let activityController=null,visibleActivities=[],selectedActivityId=null,selectedTraceMetric="heartRate";
+  let selectedActivityDetailOnly=false;
   let activityDay=null, selectedRow=null;
   let activityResume=takeToday('training-activity');
   let rpeDraft=activityResume?.rpeDraft;
   let rpeOriginal;
   captureToday('training-activity',()=>activityDay===dateInput.value ? {
-    id:selectedActivityId, trace:selectedTraceMetric, rpeDraft
+    id:selectedActivityId, trace:selectedTraceMetric, detailOnly:selectedActivityDetailOnly, rpeDraft
   } : null);
   $("activity-rpe-form").addEventListener("input",()=>{
     if(selectedActivityId)rpeDraft={id:selectedActivityId,rpe:$("activity-rpe").value,note:$("activity-rpe-note").value,original:rpeOriginal};
@@ -1352,13 +1354,53 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     {key:"paceSecondsPerKm",label:"Tempo",unit:"/km",color:"#b9a2fa",title:"Tempo tijekom trčanja",format:value=>pace(value).replace("/km","")},
     {key:"powerWatts",label:"Snaga",unit:"W",color:chartColors.cyan,title:"Snaga tijekom aktivnosti",format:value=>num(value,0)},
   ];
+  const watchChip=$("activity-watch-effort"),watchExplanation=$("activity-watch-explanation");
+  let watchKey="",watchHover=false,watchFocus=false,watchPinned=false,watchDismissed=false;
+  function showWatchExplanation(){
+    const open=Boolean(watchKey&&(watchPinned||(!watchDismissed&&(watchHover||watchFocus))));
+    watchExplanation.hidden=!open;
+    watchChip.setAttribute("aria-expanded",String(open));
+  }
+  let watchHoverExit=0;
+  watchChip.addEventListener("pointerenter",event=>{
+    if(event.pointerType==="touch")return;
+    window.clearTimeout(watchHoverExit);
+    watchHover=true;watchDismissed=false;showWatchExplanation();
+  });
+  const leaveWatchHover=()=>{
+    window.clearTimeout(watchHoverExit);
+    watchHoverExit=window.setTimeout(()=>{watchHover=false;showWatchExplanation()},150);
+  };
+  watchChip.addEventListener("pointerleave",leaveWatchHover);
+  watchExplanation.addEventListener("pointerenter",event=>{
+    if(event.pointerType==="touch")return;
+    window.clearTimeout(watchHoverExit);
+    watchHover=true;showWatchExplanation();
+  });
+  watchExplanation.addEventListener("pointerleave",leaveWatchHover);
+  watchChip.addEventListener("focus",()=>{watchFocus=true;watchDismissed=false;showWatchExplanation()});
+  watchChip.addEventListener("blur",()=>{watchFocus=false;watchPinned=false;showWatchExplanation()});
+  watchChip.addEventListener("click",()=>{
+    if(!watchKey)return;
+    watchPinned=!watchPinned;watchDismissed=!watchPinned;showWatchExplanation();
+  });
+  document.addEventListener("keydown",event=>{
+    if(event.key!=="Escape"||watchExplanation.hidden||!watchChip.isConnected||!watchChip.getClientRects().length)return;
+    event.preventDefault();event.stopPropagation();
+    watchPinned=false;watchDismissed=true;showWatchExplanation();
+  },true);
+  document.addEventListener("pointerdown",event=>{
+    if(!watchPinned||watchChip.contains(event.target)||watchExplanation.contains(event.target))return;
+    watchPinned=false;watchDismissed=true;showWatchExplanation();
+  },true);
   const renderActivityCard=(activity={},detail={},message=null,loading=false)=>{
     const isSauna=Boolean(activity.isSauna)||/sauna/i.test(String(activity.name||"")+" "+String(activity.type||"")),isRun=!isSauna&&Boolean(activity.isRun),distance=[detail.distanceMeters,activity.distanceMeters].map(Number).find(value=>Number.isFinite(value)&&value>0),durationSeconds=[detail.durationSeconds,activity.durationSeconds].map(Number).find(value=>Number.isFinite(value)&&value>0),averageHeartRate=detail.averageHeartRate??activity.avgHeartRate,maxHeartRate=detail.maxHeartRate??activity.maxHeartRate,calories=detail.calories??activity.calories,trainingLoad=detail.trainingLoad??activity.trainingLoad,ascent=detail.elevationGain??activity.elevationGain,paceSeconds=activity.paceSecondsPerKm??(distance&&durationSeconds?durationSeconds*1000/distance:null),effect=detail.aerobicTrainingEffect??activity.trainingEffect;
     const kind=isSauna?`<span class="activity-kind sauna">🧖 SAUNA</span>`:isRun?`<span class="activity-kind run">🏃 TRČANJE</span>`:`<span class="activity-kind">${escapeHtml(humanType(activity.type))}</span>`;
     const aerobicEffect=detail.aerobicTrainingEffect??activity.trainingEffect;
     const extras=[aerobicEffect!=null?`Aerobic TE ${num(aerobicEffect,1)}`:"",detail.anaerobicTrainingEffect!=null?`Anaerobic TE ${num(detail.anaerobicTrainingEffect,1)}`:""].filter(Boolean);
     const renderId=++activityRender;
-    selectRun(isRun && activity.id ? String(activity.id) : null, activity.type, String(activity.date || "").slice(0,10));
+    selectRun(isRun && activity.id ? String(activity.id) : null, activity.type, String(activity.date || "").slice(0,10),
+      String(activity.id)===selectedActivityId && selectedActivityDetailOnly);
     const displayed=range(isRun&&!loading?detail.sessionPacePulse:undefined);
     const axis=detail.sessionPacePulse?.traceAligned?{duration:detail.sessionPacePulse.elapsedSeconds,
       selection:displayed?.scope==='selected_range'?[displayed.startSeconds,displayed.endSeconds]:null}:null;
@@ -1400,6 +1442,24 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       typeof feel==="number"&&Object.hasOwn(feels,feel)?`Osjećaj: ${feels[feel]}`:""].filter(Boolean);
     nativeReviewLine.textContent=nativeLabels.length?`Garmin · ${nativeLabels.join(" · ")}`:"";
     nativeReviewLine.hidden=loading||nativeLabels.length===0;
+    const effort=loading?null:watchEffortInfo(rpe);
+    const headerFeel=(!loading&&typeof feel==="number"&&Object.hasOwn(feels,feel)) ? feels[feel] : "";
+    const header=$("activity-watch-summary"),headerFeeling=$("activity-watch-feeling");
+    const [headerEmoji,...headerFeelWords]=headerFeel.split(" ");
+    header.hidden=!effort&&!headerFeel;
+    watchChip.hidden=!effort;
+    watchChip.textContent=effort?"Napor "+rpe+"/10":"";
+    if(effort) watchChip.dataset.tone=effort.tone; else delete watchChip.dataset.tone;
+    const watchIdentity=effort?String(activity.id)+":"+rpe:"";
+    if(watchKey!==watchIdentity){window.clearTimeout(watchHoverExit);watchKey=watchIdentity;watchPinned=false;watchDismissed=false;watchHover=false;watchFocus=false;}
+    $("activity-watch-explanation-title").textContent=effort?effort.name+(effort.description?":":""):"";
+    $("activity-watch-explanation-text").textContent=effort?.description??"";
+    showWatchExplanation();
+    $("activity-watch-separator").hidden=!effort||!headerFeel;
+    headerFeeling.hidden=!headerFeel;
+    $("activity-watch-emoji").textContent=headerEmoji;
+    $("activity-watch-feel-label").textContent=headerFeel?"("+headerFeelWords.join(" ").toLocaleLowerCase("hr-HR")+")":"";
+
     const gear=detail.gear||{},gearItems=gear.items||[];
     $("activity-gear-items").innerHTML=loading?'<div class="quiet">Dohvaćam Garmin opremu…</div>':!gear.available?`<div class="quiet">${escapeHtml(gear.message||message||"Garminova oprema nije dostupna za ovu aktivnost.")}</div>`:gearItems.length?gearItems.map(item=>{
       const metrics=[item.totalDistanceKm!=null?`${num(item.totalDistanceKm,1)} km ukupno`:"",item.totalActivities!=null?`${num(item.totalActivities)} aktivnosti`:"",item.maximumDistanceKm!=null?`prag ${num(item.maximumDistanceKm,0)} km`:"",item.remainingDistanceKm!=null?`preostalo ${num(item.remainingDistanceKm,0)} km`:"",item.usagePercent!=null?`${num(item.usagePercent,0)}% praga`:""].filter(Boolean);
@@ -1455,7 +1515,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }).join(""):`${activityNote}<div class="quiet">${activitySource?.partial?"Nema aktivnosti među dostupnim zapisima; povijest je djelomična.":"Nema zabilježenih aktivnosti u dostupnoj povijesti."}</div>`;
   };
   const scrollToActivityDetails=()=>window.dispatchEvent(new Event('dashboard:scroll-activity'));
-  const selectActivity=async(id,scrollIntoView=false,providedActivity=null)=>{
+  const selectActivity=async(id,scrollIntoView=false,providedActivity=null,detailOnly=null)=>{
     id=String(id||"");const activity=providedActivity||visibleActivities.find(item=>String(item.id)===id);if(!activity||!id)return;
     // Reveal the group before running its lazy renderer, otherwise a first
     // selection from the plan can be overwritten by the default activity.
@@ -1465,7 +1525,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       // The selected link supplies the activity. Do not fetch the default list row first.
       deferredSections.get(activityDisclosure.id)?.({selectingActivity:true});
     }
-    activityController?.abort();const request=new AbortController();activityController=request;selectedActivityId=id;selectedRow=activity;renderActivityList(visibleActivities,id);
+    activityController?.abort();const request=new AbortController();activityController=request;
+    // Preserve the scoped choice through cached/detail rerenders of that same ID.
+    selectedActivityDetailOnly=typeof detailOnly==="boolean" ? detailOnly : id===selectedActivityId&&selectedActivityDetailOnly;
+    selectedActivityId=id;selectedRow=activity;renderActivityList(visibleActivities,id);
     document.dispatchEvent(new CustomEvent("analytics:activity-selected",{detail:activity}));
     const cached=activityDetailCache.get(id);
     if(cached){renderActivityCard(cached.activity,cached.detail,cached.message);return;}
@@ -1714,15 +1777,17 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const keepSelection=activityDay===payload.date || String(selectedRow?.date??"").slice(0,10)===payload.date;
       const priorId=keepSelection ? selectedActivityId : activityResume?.id;
       // A linked reference may be older than the twelve rows in the activity list.
-      const choice=takeLinkedRun() ?? activityRows.find(row=>String(row.id)===priorId)
+      const linked=takeLinkedRun();
+      const choice=linked ?? activityRows.find(row=>String(row.id)===priorId)
         ?? (keepSelection && selectedRow && !visibleActivities.some(row=>String(row.id)===priorId) ? selectedRow : null)
         ?? activityRows[0];
       if(activityResume?.trace)selectedTraceMetric=activityResume.trace;
+      const detailOnly=linked ? linked.detailOnly===true : (choice && String(choice.id)===String(activityResume?.id) ? activityResume.detailOnly===true : null);
       activityResume=null;
       activityDay=payload.date;
       activityController?.abort();activityDetailCache.clear();visibleActivities=activityRows;
       if(options?.selectingActivity)return;
-      if(choice?.id)void selectActivity(choice.id,false,choice);
+      if(choice?.id)void selectActivity(choice.id,false,choice,detailOnly);
       else {
         selectedActivityId=null;selectedRow=null;
         renderActivityList(activityRows,null,sources.activities);
@@ -1949,7 +2014,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       // On a cached return an already-rendered activity list has no deferred work.
       if(view==="performance" && !deferredSections.has("gear-activity-disclosure")){
         const linked=takeLinkedRun();
-        if(linked)void selectActivity(linked.id,false,linked);
+        if(linked)void selectActivity(linked.id,false,linked,linked.detailOnly===true);
       }
       return;
     }
@@ -2352,10 +2417,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   });
   $("calendar-day-detail").addEventListener("click",event=>{const button=event.target.closest(".calendar-run-item");if(!button||button.disabled)return;const activity=calendarActivitiesById.get(button.dataset.calendarActivityId);if(activity)void selectActivity(activity.id,true,activity)});
   $("ecg-readings").addEventListener("click",event=>{const button=event.target.closest(".ecg-reading-row");if(button)void selectEcgReading(button.dataset.ecgReadingId)});
-  $("activity-list").addEventListener("click",event=>{const button=event.target.closest(".activity-select");if(button&&!button.disabled)void selectActivity(button.dataset.activityId,true)});
+  $("activity-list").addEventListener("click",event=>{const button=event.target.closest(".activity-select");if(button&&!button.disabled)void selectActivity(button.dataset.activityId,true,null,false)});
   document.addEventListener('analytics:activity-select',event=>{
     const run=event.detail;
-    if(run?.id && shell.dataset.activeView!=="nutrition")void selectActivity(run.id,true,run);
+    if(run?.id && shell.dataset.activeView!=="nutrition")void selectActivity(run.id,true,run,run.detailOnly===true);
   });
   document.addEventListener("dashboard-chart-date-select",event=>{
     const detail=event.detail||{},activityId=detail.activityId==null?null:String(detail.activityId);

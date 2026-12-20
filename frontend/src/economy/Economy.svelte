@@ -100,7 +100,7 @@
         {:else}
           <p class="message">Za usporedbu treba jos jedan zapis.</p>
         {/if}
-        <p class="hint">Niza vrijednost znaci ekonomicnije trcanje.{daily && visible.length>1?' Prekidi oznacavaju dane bez procjene.':''}{visible.some(r=>r.inheritedFrom)?' Isprekidana linija označava zadnju poznatu vrijednost na potvrđen dan bez trčanja.':''}</p>
+        <p class="hint">Niza vrijednost znaci ekonomicnije trcanje.{daily && visible.length>1?' Prekidi oznacavaju dane bez procjene.':''}{visible.some(r=>r.inheritedFrom)?' Za potvrđen dan bez trčanja točka prikazuje zadnju poznatu vrijednost, ne novo mjerenje.':''}</p>
         {#if daily && rows.length>1}
           <details class="milestones" open={changes.length<=7}>
             <summary>Prva procjena i promjene ({changes.length})</summary>

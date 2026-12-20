@@ -2,12 +2,14 @@
   import ComparisonContext from './ComparisonContext.svelte';
   import {analytics,numberText as fmt} from '../lib/analyticsApi';
   import {pace,dateText} from '../lib/runPerformance';
-  import {difference,measures,splitReasons,type SplitReason} from '../lib/runEconomy';
+  import {measures,splitReasons,type SplitReason} from '../lib/runEconomy';
+  import {differentRunDistance,isWorkingLap,pairedWork,type WorkingLap} from '../lib/splitDelta';
+  import PairDelta from './PairDelta.svelte';
 
   type Run={id:string;date:string;name:string;type:string;distanceMeters?:number|null};
   const extra=['power','cadence','strideLength','groundContactTime','ascent'] as const;
   type Point={pace:number|null;pulse:number|null} & Partial<Record<typeof extra[number],number|null>>;
-  type Lap=Point & {kind:string;startMeters:number;endMeters:number;seconds:number};
+  type Lap=Point & WorkingLap;
   type Key={activityId:string;day:string};
   type Review=Key & {actual:Lap[];sourceStatus:string};
   type Km={km:number;first:Point|null;second:Point|null;comparable:boolean;reason?:SplitReason};
@@ -69,10 +71,12 @@
     return ()=>ctrl.abort();
   });
   const differentTasks=$derived(km.length>0 && km.every(row=>row.reason==='task'));
+  const differentDistance=$derived(differentRunDistance(a.distanceMeters,b.distanceMeters));
+  const workMatch=$derived(laps[0]&&laps[1]?pairedWork(laps[0],laps[1],a.type===b.type):'structure');
   const aligned=$derived(!!laps[0]?.length && laps[0].length===laps[1]?.length &&
     laps[0].every((l,i)=>l.kind===laps[1]?.[i]?.kind));
   function work(rows:Lap[]|null){
-    const parts=rows?.filter(l=>['active','fast','steady','progression'].includes(l.kind));
+    const parts=rows?.filter(isWorkingLap);
     if(!parts?.length)return null;
     const meters=parts.reduce((s,l)=>s+length(l),0);
     const seconds=parts.reduce((s,l)=>s+l.seconds,0);
@@ -90,10 +94,6 @@
   <span>{fmt(length(l),0)} m · {clock(l.seconds)}</span>
   {@render values(l)}
 {/snippet}
-{#snippet delta(x:Point,y:Point)}
-  <small>A − B · {difference('pace',x.pace==null||y.pace==null?null:x.pace-y.pace)} · {difference('pulse',x.pulse==null||y.pulse==null?null:x.pulse-y.pulse)}</small>
-{/snippet}
-
 <section class="splits" aria-label="Splitovi i struktura">
   <h3>Splitovi &amp; struktura</h3>
   {#if runs.length>2}
@@ -130,13 +130,18 @@
       {/each}
     </div>
     {#if aligned && laps[0] && laps[1]}
-      <p class="quiet">Garminove dionice po redoslijedu. Razlika tempa ispod nule znači da je A brži. Duljine se mogu razlikovati.</p>
+      <p class="quiet">Garminove dionice po redoslijedu. Razlike prikazujemo samo za podudarne radne dionice.</p>
+      {#if workMatch==='distance'}
+        <p class="quiet distance-note">Duljine radnih dionica razlikuju se. Prikazujemo očitanja bez razlika.</p>
+      {:else if workMatch==='structure'}
+        <p class="quiet">Nema dovoljno potvrđenih podudarnosti za usporedbu radnih dionica.</p>
+      {/if}
       {#each laps[0] as x,i}
         {@const y=laps[1][i]}
         <div class="split">
           <b>{i+1} · {roles[x.kind]??x.kind}</b>
           <div class="pair"><div>{@render lap(x)}</div><div>{@render lap(y)}</div></div>
-          {@render delta(x,y)}
+          {#if workMatch==='paired'&&isWorkingLap(x)}<PairDelta first={x} second={y}/>{/if}
         </div>
       {/each}
     {:else}
@@ -149,7 +154,10 @@
       {/each}
     {/if}
   {:else}
-    <p class="quiet">Puni kilometri od starta. Negativna razlika tempa znači da je A brži. Isti kilometar može obuhvaćati različite faze treninga.</p>
+    <p class="quiet">Puni kilometri od starta. Prikazane razlike opisuju mjerenja; isti redni kilometar ne mora biti ista ruta ni faza treninga.</p>
+    {#if differentDistance}
+      <p class="quiet distance-note">Trčanja nisu iste duljine. Razlike prikazujemo samo između zajedničkih punih kilometara.</p>
+    {/if}
     <p class="quiet">Prikaz koristi samo spremljena kilometarska mjerenja, bez automatskog Garminova dohvata.</p>
     {#if missing.length}
       <p class="km-archive">Za {missing.length===2?'oba trčanja':'trčanje '+missing[0].label} spremljen je sažetak, ali nema potvrđenih kilometarskih zapisa.</p>
@@ -158,7 +166,7 @@
       <label><input type="checkbox" bind:checked={dynamics}/> Dinamika, snaga i uspon</label>
     {/if}
     {#if differentTasks}
-      <p class="quiet">{splitReasons.task} Prikazane su vrijednosti bez izračuna razlike po kilometru.</p>
+      <p class="quiet">{splitReasons.task} Razlike u očitanjima nisu zaključak o pulsu pri sličnom tempu.</p>
     {/if}
     {#each km as row}
       <div class="split">
@@ -172,10 +180,14 @@
             {/if}
           {/each}
         {/if}
-        {#if row.first&&row.second&&row.comparable}
-          {@render delta(row.first,row.second)}
-        {:else if !row.first||!row.second}<small>Nema obaju punih zapisa.</small>
-        {:else if row.reason && !differentTasks}<small>{splitReasons[row.reason]}</small>{/if}
+        {#if row.first&&row.second}
+          <PairDelta first={row.first} second={row.second} pulseFlag={row.reason==='sensor'}/>
+          {#if row.reason==='tempo'}
+            <small class="confidence-note">Razlika tempa prelazi prag od 6 s/km za usporedbu pulsa pri sličnom tempu.</small>
+          {:else if row.reason && !differentTasks && !['pace','pulse'].includes(row.reason)}
+            <small class="confidence-note">{splitReasons[row.reason]}</small>
+          {/if}
+        {:else}<small>Nema obaju punih zapisa.</small>{/if}
       </div>
     {:else}<p>Nema potvrđenih kilometarskih zapisa za ovaj par.</p>{/each}
   {/if}

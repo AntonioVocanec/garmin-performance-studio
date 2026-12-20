@@ -33,8 +33,8 @@ const tools = {
 }
 const compact = matchMedia('(max-width:1040px)')
 let current='training-load', initialized=false, ctx, request, week=0, page=0, activeId
-let activeView, nav, weekRequest
-const usesLog = () => activeView==='performance' &&
+let activeView, nav, weekRequest, enduranceFocus=false
+const usesLog = () => activeView==='performance' && !(current==='training-load' && enduranceFocus) &&
   ['training-load','performance-plan','activity-details','training-trends'].includes(current)
 
 const div=(id,html='')=>{const el=document.createElement('div');el.id=id;el.innerHTML=html;return el}
@@ -178,6 +178,7 @@ function placeNavigation(){
 
 function navigate({detail:{view,hash}}){
   const entering=activeView!=='performance'
+  enduranceFocus=view==='performance' && ['#endurance-score','#endurance-score-chart'].includes(hash)
   activeView=view
   if(view!=='performance'){statusPanel.close();nativePerformanceRanges.close()}
   document.body.dataset.ps=view
@@ -198,7 +199,7 @@ function navigate({detail:{view,hash}}){
   if(current==='training-status')statusPanel.open($('date').value,dashboardSnapshot)
   else statusPanel.close()
   if(current==='vo2-max')openVo2()
-  nativePerformanceRanges.open(current==='training-load'?'running-tolerance':null,$('date').value)
+  nativePerformanceRanges.open(current==='training-load'?(enduranceFocus?'endurance-score':'running-tolerance'):null,$('date').value)
   for(const group of $('dashboard-view-performance').querySelectorAll('[data-nav-group]')){
     const active=group.dataset.navGroup===current
     group.hidden=!active
@@ -211,6 +212,7 @@ function navigate({detail:{view,hash}}){
   }
   if(['running-tolerance','running-tolerance-chart'].includes(id))parts.get('training-load')('ratios')
   if(['gps-activity-progress','activity-progress-chart'].includes(id))parts.get('training-load')('summary')
+  if(['endurance-score','endurance-score-chart'].includes(id))parts.get('training-load')('fitness')
   if(id==='training-chronic-history')parts.get('training-load')('fitness')
   if(['plan-and-execution','training-patterns'].includes(id))parts.get('performance-plan')(id==='training-patterns'?'calendar':'archive')
   if(['weekly-plan-disclosure','weekly-review'].includes(id))parts.get('training-trends')('weekly')
@@ -425,10 +427,14 @@ function dateButtons(){
   $('ps-prev').onclick=()=>choose(shift(input.value,-1))
   $('ps-next').onclick=()=>choose(shift(input.value,1))
   $('ps-today').onclick=()=>choose(zagrebToday())
+  let lastDay=input.value
   input.addEventListener('change',()=>{
+    // Do not cancel the active archive read if a date picker repeats the same selection.
+    if(lastDay===input.value)return
+    lastDay=input.value
     failedDay=null
     if(activeView==='performance'&&current==='training-status')statusPanel.open(input.value,null)
-    if(activeView==='performance'&&current==='training-load')nativePerformanceRanges.open('running-tolerance',input.value)
+    if(activeView==='performance'&&current==='training-load')nativePerformanceRanges.open(enduranceFocus?'endurance-score':'running-tolerance',input.value)
     renderChronicHistory($('training-chronic-history'),input.value,null)
     updateVo2()
     syncDate()
