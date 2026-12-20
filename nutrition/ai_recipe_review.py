@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from . import models as m
 from .ai import check_ai_budget, check_food_restrictions, request_ai_output
 from .repository import DomainError, digest, dumps, now, one, rows, uid
+from .service import recipe_display_quantity
 
 
 INSTRUCTIONS = (
@@ -44,8 +45,9 @@ def recipe_foods(db, service, ingredients, substitutions):
                 check_food_restrictions(food, profile)
             except DomainError as exc:
                 raise DomainError(f'Zamjena za sastojak {position} · {exc}', exc.status) from exc
+        presented = recipe_display_quantity(ingredient.model_dump(), food)
         result.append((food['version'], {'position':position, 'name':ingredient.nameHr or food['name'],
-            'state':food['state'], 'quantity':str(ingredient.quantity), 'unit':food['unit'],
+            'state':food['state'], 'quantity':str(presented['quantity']), 'unit':presented['unit'],
             'optional':ingredient.optional}))
     return result
 

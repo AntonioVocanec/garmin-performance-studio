@@ -1,4 +1,6 @@
 <script lang="ts">
+ import PieceQuantityHint from './PieceQuantityHint.svelte';
+ import {declarationBasisPreference,knownPieceMass,weighedPieceQuantity,piecesToGramInput} from '../lib/pieceQuantity';
  import PieceDeclarationInput from './PieceDeclarationInput.svelte';
  import {canCheckUsda,composition,duplicateIndex,missingFields,relations} from '../lib/foodQuality';
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
@@ -37,13 +39,15 @@
  let nutrients=$state<Record<string,string>>(labelFields());
  let author=$state(''),website=$state(''),iconId=$state<string|null>(null),aiReviewNotes=$state('');
  let portions=$state('1'),minutes=$state(''),method=$state('other'),category=$state('lunch'),steps=$state('');
- type IngredientRow=Recipe['ingredients'][number]&{proposal?:AiRecipeIngredient;substituted?:boolean};
+ type IngredientRow=Recipe['ingredients'][number]&{proposal?:AiRecipeIngredient;substituted?:boolean;gramsInput?:string};
  let ingredients=$state<IngredientRow[]>([]);let error=$state('');
- const linkedIngredients=$derived(ingredients.filter(item=>item.foodId).map(({foodId,quantity,optional,nameEn,nameHr,proposal})=>({
-   foodId,quantity:quantity.trim().replace(',','.'),optional,nameEn:proposal?.searchName??nameEn,nameHr:proposal?.name??nameHr
+ const linkedIngredients=$derived(ingredients.filter(item=>item.foodId).map(({foodId,quantity,optional,nameEn,nameHr,proposal,quantityInputUnit,gramsInput})=>({
+   foodId,quantity:quantity.trim().replace(',','.'),optional,nameEn:proposal?.searchName??nameEn,nameHr:proposal?.name??nameHr,
+   ...((quantityInputUnit==='g'||gramsInput!==undefined)?{quantityInputUnit:'g' as const}:{})
  })));
  const substitutionPositions=$derived(ingredients.flatMap((item,i)=>item.substituted?[i+1]:[]));
  const unresolved=$derived(ingredients.length-linkedIngredients.length);
+ const invalidWeighed=$derived(ingredients.some(i=>i.gramsInput!==undefined&&!validAmount(i.quantity)));
  const numericQuantity=(value:string)=>value.trim()?Number(value.trim().replace(',','.')):NaN;
  let portionDialog=$state<HTMLDialogElement>();
  let portionInput=$state<HTMLInputElement>();
@@ -109,18 +113,18 @@
    replacementTiming=substitutionUndo.timing;
    substitutionUndo=null;
  }
- function resolveIngredient(index:number,food:Food,quantity:string){
+ function resolveIngredient(index:number,food:Food,quantity:string,gramsInput?:string){
    const previous=ingredients[index];
    const keepUndo=previous.substituted&&substitutionUndo?.after===substitutionFingerprint;
    const names=recipe&&previous.substituted ? {} : {
      nameEn:previous.proposal?.searchName??previous.nameEn,nameHr:previous.proposal?.name??previous.nameHr
    };
-   ingredients[index]={foodId:food.id,quantity,optional:previous.optional,substituted:previous.substituted,...names};
+   ingredients[index]={foodId:food.id,quantity,gramsInput,optional:previous.optional,substituted:previous.substituted,...names};
    if(keepUndo&&substitutionUndo)substitutionUndo.after=JSON.stringify([ingredients,steps]);
    error='';
  }
- function addIngredient(food:Food,quantity:string){
-   ingredients=[...ingredients,{foodId:food.id,quantity,optional:false}];
+ function addIngredient(food:Food,quantity:string,gramsInput?:string){
+   ingredients=[...ingredients,{foodId:food.id,quantity,gramsInput,optional:false}];
    error='';
  }
  let carbDefinition=$state('unknown'),energyMethod=$state('declared');
@@ -134,13 +138,10 @@
  const pieceFood=$derived(food?.unit==='piece' && (food.nutritionData?.basis??'100g')==='100g');
  const pieceMass=$derived(String(food?.gramsPerUnit || confirmedMass || ''));
  const byPiece=$derived(pieceFood && !!pieceMass && displayBasis==='piece' && !scannedLabel);
- const preferenceKey=(id:string)=>'studio.nutrition.label-basis.v1.'+id;
  $effect(()=>{
   const id=food?.id;
   confirmedMass='';massDraft='';displayBasis='100g';
-  if(id && food?.unit==='piece' && food.gramsPerUnit){
-   try{if(localStorage.getItem(preferenceKey(id))==='piece')displayBasis='piece'}catch{}
-  }
+  if(id && food?.unit==='piece' && food.gramsPerUnit)displayBasis=declarationBasisPreference(food)??'piece';
  });
  function switchBasis(e:Event){
    const select=e.currentTarget as HTMLSelectElement;
@@ -398,6 +399,7 @@
    return captureOnBackground(key,capture);
  });
  async function save(e:SubmitEvent){e.preventDefault();if(conflicts.length||(scannedLabel&&food&&!confirmed)||saving || selectingUsda || (matches.length && !allowDuplicate))return;
+ if(invalidWeighed){error='Provjeri kolicine izvaganih sastojaka prije spremanja.';return;}
  if(mode==='recipe'&&(!ingredients.length||unresolved)){
    error=unresolved?'Poveži deklaracije za sve sastojke ili ukloni sastojke koje ne želiš.':'Dodaj barem jedan sastojak.';
    return;
@@ -417,7 +419,8 @@
      nutrients:Object.fromEntries(Object.entries(nutrients).map(([k,v])=>[k,v||null])),
      source:scannedLabel&&beforeScan&&kept.length?source+' · zadržana ranija polja':source,sourceId:scannedLabel?barcode?.code??null:draft?.sourceId??food?.sourceId??barcode?.product?.code??null,
      ...(photo?{labelPhoto:photo,labelIcon}:{}),
-     nutritionData:nutritionData(),...fieldOrigins(),
+     nutritionData:{...nutritionData(),...(inventory.unit==='piece' && inventory.gramsPerUnit && basis==='100g' ?
+       {preferredQuantityUnit: food && !scannedLabel ? (displayBasis==='piece'?'piece':'g') : food?.nutritionData?.preferredQuantityUnit??'piece'}:{})},...fieldOrigins(),
      micronutrients:Object.fromEntries(micros.filter(m=>m.name).map(m=>[m.name,{value:m.value,unit:m.unit}])),
      expectedVersion:food?.version??1,
    });
@@ -439,7 +442,6 @@
    });
    if(!destroyed)await onRecipeSaved?.(saved,selectedDate===recipeLogDate&&e.submitter?.getAttribute('value')==='log');
  }
- if(food && pieceFood && savedFood){try{localStorage.setItem(preferenceKey(food.id),displayBasis)}catch{}}
  if(destroyed)return;
  if(mode==='food')await onchange?.(savedFood);
  if(!recipe&&!food){name='';author='';aiReviewNotes='';website='';iconId=null;ingredients=[];steps='';portions='1';minutes='';method='other';category='lunch';tags=''}
@@ -740,15 +742,25 @@
            <small>{fmt(item.quantity,3)} {item.proposal.unit==='piece'?'kom':item.proposal.unit} · Potrebna deklaracija</small>
          </strong>
          <RecipeIngredientPicker resumeKey={editorKey+'-ingredient-'+i} {foods} {stock} date={recipeLogDate} disabled={saving} proposal={item.proposal}
-           onadd={(food,amount)=>resolveIngredient(i,food,amount)} onpick={onIngredientPicker}/>
+           onadd={(food,amount,gramsInput)=>resolveIngredient(i,food,amount,gramsInput)} onpick={onIngredientPicker}/>
        {:else}
          <strong class="recipe-ingredient-name">{recipeIngredientName(item.proposal?.searchName??item.nameEn,item.proposal?.name??item.nameHr)||ingredient?.name||'Spremljeni sastojak'} <small>{fmt(ingredientEnergy[i])} kcal</small></strong>
          {#if item.proposal?.match==='automatic'}
            <p class="quiet">Automatski odabrana USDA deklaracija</p>
            <RecipeIngredientPicker resumeKey={editorKey+'-ingredient-'+i} {foods} {stock} date={recipeLogDate} disabled={saving} proposal={item.proposal}
-             onadd={(food,amount)=>resolveIngredient(i,food,amount)} onpick={onIngredientPicker}/>
+             onadd={(food,amount,gramsInput)=>resolveIngredient(i,food,amount,gramsInput)} onpick={onIngredientPicker}/>
          {/if}
+         {@const mass=knownPieceMass(ingredient)}
+         {#if (item.gramsInput!==undefined || item.quantityInputUnit==='g') && mass}
+           <label>Kolicina – g<input required inputmode="decimal" value={item.gramsInput??piecesToGramInput(item.quantity,mass)}
+             oninput={event=>{
+               item.gramsInput=event.currentTarget.value;
+               item.quantity=weighedPieceQuantity(item.gramsInput,mass)?.quantity??'';
+             }}/></label>
+           {#if item.gramsInput!==undefined}<PieceQuantityHint amount={item.gramsInput} {mass}/>{/if}
+         {:else}
          <label>Količina · {(ingredient?.unit??item.proposal?.unit)==='piece'?'kom':ingredient?.unit??item.proposal?.unit??'—'}<input required inputmode="decimal" bind:value={item.quantity}/></label>
+         {/if}
        {/if}
        <div class="nutrition-actions recipe-ingredient-actions">
          <button type="button" class="btn" aria-label={'Ukloni sastojak '+(i+1)} onclick={()=>ingredients=ingredients.filter((_,j)=>j!==i)}>Ukloni</button>

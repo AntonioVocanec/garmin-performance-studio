@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {knownPieceMass,preferredPieceUnit} from '../lib/pieceQuantity';
+  import {perPiece} from '../lib/declarationBasis';
   import NutrientOrigins from './NutrientOrigins.svelte';
   import {nutritionApi} from '../lib/nutritionApi';
   import FoodLabelImage from './FoodLabelImage.svelte';
@@ -183,6 +185,10 @@
     {@const open=selected===food.id}
     {@const basis=food.nutritionData?.basis==='100ml'?'100 ml':'100 g'}
     {@const unit=food.unit==='piece'?'kom':food.unit}
+    {@const pieceMass=knownPieceMass(food) && preferredPieceUnit(food)==='piece'?knownPieceMass(food):null}
+    {@const presentedBasis=pieceMass?'1 komad':basis}
+    {@const presented=(value:string|null|undefined)=>value==null?null:pieceMass?perPiece(value,pieceMass):value}
+
     <div class="catalog-row" class:expanded={open}>
       <CatalogFoodIcon name={food.name} labelIcon={food.nutritionData?.labelIcon}/>
       <button type="button" class="identity" id={'catalog-food-'+food.id} aria-expanded={open} aria-label={'Detalji namirnice · '+food.name}
@@ -203,7 +209,7 @@
               <span class="low">Ispod minimuma od {fmt(food.minimumQuantity,3)} {unit}</span>
             {/if}
           {/if}
-          {#if food.nutrients?.kcal!=null}{food.declaredNutrients?'≈ ':''}{fmt(food.nutrients.kcal,1)} kcal / {basis}
+          {#if food.nutrients?.kcal!=null}{food.declaredNutrients?'≈ ':''}{fmt(presented(food.nutrients.kcal),1)} kcal / {presentedBasis}
           {:else if food.state}{foodStateLabels[food.state]??food.state}{/if}
         </small>
       </button>
@@ -218,10 +224,10 @@
           {#if stockKnown && item.lots.length}
             <FoodStockLots lots={item.lots} {busy} {save} focusAfterSave={restoreFocus}/>
           {/if}
-          <strong>Vrijednosti na {basis}</strong>
+          <strong>Vrijednosti na {presentedBasis}</strong>
           <dl>
             {#each nutrients as [key,label]}
-              <div><dt>{label}</dt><dd>{food.nutrients?.[key]==null?'—':(food.declaredNutrients?'≈ ':'')+fmt(food.nutrients[key],3)+' g'}</dd></div>
+              <div><dt>{label}</dt><dd>{food.nutrients?.[key]==null?'—':(food.declaredNutrients?'≈ ':'')+fmt(presented(food.nutrients[key]),3)+' g'}</dd></div>
             {/each}
           </dl>
           <div class="coverage">

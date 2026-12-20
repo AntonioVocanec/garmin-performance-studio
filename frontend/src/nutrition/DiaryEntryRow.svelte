@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {pieceQuantityInGrams} from '../lib/pieceQuantity';
   import FoodIcon from './FoodIcon.svelte';
   import {onDestroy} from 'svelte';
   import {fmt, type Entry} from '../lib/nutritionApi';
@@ -8,6 +9,8 @@
     onopen:(trigger:HTMLButtonElement)=>void; onremove:(trigger:HTMLButtonElement)=>void;
   }=$props();
 
+  const shownGrams=$derived(entry.unit==='piece' && entry.nutrients.quantityInputUnit==='g' && entry.nutrients.provenance?.gramsPerUnit
+    ? pieceQuantityInGrams(entry.quantity,entry.nutrients.provenance.gramsPerUnit):null);
   const units:Record<string,string> = {piece:'kom', portion:'porc.'};
   const icons:Record<string,string> = {recipe:'🥣', portion:'🍽️'};
   const holdDelay=550;
@@ -76,7 +79,7 @@
         {icons[entry.nutrients.sourceKind??'']??'🍽️'}
       {/if}
     </span>
-    <span class="item"><strong>{entry.name}</strong><small>{fmt(entry.quantity,3)} {units[entry.unit]??entry.unit}</small>
+    <span class="item"><strong>{entry.name}</strong><small>{shownGrams ? shownGrams.replace('.',',')+' g' : fmt(entry.quantity,3)+' '+(units[entry.unit]??entry.unit)}</small>
       {#if entry.plan}<small>{entry.plan.status==='prepared'?'Pripremljeno':'Planirano'}</small>{/if}
       {#if entry.nutrients.photoEstimate}<small>{entry.nutrients.sourceKind==='estimate'?'Procjena sa slike':'Količina procijenjena sa slike'}</small>{/if}
       {#if showStockShortages && entry.nutrients.stockShortages?.length}<small>Zalihe su bile preniske</small>{/if}

@@ -20,6 +20,12 @@ def frozen_foods(db, recipe_version_id):
     return [usda_carbs.project(json.loads(record['food_snapshot_json'])) for record in records]
 
 
+def recipe_display_quantity(ingredient, food):
+    if ingredient.get('quantityInputUnit') == 'g' and food['unit']=='piece' and food.get('gramsPerUnit'):
+        return {'unit':'g','quantity':text(Decimal(ingredient['quantity'])*Decimal(food['gramsPerUnit']))}
+    return {'unit':food['unit'],'quantity':ingredient['quantity']}
+
+
 def ingredient_source(food):
     return {'foodId': food['id'], 'foodVersion': food['version'],
             'nutritionVersionId': food['nutritionVersionId'], 'source': food['source'],
@@ -187,6 +193,14 @@ class NutritionService:
         version_id = uid()
         db.execute('UPDATE nutrition_foods SET allergens_known=?,dietary_tags_json=? WHERE id=?',(int(data.get('allergensKnown',False)),dumps(data.get('dietaryTags',[])),food_id))
         metadata = nutrition_metadata(data)
+        # Presentation preference is versioned with the selected food, not with stock.
+        # Older clients omit it, so they must not reset an explicitly chosen preference.
+        if data['unit'] == 'piece' and data['gramsPerUnit'] and metadata['basis'] == '100g':
+            prior_preference = old['nutritionData'].get('preferredQuantityUnit') if old else None
+            if metadata.get('preferredQuantityUnit') is None and prior_preference:
+                metadata['preferredQuantityUnit'] = prior_preference
+        if metadata.get('preferredQuantityUnit') is None:
+            metadata.pop('preferredQuantityUnit', None)
         from .catalog_quality import retain_origins
         retain_origins(data, metadata, old)
         image = data.get('labelPhoto')
@@ -332,7 +346,7 @@ class NutritionService:
         return {**data,'id':v['recipe_id'],'versionId':v['id'],'version':v['version_number'],'nutrients':nutrients,'perPortion':scaled(nutrients,1/Decimal(data['portions'])),'cost':text(cost) if cost_complete else None,'costPerPortion':text(cost/Decimal(data['portions'])) if cost_complete else None,'nutritionComplete':all(nutrients[k] is not None for k in ('kcal','protein','carbs','fat')),'priceSources':price_sources,
                 'ingredientSources': [ingredient_source(food) for food in foods],
                 'nutritionPerPortion': nutrition_per_portion,
-                'cookingIngredients': [{'name': food['name'], 'unit': food['unit'], 'quantity': item['quantity'],
+                'cookingIngredients': [{'name': food['name'], **recipe_display_quantity(item, food),
                                         'optional': item.get('optional', False), 'nameEn': item.get('nameEn'), 'nameHr': item.get('nameHr')}
                                        for item, food in zip(data['ingredients'], foods, strict=True)],
                 'comparableNutrients':comparable, 'perPortionComparable':scaled(comparable, 1/Decimal(data['portions'])),
@@ -415,6 +429,8 @@ class NutritionService:
             db.execute('INSERT INTO nutrition_recipe_versions VALUES (?,?,?,?,?)',(v,recipe_id,version,dumps(data),now()))
             for i,item in enumerate(data['ingredients']):
                 food = self.food(db, item['foodId'])
+                if item.get('quantityInputUnit') == 'g' and (food['unit']!='piece' or not food.get('gramsPerUnit')):
+                    raise DomainError('Za izvagani sastojak potrebna je potvrdena masa komada.', 422)
                 if data.get('variantOf'):
                     one(db, 'SELECT id FROM nutrition_foods WHERE id=? AND archived=0', (food['id'],))
                     if food_versions is not None and food_versions.get(food['id']) != food['version']:
@@ -804,6 +820,8 @@ class NutritionService:
                 shortages.append({'name': name, 'unit': unit, 'quantity': text(decimal(requested-taken))})
         elif data['kind']=='food':
             food=self.food(db,data['sourceId'])
+            if data.get('quantityInputUnit') == 'g' and (food['unit']!='piece' or not food.get('gramsPerUnit')):
+                raise DomainError('Za izvagani unos potrebna je potvrdena masa komada.', 422)
             provenance={'nutritionVersionId':food['nutritionVersionId'],'source':food['source'],'state':food['state']}
             provenance.update(sourceId=food['sourceId'], nutritionData=food['nutritionData'])
             if food.get('barcodeLinked'):
@@ -853,6 +871,10 @@ class NutritionService:
         snapshot={**nutrients,'sourceKind':data['kind'],'sourceId':data['sourceId'],'recordedAt':now(),'provenance':provenance,
                   'comparableNutrients':comparable, 'carbComparison':status, 'stockShortages':shortages,
                   'consumeInventory':data.get('consumeInventory', True), 'micronutrients':micros}
+        if unit == 'piece' and provenance.get('gramsPerUnit') and (
+            data.get('quantityInputUnit') == 'g' or (previous is not None and original.get('quantityInputUnit') == 'g')
+        ):
+            snapshot['quantityInputUnit'] = 'g'
         if plan_id:
             snapshot['planId'] = plan_id
             if data.get('preparedShortage'):

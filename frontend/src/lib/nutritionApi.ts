@@ -40,6 +40,7 @@ export interface ReferenceMatch {
   items:{name:string;value:string;unit:string}[]; checkedAt:string;
 }
 export interface NutritionData {
+  preferredQuantityUnit?:'g'|'piece';
   labelIcon?:string;
   fieldOrigins?:Record<string,'manual'|'scan'|'retained'|'usda'>;
   acceptedReference?:ReferenceMatch;
@@ -150,7 +151,7 @@ export function recipeIngredientName(english:string|null|undefined,croatian:stri
   if(english&&croatian&&english.toLowerCase()!==croatian.toLowerCase())return english+' ('+croatian+')';
   return croatian||english||'';
 }
-export interface Recipe extends NutritionComparison {aiReviewNotes?:string|null;author?:string|null;website?:string|null;iconId?:string|null;perPortionComparable?:Nutrients;id:string;versionId:string;version:number;name:string;portions:string;minutes:number|null;method:string;category:string;ingredients:{foodId:string;quantity:string;optional:boolean;nameEn?:string|null;nameHr?:string|null}[];steps:string[];stepIngredients?:number[][]|null;stepMinutes?:(number|null)[]|null;tags:string[];nutrients:Nutrients;perPortion:Nutrients;nutritionPerPortion?:RecipeNutrition; cookingIngredients?:CookingIngredient[];cost:string|null;costPerPortion:string|null;nutritionComplete:boolean;priceSources?:{foodId:string;name:string;date:string}[]}
+export interface Recipe extends NutritionComparison {aiReviewNotes?:string|null;author?:string|null;website?:string|null;iconId?:string|null;perPortionComparable?:Nutrients;id:string;versionId:string;version:number;name:string;portions:string;minutes:number|null;method:string;category:string;ingredients:{foodId:string;quantity:string;quantityInputUnit?:'g';optional:boolean;nameEn?:string|null;nameHr?:string|null}[];steps:string[];stepIngredients?:number[][]|null;stepMinutes?:(number|null)[]|null;tags:string[];nutrients:Nutrients;perPortion:Nutrients;nutritionPerPortion?:RecipeNutrition; cookingIngredients?:CookingIngredient[];cost:string|null;costPerPortion:string|null;nutritionComplete:boolean;priceSources?:{foodId:string;name:string;date:string}[]}
 export interface Lot {availableQuantity?:string;receivedOn?:string|null;dateKnown?:boolean;id:string;food_id:string|null;batch_id:string|null;name:string;quantity:string;unit:string;location:string;version:number}
 export interface DiaryPlan {version:number;recipeVersionId:string;status:'planned'|'prepared'|'consumed'|'skipped';linkedToShopping:boolean}
 export interface PlanHistoryItem {id:string;name:string;meal:string;quantity:string;plan:DiaryPlan}
@@ -158,7 +159,7 @@ export interface MicroGap {
   name:string; missing:string[]; fdcId?:string;
   referenceId?:number; estimates?:Record<string,string>;
 }
-export interface Entry {microGaps?:MicroGap[];macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;provenance?:{nutritionData?:NutritionData};photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
+export interface Entry {microGaps?:MicroGap[];macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;quantityInputUnit?:'g';provenance?:{nutritionData?:NutritionData;gramsPerUnit?:string};photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {usdaRefs?:number[];key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
 export interface Diary extends NutritionComparison {
   supplementsReopened?:number;

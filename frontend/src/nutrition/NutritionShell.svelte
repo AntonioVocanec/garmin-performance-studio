@@ -1,4 +1,6 @@
 <script lang="ts">
+ import PieceQuantityHint from './PieceQuantityHint.svelte';
+ import {knownPieceMass,preferredPieceUnit,piecesToGramInput,weighedPieceQuantity,type PieceQuantityUnit} from '../lib/pieceQuantity';
  import {syncDashboardDay} from '../lib/dashboardDate';
  import {captureOnBackground,captureToday,takeCheckpoint,takeToday} from '../lib/tabResume';
  import {onMount,tick} from 'svelte';
@@ -165,6 +167,7 @@
  let profileEditor:{closeSettings:()=>void}|undefined=$state();
  let logError=$state('');
  let editingEntry=$state<Entry|null>(null);
+ let logEntryUnit=$state<PieceQuantityUnit>('piece');
  let confirmEntryDelete=$state(false);
  const compactEntry=$derived(!!mealViewport?.compact && !!editingEntry?.quantityEditable && !confirmEntryDelete);
  // Reframe once when the keyboard opens or the field regains focus after
@@ -189,9 +192,6 @@
  let cancelEntryDeleteButton=$state<HTMLButtonElement>();
  let shortageFor=$state('');
  let shortages=$state<{name:string;unit:string;quantity:string}[]>([]);
- const logBody=$derived({date,meal:logMeal,kind:logKind,sourceId:logSource,quantity:logQuantity});
- const logFingerprint=$derived(JSON.stringify({entryId:editingEntry?.id,...logBody}));
- const confirmShortage=$derived(shortageFor===logFingerprint);
  let logSourceError=$state('');
  let mealPortions=$state<Lot[]>([]);
  let catalogueFailed=$state(false);
@@ -257,6 +257,27 @@
      : mealPortions.map(l=>({id:l.id,name:`${l.name} · ${l.quantity} porcija`,unit:'porcija'})));
  const logHasQuery=$derived(Boolean(logQuery.trim()));
  const logFood=$derived(logKind==='food'?foods.find(food=>food.id===logSource):undefined);
+ const logPieceMass=$derived(!editingEntry?knownPieceMass(logFood):null);
+ const editPieceMass=$derived(editingEntry?.unit==='piece' && editingEntry.nutrients.quantityInputUnit==='g'
+   ? editingEntry.nutrients.provenance?.gramsPerUnit??null : null);
+ const editWeightConversion=$derived(editPieceMass ? weighedPieceQuantity(logQuantity,editPieceMass) : null);
+ const editCanonical=$derived(editPieceMass?editWeightConversion?.quantity??'':logQuantity);
+
+ const logByWeight=$derived(!!logPieceMass && logEntryUnit==='g');
+ const logWeightConversion=$derived(logByWeight ? weighedPieceQuantity(logQuantity,logPieceMass!) : null);
+ const weighedMealCalories=$derived(logWeightConversion ? foodEnergyForQuantity(logFood,logWeightConversion.quantity):null);
+ const logBody=$derived({date,meal:logMeal,kind:logKind,sourceId:logSource,quantity:editingEntry?editCanonical:logByWeight?logWeightConversion?.quantity??'':logQuantity, ...(logByWeight?{quantityInputUnit:'g' as const}:{})});
+ const logFingerprint=$derived(JSON.stringify({entryId:editingEntry?.id,...logBody}));
+ const confirmShortage=$derived(shortageFor===logFingerprint);
+ function changeLogEntryUnit(event:Event){
+   const next=(event.currentTarget as HTMLSelectElement).value as PieceQuantityUnit;
+   if(!logPieceMass||next===logEntryUnit)return;
+   logQuantity=next==='g'?piecesToGramInput(logQuantity,logPieceMass):weighedPieceQuantity(logQuantity,logPieceMass)?.quantity??'';
+   logEntryUnit=next;
+   pendingQuantityFood=null;
+   shortageFor='';logError='';
+ }
+
  const logFoodMatches=$derived(matchingFoods(foods,logQuery,logStock));
  const recentChoices=$derived(recentFoods.flatMap(recent=>{
    const food=foods.find(item=>item.id===recent.foodId&&item.unit===recent.unit);
@@ -326,11 +347,14 @@
    else if(logScanning){logScanning=false;void tick().then(()=>logFoodSearch?.focus())}
  }
  function suggestedFoodQuantity(food:Food){
-   return recentFoods.find(item=>item.foodId===food.id&&item.unit===food.unit)?.quantity??'';
+   const known=recentFoods.find(item=>item.foodId===food.id&&item.unit===food.unit)?.quantity??'';
+   const mass=knownPieceMass(food);
+   return known && mass && logEntryUnit==='g'?piecesToGramInput(known,mass):known;
  }
  // A barcode lookup can finish before the recent-food request.
  let pendingQuantityFood:Food|null=null;
  function suggestLogQuantity(food?:Food){
+   logEntryUnit=preferredPieceUnit(food);
    logQuantity=food?suggestedFoodQuantity(food):'';
    pendingQuantityFood=food&&!logQuantity?food:null;
  }
@@ -706,7 +730,7 @@
    const captureMeal = () => active && isDailyView && date===input.value ? {
      gallery:photoMeal ? {meal:photoMeal, selected:selectedPhoto} : null,
      meal:mealDialog?.open && !mealDialogBusy && !photoOpen ? {
-       logMeal,logKind,logSource,logQuantity,logQuery,logRecipe,editingEntry,mealDescription,previousMealsOpen,mealTextOpen,
+       logMeal,logKind,logSource,logQuantity,logQuery,logRecipe,editingEntry,mealDescription,previousMealsOpen,mealTextOpen,logEntryUnit,
      } : null,
    } : null;
    const dailyDraft = takeToday<ReturnType<typeof captureMeal>>('nutrition-meal');
@@ -748,6 +772,7 @@
        if(!active || date!==day || !mealDialog.open)return;
        const changeSource=logKind!==meal.logKind;
        ({logKind,logSource,logQuantity,logQuery,mealDescription,previousMealsOpen}=meal);
+       logEntryUnit=meal.logEntryUnit==='g'?'g':'piece';
        if(meal.mealTextOpen)void openMealText();
        if(changeSource && !editingEntry)void loadMealSource();
      });
@@ -944,7 +969,12 @@
    logRecipe=source?.recipe??null;
    logKind=source?.recipe?'recipe':source?.portionId?'portion':'food';
    logSource=source?.recipe?.versionId??source?.portionId??'';
+   logEntryUnit='piece';
    logQuantity=entry?.quantity??(source?String(source.quantity??1):'');
+   if(entry?.unit==='piece' && entry.nutrients.quantityInputUnit==='g' && entry.nutrients.provenance?.gramsPerUnit){
+      logQuantity=piecesToGramInput(entry.quantity,entry.nutrients.provenance.gramsPerUnit);
+   }
+
    recentFoods=[];
    logMeal=entry||enabledMeals.some(choice=>choice.key===meal)?meal:(enabledMeals[0]?.key??'lunch');
    const revision=contextRevision;
@@ -1132,7 +1162,7 @@
      return api('/plan/entries/'+editingEntry.id+'/consume','POST',{expectedVersion:editingEntry.plan.version,allowShortage:confirmShortage});
    }
    if(editingEntry?.plan)return updatePlannedEntry(editingEntry,logQuantity);
-   if(editingEntry)return api(`/diary/entries/${editingEntry.id}/quantity`,'POST',{quantity:logQuantity,allowShortage:confirmShortage});
+   if(editingEntry)return api(`/diary/entries/${editingEntry.id}/quantity`,'POST',{quantity:editCanonical,allowShortage:confirmShortage});
    if(logKind==='recipe' && date>receiptToday()){
      // Planned recipes also supply the shopping list. Store the recipe only once.
      return api('/plan/entries','POST',{date,meal:logMeal,recipeVersionId:logSource,portions:logQuantity});
@@ -1152,6 +1182,16 @@
    }
    logSourceError='';
    if (!form.reportValidity()) return;
+   if(editPieceMass && !editWeightConversion){
+     logError='Provjeri izvaganu kolicinu.';
+     logQuantityInput?.focus();
+     return;
+   }
+   if(!editingEntry && logEntryUnit==='g' && logFood?.unit==='piece' && !logWeightConversion){
+     logError=logPieceMass?'Provjeri izvaganu kolicinu.':'Za unos u gramima potrebna je potvrdena masa komada.';
+     logQuantityInput?.focus();
+     return;
+   }
    const fingerprint=logFingerprint;
    const revision=contextRevision;
    const realizePlan=editingEntry?.plan!=null && e.submitter?.getAttribute('value')==='consume-plan';
@@ -1951,11 +1991,12 @@
      {#if editingEntry}
        <h4>{editingEntry.name}</h4>
        {#if editingEntry.quantityEditable}
-         {@render quantityInput(editingEntry.unit)}
+         {@render quantityInput(editPieceMass?'g':editingEntry.unit)}
+         {#if editPieceMass}<PieceQuantityHint amount={logQuantity} mass={editPieceMass}/>{/if}
        {:else}
          <p>Količina · {fmt(editingEntry.quantity,3)} {editingEntry.unit==='piece'?'kom':editingEntry.unit==='portion'?'porcija':editingEntry.unit}</p>
        {/if}
-       <DiaryEntryNutrients entry={editingEntry} quantity={logQuantity} compact={compactEntry}/>
+       <DiaryEntryNutrients entry={editingEntry} quantity={editCanonical} compact={compactEntry}/>
      {:else}
      {#if logKind==='portion'}
        <p>Gotova porcija</p>
@@ -2043,7 +2084,18 @@
      </div>
      {/if}
      {#if !editingEntry}
-     {@render quantityInput(options.find(o=>o.id===logSource)?.unit??'jedinica')}
+     {#if logPieceMass}
+       <label>Jedinica količine
+         <select value={logEntryUnit} onchange={changeLogEntryUnit}><option value="g">g</option><option value="piece">kom</option></select>
+       </label>
+     {:else if logFood?.unit==='piece'}
+       <small class="quiet">Za unos u gramima prvo potvrdi masu komada u Zalihe → Uredi deklaraciju.</small>
+     {/if}
+     {@render quantityInput(logByWeight?'g':options.find(o=>o.id===logSource)?.unit??'jedinica')}
+     {#if logByWeight && logPieceMass}
+       <PieceQuantityHint amount={logQuantity} mass={logPieceMass}/>
+       {#if weighedMealCalories!=null}<p class="quiet">Odabrana količina: {fmt(weighedMealCalories,1)} kcal.</p>{/if}
+     {/if}
      <label>Obrok
        <select bind:value={logMeal}>{#each enabledMeals as meal (meal.key)}<option value={meal.key}>{meal.label}</option>{/each}</select>
      </label>

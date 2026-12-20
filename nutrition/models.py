@@ -59,6 +59,7 @@ class NutritionData(Input):
     openFoodFacts: OpenFoodFactsSource | None = None
     schemaVersion: Literal[1] = 1
     basis: Literal['100g', '100ml'] = '100g'
+    preferredQuantityUnit: Literal['g', 'piece'] | None = None
     carbDefinition: Literal['eu_available', 'total_including_fiber', 'unknown'] = 'unknown'
     energyMethod: Literal['declared', 'usda_1008', 'atwater_general', 'atwater_specific', 'unknown'] = 'unknown'
     originalValues: list[NutrientObservation] = Field(default_factory=list, max_length=500)
@@ -173,6 +174,9 @@ class Food(Input):
 
     @model_validator(mode='after')
     def check_usda_basis(self):
+        if self.nutritionData and self.nutritionData.preferredQuantityUnit is not None:
+            if self.unit != 'piece' or self.nutritionData.basis != '100g' or not self.gramsPerUnit:
+                raise ValueError('Za odabir komada ili grama potrebna je potvrdena masa komada.')
         if self.nutritionData and self.nutritionData.basis == '100ml':
             if self.unit != 'ml' or self.nutritionData.usda:
                 raise ValueError('Deklaracija na 100 ml zahtijeva inventarnu jedinicu ml i volumenski izvor.')
@@ -206,6 +210,7 @@ class LotChange(Input):
 
 class Ingredient(Input):
     foodId: str
+    quantityInputUnit: Literal['g'] | None = Field(default=None, exclude_if=lambda value: value is None)
     nameEn: str | None = Field(default=None, max_length=150)
     nameHr: str | None = Field(default=None, max_length=150)
     quantity: Positive
@@ -337,6 +342,7 @@ class Log(Input):
     kind: Literal['food', 'recipe', 'portion']
     sourceId: str
     quantity: Positive
+    quantityInputUnit: Literal['g'] | None = Field(default=None, exclude_if=lambda value: value is None)
     consumeInventory: bool = True
     allowShortage: bool = False
 

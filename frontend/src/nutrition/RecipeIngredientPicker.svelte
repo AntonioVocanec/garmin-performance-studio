@@ -3,6 +3,8 @@
  import { onMount, tick } from 'svelte';
  import { foodEnergyForQuantity, foodStateLabels, foodStockLabel, matchingFoods } from '../lib/foodSearch';
  import { fmt, nutritionApi, type Food, type RecentFood, type UsdaDraft, type AiRecipeIngredient } from '../lib/nutritionApi';
+ import PieceQuantityHint from './PieceQuantityHint.svelte';
+ import {knownPieceMass,preferredPieceUnit,piecesToGramInput,weighedPieceQuantity,type PieceQuantityUnit} from '../lib/pieceQuantity';
  import UsdaFoodPicker from './UsdaFoodPicker.svelte';
 
  let { resumeKey, foods, stock, date, disabled, onadd, onpick, onreceipt, proposal }:{
@@ -12,7 +14,7 @@
    date?:string;
    disabled:boolean;
    proposal?:AiRecipeIngredient;
-   onadd:(food:Food,amount:string)=>void;
+   onadd:(food:Food,amount:string,gramsInput?:string)=>void;
    onpick?:(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft?:UsdaDraft)=>void;
    onreceipt?:(food:Food)=>void;
  }=$props();
@@ -20,6 +22,17 @@
  let dialog=$state<HTMLDialogElement>(), searchInput=$state<HTMLInputElement>(), amountInput=$state<HTMLInputElement>();
  let open=$state(false), query=$state(''), amount=$state(''), substitutionConfirmed=$state(false);
  let selected=$state<Food|null>(null), recent=$state<RecentFood[]>([]);
+ let entryUnit=$state<PieceQuantityUnit>('piece');
+ const knownMass=$derived(knownPieceMass(selected));
+ const byWeight=$derived(entryUnit==='g' && !!knownMass);
+ const canonical=$derived(byWeight ? weighedPieceQuantity(amount,knownMass!)?.quantity??'' : amount);
+ function switchUnit(event:Event){
+   const next=(event.currentTarget as HTMLSelectElement).value as PieceQuantityUnit;
+   if(!knownMass||next===entryUnit)return;
+   amount=next==='g'?piecesToGramInput(amount,knownMass):weighedPieceQuantity(amount,knownMass)?.quantity??'';
+   entryUnit=next;
+ }
+
 
  const term=$derived(query.trim());
  const matches=$derived.by(()=>{
@@ -36,8 +49,8 @@
    const food=foods.find(item=>item.id===entry.foodId&&item.unit===entry.unit);
    return food?[{food,quantity:entry.quantity}]:[];
  }));
- const validAmount=$derived(/^\d+(?:[.,]\d{1,3})?$/.test(amount.trim())&&Number(amount.replace(',','.'))>0&&Number(amount.replace(',','.'))<1e9);
- const energy=$derived(foodEnergyForQuantity(selected,amount));
+ const validAmount=$derived(/^\d+(?:[.,]\d{1,3})?$/.test(canonical.trim())&&Number(canonical.replace(',','.'))>0&&Number(canonical.replace(',','.'))<1e9);
+ const energy=$derived(foodEnergyForQuantity(selected,canonical));
 
  $effect(()=>{
    recent=[];
@@ -51,10 +64,11 @@
 
  onMount(()=>{
    const key=resumeKey+'-picker';
-   const capture=()=>open ? {query,amount,selected,substitutionConfirmed} : null;
+   const capture=()=>open ? {query,amount,selected,substitutionConfirmed,entryUnit} : null;
    const saved=takeCheckpoint<ReturnType<typeof capture>>(key);
    if(saved){
      ({query,amount,selected,substitutionConfirmed}=saved);
+     entryUnit=saved.entryUnit==='g'?'g':'piece';
      open=true;
      requestAnimationFrame(()=>{if(dialog?.isConnected && !dialog.open)dialog.showModal()});
    }
@@ -75,6 +89,9 @@
    selected=food;
    substitutionConfirmed=false;
    amount=proposal?(food.state===proposal.state&&food.unit===proposal.unit?proposal.quantity:''):quantity;
+   entryUnit=preferredPieceUnit(food);
+   const mass=knownPieceMass(food);
+   if(entryUnit==='g'&&mass)amount=piecesToGramInput(amount,mass);
    await tick();
    if(dialog?.open)amountInput?.focus();
  }
@@ -88,7 +105,7 @@
  function add(){
    if(!selected||!validAmount||disabled||(isSubstitution&&!substitutionConfirmed))return;
    dialog?.close();
-   onadd(selected,amount.trim());
+   onadd(selected,canonical.trim().replace(',','.'),byWeight?amount.trim():undefined);
  }
 </script>
 
@@ -107,10 +124,18 @@
    {#if selected}
      <div class="ingredient-selection">
        <strong>{selected.name}</strong>
-       <label>Količina novog sastojka · {selected.unit==='piece'?'kom':selected.unit}
+       {#if knownMass}
+         <label>Jedinica količine
+           <select value={entryUnit} onchange={switchUnit}><option value="g">g</option><option value="piece">kom</option></select>
+         </label>
+       {:else if selected.unit==='piece'}
+         <small class="quiet">Za unos u gramima prvo potvrdi masu komada u Zalihe → Uredi deklaraciju.</small>
+       {/if}
+       <label>Količina novog sastojka · {byWeight?'g':selected.unit==='piece'?'kom':selected.unit}
          <input inputmode="decimal" bind:this={amountInput} bind:value={amount}
            onkeydown={event=>{if(event.key==='Enter'){event.preventDefault();add()}}}/>
        </label>
+       {#if byWeight && knownMass}<PieceQuantityHint {amount} mass={knownMass}/>{/if}
        {#if validAmount&&energy!=null}<p>{fmt(energy)} kcal</p>{/if}
        {#if isSubstitution}
          <p>Odabrana deklaracija ima drugo stanje ili jedinicu · {foodStateLabels[selected.state]??selected.state},
