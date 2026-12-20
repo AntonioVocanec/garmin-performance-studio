@@ -1,0 +1,6 @@
+.chart-day-activities:not([hidden]){margin:12px 0 4px;padding-top:10px;border-top:1px solid var(--ps-line,#304551);text-align:left;min-width:0}
+.chart-day-label{color:var(--ps-text,#e3f0f3);font-size:.875rem;font-weight:650;margin:0}
+.chart-day-status{color:var(--ps-muted,#adbfca);font-size:.78rem;margin:4px 0 0}.chart-day-status:empty{display:none}
+.chart-day-list{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-flow:row wrap;gap:6px}
+.chart-day-list li{min-width:0;max-width:100%}.chart-day-activity,.chart-day-status button{background:var(--ps-surface,#172933);color:var(--ps-text,#e3f0f3);border:1px solid var(--ps-line,#3c5460);border-radius:8px;min-height:44px;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:6px 10px;max-width:100%;font:inherit}
+.chart-day-activity:focus-visible,.chart-day-status button:focus-visible{outline:2px solid #85deff;outline-offset:2px}

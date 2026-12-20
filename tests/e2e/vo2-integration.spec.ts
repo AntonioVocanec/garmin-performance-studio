@@ -1,4 +1,4 @@
-import {test,expect} from '@playwright/test'
+import {test,expect} from './vo2-offline-guard'
 import {dashboardPayload,mockDashboardApi} from './fixtures'
 test.use({serviceWorkers:'block',reducedMotion:'reduce'})
 for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
@@ -6,7 +6,6 @@ for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
   const errors:string[]=[]
   page.on('pageerror',err=>errors.push(err.message))
   await mockDashboardApi(page)
-  await page.route('**/api/analytics/vo2-history?**', r=>r.fulfill({status:503,json:{detail:'Synthetic archive not configured'}}))
   let calls=0
   await page.route('**/api/dashboard?**', r=>{
     const day=new URL(r.request().url()).searchParams.get('date')!
@@ -24,7 +23,7 @@ for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
   await root.getByRole('button',{name:'90 dana',exact:true}).click()
   await expect(root.locator('.vo-change')).toContainText('+3,8')
   await expect(root).toContainText('3/90')
-  await expect(page.locator('.quick-nav [data-ps-dest]')).toHaveCount(16)
+  await expect(page.locator('.quick-nav [data-ps-dest][href="#vo2-max"]')).toHaveCount(1)
   await expect(page.locator('#garmin-vo2max-chart')).toHaveCount(0)
   const day=await page.locator('#date').inputValue()
   await root.getByRole('button',{name:'7 dana'}).click()
@@ -35,9 +34,8 @@ for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
     await page.locator((width<1041?'#ps-tools':'.quick-nav')+' a[href="#'+id+'"]').click()
   }
   await go('training-load')
-  await page.locator('[data-part=fitness]').click()
   await expect(page.locator('#garmin-vo2max-value')).toHaveText('59,6')
-  await page.locator('.garmin-vo2max-card a').click()
+  await go('vo2-max')
   await expect(root.locator('tbody tr')).toHaveCount(7)
   await expect(page.locator('#date')).toHaveValue(day)
   expect(calls).toBe(1)

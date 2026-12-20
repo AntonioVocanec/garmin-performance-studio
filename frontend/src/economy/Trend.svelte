@@ -2,9 +2,11 @@
   import {trendStrokes,type DisplayPoint} from './restTrend';
   import { dateText, numberText } from './format';
 
-  let {rows, index = $bindable(), reference=0, daily=false}: {
-    rows:DisplayPoint[]; index:number; reference?:number; daily?:boolean
+  let {rows, index = $bindable(), reference=0, daily=false, gap=null, ongap}: {
+    rows:DisplayPoint[]; index:number; reference?:number; daily?:boolean; gap?:string|null; ongap?:(day:string)=>void
   } = $props();
+  const htmlId=$props.id();
+  const keyHelp=htmlId+'-dates';
   const day = 86_400_000;
   const first = $derived(Date.parse(rows[0].date));
   const span = $derived((Date.parse(rows[rows.length-1].date) - first)/day);
@@ -28,14 +30,31 @@
     };
   }));
   const inheritedLabel=(row:DisplayPoint)=>row.inheritedFrom ? 'Zadnja poznata · '+dateText(row.inheritedFrom) : undefined;
+  const activeDateOffset=$derived((Date.parse(gap??rows[index].date)-first)/day);
+  function pickDay(offset:number) {
+    const date=new Date(first+Math.max(0,Math.min(span,offset))*day).toISOString().slice(0,10);
+    const found=rows.findIndex(row=>row.date===date);
+    if(found>=0)index=found;
+    else ongap?.(date);
+  }
   function select(event: PointerEvent & {currentTarget: HTMLElement}) {
     if (event.button !== 0) return;
     const rect = event.currentTarget.getBoundingClientRect();
+    if(!rect.width)return;
     const x = (event.clientX - rect.left)*100/rect.width;
-    index = dots.reduce((best,dot,i)=>Math.abs(dot.x-x)<Math.abs(dots[best].x-x) ? i : best,0);
+    if(daily&&ongap)pickDay(Math.round(x*span/100));
+    else index=dots.reduce((best,dot,i)=>Math.abs(dot.x-x)<Math.abs(dots[best].x-x) ? i : best,0);
     event.currentTarget.focus({preventScroll:true});
   }
   function navigate(event: KeyboardEvent) {
+    const direction=event.key==='ArrowLeft'||event.key==='ArrowDown'?-1:event.key==='ArrowRight'||event.key==='ArrowUp'?1:0;
+    if(direction&&event.shiftKey&&daily&&ongap){event.preventDefault();pickDay(activeDateOffset+direction);return;}
+    if(direction&&gap){
+      event.preventDefault();
+      const found=direction<0?rows.reduce((last,r,i)=>r.date<gap?i:last,-1):rows.findIndex(r=>r.date>gap);
+      if(found>=0)index=found;
+      return;
+    }
     const keys: Record<string,number> = {
       ArrowLeft:index-1, ArrowDown:index-1, ArrowRight:index+1, ArrowUp:index+1,
       Home:0, End:rows.length-1
@@ -44,12 +63,15 @@
     event.preventDefault();
     index = Math.max(0, Math.min(rows.length-1,keys[event.key]));
   }
+
 </script>
 
 <div class="field">
+  {#if daily && ongap}<span id={keyHelp} class="key-help">Strelice pregledavaju zapise. Shift i strelica pregledavaju svaki datum. Spojnica nije novo mjerenje.</span>{/if}
   <div class="plot" class:dense={daily && rows.length>40} role="slider" tabindex="0" aria-label="Odaberi zapis na grafu"
-    aria-valuemin={1} aria-valuemax={rows.length} aria-valuenow={index+1}
-    aria-valuetext={dateText(rows[index].date)+', '+numberText(rows[index].score)+' ml O₂/kg/km'+(index===reference?', referentna točka':'')+(inheritedLabel(rows[index])?', '+inheritedLabel(rows[index]):'')}
+    aria-valuemin={1} aria-valuemax={daily&&ongap?span+1:rows.length} aria-valuenow={daily&&ongap?activeDateOffset+1:index+1}
+    aria-describedby={daily&&ongap?keyHelp:undefined}
+    aria-valuetext={gap?dateText(gap)+", bez Garminove procjene":dateText(rows[index].date)+', '+numberText(rows[index].score)+' ml O₂/kg/km'+(index===reference?', referentna točka':'')+(inheritedLabel(rows[index])?', '+inheritedLabel(rows[index]):'')}
     onpointerup={select} onkeydown={navigate}>
     {#each [0,25,50,75,100] as pos}
       <div class="rule" style:top={pos+'%'}><span>{numberText(high-(high-low)*pos/100)}</span></div>
@@ -61,20 +83,19 @@
           <stop offset="100%" stop-color="#87e8cb" stop-opacity=".01"/>
         </linearGradient>
       </defs>
-      {#each strokes.filter(segment=>segment.kind==='measured') as segment}
-        <polygon points={segment.from+',100 '+segment.coordinates+' '+segment.to+',100'} fill="url(#economy-fill)"/>
-        <polyline class="measured-line" points={segment.coordinates} fill="none" stroke="#87e8cb" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      {#each strokes as segment}
+        <polygon data-economy-fill={segment.kind} points={segment.from+',100 '+segment.coordinates+' '+segment.to+',100'} fill="url(#economy-fill)"/>
       {/each}
-      {#each strokes.filter(segment=>segment.kind==='carry') as segment}
-        <polyline class="carry-line" points={segment.coordinates} fill="none" stroke="#87e8cb" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      {#each strokes as segment}
+        <polyline class={segment.kind+'-line'} points={segment.coordinates} fill="none" stroke="#87e8cb" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       {/each}
     </svg>
     {#if reference>=0 && reference!==index}
       <div class="cursor baseline" style:left={dots[reference].x+'%'}></div>
     {/if}
-    <div class="cursor" style:left={dots[index].x+'%'}></div>
+    <div class="cursor" style:left={(gap?position(activeDateOffset):dots[index].x)+'%'}></div>
     {#each dots as p,i}
-      <i class:chosen={i===index} class:reference={i===reference} class:inherited-point={!!rows[i].inheritedFrom}
+      <i class:chosen={!gap&&i===index} class:reference={i===reference} class:inherited-point={!!rows[i].inheritedFrom}
         data-inherited-from={rows[i].inheritedFrom} title={inheritedLabel(rows[i])} style:left={p.x+'%'} style:top={p.y+'%'}></i>
     {/each}
   </div>
@@ -86,6 +107,7 @@
 </div>
 
 <style>
+  .key-help{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .field{margin:24px 23px 12px 42px;font-size:12px;color:#b0c6d0;container-type:inline-size}
   .plot{position:relative;height:184px;cursor:crosshair;outline-offset:6px;touch-action:pan-y pinch-zoom;user-select:none}
   .plot:focus-visible{outline:2px solid #85deff}

@@ -174,6 +174,7 @@ type ValueFormatter = (value: number) => string;
 
 interface MeasuredPointOptions {
   annotations?: boolean;
+  visualBridge?: boolean;
   onMeasuredPointSelected?: (point:Point|null)=>void;
   onPointInspected?: (point:Point)=>void;
 }
@@ -215,6 +216,7 @@ type PairChartOptions = ChartContextOptions & MeasuredPointOptions;
 
 interface MeasuredPointPicker {
   keys: string[];
+  inspectUnmeasured?: boolean;
   select: (point:Point|null)=>void;
   inspect?: (point:Point)=>void;
   annotations: boolean;
@@ -226,6 +228,8 @@ interface TimelineSeries {
   color: string;
   formatValue?: ValueFormatter;
   initiallySelected?: boolean;
+  areaOpacity?: number;
+  joinMeasured?: boolean; // Visual join only: null observations stay null in tooltip, table and CSV.
 }
 
 interface TimelineChartOptions extends ChartContextOptions {
@@ -645,7 +649,10 @@ function bindTimeSeriesInteractions(
     if(index<0||index>=points.length)return;
     if(!picker){emitDateSelection(target,points,dateKey,index,endDateKey);return;}
     const point=points[index];
-    if(!isMeasured(point))return; // do not snap to another date across an unknown gap
+    if(!isMeasured(point)){
+      if(picker.inspectUnmeasured){selectPoint(index);picker.inspect?.(point);picker.select(null);}
+      return; // exact date; never snap to a neighbouring reading
+    }
     const hit=picker.keys.some((key,seriesIndex)=>{
       const value=valueOf(point,key);
       if(value==null)return false;
@@ -884,7 +891,7 @@ function makeLineOption(
         const reference = options.referenceLine?.label
           ? `<br/><span style="color:${options.referenceLine.color ?? chartReferenceColor}">┄</span> ${escapeTooltip(options.referenceLine.label)}`
           : "";
-        return `${fullDate(point[dateKey])}<br/><span style="color:${options.color}">●</span> ${name}: <b>${value == null ? "—" : `${formatValue(value)}${options.unit ?? ""}`}</b>${reference}${options.annotations===false?"":annotationTooltip(point, dateKey, options.endDateKey)}`;
+        return `${fullDate(point[dateKey])}<br/><span style="color:${options.color}">●</span> ${name}: <b>${value == null ? (options.visualBridge ? "Bez zapisa" : "—") : `${formatValue(value)}${options.unit ?? ""}`}</b>${reference}${options.annotations===false?"":annotationTooltip(point, dateKey, options.endDateKey)}`;
       },
     },
     xAxis: {
@@ -922,8 +929,8 @@ function makeLineOption(
       name,
       type: "line",
       data: points.map((point) => valueOf(point, key)),
-      connectNulls: options.connectNulls ?? false,
-      smooth: 0.18,
+      connectNulls: options.visualBridge || options.connectNulls || false,
+      smooth: options.visualBridge ? false : 0.18,
       showSymbol: points.length <= 24,
       symbolSize: 5,
       lineStyle: { color: options.color, width: 2.5, cap: "round" },
@@ -994,7 +1001,7 @@ export function renderLineChart(
       },
       false,
       options.onMeasuredPointSelected?{keys:[key],select:options.onMeasuredPointSelected,
-        inspect:options.onPointInspected,annotations:options.annotations!==false}:undefined
+        inspect:options.onPointInspected,inspectUnmeasured:options.visualBridge,annotations:options.annotations!==false}:undefined
     );
   }
 }
@@ -1253,7 +1260,7 @@ export function renderPairLineChart(
   const chartTarget = prepareTarget(id, displayPoints, ariaLabel, 150, Math.max(valueCountA, valueCountB));
   if (!chartTarget) return;
   const chart = echarts.getInstanceByDom(chartTarget);
-  const base = makeLineOption(displayPoints, keyA, { color: colorA, ariaLabel, height: 150, dateKey: context.dateKey, endDateKey: context.endDateKey, annotations: context.annotations }, labelA);
+  const base = makeLineOption(displayPoints, keyA, { color: colorA, ariaLabel, height: 150, dateKey: context.dateKey, endDateKey: context.endDateKey, annotations: context.annotations, visualBridge:context.visualBridge }, labelA);
   const baseSeries = Array.isArray(base.series) ? base.series[0] : undefined;
   chart?.setOption({
     animation: false,
@@ -1278,7 +1285,7 @@ export function renderPairLineChart(
         const index = Number((first as { dataIndex?: unknown }).dataIndex);
         const point = displayPoints[index];
         if (!point) return "";
-        const fmt = (value: number | null) => value == null ? "—" : value.toLocaleString("hr-HR", { maximumFractionDigits: 1 });
+        const fmt = (value: number | null) => value == null ? (context.visualBridge ? "Bez zapisa" : "—") : value.toLocaleString("hr-HR", { maximumFractionDigits: 1 });
         return `${fullDate(point[context.dateKey ?? "date"])}<br/><span style="color:${colorA}">●</span> ${labelA}: <b>${fmt(valueOf(point, keyA))}</b><br/><span style="color:${colorB}">●</span> ${labelB}: <b>${fmt(valueOf(point, keyB))}</b>${context.annotations===false?"":annotationTooltip(point, context.dateKey ?? "date", context.endDateKey)}`;
       },
     },
@@ -1294,9 +1301,9 @@ export function renderPairLineChart(
       displayPoints,
       context.dateKey ?? "date",
       context.endDateKey,
-      (point) => `${labelA}: ${formatInspectorValue(valueOf(point, keyA))}; ${labelB}: ${formatInspectorValue(valueOf(point, keyB))}`,
+      (point) => [keyA,keyB].map((k,i)=>`${i?labelB:labelA}: ${context.visualBridge&&valueOf(point,k)==null?"bez zapisa":formatInspectorValue(valueOf(point,k))}`).join("; "),
       false,
-      context.onMeasuredPointSelected?{keys:[keyA,keyB],select:context.onMeasuredPointSelected,inspect:context.onPointInspected,annotations:context.annotations!==false}:undefined
+      context.onMeasuredPointSelected?{keys:[keyA,keyB],select:context.onMeasuredPointSelected,inspect:context.onPointInspected,inspectUnmeasured:context.visualBridge,annotations:context.annotations!==false}:undefined
     );
   }
 }
@@ -1350,13 +1357,15 @@ export function renderTimelineSeriesChart(
     unit: options.unit ? ` ${options.unit}` : "",
     formatValue: primary.formatValue,
   }, primary.label);
+  // On the load chart a four-item legend wraps on phones; keep it above the plot, away from dates and zoom.
+  const areaLegend=series.length>1 && series.some(item=>item.areaOpacity);
   chart?.setOption({
     animation: false,
     ...base,
     legend: series.length > 1 ? {
       show: true,
       type: "plain",
-      bottom: 0,
+      ...(areaLegend ? {top:0} : {bottom:0}),
       left: "center",
       itemWidth: 9,
       itemHeight: 9,
@@ -1365,7 +1374,7 @@ export function renderTimelineSeriesChart(
       data: series.map((item) => item.label),
       selected: Object.fromEntries(series.map((item) => [item.label, item.initiallySelected !== false])),
     } : undefined,
-    grid: { top: 12, right: 10, bottom: options.zoom === false ? 25 : 48, left: 48, containLabel: false },
+    grid: { top: areaLegend ? 45 : 12, right: 10, bottom: options.zoom === false ? 25 : 48, left: 48, containLabel: false },
     tooltip: {
       ...tooltipBase,
       trigger: "axis",
@@ -1387,7 +1396,8 @@ export function renderTimelineSeriesChart(
       name: item.label,
       type: "line",
       data: displayPoints.map((point) => valueOf(point, item.key)),
-      connectNulls: false,
+      connectNulls: item.joinMeasured === true,
+      ...(item.areaOpacity ? {areaStyle:{color:item.color,opacity:item.areaOpacity}} : {}),
       smooth: 0.12,
       showSymbol: displayPoints.length <= 24,
       symbolSize: 4,

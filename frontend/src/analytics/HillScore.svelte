@@ -7,6 +7,7 @@
   import HillPersonal from './HillPersonal.svelte';
   import type { HillSnapshot } from './hillPersonal';
   import { exampleHistory, dayLabel, metrics, trend, windowDays, zoneOf, zones, type Metric, type Reading } from './hill';
+  import { createChartDayActivities } from '../training/chartDayActivities.js';
   import './hill.css';
 
   let { standalone = false, snapshot = null, updated = null, issues = [] }: {
@@ -52,7 +53,20 @@
   let rise = $state(30);
   let length = $state(500);
 
+  // Only an explicit chart interaction may offer archived activity detail. Example/manual
+  // datasets and the redacted Hill profile keys are never matched to archive identities.
+  let chartDate = $state('');
+  function chartPicker(node: HTMLElement, value: {anchor: string, day: string, measured: boolean}) {
+    const picker = createChartDayActivities(node, {mode:'hill-run'});
+    picker.select(value);
+    return {update: (next: typeof value) => picker.select(next), destroy: () => picker.destroy()};
+  }
+  function selectChartDate(date: string) {
+    selectDate(date);
+    chartDate = date;
+  }
   function selectMetric(key: Metric) {
+    chartDate = '';
     if (useCustom) manualMetric = key;
     else personalMetric = key;
   }
@@ -61,6 +75,7 @@
     else personalDate = date;
   }
   function selectSpan(n: number) {
+    chartDate = '';
     if (useCustom) {
       manualSpan = n;
       if (!days.some(d => d.date === manualDate)) manualDate = manualEnd;
@@ -211,11 +226,14 @@
     </div>
   </div>
 
-  <HillTrend {days} {index} {metric} onMetric={selectMetric} onSelect={selectDate} onSpan={selectSpan} />
+  <HillTrend connectMissing={!standalone && !useCustom && !!snapshot} {days} {index} {metric} onMetric={selectMetric} onSelect={selectChartDate} onSpan={selectSpan} />
+  {#if !standalone && !useCustom && snapshot && chartDate === selected && day?.[metric] != null}
+    <div use:chartPicker={{anchor: sourceEnd, day: selected, measured: true}}></div>
+  {/if}
 
   {#if snapshot}
     <div hidden={useCustom}>
-      <HillPersonal {snapshot} days={personalDays} selected={personalDay} onSelect={date => personalDate = date} />
+      <HillPersonal {snapshot} days={personalDays} selected={personalDay} onSelect={date => {chartDate = ''; personalDate = date;}} />
     </div>
   {/if}
 

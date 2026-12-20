@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import { analytics } from '../lib/analyticsApi';
+  import { readChartArchive } from '../training/chartDayArchive.js';
   import { zagrebToday } from '../lib/api';
   import { viewIsActive } from '../lib/dashboardViews';
   import Economy from './Economy.svelte';
@@ -31,7 +31,7 @@
     const cached=cachedEconomyRest(day);
     if(cached){proof=cached;return;}
     const fetch=new AbortController();
-    void analytics('/training-log?day='+encodeURIComponent(day),fetch.signal).then(result=>{
+    void readChartArchive(day).then(result=>{
       if(!fetch.signal.aborted&&selected()===day)proof=rememberEconomyRest(result,day);
     }).catch(()=>{ /* The chart stays usable, with no inheritance on unknown days. */ });
     return ()=>fetch.abort();
@@ -39,7 +39,7 @@
 </script>
 
 <div class="in-dashboard" bind:this={host}>
-  <Economy {...$economyProfile} source="Garmin Connect" {proof} today={zagrebToday()}/>
+  <Economy {...$economyProfile} source="Garmin Connect" activityLinks={visible} {proof} today={zagrebToday()}/>
 </div>
 
 <style>

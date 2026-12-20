@@ -1,0 +1,42 @@
+import {analytics} from '../lib/analyticsApi'
+import {civil} from './nativePerformanceModel.js'
+
+// Only local Studio reads, exact archive end, a short memory-only lifetime.
+// A date change or closed widget must never redirect another consumer's selection.
+const cache=new Map(), pending=new Map(), ttl=60_000, limit=3
+const valid=(day,value)=>civil(day)&&value?.ok===true&&value.date===day&&Array.isArray(value.activities)
+export function rememberChartArchive(day,log){
+  if(!valid(day,log))return null
+  cache.delete(day);cache.set(day,{time:Date.now(),log})
+  while(cache.size>limit)cache.delete(cache.keys().next().value)
+  return log
+}
+export function peekChartArchive(day){
+  const entry=cache.get(day)
+  if(!entry)return null
+  if(Date.now()-entry.time>=ttl){cache.delete(day);return null}
+  return entry.log
+}
+export function readChartArchive(day,options){
+  if(!civil(day))return Promise.reject(Error('Invalid archive day'))
+  if(pending.has(day))return pending.get(day).task
+  const hit=peekChartArchive(day),before=cache.get(day)
+  if(hit&&options?.refresh!==true)return Promise.resolve(hit)
+  while(pending.size>=limit){
+    const oldest=pending.entries().next().value
+    pending.delete(oldest[0]);oldest[1].controller.abort()
+  }
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),15_000)
+  const task=analytics('/training-log?day='+encodeURIComponent(day),controller.signal).then(result=>{
+    if(controller.signal.aborted||!valid(day,result))throw Error('Unconfirmed training archive')
+    // A confirmed navigation payload may have arrived after this request began.
+    const newer=cache.get(day)!==before?peekChartArchive(day):null
+    return newer??rememberChartArchive(day,result)
+  }).finally(()=>{
+    clearTimeout(timer)
+    if(pending.get(day)?.controller===controller)pending.delete(day)
+  })
+  pending.set(day,{controller,task})
+  return task
+}

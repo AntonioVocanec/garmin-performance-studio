@@ -1,3 +1,4 @@
+import {readChartArchive,peekChartArchive} from './chartDayArchive.js'
 import {analytics} from '../lib/analyticsApi'
 import {acceptsHistory,chartFields,civil,periods,rangeModel} from './nativePerformanceModel.js'
 import {archiveActivityKind,archiveActivityStart} from './activityArchiveRow.js'
@@ -28,7 +29,7 @@ function initialize(metric,host) {
   wrapper.className='native-performance-controls'
   wrapper.innerHTML='<div class="native-performance-periods" role="group" aria-label="Razdoblje grafikona">'+
     periods.map(n=>'<button type="button" data-native-performance-period="'+n+'">'+n+' dana</button>').join('')+
-    '</div><p class="native-performance-coverage" role="status"></p><button hidden class="btn native-performance-retry" type="button">Ponovno učitaj arhivu</button>'
+    '</div><p class="native-performance-coverage" role="status"></p><p class="native-performance-join-note">Puna linija i ispuna spajaju postojeće zapise; dionica bez točke nije novo mjerenje.</p><button hidden class="btn native-performance-retry" type="button">Ponovno učitaj arhivu</button>'
   const trend=document.createElement('div')
   trend.className='native-performance-trend'
   host.before(trend)
@@ -38,7 +39,8 @@ function initialize(metric,host) {
   links.hidden=true
   trend.append(links)
   t.runs=createMeasuredRunChooser(links,{
-    read:(anchor,signal)=>currentLog?.date===anchor?Promise.resolve(currentLog):analytics('/training-log?day='+encodeURIComponent(anchor),signal),
+    peek:metric==='tolerance'?peekChartArchive:null,
+    read:metric==='tolerance'?readChartArchive:(anchor,signal)=>currentLog?.date===anchor?Promise.resolve(currentLog):analytics('/training-log?day='+encodeURIComponent(anchor),signal),
     kind:archiveActivityKind,start:archiveActivityStart,
     open:run=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail:{...run,detailOnly:true}}))
   })
@@ -80,7 +82,7 @@ function render(metric) {
     if(current!==metric||mark!==t.paint||day!==t.day||!host.isConnected)return
     const heading=names[metric]+' · Garmin · '+n+' dana'
     const runSelection={
-      annotations:false,onPointInspected:point=>t.runs?.restrict(new Set([point.date])),
+      annotations:false,visualBridge:true,onPointInspected:point=>t.runs?.restrict(new Set([point.date])),
       onMeasuredPointSelected:point=>t.runs?.pick(point?.date,day)
     }
     if (metric==='endurance') m.renderLineChart(host.id,data.rows,'score',{
@@ -127,10 +129,12 @@ function close() {
 
 function open(tool,day) {
   const metric=tool==='endurance-score'?'endurance':tool==='running-tolerance'?'tolerance':null
-  if(current!==metric)close()
+  const entering=current!==metric
+  if(entering)close()
   if(!metric||!civil(day)){close();return}
   current=metric
   const t=tools[metric]
+  if(metric==='tolerance'&&(entering||t.day!==day))void readChartArchive(day).catch(()=>{})
   if(t.day!==day){
     t.runs?.clear(true)
     t.controller?.abort()

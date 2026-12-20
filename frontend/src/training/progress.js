@@ -238,6 +238,7 @@ function drawInsight(totals){
   const note=progressInsight(totals,choose.metric)
   block.hidden=!note
   if(!note){now.textContent='';prior.textContent='';dates.textContent='';return}
+  block.querySelector('.gp-insight-span').textContent=totals.span+' dana'
   now.textContent=note.value
   prior.textContent=note.detail
   dates.textContent='Trenutačno: '+note.current+' · Prethodno: '+note.previous

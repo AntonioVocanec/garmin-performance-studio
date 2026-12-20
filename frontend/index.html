@@ -369,7 +369,7 @@
                 <p class="gp-coverage"></p>
                 <p class="gp-foot"></p>
                 <section class="gp-insight" aria-labelledby="gp-insight-title" hidden>
-                  <h4 id="gp-insight-title">Napredak na prvi pogled</h4>
+                  <div class="gp-insight-head"><h4 id="gp-insight-title">Napredak na prvi pogled</h4><span class="gp-insight-span"></span></div>
                   <p aria-live="polite"><strong class="gp-insight-value"></strong> <span class="gp-insight-compare"></span></p>
                   <p class="gp-insight-dates"></p>
                 </section>
@@ -418,6 +418,7 @@
         <button type="button" data-performance-timeline="pace" aria-pressed="false">Tempo</button>
       </div>
       <div id="performance-timeline-chart" class="chart-wrap"></div>
+      <p class="quiet" id="performance-timeline-note"></p>
       <small class="trend-chart-hint">Pokazivač na grafovima prati isti datum. Fokusiraj graf pa koristi ←/→ za kretanje, Home/End za početak/kraj i Enter za otvaranje dana ili aktivnosti.</small>
       <div class="trend-chart-legend" aria-label="Oznake u grafovima">
         <span><i class="activity"></i>Aktivnost</span><span><i class="event"></i>Događaj iz dnevnika</span><span><i class="record"></i>Osobni rekord</span>

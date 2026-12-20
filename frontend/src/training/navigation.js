@@ -1,6 +1,7 @@
 import {renderProgress} from './progress.js'
 import './training.css'
 import {statusPanel} from './statusPanel.js'
+import {readChartArchive} from './chartDayArchive.js'
 import {nativePerformanceRanges} from './nativePerformanceRanges.js'
 import {renderChronicHistory} from './acuteHistory.js'
 import {rememberEconomyRest} from '../economy/restTrend'
@@ -374,7 +375,7 @@ async function update(payload){
   const matches=()=>!signal.aborted && $('date').value===payload.date
   try{
     const [log,selected]=await Promise.all([
-      analytics('/training-log?day='+encodeURIComponent(payload.date),signal),
+      readChartArchive(payload.date,{refresh:true}),
       getOverviewWeek(mondayOf(payload.date,0),signal).catch(()=>null)
     ])
     if(!matches())return

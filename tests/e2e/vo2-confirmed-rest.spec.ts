@@ -1,21 +1,15 @@
 
-import {test,expect} from '@playwright/test';
+import {test,expect} from './vo2-offline-guard';
 import {mockDashboardApi,dashboardPayload} from './fixtures';
 const day='2026-12-19', shift=(n:number)=>new Date(Date.parse(day)+n*86400000).toISOString().slice(0,10);
 const offsets=[-364,-363,-89,-80,-70,-27,-25,-22,-12,-6,-4,-1,0];
-const proven=new Set(['-89:-80','-70:-27','-12:-6','-6:-4']);
+const proven=new Set(['-363:-89','-89:-80','-70:-27','-12:-6','-6:-4']);
 const dataDays=offsets.length;
 for(const width of [320,390,1366]) test.describe('VO2 confirmed rest '+width,()=>{
   test.use({hasTouch:width<600});
-  test('warm archive checks every gap, with no added lookup or measured point',async({page,context,baseURL})=>{
-    const origin=new URL(baseURL!).origin;
-    await context.route('**/*',r=>{
-      const req=r.request(),url=new URL(req.url());
-      return url.origin===origin&&req.method()==='GET'&&!url.pathname.startsWith('/api/')?r.continue():r.abort();
-    });
+  test('warm archive checks every gap, with no added lookup or measured point',async({page})=>{
     await page.setViewportSize({width,height:900});
     await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
-    await page.route('**/api/**',r=>r.fulfill({json:{ok:false}}));
     await mockDashboardApi(page);
     await page.route('**/api/dashboard?**',r=>{
       const chosen=new URL(r.request().url()).searchParams.get('date')!;
@@ -54,7 +48,7 @@ for(const width of [320,390,1366]) test.describe('VO2 confirmed rest '+width,()=
     const root=page.locator('#vo2-max-root'), chart=root.locator('svg.vo-data');
     try{
       await expect(root.getByRole('button',{name:'7 dana',exact:true})).toHaveAttribute('aria-pressed','true');
-      if(late)await expect(chart.locator('[data-join=unconfirmed]')).toHaveCount(2);
+      if(late)await expect(chart.locator('[data-join=confirmed-rest]')).toHaveCount(0);
     }finally{
       if(late)releaseArchive();
     }
@@ -64,7 +58,7 @@ for(const width of [320,390,1366]) test.describe('VO2 confirmed rest '+width,()=
       const points=offsets.filter(d=>d>=1-length);
       const edges=points.slice(1).flatMap((b,i)=>{
         const a=points[i],adj=b-a===1,rest=proven.has(a+':'+b);
-        return length===365&&!adj?[]:[{a,b,kind:adj?'adjacent':rest?'confirmed-rest':'unconfirmed',dash:adj||rest?'none':'3 5'}];
+        return [{a,b,kind:adj?'adjacent':rest?'confirmed-rest':'visual-gap',dash:null}];
       });
       const lines=chart.locator('line[data-join]');
       await expect(lines).toHaveCount(edges.length);
@@ -72,7 +66,8 @@ for(const width of [320,390,1366]) test.describe('VO2 confirmed rest '+width,()=
         const offset=(attr:string)=>Math.round(parseFloat(el.getAttribute(attr)!)/100*(period-1))-(period-1);
         return {a:offset('x1'),b:offset('x2'),kind:el.getAttribute('data-join'),dash:el.getAttribute('stroke-dasharray')};
       }),length)).toEqual(edges);
-      await expect(chart.locator('circle[fill="#82f7db"]')).toHaveCount(points.length);
+      await expect(chart.locator('circle[data-observed]')).toHaveCount(points.length);
+      await expect(chart.locator('[data-vo-area]')).toHaveCount(edges.length);
       await expect(root.locator('aside small').first()).toContainText(points.length+'/'+length);
       expect(await root.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1);
       if(length===7) {
@@ -88,22 +83,21 @@ for(const width of [320,390,1366]) test.describe('VO2 confirmed rest '+width,()=
         await root.getByRole('button',{name:/Prikaži graf/}).click();
       }
     }
-    await expect(root).toContainText('Dani bez Garminove procjene ostaju prazni.');
+    await expect(root).toContainText('Dionica bez točke nije novo mjerenje.');
     expect(vo2).toBe(1);
     expect(logs).toBe(1); // issued by Summary, never VO2 or changing a period
   });
 });
-test('direct VO2 open keeps the dash and does not request the full training log',async({page})=>{
+test('direct VO2 visually bridges an unknown interval but does not request activities on its unmeasured days',async({page})=>{
   await page.setViewportSize({width:390,height:900});
   await page.clock.setFixedTime(new Date(day+'T11:00:00Z'));
-  await page.route('**/api/**',r=>r.fulfill({json:{ok:false}}));
   await mockDashboardApi(page);
   let logs=0;
   await page.route('**/api/analytics/training-log?**',r=>{logs++;return r.fulfill({json:{ok:false}});});
   await page.route('**/api/analytics/vo2-history?**',r=>r.fulfill({json:{
     sport:'running',scope:'account-sport',source:'local-dated-archive',initialized:true,
     windowStart:shift(-364),windowEnd:day,windowDays:365,dataDays:2,date:day,
-    history:Array.from({length:365},(_,i)=>({date:shift(i-364),value:[360,364].includes(i)?57:null}))
+    history:Array.from({length:365},(_,i)=>({date:shift(i-364),value:[360,363].includes(i)?57:null}))
   }}));
   await page.route('**/api/dashboard?**',r=>{
     const d=new URL(r.request().url()).searchParams.get('date')!;
@@ -111,7 +105,23 @@ test('direct VO2 open keeps the dash and does not request the full training log'
   });
   await page.goto('/#vo2-max');
   const root=page.locator('#vo2-max-root');
-  await expect(root.locator('[data-join=unconfirmed]')).toHaveAttribute('stroke-dasharray','3 5');
+  await expect(root.locator('circle[data-observed]')).toHaveCount(2);
+  await expect(root.locator('[data-join=visual-gap]')).toHaveAttribute('x1','33.333333333333336%');
+  await expect(root.locator('[data-join=visual-gap]')).toHaveAttribute('x2','83.33333333333333%');
+  await expect(root.locator('[data-vo-area=visual-gap]')).toHaveCount(1);
+  const slider=root.locator('.vo-plot input');
+  for(const key of ['Home','End','Home','ArrowRight']){
+    await slider.press(key);
+    await expect(root.locator('.vo-selector strong')).toHaveText('Bez zapisa');
+    await expect(slider).toHaveAttribute('aria-valuetext',/bez zapisa/);
+    await expect(root.locator('[data-chart-day-activities]')).toBeHidden();
+  }
   await expect(root.locator('[data-join=confirmed-rest]')).toHaveCount(0);
   expect(logs).toBe(0);
+  await slider.press('ArrowRight'); // measured day is selectable with its own local lookup
+  await expect(root.locator('[data-chart-day-activities] [role=status]')).toContainText('nije dostupna');
+  expect(logs).toBe(1);
+  await slider.press('ArrowRight'); // internal unmeasured day hides the chooser
+  await expect(root.locator('.vo-selector strong')).toHaveText('Bez zapisa');
+  await expect(root.locator('[data-chart-day-activities]')).toBeHidden();
 });

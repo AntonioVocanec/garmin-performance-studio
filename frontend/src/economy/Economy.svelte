@@ -3,12 +3,13 @@
   import { dateText, numericDate, numberText, signed } from './format';
   import { economyCursor } from './profile';
   import {restDisplay,type RestEvidence} from './restTrend';
+  import {createChartDayActivities,type ChartDayPicker} from '../training/chartDayActivities.js';
   import Runner from './Runner.svelte';
   import Trend from './Trend.svelte';
   import Bands from './Bands.svelte';
 
-  let {points, status, target, source, daily=true, proof=null, today=''}: {
-    points:Point[]; status:'ready'|'loading'|'error'; target:string; source:string; daily?:boolean; proof?:RestEvidence|null; today?:string
+  let {points, status, target, source, daily=true, proof=null, today='', activityLinks=false}: {
+    points:Point[]; status:'ready'|'loading'|'error'; target:string; source:string; daily?:boolean; proof?:RestEvidence|null; today?:string; activityLinks?:boolean
   } = $props();
   const days = $derived($economyCursor.days);
   const rows = $derived(series({history:points},target,days));
@@ -22,16 +23,35 @@
   const selected = $derived(visible[index]);
   const latest = $derived(rows.at(-1));
   const inherited = $derived(selected?.inheritedFrom);
-  const change = $derived(!selected || inherited || !rawReference || selected.date===rawReference.date ? null : selected.score-rawReference.score);
   const best = $derived(rows.length ? Math.min(...rows.map(p=>p.score)) : null);
   const changes = $derived(rows.filter((p,i)=> i===0 || rows[i-1].score!==p.score));
 
+  let inspected=$state<{target:string;days:number;day:string}|null>(null);
+  const gap=$derived(inspected?.target===target&&inspected.days===days&&!visible.some(p=>p.date===inspected?.day)?inspected.day:null);
+  const change = $derived(!selected || gap || inherited || !rawReference || selected.date===rawReference.date ? null : selected.score-rawReference.score);
+  function inspectGap(day:string){inspected={target,days,day};picker?.reset();}
+  let linkHost=$state<HTMLDivElement>();
+  let picker:ChartDayPicker|null=null;
+  $effect(()=>{
+    const el=linkHost, enabled=activityLinks && daily && status==='ready';
+    // Changing the selected global day or range invalidates old choices immediately.
+    void target;void days;
+    if(!enabled||!el){picker=null;return;}
+    const active=createChartDayActivities(el,{mode:'running'});picker=active;
+    return ()=>{active.destroy();if(picker===active)picker=null;};
+  });
   function choose(i:number) {
     const row=visible[i];
-    if(row)$economyCursor={target,days,date:row.date,reference:rawReference?.date??''};
+    if(row){
+      inspected=null;
+      $economyCursor={target,days,date:row.date,reference:rawReference?.date??''};
+      if(!row.inheritedFrom&&daily&&activityLinks)void picker?.select({anchor:target,day:row.date,measured:true});
+      else picker?.reset();
+    }
   }
   function chooseMeasured() { const n=visible.findIndex(p=>p.date===latest?.date);if(n>=0)choose(n); }
   function period(days:number) {
+    inspected=null;
     $economyCursor={target,days,date:'',reference:''};
   }
 </script>
@@ -50,13 +70,20 @@
       {#if selected}
         <div class="headline">
           <div class="data" aria-live="polite" aria-atomic="true">
+            {#if gap}
+              <div class="sub"><time datetime={gap}>{dateText(gap)}</time></div>
+              <strong>Bez Garminove procjene</strong>
+            {:else}
             <div class="sub">{inherited?'Zadnja poznata':selected.date===latest?.date?'Zadnja procjena':'Odabrana procjena'} · <time datetime={inherited??selected.date}>{dateText(inherited??selected.date)}</time></div>
             <div class="measure"><strong>{numberText(selected.score)}</strong> <span>ml O₂/kg/km</span></div>
             {#if selected.classification}<b class="classification">{label(selected.classification)}</b>{/if}
+            {/if}
           </div>
           <div class="runner"><Runner/></div>
         </div>
-        {#if inherited}
+        {#if gap}
+          <p class="missing economy-gap-note">Spojnica samo povezuje dostupne zapise.</p>
+        {:else if inherited}
           <p class="missing inherited-note">Za {numericDate(selected.date)} potvrđen je dan bez trčanja. Prikaz je prenesen, nije novo mjerenje.</p>
         {:else if latest?.date!==target}
           <p class="missing">Za {numericDate(target)} nema procjene.{latest && selected.date!==latest.date?' Zadnja je od '+numericDate(latest.date):''}</p>
@@ -87,20 +114,21 @@
                 </select>
               </label>
             {/if}
-            <span class="pick">{inherited?'Prenesena vrijednost':'Odabir'} · {numberText(selected.score)}</span>
+            <span class="pick">{#if gap}Bez procjene{:else}{inherited?'Prenesena vrijednost':'Odabir'} · {numberText(selected.score)}{/if}</span>
           </div>
-          <Trend rows={visible} bind:index={()=>index,choose} {reference} {daily}/>
+          <Trend rows={visible} bind:index={()=>index,choose} {reference} {daily} {gap} ongap={activityLinks?inspectGap:undefined}/>
+          {#if activityLinks && daily}<div bind:this={linkHost}></div>{/if}
           <div class="controls">
             <button type="button" aria-label="Prethodna točka" disabled={index<=0} onclick={()=>choose(index-1)}>←</button>
             <span>{index+1} / {visible.length}</span>
             <button type="button" aria-label="Sljedeća točka" disabled={index===visible.length-1} onclick={()=>choose(index+1)}>→</button>
             <button class="last" type="button" disabled={!latest || selected.date===latest.date} onclick={chooseMeasured}>Zadnja procjena</button>
           </div>
-          {#if index===reference}<p class="hint">Referenca i odabir su isto mjerenje.</p>{/if}
+          {#if !gap&&index===reference}<p class="hint">Referenca i odabir su isto mjerenje.</p>{/if}
         {:else}
           <p class="message">Za usporedbu treba jos jedan zapis.</p>
         {/if}
-        <p class="hint">Niza vrijednost znaci ekonomicnije trcanje.{daily && visible.length>1?' Prekidi oznacavaju dane bez procjene.':''}{visible.some(r=>r.inheritedFrom)?' Za potvrđen dan bez trčanja točka prikazuje zadnju poznatu vrijednost, ne novo mjerenje.':''}</p>
+        <p class="hint">Niza vrijednost znaci ekonomicnije trcanje.{daily && visible.length>1?' Puna linija i ispuna povezuju dostupne vrijednosti. Dionica bez točke nije novo mjerenje.':''}{visible.some(r=>r.inheritedFrom)?' Za potvrđen dan bez trčanja točka prikazuje zadnju poznatu vrijednost, ne novo mjerenje.':''}</p>
         {#if daily && rows.length>1}
           <details class="milestones" open={changes.length<=7}>
             <summary>Prva procjena i promjene ({changes.length})</summary>

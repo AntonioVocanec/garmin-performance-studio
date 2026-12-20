@@ -175,12 +175,14 @@ test('Endurance has no activity markers in any range and exposes only optional e
    const api=await import('/assets/'+asset)
    const o=api[member](host).getOption()
    return {span:o.xAxis[0].data.length,marks:o.series[0].markLine?.data?.length??0,
-     strokes:o.series.length,scored:o.series[0].data.filter(x=>x!=null).length}
+     strokes:o.series.length,fullLine:o.series[0].connectNulls,area:!!o.series[0].areaStyle,scored:o.series[0].data.filter(x=>x!=null).length}
   },{asset,member})
-  expect(setting).toMatchObject({span,marks:0,strokes:1})
+  expect(setting).toMatchObject({span,marks:0,strokes:1,fullLine:true,area:true})
   expect(setting.scored).toBeGreaterThan(0)
  }
  await box.getByRole('button',{name:'7 dana',exact:true}).click()
+ // Range selection disposes and installs the interactive chart asynchronously.
+ // Do not send a key to the instance from the prior 365-day window.
  await expect(chart).toHaveAttribute('aria-label',/7 dana/)
  await chart.focus()
  await page.keyboard.press('Home')

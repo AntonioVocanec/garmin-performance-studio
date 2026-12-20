@@ -1164,19 +1164,19 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const placeholder=document.createElement("div");placeholder.className="empty-chart";placeholder.textContent=note;
       chart.replaceChildren(placeholder);
       $("performance-timeline-context").textContent=note;
-      $("load-history-note").textContent="";
+      $("performance-timeline-note").textContent="";
       return;
     }
     let points, series, unit, sourceLabel, note, endDateKey;
     if(mode==="load"){
       points=source.load;unit="load";sourceLabel="Lokalna arhiva Garminovih aktivnosti";
       series=[
-        {key:"run7d",label:"Trčanje · 7 d",color:"#69d7ef",formatValue:value=>num(value,1)},
-        {key:"run42d",label:"Trčanje · 42 d",color:"#b9a2fa",formatValue:value=>num(value,1)},
-        {key:"allActivity7d",label:"Sve · 7 d",color:chartColors.sky,formatValue:value=>num(value,1),initiallySelected:false},
-        {key:"allActivity42d",label:"Sve · 42 d",color:chartColors.plum,formatValue:value=>num(value,1),initiallySelected:false},
+        {key:"run7d",joinMeasured:true,areaOpacity:.10,label:"Trčanje · 7 d",color:"#79bbf6",formatValue:value=>num(value,1)},
+        {key:"run42d",joinMeasured:true,areaOpacity:.09,label:"Trčanje · 42 d",color:"#b9a2fa",formatValue:value=>num(value,1)},
+        {key:"allActivity7d",joinMeasured:true,areaOpacity:.045,label:"Sve · 7 d",color:chartColors.sky,formatValue:value=>num(value,1),initiallySelected:false},
+        {key:"allActivity42d",joinMeasured:true,areaOpacity:.045,label:"Sve · 42 d",color:chartColors.plum,formatValue:value=>num(value,1),initiallySelected:false},
       ];
-      note="Studio računa eksponencijalne prosjeke (7 i 42 dana) iz zabilježenog opterećenja aktivnosti. Ovo nije Garminov Acute Load. Nedostajući podaci prekidaju liniju i izračun počinje iznova nakon praznine.";
+      note="Studio računa eksponencijalne prosjeke (7 i 42 dana) iz zabilježenog opterećenja aktivnosti. Ovo nije Garminov Acute Load. Linije spajaju poznata očitanja i preko praznih dana. Za prazne dane nema vrijednosti, a izračun od sljedećeg zapisa počinje iznova.";
       if(source.measurableRun<days || source.measurableAll<days)note+=` Potvrđeno opterećenje: trčanje ${source.measurableRun}/${days}, sve aktivnosti ${source.measurableAll}/${days} dana.`;
     }else{
       const daily=days===7;
@@ -1190,7 +1190,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       }
     }
     $("performance-timeline-context").textContent=`${days} dana · ${timelineRangeText(source)} · potvrđena povijest ${source.covered}/${days} dana`;
-    $("load-history-note").textContent=note;
+    $("performance-timeline-note").textContent=note;
     const title=mode==="load"?"Opterećenje aktivnosti":mode==="distance"?"Kilometraža":"Prosječni tempo";
     renderTimelineSeriesChart(chart.id,points,series,{height:245,endDateKey,unit,zoom:true,ariaLabel:title,sourceLabel},title);
   };

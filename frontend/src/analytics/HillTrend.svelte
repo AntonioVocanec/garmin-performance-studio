@@ -2,20 +2,22 @@
   import { numberText } from '../lib/analyticsApi';
   import { metrics, dayLabel, trend, type Reading, type Metric } from './hill';
 
-  let { days, index, metric, onMetric, onSelect, onSpan }: {
+  let { days, index, metric, onMetric, onSelect, onSpan, connectMissing=false }: {
     days: Reading[], index: number, metric: Metric,
-    onMetric: (key: Metric) => void, onSelect: (date: string) => void, onSpan: (n: number) => void
+    connectMissing?:boolean, onMetric: (key: Metric) => void, onSelect: (date: string) => void, onSpan: (n: number) => void
   } = $props();
 
   const id = $props.id();
   let heading: HTMLHeadingElement;
   const data = $derived(trend(days, metric));
+  const pathGroups = $derived(connectMissing ? [data.groups.flat()] : data.groups);
   const day = $derived(days[index]);
   const value = $derived(day[metric]);
   const unit = $derived(metric === 'vo2' ? ' ml/kg/min' : '');
   const last = $derived(days.length - 1);
   const x = (i: number) => 100 * i / last;
   const y = (v: number) => 100 - 100 * (v - data.min) / data.range;
+  let start: {id:number, x:number, y:number}|undefined;
   const valueText = $derived(value == null ? 'Bez mjerenja' : numberText(value) + unit);
 </script>
 
@@ -62,16 +64,16 @@
             <stop offset="1" stop-color="var(--accent)" stop-opacity=".015" />
           </linearGradient>
         </defs>
-        {#each data.groups as group}
+        {#each pathGroups as group}
           {@const path = group.map(p => x(p.i)+','+y(p.value)).join(' ')}
-          <polygon points={x(group[0].i)+',100 '+path+' '+x(group[group.length-1].i)+',100'} fill="url(#{id}-fill)"/>
-          <polyline points={path} fill="none" vector-effect="non-scaling-stroke" stroke="var(--accent)" stroke-linejoin="round" stroke-width="2.5"/>
+          <polygon class="hill-series-area" points={x(group[0].i)+',100 '+path+' '+x(group[group.length-1].i)+',100'} fill="url(#{id}-fill)"/>
+          <polyline class="hill-series-line" points={path} fill="none" vector-effect="non-scaling-stroke" stroke="var(--accent)" stroke-linejoin="round" stroke-width="2.5"/>
         {/each}
       </svg>
       {#each data.groups as group}
         {#each group as p}
           {#if days.length <= 28 || group.length === 1 || p === group[0] || p === group.at(-1)}
-            <i style:left={x(p.i)+'%'} style:top={y(p.value)+'%'}></i>
+            <i class="hill-day-dot" data-i={p.i} style:left={x(p.i)+'%'} style:top={y(p.value)+'%'}></i>
           {/if}
         {/each}
       {/each}
@@ -85,7 +87,15 @@
       </div>
       <input type="range" min="0" max={last} step="1" value={index}
         aria-label="Odaberi dan na grafu" aria-valuetext={dayLabel(day.date,true)+' · '+metrics[metric].name+' · '+valueText}
-        oninput={event => onSelect(days[event.currentTarget.valueAsNumber].date)} />
+        oninput={event => onSelect(days[event.currentTarget.valueAsNumber].date)}
+        onpointerdown={e => { start = {id:e.pointerId,x:e.clientX,y:e.clientY}; }}
+        onpointercancel={() => { start = undefined; }}
+        onpointerup={e => {
+          // A second tap on the already-selected (often latest) day emits no input.
+          if (start?.id === e.pointerId && Math.hypot(e.clientX-start.x,e.clientY-start.y)<10)
+            onSelect(days[e.currentTarget.valueAsNumber].date);
+          start = undefined;
+        }} />
     </div>
     <div class="hill-dates" aria-hidden="true">
       {#each [0,0.25,0.5,0.75,1] as fraction}
@@ -93,6 +103,9 @@
         <span style:left={x(tick)+'%'}>{dayLabel(days[tick].date)}</span>
       {/each}
     </div>
+    {#if connectMissing && data.groups.length > 1}
+      <p class="hill-history-note">Crta povezuje dostupna mjerenja; označeni dani između njih nemaju mjerenje.</p>
+    {/if}
   {/if}
   <div class="hill-chart-footer">
     <span>{#if data.count<days.length}<span class="hill-key">Bez mjerenja · {days.length-data.count}</span>{/if}

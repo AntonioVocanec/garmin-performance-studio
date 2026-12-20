@@ -45,17 +45,16 @@ export function restDisplay(raw:Point[], end:string, length:number, today:string
     const time=last-off*DAY,date=new Date(time).toISOString().slice(0,10);
     const real=byDay.get(date);
     if(real){source=real;if(time>=from)display.push(real);continue;}
-    if(date>=today||!proof.complete.has(date)||proof.train.has(date)){source=undefined;continue;}
+    if(date>=today||!proof.complete.has(date)||proof.train.has(date)||proof.uncertainRunDates?.has(date)){source=undefined;continue;}
     if(source&&time>=from)display.push({date,score:source.score,classification:source.classification,inheritedFrom:source.date});
   }
   return display;
 }
 
-export type TrendStroke = { kind: 'measured' | 'carry'; points: number[] };
+export type TrendStroke = { kind: 'measured' | 'carry' | 'visual-gap'; points: number[] };
 
-// Group edges (not points) so a continuous rest interval has one dash pattern
-// from its visible measured anchor to the next adjacent measured point.
-// Geometry never inserts a synthetic point or connects across an unproved day.
+// Group edges, not points. An unmeasured gap can be drawn only between
+// existing displayed endpoints. This never contributes data or activity IDs.
 export function trendStrokes(rows: readonly Pick<DisplayPoint, 'date' | 'inheritedFrom'>[], daily: boolean): TrendStroke[] {
   const strokes: TrendStroke[] = [];
   let active: TrendStroke | undefined;
@@ -63,12 +62,8 @@ export function trendStrokes(rows: readonly Pick<DisplayPoint, 'date' | 'inherit
     const prev=rows[i-1], next=rows[i];
     const carry=Boolean(prev.inheritedFrom || next.inheritedFrom);
     const adjacent=Date.parse(next.date)-Date.parse(prev.date)===DAY;
-    if (((daily || carry) && !adjacent)
-        || (next.inheritedFrom && next.inheritedFrom!==(prev.inheritedFrom ?? prev.date))) {
-      active=undefined;
-      continue;
-    }
-    const kind=carry ? 'carry' : 'measured';
+    const validCarry=!next.inheritedFrom || next.inheritedFrom===(prev.inheritedFrom ?? prev.date);
+    const kind=(daily || carry) && (!adjacent || !validCarry) ? 'visual-gap' : carry ? 'carry' : 'measured';
     if (!active || active.kind!==kind) {
       active={kind,points:[i-1]};
       strokes.push(active);

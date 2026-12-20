@@ -94,6 +94,19 @@
   <span>{fmt(length(l),0)} m · {clock(l.seconds)}</span>
   {@render values(l)}
 {/snippet}
+{#snippet legend()}
+  <div class="pair names" role="group" aria-label="Trčanja u usporedbi">
+    {#each [a,b] as run,i}
+      <div class="legend-side">
+        <b class="series-id" data-series={i?'B':'A'}>{i?'B':'A'}</b>
+        <div class="legend-title"><time datetime={run.date}>{dateText(run.date)}</time><span>{run.name}</span></div>
+      </div>
+    {/each}
+  </div>
+{/snippet}
+{#snippet reading(p:Point|null,side:'A'|'B')}
+  <div class="split-reading"><b class="series-id" data-series={side}>{side}</b><div>{@render values(p)}</div></div>
+{/snippet}
 <section class="splits" aria-label="Splitovi i struktura">
   <h3>Splitovi &amp; struktura</h3>
   {#if runs.length>2}
@@ -103,15 +116,11 @@
       </select>
     </label>
   {/if}
-  <div class="pair names">
-    {#each [a,b] as r,i}
-      <div><b>{i?'B':'A'} · {dateText(r.date)}</b><span>{r.name}</span></div>
-    {/each}
-  </div>
   <div class="pair tabs">
     <button class="btn" aria-pressed={mode==='laps'} onclick={()=>setMode('laps')}>Dionice</button>
     <button class="btn" aria-pressed={mode==='km'} disabled={!outdoor} onclick={()=>setMode('km')}>Kilometri</button>
   </div>
+  {#if mode!=='km'}{@render legend()}{/if}
   {#if mode==='summary'}
     <p class="quiet">Prikazan je lokalni sažetak. Dionice se učitavaju samo ako ih odabereš.</p>
   {:else if loading}<p role="status">{mode==='km'?'Učitavam spremljene kilometre…':'Učitavam dionice…'}</p>
@@ -148,17 +157,19 @@
       {#if laps[0]&&laps[1]}<p>Strukture se razlikuju. Dionice su prikazane zasebno.</p>{/if}
       {#each laps as rows,i}
         {#if rows}
-          <h4>{i?'B':'A'} · {dateText(runs[i?index:0].date)}</h4>
+          <h4><b class="series-id" data-series={i?'B':'A'}>{i?'B':'A'}</b> {runs[i?index:0].name}</h4>
           {#each rows as l,j}<div class="split"><b>{j+1} · {roles[l.kind]??l.kind}</b>{@render lap(l)}</div>{/each}
         {/if}
       {/each}
     {/if}
   {:else}
-    <p class="quiet">Puni kilometri od starta. Prikazane razlike opisuju mjerenja; isti redni kilometar ne mora biti ista ruta ni faza treninga.</p>
+    <details class="split-help">
+      <summary>O usporedbi kilometara</summary>
+      <p>Uspoređuju se puni kilometri od starta, ne nužno ista ruta ili faza treninga. Prikaz koristi spremljena mjerenja, bez novog dohvata s Garmina.</p>
+    </details>
     {#if differentDistance}
       <p class="quiet distance-note">Trčanja nisu iste duljine. Razlike prikazujemo samo između zajedničkih punih kilometara.</p>
     {/if}
-    <p class="quiet">Prikaz koristi samo spremljena kilometarska mjerenja, bez automatskog Garminova dohvata.</p>
     {#if missing.length}
       <p class="km-archive">Za {missing.length===2?'oba trčanja':'trčanje '+missing[0].label} spremljen je sažetak, ali nema potvrđenih kilometarskih zapisa.</p>
     {/if}
@@ -166,12 +177,13 @@
       <label><input type="checkbox" bind:checked={dynamics}/> Dinamika, snaga i uspon</label>
     {/if}
     {#if differentTasks}
-      <p class="quiet">{splitReasons.task} Razlike u očitanjima nisu zaključak o pulsu pri sličnom tempu.</p>
+      <p class="quiet task-note">Različiti treninzi: iz ovih očitanja ne zaključuj o pulsu pri sličnom tempu.</p>
     {/if}
+    {@render legend()}
     {#each km as row}
       <div class="split">
         <b>{row.km}. km</b>
-        <div class="pair"><div>{@render values(row.first)}</div><div>{@render values(row.second)}</div></div>
+        <div class="pair readings">{@render reading(row.first,'A')}{@render reading(row.second,'B')}</div>
         {#if dynamics}
           {#each extra as metric}
             {#if row.first?.[metric]!=null || row.second?.[metric]!=null}
@@ -208,13 +220,25 @@
   h3{margin:0 0 .8rem}
   .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
   .pair>div,.split{display:grid;gap:.22rem;align-content:start}
-  .pair>div:first-child b,.pair>div:first-child strong{color:var(--cyan)}
-  .pair>div:last-child b,.pair>div:last-child strong{color:#c3abff}
-  .tabs,.names,.totals{margin:.8rem 0}
+  .series-id{display:inline-grid;place-items:center;min-width:1.55em;height:1.55em;border-radius:.42em;font-size:.82rem;font-weight:750;line-height:1;font-variant-numeric:normal}
+  .series-id[data-series="A"]{color:var(--cyan);background:rgba(105,215,239,.1)}
+  .series-id[data-series="B"]{color:#c3abff;background:rgba(195,171,255,.1)}
+  .pair.names{margin:.5rem 0 0;padding:.6rem 0;border-top:1px solid var(--line);align-items:start}
+  .names .legend-side,.readings .split-reading{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:.45rem}
+  .legend-title,.split-reading>div{display:grid;gap:.15rem;min-width:0}
+  .legend-title time{font-weight:650;font-size:.92rem;color:var(--text);line-height:1.25}
+  .legend-title span{font-size:.77rem;line-height:1.25}
+  .split-reading strong{color:var(--text)}
+  .task-note{margin:.6rem 0 .25rem;padding-left:.6rem;border-left:2px solid var(--line)}
+  @media(max-width:370px){.pair{column-gap:.45rem}.names .legend-side,.readings .split-reading{gap:.3rem}}
+  .tabs,.totals{margin:.8rem 0}
   .tabs button{min-width:0;padding:8px 4px;min-height:44px}
   button[aria-pressed=true]{color:var(--mint);border-color:var(--mint);background:#123335}
   select{display:block;width:100%;margin-top:6px;min-height:44px}
-  .split{padding:.75rem 0;border-top:1px solid var(--line);gap:.45rem}
+  .split-help{margin:.35rem 0 .5rem;font-size:.84rem;color:var(--muted)}
+  .split-help summary{cursor:pointer;min-height:44px;align-content:center}
+  .split-help p{margin:.15rem 0 .5rem}
+  .splits .split{grid-template-columns:minmax(0,1fr);padding:.75rem 0;border-top:1px solid var(--line);gap:.45rem}
   span,small{font-size:.875rem;color:var(--muted)}
   small{line-height:1.45}
 </style>

@@ -1,6 +1,7 @@
 import {test, expect, type Page, type Locator} from '@playwright/test'
 import {dashboardPayload,mockDashboardApi} from './fixtures'
 import {readdirSync,readFileSync} from 'node:fs'
+import {mkdir} from 'node:fs/promises'
 import {resolve} from 'node:path'
 
 const day='2026-12-19'
@@ -86,7 +87,8 @@ async function probe(chart:Locator,on:string,root='dist'){
   const pixel=instance.convertToPixel({seriesIndex:1},[on,y??40])
   const frame=host.getBoundingClientRect()
   return {x:frame.left+pixel[0],y:frame.top+pixel[1],measured:typeof y==='number',
-   marks:options.series.reduce((n:number,s:any)=>n+(s.markLine?.data?.length??0),0),count:labels.length}
+   marks:options.series.reduce((n:number,s:any)=>n+(s.markLine?.data?.length??0),0),count:labels.length,
+   continuity:options.series.map((s:any)=>[s.connectNulls,!!s.areaStyle,s.data[i]])}
  },{on,file,member})
 }
 
@@ -108,8 +110,10 @@ for(const width of [320,390,1366])test(`Running Tolerance ${width}: exact measur
   const missing=await probe(chart,gap)
   expect(missing.measured).toBe(false)
   expect(missing.marks).toBe(0)
+  expect(missing.continuity).toEqual([[true,true,null],[true,true,null]])
   await activate(missing.x,missing.y)
   await expect(picker).toBeHidden()
+  await expect(chart).toHaveAttribute('aria-label',/bez zapisa/)
   await chart.focus()
   await page.keyboard.press('Home')
   for(let i=0;i<3;i++)await page.keyboard.press('ArrowRight')
@@ -140,6 +144,10 @@ for(const width of [320,390,1366])test(`Running Tolerance ${width}: exact measur
   await expect(button).toBeVisible()
   expect(await picker.evaluate(e=>e.scrollWidth<=e.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
   expect(await picker.evaluate(e=>getComputedStyle(e).overflowY)).not.toMatch(/auto|scroll/)
+  if(width===390&&process.env.GPS_TOLERANCE_PREVIEW==='1'){
+   await mkdir('tmp/tolerance-link-previews',{recursive:true})
+   await box.locator('.garmin-performance-card').screenshot({path:'tmp/tolerance-link-previews/running-tolerance-activity-chooser.png',animations:'disabled'})
+  }
   await button.click()
   await expect(page).toHaveURL(/#activity-details$/)
   await expect.poll(()=>calls.details).toEqual(['81002'])
@@ -157,7 +165,7 @@ test('keyboard inspection, exact single direct detail, known empty and unconfirm
  await chart.focus()
  await page.keyboard.press('End')
  await expect(chart).toHaveAttribute('aria-label',/Odabrano:.*19.*Akutni impact load/)
- expect(calls.logs).toEqual([day])
+ await expect.poll(()=>calls.logs).toEqual([day]) // Visible Running Tolerance prewarms one local archive.
  await page.keyboard.press('Enter')
  await expect(picker).toContainText('Nema zabilježenih trčanja taj dan')
  await expect(picker.getByRole('button')).toHaveCount(0)
@@ -201,7 +209,66 @@ test('swiping or touching a blank grid spot does not select or navigate',async({
   await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
   await expect(page.locator('.native-tolerance-run-picker')).toBeHidden()
   await expect(page).toHaveURL(/#running-tolerance$/)
-  expect(calls.logs).toEqual([day])
+  expect(calls.logs).toEqual([day]) // A scroll does not select or fetch a second time.
   expect(calls.details).toEqual([])
  }finally{await page.close()}
+})
+
+test('harmony: 10/11 prosinca delayed lookup, same-page repeat and warm reopen never show a stale run',async({page})=>{
+ await page.setViewportSize({width:390,height:900})
+ const reads:string[]=[], picked=['2026-12-10','2026-12-11']
+ await setup(page)
+ let release!:()=>void
+ const gate=new Promise<void>(resolve=>{release=resolve})
+ await page.route('**/api/analytics/training-log?**',async r=>{
+  const on=new URL(r.request().url()).searchParams.get('day')!
+  reads.push(on);await gate
+  await r.fulfill({json:{ok:true,date:on,coverage:Object.fromEntries(picked.map(d=>[d,true])),
+   activities:picked.map((d,i)=>act(88201+i,d,'Sintetičko trčanje '+(10+i))),history:[]}})
+ })
+ await page.goto('/#running-tolerance')
+ const box=page.locator('#running-tolerance'),chart=box.locator('#running-tolerance-chart'),picker=box.locator('.native-tolerance-run-picker')
+ await expect(chart.locator('canvas')).toBeVisible()
+ await box.getByRole('button',{name:'28 dana',exact:true}).click()
+ await expect(chart).toHaveAttribute('aria-label',/28 dana/)
+ async function choose(d:string){await chart.scrollIntoViewIfNeeded();const p=await probe(chart,d);await page.mouse.click(p.x,p.y)}
+ await choose(picked[0])
+ await expect(picker.locator('[role=status]')).toContainText(/Tra[zž]im/i)
+ await choose(picked[1])
+ await expect(picker).toContainText('11. prosinca')
+ await expect(picker.locator('button')).toHaveCount(0)
+ release()
+ await expect(picker.getByRole('button',{name:/trčanje 11/})).toBeVisible()
+ await expect(picker).not.toContainText('trčanje 10')
+ await choose(picked[0]);await expect(picker).toContainText('trčanje 10')
+ await expect(picker).not.toContainText('trčanje 11')
+ await page.evaluate(()=>location.hash='endurance-score');await expect(box).toBeHidden()
+ await page.evaluate(()=>location.hash='running-tolerance');await expect(chart.locator('canvas')).toBeVisible()
+ await choose(picked[1]);await expect(picker).toContainText('trčanje 11')
+ expect(reads).toEqual([day]);await expect(page.locator('#date')).toHaveValue(day)
+ if(process.env.GPS_HARMONY_PREVIEW==='1'){
+  await mkdir('qa-harmony-previews',{recursive:true})
+  await box.locator('.native-performance-trend').screenshot({path:'qa-harmony-previews/tolerance-390.png',animations:'disabled'})
+ }
+})
+
+test('harmony: failed archive is unavailable rather than a false empty and can be retried on the selected day',async({page})=>{
+ await setup(page)
+ let reads=0, restore=false
+ await page.route('**/api/analytics/training-log?**', r=>{
+  const on=new URL(r.request().url()).searchParams.get('day')!
+  reads++
+  return restore?r.fulfill({json:{ok:true,date:on,coverage:{[multiple]:true},activities:[act(88240,multiple,'Povratak zapisa')]}}):
+    r.fulfill({status:503,json:{ok:false}})
+ })
+ await page.goto('/#running-tolerance')
+ const box=page.locator('#running-tolerance'),chart=box.locator('#running-tolerance-chart'),picker=box.locator('.native-tolerance-run-picker')
+ await expect(chart.locator('canvas')).toBeVisible();await chart.scrollIntoViewIfNeeded()
+ const p=await probe(chart,multiple);await page.mouse.click(p.x,p.y)
+ await expect(picker.locator('[role=status]')).toContainText('nije dostupna')
+ const retry=picker.getByRole('button',{name:'Pokušaj ponovno'})
+ await expect(retry).toBeVisible()
+ const before=reads;restore=true;await retry.click()
+ await expect(picker.getByRole('button',{name:/Povratak zapisa/})).toBeVisible()
+ expect(reads).toBe(before+1);await expect(page.locator('#date')).toHaveValue(day)
 })

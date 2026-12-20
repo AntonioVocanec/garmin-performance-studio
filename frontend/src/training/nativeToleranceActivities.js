@@ -33,21 +33,21 @@ export function selectToleranceRuns(log,anchor,day,kind){
   return {runs,confirmed:log.coverage?.[day]===true&&!blocked,blocked}
 }
 
-export function createToleranceRunChooser(host,{read,kind,start,open}){
+export function createToleranceRunChooser(host,{read,kind,start,open,peek}){
   let picked=null, anchor=null, pending=null, payload=null, state='idle'
+  const label=document.createElement('p'),status=document.createElement('p')
+  label.className='native-tolerance-selected';status.className='native-tolerance-run-note'
+  status.setAttribute('role','status');status.setAttribute('aria-atomic','true');host.append(label,status)
   function render(){
     host.hidden=!picked
-    host.replaceChildren()
-    if(!picked)return
-    const label=document.createElement('p')
-    label.className='native-tolerance-selected'
+    while(host.children.length>2)host.lastElementChild.remove()
+    if(!picked){label.textContent='';status.textContent='';return}
     label.textContent='Trčanja · '+dateLabel(picked)
-    const status=document.createElement('p')
-    status.className='native-tolerance-run-note'
-    status.setAttribute('role','status')
-    host.append(label,status)
     if(state==='loading'){status.textContent='Tražim zabilježena trčanja u lokalnoj arhivi.';return}
-    if(state==='error'){status.textContent='Lokalna arhiva trčanja nije dostupna.';return}
+    if(state==='error'){status.textContent='Lokalna arhiva trčanja nije dostupna.';
+      if(peek){const retry=document.createElement('button');retry.type='button';retry.className='native-tolerance-run-action';
+        retry.textContent='Pokušaj ponovno';retry.onclick=()=>pick(picked,anchor);host.append(retry)}
+      return}
     const {runs,confirmed,blocked}=selectToleranceRuns(payload,anchor,picked,kind)
     if(!runs.length){
       status.textContent=blocked?'Arhiva ima zapis, ali poveznica za taj dan nije potvrđena.':
@@ -85,6 +85,7 @@ export function createToleranceRunChooser(host,{read,kind,start,open}){
     if(newAnchor)clear(true)
     picked=day
     anchor=through
+    if(peek){payload=peek(through);if(payload)state='ready'}
     if(payload||pending){render();return}
     const controller=new AbortController()
     pending=controller

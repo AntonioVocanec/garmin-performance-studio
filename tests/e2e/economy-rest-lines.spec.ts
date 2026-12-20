@@ -1,3 +1,4 @@
+import {mkdir} from 'node:fs/promises'
 import {expect,test} from '@playwright/test'
 import {mockDashboardApi} from './fixtures'
 const day='2026-12-19',shift=(n:number)=>new Date(Date.parse(day)+n*86400000).toISOString().slice(0,10)
@@ -49,6 +50,7 @@ for (const width of [390,1366]) for(const chain of [false,true]) test.describe('
    await expect(root.locator('article > .hint').last()).toContainText('zadnju poznatu vrijednost, ne novo mjerenje')
    await expect(root.locator('article > .hint').last()).not.toContainText('Isprekidana linija')
    await expect(root.locator('.stats strong').nth(1)).toContainText(measured.length+' / '+period)
+   await expect(plot.locator('polygon[data-economy-fill=visual-gap]').first()).toBeVisible()
    const drawing=await plot.evaluate((p)=>{
     const coords=Array.from(p.querySelectorAll('i')).map(e=>{
      const node=e as HTMLElement;return [parseFloat(node.style.left),parseFloat(node.style.top)]
@@ -84,4 +86,66 @@ for (const width of [390,1366]) for(const chain of [false,true]) test.describe('
   expect(archive).toBe(1)
   expect(await root.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1)
  })
+})
+
+
+
+
+test('harmony: continuous fill, unknown and recorded-without-estimate do not become measurements or chooser links',async({page})=>{
+ await page.setViewportSize({width:390,height:900})
+ await page.clock.setFixedTime(new Date(day+'T11:00:00Z'))
+ await mockDashboardApi(page)
+ let reads=0
+ const real=[shift(-6),shift(-4),shift(-1),day],rest=shift(-5),uncertain=shift(-3)
+ await page.route('**/api/garmin-profile**',r=>r.fulfill({json:{ok:true,data:{date:day,runningEconomy:{history:real.map(d=>({date:d,score:201,classification:'TRAINED'}))}}}}))
+ await page.route('**/api/analytics/training-log?**',r=>{
+  reads++;return r.fulfill({json:{ok:true,date:day,coverage:Object.fromEntries([...real,rest,uncertain].map(d=>[d,true])),
+   activities:[{id:'84509',type:'trail_running',name:'Test – isti rezultat',date:real[1],isRun:true},
+    {id:'84510',type:'indoor_cycling',name:'Ne otvaraj bicikl',date:real[1],isRun:false},
+    {id:'84511',type:'unclassified',name:'Nejasna aktivnost',date:uncertain,isRun:false}]}})
+ })
+ await page.goto('/#running-economy')
+ const root=page.locator('#running-economy-root'),plot=root.locator('.plot'),picker=root.locator('[data-chart-day-activities]')
+ await expect(plot.locator('i')).toHaveCount(5)
+ await expect(plot.locator('polygon[data-economy-fill=carry]')).toHaveCount(1)
+ await expect(plot.locator('polygon[data-economy-fill=measured]')).toHaveCount(1)
+ const bridge=plot.locator('polygon[data-economy-fill=visual-gap]')
+ await expect(bridge).toHaveCount(1)
+ const xs=await bridge.evaluate(p=>p.getAttribute('points')!.split(/\s+/).map(v=>Number(v.split(',')[0])))
+ expect(Math.min(...xs)).toBeCloseTo(100/3)
+ expect(Math.max(...xs)).toBeCloseTo(500/6)
+ await expect(plot.locator('polyline.visual-gap-line')).toHaveCSS('stroke-dasharray','none')
+ await plot.press('Home');await plot.press('ArrowRight')
+ await expect(picker).toBeHidden()
+ await plot.press('ArrowRight')
+ await expect(picker.getByRole('button',{name:/isti rezultat/})).toBeVisible()
+ await expect(picker).not.toContainText('bicikl')
+ // There is no estimate on either day of the visual bridge, even though
+ // the archive contains a recorded activity on the first one.
+ for(const offset of [3,4]){
+  const bounds=await plot.boundingBox()
+  if(!bounds)throw Error('Missing economy plot')
+  await plot.click({position:{x:bounds.width*offset/6,y:bounds.height/2}})
+  await expect(root.locator('.headline')).toContainText('Bez Garminove procjene')
+  await expect(root.locator('.headline strong')).toHaveText('Bez Garminove procjene')
+  await expect(root.locator('.headline time')).toHaveAttribute('datetime',shift(offset-6))
+  await expect(plot).toHaveAttribute('aria-valuetext',/bez Garminove procjene/)
+  await expect(picker).toBeHidden()
+ }
+ // Inspect the earlier measured endpoint again.
+ await plot.press('ArrowLeft')
+ await expect(picker.getByRole('button',{name:/isti rezultat/})).toBeVisible()
+ if(process.env.GPS_HARMONY_PREVIEW==='1'){
+  await mkdir('qa-harmony-previews',{recursive:true})
+  const frame=plot.locator('..')
+  const outside=await root.evaluateHandle(el=>Array.from(document.querySelectorAll('body *')).filter(n=>!el.contains(n)&&!n.contains(el)&&['sticky','fixed'].includes(getComputedStyle(n).position)))
+  await outside.evaluate(nodes=>nodes.forEach(n=>n.setAttribute('data-harmony-proof-hide','')))
+  const style='[data-harmony-proof-hide]{visibility:hidden!important}'
+  try{
+    await frame.screenshot({path:'qa-harmony-previews/economy-390.png',animations:'disabled',style})
+    await picker.screenshot({path:'qa-harmony-previews/economy-izbor-390.png',animations:'disabled',style})
+  }finally{await outside.evaluate(nodes=>nodes.forEach(n=>n.removeAttribute('data-harmony-proof-hide')));await outside.dispose()}
+ }
+ await plot.press('ArrowLeft');await expect(picker).toBeHidden()
+ expect(reads).toBe(1);await expect(page.locator('#date')).toHaveValue(day)
 })

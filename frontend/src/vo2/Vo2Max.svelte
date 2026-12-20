@@ -1,8 +1,13 @@
 <script lang="ts">
   import Terrain from './Terrain.svelte';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import {dashboardSnapshot} from '../lib/analyticsApi';
+  import {peekChartArchive} from '../training/chartDayArchive.js';
+  import Ratings from './Ratings.svelte';
+  import {actualRating, neutral} from './ratings';
+  import {createChartDayActivities} from '../training/chartDayActivities.js';
   import { zagrebToday } from '../lib/api';
-  import { cachedEconomyRest, type RestEvidence } from '../economy/restTrend';
+  import { cachedEconomyRest, rememberEconomyRest, type RestEvidence } from '../economy/restTrend';
   import { confirmedRestBridge } from './restBridges';
   import { summarize, number, label, headline, ageLabel, type Snapshot } from './series';
 
@@ -11,10 +16,23 @@
   } = $props();
   let length = $state(7);
   $effect(()=>{if(status==='ready' && length===365 && !snapshot.yearArchiveAvailable)length=7;});
+  // Same scoped dashboard publication the parent tool already consumes. No identity fetch or local storage.
+  let profile=$state.raw<unknown>(null);
+  $effect(()=>{
+    const anchor=snapshot.windowEnd;
+    function consume(payload:unknown){
+      const p=payload as {ok?:boolean,date?:string,normalized?:{vo2RatingProfile?:unknown}}|null;
+      profile=p?.ok===true&&p.date===anchor?p.normalized?.vo2RatingProfile??null:null;
+    }
+    consume(dashboardSnapshot);
+    const update=(e:Event)=>consume((e as CustomEvent).detail);
+    window.addEventListener('analytics:dashboard',update);
+    return ()=>window.removeEventListener('analytics:dashboard',update);
+  });
   let proof = $state.raw<RestEvidence|null>(null);
   $effect(()=>{
     const day=snapshot.windowEnd;
-    proof=cachedEconomyRest(day)??null;
+    proof=cachedEconomyRest(day)??rememberEconomyRest(peekChartArchive(day),day)??null;
     // The existing archive request can finish after the user has entered VO2.
     // These bridges never start a request or cache activity rows themselves.
     const published=(event:Event)=>{
@@ -34,10 +52,35 @@
   let current = $derived(s.days.find(d=>d.date===picked) ?? s.last ?? s.days[length-1]);
   async function showDay(date:string) {
     table=false;
-    picked=date;
+    choose(date);
     await tick();
     slider?.focus();
   }
+  let host=$state<HTMLElement>();
+  let explicit=$state<{anchor:string,day:string}|null>(null);
+  function choose(date:string){ picked=date; explicit={anchor:snapshot.windowEnd,day:date}; }
+  $effect(()=>{
+    const el=host;
+    if(!el)return;
+    const picker=createChartDayActivities(el,{mode:'running'});
+    return $effect.root(()=>{
+      $effect(()=>{
+        const sel=explicit, anchor=snapshot.windowEnd;
+        if(!table && status==='ready' && sel?.anchor===anchor && current.date===sel.day && current.value!==null){
+          const day=current.date;
+          untrack(()=>{void picker.select({anchor,day,measured:true}).then(()=>{
+            if(snapshot.windowEnd===anchor&&explicit?.day===day){
+              const evidence=rememberEconomyRest(peekChartArchive(anchor),anchor);
+              if(evidence)proof=evidence;
+            }
+          })});
+        }else untrack(()=>picker.reset());
+      });
+      return ()=>picker.destroy();
+    });
+  });
+  const selectedRating=$derived(actualRating(profile,current.date,current.value));
+  const stroke=$derived(selectedRating?.tone??neutral);
   let prev = $derived(s.points.filter(p => p.index < current.index).at(-1));
   let next = $derived(s.points.find(p => p.index > current.index));
   let bottom = $derived(Math.floor((s.low?.value ?? 0) * 2 - 0.1) / 2);
@@ -46,7 +89,17 @@
   function y(v:number) { return 100 - 100 * (v-bottom) / span; }
   let width = $state(600);
   let ticks = $derived(width < 450 ? 2 : 4);
-  function range(n:number) { length = n; picked = null; }
+  function range(n:number) { length = n; picked = null; explicit=null; }
+  let edges=$derived.by(()=>{
+    const out=[];
+    const today=zagrebToday();
+    for(let i=1;i<s.points.length;i++){
+      const before=s.points[i-1],p=s.points[i], adjacent=p.index===before.index+1;
+      const join=adjacent?'adjacent':confirmedRestBridge(s.days,before.index,p.index,snapshot.windowEnd,today,proof)?'confirmed-rest':'visual-gap';
+      out.push({before,p,join,tone:actualRating(profile,p.date,p.value)?.tone??neutral});
+    }
+    return out;
+  });
 </script>
 
 <section class="vo" aria-label="VO₂ Max za trčanje">
@@ -88,7 +141,7 @@
     <div class="vo-layout">
       <article>
         <div class="vo-top">
-          <div class="vo-legend"><i></i> Procjena <span>ml/kg/min</span></div>
+          <div class="vo-legend"><i style:background={stroke}></i> Procjena <span>ml/kg/min{selectedRating?' · odabir: '+selectedRating.label:''}</span></div>
           <button onclick={()=>table=!table}>{table ? 'Prikaži graf' : 'Svi dani'}</button>
         </div>
         {#if table}
@@ -112,38 +165,38 @@
                 <span class="vo-tick" style:left={x(day.index)+'%'}>{label(day.date,true)}</span>
               {/each}
               <svg width="100%" height="100%" class="vo-data">
-                {#each s.points as p,i}
-                  {@const before=s.points[i-1]}
-                  {#if before && (length!==365 || p.index-before.index===1)}
-                    {@const gap=p.index-before.index>1}
-                    {@const rest=gap&&confirmedRestBridge(s.days,before.index,p.index,snapshot.windowEnd,zagrebToday(),proof)}
-                    <line x1={x(before.index)+'%'} y1={y(before.value)+'%'} x2={x(p.index)+'%'} y2={y(p.value)+'%'}
-                      data-join={rest?'confirmed-rest':gap?'unconfirmed':'adjacent'}
-                      stroke="#65deca" stroke-width="2" stroke-dasharray={gap&&!rest?'3 5':'none'}/>
-                  {/if}
-                  <circle cx={x(p.index)+'%'} cy={y(p.value)+'%'} r={length===90?2.6:4} fill="#82f7db"/>
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">
+                  {#each edges as edge}
+                    <polygon data-vo-area={edge.join} fill={edge.tone} fill-opacity=".15"
+                      points={x(edge.before.index)+',100 '+x(edge.before.index)+','+y(edge.before.value)+' '+x(edge.p.index)+','+y(edge.p.value)+' '+x(edge.p.index)+',100'}/>
+                  {/each}
+                </svg>
+                {#each edges as edge}
+                  <line data-join={edge.join} x1={x(edge.before.index)+'%'} y1={y(edge.before.value)+'%'}
+                    x2={x(edge.p.index)+'%'} y2={y(edge.p.value)+'%'} stroke={edge.tone} stroke-width="2" stroke-linecap="round"/>
+                {/each}
+                {#each s.points as p}
+                  <circle data-observed={p.date} cx={x(p.index)+'%'} cy={y(p.value)+'%'} r={length>=90?2.6:4}
+                    fill={actualRating(profile,p.date,p.value)?.tone??neutral}/>
                 {/each}
                 <line x1={x(current.index)+'%'} x2={x(current.index)+'%'} y2="100%" stroke="#ffd19e"/>
                 {#if current.value!==null}
-                  <circle cx={x(current.index)+'%'} cy={y(current.value)+'%'} r="6" fill="#ffca91" stroke="#132830" stroke-width="2"/>
+                  <circle cx={x(current.index)+'%'} cy={y(current.value)+'%'} r="5.5" fill={stroke} stroke="#fff1d2" stroke-width="2"/>
                 {/if}
               </svg>
             </div>
             <input type="range" min="0" max={length-1} bind:this={slider} value={current.index} aria-label="Odaberi dan na grafu"
-              aria-valuetext={label(current.date)+' '+(current.value===null?'bez zapisa':number(current.value)+' ml/kg/min')}
-              oninput={e=>picked=s.days[e.currentTarget.valueAsNumber].date}/>
+              aria-valuetext={label(current.date)+' '+(current.value===null?'bez zapisa':number(current.value)+' ml/kg/min'+(selectedRating?', '+selectedRating.label:''))}
+              oninput={e=>choose(s.days[e.currentTarget.valueAsNumber].date)} onclick={e=>choose(s.days[e.currentTarget.valueAsNumber].date)} onkeydown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose(current.date);}}}/>
           </div>
           <div class="vo-selector">
-            <button aria-label="Prethodni zapis" disabled={!prev} onclick={()=>picked=prev!.date}>‹</button>
-            <div aria-live="polite">{label(current.date)} <strong>{current.value===null?'Bez zapisa':number(current.value)}</strong></div>
-            <button aria-label="Sljedeći zapis" disabled={!next} onclick={()=>picked=next!.date}>›</button>
+            <button aria-label="Prethodni zapis" disabled={!prev} onclick={()=>choose(prev!.date)}>‹</button>
+            <div aria-live="polite">{label(current.date)} <strong style:color={selectedRating?.tone??undefined}>{current.value===null?'Bez zapisa':number(current.value)}</strong></div>
+            <button aria-label="Sljedeći zapis" disabled={!next} onclick={()=>choose(next!.date)}>›</button>
           </div>
+          <div class="vo-day-activities" bind:this={host}></div>
           <div class="vo-hint">
-            {#if length===365}
-              <small>Dani bez Garminove procjene ostaju prazni.</small>
-            {:else}
-              <small>Puna crta može spojiti potvrđene dane bez trčanja. Isprekidana označava prazninu bez potvrde odmora.</small>
-            {/if}
+            <small>Točka označava Garminov zapis. Puna crta i ispuna povezuju postojeće zapise. Dionica bez točke nije novo mjerenje.</small>
             <button onclick={()=>showDay(s.last!.date)}>Na zadnji zapis</button></div>
         {/if}
       </article>
@@ -180,6 +233,7 @@
       {:else}Nema dostupnih podataka za usporedbu.{/if}
     </article>
   {/if}
+  {#key snapshot.windowEnd}<Ratings value={head.last?.value??null} date={head.last?.date??snapshot.windowEnd} {profile}/>{/key}
   {/if}
   <details>
     <summary>Kako Garmin procjenjuje VO₂ Max?</summary>
