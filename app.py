@@ -584,6 +584,27 @@ def get_training_readiness(request: Request, response: Response, force: bool = F
     return request.app.state.readiness.read(force)
 
 
+@app.get("/api/analytics/hill-history", tags=["analytics"])
+def dated_hill_history(day: date, response: Response, request: Request):
+    from studio_analytics import hill_dated_archive as hill, vo2_dated_archive as vo2
+    if not 1900 <= day.year <= 2199 or day > core.iso_today():
+        raise HTTPException(422, "Odaberi ispravan datum.")
+    response.headers["Cache-Control"] = "private, no-store"
+    active=getattr(getattr(request.app.state, "hill", None), "data", None)
+    if not vo2.account_ok(vo2.private_destination().parent,core.ARCHIVE_PATH,active):
+        raise HTTPException(503, "Lokalna arhiva nije dostupna za odabrani profil.",
+                            headers={"Cache-Control": "private, no-store"})
+    try:
+        try:
+            oxygen = vo2.read_window(vo2.private_destination(), str(day), 365, today=str(core.iso_today()))["history"]
+        except (OSError, ValueError):
+            oxygen = []  # Independent series. No value invented if VO2 archive is missing.
+        return hill.read_window(hill.private_destination(), str(day), oxygen)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, "Lokalna arhiva za Hill Score nije dostupna.",
+                            headers={"Cache-Control": "private, no-store"}) from exc
+
+
 @app.get("/api/analytics/hill-score", tags=["analytics"])
 def get_hill_score(request: Request, response: Response, force: bool = False):
     response.headers["Cache-Control"] = "private, no-store"
