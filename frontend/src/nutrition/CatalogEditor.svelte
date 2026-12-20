@@ -1,4 +1,5 @@
 <script lang="ts">
+ import PieceDeclarationInput from './PieceDeclarationInput.svelte';
  import {canCheckUsda,composition,duplicateIndex,missingFields,relations} from '../lib/foodQuality';
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import { onMount, onDestroy, tick, untrack } from 'svelte';
@@ -129,6 +130,25 @@
  const labelIcon=$derived(scannedLabel ? (useScannedIcon ? scannedLabel.labelIcon : undefined) : food?.nutritionData?.labelIcon);
  const previewIcon=$derived(foodIcon(name,$foodOverrides,labelIcon));
  let foodNameInput=$state<HTMLInputElement>();
+ let displayBasis=$state<'100g'|'piece'>('100g'), confirmedMass=$state(''), massDraft=$state('');
+ const pieceFood=$derived(food?.unit==='piece' && (food.nutritionData?.basis??'100g')==='100g');
+ const pieceMass=$derived(String(food?.gramsPerUnit || confirmedMass || ''));
+ const byPiece=$derived(pieceFood && !!pieceMass && displayBasis==='piece' && !scannedLabel);
+ const preferenceKey=(id:string)=>'studio.nutrition.label-basis.v1.'+id;
+ $effect(()=>{
+  const id=food?.id;
+  confirmedMass='';massDraft='';displayBasis='100g';
+  if(id && food?.unit==='piece' && food.gramsPerUnit){
+   try{if(localStorage.getItem(preferenceKey(id))==='piece')displayBasis='piece'}catch{}
+  }
+ });
+ function switchBasis(e:Event){
+   const select=e.currentTarget as HTMLSelectElement;
+   const bad=select.form?.querySelector<HTMLInputElement>('input[aria-invalid="true"]:invalid');
+   if(bad){select.value=displayBasis;bad.reportValidity();return}
+   displayBasis=select.value==='piece'?'piece':'100g';
+ }
+
  function scannedValue(value:number|null|undefined){
    if(value==null)return '';
    const rounded=Number(value.toFixed(3));
@@ -388,7 +408,7 @@
    const path=food?`/foods/${food.id}`:barcode?`/barcodes/${barcode.code}`:allowDuplicate?'/foods?allowDuplicate=true':'/foods';
    // The versioned food API expects inventory fields even for a declaration-only edit.
    const inventory=food
-     ? {unit:food.unit,gramsPerUnit:food.gramsPerUnit,minimumQuantity:food.minimumQuantity}
+     ? {unit:food.unit,gramsPerUnit:food.gramsPerUnit || confirmedMass || null,minimumQuantity:food.minimumQuantity}
      : {unit:basis==='100ml'?'ml':unit,gramsPerUnit:grams||null,minimumQuantity:minimum};
    savedFood=await nutritionApi<Food>(path,food?'PATCH':'POST',{
      name,state:foodState,...inventory,
@@ -419,6 +439,7 @@
    });
    if(!destroyed)await onRecipeSaved?.(saved,selectedDate===recipeLogDate&&e.submitter?.getAttribute('value')==='log');
  }
+ if(food && pieceFood && savedFood){try{localStorage.setItem(preferenceKey(food.id),displayBasis)}catch{}}
  if(destroyed)return;
  if(mode==='food')await onchange?.(savedFood);
  if(!recipe&&!food){name='';author='';aiReviewNotes='';website='';iconId=null;ingredients=[];steps='';portions='1';minutes='';method='other';category='lunch';tags=''}
@@ -451,7 +472,7 @@
  {#each micros as micro,i}
    <div class="nutrition-ingredient">
      <label>Naziv mikronutrijenta<input required bind:value={micro.name}/></label>
-     <label>Vrijednost<input required inputmode="decimal" bind:value={micro.value}/></label>
+     <label>Vrijednost{#if byPiece}<PieceDeclarationInput base={micro.value} mass={pieceMass} label={'Vrijednost po komadu: '+micro.name} required change={v=>micro.value=v}/>{:else}<input required inputmode="decimal" bind:value={micro.value}/>{/if}</label>
      <label>Jedinica<select bind:value={micro.unit}><option>mg</option><option value="ug">{food?'µg':'ug'}</option><option>g</option><option>IU</option></select></label>
      <button type="button" class="btn" onclick={()=>micros=micros.filter((_,j)=>i!==j)}>Ukloni</button>
    </div>
@@ -573,9 +594,20 @@
    </div>
    {#if food.nutritionData?.acceptedReference}<p class="quiet">Promjenom izvora, naziva, osnovice ili makronutrijenata može prestati vrijediti prihvaćena usporedna dopuna. Provjeri je nakon spremanja.</p>{/if}
    <section aria-labelledby={editorId+'-values'}>
+     {#if pieceFood && !scannedLabel}
+       <label>Prikaz i unos deklaracije
+        <select value={displayBasis} onchange={switchBasis}><option value="100g">Na 100 g</option><option value="piece" disabled={!pieceMass}>Po komadu</option></select>
+       </label>
+       {#if pieceMass}
+        <p class="quiet">1 komad = {fmt(pieceMass,3)} g. Zaliha ostaje u komadima, a stari unosi ostaju isti.</p>
+       {:else}
+        <label>Masa jednog komada (g)<input inputmode="decimal" bind:value={massDraft}/></label>
+        <button type="button" class="btn" disabled={!validAmount(massDraft)} onclick={()=>{confirmedMass=massDraft.trim().replace(',','.');displayBasis='piece'}}>Potvrdi masu za izračun</button>
+       {/if}
+     {/if}
      <div class="values-heading">
        <h4 id={editorId+'-values'}>Nutritivne vrijednosti</h4>
-       <span>Na {basisLabel}</span>
+       <span>{byPiece?'Po komadu':'Na '+basisLabel}</span>
      </div>
      {#if !scannedLabel}
        {#each relations(nutrients,verifiedCarbs?'total_including_fiber':carbDefinition) as issue}
@@ -588,9 +620,11 @@
          <label class="value" data-key={key}>
            <span>{label}</span>
            <span class="amount">
-             <input aria-label={title+' na '+basisLabel} aria-invalid={conflicts.some(([part])=>part===key)} inputmode="decimal" bind:value={nutrients[key]}
+             {#if byPiece}
+             <PieceDeclarationInput base={nutrients[key]} mass={pieceMass} label={title+' po komadu'} change={v=>{nutrients[key]=v;nutrientEdited(key)}}/>
+             {:else}<input aria-label={title+' na '+basisLabel} aria-invalid={conflicts.some(([part])=>part===key)} inputmode="decimal" bind:value={nutrients[key]}
                oninput={()=>nutrientEdited(key)} placeholder="—"/>
-             <span aria-hidden="true">{suffix}</span>
+             {/if}<span aria-hidden="true">{suffix}</span>
            </span>
          </label>
        {/each}
