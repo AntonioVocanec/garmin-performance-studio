@@ -4685,6 +4685,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
     })
     trends = daily_trends(results, sleep)
     from studio_analytics.overview_archive import profile_scope
+    from studio_analytics.vo2_rating_reference import rating_profile
     from studio_analytics.recovery import contributions, dated_inputs
     heart_date = str(target) if record_for_date(results.get("heartRate", {}).get("data", {}), str(target)) else None
     contribution_sleep, contribution_recovery = dated_inputs(target, sleep, normalized_recovery, trends, heart_date)
@@ -4717,6 +4718,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "activity": activities[0] if activities else {},
             "activities": activities[:12],
             "overviewScope": profile_scope(results.get("profile", {}), ARCHIVE_PATH),
+            "vo2RatingProfile": rating_profile(results.get("profile"), results.get("fitnessAge"), target),
             "overviewSweat": overview_sweat(results, target),
             "overviewBatteryHistory": overview_battery_history(results, target),
             "activitiesOnDate": [item for item in activities if str(item["date"])[:10] == target.isoformat()],
