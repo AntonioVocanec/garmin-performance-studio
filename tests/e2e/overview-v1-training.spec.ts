@@ -91,7 +91,7 @@ test('V1 calendar ranges, keyboard paging and day navigation keep the date until
   await expect(tiles).toHaveCount(7);
   await expect(tiles.first()).toHaveAttribute('data-date','2026-12-07');
   await expect(tiles.nth(4)).toHaveAttribute('aria-current','date');
-  await expect(tiles.nth(4)).toHaveAccessibleName(/Provjeri/);
+  await expect(tiles.nth(4)).toHaveAccessibleDescription(/Provjeri/);
   await page.locator('[data-wk-info]').click();
   await expect(page.locator(dialog)).toContainText('Preostalo');
   await page.keyboard.press('Escape');
@@ -111,6 +111,7 @@ test('V1 calendar ranges, keyboard paging and day navigation keep the date until
   await expect(tiles.first()).toHaveAttribute('data-date',tomorrow);
   await expect(tiles.last()).toHaveAttribute('data-date','2026-12-18');
   await expect(page.locator('.wk-stats dd')).toHaveText(['13 km','—','13 km','0 / 2','—']);
+  await expect(page.locator('[data-v13-totals]')).toHaveText(/Povezano\s*\u00b7\s*\u2014\s+Izvan veze\s*\u00b7\s*\u2014\s+Preostali termini\s*\u00b7\s*13 km/);
   await tiles.last().click();
   await expect(page.locator(dialog)).toContainText('16 °C');
   await expect(page.locator(dialog)).not.toContainText('Mjerenja dana');
@@ -241,5 +242,5 @@ test('V1.1 • a lost acknowledgement can be checked without repeating the decis
 test('a past review does not hide remaining scheduled kilometres',async({page})=>{
   await setup(page);
   await expect(page.locator('[data-v13-totals]')).toContainText('Preostali termini · 8 km');
-  await expect(page.locator('[data-wk-day]').nth(4)).toHaveAccessibleName(/Provjeri/);
+  await expect(page.locator('[data-wk-day]').nth(4)).toHaveAccessibleDescription(/Provjeri/);
 });

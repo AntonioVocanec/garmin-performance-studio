@@ -1,9 +1,10 @@
 <script lang="ts">
  import PieceQuantityHint from './PieceQuantityHint.svelte';
  import {declarationBasisPreference,knownPieceMass,weighedPieceQuantity,piecesToGramInput} from '../lib/pieceQuantity';
+ import MatvaretabellenCredit from './MatvaretabellenCredit.svelte';
  import PieceDeclarationInput from './PieceDeclarationInput.svelte';
  import {canCheckUsda,composition,duplicateIndex,missingFields,relations} from '../lib/foodQuality';
- import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
+ import {captureOnBackground,takeCheckpoint,checkpointTab} from '../lib/tabResume';
  import { onMount, onDestroy, tick, untrack } from 'svelte';
  import {foodEnergyForQuantity, foodStockLabel, matchingFoods} from '../lib/foodSearch';
  import {foodIcon,foodOverrides} from './foodIcons';
@@ -15,15 +16,15 @@
  import RecipeIngredientPicker from './RecipeIngredientPicker.svelte';
  import RecipeIconPicker from './RecipeIconPicker.svelte';
  import RecipePortionSummary from './RecipePortionSummary.svelte';
- import UsdaFoodPicker from './UsdaFoodPicker.svelte';
+ import FoodSearchPicker from './UsdaFoodPicker.svelte';
  import {DashboardApiError} from '../lib/api';
- import {nutritionApi,fmt,mealLabels,type Food,type Recipe,type UsdaDraft,type BarcodeProduct,type ScannedNutritionLabel,type AiRecipeDraft,type AiRecipeIngredient,type AiSubstitutionRecipe,type AiSubstitutionOption,recipeMethodLabels,substitutionMinutes,substitutionSteps,recipeIngredientName} from '../lib/nutritionApi';
+ import {nutritionApi,fmt,mealLabels,type Food,type Recipe,type FoodSearchDraft,type UsdaDraft,foodDraftName,type BarcodeProduct,type ScannedNutritionLabel,type AiRecipeDraft,type AiRecipeIngredient,type AiSubstitutionRecipe,type AiSubstitutionOption,recipeMethodLabels,substitutionMinutes,substitutionSteps,recipeIngredientName} from '../lib/nutritionApi';
  let {mode,foods,onchange,startPhoto=false,recipe=null,recipeDraft=null,food=null,showLookup=false,initialName='',initialDraft=null,savedLabel='Spremi',suggestSimilar=false,stock=null,saving=$bindable(false),onexisting,onrefresh,barcode=null,onRecipeSaved,onIngredientPicker,onIngredientReceipt,recipeLogDate,categories=mealLabels}:{
    startPhoto?:boolean;mode:'food'|'recipe';foods:Food[];onchange?:(savedFood?:Food)=>Promise<void>;recipe?:Recipe|null;recipeDraft?:AiRecipeDraft|null;food?:Food|null;
-   showLookup?:boolean;initialName?:string;initialDraft?:UsdaDraft|null;savedLabel?:string;suggestSimilar?:boolean;stock?:Map<string,number>|null;
+   showLookup?:boolean;initialName?:string;initialDraft?:FoodSearchDraft|null;savedLabel?:string;suggestSimilar?:boolean;stock?:Map<string,number>|null;
    saving?:boolean;onexisting?:(f:Food)=>void;onrefresh?:()=>Promise<void>;barcode?:{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null;
    onRecipeSaved?:(saved:Recipe,log:boolean)=>Promise<void>;
-   onIngredientPicker?:(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft?:UsdaDraft)=>void;
+   onIngredientPicker?:(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft?:FoodSearchDraft)=>void;
    onIngredientReceipt?:(food:Food)=>void;
    recipeLogDate?:string;categories?:Record<string,string>;
  }=$props();
@@ -39,9 +40,10 @@
  let nutrients=$state<Record<string,string>>(labelFields());
  let author=$state(''),website=$state(''),iconId=$state<string|null>(null),aiReviewNotes=$state('');
  let portions=$state('1'),minutes=$state(''),method=$state('other'),category=$state('lunch'),steps=$state('');
- type IngredientRow=Recipe['ingredients'][number]&{proposal?:AiRecipeIngredient;substituted?:boolean;gramsInput?:string};
+ type IngredientRow=Recipe['ingredients'][number]&{proposal?:AiRecipeIngredient;substituted?:boolean;gramsInput?:string;expectedFoodVersion?:number};
  let ingredients=$state<IngredientRow[]>([]);let error=$state('');
- const linkedIngredients=$derived(ingredients.filter(item=>item.foodId).map(({foodId,quantity,optional,nameEn,nameHr,proposal,quantityInputUnit,gramsInput})=>({
+ const linkedIngredients=$derived(ingredients.filter(item=>item.foodId).map(({foodId,quantity,optional,nameEn,nameHr,proposal,quantityInputUnit,gramsInput,expectedFoodVersion})=>({
+   ...(reviewRecipe && expectedFoodVersion!==undefined?{expectedFoodVersion}:{}),
    foodId,quantity:quantity.trim().replace(',','.'),optional,nameEn:proposal?.searchName??nameEn,nameHr:proposal?.name??nameHr,
    ...((quantityInputUnit==='g'||gramsInput!==undefined)?{quantityInputUnit:'g' as const}:{})
  })));
@@ -53,7 +55,10 @@
  let portionInput=$state<HTMLInputElement>();
  let portionDialogOpen=$state(false),draftPortions=$state('1');
  const validAmount=(value:string)=>/^\d+(?:[.,]\d{1,3})?$/.test(value.trim())&&numericQuantity(value)>0&&numericQuantity(value)<1e9;
- async function openPortions(){
+ async function openPortions(event:MouseEvent){
+   // Let the native dialog remember its actual launcher, including on WebKit
+   // where a primary click does not itself focus a button. No focus on close.
+   if(event.currentTarget instanceof HTMLButtonElement)event.currentTarget.focus({preventScroll:true});
    draftPortions=portions;
    portionDialogOpen=true;
    portionDialog?.showModal();
@@ -119,12 +124,12 @@
    const names=recipe&&previous.substituted ? {} : {
      nameEn:previous.proposal?.searchName??previous.nameEn,nameHr:previous.proposal?.name??previous.nameHr
    };
-   ingredients[index]={foodId:food.id,quantity,gramsInput,optional:previous.optional,substituted:previous.substituted,...names};
+   ingredients[index]={foodId:food.id,quantity,gramsInput,expectedFoodVersion:food.version,optional:previous.optional,substituted:previous.substituted,...names};
    if(keepUndo&&substitutionUndo)substitutionUndo.after=JSON.stringify([ingredients,steps]);
    error='';
  }
  function addIngredient(food:Food,quantity:string,gramsInput?:string){
-   ingredients=[...ingredients,{foodId:food.id,quantity,gramsInput,optional:false}];
+   ingredients=[...ingredients,{foodId:food.id,quantity,gramsInput,expectedFoodVersion:food.version,optional:false}];
    error='';
  }
  let carbDefinition=$state('unknown'),energyMethod=$state('declared');
@@ -240,7 +245,7 @@
    energyMethod=product&&product.nutrients.kcal==null?'unknown':'declared';
  });
  $effect(()=>{carbDefinition=food?.nutritionData?.carbDefinition??'unknown';energyMethod=food?.nutritionData?.energyMethod??'declared'});
- let draft=$state<UsdaDraft|null>(null),allowDuplicate=$state(false),selectingUsda=$state(false);
+ let draft=$state<FoodSearchDraft|null>(null),allowDuplicate=$state(false),selectingUsda=$state(false);
  const expected=$derived(food||scannedLabel ? basis : draft||(!barcode&&(micros.length||Object.values(nutrients).some(Boolean)))?'100g':barcodeBasis||'');
  let automaticName='';
  const verifiedCarbs=$derived.by(()=>{
@@ -254,7 +259,8 @@
    return item?.carbEvidence;
  });
  const provenance=$derived(scannedLabel?undefined:draft?.nutritionData ?? food?.nutritionData);
- const matches=$derived(draft && !scannedLabel ? foods.filter(f=>f.sourceId===draft?.sourceId && f.source?.startsWith('USDA FoodData Central')) : []);
+ const matches=$derived(draft && !scannedLabel ? foods.filter(f=>f.sourceId===draft?.sourceId && (draft?.nutritionData.matvaretabellen
+   ? !!f.nutritionData?.matvaretabellen : !!f.nutritionData?.usda || f.source?.startsWith('USDA FoodData Central'))) : []);
  const similar=$derived.by(()=>{
    if(!suggestSimilar||food||name.trim().length<3)return [];
    const options=new Map<string,Food>();
@@ -263,7 +269,7 @@
      if(initialName.length>=3){
        for(const candidate of matchingFoods(foods,initialName,stock))options.set(candidate.id,candidate);
      }
-     for(const candidate of matchingFoods(foods,draft.nutritionData.usda.description,stock))options.set(candidate.id,candidate);
+     for(const candidate of matchingFoods(foods,foodDraftName(draft),stock))options.set(candidate.id,candidate);
    }
    return [...options.values()].filter(candidate=>!matches.some(match=>match.id===candidate.id)).slice(0,5);
  });
@@ -332,24 +338,32 @@
   automaticName=value;
   name=value;
  }
- function applyDraft(next:UsdaDraft){
+ // Compare the editable declaration as it was when the user requested a preview.
+ // An intentional new selection may replace old fields, but never edits made while waiting.
+ function draftRevision(){
+   return JSON.stringify([name,source,foodState,unit,grams,minimum,allergens,tags,known,
+     nutrients,micros,carbDefinition,energyMethod,allowDuplicate]);
+ }
+ function applyDraft(next:FoodSearchDraft){
   const previous=draft;
-  if(!name.trim()||name===automaticName)setUsdaName(next.nutritionData.usda.description.slice(0,150));
-  if(previous&&previous.sourceId!==next.sourceId){
+  if(!name.trim()||name===automaticName)setUsdaName(foodDraftName(next).slice(0,150));
+  const switched=!!previous&&(previous.sourceId!==next.sourceId||!!previous.nutritionData.matvaretabellen!==!!next.nutritionData.matvaretabellen);
+  if(switched){
     foodState='label'; grams=''; allergens=''; tags='';
   }
   draft=next; allowDuplicate=false; source=next.source; known=false;
   nutrients=labelFields(next.declaredNutrients??next.nutrients);
-  micros=[...micros.filter(m=>!Object.hasOwn(next.micronutrients,m.name) && !Object.hasOwn(previous?.micronutrients??{},m.name)),
+  micros=[...(!previous||switched?[]:micros.filter(m=>!Object.hasOwn(next.micronutrients,m.name) && !Object.hasOwn(previous?.micronutrients??{},m.name))),
          ...Object.entries(next.micronutrients).map(([name,m])=>({name,...m}))];
   carbDefinition=next.nutritionData.carbDefinition??'unknown';
   energyMethod=next.nutritionData.energyMethod??'unknown';
  }
  function nutrientEdited(key:string){
-   if(key==='kcal' && (provenance?.usda||barcode?.product||provenance?.openFoodFacts))energyMethod='unknown';
+   if(key==='kcal' && (provenance?.matvaretabellen||provenance?.usda||barcode?.product||provenance?.openFoodFacts))energyMethod='unknown';
  }
  function nutritionData(){
   if(scannedLabel)return {basis,carbDefinition,energyMethod};
+  if(provenance?.matvaretabellen) return {basis:'100g',matvaretabellen:provenance.matvaretabellen,originalValues:provenance.originalValues??[],carbDefinition,energyMethod};
   if(provenance?.usda) return {usda:provenance.usda,originalValues:provenance.originalValues??[],carbDefinition,energyMethod};
   const product=barcode?.product;
   if(product)return {basis,carbDefinition,energyMethod,originalValues:product.originalValues,
@@ -445,19 +459,21 @@
  if(destroyed)return;
  if(mode==='food')await onchange?.(savedFood);
  if(!recipe&&!food){name='';author='';aiReviewNotes='';website='';iconId=null;ingredients=[];steps='';portions='1';minutes='';method='other';category='lunch';tags=''}
- }catch(e){if(destroyed)return;error=e instanceof Error?e.message:String(e);if(draft && e instanceof DashboardApiError && e.status===409)await onrefresh?.()}finally{saving=false}}
+ }catch(e){if(destroyed)return;error=e instanceof Error?e.message:String(e);if(e instanceof DashboardApiError && e.status===409 && (draft || (e.details as {code?:string}|undefined)?.code==='food_selection_changed')){try{await onrefresh?.()}catch{/* Keep the original actionable error and unsaved quantities. */}}}finally{saving=false}}
 </script>
 
 {#snippet foodDetails()}
  <label>Stanje namirnice za deklaraciju<select bind:value={foodState}><option value="label">Kako je deklarirano</option><option value="raw">Sirovo</option><option value="cooked">Kuhano</option><option value="dry">Suho</option></select></label>
  {#if !food}
  <label>Inventarna jedinica<select bind:value={unit} disabled={basis==='100ml'}><option value="g">g</option><option value="ml">ml</option><option value="piece">kom</option></select></label>
- {#if unit!=='g' && basis!=='100ml'}<label>Grama po {unit==='ml'?'ml':'komadu'}<input required={Boolean(provenance?.usda)||(Boolean(barcode)&&basis==='100g')} inputmode="decimal" bind:value={grams}/></label>{/if}
+ {#if unit!=='g' && basis!=='100ml'}<label>Grama po {unit==='ml'?'ml':'komadu'}<input required={Boolean(provenance?.matvaretabellen||provenance?.usda)||(Boolean(barcode)&&basis==='100g')} inputmode="decimal" bind:value={grams}/></label>{/if}
  {/if}
- {#if food && provenance?.usda}
+ {#if food && provenance?.matvaretabellen}
+   <MatvaretabellenCredit {...provenance.matvaretabellen}/>
+ {:else if food && provenance?.usda}
    <p class="quiet">{food.source} · {provenance.usda.dataType} · FDC {food.sourceId}<br/>{provenance.usda.description}</p>
  {:else}
- <label>Izvor podataka<input required readonly={Boolean(provenance?.usda||scannedLabel)} maxlength="300" bind:value={source} placeholder="Deklaracija proizvoda / provjereni izvor"/></label>
+ <label>Izvor podataka<input required readonly={Boolean(provenance?.matvaretabellen||provenance?.usda||scannedLabel)} maxlength="300" bind:value={source} placeholder="Deklaracija proizvoda / provjereni izvor"/></label>
  {/if}
  <label>Definicija ugljikohidrata<select bind:value={carbDefinition}><option value="unknown">{verifiedCarbs?'USDA · ukupni UH s vlaknima':'Nije potvrđena'}</option><option value="eu_available">EU deklaracija · UH odvojeni od vlakana</option><option value="total_including_fiber">Ukupni UH uključuju vlakna · potvrđeno na izvoru</option></select></label>
  <label>Metoda energije<select bind:value={energyMethod}><option value="declared">Deklarirana energija</option><option value="unknown">Nepoznata metoda</option><option value="usda_1008">USDA 1008</option><option value="atwater_general">Atwater opći faktori</option><option value="atwater_specific">Atwater specifični faktori</option></select></label>
@@ -488,10 +504,10 @@
 <form class="nutrition-form" class:declaration={mode==='food' && !!food} onsubmit={save}>
  {#if mode==='food' && !food}<p class="quiet">Nutritivne vrijednosti unesi na {basisLabel}. Zalihu možeš dodati nakon spremanja namirnice.</p>{/if}
  {#if mode==='food'}
-   <div class="label-tools">
+   {#if !provenance?.matvaretabellen}<div class="label-tools">
      <button class="btn" type="button" disabled={saving||selectingUsda} onclick={()=>scanOpen=true}>{scannedLabel?'Ponovno skeniraj deklaraciju':'Skeniraj nutritivnu deklaraciju'}</button>
      {#if scannedLabel}<button type="button" class="btn" disabled={saving} onclick={undoScan}>Poništi očitanje</button>{/if}
-   </div>
+   </div>{/if}
    {#if peers.length}
      <div class="nutrition-wide nutrition-notice">
        <strong>Provjeri postoji li već isti proizvod</strong>
@@ -653,7 +669,7 @@
    </div>
  {:else if mode==='food'}
  <div class="nutrition-fields"><label>Naziv<input required maxlength="150" bind:this={foodNameInput} bind:value={name}/></label>
- {#if showLookup&&!scannedLabel}<UsdaFoodPicker {name} apply={applyDraft} rename={setUsdaName} bind:selecting={selectingUsda}/>{/if}
+ {#if showLookup&&!scannedLabel}<FoodSearchPicker {name} {draftRevision} apply={applyDraft} rename={setUsdaName} bind:selecting={selectingUsda}/>{/if}
  {#if similar.length}
    <div class="nutrition-wide nutrition-notice">
      <strong>Slične namirnice u katalogu</strong>
@@ -665,15 +681,27 @@
      {/each}
    </div>
  {/if}
- {#if provenance?.usda}
- <div class="nutrition-wide nutrition-notice"><b>{provenance.usda.description}</b><p>{provenance.usda.dataType} · FDC {draft?.sourceId??food?.sourceId} · USDA /100 g</p>
- <p class="quiet">Provjeri stanje i sastav na svojem proizvodu. Polja možeš ispraviti prije spremanja.</p>
+ {#if provenance?.matvaretabellen}
+  {@const ref=provenance.matvaretabellen}
+  <div class="nutrition-wide nutrition-notice">
+    <strong>{ref.description}</strong>
+    <MatvaretabellenCredit {...ref}/>
+    {#if matches.length}
+      <p>Ovaj zapis vec postoji u katalogu.</p>
+      {#each matches as existing}<button type="button" class="btn" onclick={()=>onexisting?.(existing)}>Odaberi postojeci zapis: {existing.name}</button>{/each}
+      <label class="nutrition-check"><input type="checkbox" bind:checked={allowDuplicate}/>Zelim spremiti zasebnu namirnicu s istim izvornim zapisom</label>
+    {/if}
+  </div>
+ {:else if provenance?.usda}
+ <div class="nutrition-wide nutrition-notice"> <b>{provenance.usda.description}</b><p>{provenance.usda.dataType} · FDC {draft?.sourceId??food?.sourceId} · USDA /100 g</p>
+ {#if provenance.usda.catalogRelease}<p class="quiet">Lokalno izdanje: {provenance.usda.catalogRelease}{#if provenance.usda.brand} · {provenance.usda.brand}{/if}{#if provenance.usda.marketCountry} · {provenance.usda.marketCountry}{/if}{#if provenance.usda.gtinUpc} · Barkod {provenance.usda.gtinUpc}{/if}</p>{/if}
+   <p class="quiet">Provjeri stanje i sastav na svojem proizvodu. Polja možeš ispraviti prije spremanja.</p>
  {#if matches.length}<p>Ovaj FDC zapis već postoji u katalogu.</p>
  {#each matches as existing}<button type="button" class="btn" onclick={()=>onexisting?.(existing)}>Odaberi postojeći zapis · {existing.name}{suggestSimilar?' · '+foodStockLabel(existing,stock):''}</button>{/each}
  <label class="nutrition-check"><input type="checkbox" bind:checked={allowDuplicate}/>Želim spremiti zasebnu namirnicu s istim FDC zapisom</label>{/if}</div>
  {/if}
  {@render foodDetails()}
- {#if name.trim() || provenance?.usda}
+ {#if name.trim() || provenance?.matvaretabellen || provenance?.usda}
    {@const check=composition(nutrients,verifiedCarbs?'total_including_fiber':carbDefinition,basis)}
    <div class="nutrition-wide nutrition-notice">
     <strong>Provjera sastava</strong> · Osnovni podaci {check.count}/4 · Vlakna {check.fiber?'poznata':'bez podatka'} · Mikronutrijenti {micros.filter(m=>m.name.trim()&&m.value.trim()).length}
@@ -693,7 +721,8 @@
  <section class="recipe-details" aria-label="Detalji recepta">
    <h4>Detalji recepta</h4>
    <div class="recipe-detail-fields">
-     <label class="recipe-name-field">Naziv<input required maxlength="150" bind:value={name}/></label>
+     <label class="recipe-name-field">Naziv<input required maxlength="150" value={name}
+        oninput={event=>{name=event.currentTarget.value;checkpointTab()}}/></label>
      <label>Vrijeme pripreme · min<input inputmode="numeric" pattern="[0-9]+" bind:value={minutes}/></label>
      <label>Način pripreme<select bind:value={method}>{#each Object.entries(recipeMethodLabels) as [key,label]}<option value={key}>{label}</option>{/each}</select></label>
      <label>Prehrambena oznaka<input bind:value={tags} placeholder="vegetarijansko, bez jaja"/></label>
@@ -721,8 +750,9 @@
        onkeydown={event=>{if(event.key==='Enter'){event.preventDefault();applyPortions()}}}/></label>
      <p id={editorId+'-portion-hint'} class="quiet">Na koliko porcija dijeliš navedene količine sastojaka?</p>
      {#if hasEnergy}<p>Cijeli recept · {partialEnergy?'najmanje ':''}{fmt(knownEnergy)} kcal</p>{/if}
-     <RecipePortionSummary draftId={recipeDraft?.id} ingredients={linkedIngredients} portions={draftPortions} incomplete={unresolved>0}/>
      <button type="button" class="btn nutrition-primary" disabled={!validAmount(draftPortions)} onclick={applyPortions}>Primijeni broj porcija</button>
+     <!-- The live preview may grow during a pointer gesture. Keep actions above it. -->
+     <RecipePortionSummary draftId={recipeDraft?.id} ingredients={linkedIngredients} portions={draftPortions} incomplete={unresolved>0}/>
    {/if}
  </dialog>
  {/if}
@@ -745,7 +775,11 @@
            onadd={(food,amount,gramsInput)=>resolveIngredient(i,food,amount,gramsInput)} onpick={onIngredientPicker}/>
        {:else}
          <strong class="recipe-ingredient-name">{recipeIngredientName(item.proposal?.searchName??item.nameEn,item.proposal?.name??item.nameHr)||ingredient?.name||'Spremljeni sastojak'} <small>{fmt(ingredientEnergy[i])} kcal</small></strong>
-         {#if item.proposal?.match==='automatic'}
+         {#if item.expectedFoodVersion!==undefined && ingredient && ingredient.version!==item.expectedFoodVersion}
+           <p role="status">Deklaracija sastojka promijenjena je. Ponovno odaberi sastojak i potvrdi količinu.</p>
+           <RecipeIngredientPicker resumeKey={editorKey+'-updated-'+i} {foods} {stock} date={recipeLogDate} disabled={saving}
+             onadd={(food,amount,gramsInput)=>resolveIngredient(i,food,amount,gramsInput)} onpick={onIngredientPicker}/>
+         {:else if item.proposal?.match==='automatic'}
            <p class="quiet">Automatski odabrana USDA deklaracija</p>
            <RecipeIngredientPicker resumeKey={editorKey+'-ingredient-'+i} {foods} {stock} date={recipeLogDate} disabled={saving} proposal={item.proposal}
              onadd={(food,amount,gramsInput)=>resolveIngredient(i,food,amount,gramsInput)} onpick={onIngredientPicker}/>
@@ -915,7 +949,12 @@
  .recipe-portion-field { display:grid; gap:6px; color:var(--muted); font-size:var(--text-detail); }
  .recipe-portion-field .btn { text-align:left; }
  .recipe-instructions {width:100%; min-height:10rem; resize:vertical}
- .recipe-portion-dialog { background:var(--surface); }
+ /* A live nutrient table must never recenter the action halfway through a press. */
+ .recipe-portion-dialog {
+   background:var(--surface);
+   margin-block:clamp(16px, 7dvh, 56px) auto;
+   max-height:calc(100dvh - clamp(16px, 7dvh, 56px) - 16px);
+ }
  .recipe-portion-dialog label { margin-top:.75rem; }
  .recipe-ingredient-name small {display:block;font-weight:400}
  .recipe-ingredient-name {overflow-wrap:anywhere}

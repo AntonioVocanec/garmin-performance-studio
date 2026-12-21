@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { series, label, type Point } from './model';
+  import { series, label, economyTone, type Point } from './model';
   import { dateText, numericDate, numberText, signed } from './format';
   import { economyCursor } from './profile';
   import {restDisplay,type RestEvidence} from './restTrend';
@@ -22,12 +22,22 @@
   const reference = $derived(visible.findIndex(p=>p.date===rawReference?.date));
   const selected = $derived(visible[index]);
   const latest = $derived(rows.at(-1));
+  const chartTone = $derived(economyTone(latest?.classification));
   const inherited = $derived(selected?.inheritedFrom);
   const best = $derived(rows.length ? Math.min(...rows.map(p=>p.score)) : null);
   const changes = $derived(rows.filter((p,i)=> i===0 || rows[i-1].score!==p.score));
 
   let inspected=$state<{target:string;days:number;day:string}|null>(null);
   const gap=$derived(inspected?.target===target&&inspected.days===days&&!visible.some(p=>p.date===inspected?.day)?inspected.day:null);
+  // The graph can inspect a date between measurements without selecting a stored point.
+  const neighbors=$derived.by(()=>{
+    const day=gap;
+    if(!day)return {previous:index-1,next:index+1};
+    return {
+      previous:visible.reduce((prev,row,i)=>row.date<day?i:prev,-1),
+      next:visible.findIndex(row=>row.date>day)
+    };
+  });
   const change = $derived(!selected || gap || inherited || !rawReference || selected.date===rawReference.date ? null : selected.score-rawReference.score);
   function inspectGap(day:string){inspected={target,days,day};picker?.reset();}
   let linkHost=$state<HTMLDivElement>();
@@ -76,7 +86,7 @@
             {:else}
             <div class="sub">{inherited?'Zadnja poznata':selected.date===latest?.date?'Zadnja procjena':'Odabrana procjena'} · <time datetime={inherited??selected.date}>{dateText(inherited??selected.date)}</time></div>
             <div class="measure"><strong>{numberText(selected.score)}</strong> <span>ml O₂/kg/km</span></div>
-            {#if selected.classification}<b class="classification">{label(selected.classification)}</b>{/if}
+            {#if selected.classification}<b class="classification" style:color={economyTone(selected.classification)}>{label(selected.classification)}</b>{/if}
             {/if}
           </div>
           <div class="runner"><Runner/></div>
@@ -116,17 +126,17 @@
             {/if}
             <span class="pick">{#if gap}Bez procjene{:else}{inherited?'Prenesena vrijednost':'Odabir'} · {numberText(selected.score)}{/if}</span>
           </div>
-          <Trend rows={visible} bind:index={()=>index,choose} {reference} {daily} {gap} ongap={activityLinks?inspectGap:undefined}/>
+          <Trend rows={visible} bind:index={()=>index,choose} tone={chartTone} {reference} {daily} {gap} ongap={activityLinks?inspectGap:undefined}/>
           {#if activityLinks && daily}<div bind:this={linkHost}></div>{/if}
           <div class="controls">
-            <button type="button" aria-label="Prethodna točka" disabled={index<=0} onclick={()=>choose(index-1)}>←</button>
-            <span>{index+1} / {visible.length}</span>
-            <button type="button" aria-label="Sljedeća točka" disabled={index===visible.length-1} onclick={()=>choose(index+1)}>→</button>
-            <button class="last" type="button" disabled={!latest || selected.date===latest.date} onclick={chooseMeasured}>Zadnja procjena</button>
+            <button type="button" aria-label="Prethodna točka" disabled={neighbors.previous<0} onclick={()=>choose(neighbors.previous)}>←</button>
+            <span>{gap?'Bez procjene':(index+1)+' / '+visible.length}</span>
+            <button type="button" aria-label="Sljedeća točka" disabled={neighbors.next<0||neighbors.next>=visible.length} onclick={()=>choose(neighbors.next)}>→</button>
+            <button class="last" type="button" disabled={!latest || (!gap && selected.date===latest.date)} onclick={chooseMeasured}>Zadnja procjena</button>
           </div>
           {#if !gap&&index===reference}<p class="hint">Referenca i odabir su isto mjerenje.</p>{/if}
         {:else}
-          <p class="message">Za usporedbu treba jos jedan zapis.</p>
+          <p class="message">Za usporedbu treba još jedan zapis.</p>
         {/if}
         <p class="hint">Niza vrijednost znaci ekonomicnije trcanje.{daily && visible.length>1?' Puna linija i ispuna povezuju dostupne vrijednosti. Dionica bez točke nije novo mjerenje.':''}{visible.some(r=>r.inheritedFrom)?' Za potvrđen dan bez trčanja točka prikazuje zadnju poznatu vrijednost, ne novo mjerenje.':''}</p>
         {#if daily && rows.length>1}
@@ -134,7 +144,7 @@
             <summary>Prva procjena i promjene ({changes.length})</summary>
             <div role="group" aria-label="Prvi zapis i promjene procjene">
               {#each changes as row}
-                <button type="button" aria-pressed={row.date===selected.date} onclick={()=>choose(visible.findIndex(p=>p.date===row.date))}
+                <button type="button" aria-pressed={!gap && row.date===selected.date} onclick={()=>choose(visible.findIndex(p=>p.date===row.date))}
                   aria-label={dateText(row.date)+' · '+numberText(row.score)+' ml O2/kg/km'}>
                   {dateText(row.date,true)}
                   <b>{numberText(row.score)}</b>
@@ -158,7 +168,7 @@
         </div>
       {/if}
     </article>
-    <Bands score={selected?.score}/>
+    <Bands score={gap ? undefined : selected?.score}/>
   </div>
   <details class="guide">
     <summary>Kako Garmin procjenjuje ekonomičnost trčanja?</summary>

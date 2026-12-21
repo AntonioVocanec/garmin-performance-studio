@@ -30,7 +30,7 @@
   const labels = $derived.by(() => {
     if (last < 1) return [0];
     // Choose whole-hour or whole-day steps and leave room for the final label.
-    const steps = points[0].hour == null ? [1, 2, 3, 7, 14] : [1, 2, 3, 4, 6, 8, 12];
+    const steps = points[0].hour == null ? [1, 2, 3, 7, 14, 28, 56, 90, 182] : [1, 2, 3, 4, 6, 8, 12];
     const minStep = zoned ? 84 : 56;
     const stride = steps.find(step => step * span / last >= minStep) ?? last;
     const indices = [0];
@@ -94,7 +94,7 @@
     aria-valuemin={1} aria-valuemax={points.length} aria-valuenow={selected+1} aria-valuetext={ariaText}
     onpointerdown={pointer} onpointermove={pointer}
     onkeydown={e => {
-      const index = sliderKeys(e, selected, points.length, points.length === 28 ? 7 : 4);
+      const index = sliderKeys(e, selected, points.length, points.length > 28 ? Math.round(points.length/10) : points.length === 28 ? 7 : 4);
       if (index !== null) onselect(index);
     }}>
     {#if width}

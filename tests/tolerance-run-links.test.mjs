@@ -28,3 +28,4 @@ test('failed or wrong anchor payload is never mistaken for a confirmed empty day
  }
  assert.equal(selectToleranceRuns(source([]),anchor,day,kind).confirmed,true)
 })
+

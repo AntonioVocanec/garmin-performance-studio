@@ -191,10 +191,6 @@ test('Partial and empty Hill Score archives use the snapshot end, not the global
   await expect(root.locator('.hill-sync')).toContainText('Snimka do 1. 5. 2026.');
   await expect(root.locator('.hill-sync')).toContainText('Preuzeto');
   await expect(root.locator('.hill-gap')).toHaveCount(2);
-  // This scenario then reaches a record 50 days behind the snapshot end.
-  // Choose that range explicitly; the first-open product default is seven days.
-  await root.getByRole('button',{name:'90 dana',exact:true}).click();
-  await expect(root.getByRole('button',{name:'90 dana',exact:true})).toHaveAttribute('aria-pressed','true');
   result = {...response(50),snapshot:{...initial.snapshot,days:days.slice(0,40)}};
   await root.locator('.hill-sync button').click();
   await expect(root.locator('.hill-hero time')).toHaveAttribute('datetime',days[39].date);

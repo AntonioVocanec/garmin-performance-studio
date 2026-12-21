@@ -59,3 +59,4 @@ for(const width of [320,390,1366])test('one independent timeline range at '+widt
   await expect(values.locator('summary')).toContainText('365')
   await expect(chart).toBeVisible()
 })
+

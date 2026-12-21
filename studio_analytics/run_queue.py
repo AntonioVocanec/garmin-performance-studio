@@ -22,7 +22,15 @@ LOG = logging.getLogger(__name__)
 
 def backup_runs(db_path, destination):
     folder=LocalRuns(db_path).folder
-    if not folder or not folder.exists():
+    # Optional files live outside the web root and must match this specific SQLite archive.
+    # An unavailable chart archive must not block or degrade the existing run-data backup.
+    try:
+        from .period_archive_retention import backup_entries
+        chart_pack=backup_entries(db_path)
+    except Exception:
+        chart_pack={}
+        LOG.warning('Optional dated chart history omitted; regular run data will still be backed up.')
+    if not folder or (not folder.exists() and not chart_pack):
         return
     if folder.is_symlink():
         raise ValueError('storage')
@@ -31,11 +39,12 @@ def backup_runs(db_path, destination):
     with LOCK:
         try:
             with ZipFile(temp,'x',ZIP_DEFLATED) as z:
-                for p in folder.iterdir():
+                for p in (folder.iterdir() if folder.is_dir() else ()):
                     if re.fullmatch(r'[a-f0-9]{64}\.(metrics|fuel)\.json|expectations\.json|all-running-archive-v1\.json',p.name):
                         if p.is_symlink() or not p.is_file():
                             raise ValueError('storage')
                         z.writestr(p.name,p.read_bytes())
+                for name,raw in chart_pack.items():z.writestr(name,raw)
             with ZipFile(temp) as z:
                 if z.testzip():
                     raise ValueError('zip')

@@ -47,3 +47,4 @@ test('strict date matching, source/version and stale payload; leap and DST witho
  assert.equal(rangeModel('endurance','2028-03-01',7,[],{}).rows.at(-2).date,'2028-02-29')
  assert.equal(rangeModel('endurance','2026-03-30',7).rows.at(-2).date,'2026-03-29')
 })
+

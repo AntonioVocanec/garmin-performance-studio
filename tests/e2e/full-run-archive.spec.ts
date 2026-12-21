@@ -41,3 +41,4 @@ for (const width of [320,390,1366]) test('full archive stays opt-in, shows missi
   expect(actions).toEqual(['start','pause','resume'])
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)
 })
+

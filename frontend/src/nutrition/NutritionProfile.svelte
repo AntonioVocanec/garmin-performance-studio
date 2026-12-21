@@ -1,6 +1,6 @@
 <script lang="ts">
  import {onMount,tick,untrack} from 'svelte';
- import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
+ import {captureOnBackground,takeCheckpoint,checkpointTab} from '../lib/tabResume';
  import { fmt, nutritionApi, type CalorieGoalMode, type GarminCalorieGoal, type MacroKey, type Profile } from '../lib/nutritionApi';
  import {micronutrientReferences} from './micronutrientReferences';
  import type {CalendarPreference} from './NutritionCalendar.svelte';
@@ -125,15 +125,22 @@
    form={calories:profile.calories??'',protein:profile.protein??'',carbs:profile.carbs??'',fat:profile.fat??'',fiber:profile.fiber??'',sugars:profile.sugars??'',addedSugars:profile.addedSugars??'',saturatedFat:profile.saturatedFat??'',restrictions:(profile.restrictions??[]).join(', '),allergens:(profile.allergens??[]).join(', '),excludedFoods:(profile.excludedFoods??[]).join(', '),methods:(profile.methods??[]).join(', '),mealsPerDay:String(profile.mealsPerDay??''),prepDays:String(profile.prepDays??''),prepPortions:String(profile.prepPortions??''),aiDailyRequests:String(profile.aiDailyRequests??0),aiDailyTokens:String(profile.aiDailyTokens??0)}
    open=true;
    dialog.showModal();
+   // Chromium may discard this renderer before a queued interaction timer runs.
+   checkpointTab();
    await tick();
    if(dialog.open)heading?.focus({preventScroll:true});
  }
  export function closeSettings(){
-   if(dialog?.open)dialog.close();
+   if(dialog?.open){
+     dialog.close();
+     open=false;
+     checkpointTab();
+   }
  }
  function closed(){
    if(dialog.open)return;
    open=false;
+   checkpointTab();
    if(opener?.isConnected)opener.focus({preventScroll:true});
  }
  const labels:Record<string,string>={protein:'Proteini · g',carbs:'Ugljikohidrati · g',fat:'Masti · g',sugars:'Ukupni šećeri · g',addedSugars:'Dodani šećeri · g',saturatedFat:'Zasićene masti · g',fiber:'Vlakna · g dnevno',restrictions:'Prehrambene oznake (zarez)',allergens:'Alergeni (zarez)',excludedFoods:'Isključene namirnice (zarez)',methods:'Preferirani načini pripreme (zarez)',mealsPerDay:'Broj obroka',prepDays:'Meal Prep · 3, 5 ili 7 dana',prepPortions:'Zadani broj porcija',aiDailyRequests:'AI · najviše poziva dnevno',aiDailyTokens:'AI · dnevni budžet tokena'};
@@ -203,7 +210,7 @@
    <small id="supplement-stock-help">Sakrij upozorenja o manjku suplemenata pri unosu. Dostupna zaliha i dalje se skida.</small>
    {#if stockError}<p role="alert" class="error">{stockError}</p>{/if}
  </fieldset>
- <form class="nutrition-form" onsubmit={save}>
+ <form class="nutrition-form" onsubmit={save} oninput={checkpointTab} onchange={checkpointTab}>
  <p class="quiet">Ove postavke ciljeva vrijede od {date}. Ugljikohidrati i vlakna računaju se odvojeno.</p>
  <fieldset class="calorie-goal">
    <legend>Dnevni kalorijski cilj</legend>

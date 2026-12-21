@@ -3,7 +3,7 @@
   import {overviewTraining, openOverviewAnalysis, type OverviewWorkout} from '../lib/overviewTraining';
   import {type Snapshot, archived, forecast, fmt, dateText, changeDate, pace} from './day';
   import {calendar, pickedPlan, linkMessage, linking, planChoices, dayLabel, durationRange, needsReview,
-    activityList, headerDay, exactDuration, refreshCalendar, writeDecision, type PlanChoice} from './trainingV1';
+    activityList, headerDay, planDeltaMeters, formatPlanDelta, exactDuration, refreshCalendar, writeDecision, type PlanChoice} from './trainingV1';
   import {distancePhases,section} from './trainingV1Phases';
   import {asMinutes,forecastDay,forecastStages,forecastText,hourAt,trialTimes,zagrebClock} from './trainingV1Weather';
   import {forecastRequest} from './trainingV1Forecast';
@@ -35,7 +35,7 @@
   const candidate=$derived(choice && choice.plan===selected?.key?candidates.find(a=>a.id===choice?.id):present.length===1?present[0]:undefined);
   const result=$derived(linked??candidate);
   const phases=$derived(selected?distancePhases(selected):[]);
-  const delta=$derived(linked?.km && selected?.km?Math.round((linked.km-selected.km)*1000):null);
+  const delta=$derived(planDeltaMeters(linked?.km,selected?.km));
   const uncertain=$derived(source && needsReview(source));
   const matchLabel=$derived(linked?delta!=null&&delta<0?'Djelomično odrađeno':delta==null?'Povezano':'Odrađeno':
     uncertain?source?.changed?'Promijenjen plan':'Potrebna potvrda':
@@ -112,11 +112,11 @@
         <Mark name="arrow" size={18}/>
         <div><small>{linked?'Otrčano':'Nepovezano'}</small><b>{fmt(result.km,' km',2)}</b><span>{exactDuration(result.seconds)}</span></div>
       </div>
-      {#if linked && linked.km && p.km}
+      {#if linked && linked.km!=null && p.km}
         <div class="track" aria-hidden="true"><i style:width={Math.min(100,linked.km/p.km*100)+'%'}></i></div>
       {/if}
       <div class="row result">
-        <strong>{linked?delta==null?'Bez usporedive udaljenosti':(delta>0?'+':'')+fmt(delta,' m'):'Usporedba nakon potvrde'}</strong>
+        <strong>{linked?delta==null?'Bez usporedive udaljenosti':formatPlanDelta(delta):'Usporedba nakon potvrde'}</strong>
         <span>{[pace(result.pace),result.heartRate?fmt(result.heartRate,' bpm'):'',result.calories!=null?fmt(result.calories,' kcal'):''].filter(Boolean).join(' · ')}</span>
       </div>
       {#if linked&&(phases.some(x=>x.repeats.length)||p.intervalKm||/\b(?:intervals?|reps?|repeats?|fartlek|\d+[sm])\b|\d+\s*[x×]/i.test([p.title,...p.steps].join(' ')))}

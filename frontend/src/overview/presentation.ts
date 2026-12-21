@@ -55,10 +55,64 @@ export function sanitize(raw?:Partial<Preference>|null):Preference {
 export function normalize(raw?:Partial<Profiles>|null):Profiles {
   return {mobile:sanitize(raw?.mobile),desktop:sanitize(raw?.desktop)};
 }
+// Apply this editor's membership and order changes by stable ID, not its stale array.
+function mergeChoices<T>(fresh:readonly T[],before:readonly T[],next:readonly T[],cap:number):T[] {
+  const members=fresh.filter(x=>!before.includes(x)||next.includes(x));
+  for(const x of next){
+    if(members.length<cap&&!before.includes(x)&&!members.includes(x))members.push(x);
+  }
+  // Two independently valid edits can remove the final indicator. Keep the saved
+  // valid choice rather than triggering the normalizer's four-indicator default.
+  if(!members.length)return [...fresh];
+  // Only requested inversions and explicit placements of new choices constrain
+  // order. Otherwise use the latest saved order as a stable tiebreaker.
+  const ahead=(a:T,b:T)=>{
+    const x=next.indexOf(a),y=next.indexOf(b);
+    if(x<0||y<0||x>=y)return false;
+    const i=before.indexOf(a),j=before.indexOf(b);
+    return i<0||j<0||i>j;
+  };
+  const ordered:T[]=[];
+  while(members.length){
+    // Edges always follow next, so at least one member has no predecessor.
+    const i=members.findIndex(b=>!members.some(a=>ahead(a,b)));
+    ordered.push(...members.splice(i,1));
+  }
+  return ordered;
+}
+// Save only this view's changes over the most recent stored layout. In particular,
+// a mobile fold must not restore an older desktop profile from a second tab.
+function mergeLayout(fresh:Profiles,before:Profiles,next:Profiles,reset:readonly Device[]):Profiles {
+  for(const device of ['desktop','mobile'] as const){
+    const was=before[device],now=next[device],into=fresh[device];
+    if(reset.includes(device)){fresh[device]=now;continue}
+    for(const k of Object.keys(now) as (keyof Preference)[]){
+      if(JSON.stringify(was[k])===JSON.stringify(now[k]))continue;
+      if(k==='collapsed'||k==='hidden'){
+        const touched=cards.filter(c=>was[k].includes(c)!==now[k].includes(c));
+        const merged=cards.filter(c=>(touched.includes(c)?now[k]:into[k]).includes(c));
+        // Two tabs may each hide a different remaining card. If merging would hide
+        // every card, keep the latest valid visibility instead of resetting all eight.
+        if(k!=='hidden'||merged.length<cards.length)into[k]=merged;
+      }else if(k==='metrics'){
+        into.metrics=mergeChoices(into.metrics,was.metrics,now.metrics,4);
+      }else if(k==='order'){
+        into.order=mergeChoices(into.order,was.order,now.order,cards.length);
+      }else if(k==='timing'||k==='detail'){
+        for(const [field,value] of Object.entries(now[k])){
+          if(Reflect.get(was[k],field)!==value)Object.assign(into[k],{[field]:value});
+        }
+      }else Object.assign(into,{[k]:now[k]});
+    }
+  }
+  return normalize(fresh);
+}
 // A change of day remounts Overview. Keep unsaved preferences for this document
 // even if reading localStorage works but writing it fails (e.g. quota exceeded).
 export function createProfileStore(storage:()=>Pick<Storage,'getItem'|'setItem'>) {
   let temporary:Profiles|undefined;
+  let pendingBase:Profiles|undefined;
+  let pendingReset:Device[]=[];
   function readProfiles():{profiles:Profiles;available:boolean} {
     if(temporary)return {profiles:normalize(temporary),available:false};
     let text:string|null;
@@ -67,11 +121,18 @@ export function createProfileStore(storage:()=>Pick<Storage,'getItem'|'setItem'>
     try { return {profiles:normalize(text?JSON.parse(text):null),available:true}; }
     catch { return {profiles:normalize(),available:true}; }
   }
-  function saveProfiles(data:Profiles):boolean {
-    const next=normalize(data);
-    try { storage().setItem(storageKey,JSON.stringify(next)); }
-    catch { temporary=next; return false; }
-    temporary=undefined;
+  function saveProfiles(data:Profiles,before?:Profiles,reset:readonly Device[]=[]):boolean {
+    const next=normalize(data),base=pendingBase??before;
+    const explicit=[...new Set([...pendingReset,...reset])];
+    try {
+      const area=storage();let fresh:Profiles=normalize();
+      if(base){
+        const raw=area.getItem(storageKey);
+        try{fresh=normalize(raw?JSON.parse(raw):null)}catch{/* Invalid cache starts from defaults. */}
+      }
+      area.setItem(storageKey,JSON.stringify(base?mergeLayout(fresh,base,next,explicit):next));
+    }catch{temporary=next;pendingBase=base;pendingReset=explicit;return false}
+    temporary=undefined;pendingBase=undefined;pendingReset=[];
     return true;
   }
   return {readProfiles,saveProfiles};

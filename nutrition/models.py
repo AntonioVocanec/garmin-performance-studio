@@ -41,11 +41,25 @@ class WeightGoal(Input):
 
 
 class UsdaSource(Input):
+    catalogRelease: str | None = Field(default=None, min_length=1,max_length=256, exclude_if=lambda v:v is None)
+    catalogVersion: str | None = Field(default=None,min_length=1,max_length=128, exclude_if=lambda v:v is None)
+    brand: str | None = Field(default=None,max_length=512, exclude_if=lambda v:v is None)
+    marketCountry: str | None = Field(default=None,max_length=256, exclude_if=lambda v:v is None)
+    gtinUpc: str | None = Field(default=None,max_length=64, exclude_if=lambda v:v is None)
     description: str = Field(min_length=1, max_length=1000)
     dataType: str = Field(min_length=1, max_length=100)
     nutrients: Nutrients
     carbDefinition: str
     energyMethod: str
+
+
+class MatvaretabellenSource(Input):
+    description: str = Field(min_length=1, max_length=1000)
+    foodId: str = Field(pattern=r'^\d{2}\.\d{3}$')
+    release: str = Field(pattern=r'^20\d{2}$')
+    url: str = Field(pattern=r'^https://www\.matvaretabellen\.no/en/[^\s]+$', max_length=300)
+    nutrients: Nutrients
+    modified: bool = False
 
 
 class OpenFoodFactsSource(Input):
@@ -56,6 +70,7 @@ class OpenFoodFactsSource(Input):
 
 class NutritionData(Input):
     usda: UsdaSource | None = None
+    matvaretabellen: MatvaretabellenSource | None = Field(default=None, exclude_if=lambda value: value is None)
     openFoodFacts: OpenFoodFactsSource | None = None
     schemaVersion: Literal[1] = 1
     basis: Literal['100g', '100ml'] = '100g'
@@ -177,6 +192,14 @@ class Food(Input):
         if self.nutritionData and self.nutritionData.preferredQuantityUnit is not None:
             if self.unit != 'piece' or self.nutritionData.basis != '100g' or not self.gramsPerUnit:
                 raise ValueError('Za odabir komada ili grama potrebna je potvrdena masa komada.')
+        if self.nutritionData and self.nutritionData.matvaretabellen:
+            ref = self.nutritionData.matvaretabellen
+            if (self.nutritionData.usda or self.nutritionData.openFoodFacts or self.labelPhoto
+                or self.nutritionData.basis != '100g' or self.sourceId != ref.foodId
+                or self.source != f'Matvaretabellen {ref.release} – /100 g'):
+                raise ValueError('Matvaretabellen zapis zahtijeva jedan pripadajuci izvor na 100 g.')
+            if self.unit != 'g' and not self.gramsPerUnit:
+                raise ValueError('Za ovaj izvor upisi potvrdenu masu po inventarnoj jedinici.')
         if self.nutritionData and self.nutritionData.basis == '100ml':
             if self.unit != 'ml' or self.nutritionData.usda:
                 raise ValueError('Deklaracija na 100 ml zahtijeva inventarnu jedinicu ml i volumenski izvor.')
@@ -209,6 +232,7 @@ class LotChange(Input):
 
 
 class Ingredient(Input):
+    expectedFoodVersion: int | None = Field(default=None, strict=True, ge=1, exclude_if=lambda value: value is None)
     foodId: str
     quantityInputUnit: Literal['g'] | None = Field(default=None, exclude_if=lambda value: value is None)
     nameEn: str | None = Field(default=None, max_length=150)
@@ -337,6 +361,7 @@ class PrepSchedule(Input):
 
 
 class Log(Input):
+    expectedFoodVersion: int | None = Field(default=None, strict=True, ge=1, exclude_if=lambda value: value is None)
     date: date
     meal: Meal
     kind: Literal['food', 'recipe', 'portion']

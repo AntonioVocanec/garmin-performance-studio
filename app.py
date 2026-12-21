@@ -240,6 +240,8 @@ class BloodLabCorrectionInput(BaseModel):
     reference_range: str | None = Field(default=None, alias="referenceRange", max_length=160)
     lab_flag: str | None = Field(default=None, alias="labFlag", max_length=80)
     confirm_against_original: bool = Field(default=False, alias="confirmAgainstOriginal")
+    # Old clients/records without a version can update untouched rows only.
+    expected_revision: int = Field(default=0, alias="expectedRevision", ge=0, strict=True)
 
     @model_validator(mode="after")
     def validate_action(self) -> BloodLabCorrectionInput:
@@ -375,10 +377,17 @@ async def analyze_blood_lab_report(
 
 
 @app.post("/api/lab-reports", tags=["health"])
-def save_blood_lab_report(payload: BloodLabAnalysis) -> dict[str, object]:
+def save_blood_lab_report(
+    payload: BloodLabAnalysis,
+    operation_id: Annotated[str | None, Header(alias="X-Studio-Save-Operation")] = None,
+) -> dict[str, object]:
     try:
-        report = core.save_blood_lab_report(payload.model_dump(mode="json", by_alias=True))
+        report = core.save_blood_lab_report(payload.model_dump(mode="json", by_alias=True), operation_id)
         return {"ok": True, "report": report}
+    except core.BloodLabSaveConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Oznaka ili sadržaj spremanja nalaza nije valjan.") from exc
     except sqlite3.Error as exc:
         raise HTTPException(status_code=500, detail="Nalaz nije spremljen u lokalnu arhivu.") from exc
 
@@ -393,19 +402,22 @@ def correct_blood_lab_result(
         raise HTTPException(status_code=400, detail="ID nalaza nije valjan.")
     if not 0 <= result_index < 1000:
         raise HTTPException(status_code=400, detail="Indeks laboratorijskog rezultata nije valjan.")
-    changes = payload.model_dump(mode="json", by_alias=True, exclude_unset=True, exclude={"confirm_against_original"})
+    changes = payload.model_dump(mode="json", by_alias=True, exclude_unset=True, exclude={"confirm_against_original", "expected_revision"})
     try:
         report = core.update_blood_lab_result(
             report_id,
             result_index,
             changes,
             confirm_against_original=payload.confirm_against_original,
+            expected_revision=payload.expected_revision,
         )
         if report is None:
             raise HTTPException(status_code=404, detail="Nalaz nije pronađen.")
         return {"ok": True, "report": report}
     except IndexError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except core.BloodLabRevisionConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except sqlite3.Error as exc:
@@ -482,26 +494,6 @@ def remove_life_event(event_id: str) -> dict[str, bool]:
         raise HTTPException(status_code=500, detail="Događaj nije moguće ukloniti.") from exc
 
 
-@app.get("/api/analytics/vo2-history", tags=["analytics"])
-def dated_running_vo2_history(day: date, response: Response, request: Request):
-    from studio_analytics.vo2_dated_archive import account_ok, private_destination, read_window
-    if not 1900 <= day.year <= 2199 or day > core.iso_today():
-        raise HTTPException(422, "Odaberi ispravan datum.")
-    response.headers["Cache-Control"] = "private, no-store"
-    private = private_destination()
-    active=getattr(getattr(request.app.state, "hill", None), "data", None)
-    if not account_ok(private.parent, core.ARCHIVE_PATH, active):
-        raise HTTPException(503, "Lokalna arhiva nije dostupna za odabrani profil.",
-                            headers={"Cache-Control": "private, no-store"})
-    try:
-        # Passive read only. Opening a chart never triggers a Garmin request.
-        result = read_window(private, str(day), 365, today=str(core.iso_today()))
-        return {**result, "initialized": private.is_file()}
-    except (OSError, ValueError) as exc:
-        raise HTTPException(503, "Lokalna arhiva trkackih procjena nije dostupna.",
-                            headers={"Cache-Control": "private, no-store"}) from exc
-
-
 @app.get("/api/analytics/training-status-history", tags=["analytics"])
 def get_training_status_history(day: date, response: Response, days: int = Query(90, ge=1, le=365)):
     from studio_analytics.status_history import window
@@ -513,6 +505,27 @@ def get_training_status_history(day: date, response: Response, days: int = Query
         return {"ok": True, "date": str(day), "observations": window(core.ARCHIVE_PATH, day, core.iso_today(), days)}
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "Povijest statusa treninga trenutačno nije dostupna.",
+                            headers={"Cache-Control": "private, no-store"}) from exc
+
+
+@app.get("/api/analytics/vo2-history", tags=["analytics"])
+def dated_running_vo2_history(day: date, response: Response, request: Request):
+    from studio_analytics.vo2_dated_archive import private_destination, read_window
+    if not 1900 <= day.year <= 2199 or day > core.iso_today():
+        raise HTTPException(422, "Odaberi ispravan datum.")
+    response.headers["Cache-Control"] = "private, no-store"
+    from studio_analytics import period_archive_retention as retention
+    active=getattr(getattr(request.app.state, "hill", None), "data", None)
+    if not retention.account_ok(retention.root(),core.ARCHIVE_PATH,active):
+        raise HTTPException(503, "Lokalna arhiva nije dostupna za odabrani profil.",
+                            headers={"Cache-Control": "private, no-store"})
+    private = private_destination()
+    try:
+        # Passive read only. Opening a chart never triggers a Garmin request.
+        result = read_window(private, str(day), 365, today=str(core.iso_today()))
+        return {**result, "initialized": private.is_file()}
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, "Lokalna arhiva trkackih procjena nije dostupna.",
                             headers={"Cache-Control": "private, no-store"}) from exc
 
 
@@ -536,7 +549,7 @@ async def start_garmin_load_ratio_history(day: date, request: Request, response:
 
 
 @app.get("/api/analytics/training-log", tags=["analytics"])
-def get_training_log(day: date, request: Request, response: Response):
+def get_training_log(day: date, request: Request, response: Response, calendarGoalStart: bool = False):
     from studio_analytics.chronic_snapshot import view as chronic_snapshot
     from studio_analytics.training_log import training_log
 
@@ -546,7 +559,7 @@ def get_training_log(day: date, request: Request, response: Response):
     snapshot = getattr(getattr(request.app.state, "readiness", None), "data", None)
     with core.archive_connection() as db:
         db.execute("BEGIN")
-        data = training_log(db, day, snapshot)
+        data = training_log(db, day, snapshot, calendar_goal_start=calendarGoalStart)
     return {**data, **chronic_snapshot(day, core.iso_today())}
 
 
@@ -590,8 +603,9 @@ def dated_hill_history(day: date, response: Response, request: Request):
     if not 1900 <= day.year <= 2199 or day > core.iso_today():
         raise HTTPException(422, "Odaberi ispravan datum.")
     response.headers["Cache-Control"] = "private, no-store"
+    from studio_analytics import period_archive_retention as retention
     active=getattr(getattr(request.app.state, "hill", None), "data", None)
-    if not vo2.account_ok(vo2.private_destination().parent,core.ARCHIVE_PATH,active):
+    if not retention.account_ok(retention.root(),core.ARCHIVE_PATH,active):
         raise HTTPException(503, "Lokalna arhiva nije dostupna za odabrani profil.",
                             headers={"Cache-Control": "private, no-store"})
     try:
@@ -606,9 +620,10 @@ def dated_hill_history(day: date, response: Response, request: Request):
 
 
 @app.get("/api/analytics/hill-score", tags=["analytics"])
-def get_hill_score(request: Request, response: Response, force: bool = False):
+def get_hill_score(request: Request, response: Response, force: bool = False, status_only: bool = False):
     response.headers["Cache-Control"] = "private, no-store"
-    return request.app.state.hill.read(force)
+    hill = request.app.state.hill
+    return hill.recovery_status() if status_only else hill.read(force)
 
 
 @app.get("/api/dashboard", tags=["dashboard"])

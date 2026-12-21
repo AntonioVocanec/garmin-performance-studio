@@ -2,6 +2,10 @@
   import {draftDays,draftDates,saved as stored,persist,discard,vaultReset} from './vault132';
   type NoteDraft={mood:number|null;fatigue:number|null;notes:string;version:string|null};
   const drafts=new Map<string,NoteDraft>();
+  // Ephemeral provenance: only the local draft explicitly rebased by this editor.
+  const rebasedHere=new WeakSet<NoteDraft>();
+  // Only transient session drafts created by leaving the view (never a device or explicit draft).
+  const navigationOnly=new WeakSet<NoteDraft>();
   const tokens=new Map<string,string>();
   vaultReset.subscribe(()=>{drafts.clear();tokens.clear()});
 </script>
@@ -59,9 +63,17 @@
       storageError='Skica je samo u ovoj sesiji. Pohrana nije dostupna ili je druga kartica izmijenila skicu.';
     }finally{busy=false}
   }
-  function keep(){
+  function keep(rebased=false,navigating=false){
     if(!activity&&ready){
-      drafts.set(key,{mood,fatigue,notes,version:offlineDraft?draftVersion:entry?.updatedAt??null});
+      // An unresolved draft still belongs to the revision it was written against.
+      // Reading a newer peer row is not the user's explicit decision to rebase it.
+      const previous=drafts.get(key);
+      const prior=conflict?previous:undefined;
+      const version=prior?prior.version:offlineDraft?draftVersion:entry?.updatedAt??null;
+      const next={mood,fatigue,notes,version};
+      if(rebased || (previous && rebasedHere.has(previous)))rebasedHere.add(next);
+      if(navigating&&!rebased&&!conflict&&!busy&&!uncertain&&!offlineDraft&&!onDevice&&(!previous||navigationOnly.has(previous)))navigationOnly.add(next);
+      drafts.set(key,next);
       draftDays.update(days=>[...new Set([...days,date])]);
     }
   }
@@ -69,7 +81,7 @@
     if(newer===undefined)return;
     entry=newer;offlineDraft=false;conflict=false;newer=undefined;
     message='Provjeri svoju verziju i zatim potvrdi spremanje.';
-    keep()
+    keep(true)
   }
   let ready=$state(false);
   let loading=$state(false);
@@ -87,18 +99,44 @@
     draftDays.set([]);void list();
     let first=true;
     const off=vaultReset.subscribe(()=>{
-      if(!first){onDevice=false;if(dialog?.open&&!activity&&!busy)dialog.close()}
+      if(!first){detachedRpe.clear();onDevice=false;if(dialog?.open&&!activity&&!busy)dialog.close()}
       first=false;
     });
     window.addEventListener('overview:rpe',activityTarget);
     return ()=>{off();generationDates++;stop();window.removeEventListener('overview:rpe',activityTarget)};
   });
+  const detachedRpe=new Map<string,{rating:number|null;note:string;savedRating:number|null;savedNote:string}>();
+  const rpeKey=(a:Target)=>scope+'/'+a.date+'/'+a.id;
+  let savedRating:number|null=null,savedNote='';
+  export function leaveView(){
+    if(!dialog?.open)return;
+    if(ready){
+      if(activity){
+        if(rpe!==savedRating||notes!==savedNote)detachedRpe.set(rpeKey(activity),{rating:rpe,note:notes,savedRating,savedNote});
+      }else if(conflict||mood!==(entry?.mood??null)||fatigue!==(entry?.fatigue??null)||notes!==(entry?.notes??'')){
+        keep(false,true);
+      }else if(!busy&&!offlineDraft&&!uncertain){
+        // No differences remain. Do not revive the discarded wording on Back/Forward,
+        // or conflict with a genuinely newer peer save. drop uses the observed slot token.
+        const draft=drafts.get(key);
+        if(draft&&draft.version===(entry?.updatedAt??null)){
+          if(rebasedHere.has(draft))void drop();
+          else if(navigationOnly.has(draft)){
+            // The latest unsaved form now equals the saved row. Retire only this in-memory draft.
+            // Never delete a separately saved on-device slot or the draft of a different date.
+            drafts.delete(key);void list();
+          }
+        }
+      }
+    }
+    dialog.close();
+  }
   function close(){
     if(!busy)dialog.close();
   }
   function handleClose(){
     // The browser can deliver an earlier close after showModal() starts a new read.
-    if(dialog&&!dialog.open)stop();
+    if(dialog&&!dialog.open&&!busy)stop();
   }
   function stop(){
     controller?.abort(); generation++;
@@ -128,6 +166,18 @@
         if(generation!==id)return;
         if(result.activityId!==activity.id||result.date!==activity.date)throw Error('Podaci ne pripadaju odabranoj aktivnosti.');
         original=result.entry;rpe=original?.rpe??null;notes=original?.note??'';
+        savedRating=rpe;savedNote=notes;
+        const draft=detachedRpe.get(rpeKey(activity));
+        if(draft){
+          detachedRpe.delete(rpeKey(activity));
+          if(rpe!==draft.rating||notes!==draft.note){
+            if(rpe!==draft.savedRating||notes!==draft.savedNote){
+              savedRating=draft.savedRating;savedNote=draft.savedNote;
+              conflict=true;message='Ocjena je promijenjena. Učitaj spremljenu verziju prije ponovnog unosa.';
+            }
+            rpe=draft.rating;notes=draft.note;
+          }
+        }
       }else{
         const result=await getJournal(date,signal);
         if(generation!==id)return;
@@ -149,7 +199,7 @@
           const changed=draft.version!==(entry?.updatedAt??null);
           if(changed&&draft.notes.trim()===notes&&draft.mood===mood&&draft.fatigue===fatigue){await drop()}
           else {
-            if(changed){newer=entry;conflict=true;message='Spremljeni zapis je promijenjen. Usporedi ga sa skicom.'}
+            if(changed){drafts.set(key,draft);newer=entry;conflict=true;message='Spremljeni zapis je promijenjen. Usporedi ga sa skicom.'}
             mood=draft.mood;fatigue=draft.fatigue;notes=draft.notes;
           }
         }
@@ -181,9 +231,17 @@
     busy=true;message='';
     try{
       if(activity){
-        const saved=await saveActivityRpe(activity.id,{rpe,note:notes,expectedDate:activity.date,
-          expectedRpe:original?.rpe??null,expectedNote:original?.note??''});
-        if(saved.activityId!==activity.id||saved.date!==activity.date)throw Error('Provjeri identitet spremljene aktivnosti.');
+        const target=activity, key=rpeKey(target);
+        const sent={rpe,note:notes,expectedDate:target.date,expectedRpe:original?.rpe??null,expectedNote:original?.note??''};
+        const saved=await saveActivityRpe(target.id,sent);
+        if(saved.activityId!==target.id||saved.date!==target.date)throw Error('Provjeri identitet spremljene aktivnosti.');
+        const actual=saved.entry;
+        if(!saved.ok || (actual===null ? sent.rpe!==null||sent.note.trim()!=='' :
+          !actual||actual.rpe!==sent.rpe||actual.note!==sent.note.trim()))throw Error('Potvrda ne odgovara poslanom zapisu. Ponovno provjeri spremljenu ocjenu.');
+        // Back can retain the draft before its ACK arrives. Only settle this exact submission.
+        const draft=detachedRpe.get(key);
+        if(draft && draft.rating===sent.rpe && draft.note===sent.note &&
+          draft.savedRating===sent.expectedRpe && draft.savedNote===sent.expectedNote)detachedRpe.delete(key);
         window.dispatchEvent(new CustomEvent('overview:rpe-saved',{detail:saved}));
         notify(saved.entry?'Ocjena napora je spremljena.':'Ocjena je uklonjena.');
       }else{

@@ -5,13 +5,14 @@
   import {catalog, cards, indicators, signals, defaultProfile, move, toggle, normalize,
     type Device,type Profiles,type Card,type Indicator} from './presentation';
 
-  let {profiles,current,persisted,save}:{profiles:Profiles;current:Device;persisted:boolean;save:(value:Profiles)=>void}=$props();
+  let {profiles,current,persisted,save}:{profiles:Profiles;current:Device;persisted:boolean;save:(value:Profiles,reset:readonly Device[])=>void}=$props();
   const devices = ['desktop','mobile'] as const;
   const tabs = ['Odjeljci','Pokazatelji','Prikaz'];
   let device = $state<Device>('desktop');
   let dialog:HTMLDialogElement;
   let draft=$state<Profiles>(normalize());
   let tab=$state(0);
+  let resetDevices=new Set<Device>();
   let profile=$derived(draft[device]);
   let feedback=$state('');
   let source=$state<Card|null>(null);
@@ -25,8 +26,17 @@
     ['folded','Sklopi navigaciju Pregleda','Ostavi dostupne glavne tabove aplikacije.'],
     ['reduce','Smanji animacije','Smanji prijelaze pri otvaranju sadržaja.']
   ] as const;
+  let detached=false, openingBaseline='';
+  export function leaveView(){
+    if(!dialog?.open)return;
+    detached=true;endDrag();dialog.close();
+  }
   export function open(){
-    device=current; draft=normalize(profiles); tab=0; feedback='';
+    const saved=JSON.stringify(normalize(profiles));
+    if(!detached || saved!==openingBaseline){
+      device=current; resetDevices=new Set(); draft=normalize(profiles); tab=0; feedback='';
+    }
+    detached=false;openingBaseline=saved;
     dialog.showModal();dialog.scrollTop=0;
   }
   function changeMetric(k:Indicator){
@@ -141,8 +151,8 @@
     <p>{persisted?'Postavke prikaza ostaju u ovom pregledniku.':'Spremanje u pregledniku nije dostupno. Postavke vrijede do ponovnog učitavanja.'}</p>
   </div>
   <footer class="v1-modal-foot">
-    <button class="v1-link" id="prefs-reset" onclick={()=>{draft[device]=defaultProfile();feedback='Početni raspored je odabran. Potvrdi gumbom Spremi.'}}><Mark name="refresh" size={16}/>Vrati zadano</button>
-    <button class="v1-primary" id="prefs-save" onclick={()=>{save(normalize(draft));dialog.close()}}><Mark name="check"/>Spremi</button>
+    <button class="v1-link" id="prefs-reset" onclick={()=>{resetDevices.add(device);draft[device]=defaultProfile();feedback='Početni raspored je odabran. Potvrdi gumbom Spremi.'}}><Mark name="refresh" size={16}/>Vrati zadano</button>
+    <button class="v1-primary" id="prefs-save" onclick={()=>{save(normalize(draft),[...resetDevices]);dialog.close()}}><Mark name="check"/>Spremi</button>
   </footer>
 </dialog>
 

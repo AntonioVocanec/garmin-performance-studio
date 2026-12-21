@@ -1,0 +1,59 @@
+#training-load-goals{min-width:0;margin:0}
+/* Goals preferences have an independent read and can still be edited on a new day.
+   Date changes already clear the old progress. Keep only this section available.
+   A saved/archive failure on the dashboard must not hide an open goal dialog. */
+#dashboard-view-performance.day-masked #training-load-goals{visibility:visible}
+#training-load-goals .sg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+#training-load-goals .sg-head h3{margin:0;font:inherit;font-weight:720;letter-spacing:-.02em}
+#training-load-goals .sg-add,#training-load-goals .sg-nav button{background:#193946;border:1px solid #3b5f70;color:#deeffb;border-radius:11px;width:44px;min-width:44px;height:44px;padding:0;display:grid;place-items:center;line-height:1;font-size:24px;font-weight:550;touch-action:manipulation}
+#training-load-goals .sg-add:disabled,#training-load-goals .sg-nav button:disabled{background:transparent;color:#7290a0;border-color:transparent;cursor:default}
+#training-load-goals .sg-rail{--sg-gap:7px;min-width:0;max-width:100%;display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - var(--sg-gap)*2)/3);gap:var(--sg-gap);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x proximity;overscroll-behavior-x:contain;touch-action:pan-x pan-y;padding:1px 0 3px;cursor:grab}
+#training-load-goals .sg-rail.is-dragging{scroll-snap-type:none;cursor:grabbing;user-select:none}
+#training-load-goals .sg-rail::-webkit-scrollbar{display:none}
+#training-load-goals .sg-card{font:inherit;min-width:0;display:flex;flex-direction:column;gap:3px;align-items:center;text-align:center;padding:4px 2px 6px;border:1px solid transparent;border-radius:11px;width:100%;color:#e5f3fa;background:transparent;scroll-snap-align:start;cursor:inherit;touch-action:inherit}
+#training-load-goals .sg-card:hover{background:#193946}
+#training-load-goals .sg-card:focus-visible,#training-load-goals .sg-rail:focus-visible{outline:2px solid #8cc9ff;outline-offset:-2px}
+#training-load-goals .sg-card > *{pointer-events:none}
+#training-load-goals .sg-card .sg-name{font-size:clamp(10px,2.7vw,13px);line-height:1.24;font-weight:630;overflow-wrap:anywhere;max-width:100%}
+#training-load-goals .sg-card .sg-basis,#training-load-goals .sg-card .sg-note{font-size:clamp(9px,2.4vw,11px);line-height:1.23;color:#b1c9d6;overflow-wrap:anywhere;max-width:100%}
+#training-load-goals .sg-card .sg-amount{font-size:clamp(11px,3vw,16px);line-height:1.25;color:#f0f8fc;max-width:100%;overflow-wrap:anywhere;letter-spacing:-.03em}
+#training-load-goals .sg-card[data-goal-state=partial] .sg-note{color:#f3cc94}
+#training-load-goals .sg-nav{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:1px;color:#b1c9d6;font-size:11px}
+#training-load-goals .sg-nav button{background:transparent;border-color:transparent;color:#96d0ff}
+#training-load-goals .sg-empty{display:flex;align-items:center;gap:10px;width:100%;font:inherit;text-align:left;background:#193744;border:1px dashed #556f7d;color:#d9ecf7;border-radius:11px;min-height:48px;padding:6px 9px}
+#training-load-goals .sg-empty .sg-placeholder{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:50%;border:2px dashed #81a9c1;color:#b9ddf9;font-size:21px}
+#training-load-goals .sg-legend{display:flex;gap:5px 10px;justify-content:flex-start;align-items:center;flex-wrap:wrap;font-size:10px;color:#b3c9d6;margin:6px 0 0}
+#training-load-goals .sg-legend span{display:inline-flex;align-items:center;gap:4px}
+#training-load-goals .sg-legend span::before{content:'';height:7px;width:3px;background:var(--sg-legend-color,#3b6576)}
+#training-load-goals .sg-warning{font-size:11px;color:#ffd9a1;margin:7px 0 0}
+#training-load-goals .sg-warning[data-state=success]{color:#a7e7c9}
+#training-load-goals .sg-retry{min-height:44px;background:#193946;border:1px solid #3b5f70;border-radius:8px;color:#deeffb;margin-top:8px;padding:5px 9px}
+#training-load-goals [hidden],#training-load-goal-editor [hidden]{display:none!important}
+:where(#training-load-goals,#training-load-goal-editor) .sg-ring{display:block;width:min(100%,69px);overflow:visible;height:auto}
+:where(#training-load-goals,#training-load-goal-editor) .sg-ring circle{fill:none}
+:where(#training-load-goals,#training-load-goal-editor) .sg-ring .sg-track{stroke:#315160}
+:where(#training-load-goals,#training-load-goal-editor) .sg-ring .sg-arc{stroke:var(--sg-tone)}
+:where(#training-load-goals,#training-load-goal-editor) .sg-ring .sg-tick{stroke:#3b6576;stroke-linecap:butt}
+:where(#training-load-goals,#training-load-goal-editor) .sg-ring .sg-tick[data-state=active]{stroke:var(--sg-tone)}
+:where(#training-load-goals,#training-load-goal-editor) .sg-ring .sg-tick[data-state=unknown]{stroke:#f0c997;stroke-dasharray:1.1 1.1}
+:where(#training-load-goals,#training-load-goal-editor) .sg-ring .sg-tick[data-state=later]{opacity:.42}
+:where(#training-load-goals,#training-load-goal-editor) .sg-ring .sg-glyph{stroke:var(--sg-tone);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#training-load-goal-editor{box-sizing:border-box;width:min(100% - 24px,414px);max-width:414px;max-height:calc(100% - 24px);overflow:auto;border:1px solid #4b6873;border-radius:17px;padding:16px;background:#102d3a;color:#eff8fc;color-scheme:dark;overscroll-behavior:contain}
+#training-load-goal-editor::backdrop{background:#030e16bc}
+#training-load-goal-editor h2{color:#eff8fc;margin:0 0 5px;font-size:19px}
+#training-load-goal-editor .sg-modal-copy,#training-load-goal-editor .sg-modal-hint{margin:0;color:#b9d1dc;font-size:11px;line-height:1.35}
+#training-load-goal-editor form{display:grid;gap:7px;margin:12px 0 0}
+#training-load-goal-editor form label{display:grid;grid-template-columns:minmax(0,1fr) minmax(124px,1fr);align-items:center;gap:7px;color:#e2edf4;font-size:13px}
+#training-load-goal-editor form :is(select,input){box-sizing:border-box;min-width:0;width:100%;font:inherit;color:#eff7fd;background:#0d2430;border:1px solid #4b6873;border-radius:8px;min-height:43px;padding:6px}
+#training-load-goal-editor .sg-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:4px}
+#training-load-goal-editor .sg-actions button{min-height:44px;background:#173846;border:1px solid #44697b;border-radius:8px;padding:6px 9px;color:#e8f4fd}
+#training-load-goal-editor .sg-actions button[type=submit]{background:#29516c}
+#training-load-goal-editor .sg-actions button[data-goals-remove]{color:#ffcfbd}
+#training-load-goal-editor .sg-error{margin:0;color:#ffccaa;font-size:12px}
+#training-load-goal-editor .sg-error:empty{display:none}
+#training-load-goal-editor [data-goals-chart]{display:flex;align-items:center;justify-content:center;gap:11px;margin:6px 0 0}
+#training-load-goal-editor [data-goals-chart] p{color:#b9d1dc;font-size:11px;margin:0}
+#training-load-goal-editor .sg-enlarged{width:min(57%,206px);flex:none}
+#training-load-goal-editor .sg-enlarged .sg-month{font-size:8px;fill:#bdd6e5}
+#training-load-goal-editor .sg-enlarged .sg-center{font-size:23px;font-weight:700;fill:#eff8fc}
+

@@ -132,3 +132,4 @@ test('direct VO2 visually bridges an unknown interval but does not request activ
   await expect(root.locator('.vo-selector strong')).toHaveText('Bez zapisa');
   await expect(root.locator('[data-chart-day-activities]')).toBeHidden();
 });
+

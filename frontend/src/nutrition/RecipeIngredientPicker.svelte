@@ -2,10 +2,10 @@
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import { onMount, tick } from 'svelte';
  import { foodEnergyForQuantity, foodStateLabels, foodStockLabel, matchingFoods } from '../lib/foodSearch';
- import { fmt, nutritionApi, type Food, type RecentFood, type UsdaDraft, type AiRecipeIngredient } from '../lib/nutritionApi';
+ import { fmt, nutritionApi, type Food, type RecentFood, type FoodSearchDraft, type AiRecipeIngredient } from '../lib/nutritionApi';
  import PieceQuantityHint from './PieceQuantityHint.svelte';
  import {knownPieceMass,preferredPieceUnit,piecesToGramInput,weighedPieceQuantity,type PieceQuantityUnit} from '../lib/pieceQuantity';
- import UsdaFoodPicker from './UsdaFoodPicker.svelte';
+ import FoodSearchPicker from './UsdaFoodPicker.svelte';
 
  let { resumeKey, foods, stock, date, disabled, onadd, onpick, onreceipt, proposal }:{
    resumeKey:string;
@@ -15,7 +15,7 @@
    disabled:boolean;
    proposal?:AiRecipeIngredient;
    onadd:(food:Food,amount:string,gramsInput?:string)=>void;
-   onpick?:(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft?:UsdaDraft)=>void;
+   onpick?:(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft?:FoodSearchDraft)=>void;
    onreceipt?:(food:Food)=>void;
  }=$props();
  const id=$props.id();
@@ -23,6 +23,12 @@
  let open=$state(false), query=$state(''), amount=$state(''), substitutionConfirmed=$state(false);
  let selected=$state<Food|null>(null), recent=$state<RecentFood[]>([]);
  let entryUnit=$state<PieceQuantityUnit>('piece');
+ let providerPicker=$state<ReturnType<typeof FoodSearchPicker>>();
+ function openAlternative(mode:'barcode'|'catalog'){
+   // A previous preview must never overwrite a newly opened manual/barcode editor.
+   providerPicker?.cancelPending();
+   onpick?.(mode,select);
+ }
  const knownMass=$derived(knownPieceMass(selected));
  const byWeight=$derived(entryUnit==='g' && !!knownMass);
  const canonical=$derived(byWeight ? weighedPieceQuantity(amount,knownMass!)?.quantity??'' : amount);
@@ -75,7 +81,10 @@
    return captureOnBackground(key,capture);
  });
 
- async function show(){
+ async function show(event:MouseEvent){
+   // Let the native dialog remember its actual launcher, including on WebKit
+   // where a primary click does not itself focus a button. No focus on close.
+   if(event.currentTarget instanceof HTMLButtonElement)event.currentTarget.focus({preventScroll:true});
    query=proposal?.searchName??'';
    selected=null;
    open=true;
@@ -156,7 +165,7 @@
      </div>
    {:else}
      <label>Pronađi sastojak
-       <input type="search" bind:this={searchInput} bind:value={query} placeholder="Pretraži svoje namirnice i USDA"
+       <input type="search" bind:this={searchInput} bind:value={query} placeholder="Npr. zobene pahuljice ili mlijeko"
          onkeydown={event=>{
            if(event.key==='Enter'||event.key==='Escape')event.preventDefault();
            if(event.key==='Escape')dialog?.close();
@@ -174,7 +183,7 @@
          </ul>
        {/if}
        {#if onpick&&(term.length>=2&&term.length<=100)}
-         <UsdaFoodPicker automatic name={term} apply={draft=>onpick?.('catalog',select,draft)}/>
+         <FoodSearchPicker bind:this={providerPicker} automatic name={term} apply={draft=>onpick?.('catalog',select,draft)}/>
        {/if}
      {:else if recentChoices.length}
        <h4>Nedavne namirnice</h4>
@@ -190,8 +199,8 @@
      {/if}
      {#if onpick}
        <div class="nutrition-actions">
-         <button type="button" class="btn" onclick={()=>onpick?.('barcode',select)}>Skeniraj barkod</button>
-         <button type="button" class="btn" onclick={()=>onpick?.('catalog',select)}>Unesi namirnicu ručno</button>
+         <button type="button" class="btn" onclick={()=>openAlternative('barcode')}>Skeniraj barkod</button>
+         <button type="button" class="btn" onclick={()=>openAlternative('catalog')}>Unesi namirnicu ručno</button>
        </div>
      {/if}
    {/if}

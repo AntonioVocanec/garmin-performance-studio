@@ -44,7 +44,7 @@ for (const width of [390,1366]) for(const chain of [false,true]) test.describe('
     const fields=(s:CSSStyleDeclaration)=>[s.stroke,s.strokeWidth,s.strokeDasharray]
     return {main:fields(main),rest:fields(rest), carriedPointBorder:point.borderTopStyle}
    })
-   expect(styles.main).toEqual(['rgb(135, 232, 203)','2.5px','none'])
+   expect(styles.main).toEqual(['rgb(250, 144, 199)','2.5px','none'])
    expect(styles.rest).toEqual(styles.main)
    expect(styles.carriedPointBorder).toBe('dashed')
    await expect(root.locator('article > .hint').last()).toContainText('zadnju poznatu vrijednost, ne novo mjerenje')

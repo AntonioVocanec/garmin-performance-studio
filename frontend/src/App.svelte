@@ -10,7 +10,7 @@
     window.addEventListener("offline", updateConnection);
 
     if ("serviceWorker" in navigator && window.isSecureContext) {
-      void navigator.serviceWorker.register("/service-worker.js").catch(() => undefined);
+      void navigator.serviceWorker.register(import.meta.env.PROD ? import.meta.env.VITE_GPS_OFFLINE_WORKER : "/service-worker.js").catch(() => undefined);
     }
 
     return () => {

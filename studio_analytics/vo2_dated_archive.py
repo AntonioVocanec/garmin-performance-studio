@@ -1,52 +1,24 @@
-"""Read the optional, already-provisioned and account-bound running VO2 archive.
-Never initialize an archive, mutate a profile, or call a provider on a chart read.
+"""Offline-only archive of dated account-level running VO2 observations.
+
+No Garmin login, network, automatic imports, external writes or device assumption.
+Caller binds archive_path to the same user's private Studio data folder.
+A background importer can supply native chunks from its existing authenticated session.
+Do not import cached display summaries, weekly aggregates or sport-unqualified points.
 """
 from datetime import date, timedelta
 from pathlib import Path
-import hashlib
+from threading import RLock
 import json
 import math
 import os
-import re
+import tempfile
 
 CONTRACT = 'running-vo2-dated-v1'
 NATIVE = 'garminconnect.get_max_metrics_range:daily:running'
 MCP = 'get_vo2max_trend:get_max_metrics:running'
 WINDOWS = (7, 28, 90, 365)
+_LOCK = RLock()
 _MAX_BYTES = 2 * 1024 * 1024
-MAX = _MAX_BYTES
-BIND = 'chart-account-binding-v1.json'
-
-def _owner(s):
-    v=s.get('account') if isinstance(s,dict) else None
-    return v if isinstance(v,str) and re.fullmatch('[a-f0-9]{64}',v) else None
-
-def _ref(db):
-    if not db or str(db)==':memory:':raise ValueError('Not a persistent Studio')
-    return hashlib.sha256(os.path.normcase(str(Path(db).resolve())).encode()).hexdigest()
-
-def _plain(p):
-    p=Path(p)
-    if p.is_symlink() or any(q.is_symlink() or (hasattr(q,'is_junction') and q.is_junction()) for q in (p,*p.parents)):
-        raise ValueError('Unsafe archive location')
-    return p
-
-def _get(p,cap=MAX):
-    p=_plain(p)
-    with p.open('rb') as f:raw=f.read(cap+1)
-    if len(raw)>cap:raise ValueError('Archive size limit')
-    return raw
-
-def _pin(raw, db=None):
-    v=json.loads(raw)
-    if not isinstance(v,dict) or set(v)!={'kind','account','archive'} or v['kind']!='dated-history-binding-v1' or not _owner(v) or not re.fullmatch('[a-f0-9]{64}',str(v['archive'])):
-        raise ValueError('Invalid account binding')
-    if db is not None and v['archive']!=_ref(db):raise ValueError('Different Studio database')
-    return v
-
-def account_ok(directory,db,snapshot):
-    try:return _pin(_get(Path(directory)/BIND,2048),db)['account']==_owner(snapshot)
-    except (OSError,ValueError,TypeError):return False
 
 def _date(value):
     if not isinstance(value, str) or len(value) != 10:
@@ -58,6 +30,18 @@ def _date(value):
 
 def _value(value):
     return type(value) in (float, int) and math.isfinite(value) and 0 < value <= 120
+
+def _scope(start, end):
+    return _date(start) <= _date(end) and (_date(end)-_date(start)).days < 90
+
+def chunks(start, end):
+    if _date(start) > _date(end):
+        raise ValueError('Invalid interval')
+    d, last = _date(start), _date(end)
+    while d <= last:
+        stop = min(last, d + timedelta(days=89))
+        yield d.isoformat(), stop.isoformat()
+        d = stop + timedelta(days=1)
 
 def _put(rows, row):
     old = rows.get(row['date'])
@@ -72,6 +56,52 @@ def _row(day, value, watch, source):
     return dict(date=day, value=value, watchValue=watch, source=source,
                 sourceDate=day, sport='running', scope='account-sport')
 
+def from_native(raw, *, start, end, requested_sport, aggregation):
+    """Use ONLY result of get_max_metrics_range(start,end,aggregation='daily',sport='running')."""
+    if requested_sport != 'running' or aggregation != 'daily' or not _scope(start,end) or not isinstance(raw,list):
+        raise ValueError('Expected native daily running response, at most 90 calendar days')
+    rows = {}
+    for entry in raw:
+        if not isinstance(entry,dict) or not isinstance(entry.get('generic'),dict):
+            continue  # native cycling group is separate
+        item = entry['generic']
+        day = item.get('calendarDate')
+        if not isinstance(day,str) or not start <= day <= end:
+            continue
+        _date(day)
+        if any(x.get('carried_forward') or x.get('carriedForward') for x in (entry,item)):
+            continue
+        sport = item.get('sport') or entry.get('sport')
+        if sport is not None and str(sport).lower() != 'running':
+            continue
+        if entry.get('calendarDate',day) != day:
+            continue
+        v, w = item.get('vo2MaxPreciseValue'), item.get('vo2MaxValue')
+        if v is None:
+            v = w
+        if not _value(v):
+            continue
+        watch = int(w) if _value(w) and int(w) == w else None
+        _put(rows,_row(day,v,watch,NATIVE))
+    return list(sorted(rows.values(),key=lambda r:r['date']))
+
+def from_mcp(payload, *, start, end):
+    if not isinstance(payload,dict) or not _scope(start,end) or (
+        payload.get('start_date'),payload.get('end_date'),payload.get('sport')) != (start,end,'running') or not isinstance(payload.get('trend'),list):
+        raise ValueError('Expected matching MCP running trend and interval')
+    rows = {}
+    for item in payload['trend']:
+        if not isinstance(item,dict) or item.get('source') != 'get_max_metrics' or item.get('carried_forward',False) is not False:
+            continue
+        day = item.get('date')
+        if not isinstance(day,str) or not start <= day <= end or not _value(item.get('vo2_max')):
+            continue
+        _date(day)
+        if item.get('sport','running') != 'running' or item.get('source_date',day) != day:
+            continue
+        _put(rows,_row(day,item['vo2_max'],None,MCP))
+    return list(sorted(rows.values(),key=lambda r:r['date']))
+
 def _verified(raw):
     if not isinstance(raw,dict):
         raise ValueError('Invalid observation')
@@ -85,7 +115,7 @@ def _verified(raw):
 
 def _load(archive_path):
     try:
-        buf=_get(archive_path, _MAX_BYTES)
+        with Path(archive_path).open('rb') as f: buf=f.read(_MAX_BYTES+1)
     except FileNotFoundError:
         return {}
     if len(buf)>_MAX_BYTES: raise ValueError('Archive size limit')
@@ -95,6 +125,25 @@ def _load(archive_path):
     old={}
     for raw in data['observations']: _put(old,_verified(raw))
     return old
+
+def store(archive_path, observations):
+    """Single Studio process; stage validated rows, preserve all other dates, then replace atomically."""
+    dst=Path(archive_path)
+    with _LOCK:
+        old=_load(dst); merged=dict(old)
+        for row in observations: _put(merged,_verified(row))
+        if merged==old: return 0
+        data=dict(contract=CONTRACT,observations=[merged[d] for d in sorted(merged)])
+        raw=json.dumps(data,ensure_ascii=True,separators=(',',':'),allow_nan=False).encode()
+        if len(raw)>_MAX_BYTES: raise ValueError('Archive size limit')
+        fd,name=tempfile.mkstemp(prefix=dst.name+'.',dir=dst.parent)
+        try:
+            with os.fdopen(fd,'wb') as out:
+                out.write(raw);out.flush();os.fsync(out.fileno())
+            os.replace(name,dst)
+        finally:
+            Path(name).unlink(missing_ok=True)
+        return sum(old.get(d)!=row for d,row in merged.items())
 
 def read_window(archive_path, through, days, *, today):
     if days not in WINDOWS: raise ValueError('Unsupported window')
@@ -108,6 +157,24 @@ def read_window(archive_path, through, days, *, today):
                 windowDays=days,history=history,dataDays=len(observed),date=final.get('date'),
                 value=final.get('value'),watchValue=final.get('watchValue'),source='local-dated-archive')
 
+
 def private_destination():
     parent = Path(os.environ.get('LOCALAPPDATA') or Path.home()/'.local'/'share')
     return parent/'Garmin Performance Studio'/'Privatni podaci'/'garmin-running-vo2-dated-v1.json'
+
+def from_cached_hill(snapshot):
+    """Same producer semantics: hill_sync.fetch_snapshot -> dated get_max_metrics_range daily/running.
+    This cache intentionally contains no watch integer or device provenance."""
+    if not isinstance(snapshot,dict) or snapshot.get('version') != 2 or not isinstance(snapshot.get('issues'),list) or 'VO2 max' in snapshot['issues']:
+        raise ValueError('Unverified Hill VO2 data')
+    start,end=snapshot.get('start'),snapshot.get('end')
+    if not _scope(start,end) or (_date(end)-_date(start)).days!=89: raise ValueError('Invalid Hill window')
+    days=snapshot.get('days')
+    if not isinstance(days,list) or len(days)!=90: raise ValueError('Invalid Hill series')
+    raw=[]
+    for i,r in enumerate(days):
+        if not isinstance(r,dict) or r.get('date')!=(_date(start)+timedelta(days=i)).isoformat(): raise ValueError('Invalid Hill dates')
+        if r.get('vo2') is not None:
+            if not _value(r['vo2']): raise ValueError('Invalid Hill VO2 value')
+            raw.append(dict(generic=dict(calendarDate=r['date'],vo2MaxPreciseValue=r['vo2'])))
+    return from_native(raw,start=start,end=end,requested_sport='running',aggregation='daily')

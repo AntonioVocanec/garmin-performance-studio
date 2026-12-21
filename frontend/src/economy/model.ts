@@ -12,6 +12,17 @@ export const bands = [
   { code: "RECREATIONAL", male: 225, female: 230 },
 ] as const;
 
+// Shared between the Garmin-reported class and the comparison table.
+export const economyTones: Readonly<Record<string, string>> = {
+  ELITE: '#fa90c7', SUPERIOR: '#bb96ff', EXPERT: '#6bb9ff',
+  WELL_TRAINED: '#7cdda2', TRAINED: '#ffa770', INTERMEDIATE: '#f1d26d',
+  RECREATIONAL: '#ff8186', UNTRAINED: '#ff8186',
+};
+export function economyTone(code?: string | null): string | undefined {
+  const key=code?.trim().toUpperCase();
+  return key && Object.hasOwn(economyTones,key) ? economyTones[key] : undefined;
+}
+
 const labels = new Map([
   ["ELITE", "Elitno"],
   ["SUPERIOR", "Izvrsno utrenirano"],

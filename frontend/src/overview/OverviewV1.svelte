@@ -3,7 +3,7 @@
   import {type Snapshot, archived,changeDate,dateText,fmt,shift} from './day';
   import type {OverviewHealth} from '../lib/overviewHealth';
   import {overviewTraining} from '../lib/overviewTraining';
-  import {cards,catalog,readProfiles,saveProfiles,layoutQuery,toggle,jump,type Card,type Device,type Profiles} from './presentation';
+  import {cards,catalog,readProfiles,saveProfiles,normalize,layoutQuery,toggle,jump,type Card,type Device,type Profiles} from './presentation';
   import {canBalance,observeBalance,type Span} from './desktopLayout';
   import {hhmm} from './signalsV1';
   import {connectTraining,calendar,planChoices,pickedPlan,headerDay,durationRange} from './trainingV1';
@@ -33,11 +33,16 @@
   const future=$derived(day>s.today);
   const media=window.matchMedia(layoutQuery);
   const initial=readProfiles();
+  let priorLayout=normalize(initial.profiles);
   let time=$state(hhmm(Date.now()));
   let profiles=$state<Profiles>(initial.profiles);
   let persisted=$state(initial.available);
   let device=$state<Device>(media.matches?'mobile':'desktop');
   const profile=$derived(profiles[device]);
+  // A non-remembered fold is still an active choice for this visit. Keep it
+  // separate from the serialized profile so saving an unrelated control cannot reset it.
+  let visitFolds=$state<Record<Device,Card[]>>({desktop:[],mobile:[]});
+  const collapsed=$derived(profile.remember?profile.collapsed:visitFolds[device]);
   let revealed=$state<Card[]>([]);
   const agenda=$derived(planChoices(t,$calendar).filter(p=>p.date===day));
   const measurements=$derived(Object.values(h.coverage).some(v=>v!=='missing'));
@@ -56,14 +61,15 @@
   const visible=$derived(order.filter(k=>eligible(k)&&(!profile.hidden.includes(k)||revealed.includes(k))));
   let editor:V1Preferences;
   let journal=$state<V1Journal>();
+  let week=$state<V1Week>();
   let menu:HTMLDialogElement;
   let note=$state('');
   let dismiss:number;
   let grid:HTMLDivElement;
   let span=$state<Span>(2);
   // Keep the summary and the rows in place when opening individual details.
-  const stacked=$derived(visible.filter(k=>profile.collapsed.includes(k)).length>=2);
-  const balance=$derived(device==='desktop'&&!future&&!stacked&&canBalance(visible,profile.collapsed));
+  const stacked=$derived(visible.filter(k=>collapsed.includes(k)).length>=2);
+  const balance=$derived(device==='desktop'&&!future&&!stacked&&canBalance(visible,collapsed));
   $effect(()=>{
     span=2;
     if(balance)return observeBalance(grid,value=>span=value);
@@ -81,7 +87,7 @@
         continue;
       }
       if(stacked||!next||key==='tjedan'||next==='tjedan'||(balance&&next==='tijek')||
-          profile.collapsed.includes(key)||profile.collapsed.includes(next)){
+          collapsed.includes(key)||collapsed.includes(next)){
         result.set(key,{column:'1 / -1',row:String(row++)});
       }else{
         result.set(key,{column:'1',row:String(row)});
@@ -94,30 +100,39 @@
     clearTimeout(dismiss);note=text;
     dismiss=window.setTimeout(()=>note='',4200);
   };
-  function save(){
-    persisted=saveProfiles(profiles);
+  function replaceProfiles(next:Profiles,reset:readonly Device[]=[]){
+    for(const d of ['desktop','mobile'] as const){
+      if(reset.includes(d)||profiles[d].remember!==next[d].remember)visitFolds[d]=[];
+    }
+    profiles=next;
+  }
+  function save(reset:readonly Device[]=[]){
+    persisted=saveProfiles(profiles,priorLayout,reset);
+    if(persisted){replaceProfiles(readProfiles().profiles);priorLayout=normalize(profiles)}
     if(!persisted)notify('Pohrana nije dostupna. Raspored vrijedi do ponovnog učitavanja.');
   }
-  function apply(next:Profiles){
-    profiles=next;revealed=[];save();
+  function apply(next:Profiles,reset:readonly Device[]){
+    replaceProfiles(next,reset);revealed=[];save(reset);
     if(persisted)notify('Raspored Pregleda je spremljen.');
   }
-  const expanded=$derived(visible.every(k=>!profile.collapsed.includes(k)));
+  const expanded=$derived(visible.every(k=>!collapsed.includes(k)));
+  function setFolds(next:Card[]){
+    if(profile.remember){profile.collapsed=next;save()}
+    else visitFolds[device]=next;
+  }
   function toggleDetails(){
-    const keep=profile.collapsed.filter(k=>!visible.includes(k));
-    profile.collapsed=expanded?[...keep,...visible.filter(k=>k!=='sazetak')]:keep;
-    if(profile.remember)save();
+    const keep=collapsed.filter(k=>!visible.includes(k));
+    setFolds(expanded?[...keep,...visible.filter(k=>k!=='sazetak')]:keep);
   }
   function fold(key:Card){
-    profile.collapsed=toggle(profile.collapsed,key);
-    if(profile.remember)save();
+    setFolds(toggle(collapsed,key));
   }
   async function reveal(e:Event){
     const detail=(e as CustomEvent).detail;
     const k=detail?.key as Card;
     if(!cards.includes(k)||(future&&!eligible(k)))return;
     if(!visible.includes(k))revealed=[...revealed,k];
-    if(profile.collapsed.includes(k))fold(k);
+    if(collapsed.includes(k))fold(k);
     await tick();
     const section=document.getElementById(catalog[k][2]);
     section?.querySelector<HTMLButtonElement>('.v1-fold')?.focus({preventScroll:true});
@@ -149,6 +164,15 @@
       const trigger=e.target instanceof Element?e.target.closest<HTMLButtonElement>('.v1 button, .quick-nav .v1-all'):null;
       if(trigger&&trigger!==document.activeElement&&!trigger.disabled)trigger.focus({preventScroll:true});
     };
+    // A native dialog in a hidden dashboard panel still makes the destination inert.
+    const leaveOverview=()=>{
+      if(document.querySelector<HTMLElement>('main.shell')?.dataset.activeView==='overview')return;
+      if(menu?.open)menu.close();
+      week?.leaveView();
+      editor?.leaveView();
+      journal?.leaveView();
+    };
+    window.addEventListener('dashboard:navigation',leaveOverview);
     document.addEventListener('click',rememberTrigger,true);
     media.addEventListener('change',resize);
     window.addEventListener('overview:jump',reveal);
@@ -163,6 +187,7 @@
     return ()=>{
       document.removeEventListener('visibilitychange',updateTime);
       window.removeEventListener('pageshow',updateTime);
+      window.removeEventListener('dashboard:navigation',leaveOverview);
       clearInterval(timer);clearTimeout(dismiss);
       document.removeEventListener('click',rememberTrigger,true);
       media.removeEventListener('change',resize);
@@ -198,7 +223,7 @@
     {#each order as key (key)}
       {@const [,,id]=catalog[key]}
       {@const title=titleOf(key)}
-      {@const closed=profile.collapsed.includes(key)}
+      {@const closed=collapsed.includes(key)}
       {@const place=slots.get(key)}
       <div {id} data-card={key} data-nav-group={id} hidden={!place} class="v1-section" class:closed class:right={place?.column==='2'}
         style:grid-row={place?.row} style:grid-column={place?.column}>
@@ -209,9 +234,9 @@
         <section class="v1-body" id={id+'-panel'} aria-label={title} hidden={closed}>
           {#if key==='sazetak'}
             <V1Summary {s} {h} {t} {time} timing={profile.timing} write={()=>journal?.open()}/>
-            {#if !future}<V1Signals {s} detail={profile.detail} openLoss={async()=>{if(!visible.includes('ciljevi')||profile.collapsed.includes('ciljevi')){window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'ciljevi',nav:true}}));await tick()}goals?.showLoss()}} metrics={profile.metrics} days={profile.days}/>{/if}
+            {#if !future}<V1Signals {s} detail={profile.detail} openLoss={async()=>{if(!visible.includes('ciljevi')||collapsed.includes('ciljevi')){window.dispatchEvent(new CustomEvent('overview:jump',{detail:{key:'ciljevi',nav:true}}));await tick()}goals?.showLoss()}} metrics={profile.metrics} days={profile.days}/>{/if}
           {:else if key==='trening'}<V1Plan {s}/>
-          {:else if key==='tjedan'}<V1Week {s} {time}/>
+          {:else if key==='tjedan'}<V1Week bind:this={week} {s} {time}/>
           {:else if key==='vrijeme'}<V1Weather {s}/>
           {:else if future&&key==='tijek'}
             <h2 class="v1-heading">Raspored dana</h2>
@@ -274,7 +299,7 @@
     <div class="v1-modal-body v1-more">
       {#each order.filter(eligible) as key}
         <button onclick={()=>{menu.close();jump(key)}}><Mark name={catalog[key][1]}/>{titleOf(key)}
-          {#if !visible.includes(key)}<small>Privremeno prikaži</small>{:else if profile.collapsed.includes(key)}<small>Otvori</small>{/if}<Mark name="right"/>
+          {#if !visible.includes(key)}<small>Privremeno prikaži</small>{:else if collapsed.includes(key)}<small>Otvori</small>{/if}<Mark name="right"/>
         </button>
       {/each}
     </div>

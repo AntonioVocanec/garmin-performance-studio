@@ -2,10 +2,11 @@
   import {trendStrokes,type DisplayPoint} from './restTrend';
   import { dateText, numberText } from './format';
 
-  let {rows, index = $bindable(), reference=0, daily=false, gap=null, ongap}: {
-    rows:DisplayPoint[]; index:number; reference?:number; daily?:boolean; gap?:string|null; ongap?:(day:string)=>void
+  let {rows, index = $bindable(), reference=0, tone="#87e8cb", daily=false, gap=null, ongap}: {
+    rows:DisplayPoint[]; index:number; reference?:number; tone?:string; daily?:boolean; gap?:string|null; ongap?:(day:string)=>void
   } = $props();
   const htmlId=$props.id();
+  const fillId=htmlId+"-economy-fill";
   const keyHelp=htmlId+'-dates';
   const day = 86_400_000;
   const first = $derived(Date.parse(rows[0].date));
@@ -66,7 +67,7 @@
 
 </script>
 
-<div class="field">
+<div class="field" style:--economy-tone={tone}>
   {#if daily && ongap}<span id={keyHelp} class="key-help">Strelice pregledavaju zapise. Shift i strelica pregledavaju svaki datum. Spojnica nije novo mjerenje.</span>{/if}
   <div class="plot" class:dense={daily && rows.length>40} role="slider" tabindex="0" aria-label="Odaberi zapis na grafu"
     aria-valuemin={1} aria-valuemax={daily&&ongap?span+1:rows.length} aria-valuenow={daily&&ongap?activeDateOffset+1:index+1}
@@ -78,16 +79,16 @@
     {/each}
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
       <defs>
-        <linearGradient id="economy-fill" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#87e8cb" stop-opacity=".2"/>
-          <stop offset="100%" stop-color="#87e8cb" stop-opacity=".01"/>
+        <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color={tone} stop-opacity=".2"/>
+          <stop offset="100%" stop-color={tone} stop-opacity=".01"/>
         </linearGradient>
       </defs>
       {#each strokes as segment}
-        <polygon data-economy-fill={segment.kind} points={segment.from+',100 '+segment.coordinates+' '+segment.to+',100'} fill="url(#economy-fill)"/>
+        <polygon data-economy-fill={segment.kind} points={segment.from+',100 '+segment.coordinates+' '+segment.to+',100'} fill={"url(#"+fillId+")"}/>
       {/each}
       {#each strokes as segment}
-        <polyline class={segment.kind+'-line'} points={segment.coordinates} fill="none" stroke="#87e8cb" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+        <polyline class={segment.kind+'-line'} points={segment.coordinates} fill="none" stroke={tone} stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
       {/each}
     </svg>
     {#if reference>=0 && reference!==index}
@@ -114,14 +115,14 @@
   .rule{position:absolute;width:100%;border-top:1px dashed #304851}
   .rule span{position:absolute;white-space:nowrap;transform:translateY(-55%);right:calc(100% + 13px)}
   svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-  i{position:absolute;width:8px;height:8px;transform:translate(-50%,-50%);border-radius:50%;background:#10242e;border:2px solid #87e8cb}
-  .dense i:not(.chosen,.reference){width:3px;height:3px;border:0;background:#87e8cb}
+  i{position:absolute;width:8px;height:8px;transform:translate(-50%,-50%);border-radius:50%;background:#10242e;border:2px solid var(--economy-tone)}
+  .dense i:not(.chosen,.reference){width:3px;height:3px;border:0;background:var(--economy-tone)}
   .reference{width:12px;height:12px;border-radius:2px;transform:translate(-50%,-50%) rotate(45deg);background:#c7b5ff;border-color:#10242e;outline:1px solid #c7b5ff;z-index:1}
-  .chosen{background:#87e8cb;border:2px solid #10242e;box-shadow:0 0 0 2px #87e8cb,0 0 0 6px #87e8cb26;width:13px;height:13px;z-index:2}
+  .chosen{background:var(--economy-tone);border:2px solid #10242e;box-shadow:0 0 0 2px var(--economy-tone),0 0 0 6px color-mix(in srgb,var(--economy-tone) 15%,transparent);width:13px;height:13px;z-index:2}
   .chosen.reference{outline:2px solid #c7b5ff;outline-offset:2px;box-shadow:none}
   i.inherited-point,.dense i.inherited-point:not(.chosen){border:1.5px dashed #b1d5cd;background:#10242e;width:8px;height:8px}
   .inherited-point.chosen{box-shadow:0 0 0 2px #b1d5cd88,0 0 0 6px #b1d5cd18}
-  .cursor{position:absolute;inset-block:0;border-left:1px dashed #87e8cb99}
+  .cursor{position:absolute;inset-block:0;border-left:1px dashed color-mix(in srgb,var(--economy-tone) 60%,transparent)}
   .baseline{border-color:#c7b5ff99}
   .ticks{margin-top:12px;height:18px;position:relative}
   .ticks span{position:absolute;white-space:nowrap;transform:translateX(-50%)}

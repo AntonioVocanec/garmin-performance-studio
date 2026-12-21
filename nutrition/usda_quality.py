@@ -12,6 +12,9 @@ _CANOLA = dict(kcal='884', protein='0', fat='100', carbs='0', fiber='0', sugars=
 
 
 def resolved_food(food):
+    if ((food.get('nutritionData') or {}).get('usda') or {}).get('catalogVersion'):
+        # Offline selected record is self-contained: don't fill holes using reference food IDs.
+        return food
     if not food.get('barcodeLinked') and (ref := fiber_reference(food, Decimal(100), food.get('unit'))):
         food = dict(food, fiberReference=ref)
     reference = catalogue_reference(food)

@@ -5,8 +5,11 @@ import {nativePerformanceRanges} from './nativePerformanceRanges.js'
 import {loadFocusPanel} from './loadFocus.js'
 import {enhance} from './coverage.js'
 import {rememberEconomyRest} from '../economy/restTrend'
-import {renderSummary,clearSummary,planLabel,planState} from './summary.js'
+import {renderSummary,clearSummary,clearWeekIndicators,planLabel,planState} from './summary.js'
+import {archiveActivityKind,archiveActivityRow} from './activityArchiveRow.js'
 import {loadSummaryPortal} from './loadSummaryPortal.js'
+import {renderDailySummaryEnergy} from './summaryEnergy.js'
+import {renderSummaryGoals,setSummaryGoalsActive} from './summaryGoals.js'
 import {icon,fmt,weekday,num,time,esc,download} from './ui.js'
 import {selectedRun} from '../lib/selectedRun'
 import {analytics, dashboardSnapshot, shift} from '../lib/analyticsApi'
@@ -35,6 +38,8 @@ const tools = {
   'pulse-ox-acclimation':['chart'],
   'ecg-exams':['activity']
 }
+// Only ordinary primary activations belong to the in-app tool chooser.
+const nativeLinkGesture = e => e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey
 const compact = matchMedia('(max-width:1040px)')
 let current='training-load', initialized=false, ctx, request, week=0, page=0, activeId
 let activeView, nav, weekRequest
@@ -101,7 +106,10 @@ function createLayout(){
   document.querySelector('.navigation-dock').prepend(div('ps-mobile',`<button type="button" id="ps-more" aria-haspopup="dialog" aria-label="Svi alati">${icon('dots',18)}<span>Više</span></button>`))
   document.body.insertAdjacentHTML('beforeend',`<dialog class="ps-dialog" id="ps-tools" aria-label="Svi alati"><button class="ps-close" aria-label="Zatvori">${icon('close')}</button><nav>${more.join('')}</nav></dialog>`)
   $('ps-more').onclick=()=>$('ps-tools').showModal()
-  $('ps-tools').onclick=e=>{if(e.target.closest('a,button')||e.target===$('ps-tools'))$('ps-tools').close()}
+  $('ps-tools').onclick=e=>{
+    if(e.target.closest('a') && nativeLinkGesture(e))return
+    if(e.target.closest('a,button')||e.target===$('ps-tools'))$('ps-tools').close()
+  }
   // Some browsers deliver resize before updating the media query. Keep
   // the change event for the new host and resize for height-only changes.
   compact.addEventListener('change',placeNavigation)
@@ -181,6 +189,7 @@ function navigate({detail:{view,hash}}){
   const entering=activeView!=='performance'
   activeView=view
   if(view!=='performance'){
+    setSummaryGoalsActive(false)
     statusPanel.close()
     nativePerformanceRanges.close()
     loadFocusPanel.checkRatioVisibility()
@@ -189,6 +198,8 @@ function navigate({detail:{view,hash}}){
   if(view==='performance'&&!initialized)createLayout()
   if(!initialized)return
   if(view!=='performance'){
+    // The chooser lives in document.body, outside its owner view.
+    if(!entering && $('ps-tools').open)$('ps-tools').close()
     placeNavigation()
     request?.abort()
     weekRequest?.abort()
@@ -197,8 +208,13 @@ function navigate({detail:{view,hash}}){
   syncDate()
   const id=hash.replace(/^#/,'')
   const next=$(id)?.closest('[data-nav-group]')?.dataset.navGroup
+  const nextTool=next||'training-load'
+  // History may restore a different tool within this same dashboard. Do not
+  // leave the previous tool's modal blocking it, or dismiss it on same-tool updates.
+  if(nextTool!==current && $('ps-tools').open)$('ps-tools').close()
   if(next&&next!==current&&$('dashboard-view-performance').classList.contains('ps-wide'))$('ps-focus').querySelector('button').click()
-  current=next||'training-load'
+  current=nextTool
+  setSummaryGoalsActive(current==='training-load')
   placeNavigation()
   if(current==='training-status')statusPanel.open($('date').value,dashboardSnapshot)
   else statusPanel.close()
@@ -261,7 +277,7 @@ function list(locate=false){
   if(!available)return
   const text=host.querySelector('input').value.toLocaleLowerCase('hr').trim()
   const kind=host.querySelector('select').value
-  const items=ctx.activities.filter(a=>(!kind||kind===(a.isSauna?'sauna':a.isRun?'run':'other'))&&
+  const items=ctx.activities.filter(a=>(!kind||kind===archiveActivityKind(a))&&
     [a.name,a.type,a.date,fmt(a.date)].join(' ').toLocaleLowerCase('hr').includes(text))
   if(locate){
     const row=items.findIndex(a=>String(a.id)===String(activeId))
@@ -269,7 +285,7 @@ function list(locate=false){
     else if((text||kind)&&ctx.activities.some(a=>String(a.id)===String(activeId))){
       const selected=ctx.activities.find(a=>String(a.id)===String(activeId))
       if(text&&![selected.name,selected.type,selected.date,fmt(selected.date)].join(' ').toLocaleLowerCase('hr').includes(text))host.querySelector('input').value=''
-      if(kind&&kind!==(selected.isSauna?'sauna':selected.isRun?'run':'other'))host.querySelector('select').value=''
+      if(kind&&kind!==archiveActivityKind(selected))host.querySelector('select').value=''
       return list(true)
     }
   }
@@ -278,8 +294,7 @@ function list(locate=false){
   $('ps-items').innerHTML=`<div class="ps-between"><span role="status">${items.length?`${from+1}–${Math.min(from+12,items.length)} od ${items.length}`:'Nema rezultata'}</span>
     <div class="ps-actions">${stepButton('page',-1,'Prethodne aktivnosti',!page)}${stepButton('page',1,'Sljedeće aktivnosti',from+12>=items.length)}
     <button data-export aria-label="Izvezi rezultate u CSV">${icon('download',16)}</button></div></div>
-    ${items.slice(from,from+12).map(a=>`<a href="#activity-details" data-ps-activity="${esc(a.id)}" ${String(activeId)===String(a.id)?'aria-current="true"':''}>
-      <strong>${esc(a.name||a.type)}</strong><small>${fmt(a.date)} ${a.date.slice(0,4)}. · ${Number.isFinite(a.distanceMeters)&&a.distanceMeters>0?num(a.distanceMeters/1000,2)+' km · ':''}${time(a.durationSeconds)}</small></a>`).join('')}`
+    ${items.slice(from,from+12).map(a=>archiveActivityRow(a,String(activeId)===String(a.id))).join('')}`
   $('ps-items').querySelector('[data-export]').onclick=()=>download('Aktivnosti-'+ctx.date,[['Datum','Naziv','Sport','Metri','Sekunde','Opterećenje','Prosječan puls'],...items.map(a=>[a.date,a.name,a.type,a.distanceMeters,a.durationSeconds,a.trainingLoad,a.avgHeartRate])])
 }
 function coverageStatus(state,payload){
@@ -354,6 +369,7 @@ async function openWeek(offset,planKey){
 
 function resetLog(failed=false){
   ctx=null
+  renderSummaryGoals(null,$('date').value,failed?'error':'loading')
   $('activity-details').classList.remove('has-log')
   $('ps-archive').hidden=true
   clearSummary($('ps-summary'),failed)
@@ -363,6 +379,7 @@ function resetLog(failed=false){
 let pending
 async function update(payload){
   if(!usesLog() || !payload?.date || payload.date!==$('date').value)return
+  renderDailySummaryEnergy(payload,$('date').value,zagrebToday())
   if(pending===payload && !request?.signal.aborted)return
   loadFocusPanel.dashboard(payload)
   request?.abort()
@@ -393,6 +410,7 @@ async function update(payload){
     const selectedWeek=schedule(selected,log)
     ctx={...log,payload,windows,selectedWeek,schedule:selectedWeek}
     renderSummary($('ps-summary'),ctx)
+    renderSummaryGoals(ctx,payload.date,'ready')
     if(week)void openWeek(week)
     else agenda()
     list()
@@ -413,6 +431,8 @@ async function update(payload){
 function syncDate(){
   const date=$('date').value
   const today=zagrebToday()
+  if(ctx?.date!==date)renderSummaryGoals(null,date,'loading')
+  renderDailySummaryEnergy(dashboardSnapshot,date,today)
   $('ps-today').disabled=date===today
   $('ps-next').disabled=!date||date>=zagrebToday()
   $('ps-prev').disabled=!date||date<='1900-01-01'
@@ -430,10 +450,7 @@ function dateButtons(){
   $('ps-prev').onclick=()=>choose(shift(input.value,-1))
   $('ps-next').onclick=()=>choose(shift(input.value,1))
   $('ps-today').onclick=()=>choose(zagrebToday())
-  let lastDay=input.value
   input.addEventListener('change',()=>{
-    if(lastDay===input.value)return
-    lastDay=input.value
     failedDay=null
     loadFocusPanel.selectDay(input.value)
     if(activeView==='performance'&&current==='training-status')statusPanel.open(input.value,null)
@@ -484,7 +501,12 @@ function openVo2(){
 }
 window.addEventListener('dashboard:day-error',e=>{
   failedDay=e.detail
-  if(failedDay===$('date').value)updateVo2(null)
+  if(failedDay!==$('date').value)return
+  updateVo2(null)
+  if(activeView==='performance'&&current==='training-load'&&ctx?.date!==failedDay){
+    renderSummaryGoals(null,failedDay,'error')
+    clearWeekIndicators($('ps-summary'),true)
+  }
 })
 window.addEventListener('pagehide',e=>{
   if(e.persisted)return
@@ -510,7 +532,7 @@ document.addEventListener('analytics:activity-select',()=>{
 document.addEventListener('click',e=>{
   if(activeView!=='performance'||!(e.target instanceof Element))return
   const el=e.target.closest('button,a')
-  if(!el)return
+  if(!el || (el.tagName==='A' && nativeLinkGesture(e)))return
   const d=el.dataset
   // Use the canonical anchor so date and selected-run handoff stay identical.
   if(el.tagName==='A' && el.closest('#ps-tools')){

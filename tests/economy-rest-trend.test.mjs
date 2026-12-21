@@ -36,3 +36,4 @@ test('long steps require coverage on every date; no blind carry across archive e
   assert.deepEqual(new Set(o.map(x=>x.inheritedFrom)),new Set([date(-63)]))
   assert.equal(restDisplay(scores,day,7,day,scenario([],{...many,[date(-33)]:false})).length,0)
 })
+

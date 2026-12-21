@@ -41,3 +41,4 @@ test('local comparison never silently asks for detail '+width+' '+outdoor,async(
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)
 })
 }
+

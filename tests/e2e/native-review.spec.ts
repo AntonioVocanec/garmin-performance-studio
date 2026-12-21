@@ -17,3 +17,5 @@ for(const width of [320,390,1366]) test('Garmin display separates a real zero an
   await expect(page.locator('#activity-rpe')).toHaveValue('6');
   await expect(page.locator('#activity-rpe-note')).toHaveValue('Manual');
 });
+
+

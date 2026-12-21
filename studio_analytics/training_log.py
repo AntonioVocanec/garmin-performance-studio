@@ -26,7 +26,7 @@ def _measured_load(snapshot, day):
                 yield {"date": row["date"], "acuteLoad": finite(last["load"])}
 
 
-def training_log(db, day, snapshot=None):
+def training_log(db, day, snapshot=None, *, calendar_goal_start=False):
     start = day - timedelta(days=364)
     activities = [{key: item.get(key) for key in _FIELDS}
                   for item in read_activities(db, start, day)]
@@ -38,5 +38,17 @@ def training_log(db, day, snapshot=None):
     # archive contributes Acute only, never Chronic, Ratio or readiness.
     history = read_older_acute(start, day)
     history.update((row["date"], row) for row in _measured_load(snapshot, day))
-    return dict(ok=True, date=str(day), activities=activities, coverage=coverage,
-                history=[history[key] for key in sorted(history)])
+    result = dict(ok=True, date=str(day), activities=activities, coverage=coverage,
+                  history=[history[key] for key in sorted(history)])
+    # Keep every rolling-series field on its original 365-day window. Only annual
+    # goals need one extra calendar day, only on day 366 of a leap year.
+    jan1 = day.replace(month=1, day=1)
+    if calendar_goal_start and (day - jan1).days == 365:
+        row = db.execute("SELECT complete FROM analytics_activity_coverage WHERE activity_date = ?",
+                         (str(jan1),)).fetchone()
+        result["calendarGoalStart"] = {
+            "date": str(jan1), "verified": bool(row and row[0]),
+            "activities": [{key: item.get(key) for key in _FIELDS}
+                           for item in read_activities(db, jan1, jan1)]
+        }
+    return result

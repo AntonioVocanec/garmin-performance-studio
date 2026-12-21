@@ -14,7 +14,7 @@ MAX_BYTES = 96_000
 
 
 def path():
-    # A test/service can supply an explicitly isolated store. Use the
+    # A test/service can supply an explicitly isolated store. On Tahor use the
     # logged-in Studio owner's local data folder, not the web or Git root.
     if override := os.environ.get("GARMIN_STUDIO_CHRONIC_SNAPSHOT_PATH"):
         return Path(override)
@@ -85,3 +85,4 @@ def view(through, today, file=None):
                             "endDate": end.isoformat(), "confirmedDays": len(rows)},
         "chronicObservations": [rows[d] for d in sorted(rows) if first <= d <= last],
     }
+

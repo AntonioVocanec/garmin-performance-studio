@@ -32,8 +32,6 @@ for(const width of [390,1366])test('Garmin ratio history is cached, date-bound a
   const trainingTab=root.getByRole('tab',{name:'Training Load'})
   await (width<1041?trainingTab.tap():trainingTab.click())
   const panel=root.getByRole('tabpanel',{name:'Training Load'})
-  await expect(panel).toContainText('Dostupno: 2 od 7 dana')
-  await panel.getByRole('button',{name:'28 dana',exact:true}).click()
   await expect(panel).toContainText('Dostupno: 2 od 28 dana')
   const chart=panel.locator('[data-plot="lf-ratio-chart"]')
   await expect(chart).toBeVisible()
@@ -43,7 +41,7 @@ for(const width of [390,1366])test('Garmin ratio history is cached, date-bound a
   await expect(panel).toContainText('Dostupno: 3 od 28 dana',{timeout:10_000})
   await chart.focus()
   await chart.press('Home')
-  await expect(chart).toHaveAttribute('aria-valuetext',/Garmin Load Ratio nema očitanja/)
+  await expect(chart).toHaveAttribute('aria-valuetext',/Garmin Load Ratio —/)
   await chart.press('End')
   await expect(chart).toHaveAttribute('aria-valuetext',/0,89/)
   await expect(page.locator('#date')).toHaveValue(day)
@@ -55,3 +53,4 @@ for(const width of [390,1366])test('Garmin ratio history is cached, date-bound a
   expect(post).toBe(1)
   expect(await root.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1)
 })
+

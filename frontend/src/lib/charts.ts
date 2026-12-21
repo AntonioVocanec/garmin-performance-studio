@@ -173,6 +173,7 @@ type Point = Record<string, unknown>;
 type ValueFormatter = (value: number) => string;
 
 interface LocalChartCursor {
+  quantizedMeasuredMarker?:boolean;
   current:()=>string|null;
   bind:(jump:(date:string)=>void)=>void;
 }
@@ -661,7 +662,61 @@ function bindTimeSeriesInteractions(
     // A native plot tap is a local calendar selection, not a series gesture.
     // Axis resolution keeps the exact date even when line symbols overlap, a
     // series is missing or its stroke is drawn below the other one.
-    if(picker.localCursor){chooseIndex(index,true);return;}
+    if(picker.localCursor){
+      let chosen=index;
+      // On very dense annual charts an axis day may have no representable integer
+      // pointer coordinate. Recover only the measured symbol in this exact pixel
+      // cell; outside its vertical centre, the existing calendar selection wins.
+      if(picker.localCursor.quantizedMeasuredMarker &&
+          Number.isInteger(clientX) && Number.isInteger(clientY) && points.length>1){
+        const adjacent=index===0?1:index-1;
+        const axisX=(i:number)=>Number(chart.convertToPixel({xAxisIndex:0},String(points[i][dateKey])));
+        const step=Math.abs(axisX(index)-axisX(adjacent));
+        if(step>0 && step<1){
+          const extent=Math.min(points.length,Math.ceil(1/step)+1);
+          const hits=new Set<number>(), floorHits=new Set<number>();
+          let displayed:{legend?:{selected?:Record<string,boolean>}[];series?:{name?:string;showSymbol?:boolean}[]}|undefined;
+          for(let i=Math.max(0,index-extent);i<=Math.min(points.length-1,index+extent);i++){
+            if(!isMeasured(points[i]))continue;
+            for(let seriesIndex=0;seriesIndex<picker.keys.length;seriesIndex++){
+              const v=valueOf(points[i],picker.keys[seriesIndex]);if(v==null)continue;
+              const p=chart.convertToPixel({seriesIndex},[String(points[i][dateKey]),v]);
+              if(!Array.isArray(p))continue;
+                const px=rect.left+p[0], py=rect.top+p[1];
+                const floorHit=Math.floor(px)===clientX && Math.abs(py-clientY)<1;
+                // The physically nearest whole CSS pixel can be on the other side
+                // of a visible symbol. This is not a general hit radius.
+                const centerHit=Math.round(px)===clientX && Math.round(py)===clientY;
+                if(floorHit || centerHit){
+                displayed??=chart.getOption() as NonNullable<typeof displayed>;
+                const series=displayed.series?.[seriesIndex],name=series?.name;
+                  if(name && !displayed.legend?.some(l=>l.selected?.[name]===false)
+                      && (floorHit || series?.showSymbol===true)){
+                    hits.add(i);
+                    if(floorHit)floorHits.add(i);
+                  }
+              }
+            }
+          }
+          if(hits.size===1){
+              const marker=[...hits][0];
+              if(marker!==index){
+                // If this integer column belongs to another measured day, preserve
+                // its calendar selection unless the unique vertical marker has no
+                // integer column of its own. Tied marks remain ambiguous.
+                const center=rect.left+axisX(marker);
+                const ownsInteger=[Math.floor(center),Math.ceil(center)].some(px=>{
+                  const raw=chart.convertFromPixel({xAxisIndex:0},px-rect.left);
+                  return typeof raw==='number' ? Math.round(raw)===marker
+                    : String(raw).slice(0,10)===String(points[marker][dateKey]).slice(0,10);
+                });
+                if(!ownsInteger || (!isMeasured(point) && floorHits.has(marker)))chosen=marker;
+              }
+            }
+        }
+      }
+      chooseIndex(chosen,true);return;
+    }
 
     if(!isMeasured(point)){
       if(picker.inspectUnmeasured){selectPoint(index);picker.inspect?.(point);picker.select(null);}

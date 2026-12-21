@@ -6,7 +6,7 @@
   import {type Snapshot,forecast,skin,fmt,dateText,duration,changeDate,shift} from './day';
   import type {WeekDay} from './weekApi';
   import {calendar,pickedPlan,refreshCalendar,setCalendarRange,weekChoice,needsReview,
-    jumpTraining,rangeStart,exactDuration,durationRange,type CalendarRange} from './trainingV1';
+    jumpTraining,rangeStart,planDeltaMeters,formatPlanDelta,formatPlanRemainingKm,exactDuration,durationRange,type CalendarRange} from './trainingV1';
   import {describeDay,weekday,caption,linkedRun} from './trainingV1Week';
   import {forecastDay,hourAt,forecastText} from './trainingV1Weather';
   import Sheet from './trainingV1Sheet.svelte';
@@ -31,8 +31,9 @@
   const split=$derived.by(()=>{
     const ids=new Set(days.flatMap(d=>d.plans.filter(p=>['confirmed','matched'].includes(p.link.state)).map(p=>p.link.activityId)));
     const runs=days.flatMap(d=>d.activities.filter(a=>a.isRun&&!a.isSauna));
-    const known=days.every(d=>['complete','future'].includes(d.activityCoverage)&&d.planCoverage==='complete')&&runs.every(a=>a.distanceMeters!=null);
-    const sum=(matched:boolean)=>known?runs.filter(a=>ids.has(a.id)===matched).reduce((n,a)=>n+a.distanceMeters!,0)/1000:null;
+    // A fully future week has no observed actual distance; zero is meaningful only after observation.
+    const known=totals?.actualKm!=null&&days.every(d=>['complete','future'].includes(d.activityCoverage)&&d.planCoverage==='complete')&&runs.every(a=>a.distanceMeters!=null);
+    const sum=(matched:boolean)=>known?runs.filter(a=>(a.linkedToAdjacentPlan===true || ids.has(a.id))===matched).reduce((n,a)=>n+a.distanceMeters!,0)/1000:null;
     const upcoming=days.filter(d=>d.date>=s.today);
     const pending=upcoming.flatMap(d=>d.plans.filter(p=>{
       if(p.date>s.today)return true;
@@ -46,7 +47,7 @@
   const stats=$derived([
     ['Planirano',fmt(totals?.plannedKm,' km',2)],
     ['Otrčano',fmt(totals?.actualKm,' km',2)],
-    ['Do cilja',fmt(totals?.remainingKm,' km',2)],
+    ['Do cilja',formatPlanRemainingKm(totals?.remainingKm)],
     ['Trčanja po planu',totals?.completed!=null && totals?.planned?totals.completed+' / '+totals.planned:'—'],
     ['Sve aktivnosti',exactDuration(totals?.seconds??null)]
   ]);
@@ -59,6 +60,7 @@
   ].filter(Boolean).join(' '));
   let info=$state(false);
   let index=$state<number|null>(null);
+  export function leaveView(){info=false;index=null}
   const day=$derived(index==null?null:days[index]);
   let pager=$state<HTMLElement>();
   let history=$state<Record<string,unknown>|null>(null);
@@ -73,21 +75,35 @@
     const rows=s.payload.normalized.recoveryTrends;
     return Array.isArray(rows)?rows.find(r=>r?.date===day?.date)??null:null;
   });
-  const metrics=$derived(local??(history?.date===day?.date?history:null));
-  const read=(key:string):number|null=>Number.isFinite(metrics?.[key])?metrics[key]:null;
+  const fields=['sleepSeconds','bodyBattery','hrv','restingHeartRate'] as const;
+  type Field=typeof fields[number];
+  const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
+  // A trend row is not a complete daily snapshot. Retrieve only missing fields
+  // for the open historical day, from Studio's local archive (no Garmin fetch).
+  const missing=$derived(fields.filter(k=>!finite(local?.[k])).join(','));
+  const historical=$derived(day&&day.date<s.today?day.date:null);
+  const read=(key:Field):number|null=>{
+    const v:unknown=local?.[key];
+    if(finite(v))return v;
+    const archived=history?.date===day?.date?history?.[key]:null;
+    return finite(archived)?archived:null;
+  };
+  const hasMetrics=$derived(fields.some(k=>read(k)!==null));
   $effect(()=>{
-    const target=day?.date;
+    const target=historical, requested=missing;
     history=null;
     stale=false;
     reading=false;
-    if(!target || target>s.today || local)return;
+    if(!target||!requested)return;
     const controller=new AbortController();
     reading=true;
-    healthHistory({start:target,end:target},'sleepSeconds,bodyBattery,hrv,restingHeartRate',controller.signal)
+    healthHistory({start:target,end:target},requested,controller.signal)
       .then(data=>{
-        if(controller.signal.aborted)return;
-        history=data.rows.find(r=>r.date===target)??null;
-        stale=Object.values(data.coverage).some(c=>c.stale);
+        if(controller.signal.aborted||data.start!==target||data.end!==target)return;
+        const row=data.rows.find(r=>r.date===target);
+        if(!row)return;
+        history=Object.fromEntries([['date',target],...requested.split(',').map(k=>[k,row[k]])]);
+        stale=requested.split(',').some(k=>finite(row[k])&&data.coverage?.[k]?.stale===true);
       })
       .catch(()=>{if(!controller.signal.aborted)history=null})
       .finally(()=>{if(!controller.signal.aborted)reading=false});
@@ -196,14 +212,14 @@
       {#each day.plans as raw,i}
         {@const plan=weekChoice(raw,day)}
         {@const actual=linkedRun(day,raw)}
-        {@const delta=actual?.km && plan.km?Math.round((actual.km-plan.km)*1000):null}
+        {@const delta=planDeltaMeters(actual?.km,plan.km)}
         <section>
           <h3>{plan.title||'Runna trening'}</h3>
           {#if raw.planSource==='completedInstructions'}<p class="wk-note">Plan iz uputa završenog treninga.</p>{/if}
           <p>{['Runna',plan.archived?'Arhiva':'',plan.time||'Bez satnice',fmt(plan.km,' km',2),durationRange(plan)].filter(Boolean).join(' · ')}</p>
           {#if actual}
             <p>{raw.link.state==='confirmed'?'Ručno povezano':raw.link.basis==='report'?'Povezano prema početku, trajanju i udaljenosti':'Povezano'} · {caption(actual.date)} {actual.time} · {actual.name}</p>
-            {#if delta!==null}<p>Razlika prema planu <b>{delta>0?'+':''}{fmt(delta,' m')}</b></p>{/if}
+            {#if delta!==null}<p>Razlika prema planu <b>{formatPlanDelta(delta)}</b></p>{/if}
           {:else if needsReview(raw)}
             <p class="wk-note">{raw.changed?'Plan je promijenjen. ':''}Potrebna je potvrda povezivanja.</p>
           {/if}
@@ -218,7 +234,7 @@
       {#each card.activities as activity}
         <section>
           <h3>{activity.time?activity.time+' · ':''}{activity.name}</h3>
-          <p>{[activity.km?fmt(activity.km,' km',2):'',exactDuration(activity.seconds),activity.heartRate?fmt(activity.heartRate,' bpm'):''].filter(Boolean).join(' · ')}</p>
+          <p>{[activity.km!=null?fmt(activity.km,' km',2):'',exactDuration(activity.seconds),activity.heartRate?fmt(activity.heartRate,' bpm'):''].filter(Boolean).join(' · ')}</p>
           <div class="wk-actions">
             {#if activity.canAnalyse}
               <a href="#run-analysis" data-wk-analysis onclick={()=>{index=null;openOverviewAnalysis(activity)}}><Mark name="graph"/>Analiza trčanja</a>
@@ -231,8 +247,8 @@
       {#if day.date<=s.today}
         <section>
           <h3>Mjerenja dana</h3>
-          {#if reading}<p role="status">Učitavam mjerenja…</p>
-          {:else if !metrics}<p>Mjerenja za ovaj datum nisu dostupna.</p>
+          {#if reading&&!hasMetrics}<p role="status">Učitavam mjerenja…</p>
+          {:else if !hasMetrics}<p>Mjerenja za ovaj datum nisu dostupna.</p>
           {:else}
             <dl class="wk-values">
               <div><dt>San</dt><dd>{duration(read('sleepSeconds'))}</dd></div>

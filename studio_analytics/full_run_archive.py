@@ -357,7 +357,7 @@ class FullRunArchive:
         return verdict,dict(expected=expected,metrics=dict(counts))
 
 def register_full_run_archive(router,batch,check):
-    from .private_history_requests import same_origin as _origin_guard
+    from .summary_goals import _origin_guard
 
     def request_origin(request,write):
         try:
@@ -383,3 +383,4 @@ def register_full_run_archive(router,batch,check):
         try:return batch.control(body.action)
         except (ValueError,OSError,KeyError,TypeError):
             raise HTTPException(503,'Povijesna arhiva nije dostupna.',headers=PRIVATE) from None
+

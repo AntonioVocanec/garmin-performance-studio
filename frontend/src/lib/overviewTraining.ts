@@ -31,7 +31,8 @@ export function workout(a: Row) {
   const id = Number.isSafeInteger(a.id) ? String(a.id) : text(a.id);
   const validId = /^\d{1,20}$/.test(id) ? id : '';
   const date = dayOf(a.date);
-  const distance = isSauna ? null : positive(a.distanceMeters);
+  // A measured standing/aborted run and a missing distance are different. Other sports retain their existing display policy.
+  const distance = isSauna ? null : isRun ? value(a.distanceMeters) : positive(a.distanceMeters);
   const duration = positive(a.durationSeconds);
   const km = distance === null ? null : distance / 1000;
   const mps = value(a.averageSpeedMps) ?? (duration && distance ? distance / duration : null);

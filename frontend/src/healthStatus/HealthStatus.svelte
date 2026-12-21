@@ -1,15 +1,18 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import History from './History.svelte';
   import { ids, type Metric, type Report } from './model';
-  import { dateLabel, delta, deviation, examples, fmt, labels, last, metrics, outside, rangeText, readingLabel } from './demo';
+  import { dateLabel, delta, deviation, examples, fmt, labels, metrics, outside, rangeText, readingLabel } from './demo';
   import Outliers from './Outliers.svelte';
   import './health.css';
 
   let {standalone = false, history:original, personal=true}: {standalone?: boolean; history: Report[]; personal?:boolean} = $props();
-  let selected = $state(last);
+  let selected = $state(untrack(()=>original.length-1));
+  const last = $derived(original.length-1);
   let metric = $state<Metric>('heart');
-  let days = $state(14);
+  let days = $state(7);
+  const periods = $derived([7,28,90,365].filter(n=>n<=original.length));
   const night = $derived(original[selected]);
   const date = $derived(night.date);
   const current = $derived(night.readings[metric]);
@@ -34,6 +37,17 @@
   let overview: HTMLDivElement;
   let detail: HTMLElement;
   let log = $state<HTMLDetailsElement>();
+
+  function pulseDetails(event:MouseEvent) {
+    if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+    const picker=document.getElementById('date') as HTMLInputElement|null;
+    if(!picker||picker.value===date)return;
+    // Use the night selected in the card, not the global date that opened its history.
+    const panel=document.querySelector<HTMLDetailsElement>('#health-status-panel');
+    if(panel)panel.open=false;
+    picker.value=date;
+    picker.dispatchEvent(new Event('change',{bubbles:true}));
+  }
 
   function openLog() {
     if (!log) return;
@@ -124,6 +138,7 @@
             <span class="hs-state">{readingLabel(r)}{#if outside(r)} · {deviation(id,r)}{/if}</span>
             {#if r.low!==null && r.high!==null}<span class="hs-limits">Raspon {rangeText(id,r)}</span>{/if}
           </button>
+          {#if id==='oxygen' && personal && !standalone}<a class="hs-pulse-detail" href="#pulse-ox-acclimation" aria-label="Detalji za Pulse Ox" onclick={pulseDetails}>Detalji <span aria-hidden="true">→</span></a>{/if}
         {/each}
       </div>
     </div>
@@ -132,11 +147,12 @@
       <div class="hs-top">
         <h3>{info.name}</h3>
         <div class="hs-window" role="group" aria-label="Razdoblje grafa">
-          {#each [7,14,28] as n}
+          {#each periods as n}
             <button aria-pressed={days===n} onclick={()=>days=n}>{n} noći</button>
           {/each}
         </div>
       </div>
+      {#if personal && !standalone && !periods.includes(365)}<p class="hs-baseline hs-history-coverage">Graf koristi Garminove noćne vrijednosti i granice. Prikaz za {periods.includes(90)?'365 dana još nije dostupan.':'90 i 365 dana još nije dostupan.'}</p>{/if}
       <div class="hs-values" aria-live="polite" aria-atomic="true">
         <span class="hs-hidden">{info.name}, {dateLabel(date)}</span>
         <div><strong>{fmt(metric,current.value)}</strong> {current.value===null?'':info.unit}</div>

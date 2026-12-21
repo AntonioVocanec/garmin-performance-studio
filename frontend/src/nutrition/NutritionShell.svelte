@@ -15,7 +15,7 @@
  import FoodCatalog from './FoodCatalog.svelte';
  import SupplementDialog from './SupplementDialog.svelte';
  import {recipeIcon} from './recipeIcons';
- import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type UsdaDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
+ import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type FoodSearchDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
  import {nutritionGroupFor,nutritionViewForHash} from '../lib/nutritionViews';
  import DiaryCompletionDialog, {type DiaryCompletionSummary} from './DiaryCompletionDialog.svelte';
  import DailyEnergyCard from './DailyEnergyCard.svelte';
@@ -32,7 +32,7 @@
  import {recipeIngredientName} from '../lib/nutritionApi';
  import RecipeProgress from './RecipeProgress.svelte';
  import aiPreferenceCatalog from '../../../nutrition/ai-recipe-preferences.json';
- import UsdaFoodPicker from './UsdaFoodPicker.svelte';
+ import FoodSearchPicker from './UsdaFoodPicker.svelte';
  import CatalogEditor from './LazyCatalogEditor.svelte';
  import BarcodePicker from './BarcodePicker.svelte';
  import NutritionCalendar, {type CalendarPreference} from './NutritionCalendar.svelte';
@@ -80,6 +80,7 @@
 
  let foods=$state<Food[]>([]),recipes=$state<Recipe[]>([]),lots=$state<Lot[]>([]),profile=$state<Profile>({version:0}),diary=$state<Diary|null>(null),energy=$state<Energy|null>(null);
  let stockDate=$state('');
+ let physicalStockRead=0, physicalStockRetry=$state(false);
  let trendsRevision=$state(0),sourceRefresh=$state(0);
  type StockChange={id:string;operation_id:string;operation_type:string;created_at:string;event_date:string|null;reason:string;delta:number;reversed_by:string|null};
  let history=$state<StockChange[]>([]);
@@ -113,10 +114,11 @@
  let recipeDraft=$state<AiRecipeDraft|null>(null);
  // Keep the user's expansion independent of late recipe list updates.
  let recipeOpen=$derived(Boolean(recipeDraft));
+ let newRecipeDetails=$state<HTMLDetailsElement>();
  let adoptedDrafts=$state<Record<string,boolean>>({});
  let ingredientDialog:HTMLDialogElement;
- let ingredientDraft=$state<UsdaDraft|null>(null);
- let logDraft=$state<UsdaDraft|null>(null);
+ let ingredientDraft=$state<FoodSearchDraft|null>(null);
+ let logDraft=$state<FoodSearchDraft|null>(null);
  let ingredientPicker=$state<'barcode'|'catalog'|null>(null);
  let ingredientBarcode=$state<{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null>(null);
  let savingIngredient=$state(false);
@@ -164,10 +166,13 @@
  let completionSummary=$state<DiaryCompletionSummary|null>(null);
  let completionTrigger:HTMLElement|null=null;
  let mealReturnFocus:HTMLButtonElement|undefined;
+  let keyboardAddReturn: {button:HTMLButtonElement,day:string,hash:string}|null=null;
+  let keyboardMealDismissed=false;
  let profileEditor:{closeSettings:()=>void}|undefined=$state();
  let logError=$state('');
  let editingEntry=$state<Entry|null>(null);
  let logEntryUnit=$state<PieceQuantityUnit>('piece');
+ let pickedFoodRevision=$state<{id:string;version:number}|null>(null);
  let confirmEntryDelete=$state(false);
  const compactEntry=$derived(!!mealViewport?.compact && !!editingEntry?.quantityEditable && !confirmEntryDelete);
  // Reframe once when the keyboard opens or the field regains focus after
@@ -201,6 +206,9 @@
  let logFoodSearch=$state<HTMLInputElement>();
  let logQuantityInput=$state<HTMLInputElement>();
  let logQuery=$state('');
+ // In-memory only; an explicit Add for the same day and meal may resume an
+ // unselected food search. Never restore a selected food, quantity, or write.
+ let interruptedSearch:{day:string;meal:string;text:string}|null=null;
  let logStock=$state<Map<string,number>|null>(null);
  let logAddingFood=$state(false);
  let previousMealsOpen=$state(false), repeatingMeal=$state(false), repeatConfirmation=$state<string|null>(null);
@@ -266,7 +274,8 @@
  const logByWeight=$derived(!!logPieceMass && logEntryUnit==='g');
  const logWeightConversion=$derived(logByWeight ? weighedPieceQuantity(logQuantity,logPieceMass!) : null);
  const weighedMealCalories=$derived(logWeightConversion ? foodEnergyForQuantity(logFood,logWeightConversion.quantity):null);
- const logBody=$derived({date,meal:logMeal,kind:logKind,sourceId:logSource,quantity:editingEntry?editCanonical:logByWeight?logWeightConversion?.quantity??'':logQuantity, ...(logByWeight?{quantityInputUnit:'g' as const}:{})});
+ const logBody=$derived({date,meal:logMeal,kind:logKind,sourceId:logSource,
+   ...(!editingEntry && logKind==='food' && logFood ? {expectedFoodVersion:pickedFoodRevision?.id===logSource?pickedFoodRevision.version:logFood.version} : {}),quantity:editingEntry?editCanonical:logByWeight?logWeightConversion?.quantity??'':logQuantity, ...(logByWeight?{quantityInputUnit:'g' as const}:{})});
  const logFingerprint=$derived(JSON.stringify({entryId:editingEntry?.id,...logBody}));
  const confirmShortage=$derived(shortageFor===logFingerprint);
  function changeLogEntryUnit(event:Event){
@@ -361,6 +370,7 @@
  function chooseLogFood(food:Food, useRecent=false){
    logDraft=null;
    if(!foods.some(item=>item.id===food.id))foods=[...foods,food];
+   pickedFoodRevision={id:food.id,version:food.version};
    logSource=food.id;
    suggestLogQuantity(food);
    shortageFor='';
@@ -462,6 +472,7 @@
  const asOf=view==='portions'?requestedDate:receiptToday();
  const get=<T,>(path:string)=>api<T>(path,'GET',undefined,signal);
  try{
+   const stockTicket=(view==='recipes'||view==='catalog')?++physicalStockRead:null;
    const [catalogue,savedRecipes,stock,settings,changes,planned]=await Promise.all([
      ['catalog','recipes','prep'].includes(view)?get<Food[]>('/foods'):undefined,
      ['recipes','prep'].includes(view)?get<Recipe[]>('/recipes'):undefined,
@@ -475,7 +486,9 @@
    if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
    if(catalogue)foods=catalogue;
    if(savedRecipes)recipes=savedRecipes;
-   if(stock!==undefined){lots=stock??[];stockDate=stock?asOf:''}
+   if(stock!==undefined&&(stockTicket===null||stockTicket===physicalStockRead)){
+     lots=stock??[];stockDate=stock?asOf:'';if(stockTicket!==null)physicalStockRetry=false;
+   }
    if(settings){
      profile=settings;
      if(view==='prep'&&!prepQuantity&&settings.prepPortions)prepQuantity=String(settings.prepPortions);
@@ -540,7 +553,7 @@
  }
  let contextRevision=0;
  function clearNotices(){
-  contextRevision++;error='';logError='';
+  contextRevision++;physicalStockRetry=false;error='';logError='';
   completionSummary=null;
   photoMeal=null;
   mealDialog?.close();
@@ -552,7 +565,7 @@
   prepPreview=null;preparedDate='';scheduleSelection++;
   aiPreview=null;aiConfirmed=false;aiRetry=false;
  }
- async function pickRecipeIngredient(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft:UsdaDraft|null=null){
+ async function pickRecipeIngredient(mode:'barcode'|'catalog',choose:(food:Food)=>void,draft:FoodSearchDraft|null=null){
    ingredientDraft=draft;
    acceptIngredient=choose;
    ingredientBarcode=null;
@@ -687,7 +700,17 @@
  function navigate(){
    const previousView=view,wasActive=active;
    active=document.querySelector<HTMLElement>('main.shell')?.dataset.activeView==='nutrition';
-   if(!active)return;
+   if(!active){
+     if(wasActive && mealDialog?.open){
+       interruptedSearch=!mealDialogBusy && !editingEntry && logKind==='food' && !logSource &&
+           logFoodSearch?.isConnected && logQuery.trim() ? {day:date,meal:logMeal,text:logQuery} : null;
+       // CSS hides the panel, not its modal top-layer entry. Release the old
+       // route immediately; an in-flight result cannot act on the next visit.
+       contextRevision++;
+       mealDialog.close();
+     }
+     return;
+   }
    view=nutritionViewForHash(location.hash);
    if(previousView!==view||wasActive!==active)clearNotices();
    if(!wasActive && isDailyView && diary?.date===date && freshDaily<Diary>('diary:'+date)
@@ -722,7 +745,7 @@
    resetDateInputs();
    navigate();
    const captureNutrition = () => active ? {
-     view, nutrientTab, search, recipeFilter, recipeOpen,
+     view, nutrientTab, search, recipeFilter, recipeOpen:newRecipeDetails?.open??recipeOpen,
      recipeDraft:view==='recipes' && !savingRecipe ? recipeDraft : null,
      ai:view==='ai-recipes' ? {aiPortions,aiMeal,aiNotes,aiPreferences,aiStockOnly,aiCalories,aiMinutes,aiMethod,aiDrafts,aiUndo} : null,
      edit:view==='recipes' && recipeDialog?.open && !savingRecipe ? recipeEdit : null,
@@ -730,7 +753,7 @@
    const captureMeal = () => active && isDailyView && date===input.value ? {
      gallery:photoMeal ? {meal:photoMeal, selected:selectedPhoto} : null,
      meal:mealDialog?.open && !mealDialogBusy && !photoOpen ? {
-       logMeal,logKind,logSource,logQuantity,logQuery,logRecipe,editingEntry,mealDescription,previousMealsOpen,mealTextOpen,logEntryUnit,
+       logMeal,logKind,logSource,logQuantity,logQuery,logRecipe,editingEntry,mealDescription,previousMealsOpen,mealTextOpen,logEntryUnit,pickedFoodRevision,
      } : null,
    } : null;
    const dailyDraft = takeToday<ReturnType<typeof captureMeal>>('nutrition-meal');
@@ -772,6 +795,7 @@
        if(!active || date!==day || !mealDialog.open)return;
        const changeSource=logKind!==meal.logKind;
        ({logKind,logSource,logQuantity,logQuery,mealDescription,previousMealsOpen}=meal);
+       pickedFoodRevision=meal.pickedFoodRevision??null;
        logEntryUnit=meal.logEntryUnit==='g'?'g':'piece';
        if(meal.mealTextOpen)void openMealText();
        if(changeSource && !editingEntry)void loadMealSource();
@@ -809,6 +833,7 @@
        panelHeight=nutrientPanels?.offsetHeight;
        mealsHeight=mealsPanel?.offsetHeight;
      }
+     interruptedSearch=null;
      clearNotices();
      date=next;
      resetDateInputs();
@@ -951,8 +976,8 @@
    }finally{if(current())mealSourcesLoading=false}
  }
  async function openMeal({
-   source,entry,meal='lunch',trigger,deleteEntry=false,
- }: {source?:{portionId?:string;recipe?:Recipe;quantity?:number};entry?:Entry;meal?:string;trigger?:HTMLButtonElement;deleteEntry?:boolean}={}){
+   source,entry,meal='lunch',trigger,deleteEntry=false,resumeSearch=false,keyboardAdd=false,
+ }: {keyboardAdd?:boolean;resumeSearch?:boolean;source?:{portionId?:string;recipe?:Recipe;quantity?:number};entry?:Entry;meal?:string;trigger?:HTMLButtonElement;deleteEntry?:boolean}={}){
    previousMealsOpen=false;
    repeatConfirmation=null;
    mealDescription='';
@@ -968,6 +993,7 @@
    returnToEntry=false;
    logRecipe=source?.recipe??null;
    logKind=source?.recipe?'recipe':source?.portionId?'portion':'food';
+   pickedFoodRevision=null;
    logSource=source?.recipe?.versionId??source?.portionId??'';
    logEntryUnit='piece';
    logQuantity=entry?.quantity??(source?String(source.quantity??1):'');
@@ -976,12 +1002,19 @@
    }
 
    recentFoods=[];
+   const searchToResume=interruptedSearch;
+   interruptedSearch=null;
    logMeal=entry||enabledMeals.some(choice=>choice.key===meal)?meal:(enabledMeals[0]?.key??'lunch');
+   if(resumeSearch && !entry && !source && searchToResume?.day===date && searchToResume.meal===logMeal){
+     logQuery=searchToResume.text;
+   }
    const revision=contextRevision;
    await tick();
    if(active&&isDailyView&&revision===contextRevision&&!mealDialog.open){
      // Some browsers do not focus a button when clicked. Establish the modal's return target.
      mealReturnFocus=trigger;
+      keyboardAddReturn=keyboardAdd && trigger ? {button:trigger,day:date,hash:location.hash}:null;
+      keyboardMealDismissed=false;
      if (!source) trigger?.focus({preventScroll:true});
      mealDialog.showModal();
      if(deleteEntry)cancelEntryDeleteButton?.focus({preventScroll:true});
@@ -1016,7 +1049,14 @@
    editingEntry=null;
    confirmEntryDelete=false;
    returnToEntry=false;
-   mealReturnFocus=undefined;
+     const back=keyboardAddReturn;
+    if(keyboardMealDismissed && back && active && isDailyView && date===back.day && location.hash===back.hash &&
+        back.button.isConnected && document.activeElement===back.button && back.button.matches(':focus-visible')){
+      back.button.dispatchEvent(new CustomEvent('nutrition:keyboard-add-return',{bubbles:true}));
+    }
+    keyboardAddReturn=null;
+    keyboardMealDismissed=false;
+  mealReturnFocus=undefined;
  }
  function askToDeleteEntry(){
    confirmEntryDelete=true;
@@ -1196,20 +1236,32 @@
    const revision=contextRevision;
    const realizePlan=editingEntry?.plan!=null && e.submitter?.getAttribute('value')==='consume-plan';
    const addAnother=!editingEntry&&(confirmShortage?continueAfterShortage:e.submitter?.getAttribute('value')==='another');
-   let saved=false;
+   const submittedDay=date;
+   let saved=false,committed=false;
    await action(
-     ()=>saveMeal(realizePlan),
+     async()=>{const result=await saveMeal(realizePlan);committed=true;return result},
      {apply:()=>{saved=true},showError:false,
       onError:e=>{
         const details=e instanceof DashboardApiError
           ? e.details as {code?:string;shortages?:typeof shortages}|undefined : undefined;
-        if(details?.code==='diary_stock_shortage'&&details.shortages){
+        if(details?.code==='food_selection_changed'){
+          pickedFoodRevision=null;logSource='';logQuantity='';shortageFor='';
+          const message=e instanceof Error?e.message:'Ponovno odaberi namirnicu.';
+          void loadMealSource().then(()=>{if(revision===contextRevision && mealDialog.open && !logSource)logError=message});
+        }else if(details?.code==='diary_stock_shortage'&&details.shortages){
           shortages=details.shortages;
           shortageFor=fingerprint;
           continueAfterShortage=addAnother;
         }else logError=e instanceof Error?e.message:String(e);
       }},
    );
+   // Back discards the old form, not a confirmed server write. If the user
+   // already returned to its day before the ACK, reconcile the visible diary.
+   // Do not reopen the form, replay the write, or reload a different day.
+   if(committed && revision!==contextRevision && active && isDailyView && date===submittedDay){
+     await load();
+     return;
+   }
    if(!saved||revision!==contextRevision||!mealDialog.open)return;
    if(!addAnother){mealDialog.close();return;}
    logKind='food';
@@ -1248,11 +1300,29 @@
    });
  }
  $effect(()=>{if(prepPreview&&prepPreview.fingerprint!==JSON.stringify(prepBody))prepPreview=null});
+ // A successful batch may finish after Back to the recipe chooser or stock catalog.
+ // Refresh only that owner's inventory; preserve its draft, selection and filters.
+ async function refreshReturnedPhysicalStock(day:string){
+   const returnedView=view;
+   if(!active||(returnedView!=='recipes'&&returnedView!=='catalog')||date!==day)return;
+   const owner=contextRevision,ticket=++physicalStockRead,asOf=receiptToday();
+   const current=()=>active&&view===returnedView&&date===day&&owner===contextRevision&&ticket===physicalStockRead&&asOf===receiptToday();
+   physicalStockRetry=false;stockDate='';
+   try{
+     const fresh=await api<Lot[]>('/inventory');
+     if(current()){lots=fresh;stockDate=asOf;}
+   }catch{if(current())physicalStockRetry=true;}
+ }
  async function commitPrep(){
   if(!prepPreview?.feasible||prepPreview.fingerprint!==JSON.stringify(prepBody))return;
   const fingerprint=prepPreview.fingerprint;
   const body={...prepBody,optionalIngredientPositions:[...prepBody.optionalIngredientPositions],previewToken:prepPreview.previewToken};
-  await action(()=>api('/prep/batches','POST',body),{
+  const acceptedDay=date;
+  await action(async()=>{
+    const result=await api('/prep/batches','POST',body);
+    void refreshReturnedPhysicalStock(acceptedDay);
+    return result;
+  },{
     isCurrent:()=>fingerprint===JSON.stringify(prepBody),
     apply:()=>{prepPreview=null;scheduleId=null;preparedDate=body.asOf},
     onError:e=>{if(e instanceof DashboardApiError&&(e.status===409||e.status===422))prepPreview=null},
@@ -1358,6 +1428,12 @@
  </div>
 {/snippet}
 
+{#snippet dailyLoadNotice()}
+ <div class="nutrition-notice error" role="alert">{error}
+   {#if dayLoadFailed}<button type="button" class="btn" onclick={()=>void load()}>Pokušaj ponovno</button>{/if}
+ </div>
+{/snippet}
+
 <div class="day-announcement" role="status" aria-atomic="true">{active && isDailyView && loading && dayFeedback!=='quiet' ? (dayFeedback==='slow'?slowDayMessage:'Pripremamo odabrani dan.') : ''}</div>
 <div class="nutrition" onclickcapture={focusDialogOpener} class:daily-layout={isDailyView} data-day-saving={busy||savingRecipe?true:undefined} aria-busy={loading||busy}>
  {#if active && navigationGroup.secondary.length}
@@ -1385,8 +1461,8 @@
      <p class="catalog-description">{stockDescriptions[view]}</p>
    {/if}
  </div>
- {#if error}<div class="nutrition-notice error" role="alert">{error}
-   {#if (isDailyView && dayLoadFailed) || view==='catalog'}<button type="button" class="btn" onclick={()=>void load()}>Pokušaj ponovno</button>{/if}
+ {#if error && !isDailyView}<div class="nutrition-notice error" role="alert">{error}
+   {#if view==='catalog'}<button type="button" class="btn" onclick={()=>void load()}>Pokušaj ponovno</button>{/if}
  </div>{/if}
  {#if busy&&['ai-recipes','recipes'].includes(view)}<RecipeProgress status={recipeAction}/>{/if}
  {#if active}
@@ -1405,14 +1481,18 @@
        <div role="tabpanel" id="nutrition-nutrient-panel-energy" aria-labelledby="nutrition-nutrient-tab-energy"
          tabindex="0" hidden={nutrientTab!=='energy'}>
          {#snippet actions()}{@render nutritionActions(true)}{/snippet}
-         {#if diary}
-           <DailyEnergyCard {diary} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=calendarDay} busy={busy||loading||date>calendarDay} {actions} oncomplete={confirmDiary}/>
-         {:else if loading && nutrientTab==='energy'}
-           <DaySkeleton kind="energy" height={panelHeight} visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
-         {/if}
+         {#snippet unavailable()}
+           {#if loading && nutrientTab==='energy'}
+             <DaySkeleton kind="energy" visible={dayFeedback!=='quiet'} message={dayFeedback==='slow'?slowDayMessage:''}/>
+           {/if}
+         {/snippet}
+         <DailyEnergyCard {diary} mealLabels={diaryMealLabels} {energy} energyPending={energy===null&&date<=calendarDay}
+           busy={busy||loading||date>calendarDay} {actions} {unavailable} notice={error ? dailyLoadNotice : undefined}
+           holdHeight={!diary && (loading || dayLoadFailed) ? panelHeight : undefined} {loading} oncomplete={confirmDiary}/>
        </div>
        <div role="tabpanel" id="nutrition-nutrient-panel-micros" aria-labelledby="nutrition-nutrient-tab-micros"
          tabindex="0" hidden={nutrientTab!=='micros'}>
+         {#if error}{@render dailyLoadNotice()}{/if}
          {#if diary && (nutrientTab==='micros' || openedMicrosDate===diary.date)}{#key diary.date}
            <DailyMicronutrients goals={diary.micronutrientGoals} labels={diaryMealLabels} items={diary.recorded?.micronutrients ?? diary.micronutrients} entries={diary.entries.filter(entry=>!entry.plan)}/>
          {/key}{:else if loading && nutrientTab==='micros'}
@@ -1431,7 +1511,7 @@
      {#each dayMeals as meal (date+meal.key)}
        <DiaryMealCard {meal} {busy} {loading} hasSupplements={diary.supplements?.some(item=>item.meal===meal.key)} showStockShortages={!profile.ignoreDiaryStockShortages} photos={diary.mealPhotoGallery?.[meal.key]??(diary.mealPhotos?.[meal.key]?[diary.mealPhotos[meal.key]]:[])} limit={diary.mealPhotoLimit??1}
          onphoto={id=>{selectedPhoto=id;photoMeal=meal.key}} onquick={(kind,trigger)=>quickMeal(kind,meal.key,trigger)} onclear={entries=>clearMeal(meal.key,entries)}
-         onadd={trigger=>openMeal({meal:meal.key,trigger})}
+         onadd={(trigger,keyboardAdd)=>openMeal({meal:meal.key,trigger,resumeSearch:true,keyboardAdd})}
          onentry={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger})}
          onremove={(entry,trigger)=>openMeal({entry,meal:meal.key,trigger,deleteEntry:true})}>
          {#snippet supplements()}
@@ -1440,8 +1520,8 @@
          {/snippet}
        </DiaryMealCard>
      {/each}
-   </article>{:else if loading}
-     <DaySkeleton kind="meals" height={mealsHeight} meals={enabledMeals.length} visible={dayFeedback!=='quiet'}/>
+   </article>{:else if loading || (dayLoadFailed && mealsHeight)}
+     <DaySkeleton kind="meals" height={mealsHeight} meals={enabledMeals.length} visible={loading && dayFeedback!=='quiet'}/>
    {/if}
  </div>
  {:else if view==='trends' && date}
@@ -1579,7 +1659,7 @@
  {:else if view==='catalog'}
  {#if !error}
  <FoodCatalog {foods} onreference={()=>load()} {loading} {busy} lots={inventoryLots} stockKnown={stockDate===receiptToday()}
-   save={lotAction} retry={()=>void load()} notice={catalogNotice} onreceive={openReceipt}
+   save={lotAction} retry={()=>physicalStockRetry?void refreshReturnedPhysicalStock(date):void load()} notice={catalogNotice} onreceive={openReceipt}
    onphoto={()=>{catalogNotice=null;foodEdit=null;photoFood=true}}
    onedit={food=>{catalogNotice=null;photoFood=false;foodEdit=food}}/>
  {/if}
@@ -1620,8 +1700,13 @@
  </article>
  {:else if view==='recipes'}
  <section class="recipe-library" aria-label="Moji recepti">
+  {#if physicalStockRetry}
+   <div class="nutrition-notice error" role="alert">Priprema je spremljena, ali zalihe nisu osvježene.
+     <button class="btn" type="button" onclick={()=>void refreshReturnedPhysicalStock(date)}>Ponovno učitaj zalihe</button>
+   </div>
+  {/if}
  <div class="nutrition-fields"><label>Pretraži recepte<input type="search" bind:value={search}/></label><label>Prehrambena oznaka<input bind:value={recipeFilter} placeholder="Prazno za sve"/></label></div>
- <details class="panel nutrition-details new-recipe" bind:open={recipeOpen}>
+ <details class="panel nutrition-details new-recipe" bind:this={newRecipeDetails} bind:open={recipeOpen}>
    <summary class="nutrition-create">
      <AddLabel label="Novi recept"/>
    </summary>
@@ -1860,8 +1945,8 @@
  </dialog>
  {#snippet recipeEditor(existing:Recipe|null,draft:AiRecipeDraft|null)}
    <CatalogEditor mode="recipe" bind:saving={savingRecipe} {foods} recipe={existing} recipeDraft={draft}
-     categories={recipeCategories} onIngredientReceipt={openReceipt} stock={stockByFood(inventoryLots)}
-     {onRecipeSaved} onIngredientPicker={pickRecipeIngredient} recipeLogDate={date}/>
+     categories={recipeCategories} onIngredientReceipt={openReceipt} stock={stockDate===receiptToday()?stockByFood(inventoryLots):null}
+     onrefresh={async()=>{foods=await api<Food[]>('/foods')}} {onRecipeSaved} onIngredientPicker={pickRecipeIngredient} recipeLogDate={date}/>
  {/snippet}
  <dialog class="panel nutrition-dialog recipe-edit-dialog" bind:this={recipeDialog} aria-labelledby="recipe-editor-title"
    oncancel={event=>{if(savingRecipe)event.preventDefault()}} onclose={recipeEditorClosed}>
@@ -1904,15 +1989,16 @@
    oncancel={(event)=>{
      if(busy||savingLogFood||photoSaving||mealTextSaving||repeatingMeal)event.preventDefault();
      else if(confirmEntryDelete){event.preventDefault();cancelEntryDelete()}
+      else keyboardMealDismissed=event.isTrusted;
    }} aria-labelledby="nutrition-meal-dialog-title">
    <div class="meal-dialog-top">
    <header class="meal-dialog-header">
      <div class="meal-dialog-title">
-     <h3 id="nutrition-meal-dialog-title">{previousMealsOpen?'Prethodni obroci':(mealTextOpen||photoOpen)?'Unesi preko AI-ja':logScanning?'Skeniraj barkod':logAddingFood?(logDraft?'Pregled USDA deklaracije':'Nova namirnica'):logReceiving?'Dodaj u zalihe':editingEntry?(confirmEntryDelete?'Obriši unos':'Detalji unosa'):'Dodaj obrok'}</h3>
+     <h3 id="nutrition-meal-dialog-title">{previousMealsOpen?'Prethodni obroci':(mealTextOpen||photoOpen)?'Unesi preko AI-ja':logScanning?'Skeniraj barkod':logAddingFood?(logDraft?'Pregled deklaracije':'Nova namirnica'):logReceiving?'Dodaj u zalihe':editingEntry?(confirmEntryDelete?'Obriši unos':'Detalji unosa'):'Dodaj obrok'}</h3>
      {#if compactEntry}<small class="quiet">Datum unosa · {date}</small>{/if}
      </div>
      <button type="button" class="btn" disabled={busy||savingLogFood||photoSaving||mealTextSaving||repeatingMeal}
-       onclick={()=>confirmEntryDelete?cancelEntryDelete():mealDialog.close()}>Zatvori</button>
+       onclick={event=>{if(confirmEntryDelete)cancelEntryDelete();else{keyboardMealDismissed=event.isTrusted && event.detail===0;mealDialog.close()}}}>Zatvori</button>
    </header>
    {#if showMealTabs}
      <div class="meal-entry-tabs" role="tablist" aria-label="Odabir unosa">
@@ -2034,7 +2120,7 @@
              {/each}
            </ul>
          {/if}
-         <UsdaFoodPicker automatic name={logQuery} apply={draft=>{logDraft=draft;logAddingFood=true}}/>
+         <FoodSearchPicker automatic name={logQuery} apply={draft=>{logDraft=draft;logAddingFood=true}}/>
        {:else if logKind==='recipe'}
          <label>Pretraži recepte
            <input type="search" bind:this={logRecipeSearch} bind:value={logQuery} maxlength="150"

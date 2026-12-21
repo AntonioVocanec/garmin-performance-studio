@@ -92,7 +92,12 @@
       const timers = [];
       const after = (ms, action) => timers.push(setTimeout(action, Math.max(0, ms - performance.now())));
       const events = new AbortController();
-      const scope = daily ? 'nutrition' : 'dashboard';
+      // A deep link can change while the initial chunks are loading. Only dismiss
+      // the gate for the view that actually owns the screen when it reports ready.
+      function owner() {
+        const view = document.querySelector('main.shell')?.dataset.activeView;
+        return (view ? view === 'nutrition' : daily) ? 'nutrition' : 'dashboard';
+      }
       function clearTimers() { timers.forEach(clearTimeout); }
       function failed() {
         clearTimers();
@@ -108,13 +113,18 @@
       after(150, reveal);
       after(3000, () => { note.textContent = gate.dataset.waiting || 'Učitavamo aplikaciju…'; });
       after(45000, failed);
-      window.addEventListener(scope + ':initial-ready', () => {
-        clearTimers();
-        events.abort();
-        gate.remove();
-        document.querySelector('main.shell').removeAttribute('aria-busy');
-      }, {signal:events.signal});
-      window.addEventListener(scope + ':initial-error', failed, {signal:events.signal});
+      for (const scope of ['dashboard', 'nutrition']) {
+        window.addEventListener(scope + ':initial-ready', () => {
+          if (owner() !== scope) return;
+          clearTimers();
+          events.abort();
+          gate.remove();
+          document.querySelector('main.shell').removeAttribute('aria-busy');
+        }, {signal:events.signal});
+        window.addEventListener(scope + ':initial-error', () => {
+          if (owner() === scope) failed();
+        }, {signal:events.signal});
+      }
       window.addEventListener('error', event => {
         if (event.target instanceof HTMLScriptElement && event.target.type === 'module') failed();
       }, {capture:true, signal:events.signal});
@@ -387,11 +397,66 @@
         </div>
       </section>
       <div id="training-load-body" class="load-summary-body">
-        <div id="training-load-archive-marker" hidden></div>
         <p class="load-summary-empty" id="training-load-empty" hidden>Svi su odjeljci skriveni. Odaberi Prilagodi da ih ponovno prikažeš.</p>
         <section id="training-load-essentials" class="load-summary-block load-summary-essentials" data-load-visibility="week" aria-labelledby="training-load-essentials-title">
           <div class="load-summary-block-head"><h3 id="training-load-essentials-title">Tvoj tjedan</h3><span class="badge">7 dana</span></div>
           <div data-load-summary-slot="indicators"><p class="load-summary-placeholder">Učitavam tjedne pokazatelje…</p></div>
+        </section>
+        <section class="load-summary-block sg-block" id="training-load-goals" data-load-visibility="goals" aria-labelledby="training-load-goals-title">
+          <div class="sg-head">
+            <h3 id="training-load-goals-title">Ciljevi</h3>
+            <button type="button" class="sg-add" data-goals-add aria-label="Dodaj cilj">+</button>
+          </div>
+          <button type="button" class="sg-empty" data-goals-empty>
+            <span class="sg-placeholder" aria-hidden="true">+</span><span>Dodaj novi cilj</span>
+          </button>
+          <div class="sg-rail" role="region" aria-label="Vodoravni prikaz ciljeva" tabindex="0" data-goals-rail hidden></div>
+          <div class="sg-nav" data-goals-nav hidden>
+            <button type="button" data-goals-previous aria-label="Prethodni ciljevi">‹</button>
+            <span data-goals-window aria-live="polite"></span>
+            <button type="button" data-goals-next aria-label="Sljedeći ciljevi">›</button>
+          </div>
+          <div class="sg-legend" aria-label="Oznake dana" data-goals-legend hidden>
+            <span style="--sg-legend-color:#9ae8c9">Aktivan</span><span>Bez aktivnosti</span>
+            <span style="--sg-legend-color:#294b5d">Nakon odabranog dana</span><span style="--sg-legend-color:#f0c997">Bez potvrde</span>
+          </div>
+          <p role="status" class="sg-warning" data-goals-storage hidden></p>
+          <button type="button" class="sg-retry" data-goals-retry hidden>Pokušaj ponovno</button>
+          <dialog id="training-load-goal-editor" aria-labelledby="training-load-goal-edit-title">
+            <h2 id="training-load-goal-edit-title" data-goals-editor-title>Dodaj novi cilj</h2>
+            <p class="sg-modal-copy">Ciljevi se spremaju u ovom Studiju i vidljivi su na uređajima koji mu mogu pristupiti.</p>
+            <div data-goals-chart hidden></div>
+            <form>
+              <label>Sport <select name="sport"></select></label>
+              <label>Razdoblje <select name="period"></select></label>
+              <label>Mjera <select name="metric"></select></label>
+              <label>Ciljna vrijednost <input type="number" name="target" inputmode="numeric" min="1" step="1" required></label>
+              <p class="sg-modal-hint" data-goals-range></p>
+              <p class="sg-modal-hint" data-goals-basis></p>
+              <div class="sg-actions">
+                <button type="submit" data-goals-save>Spremi</button>
+                <button type="button" data-goals-cancel>Odustani</button>
+                <button type="button" data-goals-remove hidden>Ukloni cilj</button>
+              </div>
+              <p role="status" class="sg-error" data-goals-feedback></p>
+            </form>
+          </dialog>
+        </section>
+        <div id="training-load-archive-marker" hidden></div>
+        <section class="load-summary-block gp-energy" id="training-load-energy" data-load-visibility="energy" aria-labelledby="training-load-energy-title" hidden>
+          <div class="gp-energy-head">
+            <div>
+              <h3 id="training-load-energy-title">Dnevna potrošnja</h3>
+              <p data-summary-energy-date>Odabrani dan · Garmin</p>
+            </div>
+            <a class="ps-link" href="#nutrition-energy-detail">Detalji u Prehrani</a>
+          </div>
+          <dl>
+            <div><dt>Aktivno</dt><dd data-summary-energy-active>—</dd></div>
+            <div><dt data-summary-energy-rest-label>Mirovanje</dt><dd data-summary-energy-rest>—</dd></div>
+            <div class="gp-energy-total"><dt data-summary-energy-total-label>Ukupno</dt><dd data-summary-energy-total>—</dd></div>
+          </dl>
+          <p data-summary-energy-state role="status"></p>
         </section>
         <section class="garmin-performance-card load-summary-status" id="training-load-status" data-load-visibility="status" aria-labelledby="training-load-status-title"><div class="load-summary-status-head"><h3 id="training-load-status-title">Training Status · Garmin</h3><b id="garmin-training-status">—</b><a class="training-card-detail" href="#training-status" aria-label="Detalji za Training Status">Detalji <span aria-hidden="true">→</span></a><span id="garmin-training-sport">Garminov status treninga</span><span id="garmin-training-status-date">Garmin · odabrani dan</span></div><div class="garmin-metric-stats"><div class="stat-box"><b id="garmin-acute-load">—</b><span>Akutni load</span></div><div class="stat-box"><b id="garmin-chronic-load">—</b><span>Kronični load</span></div><div class="stat-box"><b id="garmin-acwr">—</b><span>Garminov omjer</span></div><div class="stat-box"><b id="garmin-chronic-range">—</b><span>Garminov optimalni kronični raspon</span></div></div><div class="note" id="garmin-training-status-note">Podatak dolazi iz Garmin Connect Training Statusa.</div></section>
         <section id="training-load-form" class="load-summary-block" aria-labelledby="training-load-form-title">

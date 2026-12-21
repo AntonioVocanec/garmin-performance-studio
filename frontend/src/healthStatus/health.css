@@ -46,6 +46,8 @@ body:has(> #preview > .night-report.standalone) { margin:0; background:#0b141a; 
   .hs-box {min-width:0;background:var(--card);border:1px solid var(--line-hs);border-radius:21px;padding:var(--pad)}
   .hs-readings h3 {margin-bottom:12px}
   .hs-rows {display:grid;gap:6px}
+  .hs-pulse-detail {justify-self:end;display:inline-flex;align-items:center;gap:6px;padding:4px 10px;min-height:44px;color:var(--blue);text-decoration:none;font-size:13px;font-weight:650}
+  .hs-pulse-detail:hover,.hs-pulse-detail:focus-visible {text-decoration:underline}
   & [data-status] {--state:var(--blue)}
   & :is([data-status=high],[data-status=low]) {--state:var(--orange)}
   & :is([data-status=missing],[data-status=calibrating],[data-status=unknown]) {--state:var(--dim)}

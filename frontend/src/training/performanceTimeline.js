@@ -64,3 +64,4 @@ export function timelineWindow(log, end, size) {
   })
   return {start,end,size,covered,measurableRun,measurableAll,load,growth}
 }
+

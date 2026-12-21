@@ -107,6 +107,27 @@ export function needsReview(entry:WeekPlan) {
   return entry.link.state==='needsReview'||entry.link.state==='revoked';
 }
 
+/** Decide from the observed distance, not its rounded display. The native week
+ * uses raw metres against target metres rounded to 6 decimals. Ignore only
+ * machine precision lost in the frontend metres-to-km-to-metres round trip. */
+export function planDeltaMeters(actualKm:number|null|undefined,targetKm:number|null|undefined):number|null{
+  if(actualKm==null || targetKm==null || !Number.isFinite(actualKm) || !Number.isFinite(targetKm) || actualKm<0 || targetKm<=0)return null;
+  const actual=actualKm*1000,target=Math.round(targetKm*1e9)/1e6;
+  const d=actual-target;
+  return Math.abs(d)<=Number.EPSILON*Math.max(1,actual,target)*2?0:d;
+}
+export function formatPlanMagnitude(meters:number){
+  return meters>0 && meters<1?'<1 m':fmt(meters,' m');
+}
+export function formatPlanDelta(meters:number){
+  const n=Math.abs(meters);
+  if(n>0 && n<1)return (meters<0?'Manjak ':'Višak ')+formatPlanMagnitude(n);
+  return (meters>0?'+':'')+fmt(meters,' m');
+}
+export function formatPlanRemainingKm(km:number|null|undefined){
+  return km!=null && km>0 && km<0.01?formatPlanMagnitude(km*1000):fmt(km,' km',2);
+}
+
 export const trainingSummary=derived(calendar,c=>{
   const day=headerDay(c);
   if(!day) return null;
@@ -127,11 +148,11 @@ export const trainingSummary=derived(calendar,c=>{
   const item=confirmed[0];
   const actual=activityList(day,item).find(a=>a.id===item.link.activityId);
   const km=plan(item).km;
-  const difference=actual?.km!=null && km!=null?Math.round((actual.km-km)*1000):null;
+  const difference=planDeltaMeters(actual?.km,km);
   const text=(item.link.state==='confirmed'?'Ručno povezano · ':'')+
     (difference==null?'Trčanje je povezano s planom.':difference<0?
-      'Djelomično odrađeno · do cilja nedostaje '+fmt(-difference,' m')+'.':
-      'Odrađeno prema planu · '+fmt(km,' km',2)+(difference?' (+'+fmt(difference,' m')+')':'')+'.');
+      'Djelomično odrađeno · do cilja nedostaje '+formatPlanMagnitude(-difference)+'.':
+      'Odrađeno prema planu · '+fmt(km,' km',2)+(difference?' ('+formatPlanDelta(difference)+')':'')+'.');
   return {date:c.date,text,needsReview:false};
 });
 

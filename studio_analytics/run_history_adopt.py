@@ -41,3 +41,4 @@ def adopt_measured_pilot(core,run,from_store,dest_store):
     if rpe is not None or feel is not None:
         store_watch_values(core,run,dict(summaryDTO=dict(directWorkoutRpe=rpe*10 if rpe is not None else None,directWorkoutFeel=feel)))
     return dict(ok=True,km=expected,coverage=coverage,rpePresent=rpe is not None,feelPresent=feel is not None)
+

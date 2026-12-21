@@ -28,3 +28,4 @@ test('unknown, a run without estimate, unclassified/multisport prevent the whole
   }
   assert.equal(checked(proof([{date:'2026-12-18',type:'bike',id:'a'}])),false);
 });
+

@@ -31,7 +31,6 @@ for (const width of [320,390,1366])test.describe('native-only effort header at '
    return r.fulfill({json:{ok:true,activity,detail,localRpe:{rpe:6,note:'Manual'},message:null}})
   })
   await page.goto('/#activity-details')
-  await expect(page.locator('#activity-list .activity-select').first()).toBeAttached()
   const name=page.locator('#activity-name'),row=page.locator('#activity-watch-summary')
   const button=page.locator('#activity-watch-effort'),feeling=page.locator('#activity-watch-feeling')
   const original=page.locator('#activity-garmin-self-evaluation')

@@ -83,3 +83,4 @@ for(const width of [390,1366])for(const reverse of [false,true])test.describe('A
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)
  })
 })
+

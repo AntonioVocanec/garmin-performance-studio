@@ -93,3 +93,4 @@ class ExistingActivitySession:
         if not sent or not isinstance(result,dict):
             raise NativeHold(502,'envelope')
         return result
+

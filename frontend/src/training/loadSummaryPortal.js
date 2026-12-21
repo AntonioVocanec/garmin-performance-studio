@@ -1,9 +1,10 @@
 import {icon} from './ui.js'
+import {mountSummaryGoals} from './summaryGoals.js'
 
 const storageKey='performance-studio.training.summary.v1'
 const tabs={
   indicators:['Pokazatelji',[
-    ['week','Tjedni pokazatelji'],['status','Trenutačni Training Status'],['focus','Load Focus'],
+    ['week','Tjedni pokazatelji'],['energy','Dnevna potrošnja'],['goals','Ciljevi'],['status','Trenutačni Training Status'],['focus','Load Focus'],
     ['tolerance','Running Tolerance'],['endurance','Endurance Score'],['vo2','VO₂ Max']
   ]],
   presentation:['Prikaz',[]],
@@ -21,8 +22,8 @@ function read(){
     if(p?.version===1){
       const updated={
         ...defaults(),expanded:p.expanded===true,
-        hidden:[...new Set(Array.isArray(p.hidden)?p.hidden.filter(key=>known.has(key)):[])]
-
+        hidden:[...new Set(Array.isArray(p.hidden)?p.hidden.filter(key=>known.has(key)&&key!=='energy'):[])],
+        ...(p.energyVisible===true?{energyVisible:true}:{})
       }
       // Drop the former Sažetak trend setting; the independent Trendovi entry is always available.
       if(Array.isArray(p.hidden)&&p.hidden.includes('trend')){
@@ -41,7 +42,7 @@ function persist(){
 function applyVisibility(){
   for(const node of root.querySelectorAll('[data-load-visibility]')){
     const section=node.dataset.loadVisibility
-    node.hidden=section!==forced&&state.hidden.includes(section)
+    node.hidden=section==='energy'?section!==forced&&state.energyVisible!==true:section!==forced&&state.hidden.includes(section)
   }
   form.hidden=![...form.querySelectorAll('[data-load-visibility]')].some(node=>!node.hidden)
   analysis.hidden=![...analysis.querySelectorAll('[data-load-visibility]')].some(node=>!node.hidden)
@@ -82,7 +83,7 @@ function showTab(key,focus=false){
   const controls=key==='presentation'?
     [['compact','Sažeti raspored'],['expanded','Prošireni raspored']].map(([value,label])=>
       control({type:'radio',key:value,label,checked:state.expanded===(value==='expanded')})):
-    tabs[key][1].map(([value,label])=>control({type:'checkbox',key:value,label,checked:!state.hidden.includes(value)}))
+    tabs[key][1].map(([value,label])=>control({type:'checkbox',key:value,label,checked:value==='energy'?state.energyVisible===true:!state.hidden.includes(value)}))
   options.replaceChildren(...controls)
 }
 function toggleSettings(open,focus=false){
@@ -104,6 +105,7 @@ export const loadSummaryPortal={
     tabbar=settings.querySelector('[role=tablist]')
     options=document.getElementById('training-load-options')
     state=read()
+    mountSummaryGoals()
     customize.innerHTML=icon('settings',16)+'Prilagodi'
     for(const node of root.querySelectorAll('[data-load-tool-icon]'))node.innerHTML=icon(toolIcons[node.dataset.loadToolIcon],18)
     for(const [key,[label]] of Object.entries(tabs)){
@@ -134,8 +136,13 @@ export const loadSummaryPortal={
       else if(known.has(field.value)){
         // A temporary direct-link override must not defeat the user's choice.
         forced=''
-        state.hidden=state.hidden.filter(key=>key!==field.value)
-        if(!field.checked)state.hidden.push(field.value)
+        if(field.value==='energy'){
+          if(field.checked)state.energyVisible=true
+          else delete state.energyVisible
+        }else{
+          state.hidden=state.hidden.filter(key=>key!==field.value)
+          if(!field.checked)state.hidden.push(field.value)
+        }
         persist()
         applyVisibility()
       }
@@ -168,3 +175,4 @@ export const loadSummaryPortal={
     if(disclosure&&root.contains(disclosure))disclosure.open=true
   }
 }
+

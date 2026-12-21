@@ -1,8 +1,9 @@
 import json
 import os
-from threading import Lock
+from threading import BoundedSemaphore, Event, Lock, Thread
 from time import monotonic
 from http.client import HTTPException as HttpProtocolError
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 from fastapi import HTTPException, Path, Query
@@ -13,6 +14,7 @@ from ..repository import DomainError
 from ..micronutrients import LABELS, USDA_FORMS
 from ..usda_quality import preview_food
 from .usda_search import search_terms, ranked_results
+from . import matvaretabellen
 
 
 # Supported vitamin and mineral IDs. Other observations remain in originalValues.
@@ -90,7 +92,67 @@ def food_from_usda(data, source_id, state):
                   nutrients=nutrients, micronutrients=micros, nutritionData=metadata)
 
 
-def fetch_usda(core, path, params, timeout=15):
+# Only automatic search uses this in-memory gate; never stores keys, queries or foods.
+_AUTO_WAIT = 2.0
+_AUTO_COOLDOWN = 30.0
+
+
+class AutoSearchGate:
+    def __init__(self):
+        self.lock = Lock()
+        self.slots = BoundedSemaphore(3)
+        self.until = 0.0
+        self.probing = False
+        self.epoch = 0
+
+    def begin(self):
+        with self.lock:
+            if self.until > monotonic() or self.probing:
+                return None
+            self.probing = self.until != 0
+            return self.epoch
+
+    def finish(self, epoch, outage):
+        with self.lock:
+            if epoch != self.epoch:
+                return  # An older parallel success must not erase a newer outage.
+            if outage:
+                self.epoch += 1
+                self.until = monotonic() + _AUTO_COOLDOWN
+            else:
+                self.until = 0.0
+            self.probing = False
+
+    def bounded(self, work, seconds):
+        # Socket timeouts alone reset at each read. Bound the caller's whole wait
+        # and cap still-finishing requests if the upstream keeps a connection open.
+        until = monotonic() + seconds
+        if not self.slots.acquire(timeout=seconds):
+            raise HTTPException(503, 'Pretraga izvora nije dostupna.')
+        done = Event()
+        result = []
+        def execute():
+            try:
+                result.append((True, work()))
+            except Exception as exc:
+                result.append((False, exc))
+            finally:
+                self.slots.release()
+                done.set()
+        try:
+            Thread(target=execute, daemon=True).start()
+        except RuntimeError as exc:
+            self.slots.release()
+            raise HTTPException(503, 'Pretraga izvora nije dostupna.') from exc
+        if not done.wait(max(0, until - monotonic())) or not result:
+            raise HTTPException(503, 'Pretraga izvora nije dostupna.')
+        ok, value = result[0]
+        if not ok:
+            raise value
+        return value
+
+
+def fetch_usda(core, path, params, timeout=15, *, automatic=False):
     key = os.getenv('USDA_API_KEY') or core.ENV.get('USDA_API_KEY')
     if not key:
         raise HTTPException(503, 'USDA nije konfiguriran. Dostupan je ručni unos.')
@@ -98,6 +160,54 @@ def fetch_usda(core, path, params, timeout=15):
     try:
         with urlopen(url, timeout=timeout) as response:
             return json.loads(response.read(1000000))
+    except HTTPError as exc:
+        # Legacy USDA-only API retains its public status contract. Automatic
+        # search distinguishes a specific field validation error from a generic
+        # gateway 400 observed even on USDA's documented example. Never expose
+        # provider URLs (contain API key), response bodies or query text.
+        try:
+            if automatic and exc.code == 422:
+                raise HTTPException(422, 'Upit nije prihvacen. Promijeni naziv namirnice.') from None
+            if automatic and exc.code == 400:
+                # A disconnect while examining the provider error is an outage too.
+                try:
+                    raw = exc.read(4096)
+                except (HttpProtocolError, OSError):
+                    raw = b''
+                try:
+                    error = json.loads(raw) if raw else {}
+                except (ValueError, UnicodeError):
+                    error = {}
+                if isinstance(error, dict):
+                    issues = error.get('fieldErrors') or error.get('errors') or error.get('violations')
+                    nested = error.get('error')
+                    if isinstance(nested, dict):
+                        issues = issues or nested.get('fieldErrors') or nested.get('errors')
+                else:
+                    issues = None
+                # Only a problem with the user's query is correctable in this form.
+                # Generic error lists and upstream-owned parameters (e.g. pageSize)
+                # cannot be fixed by renaming the food: keep the archive available.
+                def is_query_field(issue):
+                    if not isinstance(issue, dict):
+                        return False
+                    field = (issue.get('field') or issue.get('fieldName') or
+                             issue.get('propertyPath') or issue.get('path') or issue.get('loc'))
+                    if isinstance(field, (tuple, list)) and field:
+                        field = field[-1]
+                    return (isinstance(field, str) and
+                            field.rsplit('/', 1)[-1].rsplit('.', 1)[-1] in ('query', 'q'))
+
+                if isinstance(issues, dict):
+                    specific = is_query_field(issues) or (bool(issues) and set(issues) <= {'query', 'q'})
+                else:
+                    specific = (isinstance(issues, list) and bool(issues) and
+                                all(is_query_field(issue) for issue in issues))
+                if specific:
+                    raise HTTPException(422, 'Upit nije prihvacen. Promijeni naziv namirnice.') from None
+        finally:
+            exc.close()
+        raise HTTPException(503, 'USDA trenutacno nije dostupan.') from None
     except (HttpProtocolError, OSError, ValueError) as exc:
         raise HTTPException(503, 'USDA trenutačno nije dostupan. Pokušaj ponovno ili nastavi ručno.') from exc
 
@@ -106,14 +216,14 @@ def attach_food_routes(router, core, service, run):
     staple_cache = {}
     cache_lock = Lock()
 
-    def supplemental(lookup):
+    def supplemental(lookup, timeout=4):
         with cache_lock:
             until, foods = staple_cache.get(lookup, (0, []))
             if until > monotonic():
                 return foods
         try:
             page = fetch_usda(core, 'foods/search', {'query': lookup, 'pageSize': 12,
-                              'dataType': 'Foundation,SR Legacy'}, timeout=4)
+                              'dataType': 'Foundation,SR Legacy'}, timeout=timeout)
         except HTTPException:
             return []
         foods = page.get('foods') if isinstance(page, dict) else None
@@ -145,18 +255,33 @@ def attach_food_routes(router, core, service, run):
     def import_food(body: m.FoodImport):
         return run(lambda: service.save_food(detail(body.sourceId, body.state).model_dump()))
 
+    @router.get('/food-imports/matvaretabellen/{source_id}/preview')
+    def matvaretabellen_preview(source_id: str = Path(pattern=r'^\d{2}\.\d{3}$')):
+        return run(lambda: {**matvaretabellen.draft(source_id).model_dump(mode='json'),
+                            'provider': matvaretabellen.PROVIDER, 'release': matvaretabellen.RELEASE})
+
     @router.get('/food-search')
     def search(q: str = Query(min_length=2, max_length=100), provider: str = 'usda'):
-        if provider != 'usda':
+        if provider not in ('usda','auto'):
             raise HTTPException(503, 'Odabrani izvor nije dostupan.')
+        term, staple = search_terms(q.strip())
+        if len(q.strip())<2 or not any(c.isalnum() for c in q) or any(ord(c)<32 for c in q):
+            raise HTTPException(422,'Upit treba imati od 2 do 100 znakova.')
+        if provider == 'auto':
+            from .usda_manual_local import search as local_search
+            return run(lambda:local_search(core,q.strip(),MICRO_IDS))
+        # Unrelated explicit legacy integrations keep their original, USDA-only behavior.
         def work():
-            term, staple = search_terms(q.strip())
-            data = fetch_usda(core, 'foods/search', {'query': term, 'pageSize': 15})
+            data=fetch_usda(core,'foods/search',{'query':term,'pageSize':15})
             try:
-                if not isinstance(data['foods'], list):
-                    raise ValueError()
-                extra = supplemental(staple[0]) if staple else []
-                return ranked_results(term, data['foods'], extra, staple, MICRO_IDS)
-            except (KeyError, TypeError, ValueError) as exc:
-                raise HTTPException(502, 'USDA je vratio neispravne rezultate. Pokušaj ponovno.') from exc
+                if not isinstance(data, dict) or not isinstance(data.get('foods'), list):
+                    raise ValueError('Malformed provider page')
+                return ranked_results(term,data['foods'],supplemental(staple[0]) if staple else [],staple,MICRO_IDS)
+            except (KeyError,TypeError,ValueError) as exc:
+                raise HTTPException(502,'USDA je vratio neispravne rezultate. Pokusaj ponovno.') from exc
         return run(work)
+
+    @router.get('/food-imports/local-usda/{source_id}/preview')
+    def local_preview(source_id: int = Path(gt=0), release: str = Query(min_length=1,max_length=128)):
+        from .usda_manual_local import preview as local_preview
+        return run(lambda:local_preview(core,source_id,release,food_from_usda))

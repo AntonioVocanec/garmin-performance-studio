@@ -28,7 +28,9 @@ export function readChartArchive(day,options){
   }
   const controller=new AbortController()
   const timer=setTimeout(()=>controller.abort(),15_000)
-  const task=analytics('/training-log?day='+encodeURIComponent(day),controller.signal).then(result=>{
+  // The annual-goal supplement shares this read; ordinary rolling archive data never expands.
+  const leapEnd=day.endsWith('-12-31') && new Date(day.slice(0,4)+'-02-29T00:00:00Z').getUTCMonth()===1
+  const task=analytics('/training-log?day='+encodeURIComponent(day)+(leapEnd?'&calendarGoalStart=true':''),controller.signal).then(result=>{
     if(controller.signal.aborted||!valid(day,result))throw Error('Unconfirmed training archive')
     // A confirmed navigation payload may have arrived after this request began.
     const newer=cache.get(day)!==before?peekChartArchive(day):null

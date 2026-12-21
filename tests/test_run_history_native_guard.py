@@ -47,3 +47,4 @@ class PinnedReader(unittest.TestCase):
             for bad in (('track','123'),('track','/profile'),('profile','123')):
                 with self.assertRaises(NativeHold):self.r.read(*bad)
         self.assertEqual(self.paths,[])
+

@@ -51,3 +51,4 @@ export function rangeModel(metric, day, span, snapshot=[], dashboard=[]) {
   const matching=rows.filter(r=>keys.every(k=>r[k]!==null))
   return {rows,count:matching.length,counts,first:matching[0]?.date??null}
 }
+

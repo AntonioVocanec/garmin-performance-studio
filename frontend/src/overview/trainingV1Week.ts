@@ -1,6 +1,6 @@
 import {workout} from '../lib/overviewTraining';
 import {dateText,fmt} from './day';
-import {needsReview,activityList} from './trainingV1';
+import {needsReview,activityList,planDeltaMeters} from './trainingV1';
 import type {WeekDay,WeekPlan} from './weekApi';
 
 const weekdays=['Ned','Pon','Uto','Sri','Čet','Pet','Sub'];
@@ -22,26 +22,37 @@ export function describeDay(day:WeekDay) {
   const planned=total(plans.map(p=>p.distanceKm));
   const partial=activityCoverage!=='complete' && activityCoverage!=='future';
   const review=plans.some(needsReview);
-  const done=plans.length && plans.every(p=>{
-    const km=linkedRun(day,p)?.km;
-    return km!=null && p.distanceKm!=null && km>=p.distanceKm;
+  // A calendar plan and an unrelated run do not prove completion or a shortfall.
+  // Compare only linked distances, including a real recorded zero.
+  const comparisons=plans.map(p=>{
+    if(p.link.state!=='confirmed' && p.link.state!=='matched')return 'unlinked';
+    const delta=planDeltaMeters(linkedRun(day,p)?.km,p.distanceKm);
+    return delta==null?'unknown':delta>=0?'met':'short';
   });
+  const done=comparisons.length>0 && comparisons.every(x=>x==='met');
+  const unlinked=comparisons.includes('unlinked'), unknown=comparisons.includes('unknown');
+  const hasLinked=comparisons.some(x=>x!=='unlinked');
+  const comparisonStatus=unknown?'Bez usporedive udaljenosti':
+    unlinked?(hasLinked?'Nisu svi planovi povezani s trčanjem':'Trčanje nije povezano s planom'):
+    done?'Trčanje odrađeno':'Plan nije potpuno odrađen';
   const other=training.find(a=>!a.isRun);
   const bike=/cycl|bik/i.test(other?.type??'');
   const walk=/walk|hik/i.test(other?.type??'');
   const extra=training.length>1?' +'+(training.length-1):'';
   const counts=[plans.length?'Planovi · '+plans.length:'',training.length?'Aktivnosti · '+training.length:''].filter(Boolean);
   function card(tone:string,symbol:string,detail:string,status:string) {
-    const aria=[dateText(date,true),status,actual!==null?fmt(actual,' km',2):planned!==null?fmt(planned,' km',2):'',...counts].filter(Boolean).join(' · ');
+    const aria=[dateText(date,true),status,actual!==null?'Otrčano '+fmt(actual,' km',2):'',
+      planned!==null?'Planirano '+fmt(planned,' km',2):'',...counts].filter(Boolean).join(' · ');
     return {tone,symbol,detail,status,aria,activities,extra};
   }
   if(review)return card('uncertain','refresh','Provjeri','Provjeri vezu plana i trčanja');
   if(runs.length){
-    const status=partial?'Dio trčanja možda nedostaje':done?'Trčanje odrađeno':plans.length?'Plan nije potpuno odrađen':'Zabilježeno trčanje';
+    const status=partial?'Dio trčanja možda nedostaje':plans.length?comparisonStatus:'Zabilježeno trčanje';
     return card(partial || plans.length && !done?'uncertain':'done',done&&!partial?'check':'run',actual==null?'Trčanje':fmt(actual,' km',2),status);
   }
   if(plans.length){
-    if(done)return card('done','check','Odrađeno','Plan odrađen na drugi datum');
+    if(!partial && done)return card('done','check','Odrađeno','Plan odrađen na drugi datum');
+    if(!partial && hasLinked)return card('uncertain','run','Plan',comparisonStatus);
     return card(partial?'uncertain':'plan','run',planned==null?'Plan':fmt(planned,' km',2),partial?'Planirano trčanje · nedostaju podaci o izvedbi':'Planirano trčanje');
   }
   if(other)return card('other',bike?'bike':walk?'walk':'flag',bike?'Bicikl':walk?'Šetnja':'Aktivnost',other.name);

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type {Series} from './model';
+  import {shift,type Series} from './model';
   import {untrack} from 'svelte';
-  import {makeNights, observed, priorNights, quantile, splitNights, elevatedStays} from './nights';
+  import {makeNights, observed, priorNights, quantile, splitNights, elevatedStays, type Night} from './nights';
   import NightPlot from './NightPlot.svelte';
 
   let {series}:{series:Series}=$props();
@@ -10,8 +10,15 @@
   let full=$state(false);
   const all=$derived(raw.map(n=>full && observed(n) && n.count!==n.hours.length ?
     {...n,why:'Nedostaju potpuna mjerenja',mean:null,altitude:null}:n));
-  let span=$state(0), picked=$state('');
-  const nights=$derived(span?all.slice(-span):all);
+  let span=$state(7), picked=$state('');
+  const nights=$derived.by(()=>{
+    if(!span)return all;
+    const byDate=new Map(all.map(n=>[n.date,n]));
+    return Array.from({length:span},(_,i):Night=>{
+      const date=shift(data.end,i+1-span);
+      return byDate.get(date)??{date,hours:[],count:0,mean:null,altitude:null,why:'Nema podataka za ovaj datum'};
+    });
+  });
   const valid=$derived(nights.filter(observed));
   const index=$derived(picked && valid.some(d=>d.date===picked)?valid.findIndex(d=>d.date===picked):valid.length-1);
   const focus=$derived(valid[index]);
@@ -46,11 +53,12 @@
         {#if nights.length}<p>{day(nights[0].date)} – {day(nights[nights.length-1].date)} · 21–05 h po datumu jutra</p>{/if}
       </div>
       <div role="group" aria-label="Razdoblje analize" class="switch">
-        {#each [28,90,0] as v}
-          {#if !v || all.length>v}<button aria-pressed={span===v} onclick={()=>period(v)}>{v?v+' noći':'Sve noći'}</button>{/if}
+        {#each [7,28,90,0] as v}
+          <button aria-pressed={span===v} disabled={v>7 && all.length<v} onclick={()=>period(v)}>{v?v+' noći':'Sve dostupne'}</button>
         {/each}
       </div>
     </div>
+    <p>Za 365 noći još nema potpune povijesti uparenih mjerenja. Dnevni SpO₂ trend prikazuje se odvojeno.</p>
     {#if focus}
       <div class="metrics">
         <div><span>Uobičajeni SpO₂</span><strong>{fmt(quantile(means),2)}<small> %</small></strong><p>Medijan noćnih prosjeka</p></div>

@@ -1,13 +1,62 @@
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { fileURLToPath, URL } from "node:url";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 const frontendRoot = fileURLToPath(new URL("./frontend", import.meta.url));
 
+const workerBytes = readFileSync(new URL("./scripts/pwa/navigation-worker.js",import.meta.url));
+const workerFile = "gps-shell-worker-" + createHash("sha256").update(workerBytes).digest("hex").slice(0,20) + ".js";
+
+let dashboardRendererFile: string | undefined;
 export default defineConfig({
+  define: { "import.meta.env.VITE_GPS_OFFLINE_WORKER": JSON.stringify("/"+workerFile) },
   root: frontendRoot,
   publicDir: fileURLToPath(new URL("./public", import.meta.url)),
-  plugins: [svelte()],
+  plugins: [
+    svelte(),
+    {
+      // Identify by source module, not by short chunk name: VO2 has another dashboard.ts.
+      name: "gps-dashboard-renderer-identity",
+      apply: "build",
+      generateBundle: { order: "pre", handler(_options, bundle) {
+        const renderers = Object.values(bundle).filter(c => c.type === "chunk" &&
+          Object.keys(c.modules).some(id => id.replaceAll("\\", "/").endsWith("/src/legacy/dashboard.ts")));
+        if (renderers.length !== 1 || !/^assets\/dashboard-[A-Za-z0-9_-]+\.js$/.test(renderers[0].fileName))
+          throw new Error("Cannot identify the fingerprinted dashboard renderer.");
+        dashboardRendererFile = renderers[0].fileName;
+      } },
+    },
+    {
+      name: "gps-offline-navigation-shell",
+      apply: "build",
+      generateBundle() { this.emitFile({type:"asset",fileName:workerFile,source:workerBytes}); },
+      transformIndexHtml: {
+        order: "post",
+        handler(_html, { bundle }) {
+          if (!bundle) throw new Error("Cannot identify the built navigation shell.");
+          const chunks = Object.values(bundle).filter(item => item.type === "chunk");
+          const entry = chunks.find(c => c.isEntry && c.facadeModuleId?.replaceAll("\\", "/").endsWith("/index.html"));
+          const main = chunks.find(c => Object.keys(c.modules).some(id => id.replaceAll("\\", "/").endsWith("/src/main.ts")));
+          if (!entry || !main) throw new Error("Missing required shell entry or mounted navigation.");
+          const assets = new Set<string>();
+          function visit(name: string) {
+            if (assets.has(name)) return;
+            const chunk=bundle![name];
+            if (chunk?.type !== "chunk") throw new Error("Unresolved shell chunk: " + name);
+            assets.add(name);
+            for (const css of chunk.viteMetadata?.importedCss ?? []) assets.add(css);
+            for (const dependency of chunk.imports) visit(dependency);
+          }
+          visit(entry.fileName); visit(main.fileName);
+          if ([...assets].some(a => !/^assets\/[A-Za-z0-9._-]+\.(?:js|css)$/.test(a)))
+            throw new Error("Unexpected offline shell path");
+          return [{tag:"meta",attrs:{name:"gps-offline-assets",content:[...assets].sort().map(a=>"/"+a).join(" ")},injectTo:"head"}];
+        },
+      },
+    },
+  ],
   server: {
     host: "127.0.0.1",
     port: 5173,
@@ -19,6 +68,14 @@ export default defineConfig({
   build: {
     outDir: fileURLToPath(new URL("./dist", import.meta.url)),
     emptyOutDir: true,
+    modulePreload: {
+      resolveDependencies(file, deps, context) {
+        // WebKit can retain a failed modulepreload across an explicit Retry/reload.
+        // Leave the actual dashboard import and every dependency, including CSS, intact.
+        return context.hostType === "js" && file === dashboardRendererFile
+          ? deps.filter(dep => dep !== file) : deps;
+      },
+    },
     rolldownOptions: {
       output: {
         strictExecutionOrder: true,

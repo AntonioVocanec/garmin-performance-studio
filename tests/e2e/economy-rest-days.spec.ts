@@ -54,3 +54,4 @@ test('without local archive proof no carried point or label', async({page})=>{
   await expect(root.locator('i[data-inherited-from]')).toHaveCount(0)
   await expect(root.locator('.stats strong').nth(1)).toContainText('2 / 7')
 })
+

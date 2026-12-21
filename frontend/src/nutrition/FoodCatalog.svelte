@@ -1,6 +1,7 @@
 <script lang="ts">
   import {knownPieceMass,preferredPieceUnit} from '../lib/pieceQuantity';
   import {perPiece} from '../lib/declarationBasis';
+  import MatvaretabellenCredit from './MatvaretabellenCredit.svelte';
   import NutrientOrigins from './NutrientOrigins.svelte';
   import {nutritionApi} from '../lib/nutritionApi';
   import FoodLabelImage from './FoodLabelImage.svelte';
@@ -286,6 +287,7 @@
             <FoodLabelImage src={'/api/nutrition/food-labels/'+food.nutritionData.labelPhotoVersion+'/photo'}/>
           {/if}
           <p>Jedinica zalihe · {unit} · {foodStateLabels[food.state]??food.state}</p>
+          {#if food.nutritionData?.matvaretabellen}<MatvaretabellenCredit {...food.nutritionData.matvaretabellen}/>{/if}
           <p>{food.source}{#if food.retrievedAt && Number.isFinite(Date.parse(food.retrievedAt))} · {dateFormat.format(new Date(food.retrievedAt))}{/if}</p>
           <button type="button" class="btn" aria-haspopup="dialog" disabled={busy||loading} onclick={()=>onedit(food)}>
             Uredi deklaraciju

@@ -63,3 +63,4 @@ def indoor_kilometers(run,summary,chart):
                         moving=None,stopped=None,ascent=None,head=None,coverage=min(1.,s['m']/1000),
                         pulseCoverage=min(1.,hr_fraction),**samples.get(km,{})))
     return out
+

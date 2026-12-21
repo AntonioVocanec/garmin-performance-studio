@@ -3,9 +3,30 @@ import json
 from decimal import Decimal
 from . import macros
 from .availability import available_lots
-from .engine import KEYS, MIN_QUANTITY, decimal, fixed, nutrition_factor, per_portion, quantity_units, scaled, text, total
+from .engine import KEYS, MIN_QUANTITY, decimal, fixed, nutrition_factor, per_portion, scaled, text, total
 from .normalization import combined_status, comparable_snapshot
 from .repository import digest, rows
+
+
+def allocated_recipe_units(rows, portions, original_portions):
+    """Round once per stock food and distribute thousandths to the largest remainders.
+    Rows are (original position, food ID, full-recipe quantity). Stable ties preserve order.
+    Integer arithmetic keeps an exact half exact even when the portion ratio repeats.
+    """
+    numerator, denominator = fixed(portions), fixed(original_portions)
+    groups, units = {}, {}
+    for position, food_id, quantity in rows:
+        base, remainder = divmod(fixed(quantity) * numerator, denominator)
+        units[position] = base
+        groups.setdefault(food_id, []).append((remainder, position))
+    for group in groups.values():
+        remainders = sum(r for r, _ in group)
+        extras = (2 * remainders + denominator) // (2 * denominator)
+        for _, position in sorted(group, key=lambda x: (-x[0], x[1]))[:extras]:
+            units[position] += 1
+        # Reject unrepresentable inventory deltas as for a single ingredient.
+        fixed(decimal(sum(units[pos] for _, pos in group)))
+    return units
 
 
 def cooking_plan(service, db, data):
@@ -35,6 +56,9 @@ def cooking_plan(service, db, data):
     factor = portions / Decimal(recipe['portions'])
     ingredients, parts, comparable_parts, statuses, needs = [], [], [], [], {}
     warnings = []
+    eligible = [(pos, item['foodId'], item['quantity']) for pos, item in enumerate(recipe['ingredients'])
+                if (pos not in optional or pos in selected) and Decimal(str(item['quantity'])) * factor >= MIN_QUANTITY]
+    portions_by_row = allocated_recipe_units(eligible, portions, recipe['portions'])
     for position, (item, food) in enumerate(zip(recipe['ingredients'], foods, strict=True)):
         if position in optional and position not in selected:
             continue
@@ -44,7 +68,7 @@ def cooking_plan(service, db, data):
                            'requestedQuantity':text(requested), 'minimumQuantity':text(MIN_QUANTITY),
                            'message':food['name'] + ': količina je manja od 0,001 ' + food['unit'] + '.'})
             continue
-        units = quantity_units(requested)
+        units = portions_by_row[position]
         quantity = decimal(units)
         if quantity != requested:
             warnings.append(food['name'] + ': količina je zaokružena na ' + text(quantity) + ' ' + food['unit'] + '.')

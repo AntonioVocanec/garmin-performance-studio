@@ -228,6 +228,16 @@ def _link_days(db, days, visible, today, reports):
                                 associated=[a for a in options if a['date'][:10] != key])
             if plan['id'] in exact:
                 plan['link']['basis'] = 'report'
+    # Same-day automatic matches are already in the visible plans. Only a
+    # current explicit decision can link a visible run to a neighbouring plan
+    # outside this seven-day window. Do not send that plan or count its target.
+    for boundary, adjacent in ((visible[0], min(days)), (visible[-1], max(days))):
+        if adjacent > today:
+            continue
+        outside = {p['revision'] for p in days[adjacent]['plans']}
+        for activity in boundary['activities']:
+            if activity['isRun'] and activity['id'] in runs and reserved.get(activity['id']) in outside:
+                activity['linkedToAdjacentPlan'] = True
     return runs
 
 

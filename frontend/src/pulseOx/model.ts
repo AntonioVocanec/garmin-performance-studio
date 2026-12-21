@@ -139,3 +139,26 @@ export function summarize(points: Point[]) {
     count,
   };
 }
+
+export type DailySpan = 7 | 28 | 90 | 365;
+
+/** Never combine Garmin daily averages with nightly/historical acclimation measurements. */
+export function archivedDailyPoints(payload:unknown,end:string,span:DailySpan): Point[] | null {
+  if (!isoDay(end) || ![7,28,90,365].includes(span)) return null;
+  const start = shift(end,1-span);
+  const data = row(payload), coverage = row(row(data.coverage).daySpO2);
+  if (!start || data.ok !== true || data.start !== start || data.end !== end ||
+      coverage.source !== 'dailySummaries' || coverage.expectedDays !== span || !Array.isArray(data.rows)) return null;
+  const points = new Map<string,number|null>();
+  for (const item of data.rows) {
+    const reading = row(item);
+    if (!isoDay(reading.date) || reading.date < start || reading.date > end || points.has(reading.date)) return null;
+    const source = row(row(reading.observations).daySpO2).source;
+    if (source !== 'dailySummaries' && source != null) return null;
+    points.set(reading.date, source === 'dailySummaries' ? percent(reading.daySpO2) : null);
+  }
+  return Array.from({length:span}, (_,i) => {
+    const date=shift(start,i);
+    return {date,spo2:points.get(date)??null,elevation:null};
+  });
+}

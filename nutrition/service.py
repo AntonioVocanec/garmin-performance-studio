@@ -4,7 +4,7 @@ from contextlib import nullcontext
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
 from .engine import KEYS, LABEL_KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
-from .cooking import cooking_plan
+from .cooking import allocated_recipe_units, cooking_plan
 from . import fiber, macros, usda_carbs
 from .usda_quality import resolved_food
 from .models import OPTIONAL_MEALS, RECIPE_DETAIL_FIELDS
@@ -18,6 +18,11 @@ def frozen_foods(db, recipe_version_id):
     records = rows(db, 'SELECT food_snapshot_json FROM nutrition_recipe_ingredients '
                        'WHERE version_id=? ORDER BY position', (recipe_version_id,))
     return [usda_carbs.project(json.loads(record['food_snapshot_json'])) for record in records]
+
+
+def check_picked_revision(food, expected):
+    if expected is not None and food['version'] != expected:
+        raise DomainError('Deklaracija je u međuvremenu izmijenjena. Osvježi popis i ponovno odaberi namirnicu.', 409, {'code':'food_selection_changed'})
 
 
 def recipe_display_quantity(ingredient, food):
@@ -167,15 +172,19 @@ class NutritionService:
             return self.write_food(db, data, food_id)
 
     def create_reviewed_food(self, data, key, allow_duplicate):
+        is_norway=bool((data.get('nutritionData') or {}).get('matvaretabellen'))
+        prefix='Matvaretabellen %' if is_norway else 'USDA FoodData Central%'
         def write(db, _operation):
             if not allow_duplicate and db.execute(
                 "SELECT 1 FROM nutrition_nutrition_versions v JOIN nutrition_foods f ON f.id=v.food_id "
-                "WHERE f.archived=0 AND v.source_id=? AND v.source LIKE 'USDA FoodData Central%' "
+                "WHERE f.archived=0 AND v.source_id=? AND v.source LIKE ? "
                 "AND v.rowid=(SELECT MAX(rowid) FROM nutrition_nutrition_versions WHERE food_id=f.id)",
-                (data['sourceId'],)).fetchone():
-                raise DomainError('Ovaj FDC zapis već postoji. Odaberi postojeći ili potvrdi novi unos.')
+                (data['sourceId'],prefix)).fetchone():
+                raise DomainError('Ovaj zapis vec postoji. Odaberi postojecu namirnicu ili potvrdi novi unos.' if is_norway
+                                  else 'Ovaj FDC zapis vec postoji. Odaberi postojeci ili potvrdi novi unos.')
             return self.write_food(db, data)
-        return self.repo.operation('usda_food_create', key, {**data, 'allowDuplicate':allow_duplicate}, write)
+        kind='matvaretabellen_food_create' if is_norway else 'usda_food_create'
+        return self.repo.operation(kind, key, {**data, 'allowDuplicate':allow_duplicate}, write)
 
     def write_food(self, db, data, food_id=None):
         old = None
@@ -193,6 +202,46 @@ class NutritionService:
         version_id = uid()
         db.execute('UPDATE nutrition_foods SET allergens_known=?,dietary_tags_json=? WHERE id=?',(int(data.get('allergensKnown',False)),dumps(data.get('dietaryTags',[])),food_id))
         metadata = nutrition_metadata(data)
+        old_meta=old['nutritionData'] if old else {}
+        same_source=bool(old_meta.get('matvaretabellen') and old['sourceId']==data['sourceId'] and old['source']==data['source'])
+        # A legacy editor can omit provider-specific fields. Its free-text source
+        # and missing piece mass must not detach a verified label from its food.
+        if old_meta.get('matvaretabellen') and not same_source:
+            raise DomainError('Za drugi izvor spremi zasebnu namirnicu.',422)
+        if same_source and data['unit'] != 'g' and not data.get('gramsPerUnit'):
+            raise DomainError('Za ovaj izvor upisi potvrdenu masu po inventarnoj jedinici.',422)
+        if same_source and (metadata.get('usda') or metadata.get('openFoodFacts') or data.get('labelPhoto') or metadata.get('basis') != '100g'):
+            raise DomainError('Za ovaj zapis zadrzi jedan izvor na 100 g.',422)
+        if same_source and not metadata.get('matvaretabellen'):
+            metadata.update({k:old_meta[k] for k in ('matvaretabellen','basis','carbDefinition','energyMethod','originalValues')})
+        if metadata.get('matvaretabellen'):
+            from .providers import matvaretabellen
+            supplied=metadata['matvaretabellen']
+            if same_source:
+                reference=old_meta['matvaretabellen']
+                observations=old_meta['originalValues']
+            else:
+                verified=matvaretabellen.draft(data['sourceId']).model_dump()
+                reference=verified['nutritionData']['matvaretabellen']
+                observations=verified['nutritionData']['originalValues']
+            if any(supplied[k]!=reference[k] for k in ('foodId','description','release','url')):
+                raise DomainError('Izvor Matvaretabellen ne odgovara odabranom zapisu.',422)
+            values=reference['nutrients']
+            def numeric(v):return None if v is None else Decimal(str(v))
+            modified=any(numeric(data['nutrients'].get(k))!=numeric(values.get(k)) for k in KEYS)
+            # Original micros and all source observations remain a separate immutable reference.
+            if same_source:
+                baseline_micros=old_meta.get('matvaretabellenOriginalMicros',{})
+            else:
+                baseline_micros=verified.get('micronutrients',{})
+            def micros_key(rows):return {k:(numeric(v['value']),v['unit']) for k,v in rows.items()}
+            metadata['matvaretabellenOriginalMicros']=baseline_micros
+            modified=modified or micros_key(data.get('micronutrients',{}))!=micros_key(baseline_micros)
+            modified=modified or data['name'].strip()!=reference['description'] or data['state']!='label'
+            modified=modified or metadata['carbDefinition']!=('eu_available' if values.get('carbs') is not None else 'unknown')
+            modified=modified or metadata['energyMethod']!=('declared' if values.get('kcal') is not None else 'unknown')
+            metadata['matvaretabellen']={**reference,'modified':modified}
+            metadata['originalValues']=observations
         # Presentation preference is versioned with the selected food, not with stock.
         # Older clients omit it, so they must not reset an explicitly chosen preference.
         if data['unit'] == 'piece' and data['gramsPerUnit'] and metadata['basis'] == '100g':
@@ -203,9 +252,20 @@ class NutritionService:
             metadata.pop('preferredQuantityUnit', None)
         from .catalog_quality import retain_origins
         retain_origins(data, metadata, old)
+        if metadata.get('matvaretabellen'):
+            # Retain exact per-field provenance even on first save, where an old
+            # form (or a new import with manual corrections) has no previous row.
+            edited = {key: 'manual' for key, value in data['nutrients'].items()
+                      if value is not None and numeric(value) != numeric(values.get(key))}
+            original_micros = micros_key(baseline_micros)
+            edited.update({'micro:' + key: 'manual'
+                           for key, reading in micros_key(data.get('micronutrients', {})).items()
+                           if original_micros.get(key) != reading})
+            if edited:
+                metadata.setdefault('fieldOrigins', {}).update(edited)
         image = data.get('labelPhoto')
         if image:
-            if metadata.get('usda') or metadata.get('openFoodFacts'):
+            if metadata.get('usda') or metadata.get('openFoodFacts') or metadata.get('matvaretabellen'):
                 raise DomainError('Fotografiranu deklaraciju spremi kao zaseban izvor.', 422)
             if old and metadata['basis'] != old['nutritionData'].get('basis', '100g'):
                 raise DomainError('Osnovica fotografije ne odgovara postojećoj deklaraciji.', 422)
@@ -408,6 +468,13 @@ class NutritionService:
             # Keep the preview guard in the idempotency fingerprint, outside the saved version.
             data = dict(data)
             food_versions = data.pop('foodVersions', None)
+            # Selection revision is transient request state, not part of the persisted recipe.
+            picks = [dict(item) for item in data['ingredients']]
+            for pick in picks:
+                guard=pick.pop('expectedFoodVersion', None)
+                if guard is not None:
+                    check_picked_revision(self.food(db, pick['foodId']), guard)
+            data['ingredients']=picks
             version = 1
             if recipe_id:
                 saved = self._current_recipe_data(db, recipe_id, data['expectedVersion'])
@@ -444,13 +511,17 @@ class NutritionService:
             return self.recipe(db,recipe_id)
 
     def requirements(self,recipe,portions):
-        needs={}
-        factor=Decimal(str(portions))/Decimal(recipe['portions'])
-        for item in recipe['ingredients']:
-            if item.get('optional'):
-                continue
-            requested = Decimal(item['quantity'])*factor
-            needs[item['foodId']]=needs.get(item['foodId'],0)+(quantity_units(requested) if requested else 0)
+        needs = {}
+        factor = Decimal(str(portions)) / Decimal(recipe['portions'])
+        rows = [(pos, item['foodId'], item['quantity']) for pos, item in enumerate(recipe['ingredients'])
+                if not item.get('optional')]
+        for _, _, quantity in rows:
+            requested = Decimal(quantity) * factor
+            if requested:
+                quantity_units(requested)  # Keep the existing per-line minimum for planning.
+        by_row = allocated_recipe_units(rows, portions, recipe['portions'])
+        for pos, food_id, _ in rows:
+            needs[food_id] = needs.get(food_id, 0) + by_row[pos]
         return needs
 
     def scale_stock(self, db, recipe, foods, portions, day):
@@ -461,17 +532,27 @@ class NutritionService:
                 required[food['id']] = (amount + Decimal(item['quantity']), food)
 
         missing, limits = [], []
-        original_portions = Decimal(recipe['portions'])
+        original, requested = fixed(recipe['portions']), fixed(portions)
         for food_id, (amount, food) in required.items():
             lots, _ = self.allocate(db, food_id, 10**18, day)
-            available = decimal(sum(lot['quantity'] for lot in lots))
-            limits.append(available * original_portions / amount)
-            needed = amount * portions / original_portions
+            available = sum(lot['quantity'] for lot in lots)
+            full = fixed(amount)
+            # Same half-up debit as preparation, applied once to the whole food.
+            # For a proposed portion count n (thousandths), a debit fits iff
+            # 2*full*n < (2*available+1)*original. The exact tie does not fit.
+            limits.append(((2 * available + 1) * original - 1) // (2 * full))
+            needed = max(1, (2 * full * requested + original) // (2 * original))
             if needed > available:
                 missing.append({'foodId':food_id, 'name':food['name'], 'unit':food['unit'],
-                                'required':text(needed), 'available':text(available),
-                                'quantity':text(needed-available)})
-        maximum = min(limits).quantize(Decimal('.001'), rounding=ROUND_DOWN) if limits else None
+                                'required':text(decimal(needed)), 'available':text(decimal(available)),
+                                'quantity':text(decimal(needed-available))})
+        maximum = None
+        if limits:
+            cap = min(limits)
+            # If even the largest affordable portion cannot represent every required
+            # row in inventory units, there is no feasible nonzero batch.
+            smallest = min(fixed(item['quantity']) for item in recipe['ingredients'] if not item.get('optional'))
+            maximum = decimal(cap) if smallest * cap >= original else Decimal(0)
         return {'maxPortions':text(maximum) if maximum is not None else None, 'missing':missing}
 
     def scale(self,db,recipe,data):
@@ -616,6 +697,7 @@ class NutritionService:
                                       'carbComparison': status})
             else:
                 food = self.food(db, ingredient.foodId)
+                check_picked_revision(food, ingredient.expectedFoodVersion)
             foods.append(food)
             nutrients, comparable, micros, factor = self._food_nutrients(food, ingredient.quantity)
             parts.append(nutrients)
@@ -820,6 +902,7 @@ class NutritionService:
                 shortages.append({'name': name, 'unit': unit, 'quantity': text(decimal(requested-taken))})
         elif data['kind']=='food':
             food=self.food(db,data['sourceId'])
+            check_picked_revision(food, data.get('expectedFoodVersion'))
             if data.get('quantityInputUnit') == 'g' and (food['unit']!='piece' or not food.get('gramsPerUnit')):
                 raise DomainError('Za izvagani unos potrebna je potvrdena masa komada.', 422)
             provenance={'nutritionVersionId':food['nutritionVersionId'],'source':food['source'],'state':food['state']}
@@ -842,10 +925,12 @@ class NutritionService:
             status = recipe['carbComparison']
             factor = quantity / Decimal(recipe['portions'])
             parts = []
-            for ingredient, food in zip(recipe['ingredients'], frozen_foods(db, recipe['versionId']), strict=True):
+            by_row = allocated_recipe_units(((i, e['foodId'], e['quantity']) for i, e in enumerate(recipe['ingredients'])),
+                                            quantity, recipe['portions'])
+            for pos, (ingredient, food) in enumerate(zip(recipe['ingredients'], frozen_foods(db, recipe['versionId']), strict=True)):
                 parts.append(food_micros(food, Decimal(ingredient['quantity'])*factor, linked=True))
                 already_needed, _, _ = needs.get(food['id'], (0, food['name'], food['unit']))
-                needs[food['id']] = (already_needed + fixed(Decimal(ingredient['quantity']) * factor),
+                needs[food['id']] = (already_needed + by_row[pos],
                                      food['name'], food['unit'])
             micros = combine_micros(parts)
         if data.get('consumeInventory', True):
@@ -1495,7 +1580,7 @@ class NutritionService:
             raise DomainError('Plan ili evidentirane porcije izmijeni u dnevniku.')
         if old['operation_type'] == 'meal_text_log':
             raise DomainError('Poništi pojedine stavke obroka u dnevniku.')
-        if old['operation_type'] in ('photo_log', 'usda_food_create'):
+        if old['operation_type'] in ('photo_log', 'usda_food_create', 'matvaretabellen_food_create'):
             if old['operation_type']=='photo_log':
                 raise DomainError('Poništi pojedine unose fotografije u dnevniku.')
             raise DomainError('Namirnicu možeš urediti u katalogu.')

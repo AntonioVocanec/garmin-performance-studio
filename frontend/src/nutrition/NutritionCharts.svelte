@@ -33,7 +33,12 @@
    void tick().then(()=>{if(host?.isConnected)jumpTo('#nutrition-intelligence summary')});
  }
  onMount(()=>{
-   const reveal=()=>{if(['#nutrition-intelligence','#zamjena'].includes(location.hash))showIntelligence()};
+   const reveal=()=>{
+     if(['#nutrition-intelligence','#zamjena'].includes(location.hash))showIntelligence();
+     if(location.hash==='#nutrition-energy-detail'){
+       resetAndOpenDailyEnergy();
+     }
+   };
    reveal();
    window.addEventListener('dashboard:navigation',reveal);
    return ()=>window.removeEventListener('dashboard:navigation',reveal);
@@ -225,6 +230,12 @@
  const rollTo=$derived([0,1,2,3,4].find(i=>historyThroughDate.filter(d=>d.date>=rangeStart(date,i)).length>=2));
  function setFilter(v:boolean){confirmed=v;omitted=null;selected=''}
  function toggle(id:string){detail=detail===id?'':id}
+ function resetAndOpenDailyEnergy(){
+   setFilter(false);detail='daily';
+   void tick().then(()=>{
+     if(host?.isConnected&&location.hash==='#nutrition-energy-detail')jumpTo('#nutrition-energy-detail');
+   });
+ }
  function step(i:number){if(focus)selected=days[days.indexOf(focus)+i]?.date??selected}
  function jumpTo(selector:string){
    const el=host.querySelector<HTMLElement>(selector);
@@ -367,7 +378,7 @@
    {/if}
    {/if}
    <div class="contexts">
-    <button class="context" aria-expanded={detail==='daily'} onclick={()=>toggle('daily')}>
+    <button class="context" id="nutrition-energy-detail" aria-expanded={detail==='daily'} onclick={()=>toggle('daily')}>
      <span class="ico">{@render icon('fire')}</span>
      <span class="context-text"><b>Dnevna potrošnja</b><small>{dailyEstimate?'Danas · procjena za cijeli dan':selectedDay===today?'Danas · dosad':short(selectedDay)+(daily?.totalCalories==null?'':' · cijeli dan')}</small></span>
      <span class="context-n">{dailyEstimate?'≈ ':''}{fmt(dailyEstimate?.total??daily?.totalCalories)} <small>kcal</small></span>{@render arrow(detail==='daily'?'up':'down')}

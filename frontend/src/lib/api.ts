@@ -69,6 +69,7 @@ export interface BloodLabResult {
   userVerifiedAt?: string | null;
   interpretationStale?: boolean;
   correctionHistory?: Array<Record<string, unknown>>;
+  rowRevision?: number;
 }
 
 export interface BloodLabDocument {
@@ -272,8 +273,17 @@ export function deleteLifeEvent(id: string): Promise<{ ok: true }> {
   return requestJson(`/api/journal/events/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-export function getBloodLabReports(signal?: AbortSignal): Promise<BloodLabReportsResponse> {
-  return requestJson<BloodLabReportsResponse>("/api/lab-reports", { signal });
+export async function getBloodLabReports(signal?: AbortSignal): Promise<BloodLabReportsResponse> {
+  const payload = await requestJson<BloodLabReportsResponse>("/api/lab-reports", { signal });
+  // A successful HTTP/JSON envelope alone does not identify a complete Lab archive.
+  // Never send an unrelated, partial or unusable response to archive reconciliation.
+  if (typeof payload.aiConfigured !== "boolean" || !Array.isArray(payload.reports)
+      || !payload.reports.every(row => isRecord(row) && typeof row.id === "string" && row.id.trim() !== ""
+        && isRecord(row.analysis) && Array.isArray(row.analysis.results) && row.analysis.results.every(isRecord))
+      || new Set(payload.reports.map(row => row.id)).size !== payload.reports.length) {
+    throw new DashboardApiError("Odgovor arhive nalaza nije potpun. Pokusaj ponovno.");
+  }
+  return payload;
 }
 
 export async function analyzeBloodLabPdfs(files: readonly File[], signal?: AbortSignal): Promise<{
@@ -296,13 +306,13 @@ export async function analyzeBloodLabPdfs(files: readonly File[], signal?: Abort
   });
 }
 
-export function saveBloodLabReport(analysis: BloodLabAnalysis): Promise<{
+export function saveBloodLabReport(analysis: BloodLabAnalysis, operationId: string): Promise<{
   ok: true;
   report: SavedBloodLabReport;
 }> {
   return requestJson("/api/lab-reports", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Studio-Save-Operation": operationId },
     body: JSON.stringify(analysis),
   });
 }

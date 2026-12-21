@@ -5,9 +5,11 @@
   import { fromDashboard, profileDays } from './model';
   import { viewIsActive } from '../lib/dashboardViews';
   import Views from './Views.svelte';
+  import DailyArchive from './DailyArchive.svelte';
   import type { Series } from './model';
 
   let showReadings = $state(false);
+  let panelActive = $state(false);
   let end = $state(selectedDate());
   let snapshot = $state.raw(dashboardSnapshot);
   let current = $derived(snapshot?.date === end ? snapshot : null);
@@ -34,15 +36,28 @@
   let request: AbortController | undefined;
   let timer: number | undefined;
   let due = 0;
+  let nativeAllowed=false;
+  let archiveDeadline:number|undefined;
   const active = () => !document.hidden && viewIsActive('performance') &&
     !!document.querySelector('#pulse-ox-panel[open]');
+  function allowNative(day:string) {
+    if(day!==end||nativeAllowed)return;
+    clearTimeout(archiveDeadline);
+    nativeAllowed=true;
+    void load();
+  }
+  function waitForArchive() {
+    clearTimeout(archiveDeadline);
+    // Local storage gets the first paint. Slow or missing archive must not block native detail indefinitely.
+    if(!nativeAllowed&&active())archiveDeadline=window.setTimeout(()=>allowNative(end),550);
+  }
   function schedule() {
     clearTimeout(timer);
     if (active()) timer = window.setTimeout(() => load(), Math.max(1000, due - Date.now()));
   }
   async function load(force = false) {
     clearTimeout(timer);
-    if (!active() || request) return;
+    if (!active() || request || !nativeAllowed && !force) return;
     if (!force && Date.now() < due) return schedule();
     const controller = new AbortController();
     request = controller;
@@ -74,6 +89,7 @@
 
   onMount(() => {
     const sync = () => {
+      panelActive = active();
       if (end !== selectedDate()) {
         request?.abort();
         request = undefined;
@@ -81,9 +97,17 @@
         loading = true;
         history = null;
         end = selectedDate();
+        nativeAllowed=false;
       }
       snapshot = dashboardSnapshot;
-      void load();
+      if(!panelActive){
+        clearTimeout(timer);
+        clearTimeout(archiveDeadline);
+        request?.abort();
+        request=undefined;
+        return;
+      }
+      if(nativeAllowed)void load();else waitForArchive();
     };
     const input = document.getElementById('date')!;
     const panel = document.getElementById('pulse-ox-panel')!;
@@ -97,6 +121,7 @@
       request?.abort();
       request = undefined;
       clearTimeout(timer);
+      clearTimeout(archiveDeadline);
       document.removeEventListener('visibilitychange', sync);
       panel.removeEventListener('toggle', sync);
       input.removeEventListener('change', sync);
@@ -105,6 +130,8 @@
     };
   });
 </script>
+
+<DailyArchive {end} active={panelActive} onready={allowNative}/>
 
 {#if loading}
   <p role="status">Učitavam noćna mjerenja i visinu iz Garmin Connecta…</p>

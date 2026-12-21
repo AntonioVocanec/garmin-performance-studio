@@ -75,3 +75,4 @@ class LocalOnlyComparison(TestCase):
    self.assertEqual(b['trace'],[])
    self.assertIsNone(b.get('averagePower'))
    normalized.assert_called_once();provider.assert_not_called()
+

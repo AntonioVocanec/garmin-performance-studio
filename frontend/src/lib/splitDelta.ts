@@ -68,3 +68,4 @@ export function pairedWork(a:WorkingLap[],b:WorkingLap[],sameType:boolean){
  }
  return 'paired'
 }
+

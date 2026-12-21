@@ -64,7 +64,8 @@ function measurements({ payload, activities = [], history = [], coverage = {}, c
 
 function weeklySpark(rows) {
   const values=rows.slice(-7).map(row=>row.km)
-  if(values.filter(Number.isFinite).length<2)return ''
+  if(values.filter(Number.isFinite).length<2)
+    return '<svg class="load-summary-spark" viewBox="0 0 180 42" aria-hidden="true"><path d="M4 37H176" class="week-baseline" stroke-dasharray="3 4"/></svg>'
   const max=Math.max(1,...values.filter(Number.isFinite))
   const points=values.map((n,i)=>n==null?null:[5+i*28.3,36-30*n/max])
   const path=[]
@@ -75,24 +76,31 @@ function weeklySpark(rows) {
     (last?'<circle cx="'+last[0].toFixed(1)+'" cy="'+last[1].toFixed(1)+'" r="3.3"/>':'')+'</svg>'
 }
 
-function indicators(rows) {
+function indicators(rows=[],phase='ready') {
   const current=rows.slice(-7), previous=rows.slice(-14,-7)
-  const km=total(current.map(r=>r.km)), priorKm=total(previous.map(r=>r.km))
-  const load=total(current.map(r=>r.load)), priorLoad=total(previous.map(r=>r.load))
-  const count=total(current.map(r=>r.runs))
+  const sum=(records,key)=>records.length?total(records.map(row=>row[key])):null
+  const km=sum(current,'km'), priorKm=sum(previous,'km')
+  const load=sum(current,'load'), priorLoad=sum(previous,'load')
+  const count=sum(current,'runs')
   const change=priorKm>0&&km!=null?signed((km/priorKm-1)*100,1):null
   const stat=(classes,label,value,decimals,unit,link)=>'<div class="ps-indicator '+classes+'"><span>'+label+'</span>'+
-    '<strong>'+num(value,decimals)+(unit&&value!=null?' <small>'+unit+'</small>':'')+'</strong>'+
-    (link?'<a class="load-summary-sr-only" href="'+link+'">Detalji: '+label+'</a>':'')+'</div>'
-  return '<div class="load-summary-week-recap"><div class="load-summary-indicators">'+
-    stat('ps-km','Pretrčano',km,1,'km','#training-load-volume')+
-    stat('ps-load','Opterećenje aktivnosti',load,0,'bod.','#lf-panel-exercise')+
-    stat('ps-runs','Trčanja',count,0,'','')+'</div>'+weeklySpark(rows)+'</div>'+
-    '<p class="load-summary-week-note">'+
+    '<div class="load-summary-week-value"><span class="load-summary-week-size" aria-hidden="true">9.999'+(decimals?',9':'')+(unit?' <small>'+unit+'</small>':'')+'</span>'+
+    '<strong>'+num(value,decimals)+(unit&&value!=null?' <small>'+unit+'</small>':'')+'</strong></div>'+
+    (link&&phase==='ready'?'<a class="load-summary-sr-only" href="'+link+'">Detalji: '+label+'</a>':'')+'</div>'
+  const note=phase==='loading'?'Ucitavam tjedne pokazatelje.':phase==='error'?'Tjedni pokazatelji nisu dostupni bez provjerene arhive.':
     (change?'<b>'+change+' kilometara</b> prema prethodnih sedam dana. ':km==null?
-      'Nema potpune potvrde kilometraže za svih sedam dana. ':'Nema potpune usporedbe kilometraže s prethodnih sedam dana. ')+
-    (load==null?'Zbroj opterećenja nije potpun. ':priorLoad!=null?'Prethodnih 7 dana: '+num(priorLoad)+' bod. ':'')+
-    'Opterećenje obuhvaća sve sportove bez saune.</p>'
+      'Nema potpune potvrde kilometraze za svih sedam dana. ':'Nema potpune usporedbe kilometraze s prethodnih sedam dana. ')+
+    (load==null?'Zbroj opterecenja nije potpun. ':priorLoad!=null?'Prethodnih 7 dana: '+num(priorLoad)+' bod. ':'')+
+    'Opterecenje obuhvaca sve sportove bez saune.'
+  // Use the same grid stack in all phases. The invisible typography sample's
+  // space follows normal line wrapping and zoom, not a held pixel measurement.
+  return '<div class="load-summary-week-frame" data-week-phase="'+phase+'"><div class="load-summary-week-recap"><div class="load-summary-indicators">'+
+    stat('ps-km','Pretrcano',km,1,'km','#training-load-volume')+
+    stat('ps-load','Opterecenje aktivnosti',load,0,'bod.','#lf-panel-exercise')+
+    stat('ps-runs','Trcanja',count,0,'','')+'</div>'+weeklySpark(rows)+'</div>'+
+    '<div class="load-summary-week-notes">'+
+    '<p class="load-summary-week-size" aria-hidden="true">Nema potpune usporedbe kilometraze s prethodnih sedam dana. Prethodnih 7 dana: 9.999.999 bod. Opterecenje obuhvaca sve sportove bez saune.</p>'+
+    '<p class="load-summary-week-note" '+(phase==='ready'?'':'role="status"')+'>'+note+'</p></div></div>'
 }
 
 function chartState(rows) {
@@ -273,11 +281,13 @@ export function renderSummary(root, ctx) {
   })
 }
 
+export function clearWeekIndicators(root, failed = false) {
+  root.querySelector('[data-load-summary-slot=indicators]').innerHTML = indicators([],failed?'error':'loading')
+}
+
 export function clearSummary(root, failed = false) {
   renderProgress(null,failed)
-  root.querySelector('[data-load-summary-slot=indicators]').innerHTML = failed
-    ? '<p class="load-summary-placeholder">Tjedni pokazatelji nisu dostupni bez provjerene arhive.</p>'
-    : '<p class="load-summary-placeholder">Učitavam tjedne pokazatelje…</p>'
+  clearWeekIndicators(root,failed)
   document.querySelector('#daily-training-data [data-load-summary-slot=chart]').innerHTML = failed
     ? '<p class="load-summary-placeholder">Trend nije dostupan bez provjerene arhive.</p>'
     : '<p class="load-summary-placeholder">Učitavam trend…</p>'

@@ -15,3 +15,4 @@
  strong[data-series="A"]{color:var(--cyan)}
  strong[data-series="B"]{color:#c3abff}
 </style>
+

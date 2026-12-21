@@ -1,15 +1,27 @@
+import { activitySport } from './progress.js'
+import { esc, icon, num, time } from './ui.js'
+
 const hrDate = new Intl.DateTimeFormat('hr-HR', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'})
 const zagreb = new Intl.DateTimeFormat('en-CA', {
   timeZone:'Europe/Zagreb', year:'numeric', month:'2-digit', day:'2-digit',
   hour:'2-digit', minute:'2-digit', hourCycle:'h23',
 })
+const loadNumber = new Intl.NumberFormat('hr-HR',{maximumFractionDigits:3})
+const nonnegative = v => typeof v==='number' && Number.isFinite(v) && v>=0
 const validDay = d => typeof d==='string' && /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(Date.parse(d)) &&
   new Date(Date.parse(d)).toISOString().slice(0,10)===d
-const RUNS=new Set(['running','trail_running','track_running','treadmill_running','ultra_run','virtual_running','obstacle_run']);
-export function archiveActivityKind(item){
-  if(item?.isSauna)return 'sauna'
-  return item?.isRun === true && RUNS.has(String(item.type))?'run':'other'
+const glyphs = {
+  run:['shoe','Trčanje'], ride:['bike','Biciklizam'], virtual:['bike','Virtualna vožnja'],
+  sauna:['sauna','Sauna'], workout:['dumbbell','Vježbanje'], walk:['walk','Hodanje'],
+  hike:['mountain','Planinarenje'], swim:['swim','Plivanje'], row:['row','Veslanje'], ski:['ski','Skijanje'],
 }
+
+export function archiveActivityKind(item){
+  // isSauna alone may be an older label substring, not actual Garmin provenance.
+  const sport = activitySport(item)
+  return sport==='sauna'?'sauna':sport==='run'?'run':'other'
+}
+
 export function archiveActivityStart(item){
   const day = validDay(item.date) ? item.date : null
   const label = day ? hrDate.format(new Date(day+'T00:00:00Z')) : ''
@@ -31,3 +43,29 @@ export function archiveActivityStart(item){
   if([fields.year,fields.month,fields.day].join('-')!==day)return noTime
   return {...noTime,clock:fields.hour+':'+fields.minute,datetime:instant.toISOString()}
 }
+
+export function archiveActivityRow(item,current=false){
+  const sport=activitySport(item)
+  const [glyph,label]=glyphs[sport]??['activity','Aktivnost']
+  const start=archiveActivityStart(item)
+  const duration=nonnegative(item.durationSeconds)?time(item.durationSeconds):null
+  const load=nonnegative(item.trainingLoad)?item.trainingLoad:null
+  const distance=nonnegative(item.distanceMeters)&&item.distanceMeters>0?num(item.distanceMeters/1000,2):null
+  const title=String(item.name??'').trim()||label
+  const loadText=load==null?'':load>0&&load<.001?'<0,001':loadNumber.format(load)
+  const action=item.id!=null&&item.id!==''
+  const tag=action?'a':'div'
+  const open=action?'href="#activity-details" data-ps-activity="'+esc(item.id)+'"':''
+  const selected=action&&current?' aria-current="true"':''
+  const date=start.day?'<time datetime="'+esc(start.datetime)+'" data-archive-start>'+
+    esc(start.label)+(start.clock?' <span class="ps-archive-clock">· '+esc(start.clock)+'</span>':'')+'</time>':''
+  return '<'+tag+' class="ps-archive-row" data-archive-sport="'+(sport??'other')+'" '+open+selected+'>'+
+    '<span class="ps-archive-symbol" role="img" aria-label="'+label+'">'+icon(glyph,21)+'</span>'+
+    '<span class="ps-archive-title"><strong>'+esc(title)+'</strong><span class="ps-archive-meta">'+date+
+      (duration!==null?'<span class="ps-archive-duration" data-archive-duration>Trajanje '+esc(duration)+'</span>':'')+'</span></span>'+
+    (load!=null||distance!=null?'<span class="ps-archive-values">'+
+       (distance!=null?'<b data-archive-distance>'+esc(distance)+' km</b>':'')+
+       (load!=null?'<small data-archive-load>Load '+esc(loadText)+'</small>':'')+'</span>':'')+
+    (action?'<span class="ps-archive-open">'+icon('right',16)+'</span>':'')+'</'+tag+'>'
+}
+

@@ -25,7 +25,7 @@
   const selection = (span:Span, selected:number) => ({
     span, selected, elevation:true, tableOpen:false, helpOpen:false, samplesOpen:false
   });
-  const mine = $state(untrack(() => profiles[index] ? selection(24, lastMeasured(profiles[index].hours)) : selection(7,6)));
+  const mine = $state(untrack(() => offline && profiles[index] ? selection(24, lastMeasured(profiles[index].hours)) : selection(7,6)));
   const simulation = $state(selection(24,15));
   const view = $derived(demo ? simulation : mine);
   const span = $derived(view.span);
@@ -58,7 +58,7 @@
     day:'numeric', month:'short', year:'numeric', timeZone:'UTC'
   });
   const pad = (n: number) => String(n).padStart(2,'0');
-  const ranges = $derived<Span[]>(demo || profiles.length ? [24,7,28] : [7,28]);
+  const ranges = $derived<Span[]>(demo ? [24,7,28] : profiles.length ? (offline ? [24,7,28] : [7,28,24]) : [7,28]);
   function chooseDay(i:number) {
     if (i < 0 || i >= profiles.length) return;
     pickedDate = profiles[i].date;

@@ -4,6 +4,7 @@ export const SOURCE='https://www8.garmin.com/manuals/webhelp/GUID-025D75CF-3445-
 export const ages=[20,30,40,50,60,70] as const;
 export type Band=(typeof ages)[number];
 export type Sex='male'|'female';
+export type ReferenceKind={sex:Sex;band:Band};
 export const levels=[
   {id:'superior',label:'Superiorno',en:'Superior',tone:'#c4a0ff'},
   {id:'excellent',label:'Izvrsno',en:'Excellent',tone:'#7ebaff'},

@@ -8,9 +8,12 @@
     meal: {macroInfo?:MacroInfo; fiberInfo?:import('../lib/fiber').FiberInfo; key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
     supplements?:Snippet; hasSupplements?:boolean; busy:boolean; loading:boolean; showStockShortages:boolean; photos:string[]; limit:number; onphoto:(id:string|null)=>void;
     onquick:(action:'barcode'|'ai',trigger:HTMLButtonElement)=>void; onclear:(entries:Entry[])=>Promise<void>;
-    onadd:(trigger:HTMLButtonElement)=>void; onentry:(entry:Entry,trigger:HTMLButtonElement)=>void; onremove:(entry:Entry,trigger:HTMLButtonElement)=>void;
+    onadd:(trigger:HTMLButtonElement,keyboard:boolean)=>void; onentry:(entry:Entry,trigger:HTMLButtonElement)=>void; onremove:(entry:Entry,trigger:HTMLButtonElement)=>void;
   } = $props();
   let expanded = $state(true);
+  // Only a completed native primary press on the already keyboard-owned Add may
+  // transfer its return target to the meal dialog. Never synthesize activation.
+  let ownedAddPress: {button: HTMLButtonElement; id: number; released: boolean} | null = null;
 
   let menu:HTMLElement, trigger:HTMLButtonElement, detail=$state<HTMLDialogElement>();
   let mode=$state<'summary'|'delete'|null>(null), error=$state(''), deleting=$state(false);
@@ -112,7 +115,29 @@
       {#if !meal.entries.length&&!hasSupplements}<span class="empty">Nema unosa</span>{/if}
       {#if meal.enabled}
         <button class="add" aria-label={'Dodaj unos · '+meal.label} disabled={loading||busy}
-          onclick={event=>onadd(event.currentTarget)}><span aria-hidden="true">+</span> Dodaj unos</button>
+          onpointerdown={event=>{
+            ownedAddPress=null;
+            // A mouse press on the already keyboard-focused button must not let WebKit
+            // focus and scroll its containing panel between the native down and up.
+            if(event.isTrusted && event.pointerType==='mouse' && event.isPrimary && event.button===0 &&
+                !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+                event.currentTarget===document.activeElement && event.currentTarget.matches(':focus-visible')) {
+              event.preventDefault();
+              ownedAddPress={button:event.currentTarget,id:event.pointerId,released:false};
+            }
+          }}
+          onpointercancel={()=>{ownedAddPress=null}}
+          onpointerup={event=>{
+            if(ownedAddPress && event.isTrusted && event.pointerType==='mouse' && event.isPrimary && event.button===0 &&
+                ownedAddPress.id===event.pointerId && ownedAddPress.button===event.currentTarget) ownedAddPress.released=true;
+            else ownedAddPress=null;
+          }}
+          onclick={event=>{
+            const press=ownedAddPress; ownedAddPress=null;
+            const mixed=press?.released===true && press.button===event.currentTarget && event.detail>0 && event.button===0 &&
+              !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+            onadd(event.currentTarget,event.isTrusted && (mixed || (event.detail===0 && event.currentTarget.matches(':focus-visible'))));
+          }}><span aria-hidden="true">+</span> Dodaj unos</button>
       {/if}
     </div>
     {@render supplements?.()}

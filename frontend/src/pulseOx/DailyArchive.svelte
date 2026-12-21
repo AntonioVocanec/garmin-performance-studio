@@ -1,0 +1,75 @@
+<script lang="ts">
+  import { healthHistory } from '../lib/analyticsApi';
+  import Plot from './Plot.svelte';
+  import { archivedDailyPoints, shift, summarize, type DailySpan, type Point } from './model';
+
+  let {end, active, onready}:{end:string;active:boolean;onready:(day:string)=>void}=$props();
+  let expanded=$state(true);
+  let span=$state<DailySpan>(7);
+  let selected=$state(6);
+  let snapshot=$state.raw<{end:string;span:DailySpan;points:Point[]}|null>(null);
+  let problem=$state(false);
+  let retry=$state(0);
+  const current=$derived(snapshot?.end===end && snapshot.span===span ? snapshot : null);
+  const stats=$derived(summarize(current?.points??[]));
+  const start=$derived(shift(end,1-span));
+  const focus=$derived(current?.points[selected]);
+  const date = (d:string) => new Date(d+'T12:00Z').toLocaleDateString('hr-HR',{dateStyle:'long',timeZone:'UTC'});
+  const percent=(n:number)=>n.toLocaleString('hr-HR',{maximumFractionDigits:1})+' %';
+  $effect(()=>{
+    const request={end,span,active,expanded,retry};
+    if(!request.active||!request.expanded||!request.end)return;
+    problem=false;
+    const lower=shift(request.end,1-request.span);
+    if(!lower)return;
+    const controller=new AbortController();
+    selected=request.span-1;
+    const signal=controller.signal;
+    void healthHistory({start:lower,end:request.end},'daySpO2',signal).then(response=>{
+      if(signal.aborted)return;
+      const points=archivedDailyPoints(response,request.end,request.span);
+      if(!points)throw new Error('Dnevni sažeci ne odgovaraju odabranom razdoblju.');
+      snapshot={end:request.end,span:request.span,points};
+    }).catch(()=>{if(!signal.aborted)problem=true;}).finally(()=>{if(!signal.aborted)onready(request.end);});
+    return ()=>controller.abort();
+  });
+</script>
+
+<details class="ox-daily-archive" open={expanded} ontoggle={e=>{expanded=e.currentTarget.open;if(!expanded)onready(end);}}>
+  <summary><strong>Dnevni SpO₂ trend</strong><span>Iz spremljenih Garminovih dnevnih sažetaka</span></summary>
+  {#if expanded}
+    <div class="daily-body">
+      <p>Dnevni prosjeci, bez noćnih parova SpO₂ i nadmorske visine.</p>
+      <div class="daily-windows" role="group" aria-label="Razdoblje dnevnog SpO2 grafa">
+        {#each [7,28,90,365] as n}
+          <button type="button" aria-pressed={span===n} onclick={()=>span=n as DailySpan}>{n} dana</button>
+        {/each}
+      </div>
+      {#if start}<p>{date(start)} – {date(end)}</p>{/if}
+      {#if problem}<p role="alert">Spremljena povijest nije dostupna. <button type="button" onclick={()=>retry++}>Pokušaj ponovno</button></p>
+      {:else if !current}<p aria-live="polite">Učitavam spremljene dnevne sažetke…</p>
+      {:else}
+        <p data-daily-coverage aria-live="polite"><b>{stats.count} / {span} dana s mjerenjem</b>{#if stats.count<span}. Dani bez podataka ostaju prazni.{/if}</p>
+        {#if stats.count}
+          <Plot points={current.points} {selected} showElevation={false} onselect={i=>selected=i}/>
+          {#if focus}<p class="daily-value" aria-live="polite"><b>{date(focus.date)}</b> · {focus.spo2===null?'Nema mjerenja':percent(focus.spo2)}</p>{/if}
+        {/if}
+      {/if}
+    </div>
+  {/if}
+</details>
+
+<style>
+  .ox-daily-archive{margin:0 0 16px;padding:0 16px;background:#10242e;border:1px solid #304851;border-radius:16px;min-width:0;color:#e5f3fa}
+  summary{min-height:44px;padding:10px 0;cursor:pointer}
+  summary span{margin-inline-start:.6em;color:#b0c6d0;font-size:13px}
+  .daily-body{padding-bottom:13px}
+  .daily-body p{margin:6px 0;color:#b0c6d0}
+  .daily-windows{display:flex;flex-wrap:wrap;gap:4px;padding-block:4px}
+  button{font:inherit;font-weight:600;min-height:44px;padding:4px 11px;background:#19343f;color:#e5f3fa;border:1px solid #304851;border-radius:9px;white-space:nowrap;cursor:pointer}
+  button[aria-pressed=true]{color:#10242e;background:#87e8cb;border-color:#87e8cb}
+  :is(button,summary):focus-visible{outline:2px solid #85deff;outline-offset:2px}
+  .daily-value{min-height:20px;text-align:center}
+  b{color:#e5f3fa}
+  @media(max-width:450px){.ox-daily-archive{padding-inline:10px} summary span{display:block;margin-inline-start:1rem} button{padding-inline:8px}}
+</style>

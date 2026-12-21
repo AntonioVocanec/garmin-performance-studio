@@ -31,3 +31,4 @@ export function addChronicBands(rows,observations){
     return {...row,chronicLoad,band:{min,max},bandState}
   })
 }
+

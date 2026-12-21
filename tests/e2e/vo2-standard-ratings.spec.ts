@@ -32,13 +32,14 @@ for(const width of [320,390,1366])test('VO2 classifications, optional chooser an
   await expect(ownRating).toBeVisible();
   await expect(ownRating).toHaveCSS('color','rgb(196, 160, 255)');
   await expect(root.locator('[data-actual-class]')).toHaveCount(1);
-  await expect(root.locator('.vo-hint + .vo-stats')).toHaveCount(1);
+  await expect(root.locator('.vo-layout > article + .vo-ratings')).toHaveCount(1);
   await expect(root.locator('.vo-hint')).toContainText('Točka označava Garminov zapis');
-  await expect(root.locator('.vo-stats')).toContainText('2/7 dana s procjenom');
+  await expect(root.locator('.vo-stats')).toHaveCount(0);
+  await expect(root.getByText('Osobna statistika',{exact:true})).toHaveCount(0);
   const content=await root.locator('.vo-layout article').boundingBox();
   const reference=await ratings.boundingBox();
   expect(content).not.toBeNull();expect(reference).not.toBeNull();
-  if(width===1366)expect(reference!.x).toBeGreaterThan(content!.x+content!.width);
+  if(width===1366){expect(reference!.x).toBeGreaterThan(content!.x+content!.width);expect(Math.abs(reference!.y-content!.y)).toBeLessThan(1);}
   else expect(reference!.y).toBeGreaterThan(content!.y+content!.height);
   if(width!==320)await root.locator('.vo-layout').screenshot({path:info.outputPath('vo2-raspored-'+width+'.png')});
   await expect(chart.locator('line[data-join]')).toHaveAttribute('stroke','#c4a0ff');

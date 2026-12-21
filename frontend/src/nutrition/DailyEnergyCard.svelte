@@ -6,31 +6,36 @@
   import EnergySummary from './EnergySummary.svelte';
   import {amount,macroRows,goalPercentage} from '../lib/energyBalance';
 
-  let {diary:original, mealLabels, energy, energyPending, busy, actions, oncomplete}: {
-    diary: Diary; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean; actions: Snippet; oncomplete: (trigger:HTMLButtonElement) => void;
+  let {diary:original, mealLabels, energy, energyPending, busy, actions, unavailable, notice, holdHeight, loading, oncomplete}: {
+    diary: Diary | null; mealLabels:Record<string,string>; energy: Energy | null; energyPending: boolean; busy: boolean;
+    actions: Snippet; unavailable: Snippet; notice?: Snippet; holdHeight?: number; loading: boolean; oncomplete: (trigger:HTMLButtonElement) => void;
   } = $props();
-  const diary = $derived(original.recorded ? {...original,...original.recorded,entries:original.entries.filter(entry=>!entry.plan)} : original);
-  const target = $derived(amount(diary.targets.calories));
-  const rows = $derived(macroRows(diary));
-  const garmin = $derived(energy?.date === diary.date && energy.status !== 'unavailable' ? energy : null);
-  const workoutEnergy = $derived(energy?.date === diary.date ? energy : null);
+  const diary = $derived(original?.recorded ? {...original,...original.recorded,entries:original.entries.filter(entry=>!entry.plan)} : original);
+  const target = $derived(amount(diary?.targets.calories));
+  const rows = $derived(diary ? macroRows(diary) : []);
+  const garmin = $derived(energy && energy.date === diary?.date && energy.status !== 'unavailable' ? energy : null);
+  const workoutEnergy = $derived(energy?.date === diary?.date ? energy : null);
   const workoutTypes:Record<string,string> = {
     running:'Trčanje', trail_running:'Trail trčanje', treadmill_running:'Trčanje na traci',
     cycling:'Biciklizam', road_biking:'Cestovni biciklizam', indoor_cycling:'Sobni bicikl', indoor_cardio:'Indoor cardio',
     walking:'Hodanje', hiking:'Planinarenje', strength_training:'Trening snage',
   };
   const workoutType = (type:string|null)=>type ? (workoutTypes[type]??type.replaceAll('_',' ')) : 'Trening';
-  const macros = $derived(comparisonNutrients(diary));
-  const useReportedCarbs = $derived(diary.macroInfo?.carbs?.reported ?? (macros.carbs == null && diary.nutrients.carbs != null));
-  let showFiber=$state(false);
-  const fiber=$derived(diary.fiberInfo);
+  const macros = $derived(diary && comparisonNutrients(diary));
+  const useReportedCarbs = $derived(diary?.macroInfo?.carbs?.reported ?? (macros?.carbs == null && diary?.nutrients.carbs != null));
+  let openFiberDay=$state<string|null>(null);
+  const fiber=$derived(diary?.fiberInfo);
 </script>
 
-<article class="nutrition-day-summary" aria-label="Energija">
+<article class="nutrition-day-summary" aria-label="Energija" class:fixed-pending={!diary && loading && !!holdHeight}
+  class:with-notice={!!notice} style:--day-height={holdHeight ? holdHeight+'px' : undefined}>
   <header>
-    <div><h3>Energija</h3><span>{target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':diary.targets.calorieGoalMode==='garmin'?'Garminov cilj ':'Cilj ')+fmt(target,0)+' kcal'}</span></div>
+    <div><h3>Energija</h3><span class="target-caption">{#if diary}{target === null ? (diary.targets.calorieGoalMode==='garmin'?'Garminov cilj čeka podatke':'Dnevni cilj nije postavljen') : (diary.calorieGoalProvisional?'Privremeni cilj ':diary.targets.calorieGoalMode==='garmin'?'Garminov cilj ':'Cilj ')+fmt(target,0)+' kcal'}{/if}</span></div>
     {@render actions()}
   </header>
+  {#if notice}<div class="day-status">{@render notice()}</div>{/if}
+  {#if diary && original}{#key diary.date}
+  {@const showFiber=openFiberDay===diary.date}
   <EnergySummary {diary} energy={garmin} pending={energyPending}/>
   {#if original.recorded}<small class="note">Prikazani su samo evidentirani unosi, bez planiranih porcija.</small>{/if}
   {#if energyPending || workoutEnergy?.workoutStatus}
@@ -68,7 +73,7 @@
         <div class={'macro '+key} style:--accent={'var(--'+row.color+')'}>
           {#if key==='fiber'}
             <button type="button" class="fiber-toggle" aria-label="Prikaži doprinose vlaknima" aria-expanded={showFiber} aria-controls="fiber-details"
-              onclick={()=>showFiber=!showFiber}>{label}<span aria-hidden="true">{showFiber?'⌃':'⌄'}</span></button>
+              onclick={()=>openFiberDay=showFiber?null:diary.date}>{label}<span aria-hidden="true">{showFiber?'⌃':'⌄'}</span></button>
           {:else}<span>{label}</span>{/if}
           <strong>{key==='fiber'?compactFiber(fiber,grams):(partial?'≥ ':'')+macroGrams(grams,reported)}{goal !== null ? ' / '+macroGrams(goal) : ''} g</strong>
           {#if goal && ratio!==null && grams!==null}
@@ -137,11 +142,23 @@
   {#if !diary.complete && diary.supplements?.some(item=>item.status==='taken')}
     <small class="note">Pojedinačno potvrđene doze ostaju označene kao „Uzeto”. Za poništavanje odaberi naziv dodatka u obroku.</small>
   {/if}
+  {/key}{:else}
+    <div class="day-status waiting">{@render unavailable()}</div>
+  {/if}
 </article>
 
 <style>
   header,.completion {display:flex; align-items:center; justify-content:space-between; gap:8px}
+  header {align-items:start}
   header h3,section h4 {margin:0}
+  .nutrition-day-summary {align-content:start;min-block-size:var(--day-height,0px)}
+  /* Replace only the body. Keep the existing whole panel footprint, including its durable header. */
+  .nutrition-day-summary.fixed-pending {block-size:var(--day-height);grid-template-rows:auto minmax(0,1fr)}
+  .nutrition-day-summary.fixed-pending.with-notice {grid-template-rows:auto auto minmax(0,1fr)}
+  .fixed-pending .waiting :global(.day-skeleton) {height:100%}
+  header .target-caption {display:block;line-height:1.4;min-block-size:1.4em}
+  .day-status {grid-column:1/-1}
+  .day-status:empty {display:none}
   header span,small,.macro span,details {color:var(--muted); font-size:var(--text-detail)}
   .completion {color:var(--text); background:transparent; border:0; cursor:pointer; min-height:44px}
   .note {grid-column:1/-1;text-align:center}

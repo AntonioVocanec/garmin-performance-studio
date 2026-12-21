@@ -15,13 +15,17 @@ export interface CookingPreview {
  missing:{name:string;quantity:string;unit:string}[];
  issues:{code:string;message:string}[];warnings:string[];
 }
-export interface UsdaSource {description:string;dataType:string;nutrients:Nutrients;carbDefinition:string;energyMethod:string}
+export interface UsdaSource {catalogRelease?:string;catalogVersion?:string;brand?:string;marketCountry?:string;gtinUpc?:string;description:string;dataType:string;nutrients:Nutrients;carbDefinition:string;energyMethod:string}
 export interface UsdaHit {
  sourceId:string;name:string;dataType?:string;brand?:string;gtinUpc?:string;
  macroCount?:number;micronutrientCount?:number;hasFiber?:boolean;
 }
+export interface MatvaretabellenSource {description:string;foodId:string;release:string;url:string;nutrients:Nutrients;modified:boolean}
+export interface FoodSearchHit extends UsdaHit {marketCountry?:string|null;provider?:'usda'|'matvaretabellen';release?:string}
 export type CarbEvidence={kind:'survey'}|{kind:'us_label';gtin:string;serving:string;unit:'g'|'ml';total:string};
 export interface UsdaDraft {microAliases?:Record<string,string>;carbEvidence?:CarbEvidence;declaredNutrients?:Nutrients;usdaReference?:Food['usdaReference'];sourceId:string;source:string;nutrients:Nutrients;micronutrients:Record<string,{value:string;unit:string}>;nutritionData:NutritionData & {usda:UsdaSource}}
+export type FoodSearchDraft = Omit<UsdaDraft,'nutritionData'> & {name?:string;provider?:'usda'|'matvaretabellen';release?:string;nutritionData:NutritionData};
+export const foodDraftName=(draft:FoodSearchDraft)=>draft.nutritionData.usda?.description??draft.nutritionData.matvaretabellen?.description??draft.name??'';
 export interface ScannedNutritionLabel {
   productName?:string;labelIcon?:string;
   warnings?:Record<string,string>;
@@ -40,6 +44,7 @@ export interface ReferenceMatch {
   items:{name:string;value:string;unit:string}[]; checkedAt:string;
 }
 export interface NutritionData {
+  matvaretabellen?:MatvaretabellenSource;
   preferredQuantityUnit?:'g'|'piece';
   labelIcon?:string;
   fieldOrigins?:Record<string,'manual'|'scan'|'retained'|'usda'>;

@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from . import models as m
 from .ai import check_ai_budget, check_food_restrictions, request_ai_output
 from .repository import DomainError, digest, dumps, now, one, rows, uid
-from .service import recipe_display_quantity
+from .service import recipe_display_quantity, check_picked_revision
 
 
 INSTRUCTIONS = (
@@ -40,6 +40,7 @@ def recipe_foods(db, service, ingredients, substitutions):
     for position, ingredient in enumerate(ingredients, 1):
         one(db, 'SELECT id FROM nutrition_foods WHERE id=? AND archived=0', (ingredient.foodId,))
         food = service.food(db, ingredient.foodId)
+        check_picked_revision(food, ingredient.expectedFoodVersion)
         if position in substitutions:
             try:
                 check_food_restrictions(food, profile)

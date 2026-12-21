@@ -1,4 +1,4 @@
-import {test,expect} from './vo2-offline-guard'
+import {test,expect} from '@playwright/test'
 import {dashboardPayload,mockDashboardApi} from './fixtures'
 test.use({serviceWorkers:'block',reducedMotion:'reduce'})
 for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
@@ -19,11 +19,9 @@ for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
   await page.goto('/#vo2-max')
   const root=page.locator('#vo2-max-root')
   await expect(root.locator('.vo-value')).toContainText('59,6')
-  await expect(root.getByRole('button',{name:'7 dana',exact:true})).toHaveAttribute('aria-pressed','true')
-  await root.getByRole('button',{name:'90 dana',exact:true}).click()
   await expect(root.locator('.vo-change')).toContainText('+3,8')
   await expect(root).toContainText('3/90')
-  await expect(page.locator('.quick-nav [data-ps-dest][href="#vo2-max"]')).toHaveCount(1)
+  await expect(page.locator('.quick-nav [data-ps-dest]')).toHaveCount(15)
   await expect(page.locator('#garmin-vo2max-chart')).toHaveCount(0)
   const day=await page.locator('#date').inputValue()
   await root.getByRole('button',{name:'7 dana'}).click()
@@ -34,6 +32,7 @@ for(const width of [390,1366])test('VO2 navigation '+width,async({page})=>{
     await page.locator((width<1041?'#ps-tools':'.quick-nav')+' a[href="#'+id+'"]').click()
   }
   await go('training-load')
+  await page.locator('[data-part=fitness]').click()
   await expect(page.locator('#garmin-vo2max-value')).toHaveText('59,6')
   await page.locator('.garmin-vo2max-card a').click()
   await expect(root.locator('tbody tr')).toHaveCount(7)

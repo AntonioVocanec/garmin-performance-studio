@@ -1,0 +1,740 @@
+{
+  "fieldOrigins": null,
+  "labelIcon": null,
+  "labelPhoto": null,
+  "name": "Egg, raw",
+  "state": "label",
+  "unit": "g",
+  "gramsPerUnit": null,
+  "minimumQuantity": "0",
+  "allergens": [],
+  "allergensKnown": false,
+  "dietaryTags": [],
+  "micronutrients": {
+    "Vitamin B3 (niacin)": {
+      "value": "0.0",
+      "unit": "mg"
+    },
+    "Vitamin B2 (riboflavin)": {
+      "value": "0.39",
+      "unit": "mg"
+    },
+    "Kalcij": {
+      "value": "55.0",
+      "unit": "mg"
+    },
+    "Vitamin B1 (tiamin)": {
+      "value": "0.08",
+      "unit": "mg"
+    },
+    "Vitamin D": {
+      "value": "2.5",
+      "unit": "ug"
+    },
+    "Fosfor": {
+      "value": "205.0",
+      "unit": "mg"
+    },
+    "Selen": {
+      "value": "22.0",
+      "unit": "ug"
+    },
+    "Zeljezo": {
+      "value": "2.0",
+      "unit": "mg"
+    },
+    "Vitamin C": {
+      "value": "0.0",
+      "unit": "mg"
+    },
+    "Folat (ukupno)": {
+      "value": "68.0",
+      "unit": "ug"
+    },
+    "Vitamin B6": {
+      "value": "0.14",
+      "unit": "mg"
+    },
+    "Cink": {
+      "value": "1.4",
+      "unit": "mg"
+    },
+    "Natrij": {
+      "value": "145.0",
+      "unit": "mg"
+    },
+    "Niacinski ekvivalenti": {
+      "value": "3.3",
+      "unit": "mg"
+    },
+    "Kalij": {
+      "value": "140.0",
+      "unit": "mg"
+    },
+    "Jod": {
+      "value": "60.0",
+      "unit": "ug"
+    },
+    "Bakar": {
+      "value": "0.07",
+      "unit": "mg"
+    },
+    "Vitamin B12": {
+      "value": "1.3",
+      "unit": "ug"
+    },
+    "Magnezij": {
+      "value": "13.0",
+      "unit": "mg"
+    }
+  },
+  "nutrients": {
+    "kcal": "149",
+    "protein": "13.0",
+    "carbs": "0.3",
+    "fat": "10.7",
+    "fiber": "0.0",
+    "sugars": "0.3",
+    "addedSugars": "0.0",
+    "saturatedFat": "3.0"
+  },
+  "source": "Matvaretabellen 2026 – /100 g",
+  "sourceId": "02.001",
+  "expectedVersion": 1,
+  "nutritionData": {
+    "usda": null,
+    "matvaretabellen": {
+      "description": "Egg, raw",
+      "foodId": "02.001",
+      "release": "2026",
+      "url": "https://www.matvaretabellen.no/en/egg-raw/",
+      "nutrients": {
+        "kcal": "149",
+        "protein": "13.0",
+        "carbs": "0.3",
+        "fat": "10.7",
+        "fiber": "0.0",
+        "sugars": "0.3",
+        "addedSugars": "0.0",
+        "saturatedFat": "3.0"
+      },
+      "modified": false
+    },
+    "openFoodFacts": null,
+    "schemaVersion": 1,
+    "basis": "100g",
+    "preferredQuantityUnit": null,
+    "carbDefinition": "eu_available",
+    "energyMethod": "declared",
+    "originalValues": [
+      {
+        "nutrientId": "NO:ENERC_KCAL",
+        "value": "149",
+        "unit": "kcal",
+        "name": "Energy"
+      },
+      {
+        "nutrientId": "NO:Trans",
+        "value": "0.0",
+        "unit": "g",
+        "name": "Trans fatty acids"
+      },
+      {
+        "nutrientId": "NO:Niacin",
+        "value": "0.0",
+        "unit": "mg",
+        "name": "Vitamin B3 (niacin)"
+      },
+      {
+        "nutrientId": "NO:BIOT",
+        "value": null,
+        "unit": "",
+        "name": "BIOT"
+      },
+      {
+        "nutrientId": "NO:XYLTL",
+        "value": null,
+        "unit": "",
+        "name": "XYLTL"
+      },
+      {
+        "nutrientId": "NO:ZEA",
+        "value": null,
+        "unit": "",
+        "name": "ZEA"
+      },
+      {
+        "nutrientId": "NO:VITK1D",
+        "value": null,
+        "unit": "",
+        "name": "VITK1D"
+      },
+      {
+        "nutrientId": "NO:C20:4n-6Arakidonsyre",
+        "value": "0.19",
+        "unit": "g",
+        "name": "C20:4n-6 (arachidonic acid)"
+      },
+      {
+        "nutrientId": "NO:Vit A",
+        "value": "175.0",
+        "unit": "RAE",
+        "name": "Vitamin A (RAE)"
+      },
+      {
+        "nutrientId": "NO:Vit A RE",
+        "value": "175",
+        "unit": "RE",
+        "name": "Vitamin A (RE)"
+      },
+      {
+        "nutrientId": "NO:VITK1",
+        "value": null,
+        "unit": "",
+        "name": "VITK1"
+      },
+      {
+        "nutrientId": "NO:Alko",
+        "value": "0.0",
+        "unit": "g",
+        "name": "Alcohol"
+      },
+      {
+        "nutrientId": "NO:LUTN",
+        "value": null,
+        "unit": "",
+        "name": "LUTN"
+      },
+      {
+        "nutrientId": "NO:C14:0Myristinsyre",
+        "value": "0.03",
+        "unit": "g",
+        "name": "C14:0 (myristic acid)"
+      },
+      {
+        "nutrientId": "NO:CHOCALOH",
+        "value": null,
+        "unit": "",
+        "name": "CHOCALOH"
+      },
+      {
+        "nutrientId": "NO:Vann",
+        "value": "76.0",
+        "unit": "g",
+        "name": "Water"
+      },
+      {
+        "nutrientId": "NO:MK10",
+        "value": null,
+        "unit": "",
+        "name": "MK10"
+      },
+      {
+        "nutrientId": "NO:MK7",
+        "value": null,
+        "unit": "",
+        "name": "MK7"
+      },
+      {
+        "nutrientId": "NO:Fett",
+        "value": "10.7",
+        "unit": "g",
+        "name": "Fat"
+      },
+      {
+        "nutrientId": "NO:MANTL",
+        "value": null,
+        "unit": "",
+        "name": "MANTL"
+      },
+      {
+        "nutrientId": "NO:Omega-3",
+        "value": "0.17",
+        "unit": "g",
+        "name": "Omega-3"
+      },
+      {
+        "nutrientId": "NO:Vit B2",
+        "value": "0.39",
+        "unit": "mg",
+        "name": "Vitamin B2 (riboflavin)"
+      },
+      {
+        "nutrientId": "NO:CARTA",
+        "value": null,
+        "unit": "",
+        "name": "CARTA"
+      },
+      {
+        "nutrientId": "NO:CHOLN",
+        "value": null,
+        "unit": "",
+        "name": "CHOLN"
+      },
+      {
+        "nutrientId": "NO:MK6",
+        "value": null,
+        "unit": "",
+        "name": "MK6"
+      },
+      {
+        "nutrientId": "NO:MK5",
+        "value": null,
+        "unit": "",
+        "name": "MK5"
+      },
+      {
+        "nutrientId": "NO:CRYPXA",
+        "value": null,
+        "unit": "",
+        "name": "CRYPXA"
+      },
+      {
+        "nutrientId": "NO:Sukker",
+        "value": "0.0",
+        "unit": "g",
+        "name": "Sugar, added"
+      },
+      {
+        "nutrientId": "NO:C12:0Laurinsyre",
+        "value": "0.0",
+        "unit": "g",
+        "name": "C12:0 (lauric acid)"
+      },
+      {
+        "nutrientId": "NO:C20:5n-3Eikosapentaensyre",
+        "value": "0.0",
+        "unit": "g",
+        "name": "C20:5n-3 (eicosapentaenoic acid, EPA)"
+      },
+      {
+        "nutrientId": "NO:ERGSTROH",
+        "value": null,
+        "unit": "",
+        "name": "ERGSTROH"
+      },
+      {
+        "nutrientId": "NO:Ca",
+        "value": "55.0",
+        "unit": "mg",
+        "name": "Calcium (Ca)"
+      },
+      {
+        "nutrientId": "NO:Mettet",
+        "value": "3.0",
+        "unit": "g",
+        "name": "Saturated fatty acids"
+      },
+      {
+        "nutrientId": "NO:C18:2n-6Linolsyre",
+        "value": "1.66",
+        "unit": "g",
+        "name": "C18:2n-6 (linoleic acid)"
+      },
+      {
+        "nutrientId": "NO:C20:3n-6DihomoGammaLinolensyre",
+        "value": "0.02",
+        "unit": "g",
+        "name": "C20:3n-6 (dihomo-gamma-linolenic acid, DGLA)"
+      },
+      {
+        "nutrientId": "NO:Kolest",
+        "value": "319.0",
+        "unit": "mg",
+        "name": "Cholesterol"
+      },
+      {
+        "nutrientId": "NO:Vit B1",
+        "value": "0.08",
+        "unit": "mg",
+        "name": "Vitamin B1 (thiamin)"
+      },
+      {
+        "nutrientId": "NO:FD",
+        "value": null,
+        "unit": "",
+        "name": "FD"
+      },
+      {
+        "nutrientId": "NO:POLYL",
+        "value": null,
+        "unit": "",
+        "name": "POLYL"
+      },
+      {
+        "nutrientId": "NO:C22:5n-3Dokosapentaensyre",
+        "value": "0.0",
+        "unit": "g",
+        "name": "C22:5n-3 (docosapentaenoic acid, DPA)"
+      },
+      {
+        "nutrientId": "NO:Vit D",
+        "value": "2.5",
+        "unit": "µg",
+        "name": "Vitamin D"
+      },
+      {
+        "nutrientId": "NO:GLUS",
+        "value": null,
+        "unit": "",
+        "name": "GLUS"
+      },
+      {
+        "nutrientId": "NO:C16:1",
+        "value": "0.24",
+        "unit": "g",
+        "name": "C16:1 sum (palmitoleic acid)"
+      },
+      {
+        "nutrientId": "NO:P",
+        "value": "205.0",
+        "unit": "mg",
+        "name": "Phosphorus (P)"
+      },
+      {
+        "nutrientId": "NO:C20:4n-3Eikosatetraensyre",
+        "value": "0.0",
+        "unit": "g",
+        "name": "C20:4n-3 (eicosatetraenoic acid)"
+      },
+      {
+        "nutrientId": "NO:Stivel",
+        "value": "0.0",
+        "unit": "g",
+        "name": "Starch"
+      },
+      {
+        "nutrientId": "NO:Protein",
+        "value": "13.0",
+        "unit": "g",
+        "name": "Protein"
+      },
+      {
+        "nutrientId": "NO:Se",
+        "value": "22.0",
+        "unit": "µg",
+        "name": "Selenium (Se)"
+      },
+      {
+        "nutrientId": "NO:CAROTENS",
+        "value": null,
+        "unit": "",
+        "name": "CAROTENS"
+      },
+      {
+        "nutrientId": "NO:Fe",
+        "value": "2.0",
+        "unit": "mg",
+        "name": "Iron (Fe)"
+      },
+      {
+        "nutrientId": "NO:C18:0Stearinsyre",
+        "value": "0.82",
+        "unit": "g",
+        "name": "C18:0 (stearic acid)"
+      },
+      {
+        "nutrientId": "NO:MALS",
+        "value": null,
+        "unit": "",
+        "name": "MALS"
+      },
+      {
+        "nutrientId": "NO:SORTL",
+        "value": null,
+        "unit": "",
+        "name": "SORTL"
+      },
+      {
+        "nutrientId": "NO:C18:1",
+        "value": "3.73",
+        "unit": "g",
+        "name": "C18:1 sum (oleic acid)"
+      },
+      {
+        "nutrientId": "NO:VITK",
+        "value": null,
+        "unit": "",
+        "name": "VITK"
+      },
+      {
+        "nutrientId": "NO:Omega-6",
+        "value": "1.92",
+        "unit": "g",
+        "name": "Omega-6"
+      },
+      {
+        "nutrientId": "NO:Vit C",
+        "value": "0.0",
+        "unit": "mg",
+        "name": "Vitamin C (askorbic acid)"
+      },
+      {
+        "nutrientId": "NO:Folat",
+        "value": "68.0",
+        "unit": "µg",
+        "name": "Vitamin B9 (folate)"
+      },
+      {
+        "nutrientId": "NO:Vit B6",
+        "value": "0.14",
+        "unit": "mg",
+        "name": "Vitamin B6 (pyridoxine)"
+      },
+      {
+        "nutrientId": "NO:ERGSTR",
+        "value": null,
+        "unit": "",
+        "name": "ERGSTR"
+      },
+      {
+        "nutrientId": "NO:SUCS",
+        "value": null,
+        "unit": "",
+        "name": "SUCS"
+      },
+      {
+        "nutrientId": "NO:C18:3n-3AlfaLinolensyre",
+        "value": "0.07",
+        "unit": "g",
+        "name": "C18:3n-3 (alpha-linolenic acid)"
+      },
+      {
+        "nutrientId": "NO:MK8",
+        "value": null,
+        "unit": "",
+        "name": "MK8"
+      },
+      {
+        "nutrientId": "NO:B-karo",
+        "value": "0.0",
+        "unit": "µg",
+        "name": "Beta-carotene"
+      },
+      {
+        "nutrientId": "NO:INOTL",
+        "value": null,
+        "unit": "",
+        "name": "INOTL"
+      },
+      {
+        "nutrientId": "NO:NaCl",
+        "value": "0.4",
+        "unit": "g",
+        "name": "Salt (NaCl)"
+      },
+      {
+        "nutrientId": "NO:LACTL",
+        "value": null,
+        "unit": "",
+        "name": "LACTL"
+      },
+      {
+        "nutrientId": "NO:GALS",
+        "value": null,
+        "unit": "",
+        "name": "GALS"
+      },
+      {
+        "nutrientId": "NO:Zn",
+        "value": "1.4",
+        "unit": "mg",
+        "name": "Zinc (Zn)"
+      },
+      {
+        "nutrientId": "NO:Na",
+        "value": "145.0",
+        "unit": "mg",
+        "name": "Sodium (Na)"
+      },
+      {
+        "nutrientId": "NO:MO",
+        "value": null,
+        "unit": "",
+        "name": "MO"
+      },
+      {
+        "nutrientId": "NO:C20:3n-3Eikosatriensyre",
+        "value": "0.0",
+        "unit": "g",
+        "name": "C20:3n-3 (eicosatrienoic acid)"
+      },
+      {
+        "nutrientId": "NO:MK4",
+        "value": null,
+        "unit": "",
+        "name": "MK4"
+      },
+      {
+        "nutrientId": "NO:MK13",
+        "value": null,
+        "unit": "",
+        "name": "MK13"
+      },
+      {
+        "nutrientId": "NO:NIAEQ",
+        "value": "3.3",
+        "unit": "mg",
+        "name": "Niacin equivalents"
+      },
+      {
+        "nutrientId": "NO:K",
+        "value": "140.0",
+        "unit": "mg",
+        "name": "Potassium (K)"
+      },
+      {
+        "nutrientId": "NO:MK12",
+        "value": null,
+        "unit": "",
+        "name": "MK12"
+      },
+      {
+        "nutrientId": "NO:I",
+        "value": "60.0",
+        "unit": "µg",
+        "name": "Iodine (I)"
+      },
+      {
+        "nutrientId": "NO:C22:6n-3Dokosaheksaensyre",
+        "value": "0.1",
+        "unit": "g",
+        "name": "C22:6n-3 (docosahexaenoic acid, DHA)"
+      },
+      {
+        "nutrientId": "NO:Retinol",
+        "value": "175.0",
+        "unit": "µg",
+        "name": "Retinol"
+      },
+      {
+        "nutrientId": "NO:SUGAN",
+        "value": "0.0",
+        "unit": "g",
+        "name": "Sugar, free"
+      },
+      {
+        "nutrientId": "NO:CRYPXB",
+        "value": null,
+        "unit": "",
+        "name": "CRYPXB"
+      },
+      {
+        "nutrientId": "NO:Fiber",
+        "value": "0.0",
+        "unit": "g",
+        "name": "Dietary fibre"
+      },
+      {
+        "nutrientId": "NO:MK11",
+        "value": null,
+        "unit": "",
+        "name": "MK11"
+      },
+      {
+        "nutrientId": "NO:FRUS",
+        "value": null,
+        "unit": "",
+        "name": "FRUS"
+      },
+      {
+        "nutrientId": "NO:Cu",
+        "value": "0.07",
+        "unit": "mg",
+        "name": "Copper (Cu)"
+      },
+      {
+        "nutrientId": "NO:Vit B12",
+        "value": "1.3",
+        "unit": "µg",
+        "name": "Vitamin B12 (cobalamin)"
+      },
+      {
+        "nutrientId": "NO:Flerum",
+        "value": "2.1",
+        "unit": "g",
+        "name": "Polyunsaturated fatty acids"
+      },
+      {
+        "nutrientId": "NO:Mg",
+        "value": "13.0",
+        "unit": "mg",
+        "name": "Magnesium (Mg)"
+      },
+      {
+        "nutrientId": "NO:Mono+Di",
+        "value": "0.3",
+        "unit": "g",
+        "name": "Sugar, total"
+      },
+      {
+        "nutrientId": "NO:Karbo",
+        "value": "0.3",
+        "unit": "g",
+        "name": "Carbohydrate"
+      },
+      {
+        "nutrientId": "NO:VITK2",
+        "value": null,
+        "unit": "",
+        "name": "VITK2"
+      },
+      {
+        "nutrientId": "NO:Vit E",
+        "value": "5.1",
+        "unit": "mg-ATE",
+        "name": "Vitamin E"
+      },
+      {
+        "nutrientId": "NO:ISOMALT",
+        "value": null,
+        "unit": "",
+        "name": "ISOMALT"
+      },
+      {
+        "nutrientId": "NO:MK9",
+        "value": null,
+        "unit": "",
+        "name": "MK9"
+      },
+      {
+        "nutrientId": "NO:LACS",
+        "value": null,
+        "unit": "",
+        "name": "LACS"
+      },
+      {
+        "nutrientId": "NO:Enumet",
+        "value": "4.0",
+        "unit": "g",
+        "name": "Monounsaturated fatty acids"
+      },
+      {
+        "nutrientId": "NO:C16:0Palmitinsyre",
+        "value": "2.16",
+        "unit": "g",
+        "name": "C16:0 (palmitic acid)"
+      },
+      {
+        "nutrientId": "NO:CHOCAL",
+        "value": null,
+        "unit": "",
+        "name": "CHOCAL"
+      },
+      {
+        "nutrientId": "NO:LYCPN",
+        "value": null,
+        "unit": "",
+        "name": "LYCPN"
+      },
+      {
+        "nutrientId": "NO:ERGCAL",
+        "value": null,
+        "unit": "",
+        "name": "ERGCAL"
+      }
+    ]
+  },
+  "provider": "matvaretabellen",
+  "release": "2026"
+}

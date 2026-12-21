@@ -14,7 +14,7 @@ from typing import Literal
 
 from fastapi import HTTPException, Request, Response
 
-from .private_history_requests import same_origin
+from .summary_goals import _origin_guard
 
 SOURCE = "garmin-connect-sdk-0.3.20-daily"
 PERIOD = 365
@@ -177,7 +177,7 @@ def register_native_performance_history(router, core):
     ):
         for k, v in PRIVATE.items():
             response.headers[k] = v
-        same_origin(request, writing=False)
+        _origin_guard(request, writing=False)
         if day > core.iso_today() or day <= date.min + timedelta(days=PERIOD):
             raise HTTPException(422, "Odaberi valjani datum.", headers=PRIVATE)
         setting = "GARMIN_STUDIO_NATIVE_PERFORMANCE_HISTORY_PATH"
@@ -186,6 +186,13 @@ def register_native_performance_history(router, core):
             snapshot, stamp = read_snapshot(configured, checkout=core.ROOT)
             if snapshot and exact_day(snapshot["through"]) > core.iso_today():
                 raise ValueError("Future snapshot")
+            from .native_performance_observations import with_observations
+            try:
+                snapshot = with_observations(core, snapshot, stamp, metric)
+            except (OSError, ValueError, UnicodeError, RuntimeError):
+                # A misconfigured/damaged optional journal cannot hide the sealed seed.
+                pass
             return window(snapshot, metric, day)
         except (OSError, ValueError, UnicodeError):
             raise HTTPException(503, "Arhiva Garminove povijesti nije dostupna.", headers=PRIVATE) from None
+

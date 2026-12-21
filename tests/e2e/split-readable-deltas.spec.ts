@@ -109,3 +109,4 @@ for(const width of [320,390,1366]) test('readable split deltas, chart selection 
   expect([laps,writes,optional]).toEqual([4,0,0])
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)
 })
+

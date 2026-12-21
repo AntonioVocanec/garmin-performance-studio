@@ -101,7 +101,6 @@ GARMIN_CONNECT_TOKEN_PATH = (
 ).strip()
 
 GARMIN_MCP_EXECUTABLE = os.getenv("GARMIN_MCP_EXECUTABLE", ENV.get("GARMIN_MCP_EXECUTABLE", ""))
-
 def load_mcp_ratio_companion() -> tuple[str, str] | None:
     try:
         config = json.loads((ROOT / ".studio-load-ratio.json").read_text(encoding="utf-8"))
@@ -759,18 +758,10 @@ def _normalize_garmin_training_metrics(
             if score is not None and threshold is not None and score >= threshold:
                 classification = {"key": key, "label": label}
                 break
-        group_map = endurance_raw.get("groupMap")
-        endurance_history: list[dict[str, object]] = []
-        if isinstance(group_map, dict):
-            for row_date, row in sorted(group_map.items()):
-                if not isinstance(row, dict):
-                    continue
-                value = as_number(row.get("groupAverage"))
-                if value is None:
-                    value = as_number(row.get("groupMax"))
-                endurance_history.append({"date": str(row_date)[:10], "score": value})
+        endurance_history = normalized_endurance_days(endurance_raw, target)
+        measured = exact_day(score_data.get("calendarDate"))
         endurance = {
-            "date": score_data.get("calendarDate") or target.isoformat(),
+            "date": measured.isoformat() if measured and measured <= target else None,
             "score": score,
             "classification": classification,
             "periodAverage": as_number(endurance_raw.get("avg")),
@@ -783,8 +774,8 @@ def _normalize_garmin_training_metrics(
         "trainingStatus": status,
         "loadFocus": load_focus,
         "runningTolerance": tolerance,
-        "toleranceHistory": tolerance_history,
         "nativeDailyHistoryVersion": 1,
+        "toleranceHistory": tolerance_history,
         "enduranceScore": endurance,
         "vo2Max": _normalize_garmin_vo2max(vo2max_raw, target),
     }
@@ -827,15 +818,30 @@ def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict
                     except (OSError, ValueError):
                         # An unavailable journal must never break current Training Status.
                         logging.getLogger(__name__).warning("Training status history could not be updated")
-                if not available:
-                    return {"ok": False, "message": "Garmin Connect nije vratio napredne metrike za odabrani datum."}
-                partial = available < 5 or bool(errors)
-                return {
-                    "ok": True,
-                    "partial": partial,
-                    "message": "Neke Garminove metrike nisu dostupne za odabrani datum." if partial else None,
-                    "data": normalized,
-                }
+            # Only this cache-miss branch received actual native data; do not capture from
+            # a stale/cache hit or hold the Garmin session lock while queuing disk persistence.
+            if (isinstance(raw.get("endurance"),dict) or isinstance(raw.get("tolerance"),list)) and (
+                    os.getenv("GARMIN_STUDIO_NATIVE_PERFORMANCE_OBSERVE") or
+                    ENV.get("GARMIN_STUDIO_NATIVE_PERFORMANCE_OBSERVE")) == "1":
+                try:
+                    from studio_analytics.native_performance_history import normalized_tolerance_days
+                    from studio_analytics.native_performance_observations import enqueue_received
+                    enqueue_received(
+                        sys.modules[__name__], getattr(api,"profile_id",None), target, iso_today(),
+                        (normalized.get("enduranceScore") or {}).get("history",[]),
+                        normalized_tolerance_days(raw.get("tolerance"),target,native_units=True),
+                    )
+                except (OSError, ValueError, TypeError, RuntimeError):
+                    logging.getLogger(__name__).warning("Native performance capture unavailable.")
+            if not available:
+                return {"ok": False, "message": "Garmin Connect nije vratio napredne metrike za odabrani datum."}
+            partial = available < 5 or bool(errors)
+            return {
+                "ok": True,
+                "partial": partial,
+                "message": "Neke Garminove metrike nisu dostupne za odabrani datum." if partial else None,
+                "data": normalized,
+            }
         except GarminError as exc:
             _native_limit(exc)
             return {"ok": False, "message": str(exc)}
@@ -2433,11 +2439,25 @@ def backup_archive() -> Path:
         warnings.warn("SQLite kopija je spremljena bez postavki trčanja. Provjeri datoteke postavki.",
                       RuntimeWarning, stacklevel=2)
     try:
+        from studio_analytics.native_performance_observations import backup as backup_native_performance
+        backup_native_performance(sys.modules[__name__],destination)
+    except Exception:
+        import warnings
+        warnings.warn("SQLite kopija spremljena je bez pratece povijesti izdrzljivosti i tolerancije.",
+                      RuntimeWarning, stacklevel=2)
+    try:
         from studio_analytics.run_queue import backup_runs
         backup_runs(ARCHIVE_PATH,destination)
     except Exception:
         import warnings
         warnings.warn("SQLite kopija spremljena je bez arhive mjerenja trčanja.",
+                      RuntimeWarning, stacklevel=2)
+    try:
+        from studio_analytics.summary_goals import backup_goal_settings
+        backup_goal_settings(sys.modules[__name__], destination)
+    except Exception:
+        import warnings
+        warnings.warn("SQLite kopija spremljena je bez postavki ciljeva treninga.",
                       RuntimeWarning, stacklevel=2)
     diag.observe("database backup", time.monotonic()-started)
     return destination
@@ -2658,6 +2678,19 @@ Objedini objašnjenje u overview, ali ne spajaj, prosječi niti zamjenjuj razli�
     return analysis
 
 
+_LAB_ORIGINAL_SAVE_HASH = "_studioInitialSaveHash"
+
+class BloodLabSaveConflict(ValueError):
+    """The operation already belongs to a different original draft."""
+
+
+def _blood_lab_view(report_id, analysis, created_at):
+    # Private save receipt travels with the same locally backed-up row, never in the API.
+    if isinstance(analysis, dict) and _LAB_ORIGINAL_SAVE_HASH in analysis:
+        analysis = {k: v for k, v in analysis.items() if k != _LAB_ORIGINAL_SAVE_HASH}
+    return {"id": report_id, "analysis": analysis, "createdAt": created_at}
+
+
 def read_blood_lab_reports() -> list[dict[str, object]]:
     initialize_archive()
     with archive_connection() as db:
@@ -2670,22 +2703,42 @@ def read_blood_lab_reports() -> list[dict[str, object]]:
             analysis = json.loads(analysis_json)
         except json.JSONDecodeError:
             continue
-        reports.append({"id": report_id, "analysis": analysis, "createdAt": created_at})
+        reports.append(_blood_lab_view(report_id, analysis, created_at))
     return reports
 
 
-def save_blood_lab_report(analysis: dict[str, object]) -> dict[str, object]:
+def save_blood_lab_report(analysis: dict[str, object], operation_id: str | None = None) -> dict[str, object]:
+    if operation_id is not None and not re.fullmatch(r"[a-f0-9]{32}", operation_id):
+        raise ValueError("Oznaka spremanja nalaza nije valjana.")
     initialize_archive()
-    report_id = uuid.uuid4().hex
+    report_id = operation_id or uuid.uuid4().hex
+    stored = dict(analysis)
+    if operation_id is not None:
+        canonical = json.dumps(analysis, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        # Salt with the random operation ID. This is a local equality check, not content deduplication.
+        digest = hashlib.sha256((operation_id + ":" + canonical).encode("utf-8")).hexdigest()
+        stored[_LAB_ORIGINAL_SAVE_HASH] = digest
     report_date = str(analysis.get("reportDate") or "")[:10] or None
     laboratory = str(analysis.get("laboratory") or "")[:160] or None
     created_at = datetime.now(LOCAL_TZ).isoformat(timespec="seconds")
     with archive_connection() as db:
+        if operation_id is not None:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT analysis_json,created_at FROM blood_lab_reports WHERE report_id=?", (report_id,)).fetchone()
+            if row is not None:
+                saved = json.loads(row[0])
+                if not isinstance(saved, dict) or saved.get(_LAB_ORIGINAL_SAVE_HASH) != digest:
+                    raise BloodLabSaveConflict("Ovaj je nacrt već spremljen s drugim sadržajem. Otvori nalaz u arhivi za ispravak; ništa nije promijenjeno.")
+                return _blood_lab_view(report_id, saved, row[1])
         db.execute(
             "INSERT INTO blood_lab_reports(report_id,report_date,laboratory,analysis_json,created_at) VALUES(?,?,?,?,?)",
-            (report_id, report_date, laboratory, json.dumps(analysis, ensure_ascii=False), created_at),
+            (report_id, report_date, laboratory, json.dumps(stored, ensure_ascii=False), created_at),
         )
     return {"id": report_id, "analysis": analysis, "createdAt": created_at}
+
+
+class BloodLabRevisionConflict(ValueError):
+    """The structured reading changed since this caller viewed it."""
 
 
 def update_blood_lab_result(
@@ -2693,6 +2746,7 @@ def update_blood_lab_result(
     result_index: int,
     changes: dict[str, object],
     confirm_against_original: bool = False,
+    expected_revision: int = 0,
 ) -> dict[str, object] | None:
     """Apply a local correction and retain its audit trail in the structured report."""
     initialize_archive()
@@ -2703,6 +2757,9 @@ def update_blood_lab_result(
         raise ValueError("Indeks laboratorijskog rezultata nije valjan.")
 
     with archive_connection() as db:
+        # The report JSON holds multiple results: reserve the writer before reading,
+        # then compare only the target row so other-row edits remain independent.
+        db.execute("BEGIN IMMEDIATE")
         row = db.execute(
             "SELECT analysis_json,created_at FROM blood_lab_reports WHERE report_id=?",
             (report_id,),
@@ -2720,13 +2777,17 @@ def update_blood_lab_result(
             raise ValueError("Potvrdu izvornika spremi odvojeno od ispravka.")
 
         result = results[result_index]
+        revision = result.get("rowRevision", 0)
+        if type(revision) is not int or revision != expected_revision:
+            raise BloodLabRevisionConflict("Ovaj je rezultat u međuvremenu izmijenjen. Usporedi ga ponovno s izvornikom.")
         timestamp = datetime.now(LOCAL_TZ).isoformat(timespec="seconds")
         history = result.get("correctionHistory")
         if not isinstance(history, list):
             history = []
         if confirm_against_original:
-            if not result.get("userVerified"):
-                history.append({"action": "confirmed_against_original", "at": timestamp})
+            if result.get("userVerified") is True:
+                return _blood_lab_view(report_id, analysis, row[1])
+            history.append({"action": "confirmed_against_original", "at": timestamp})
             result["userVerified"] = True
             result["userVerifiedAt"] = timestamp
             result["needsReview"] = False
@@ -2750,6 +2811,8 @@ def update_blood_lab_result(
                 before["numericValue"] = result.get("numericValue")
                 result["numericValue"] = None
                 after["numericValue"] = None
+            if not after:
+                return _blood_lab_view(report_id, analysis, row[1])
             if after:
                 history.append({"action": "corrected", "at": timestamp, "before": before, "after": after})
                 result["interpretationStale"] = True
@@ -2758,10 +2821,11 @@ def update_blood_lab_result(
                 result["userVerifiedAt"] = None
                 analysis["overviewStale"] = True
         result["correctionHistory"] = history[-1000:]
+        result["rowRevision"] = revision + 1
         encoded = json.dumps(analysis, ensure_ascii=False)
         db.execute("UPDATE blood_lab_reports SET analysis_json=? WHERE report_id=?", (encoded, report_id))
 
-    return {"id": report_id, "analysis": analysis, "createdAt": row[1]}
+    return _blood_lab_view(report_id, analysis, row[1])
 
 
 def delete_blood_lab_report(report_id: str) -> bool:
@@ -3116,7 +3180,7 @@ def persist_runna_plan(events: list[dict[str, object]], *, snapshot=None, comple
     return len(rows)
 
 
-def persist_activities(items: list[dict[str, object]]) -> int:
+def persist_activities(items: list[dict[str, object]], *, connection=None) -> int:
     rows = []
     for item in items:
         raw_date = str(item.get("date") or "")
@@ -3138,7 +3202,8 @@ def persist_activities(items: list[dict[str, object]]) -> int:
         ))
     if not rows:
         return 0
-    with archive_connection() as db:
+    from contextlib import nullcontext
+    with (archive_connection() if connection is None else nullcontext(connection)) as db:
         db.executemany(
             """INSERT INTO activities
                (activity_id,activity_date,name,sport,is_run,distance_meters,duration_seconds,

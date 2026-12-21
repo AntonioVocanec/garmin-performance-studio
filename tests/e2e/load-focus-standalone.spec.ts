@@ -69,3 +69,4 @@ test('shortage is shown only when fresh, selected and supported by its native bu
   await expect(summary.locator('[data-lf-summary-bucket=aerobicHigh]')).toContainText('260,0')
   await expect(badge).toBeHidden()
 })
+

@@ -193,9 +193,21 @@ def recipe_detail_nutrients(food, factor, micros):
     if factor is None:
         return {}
     candidates = {}
-    original = (food.get('nutritionData') or {}).get('originalValues') or []
+    data = food.get('nutritionData') or {}
+    original = data.get('originalValues') or []
+    # Never substitute a different provider's data. The pinned Norwegian source
+    # reports these three fatty-acid totals in g/100 g edible portion.
+    norway = data.get('matvaretabellen')
+    detail_ids = RECIPE_DETAIL_IDS
+    if norway:
+        declared_fat = (food.get('nutrients') or {}).get('fat')
+        source_fat = (norway.get('nutrients') or {}).get('fat')
+        same_fat = (declared_fat is not None and source_fat is not None
+                    and Decimal(str(declared_fat)) == Decimal(str(source_fat)))
+        detail_ids = {'NO:Trans': ('transFat', 'g'), 'NO:Enumet': ('monounsaturatedFat', 'g'),
+                      'NO:Flerum': ('polyunsaturatedFat', 'g')} if same_fat else {}
     for item in original:
-        descriptor = RECIPE_DETAIL_IDS.get(str(item.get('nutrientId')))
+        descriptor = detail_ids.get(str(item.get('nutrientId')))
         unit = str(item.get('unit', '')).strip().lower().replace('µ', 'u').replace('μ', 'u')
         if not descriptor or unit not in MASS_TO_UG or item.get('value') is None:
             continue

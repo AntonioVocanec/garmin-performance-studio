@@ -48,12 +48,16 @@ class RunComparison(BaseModel):
 
 def create_router(core,detail_loader=None,detail_paths=None,*,local_comparison_detail=None):
     router=APIRouter(prefix='/api/analytics',tags=['analytics'])
-    from .native_performance_history import register_native_performance_history
-    register_native_performance_history(router, core)
     from .run_section_sources import SectionReader, connect_chart
     from .run_tracking import register_tracking
     from .overview_week import register_week
     register_week(router, core)
+    from .summary_goals import register_summary_goals
+    from .native_performance_history import register_native_performance_history
+    register_summary_goals(router, core)
+    from .vo2_profile import register_vo2_profile
+    register_vo2_profile(router, core)
+    register_native_performance_history(router, core)
     sections = SectionReader(core.safe_call, detail_paths,
                              lambda key, params: connect_chart(core, key, params)) if detail_paths else None
     from .run_performance import register_performance

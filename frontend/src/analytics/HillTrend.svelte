@@ -1,6 +1,6 @@
 <script lang="ts">
   import { numberText } from '../lib/analyticsApi';
-  import { metrics, dayLabel, trend, type Reading, type Metric } from './hill';
+  import { metrics, dayLabel, trend, zoneOf, type Reading, type Metric } from './hill';
   import '../training/chartDateSteps.css';
 
   let { days, index, metric, onMetric, onSelect, onSpan, annual=false, connectMissing=false }: {
@@ -11,6 +11,7 @@
   const id = $props.id();
   let heading: HTMLHeadingElement;
   const data = $derived(trend(days, metric));
+  const color = $derived((metric === "score" ? zoneOf(data.last?.value ?? null)?.color : undefined) ?? metrics[metric].color);
   const pathGroups = $derived(connectMissing ? [data.groups.flat()] : data.groups);
   const day = $derived(days[index]);
   const value = $derived(day[metric]);
@@ -22,7 +23,7 @@
   const valueText = $derived(value == null ? 'Bez mjerenja' : numberText(value) + unit);
 </script>
 
-<div class="hill-trend hill-card" style:--accent={metrics[metric].color}>
+<div class="hill-trend hill-card" style:--accent={color}>
   <div class="hill-toolbar">
     <div class="hill-trend-heading">
       <h2 tabindex="-1" bind:this={heading}>Trend · <span>{metrics[metric].name}</span></h2>

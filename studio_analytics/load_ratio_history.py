@@ -259,3 +259,4 @@ class LoadRatioHistory:
         if self.running():
             self.task.cancel()
             await asyncio.gather(self.task, return_exceptions=True)
+

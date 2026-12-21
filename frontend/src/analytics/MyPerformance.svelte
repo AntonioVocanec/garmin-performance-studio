@@ -46,7 +46,7 @@
  function today(){
   const input=document.querySelector<HTMLInputElement>('#date');
   if(!input)return;
-  input.value=data?.today??zagrebToday();
+  input.value=zagrebToday();
   input.dispatchEvent(new Event('change',{bubbles:true}));
  }
  function display(k:string,v:N){

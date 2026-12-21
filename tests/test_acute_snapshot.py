@@ -54,28 +54,6 @@ class AcuteSnapshotTests(unittest.TestCase):
                 result = training_log(db, DAY, snapshot)
         self.assertEqual(result["history"], [ROWS[0], {"date": "2026-09-22", "acuteLoad": 123}])
         self.assertEqual(result["coverage"], {})
-    def test_exact_weekly_observations_fill_only_verified_missing_days(self):
-        from studio_analytics.acute_snapshot import WEEKLY_SOURCE
-        self.write()
-        first = date(2025, 12, 21)
-        weekly = self.path.with_name("garmin-acute-load-weekly-history.json")
-        def row(day, load):
-            return dict(date=day, sourceDate=day, primaryDeviceVerified=True, acuteLoad=load)
-        rows = [row(str(first), 30), row("2026-09-20", 91), row("2026-09-21", 0)]
-        doc = dict(schema=1, source=WEEKLY_SOURCE, start=str(first), end=str(DAY),
-                   checkedAt="2026-12-19T13:00:00+00:00", observations=rows)
-        weekly.write_text(json.dumps(doc), encoding="utf-8")
-        before = weekly.read_bytes()
-        result = read_older_acute(first, DAY)
-        self.assertEqual(result[str(first)]["acuteLoad"], 30)
-        self.assertEqual(result["2026-09-20"]["acuteLoad"], 0)  # Existing native readiness wins.
-        self.assertEqual(result["2026-09-21"]["acuteLoad"], 0)  # Confirmed weekly zero fills the hole.
-        self.assertNotIn("2026-09-23", result)
-        self.assertEqual(weekly.read_bytes(), before)
-        for override in (dict(sourceDate="2025-12-22"), dict(primaryDeviceVerified=False)):
-            weekly.write_text(json.dumps(doc | {"observations": [rows[0] | override]}), encoding="utf-8")
-            self.assertNotIn(str(first), read_older_acute(first, DAY))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -138,7 +138,7 @@ def create_router(core):
         if body.labelPhoto:
             return run(lambda: service.repo.operation('food_label_create', idempotency_key, data,
                                                        lambda db, _: service.write_food(db, data)))
-        if body.nutritionData and body.nutritionData.usda:
+        if body.nutritionData and (body.nutritionData.usda or body.nutritionData.matvaretabellen):
             return run(lambda: service.create_reviewed_food(data, idempotency_key, allowDuplicate))
         if idempotency_key is not None:
             return run(lambda: service.repo.operation('food_create', idempotency_key, data,

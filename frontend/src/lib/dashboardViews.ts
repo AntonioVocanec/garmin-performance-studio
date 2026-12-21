@@ -166,6 +166,7 @@ Object.assign(sectionViews, {
   "training-decision": "overview", "performance-timeline": "performance",
   // The merged Training & Load portal keeps useful internal anchors.
   "ps-summary": "performance", "training-load-status": "performance", "training-load-essentials": "performance",
+  "training-load-energy": "performance",
   "training-load-form": "performance", "training-load-vo2": "performance", "training-load-analysis": "performance",
   "training-load-zones": "performance", "training-load-volume": "performance", "training-load-ratios": "performance",
   "training-load-trend": "performance", "daily-training-data": "performance", "training-load-context": "performance", "zone-bars": "performance",
@@ -608,7 +609,8 @@ export function initializeDashboardViews(): void {
       for(const a of quickNavLinks.querySelectorAll<HTMLAnchorElement>('a[data-dashboard-view=overview]')){
         a.toggleAttribute('data-v1-hidden',hidden.includes(a.hash.slice(1)));
       }
-      quickNav.append(more,fold);
+      // Re-inserting an already mounted button clears native keyboard focus.
+      if(more.parentElement!==quickNav||fold.parentElement!==quickNav)quickNav.append(more,fold);
     });
   }
   const revealCollapsedTarget = (targetId: string) => {
@@ -688,7 +690,24 @@ export function initializeDashboardViews(): void {
   let anchorObserver: ResizeObserver | undefined;
   let restoredViewport = false;
   let followingOverviewEnd = false;
-  const stopFollowingAnchor = () => { followingOverviewEnd = false; anchorObserver?.disconnect(); anchorObserver = undefined; };
+  // Only wheel gestures that continue a previously owned end can reclaim it.
+  let wheelEndDate: string | null = null;
+  let seekWheelEnd = false;
+  const stopFollowingAnchor = () => {
+    followingOverviewEnd = false; wheelEndDate = null; seekWheelEnd = false;
+    anchorObserver?.disconnect(); anchorObserver = undefined;
+  };
+  const holdOverviewEnd = (panel: HTMLElement) => {
+    followingOverviewEnd=true;
+    const toEnd=()=>{
+      if (followingOverviewEnd && !panel.hidden) scrollRoot.scrollTo({top:scrollRoot.scrollHeight,behavior:"instant"});
+    };
+    anchorObserver=new ResizeObserver(toEnd);
+    anchorObserver.observe(panel);
+    // Height-only window changes can resize the reading area without resizing its contents.
+    anchorObserver.observe(scrollRoot);
+    toEnd();
+  };
   const scrollToDashboardTarget = (target: HTMLElement | null, followSection = false) => {
     stopFollowingAnchor();
     if (!target) return;
@@ -726,6 +745,9 @@ export function initializeDashboardViews(): void {
       scrollToDashboardTarget(document.getElementById(targetId));
     }));
   });
+  // A handled tablist key owns navigation; its bubbling event must not cancel the
+  // next view's deferred viewport restoration as if the reader scrolled that view.
+  const handledViewKeys = new WeakSet<KeyboardEvent>();
   let userScrollIntent = false;
   window.addEventListener('dashboard:scroll-analysis', () => {
     userScrollIntent = restoredViewport = false;
@@ -740,7 +762,91 @@ export function initializeDashboardViews(): void {
     requestAnimationFrame(() => { if (activeView === 'performance') scrollToDashboardTarget(document.getElementById('activity-details'), true); });
   });
   let scrollFrame = 0;
-  const noteUserScroll = () => { userScrollIntent = true; stopFollowingAnchor(); };
+  let diaryTab: KeyboardEvent | null = null;
+  let diaryClaimFrame = 0;
+  let diaryRevealFrame = 0;
+  let diaryOwner: {button: HTMLButtonElement, hash: string} | null = null;
+  const clearDiaryOwner = () => {
+    diaryTab = diaryOwner = null;
+    cancelAnimationFrame(diaryClaimFrame);
+    cancelAnimationFrame(diaryRevealFrame);
+    diaryClaimFrame = diaryRevealFrame = 0;
+  };
+  const noteUserScroll = () => { clearDiaryOwner(); userScrollIntent = true; stopFollowingAnchor(); };
+  const alignDiaryOwner = () => {
+    const owner = diaryOwner;
+    if (!owner || diaryRevealFrame) return;
+    diaryRevealFrame = requestAnimationFrame(() => {
+      diaryRevealFrame = 0;
+      const {button, hash} = owner;
+      if (diaryOwner !== owner || activeView !== "nutrition" || location.hash !== hash
+          || button !== document.activeElement || !button.matches(":focus-visible")) return;
+      const root = scrollRoot.getBoundingClientRect(), box = button.getBoundingClientRect();
+      const top = Math.max(0, root.top);
+      const shell = dock.getBoundingClientRect(), centerX = (box.left + box.right) / 2;
+      const underDock = shell.height > 0 && shell.top > top && shell.left <= centerX && centerX < shell.right;
+      const bottom = Math.min(innerHeight, root.bottom, underDock ? shell.top : Infinity);
+      const spare = bottom - top - box.height;
+      if (box.height <= 0 || spare < 0) return;
+      // Preserve a fully usable target. If its edge is covered, reveal just the missing portion.
+      const pad = Math.min(4, spare / 2);
+      if (box.bottom > bottom + 0.5) scrollRoot.scrollBy({top:box.bottom-bottom+pad,behavior:"instant"});
+      else if (box.top < top - 0.5) scrollRoot.scrollBy({top:box.top-top-pad,behavior:"instant"});
+    });
+  };
+  window.addEventListener("keydown", event => {
+    clearDiaryOwner();
+    if (activeView !== "nutrition" || !event.isTrusted || event.key !== "Tab"
+        || event.altKey || event.ctrlKey || event.metaKey) return;
+    diaryTab = event;
+    requestAnimationFrame(() => { if (diaryTab === event) diaryTab = null; });
+  }, true);
+  window.addEventListener("focusin", event => {
+    const tab = diaryTab, button = event.target;
+    if (!tab || !event.isTrusted || !(button instanceof HTMLButtonElement)
+        || !panels.get("nutrition")?.contains(button) || !button.closest(".nutrition-day")
+        || button.closest("dialog")) return;
+    diaryTab = null;
+    const hash = location.hash;
+    // Do not read geometry or alter the anchor during the browser's native focus dispatch.
+    // Once Tab has completed, keep only the actual still-focused button visible if layout moves it.
+    diaryClaimFrame = requestAnimationFrame(() => {
+      diaryClaimFrame = 0;
+      if (tab.defaultPrevented || activeView !== "nutrition" || location.hash !== hash
+          || document.activeElement !== button || !button.matches(":focus-visible")) return;
+      noteUserScroll();
+      diaryOwner = {button, hash};
+      alignDiaryOwner();
+    });
+  }, true);
+  // The dialog returns focus natively without another Tab. Keep only the actual
+  // keyboard opener visible after explicit dismissal, using the existing ownership rules.
+  panels.get("nutrition")?.addEventListener("nutrition:keyboard-add-return", event => {
+    const button = event.target;
+    if (activeView !== "nutrition" || !(button instanceof HTMLButtonElement) ||
+        button !== document.activeElement || !button.matches(".nutrition-day .add:focus-visible") ||
+        document.querySelector("dialog:modal")) return;
+    noteUserScroll();
+    diaryOwner = {button, hash:location.hash};
+    alignDiaryOwner();
+  });
+  window.addEventListener("focusout", event => {
+    if (event.target === diaryOwner?.button) clearDiaryOwner();
+  }, true);
+  window.addEventListener("blur", clearDiaryOwner);
+  window.addEventListener("pointerdown", clearDiaryOwner, {capture:true, passive:true});
+  window.addEventListener("resize", alignDiaryOwner);
+  // A native reveal or a late layout pass can scroll after focus. Watch only the owned scrollport.
+  scrollRoot.addEventListener("scroll", alignDiaryOwner, {passive:true});
+  // The old Nutrition deep link must stop following once the user edits its day.
+  // Its ResizeObserver can otherwise move a real Profile press before release.
+  document.getElementById("date")?.addEventListener("input", event => {
+    if (event.isTrusted && activeView === "nutrition") noteUserScroll();
+  });
+  panels.get("nutrition")?.addEventListener("pointerdown", event => {
+    if (event.isTrusted && event.target instanceof Element &&
+        event.target.closest(".nutrition-day .nutrition-toolbar-actions button, .nutrition-day button.add")) noteUserScroll();
+  }, {passive:true});
   overviewPanel.querySelector("#overview-details")?.addEventListener("click", event => {
     if (event.isTrusted && event.target instanceof Element && event.target.closest("summary,button,input,select,textarea")) noteUserScroll();
   });
@@ -753,13 +859,32 @@ export function initializeDashboardViews(): void {
     report?.addEventListener("focusin", noteUserScroll);
   }
   window.addEventListener("dashboard:restore-scroll", noteUserScroll);
-  scrollRoot.addEventListener("pointerdown", event => { if (followingOverviewEnd || event.target === scrollRoot) noteUserScroll(); }, {passive:true});
+  scrollRoot.addEventListener("pointerdown", event => { if (followingOverviewEnd || wheelEndDate !== null || event.target === scrollRoot) noteUserScroll(); }, {passive:true});
   const isTrainingChart = (target: EventTarget | null) => activeView === "performance"
     && target instanceof HTMLCanvasElement && Boolean(target.closest("[_echarts_instance_]"));
   // ECharts' inside-zoom handler can cancel vertical input even with wheel zoom disabled.
   // Reserve vertical input for native scrolling; horizontal chart drags still reach the chart.
+  const finishWheelEnd = () => {
+    if (!seekWheelEnd || activeView !== "overview" || wheelEndDate === null || wheelEndDate !== readingDay()) return;
+    if (Math.abs(scrollRoot.scrollHeight - scrollRoot.clientHeight - scrollRoot.scrollTop) >= 2) return;
+    seekWheelEnd = false;
+    const panel = panels.get("overview");
+    if (panel && !panel.hidden) holdOverviewEnd(panel);
+  };
+  scrollRoot.addEventListener("scroll", finishWheelEnd, {passive:true});
+  scrollRoot.addEventListener("scrollend", () => { finishWheelEnd(); seekWheelEnd = false; }, {passive:true});
   scrollRoot.addEventListener("wheel", event => {
+    // Horizontal browsing does not abandon the currently followed vertical reading end.
+    if (activeView === "overview" && followingOverviewEnd && !event.ctrlKey && event.deltaX !== 0 && event.deltaY === 0) return;
+    const continuation = activeView === "overview" && (followingOverviewEnd || (wheelEndDate !== null && wheelEndDate === readingDay()))
+      && !event.ctrlKey && event.deltaY !== 0 && Math.abs(event.deltaY) > Math.abs(event.deltaX);
     noteUserScroll();
+    if (continuation) {
+      wheelEndDate = readingDay();
+      seekWheelEnd = event.deltaY > 0;
+      // A downward wheel at the end may not emit scroll; a real return must reach it first.
+      finishWheelEnd();
+    }
     if (isTrainingChart(event.target) && !event.ctrlKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
       event.stopPropagation();
     }
@@ -780,20 +905,15 @@ export function initializeDashboardViews(): void {
     if (chartTouch.vertical) event.stopPropagation();
   }, { capture: true, passive: true });
   window.addEventListener("keydown", (event) => {
-    if (followingOverviewEnd || ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) noteUserScroll();
+    if (handledViewKeys.has(event)) return;
+    if (followingOverviewEnd || wheelEndDate !== null || ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) noteUserScroll();
     // Ctrl+End can arrive while the open day report is still mounting.
     // Follow the end of the panel only until the next interaction or view change.
     if (event.key==="End" && event.ctrlKey && event.target===scrollRoot && activeView==="overview") {
       const panel=panels.get(activeView);
       if (!panel) return;
       event.preventDefault();
-      followingOverviewEnd=true;
-      const toEnd=()=>{
-        if (followingOverviewEnd && !panel.hidden) scrollRoot.scrollTo({top:scrollRoot.scrollHeight,behavior:"instant"});
-      };
-      anchorObserver=new ResizeObserver(toEnd);
-      anchorObserver.observe(panel);
-      toEnd();
+      holdOverviewEnd(panel);
     }
   });
   scrollRoot.addEventListener("scroll", () => {
@@ -825,8 +945,18 @@ export function initializeDashboardViews(): void {
       setCurrentSection(section);
     });
   }, { passive: true });
+  let overviewEndDay: string | null = null;
+  const readingDay = () => document.querySelector<HTMLInputElement>("#date")?.value || null;
   const activateView = (viewId: ViewId, scrollToPanel = false) => {
-    restoredViewport = false;
+    const resumeEnd = scrollToPanel && activeView !== viewId && viewId === "overview" &&
+      overviewEndDay !== null && overviewEndDay === readingDay();
+    if (activeView === "overview" && activeView !== viewId && main.dataset.activeView) {
+      // Only a genuinely scrolled end is semantic; a middle reading keeps its pixel position.
+      const max = scrollRoot.scrollHeight - scrollRoot.clientHeight;
+      overviewEndDay = max > 1 && (userScrollIntent || followingOverviewEnd) &&
+        Math.abs(max - scrollRoot.scrollTop) < 2 ? readingDay() : null;
+    }
+    restoredViewport = resumeEnd;
     stopFollowingAnchor();
     if (activeView !== viewId && main.dataset.activeView) positions.set(activeView, scrollRoot.scrollTop);
     userScrollIntent = false;
@@ -849,6 +979,16 @@ export function initializeDashboardViews(): void {
     if (scrollToPanel) {
       requestAnimationFrame(() => {
         if (viewId !== activeView || userScrollIntent) return;
+        if (resumeEnd && overviewEndDay === readingDay()) {
+          const panel=panels.get("overview");
+          if (panel) {
+            userScrollIntent=true;
+            // Keep the prior reading end through reflow; the next real scroll, key,
+            // pointer interaction or navigation cancels the existing end observer.
+            holdOverviewEnd(panel);
+            return;
+          }
+        }
         const prior = positions.get(viewId);
         if (prior !== undefined) scrollRoot.scrollTo({top: prior, behavior: "instant"});
         else scrollRoot.scrollTo({top:0, behavior:"instant"});
@@ -870,8 +1010,43 @@ export function initializeDashboardViews(): void {
       setCurrentSection(lastSection.get(viewId)?.slice(1) ?? null);
     });
   }
+  // WebKit can lose focus to the body between a main-tab keydown and keyup.
+  // Complete only that same navigation gesture; never reclaim focus after another intent.
+  let pendingDockKey: {key: string; tab: HTMLButtonElement; hash: string} | null = null;
+  const clearDockKey = () => { pendingDockKey = null; };
+  window.addEventListener("keydown", clearDockKey, true);
+  window.addEventListener("pointerdown", clearDockKey, {capture:true, passive:true});
+  window.addEventListener("blur", clearDockKey);
+  document.addEventListener("focusin", event => {
+    if (pendingDockKey && event.target !== pendingDockKey.tab) clearDockKey();
+  }, true);
+  // The visibility/layout blur can arrive on either side of keyup. A short
+  // release window covers the next paint without making this a focus trap.
+  const recoverDockKey = (pending: NonNullable<typeof pendingDockKey>) => {
+    if (pendingDockKey !== pending || document.activeElement !== document.body ||
+        !document.hasFocus() || document.visibilityState !== "visible" ||
+        location.hash !== pending.hash || !pending.tab.isConnected ||
+        pending.tab.getAttribute("aria-selected") !== "true" || document.querySelector("dialog:modal")) return;
+    clearDockKey();
+    pending.tab.focus({preventScroll:true});
+  };
+  window.addEventListener("wheel", clearDockKey, {capture:true, passive:true});
+  document.addEventListener("focusout", event => {
+    const owner = pendingDockKey;
+    if (owner && event.target === owner.tab && !event.relatedTarget) {
+      requestAnimationFrame(() => recoverDockKey(owner));
+    }
+  }, true);
+  window.addEventListener("keyup", event => {
+    const owner = pendingDockKey;
+    if (!owner || event.key !== owner.key) return;
+    recoverDockKey(owner);
+    window.setTimeout(() => { if (pendingDockKey === owner) clearDockKey(); }, 250);
+  });
   tabs.addEventListener("keydown", (event) => {
     if (!(event instanceof KeyboardEvent)) return;
+    // Modified shortcuts, e.g. browser Back/Forward, do not belong to roving tab focus.
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const selectedIndex = views.findIndex((view) => view.id === activeView);
     const nextIndex = event.key === "ArrowRight"
       ? (selectedIndex + 1) % views.length
@@ -885,10 +1060,14 @@ export function initializeDashboardViews(): void {
     if (nextIndex < 0) return;
     event.preventDefault();
     const next = views[nextIndex];
+    const changing = next.id !== activeView;
+    if (changing) handledViewKeys.add(event);
     writeViewHash(next.id);
     activateView(next.id, true);
     setCurrentSection(lastSection.get(next.id)?.slice(1) ?? null);
-    tabButtons.get(next.id)?.focus();
+    const tab = tabButtons.get(next.id);
+    tab?.focus();
+    if (changing && tab && document.activeElement === tab) pendingDockKey = {key:event.key, tab, hash:location.hash};
   });
 
   function currentTarget(id: string) {
@@ -903,6 +1082,9 @@ export function initializeDashboardViews(): void {
     return 'overview-today';
   }
   document.addEventListener("click", (event) => {
+    // Leave alternate-window/tab/download gestures to the browser. Enter on
+    // a focused link is still an unmodified primary activation.
+    if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
     const anchor = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
     if (!anchor) return;
@@ -910,6 +1092,14 @@ export function initializeDashboardViews(): void {
     const targetId = rawId === "nutrition-training-context" ? "run-analysis" : currentTarget(rawId);
     const nextView = sectionViews[targetId];
     if (!nextView) return;
+    // The visible week shortcut is already a native fragment link. Let the browser
+    // commit its own scroll position before the next pointer is hit-tested.
+    // restoreLocation owns disclosure and the selected tab after a native fragment change.
+    if (v1 && activeView === "overview" && nextView === "overview" &&
+        rawId === "day-week" && anchor.dataset.dashboardView === "overview") {
+      if (location.hash === anchor.hash) revealCollapsedTarget(targetId);
+      return;
+    }
     event.preventDefault();
     const fromActivity = targetId === 'run-analysis' && anchor.dataset.dashboardView === 'performance'
       && (location.hash === '#activity-details' || lastSection.get('performance') === '#activity-details');

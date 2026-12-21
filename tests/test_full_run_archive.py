@@ -62,8 +62,8 @@ class FullArchiveTests(unittest.TestCase):
         return TestClient(app,base_url=origin)
 
     def test_http_status_is_private_and_never_arms_queue_or_reads_provider(self):
-        client=self.api_client('https://studio.test')
-        for headers in ({},{'origin':'https://studio.test','sec-fetch-site':'same-origin'}):
+        client=self.api_client('http://127.0.0.1:8787')
+        for headers in ({},{'origin':'http://127.0.0.1:8787','sec-fetch-site':'same-origin'}):
             reply=client.get('/run-history-full',headers=headers)
             self.assertEqual(reply.status_code,200)
             self.assertEqual(reply.headers['cache-control'],'private, no-store')
@@ -78,7 +78,7 @@ class FullArchiveTests(unittest.TestCase):
         self.assertEqual(self.calls,[])
 
     def test_wrong_origin_missing_origin_and_invalid_body_never_mutate(self):
-        own='https://studio.test'
+        own='http://127.0.0.1:8787'
         client=self.api_client(own)
         unauthorized=(
             {},
@@ -104,7 +104,7 @@ class FullArchiveTests(unittest.TestCase):
         self.assertEqual(self.calls,[])
 
     def test_legitimate_same_origin_json_http_and_https_arm_without_provider_call(self):
-        for origin,sec in [('http://studio.test',{'sec-fetch-site':'same-origin'}),('https://studio.example.test',{})]:
+        for origin,sec in [('http://127.0.0.1:8787',{'sec-fetch-site':'same-origin'}),('https://studio.example.test',{})]:
             with self.subTest(origin=origin):
                 self.batch._path().unlink(missing_ok=True)
                 client=self.api_client(origin)
@@ -155,7 +155,7 @@ class FullArchiveTests(unittest.TestCase):
         self.assertEqual(self.batch.control('pause')['state'],'paused')
         self.clock()
         self.batch=self.restart()
-        self.assertFalse(self.batch.tick())
+        self.assertFalse(self.batch.tick()) 
         self.batch.control('resume');self.assertTrue(self.batch.tick())
         self.assertEqual(self.calls,['summary','track'])
         saved=self.store.read(self.r)

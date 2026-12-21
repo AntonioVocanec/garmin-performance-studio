@@ -37,6 +37,8 @@ export type WeekActivity = {
   type: string;
   isRun: boolean;
   isSauna: boolean;
+  /** A confirmed neighbouring plan lies outside this visible week. No outside distances are included. */
+  linkedToAdjacentPlan?: boolean;
   distanceMeters: number | null;
   durationSeconds: number | null;
   elapsedSeconds?: number | null;

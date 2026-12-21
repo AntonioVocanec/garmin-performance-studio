@@ -71,6 +71,7 @@ function signatures(f:Identity){
   const values:string[]=[];
   const data=f.nutritionData;
   if(data?.usda&&f.sourceId)values.push('FDC '+f.sourceId);
+  if(data?.matvaretabellen&&f.sourceId)values.push('Matvaretabellen '+f.sourceId);
   if(data?.openFoodFacts?.code)values.push('GTIN '+data.openFoodFacts.code);
   const name=normalizeSearchText(f.name);
   if(name.length>=3)values.push('name:'+JSON.stringify([name,f.state,data?.basis??'100g']));

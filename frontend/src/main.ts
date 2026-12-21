@@ -50,7 +50,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     if (shell.dataset.activeView === 'nutrition' || loading) return;
     loading = true;
     let changed = false;
-    const initialGate = !!opening.response && !!document.getElementById('startup-status');
+    const initialGate = !!document.getElementById('startup-status');
     if (!opening.response || opening.date !== date.value) {
       opening.controller.abort();
       const controller = new AbortController();

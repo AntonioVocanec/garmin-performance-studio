@@ -235,11 +235,12 @@ def fetch_chunk(core,start,end,metrics):
     return {'ok':True,'rateLimited':limited,'sources':{k:{'ok':bool(v.get('ok')),'partial':bool(v.get('partial')),'status':v.get('status')} for k,v in results.items()}}
 
 
-def store_activities(core,activities,source,start,end):
+def store_activities(core,activities,source,start,end,*,connection=None):
     if not source.get('ok') or source.get('freshness') == 'stale' or source.get('_noSourceRead'):
         return
     stamp=source.get('_fetchedAt') or datetime.now(timezone.utc).isoformat(timespec='seconds')
-    with core.archive_connection() as db:
+    from contextlib import nullcontext
+    with (core.archive_connection() if connection is None else nullcontext(connection)) as db:
         for item in activities:
             if item.get('id') is not None:
                 db.execute('''INSERT INTO analytics_activity_snapshots VALUES (?,?,?) ON CONFLICT(activity_id)

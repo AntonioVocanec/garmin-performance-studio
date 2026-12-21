@@ -4,7 +4,9 @@
   import {dashboardSnapshot} from '../lib/analyticsApi';
   import {peekChartArchive} from '../training/chartDayArchive.js';
   import Ratings from './Ratings.svelte';
-  import {actualRating, neutral} from './ratings';
+  import {actualRating, classify, neutral, profileBand, type ReferenceKind} from './ratings';
+  import {loadDeviceReference} from './deviceReference';
+  import {getReference,updateReference,type SharedState,type ReferenceInput} from './sharedReference';
   import {createChartDayActivities} from '../training/chartDayActivities.js';
   import { zagrebToday } from '../lib/api';
   import { cachedEconomyRest, rememberEconomyRest, type RestEvidence } from '../economy/restTrend';
@@ -79,7 +81,57 @@
       return ()=>picker.destroy();
     });
   });
-  const chartRating=$derived(head.last?actualRating(profile,head.last.date,head.last.value):null);
+  let oldDeviceReference=$state.raw<ReferenceKind|null>(null);
+  let shared=$state.raw<SharedState|null>(null);
+  let sharedStatus=$state<'loading'|'ready'|'error'>('loading');
+  let sharedSaving=$state(false);
+  let refreshStarted=0;
+  let readGeneration=0;
+  let readAbort:AbortController|undefined;
+  async function refreshReference(force=false){
+    if(sharedSaving || !force && (readAbort || Date.now()-refreshStarted<1500))return;
+    if(force)readAbort?.abort();
+    const g=++readGeneration, controller=new AbortController();
+    readAbort=controller;
+    refreshStarted=Date.now();
+    try {
+      const loaded=await getReference(controller.signal);
+      if(g===readGeneration){shared=loaded;sharedStatus='ready';}
+    } catch {if(g===readGeneration&&!controller.signal.aborted)sharedStatus='error';}
+    finally {if(g===readGeneration)readAbort=undefined;}
+  }
+  $effect(()=>{
+    oldDeviceReference=loadDeviceReference();
+    untrack(()=>{void refreshReference(true);});
+    const onVisible=()=>{if(document.visibilityState==='visible')void refreshReference();};
+    const panel=document.querySelector('#vo2-max-panel');
+    window.addEventListener('focus',onVisible);
+    document.addEventListener('visibilitychange',onVisible);
+    panel?.addEventListener('toggle',onVisible);
+    return ()=>{
+      readGeneration++;readAbort?.abort();readAbort=undefined;
+      window.removeEventListener('focus',onVisible);
+      document.removeEventListener('visibilitychange',onVisible);
+      panel?.removeEventListener('toggle',onVisible);
+    };
+  });
+  const currentDashboard=$derived(snapshot.windowEnd===zagrebToday());
+  const garminReference=$derived(profileBand(profile,snapshot.windowEnd));
+  const resultReference=$derived(garminReference??(currentDashboard?shared?.reference??null:null));
+  const ratingSource=$derived(garminReference?'garmin':resultReference?'shared':null);
+  const chartRating=$derived(classify(head.last?.value,resultReference?.sex,resultReference?.band));
+  async function saveSharedReference(choice:ReferenceInput|null):Promise<'saved'|'conflict'|'error'>{
+    const revision=shared?.revision;
+    if(!revision || sharedStatus!=='ready' || sharedSaving || choice&&snapshot.windowEnd!==zagrebToday())return 'error';
+    ++readGeneration;readAbort?.abort();readAbort=undefined;
+    sharedSaving=true;
+    try {
+      const result=await updateReference(revision,choice);
+      shared=result.state;sharedStatus='ready';refreshStarted=Date.now();
+      return result.conflict?'conflict':'saved';
+    } catch {sharedStatus='error';return 'error';}
+    finally {sharedSaving=false;}
+  }
   const chartTone=$derived(chartRating?.tone??neutral);
   const entry=$derived(clipRangeEntry(snapshot,s.first,length));
   const selectedRating=$derived(actualRating(profile,current.date,current.value));
@@ -108,7 +160,7 @@
 </script>
 
 {#snippet ratingCard()}
-  {#key snapshot.windowEnd}<Ratings value={head.last?.value??null} date={head.last?.date??snapshot.windowEnd} {profile}/>{/key}
+  {#key snapshot.windowEnd}<Ratings value={head.last?.value??null} actualOwner={resultReference} rating={chartRating} source={ratingSource} sharedReference={shared?.reference??null} {sharedStatus} {sharedSaving} {oldDeviceReference} allowSave={currentDashboard} onSave={saveSharedReference} onRetry={()=>void refreshReference(true)}/>{/key}
 {/snippet}
 
 <section class="vo" aria-label="VO₂ Max za trčanje">
@@ -147,10 +199,12 @@
   {#if !snapshot.yearArchiveAvailable}<small class="vo-archive-note">Godisnja arhiva trkackih procjena nije dostupna.</small>{/if}
   {#if length===365 && snapshot.yearArchiveAvailable}<small class="vo-archive-note">{s.points.length}/365 dana s Garminovom procjenom za trcanje. Praznine ne znace nulu.</small>{/if}
   {#if s.first && s.last && s.peak && s.low}
-    <div class="vo-layout">
-      <article>
+    <section class="vo-layout" aria-label="Procjena i Garminovi razredi">
+      <article aria-label="Procjena">
         <div class="vo-top">
-          <div class="vo-legend"><i style:background={chartTone}></i> Procjena <span>ml/kg/min{chartRating?' · boja: zadnji razred':''}</span></div>
+          <div class="vo-legend"><i style:background={chartTone}></i> Procjena <span>ml/kg/min</span>
+            {#if chartRating}<b class="vo-chart-grade" data-vo-chart-grade={chartRating.id} style:--vo-tone={chartTone}>{chartRating.label}</b>{/if}
+          </div>
           <button onclick={()=>table=!table}>{table ? 'Prikaži graf' : 'Svi dani'}</button>
         </div>
         {#if table}
@@ -173,24 +227,24 @@
                 {@const day=s.days[Math.round(j*(length-1)/ticks)]}
                 <span class="vo-tick" style:left={x(day.index)+'%'}>{label(day.date,true)}</span>
               {/each}
-              <svg width="100%" height="100%" class="vo-data">
+              <svg width="100%" height="100%" class="vo-data" style:--vo-tone={chartTone}>
                 <svg viewBox="0 0 100 100" preserveAspectRatio="none" width="100%" height="100%" aria-hidden="true">
                   {#if entry}
-                    <polygon data-vo-area="range-entry" fill={chartTone} fill-opacity=".15"
+                    <polygon data-vo-area="range-entry" fill={chartTone} fill-opacity={chartRating ? ".27" : ".15"}
                       points={'0,100 0,'+y(entry.value)+' '+x(s.first.index)+','+y(s.first.value)+' '+x(s.first.index)+',100'}/>
                   {/if}
                   {#each edges as edge}
-                    <polygon data-vo-area={edge.join} fill={chartTone} fill-opacity=".15"
+                    <polygon data-vo-area={edge.join} fill={chartTone} fill-opacity={chartRating ? ".27" : ".15"}
                       points={x(edge.before.index)+',100 '+x(edge.before.index)+','+y(edge.before.value)+' '+x(edge.p.index)+','+y(edge.p.value)+' '+x(edge.p.index)+',100'}/>
                   {/each}
                 </svg>
                 {#if entry}
                   <line data-join="range-entry" x1="0%" y1={y(entry.value)+'%'} x2={x(s.first.index)+'%'} y2={y(s.first.value)+'%'}
-                    stroke={chartTone} stroke-width="2" stroke-linecap="round"/>
+                    stroke={chartTone} stroke-width="2.75" stroke-linecap="round"/>
                 {/if}
                 {#each edges as edge}
                   <line data-join={edge.join} x1={x(edge.before.index)+'%'} y1={y(edge.before.value)+'%'}
-                    x2={x(edge.p.index)+'%'} y2={y(edge.p.value)+'%'} stroke={chartTone} stroke-width="2" stroke-linecap="round"/>
+                    x2={x(edge.p.index)+'%'} y2={y(edge.p.value)+'%'} stroke={chartTone} stroke-width="2.75" stroke-linecap="round"/>
                 {/each}
                 {#each s.points as p}
                   <circle data-observed={p.date} cx={x(p.index)+'%'} cy={y(p.value)+'%'} r={length>=90?2.6:4}
@@ -216,40 +270,15 @@
             <small>Točka označava Garminov zapis. Crta spaja postojeće zapise, uključujući raniji zapis izvan razdoblja ako ga imamo. Dionica bez točke nije novo mjerenje.</small>
             <button onclick={()=>showDay(s.last!.date)}>Na zadnji zapis</button></div>
         {/if}
-        <section class="vo-stats" aria-label="Osobna statistika">
-          <h3>Osobna statistika</h3>
-          <small>{s.points.length}/{length} dana s procjenom · ml/kg/min</small>
-          {#if s.delta===null}
-            <p>Za promjenu su potrebna barem dva zapisa u razdoblju.</p>
-          {/if}
-          {#if s.points.length>1}
-          <dl>
-            <div><dt>Prosjek</dt><dd>{number(s.mean)}</dd></div>
-            <div><dt>Najviša <small>{label(s.peak.date,true)}</small></dt><dd>{number(s.peak.value)}</dd></div>
-            <div><dt>Najniža <small>{label(s.low.date,true)}</small></dt><dd>{number(s.low.value)}</dd></div>
-            {#if s.previous && s.points.length>2}
-              <div><dt>Od prethodnog zapisa <small>{label(s.previous.date,true)}</small></dt><dd>{number(s.step,true)}</dd></div>
-            {/if}
-          </dl>
-          {/if}
-          {#if all.mean!==null && all.last && all.points.length>1}
-            <p>Odstupanje zadnje procjene od prosjeka za 90 dana{length===90?'':' ('+number(all.mean)+')'} · <b>{number(all.last.value-all.mean,true)}</b> ml/kg/min</p>
-          {/if}
-          {#if week.delta!==null && all.delta!==null && week.first?.date!==all.first?.date}
-            <small>Promjena kroz 7 dana ({week.points.length}/7) <b>{number(week.delta,true)}</b> · 90 dana ({all.points.length}/90) <b>{number(all.delta,true)}</b></small>
-          {:else}
-            <small>Nema dovoljno različitih zapisa za usporedbu promjena kroz 7 i 90 dana.</small>
-          {/if}
-        </section>
       </article>
       {@render ratingCard()}
-    </div>
+    </section>
   {:else}
-    <div class="vo-layout"><article>0/{length} dana s procjenom.
+    <section class="vo-layout" aria-label="Procjena i Garminovi razredi"><article aria-label="Procjena">0/{length} dana s procjenom.
       {#if all.last}U ovom razdoblju nema zapisa. Zadnji dostupni zapis je izvan odabira.
         <button onclick={()=>range(90)}>Prikaži 90 dana</button>
       {:else}Nema dostupnih podataka za usporedbu.{/if}
-    </article>{@render ratingCard()}</div>
+    </article>{@render ratingCard()}</section>
   {/if}
   {/if}
   <details>
@@ -267,13 +296,12 @@
   .vo *{box-sizing:border-box}
   .vo-tools,.vo-top,.vo-legend,.vo-selector,.vo-hint{display:flex;align-items:center;justify-content:space-between;gap:10px}
   small,.vo-legend span{font-size:13px;color:var(--ps-muted,#b0c6d0);font-weight:450;letter-spacing:0}
-  .vo-head,article,details{background:var(--ps-card,#102229);border:1px solid var(--ps-line,#304851);border-radius:16px;padding:18px;min-width:0}
+  .vo-head,.vo-layout,details{background:var(--ps-card,#102229);border:1px solid var(--ps-line,#304851);border-radius:16px;padding:18px;min-width:0}
   .vo-head{position:relative;overflow:hidden;background:#102631;display:flex;gap:5%;align-items:center}
   .vo-art{position:absolute;inset:0 0 0 auto;width:46%;mask-image:linear-gradient(to right,transparent,#000 66%)}
   .vo-reading,.vo-change{position:relative;font-size:14px;color:#d9e8e9}
   .vo-change div{font-weight:660;font-size:24px;color:var(--ps-mint,#87e8cb)}
-  h2,h3,dl,dd{margin:0;font:inherit}
-  h2,h3{font-size:17px;font-weight:680;letter-spacing:-.3px}
+  h2{margin:0;font:inherit;font-size:17px;font-weight:680;letter-spacing:-.3px}
   .vo-value{font-size:42px;font-weight:700;letter-spacing:-1px;line-height:1.28;color:white}
   .vo-value small{font-size:15px;color:#dbedef}
   .vo-tools{margin:18px 0 12px}
@@ -283,7 +311,14 @@
   .vo-switch{display:flex;background:#122831;border-radius:14px;padding:4px}
   .vo-switch button{border:0;flex:1;white-space:nowrap}
   .vo-switch button[aria-pressed=true]{background:var(--ps-mint,#87e8cb);color:#082322}
-  .vo-layout{display:grid;grid-template-columns:minmax(0,2.1fr) minmax(295px,1fr);gap:16px;align-items:start}
+  .vo-layout>article{min-width:0}
+  @container(min-width:880px){
+    .vo-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(320px,35cqw,344px);align-items:start;gap:20px}
+    .vo-layout > :global(.vo-ratings){border-top:0;border-inline-start:1px solid var(--ps-line,#304851);
+      margin-top:0;padding:0 0 0 16px}
+    .vo-layout .vo-legend{align-self:flex-start}
+    .vo-layout .vo-plot{height:clamp(210px,22cqw,250px)}
+  }
   .vo-legend{font-weight:600;gap:8px;flex-wrap:wrap;justify-content:flex-start}
   .vo-plot span{white-space:nowrap}
   i{background:#7decd6;width:10px;height:10px;border-radius:50%}
@@ -291,7 +326,10 @@
   .vo-line{position:absolute;width:100%;border-top:1px solid #294048}
   .vo-line span{position:absolute;right:calc(100% + 10px);transform:translateY(-50%)}
   .vo-tick{position:absolute;top:calc(100% + 9px);transform:translateX(-50%)}
+  .vo-chart-grade{font-size:.84rem;color:var(--vo-tone);border:1px solid color-mix(in srgb,var(--vo-tone) 50%,transparent);border-radius:999px;padding:2px 8px}
   .vo-data{position:absolute;overflow:visible}
+  .vo-data line[data-join]{stroke:var(--vo-tone)}
+  .vo-data polygon[data-vo-area]{fill:var(--vo-tone)}
   input{position:absolute;inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px);margin:0;opacity:0;cursor:crosshair}
   .vo :focus-visible,.vo-plot:focus-within{outline:3px solid #ffd09c;outline-offset:4px}
   .vo-selector{background:#192f37;border-radius:13px;text-align:center;margin-bottom:10px}
@@ -299,22 +337,12 @@
   .vo-point-rating{margin-inline-start:6px}
   strong{color:#ffd09c;margin-left:10px}
   .vo-hint button{white-space:nowrap}
-  .vo-stats{margin-top:12px;padding-top:12px;border-top:1px solid #2b4149}
-  .vo-stats h3{font-size:15px}
-  .vo-stats p{font-size:13px;margin:6px 0}
-  .vo-stats b{color:#87e8cb}
-  dd{white-space:nowrap}
   .vo-scroll button{color:#85deff;padding:0 4px;border:0;text-decoration:underline}
   .vo-scroll table{min-width:0;display:table;white-space:normal}
   .vo-scroll td,.vo-scroll th{white-space:normal;padding:5px}
   .vo input{padding:0;border:0;max-width:none;min-width:0;touch-action:pan-y}
   .vo .vo-data{max-width:none}
 
-  .vo-stats dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:7px;margin:8px 0}
-  .vo-stats dl div{background:#152a33;border:1px solid #2b4149;border-radius:8px;padding:6px 8px;min-width:0}
-  .vo-stats dt{color:#c6d9df;font-size:12px}
-  .vo-stats dt small{display:block;font-size:11px}
-  .vo-stats dd{font-weight:650}
   .vo-scroll{overflow:auto;height:330px;margin-top:12px}
   table{width:100%;text-align:left;border-collapse:collapse}
   td,th{padding:9px;border-bottom:1px solid #2b4149}
@@ -323,12 +351,11 @@
   details{margin-top:16px;padding:0 24px}summary{padding:19px 0}
   details[open]{padding-bottom:20px}p{margin:0 0 14px;color:#cbdbde;max-width:80ch}
   @container(max-width:790px){
-    .vo-layout{grid-template-columns:minmax(0,1fr)}
     .vo-art{width:33%}
   }
   @container(max-width:650px){
     .vo-tools{align-items:stretch;flex-direction:column;margin:14px 0 10px}
-    .vo-head,article,details{padding:14px;border-radius:14px}
+    .vo-head,.vo-layout,details{padding:14px;border-radius:14px}
     .vo-head{align-items:start;gap:8px;flex-direction:column}
     .vo-art{width:48%;opacity:.4}
     .vo-change{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}

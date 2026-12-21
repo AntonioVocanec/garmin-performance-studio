@@ -64,3 +64,4 @@ export async function fetchArchive(day:string,signal:AbortSignal){
   if(!res.ok)return null;
   return parseArchive(await res.json(),day);
 }
+

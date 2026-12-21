@@ -96,7 +96,7 @@ for(const width of [320,390,1366])test('Napredak uses calendar weeks in the 90-d
   await expect(panel.locator('.gp-coverage')).toContainText('bez saune')
   await control('Udaljenost').click()
   expect((await values()).slice(-2)).toEqual([23,40])
-  await expect(panel.locator('.gp-comparison')).toHaveText('+17,0 km prema istim danima prethodnog tjedna.')
+  await expect(panel.locator('.gp-comparison')).toHaveText('Nema potpune usporedbe prema istim danima prethodnog tjedna.')
   await expect(panel.locator('.gp-coverage')).toContainText('4/6')
   await dropdown.selectOption('ride')
   await expect(metricValue(page,'distance')).toHaveText('25,0 km')

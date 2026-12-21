@@ -127,7 +127,7 @@ function render(metric) {
     const heading=names[metric]+' · Garmin · '+n+' dana'
     const runSelection={
       annotations:false,visualBridge:true,
-      localCursor:{current:()=>t.cursor,bind:jump=>{if(mark===t.paint)t.jump=jump}},
+      localCursor:{quantizedMeasuredMarker:metric==='tolerance'&&n===365,current:()=>t.cursor,bind:jump=>{if(mark===t.paint)t.jump=jump}},
       onPointInspected:point=>inspect(metric,point),
       onMeasuredPointSelected:point=>showActivities(metric,point)
     }
@@ -209,3 +209,4 @@ function publish(day,data) {
 }
 
 export const nativePerformanceRanges = {open,close,publish}
+

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { bands, rating, label } from './model';
+  import { bands, rating, label, economyTone } from './model';
   let {score}: {score?:number} = $props();
   let sex = $state<'M'|'F'>('M');
   let example = $state<number | null>(null);
@@ -7,8 +7,7 @@
   const current = $derived(example ?? initial);
   const active = $derived(rating(current,sex));
   const key = $derived(sex==='M' ? 'male' : 'female');
-  const colors = ['#fa90c7','#bb96ff','#6bb9ff','#7cdda2','#f1d26d','#ffa770','#ff8186'];
-  const color = $derived(colors[bands.findIndex(row=>row.code===active)]);
+  const color = $derived(economyTone(active));
   function range(i:number) {
     const next = bands[i+1]?.[key], from = bands[i][key];
     return !from ? '< '+next : !next ? '≥ '+from : from+'–'+(next-1);
@@ -31,7 +30,7 @@
     aria-label="Primjer ekonomičnosti" aria-valuetext={current+' ml O₂/kg/km · '+label(active)} style:accent-color={color}/>
   <ul>
     {#each bands as row,i}
-      <li class:active={active===row.code} aria-current={active===row.code?'true':undefined} style:--tone={colors[i]}>
+      <li class:active={active===row.code} aria-current={active===row.code?'true':undefined} style:--tone={economyTone(row.code)}>
         <i></i><span>{label(row.code)}</span>
         {#if active===row.code}<b aria-hidden="true">✓</b>{/if}
         <strong>{range(i)}</strong>

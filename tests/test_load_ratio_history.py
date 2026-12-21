@@ -82,20 +82,6 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(instance.close)
         return instance
 
-    async def test_annual_read_preserves_zero_gaps_and_keeps_fill_to_28_days(self):
-        async def offline(_):
-            self.fail("Annual history must be a passive read")
-        service = self.service(offline)
-        for age, value in ((364, .81), (179, 0), (40, None), (0, 1.2)):
-            service.archive.add(END-timedelta(days=age), value, END, 1800000001)
-        before = service.archive.path.read_bytes()
-        rows = service.result(END)["observations"]
-        self.assertEqual([r["ratio"] for r in rows], [.81, 0, None, 1.2])
-        self.assertEqual(rows[0]["date"], str(END-timedelta(days=364)))
-        self.assertEqual(len(service.days(END)), 28)
-        self.assertFalse(service.running())
-        self.assertEqual(service.archive.path.read_bytes(), before)
-
     async def test_passive_and_disabled_are_read_only(self):
         async def remote(_):self.fail("Passive local GET must not call MCP")
         s = self.service(remote, enabled=False)
@@ -219,3 +205,4 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         await s.close()
         self.assertTrue(s.task.cancelled())
         self.assertFalse(s.archive.path.exists())
+

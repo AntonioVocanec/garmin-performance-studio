@@ -185,5 +185,112 @@ class BloodLabReportTests(unittest.TestCase):
                 core.analyze_blood_lab_pdfs([b"%PDF-1.7 test"])
 
 
+
+    def test_row_revision_conflict_is_atomic_and_legacy_rows_start_at_zero(self) -> None:
+        from app import BloodLabCorrectionInput, correct_blood_lab_result
+        from fastapi import HTTPException
+        data = copy.deepcopy(SAMPLE_ANALYSIS)
+        data["results"].append(copy.deepcopy(data["results"][0]))
+        rid = core.save_blood_lab_report(data)["id"]
+        call = lambda idx, **kw: correct_blood_lab_result(rid, idx, BloodLabCorrectionInput.model_validate(kw))
+        # Existing callers without a revision may correct untouched legacy rows.
+        first = call(0, valueText="143", numericValue=143)["report"]["analysis"]["results"][0]
+        self.assertEqual(first["rowRevision"], 1)
+        before = core.read_blood_lab_reports()
+        for kwargs in ({"confirmAgainstOriginal": True}, {"expectedRevision": 0, "valueText": "144"}):
+            with self.assertRaises(HTTPException) as exc:
+                call(0, **kwargs)
+            self.assertEqual(exc.exception.status_code, 409)
+            self.assertEqual(core.read_blood_lab_reports(), before)
+        # A changed neighbouring row does not invalidate this one.
+        self.assertTrue(call(1, expectedRevision=0, confirmAgainstOriginal=True)["report"]["analysis"]["results"][1]["userVerified"])
+        confirmed = call(0, expectedRevision=1, confirmAgainstOriginal=True)["report"]["analysis"]["results"][0]
+        self.assertEqual(confirmed["rowRevision"], 2)
+        again = call(0, expectedRevision=2, confirmAgainstOriginal=True)["report"]["analysis"]["results"][0]
+        self.assertEqual(confirmed, again)
+
+    def test_two_simultaneous_result_edits_only_one_wins(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        rid = core.save_blood_lab_report(copy.deepcopy(SAMPLE_ANALYSIS))["id"]
+        gate = Barrier(2)
+        def edit(value):
+            gate.wait(timeout=10)
+            try:
+                core.update_blood_lab_result(rid, 0, {"valueText": str(value), "numericValue": value}, expected_revision=0)
+                return "saved"
+            except core.BloodLabRevisionConflict:
+                return "conflict"
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(edit, (143,144)))
+        self.assertCountEqual(outcomes, ["saved","conflict"])
+        row = core.read_blood_lab_reports()[0]["analysis"]["results"][0]
+        self.assertEqual(row["rowRevision"], 1)
+        self.assertEqual(len(row["correctionHistory"]), 1)
+        self.assertIn(row["numericValue"], (143,144))
+
+    def test_submit_retry_uses_durable_original_intent_after_archive_edits(self):
+        from app import save_blood_lab_report as route
+        from fastapi import HTTPException
+        from uuid import uuid4
+        op = uuid4().hex
+        original = BloodLabAnalysis.model_validate(SAMPLE_ANALYSIS)
+        first = route(original, op)["report"]
+        self.assertEqual(first["id"], op)
+        changed = core.update_blood_lab_result(op, 0, {"valueText": "143", "numericValue": 143}, expected_revision=0)
+        # Re-open the on-disk database and go through initialization again, without any memory cache.
+        core._archive_schema_ready = False
+        replay = route(original, op)["report"]
+        self.assertEqual(changed, replay)
+        self.assertEqual(replay, core.read_blood_lab_reports()[0])
+        self.assertNotIn("_studioInitialSaveHash", replay["analysis"])
+        modified = original.model_copy(update={"overview": "different original"})
+        with self.assertRaises(HTTPException) as caught:
+            route(modified, op)
+        self.assertEqual(caught.exception.status_code, 409)
+        self.assertEqual([changed], core.read_blood_lab_reports())
+        for wrong in ("", "user-supplied label", "a" * 33):
+            with self.assertRaises(HTTPException) as caught:
+                route(original, wrong)
+            self.assertEqual(caught.exception.status_code, 400)
+        self.assertTrue(core.delete_blood_lab_report(op))
+        self.assertEqual(core.read_blood_lab_reports(), [])
+
+    def test_separate_deliberate_equal_drafts_and_headerless_legacy_saves(self):
+        from app import save_blood_lab_report as route
+        from uuid import uuid4
+        doc = BloodLabAnalysis.model_validate(SAMPLE_ANALYSIS)
+        first, second = uuid4().hex, uuid4().hex
+        ids = [route(doc, op)["report"]["id"] for op in (first, first, second, None, None)]
+        self.assertEqual(ids[:3], [first, first, second])
+        self.assertEqual(len(set(ids)), 4)
+        self.assertEqual(len(core.read_blood_lab_reports()), 4)
+        before = core.read_blood_lab_reports()
+        with self.assertRaises(core.BloodLabSaveConflict):
+            core.save_blood_lab_report(SAMPLE_ANALYSIS, ids[-1])
+        self.assertEqual(before, core.read_blood_lab_reports())
+
+    def test_concurrent_same_and_different_payloads_are_atomic(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from uuid import uuid4
+        for distinct in (False, True):
+            barrier, operation = Barrier(2), uuid4().hex
+            def submit(index):
+                body = copy.deepcopy(SAMPLE_ANALYSIS)
+                if distinct:
+                    body["overview"] = f"synthetic alternative {index}"
+                barrier.wait(timeout=10)
+                try:
+                    return core.save_blood_lab_report(body, operation)["id"]
+                except core.BloodLabSaveConflict:
+                    return "conflict"
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(submit, [0, 1]))
+            self.assertCountEqual(results, [operation, "conflict" if distinct else operation])
+            self.assertEqual(len(core.read_blood_lab_reports()), 1)
+            self.assertTrue(core.delete_blood_lab_report(operation))
+
+
 if __name__ == "__main__":
     unittest.main()

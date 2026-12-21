@@ -86,3 +86,4 @@ export function cachedEconomyRest(day:string) {
   const hit=cache.get(day);
   return hit&&Date.now()-hit.time<120_000 ? hit.proof : null;
 }
+

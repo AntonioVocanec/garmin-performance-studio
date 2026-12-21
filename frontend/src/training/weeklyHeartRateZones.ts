@@ -108,3 +108,4 @@ export function renderWeeklyHeartRateZones(training: WeeklyTraining, source: Act
     + (stale ? ' Prikazani su spremljeni Garminovi zapisi.' : '');
   note.hidden = false;
 }
+

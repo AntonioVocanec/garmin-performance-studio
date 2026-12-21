@@ -34,7 +34,7 @@ const taxonomy = new Map([
 ].flatMap(([key,types])=>types.map(type=>[type,key])))
 const shifted = (d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10)
 const dated = d=>typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&Number.isFinite(Date.parse(d))&&shifted(d,0)===d
-const measure = () => ({total:0, recorded:0})
+const measure = () => ({total:0, raw:0, recorded:0})
 const natural = n=>typeof n==='number'&&Number.isFinite(n)&&n>=0
 const blanks = ()=>({distance:measure(),time:measure(),elevation:measure()})
 const sportType=a=>String(a.type??'').trim().toLowerCase().replace(/[- ]/g,'_')
@@ -81,11 +81,11 @@ function sum(days){
     for(const a of day.items){
       count++
       for(const k of seriesNames){
-        const {field,divider}=metrics[k]
+        const {field}=metrics[k]
         const v=a[field]
         if(natural(v)){
           values[k].recorded++
-          values[k].total+=v/divider
+          values[k].raw+=v
         }
       }
       if(natural(a.durationSeconds)&&natural(a.distanceMeters)&&a.distanceMeters>0&&a.durationSeconds>0){
@@ -96,8 +96,12 @@ function sum(days){
     }
   }
   const full=verified===days.length
-  for(const k of seriesNames)if(!values[k].recorded&&(!full||count>0))values[k].total=null
-  values.count={total:full||count>0?count:null,recorded:count}
+  // Keep the original metric units for subtraction; convert to display units only once.
+  for(const k of seriesNames){
+    const value=values[k]
+    value.total=!value.recorded&&(!full||count>0)?null:value.raw/metrics[k].divider
+  }
+  values.count={total:full||count>0?count:null,raw:count,recorded:count}
   return {start:days[0].date,end:days.at(-1).date,values,verified,days:days.length,count,full,
     runPace:paceDistance>0?paceSeconds/paceDistance:null,paired}
 }
@@ -183,14 +187,24 @@ function basis(row,key){
   return parts.join(' · ')
 }
 
-function delta(row,key){
+export function progressSelectionDelta(row,key){
   const prior=row.previous
   const recent=row.values[key].total, before=prior.values[key].total
   const span=row.daily?'prema prethodnom danu':row.days===7?'prema prethodnom tjednu':'prema istim danima prethodnog tjedna'
-  if(!row.full||!prior.full||!natural(recent)||!natural(before))return 'Nema potpune usporedbe '+span+'.'
-  const change=recent-before
-  if(change===0)return 'Bez promjene '+span+'.'
-  return (change>0?'+':'−')+metricText(key,Math.abs(change))+' '+span+'.'
+  if(!fullMetric(row,key)||!fullMetric(prior,key)||!natural(recent)||!natural(before))return 'Nema potpune usporedbe '+span+'.'
+  const currentRaw=row.values[key].raw, previousRaw=prior.values[key].raw
+  const difference=currentRaw-previousRaw
+  // Whole source metres/seconds give exact integer differences. Fractional source
+  // readings may differ by a few floating-point ULPs solely because of summation.
+  const epsilon=Number.isInteger(currentRaw)&&Number.isInteger(previousRaw)?0:
+    Math.min(1e-6,4*Number.EPSILON*Math.max(Math.abs(currentRaw),Math.abs(previousRaw)))
+  if(Math.abs(difference)<=epsilon)return 'Bez promjene '+span+'.'
+  const magnitude=Math.abs(difference)/(metrics[key].divider??1)
+  const resolution=10**-(metrics[key].decimals??0)
+  if(magnitude<resolution/2){
+    return (difference>0?'Porast':'Pad')+' manji od '+metricText(key,resolution)+' '+span+'.'
+  }
+  return (difference>0?'+':'−')+metricText(key,magnitude)+' '+span+'.'
 }
 
 const comparisonNames={time:'Vrijeme',distance:'Udaljenost',elevation:'Uspon'}
@@ -292,7 +306,7 @@ function renderSelection(row){
   const count=metricText('count',row.values.count.total)
   stats.textContent='Aktivnosti: '+count+(choose.sport==='run'&&past.full&&past.runPace!=null ?
     ' · Prosječni tempo trčanja (zadnjih 7 dana): '+pace(past.runPace)+'/km ('+num(past.paired)+'/'+num(past.count)+').' : '')
-  comparison.textContent=delta(row,choose.metric)
+  comparison.textContent=progressSelectionDelta(row,choose.metric)
 }
 
 function repeat(){
