@@ -67,9 +67,12 @@ test('closed reports download only when opened and mount just once',async ({page
   await page.goto('/#nutrition-overview');
   await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
   await page.locator('#dashboard-tab-performance').click();
-  await expect(page.locator('#running-comparison > summary')).toBeVisible();
+  const comparison=page.locator('.quick-nav [href="#running-comparison"]');
+  await expect(comparison).toBeVisible();
   expect(assets.filter(a=>a.includes('/RunComparison-'))).toHaveLength(0);
-  await page.locator('#running-comparison > summary').click();
+  await comparison.click();
+  const search=page.locator('#run-comparison-root').getByLabel('Naziv trčanja');
+  await search.fill('Prvi odabir');
   const comparisonAssets=()=>assets.filter(a=>a.includes('/RunComparison-'));
   await expect.poll(()=>comparisonAssets().filter(a=>a.endsWith('.js')).length).toBe(1);
   await page.locator('#dashboard-tab-overview').click();
@@ -89,7 +92,8 @@ test('closed reports download only when opened and mount just once',async ({page
   };
   await openHistory();
   await page.locator('#dashboard-tab-performance').click();
-  await expect(page.locator('#run-comparison-root').getByText(/Odaberi trčanje za usporedbu s prethodnim treninzima/)).toHaveCount(1);
+  await expect(search).toHaveCount(1);
+  await expect(search).toHaveValue('Prvi odabir');
   await page.locator('#dashboard-tab-overview').click();
   await openHistory();
   expect(assets.filter(a=>a.includes('/HealthHistory-'))).toHaveLength(0);

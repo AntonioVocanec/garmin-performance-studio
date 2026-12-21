@@ -127,7 +127,9 @@ class Patterns(TestCase):
             self.store.update(r,km=[dict(km=k,pulse=130,ascent=0) for k in (1,2,3)])
         q=self.queue(fetch)
         q.set_wind(False)  # Isolate resuming the base queue while weather is paused.
-        self.assertEqual(q.tick(),10)
+        self.assertFalse(q.state()['enabled'])
+        self.assertEqual(q.tick(),120)
+        self.assertEqual(calls,[])
         q.control(Control(action='start',days=180))
         self.store.update(run(2),km=[dict(km=1,pulse=None,ascent=0)])
         self.assertEqual(q.status(0)['partial'],1)

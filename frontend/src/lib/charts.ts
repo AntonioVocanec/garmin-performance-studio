@@ -173,7 +173,7 @@ type Point = Record<string, unknown>;
 type ValueFormatter = (value: number) => string;
 
 interface LocalChartCursor {
-  quantizedMeasuredMarker?:boolean;
+  quantizedMeasuredMarker?:"tolerance" | "endurance";
   current:()=>string|null;
   bind:(jump:(date:string)=>void)=>void;
 }
@@ -639,7 +639,10 @@ function bindTimeSeriesInteractions(
     const rect = target.getBoundingClientRect();
     const x = clientX - rect.left;
     const y = clientY - rect.top;
-    if (!chart.containPixel({ gridIndex: 0 }, [x, y])) return;
+    const inside = chart.containPixel({ gridIndex: 0 }, [x, y]);
+    // Rounding a measured endpoint on the grid boundary can put the native
+    // pointer just outside. Only a unique exact pixel match may recover it.
+    if (!inside && (timeAxis || picker?.localCursor?.quantizedMeasuredMarker !== "endurance")) return;
     const axisValue = chart.convertFromPixel({ xAxisIndex: 0 }, x);
     if (axisValue == null) return;
     if (timeAxis) {
@@ -663,7 +666,7 @@ function bindTimeSeriesInteractions(
     // Axis resolution keeps the exact date even when line symbols overlap, a
     // series is missing or its stroke is drawn below the other one.
     if(picker.localCursor){
-      let chosen=index;
+      let chosen=index, exactMarker=false;
       // On very dense annual charts an axis day may have no representable integer
       // pointer coordinate. Recover only the measured symbol in this exact pixel
       // cell; outside its vertical centre, the existing calendar selection wins.
@@ -687,11 +690,13 @@ function bindTimeSeriesInteractions(
                 // The physically nearest whole CSS pixel can be on the other side
                 // of a visible symbol. This is not a general hit radius.
                 const centerHit=Math.round(px)===clientX && Math.round(py)===clientY;
+                // A sparse Endurance trace also has selectable measured vertices
+                // when ECharts hides the symbols. Do not widen its hit radius.
                 if(floorHit || centerHit){
                 displayed??=chart.getOption() as NonNullable<typeof displayed>;
                 const series=displayed.series?.[seriesIndex],name=series?.name;
                   if(name && !displayed.legend?.some(l=>l.selected?.[name]===false)
-                      && (floorHit || series?.showSymbol===true)){
+                      && (floorHit || series?.showSymbol===true || picker.localCursor.quantizedMeasuredMarker==='endurance')){
                     hits.add(i);
                     if(floorHit)floorHits.add(i);
                   }
@@ -712,10 +717,12 @@ function bindTimeSeriesInteractions(
                 });
                 if(!ownsInteger || (!isMeasured(point) && floorHits.has(marker)))chosen=marker;
               }
+              exactMarker=chosen===marker;
             }
         }
       }
-      chooseIndex(chosen,true);return;
+      if(inside || exactMarker)chooseIndex(chosen,true);
+      return;
     }
 
     if(!isMeasured(point)){

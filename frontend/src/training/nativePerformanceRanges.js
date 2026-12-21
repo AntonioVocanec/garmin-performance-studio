@@ -127,7 +127,7 @@ function render(metric) {
     const heading=names[metric]+' · Garmin · '+n+' dana'
     const runSelection={
       annotations:false,visualBridge:true,
-      localCursor:{quantizedMeasuredMarker:metric==='tolerance'&&n===365,current:()=>t.cursor,bind:jump=>{if(mark===t.paint)t.jump=jump}},
+      localCursor:{quantizedMeasuredMarker:n===365?metric:undefined,current:()=>t.cursor,bind:jump=>{if(mark===t.paint)t.jump=jump}},
       onPointInspected:point=>inspect(metric,point),
       onMeasuredPointSelected:point=>showActivities(metric,point)
     }

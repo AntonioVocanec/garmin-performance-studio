@@ -6,7 +6,11 @@ test('R21 own acknowledged correction status after '+mode+' '+w,async({page,requ
  const key=async(p:any,l:any,type=false)=>{
   await p.bringToFront();await expect(l).toBeVisible();
   if(input==='keyboard'){
-   let n=0;for(;n<220 && !(await l.evaluate((e:any)=>e===document.activeElement));n++)await p.keyboard.press('Tab');
+   // Retry and the earlier row precede the active editor. Use the same
+   // reverse route as a keyboard user, without relying on browser chrome wrapping.
+   const reverse=await l.evaluate((e:Element)=>e.id==='blood-lab-retry'||Boolean(
+     document.activeElement && (document.activeElement.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_PRECEDING)));
+   let n=0;for(;n<220 && !(await l.evaluate((e:any)=>e===document.activeElement));n++)await p.keyboard.press(reverse?'Shift+Tab':'Tab');
    await expect(l).toBeFocused();moves.push([p===page?'own':'peer','keyboard',n]);if(!type)await p.keyboard.press('Enter');return;
   }
   await p.mouse.move(Math.min(170,p.viewportSize().width/2),410);

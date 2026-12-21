@@ -148,10 +148,22 @@ class RunEvidenceTests(unittest.TestCase):
         self.assertEqual(prior['meals']['lunch'], dict(entries=2, carbs=None, kcal=75, estimated=True))
         self.assertFalse(report['candidates'][0]['food'][1]['complete'])
 
-    def test_context_retains_an_old_reading_and_does_not_infer_a_rest_day(self):
+    def test_manual_review_preserves_watch_zero_for_later_fallback(self):
         self.activity(0, '1')
         self.activity(3, '2')
         self.db.execute("INSERT INTO activity_reviews VALUES ('1',0,0,9,100,NULL)")
+        self.db.commit()
+        current = self.report()['anchor']
+        self.assertEqual((current['rpe'], current['feel']), (9, 100))
+        self.db.execute("UPDATE activity_reviews SET manual_rpe=NULL,manual_feel=NULL WHERE activity_id='1'")
+        self.readonly()
+        current = self.report()['anchor']
+        self.assertEqual((current['rpe'], current['feel']), (0, 0))
+
+    def test_context_retains_an_old_reading_and_does_not_infer_a_rest_day(self):
+        self.activity(0, '1')
+        self.activity(3, '2')
+        self.db.execute("INSERT INTO activity_reviews VALUES ('1',0,0,NULL,NULL,NULL)")
         self.db.execute("INSERT INTO analytics_activity_coverage VALUES (?,1,?)", (self.when(1), STAMP))
         self.db.execute("INSERT INTO nutrition_diary_days VALUES (?,1)", (self.when(1),))
         self.db.execute("INSERT INTO health_observations VALUES (?,'sleepSeconds',20000,'sleepHistory',?)",
@@ -322,7 +334,7 @@ class RunEvidenceTests(unittest.TestCase):
     def test_followup_uses_anchor_tolerance_and_only_later_days(self):
         self.activity(96, '1')
         self.activity(97, '2')
-        self.activity(95, '3', km=5.52)  # within 10% of itself, outside anchor's 5 km ± 10%.
+        self.activity(95, '3', km=5.52)  # within 10% of itself, outside anchor's 5 km Â± 10%.
         self.activity(93, '4', km=4.5)
         self.activity(90, '5', plan='Tempo Run')
         self.activity(6, '6')

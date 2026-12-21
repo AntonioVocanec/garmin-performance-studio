@@ -1,4 +1,5 @@
 import {analytics} from '../lib/analyticsApi'
+import {activitySport} from './progress.js'
 import {civil} from './nativePerformanceModel.js'
 
 // Only local Studio reads, exact archive end, a short memory-only lifetime.
@@ -7,6 +8,10 @@ const cache=new Map(), pending=new Map(), ttl=120_000, limit=3
 const valid=(day,value)=>civil(day)&&value?.ok===true&&value.date===day&&Array.isArray(value.activities)
 export function rememberChartArchive(day,log){
   if(!valid(day,log))return null
+  // Legacy logs may flag a run solely because its title contains "sauna".
+  // Keep the exact sauna title and sport, as in Progress and the activity list.
+  const legacyRun=a=>a?.isSauna===true && a.isRun===true && /sauna/i.test(a.name) && activitySport(a)==='run'
+  if(log.activities.some(legacyRun))log={...log,activities:log.activities.map(a=>legacyRun(a)?{...a,isSauna:false}:a)}
   cache.delete(day);cache.set(day,{time:Date.now(),log})
   while(cache.size>limit)cache.delete(cache.keys().next().value)
   return log

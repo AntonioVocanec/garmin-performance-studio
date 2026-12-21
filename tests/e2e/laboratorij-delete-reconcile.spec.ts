@@ -56,6 +56,15 @@ for(const scenario of ['other-tab','lost-ack','still-present','read-failure','ma
  }else{
    await expect(btn).toBeEnabled();await expect(btn).toHaveText('Brisanje nije uspjelo');await expect(notice).toHaveClass(/error/);
    expect(events.filter(v=>v==='verify')).toHaveLength(scenario==='delete-failure'?0:1);await expect(draft).toHaveValue('17');
+   if(scenario!=='delete-failure'){
+     const retry=page.locator('#blood-lab-retry');
+     await expect(retry).toBeVisible();
+     after404=false;
+     await retry.press('Enter');
+     await expect(retry).toBeHidden();
+     await expect(draft).toHaveValue('17');
+     expect(attempts).toBe(1);
+   }
  }
  await expect(query).toHaveValue(label);
  const rows=(await (await request.get(path)).json()).reports;expect(rows.find((x:{id:string})=>x.id===other).analysis.results[0].valueText).toBe('0');

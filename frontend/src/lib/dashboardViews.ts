@@ -780,7 +780,7 @@ export function initializeDashboardViews(): void {
       diaryRevealFrame = 0;
       const {button, hash} = owner;
       if (diaryOwner !== owner || activeView !== "nutrition" || location.hash !== hash
-          || button !== document.activeElement || !button.matches(":focus-visible")) return;
+          || button !== document.activeElement || !button.matches(":focus-visible, .entry")) return;
       const root = scrollRoot.getBoundingClientRect(), box = button.getBoundingClientRect();
       const top = Math.max(0, root.top);
       const shell = dock.getBoundingClientRect(), centerX = (box.left + box.right) / 2;
@@ -821,10 +821,10 @@ export function initializeDashboardViews(): void {
   }, true);
   // The dialog returns focus natively without another Tab. Keep only the actual
   // keyboard opener visible after explicit dismissal, using the existing ownership rules.
-  panels.get("nutrition")?.addEventListener("nutrition:keyboard-add-return", event => {
+  panels.get("nutrition")?.addEventListener("nutrition:keyboard-meal-return", event => {
     const button = event.target;
     if (activeView !== "nutrition" || !(button instanceof HTMLButtonElement) ||
-        button !== document.activeElement || !button.matches(".nutrition-day .add:focus-visible") ||
+        button !== document.activeElement || !button.matches(".nutrition-day .add:focus-visible, .nutrition-day .entry") ||
         document.querySelector("dialog:modal")) return;
     noteUserScroll();
     diaryOwner = {button, hash:location.hash};
@@ -847,13 +847,18 @@ export function initializeDashboardViews(): void {
     if (event.isTrusted && event.target instanceof Element &&
         event.target.closest(".nutrition-day .nutrition-toolbar-actions button, .nutrition-day button.add")) noteUserScroll();
   }, {passive:true});
+  // The keyboard may have revealed a card without a wheel or touch gesture.
+  // Stop a deferred dashboard reply from pulling a live control out of reach.
+  if (v1) overviewPanel.addEventListener("pointerdown", event => {
+    if (event.target instanceof Element && event.target.closest("button,a,summary,input,select,textarea")) noteUserScroll();
+  }, {passive:true});
   overviewPanel.querySelector("#overview-details")?.addEventListener("click", event => {
     if (event.isTrusted && event.target instanceof Element && event.target.closest("summary,button,input,select,textarea")) noteUserScroll();
   });
   // The graph and date tabs can be in use before deferred dashboard charts finish.
   document.getElementById('training-load')?.addEventListener('pointerdown', noteUserScroll, {passive:true});
   // A late dashboard refresh must not pull the form away between press and release.
-  for (const id of ["my-performance-root", "run-analysis-root", "training-status-root", "vo2-max-root", "endurance-score", "running-tolerance", "load-focus", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams"]) {
+  for (const id of ["my-performance-root", "run-analysis-root", "training-status-root", "vo2-max-root", "endurance-score", "running-tolerance", "load-focus", "running-economy-root", "training-readiness-root", "hill-score-root", "health-status-root", "pulse-ox-root", "ecg-exams", "blood-labs"]) {
     const report = document.getElementById(id);
     report?.addEventListener("pointerdown", noteUserScroll, {passive:true});
     report?.addEventListener("focusin", noteUserScroll);
@@ -906,6 +911,8 @@ export function initializeDashboardViews(): void {
   }, { capture: true, passive: true });
   window.addEventListener("keydown", (event) => {
     if (handledViewKeys.has(event)) return;
+    if (v1 && activeView === "overview" && event.key === "Tab" && event.target instanceof Node
+        && overviewPanel.contains(event.target) && !event.ctrlKey && !event.metaKey && !event.altKey) noteUserScroll();
     if (followingOverviewEnd || wheelEndDate !== null || ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) noteUserScroll();
     // Ctrl+End can arrive while the open day report is still mounting.
     // Follow the end of the panel only until the next interaction or view change.

@@ -69,6 +69,8 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
   #ps-rail a {font-size:14px;gap:9px;padding-inline:8px}
 }
 @media(max-width:1040px) {
+  /* WebKit can realign a direct fragment when a date commits mid-press. Keep the compact header in view. */
+  #app-content :is(#endurance-score,#running-tolerance):target {scroll-margin-block-start:224px}
   #ps-rail {display:none}
   #dashboard-view-performance:not([hidden]) {display:block}
   body[data-ps=performance] #ps-mobile {

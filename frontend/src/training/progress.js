@@ -1,4 +1,4 @@
-import { esc, fmt, num, pace } from './ui.js'
+import { esc, fmt, num, kmNumber, pace } from './ui.js'
 import { initPlots, plot } from './plots.js'
 
 export const sports = [
@@ -172,10 +172,10 @@ function metricText(key,value){
   if(!natural(value))return '—'
   if(key==='time')return duration(value)
   const {decimals=0,unit}=metrics[key]
-  return num(value,decimals)+(unit?' '+unit:'')
+  return (key==='distance'?kmNumber(value,decimals):num(value,decimals))+(unit?' '+unit:'')
 }
 function ticks(key,value){
-  return key==='time'?duration(value):num(value,metrics[key].decimals??0)
+  return key==='time'?duration(value):key==='distance'?kmNumber(value):num(value,metrics[key].decimals??0)
 }
 
 function basis(row,key){

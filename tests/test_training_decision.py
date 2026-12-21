@@ -54,7 +54,8 @@ class TrainingDecisionTests(unittest.TestCase):
         self.db.execute('INSERT INTO analytics_activity_snapshots VALUES(?,?,?)',
                         ('two',json.dumps({'date':'2025-01-01','calories':114}),self.now.isoformat()))
         core = SimpleNamespace(archive_connection=lambda:nullcontext(self.db),safe_call=lambda path,params:{
-            'ok':True,'data':{'summaryDTO':{'directWorkoutRpe':70,'directWorkoutFeel':0} if path.endswith('one') else {}}})
+            'ok':True,'data':{'activityId':'one','startTimeLocal':str(self.day)+'T09:30:00',
+                              'summaryDTO':{'directWorkoutRpe':70,'directWorkoutFeel':0} if path.endswith('one') else {}}})
         self.assertEqual(review(core,'one',self.day)['watchRpe'],7)
         self.assertEqual(review(core,'one',self.day)['watchFeel'],0)
         review(core,'two',self.day,SimpleNamespace(rpe=3,feel=50))
@@ -80,7 +81,8 @@ class TrainingDecisionTests(unittest.TestCase):
         self.assertEqual(plan_intent('Rolling 400s'),'intervals')
         self.assertEqual(plan_intent('Easy Run + Tempo'),'undecided')
         self.db.execute('UPDATE activity_reviews SET checked_at=0')
-        core.safe_call=lambda *args: {'ok':True,'data':{'summaryDTO':{'directWorkoutRpe':40,'directWorkoutFeel':37}}}
+        core.safe_call=lambda *args: {'ok':True,'data':{'activityId':'two','startTimeLocal':str(self.day)+'T09:30:00',
+                              'summaryDTO':{'directWorkoutRpe':40,'directWorkoutFeel':37}}}
         latest=review(core,'two',self.day)
         self.assertEqual((latest['watchRpe'],latest['watchFeel'],latest['manualFeel']),(4,None,50))
 

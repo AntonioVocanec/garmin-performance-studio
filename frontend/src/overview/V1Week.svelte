@@ -237,9 +237,9 @@
           <p>{[activity.km!=null?fmt(activity.km,' km',2):'',exactDuration(activity.seconds),activity.heartRate?fmt(activity.heartRate,' bpm'):''].filter(Boolean).join(' · ')}</p>
           <div class="wk-actions">
             {#if activity.canAnalyse}
-              <a href="#run-analysis" data-wk-analysis onclick={()=>{index=null;openOverviewAnalysis(activity)}}><Mark name="graph"/>Analiza trčanja</a>
+              <a href="#run-analysis" data-wk-analysis onclick={()=>openOverviewAnalysis(activity)}><Mark name="graph"/>Analiza trčanja</a>
             {:else if activity.id}
-              <a href="#activity-details" onclick={()=>{index=null;openOverviewActivity(activity)}}>Detalji aktivnosti <Mark name="arrow" size={16}/></a>
+              <a href="#activity-details" onclick={()=>openOverviewActivity(activity)}>Detalji aktivnosti <Mark name="arrow" size={16}/></a>
             {/if}
           </div>
         </section>

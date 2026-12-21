@@ -76,6 +76,27 @@ class BloodLabReportTests(unittest.TestCase):
         with closing(sqlite3.connect(backup_path)) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM blood_lab_reports").fetchone()[0], 0)
 
+    def test_delete_is_retryable_after_a_backup_refuses_the_write(self) -> None:
+        target = core.save_blood_lab_report(SAMPLE_ANALYSIS)
+        sibling = core.save_blood_lab_report(SAMPLE_ANALYSIS)
+        first, second = core.backup_archive(), core.backup_archive()
+        with closing(sqlite3.connect(first)) as a, closing(sqlite3.connect(second)) as b:
+            b.execute("CREATE TRIGGER refuse_delete BEFORE DELETE ON blood_lab_reports "
+                      "BEGIN SELECT RAISE(ABORT, 'temporary failure'); END")
+            # Force the failing backup to be visited after the first has committed.
+            with patch.object(Path, "glob", return_value=[first, second]):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    core.delete_blood_lab_report(target["id"])
+            self.assertCountEqual(core.read_blood_lab_reports(), [target, sibling])
+            query = "SELECT report_id FROM blood_lab_reports"
+            self.assertEqual(a.execute(query).fetchall(), [(sibling["id"],)])
+            self.assertCountEqual(b.execute(query).fetchall(), [(target["id"],), (sibling["id"],)])
+            b.execute("DROP TRIGGER refuse_delete")
+            self.assertTrue(core.delete_blood_lab_report(target["id"]))
+            self.assertEqual(core.read_blood_lab_reports(), [sibling])
+            for db in (a, b):
+                self.assertEqual(db.execute(query).fetchall(), [(sibling["id"],)])
+
     def test_uses_ephemeral_structured_responses_pdf_input(self) -> None:
         response_bytes = json.dumps({
             "output": [{"type": "message", "content": [{"type": "output_text", "text": json.dumps(SAMPLE_ANALYSIS)}]}]

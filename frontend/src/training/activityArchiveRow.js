@@ -1,5 +1,5 @@
 import { activitySport } from './progress.js'
-import { esc, icon, num, time } from './ui.js'
+import { esc, icon, kmNumber, time } from './ui.js'
 
 const hrDate = new Intl.DateTimeFormat('hr-HR', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'})
 const zagreb = new Intl.DateTimeFormat('en-CA', {
@@ -50,7 +50,7 @@ export function archiveActivityRow(item,current=false){
   const start=archiveActivityStart(item)
   const duration=nonnegative(item.durationSeconds)?time(item.durationSeconds):null
   const load=nonnegative(item.trainingLoad)?item.trainingLoad:null
-  const distance=nonnegative(item.distanceMeters)&&item.distanceMeters>0?num(item.distanceMeters/1000,2):null
+  const distance=nonnegative(item.distanceMeters)&&item.distanceMeters>0?kmNumber(item.distanceMeters/1000,2):null
   const title=String(item.name??'').trim()||label
   const loadText=load==null?'':load>0&&load<.001?'<0,001':loadNumber.format(load)
   const action=item.id!=null&&item.id!==''

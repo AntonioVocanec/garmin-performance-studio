@@ -192,8 +192,23 @@ def create_router(core):
         return read(lambda db: service.consumption(db, end))
 
     @router.get('/inventory/history', response_model=Response)
-    def history(limit: int = Query(100, ge=1, le=500)):
-        return read(lambda db: rows(db,'SELECT t.*,o.created_at,o.operation_type,o.reversed_by FROM nutrition_inventory_transactions t JOIN nutrition_operations o ON o.id=t.operation_id ORDER BY t.rowid DESC LIMIT ?',(limit,)))
+    def history(limit: int = Query(100, ge=1, le=500), wholeOperations: bool = False):
+        # Undo affects every transaction in an operation. The history view needs
+        # both sides even when the last visible transfer crosses the row limit.
+        window = '''
+            WHERE t.operation_id IN (
+                SELECT operation_id FROM nutrition_inventory_transactions ORDER BY rowid DESC LIMIT ?
+            ) ORDER BY t.rowid DESC
+        ''' if wholeOperations else 'ORDER BY t.rowid DESC LIMIT ?'
+        return read(lambda db: rows(db, '''
+            SELECT t.*,o.created_at,o.operation_type,o.reversed_by,l.unit,l.location,
+                   COALESCE(f.name, json_extract(b.snapshot_json,'$.name')) AS name
+            FROM nutrition_inventory_transactions t
+            JOIN nutrition_operations o ON o.id=t.operation_id
+            JOIN nutrition_inventory_lots l ON l.id=t.lot_id
+            LEFT JOIN nutrition_foods f ON f.id=l.food_id
+            LEFT JOIN nutrition_prep_batches b ON b.id=l.batch_id
+        ''' + window, (limit,)))
 
     @router.post('/inventory/receipts', response_model=Response)
     def receipt(body: m.Receipt, idempotency_key: Key):

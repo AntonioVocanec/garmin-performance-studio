@@ -171,6 +171,8 @@
       week?.leaveView();
       editor?.leaveView();
       journal?.leaveView();
+      // Release read-only sheets too, after draft owners have handled navigation.
+      grid.closest('.v1')?.querySelectorAll<HTMLDialogElement>('dialog:modal').forEach(sheet=>sheet.close());
     };
     window.addEventListener('dashboard:navigation',leaveOverview);
     document.addEventListener('click',rememberTrigger,true);

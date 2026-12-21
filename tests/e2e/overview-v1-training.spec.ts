@@ -244,3 +244,24 @@ test('a past review does not hide remaining scheduled kilometres',async({page})=
   await expect(page.locator('[data-v13-totals]')).toContainText('Preostali termini · 8 km');
   await expect(page.locator('[data-wk-day]').nth(4)).toHaveAccessibleDescription(/Provjeri/);
 });
+
+for (const width of [1366,390]) test('Ctrl+click on a week activity opens Analysis separately and leaves the original day open '+width,async({page,context})=>{
+  await page.setViewportSize({width,height:844});
+  await context.route('**/api/dashboard?**', r=>r.fulfill({json:dashboardPayload(today)}));
+  const {errors,writes}=await setup(page);
+  await page.locator('[data-wk-day][data-date="'+today+'"]').click();
+  const link=page.locator('[data-wk-analysis]').first();
+  await expect(link).toBeVisible();
+  const [peer]=await Promise.all([context.waitForEvent('page',{timeout:12000}),link.click({modifiers:[process.platform==='darwin'?'Meta':'Control']})]);
+  try {
+    await expect(peer).toHaveURL(/#run-analysis$/);
+    await expect(page.locator('#dashboard-tab-overview')).toHaveAttribute('aria-selected','true');
+    await expect(page.locator('#date')).toHaveValue(today);
+    await expect(page.locator(dialog)).toBeVisible({timeout:1800});
+    await expect(link).toBeVisible();
+    expect(writes).toEqual([]);expect(errors).toEqual([]);
+  } finally {await peer.close()}
+  await link.click();
+  await expect(page).toHaveURL(/#run-analysis$/);
+  await expect(page.locator(dialog)).toHaveCount(0);
+});

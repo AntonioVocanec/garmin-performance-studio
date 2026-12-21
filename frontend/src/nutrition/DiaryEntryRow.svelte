@@ -31,6 +31,10 @@
     suppressClick=false;
     if(disabled||(!entry.operation_id&&!entry.plan))return;
     const trigger=event.currentTarget as HTMLButtonElement;
+    // In WebKit a mouse down on the focused entry can move focus to the panel
+    // and scroll the row away before the long press completes.
+    if(event.isTrusted && event.pointerType==='mouse' && trigger===document.activeElement &&
+        !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey)event.preventDefault();
     press={id:event.pointerId,x:event.clientX,y:event.clientY,touch:event.pointerType==='touch'};
     timer=setTimeout(()=>{
       if(disabled||!trigger.isConnected){clearPress();return}

@@ -44,9 +44,12 @@ for(const width of [390,1366]){
     await page.keyboard.press('Escape');await expect(page.locator('dialog:modal')).toHaveCount(0);
   });
  }
- for(const sheet of ['week','day','menu','preferences'] as const){
+ for(const sheet of ['week','day','menu','preferences','summary','goal','signal'] as const){
   test('Back dismisses only Overview-owned '+sheet+' '+width,async({page})=>{
     await start(page,width);let desired='';
+    if(sheet==='summary')await page.locator('#v13-about').click();
+    if(sheet==='goal')await page.locator('[data-goal="0"]').click();
+    if(sheet==='signal')await page.locator('[data-health="hrv"]').first().click();
     if(sheet==='week')await page.locator('[data-wk-info]').click();
     if(sheet==='day')await page.locator('[data-wk-day]').first().click();
     if(sheet==='menu')await menu(page).click();

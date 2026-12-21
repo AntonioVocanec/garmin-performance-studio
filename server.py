@@ -2833,11 +2833,10 @@ def delete_blood_lab_report(report_id: str) -> bool:
     # Keep explicit deletions effective across the rolling local snapshots too.
     # Otherwise a report removed from the active database could reappear after
     # restoring one of the dashboard's automatic backups.
-    with _archive_lock:
-        with archive_connection() as db:
-            cursor = db.execute("DELETE FROM blood_lab_reports WHERE report_id=?", (report_id,))
-            deleted = cursor.rowcount > 0
-        if not deleted:
+    # Commit the live deletion last. A failed backup must leave a row to retry.
+    with archive_connection() as db:
+        cursor = db.execute("DELETE FROM blood_lab_reports WHERE report_id=?", (report_id,))
+        if cursor.rowcount == 0:
             return False
 
         for backup_path in BACKUP_DIR.glob("garmin-dashboard-*.sqlite3"):

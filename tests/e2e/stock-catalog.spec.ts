@@ -105,6 +105,55 @@ test('failed refill can be closed and retried without losing the list',async({pa
   await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
+test('equal inventory receipts identify the affected food, unit and location before reversal',async({page,request})=>{
+  await mockDashboardApi(page);
+  const suffix=crypto.randomUUID().slice(-8);
+  const foods:{id:string;name:string}[]=[];
+  for(const name of ['Kruška','Jabuka']){
+    const food=await post(request,'foods',{name:name+' '+suffix,source:'Testna deklaracija',nutrients:{kcal:55}});
+    await post(request,'inventory/receipts',{foodId:food.id,quantity:'247.625',location:'pantry'});
+    foods.push(food);
+  }
+  await page.goto('/#nutrition-inventory-history');
+  const changes=page.locator('.stock-change');
+  await expect(page.locator('.nutrition')).toHaveAttribute('aria-busy','false');
+  for(const food of foods){
+    const row=changes.filter({hasText:food.name});
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('247,625 g');
+    await expect(row).toContainText('Smočnica');
+  }
+  await changes.filter({hasText:foods[0].name}).getByRole('button',{name:'Poništi operaciju'}).click();
+  await expect(changes.filter({hasText:foods[0].name}).getByText('Poništeno',{exact:true})).toBeVisible();
+  const stock=(await (await request.get('/api/nutrition/inventory')).json()).data;
+  expect(stock.filter((l:{food_id:string})=>foods.some(f=>f.id===l.food_id))).toMatchObject([{food_id:foods[1].id,quantity:'247.625'}]);
+});
+
+test('the last listed transfer shows both locations before reversing both sides',async({page,request})=>{
+  await mockDashboardApi(page);
+  const suffix=crypto.randomUUID().slice(-8);
+  const food=await post(request,'foods',{name:'Krupica '+suffix,source:'Testna deklaracija',nutrients:{kcal:300}});
+  const receipt=await post(request,'inventory/receipts',{foodId:food.id,quantity:'100',location:'pantry'});
+  const balances=async()=>((await (await request.get('/api/nutrition/inventory')).json()).data)
+    .filter((l:{food_id:string})=>l.food_id===food.id);
+  const [lot]=await balances();
+  const transfer=await post(request,'inventory/transfers',{lotId:receipt.lotId,quantity:'17.247',expectedVersion:lot.version,location:'fridge',reason:'Premještanje'});
+  const filler=await post(request,'foods',{name:'Druga namirnica '+suffix,source:'Testna deklaracija',nutrients:{kcal:100}});
+  for(let i=0;i<99;i++)await post(request,'inventory/receipts',{foodId:filler.id,quantity:'1',location:'pantry'});
+  const limited=(await (await request.get('/api/nutrition/inventory/history?limit=100')).json()).data;
+  expect(limited).toHaveLength(100);
+  expect(limited.filter((row:{operation_id:string})=>row.operation_id===transfer.operationId)).toHaveLength(1);
+  await page.goto('/#nutrition-inventory-history');
+  const row=page.locator('.stock-change').filter({hasText:'17,247'});
+  await expect(row).toHaveCount(1);
+  const text=await row.innerText();
+  await row.getByRole('button',{name:'Poništi operaciju'}).click();
+  await expect.poll(balances).toMatchObject([{location:'pantry',quantity:'100'}]);
+  expect(text).toContain('Smočnica');
+  expect(text).toContain('Hladnjak');
+  expect(text.match(/17,247 g/g)).toHaveLength(2);
+});
+
 test('a transfer has one undo action in history and cannot itself be undone twice',async({page,request})=>{
   await mockDashboardApi(page);
   const name='QA premještanje';

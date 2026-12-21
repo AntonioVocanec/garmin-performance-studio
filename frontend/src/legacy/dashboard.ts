@@ -2617,6 +2617,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
           const reconciled=await reconcileMissingBloodReport(reportId);
           if(reconciled){notice("Nalaz je vec uklonjen iz arhive."+reconciled.warning,Boolean(reconciled.warning));return}
         }catch{/* Unknown state: keep the row and allow a retry. */}
+        if(bloodLabReports.some(report=>report.id===reportId))bloodLabRetry.hidden=false;
       }
       deleteFailed=true;
       notice(error.status===404?"Uklanjanje nije potvrdeno. Osvjezi arhivu i pokusaj ponovno.":error.message,true);

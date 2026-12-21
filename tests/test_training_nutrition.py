@@ -107,6 +107,25 @@ class TrainingNutritionTests(unittest.TestCase):
         self.assertEqual(usual['recordedCarbs']['availableDays'],0)
         self.assertIsNone(report['runDayFood']['metrics']['kcal']['value'])
 
+    def test_rating_falls_back_to_watch_per_field(self):
+        self.enable_context()
+        self.run_row(1,0,320,130)
+        self.db.execute("INSERT INTO activity_reviews VALUES ('1',3,100,9,0)")
+        for manual,expected in [
+            ((None,0),(3,0,'Garmin','manual')),
+            ((4,None),(4,100,'manual','Garmin')),
+            ((None,None),(3,100,'Garmin','Garmin')),
+        ]:
+            with self.subTest(manual=manual):
+                self.db.execute("UPDATE activity_reviews SET manual_rpe=?,manual_feel=? WHERE activity_id='1'",manual)
+                self.db.commit()
+                self.db.execute('PRAGMA query_only=ON')
+                try:
+                    row=training_nutrition_day(self.db,self.day,self.day,window='auto')['workouts'][0]['run']['review']
+                    self.assertEqual((row['rpe'],row['feel'],row['rpeSource'],row['feelSource']),expected)
+                finally:
+                    self.db.execute('PRAGMA query_only=OFF')
+
     def test_auto_window_plan_and_watch_stay_bound_to_run(self):
         self.enable_context()
         for idx,offset in enumerate([0,7,10,20,28,55,84,85,-1]):
@@ -124,7 +143,7 @@ class TrainingNutritionTests(unittest.TestCase):
         self.assertEqual((w['windowDays'],w['planExcluded'],w['verdict']),(28,1,'similar'))
         self.assertFalse(w['mixed'])
         self.assertEqual(w['run']['plan']['intent'],'easy')
-        self.assertEqual(w['run']['review'],dict(rpe=3,feel=100,rpeSource='Garmin',feelSource='Garmin'))
+        self.assertEqual(w['run']['review'],dict(rpe=9,feel=0,rpeSource='manual',feelSource='manual'))
         first=w['groups'][0]['references'][0]['run']
         self.assertEqual(first['review'],dict(rpe=4,feel=0,rpeSource='manual',feelSource='Garmin'))
         self.assertEqual(w['coverage']['expectedDays'],28)

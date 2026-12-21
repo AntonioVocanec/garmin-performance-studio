@@ -32,7 +32,8 @@ async function fixture(page:Page, extraLayers = false){
  await page.route('**/api/analytics/native-performance-history?**',r=>{
   const q=new URL(r.request().url()).searchParams, on=q.get('day')!,metric=q.get('metric')!
   return r.fulfill({json:{ok:true,metric,day:on,from:shift(on,-364),source,scope:'garmin-account',snapshotThrough:today,
-     rows:[historic,empty,manual,on].filter((value,i,all)=>value<=on&&all.indexOf(value)===i).map((date,i)=>({date,score:7000+100*i}))}})
+     rows:[historic,empty,manual,on].filter((value,i,all)=>value<=on&&all.indexOf(value)===i)
+       .map((date,i)=>metric==='tolerance'?{date,acuteImpactLoadKm:26,acuteToleranceKm:43}:{date,score:7000+100*i})}})
  })
  await page.route('**/api/analytics/training-log?**', r=>{
   const on=new URL(r.request().url()).searchParams.get('day')!
@@ -235,4 +236,102 @@ test('native date controls: Endurance arrows visit recorded empty dates without 
  await next.click()
  await expect(dayText).toHaveAttribute('datetime',empty)
  await expect(page.locator('#date')).toHaveValue(today)
+})
+
+for(const width of [320,390])test.describe('Endurance 365 · '+width,()=>{
+  test.use({hasTouch:true,viewport:{width,height:880},reducedMotion:'reduce'})
+  test('a measured day without its own whole CSS pixel stays selectable without inventing data in a gap',async({page})=>{
+    await fixture(page)
+    await page.goto('/#endurance-score')
+    const box=page.locator('#endurance-score'),chart=box.locator('#endurance-score-chart')
+    const selected=box.locator('.chart-date-steps time')
+    await box.getByRole('button',{name:'365 dana',exact:true}).press('Enter')
+    await expect(chart).toHaveAttribute('aria-label',/365 dana/)
+    await chart.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+    await expect(chart).toBeInViewport()
+    const run=box.getByRole('button',{name:/September reference run/})
+    for(const quantize of [Math.floor,Math.round]){
+      const p=await xy(chart)
+      await page.touchscreen.tap(quantize(p.x),quantize(p.y))
+      await expect(selected).toHaveAttribute('datetime',historic)
+      await expect(run).toBeVisible()
+      const current=await xy(chart)
+      await page.touchscreen.tap(quantize(current.x)-3,quantize(current.y)-8)
+      await expect(selected).not.toHaveAttribute('datetime',historic)
+      await expect(chart).toHaveAttribute('aria-label',/nema podatka/)
+      await expect(run).toBeHidden()
+    }
+    await chart.press('Home');await chart.press('ArrowLeft')
+    await expect(selected).toHaveAttribute('datetime',shift(today,-364))
+    await chart.press('End');await chart.press('ArrowRight')
+    await expect(selected).toHaveAttribute('datetime',today)
+    await expect(page.locator('#date')).toHaveValue(today)
+  })
+  test('overlapping equal measured points keep the axis date',async({page})=>{
+    await fixture(page)
+    const from=shift(today,-364)
+    await page.route('**/api/analytics/native-performance-history?**',r=>r.fulfill({json:{
+      ok:true,metric:'endurance',day:today,from,source,scope:'garmin-account',snapshotThrough:today,
+      rows:Array.from({length:365},(_,i)=>({date:shift(from,i),score:i===0?6900:i===364?7300:7100}))
+    }}))
+    await page.goto('/#endurance-score')
+    const box=page.locator('#endurance-score'),chart=box.locator('#endurance-score-chart')
+    await box.getByRole('button',{name:'365 dana',exact:true}).press('Enter')
+    await expect(chart).toHaveAttribute('aria-label',/365 dana/)
+    await chart.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+    await expect(chart).toBeInViewport()
+    const tie=await chart.evaluate(async(host,{asset,member})=>{
+      const mod=await import('/assets/'+asset),c=mod[member](host),labels=c.getOption().xAxis[0].data
+      const b=host.getBoundingClientRect()
+      const pixel=(i:number)=>c.convertToPixel({seriesIndex:0},[labels[i],7100])
+      for(let i=40;i<320;i++){
+        const [px,py]=pixel(i),x=Math.floor(px+b.left),y=Math.floor(py+b.top)
+        if(x!==Math.floor(pixel(i+1)[0]+b.left))continue
+        const index=c.convertFromPixel({xAxisIndex:0},x-b.left)
+        return {x,y,date:typeof index==='number'?labels[Math.round(index)]:index}
+      }
+      throw Error('Expected two measurements in the same whole pixel')
+    },{asset,member})
+    await page.touchscreen.tap(tie.x,tie.y)
+    await expect(box.locator('.chart-date-steps time')).toHaveAttribute('datetime',tie.date)
+    await expect(page.locator('#date')).toHaveValue(today)
+  })
+})
+
+for (const tool of ['endurance-score','running-tolerance']) for (const width of [390,1366]) test.describe(tool+' direct entry at '+width,()=>{
+ test.use({hasTouch:width<600})
+ test('the heading and annual control stay in view when the date commits on mouse press',async({page,context,baseURL})=>{
+  const origin=new URL(baseURL!).origin
+  await context.route('**/*',r=>{
+   const req=r.request(),url=new URL(req.url())
+   return url.origin===origin&&req.method()==='GET'&&!url.pathname.startsWith('/api/')?r.continue():r.abort()
+  })
+  await page.setViewportSize({width,height:880})
+  await fixture(page)
+  await page.goto('/#'+tool)
+  const section=page.locator('#'+tool)
+  const heading=section.getByRole('heading',{level:3}).first()
+  const date=page.locator('#date')
+  await expect(date).toHaveValue(today)
+  await date.fill(manual)
+  const annual=section.getByRole('button',{name:'365 dana',exact:true})
+  await expect(annual).toBeInViewport({ratio:1})
+  await expect(heading).toBeInViewport({ratio:1})
+  const box=(await annual.boundingBox())!
+  await page.mouse.click(box.x+box.width/2,box.y+box.height/2,{delay:110})
+  await expect(date).toHaveValue(manual)
+  await expect(annual).toHaveAttribute('aria-pressed','true')
+  await expect(heading).toBeInViewport({ratio:1})
+  if(width<600)await expect(page.locator('header.topbar')).toBeInViewport({ratio:1})
+  await annual.focus()
+  await page.keyboard.press('Shift+Tab')
+  const previous=section.getByRole('button',{name:'90 dana',exact:true})
+  await expect(previous).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(previous).toHaveAttribute('aria-pressed','true')
+  await page.keyboard.press('Tab')
+  await expect(annual).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(annual).toHaveAttribute('aria-pressed','true')
+ })
 })

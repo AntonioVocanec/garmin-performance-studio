@@ -82,7 +82,7 @@
  let stockDate=$state('');
  let physicalStockRead=0, physicalStockRetry=$state(false);
  let trendsRevision=$state(0),sourceRefresh=$state(0);
- type StockChange={id:string;operation_id:string;operation_type:string;created_at:string;event_date:string|null;reason:string;delta:number;reversed_by:string|null};
+ type StockChange={id:string;operation_id:string;operation_type:string;created_at:string;event_date:string|null;reason:string;delta:number;reversed_by:string|null;name:string;unit:string;location:string};
  let history=$state<StockChange[]>([]);
  const historyGroups=$derived.by(()=>{
    // The server reverses a whole operation, including both sides of a transfer.
@@ -166,7 +166,7 @@
  let completionSummary=$state<DiaryCompletionSummary|null>(null);
  let completionTrigger:HTMLElement|null=null;
  let mealReturnFocus:HTMLButtonElement|undefined;
-  let keyboardAddReturn: {button:HTMLButtonElement,day:string,hash:string}|null=null;
+  let keyboardMealReturn: {button:HTMLButtonElement,day:string,hash:string}|null=null;
   let keyboardMealDismissed=false;
  let profileEditor:{closeSettings:()=>void}|undefined=$state();
  let logError=$state('');
@@ -480,7 +480,7 @@
        view==='catalog'?get<Lot[]>('/inventory').catch(()=>null):
        view==='recipes'?get<Lot[]>('/inventory'):undefined,
      ['recipes','ai-recipes','prep','portions'].includes(view)?readProfile(signal,forceEnergy):undefined,
-     view==='inventory-history'?get<typeof history>('/inventory/history'):undefined,
+     view==='inventory-history'?get<typeof history>('/inventory/history?wholeOperations=true'):undefined,
      view==='prep'?get<typeof schedule>('/prep/schedule'):undefined,
    ]);
    if(signal.aborted||date!==requestedDate||revision!==contextRevision||!active)return;
@@ -1013,7 +1013,7 @@
    if(active&&isDailyView&&revision===contextRevision&&!mealDialog.open){
      // Some browsers do not focus a button when clicked. Establish the modal's return target.
      mealReturnFocus=trigger;
-      keyboardAddReturn=keyboardAdd && trigger ? {button:trigger,day:date,hash:location.hash}:null;
+      keyboardMealReturn=trigger && (keyboardAdd || (entry && document.activeElement===trigger)) ? {button:trigger,day:date,hash:location.hash}:null;
       keyboardMealDismissed=false;
      if (!source) trigger?.focus({preventScroll:true});
      mealDialog.showModal();
@@ -1049,12 +1049,12 @@
    editingEntry=null;
    confirmEntryDelete=false;
    returnToEntry=false;
-     const back=keyboardAddReturn;
+     const back=keyboardMealReturn;
     if(keyboardMealDismissed && back && active && isDailyView && date===back.day && location.hash===back.hash &&
-        back.button.isConnected && document.activeElement===back.button && back.button.matches(':focus-visible')){
-      back.button.dispatchEvent(new CustomEvent('nutrition:keyboard-add-return',{bubbles:true}));
+        back.button.isConnected && document.activeElement===back.button && back.button.matches(':focus-visible, .entry')){
+      back.button.dispatchEvent(new CustomEvent('nutrition:keyboard-meal-return',{bubbles:true}));
     }
-    keyboardAddReturn=null;
+    keyboardMealReturn=null;
     keyboardMealDismissed=false;
   mealReturnFocus=undefined;
  }
@@ -1065,7 +1065,7 @@
    void tick().then(()=>cancelEntryDeleteButton?.focus({preventScroll:true}));
  }
  function cancelEntryDelete(){
-   if(!returnToEntry){mealDialog.close();return}
+   if(!returnToEntry){keyboardMealDismissed=true;mealDialog.close();return}
    confirmEntryDelete=false;
    logError='';
    void tick().then(()=>entryDeleteTrigger?.focus({preventScroll:true}));
@@ -1679,10 +1679,11 @@
   {#each historyGroups as group (group[0].operation_id)}
    {@const first=group[0]}
    <div class="nutrition-row stock-change">
-    <div>
+    <div id={'stock-change-'+first.operation_id}>
      <time datetime={first.created_at}>{changeDate.format(new Date(first.created_at))}</time>
      {#each group as change (change.id)}
-      <div>{changeLabel(change)} · <strong>{change.delta>0?'+':''}{fmt(change.delta/1000,3)}</strong></div>
+      <div>{changeLabel(change)} · {change.name} · <strong>{change.delta>0?'+':''}{fmt(change.delta/1000,3)} {change.unit==='piece'?'kom':change.unit==='portion'?'porcija':change.unit}</strong>
+       · {locationLabels[change.location]??change.location}</div>
      {/each}
     </div>
     {#if first.reversed_by}
@@ -1690,7 +1691,7 @@
     {:else if ['create-plan','consume-plan','photo_log','meal_text_log'].includes(first.operation_type)}
      <small>Uredi u dnevniku</small>
     {:else if first.operation_type!=='reverse' && first.operation_type!=='usda_food_create' && group.every(row=>row.event_date)}
-     <button class="btn" disabled={busy||loading} onclick={()=>action(()=>api(`/operations/${first.operation_id}/reverse`,'POST'))}>Poništi operaciju</button>
+     <button class="btn" aria-describedby={'stock-change-'+first.operation_id} disabled={busy||loading} onclick={()=>action(()=>api(`/operations/${first.operation_id}/reverse`,'POST'))}>Poništi operaciju</button>
     {/if}
    </div>
   {:else}

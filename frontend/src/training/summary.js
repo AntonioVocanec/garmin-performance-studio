@@ -1,4 +1,4 @@
-import { icon, fmt, weekday, num, signed, esc, time, download } from './ui.js'
+import { icon, fmt, weekday, num, kmNumber, signed, esc, time, download } from './ui.js'
 import { plot, initPlots, choosePlotIndex } from './plots.js'
 import { createChartDateSteps } from './chartDateSteps.js'
 import { renderProgress } from './progress.js'
@@ -85,7 +85,7 @@ function indicators(rows=[],phase='ready') {
   const change=priorKm>0&&km!=null?signed((km/priorKm-1)*100,1):null
   const stat=(classes,label,value,decimals,unit,link)=>'<div class="ps-indicator '+classes+'"><span>'+label+'</span>'+
     '<div class="load-summary-week-value"><span class="load-summary-week-size" aria-hidden="true">9.999'+(decimals?',9':'')+(unit?' <small>'+unit+'</small>':'')+'</span>'+
-    '<strong>'+num(value,decimals)+(unit&&value!=null?' <small>'+unit+'</small>':'')+'</strong></div>'+
+    '<strong>'+(unit==='km'?esc(kmNumber(value,decimals)):num(value,decimals))+(unit&&value!=null?' <small>'+unit+'</small>':'')+'</strong></div>'+
     (link&&phase==='ready'?'<a class="load-summary-sr-only" href="'+link+'">Detalji: '+label+'</a>':'')+'</div>'
   const note=phase==='loading'?'Ucitavam tjedne pokazatelje.':phase==='error'?'Tjedni pokazatelji nisu dostupni bez provjerene arhive.':
     (change?'<b>'+change+' kilometara</b> prema prethodnih sedam dana. ':km==null?
@@ -132,13 +132,13 @@ function graph({rows, mode, count, date}) {
       <div>${legend}</div><span>${range(period.map(r => r.date))}</span>
     </div>
     ${plot({id:'ps-history',labels:period.map(r => dayTitle(r.date)),axisLabels:period.map(r => fmt(r.date)),
-      series,kind:garmin?'line':'bar', digits:km?2:0, unit:km?'km':'',height:218,avoidAxisLabelOverlap:true,
+      series,kind:garmin?'line':'bar', format:km?v=>kmNumber(v,2):undefined, unit:km?'km':'',height:218,avoidAxisLabelOverlap:true,
       notifySelection:true,retainSelection:true,tapSelection:true,selectedIndex:selectedAt<0?period.length-1:selectedAt})}
     <div data-ps-history-steps></div>
     <p>${mode.note}</p><p class="ps-history-coverage" role="status">${sourceCoverage}. Dani bez potvrđenog mjerenja ostaju prazni.</p>
     <details class="ps-measures"><summary>Tablica mjerenja</summary><div tabindex="0" role="region" aria-label="Dnevne vrijednosti">
       <table><thead><tr><th>Datum</th>${mode.columns.map(([,label])=>`<th>${label}</th>`).join('')}</tr></thead>
-      <tbody>${period.slice().reverse().map(r=>`<tr><th>${fmt(r.date)}</th>${mode.columns.map(([k])=>`<td>${num(r[k],km?2:0)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+      <tbody>${period.slice().reverse().map(r=>`<tr><th>${fmt(r.date)}</th>${mode.columns.map(([k])=>`<td>${km?esc(kmNumber(r[k],2)):num(r[k])}</td>`).join('')}</tr>`).join('')}</tbody></table>
     </div></details>`
 }
 
@@ -158,7 +158,7 @@ function wireGraphDates(root,state,slot) {
     if(!row)return
     index=i;state.date=row.date;slot.dataset.loadTrendDate=row.date
     const detail=state.mode.columns.map(([key,label])=>row[key]==null?label+': nema očitanja':
-      label+': '+num(row[key],state.mode.key==='km'?1:0)+(state.mode.key==='km'?' km':'')).join(' · ')
+      label+': '+(state.mode.key==='km'?kmNumber(row[key],2)+' km':num(row[key]))).join(' · ')
     steps.set({day:row.date,detail,previous:i>0,next:i<period.length-1})
   }
   chart?.addEventListener('plot:select',event=>select(event.detail))
@@ -227,7 +227,7 @@ function recentActivity(item) {
     <span class="ps-symbol">${icon(glyph,22)}</span>
     <span class="ps-grow"><b>${esc(item.name || item.type || 'Aktivnost')}</b>
       <small>${sub.filter(Boolean).join(' · ')}</small></span>
-    <span class="ps-values">${value(item.distanceMeters) != null ? `<b>${num(item.distanceMeters/1000,2)} km</b>` : ''}
+    <span class="ps-values">${value(item.distanceMeters) != null ? `<b>${esc(kmNumber(item.distanceMeters/1000,2))} km</b>` : ''}
       ${value(item.trainingLoad) != null ? `<small>Load ${num(item.trainingLoad)}</small>` : ''}</span>
     ${action ? icon('right',16) : ''}
   </${action ? 'a' : 'div'}>`
