@@ -1,8 +1,10 @@
 import type {Page} from '@playwright/test';
 
-export async function mockCamera(page:Page){
+export async function mockCamera(page:Page, permission?:Promise<void>){
+ if(permission)await page.exposeFunction('allowCamera',()=>permission);
  await page.addInitScript(()=>{
   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async () => {
+   await (window as Window & {allowCamera?:()=>Promise<void>}).allowCamera?.();
    const canvas=document.createElement('canvas');
    canvas.width=160;canvas.height=120;
    const context=canvas.getContext('2d')!;

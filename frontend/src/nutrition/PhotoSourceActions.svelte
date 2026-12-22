@@ -100,8 +100,12 @@
    <dialog class="panel nutrition-dialog camera-preview" aria-label="Kamera" bind:this={dialog} onclose={reset}>
     <h3>Kamera</h3>
     {#if preview}<img src={preview} alt="Pregled snimke"/>
-    {:else}<video bind:this={video} playsinline muted aria-label="Pregled kamere" onloadeddata={()=>ready=true}></video>{/if}
-    {#if busy&&!ready&&!preview}<p role="status">Pripremam kameru…</p>{/if}
+    {:else}
+     <div class="camera-frame">
+      <video bind:this={video} playsinline muted aria-label="Pregled kamere" onloadeddata={()=>ready=true}></video>
+      {#if busy&&!ready}<p role="status">Pripremam kameru…</p>{/if}
+     </div>
+    {/if}
     <div class="photo-source-actions">
      {#if preview}
        <button class="btn nutrition-primary" type="button" onclick={confirm}>Koristi fotografiju</button>
@@ -120,5 +124,8 @@
  .photo-source-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
  .photo-source-actions button{min-height:44px}
  .camera-preview{width:min(calc(100% - 24px),32rem)}
+ .camera-frame{position:relative}
+ .camera-frame p{position:absolute;inset:0;display:grid;place-items:center;margin:0}
+ video{aspect-ratio:4/3}
  video,img{display:block;width:100%;max-height:55dvh;object-fit:contain;background:var(--bg);border-radius:8px;margin-block:8px}
 </style>

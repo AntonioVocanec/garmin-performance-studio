@@ -4134,7 +4134,9 @@ def _activity_pages(target, since, read_page):
 def training_sport_group(item: dict[str, object]) -> tuple[str, str]:
     kind = str(item.get("type") or "").casefold().replace("-", "_")
     name = str(item.get("name") or "").casefold()
-    if item.get("isSauna") or "sauna" in name:
+    # Legacy flags also match a substring in a recorded run title.
+    run_title = item.get("isRun") is True and "sauna" in name and name.strip() != "sauna" and kind != "sauna"
+    if not run_title and (item.get("isSauna") or "sauna" in name):
         return "sauna", "Sauna"
     groups = {
         "running": ("running", "Trčanje"), "trail_running": ("running", "Trčanje"),

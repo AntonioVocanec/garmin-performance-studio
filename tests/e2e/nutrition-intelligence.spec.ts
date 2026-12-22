@@ -153,7 +153,7 @@ test('NI: stale responses, missing stock, changed recipe version and closed sect
  await expect(page.locator('.recipe-card-name').first()).toContainText(recipe.name);
  expect(errors).toEqual([]);
 });
-test('NI: QA serving travels from stored recipe to one confirmed diary entry with exact inventory change',async({page,request})=>{
+for(const gesture of ['click','Enter']) test('NI: QA serving travels from stored recipe to one confirmed diary entry with exact inventory change · '+gesture,async({page,request})=>{
  const suffix=crypto.randomUUID();
  const post=async(path:string,data:object)=>{
   const res=await request.post('/api/nutrition'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
@@ -181,7 +181,12 @@ test('NI: QA serving travels from stored recipe to one confirmed diary entry wit
  await panel.locator('#qty').fill('1');
  await panel.getByRole('button',{name:'Povećaj porciju'}).click();
  await expect(panel.locator('#parts summary').filter({hasText:'potvrđeno 1/1'})).toBeVisible();
- await panel.getByRole('link',{name:/Pregledaj unos/}).click();
+ const link=panel.getByRole('link',{name:/Pregledaj unos/});
+ if(gesture==='Enter'){
+  await link.focus();
+  await expect(link).toBeFocused();
+  await page.keyboard.press('Enter');
+ }else await link.click();
  await expect(page.getByRole('dialog').getByLabel('Količina · porcija')).toHaveValue('1.25');
  expect(await inventory()).toBe(500);
  expect((await get('/diary?date='+selected)).entries).toHaveLength(before);

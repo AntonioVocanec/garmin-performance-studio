@@ -40,6 +40,13 @@ def training_log(db, day, snapshot=None, *, calendar_goal_start=False):
     history.update((row["date"], row) for row in _measured_load(snapshot, day))
     result = dict(ok=True, date=str(day), activities=activities, coverage=coverage,
                   history=[history[key] for key in sorted(history)])
+    # The searchable list also includes older days. Keep analytics on the original window.
+    oldest = db.execute("SELECT MIN(activity_date) FROM activities").fetchone()[0]
+    if oldest and oldest < str(start):
+        older = [{key: item.get(key) for key in _FIELDS}
+                 for item in read_activities(db, oldest, start - timedelta(days=1))]
+        result["olderActivities"] = sorted(older, key=lambda a: (a["date"], a["startedAt"] or "", str(a["id"])),
+                                           reverse=True)
     # Keep every rolling-series field on its original 365-day window. Only annual
     # goals need one extra calendar day, only on day 366 of a leap year.
     jan1 = day.replace(month=1, day=1)

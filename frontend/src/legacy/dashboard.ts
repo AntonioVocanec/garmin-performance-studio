@@ -20,6 +20,7 @@ import {mountOverview} from '../overview/mount';
 import {series as economySeries} from '../economy/model';
 import {economyProfile} from '../economy/profile';
 import {renderWeeklyHeartRateZones} from '../training/weeklyHeartRateZones';
+import {activitySport} from '../training/progress.js';
 import {TIMELINE_WINDOWS, timelineWindow} from '../training/performanceTimeline';
 import '../training/chartDateSteps.css';
 import {category as trainingStatusCategory} from '../training/statusHistory'
@@ -1358,8 +1359,11 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(!watchPinned||watchChip.contains(event.target)||watchExplanation.contains(event.target))return;
     watchPinned=false;watchDismissed=true;showWatchExplanation();
   },true);
+  // A legacy sauna flag can come from the title of a recorded run.
+  const runWithSaunaInTitle=activity=>activity.isRun===true&&/sauna/i.test(activity.name)&&activitySport(activity)==="run";
+  const saunaActivity=activity=>!runWithSaunaInTitle(activity)&&(Boolean(activity.isSauna)||/sauna/i.test(String(activity.name||"")+" "+String(activity.type||"")));
   const renderActivityCard=(activity={},detail={},message=null,loading=false)=>{
-    const isSauna=Boolean(activity.isSauna)||/sauna/i.test(String(activity.name||"")+" "+String(activity.type||"")),isRun=!isSauna&&Boolean(activity.isRun),distance=[detail.distanceMeters,activity.distanceMeters].map(Number).find(value=>Number.isFinite(value)&&value>0),durationSeconds=[detail.durationSeconds,activity.durationSeconds].map(Number).find(value=>Number.isFinite(value)&&value>0),averageHeartRate=detail.averageHeartRate??activity.avgHeartRate,maxHeartRate=detail.maxHeartRate??activity.maxHeartRate,calories=detail.calories??activity.calories,trainingLoad=detail.trainingLoad??activity.trainingLoad,ascent=detail.elevationGain??activity.elevationGain,paceSeconds=activity.paceSecondsPerKm??(distance&&durationSeconds?durationSeconds*1000/distance:null),effect=detail.aerobicTrainingEffect??activity.trainingEffect;
+    const isSauna=saunaActivity(activity),isRun=!isSauna&&Boolean(activity.isRun),distance=[detail.distanceMeters,activity.distanceMeters].map(Number).find(value=>Number.isFinite(value)&&value>0),durationSeconds=[detail.durationSeconds,activity.durationSeconds].map(Number).find(value=>Number.isFinite(value)&&value>0),averageHeartRate=detail.averageHeartRate??activity.avgHeartRate,maxHeartRate=detail.maxHeartRate??activity.maxHeartRate,calories=detail.calories??activity.calories,trainingLoad=detail.trainingLoad??activity.trainingLoad,ascent=detail.elevationGain??activity.elevationGain,paceSeconds=activity.paceSecondsPerKm??(distance&&durationSeconds?durationSeconds*1000/distance:null),effect=detail.aerobicTrainingEffect??activity.trainingEffect;
     const kind=isSauna?`<span class="activity-kind sauna">🧖 SAUNA</span>`:isRun?`<span class="activity-kind run">🏃 TRČANJE</span>`:`<span class="activity-kind">${escapeHtml(humanType(activity.type))}</span>`;
     const aerobicEffect=detail.aerobicTrainingEffect??activity.trainingEffect;
     const extras=[aerobicEffect!=null?`Aerobic TE ${num(aerobicEffect,1)}`:"",detail.anaerobicTrainingEffect!=null?`Anaerobic TE ${num(detail.anaerobicTrainingEffect,1)}`:""].filter(Boolean);
@@ -1475,7 +1479,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     if(activitySource?.ok===false){host.innerHTML=`<div class="quiet activity-source-message">Garminova povijest aktivnosti nije dostupna.${activitySource.message?` ${escapeHtml(activitySource.message)}`:""}</div>`;return;}
     const activityNote=activitySource?.partial?'<div class="quiet activity-source-message">Prikazani su dostupni zapisi; Garminova povijest je djelomična.</div>':"";
     host.innerHTML=activities.length?activityNote+activities.map(activity=>{
-      const isSauna=Boolean(activity.isSauna)||/sauna/i.test(String(activity.name||"")+" "+String(activity.type||"")),isRun=!isSauna&&Boolean(activity.isRun),id=String(activity.id??""),dateText=fmtIsoDay(String(activity.date||"").slice(0,10)),name=String(activity.name||humanType(activity.type)),durationText=duration(activity.durationSeconds,true),distance=Number(activity.distanceMeters),meta=[!isSauna&&distance>0?`${num(distance/1000,2)} km`:"",isRun&&activity.paceSecondsPerKm!=null?pace(activity.paceSecondsPerKm):"",durationText!=="—"?durationText:"",activity.avgHeartRate!=null?`HR ${num(activity.avgHeartRate)} bpm`:"",activity.trainingLoad!=null?`Load ${num(activity.trainingLoad,0)}`:""].filter(Boolean).join(" · "),kind=isSauna?'<span class="activity-kind sauna">🧖 SAUNA</span>':isRun?'<span class="activity-kind run">🏃 RUN</span>':`<span class="activity-kind">${escapeHtml(humanType(activity.type))}</span>`;
+      const isSauna=saunaActivity(activity),isRun=!isSauna&&Boolean(activity.isRun),id=String(activity.id??""),dateText=fmtIsoDay(String(activity.date||"").slice(0,10)),name=String(activity.name||humanType(activity.type)),durationText=duration(activity.durationSeconds,true),distance=Number(activity.distanceMeters),meta=[!isSauna&&distance>0?`${num(distance/1000,2)} km`:"",isRun&&activity.paceSecondsPerKm!=null?pace(activity.paceSecondsPerKm):"",durationText!=="—"?durationText:"",activity.avgHeartRate!=null?`HR ${num(activity.avgHeartRate)} bpm`:"",activity.trainingLoad!=null?`Load ${num(activity.trainingLoad,0)}`:""].filter(Boolean).join(" · "),kind=isSauna?'<span class="activity-kind sauna">🧖 SAUNA</span>':isRun?'<span class="activity-kind run">🏃 RUN</span>':`<span class="activity-kind">${escapeHtml(humanType(activity.type))}</span>`;
       return`<button type="button" class="activity-select" data-activity-id="${escapeHtml(id)}" aria-pressed="${id===String(selectedId)}" aria-label="Odaberi ${escapeHtml(name)} · ${escapeHtml(dateText)}"${id?"":" disabled"}><span class="activity-select-date">${escapeHtml(dateText)}</span><span class="activity-select-copy"><span class="activity-select-title">${kind}${escapeHtml(name)}</span><span class="activity-select-meta">${escapeHtml(meta||humanType(activity.type))}</span></span><span class="activity-select-arrow" aria-hidden="true">›</span></button>`;
     }).join(""):`${activityNote}<div class="quiet">${activitySource?.partial?"Nema aktivnosti među dostupnim zapisima; povijest je djelomična.":"Nema zabilježenih aktivnosti u dostupnoj povijesti."}</div>`;
   };
@@ -1655,7 +1659,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     });
     const activityAnnotations=Array.from(byDate,([date,items])=>({
       id:`activity:${date}:${items.map(item=>item.id).join(",")}`,date,kind:"activity",
-      title:items.length===1?`${items[0].item.isSauna?"Sauna":items[0].item.isRun?"Trčanje":"Aktivnost"} · ${items[0].name}`:`${items.length} Garmin aktivnosti`,
+      title:items.length===1?`${items[0].item.isSauna&&!runWithSaunaInTitle(items[0].item)?"Sauna":items[0].item.isRun?"Trčanje":"Aktivnost"} · ${items[0].name}`:`${items.length} Garmin aktivnosti`,
       detail:items.map(item=>`${item.name}${item.detail?` · ${item.detail}`:""}`).join("; "),activityIds:items.map(item=>item.id),
     }));
     const eventLabels={sauna:"Sauna",illness:"Bolest",travel:"Putovanje",alcohol:"Alkohol",caffeine:"Kofein",stress:"Stres",physical_load:"Fizičko opterećenje",recovery:"Oporavak",other:"Ostalo"};

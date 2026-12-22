@@ -67,13 +67,16 @@
     if(saving||!loaded||!observation.valid)return;
     saving=true;
     const snap=observe(s,h.bodyBattery,false,ack?changed.map(p=>p.key):[],minutesAsleep,h.hrvLastNight);
-    const id=scope;
+    const id=scope,key=slot,reset=$vaultReset;
+    const current=()=>scope===id&&slot===key&&$vaultReset===reset;
     try{
-      if(local)token=await persist(id,slot,snap.current,token);
-      if(scope!==id)return;
+      const next=local?await persist(id,key,snap.current,token):null;
+      if(!current())return;
+      token=next;
       restoreSnapshot(snap.key,snap.current);revision++;
       storageMessage=ack?'Promjene su označene kao pregledane.':'';
     }catch{
+      if(!current())return;
       local=false;
       restoreSnapshot(snap.key,snap.current);revision++;
       storageMessage='Druga kartica ili ograničenje pohrane spriječili su spremanje. Promjene vrijede u ovoj sesiji.';
@@ -216,7 +219,6 @@
         </button>
       {/each}
     {/if}
-    <ArchiveStatus {s}/>
     <RhythmReview {scope} {day} mode={moment.key} ready={!s.payload.continuation&&!s.payload.continuationDeferred&&$calendar.date===day&&!$calendar.loading.length&&!$calendar.failed.length&&!!headerDay($calendar)}/>
     <h3>Privatnost na ovom uređaju</h3>
     <p>{local?'Pregledane promjene čuvaju se šifrirano do 14 dana u ovom pregledniku.':'Promjene se prate unutar ove sesije.'} Tijek dana čuva šifrirane uzorke Body Batteryja za usporedbu s prethodnih 28 dana na ovom uređaju. Brisanje uklanja lokalne skice, usporedbe, uzorke energije i evidenciju ritma na ovoj adresi. Spremljeni dnevnik ostaje u aplikaciji.</p>
@@ -227,6 +229,7 @@
       <button class="v1-link" onclick={()=>confirmClear=true}>Obriši lokalne skice i usporedbe</button>
     {/if}
     {#if storageMessage}<p role="status">{storageMessage}</p>{/if}
+    <ArchiveStatus {s}/>
     <p>Plan dolazi iz Runne, a mjerenja i aktivnosti iz Garmina. Vrijeme dohvata označava posljednji uspješan dohvat među izvorima. Pojedini uzorci mogu biti stariji.</p>
   </div>
 </dialog>

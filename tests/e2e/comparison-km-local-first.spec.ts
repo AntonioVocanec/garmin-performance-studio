@@ -19,7 +19,16 @@ test('local comparison never silently asks for detail '+width+' '+outdoor,async(
   await page.route('**/api/analytics/run-archive',r=>{writes++;return r.abort()})
   await page.route(/\/api\/analytics\/(run-halves|run-route-match)\?/u,r=>{optional++;return r.abort()})
   await page.goto('/#running-comparison')
-  for(const run of runs)await page.locator('#compare-run-'+run.id).check()
+  for(const run of runs){
+    const checkbox=page.locator('#compare-run-'+run.id)
+    if(width===320 && outdoor && run===runs[0]){
+      // No automatic scrolling or alignment retries before the first press.
+      await expect(checkbox).toBeVisible()
+      const box=(await checkbox.boundingBox())!
+      await page.mouse.click(box.x+box.width/2,box.y+box.height/2,{delay:120})
+      await expect(checkbox).toBeChecked()
+    }else await checkbox.check()
+  }
   await page.getByRole('button',{name:/^Usporedi tr[cč]anja$/}).click()
   const panel=page.getByRole('region',{name:'Splitovi i struktura'})
   if(outdoor){

@@ -720,7 +720,8 @@ export function initializeDashboardViews(): void {
       return Math.max(0, visibleTarget.getBoundingClientRect().top - scrollRoot.getBoundingClientRect().top + scrollRoot.scrollTop - offset);
     };
     let top = destination();
-    scrollRoot.scrollTo({top, behavior:scrollBehavior()});
+    // On entry the comparison checkboxes can already be under the pointer.
+    scrollRoot.scrollTo({top, behavior:target.id === "running-comparison" ? "instant" : scrollBehavior()});
     const panel = panels.get(activeView);
     const hash = location.hash;
     if (!panel || !panel.contains(target) || !target.id || (!followSection && hash !== '#' + target.id)) return;
@@ -1093,7 +1094,11 @@ export function initializeDashboardViews(): void {
     // a focused link is still an unmodified primary activation.
     if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.defaultPrevented || !(event.target instanceof Element)) return;
-    const anchor = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
+    // Planner links cross a shadow boundary. Navigate before the next frame opens the meal dialog.
+    const anchor = event.target.closest<HTMLAnchorElement>('a[href^="#"]') ??
+      (event.target.closest("#nutrition-intelligence") ? event.composedPath().find(
+        (node): node is HTMLAnchorElement => node instanceof HTMLAnchorElement && node.getAttribute("href") === "#nutrition-diary"
+      ) : undefined);
     if (!anchor) return;
     const rawId = decodeURIComponent(anchor.hash.slice(1));
     const targetId = rawId === "nutrition-training-context" ? "run-analysis" : currentTarget(rawId);

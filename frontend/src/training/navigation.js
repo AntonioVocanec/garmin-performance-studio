@@ -16,6 +16,73 @@ import {analytics, dashboardSnapshot, shift} from '../lib/analyticsApi'
 import {zagrebToday} from '../lib/api'
 import {getOverviewWeek} from '../overview/weekApi'
 
+function measurementLink(a){
+  return '<details class="ps-measured"><summary aria-label="Lokalna mjerenja · '+esc(a.name)+' · '+esc(a.date)+'">Lokalna mjerenja</summary><div></div></details>'
+}
+
+function measurements(a,data){
+  const labels={
+    avgHeartRate:'Prosječan puls (bpm)',maxHeartRate:'Najviši puls (bpm)',calories:'Energija (kcal)',
+    distanceMeters:'Udaljenost (m)',durationSeconds:'Trajanje (s)',elapsedSeconds:'Proteklo (s)',
+    watchRpe:'Napor sa sata',watchFeel:'Osjećaj sa sata',avgSpeedMps:'Prosječna brzina (m/s)',
+    maxSpeedMps:'Najveća brzina (m/s)',elevationGain:'Uspon (m)',elevationLoss:'Spust (m)',
+    cadenceRpm:'Kadenca (okr/min)',maxCadenceRpm:'Najviša kadenca (okr/min)',maxPower:'Najveća snaga (W)',
+    km:'Km',elapsed:'Vrijeme (s)',pace:'Tempo (/km)',moving:'U kretanju (/km)',stopped:'Stajanje (s)',
+    ascent:'Uspon (m)',head:'Čeoni vjetar',pulse:'Puls (bpm)',power:'Snaga (W)',cadence:'Kadenca (kor/min)',
+    strideLength:'Korak (m)',groundContactTime:'Kontakt s tlom (ms)',coverage:'Pokrivenost',pulseCoverage:'Pokrivenost pulsa',
+    fromSeconds:'Od (s)',distance:'Udaljenost (m)',speed:'Brzina (m/s)',heartRate:'Puls (bpm)',altitude:'Visina (m)',
+    setNumber:'Serija',type:'Vrsta',exercises:'Vježba',weightKg:'Teret (kg)',repetitions:'Ponavljanja',trainingLoad:'Opterećenje'
+  }
+  const value=(k,v)=>{
+    if(v==null)return '—'
+    if((k==='pace'||k==='moving')&&Number.isFinite(v))return Math.floor(Math.round(v)/60)+':'+String(Math.round(v)%60).padStart(2,'0')
+    if(typeof v==='number')return v.toLocaleString('hr-HR',{maximumFractionDigits:3})
+    return esc(v)
+  }
+  function table(title,rows,keys){
+    if(!rows?.length)return ''
+    const used=keys.filter(k=>rows.some(r=>r[k]!=null))
+    return '<div class="ps-records" tabindex="0" role="region" aria-label="'+esc(title)+'"><table><caption>'+esc(title)+'</caption><thead><tr>'+
+      used.map(k=>'<th scope="col">'+labels[k]+'</th>').join('')+'</tr></thead><tbody>'+
+      rows.map(r=>'<tr>'+used.map(k=>'<td>'+value(k,r[k])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
+  }
+  const summary={distanceMeters:a.distanceMeters,durationSeconds:a.durationSeconds,avgHeartRate:a.avgHeartRate,
+    trainingLoad:a.trainingLoad,elevationGain:a.elevationGain,...data.summary}
+  const fields=Object.entries(summary).filter(([k,v])=>v!=null&&Object.hasOwn(labels,k))
+  const sets=data.sets?.recordedSets.map(s=>({...s,type:({ACTIVE:'Rad',REST:'Odmor'})[s.type]||s.type,
+    exercises:s.exercises?.map(e=>[e.category,e.name].filter(Boolean).join(' · ').replaceAll('_',' ')).join(', ')}))
+  const samples=data.track?.bins.map(b=>({fromSeconds:b.fromSeconds,...Object.fromEntries(
+    Object.entries(b.metrics).map(([k,m])=>[k,value(k,m.v)+' ('+m.n+')']))}))
+  return (fields.length?'<dl>'+fields.map(([k,v])=>'<div><dt>'+labels[k]+'</dt><dd>'+value(k,v)+'</dd></div>').join('')+'</dl>':'')+
+    table('Kilometri',data.km,['km','pace','pulse','cadence','strideLength','power','groundContactTime','ascent','elapsed','moving','stopped','coverage','pulseCoverage','head'])+
+    table('Serije',sets,['setNumber','type','exercises','durationSeconds','repetitions','weightKg'])+
+    (data.sets?.unparsedSets?'<p>Neobrađene serije · '+esc(data.sets.unparsedSets)+'</p>':'')+
+    table('Mjerenja svakih 15 s · broj uzoraka u zagradi',samples,['fromSeconds','heartRate','distance','speed','power','cadenceRpm','cadence','altitude'])+
+    (samples?.length?'<p>Vrijeme od '+(data.track.startAnchor==='first-recorded-sample'?'prvog uzorka':'početka aktivnosti')+'. Udaljenost prikazuje posljednju vrijednost, ostala mjerenja prosjek intervala.</p>':'')+
+    (!samples?.length&&!sets?.length&&!data.km?.length?'<p>Nema dodatnih izmjerenih dionica ili serija u lokalnoj arhivi.</p>':'')
+}
+
+function bindMeasurements(root,items){
+  root.querySelectorAll('.ps-measured').forEach((panel,index)=>{
+    const a=items[index],body=panel.lastElementChild
+    let busy=false,loaded=false
+    panel.ontoggle=async()=>{
+      if(!panel.open||busy||loaded)return
+      busy=true
+      body.textContent='Učitavam mjerenja…'
+      try{
+        const res=await fetch('/api/activities/'+encodeURIComponent(a.id)+'/archive',{cache:'no-store'})
+        if(!res.ok)throw Error()
+        const data=await res.json()
+        if(!data.ok||data.id!==String(a.id)||data.date!==a.date)throw Error()
+        body.innerHTML=measurements(a,data)
+        loaded=true
+      }catch{body.textContent='Mjerenja nisu dostupna. Zatvori i ponovno otvori za novi pokušaj.'}
+      finally{busy=false}
+    }
+  })
+}
+
 const $ = id => document.getElementById(id)
 const tools = {
   'training-load':['activity','Trening'],
@@ -271,19 +338,19 @@ function agenda(){
 function list(locate=false){
   if(!ctx)return
   const host=$('ps-archive')
-  const available=ctx.activities.length>0
+  const available=ctx.archiveRows.length>0
   $('activity-details').classList.toggle('has-log',available)
   host.hidden=!available
   if(!available)return
   const text=host.querySelector('input').value.toLocaleLowerCase('hr').trim()
   const kind=host.querySelector('select').value
-  const items=ctx.activities.filter(a=>(!kind||kind===archiveActivityKind(a))&&
+  const items=ctx.archiveRows.filter(a=>(!kind||kind===archiveActivityKind(a))&&
     [a.name,a.type,a.date,fmt(a.date)].join(' ').toLocaleLowerCase('hr').includes(text))
   if(locate){
     const row=items.findIndex(a=>String(a.id)===String(activeId))
     if(row>=0)page=Math.floor(row/12)
-    else if((text||kind)&&ctx.activities.some(a=>String(a.id)===String(activeId))){
-      const selected=ctx.activities.find(a=>String(a.id)===String(activeId))
+    else if((text||kind)&&ctx.archiveRows.some(a=>String(a.id)===String(activeId))){
+      const selected=ctx.archiveRows.find(a=>String(a.id)===String(activeId))
       if(text&&![selected.name,selected.type,selected.date,fmt(selected.date)].join(' ').toLocaleLowerCase('hr').includes(text))host.querySelector('input').value=''
       if(kind&&kind!==archiveActivityKind(selected))host.querySelector('select').value=''
       return list(true)
@@ -294,7 +361,8 @@ function list(locate=false){
   $('ps-items').innerHTML=`<div class="ps-between"><span role="status">${items.length?`${from+1}–${Math.min(from+12,items.length)} od ${items.length}`:'Nema rezultata'}</span>
     <div class="ps-actions">${stepButton('page',-1,'Prethodne aktivnosti',!page)}${stepButton('page',1,'Sljedeće aktivnosti',from+12>=items.length)}
     <button data-export aria-label="Izvezi rezultate u CSV">${icon('download',16)}</button></div></div>
-    ${items.slice(from,from+12).map(a=>archiveActivityRow(a,String(activeId)===String(a.id))).join('')}`
+    ${items.slice(from,from+12).map(a=>archiveActivityRow(a,String(activeId)===String(a.id))+measurementLink(a)).join('')}`
+  bindMeasurements($('ps-items'),items.slice(from,from+12))
   $('ps-items').querySelector('[data-export]').onclick=()=>download('Aktivnosti-'+ctx.date,[['Datum','Naziv','Sport','Metri','Sekunde','Opterećenje','Prosječan puls'],...items.map(a=>[a.date,a.name,a.type,a.distanceMeters,a.durationSeconds,a.trainingLoad,a.avgHeartRate])])
 }
 function coverageStatus(state,payload){
@@ -408,7 +476,7 @@ async function update(payload){
     loadFocusPanel.history(payload.date,log)
     rememberEconomyRest(log,payload.date)
     const selectedWeek=schedule(selected,log)
-    ctx={...log,payload,windows,selectedWeek,schedule:selectedWeek}
+    ctx={...log,archiveRows:log.activities.concat(log.olderActivities||[]),payload,windows,selectedWeek,schedule:selectedWeek}
     renderSummary($('ps-summary'),ctx)
     renderSummaryGoals(ctx,payload.date,'ready')
     if(week)void openWeek(week)
@@ -564,7 +632,7 @@ document.addEventListener('click',e=>{
     $('ps-items').querySelector(`[data-ps-page="${d.psPage}"]:not(:disabled)`)?.focus({preventScroll:true})
   }
   if(d.psActivity&&ctx){
-    const detail=ctx.activities.find(a=>String(a.id)===d.psActivity)
+    const detail=ctx.archiveRows.find(a=>String(a.id)===d.psActivity)
     if(detail)queueMicrotask(()=>document.dispatchEvent(new CustomEvent('analytics:activity-select',{detail})))
   }
 },true)

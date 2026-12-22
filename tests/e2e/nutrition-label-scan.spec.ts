@@ -194,6 +194,34 @@ test('photo to catalog preserves prior entries and unread fields, rejects anothe
 
 test.describe('mobile camera in catalog',()=>{
   test.use({userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile'});
+  for(const [width,height] of [[360,640],[390,844],[430,932]]){
+    test('camera keeps Cancel under the pointer as video starts at '+width,async({page})=>{
+      await page.setViewportSize({width,height});
+      await mockDashboardApi(page);
+      let release!:()=>void;
+      await mockCamera(page,new Promise<void>(resolve=>release=resolve));
+      await page.goto('/#nutrition-catalog');
+      await page.getByRole('button',{name:'Dodaj iz fotografije deklaracije'}).click();
+      const modal=page.getByRole('dialog',{name:'Nova namirnica'});
+      await modal.getByRole('button',{name:'Fotografiraj',exact:true}).click();
+      if(!await page.evaluate(()=>!!navigator.mediaDevices?.getUserMedia)){
+        await expect(modal.getByRole('alert')).toContainText('odabrati sliku iz galerije');
+        return;
+      }
+      const camera=page.getByRole('dialog',{name:'Kamera',exact:true});
+      await expect(camera.getByRole('status')).toBeVisible();
+      const cancel=camera.getByRole('button',{name:'Odustani'});
+      await expect(cancel).toBeInViewport();
+      const box=(await cancel.boundingBox())!;
+      await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+      await page.mouse.down();
+      release();
+      await expect(camera.getByRole('button',{name:'Snimi fotografiju'})).toBeEnabled();
+      await page.mouse.up();
+      await expect(camera).toBeHidden();
+      await expect(modal).toBeVisible();
+    });
+  }
   test('cancel camera, capture and create food without a barcode',async({page,request,browserName})=>{
     await mockDashboardApi(page);
     await mockCamera(page);

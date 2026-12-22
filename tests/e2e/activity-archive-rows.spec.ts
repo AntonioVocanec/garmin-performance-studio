@@ -111,3 +111,34 @@ for(const width of [320,390,1366])test('archive rows preserve actual time/load, 
  await page.close()
 })
 
+
+test('old activity opens verified measurements without a new provider read',async({page})=>{
+ await stub(page)
+ const old={...examples[0],id:'999999',date:'2023-02-01',startedAt:'2023-02-01 11:10:00',name:'Stariji trening'}
+ await page.route('**/api/analytics/training-log?*',r=>r.fulfill({json:{ok:true,date:day,activities:[examples[0]],olderActivities:[old],coverage:{},history:[]}}))
+ let reads=0
+ await page.route('**/api/activities/999999/archive',r=>{
+   reads++
+   return r.fulfill({json:{ok:true,id:old.id,date:old.date,summary:{watchFeel:0,calories:127},km:[{km:1,pace:305,pulse:131}],
+   sets:{recordedSets:[{setNumber:1,type:'ACTIVE',repetitions:13,weightKg:7,exercises:[{name:'ROW'}]}]},
+   track:{bins:[{fromSeconds:15,metrics:{heartRate:{v:123,n:9},power:{v:0,n:2}}}]}}})
+ })
+ for(const width of [320,1366]){
+  await page.setViewportSize({width,height:844})
+  await page.goto('/#activity-details')
+  const root=page.locator('#ps-archive')
+  await root.getByRole('searchbox').fill('Stariji trening')
+  await expect(root.locator('.ps-archive-row')).toHaveCount(1)
+  await expect(root.locator('.ps-archive-row')).toHaveAttribute('data-ps-activity',old.id)
+  const panel=root.locator('.ps-measured')
+  if(!(await panel.evaluate(e=>e.hasAttribute('open'))))await panel.locator('summary').click()
+  for(const s of ['127','5:05','ROW','123 (9)','0 (2)'])await expect(panel).toContainText(s)
+  expect(await root.evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThanOrEqual(1)
+  await panel.locator('summary').click()
+  await panel.locator('summary').click()
+  await root.getByRole('searchbox').fill('')
+  await expect(root.locator('.ps-archive-row')).toHaveCount(2)
+ }
+ expect(reads).toBe(2)
+})
+

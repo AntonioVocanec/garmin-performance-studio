@@ -563,6 +563,29 @@ def get_training_log(day: date, request: Request, response: Response, calendarGo
     return {**data, **chronic_snapshot(day, core.iso_today())}
 
 
+@app.get("/api/activities/{activity_id}/archive", tags=["activities"])
+def archived_activity(activity_id: str, response: Response):
+    """Only locally verified measurements. Opening this view never contacts Garmin."""
+    from studio_analytics.run_archive import LocalRuns
+    response.headers["Cache-Control"] = "private, no-store"
+    if not activity_id.isascii() or not activity_id.isdigit() or len(activity_id) > 20:
+        raise HTTPException(400, "ID aktivnosti nije valjan.")
+    with core.archive_connection() as db:
+        item = db.execute("""SELECT a.activity_date, a.sport, a.distance_meters, a.duration_seconds,
+                             r.watch_rpe, r.watch_feel FROM activities a LEFT JOIN activity_reviews r
+                             ON r.activity_id=a.activity_id WHERE a.activity_id=?""", (activity_id,)).fetchone()
+    if not item:
+        raise HTTPException(404, "Aktivnost nije pronađena.")
+    row = dict(id=activity_id, date=item[0], type=item[1], distanceMeters=item[2], durationSeconds=item[3])
+    record = LocalRuns(core.ARCHIVE_PATH).read(row)
+    summary = dict(record.get("multisport", {}).get("summary", {}))
+    for key, value in (("watchRpe", item[4]), ("watchFeel", item[5])):
+        if value is not None:
+            summary[key] = value
+    return dict(ok=True, id=activity_id, date=item[0], summary=summary, km=record.get("km", []),
+                track=record.get("multisport", {}).get("track"), sets=record.get("multisport", {}).get("sets"))
+
+
 @app.get("/api/activities/{activity_id}/rpe", tags=["activities"])
 def get_activity_rpe(activity_id: str) -> dict[str, object]:
     if not activity_id.isascii() or not activity_id.isdigit() or len(activity_id) > 20:

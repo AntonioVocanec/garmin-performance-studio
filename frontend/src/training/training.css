@@ -140,6 +140,16 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 .ps-filters select{padding-inline:10px;background:#102630;border:1px solid var(--ps-line);border-radius:12px}
 #ps-archive{container:activity-archive / inline-size}
 #ps-items{font-size:14px;color:var(--ps-muted)}
+#ps-items .ps-measured{min-width:0;margin:0 6px 6px;color:var(--ps-muted);font-size:13px}
+#ps-items .ps-measured summary{cursor:pointer;padding:9px 0;color:#78dfcf;width:fit-content}
+#ps-items .ps-measured dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:6px 0 14px}
+#ps-items .ps-measured dd{font-size:16px;margin:3px 0;color:#edf6f6;font-weight:650}
+#ps-items .ps-records{overflow:auto;max-height:24rem;border:1px solid var(--ps-line);border-radius:10px;margin-bottom:8px}
+#ps-items .ps-records table{border-collapse:collapse;min-width:100%;font-variant-numeric:tabular-nums;color:#edf6f6}
+#ps-items .ps-records caption{text-align:left;padding:10px;font-weight:650}
+#ps-items .ps-records :is(th,td){padding:8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--ps-line)}
+#ps-items .ps-records th{position:sticky;top:0;background:#16323a}
+
 #ps-items .ps-archive-row{
   display:grid;grid-template-columns:40px minmax(0,1fr) max-content 16px;
   grid-template-areas:"symbol title values open";align-items:center;gap:6px 12px;

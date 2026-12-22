@@ -152,6 +152,25 @@ class TrainingPatternTests(unittest.TestCase):
         self.assertEqual(training["trainingLoadPrevious28dWeeklyAverage"], 10)
         self.assertEqual(training["trainingLoadVsPrevious28dRatio"], 7)
 
+    def test_running_title_with_sauna_keeps_its_sport_in_training_totals(self) -> None:
+        activities = [
+            core.normalize_activity_item({
+                "activityName": name, "activityType": {"typeKey": sport},
+                "startTimeLocal": "2026-10-31", "distanceInMeters": meters,
+            })
+            for name, sport, meters in [
+                ("Sauna Trail Run", "running", 5120),
+                (" Sauna ", "running", 0),
+                ("Sauna", "indoor_cardio", 0),
+            ]
+        ]
+        current = core.summarize_training_balance(activities, self.target)["current"]
+        sports = {row["key"]: row for row in current["sports"]}
+        self.assertEqual(sports["running"]["distanceKm"], 5.12)
+        self.assertEqual(sports["running"]["activityCount"], 1)
+        self.assertEqual(sports["sauna"]["activityCount"], 2)
+
+
     def test_training_balance_groups_sports_and_keeps_missing_metrics_unknown(self) -> None:
         activities = [
             {"date": "2026-10-25", "type": "running", "name": "Easy run", "isRun": True, "durationSeconds": 3600, "distanceMeters": 5000, "trainingLoad": 30},

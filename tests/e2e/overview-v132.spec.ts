@@ -218,3 +218,59 @@ test('V1.3.2 · check completed days, repair once, remember timing',async({page}
   await expect(page.locator('[data-archive-status]')).toContainText('90/90 dana');
   expect(config.repairs).toBe(1);
 });
+
+test('delayed coverage cannot move a pressed local deletion confirmation',async({page})=>{
+  const config=await prepare(page);
+  let release!:()=>void;
+  const gate=new Promise<void>(r=>release=r);
+  await page.route('**/api/analytics/overview-archive',async route=>{
+    await gate;
+    await route.fallback();
+  });
+  await page.setViewportSize({width:844,height:390});
+  await page.goto('/');
+  await page.locator('#v13-about').click();
+  await page.getByText('Obriši lokalne skice i usporedbe',{exact:true}).click();
+  const confirm=page.getByText('Potvrdi brisanje lokalnih podataka',{exact:true});
+  await confirm.scrollIntoViewIfNeeded();
+  await expect(page.locator('.about')).toContainText('Čekam provjeru arhive');
+  const box=(await confirm.boundingBox())!;
+  const point={x:box.x+box.width/2,y:box.y+box.height/2};
+  const hit=()=>confirm.evaluate((el,p)=>el.contains(document.elementFromPoint(p.x,p.y)),point);
+  expect(await hit()).toBe(true);
+  await page.mouse.move(point.x,point.y);
+  await page.mouse.down();
+  release();
+  await expect(page.locator('.about')).toContainText('Svi izvori provjereni');
+  const stillOverButton=await hit();
+  await page.mouse.up();
+  expect(stillOverButton).toBe(true);
+  await expect(page.locator('.about')).toContainText('uklonjene');
+  expect(config.repairs).toBe(0);
+});
+
+test('a late local comparison save cannot replace deletion feedback',async({page})=>{
+  await prepare(page);
+  await page.addInitScript(()=>{
+    const put=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(value,key){
+      const req=put.call(this,value,key);
+      const tx=this.transaction;
+      if(String(key).includes('/seen/')&&tx.oncomplete&&!(window as any).finishSeen){
+        const done=tx.oncomplete;
+        tx.oncomplete=e=>{(window as any).finishSeen=()=>done.call(tx,e)};
+      }
+      return req;
+    };
+  });
+  await page.goto('/');
+  await page.locator('#v13-about').click();
+  await page.waitForFunction(()=>!!(window as any).finishSeen);
+  await page.getByText('Obriši lokalne skice i usporedbe',{exact:true}).click();
+  await page.getByText('Potvrdi brisanje lokalnih podataka',{exact:true}).press('Enter');
+  const box=page.locator('.about');
+  await expect(box).toContainText('uklonjene');
+  await page.evaluate(()=>(window as any).finishSeen());
+  await expect(box.getByRole('button',{name:'Označi pregledano'})).toBeEnabled();
+  await expect(box).toContainText('uklonjene',{timeout:1500});
+});

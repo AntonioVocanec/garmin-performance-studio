@@ -40,5 +40,14 @@ for(const width of [390,1366])for(const [meters,short,label] of [[5120,'5,1','5,
   await chart.locator('[data-ps-series=load]').click()
   await expect(value).toContainText('21')
   await expect(page.locator('#date')).toHaveValue(day)
+  if(legacy){
+   await page.route('**/api/activities/1001*',r=>r.fulfill({json:{ok:true,activity:activities[0],detail:{},message:null}}))
+   await page.goto('/#training-load')
+   const link=summary.locator('.ps-latest [data-ps-activity="1001"]')
+   await link.press('Enter')
+   await expect(page.locator('#activity-name')).toHaveText(name)
+   await expect(page.locator('#activity-type')).toContainText('TRČANJE')
+   await expect(page.locator('#activity-grid')).toContainText('5,12 km')
+  }
  })
 }
