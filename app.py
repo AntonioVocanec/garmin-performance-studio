@@ -93,6 +93,14 @@ async def lifespan(_app: FastAPI):
         logger.info("SQLite backup completed: %s", path.name)
     except (OSError, sqlite3.Error):
         logger.exception("Startup SQLite backup failed")
+    from studio_analytics.activity_sync import ActivitySync
+    history = _analytics_router.run_history
+    try:
+        history.sync = await asyncio.to_thread(ActivitySync, history,
+            lambda: not (_app.state.hill.running or _app.state.readiness.running))
+    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
+        logger.warning("Activity sync unavailable, retained archive unchanged")
+        history.sync = None
     tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics()),
              asyncio.create_task(_analytics_router.run_history.serve()),
              asyncio.create_task(_app.state.readiness.serve()),
@@ -582,7 +590,9 @@ def archived_activity(activity_id: str, response: Response):
     for key, value in (("watchRpe", item[4]), ("watchFeel", item[5])):
         if value is not None:
             summary[key] = value
+    extra = record.get("multisport", {})
     return dict(ok=True, id=activity_id, date=item[0], summary=summary, km=record.get("km", []),
+                splits=extra.get("splits"), gear=extra.get("gear"), intervals=record.get("actualBlocks"),
                 track=record.get("multisport", {}).get("track"), sets=record.get("multisport", {}).get("sets"))
 
 

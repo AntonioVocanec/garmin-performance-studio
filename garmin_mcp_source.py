@@ -28,7 +28,7 @@ class GarminMcp:
 
     async def serve(self, executable: str, tokens: str, *, load_ratio=False, companion=None):
         self.loop = asyncio.get_running_loop()
-        allowed = "get_sleep_data,get_heart_rates,get_daily_steps,get_stress_data"
+        allowed = "get_sleep_data,get_heart_rates,get_daily_steps,get_stress_data,get_activity_exercise_sets"
         if load_ratio:
             allowed += ",get_studio_dated_load_ratio"
         command, args = (companion[0], ["-I", "-B", companion[1]]) if companion else (executable, [])

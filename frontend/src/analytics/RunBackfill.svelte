@@ -13,7 +13,10 @@
   focus:'latest'|'monitor'|'none';comparable:number;temperature:number;wind:number;pairCandidates:number;
   recovery:number;recoveryTotal:number;recoveryPending:number;next:keyof typeof nextTask|null;reason:keyof typeof reason|null;
  };
- type State={priorityPlan?:PriorityPlan;wind?:boolean;windUsed?:number;windLimit?:Limit;weatherDone?:number;bothDone?:number;windDone?:number;windTotal?:number;windDeferred?:number;windPending?:number;coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
+ type ActivitySync={enabled:boolean;running:boolean;total:number;done:number;measured:number;partial:number;limit:number;used:number;checked?:number;updated?:number;reason?:string};
+ const reasons:Record<string,string>={budget:'Dnevni limit dosegnut',limited:'Garmin je ograničio dohvat',account:'Provjeri Garmin račun i prijavu',offline:'Privremeno odgođeno',catalogue:'Čekam provjeren popis aktivnosti'};
+ const stamp=(seconds?:number)=>seconds?new Date(seconds*1000).toLocaleString('hr-HR'):'—';
+ type State={activitySync?:ActivitySync;priorityPlan?:PriorityPlan;wind?:boolean;windUsed?:number;windLimit?:Limit;weatherDone?:number;bothDone?:number;windDone?:number;windTotal?:number;windDeferred?:number;windPending?:number;coverage?:Record<string,number>;automatic?:boolean;priority?:boolean;eta?:number|null;enabled:boolean;running:boolean;wait:number;days:number;total:number;done:number;partial:number;deferred:number;limited:boolean;failures:number};
  let current=$state<State|null>(null),span=$state(90),busy=$state(false),failed=$state(false);
  let dailyLimit=$state<Limit>(12),weatherError=$state(false);
  let details:HTMLDetailsElement;
@@ -54,12 +57,12 @@
      focusArchive(target);
    }));
  }
- async function sync(action?:'start'|'pause'|'retry'|'auto'|'wind'|'limit'){
+ async function sync(action?:'start'|'pause'|'retry'|'auto'|'wind'|'limit'|'resumeV2'|'pauseV2'|'checkV2'){
    if(busy)return;
    busy=true;
    const weather=action==='wind'||action==='limit';
    try{
-    const x=weather?await analytics<State>('/run-wind',undefined,{
+    const x=action?.endsWith('V2')?await analytics<State>('/activity-sync',undefined,{action:action.slice(0,-2)}):weather?await analytics<State>('/run-wind',undefined,{
       ...(action==='limit'?{}:{enabled:!current?.wind}),
       ...(current?.windLimit!=null&&(action==='limit'||!current.wind)?{dailyLimit}:{})
     })
@@ -76,7 +79,7 @@
    void sync();
    window.addEventListener('dashboard:navigation',revealWeather);
    const timer=setInterval(()=>{
-    if(!document.hidden&&current?.enabled&&document.getElementById('my-performance-root')?.getClientRects().length)void sync();
+    if(!document.hidden&&(current?.enabled||current?.activitySync?.enabled)&&document.getElementById('my-performance-root')?.getClientRects().length)void sync();
    },20000);
    return ()=>{active=false;tracking?.abort();clearInterval(timer);window.removeEventListener('dashboard:navigation',revealWeather)};
  });
@@ -85,6 +88,17 @@
  <summary>Popunjavanje arhive {current?'· '+current.done+'/'+current.total+' trčanja · '+(current.enabled?'uključeno':'pauzirano'):''}</summary>
  {#if failed}<p role="status">Stanje arhive nije dostupno.</p>{/if}
  {#if current}
+  {#if current.activitySync}
+   {@const syncState=current.activitySync}
+   <section aria-label="Sve aktivnosti · V2">
+    <strong>Svi sportovi · {syncState.enabled?(syncState.running?'Dohvaćam':reasons[syncState.reason||'']||'Uključeno'):'Pauzirano'}</strong>
+    <progress aria-label="Obrađene aktivnosti" value={syncState.done} max={syncState.total||1}></progress>
+    <p>Obrađeno {syncState.done}/{syncState.total} · čeka {syncState.total-syncState.done} · s mjerenjima {syncState.measured} · nepotpuno {syncState.partial}</p>
+    <small>Zahtjevi danas (UTC) {syncState.used}/{syncState.limit} · zadnja provjera {stamp(syncState.checked)} · Dopuna {stamp(syncState.updated)}</small>
+    <div><button disabled={busy} onclick={()=>sync(syncState.enabled?'pauseV2':'resumeV2')}>{syncState.enabled?'Pauziraj sve sportove':'Nastavi sve sportove'}</button>
+    <button disabled={busy||!syncState.enabled} onclick={()=>sync('checkV2')}>Provjeri nedostajuće</button></div>
+   </section>
+  {/if}
   <progress aria-label="Dovršeni treninzi" value={current.done} max={current.total||1}></progress>
   <p>Posljednjih {current.days} dana do danas · potpuno {current.done}/{current.total} · djelomično {current.partial} · odgođeno {current.deferred}</p>
   <small>{current.running?'Obrađujem trening. ':''}

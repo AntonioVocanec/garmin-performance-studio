@@ -22,6 +22,8 @@ function measurementLink(a){
 
 function measurements(a,data){
   const labels={
+    trainingEffect:'Aerobni učinak',anaerobicEffect:'Anaerobni učinak',strokes:'Zaveslaji',swolf:'SWOLF',poolLengths:'Duljine',
+    lap:'Dionica',length:'Duljina',kind:'Vrsta',startMeters:'Od (m)',endMeters:'Do (m)',seconds:'Trajanje (s)',
     avgHeartRate:'Prosječan puls (bpm)',maxHeartRate:'Najviši puls (bpm)',calories:'Energija (kcal)',
     distanceMeters:'Udaljenost (m)',durationSeconds:'Trajanje (s)',elapsedSeconds:'Proteklo (s)',
     watchRpe:'Napor sa sata',watchFeel:'Osjećaj sa sata',avgSpeedMps:'Prosječna brzina (m/s)',
@@ -54,12 +56,15 @@ function measurements(a,data){
   const samples=data.track?.bins.map(b=>({fromSeconds:b.fromSeconds,...Object.fromEntries(
     Object.entries(b.metrics).map(([k,m])=>[k,value(k,m.v)+' ('+m.n+')']))}))
   return (fields.length?'<dl>'+fields.map(([k,v])=>'<div><dt>'+labels[k]+'</dt><dd>'+value(k,v)+'</dd></div>').join('')+'</dl>':'')+
+    (data.gear?.length?'<p>Oprema · '+data.gear.map(esc).join(', ')+'</p>':'')+
+    table('Dionice',data.splits,['lap','length','distanceMeters','durationSeconds','avgHeartRate','maxHeartRate','power','swolf','strokes','poolLengths','elevationGain','avgSpeedMps'])+
+    table('Intervali',data.intervals,['kind','startMeters','endMeters','seconds'])+
     table('Kilometri',data.km,['km','pace','pulse','cadence','strideLength','power','groundContactTime','ascent','elapsed','moving','stopped','coverage','pulseCoverage','head'])+
     table('Serije',sets,['setNumber','type','exercises','durationSeconds','repetitions','weightKg'])+
     (data.sets?.unparsedSets?'<p>Neobrađene serije · '+esc(data.sets.unparsedSets)+'</p>':'')+
     table('Mjerenja svakih 15 s · broj uzoraka u zagradi',samples,['fromSeconds','heartRate','distance','speed','power','cadenceRpm','cadence','altitude'])+
     (samples?.length?'<p>Vrijeme od '+(data.track.startAnchor==='first-recorded-sample'?'prvog uzorka':'početka aktivnosti')+'. Udaljenost prikazuje posljednju vrijednost, ostala mjerenja prosjek intervala.</p>':'')+
-    (!samples?.length&&!sets?.length&&!data.km?.length?'<p>Nema dodatnih izmjerenih dionica ili serija u lokalnoj arhivi.</p>':'')
+    (!samples?.length&&!sets?.length&&!data.km?.length&&!data.splits?.length&&!data.intervals?.length?'<p>Nema dodatnih izmjerenih dionica ili serija u lokalnoj arhivi.</p>':'')
 }
 
 function bindMeasurements(root,items){

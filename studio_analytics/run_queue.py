@@ -40,7 +40,7 @@ def backup_runs(db_path, destination):
         try:
             with ZipFile(temp,'x',ZIP_DEFLATED) as z:
                 for p in (folder.iterdir() if folder.is_dir() else ()):
-                    if re.fullmatch(r'[a-f0-9]{64}\.(metrics|fuel)\.json|expectations\.json|all-running-archive-v1\.json',p.name):
+                    if re.fullmatch(r'[a-f0-9]{64}\.(metrics|fuel)\.json|expectations\.json|all-running-archive-v1\.json|activity-sync-v2\.json',p.name):
                         if p.is_symlink() or not p.is_file():
                             raise ValueError('storage')
                         z.writestr(p.name,p.read_bytes())
@@ -65,6 +65,11 @@ class WeatherControl(Automation):
 class WeatherLimit(BaseModel):
     model_config=ConfigDict(extra='forbid',strict=True)
     dailyLimit:Literal[4,12,24]
+
+
+class SyncControl(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    action:Literal['pause','resume','check']
 
 
 class Control(BaseModel):
@@ -133,6 +138,7 @@ class History:
         self.predict=None
         self.wind_load=None
         self.full_archive=None
+        self.sync=None
         self.wake=None
 
     def set_wind(self,enabled,limit=None):
@@ -306,6 +312,9 @@ class History:
                 ordinary=s['enabled']
                 if ordinary and s['until']>now:
                     return min(60,s['until']-now)
+            if self.sync:
+                delay=self.sync.tick()
+                if delay is not None:return delay
             candidate=self.status(now,True) if ordinary else None
             if not candidate:
                 if self.full_archive:
@@ -314,7 +323,7 @@ class History:
                             return 20
                     except Exception:
                         LOG.warning('Optional full running archive paused for a local error.')
-                return 120
+                return 60 if self.sync and self.sync.state["enabled"] else 120
             row,key=candidate
             wind=key.startswith('wind:')
             with LOCK:
@@ -392,9 +401,18 @@ def register_history(router,history,check):
         try:
             if command:
                 history.control(command)
-            return history.status(time())
+            report=history.status(time())
+            if history.sync:report['activitySync']=history.sync.status()
+            return report
         except (OSError,ValueError,TypeError,AttributeError,KeyError):
             raise HTTPException(503,'Lokalna arhiva nije dostupna.') from None
+
+    @router.post('/activity-sync')
+    def activity_sync(command:SyncControl,response:Response,request:Request):
+        check(response,history.core.iso_today(),request)
+        if not history.sync:raise HTTPException(503,'Dopuna nije dostupna.')
+        history.sync.control(command.action)
+        return result()
 
     @router.post('/run-wind')
     def wind(command:WeatherControl|WeatherLimit,response:Response,request:Request):

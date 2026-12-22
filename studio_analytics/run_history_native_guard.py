@@ -35,7 +35,7 @@ class ExistingActivitySession:
             raise NativeHold(401,'existing_session') from None
 
     def read(self,kind,id_):
-        if not re.fullmatch(r'[1-9][0-9]{0,19}',str(id_)) or kind not in ('summary','track','typed'):
+        if not re.fullmatch(r'[1-9][0-9]{0,19}',str(id_)) or kind not in ('summary','track','typed','page','gear','swim','splits','sets'):
             raise NativeHold(422,'invalid_activity')
         if not self._lock.acquire(False):
             raise NativeHold(503,'busy')
@@ -56,9 +56,17 @@ class ExistingActivitySession:
     def _get(self,kind,id_):
         api=self._session()
         client=api.client
-        suffix={'summary':'','track':'/details','typed':'/typedsplits'}[kind]
+        suffix={'summary':'','track':'/details','typed':'/typedsplits','sets':'/exerciseSets',
+                'swim':'/swimDetails','splits':'/splits','gear':'','page':''}[kind]
         expected_path=f'{api.garmin_connect_activity}/{id_}{suffix}'
         params={'maxChartSize':'10000','maxPolylineSize':'0'} if kind=='track' else None
+        if kind=='swim':params={'maxChartSize':10000,'maxPolylineSize':0}
+        if kind=='page':
+            expected_path='/activitylist-service/activities/search/activities'
+            params={'start':str(int(id_)-1),'limit':'100'}
+        elif kind=='gear':
+            expected_path=api.garmin_connect_gear
+            params={'activityId':id_}
         original=client._api_session.request
         sent=False
         blocked=None
@@ -84,13 +92,18 @@ class ExistingActivitySession:
         client._refresh_session=deny
         client._api_session.request=one_get
         try:
-            result=(api.get_activity_details(id_,maxchart=10000,maxpoly=0) if kind=='track' else
+            result=(api.get_activities(start=int(id_)-1,limit=100) if kind=='page' else
+                    api.get_activity_swim_details(id_,maxchart=10000,maxpoly=0) if kind=='swim' else
+                    api.get_activity_splits(id_) if kind=='splits' else
+                    api.get_activity_gear(id_) if kind=='gear' else
+                    api.get_activity_exercise_sets(id_) if kind=='sets' else
+                    api.get_activity_details(id_,maxchart=10000,maxpoly=0) if kind=='track' else
                     api.get_activity_typed_splits(id_) if kind=='typed' else api.get_activity(id_))
         except NativeHold:
             raise
         except Exception:
             raise (blocked or NativeHold(503,'request_failed')) from None
-        if not sent or not isinstance(result,dict):
+        if not sent or not isinstance(result,list if kind=='page' else (list,dict) if kind=='gear' else dict):
             raise NativeHold(502,'envelope')
         return result
 

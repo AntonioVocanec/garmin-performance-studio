@@ -42,3 +42,36 @@ for (const width of [320,390,1366]) test('full archive stays opt-in, shows missi
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)
 })
 
+
+for(const width of [320,1366])test('automatic activity measurements and separate controls '+width,async({page})=>{
+  await page.setViewportSize({width,height:900})
+  await page.route('**/api/**',route=>route.fulfill({json:{ok:false}}))
+  await mockDashboardApi(page)
+  await page.route('**/api/analytics/run-performance?*',r=>{
+    const d=new URL(r.request().url()).searchParams.get('day')??'2026-12-19'
+    return r.fulfill({json:{ok:true,day:d,days:28,first:d,start:d,error:{pace:{n:0,value:null},pulse:{n:0,value:null}},saved:[],plan:null,comparisons:[],runs:[]}})
+  })
+  const data={ok:true,enabled:false,running:false,wait:0,days:90,total:4,done:2,partial:1,deferred:0,limited:false,failures:0,
+    activitySync:{enabled:true,total:10,done:7,partial:2,used:44,measured:6,limit:96}}
+  const actions:string[]=[]
+  await page.route('**/api/analytics/run-history',route=>route.fulfill({json:data}))
+  await page.route('**/api/analytics/activity-sync',route=>{
+    const action=route.request().postDataJSON().action
+    actions.push(action)
+    data.activitySync.enabled=action!=='pause'
+    return route.fulfill({json:data})
+  })
+  await page.goto('/#my-performance')
+  const outer=page.locator('details.backfill')
+  await outer.locator(':scope > summary').click()
+  const panel=outer.getByRole('region',{name:'Sve aktivnosti · V2'})
+  await expect(panel).toContainText('44/96')
+  await expect(panel).toContainText('čeka 3')
+  await expect(panel).toContainText('s mjerenjima 6')
+  await panel.getByRole('button',{name:'Pauziraj sve sportove'}).press('Enter')
+  await expect(panel.getByRole('button',{name:'Provjeri nedostajuće'})).toBeDisabled()
+  await panel.getByRole('button',{name:'Nastavi sve sportove'}).press('Enter')
+  await panel.getByRole('button',{name:'Provjeri nedostajuće'}).press('Enter')
+  await expect.poll(()=>actions).toEqual(['pause','resume','check'])
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)
+})

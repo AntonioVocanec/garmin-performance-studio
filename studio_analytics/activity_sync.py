@@ -1,0 +1,470 @@
+"""Background activity discovery and validated local measurements."""
+from collections import Counter, defaultdict
+from datetime import datetime, date, timezone
+from time import time, monotonic
+from hashlib import sha256
+from threading import RLock
+from statistics import mean
+import json,re
+from .full_run_archive import token, verified_summary, OUTDOOR
+from .training import read_activities
+from .run_archive import LOCK
+from .run_queue import read_state, save_state
+
+from studio_analytics.run_archive import identity
+from studio_analytics.run_history_native_guard import NativeHold
+from studio_analytics.activity_quality import clock_value, columns, converter
+from studio_analytics.activity_review import decode
+
+from studio_analytics.health import finite
+
+BIKE={'cycling','road_biking','indoor_cycling','virtual_ride','mountain_biking','gravel_cycling','e_bike_mountain','e_bike_fitness'}
+WALK={'walking','hiking'}
+STRENGTH={'strength_training','fitness_equipment'}
+WELL={'sauna','meditation','breathwork','yoga','pilates'}
+FIELDS={
+'trainingLoad':('activityTrainingLoad',0,5000),'trainingEffect':('trainingEffect',0,5),
+'anaerobicEffect':('anaerobicTrainingEffect',0,5),'strokes':('totalNumberOfStrokes',0,100000),
+'swolf':('averageSwolf',0,10000),'poolLengths':('numberOfActiveLengths',0,50000),
+'avgHeartRate': ('averageHR',25,240), 'maxHeartRate':('maxHR',25,240),
+'power':('averagePower',0,2000), 'maxPower':('maxPower',0,2500),
+'elevationGain':('elevationGain',0,10000),'elevationLoss':('elevationLoss',0,10000),
+'avgSpeedMps':('averageSpeed',0,35), 'maxSpeedMps':('maxSpeed',0,45),
+'cadenceRpm':('averageBikingCadenceInRevPerMinute',0,280),
+'maxCadenceRpm':('maxBikingCadenceInRevPerMinute',0,300),
+'calories':('calories',0,20000), 'durationSeconds':('duration',1,604800),
+'elapsedSeconds':('elapsedDuration',1,604800), 'distanceMeters':('distance',0,1200000),
+}
+
+def sport(r):
+    if r.get('isRun') and r.get('type') in (*OUTDOOR,'treadmill_running'):return 'run'
+    if r.get('isSauna'):return 'sauna'
+    t=r['type']
+    return 'bike' if t in BIKE else 'walk' if t in WALK else 'strength' if t in STRENGTH else t if t in WELL else 'other'
+
+def number(v,lo,hi):
+    if isinstance(v,bool):return None
+    n=finite(v)
+    return n if n is not None and lo<=n<=hi else None
+
+def exact_summary(row,raw):
+    if not isinstance(raw,dict) or str(raw.get('activityId'))!=str(row['id']):return None
+    kind=raw.get('activityTypeDTO') or raw.get('activityType') or raw.get('activityTypeKey')
+    if isinstance(kind,dict):kind=kind.get('typeKey')
+    if kind!=row['type']:return None
+    data=raw.get('summaryDTO')
+    if not isinstance(data,dict):return None
+    try:
+        local=data.get('startTimeLocal')
+        if not isinstance(local,str) or datetime.fromisoformat(local).date()!=date.fromisoformat(row['date']):return None
+    except (ValueError,TypeError):return None
+    dt=number(data.get('duration'),1,604800)
+    elapsed=number(data.get('elapsedDuration'),1,604800)
+    original=number(row.get('durationSeconds'),1,604800)
+    m=number(data.get('distance'),0,1200000)
+    old=number(row.get('distanceMeters'),0,1200000)
+    if (original is not None and dt is not None and abs(original-dt)>max(3,.002*original)) or (
+        old is not None and m is not None and abs(old-m)>max(3,.002*old)) or (
+        dt is not None and elapsed is not None and elapsed+3<dt):
+        return None
+    available={'trainingLoad','trainingEffect','anaerobicEffect','strokes','swolf','poolLengths','avgHeartRate','maxHeartRate','calories','durationSeconds','elapsedSeconds'}
+    available|={'distanceMeters','elevationGain','elevationLoss','avgSpeedMps','maxSpeedMps'}
+    available|={'power','maxPower','cadenceRpm','maxCadenceRpm'}
+    rpe,feel=decode(data)
+    result={k:n for k,(src,lo,hi) in FIELDS.items() if k in available and (n:=number(data.get(src),lo,hi)) is not None}
+    if rpe is not None:result['watchRpe']=rpe
+    if feel is not None:result['watchFeel']=feel
+    return result
+
+def explicit_rpm(raw):
+    for d in raw if isinstance(raw,list) else []:
+        if not isinstance(d,dict) or type(d.get('metricsIndex'))!=int:continue
+        k=str(d.get('key','')).lower()
+        u=d.get('unit') or {}
+        u=str(u.get('key','') if isinstance(u,dict) else u).lower()
+        if k in ('directbikecadence','directcyclingcadence','directcadence','cadence','bikecadence') and (
+            u in ('rpm','revolutionsperminute','rev/min') or (not u and k in ('directbikecadence','directcyclingcadence'))):
+            if 0<=d['metricsIndex']<128:return d['metricsIndex']
+    return None
+
+def parse_track(row,raw,summary=None):
+    if not isinstance(raw,dict) or str(raw.get('activityId'))!=str(row['id']):return 'unverified',None
+    if raw.get('detailsAvailable') is False:return 'confirmed-absent',None
+    metrics=raw.get('activityDetailMetrics')
+    if not isinstance(metrics,list) or not metrics or len(metrics)>10000:return 'unverified',None
+    stamp,c=columns(raw)
+    if not stamp:return 'unverified',None
+    k=row['category']
+    requested={'heartRate':(25,240)}
+    if k not in WELL:
+        requested.update(distance=(0,1200000),speed=(0,45))
+        if row['type'] not in ('indoor_cycling','virtual_ride'):
+            requested['altitude']=(-600,9500)
+    if k in ('bike','run'):requested['power']=(0,2500)
+    if k in ('walk','run'):requested['cadence']=(1,300)
+    factors={n:(c[n][0],f) for n in requested if (f:=converter(n,c[n])) is not None}
+    if k=='bike' and (rpm:=explicit_rpm(raw.get('metricDescriptors'))) is not None:
+         factors['cadenceRpm']=(rpm,1);requested['cadenceRpm']=(0,300)
+    if not factors:return 'unverified',None
+    points={}; mixed=set()
+    for entry in metrics:
+        r=entry.get('metrics') if isinstance(entry,dict) else None
+        if not isinstance(r,list) or stamp[0]>=len(r):continue
+        clock=clock_value(r[stamp[0]],stamp)
+        if not clock:continue
+        mode,t=clock; mixed.add(mode)
+        values={n:round(x*f,4) for n,(idx,f) in factors.items() if idx<len(r) and f>0
+                and (x:=number(r[idx],requested[n][0]/f,requested[n][1]/f)) is not None}
+        if not values:continue
+        if t in points:
+            points[t]=None
+        else:points[t]=values
+    if len(points)<2 or len(mixed)!=1:return 'unverified',None
+    seq=sorted((t,v) for t,v in points.items() if v is not None)
+    if len(seq)<2:return 'unverified',None
+    mode=next(iter(mixed))
+    zero=0 if mode=='relative' else seq[0][0]
+    if mode=='absolute':
+        inferred=datetime.fromtimestamp(zero,timezone.utc).date()
+        if abs((inferred-date.fromisoformat(row['date'])).days)>1:return 'unverified',None
+    total=(summary or {}).get('elapsedSeconds') or row.get('elapsedSeconds') or row.get('durationSeconds')
+    if number(total,1,604800) is None:return 'unverified',None
+    if seq[0][0]-zero<0 or seq[-1][0]-zero>total+max(5,.01*total):return 'unverified',None
+    gathered=defaultdict(lambda:defaultdict(list))
+    for ts,vals in seq:
+        rel=ts-zero
+        slot=int(rel//15)
+        for key,val in vals.items():
+            gathered[slot][key].append((rel,val))
+    out=[];counts=Counter()
+    for slot,metrics in sorted(gathered.items()):
+        fields={key:{'n':len(v),'v':round(v[-1][1] if key=='distance' else mean(p[1] for p in v),3)}
+                for key,v in metrics.items()}
+        out.append(dict(fromSeconds=slot*15,metrics=fields))
+        counts.update({key:v['n'] for key,v in fields.items()})
+    return 'saved',dict(source='native-activity-details',periodSeconds=15,
+         startAnchor='recorded-elapsed' if mode=='relative' else 'first-recorded-sample',
+         samples=dict(counts),bins=out)
+
+def enum(x):return x if isinstance(x,str) and re.fullmatch(r'[A-Z][A-Z0-9_]{0,80}',x) and x not in ('UNKNOWN','UNCLASSIFIED','NONE') else None
+
+def parse_sets(row,raw):
+    if not isinstance(raw,dict) or ('activityId' in raw and str(raw['activityId'])!=str(row['id'])):
+        return 'unverified',None
+    a=raw.get('exerciseSets')
+    if not isinstance(a,list) or len(a)>600:return 'unverified',None
+    if not a:return 'confirmed-absent',None
+    accepted=[]; rejected=0
+    for p in a:
+        if not isinstance(p,dict):rejected+=1;continue
+        phase=p.get('setType')
+        if phase not in ('ACTIVE','REST','RECOVERY'):rejected+=1;continue
+        item=dict(type=phase,setNumber=len(accepted)+rejected+1)
+        if (n:=number(p.get('duration'),.1,21600)) is not None:item['durationSeconds']=round(n,3)
+        reps=p.get('repetitionCount')
+        if type(reps) is int and 0<reps<=1000 and phase=='ACTIVE':item['repetitions']=reps
+        if phase=='ACTIVE':
+            known=[]
+            if isinstance(p.get('exercises'),list) and len(p['exercises'])<=20:
+                for x in p['exercises']:
+                    if not isinstance(x,dict):continue
+                    category,name=enum(x.get('category')),enum(x.get('name') or x.get('exerciseName'))
+                    if category or name:known.append({k:v for k,v in dict(category=category,name=name).items() if v})
+            if not known:
+                category,name=enum(p.get('category')),enum(p.get('exerciseName'))
+                if category or name:known=[{k:v for k,v in dict(category=category,name=name).items() if v}]
+            if known:item['exercises']=known
+            unit=p.get('weightUnit')
+            unit=unit.get('key') if isinstance(unit,dict) else unit
+            ratio={'kg':1,'lbs':.45359237,'lb':.45359237,'g':.001}.get(str(unit).lower())
+            direct=number(p.get('weightInKilograms'),0,1000)
+            if direct is not None:item['weightKg']=round(direct,3)
+            elif ratio and (n:=number(p.get('weight'),0,1000/ratio)) is not None:item['weightKg']=round(n*ratio,3)
+        if len(item)<=2:rejected+=1;continue
+        accepted.append(item)
+    return ('partial' if rejected else 'saved',dict(source='native-exercise-sets',recordedSets=accepted,
+                          nativeSetCount=len(a),unparsedSets=rejected)) if accepted else ('unverified',None)
+
+
+LIMIT=96
+SPACING=22
+STATE='activity-sync-v2.json'
+LAP_FIELDS={'distance':'distanceMeters','duration':'durationSeconds','averageHR':'avgHeartRate',
+            'maxHR':'maxHeartRate','averagePower':'power','averageSwolf':'swolf',
+            'totalNumberOfStrokes':'strokes','numberOfActiveLengths':'poolLengths',
+            'elevationGain':'elevationGain','averageSpeed':'avgSpeedMps'}
+
+
+def sources(row):
+    steps=['summary','track']
+    if row['category']=='strength':steps.append('sets')
+    if row['category']=='run':steps.append('typed')
+    if row['category'] not in WELL:steps.append('splits')
+    if row['category'] in ('run','walk','bike'):steps.append('gear')
+    return steps
+
+
+def laps(raw):
+    result=[]
+    for index,lap in enumerate((raw.get('lapDTOs') or [])[:2000],1):
+        if not isinstance(lap,dict):continue
+        fields={key:value for src,key in LAP_FIELDS.items()
+                if (value:=number(lap.get(src),0,1200000)) is not None}
+        if fields:result.append(dict(lap=index,**fields))
+        for pos,length in enumerate((lap.get('lengthDTOs') or lap.get('lengths') or [])[:2000],1):
+            if not isinstance(length,dict):continue
+            fields={key:value for src,key in LAP_FIELDS.items()
+                    if (value:=number(length.get(src),0,1200000)) is not None}
+            if fields:result.append(dict(lap=index,length=pos,**fields))
+    return result
+
+
+class ActivitySync:
+    def __init__(self,history,quiet,clock=time):
+        self.history=history
+        self.core=history.core
+        self.store=history.store
+        self.batch=history.full_archive
+        self.quiet=quiet
+        self.clock=clock
+        self.lock=RLock()
+        self.active=False
+        self.state=read_state(self.store.folder,STATE)
+        self.started=self.clock()
+        self.rows={}
+        self.scan_due=0
+        self.bound=False
+        self.scan()
+
+    def save(self):
+        save_state(self.store.folder,STATE,self.state)
+
+    def scan(self):
+        with self.core.archive_connection() as db:
+            records=db.execute("""SELECT activity_id,activity_date,sport,is_run,distance_meters,duration_seconds,name
+                FROM activities WHERE activity_date<=? ORDER BY activity_date DESC,activity_id DESC""",
+                (str(self.core.iso_today()),)).fetchall()
+        rows={}
+        for key,day,kind,running,distance,duration,name in records:
+            if not re.fullmatch(r'[1-9][0-9]{0,19}',str(key)):continue
+            row=dict(id=str(key),date=day,type=kind,isRun=bool(running),distanceMeters=distance,
+                     durationSeconds=duration,isSauna=kind=='sauna' or 'sauna' in str(name).casefold())
+            row['category']=sport(row)
+            rows[token(row)]=row
+        with self.lock:
+            self.rows=rows
+            self.scan_due=self.clock()+60
+            if 'items' not in self.state:
+                self.state.update(items={},enabled=True,used=0,day='',until=0,page=0)
+                for key,row in rows.items():
+                    saved=self.store.read(row)
+                    if saved.get('historicalMetrics') or saved.get('multisport'):
+                        self.state['items'][key]={'legacy':True}
+                self.save()
+
+    def status(self):
+        with self.lock:
+            state=self.state
+            items=state['items']
+            done=measured=partial=0
+            for key,row in self.rows.items():
+                entry=items.get(key,{})
+                if entry.get('legacy'):
+                    done+=1
+                    measured+=1
+                    continue
+                flags=[entry.get(step) for step in sources(row)]
+                done+=all(flags)
+                measured+=any(flag in ('saved','partial') for flag in flags)
+                partial+=any(flag in ('partial','unverified','error') for flag in flags)
+            return dict(enabled=state['enabled'],running=self.active,total=len(self.rows),done=done,
+                        measured=measured,partial=partial,used=state['used'] if state['day']==self.day() else 0,
+                        limit=LIMIT,reason=state.get('reason'),checked=state.get('checked'),
+                        updated=state.get('updated'),wait=max(0,int(state['until']-self.clock())))
+
+    def day(self):
+        return str(datetime.fromtimestamp(self.clock(),timezone.utc).date())
+
+    def control(self,action):
+        with self.lock:
+            if action=='check':
+                self.scan_due=0
+                self.state['page']=0
+                for entry in self.state['items'].values():
+                    for step in list(entry):
+                        if entry[step] in ('unverified','error'):
+                            del entry[step]
+                            entry.pop(step+'Tries',None)
+            else:
+                self.state['enabled']=action=='resume'
+            self.save()
+        if self.history.wake:self.history.wake()
+
+    def page(self,raw,offset):
+        if not isinstance(raw,list) or len(raw)>100:raise NativeHold(502,'catalogue')
+        if not raw and not offset:raise NativeHold(503,'empty')
+        owners={str(item.get('ownerId')) for item in raw}
+        state=self.state
+        if raw:
+            if len(owners)!=1 or not re.fullmatch(r'[1-9][0-9]{0,19}',next(iter(owners))):
+                raise NativeHold(403,'owner')
+            owner=sha256(('studio-activity-v2:'+owners.pop()).encode()).hexdigest()
+            if state.get('owner',owner)!=owner:raise NativeHold(403,'owner')
+        incoming=[]
+        for item in raw:
+            if not re.fullmatch(r'[1-9][0-9]{0,19}',str(item.get('activityId'))):raise NativeHold(502,'catalogue')
+            row=self.core.normalize_activity_item(item)
+            if str(row['id'])!=str(item['activityId']) or not row['type'] or date.fromisoformat(row['date'][:10])>self.core.iso_today():
+                raise NativeHold(502,'catalogue')
+            incoming.append(row)
+        keys={str(row['id']) for row in incoming}
+        if len(keys)!=len(incoming):raise NativeHold(502,'catalogue')
+        with self.core.archive_connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            known={str(key) for key, in db.execute('SELECT activity_id FROM activities')}
+            if not state.get('owner') and known and not any(str(row['id']) in known and
+                    db.execute('SELECT 1 FROM activities WHERE activity_id=? AND activity_date=? AND sport=?',
+                               (str(row['id']),row['date'][:10],row['type'])).fetchone() for row in incoming):
+                raise NativeHold(403,'owner')
+            fresh=[row for row in incoming if str(row['id']) not in known]
+            if fresh:
+                self.core.persist_activities(fresh,connection=db)
+                stamp=datetime.now(timezone.utc).isoformat(timespec='seconds')
+                db.executemany('INSERT OR IGNORE INTO analytics_activity_snapshots(activity_id,data_json,fetched_at) VALUES (?,?,?)',
+                               [(str(item['id']),json.dumps(item,allow_nan=False),stamp) for item in fresh])
+        if raw:state['owner']=owner
+        state['offset']=offset+100 if len(raw)==100 and not keys.intersection(known) else 0
+        state['page']=0 if state['offset'] else self.clock()+3600
+        state['checked']=int(self.clock())
+        self.bound=True
+        self.scan_due=0
+
+    def request(self,row,step,entry):
+        reader=self.batch.reader
+        if step=='sets' and not entry.get('setsTries'):
+            mcp=getattr(self.core,'garmin_mcp_source',None)
+            if mcp and mcp.client.session is not None:
+                try:
+                    if not self.core._external_reads.acquire(False):raise NativeHold(503,'busy')
+                    try:raw=mcp.client.read('get_activity_exercise_sets',{'activity_id':row['id']})
+                    finally:self.core._external_reads.release()
+                except mcp.SourceLimited:raise NativeHold(429,'source_cooldown') from None
+                if not isinstance(raw,dict):raise NativeHold(503,'mcp')
+                return raw
+        kind='swim' if step=='track' and row['type'] in ('lap_swimming','pool_swimming') else step
+        return reader.read(kind,row['id'])
+
+    def apply(self,row,step,raw,entry):
+        if isinstance(raw,dict) and str(raw.get('activityId',row['id']))!=row['id']:
+            raise NativeHold(422,'identity')
+        with self.core.archive_connection() as db:
+            found=db.execute('SELECT activity_date,sport,distance_meters,duration_seconds FROM activities WHERE activity_id=?',(row['id'],)).fetchone()
+            if not found or [row['id'],found[0],found[1],*[round(float(n),2) if n is not None else None for n in found[2:]]]!=identity(row):
+                raise NativeHold(422,'identity')
+        with LOCK:
+            if self.store.path(row,'metrics').exists() and not self.store.read(row):
+                raise NativeHold(422,'identity')
+        running=row['category']=='run'
+        verdict='saved'
+        data=None
+        if step=='summary':
+            if raw.get('ownerId') is not None and sha256(('studio-activity-v2:'+str(raw['ownerId'])).encode()).hexdigest()!=self.state['owner']:
+                raise NativeHold(403,'owner')
+            data=exact_summary(row,raw)
+            if not data:return 'unverified'
+            if running and verified_summary(row,raw):
+                _,updates=self.batch._apply(row,step,raw,{'track':'pending'})
+                entry.update(updates)
+        elif step=='typed':
+            return self.batch._apply(row,step,raw,entry)[0]
+        elif step=='track':
+            summary=self.store.read(row).get('multisport',{}).get('summary')
+            verdict,data=parse_track(row,raw,summary)
+            if running and entry.get('nativeSummary'):
+                km_status=self.batch._apply(row,step,raw,entry)[0]
+                if km_status=='saved' or not data:verdict=km_status
+                elif km_status!='saved':verdict='partial'
+        elif step=='sets':
+            verdict,data=parse_sets(row,raw)
+        elif step=='splits':
+            data=laps(raw)
+        elif step=='gear':
+            data=[str(item.get('displayName') or item.get('customMakeModel') or item.get('gearName'))[:100]
+                  for item in raw if isinstance(item,dict) and (item.get('displayName') or item.get('customMakeModel') or item.get('gearName'))] if isinstance(raw,list) else []
+        if data:
+            with LOCK:
+                saved=self.store.read(row)
+                fields=dict(saved.get('multisport',{}))
+                old=fields.get(step)
+                if isinstance(old,dict) and step=='summary':fields[step]={**data,**old}
+                else:fields.setdefault(step,data)
+                self.store.update(row,multisport=fields)
+        elif step in ('gear','splits'):verdict='confirmed-absent'
+        return verdict
+
+    def tick(self):
+        now=self.clock()
+        if not self.state['enabled']:return None
+        if now<self.started+90:return None
+        if self.scan_due<=now:self.scan()
+        with self.lock:
+            state=self.state
+            if state['day']!=self.day():
+                state.update(day=self.day(),used=0,reason=None)
+            if state['used']>=LIMIT:
+                state['reason']='budget'
+                return None
+            if state['until']>now:return min(5,state['until']-now) if not state.get('reason') else None
+            if not self.quiet() or self.history.foreground or self.history.resume_at>monotonic() or self.history.cooldown():
+                return 5
+            entry={}
+            offset=state.get('offset',0)
+            step='page'
+            if self.bound and now<state['page']:
+                for key,row in self.rows.items():
+                    entry=state['items'].get(key,{})
+                    if entry.get('legacy') or entry.get('retryAt',0)>now:continue
+                    step=next((name for name in sources(row) if not entry.get(name)),None)
+                    if step:
+                        state['items'][key]=entry
+                        break
+                else:return None
+            state.update(used=state['used']+1,until=now+SPACING,reason=None)
+            self.save()
+            self.active=True
+        try:
+            if step=='page':
+                self.page(self.batch.reader.read('page',str(offset+1)),offset)
+            else:
+                result=self.apply(row,step,self.request(row,step,entry),entry)
+                if result=='unverified' and not entry.get(step+'Tries'):
+                    entry.update({step+'Tries':1,'retryAt':now+1800})
+                else:
+                    entry[step]=result
+                    if step=='track':entry.pop('nativeSummary',None)
+                if result in ('saved','partial'):state['updated']=int(self.clock())
+        except NativeHold as exc:
+            if exc.status==429:
+                state.update(until=self.clock()+1800,reason='limited')
+                self.core._limit('garmin:activity-service','1800')
+            elif exc.status in (401,403):
+                state.update(until=self.clock()+1800,reason='account')
+                self.bound=False
+            elif step=='page':
+                state.update(until=self.clock()+600,reason='offline')
+            else:
+                tries=entry.get(step+'Tries',0)+1
+                entry[step+'Tries']=tries
+                if exc.status==404 and tries>=2:entry[step]='confirmed-absent'
+                elif exc.status==422 or tries>=3:entry[step]='error'
+                else:entry['retryAt']=now+min(3600,300*tries)
+                if exc.status>=500:state.update(until=now+120,reason='offline')
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError,IndexError):
+            if step=='page':state.update(until=now+900,reason='catalogue')
+            else:entry[step]='unverified'
+        finally:
+            with self.lock:
+                state['until']=max(state['until'],self.clock()+SPACING)
+                self.active=False
+                self.save()
+        return 5
