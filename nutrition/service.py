@@ -1184,10 +1184,13 @@ class NutritionService:
         resolved = self.resolve_targets(db, dict(self.target_periods(db, start, end)), garmin)
         micro_dates = {day for day, target in resolved.items()
                        if trend_details and not intelligence and target.get('micronutrientGoals')}
-        if micro_dates or recorded_only:
-            from .supplements import taken_for_trends
-            from .supplement_micros import diary_micros
-            doses = taken_for_trends(db, *bounds)
+        from .supplements import taken_for_trends, supplement_macros
+        from .supplement_micros import diary_micros
+        # Existing catalogues without declared macros need no dose scan for energy trends.
+        needs_doses = micro_dates or recorded_only or db.execute(
+            "SELECT 1 FROM supplement_declarations WHERE json_extract(data_json,'$.kcal') IS NOT NULL "
+            "OR json_extract(data_json,'$.fat') IS NOT NULL LIMIT 1").fetchone()
+        doses = taken_for_trends(db, *bounds) if needs_doses else {}
         snapshots = {}
         fiber_rows = []
         contributions = []
@@ -1233,26 +1236,28 @@ class NutritionService:
             versions = dict(db.execute('SELECT id,recipe_id FROM nutrition_recipe_versions'))
         for day, target in resolved.items():
             entries = snapshots.get(day, [])
-            summary = self._diary_totals(day, entries, day in completed, target)
+            extra = supplement_macros(doses.get(day, []))
+            summary = self._diary_totals(day, entries, day in completed, target, extra)
             info = fiber.aggregate(by_date.get(day, []), summary['nutrients']['fiber'])
             summary['fiberInfo'] = info
             if info['knownSum'] is not None and not info['partial']:
                 summary['nutrients']['fiber'] = info['knownSum']
             count = logged_counts.get(day, 0)
             if count != len(entries) or (trend_details and not count):
-                summary['recordedKcal'] = total(entries[:count])['kcal'] if count else None
+                summary['recordedKcal'] = self._diary_totals(day, entries[:count], False, {}, extra)['nutrients']['kcal']
             known = {'fiber': info['knownSum']} if info['partial'] else {}
             for key in (('protein', 'fat', 'addedSugars') if trend_details else ()) + ('carbs', 'sugars', 'saturatedFat'):
                 if summary['nutrients'][key] is not None:
                     continue
                 values = [Decimal(str(entry[key])) for entry in entries if entry.get(key) is not None]
-                if values:
-                    known[key] = text(sum(values))
+                if values or key in extra:
+                    known[key] = text(sum(values) + extra.get(key, 0))
             if known:
                 summary['partialNutrients'] = known
             if trend_details:
                 summary['items'] = [self._trend_item(entry) for entry in by_date.get(day, [])]
                 summary['macroInfo'] = macros.aggregate([item['macroInfo'] for item in summary['items']])
+                self._add_declared_fat(summary['macroInfo'], extra)
                 if intelligence:
                     for item, entry in zip(summary['items'], by_date.get(day, []), strict=True):
                         version, _ = fiber._ids(entry['nutrients'])
@@ -1277,9 +1282,14 @@ class NutritionService:
                         partial=item['partial'], estimated=bool(item.get('estimated')),
                         food=sources.get('food', value), supplements=sources.get('supplements')))
             if recorded_only:
-                summary.update(self._recorded_quality(entries, summary), micronutrients=totals)
+                summary.update(self._recorded_quality(entries, summary, extra), micronutrients=totals)
                 summary['metrics']['fiber'].update(info)
                 if day == contribution_day:
+                    for dose in doses.get(day, []):
+                        amounts = supplement_macros([dose])
+                        if 'kcal' in amounts:
+                            contributions.append(dict(name=dose['bottle']['declaration']['name'], meal=dose['meal'],
+                                kcal=text(amounts['kcal']), carbs=None, recordedCarbs=None, estimated=False, carbsEstimated=False))
                     summary['contributions'] = {
                         key: sorted((entry for entry in contributions if entry[key] is not None),
                              key=lambda entry: (-Decimal(str(entry[key])), entry['meal'], entry['name']))[:3]
@@ -1417,7 +1427,7 @@ class NutritionService:
         return coverage
 
     @staticmethod
-    def _recorded_quality(entries, summary):
+    def _recorded_quality(entries, summary, extra):
         comparable = [comparable_snapshot(e) for e in entries]
         estimates = sum(bool(e.get('photoEstimate') or e.get('sourceKind') == 'estimate') for e in entries)
         metrics = {}
@@ -1425,7 +1435,7 @@ class NutritionService:
             parts = comparable if key == 'carbs' else entries
             values = [Decimal(str(e[key])) for e in parts if e.get(key) is not None]
             full = summary['comparableNutrients' if key == 'carbs' else 'nutrients'][key]
-            metrics[key] = dict(value=full, knownSum=text(sum(values)) if values else full,
+            metrics[key] = dict(value=full, knownSum=text(sum(values) + extra.get(key, 0)) if values else full,
                 covered=len(values), total=len(parts), unit='kcal' if key=='kcal' else 'g',
                 definition='eu_available' if key=='carbs' else key,
                 estimated=bool(estimates or (key=='carbs' and any(e.get('carbComparison')=='estimated' for e in entries))))
@@ -1443,9 +1453,24 @@ class NutritionService:
             estimates=estimates,metrics=metrics)
 
     @staticmethod
-    def _diary_totals(day, snapshots, complete, targets):
+    def _add_declared_fat(info, extra):
+        if 'fat' not in extra:
+            return
+        fat = info.setdefault('fat', {})
+        if 'value' in fat and fat['value'] is None:
+            fat['partial'] = True
+        fat['value'] = text(Decimal(fat.get('value') or '0') + extra['fat'])
+
+    @staticmethod
+    def _diary_totals(day, snapshots, complete, targets, extra=None):
         nutrients = total(snapshots) if snapshots else dict.fromkeys(KEYS, '0' if complete else None)
         comparable = total([comparable_snapshot(snapshot) for snapshot in snapshots]) if snapshots else dict(nutrients)
+        # A confirmed supplement contributes only what its frozen label declares.
+        # It is not a food entry and cannot make an unknown food value complete.
+        for key, amount in (extra or {}).items():
+            for values in (nutrients, comparable):
+                if not snapshots or values[key] is not None:
+                    values[key] = text(Decimal(values[key] or '0') + amount)
         status = combined_status(snapshot.get('carbComparison', 'unavailable') for snapshot in snapshots)
         if not snapshots and not complete:
             status = 'unavailable'
@@ -1504,15 +1529,16 @@ class NutritionService:
             resolved_targets = self.resolve_targets(db, {str(day): json.loads(targets[0]['data_json']) if targets else {}}, garmin)[str(day)]
         frozen = fiber.frozen_data(db, entries, include_macros=True)
         usda_carbs.project_entries(entries, frozen)
+        from .supplements import SupplementService, daily_supplements, supplement_macros
+        supplements = daily_supplements(db, day)
+        extra = supplement_macros(supplements)
         totals = self._diary_totals(day, [entry['nutrients'] for entry in entries],
-                                    bool(complete and complete[0]['complete']), resolved_targets)
+                                    bool(complete and complete[0]['complete']), resolved_targets, extra)
         from .meal_photos import PHOTO_LIMIT
         photos = {}
         for meal, photo_id in db.execute('SELECT meal, photo_id FROM nutrition_meal_photos WHERE entry_date=? ORDER BY meal,position', (str(day),)):
             photos.setdefault(meal, []).append(photo_id)
-        from .supplements import SupplementService, daily_supplements
         from .supplement_micros import diary_micros
-        supplements = daily_supplements(db, day)
         if not totals['complete'] and day <= self.today():
             totals['supplementCompletion'], _ = SupplementService(self).completion_plan(db, day, supplements)
         macros.annotate(db, entries, frozen=frozen)
@@ -1524,22 +1550,38 @@ class NutritionService:
             if partial - complete:
                 explain_gaps(entry, partial - complete, components)
         # Keep the existing plan-inclusive contract for the planner, calendar and meals.
+        def macro_totals(parts):
+            result = macros.diary_totals(parts)
+            self._add_declared_fat(result['macroInfo'], extra)
+            for meal, amounts in per_meal.items():
+                if 'fat' in amounts:
+                    self._add_declared_fat(result['mealMacros'].setdefault(meal, {}), amounts)
+            return result
+
+        per_meal = {}
+        if extra:
+            for meal in {item['meal'] for item in supplements}:
+                amounts = supplement_macros([item for item in supplements if item['meal'] == meal])
+                if amounts:
+                    per_meal[meal] = amounts
+            totals['supplementMeals'] = {meal: {key: text(v) for key, v in values.items()}
+                                         for meal, values in per_meal.items()}
         if logged_count != len(entries):
             logged = entries[:logged_count]
-            actual = self._diary_totals(day, [e['nutrients'] for e in logged], False, {})
+            actual = self._diary_totals(day, [e['nutrients'] for e in logged], False, {}, extra)
             totals['recorded'] = {key: actual[key] for key in ('nutrients', 'comparableNutrients', 'carbComparison')}
             totals['recorded']['micronutrients'] = recorded_micros
             micro_parts.extend(e['micronutrients'] for e in entries[logged_count:])
             totals['recorded']['fiberInfo'] = fiber.aggregate(logged, actual['nutrients']['fiber'])
             totals['recorded']['mealFiber'] = fiber.meal_totals(logged)
-            totals['recorded'].update(macros.diary_totals(logged))
+            totals['recorded'].update(macro_totals(logged))
         if resolved_targets.get('calorieGoalMode') == 'garmin' and garmin and day in garmin:
             goal = garmin[day]
             if goal.get('targetCalories') is not None and not db.execute(
                     'SELECT 1 FROM nutrition_final_garmin_targets WHERE entry_date=?', (str(day),)).fetchone():
                 totals['goalParts'] = {key: goal.get(key) for key in ('restingCalories', 'activeCalories', 'daysUsed')}
         meals = fiber.meal_totals(entries)
-        return {**totals, **(macros.diary_totals(entries) if entries else {}),
+        return {**totals, **(macro_totals(entries) if entries or extra else {}),
                 'fiberInfo': fiber.aggregate(entries, totals['nutrients']['fiber']),
                 **({'mealFiber': meals} if meals else {}),
                 'entries': entries, 'micronutrients': recorded_micros if logged_count == len(entries) else diary_micros(micro_parts, supplements),

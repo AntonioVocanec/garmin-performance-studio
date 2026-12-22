@@ -7,7 +7,7 @@ from threading import RLock
 from statistics import mean
 import json,re
 from .full_run_archive import token, verified_summary, OUTDOOR
-from .training import read_activities
+from .training import is_sauna_activity
 from .run_archive import LOCK
 from .run_queue import read_state, save_state
 
@@ -37,8 +37,8 @@ FIELDS={
 }
 
 def sport(r):
-    if r.get('isRun') and r.get('type') in (*OUTDOOR,'treadmill_running'):return 'run'
     if r.get('isSauna'):return 'sauna'
+    if r.get('isRun') and r.get('type') in (*OUTDOOR,'treadmill_running'):return 'run'
     t=r['type']
     return 'bike' if t in BIKE else 'walk' if t in WALK else 'strength' if t in STRENGTH else t if t in WELL else 'other'
 
@@ -248,7 +248,7 @@ class ActivitySync:
         for key,day,kind,running,distance,duration,name in records:
             if not re.fullmatch(r'[1-9][0-9]{0,19}',str(key)):continue
             row=dict(id=str(key),date=day,type=kind,isRun=bool(running),distanceMeters=distance,
-                     durationSeconds=duration,isSauna=kind=='sauna' or 'sauna' in str(name).casefold())
+                     durationSeconds=duration,isSauna=is_sauna_activity(name,kind,running))
             row['category']=sport(row)
             rows[token(row)]=row
         with self.lock:
@@ -300,6 +300,47 @@ class ActivitySync:
             self.save()
         if self.history.wake:self.history.wake()
 
+    def refresh_known(self,db,row):
+        # The catalogue can omit fields. Only merge supplied summary values
+        # after binding the account and matching the local day and sport.
+        old=db.execute("""SELECT name,distance_meters,duration_seconds,pace_seconds_per_km,
+            average_heart_rate,training_load,elevation_gain FROM activities
+            WHERE activity_id=? AND activity_date=? AND sport=?""",
+            (str(row['id']),row['date'][:10],row['type'])).fetchone()
+        if not old:return
+        fields=('name','distanceMeters','durationSeconds','paceSecondsPerKm',
+                'avgHeartRate','trainingLoad','elevationGain')
+        values=dict(zip(fields,old))
+        changes={k:row[k] for k in fields if row.get(k) is not None and row[k]!=values[k]}
+        if not isinstance(changes.get('name'),str) or not changes['name'].strip():
+            changes.pop('name',None)
+        for k,low,upper in (('distanceMeters',0.01,1200000),('durationSeconds',1,604800),
+                            ('avgHeartRate',25,240),('trainingLoad',0,5000),('elevationGain',0,120000)):
+            if k in changes and number(changes[k],low,upper) is None:changes.pop(k)
+        # Metrics and fuel are keyed by both dimensions. Never orphan them.
+        if any(k in changes for k in ('distanceMeters','durationSeconds')):
+            if any(self.store.path(row,kind).exists() for kind in ('metrics','fuel')):
+                for k in ('distanceMeters','durationSeconds','paceSecondsPerKm'):changes.pop(k,None)
+            else:
+                distance=changes.get('distanceMeters',values['distanceMeters'])
+                duration=changes.get('durationSeconds',values['durationSeconds'])
+                if distance and duration:changes['paceSecondsPerKm']=duration*1000/distance
+        else:changes.pop('paceSecondsPerKm',None)
+        if not changes:return
+        values.update(changes)
+        db.execute("""UPDATE activities SET name=?,distance_meters=?,duration_seconds=?,
+            pace_seconds_per_km=?,average_heart_rate=?,training_load=?,elevation_gain=?
+            WHERE activity_id=?""",(*(values[k] for k in fields),str(row['id'])))
+        snap=db.execute('SELECT data_json FROM analytics_activity_snapshots WHERE activity_id=?',
+                        (str(row['id']),)).fetchone()
+        if snap:
+            item=json.loads(snap[0])
+            if str(item.get('date'))[:10]==row['date'][:10] and item.get('type')==row['type']:
+                if 'name' in changes:changes['isSauna']=row['isSauna']
+                item.update(changes)
+                db.execute('UPDATE analytics_activity_snapshots SET data_json=? WHERE activity_id=?',
+                           (json.dumps(item,allow_nan=False),str(row['id'])))
+
     def page(self,raw,offset):
         if not isinstance(raw,list) or len(raw)>100:raise NativeHold(502,'catalogue')
         if not raw and not offset:raise NativeHold(503,'empty')
@@ -319,7 +360,7 @@ class ActivitySync:
             incoming.append(row)
         keys={str(row['id']) for row in incoming}
         if len(keys)!=len(incoming):raise NativeHold(502,'catalogue')
-        with self.core.archive_connection() as db:
+        with LOCK,self.core.archive_connection() as db:
             db.execute('BEGIN IMMEDIATE')
             known={str(key) for key, in db.execute('SELECT activity_id FROM activities')}
             if not state.get('owner') and known and not any(str(row['id']) in known and
@@ -327,13 +368,16 @@ class ActivitySync:
                                (str(row['id']),row['date'][:10],row['type'])).fetchone() for row in incoming):
                 raise NativeHold(403,'owner')
             fresh=[row for row in incoming if str(row['id']) not in known]
+            if state.get('owner'):
+                for row in incoming:
+                    if str(row['id']) in known:self.refresh_known(db,row)
             if fresh:
                 self.core.persist_activities(fresh,connection=db)
                 stamp=datetime.now(timezone.utc).isoformat(timespec='seconds')
                 db.executemany('INSERT OR IGNORE INTO analytics_activity_snapshots(activity_id,data_json,fetched_at) VALUES (?,?,?)',
                                [(str(item['id']),json.dumps(item,allow_nan=False),stamp) for item in fresh])
         if raw:state['owner']=owner
-        state['offset']=offset+100 if len(raw)==100 and not keys.intersection(known) else 0
+        state['offset']=offset+100 if len(raw)==100 and fresh else 0
         state['page']=0 if state['offset'] else self.clock()+3600
         state['checked']=int(self.clock())
         self.bound=True

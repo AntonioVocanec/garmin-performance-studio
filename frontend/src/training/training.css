@@ -486,7 +486,12 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 
 /* Missing coverage must not expose a ratio or a historic comparison as verified. */
 #dashboard-view-performance.ps-unverified :is(#training-load .load-priority-grid,
-  #training-trends .run-trends-panel, #training-trends #performance-timeline, #plan-and-execution) {display:none!important}
+  #plan-and-execution) {display:none!important}
+#dashboard-view-performance.ps-unverified:not(.ps-rechecking-trends) #training-trends :is(.run-trends-panel,#performance-timeline) {display:none!important}
+/* Keep the same-day layout, but never show or focus unverified readings. */
+#dashboard-view-performance.ps-rechecking-trends #training-trends :is(.run-trends-panel,#performance-timeline) {visibility:hidden}
+.ps-rechecking-trends #training-trends .run-trends-panel {position:relative}
+.ps-rechecking-trends #training-trends .run-trends-panel > .ps-verify {position:absolute;inset:0 auto auto 0;visibility:visible}
 .ps-verify {padding:12px 16px;color:var(--ps-muted);line-height:1.55;border-left:3px solid var(--ps-mint)}
 .ps-verify button {margin:4px 6px}
 #activity-chart-note:empty,#weekly-guidance[hidden],#endurance-score .garmin-performance-card.v2-no-metrics > :not(.panel-title,.note,.native-performance-trend){display:none!important}

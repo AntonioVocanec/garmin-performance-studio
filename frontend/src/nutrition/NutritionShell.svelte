@@ -239,7 +239,7 @@
    dessert:'Desert',
  });
  const dayMeals=$derived(mealChoices.map(meal=>({
-   ...meal, macroInfo:diary?.mealMacros?.[meal.key], fiberInfo:diary?.mealFiber?.[meal.key], targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
+   ...meal, supplementAmounts:diary?.supplementMeals?.[meal.key], macroInfo:diary?.mealMacros?.[meal.key], fiberInfo:diary?.mealFiber?.[meal.key], targetCalories:caloriesByMeal[meal.key], entries:diary?.entries.filter(entry=>entry.meal===meal.key)??[],
    history:diary?.planHistory?.filter(entry=>entry.meal===meal.key)??[],
  })).filter(meal=>meal.enabled||meal.entries.length||meal.history.length||diary?.mealPhotos?.[meal.key]||diary?.supplements?.some(item=>item.meal===meal.key)));
  const selectedPortion=$derived(logKind==='portion'?mealPortions.find(l=>l.id===logSource):undefined);

@@ -3,7 +3,7 @@
  import {captureOnBackground,takeCheckpoint} from '../lib/tabResume';
  import {DashboardApiError} from '../lib/api';
  import {fmt, nutritionApi} from '../lib/nutritionApi';
- import {bottlePhoto, supplementStrength, supplementUnits, type Bottle} from '../lib/supplements';
+ import {bottlePhoto, supplementNutrition, supplementStrength, supplementUnits, type Bottle} from '../lib/supplements';
  import {normalizeSearchText} from '../lib/foodSearch';
  import {limitStockList} from './stockList';
  import './stock.css';
@@ -138,6 +138,7 @@
       <summary>Detalji i radnje</summary>
       <strong>Porcija i sastojci</strong>
       <p>Porcija {fmt(bottle.declaration.servingSize,3)} {supplementUnits[bottle.declaration.unit]} · količine {({unit:'po jedinici',serving:'po porciji','100g':'na 100 g','100ml':'na 100 ml'})[bottle.declaration.basis]}</p>
+      <p>{supplementNutrition(bottle.declaration)}</p>
       <ul>
        {#each bottle.declaration.ingredients as ingredient}
         <li>{ingredient.name} · {ingredient.amount===null?'Količina nepoznata':fmt(ingredient.amount,6)+' '+(ingredient.unit==='ug'?'µg':ingredient.unit)}

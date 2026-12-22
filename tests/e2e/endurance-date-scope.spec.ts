@@ -298,8 +298,9 @@ for(const width of [320,390])test.describe('Endurance 365 · '+width,()=>{
   })
 })
 
-for (const tool of ['endurance-score','running-tolerance']) for (const width of [390,1366]) test.describe(tool+' direct entry at '+width,()=>{
+for (const tool of ['endurance-score','running-tolerance']) for (const [width,edge] of [[390,false],[390,true],[1366,false]] as const) test.describe(tool+' direct entry at '+width+(edge?' near lower edge':''),()=>{
  test.use({hasTouch:width<600})
+ if(edge)test.use({reducedMotion:'no-preference'})
  test('the heading and annual control stay in view when the date commits on mouse press',async({page,context,baseURL})=>{
   const origin=new URL(baseURL!).origin
   await context.route('**/*',r=>{
@@ -313,12 +314,45 @@ for (const tool of ['endurance-score','running-tolerance']) for (const width of 
   const heading=section.getByRole('heading',{level:3}).first()
   const date=page.locator('#date')
   await expect(date).toHaveValue(today)
-  await date.fill(manual)
+  const panel=page.locator('#dashboard-view-performance')
+  const chart=section.locator('#'+tool+'-chart')
+  const coverage=section.locator('.native-performance-coverage')
   const annual=section.getByRole('button',{name:'365 dana',exact:true})
+  await expect(chart).toBeVisible()
+  await expect(coverage).toBeVisible()
+  let release!:()=>void
+  const waiting=new Promise<void>(resolve=>{release=resolve})
+  await page.route('**/api/dashboard?**',async r=>{
+    const day=new URL(r.request().url()).searchParams.get('date')
+    if(day===empty)return r.fulfill({status:503,json:{ok:false}})
+    if(day===manual)await waiting
+    return r.fallback()
+  })
   await expect(annual).toBeInViewport({ratio:1})
   await expect(heading).toBeInViewport({ratio:1})
+  const positions=await annual.evaluateHandle(node=>{
+    const points:{x:number,y:number}[]=[]
+    for(const event of ['pointerdown','pointerup'])node.addEventListener(event,()=>{
+      const {x,y}=node.getBoundingClientRect()
+      points.push({x,y})
+    },{once:true})
+    return points
+  })
+  await date.fill(manual)
   const box=(await annual.boundingBox())!
-  await page.mouse.click(box.x+box.width/2,box.y+box.height/2,{delay:110})
+  try{
+    await page.mouse.click(box.x+box.width/2,box.y+(edge?box.height-2:box.height/2),{delay:110})
+    await expect(panel).toHaveClass(/day-masked/)
+    await expect(chart).toBeHidden()
+    await expect(coverage).toBeHidden()
+    await expect(annual).toHaveAttribute('aria-pressed','true')
+    const points=await positions.jsonValue()
+    expect(points).toHaveLength(2)
+    expect(Math.abs(points[1].x-points[0].x)).toBeLessThan(1)
+    expect(Math.abs(points[1].y-points[0].y)).toBeLessThan(1)
+  }finally{release()}
+  await expect(panel).toHaveAttribute('data-rendered-date',manual)
+  await expect(chart).toBeVisible()
   await expect(date).toHaveValue(manual)
   await expect(annual).toHaveAttribute('aria-pressed','true')
   await expect(heading).toBeInViewport({ratio:1})
@@ -333,5 +367,11 @@ for (const tool of ['endurance-score','running-tolerance']) for (const width of 
   await expect(annual).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(annual).toHaveAttribute('aria-pressed','true')
+  await date.fill(empty)
+  await date.press('Tab')
+  await expect(panel).toHaveAttribute('data-ready-state','error')
+  await expect(chart).toBeHidden()
+  await expect(coverage).toBeHidden()
+  await expect(section.locator('[data-native-performance-period="365"]')).toBeHidden()
  })
 })

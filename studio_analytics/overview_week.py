@@ -9,6 +9,7 @@ from fastapi import HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .overview_calendar import number
+from .training import is_sauna_activity
 from .overview_runna import _identity, is_report, report_matches, visible_plan
 
 DAY = timedelta(days=1)
@@ -68,7 +69,7 @@ def _read_activities(db, days, coverage, today):
         timestamp = str(item.get('date') or day)
         if timestamp[:10] != day:
             continue
-        sauna = bool(item.get('isSauna')) or 'sauna' in f'{name} {sport}'.casefold()
+        sauna = is_sauna_activity(name, sport, run, item.get('isSauna'))
         def measurement(key, fallback=None):
             return number(item.get(key, fallback))
         days[day]['activities'].append(dict(

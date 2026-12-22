@@ -373,6 +373,10 @@ function list(locate=false){
 function coverageStatus(state,payload){
   const root=$('dashboard-view-performance')
   root.classList.toggle('ps-unverified',!!state)
+  // A continuation can arrive while a reader is pressing a control below the charts.
+  const reserve = state==='pending' && ctx && ctx.date===payload?.date
+    && !$('performance-trends-disclosure')?.hidden && root.querySelector('#training-trends .run-trends-panel')
+  root.classList.toggle('ps-rechecking-trends',!!reserve)
   root.querySelectorAll('.ps-verify').forEach(n=>n.remove())
   if(!state)return
   const error=state==='failure'
@@ -389,7 +393,8 @@ function coverageStatus(state,payload){
       button.onclick=()=>update(payload)
       note.append(button)
     }
-    host.after(note)
+    if(id==='training-trends' && reserve)reserve.append(note)
+    else host.after(note)
   }
 }
 

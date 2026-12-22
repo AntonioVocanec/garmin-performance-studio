@@ -5,6 +5,16 @@ from statistics import median
 from .health import days,finite
 
 
+def is_sauna_activity(name, sport, is_run, legacy=False):
+    """Old snapshots flagged a recorded run if its title contained 'sauna'."""
+    title = str(name or '').strip().casefold()
+    if str(sport or '').strip().casefold() == 'sauna' or title == 'sauna':
+        return True
+    if is_run and 'sauna' in title:
+        return False
+    return bool(legacy or 'sauna' in title)
+
+
 def read_activities(db,start,end):
     db.row_factory=__import__('sqlite3').Row
     result=[]
@@ -21,7 +31,7 @@ def read_activities(db,start,end):
             'isRun':bool(row['is_run']),'distanceMeters':row['distance_meters'],'durationSeconds':row['duration_seconds'],
             'paceSecondsPerKm':row['pace_seconds_per_km'],'avgHeartRate':row['average_heart_rate'],
             'trainingLoad':row['training_load'],'elevationGain':row['elevation_gain']})
-        item['isSauna']=bool(item.get('isSauna') or 'sauna' in str(item['name']).casefold())
+        item['isSauna']=is_sauna_activity(item['name'],item['type'],item['isRun'],item.get('isSauna'))
         result.append(item)
     return result
 

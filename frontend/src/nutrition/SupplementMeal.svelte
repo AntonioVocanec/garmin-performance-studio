@@ -4,7 +4,7 @@
  import AddLabel from './AddLabel.svelte';
  import SupplementProductEditor from './SupplementProductEditor.svelte';
  import {fmt, nutritionApi} from '../lib/nutritionApi';
- import {bottlePhoto, supplementUnits, type Bottle, type DoseResult, type SupplementItem} from '../lib/supplements';
+ import {bottlePhoto, supplementNutrition, supplementUnits, type Bottle, type DoseResult, type SupplementItem} from '../lib/supplements';
  import SupplementBottlePicker from './SupplementBottlePicker.svelte';
  import SupplementDialog from './SupplementDialog.svelte';
 
@@ -88,14 +88,13 @@
    active=result.dose;bottle=result.dose.bottle;quantity='';mode='shortage';
   }else close();
  }
- async function planned(item:SupplementItem,status:'taken'|'skipped'){
+ async function skipDose(item:SupplementItem){
   if(!canLog||busy)return;
   busy=true;error='';
   try{
-   const result=await nutritionApi<DoseResult>('/supplements/schedules/'+item.slotId+'/dose','POST',{
-    day,status,expectedBottleId:item.bottle.id,expectedDeclarationId:item.bottle.declarationId,
+   await nutritionApi('/supplements/schedules/'+item.slotId+'/dose','POST',{
+    day,status:'skipped',expectedBottleId:item.bottle.id,expectedDeclarationId:item.bottle.declarationId,
     expectedMeal:item.meal,expectedQuantity:item.quantity});
-   afterDose(result);
    await onsaved();
   }catch(e){fail(e)}
   finally{busy=false}
@@ -132,12 +131,12 @@
   }catch(e){fail(e)}
   finally{busy=false}
  }
- async function undo(){
-  if(!active||busy)return;
+ async function undo(item:SupplementItem|null){
+  if(!item||busy)return;
   busy=true;error='';
   try{
-   await nutritionApi('/supplements/doses/'+active.id+'/undo','POST',{expectedRevision:active.revision});
-   close();
+   await nutritionApi('/supplements/doses/'+item.id+'/undo','POST',{expectedRevision:item.revision});
+   if(item.status==='taken')close();
    await onsaved();
   }catch(e){fail(e)}
   finally{busy=false}
@@ -173,13 +172,19 @@
       {:else}<strong>{item.bottle.declaration.name}</strong>{/if}
       {#if item.bottle.declaration.brand}<small>{item.bottle.declaration.brand}</small>{/if}
       <small>{item.status==='taken'?'Uzeto':item.status==='skipped'?'Preskočeno':'Planirano'} · {fmt(item.quantity,3)} {supplementUnits[item.bottle.declaration.unit]}</small>
+      {#if item.status!=='skipped'&&(item.bottle.declaration.kcal!=null||item.bottle.declaration.fat!=null)}
+       <small>{supplementNutrition(item.bottle.declaration,item.quantity)}</small>
+      {/if}
       <small>{stockLabel(item.bottle)}</small>
      </div>
     </div>
     <div class="actions">
      {#if enabled&&canLog&&item.status!=='taken'}
-      <button class="btn" type="button" disabled={busy} onclick={()=>planned(item,'taken')}>{item.status==='skipped'?'Označi kao uzeto':'Uzeto'}</button>
-      {#if item.status==='planned'}<button class="btn" type="button" disabled={busy} onclick={()=>planned(item,'skipped')}>Preskoči</button>{/if}
+      {#if item.status==='planned'}
+       <button class="btn" type="button" disabled={busy} onclick={()=>skipDose(item)}>Preskoči</button>
+      {:else}
+       <button class="btn" type="button" disabled={busy} onclick={()=>undo(item)}>Vrati u plan</button>
+      {/if}
      {/if}
      <button class="btn" type="button" aria-haspopup="dialog" disabled={busy} onclick={()=>open('explain',item)}>Čemu služi</button>
      {#if item.slotId&&item.status!=='taken'}
@@ -215,6 +220,7 @@
   {#if mode==='explain'&&active}
    <p>{itemName(active.bottle)}</p>
    <p class="quiet">Porcija na deklaraciji · {fmt(active.bottle.declaration.servingSize,3)} {supplementUnits[active.bottle.declaration.unit]}</p>
+   <p>Za odabranu dozu · {supplementNutrition(active.bottle.declaration,active.quantity)}</p>
    <ul class="descriptions">
     {#each active.ingredients as ingredient}
      <li><strong>{ingredient.name}</strong>
@@ -273,10 +279,12 @@
      {/if}
     {/if}
     {#if bottle&&['once','schedule','switch','edit'].includes(mode)}
+     {@const nutrition=supplementNutrition(bottle.declaration,quantity)}
      <p>Porcija na deklaraciji · {fmt(bottle.declaration.servingSize,3)} {supplementUnits[bottle.declaration.unit]}</p>
      <label>{mode==='schedule'?'Planirana količina':'Količina za unos'} · {supplementUnits[bottle.declaration.unit]}
       <input bind:value={quantity} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} required/>
      </label>
+     {#if nutrition}<small aria-live="polite">Za odabranu dozu · {nutrition}</small>{/if}
     {/if}
     {#if mode==='schedule'||mode==='move'}
      <label>Obrok<select bind:value={destination}>{#each meals as target}<option value={target.key}>{target.label}</option>{/each}</select></label>
@@ -302,7 +310,7 @@
       <button class="btn" disabled={busy||loading||(['once','schedule','switch'].includes(mode)&&(!bottle||!options.length))||(mode==='schedule'&&!weekdays.length)}>
        {mode==='once'?'Evidentiraj dozu':mode==='edit'?'Spremi količinu':mode==='end'?'Završi raspored':mode==='shortage'?'Ispravi stanje':'Spremi'}
       </button>
-      {#if mode==='edit'}<button class="btn" type="button" disabled={busy} onclick={undo}>Poništi unos</button>{/if}
+      {#if mode==='edit'}<button class="btn" type="button" disabled={busy} onclick={()=>undo(active)}>Poništi unos</button>{/if}
     </div>
     {/if}
    </form>

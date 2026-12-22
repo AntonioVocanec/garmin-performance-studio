@@ -12,7 +12,12 @@ test('closing a diary confirms only scheduled doses, refreshes totals and never 
   const get=async(date:string)=>(await (await request.get(base+'diary?date='+date)).json()).data;
   const {bottle}=await post('catalogue',{declaration:{name:'QA Magnezij',brand:'QA',unit:'capsule',
     servingSize:2,basis:'serving',ingredients:[{name:'Magnezij',amount:'150',unit:'mg'}]},tracking:true,quantity:8});
-  const schedule=async(meal:string)=>post('schedules',{start:day,weekdays:[0,1,2,3,4,5,6],bottleId:bottle.id,meal,quantity:1});
+  const schedule=async(meal:string)=>{
+    const slot=await post('schedules',{start:day,weekdays:[0,1,2,3,4,5,6],bottleId:bottle.id,meal,quantity:1});
+    // Limit this fixture to the two days under test, including when files share a database.
+    await post('schedules/'+slot.slotId+'/end',{firstDayWithoutDose:'2025-02-13'});
+    return slot;
+  };
   await schedule('breakfast');
   const {slotId}=await schedule('lunch');
   await post('schedules/'+slotId+'/dose',{day,status:'skipped',expectedBottleId:bottle.id,

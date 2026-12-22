@@ -1,5 +1,16 @@
-import {expect, test} from '@playwright/test';
+import {expect, test, type Page} from '@playwright/test';
 import {mockDashboardApi,openSupplementPicker} from './fixtures';
+
+async function confirmSupplementDay(page:Page,shortage=false) {
+ const toggle=page.getByRole('switch',{name:'Dnevnik je otvoren',exact:true});
+ await expect(page.locator('#supplement-completion-note')).toContainText('„Uzeto” (1)');
+ await toggle.click();
+ const summary=page.getByRole('dialog',{name:'Dnevnik je potpun'});
+ await expect(summary).toContainText('označeno kao „Uzeto” · 1');
+ if(shortage)await expect(summary).toContainText('Nedovoljna zaliha');
+ await summary.getByRole('button',{name:'Gotovo'}).click();
+ await expect(page.getByRole('switch',{name:'Dnevnik je potpun',exact:true})).toBeChecked();
+}
 
 test('stock, calendar, diary, micronutrient source and undo round-trip', async ({page})=>{
  await page.setViewportSize({width:390,height:844});
@@ -30,6 +41,13 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
  const stock=page.getByRole('region',{name:'Dodaci prehrani'});
  await expect(stock.getByText('60 kaps.',{exact:true})).toBeVisible();
  await page.locator('.quick-nav a[href="#nutrition-overview"]').click();
+ // Leave today open for the independent schedule and shortage scenario.
+ const previous=new Date((await page.locator('#date').inputValue())+'T12:00:00Z');
+ previous.setUTCDate(previous.getUTCDate()-1);
+ const day=previous.toISOString().slice(0,10);
+ await page.locator('#date').fill(day);
+ await page.locator('#date').press('Tab');
+ await expect(page.locator('.nutrition-toolbar time')).toHaveAttribute('datetime',day);
  const breakfast=page.getByRole('region',{name:'Doručak',exact:true});
  const lunch=page.getByRole('region',{name:'Ručak',exact:true});
  const additions=breakfast.locator('summary').filter({hasText:'Dodaci prehrani'});
@@ -60,10 +78,15 @@ test('stock, calendar, diary, micronutrient source and undo round-trip', async (
  await expect(slot.getByRole('button',{name:'Čemu služi'})).toBeFocused();
  await expect(slot).toContainText('Planirano');
  await expect(slot).toContainText('Na zalihi 60 kaps.');
+ await expect(slot.getByRole('button',{name:'Uzeto',exact:true})).toHaveCount(0);
  await slot.getByRole('button',{name:'Preskoči'}).click();
  await expect(slot).toContainText('Preskočeno');
  await expect(slot).toContainText('Na zalihi 60 kaps.');
- await slot.getByRole('button',{name:'Označi kao uzeto'}).click();
+ await expect(slot.getByRole('button',{name:'Označi kao uzeto'})).toHaveCount(0);
+ await slot.getByRole('button',{name:'Vrati u plan'}).click();
+ await expect(slot).toContainText('Planirano');
+ await expect(slot).toContainText('Na zalihi 60 kaps.');
+ await confirmSupplementDay(page);
  await expect(slot).toContainText('Uzeto');
  await expect(slot).toContainText('Na zalihi 58 kaps.');
 
@@ -227,12 +250,24 @@ test('scoped bottle selection, unit change and a shortage use the displayed meal
  await lunch.locator('summary').filter({hasText:'Dodaci prehrani'}).click();
  await expect(lunch.getByText(/QA prah/)).toBeVisible();
  const powderTile=lunch.locator('.supplement-tiles > li').filter({hasText:'QA prah'});
- await powderTile.getByRole('button',{name:'Uzeto',exact:true}).click();
+ await expect(powderTile.getByRole('button',{name:'Uzeto',exact:true})).toHaveCount(0);
+ await confirmSupplementDay(page,true);
+ await expect(powderTile).toContainText('Uzeto · 3 g');
+ await expect(powderTile).toContainText('Na zalihi 0 g');
+
+ // A one-off dose still offers immediate stock correction for a different bottle.
+ await lunch.getByRole('button',{name:'Dodaj suplement'}).click();
+ const once=page.getByRole('dialog',{name:'Dodaj suplement'});
+ await once.getByRole('button',{name:/QA prva bočica/}).click();
+ await once.getByLabel('Količina za unos').fill('6');
+ await once.getByRole('button',{name:'Evidentiraj dozu'}).click();
  const correction=page.getByRole('dialog',{name:'Ispravi stanje'});
  await expect(correction).toContainText('Doza je evidentirana');
  await correction.getByLabel('Koliko je preostalo nakon doze?').fill('4');
  await correction.getByRole('button',{name:'Ispravi stanje'}).click();
- await expect(lunch.getByText('Na zalihi 4 g',{exact:false})).toBeVisible();
+ const individual=lunch.locator('.supplement-tiles > li').filter({hasText:'QA prva bočica'});
+ await expect(individual).toContainText('Uzeto · 6 kaps.');
+ await expect(individual).toContainText('Na zalihi 4 kaps.');
  following=await page.request.get('/api/nutrition/supplements/day/'+next);
  const future=(await following.json()).data.find((item:{slotId:string})=>item.slotId===slot);
  expect(future.meal).toBe('breakfast');
@@ -240,7 +275,9 @@ test('scoped bottle selection, unit change and a shortage use the displayed meal
  expect(future.status).toBe('planned');
  const values=await page.request.get('/api/nutrition/supplements/catalogue');
  const balances=(await values.json()).data as {id:string;stock:string}[];
+ expect(balances.find(b=>b.id===first.id)?.stock).toBe('4');
  expect(balances.find(b=>b.id===second.id)?.stock).toBe('2');
+ expect(balances.find(b=>b.id===powder.id)?.stock).toBe('0');
  await powderTile.getByRole('button',{name:'Čemu služi'}).click();
  await expect(page.getByRole('dialog',{name:'Čemu služi'}).getByText(/kratkih napora visokog intenziteta/)).toBeVisible();
  await page.getByRole('dialog',{name:'Čemu služi'}).getByRole('button',{name:'Zatvori',exact:true}).click();

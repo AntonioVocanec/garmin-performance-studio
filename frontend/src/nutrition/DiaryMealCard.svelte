@@ -5,7 +5,7 @@
   import {fmt, macroGrams, type Entry, type MacroInfo, type Nutrients, type PlanHistoryItem} from '../lib/nutritionApi';
 
   let {meal, busy, loading, showStockShortages, photos, limit, onquick, onclear, onphoto, onadd, onentry, onremove, supplements, hasSupplements=false}: {
-    meal: {macroInfo?:MacroInfo; fiberInfo?:import('../lib/fiber').FiberInfo; key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
+    meal: {supplementAmounts?:{kcal?:string;fat?:string};macroInfo?:MacroInfo; fiberInfo?:import('../lib/fiber').FiberInfo; key:string; label:string; enabled:boolean; targetCalories?:number; entries:Entry[]; history:PlanHistoryItem[]};
     supplements?:Snippet; hasSupplements?:boolean; busy:boolean; loading:boolean; showStockShortages:boolean; photos:string[]; limit:number; onphoto:(id:string|null)=>void;
     onquick:(action:'barcode'|'ai',trigger:HTMLButtonElement)=>void; onclear:(entries:Entry[])=>Promise<void>;
     onadd:(trigger:HTMLButtonElement,keyboard:boolean)=>void; onentry:(entry:Entry,trigger:HTMLButtonElement)=>void; onremove:(entry:Entry,trigger:HTMLButtonElement)=>void;
@@ -36,7 +36,9 @@
     try{await onclear(snapshot);detail?.close()}catch(e){error=e instanceof Error?e.message:'Brisanje nije uspjelo.'}finally{deleting=false}
   }
   function total(key:keyof Nutrients, useSourceCarbs=false) {
-    let sum = 0;
+    const declared = key==='kcal'||key==='fat' ? meal.supplementAmounts?.[key] : undefined;
+    if (!meal.entries.length && meal.supplementAmounts && declared == null) return null;
+    let sum = Number(declared ?? 0);
     for (const {nutrients} of meal.entries) {
       const value = key === 'carbs' && !useSourceCarbs ? nutrients.comparableNutrients?.carbs : nutrients[key];
       if (value == null || String(value).trim() === '' || !Number.isFinite(Number(value))) return null;
@@ -70,7 +72,7 @@
     <div class="meal-nutrition">
     {#if meal.targetCalories!==undefined}
       <strong class="meal-energy" aria-label="Uneseno / cilj">{fmt(total('kcal'),0)} / {fmt(meal.targetCalories,0)} <small>kcal</small></strong>
-    {:else if meal.entries.length||photos.length}
+    {:else if meal.entries.length||photos.length||meal.supplementAmounts?.kcal!=null}
       <strong class="meal-energy">{fmt(total('kcal'),0)} <small>kcal</small></strong>
     {/if}
     {#if photos.length}
@@ -92,7 +94,7 @@
     </div>
     </div>
   </header>
-  {#if meal.entries.length}
+  {#if meal.entries.length || meal.supplementAmounts?.fat!=null}
     <div class="macros">
       {#each macros as [grams,label]}
         <span>{grams} g {label}</span>

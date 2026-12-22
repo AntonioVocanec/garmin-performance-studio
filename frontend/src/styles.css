@@ -222,7 +222,8 @@
 .dashboard-view-heading h2{margin:4px 0 2px;font-size:22px;letter-spacing:-.045em}
 .dashboard-view-heading p{margin:0;color:var(--muted);font-size:var(--text-detail)}
 .dashboard-view>.section{scroll-margin-top:116px}
-@keyframes view-enter{from{opacity:.88;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+#dashboard-view-performance{--view-enter-y:0px}
+@keyframes view-enter{from{opacity:.88;transform:translateY(var(--view-enter-y,3px))}to{opacity:1;transform:translateY(0)}}
 @media(max-width:760px){.dashboard-tabs{gap:3px;padding:4px;margin:6px 0}.dashboard-tab{min-height:42px;padding:7px 4px;font-size:var(--text-detail)}.quick-nav{top:52px}.dashboard-view-heading{margin:12px 0 7px;padding:13px 14px}.dashboard-view-heading h2{font-size:19px}.dashboard-view-heading p{font-size:var(--text-detail)}}
 @media(prefers-reduced-motion:reduce){.dashboard-view,.dashboard-tab{animation:none;transition:none}}
 @media(max-width:760px){
@@ -545,6 +546,8 @@ html{scroll-padding-top:116px}
 /* Keep the dashboard's actual card footprints while changing dates. */
 .dashboard-view.day-masked { visibility:hidden; }
 .dashboard-view.day-masked > .dashboard-view-heading { visibility:visible; }
+/* A press on a period can commit the date before the button receives its click. */
+.dashboard-view.day-masked[aria-busy="true"] .native-performance-periods { visibility:visible; }
 .day-placeholder :is(.panel,.hero-main,.today-hero-card,.metric) { position:relative; }
 .day-placeholder :is(.panel,.hero-main,.today-hero-card,.metric)::before {
   content:""; position:absolute; inset:0; pointer-events:none; visibility:visible;

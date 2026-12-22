@@ -9,6 +9,7 @@ import zlib
 
 from ..repository import DomainError
 from . import matvaretabellen as no, usda_local_refresh as refresh, usda_local_store as store
+from .food_names_hr import HR_FOODS
 from .usda_search import fold, search_terms, ranked_results
 
 _GENERIC = ('Foundation','SR Legacy')
@@ -666,7 +667,121 @@ def _exact_public_rows(query):
             for i, name in sorted(matches)[:15]]
 
 
+# Only translate complete food names, optionally with one explicit state.
+# Unknown brands, percentages, exclusions and composite dishes keep the normal path.
+_HR_STATES = {
+    **dict.fromkeys('kuhan kuhana kuhano kuhani kuhane kuhanog kuhanih kuhanu'.split(), 'cooked'),
+    **dict.fromkeys('sirov sirova sirovo sirovi sirove sirovog sirovih sirovu'.split(), 'raw'),
+    **dict.fromkeys('nekuhan nekuhana nekuhano nekuhani nekuhane'.split(), 'uncooked'),
+    **dict.fromkeys('smrznut smrznuta smrznuto smrznuti smrznute zamrznut zamrznuta zamrznuto zamrznuti zamrznute'.split(), 'frozen'),
+}
+
+
+# Different publishers use different spellings or cuts for the same food.
+_HR_VARIANTS = {
+    'sour cherry': 'cherries sour', 'mandarin': 'tangerines mandarin',
+    'chicken breast': 'breast chicken', 'raw chicken breast': 'breast chicken raw',
+    'minced beef': 'ground beef', 'minced chicken': 'ground chicken', 'minced pork': 'ground pork',
+    'milk beverage chocolate': 'chocolate milk', 'grcki jogurt': 'greek yogurt',
+    'posni sir': 'low fat cottage cheese', 'chick peas': 'chickpeas',
+    'flax seeds': 'linseeds', 'corn': 'sweet corn', 'rocket': 'arugula', 'horse radish': 'horseradish',
+    'watermelon': 'water melon', 'aubergine': 'eggplant', 'prawns': 'shrimp',
+    'sweet pepper': 'peppers sweet', 'red sweet pepper': 'peppers sweet red',
+    'green sweet pepper': 'peppers sweet green', 'yellow sweet pepper': 'peppers sweet yellow',
+    'onion': 'onions', 'red onion': 'onions red', 'cucumber': 'cucumbers',
+}
+
+
+def _food_subject(term, label):
+    # A match solely in the ingredient list (e.g. cheese with onion) is insufficient.
+    words = set(no.normalize(label).split())
+    head = no.normalize(label.split(',', 1)[0]).split(' with ', 1)[0]
+    target = set(term.split())
+    if term == 'grcki jogurt':
+        target = {'greek', 'yogurt'}
+    elif term == 'posni sir':
+        target = {'cottage', 'cheese'}
+    subject = target - _RAW - _COOKED - {'frozen', 'free', 'low', 'fat', 'in', 'red', 'green', 'white', 'black'}
+    if term in {'almonds', 'walnuts', 'hazelnuts', 'peanuts', 'chestnuts'} and head == 'nuts':
+        subject.add('nuts')
+    if 'sweet' in target and target & {'pepper', 'peppers'} and 'powder' in words:
+        return False
+    if term == 'cherry' and 'jam' in words:
+        return False
+    if term == 'mandarin':
+        subject.add('tangerines')
+    if term in {'gouda', 'edam', 'mozzarella', 'ricotta', 'parmesan', 'cheddar cheese'}:
+        subject.add('cheese')
+    if term == 'rocket' and no.normalize(label) == 'salad rocket raw':
+        return True
+    if term == 'paprika powder' and no.normalize(label) == 'sweet pepper paprika powder':
+        return True
+    publisher_heads = {'spring onion': 'scallion', 'kefir': 'milk', 'skyr': 'milk',
+                       'salami': 'sausage', 'zucchini': 'squash', 'spaghetti': 'pasta'}
+    if term in publisher_heads:
+        subject.add(publisher_heads[term])
+    if (term == 'butter' and 'chicken' in words or term == 'cinnamon' and 'roll' in words
+            or term == 'milk chocolate' and 'hot' in words):
+        return False
+    if term in {'onion', 'onions', 'garlic', 'corn', 'apple', 'peas', 'cherry', 'water', 'coffee'}:
+        if words & {'juice', 'starch', 'flakes', 'bread', 'powder', 'rings', 'sour', 'chick', 'whitener', 'cress'}:
+            return False
+    if not {_equiv(w) for w in head.split()} & {_equiv(w) for w in subject}:
+        return False
+    if words & ({'sandwich', 'cookies', 'cookie', 'cake', 'salad', 'soup', 'sauce', 'candy', 'paste',
+                'chips', 'roe', 'formula', 'replacement'} - target) or 'ice cream' in no.normalize(label):
+        return False
+    if 'cod' in target and words & {'liver', 'oil'}:
+        return False
+    if 'minced' in target or 'ground' in target:
+        return not words & ({'beef', 'pork', 'chicken'} - target)
+    if 'milk' in target and 'milk chocolate' != term:
+        return 'milk' in head.split() and not words & ({'cheese', 'chocolate', 'cocoa'} - target)
+    if 'whey' in target and ('cheese' in words or term == 'whey' and 'protein' in words):
+        return False
+    if 'drink' in target and 'powder' in words:
+        return False
+    if 'creatine' in target and 'drink' in words:
+        return False
+    return True
+
+
+def _croatian_results(core, term, micro_ids):
+    hits = []
+    for variant in (_HR_VARIANTS.get(term), term):
+        if not variant:
+            continue
+        for hit in _search_ranked(core, variant, micro_ids, subject=variant):
+            if hit not in hits and _food_subject(variant, hit['name']):
+                hits.append(hit)
+    hits.sort(key=lambda hit: hit['provider'] != 'usda')
+    return hits[:15]
+
+
+def _croatian_name(q):
+    key = no.normalize(q)
+    if key in HR_FOODS:
+        return HR_FOODS[key]
+    if key in no.ALIASES:
+        return None
+    parts = key.split()
+    if len(parts) >= 2:
+        for state, noun in ((parts[0], parts[1:]), (parts[-1], parts[:-1])):
+            term = HR_FOODS.get(' '.join(noun))
+            if term and state in _HR_STATES and not set(term.split()) & (_RAW | _COOKED | {'frozen'}):
+                return term + ' ' + _HR_STATES[state]
+    return None
+
+
 def search(core, q, micro_ids):
+    translated = _croatian_name(q)
+    if translated:
+        literal = _complete_publisher_label(q)
+        exact = [hit for hit in _search_ranked(core, q, micro_ids)
+                 if _complete_publisher_label(hit['name']) == literal]
+        related = _croatian_results(core, translated, micro_ids)
+        return (exact + [hit for hit in related if hit not in exact])[:15]
+
     # The normal disconnected USDA-first path and all existing non-empty
     # ranking/filters stay authoritative. Some full publisher descriptions say
     # "fried without fat" or "pre-boiled, uncooked"; flexible token matching
@@ -803,7 +918,7 @@ def _whole_frozen(core, q, crop, micro_ids):
             for i,label,_ in options[:15]]
 
 
-def _search_ranked(core,q,micro_ids):
+def _search_ranked(core,q,micro_ids, *, subject=None):
     crop = _frozen_crop(no.query_words(q))
     if crop:return _whole_frozen(core, q, crop, micro_ids)
     egg_part = _egg_part_intent(q)
@@ -860,6 +975,8 @@ def _search_ranked(core,q,micro_ids):
                 primary=_plain_usda(db,plain,lean,grain_state)
                 if produce:
                     primary={i:r for i,r in primary.items() if no.produce_rank(r['description'],produce)}
+                if subject:
+                    primary = {i: row for i, row in primary.items() if _food_subject(subject, row['description'])}
                 if primary:
                     def order(food):
                         name=no.normalize(food['description'])
@@ -948,6 +1065,9 @@ def _search_ranked(core,q,micro_ids):
                 # A descriptive match ('Carrot juice, raw') is not a raw carrot.
                 # If only derivatives exist in USDA, use the local public fallback.
                 rows={i:r for i,r in rows.items() if r['dataType'] in _GENERIC and no.produce_rank(r['description'],produce)}
+            # Reject secondary ingredients before the limit and local catalogue fallback.
+            if subject:
+                rows = {i: row for i, row in rows.items() if _food_subject(subject, row['description'])}
             if rows:
                 candidates=list(rows.values())
                 if form:

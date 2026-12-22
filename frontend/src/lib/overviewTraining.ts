@@ -25,7 +25,10 @@ const sport:Record<string,string> = {
 
 export function workout(a: Row) {
   const type = text(a.type).toLowerCase();
-  const isSauna = a.isSauna === true || /sauna/i.test(text(a.name) + ' ' + type);
+  const name = text(a.name).toLowerCase();
+  // Older activity snapshots marked any title containing "sauna".
+  const runTitle = a.isRun === true && running.has(type) && name.includes('sauna') && name !== 'sauna';
+  const isSauna = !runTitle && (a.isSauna === true || name.includes('sauna') || type.includes('sauna'));
   const isRun = !isSauna && a.isRun !== false && running.has(type);
   // The detail and conditions endpoints accept only these IDs. Never round a long numeric ID.
   const id = Number.isSafeInteger(a.id) ? String(a.id) : text(a.id);

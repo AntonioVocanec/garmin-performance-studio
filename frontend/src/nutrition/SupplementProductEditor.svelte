@@ -26,7 +26,7 @@
  });
  const needsUnit=$derived(draft.ingredients.some(row=>!!row.amount&&!row.unit));
  const bases:Record<Declaration['basis'],string>={serving:'Po porciji',unit:'Po jednoj jedinici','100g':'Na 100 g','100ml':'Na 100 ml'};
- const fields:Record<string,string>={name:'Naziv',brand:'Brend',unit:'Jedinica',servingSize:'Veličina porcije',basis:'Osnovica',amount:'Količina'};
+ const fields:Record<string,string>={name:'Naziv',brand:'Brend',unit:'Jedinica',servingSize:'Veličina porcije',basis:'Osnovica',kcal:'Energija (kcal)',fat:'Masti (g)',amount:'Količina'};
  const imageURL=(data:string)=>'data:image/'+(data.startsWith('iVBOR')?'png':'jpeg')+';base64,'+data;
  function asDataURL(blob:Blob):Promise<string>{
   return new Promise((resolve,reject)=>{
@@ -70,7 +70,7 @@
    const proposal=result.draft;
    draft={name:proposal.name??'',brand:proposal.brand??'',unit:proposal.unit??'',
     servingSize:proposal.servingSize??'',basis:proposal.basis??'',
-    ingredients:proposal.ingredients};
+    kcal:proposal.kcal??null,fat:proposal.fat??null,ingredients:proposal.ingredients};
    checked=false;
   }catch(cause){error=cause instanceof Error?cause.message:'AI provjera nije uspjela. Nastavi ručnim unosom.'}
   finally{reviewing=false;busy=false}
@@ -80,7 +80,8 @@
   if(busy||(result&&!checked)||needsUnit||!draft.ingredients.length||!draft.unit||!draft.basis)return;
   busy=true;error='';
   try{
-   const body={declaration:{...draft,ingredients:draft.ingredients.map(row=>({...row,amount:row.amount||null}))},
+   const body={declaration:{...draft,kcal:draft.kcal||null,fat:draft.fat||null,
+    ingredients:draft.ingredients.map(row=>({...row,amount:row.amount||null}))},
     front:front||null,label:label||null,tracking,quantity:tracking&&(!initial||extraBottle)?stock||'0':'0'};
    const response=initial
       ?await nutritionApi<{bottle:Bottle}>('/supplements/bottles/'+initial.id+'/declaration','PUT',
@@ -130,6 +131,11 @@
     <label>Jedinica proizvoda <select bind:value={draft.unit} required><option value="" disabled>Provjeri jedinicu</option>{#each Object.entries(supplementUnits) as [key,title]}<option value={key}>{title}</option>{/each}</select></label>
     <label>Veličina porcije <input bind:value={draft.servingSize} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,3})?'} required/></label>
     <label>Količine na deklaraciji <select bind:value={draft.basis} required><option value="" disabled>Provjeri osnovicu</option>{#each Object.entries(bases) as [value,title]}<option {value}>{title}</option>{/each}</select></label>
+   </div>
+   <p>Unesi samo vrijednosti navedene za odabranu osnovicu. Ako podatak nedostaje, ostavi polje prazno.</p>
+   <div class="columns">
+    <label>Energija (kcal) <input bind:value={draft.kcal} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,6})?'} placeholder="Nepoznato"/></label>
+    <label>Masti (g) <input bind:value={draft.fat} inputmode="decimal" pattern={'[0-9]+([.,][0-9]{1,6})?'} placeholder="Nepoznato"/></label>
    </div>
    {#each result?.corrections.filter(c=>!c.field.startsWith('ingredients.'))??[] as correction}
     <small>{fields[correction.field]} · očitano {correction.original??'—'} → ispravljeno {correction.corrected??'nepoznato'}</small>

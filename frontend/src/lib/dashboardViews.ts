@@ -912,6 +912,8 @@ export function initializeDashboardViews(): void {
   }, { capture: true, passive: true });
   window.addEventListener("keydown", (event) => {
     if (handledViewKeys.has(event)) return;
+    if (activeView === "performance" && event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey
+        && event.target instanceof Node && document.getElementById("training-trends")?.contains(event.target)) noteUserScroll();
     if (v1 && activeView === "overview" && event.key === "Tab" && event.target instanceof Node
         && overviewPanel.contains(event.target) && !event.ctrlKey && !event.metaKey && !event.altKey) noteUserScroll();
     if (followingOverviewEnd || wheelEndDate !== null || ["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) noteUserScroll();

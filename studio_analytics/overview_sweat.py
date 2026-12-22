@@ -1,5 +1,6 @@
 """Garmin Estimated Sweat Loss, in ml. No fluid intake or hydration target."""
 import math
+from .training import is_sauna_activity
 
 
 def estimate(row):
@@ -57,7 +58,8 @@ def day_sweat(day, rows, detail=None, *, details=None):
                       and (row['startLatitude'] or row['startLongitude']) else None)
         items[key] = dict(id=identity, sport=sport, pulse=pulse, seconds=seconds, temp=temp, indoor=indoor,
                           name=name or kind or "Aktivnost", time=stamp[11:16],
-                          sauna="sauna" in name.casefold() or str(kind).casefold() == "sauna", ml=amount)
+                          sauna=is_sauna_activity(name, sport, sport in {
+                              'running', 'trail_running', 'track_running', 'treadmill_running'}), ml=amount)
     included = [key for key in items if parents.get(key) not in items or parents.get(key) == key]
     entries = [items[key] for key in included]
     amounts = [entry["ml"] for entry in entries if entry["ml"] is not None]

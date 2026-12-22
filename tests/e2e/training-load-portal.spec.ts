@@ -322,3 +322,117 @@ test('Sažetak does not claim a next Runna event from a partial week or invent a
   await expect(recent.getByRole('link',{name:'Sve aktivnosti'})).toBeVisible();
 });
 
+
+for(const input of ['mouse','keyboard'])test('same-day dashboard continuation keeps the daily CSV disclosure in reach · '+input,async({page})=>{
+  await page.setViewportSize({width:1366,height:900});
+  const {publish,finish,reads}=await stagedTrendUpdate(page);
+  await page.goto('/#training-trends');
+  const panel=page.locator('#daily-training-data'), summary=panel.locator('summary').first();
+  await expect(panel.getByText('Tablica mjerenja')).toHaveCount(1);
+  await expect(page.locator('#performance-timeline')).toBeVisible();
+  await page.evaluate(async()=>{await document.fonts.ready;await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))});
+  const visibility=()=>summary.evaluate(el=>new Promise<{hit:boolean,ratio:number}>(resolve=>{
+    const observer=new IntersectionObserver(([entry])=>{
+      observer.disconnect();
+      const b=entry.boundingClientRect;
+      resolve({hit:el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)),ratio:entry.intersectionRatio});
+    });
+    observer.observe(el);
+  }));
+  if(input==='mouse'){
+    await page.mouse.move(750,390);
+    await page.mouse.wheel(0,(await summary.boundingBox())!.y-380);
+  }else{
+    for(let i=0;i<55&&!await summary.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
+    await expect(summary).toBeFocused();
+  }
+  await expect.poll(async()=>(await visibility()).hit).toBe(true);
+  const initial=await visibility();
+  expect(initial.ratio).toBeGreaterThan(0);
+  const check=async()=>{
+    const now=await visibility();
+    expect(now.hit).toBe(true);
+    expect(now.ratio).toBeGreaterThanOrEqual(initial.ratio);
+  };
+  const box=(await summary.boundingBox())!;
+  if(input==='mouse'){
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.mouse.down();
+  }
+  try{
+    publish();
+    await expect.poll(reads).toBeGreaterThan(1);
+    await expect(page.locator('#performance-timeline')).toBeHidden();
+    await check();
+  }finally{finish();}
+  await expect(page.locator('#performance-timeline')).toBeVisible();
+  await check();
+  if(input==='mouse')await page.mouse.up();
+  else{
+    await expect(summary).toBeFocused();
+    await page.keyboard.press('Enter');
+  }
+  await expect(panel).toHaveAttribute('open','');
+  await expect(panel.getByText('Tablica mjerenja')).toBeVisible();
+});
+
+async function stagedTrendUpdate(page:Page,updatedLoad?:number){
+  await stubPortal(page);
+  let publish!:()=>void, finish!:()=>void;
+  const next=new Promise<void>(resolve=>{publish=resolve});
+  const archive=new Promise<void>(resolve=>{finish=resolve});
+  await page.route('**/api/dashboard?**',async r=>{
+    const params=new URL(r.request().url()).searchParams;
+    const follow=params.has('continuation');
+    if(follow)await next;
+    return r.fulfill({json:{...portalData(params.get('date')!),continuation:follow?null:'a'.repeat(32)}});
+  });
+  let reads=0;
+  await page.route('**/api/analytics/training-log?*',async r=>{
+    const data=archiveData(new URL(r.request().url()).searchParams.get('day')!);
+    if(++reads>1){
+      await archive;
+      if(updatedLoad!==undefined)data.activities[0].trainingLoad=updatedLoad;
+    }
+    return r.fulfill({json:data});
+  });
+  return {publish,finish,reads:()=>reads};
+}
+
+for(const width of [1366,390])test('same-day continuation keeps the open table of daily measurements at '+width,async({page})=>{
+  await page.setViewportSize({width,height:900});
+  const {publish,finish,reads}=await stagedTrendUpdate(page,157);
+  await page.goto('/#training-trends');
+  const panel=page.locator('#daily-training-data'), table=panel.locator('.ps-measures');
+  const first=table.locator('tbody td').first();
+  const region=table.getByRole('region',{name:'Dnevne vrijednosti'});
+  await expect(panel.getByText('Tablica mjerenja')).toHaveCount(1);
+  if(width===390){
+    // Exercise horizontal scrolling even when the sample rows would fit without it.
+    await page.addStyleTag({content:'#daily-training-data .ps-measures > div{overflow-x:auto} #daily-training-data .ps-measures table{min-width:600px}'});
+  }
+  await panel.locator('summary').first().press('Enter');
+  await panel.getByRole('button',{name:'Dnevni load',exact:true}).press('Enter');
+  await panel.getByRole('button',{name:'7 dana',exact:true}).press('Enter');
+  await table.locator('summary').press('Enter');
+  await expect(first).toHaveText('100');
+  await expect(first).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(region).toBeFocused();
+  if(width===390){
+    await region.evaluate(el=>{el.scrollLeft=80});
+    await expect(region).toHaveJSProperty('scrollLeft',80);
+    await expect(region).toBeFocused();
+  }
+  publish();
+  try{
+    await expect.poll(reads).toBeGreaterThan(1);
+    await expect(first).toBeVisible();
+  }finally{finish();}
+  await expect(first).toHaveText('157');
+  await expect(table.locator('tbody tr')).toHaveCount(7);
+  await expect(table).toHaveAttribute('open','');
+  await expect(first).toBeVisible();
+  await expect(region).toBeFocused();
+  if(width===390)await expect(region).toHaveJSProperty('scrollLeft',80);
+});

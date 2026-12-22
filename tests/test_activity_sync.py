@@ -184,3 +184,89 @@ class SyncTests(unittest.TestCase):
         self.send(NativeHold(404,'http'))
         self.send(dict(activityId=151,detailsAvailable=False))
         self.assertEqual(self.reader.read.call_args.args[0],'track')
+
+    def test_edit_summary_preserves_omitted_values_and_review(self):
+        import json
+        self.send([dict(self.page[0],averageHR=143,trainingLoad=18)])
+        with self.db() as db:
+            db.execute("INSERT INTO activity_reviews VALUES('151',NULL,NULL,NULL,8,50)")
+        self.sync.control('check')
+        self.send([dict(self.page[0],activityName='Edited',distance=6200,trainingLoad=0)])
+        with self.db() as db:
+            self.assertEqual(db.execute('SELECT name,distance_meters,average_heart_rate,training_load FROM activities').fetchall(),
+                             [('Edited',6200,143,0)])
+            snapshot=json.loads(db.execute('SELECT data_json FROM analytics_activity_snapshots').fetchone()[0])
+            self.assertAlmostEqual(snapshot['paceSecondsPerKm'],1500000/6200)
+            self.assertEqual(snapshot['distanceMeters'],6200)
+            self.assertEqual(snapshot['avgHeartRate'],143)
+            self.assertEqual(db.execute('SELECT manual_rpe FROM activity_reviews').fetchone(),(8,))
+
+    def test_edit_keeps_local_identity_and_does_not_cross_sports(self):
+        self.send(self.page)
+        self.sync.scan()
+        row=next(iter(self.sync.rows.values()))
+        self.store.update(row,km=[dict(km=1,duration=234)])
+        for kind,name in [('running','New'),('cycling','Incorrect')]:
+            self.sync.control('check')
+            self.send([dict(self.page[0],activityName=name,distance=7200,
+                            activityType=dict(typeKey=kind))])
+        with self.db() as db:
+            self.assertEqual(db.execute('SELECT name,sport,distance_meters FROM activities').fetchall(),
+                             [('New','running',6000)])
+        self.assertEqual(self.store.read(row)['km'][0]['duration'],234)
+
+    def test_full_mixed_page_resumes_then_stops_on_known_page(self):
+        self.send(self.page)
+        self.sync.control('check')
+        page=self.page+[dict(self.page[0],activityId=i) for i in range(200,299)]
+        self.send(page)
+        self.start()
+        self.send([dict(self.page[0],activityId=152)])
+        self.assertEqual(self.reader.read.call_args.args,('page','101'))
+        self.sync.control('check')
+        self.send(page)
+        self.assertEqual(self.sync.state['offset'],0)
+        with self.db() as db:
+            self.assertEqual(db.execute('SELECT count(*) FROM activities').fetchone(),(101,))
+
+    def test_run_title_does_not_remove_load_day_or_distance(self):
+        from studio_analytics.training import daily_loads, training_response, read_activities
+        from studio_analytics.overview_week import _read_activities
+        from studio_analytics.overview_sweat import day_sweat
+        day=date(2026,3,10)
+        self.core.training_sport_group=server.training_sport_group
+        with self.db() as db:
+            db.executescript("""CREATE TABLE analytics_activity_coverage(activity_date TEXT,complete INTEGER,fetched_at TEXT);
+                CREATE TABLE activity_rpe(activity_id TEXT,activity_date TEXT,rpe INTEGER,updated_at TEXT);
+                CREATE TABLE daily_journal(entry_date TEXT,fatigue INTEGER,updated_at TEXT);
+                INSERT INTO analytics_activity_coverage VALUES ('2026-03-10',1,'ok');""")
+        for name,run in [('Trail Run',True),('Sauna Trail Run',True),('Trail Run sauna',True),(' Sauna ',False)]:
+            with self.subTest(name=name):
+                raw=dict(self.page[0],activityName=name,distance=5120,activityTrainingLoad=21,
+                         waterEstimated=350,hrTimeInZone2=91)
+                row=server.normalize_activity_item(raw)
+                with self.db() as db:
+                    server.persist_activities([row],connection=db)
+                    db.execute("INSERT OR REPLACE INTO analytics_activity_snapshots VALUES ('151',?,'ok')",
+                               (__import__('json').dumps(dict(row,isSauna='sauna' in name.lower())),))
+                    week={str(day):{'activities':[]}}
+                    _read_activities(db,week,{},str(day))
+                    item=week[str(day)]['activities'][0]
+                    self.assertEqual((item['isRun'],item['distanceMeters']),(run,5120 if run else None))
+                    self.assertEqual(read_activities(db,day,day)[0]['isSauna'],not run)
+                    self.assertEqual(daily_loads(db,day,day)[str(day)]['load'],21 if run else 0)
+                self.assertEqual(training_response(self.core,day,day)['total'],int(run))
+                self.assertEqual(server.overview_running_zones([raw],day)['runs'],int(run))
+                self.assertEqual(day_sweat(str(day),[raw])['entries'][0]['sauna'],not run)
+
+    def test_background_run_title_and_actual_sauna(self):
+        self.send([dict(self.page[0],activityName='Run to Sauna Road'),
+                   dict(self.page[0],activityId=152,activityName=' Sauna '),
+                   dict(self.page[0],activityId=153,activityName='Recovery',activityType=dict(typeKey='sauna'))])
+        self.sync.scan()
+        rows={r['id']:r for r in self.sync.rows.values()}
+        self.assertEqual({key:r['category'] for key,r in rows.items()},
+                         {'151':'run','152':'sauna','153':'sauna'})
+        self.assertIn('typed',sources(rows['151']))
+        self.assertNotIn('typed',sources(rows['152']))
+        self.assertNotIn('typed',sources(rows['153']))

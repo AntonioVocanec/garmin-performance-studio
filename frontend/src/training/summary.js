@@ -242,10 +242,21 @@ export function renderSummary(root, ctx) {
   const days = Number(chartSlot.dataset.loadTrendDays)
   state.mode = state.modes.find(mode => mode.key === selectedMode) || state.mode
   if (HISTORY_PERIODS.includes(days)) state.count = days
-  if(chartSlot.dataset.loadTrendAnchor===ctx.payload.date)state.date=chartSlot.dataset.loadTrendDate
+  const sameDay = chartSlot.dataset.loadTrendAnchor === ctx.payload.date
+  if (sameDay) state.date = chartSlot.dataset.loadTrendDate
+  // A same-day response may arrive while the reader is using the measurements table.
+  const previous = sameDay ? chartSlot.querySelector('.ps-measures') : null
+  const focused = previous?.querySelector(':focus')?.tagName
+  const left = previous?.querySelector('[role=region]').scrollLeft
   chartSlot.dataset.loadTrendAnchor=ctx.payload.date
   root.querySelector('[data-load-summary-slot=indicators]').innerHTML = indicators(rows)
   chartSlot.innerHTML = chart(state)
+  if (previous) {
+    const table = chartSlot.querySelector('.ps-measures')
+    table.open = previous.open
+    if (focused) table.querySelector(focused).focus({preventScroll:true})
+    if (left) table.querySelector('[role=region]').scrollLeft = left
+  }
   root.querySelector('[data-load-summary-slot=context]').innerHTML = schedule(ctx.payload.date,ctx.selectedWeek)+
     '<section class="ps-box ps-latest"><div class="ps-flex"><h4>Zadnje aktivnosti</h4>'+
       '<a class="ps-link" href="#activity-details">Sve aktivnosti '+icon('arrow',16)+'</a></div>'+

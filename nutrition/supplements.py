@@ -51,11 +51,28 @@ def _plan(db, day, slot_id):
     return next(iter(_plan_rows(db, day, slot_id)), None)
 
 
-def _components(declaration, quantity):
+def _divisor(declaration):
     basis = declaration['basis']
-    divisor = (Decimal(declaration['servingSize']) if basis == 'serving'
-               else Decimal(1) if basis == 'unit' else Decimal(100))
-    factor = decimal(quantity) / divisor
+    return (Decimal(declaration['servingSize']) if basis == 'serving'
+            else Decimal(1) if basis == 'unit' else Decimal(100))
+
+
+def supplement_macros(items):
+    """Count only declared kcal and grams of fat from confirmed, frozen doses."""
+    totals = {}
+    for item in items:
+        if item['status'] != 'taken':
+            continue
+        declaration = item['bottle']['declaration']
+        for key in ('kcal', 'fat'):
+            if declaration.get(key) is not None:
+                amount = Decimal(declaration[key]) * Decimal(item['quantity']) / _divisor(declaration)
+                totals[key] = totals.get(key, Decimal(0)) + amount
+    return totals
+
+
+def _components(declaration, quantity):
+    factor = decimal(quantity) / _divisor(declaration)
     return [{**i, 'amount': None if i['amount'] is None else text(Decimal(i['amount']) * factor)}
             for i in declaration['ingredients']]
 
@@ -88,7 +105,7 @@ def taken_for_trends(db, start, end):
             FROM supplement_doses s JOIN supplement_declarations d ON d.id=s.declaration_id
             WHERE s.status='taken' AND s.entry_date BETWEEN ? AND ?""", (start, end)):
         declaration = json.loads(data)
-        days.setdefault(day, []).append(dict(status='taken', id=dose, meal=meal,
+        days.setdefault(day, []).append(dict(status='taken', id=dose, meal=meal, quantity=text(decimal(quantity)),
             bottle={'declaration': declaration}, ingredients=_components(declaration, quantity)))
     return days
 
@@ -141,8 +158,8 @@ class SupplementService:
             origin = active['declaration_id'] if active else None
             previous = json.loads(active['data_json']) if active else None
             label_origin = origin if previous and all(
-                dumps(previous[field]) == dumps(declaration[field])
-                for field in ('unit', 'servingSize', 'basis', 'ingredients')) else None
+                dumps(previous.get(field)) == dumps(declaration.get(field))
+                for field in ('unit', 'servingSize', 'basis', 'ingredients', 'kcal', 'fat')) else None
             db.execute('''INSERT INTO supplement_declarations VALUES (?,?,?,
                 COALESCE(?,(SELECT front_image FROM supplement_declarations WHERE id=?)),
                 COALESCE(?,(SELECT front_thumbnail FROM supplement_declarations WHERE id=?)),
@@ -282,7 +299,7 @@ class SupplementService:
             return {'token': digest([day, []]), 'count': 0, 'manual': 0}, []
         # Undo intentionally exposes the slot for manual confirmation again.
         # Never reinstate it implicitly or duplicate a matching unscheduled dose.
-        # Only a diary retraction (not an individual undo) can be confirmed again.
+        # Reopening a day or undoing a skip restores eligibility for day confirmation.
         voided = {slot: (revision if reopened else None) for slot, revision, reopened in db.execute('''
             SELECT d.slot_id, d.revision, o.id FROM supplement_doses d
             LEFT JOIN nutrition_operations o ON o.operation_type='supplement_reopen'
@@ -389,7 +406,8 @@ class SupplementService:
             quantity = fixed(data['quantity']) if 'quantity' in data else None
             if item['status'] == 'voided' and quantity is None:
                 return {'doseId': dose_id}
-            if item['status'] != 'taken':
+            restore_plan = item['status'] == 'skipped' and quantity is None
+            if item['status'] != 'taken' and not restore_plan:
                 raise DomainError('Doza trenutno nije evidentirana kao uzeta.')
             if quantity is not None and item['quantity'] == quantity:
                 return self._result(db, item)
@@ -397,6 +415,8 @@ class SupplementService:
                 raise DomainError('Doza je u međuvremenu izmijenjena. Ponovno otvori dan.')
             if quantity is None:
                 self._void_dose(db, item)
+                if restore_plan:
+                    self._mark_day_change(db, 'supplement_reopen', item['entry_date'], dose_id, item['revision'] + 1)
                 return {'doseId': dose_id}
             old_deduction = item['deducted']
             bottle = _bottle(db, item['bottle_id'])

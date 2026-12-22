@@ -12,11 +12,12 @@ Id = Annotated[str, Field(pattern=r'^[a-f0-9-]{36}$')]
 Unit = Literal['capsule', 'tablet', 'g', 'ml']
 IngredientUnit = Literal['g', 'mg', 'ug', 'IU', 'ug RAE', 'ug DFE', '%', 'CFU']
 Photo = Annotated[str, Field(max_length=8_000_000)]
+Amount = Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=6, allow_inf_nan=False)]
 
 
 class Ingredient(Input):
     name: Name
-    amount: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=6, allow_inf_nan=False)] | None
+    amount: Amount | None
     unit: IngredientUnit | None
 
     @model_validator(mode='after')
@@ -32,6 +33,9 @@ class Declaration(Input):
     unit: Unit
     servingSize: Positive
     basis: Literal['serving', 'unit', '100g', '100ml'] = 'serving'
+    # Keep historical package fingerprints when neither value was supplied.
+    kcal: Amount | None = Field(default=None, exclude_if=lambda value: value is None)
+    fat: Amount | None = Field(default=None, exclude_if=lambda value: value is None)
     ingredients: list[Ingredient] = Field(min_length=1, max_length=50)
 
     @model_validator(mode='after')

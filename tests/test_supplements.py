@@ -76,6 +76,35 @@ class SupplementTests(unittest.TestCase):
         with self.connection() as db:
             return self.nutrition.complete_day(db, day or self.today, complete, {}, token)
 
+    def test_day_toggle_skip_restore_stock_and_declared_energy(self):
+        declaration = Declaration(name='QA', unit='capsule', servingSize=3, basis='serving',
+            kcal='45', fat='4.5', ingredients=[dict(name='Magnezij', amount='90', unit='mg')])
+        bottle = self.s.save_package('batch', dict(declaration=declaration.model_dump(),
+            tracking=True, quantity=10), {})['bottle']
+        self.slot('morning', bottle, 'breakfast', 2)
+        slot = self.slot('evening', bottle, 'dinner', 1)
+        skipped = self.planned('skip', slot, bottle, 'skipped')['dose']
+        token = self.completion()['token']
+        for _ in range(2):
+            day = self.finish(token)
+            self.assertEqual(self.stock(bottle), '8')
+            self.assertEqual(day['nutrients']['kcal'], '30')
+            self.assertEqual(day['macroInfo']['fat']['value'], '3')
+            self.assertEqual(day['micronutrients'][0]['value'], '60')
+        opened = self.finish(complete=False)
+        self.assertEqual(self.stock(bottle), '10')
+        self.assertIsNone(opened['nutrients']['kcal'])
+        self.assertCountEqual([i['status'] for i in opened['supplements']], ['planned', 'skipped'])
+        self.assertEqual(self.completion()['count'], 1)
+        self.s.change_dose('restore', skipped['id'], dict(expectedRevision=skipped['revision']))
+        self.assertEqual(self.stock(bottle), '10')
+        self.assertEqual(self.completion()['count'], 2)
+        day = self.finish(self.completion()['token'])
+        self.assertEqual(day['nutrients']['kcal'], '45')
+        self.assertEqual(self.stock(bottle), '7')
+        self.assertEqual(self.finish(complete=False)['supplementsReopened'], 2)
+        self.assertEqual(self.stock(bottle), '10')
+
     def test_complete_day_takes_only_pending_slots_once_including_overrides(self):
         bottle = self.package('Main', stock=8)
         replacement = self.package('Replacement', stock=3, amount='200')
@@ -283,6 +312,56 @@ class SupplementTests(unittest.TestCase):
             diary = self.nutrition.diary(db, yesterday)
         self.assertEqual(diary['micronutrients'][0]['value'], '100')
         self.assertEqual(diary['entries'], [])
+
+    def test_confirmed_supplement_energy_and_fat_in_day_meal_and_range(self):
+        from decimal import Decimal
+        from nutrition.models import Food, Log, Recipe
+        day = self.today
+        declaration = Declaration(name='QA oil', unit='capsule', servingSize=3, basis='serving',
+            kcal='45', fat='4.5', ingredients=[dict(name='Omega-3', amount='900', unit='mg')])
+        bottle = self.s.save_package('oil', dict(declaration=declaration.model_dump(),
+            tracking=True, quantity=60), {})['bottle']
+        slot = self.slot('oil-plan', bottle, 'dinner', 2)
+        with self.connection() as db:
+            self.assertIsNone(self.nutrition.diary(db, day)['nutrients']['kcal'])
+        dose = self.planned('oil-dose', slot, bottle)['dose']
+        with self.connection() as db:
+            diary = self.nutrition.diary(db, day)
+            self.assertEqual(diary['nutrients']['kcal'], '30')
+            self.assertIsNone(diary['nutrients']['carbs'])
+            self.assertEqual(diary['supplementMeals'], {'dinner': {'kcal': '30', 'fat': '3'}})
+            self.assertEqual(diary['macroInfo']['fat']['value'], '3')
+        food = self.nutrition.save_food(Food(name='Oats', source='QA',
+            nutrients=dict(kcal=300, fat=6, protein=12, carbs=49, fiber=5)).model_dump())
+        self.nutrition.log('meal', Log(date=day, meal='dinner', kind='food', sourceId=food['id'],
+                                        quantity=100, consumeInventory=False).model_dump())
+        recipe = self.nutrition.save_recipe(Recipe(name='Plan only', portions=1, ingredients=[
+            dict(foodId=food['id'], quantity=100)]).model_dump())
+        self.nutrition.save_plan(dict(date=day, meal='lunch', recipeVersionId=recipe['versionId'],
+                                      portions='1', status='planned'))
+        self.package('Updated', old=bottle)
+        with self.connection() as db:
+            diary = self.nutrition.diary(db, day)
+            self.assertEqual(diary['nutrients']['kcal'], '630')
+            self.assertEqual(diary['recorded']['nutrients']['kcal'], '330')
+            self.assertEqual(diary['recorded']['mealMacros']['dinner']['fat']['value'], '9')
+            self.assertEqual(diary['recorded']['comparableNutrients']['fat'], '9')
+            for opts in ({}, {'trend_details':True}, {'recorded_only':True,'contribution_day':str(day)}):
+                summary, = self.nutrition.trend_days(db, day, day, **opts)
+                self.assertEqual(summary['nutrients']['kcal'], '330' if opts else '630')
+                if not opts:
+                    self.assertEqual(summary['recordedKcal'], '330')
+                if 'recorded_only' in opts:
+                    self.assertEqual(summary['metrics']['kcal']['knownSum'], '330')
+                    self.assertEqual(sum(Decimal(i['kcal']) for i in summary['contributions']['kcal']), 330)
+                if 'trend_details' in opts:
+                    self.assertEqual(summary['macroInfo']['fat']['value'], '9')
+        self.s.change_dose('undo-oil', dose['id'], dict(expectedRevision=1))
+        with self.connection() as db:
+            diary = self.nutrition.diary(db, day)
+            self.assertEqual(diary['recorded']['nutrients']['kcal'], '300')
+            self.assertNotIn('supplementMeals', diary)
+
 
     def test_one_off_edit_undo_add_and_independent_meals(self):
         bottle = self.package('Multi')

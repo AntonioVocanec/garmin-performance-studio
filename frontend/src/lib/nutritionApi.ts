@@ -167,6 +167,7 @@ export interface MicroGap {
 export interface Entry {microGaps?:MicroGap[];macroInfo?:MacroInfo;fiberInfo?:import('./fiber').FiberInfo;id:string;plan?:DiaryPlan;micronutrients?:MicronutrientTotal[];quantityEditable?:boolean;name:string;quantity:string;unit:string;meal:string;nutrients:Nutrients & NutritionComparison & {sourceKind?:string;quantityInputUnit?:'g';provenance?:{nutritionData?:NutritionData;gramsPerUnit?:string};photoEstimate?:boolean;stockShortages?:{name:string;unit:string;quantity:string}[]};operation_id:string|null}
 export interface MicronutrientTotal {usdaRefs?:number[];key?:string;name:string;group:'vitamins'|'minerals'|'other';unit:string;value:string;partial:boolean;estimated?:boolean}
 export interface Diary extends NutritionComparison {
+  supplementMeals?:Record<string,{kcal?:string;fat?:string}>;
   supplementsReopened?:number;
   supplementCompletion?:{token:string;count:number;manual:number};
   macroInfo?:MacroInfo; mealMacros?:Record<string,MacroInfo>;

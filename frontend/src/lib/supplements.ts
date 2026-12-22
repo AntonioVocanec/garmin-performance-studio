@@ -7,6 +7,7 @@ export type IngredientUnit = typeof ingredientUnits[number];
 export type Ingredient = {name:string; amount:string|null; unit:IngredientUnit|null};
 export type Declaration = {
   name:string; brand:string; unit:SupplementUnit; servingSize:string;
+  kcal?:string|null; fat?:string|null;
   basis:'serving'|'unit'|'100g'|'100ml'; ingredients:Ingredient[];
 };
 export type Bottle = {
@@ -27,9 +28,24 @@ export type DoseResult = {dose:SupplementItem; stockShortage:boolean};
 export const bottlePhoto = (bottle:Bottle,kind:'front'|'thumbnail'|'label',display=true) =>
   '/api/nutrition/supplements/declarations/'+bottle.declarationId+'/photo/'+kind+(display?'?display=true':'');
 
-export function supplementStrength(declaration:Declaration, limit=2):string {
-  const basis = declaration.basis==='serving' ? Number(declaration.servingSize)
+function declarationBasis(declaration:Declaration):number {
+  return declaration.basis==='serving' ? Number(declaration.servingSize)
     : declaration.basis==='unit' ? 1 : 100;
+}
+
+export function supplementNutrition(declaration:Declaration,quantity?:string):string {
+  const factor=quantity===undefined ? 1 : Number(quantity.replace(',','.'))/declarationBasis(declaration);
+  if (!(factor>0) || !Number.isFinite(factor)) return '';
+  const reading=(raw:string|null|undefined,unit:string)=>{
+    if (raw==null || raw==='') return unit==='g'?'nisu navedene':'nije navedena';
+    const value=Number(raw)*factor;
+    return (value>0&&value<0.000001?'< 0,000001':fmt(value,6))+' '+unit;
+  };
+  return 'Energija '+reading(declaration.kcal,'kcal')+' · Masti '+reading(declaration.fat,'g');
+}
+
+export function supplementStrength(declaration:Declaration, limit=2):string {
+  const basis=declarationBasis(declaration);
   const known=declaration.ingredients.filter(row=>row.amount!==null && row.unit && row.unit!=='%');
   if (!(basis>0) || !known.length) return 'Jačina nije dostupna';
   const readings=known.slice(0,limit).map(row=>{
