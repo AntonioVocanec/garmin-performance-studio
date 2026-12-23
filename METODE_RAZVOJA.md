@@ -65,7 +65,7 @@ Aktivirano GPS-20261223-daily-load-02. app.py i studio_analytics/load_ratio_hist
 
 ### 2026-12-23 | Nadzor i tekstovi
 
-Testirano, čeka aktivaciju. app.py i studio_diagnostics.py uz minutnu dijagnostiku čitaju status izvora, datume očitanja, nedavne praznine i poznata ograničenja dohvata. Nema dodatnog prometa iz preglednika. Graf opterećenja nakon ciljane povijesne dopune koristi potvrđene vrijednosti za oba dana. frontend/index.html, legacy/dashboard.ts, training/loadFocus.js, analytics/RunJourney.svelte i komponente Pregleda, Prehrane i Laboratorija uklanjaju suvišne napomene, statistiku zahtjeva i trajanja obrade. Provjereno kroz 29 Python i 4 JS testa, Vite, svelte-check te Chromium i WebKit. Tri neuspjela starija scenarija ponovljena su i na prethodnom izdanju. Ručni izvori nemaju dnevni rok, a dio statusa postaje poznat tek nakon korištenja. Detalji u Wiki gps-univerzalni-nadzor.
+Aktivirano GPS-20261223-freshness-01, Git 34099ce5. app.py i studio_diagnostics.py uz minutnu dijagnostiku čitaju status izvora, datume očitanja, nedavne praznine i poznata ograničenja dohvata. Nema dodatnog prometa iz preglednika. Graf opterećenja nakon ciljane povijesne dopune koristi potvrđene vrijednosti za oba dana. frontend/index.html, legacy/dashboard.ts, training/loadFocus.js, analytics/RunJourney.svelte i komponente Pregleda, Prehrane i Laboratorija uklanjaju suvišne napomene, statistiku zahtjeva i trajanja obrade. Provjereno kroz 29 Python i 4 JS testa, Vite, svelte-check te Chromium i WebKit. Tri neuspjela starija scenarija ponovljena su i na prethodnom izdanju. Ručni izvori nemaju dnevni rok, a dio statusa postaje poznat tek nakon korištenja. Detalji u Wiki gps-univerzalni-nadzor.
 
 ## Provjere
 
