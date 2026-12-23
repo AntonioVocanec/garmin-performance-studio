@@ -97,7 +97,10 @@ async function saveShell(cache, response, sequence, event) {
     const asset = await fetch(new Request(path, {mode:"same-origin",redirect:"error",signal:pending.signal}));
     if (!asset.ok || asset.type!=="basic" || !/javascript|text\/css/i.test(asset.headers.get("content-type") || ""))
       throw new Error("Required navigation asset unavailable.");
-    if (expected && await sha256(await asset.clone().arrayBuffer()) !== expected[path])
+    // Drain every body before waiting for its peers. Otherwise large uncached
+    // bundles can hold all HTTP connections and stall a cold install.
+    const bytes = await asset.clone().arrayBuffer();
+    if (expected && await sha256(bytes) !== expected[path])
       throw new Error("Old navigation asset content mismatch.");
     return {path, asset};
   })).catch(error => { pending.abort(); throw error; });

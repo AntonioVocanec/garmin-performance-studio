@@ -11,14 +11,14 @@ function world(){
   const cache={keys:async()=>[...stored.keys()].map(path=>new Req(path)),
     delete:async key=>stored.delete(toPath(key)),match:async path=>stored.has(toPath(path))?stored.get(toPath(path)).clone():undefined,
     put:async(path,value)=>{const key=toPath(path);if(writeFailed.has(key))throw Error('quota');stored.set(key,value.clone())}};
-  const state={document:'',fetches:0,offline:false,tabs:[]};
+  const state={document:'',fetches:0,offline:false,tabs:[],bodies:new Map()};
   const fakeFetch=async request=>{
     if(state.offline)throw Error('offline');
     const key=toPath(request);
     if(key==='/')return response(state.document,'text/html');
     state.fetches++;
     if(gates.has(key))await gates.get(key);
-    return response('/* public */','text/javascript',!failed.has(key));
+    return response(state.bodies.get(key)??'/* public */','text/javascript',!failed.has(key));
   };
   class Req { constructor(value){this.url=new URL(value,origin).href;this.method='GET';this.mode='same-origin'} }
   runInNewContext(source,{URL,Uint8Array,TextDecoder,AbortController,Promise,Request:Req,Response,importScripts:()=>{},
@@ -107,4 +107,20 @@ test('100 successful releases keep current, rollback and shared assets after old
   w.state.offline=true;
   assert.ok((await (await w.get('/','navigate')).text()).includes(entry(99)));
   assert.ok(await w.get(lazy(100),'same-origin'));
+});
+
+test('late body failure preserves rollback and a large retry remains byte-exact offline',async()=>{
+  const w=world(), asset='/assets/large.js', body='0123456789abcdef'.repeat(131072);
+  await w.navigate(['stable']);
+  w.state.bodies.set(asset,new ReadableStream({
+    start(controller){controller.enqueue(new Uint8Array(4096));controller.error(Error('disconnected'))}
+  }));
+  await w.navigate(['large','candidate']);
+  assert.equal(await (await w.cache.match('/')).text(),html(['stable']));
+  assert.equal(await w.cache.match('/assets/candidate.js'),undefined);
+  w.state.bodies.set(asset,body);
+  await w.navigate(['large','candidate']);
+  w.state.offline=true;
+  assert.equal(await (await w.get(asset,'same-origin')).text(),body);
+  assert.equal(await (await w.get('/','navigate')).text(),html(['large','candidate']));
 });
