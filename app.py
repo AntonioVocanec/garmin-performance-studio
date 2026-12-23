@@ -957,8 +957,17 @@ app.add_middleware(ForegroundRuns,history=_analytics_router.run_history)
 
 @app.get("/", include_in_schema=False)
 @app.get("/index.html", include_in_schema=False)
-def index() -> FileResponse:
-    return FileResponse(frontend_index(), media_type="text/html", headers={"Cache-Control": "no-cache"})
+def index(request: Request) -> Response:
+    path = frontend_index()
+    headers = {"Cache-Control": "no-cache", "Vary": "Accept-Encoding"}
+    response = FileResponse(path, media_type="text/html", headers=headers, stat_result=path.stat())
+    etag = response.headers["etag"]
+    condition = request.headers.get("if-none-match", "")
+    if condition.strip() == "*" or any(
+        tag.strip().removeprefix("W/") == etag for tag in condition.split(",")
+    ):
+        return Response(status_code=304, headers={**headers, "ETag": etag})
+    return response
 
 
 @app.get("/{asset_path:path}", include_in_schema=False)
