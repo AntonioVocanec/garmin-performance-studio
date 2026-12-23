@@ -22,6 +22,22 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   mount(App, {target: root});
   initializeDashboardViews();
 
+  // Share the first import with the click handler. A cancelled press never mounts a view or reads its data.
+  const prepareView = (event: PointerEvent) => {
+    if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
+    const tab = event.target.closest('[role="tab"]');
+    if (!tab || tab.getAttribute('aria-selected') === 'true') return;
+    if (tab.id === 'dashboard-tab-nutrition' && !first.nutrition) {
+      first.nutrition = import('./nutrition/NutritionShell.svelte');
+      void first.nutrition.catch(() => {});
+    } else if (['dashboard-tab-overview', 'dashboard-tab-performance', 'dashboard-tab-lab'].includes(tab.id) && !first.dashboard) {
+      first.dashboard = import('./legacy/dashboard');
+      void first.dashboard.catch(() => {});
+    }
+    if (first.dashboard && first.nutrition) document.removeEventListener('pointerdown', prepareView);
+  };
+  document.addEventListener('pointerdown', prepareView);
+
   // A link may fire before navigation has finished importing the activity renderer.
   // Keep the selected run only until that destination renders, never across dates.
   let linkedRun: Record<string, unknown> | undefined;
@@ -60,7 +76,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
       void opening.response?.catch(() => {});
     }
     try {
-      const {startLegacyDashboard} = await (first.dashboard ?? import('./legacy/dashboard'));
+      const {startLegacyDashboard} = await (first.dashboard ??= import('./legacy/dashboard'));
       if (shell.dataset.activeView === 'nutrition' || opening.date !== date.value) {
         changed = opening.date !== date.value;
         opening.controller.abort();
@@ -164,7 +180,7 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
   }
 
   mountOnOpen('nutrition', 'nutrition-root', async () => {
-    const {default: component} = await (first.nutrition ?? import('./nutrition/NutritionShell.svelte'));
+    const {default: component} = await (first.nutrition ??= import('./nutrition/NutritionShell.svelte'));
     const openingDay = await first.diary;
     return target => {
       target.replaceChildren();

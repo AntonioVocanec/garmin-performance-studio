@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 
 const frontendRoot = fileURLToPath(new URL("./frontend", import.meta.url));
 
+const outbox = readFileSync(new URL("./public/training-outbox.js", import.meta.url));
+const outboxFile = "assets/training-outbox-" + createHash("sha256").update(outbox).digest("hex").slice(0,20) + ".js";
 const workerBytes = readFileSync(new URL("./scripts/pwa/navigation-worker.js",import.meta.url));
 const workerFile = "gps-shell-worker-" + createHash("sha256").update(workerBytes).digest("hex").slice(0,20) + ".js";
 
@@ -31,7 +33,10 @@ export default defineConfig({
     {
       name: "gps-offline-navigation-shell",
       apply: "build",
-      generateBundle() { this.emitFile({type:"asset",fileName:workerFile,source:workerBytes}); },
+      generateBundle() {
+        this.emitFile({type:"asset",fileName:workerFile,source:workerBytes});
+        this.emitFile({type:"asset",fileName:outboxFile,source:outbox});
+      },
       transformIndexHtml: {
         order: "post",
         handler(html, { bundle }) {
@@ -49,6 +54,9 @@ export default defineConfig({
             for (const css of chunk.viteMetadata?.importedCss ?? []) assets.add(css);
             for (const dependency of chunk.imports) visit(dependency);
           }
+          // The worker still imports the public URL. Pages use an immutable, offline-pinned copy.
+          html = html.replace('src="/training-outbox.js"', 'src="/' + outboxFile + '"');
+          assets.add(outboxFile);
           visit(entry.fileName);
           const startup = new Set(assets);
           visit(main.fileName);
