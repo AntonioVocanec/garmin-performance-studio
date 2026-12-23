@@ -160,13 +160,15 @@ class RatioArchive:
 
 class LoadRatioHistory:
     def __init__(self, path, today, read_mcp, *, enabled=False, available=lambda: True,
-                 contract_available=lambda: True, clock=time.time, sleep=asyncio.sleep):
+                 contract_available=lambda: True, generation=lambda: 0, clock=time.time, sleep=asyncio.sleep):
         self.archive = RatioArchive(path)
         self.today = today
         self.read_mcp = read_mcp
         self.enabled = enabled
         self.available = available
         self.contract_available = contract_available
+        self.generation = generation
+        self.failed_generation = None
         self.clock = clock
         self.sleep = sleep
         self.task = None
@@ -198,11 +200,12 @@ class LoadRatioHistory:
         # The passive projection can show the whole retained history. Eligibility and POST stay at 28 days.
         observed = self.days(end, window=RETENTION)
         rows = [{"date":str(d), "ratio":data[str(d)]["ratio"]} for d in reversed(observed) if str(d) in data]
+        chronic_rows = self.archive.chronic_rows(end, self.today())
         if self.running():
             state = "running"
         elif not self.enabled:
             state = "disabled"
-        elif self.state == "contract_missing":
+        elif self.state == "contract_missing" and self.failed_generation == self.generation():
             state = self.state
         elif self.clock() < self.retry_at:
             state = self.state
@@ -210,20 +213,21 @@ class LoadRatioHistory:
             state = "offline"
         elif not self.contract_available():
             state = "contract_missing"
-        elif next(self.pending(days, data), None) is None:
+        elif next(self.pending(days, data, chronic_rows), None) is None:
             state = "cached" if rows else "unverified"
         else:
             state = "idle"
         return {"ok":True, "date":str(end), "state":state, "canStart":state=="idle",
                 "daily":self.enabled and end == self.today(),
-                "chronicObservations":self.archive.chronic_rows(end, self.today()),
+                "chronicObservations":chronic_rows,
                 "retryAfter":max(0, math.ceil(self.retry_at-self.clock())), "observations":rows,
                 "fill":{"attempted":self.fill["attempted"], "outcomes":dict(self.fill["outcomes"])}}
 
     def recheck_after(self, day):
         return TODAY_RETRY if day == self.today() else MISSING_RETRY
 
-    def pending(self, days, data):
+    def pending(self, days, data, chronic_rows):
+        chronic_days = {r["date"] for r in chronic_rows}
         now = self.clock()
         self.recheck = {d:until for d,until in self.recheck.items() if until > now}
         for day in days:
@@ -232,7 +236,7 @@ class LoadRatioHistory:
                 continue
             if row is None:
                 yield day
-            elif (row["ratio"] is None or day == self.today()) and now >= datetime.fromisoformat(row["checkedAt"]).timestamp()+self.recheck_after(day):
+            elif (row["ratio"] is None or str(day) not in chronic_days or day == self.today()) and now >= datetime.fromisoformat(row["checkedAt"]).timestamp()+self.recheck_after(day):
                 yield day
 
     async def serve(self):
@@ -260,7 +264,9 @@ class LoadRatioHistory:
 
     def _start(self, days):
         try:
-            todo = list(self.pending(days, self.archive.read()))
+            if not days:
+                return
+            todo = list(self.pending(days, self.archive.read(), self.archive.chronic_rows(days[0], self.today())))
         except (OSError,ValueError,TypeError):
             return
         if todo:
@@ -277,6 +283,7 @@ class LoadRatioHistory:
             self.request_after = self.clock()+REQUEST_INTERVAL
             self.fill["attempted"] += 1
             try:
+                generation = self.generation()
                 response = await self.read_mcp(day)
                 reason, ratio = checked_ratio(response, day)
                 now = self.clock()
@@ -300,6 +307,7 @@ class LoadRatioHistory:
                 self.recheck[day] = self.clock() + self.recheck_after(day)
             except ContractMissing:
                 self.note("contract_missing")
+                self.failed_generation = generation
                 self.state = "contract_missing"
                 return
             except RateLimited:

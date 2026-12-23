@@ -17,8 +17,13 @@ function open(){
   return connection??=new Promise<IDBDatabase>((resolve,reject)=>{
     const req=indexedDB.open(name,1);
     req.onupgradeneeded=()=>req.result.createObjectStore('records');
-    req.onsuccess=()=>resolve(req.result);
-    req.onerror=req.onblocked=()=>reject(Error('Pohrana nije dostupna.'));
+    let blocked=false;
+    req.onsuccess=()=>blocked ? req.result.close() : resolve(req.result);
+    req.onblocked=()=>{blocked=true;reject(Error('Pohrana nije dostupna.'));};
+    req.onerror=()=>reject(Error('Pohrana nije dostupna.'));
+  }).catch(error=>{
+    connection=undefined;
+    throw error;
   });
 }
 async function transaction<T>(fn:(store:IDBObjectStore,done:(result:T)=>void)=>void){
@@ -43,6 +48,7 @@ function secret(scope:string){
         read.onsuccess=()=>{if(!read.result)store.put(candidate,id);done(read.result??candidate)};
       }));
     sessions.set(scope,key);
+    void key.catch(()=>{if(sessions.get(scope)===key)sessions.delete(scope)});
   }
   return key;
 }

@@ -262,6 +262,44 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(s.start(END)["state"],"contract_missing")
         self.assertIsNone(s.task)
 
+    async def test_contract_recovery_requires_new_session(self):
+        calls=[]
+        async def read(day):
+            calls.append(day)
+            return {} if len(calls)==1 else verified(day, .8)
+        generation=[1]
+        s=self.service(read, generation=lambda:generation[0])
+        s.start_today()
+        await s.task
+        self.t+=86400
+        s.start_today()
+        self.assertEqual(s.result(END)["state"],"contract_missing")
+        generation[0]+=1
+        s.start_today()
+        await s.task
+        self.assertEqual(calls,[END,END])
+        self.assertEqual(s.archive.read()[str(END)]["ratio"],.8)
+
+    async def test_manual_chronic_gap(self):
+        calls=[]
+        async def read(day):
+            calls.append(day)
+            return verified(day,None,chronic_load=400 if len(calls)>1 else None)
+        s=self.service(read)
+        end=END-timedelta(days=1)
+        for day in s.days(end):
+            s.archive.add(day,.8,END,self.t-86400)
+            if day!=end:s.archive.add_chronic(day,350,END)
+        s.start(end)
+        await s.task
+        self.assertFalse(s.start(end)["canStart"])
+        self.t+=86400
+        s.start(end)
+        await s.task
+        self.assertEqual(calls,[end,end])
+        self.assertEqual(len(s.result(end)["chronicObservations"]),28)
+        self.assertEqual(s.archive.read()[str(end)]["ratio"],.8)
+
     async def test_unpatched_source_stops_after_first_answer(self):
         calls=[]
         async def old(day):

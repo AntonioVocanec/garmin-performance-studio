@@ -219,6 +219,33 @@ def laps(raw):
     return result
 
 
+def legacy_sections(row,saved):
+    fields=saved.get('multisport') or {}
+    history=saved.get('historicalMetrics') or {}
+    entry={}
+    if not isinstance(fields,dict):fields={}
+    summary=fields.get('summary')
+    if isinstance(summary,dict) and any(number(summary.get(k),lo,hi) is not None
+            for k,(_,lo,hi) in FIELDS.items()):
+        entry['summary']='saved'
+    track=fields.get('track')
+    if (isinstance(track,dict) and track.get('source')=='native-activity-details'
+            and isinstance(track.get('bins'),list) and any(isinstance(b,dict) and b.get('metrics') for b in track['bins'])):
+        entry['track']='saved'
+    elif row['category']=='run' and isinstance(history,dict) and history.get('contract')=='historical-exact-track-v1':
+        if history.get('status') in ('saved','partial','confirmed-absent','unsupported'):
+            entry['track']=history['status']
+    if isinstance(fields.get('gear'),list) and fields['gear']:entry['gear']='saved'
+    if isinstance(fields.get('splits'),list) and any(isinstance(lap,dict) and
+            any(number(lap.get(k),0,1200000) is not None for k in LAP_FIELDS.values()) for lap in fields['splits']):
+        entry['splits']='saved'
+    sets=fields.get('sets')
+    if isinstance(sets,dict) and sets.get('source')=='native-exercise-sets' and sets.get('recordedSets'):
+        entry['sets']='partial' if sets.get('unparsedSets') else 'saved'
+    # Unknown sections wait for an explicit check, including on an upgraded ledger.
+    return {step:entry.get(step,'unchecked') for step in sources(row)}
+
+
 class ActivitySync:
     def __init__(self,history,quiet,clock=time):
         self.history=history
@@ -254,13 +281,19 @@ class ActivitySync:
         with self.lock:
             self.rows=rows
             self.scan_due=self.clock()+60
-            if 'items' not in self.state:
+            initial='items' not in self.state
+            if initial:
                 self.state.update(items={},enabled=True,used=0,day='',until=0,page=0)
-                for key,row in rows.items():
+            changed=initial
+            for key,row in rows.items():
+                entry=self.state['items'].get(key,{})
+                if initial or entry.get('legacy'):
                     saved=self.store.read(row)
-                    if saved.get('historicalMetrics') or saved.get('multisport'):
-                        self.state['items'][key]={'legacy':True}
-                self.save()
+                    if entry or saved.get('historicalMetrics') or saved.get('multisport'):
+                        entry.pop('legacy',None)
+                        self.state['items'][key]={**legacy_sections(row,saved),**entry}
+                        changed=True
+            if changed:self.save()
 
     def status(self):
         with self.lock:
@@ -269,14 +302,11 @@ class ActivitySync:
             done=measured=partial=0
             for key,row in self.rows.items():
                 entry=items.get(key,{})
-                if entry.get('legacy'):
-                    done+=1
-                    measured+=1
-                    continue
-                flags=[entry.get(step) for step in sources(row)]
-                done+=all(flags)
-                measured+=any(flag in ('saved','partial') for flag in flags)
-                partial+=any(flag in ('partial','unverified','error') for flag in flags)
+                steps=sources(row)
+                flags=[entry.get(step) for step in steps]
+                done+=all(flags) and 'unchecked' not in flags
+                measured+=any(entry.get(step) in ('saved','partial') for step in steps if step!='gear')
+                partial+=any(flag in ('partial','unchecked','unverified','error') for flag in flags)
             return dict(enabled=state['enabled'],running=self.active,total=len(self.rows),done=done,
                         measured=measured,partial=partial,used=state['used'] if state['day']==self.day() else 0,
                         limit=LIMIT,reason=state.get('reason'),checked=state.get('checked'),
@@ -292,7 +322,7 @@ class ActivitySync:
                 self.state['page']=0
                 for entry in self.state['items'].values():
                     for step in list(entry):
-                        if entry[step] in ('unverified','error'):
+                        if entry[step] in ('unchecked','unverified','error'):
                             del entry[step]
                             entry.pop(step+'Tries',None)
             else:
@@ -467,7 +497,7 @@ class ActivitySync:
             if self.bound and now<state['page']:
                 for key,row in self.rows.items():
                     entry=state['items'].get(key,{})
-                    if entry.get('legacy') or entry.get('retryAt',0)>now:continue
+                    if entry.get('retryAt',0)>now:continue
                     step=next((name for name in sources(row) if not entry.get(name)),None)
                     if step:
                         state['items'][key]=entry

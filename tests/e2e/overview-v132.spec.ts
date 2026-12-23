@@ -108,6 +108,34 @@ test('V1.3.2 · mark a plan revision, preserve the snapshot and show a correctio
   await expect(about).toContainText('Runna · promjena plana');
 });
 
+test('V1.3.2 · retry draft after transient storage failure',async({page})=>{
+  await prepare(page);
+  await page.addInitScript(()=>{
+    const open=IDBFactory.prototype.open;
+    let blocked=!sessionStorage.getItem('test-storage-ready');
+    IDBFactory.prototype.open=function(name,version){
+      if(name==='gps-overview-132' && blocked)throw Error('offline');
+      return open.call(this,name,version);
+    };
+    window.addEventListener('storage-ready',()=>blocked=false);
+  });
+  await page.goto('/');await page.locator('#v1-write').click();
+  const note=page.locator('#v1-note');
+  await note.fill('Test ponovnog spremanja');
+  await page.locator('.device-sketch summary').click();
+  const save=page.getByText('Sačuvaj skicu na uređaju',{exact:true});
+  await save.click();
+  await expect(page.locator('#v1-entry')).toContainText('samo u ovoj sesiji');
+  await page.evaluate(()=>{
+    sessionStorage.setItem('test-storage-ready','1');
+    window.dispatchEvent(new Event('storage-ready'));
+  });
+  await save.click();
+  await expect(page.locator('#v1-entry')).toContainText('Šifrirana skica');
+  await page.reload();await page.locator('#v1-write').click();
+  await expect(note).toHaveValue('Test ponovnog spremanja');
+});
+
 test('V1.3.2 · offline draft survives resume while open and expires on its original date',async({page})=>{
   await prepare(page);
   let broken=false,writes=0;

@@ -24,6 +24,7 @@ class GarminMcp:
         self.loop = None
         self.retry_after = 0.0
         self.reconnect = None
+        self.ratio_generation = 0
         self.ratio_capability = False
 
     async def serve(self, executable: str, tokens: str, *, load_ratio=False, companion=None):
@@ -55,6 +56,7 @@ class GarminMcp:
                                 except Exception:
                                     self.ratio_capability = False
                             self.reconnect = asyncio.Event()
+                            self.ratio_generation += 1
                             self.session = session
                             try:
                                 await self.reconnect.wait()

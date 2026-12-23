@@ -52,6 +52,42 @@ class SyncTests(unittest.TestCase):
         self.reader.read.return_value=value
         self.sync.tick()
 
+    def test_legacy_gear_only(self):
+        with self.db() as db:
+            db.execute("INSERT INTO activities(activity_id,activity_date,sport,is_run) VALUES('151','2026-03-10','cycling',0)")
+        self.sync.scan()
+        key,row=next(iter(self.sync.rows.items()))
+        self.store.update(row,multisport={'gear':['Bike']})
+        self.sync.state['items'][key]={'legacy':True}
+        self.sync.save()
+        self.start()
+        self.assertEqual([self.sync.status()[k] for k in ('done','measured','partial')],[0,0,1])
+        self.sync.control('check')
+        self.sync.bound=True
+        self.sync.state['page']=self.now+1000
+        self.send({})
+        self.assertEqual(self.reader.read.call_args.args[0],'summary')
+        self.assertEqual(self.store.read(row)['multisport']['gear'],['Bike'])
+
+    def test_initial_partial_and_complete_legacy(self):
+        with self.db() as db:
+            db.execute("INSERT INTO activities(activity_id,activity_date,sport,is_run) VALUES('152','2026-03-10','cycling',0)")
+        self.sync.scan()
+        key,row=next(iter(self.sync.rows.items()))
+        fields={'summary':{'avgHeartRate':140},'gear':['Bike']}
+        for complete in (False,True):
+            if complete:
+                fields.update(track=dict(source='native-activity-details',bins=[dict(metrics={'hr':{'n':1,'v':140}})]),
+                              splits=[dict(lap=1,distanceMeters=300)])
+            self.store.update(row,multisport=fields)
+            self.sync.state={}
+            self.sync.scan()
+            status=self.sync.status()
+            self.assertEqual((status['measured'],status['partial'],status['done']),(1,int(not complete),int(complete)))
+            self.sync.control('check')
+            self.assertEqual(self.sync.state['items'][key]['summary'],'saved')
+            if complete:self.assertTrue(all(self.sync.state['items'][key].get(s) for s in sources(row)))
+
     def test_idle_without_ui_then_run(self):
         row,raw=example(151,10,6000)
         self.page[0]['duration']=raw['summary']['summaryDTO']['duration']

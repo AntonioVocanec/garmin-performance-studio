@@ -98,7 +98,7 @@ async def lifespan(_app: FastAPI):
     mcp = core.garmin_mcp_source.client
     _app.state.load_ratio_history = LoadRatioHistory(core.ARCHIVE_PATH, core.iso_today, mcp.ratio_status,
         enabled=core.GARMIN_MCP_RATIO_HISTORY, available=lambda: mcp.session is not None,
-        contract_available=lambda: mcp.ratio_capability)
+        contract_available=lambda: mcp.ratio_capability, generation=lambda: mcp.ratio_generation)
     with core.archive_connection() as db:
         db.execute("UPDATE nutrition_ai_requests SET state='interrupted',error='Prethodni proces je prekinut; provjeri ishod prije novog zahtjeva.' WHERE state='running'")
     try:
