@@ -1,3 +1,4 @@
+import {chartReadTime,chartReadIsFresh} from '../training/chartCacheAge.ts';
 import type { Point } from './model';
 
 export type DisplayPoint = Point & { inheritedFrom?: string };
@@ -73,17 +74,17 @@ export function trendStrokes(rows: readonly Pick<DisplayPoint, 'date' | 'inherit
   return strokes;
 }
 
-const cache=new Map<string,{time:number;proof:RestEvidence}>();
+const cache=new Map<string,{time:ReturnType<typeof chartReadTime>;proof:RestEvidence}>();
 export function rememberEconomyRest(raw:unknown,day:string):RestEvidence|null {
   const proof=restEvidence(raw,day);
   if(proof){
-    cache.delete(day);cache.set(day,{time:Date.now(),proof});
+    cache.delete(day);cache.set(day,{time:chartReadTime(),proof});
     if(cache.size>3)cache.delete(cache.keys().next().value!);
   }
   return proof;
 }
 export function cachedEconomyRest(day:string) {
   const hit=cache.get(day);
-  return hit&&Date.now()-hit.time<120_000 ? hit.proof : null;
+  return hit&&chartReadIsFresh(hit.time) ? hit.proof : null;
 }
 

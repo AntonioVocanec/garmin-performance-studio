@@ -15,8 +15,8 @@ for (const width of [390,1366]) {
       unit:second&&testName==='unit change'?'MU/L':unit,interpretation:'QA only.',confidence:'high',needsReview:false}))}}));
   await page.setViewportSize({width,height:844});await mockDashboardApi(page);await page.route('**/api/lab-reports',r=>r.fulfill({json:{ok:true,reports,aiConfigured:false}}));
   await page.goto('/#blood-labs');const grp=page.locator('.blood-history-comparison');await page.locator('#blood-lab-comparisons >summary').click();await expect(grp).toHaveCount(4);
-  expect((await grp.locator('summary strong').allTextContents()).sort()).toEqual(['ASCII minus','positive','printed minus','signed zero']);
-  const positive=grp.filter({has:page.locator('summary strong',{hasText:/^positive$/})});await positive.locator('summary').click();
+  expect((await grp.locator('summary strong').allTextContents()).sort()).toEqual(['ASCII minus','positive','printed minus','signed zero'].map(name=>name+' · QA lab'));
+  const positive=grp.filter({has:page.locator('summary strong',{hasText:/^positive · QA lab$/})});await positive.locator('summary').click();
   await expect(positive).toContainText('+2,5 mmol/L');await expect(positive).toContainText('3 mmol/L');
  });
  for(const failure of [false,true]) test('Lab review controls: pending save, predelivery cancel and explicit retry '+width+' '+failure,async({page,request,baseURL})=>{
@@ -32,14 +32,14 @@ for (const width of [390,1366]) {
     if(rq.method()==='POST'){posts++;if(posts===1){mark();await proceed;if(failure)return r.fulfill({status:503,json:{detail:'QA odbijeno prije spremanja'}});}const resp=await r.fetch();return r.fulfill({response:resp});}
     const resp=await r.fetch();if(rq.method()==='GET'){const d=await resp.json();d.aiConfigured=true;return r.fulfill({response:resp,json:d});}return r.fulfill({response:resp});
    });
-   await page.goto('/#blood-labs');await page.locator('#blood-lab-file').setInputFiles({name:'qa.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 synthetic placeholder')});
+   const firstRead=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/lab-reports'&&r.request().method()==='GET');await page.goto('/#blood-labs');await firstRead;await page.locator('#blood-lab-file').setInputFiles({name:'qa.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 synthetic placeholder')});
    const analyze=page.locator('#blood-lab-analyze'),discard=page.locator('#blood-lab-discard'),save=page.locator('#blood-lab-save'),value=page.locator('[data-blood-field="valueText"]'),notice=page.locator('#blood-lab-status');
-   await expect(analyze).toBeDisabled();await page.locator('#blood-lab-consent').check();await analyze.click();await discard.click();await expect(page.locator('#blood-lab-review')).toBeHidden();expect(posts).toBe(0);expect(await owned()).toEqual([]);
+   await expect(page.locator('.blood-lab-file-row')).toHaveCount(1);await expect(analyze).toBeDisabled();await page.locator('#blood-lab-consent').check();await analyze.click();await discard.click();await expect(page.locator('#blood-lab-review')).toBeHidden();expect(posts).toBe(0);expect(await owned()).toEqual([]);
    await analyze.click();await value.fill('+3,5');await save.click();await pending;
    try{await expect(save).toBeDisabled();await expect(discard).toBeDisabled();await expect(value).toBeDisabled();await expect(notice).toContainText('Spremam analizu');expect(await owned()).toEqual([]);}
    finally{release();}
    if(failure){await expect(save).toBeEnabled();await expect(discard).toBeEnabled();await expect(value).toBeEditable();await expect(value).toHaveValue('+3,5');await expect(notice).toHaveClass(/error/);expect(posts).toBe(1);expect(await owned()).toEqual([]);await save.click();}
-   await expect(page.locator('#blood-lab-review')).toBeHidden();await expect(notice).toContainText('lokalnu arhivu');expect(analyses).toBe(2);expect(posts).toBe(failure?2:1);
+   await expect(page.locator('#blood-lab-review')).toBeHidden();await expect(notice).toHaveText('Analiza je spremljena bez izvornih PDF-ova.');expect(analyses).toBe(2);expect(posts).toBe(failure?2:1);
    const saved=await owned();expect(saved).toHaveLength(1);expect(saved[0].analysis.results[0]).toMatchObject({valueText:'+3,5',numericValue:3.5});
   }finally{release();for(const r of await owned())expect((await request.delete('/api/lab-reports/'+r.id)).ok()).toBe(true);}
  });

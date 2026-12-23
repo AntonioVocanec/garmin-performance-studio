@@ -103,7 +103,9 @@ def observe_sources(sources, started, readings=None, today=None):
             continue
         retry = item.get('retryAfter')
         timed = type(retry) in (float, int) and retry > 0
-        limited = item.get('status') == 429 or timed
+        status = item.get('status')
+        # A local recovery wait may carry a real 503/504 rather than a rate refusal.
+        limited = status == 429 or (status is None and timed)
         deadline = None
         if timed:
             try:
@@ -166,8 +168,14 @@ def freshness(core, state):
     for name, row in rows.items():
         started = starts.get(name, 0)
         stamp = row.get('lastChecked') if name == 'runnaArchive' else row.get('lastSuccess')
-        if stamp and row['state'] in ('ok', 'empty') and datetime.fromisoformat(stamp).astimezone(core.LOCAL_TZ).date() < today:
-            row['state'] = 'stale'
+        if stamp and row['state'] in ('ok', 'empty'):
+            last = datetime.fromisoformat(stamp)
+            # Profile HR zones have no calendar day. Use the same freshness window
+            # as their source; a midnight two seconds after a read is not a failure.
+            stale = ((now-last).total_seconds() >= core._source_ttl(name) if name == 'heartRateZones'
+                     else last.astimezone(core.LOCAL_TZ).date() < today)
+            if stale:
+                row['state'] = 'stale'
         if row.get('state') == 'pending' and monotonic() - started > 300:
             row['state'] = 'stale'
         if row.get('coverage') == 'current' and row.get('lastReading') != str(today):

@@ -12,7 +12,7 @@
  const issues=['partial','confirmed-absent','unsupported','unverified'];
  const withGaps=$derived(issues.reduce((n,k)=>n+(report?.sourceStatus.track?.[k]??0),0));
  async function refresh(action?:'start'|'pause'|'resume'){
-   if(working || !panel?.open)return;
+   if(working || !panel?.open || (action&&report?.reason==='storage'))return;
    working=true;message='';
    const c=request=new AbortController();
    try{
@@ -32,7 +32,7 @@
   <div>
     <p>Provjerava sva trčanja koja već postoje u privatnoj arhivi. Preuzima samo dostupna mjerenja koja nedostaju, uz ograničen broj Garminovih zahtjeva dnevno. Ne mijenja ručno unesene ocjene.</p>
     {#if report}
-      <strong>{labels[report.state]}{report.total?' · '+report.complete+'/'+report.total+' provjereno':''}</strong>
+      <strong>{report.reason==='storage'?'Dopuna čeka provjeru spremljenog stanja.':labels[report.state]}{report.total?' · '+report.complete+'/'+report.total+' provjereno':''}</strong>
       {#if report.total}
         <progress aria-label="Provjerena trčanja" value={report.complete} max={report.total}></progress>
         <span>{withGaps} bez svih pouzdano potvrđenih kilometarskih zapisa. Garmin RPE: {report.ratingCoverage.rpe}/{report.total}; osjećaj: {report.ratingCoverage.feel}/{report.total}.</span>
@@ -45,9 +45,12 @@
         {/if}
         <span>Garminovi zahtjevi danas: {report.requestsToday}/{report.budget}.</span>
       {/if}
+      {#if report.reason==='storage'}<p>Ishod prethodnog zahtjeva nije poznat. Dopuna se ne može sigurno nastaviti dok se ne provjeri spremljeno stanje.</p>{/if}
       {#if report.reason==='authentication'}<p>Postojeća Garminova sesija nije dostupna. Dopuna sama ne pokreće prijavu.</p>{/if}
       {#if report.reason==='rate_limit'}<p>Garmin je ograničio dohvat. Nema ponovnih automatskih pokušaja. Nastavi nakon pauze.</p>{/if}
-      {#if report.state==='idle'}
+      {#if report.reason==='storage'}
+        <button type="button" class="btn" disabled={working} onclick={()=>void refresh()}>Provjeri stanje</button>
+      {:else if report.state==='idle'}
         <button type="button" class="btn" disabled={working} onclick={()=>void refresh('start')}>Pokreni cjelovitu dopunu</button>
       {:else if report.state==='running'}
         <button type="button" class="btn" disabled={working} onclick={()=>void refresh('pause')}>Pauziraj dopunu</button>

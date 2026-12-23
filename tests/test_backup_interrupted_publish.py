@@ -5,6 +5,33 @@ from unittest.mock import patch
 import server as core
 
 class InterruptedBackupTests(unittest.TestCase):
+ def test_target_open_failure_closes_source_and_preserves_prior_restore_point(self):
+  with tempfile.TemporaryDirectory() as work:
+   d=Path(work);db=d/'source.sqlite3';out=d/'out'
+   with patch.multiple(core,ARCHIVE_PATH=db,BACKUP_DIR=out,_archive_schema_ready=False):
+    core.initialize_archive()
+    verified=core.backup_archive();original=verified.read_bytes()
+    connect=sqlite3.connect;source=[];staging=[]
+    def limited(path,*args,**kwargs):
+     if Path(path).suffixes[-2:]==['.sqlite3','.tmp']:
+      staging.append(Path(path));Path(path).write_bytes(b'incomplete synthetic target')
+      raise sqlite3.OperationalError('synthetic disk unavailable')
+     result=connect(path,*args,**kwargs)
+     if Path(path)==db:source.append(result)
+     return result
+    try:
+     with patch.object(sqlite3,'connect',side_effect=limited):
+      with self.assertRaisesRegex(sqlite3.OperationalError,'synthetic disk unavailable'):core.backup_archive()
+     self.assertEqual(len(source),1)
+     with self.assertRaises(sqlite3.ProgrammingError):source[0].execute('SELECT 1')
+     self.assertEqual(len(staging),1)
+     self.assertFalse(staging[0].exists())
+     self.assertEqual(verified.read_bytes(),original)
+     with closing(connect(core.backup_archive())) as restored:
+      self.assertEqual(restored.execute('pragma quick_check').fetchall(),[('ok',)])
+    finally:
+     for c in source:c.close()
+
  def test_publication_sharing_violation_does_not_leave_an_extra_full_backup(self):
   with tempfile.TemporaryDirectory() as work:
    d=Path(work);db=d/'source.sqlite3';out=d/'out'

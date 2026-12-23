@@ -6,6 +6,8 @@ test.use({timezoneId:'America/Los_Angeles', serviceWorkers:'block'});
 async function trackDays(page:Page) {
   const {dashboardDates} = await mockDashboardApi(page);
   const diary:string[] = [], energy:string[] = [];
+  let labReads=0;
+  page.on('request',r=>{if(new URL(r.url()).pathname==='/api/lab-reports')labReads++;});
   await page.route('**/api/nutrition/profile', route => route.fulfill({json:{ok:true,data:{version:1}}}));
   await page.route('**/api/nutrition/diary?**', route => {
     const date = new URL(route.request().url()).searchParams.get('date')!;
@@ -21,10 +23,12 @@ async function trackDays(page:Page) {
   });
   return {
     dashboardDates,
-    reset() { dashboardDates.length = diary.length = energy.length = 0; },
-    only(view:string, day:string) {
+    reset() { dashboardDates.length = diary.length = energy.length = labReads = 0; },
+    async only(view:string, day:string, expectedLabReads=0) {
       const daily = view === 'nutrition';
-      expect(dashboardDates).toEqual(daily ? [] : [day]);
+      const expectedDashboard = daily || (view==='lab' && !expectedLabReads) ? [] : [day];
+      await expect.poll(()=>dashboardDates).toEqual(expectedDashboard);
+      expect(labReads).toBe(expectedLabReads);
       expect(diary).toEqual(daily ? [day] : []);
       expect(energy).toEqual(daily ? [day] : []);
     },
@@ -38,6 +42,9 @@ async function rendered(page:Page, view:string, day:string) {
   if (view === 'nutrition') {
     await expect(page.locator('.daily-calendar time')).toHaveAttribute('datetime',day);
     await expect(page.getByRole('region',{name:'Kalorije po aktivnosti'})).toContainText('Trening '+day);
+  } else if (view === 'lab') {
+    // Laboratory renders its archive independently of the selected Dashboard date.
+    await expect(page.locator('#blood-lab-history')).toContainText('nema spremljenih nalaza');
   } else {
     await expect(page.locator('#dashboard-view-'+view)).toHaveAttribute('data-rendered-date',day);
   }
@@ -55,10 +62,11 @@ for (const [view,month,offset,legacyKey] of [
     const reads = await trackDays(page);
     await page.goto('/#view-'+view);
     await rendered(page,view,before);
+    if(view==='lab')await reads.only(view,before,1);
     reads.reset();
     await page.clock.fastForward(31_000);
     await rendered(page,view,today);
-    reads.only(view,today);
+    await reads.only(view,today);
 
     // Inject each legacy key separately before the first script in the new document runs.
     await page.addInitScript(({key,day}) => {
@@ -67,7 +75,7 @@ for (const [view,month,offset,legacyKey] of [
     reads.reset();
     await page.reload();
     await rendered(page,view,today);
-    reads.only(view,today);
+    await reads.only(view,today,view==='lab'?1:0);
   });
 }
 
@@ -90,7 +98,7 @@ test('a suspended diary skips missed days and resumes once after the spring cloc
     window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
   });
   await rendered(page,'nutrition','2026-03-30');
-  reads.only('nutrition','2026-03-30');
+  await reads.only('nutrition','2026-03-30');
 });
 
 test('manual navigation shares one date across tabs but a fresh document starts today', async ({page}) => {
@@ -114,7 +122,7 @@ test('manual navigation shares one date across tabs but a fresh document starts 
   reads.reset();
   await page.reload();
   await rendered(page,'nutrition','2026-01-15');
-  reads.only('nutrition','2026-01-15');
+  await reads.only('nutrition','2026-01-15');
 });
 
 test('refresh after sleep requests only the new Zagreb date without a visibility event', async ({page}) => {
@@ -127,7 +135,7 @@ test('refresh after sleep requests only the new Zagreb date without a visibility
   await page.locator('#refresh').click();
   await rendered(page,'overview','2027-01-01');
   await expect(page.locator('#refresh')).toBeEnabled();
-  reads.only('overview','2027-01-01');
+  await reads.only('overview','2027-01-01');
 });
 
 test('a meal stays on its original day until the dialog closes', async ({page}) => {
@@ -146,7 +154,7 @@ test('a meal stays on its original day until the dialog closes', async ({page}) 
   await expect(page.locator('#date')).toHaveValue('2026-03-29');
   await dialog.press('Escape');
   await rendered(page,'nutrition','2026-03-30');
-  reads.only('nutrition','2026-03-30');
+  await reads.only('nutrition','2026-03-30');
   await expect(page.locator('#nutrition-diary-heading')).toBeFocused();
 });
 
@@ -164,31 +172,31 @@ test('a planned day becomes today even if the date input already matches', async
   await rendered(page,'nutrition','2026-04-05');
   await expect(page.locator('.daily-calendar time')).toContainText('Danas,');
   await expect(future).toHaveCount(0);
-  reads.only('nutrition','2026-04-05');
+  await reads.only('nutrition','2026-04-05');
 });
 
-test('daily notes and life events stay with the day they were drafted for', async ({page}) => {
+test('an unfinished V1 daily note stays with its own date across Zagreb midnight',async({page})=>{
   await page.clock.setFixedTime(new Date('2026-10-25T23:55:00+01:00'));
-  const {journalWrites,lifeEventWrites} = await mockDashboardApi(page);
+  const {journalWrites,lifeEventWrites}=await mockDashboardApi(page);
   await page.goto('/#daily-check-in');
-  const journal = page.locator('#daily-check-in');
-  const notes = page.locator('#journal-notes');
-  const event = page.locator('#life-event-note');
-  await expect(journal).toHaveAttribute('data-date','2026-10-25');
-  await notes.fill('Nacrt dnevnika');
-  await event.fill('Večernji događaj');
+  const write=page.locator('#v1-write'), note=page.locator('#v1-note'), date=page.locator('#date');
+  await expect(page).toHaveURL(/#overview-today$/);
+  await expect(date).toHaveValue('2026-10-25');
+  await write.click();await note.fill('Nacrt dnevnika prije ponoći');
   await page.clock.setFixedTime(new Date('2026-10-26T00:01:00+01:00'));
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
-  await expect(journal).toHaveAttribute('data-date','2026-10-26');
-  await expect(notes).toHaveValue('');
-  await expect(event).toHaveValue('');
-  await page.locator('#date').fill('2026-10-25');
-  await page.locator('#date').press('Tab');
-  await expect(journal).toHaveAttribute('data-date','2026-10-25');
-  await expect(notes).toHaveValue('Nacrt dnevnika');
-  await expect(event).toHaveValue('Večernji događaj');
-  expect(journalWrites).toEqual([]);
-  expect(lifeEventWrites).toEqual([]);
+  // A modal editor must keep its original day until the user finishes or saves their draft.
+  await expect(date).toHaveValue('2026-10-25');await expect(note).toHaveValue('Nacrt dnevnika prije ponoći');
+  await page.getByRole('button',{name:'Sačuvaj skicu',exact:true}).click();
+  await page.keyboard.press('Escape');
+  await expect(date).toHaveValue('2026-10-26');await expect(note).toBeHidden();
+  await write.click();await expect(note).toBeEnabled();await expect(note).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await date.fill('2026-10-25');await date.press('Tab');
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date','2026-10-25');
+  await write.click();await expect(note).toBeEnabled();
+  await expect(note).toHaveValue('Nacrt dnevnika prije ponoći');
+  expect(journalWrites).toEqual([]);expect(lifeEventWrites).toEqual([]);
 });
 
 test('a late Garmin refresh cannot publish the previous day after midnight', async ({page}) => {
@@ -224,5 +232,5 @@ test('returning after two nights abandons a temporary manual selection',async ({
   await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
   await rendered(page,'nutrition','2026-04-06');
   await expect(page.getByText('Unosi za budući datum',{exact:false})).toHaveCount(0);
-  reads.only('nutrition','2026-04-06');
+  await reads.only('nutrition','2026-04-06');
 });

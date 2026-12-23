@@ -1004,10 +1004,14 @@ def search(core, q, micro_ids):
     greek = no.normalize(q) in {'grcki jogurt', 'greek yogurt', 'greek yoghurt', 'yogurt greek', 'yoghurt greek'} or translated in {'grcki jogurt', 'yoghurt greek'}
     if translated or greek:
         literal = _complete_publisher_label(q)
-        exact = [hit for hit in _ranked_generation(active, q, micro_ids)
+        literal_hits = _ranked_generation(active, q, micro_ids)
+        exact = [hit for hit in literal_hits
                  if _complete_publisher_label(hit['name']) == literal]
-        related = (_ranked_generation(active, 'grcki jogurt', micro_ids) if greek
-                   else _croatian_results(active, translated, micro_ids))
+        # The canonical unaccented query already ran this exact lookup above.
+        # Reuse only within this request, not across spellings or generations.
+        related = (literal_hits if q == 'grcki jogurt' else
+                   _ranked_generation(active, 'grcki jogurt', micro_ids)) if greek else (
+                   _croatian_results(active, translated, micro_ids))
         return (exact + [hit for hit in related if hit not in exact])[:15]
 
     # The normal disconnected USDA-first path and all existing non-empty

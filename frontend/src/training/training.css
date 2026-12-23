@@ -641,6 +641,7 @@ body[data-ps=performance] .navigation-dock {grid-template-columns:minmax(0,1fr)}
 #ps-summary .load-summary-context-links{display:flex;flex-wrap:wrap;gap:10px 24px}
 #ps-summary .load-summary-empty,#ps-summary .load-summary-placeholder{color:var(--summary-muted);margin:8px 0;font-size:var(--text-detail)}
 #ps-summary .load-summary-sr-only{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
+#ps-summary a.load-summary-sr-only:not(:focus-visible){max-inline-size:1px}
 #ps-summary a.load-summary-sr-only:focus-visible{position:static;width:auto;height:auto;clip-path:none;overflow:visible;white-space:normal;}
 #ps-summary .load-summary-settings{padding:var(--ps-pad);background:#17313a;border-bottom:1px solid #43616b}
 #ps-summary .load-summary-settings p{margin:3px 0 9px;color:#c0d7d9;font-size:var(--text-detail)}

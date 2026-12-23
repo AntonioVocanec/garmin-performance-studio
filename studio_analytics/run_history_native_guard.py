@@ -48,18 +48,33 @@ class ExistingActivitySession:
         self.core=core
         self._lock=Lock()
 
+    def session_folder(self):
+        return Path(os.getenv('GARMIN_CONNECT_TOKEN_PATH') or getattr(self.core,'ENV',{}).get('GARMIN_CONNECT_TOKEN_PATH') or Path.home()/'.garminconnect').expanduser()
+
+    def saved_session_revision(self):
+        # A local change permits one later, paced owner check; it is NOT proof of login.
+        # No token bytes, identifiers, path or credentials are read or returned.
+        folder=self.session_folder()
+        marker=folder/'garmin_tokens.json'
+        try:
+            if folder.is_symlink() or marker.is_symlink() or not marker.is_file():return None
+            return marker.stat().st_mtime_ns
+        except OSError:
+            return None
+
     def _session(self):
         try:
             if version('garminconnect')!='0.3.20':
                 raise ValueError('unsupported SDK')
             from garminconnect import Garmin
             api=Garmin()
-            path=os.getenv('GARMIN_CONNECT_TOKEN_PATH') or getattr(self.core,'ENV',{}).get('GARMIN_CONNECT_TOKEN_PATH') or Path.home()/'.garminconnect'
-            api.client.load(str(Path(path).expanduser())) # established login only; never inspect token data
-            if (not api.client.is_authenticated or api.client._token_expires_soon()
-                    or any(a.max_retries.total!=0 for a in api.client._api_session.adapters.values())):
+            api.client.load(str(self.session_folder()))  # established authorization only
+            if not api.client.is_authenticated or any(a.max_retries.total!=0 for a in api.client._api_session.adapters.values()):
                 raise ValueError('session unavailable')
+            if api.client._token_expires_soon():raise NativeHold(401,'session_due')
             return api
+        except NativeHold:
+            raise
         except Exception:
             raise NativeHold(401,'existing_session') from None
 

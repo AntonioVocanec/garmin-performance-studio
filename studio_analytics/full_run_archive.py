@@ -25,7 +25,7 @@ from .run_review import execution
 from .run_section_sources import OUTDOOR
 from .run_sections import prepare_source
 from .run_track import bounds
-from .run_history_native_guard import ExistingActivitySession, NativeHold, RATE_HOLD_SECONDS, _rate_wait, restored_hold
+from .run_history_native_guard import ExistingActivitySession, NativeHold, RATE_HOLD_SECONDS, _rate_wait, restored_hold, UNBOUNDED_HOLD
 
 WINDOW_LIMIT=1200
 METRICS=('pace','pulse','cadence','strideLength','ascent','power','groundContactTime')
@@ -108,6 +108,8 @@ class FullRunArchive:
         self.elapsed=monotonic if clock is time else clock
         self.lock=RLock()
         self.io=RLock()
+        self._request_active=False
+        self._pending_completion=None
 
     def _path(self):
         f=self.store.folder
@@ -170,6 +172,8 @@ class FullRunArchive:
     def control(self,action):
         with self.lock:
             state=self._read()
+            if state.get('requestPending',False) is not False and not self._request_active:
+                return self.status(state)  # Unknown result is not an ordinary voluntary pause.
             if action=='start' and state['state']=='idle':
                 scope,rows=self._catalog()
                 if not rows:return self.status(state)
@@ -198,13 +202,14 @@ class FullRunArchive:
             items=list(state['items'].values())
             part={k:dict(Counter(r[k] for r in items)) for k in ('summary','track','typed')}
             today=str(datetime.fromtimestamp(self.clock(),timezone.utc).date())
-            return dict(ok=True,state=state['state'],range=state.get('scope'),total=len(items),
+            storage=state.get('requestPending',False) is not False and not self._request_active
+            return dict(ok=True,state='held' if storage else state['state'],range=state.get('scope'),total=len(items),
                 complete=sum(self._task(r) is None for r in items),sourceStatus=part,
                 expectedKm=sum(r.get('expected',0) for r in items),
                 exactCoverage={k:sum(r.get('metrics',{}).get(k,0) for r in items) for k in METRICS},
                 ratingCoverage=dict(rpe=sum(i.get('ratingRpe') is True for i in items),feel=sum(i.get('ratingFeel') is True for i in items)),
                 requestsToday=state.get('dayBudget',{}).get(today,0),budget=DAILY_GET_BUDGET,
-                waitSeconds=max(0,int(state.get('notBefore',0)-self.clock())),reason=state.get('reason'))
+                waitSeconds=max(0,int(state.get('notBefore',0)-self.clock())),reason='storage' if storage else state.get('reason'))
 
     def _candidate(self,state):
         pending=sorted((r.get('priority',1),r['plan'],k,self._task(r)) for k,r in state['items'].items() if self._task(r))
@@ -218,12 +223,26 @@ class FullRunArchive:
         if not self.io.acquire(False):return False
         try:
             return self._tick()
-        finally:self.io.release()
+        finally:
+            with self.lock:self._request_active=False
+            self.io.release()
+
+    def flush_pending_completion(self):
+        with self.lock:
+            if self._pending_completion is None:return
+            self._save(self._pending_completion)
+            self._pending_completion=None
 
     def _tick(self):
+        self.flush_pending_completion()
         now=self.clock()
         with self.lock:
             state=self._read()
+            if state.get('requestPending',False) is not False:
+                # The last physical request could have been rate-limited. Never
+                # infer its source deadline from the spacing alone.
+                self.core._limit('garmin:activity-service',UNBOUNDED_HOLD)
+                return False
             today=str(datetime.fromtimestamp(now,timezone.utc).date())
             if (state['state']!='running' or now<state.get('notBefore',0)
                     or state['dayBudget'].get(today,0)>=DAILY_GET_BUDGET):
@@ -267,7 +286,9 @@ class FullRunArchive:
             state['dayBudget']={today:state['dayBudget'].get(today,0)+1}
             state['notBefore']=now+CALL_SPACING_SECONDS
             item['tries'][step]=item['tries'].get(step,0)+1
+            state['requestPending']=True
             self._save(state)
+            self._request_active=True
         refund=False
         hold_wait=RATE_HOLD_SECONDS
         try:
@@ -297,7 +318,10 @@ class FullRunArchive:
                 current.update(state='held',reason=held,notBefore=max(current['notBefore'],self.clock()+hold_wait))
                 if held=='rate_limit':
                     current.update(rateDelay=hold_wait,rateElapsed=self.elapsed()+hold_wait)
-            self._save(current)
+            current.pop('requestPending',None)
+            self._pending_completion=current
+            self._request_active=False
+            self.flush_pending_completion()
         return True
 
     def _check_current(self,db,run):

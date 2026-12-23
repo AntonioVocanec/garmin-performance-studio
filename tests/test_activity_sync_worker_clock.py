@@ -1,5 +1,6 @@
 """Synthetic user controls and the real asyncio worker; no Garmin and no server lifespan."""
 import asyncio
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from threading import Lock
 from unittest import TestCase
@@ -23,8 +24,15 @@ class QueueEntryTests(TestCase):
         f.now=1797897600+86400  # 00:00 UTC
         f.sync.started=f.now-91
         f.sync.scan_due=float('inf')
-        f.sync.page=lambda raw,offset:None  # Continuously backlogged synthetic catalogue.
+        # Continuously backlogged synthetic catalogue, with the current
+        # producer contract (completed native read carries its UTC observation).
+        received=[]
+        f.sync.page=lambda raw,offset,stamp:received.append(stamp)
         starts=[]
+        class SimulatedDatetime(datetime):
+            @classmethod
+            def now(cls,tz=None):
+                return cls.fromtimestamp(f.now,tz)
         f.reader.read.side_effect=lambda *unused:starts.append(f.now)
         history=SimpleNamespace(sync=f.sync,monitor=None,predict=None,busy=Lock(),foreground=0,
                                 resume_at=0,cooldown=lambda:0,full_archive=None,
@@ -39,10 +47,14 @@ class QueueEntryTests(TestCase):
             if f.now>=finish:raise asyncio.CancelledError
             raise TimeoutError
         with patch('studio_analytics.run_queue.time',side_effect=lambda:f.now),patch(
-                'asyncio.to_thread',new=inline),patch('asyncio.wait_for',new=wait):
+                'asyncio.to_thread',new=inline),patch('asyncio.wait_for',new=wait),patch(
+                'studio_analytics.activity_sync.datetime',new=SimulatedDatetime):
             with self.assertRaises(asyncio.CancelledError):asyncio.run(History.serve(history))
         self.assertEqual(len(starts),LIMIT)
         self.assertEqual(set(b-a for a,b in zip(starts,starts[1:])),{SPACING})
+        self.assertEqual((starts[0],starts[-1]),(finish-86400,finish-SPACING))
+        self.assertEqual(received,[datetime.fromtimestamp(t,timezone.utc).isoformat(timespec="microseconds")
+                                   for t in starts])
 
     def test_ui_routes_97_slots_restart_two_tabs_and_one_dispatch(self):
         f=self.f

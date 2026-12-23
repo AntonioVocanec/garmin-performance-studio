@@ -17,25 +17,39 @@ test('only selected-day steps and goals can supplement one another', () => {
 });
 
 test('duplicate and malformed dates cannot inflate the seven-day comparison', async ({page}) => {
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   const day = '2026-03-30';
   await page.clock.setFixedTime(new Date(day+'T12:00:00Z'));
-  await page.route('**/api/dashboard?**', route => {
-    const payload = dashboardPayload(day);
-    Object.assign(payload.normalized.sleep,{history:[
-      {date:day,totalSeconds:25200}, {date:day,totalSeconds:10000},
-      {date:'2026-03-29-bad',totalSeconds:600}, {date:'2026-03-23',totalSeconds:21600},
-    ]});
-    return route.fulfill({json:payload});
+  await page.route('**/api/dashboard?**', r=>{
+    const p=dashboardPayload(day);
+    Object.assign(p.normalized.sleep,{totalSeconds:25200});
+    Object.assign(p.normalized,{recoveryTrends:[
+      {date:day,sleepSeconds:25200}, {date:day,sleepSeconds:10000},
+      {date:'2026-03-29-bad',sleepSeconds:600}, {date:'2026-03-23',sleepSeconds:21600}]});
+    return r.fulfill({json:p});
   });
   await page.goto('/#health-overview');
-  const trend = page.locator('#health-weekly-trends').getByRole('link',{name:/Trajanje sna/});
-  await expect(trend).toContainText('1/7 sada · 1/7 prije');
-  await expect(trend).toContainText('7 h 00 min');
+  await expect(page).toHaveURL(/#overview-today$/);
+  await page.locator('[data-health=sleep]').first().click();
+  await page.locator('[data-hx-span="28"]').click();
+  const chart=page.getByRole('slider',{name:'Dan mjerenja'});
+  await expect(chart).toHaveAttribute('aria-valuemax','28');
+  await chart.press('End');
+  const weeks:string[][]=[[],[]];
+  for(let i=0;i<14;i++){
+    const expected=28-i;
+    await expect(chart).toHaveAttribute('aria-valuenow',String(expected));
+    const label=(await chart.getAttribute('aria-valuetext'))!;
+    if(!label.includes('nema mjerenja'))weeks[Math.floor(i/7)].push(label);
+    if(i<13)await chart.press('ArrowLeft');
+  }
+  expect(weeks.map(values=>values.length)).toEqual([1,1]);
+  expect(weeks[0][0]).toMatch(/30\..*7\s*h/);
+  expect(weeks[1][0]).toMatch(/23\..*6\s*h/);
 });
 
 test('weekly coverage and goal rings agree for missing, zero, partial and fallback data', async ({page}) => {
-  await mockDashboardApi(page);
+  await mockDashboardApi(page,{expandedOverview:true});
   await page.clock.setFixedTime(new Date('2026-03-30T12:00:00Z'));
   await page.setViewportSize({width:320,height:800});
   await page.route('**/api/dashboard?**', route => {
@@ -52,54 +66,63 @@ test('weekly coverage and goal rings agree for missing, zero, partial and fallba
       moderateMinutes7d:12, vigorousMinutes7d:15, intensityDays7d:3, intensityCompleteDays7d:1});
     return route.fulfill({json:payload});
   });
-  await page.goto('/');
-  await page.locator('.ov-more > summary').filter({hasText:'Ciljevi i potrošnja energije'}).click();
-  const steps = page.locator('#steps-goal-ring'), minutes = page.locator('#exercise-goal-ring');
-  await expect(steps).toBeVisible();
-  const coverage = page.locator('#health-overview-coverage');
-  await expect(coverage).toHaveText('2/3');
-  await expect(page.locator('.health-overview-coverage')).toContainText('San, oporavak i aktivnost');
-  await expect(steps).toContainText('Nema mjerenja');
-  await expect(minutes.locator('.goal-ring-center b')).toHaveText('—');
-  await expect(minutes).toHaveAccessibleDescription(/Zapisi za 0\/7 dana/);
-  await page.locator('#date').fill('2026-03-29');
-  await expect(steps).toHaveAccessibleName(/0 \/ 8.000 koraka.*0% cilja/);
-  await expect(coverage).toHaveText('3/3');
-  await page.locator('#date').fill('2026-03-28');
-  await expect(minutes.locator('.goal-ring-center b')).toHaveText('0');
-  await expect(minutes).toHaveAccessibleName(/0 \/ 150 min.*0% cilja/);
-  await expect(minutes).toHaveAccessibleDescription(/Zapisi za 7\/7 dana/);
-  await expect(coverage).toHaveText('3/3');
-  await page.locator('#date').fill('2026-03-27');
-  await expect(minutes).toHaveAccessibleName(/42 \/ 150 min.*Djelomičan zbroj/);
-  await expect(minutes).not.toContainText(/Još|% cilja/);
-  await expect(minutes).toHaveAccessibleDescription(/Zapisi za 3\/7 dana.*Obje vrste minuta za 1\/7 dana/);
-  await expect(coverage).toHaveText('3/3');
-  for (const selector of ['#app-content','.health-deep-summary','#activity-goals']) {
-    expect(await page.locator(selector).evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.goto('/#day-movement');
+  const goals=page.locator('#day-movement'), steps=goals.locator('[data-goal="0"] b'), minutes=goals.locator('[data-goal="2"] b');
+  const setDay=async(day:string)=>{
+    const date=page.locator('#date');await date.fill(day);await date.press('Tab');
+    await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date',day);
+  };
+  await expect(steps).toHaveText('—');await expect(minutes).toHaveText('—');
+  await setDay('2026-03-29');
+  await expect(steps).toHaveText('0');await expect(goals.locator('[data-goal="0"]')).toContainText('8.000');
+  await expect(minutes).toHaveText('—');
+  await setDay('2026-03-28');
+  await expect(minutes).toHaveText('0');
+  await goals.locator('[data-goal="2"]').click();
+  const detail=page.getByRole('dialog',{name:/Intenzitet/});
+  await expect(detail).toContainText(/0\s*% cilja/);
+  await page.keyboard.press('Escape');
+  await setDay('2026-03-27');
+  await expect(minutes).toHaveText('42');await expect(goals).toContainText('3/7 dana');
+  await goals.locator('[data-goal="2"]').click();
+  await expect(detail).toContainText('Prema dostupnim zapisima');
+  await expect(detail).toContainText('Točan broj preostalih minuta nije poznat');
+  await page.keyboard.press('Escape');
+  for(const scope of [goals,page.locator('#app-content')]){
+    expect(await scope.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   }
 });
 
 test('different titles on one date keep their own Runna source and timestamp in Zagreb', async ({page}) => {
-  await mockDashboardApi(page);
-  const day = '2026-03-30';
+  await mockDashboardApi(page,{expandedOverview:true});
+  const day='2026-03-30';
   await page.clock.setFixedTime(new Date(day+'T12:00:00Z'));
-  await page.route('**/api/dashboard?**', route => {
-    const payload = dashboardPayload(day);
-    Object.assign(payload.sources.runnaCalendar, {fetchedAt:day+'T05:30:00Z'});
-    const next = {title:'Tempo 8 km', date:day, allDay:true, distanceKm:8};
-    Object.assign(payload.normalized.runnaSchedule, {nextRun:next, upcomingRuns:[next], referenceDate:day});
-    return route.fulfill({json:payload});
+  const session=(id:string,title:string,start:string,archived:boolean,distanceKm:number)=>({
+    id,revision:'q1',date:day,title,start,allDay:false,distanceKm,archived,lastSeen:start,
+    durationRangeSeconds:null,durationSeconds:null,description:'',distanceStatus:'known',
+    intervalDistanceKm:null,runnaUrl:null,previousKm:null,changed:false,
+    link:{state:'none',activityId:null,version:0,candidates:[]}
   });
-  await page.route('**/api/analytics/training-decision', route => route.fulfill({json:{
-    ok:true,date:day,mode:'current',anchorId:null,treadmill:false,metrics:{},loads:[],rules:[],alternatives:[],
-    plans:[{title:'Easy Run 5 km',distanceKm:5,durationMinSeconds:null,lastSeen:'2026-03-29T22:15:00Z'}],
-  }}));
+  const plans=[session('archive','Easy Run 5 km','2026-03-29T22:15:00Z',true,5),
+    session('live','Tempo 8 km','2026-03-30T05:30:00Z',false,8)];
+  await page.route('**/api/analytics/overview-week?**',r=>{
+    const start=new URL(r.request().url()).searchParams.get('start')!;
+    const days=Array.from({length:7},(_,i)=>{
+      const date=new Date(Date.parse(start+'T12:00Z')+86400000*i).toISOString().slice(0,10);
+      return {date,plans:date===day?plans:[],activities:[],planCoverage:'complete',activityCoverage:'complete'};
+    });
+    return r.fulfill({json:{ok:true,start,end:days[6].date,today:day,days,
+      totals:{plannedKm:13,actualKm:0,planned:2,completed:0,remainingKm:13,partial:false}}});
+  });
   await page.goto('/#training-plan');
-  const archive = page.locator('#training-decision .plan'), live = page.locator('#schedule .next-run');
-  await expect(archive).toContainText('Easy Run 5 km');
-  await expect(archive).toContainText(/Runna · lokalna arhiva · zadnji zapis 30\.\s*0?3\..*00:15/);
-  await expect(live).toContainText('Tempo 8 km');
-  await expect(live).toContainText(/Runna · aktualni raspored.*30\.\s*0?3\..*07:30/);
-  await expect(live).not.toContainText('Easy Run');
+  await expect(page).toHaveURL(/#day-runna$/);
+  const card=page.locator('#day-runna .v1-runna');
+  await expect(card.locator('h2')).toHaveText('Easy Run 5 km');
+  await expect(card.locator('.top')).toContainText('Arhiva');await expect(card.locator('.top')).toContainText('00:15');
+  await card.locator('[data-rp="schedule"]').click();
+  const choice=page.locator('[data-rp-index]').filter({hasText:'Tempo 8 km'});
+  await expect(choice).toContainText('07:30');await choice.click();
+  await expect(card.locator('h2')).toHaveText('Tempo 8 km');
+  await expect(card.locator('.top')).toContainText('Planirano');await expect(card.locator('.top')).toContainText('07:30');
+  await expect(card.locator('.top')).not.toContainText('00:15');
 });

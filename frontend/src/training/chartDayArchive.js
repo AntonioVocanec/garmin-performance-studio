@@ -1,10 +1,11 @@
+import {chartReadTime,chartReadIsFresh} from './chartCacheAge.ts'
 import {analytics} from '../lib/analyticsApi'
 import {activitySport} from './progress.js'
 import {civil} from './nativePerformanceModel.js'
 
 // Only local Studio reads, exact archive end, a short memory-only lifetime.
 // A date change or closed widget must never redirect another consumer's selection.
-const cache=new Map(), pending=new Map(), ttl=120_000, limit=3
+const cache=new Map(), pending=new Map(), limit=3
 const valid=(day,value)=>civil(day)&&value?.ok===true&&value.date===day&&Array.isArray(value.activities)
 export function rememberChartArchive(day,log,full=true){
   if(!valid(day,log))return null
@@ -15,7 +16,7 @@ export function rememberChartArchive(day,log,full=true){
   // A full result also satisfies charts. A chart cannot replace a full result.
   const key=full?day:day+'/year'
   if(full)cache.delete(day+'/year')
-  cache.delete(key);cache.set(key,{time:Date.now(),log})
+  cache.delete(key);cache.set(key,{time:chartReadTime(),log})
   while(cache.size>limit)cache.delete(cache.keys().next().value)
   return log
 }
@@ -23,7 +24,7 @@ export function peekChartArchive(day,full=false){
   const key=full||!cache.has(day+'/year')?day:day+'/year'
   const entry=cache.get(key)
   if(!entry)return null
-  if(Date.now()-entry.time>=ttl){cache.delete(key);return null}
+  if(!chartReadIsFresh(entry.time)){cache.delete(key);return null}
   return entry.log
 }
 export function readChartArchive(day,options){

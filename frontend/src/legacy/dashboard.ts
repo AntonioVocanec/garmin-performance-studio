@@ -2214,15 +2214,17 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   const bloodEditText=value=>String(value??"").trim();
   const bloodStaleNote=(message,stale,editable)=>stale||editable
     ?`<div class="blood-result-stale"${stale?"":" hidden"}>${escapeHtml(message)}</div>`:"";
-  const renderBloodLabResult=(item,index,editable=false,documents=[],dateContext=null)=>{
-    const confidence={high:"AI procjena · visoka sigurnost",medium:"AI procjena · srednja sigurnost",low:"AI procjena · niska sigurnost"}[item.confidence]||"AI procjena · provjeri zapis";
-    const flag=String(item.labFlag||"").trim();
+  const bloodSourceFlagTone=flag=>{
     // A source flag is free text. Only style an entire recognized affirmative label.
     // Negations, local abbreviations and other ambiguous source wording stay neutral.
     const flagLabel=flag.normalize("NFC").toLocaleLowerCase("hr-HR").replace(/\s+/gu," ").replace(/[.!]$/u,"").trim();
-    const tone=/^(?:critical(?: (?:high|low|value|result))?|panic(?: value)?|hitno|kritično|kritična vrijednost|kritičan nalaz)$/u.test(flagLabel)?"alert":
+    return /^(?:critical(?: (?:high|low|value|result))?|panic(?: value)?|hitno|kritično|kritična vrijednost|kritičan nalaz)$/u.test(flagLabel)?"alert":
       /^(?:high|low|abnormal|visok[oa]?|nizak|nisk[ao]|povišen[ao]?|snižen[ao]?|iznad|ispod|(?:iznad|ispod) (?:referentnog raspona|granice)|(?:above|below) (?:the )?reference (?:interval|range))$/u.test(flagLabel)?"caution":"";
-    const tag=flag?'<span class="blood-result-tag" data-tone="'+tone+'">'+escapeHtml(flag)+'</span>':'<span class="blood-result-tag">Bez oznake na nalazu</span>';
+  };
+  const renderBloodLabResult=(item,index,editable=false,documents=[],dateContext=null)=>{
+    const confidence={high:"AI procjena · visoka sigurnost",medium:"AI procjena · srednja sigurnost",low:"AI procjena · niska sigurnost"}[item.confidence]||"AI procjena · provjeri zapis";
+    const flag=String(item.labFlag||"").trim();
+    const tag=flag?'<span class="blood-result-tag" data-tone="'+bloodSourceFlagTone(flag)+'">'+escapeHtml(flag)+'</span>':'<span class="blood-result-tag">Bez oznake na nalazu</span>';
     const name=editable?`<input aria-label="Naziv analize ${index+1}" data-blood-index="${index}" data-blood-field="testName" value="${escapeHtml(item.testName)}">`:`<strong>${escapeHtml(item.testName)}</strong>`;
     const value=editable?`<input aria-label="Vrijednost ${escapeHtml(item.testName)}" data-blood-index="${index}" data-blood-field="valueText" value="${escapeHtml(item.valueText)}">`:`<b>${escapeHtml(item.valueText)}${item.unit?` ${escapeHtml(item.unit)}`:""}</b>`;
     const unit=editable?`<input aria-label="Jedinica ${escapeHtml(item.testName)}" data-blood-index="${index}" data-blood-field="unit" value="${escapeHtml(item.unit||"")}" placeholder="Jedinica">`:"";
@@ -2332,7 +2334,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       ["referenceRange","Referentni raspon",item.referenceRange||"",false],["labFlag","Oznaka laboratorija",item.labFlag||"",false],
     ];
     const form=`<form class="blood-result-edit" data-report-id="${escapeHtml(report.id)}" data-result-index="${index}" hidden><div class="blood-result-edit-grid">${fields.map(([key,label,value])=>`<label>${label}<input data-saved-blood-field="${key}" value="${escapeHtml(value)}" maxlength="${key==="testName"?180:key==="category"?80:key==="valueText"?100:key==="unit"?40:key==="referenceRange"?160:80}"></label>`).join("")}</div><p class="blood-lab-footnote">Ispravak se sprema lokalno. Objašnjenje AI-ja i sažetak označit će se zastarjelima; za novu AI procjenu treba ponovno odabrati nalaz i izričito potvrditi slanje.</p><div class="blood-lab-actions"><button type="submit" class="btn">Spremi ispravak</button><button type="button" class="btn secondary" data-cancel-blood-edit>Odustani</button></div></form>`;
-    return `<article class="blood-result saved-blood-result" data-report-id="${escapeHtml(report.id)}" data-result-index="${index}">${provenance}<div class="blood-result-top"><strong>${escapeHtml(item.testName||"Nepoznata pretraga")}</strong>${flag?`<span class="blood-result-tag">${escapeHtml(flag)}</span>`:'<span class="blood-result-tag">Laboratorij nije stavio oznaku</span>'}</div><div class="blood-result-value"><b>${escapeHtml(item.valueText||"—")}${item.unit?` ${escapeHtml(item.unit)}`:""}</b><span>Raspon na nalazu: ${escapeHtml(item.referenceRange||"nije naveden")}</span></div>${stale?'<div class="blood-result-stale">AI objašnjenje je zastarjelo nakon ispravka. Nemoj ga tumačiti kao objašnjenje trenutačne vrijednosti.</div>':""}<details class="blood-result-explanation"><summary>Što je očitano i objašnjenje</summary><p>${escapeHtml(item.interpretation||"AI nije dao dodatno objašnjenje.")}</p><div class="blood-result-meta"><span>AI procjena · ${escapeHtml(({high:"visoka",medium:"srednja",low:"niska"})[item.confidence]||"nepoznata")} sigurnost${item.needsReview&&!verified?" · traži provjeru":""}</span><span>${item.pageNumber?`str. ${num(item.pageNumber)}`:"stranica nije sigurna"}</span></div></details><div class="blood-result-user-status">${verified?`Uspoređeno s originalom · ${escapeHtml(fmtBloodEventDay(item.userVerifiedAt))} · ${escapeHtml(fmtDateTime(item.userVerifiedAt))}`:"Nije potvrđeno prema izvorniku"}</div><div class="blood-result-actions"><button type="button" class="btn secondary" data-edit-blood-result>Ispravi očitanje</button>${verified?"":`<button type="button" class="btn secondary" data-confirm-blood-result>Usporedio/la s originalom</button>`}</div>${form}${historyHtml}</article>`;
+    return `<article class="blood-result saved-blood-result" data-report-id="${escapeHtml(report.id)}" data-result-index="${index}">${provenance}<div class="blood-result-top"><strong>${escapeHtml(item.testName||"Nepoznata pretraga")}</strong>${flag?`<span class="blood-result-tag" data-tone="${bloodSourceFlagTone(flag)}">${escapeHtml(flag)}</span>`:'<span class="blood-result-tag">Laboratorij nije stavio oznaku</span>'}</div><div class="blood-result-value"><b>${escapeHtml(item.valueText||"—")}${item.unit?` ${escapeHtml(item.unit)}`:""}</b><span>Raspon na nalazu: ${escapeHtml(item.referenceRange||"nije naveden")}</span></div>${stale?'<div class="blood-result-stale">AI objašnjenje je zastarjelo nakon ispravka. Nemoj ga tumačiti kao objašnjenje trenutačne vrijednosti.</div>':""}<details class="blood-result-explanation"><summary>Što je očitano i objašnjenje</summary><p>${escapeHtml(item.interpretation||"AI nije dao dodatno objašnjenje.")}</p><div class="blood-result-meta"><span>AI procjena · ${escapeHtml(({high:"visoka",medium:"srednja",low:"niska"})[item.confidence]||"nepoznata")} sigurnost${item.needsReview&&!verified?" · traži provjeru":""}</span><span>${item.pageNumber?`str. ${num(item.pageNumber)}`:"stranica nije sigurna"}</span></div></details><div class="blood-result-user-status">${verified?`Uspoređeno s originalom · ${escapeHtml(fmtBloodEventDay(item.userVerifiedAt))} · ${escapeHtml(fmtDateTime(item.userVerifiedAt))}`:"Nije potvrđeno prema izvorniku"}</div><div class="blood-result-actions"><button type="button" class="btn secondary" data-edit-blood-result>Ispravi očitanje</button>${verified?"":`<button type="button" class="btn secondary" data-confirm-blood-result>Usporedio/la s originalom</button>`}</div>${form}${historyHtml}</article>`;
   };
   // Normalize only search comparisons, never source text or units used for grouping.
   const bloodSearchText=value=>bloodTextIdentity(value).trim().replace(/\s+/gu," ").toLocaleLowerCase("hr-HR");
@@ -2463,7 +2465,7 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       const sourcesHtml=(analysis.documents||[]).map(doc=>`<div class="blood-lab-source"><b>Nalaz ${num(doc.documentNumber)}</b><span>${doc.reportDate?escapeHtml(fmtBloodDay(doc.reportDate,documentCount<=1?analysis.reportDate:null)):"Datum nije očitan"} · ${escapeHtml(doc.laboratory||"Laboratorij nije očitan")}</span>${doc.note?`<p>${escapeHtml(doc.note)}</p>`:""}</div>`).join("");
       const groupHtml=[...groups].map(([category,rows],groupIndex)=>`<details class="blood-result-group" ${groupIndex===0?"open":""}><summary><strong>${escapeHtml(category)}</strong><span class="badge">${num(rows.length)}</span></summary><div class="blood-result-group-list">${rows.map(({item,index})=>renderSavedBloodLabResult(report,item,index)).join("")}</div></details>`).join("");
       const staleOverview=analysis.overviewStale?'<div class="blood-result-stale">Sažetak je zastario jer su izmijenjeni jedan ili više rezultata. Provjeri ga prema trenutačnim vrijednostima.</div>':"";
-      return `<details class="blood-report" data-report-id="${escapeHtml(report.id)}" ${openReports.has(report.id)?"open":""}><summary><span class="blood-report-title"><b>${escapeHtml(label)} · ${escapeHtml(lab)}</b><small>${num(matched.length)} od ${num(results.length)} rezultata · spremljeno ${escapeHtml(fmtBloodEventDay(report.createdAt))} · ${escapeHtml(fmtDateTime(report.createdAt))}${analysis.overviewStale?" · sažetak treba provjeriti":""}</small></span><span class="badge">Otvori</span></summary><div class="blood-report-content"><div class="blood-lab-summary"><div class="panel-title"><div><h3>${escapeHtml(label)}</h3><p class="panel-sub">${escapeHtml(lab)} · ${num(documentCount)} izvornih ${documentCount===1?"nalaz":"nalaza"}</p></div><span class="badge">AI procjena</span></div><p>${escapeHtml(analysis.overview||"Sažetak nije dostupan.")}</p>${staleOverview}</div>${sourcesHtml?`<div class="blood-lab-sources" aria-label="Izvorni nalazi">${sourcesHtml}</div>`:""}${analysis.explicitAlerts?.length?`<div class="blood-lab-alerts"><b>Doslovne oznake iz nalaza</b><br>${analysis.explicitAlerts.map(escapeHtml).join(" · ")}</div>`:""}${groupHtml}${analysis.questionsForClinician?.length?`<div class="blood-lab-questions"><b>Pitanja za liječnika</b><ul>${analysis.questionsForClinician.map(value=>`<li>${escapeHtml(value)}</li>`).join("")}</ul></div>`:""}<div class="blood-lab-footnote">${escapeHtml(analysis.limitations||"Provjeri očitanja prema izvornom laboratorijskom nalazu.")}</div><button type="button" class="blood-report-delete" data-delete-blood-report="${escapeHtml(report.id)}">Obriši spremljenu analizu</button></div></details>`;
+      return `<details class="blood-report" data-report-id="${escapeHtml(report.id)}" ${openReports.has(report.id)?"open":""}><summary><span class="blood-report-title"><b>${escapeHtml(label)} · ${escapeHtml(lab)}</b><small>${num(matched.length)} od ${num(results.length)} rezultata · spremljeno ${escapeHtml(fmtBloodEventDay(report.createdAt))} · ${escapeHtml(fmtDateTime(report.createdAt))}${analysis.overviewStale?" · sažetak treba provjeriti":""}</small></span><span class="badge">Otvori</span></summary><div class="blood-report-content"><div class="blood-lab-summary"><div class="panel-title"><div><h3>${escapeHtml(label)}</h3><p class="panel-sub">${escapeHtml(lab)} · ${num(documentCount)} izvornih ${documentCount===1?"nalaz":"nalaza"}</p></div><span class="badge">AI procjena</span></div><p>${escapeHtml(analysis.overview||"Sažetak nije dostupan.")}</p>${staleOverview}</div>${sourcesHtml?`<div class="blood-lab-sources" aria-label="Izvorni nalazi">${sourcesHtml}</div>`:""}${analysis.explicitAlerts?.length?`<div class="blood-lab-alerts"><b>Doslovne oznake iz nalaza</b><br>${analysis.explicitAlerts.map(escapeHtml).join(" · ")}</div>`:""}${groupHtml}${analysis.questionsForClinician?.length?`<div class="blood-lab-questions"><b>Pitanja za liječnika</b><ul>${analysis.questionsForClinician.map(value=>`<li>${escapeHtml(value)}</li>`).join("")}</ul></div>`:""}<div class="blood-lab-footnote">${escapeHtml(analysis.limitations||"Provjeri očitanja prema izvornom laboratorijskom nalazu.")}</div><button type="button" class="blood-report-delete" data-delete-blood-report="${escapeHtml(report.id)}" data-blood-report-revision="${escapeHtml(report.revision||"")}">Obriši spremljenu analizu</button></div></details>`;
     }).join("")||'<div class="blood-lab-empty">Nema rezultata. Promijeni filtre.</div>';
     if(retainable.size||retainableForms.size){
       const shown=node=>Array.from(node.querySelectorAll(".saved-blood-result"),row=>row.dataset.resultIndex).join(",");
@@ -2751,7 +2753,9 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
           && accepted?.rowRevision===expected+1){
         const analysis={...live.analysis,overviewStale:live.analysis.overviewStale||Boolean(reply.report.analysis.overviewStale),
           results:live.analysis.results.map((item,i)=>i===index?accepted:item)};
-        renderBloodLabHistory(bloodLabReports.map(report=>report===live?{...report,analysis}:report),"",true);
+        // Never attach a whole-report token to a partially acknowledged snapshot.
+        const revision=JSON.stringify(analysis)===JSON.stringify(reply.report.analysis)?reply.report.revision:live.revision;
+        renderBloodLabHistory(bloodLabReports.map(report=>report===live?{...report,analysis,revision}:report),"",true);
       }
   };
   bloodLabHistory.addEventListener("click",async event=>{
@@ -2778,13 +2782,14 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }
     const button=event.target.closest("[data-delete-blood-report]");if(!button)return;
     const reportId=button.dataset.deleteBloodReport;
+    const viewedRevision=button.dataset.bloodReportRevision||undefined;
     if(!reportId||pendingBloodReportDeletes.has(reportId))return;
     pendingBloodReportDeletes.add(reportId);
     const notice=beginBloodNotice();
     button.disabled=true;button.textContent="Brišem…";
     let deleteFailed=false;
     try{
-      await deleteBloodLabReport(reportId);
+      await deleteBloodLabReport(reportId,viewedRevision);
       notice("Nalaz je uklonjen iz lokalne arhive.");
       for(const read of pendingArchiveReads)read.add(reportId);
       // The server acknowledged this exact deletion. A subsequent archive read
@@ -2795,6 +2800,12 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
       await loadBloodLabReports(true,reportId);
     }
     catch(error){
+      if(error.status===409){
+        deleteFailed=true;
+        await loadBloodLabReports();
+        notice("Nalaz je u međuvremenu izmijenjen i nije obrisan. Provjeri aktualnu arhivu prije ponovnog brisanja.",true);
+        return;
+      }
       if(error.status===404){
         try{
           const reconciled=await reconcileMissingBloodReport(reportId);

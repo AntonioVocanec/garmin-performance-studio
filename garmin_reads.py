@@ -1,4 +1,5 @@
 """Bound the wait and concurrency of independent dashboard source reads."""
+import asyncio
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from email.utils import parsedate_to_datetime
 from math import ceil, isfinite
@@ -34,6 +35,27 @@ def retry_after_seconds(header, now=None):
         return max(0, ceil(when.timestamp() - (time() if now is None else now)))
     except (ValueError, TypeError, OverflowError, AttributeError, OSError):
         return None
+
+
+async def await_local_completion(pending):
+    try:
+        return await asyncio.shield(pending)
+    except asyncio.CancelledError:
+        # Even another cancellation cannot terminate the admitted local work.
+        # Consume its result/error before leaving with the original cancellation.
+        while not pending.done():
+            try:await asyncio.shield(pending)
+            except asyncio.CancelledError:continue
+            except Exception:break
+        if not pending.cancelled():pending.exception()
+        raise
+
+
+async def finish_local_thread(function,*args):
+    """Drain one admitted local write before its async owner can exit."""
+    loop=asyncio.get_running_loop()
+    pending=loop.run_in_executor(None,copy_context().run,function,*args)
+    return await await_local_completion(pending)
 
 
 class GarminReadPool:

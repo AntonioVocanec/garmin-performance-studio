@@ -36,11 +36,13 @@
    const attempt=++cameraAttempt;
    scanning=true;
    try{
-     const {BrowserMultiFormatOneDReader,BarcodeFormat}=await import('@zxing/browser');
-     if(attempt!==cameraAttempt)return;
      const media=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
      if(attempt!==cameraAttempt){media.getTracks().forEach(track=>track.stop());return}
      stream=media;
+     // Request permission during the user's gesture. A refused camera needs no decoder.
+     // Keep the stream owned by stopCamera while the optional module is loading.
+     const {BrowserMultiFormatOneDReader,BarcodeFormat}=await import('@zxing/browser');
+     if(attempt!==cameraAttempt)return;
      const reader=new BrowserMultiFormatOneDReader();
      const formats=[BarcodeFormat.EAN_8,BarcodeFormat.EAN_13,BarcodeFormat.UPC_A];
      const controls=await reader.decodeFromStream(media,video,result=>{

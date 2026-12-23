@@ -1,6 +1,17 @@
 import { expect, test } from '@playwright/test';
 import { mockDashboardApi } from './fixtures';
 
+import {readdirSync,readFileSync} from 'node:fs';
+import {join} from 'node:path';
+
+function barcodeDecoderPath(){
+  const files=readdirSync('dist/assets').filter(f=>f.endsWith('.js'));
+  const candidates=files.filter(f=>readFileSync(join('dist/assets',f),'utf-8').includes('as BrowserMultiFormatOneDReader'));
+  expect(candidates,'locate the actual built lazy barcode decoder').toHaveLength(1);
+  return '/assets/'+candidates[0];
+}
+
+
 test('reviews a barcode declaration, logs 250 ml and reuses the local product', async ({ page, request }) => {
   const code = '0036000291452';
   const name = 'Testni napitak ' + crypto.randomUUID();
@@ -73,6 +84,8 @@ test('reviews a barcode declaration, logs 250 ml and reuses the local product', 
 });
 
 test('falls back to manual input when the camera and product source are unavailable', async ({page}) => {
+  const decoder=barcodeDecoderPath();let decoderRequests=0;
+  page.on('request',r=>{if(new URL(r.url()).pathname===decoder)decoderRequests++});
   await page.addInitScript(()=>{
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
       value:()=>Promise.reject(new DOMException('Permission denied','NotAllowedError')),
@@ -89,6 +102,7 @@ test('falls back to manual input when the camera and product source are unavaila
   await page.getByRole('button',{name:'Skeniraj barkod'}).click();
   await dialog.getByRole('button',{name:'Pokreni kameru'}).click();
   await expect(dialog.getByRole('status')).toContainText('Kameru nije moguće pokrenuti');
+  expect(decoderRequests,'camera refused: no decode library request').toBe(0);
   await dialog.getByLabel('Znamenke barkoda').fill('3017620422003');
   await dialog.getByRole('button',{name:'Pronađi proizvod'}).click();
   await expect(dialog.getByRole('alert')).toContainText('Open Food Facts');
@@ -150,4 +164,78 @@ test('decodes one EAN from a simulated camera and links an unknown product', asy
   const lookup=await request.get('/api/nutrition/barcodes/'+code);
   expect((await lookup.json()).data.food.id).toBe(food.id);
   expect(searches).toBe(1);
+});
+
+test.describe('camera permission owns the lazy barcode decoder',()=>{
+  test.use({serviceWorkers:'block'});
+  async function fakeCamera(page: import('@playwright/test').Page, delayed=false){
+    await page.addInitScript(delayed=>{
+      const w=window as any;
+      w.testBarcodeCameraCalls=0;
+      const stream=()=>{
+        const canvas=document.createElement('canvas');
+        canvas.width=16;canvas.height=16;
+        canvas.getContext('2d')!.fillRect(0,0,16,16);
+        const media=canvas.captureStream(10);
+        w.testBarcodeTrack=media.getVideoTracks()[0];
+        return media;
+      };
+      Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:()=>{
+        w.testBarcodeCameraCalls++;
+        return delayed?new Promise<MediaStream>(resolve=>{w.releaseBarcodeCamera=()=>resolve(stream());}):Promise.resolve(stream());
+      }});
+    },delayed);
+    await mockDashboardApi(page);
+    await page.route('**/api/nutrition/energy?**',route=>route.fulfill({json:{ok:true,data:{status:'unavailable'}}}));
+    await page.goto('/#nutrition-overview');
+    await page.getByRole('button',{name:/Radnje obroka.*Ru\u010dak/}).click();
+    await page.getByRole('button',{name:'Skeniraj barkod'}).click();
+    return page.getByRole('dialog');
+  }
+  for(const action of ['Zaustavi kameru','Natrag na obrok'])test('releases accepted camera before delayed import completes: '+action,async({page})=>{
+    const decoder=barcodeDecoderPath();
+    let seen!:()=>void,release!:()=>void;
+    const requested=new Promise<void>(r=>seen=r),hold=new Promise<void>(r=>release=r);
+    await page.route('**'+decoder,async route=>{seen();await hold;await route.continue()});
+    const dialog=await fakeCamera(page);
+    try{
+      await dialog.getByRole('button',{name:'Pokreni kameru'}).click();
+      await requested;
+      // The request is still in flight. Permission and the synthetic track already belong to this dialog.
+      expect(await page.evaluate(()=>(window as any).testBarcodeTrack?.readyState)).toBe('live');
+      await dialog.getByRole('button',{name:action,exact:true}).click();
+      expect(await page.evaluate(()=>(window as any).testBarcodeTrack.readyState)).toBe('ended');
+      const fetched=page.waitForResponse(r=>new URL(r.url()).pathname===decoder);
+      release();
+      await (await fetched).finished();
+      expect(await page.evaluate(()=>(window as any).testBarcodeTrack.readyState)).toBe('ended');
+      if(action==='Zaustavi kameru')await expect(dialog.getByRole('button',{name:'Pokreni kameru'})).toBeEnabled();
+      else await expect(dialog.getByRole('heading',{name:'Dodaj obrok'})).toBeVisible();
+    }finally{release()}
+  });
+
+  test('a cancelled permission promise stops the late stream without importing the decoder',async({page})=>{
+    const decoder=barcodeDecoderPath();let imports=0;
+    page.on('request',req=>{if(new URL(req.url()).pathname===decoder)imports++});
+    const dialog=await fakeCamera(page,true);
+    await dialog.getByRole('button',{name:'Pokreni kameru'}).click();
+    await expect.poll(()=>page.evaluate(()=>(window as any).testBarcodeCameraCalls)).toBe(1);
+    await dialog.getByRole('button',{name:'Zaustavi kameru'}).click();
+    await page.evaluate(()=>(window as any).releaseBarcodeCamera());
+    await expect.poll(()=>page.evaluate(()=>(window as any).testBarcodeTrack?.readyState)).toBe('ended');
+    expect(imports).toBe(0);
+    await expect(dialog.getByLabel('Znamenke barkoda')).toBeEnabled();
+  });
+
+  test('a failed decoder import releases the accepted camera and leaves manual input',async({page})=>{
+    const decoder=barcodeDecoderPath();let imports=0;
+    await page.route('**'+decoder,route=>{imports++;return route.fulfill({status:503,body:''})});
+    const dialog=await fakeCamera(page);
+    await dialog.getByRole('button',{name:'Pokreni kameru'}).click();
+    await expect(dialog.getByText(/Kameru nije mogu\u0107e pokrenuti/)).toBeVisible();
+    expect(imports).toBe(1);
+    expect(await page.evaluate(()=>(window as any).testBarcodeCameraCalls)).toBe(1);
+    expect(await page.evaluate(()=>(window as any).testBarcodeTrack?.readyState)).toBe('ended');
+    await expect(dialog.getByLabel('Znamenke barkoda')).toBeEnabled();
+  });
 });

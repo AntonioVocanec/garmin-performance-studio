@@ -1,11 +1,14 @@
 """Single-consumer local backfill. Garmin reads are bounded and resumable."""
 import asyncio
+from contextlib import closing
 from datetime import date, timedelta
 import json
 import logging
 import os
 from pathlib import Path
 import re
+import sqlite3
+import warnings
 from threading import Lock
 from time import time, monotonic
 from typing import Literal
@@ -14,14 +17,40 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict
 
-from .run_archive import LOCK, LocalRuns, identity
+from .run_archive import LOCK, VERSION, LocalRuns, identity
 from .run_purpose import _PRIVATE, _save
 
 LOG = logging.getLogger(__name__)
 
 
-def backup_runs(db_path, destination):
-    folder=LocalRuns(db_path).folder
+def _snapshot_identities(destination):
+    # Read only the finished SQLite snapshot, once, not the changing live DB.
+    keys=('id','date','type','distanceMeters','durationSeconds')
+    with closing(sqlite3.connect(destination.resolve().as_uri()+'?mode=ro', uri=True)) as db:
+        return {row[0]:identity(dict(zip(keys,row))) for row in db.execute(
+            'SELECT activity_id,activity_date,sport,distance_meters,duration_seconds FROM activities')}
+
+
+def _matches_snapshot(raw, identities, name, local):
+    try:
+        record=json.loads(raw)
+        saved=record['choices']['identity']
+        if record['version']!=VERSION or not isinstance(saved,list) or len(saved)!=5:
+            return False
+        expected=identities.get(saved[0])
+        if expected is None or expected!=saved:
+            return False
+        # The same identity under the wrong hash would not be found at restore.
+        return local.path(dict(id=saved[0],date=saved[1],type=saved[2],
+                               distanceMeters=saved[3],durationSeconds=saved[4]),
+                          name.split('.')[-2]).name==name
+    except (ValueError,TypeError,KeyError,AttributeError,OverflowError,OSError):
+        return False
+
+
+def backup_runs(db_path, destination, *, verify_snapshot=False):
+    local=LocalRuns(db_path)
+    folder=local.folder
     # Optional files live outside the web root and must match this specific SQLite archive.
     # An unavailable chart archive must not block or degrade the existing run-data backup.
     try:
@@ -36,6 +65,16 @@ def backup_runs(db_path, destination):
         raise ValueError('storage')
     target=destination.with_suffix('.run-data.zip')
     temp=target.with_suffix('.zip.tmp')
+    identities=None
+    if verify_snapshot:
+        try:
+            identities=_snapshot_identities(destination)
+        except (OSError,sqlite3.Error,ValueError,TypeError):
+            # Keep even an older pre-migration DB and raw sidecars recoverable.
+            # Do not silently classify them as verified.
+            pass
+    incompatible=0
+    unverified=0
     with LOCK:
         try:
             with ZipFile(temp,'x',ZIP_DEFLATED) as z:
@@ -43,7 +82,15 @@ def backup_runs(db_path, destination):
                     if re.fullmatch(r'[a-f0-9]{64}\.(metrics|fuel)\.json|expectations\.json|all-running-archive-v1\.json|activity-sync-v2\.json',p.name):
                         if p.is_symlink() or not p.is_file():
                             raise ValueError('storage')
-                        z.writestr(p.name,p.read_bytes())
+                        raw=p.read_bytes()
+                        if verify_snapshot and p.name.endswith(('.metrics.json','.fuel.json')):
+                            if identities is None:
+                                unverified+=1
+                            elif not _matches_snapshot(raw,identities,p.name,local):
+                                incompatible+=1
+                        # Preserve raw archive bytes for a possible manual recovery.
+                        # LocalRuns.read still rejects a different complete identity.
+                        z.writestr(p.name,raw)
                 for name,raw in chart_pack.items():z.writestr(name,raw)
             with ZipFile(temp) as z:
                 if z.testzip():
@@ -51,6 +98,16 @@ def backup_runs(db_path, destination):
             os.replace(temp,target)
         finally:
             temp.unlink(missing_ok=True)
+    if incompatible or unverified:
+        # Keep the valid SQLite backup and all companion bytes. A new measurement
+        # of an edited activity may have arrived after the SQLite snapshot.
+        import studio_diagnostics as diag
+        diag.observe('database backup companions',error=True)
+        message=('SQLite kopija i arhiva mjerenja trcanja nisu potpuno uskladjene '
+                 f'({incompatible} neusklađenih, {unverified} neprovjerenih zapisa). '
+                 'Za odgovarajuca mjerenja provjeri prethodnu valjanu kopiju.')
+        LOG.warning(message)
+        warnings.warn(message,RuntimeWarning,stacklevel=2)
 
 
 class Automation(BaseModel):
@@ -69,7 +126,7 @@ class WeatherLimit(BaseModel):
 
 class SyncControl(BaseModel):
     model_config=ConfigDict(extra='forbid')
-    action:Literal['pause','resume','check']
+    action:Literal['pause','resume','check','restart']
 
 
 class Control(BaseModel):
@@ -332,6 +389,8 @@ class History:
                     self.predict()
                 except Exception:
                     LOG.warning('Local prediction deferred')
+            if self.sync:self.sync.flush_pending_completion()
+            if self.full_archive:self.full_archive.flush_pending_completion()
             if self.foreground or monotonic()<self.resume_at or self.cooldown():
                 return 10
             with LOCK:
@@ -404,6 +463,70 @@ class History:
         finally:
             self.busy.release()
 
+    def bind_activity_owner(self,task):
+        """Install the actual loop owner; the normal shared worker remains unchanged."""
+        self._activity_loop=asyncio.get_running_loop()
+        self._activity_owner=task
+        self._activity_recovery=None
+
+    def activity_worker_state(self):
+        owner=getattr(self,'_activity_owner',None)
+        if owner is None:return 'unknown'
+        if not owner.done():return 'running'
+        recovery=self._activity_recovery
+        return 'recovered' if recovery is not None and not recovery.done() else 'stopped'
+
+    def request_activity_recovery(self):
+        loop=getattr(self,'_activity_loop',None)
+        if loop is not None:
+            # The FastAPI sync handler runs in a thread. Creation and comparison of
+            # Task objects must be serialized on the owning event loop.
+            loop.call_soon_threadsafe(self._ensure_activity_recovery)
+
+    def _ensure_activity_recovery(self):
+        if self._activity_loop is None or self.activity_worker_state()!='stopped' or not self.sync:return
+        self._activity_recovery=self._activity_loop.create_task(self._activity_only(),name='studio-v2-recovery')
+
+    def _activity_only_tick(self):
+        # A cancelled asyncio.to_thread call may still be running its original thread.
+        if not self.busy.acquire(False):return 15
+        try:
+            self.sync.flush_pending_completion()
+            if self.foreground or monotonic()<self.resume_at or self.cooldown():return 10
+            ordinary=self.state()
+            if ordinary['enabled'] and ordinary['until']>time():return min(60,ordinary['until']-time())
+            delay=self.sync.tick()
+            return 60 if delay is None else delay
+        finally:
+            self.busy.release()
+
+    async def _activity_only(self):
+        # Do not wake legacy jobs, health, backup or MCP. Use the existing V2 instance,
+        # lock, durable reservations and own foreground checks.
+        while True:
+            pending=asyncio.create_task(asyncio.to_thread(self._activity_only_tick))
+            try:delay=await asyncio.shield(pending)
+            except asyncio.CancelledError:
+                # A thread is not killed by cancelling its awaiter. Drain its reservation
+                # before declaring the recovery owner closed or starting another lifespan.
+                await asyncio.gather(pending,return_exceptions=True)
+                raise
+            except Exception:
+                LOG.warning('Local V2 recovery deferred')
+                delay=120
+            if self.sync:
+                remaining=self.sync.state.get('nextActivity',0)-time()
+                if remaining>0:delay=min(delay,remaining)
+            await asyncio.sleep(max(.1,delay))
+
+    async def close_activity_owner(self):
+        self._activity_loop=None
+        recovery=self._activity_recovery
+        if recovery is not None:
+            recovery.cancel()
+            await asyncio.gather(recovery,return_exceptions=True)
+        self._activity_owner=self._activity_recovery=None
+
     async def serve(self):
         loop=asyncio.get_running_loop()
         changed=asyncio.Event()
@@ -411,7 +534,12 @@ class History:
         while True:
             changed.clear()
             try:
-                delay=await asyncio.to_thread(self.tick)
+                pending=asyncio.create_task(asyncio.to_thread(self.tick))
+                try:delay=await asyncio.shield(pending)
+                except asyncio.CancelledError:
+                    # An old thread must finish its durable outcome before its owner exits.
+                    await asyncio.gather(pending,return_exceptions=True)
+                    raise
                 # Keep the queue available to other work, but wake at the next activity slot.
                 if self.sync and self.sync.state.get('enabled'):
                     remaining=self.sync.state.get('nextActivity',0)-time()
@@ -438,11 +566,21 @@ def register_history(router,history,check):
         except (OSError,ValueError,TypeError,AttributeError,KeyError):
             raise HTTPException(503,'Lokalna arhiva nije dostupna.') from None
 
+    @router.get('/activity-sync/status')
+    def activity_sync_status(response:Response):
+        response.headers.update(_PRIVATE)
+        if not history.sync:raise HTTPException(503,'Dopuna nije dostupna.')
+        return {'ok':True,'activitySync':history.sync.operator_status()}
+
     @router.post('/activity-sync')
     def activity_sync(command:SyncControl,response:Response,request:Request):
         check(response,history.core.iso_today(),request)
         if not history.sync:raise HTTPException(503,'Dopuna nije dostupna.')
-        history.sync.control(command.action)
+        try:history.sync.control(command.action)
+        except (OSError,ValueError):
+            raise HTTPException(503,'Stanje sinkronizacije nije moguce spremiti.') from None
+        if command.action=='restart' and hasattr(history,'request_activity_recovery'):
+            history.request_activity_recovery()
         return result()
 
     @router.post('/run-wind')

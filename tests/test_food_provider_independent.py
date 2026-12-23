@@ -1,11 +1,11 @@
 """Independent acceptance checks using only synthetic HTTP and disposable SQLite."""
-import json
+import sqlite3
+from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing
 from io import BytesIO
 from pathlib import Path
 from threading import Event
-from time import monotonic
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -14,7 +14,7 @@ from urllib.error import HTTPError
 from fastapi import HTTPException
 from nutrition.models import Food
 from nutrition.normalization import comparison
-from nutrition.providers import matvaretabellen as n, usda
+from nutrition.providers import matvaretabellen as n, usda, usda_manual_local as local, usda_local_store as store
 from nutrition.repository import DomainError
 from test_food_provider_fallback import FoodFallbackTests as _fixture
 
@@ -25,18 +25,28 @@ class Independent(unittest.TestCase):
         self.addCleanup(harness.doCleanups)
         self.endpoint=harness.endpoint
         self.conn=harness.conn
+        self.core=harness.core
         self.search=harness.endpoint('/food-search')
 
-    def test_outage_and_expiry_recover_healthy_without_caching_user_or_local_results(self):
-        with patch.object(usda,'monotonic',return_value=100) as tick, patch.object(usda,'urlopen',side_effect=[
-            TimeoutError(), BytesIO(b'{"foods":[{"fdcId":123,"description":"Good","dataType":"Foundation"}]}')
-        ]) as net:
-            self.assertEqual(self.search('jaje','auto')['data'][0]['provider'],n.PROVIDER)
-            self.assertEqual(self.search('banana','auto')['data'][0]['sourceId'],'06.525')
-            self.assertEqual(net.call_count,1)
-            tick.return_value=131
-            self.assertEqual(self.search('legume','auto')['data'][0]['provider'],'usda')
-            self.assertEqual(net.call_count,2)
+    def test_auto_recovers_on_installing_a_local_generation_without_contacting_usda(self):
+        # A miss/outage must not be cached over a new local generation.
+        with TemporaryDirectory() as td:
+            db_path=Path(td)/'catalog.sqlite3'
+            with closing(sqlite3.connect(db_path)) as db:
+                store.initialize(db)
+                store.put_food(db, dict(fdcId=123,description='Bananas, raw',dataType='Foundation',
+                    foodNutrients=[dict(nutrient=dict(id=1008,name='Energy',unitName='KCAL'),amount=89)]),'r3-test')
+                store.finish(db);db.commit()
+            generation=SimpleNamespace(db_path=db_path,version='r3-test')
+            with patch.object(local.refresh,'read_active',side_effect=[
+                    local.refresh.CatalogUnavailable('missing fixture'),generation]) as read, \
+                    patch.object(usda,'urlopen',side_effect=AssertionError('auto must be offline')) as net:
+                fallback=self.search('banana','auto')['data']
+                self.assertEqual((fallback[0]['provider'],fallback[0]['sourceId']),(n.PROVIDER,'06.525'))
+                healthy=self.search('banana','auto')['data']
+                self.assertEqual((healthy[0]['sourceId'],healthy[0]['release']),('123','r3-test'))
+                self.assertTrue(all(x['provider']=='usda' and x['release']=='r3-test' for x in healthy))
+                self.assertEqual(read.call_count,2);net.assert_not_called()
 
     def test_croatian_staples_and_qualifiers(self):
         for hr,id_ in [('sol','12.022'),('kuhinjska sol','12.022'),('crni papar','12.111'),
@@ -49,37 +59,41 @@ class Independent(unittest.TestCase):
         self.assertIn('salt',n.search('sol')[0]['name'].casefold())
         self.assertNotIn('soil',n.search('sol')[0]['name'].casefold())
 
-    def test_specific_invalid_query_not_an_outage_generic_gateway_400_is(self):
-        bad=lambda code,raw:HTTPError('https://api.nal.usda.gov',code,'Synthetic',{},BytesIO(raw))
-        with patch.object(usda,'urlopen',side_effect=[
-            bad(400,b'{"errors":[{"field":"query","message":"invalid"}]}'),
-            bad(422,b'{}'), bad(400,b'{"error":"Bad Request","message":"Invalid request. Please try again."}')
-        ]) as net, patch.object(n,'search',wraps=n.search) as other:
-            for q in ('  ','!!!!','a\nb'):
-                with self.assertRaises(HTTPException) as ex:self.search(q,'auto')
-                self.assertEqual(ex.exception.status_code,422)
-            self.assertEqual(net.call_count,0)
-            for _ in range(2):
-                with self.assertRaises(HTTPException) as ex:self.search('bad query','auto')
-                self.assertEqual(ex.exception.status_code,422)
-            self.assertEqual(other.call_count,0)
-            self.assertEqual(self.search('banana','auto')['data'][0]['provider'],n.PROVIDER)
-            self.assertEqual(net.call_count,3)
+    def test_invalid_queries_reject_before_io_and_legacy_errors_do_not_affect_auto(self):
+        with patch.object(local,'search',wraps=local.search) as local_search, \
+                patch.object(usda,'urlopen',side_effect=AssertionError('invalid query must not contact USDA')) as net:
+            for provider in ('auto','usda'):
+                for q in ('  ','!!!!','a\nb'):
+                    with self.subTest(provider=provider,q=q),self.assertRaises(HTTPException) as ex:
+                        self.search(q,provider)
+                    self.assertEqual(ex.exception.status_code,422)
+            local_search.assert_not_called();net.assert_not_called()
+        for code,raw in ((400,b'{"errors":[{"field":"query","message":"invalid"}]}'),(422,b'{}'),
+                         (400,b'{"error":"Bad Request","message":"Invalid request. Please try again."}')):
+            error=HTTPError('https://example.invalid',code,'Synthetic',{},BytesIO(raw))
+            with self.subTest(code=code,raw=raw),patch.object(usda,'urlopen',side_effect=error) as net:
+                with self.assertRaises(HTTPException) as ex:self.search('bad query','usda')
+                self.assertEqual(ex.exception.status_code,503)
+                self.assertEqual(self.search('banana','auto')['data'][0]['sourceId'],'06.525')
+                net.assert_called_once()
 
-    def test_hung_provider_has_wall_budget_and_burst_does_not_keep_trying(self):
-        started,release,ended=Event(),Event(),Event()
+    def test_hung_explicit_provider_does_not_block_or_add_network_calls_to_auto_burst(self):
+        started,release=Event(),Event()
         def hang(*args,**kw):
-            started.set();release.wait(5);ended.set()
+            started.set()
+            if not release.wait(5):raise AssertionError('legacy request was not released')
             return BytesIO(b'{"foods":[]}')
-        with patch.object(usda,'_AUTO_WAIT',0.15), patch.object(usda,'urlopen',side_effect=hang) as net, patch.object(n,'search',return_value=[]):
+        with patch.object(usda,'urlopen',side_effect=hang) as net,ThreadPoolExecutor(max_workers=8) as pool:
+            legacy=pool.submit(self.search,'synthetic lookup','usda')
             try:
-                begin=monotonic();self.assertEqual(self.search('abc','auto')['data'],[])
-                self.assertTrue(started.is_set())
-                self.assertLess(monotonic()-begin,1.0)
-                with ThreadPoolExecutor(max_workers=7) as workers:
-                    self.assertTrue(all(r['data']==[] for r in workers.map(lambda _:self.search('another','auto'),range(18))))
-                self.assertEqual(net.call_count,1)
-            finally:release.set();self.assertTrue(ended.wait(2))
+                self.assertTrue(started.wait(1))
+                queued=[pool.submit(self.search,'banana','auto') for _ in range(18)]
+                for job in queued:
+                    hits=job.result(timeout=3)['data']
+                    self.assertEqual((hits[0]['provider'],hits[0]['sourceId']),(n.PROVIDER,'06.525'))
+                self.assertFalse(legacy.done());net.assert_called_once()
+            finally:release.set()
+            self.assertEqual(legacy.result(timeout=2)['data'],[])
 
     def test_halfopen_and_old_results_cannot_erase_new_outage(self):
         gate=usda.AutoSearchGate()

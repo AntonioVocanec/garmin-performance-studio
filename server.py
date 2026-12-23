@@ -132,7 +132,7 @@ DATA_CACHE_MAX_ITEMS = 512
 _data_cache_lock = threading.RLock()
 _source_requests: dict[str, Future] = {}
 _data_cache: dict[str, tuple[float, dict, float]] = {}
-_source_limits: dict[str, tuple[float, int]] = {}
+_source_limits: dict[str, tuple[float, int, int]] = {}
 _quota_probes: set[str] = set()
 _external_reads = threading.BoundedSemaphore(12)
 _FORCE_INTERVAL = 30
@@ -310,29 +310,37 @@ def _source_scope(key):
     return key.split("/", 1)[0].split("?", 1)[0] if key.startswith("garmin:") else key.split(":", 1)[0]
 
 
-def _cooldown(scope):
+def _source_wait(scope):
     with _data_cache_lock:
-        until, _ = _source_limits.get(scope, (0, 0))
-        return max(0, math.ceil(until - time.monotonic()))
+        until, _, status = _source_limits.get(scope, (0, 0, 429))
+        return max(0, math.ceil(until - time.monotonic())), status
 
 
-def _limit(scope, header):
+def _cooldown(scope):
+    # Existing direct/native and auth consumers interpret this as a provider
+    # restriction. Do not equate our local transient probe wait with HTTP 429.
+    delay, status = _source_wait(scope)
+    return delay if status == 429 else 0
+
+
+def _limit(scope, header, *, status=429):
     with _data_cache_lock:
         now = time.monotonic()
-        until, previous = _source_limits.get(scope, (0, 0))
+        until, previous, prior_status = _source_limits.get(scope, (0, 0, 429))
         delay = retry_after_seconds(header, time.time())
-        if until > now:
-            if delay is not None:
-                _source_limits[scope] = (max(until, now + delay), previous)
+        if until > now and (prior_status == 429 or status != 429):
+            # A local recovery wait cannot replace an actual rate restriction.
+            if status == 429 and delay is not None:
+                _source_limits[scope] = (max(until, now + delay), previous, 429)
             return
         attempts = min(previous + 1, 6)
         wait = max(1, delay) if delay is not None else random.uniform(.75, 1) * min(300, 10 * 2 ** (attempts - 1))
-        _source_limits[scope] = (now + wait, attempts)
+        _source_limits[scope] = (max(until, now + wait), attempts, status)
 
 
 def _clear_limit(scope):
     with _data_cache_lock:
-        if not _cooldown(scope):
+        if not _source_wait(scope)[0]:
             _source_limits.pop(scope, None)
 
 
@@ -377,11 +385,13 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
         if cached and not force_refresh and now - cached[0] < _source_ttl(cache_key) and scope not in _source_limits and cached[1].get("freshness") != "stale":
             diag.observe("source cache hit")
             return _cached_snapshot(cache_key)
-        delay = _cooldown(scope)
+        delay, status = _source_wait(scope)
         if delay:
             diag.observe("source cooldown hit")
-            return _cached_snapshot(cache_key, {"ok": False, "_noSourceRead": True, "freshness": "unavailable", "status": 429,
-                "retryAfter": delay, "message": "Garmin je privremeno ograničio ovaj izvor."})
+            message = ("Garmin je privremeno ograničio ovaj izvor." if status == 429 else
+                       "Garminov izvor je privremeno nedostupan; čekamo sljedeću provjeru.")
+            return _cached_snapshot(cache_key, {"ok": False, "_noSourceRead": True, "freshness": "unavailable", "status": status,
+                "retryAfter": delay, "message": message})
         if cached and force_refresh and scope not in _source_limits and now - cached[2] < _FORCE_INTERVAL:
             diag.observe("source cache hit")
             return _cached_snapshot(cache_key)
@@ -390,7 +400,7 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
         probing = owner and scope in _source_limits
         if probing:
             if scope in _quota_probes:
-                return _cached_snapshot(cache_key, {"ok": False, "_noSourceRead": True, "status": 429, "freshness": "unavailable",
+                return _cached_snapshot(cache_key, {"ok": False, "_noSourceRead": True, "status": status, "freshness": "unavailable",
                     "message": "Provjeravamo dostupnost Garminova izvora."})
             _quota_probes.add(scope)
         if owner:
@@ -415,6 +425,15 @@ def cached_call(cache_key: str, fetcher, force_refresh: bool = False) -> dict[st
             diag.observe("source 429")
             _limit(scope, payload.get("retryAfter"))
             payload["retryAfter"] = _cooldown(scope)
+        elif (probing and not payload.get("ok") and not payload.get("_noSourceRead")
+              and payload.get("status") in (None, 500, 502, 503, 504)):
+            # An expired restriction admits one real probe per family. A failed
+            # transient probe must not allow every waiting date to try at once.
+            # Reuse the bounded attempt/back-off schedule; no scheduled retry.
+            status = payload.get("status") or 503
+            _limit(scope, payload.get("retryAfter"), status=status)
+            payload["status"] = status
+            payload["retryAfter"] = _source_wait(scope)[0]
         if payload.get("ok"):
             _clear_limit(scope)
             now = time.monotonic()
@@ -470,7 +489,7 @@ def cached_activity_sources(paths):
                 return None
             cached = entry[1]
             # A detail read during a quota cooldown serves the same payload as stale.
-            result[name] = {**cached, 'freshness':'stale'} if _cooldown(_source_scope(key)) else cached
+            result[name] = {**cached, 'freshness':'stale'} if _source_wait(_source_scope(key))[0] else cached
         return result
 
 
@@ -497,9 +516,14 @@ def safe_call(
             return {"ok": False, "status": 503, "message": "Garminovi izvori su zauzeti."}
         scope = _source_scope(cache_key)
         try:
-            delay = _cooldown(scope)
+            delay, status = _source_wait(scope)
             if delay:
-                raise GarminError("Garmin je privremeno ograničio ovaj izvor.", 429, delay)
+                if status == 429:
+                    raise GarminError("Garmin je privremeno ograničio ovaj izvor.", 429, delay)
+                # A guard appeared while waiting for the shared read slot. This
+                # is not another physical failure and must not extend back-off.
+                return {"ok": False, "_noSourceRead": True, "status": status,
+                        "retryAfter": delay, "message": "Garminov izvor je privremeno nedostupan."}
             try:
                 data = garmin_mcp_source.read_compatible(path, params)
             except garmin_mcp_source.SourceLimited as exc:
@@ -780,6 +804,17 @@ def _normalize_garmin_training_metrics(
     }
 
 
+def _vo2_native_scope(profile):
+    from hashlib import sha256
+    from studio_analytics import period_archive_retention as retention
+    try:
+        return retention.checked_bound_scope(retention.root(), ARCHIVE_PATH,
+                                            {"account": sha256(str(profile).encode()).hexdigest()})
+    except FileNotFoundError:
+        # Native 90-day display is also supported on a non-provisioned Studio.
+        return None
+
+
 def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict[str, object]:
     cache_key = "garmin-connect-training:" + target.isoformat()
 
@@ -793,6 +828,7 @@ def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict
                 vo2_start = (vo2_end - timedelta(days=89)).isoformat()
                 raw: dict[str, object] = {}
                 errors: list[str] = []
+                vo2_scope = None
                 for key, request in (
                     ("training", lambda: api.get_training_status(end)),
                     ("tolerance", lambda: api.get_running_tolerance(start, end, aggregation="daily")),
@@ -800,13 +836,35 @@ def safe_garmin_training_call(target: date, force_refresh: bool = False) -> dict
                     ("vo2Max", lambda: api.get_max_metrics_range(vo2_start, vo2_end.isoformat(), aggregation="daily", sport="running")),
                 ):
                     try:
-                        raw[key] = request()
+                        if key == "vo2Max":
+                            from studio_analytics.hill_sync import owner_matches, SourceIdentityMismatch
+                            profile = getattr(api, "profile_id", None)
+                            known_profile = type(profile) is int and profile > 0
+                            before = _vo2_native_scope(profile) if known_profile else None
+                            rows = request()
+                            after = getattr(api, "profile_id", None)
+                            if (not known_profile or type(after) is not int or after != profile
+                                    or before != _vo2_native_scope(after)):
+                                raise SourceIdentityMismatch("VO2 source changed or unverified")
+                            if isinstance(rows, list) and any(
+                                isinstance(row, dict) and (not owner_matches(row, profile)
+                                    or isinstance(row.get("generic"), dict) and not owner_matches(row["generic"], profile))
+                                for row in rows
+                            ):
+                                raise SourceIdentityMismatch("VO2 source owner conflicts")
+                            raw[key] = rows
+                            vo2_scope = before
+                        else:
+                            raw[key] = request()
                     except Exception as exc:
                         _native_limit(exc)
                         errors.append(key)
                 normalized = _normalize_garmin_training_metrics(
                     raw.get("training"), raw.get("tolerance"), raw.get("endurance"), raw.get("vo2Max"), target
                 )
+                if vo2_scope is not None and normalized.get("vo2Max") is not None:
+                    from studio_analytics.period_archive_retention import representation_scope
+                    normalized["vo2Max"]["representationScope"] = representation_scope(vo2_scope)
                 available = sum(normalized.get(key) is not None for key in (
                     "trainingStatus", "loadFocus", "runningTolerance", "enduranceScore", "vo2Max"
                 ))
@@ -2519,27 +2577,19 @@ def backup_archive() -> Path:
     # SQLite online backup owns a separate connection. Keep publication ordered
     # with report erasure without serializing unrelated Studio reads.
     with _rolling_backup_guard():
-        source = sqlite3.connect(ARCHIVE_PATH, timeout=15)
-        target = sqlite3.connect(temporary, timeout=15)
         try:
-            source.backup(target, pages=256, sleep=0.02)
-            integrity = target.execute("PRAGMA quick_check").fetchone()[0]
-            if integrity != "ok":
-                raise sqlite3.DatabaseError(f"Backup nije prošao provjeru integriteta: {integrity}")
-            target.commit()
-        except Exception:
-            target.close()
-            source.close()
-            temporary.unlink(missing_ok=True)
-            raise
-        else:
-            target.close()
-            source.close()
-        try:
+            # Close the source even if opening the temporary target fails.
+            with closing(sqlite3.connect(ARCHIVE_PATH, timeout=15)) as source, closing(
+                sqlite3.connect(temporary, timeout=15)
+            ) as target:
+                source.backup(target, pages=256, sleep=0.02)
+                integrity = target.execute("PRAGMA quick_check").fetchone()[0]
+                if integrity != "ok":
+                    raise sqlite3.DatabaseError(f"Backup nije prošao provjeru integriteta: {integrity}")
+                target.commit()
             os.replace(temporary, destination)
-        except OSError as error:
-            # SQLite has closed the staged recovery point, but Windows can
-            # still refuse its final rename. Remove only this attempt's file.
+        except Exception as error:
+            # Remove only this attempt's file, preserving the original cause.
             try:
                 temporary.unlink(missing_ok=True)
             except OSError as cleanup:
@@ -2561,7 +2611,7 @@ def backup_archive() -> Path:
                       RuntimeWarning, stacklevel=2)
     try:
         from studio_analytics.run_queue import backup_runs
-        backup_runs(ARCHIVE_PATH,destination)
+        backup_runs(ARCHIVE_PATH,destination,verify_snapshot=True)
     except Exception:
         import warnings
         warnings.warn("SQLite kopija spremljena je bez arhive mjerenja trčanja.",
@@ -2802,7 +2852,12 @@ def _blood_lab_view(report_id, analysis, created_at):
     # Private save receipt travels with the same locally backed-up row, never in the API.
     if isinstance(analysis, dict) and _LAB_ORIGINAL_SAVE_HASH in analysis:
         analysis = {k: v for k, v in analysis.items() if k != _LAB_ORIGINAL_SAVE_HASH}
-    return {"id": report_id, "analysis": analysis, "createdAt": created_at}
+    # Opaque version of the exact visible snapshot, including source metadata,
+    # revision history and the creation identity. No token is stored in the DB.
+    canonical = json.dumps([report_id, created_at, analysis], ensure_ascii=False,
+                           sort_keys=True, separators=(",", ":"), allow_nan=False)
+    revision = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return {"id": report_id, "analysis": analysis, "createdAt": created_at, "revision": revision}
 
 
 def read_blood_lab_reports() -> list[dict[str, object]]:
@@ -2815,10 +2870,10 @@ def read_blood_lab_reports() -> list[dict[str, object]]:
     for report_id, analysis_json, created_at in rows:
         try:
             analysis = json.loads(analysis_json)
-        except (TypeError, ValueError) as exc:
+            reports.append(_blood_lab_view(report_id, analysis, created_at))
+        except (TypeError, ValueError, UnicodeError) as exc:
             # A partial archive is not an authoritative list of the saved reports.
             raise sqlite3.DatabaseError("Unreadable stored laboratory report.") from exc
-        reports.append(_blood_lab_view(report_id, analysis, created_at))
     return reports
 
 
@@ -2849,7 +2904,7 @@ def save_blood_lab_report(analysis: dict[str, object], operation_id: str | None 
             "INSERT INTO blood_lab_reports(report_id,report_date,laboratory,analysis_json,created_at) VALUES(?,?,?,?,?)",
             (report_id, report_date, laboratory, json.dumps(stored, ensure_ascii=False), created_at),
         )
-    return {"id": report_id, "analysis": analysis, "createdAt": created_at}
+    return _blood_lab_view(report_id, stored, created_at)
 
 
 class BloodLabRevisionConflict(ValueError):
@@ -2943,13 +2998,35 @@ def update_blood_lab_result(
     return _blood_lab_view(report_id, analysis, row[1])
 
 
-def delete_blood_lab_report(report_id: str) -> bool:
+def delete_blood_lab_report(report_id: str, *, expected_revision: str | None = None) -> bool:
     initialize_archive()
     # Keep explicit deletions effective across the rolling local snapshots too.
     # Otherwise a report removed from the active database could reappear after
     # restoring one of the dashboard's automatic backups.
     # Commit the live deletion last. A failed backup must leave a row to retry.
     with _archive_lock, _rolling_backup_guard(), archive_connection() as db:
+        if expected_revision is not None:
+            # The HTTP route always opts in. Empty token denotes a legacy client,
+            # which may delete only a never-edited report (as with row revision 0).
+            # Reserve the writer before comparison and before touching any backup.
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT analysis_json,created_at FROM blood_lab_reports WHERE report_id=?", (report_id,)).fetchone()
+            if row is None:
+                return False
+            try:
+                analysis = json.loads(row[0])
+                results = analysis.get("results") if isinstance(analysis, dict) else None
+                if not isinstance(results, list) or not results or not all(isinstance(item, dict) for item in results):
+                    raise ValueError("Invalid archive")
+                if expected_revision:
+                    matches = expected_revision == _blood_lab_view(report_id, analysis, row[1])["revision"]
+                else:
+                    matches = all(type(item.get("rowRevision", 0)) is int and item.get("rowRevision", 0) == 0
+                                  for item in results)
+            except (TypeError, ValueError, UnicodeError):
+                matches = False
+            if not matches:
+                raise BloodLabRevisionConflict("Nalaz je u meduvremenu izmijenjen i nije obrisan. Osvjezi arhivu.")
         cursor = db.execute("DELETE FROM blood_lab_reports WHERE report_id=?", (report_id,))
         if cursor.rowcount == 0:
             return False
@@ -3294,7 +3371,7 @@ def persist_runna_plan(events: list[dict[str, object]], *, snapshot=None, comple
     return len(rows)
 
 
-def persist_activities(items: list[dict[str, object]], *, connection=None) -> int:
+def persist_activities(items: list[dict[str, object]], *, connection=None, insert_only=False) -> int:
     rows = []
     for item in items:
         raw_date = str(item.get("date") or "")
@@ -3322,13 +3399,14 @@ def persist_activities(items: list[dict[str, object]], *, connection=None) -> in
             """INSERT INTO activities
                (activity_id,activity_date,name,sport,is_run,distance_meters,duration_seconds,
                 pace_seconds_per_km,average_heart_rate,training_load,elevation_gain)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?)
-               ON CONFLICT(activity_id) DO UPDATE SET
+               VALUES (?,?,?,?,?,?,?,?,?,?,?) """ +
+            ("ON CONFLICT(activity_id) DO NOTHING" if insert_only else
+             """ON CONFLICT(activity_id) DO UPDATE SET
                  activity_date=excluded.activity_date,name=excluded.name,sport=excluded.sport,
                  is_run=excluded.is_run,distance_meters=excluded.distance_meters,
                  duration_seconds=excluded.duration_seconds,pace_seconds_per_km=excluded.pace_seconds_per_km,
                  average_heart_rate=excluded.average_heart_rate,training_load=excluded.training_load,
-                 elevation_gain=excluded.elevation_gain""",
+                 elevation_gain=excluded.elevation_gain"""),
             rows,
         )
     return len(rows)
@@ -3812,7 +3890,7 @@ def normalize_activity_details(
     }
 
 
-def overview_sweat(results, target):
+def overview_sweat(results, target, *, conflicting_ids=None):
     from studio_analytics.overview_sweat import day_sweat, estimate
     source = results.get("activities", {})
     rows = records(source.get("data")) if source.get("ok") else []
@@ -3823,7 +3901,15 @@ def overview_sweat(results, target):
     def child(r):
         parent = str(r.get("parentId") or r.get("parentActivityId") or "")
         return parent in identities and parent != str(r.get("activityId"))
-    rows = [r for r in rows if not child(r)]
+    # The dashboard already resolved structural duplicates once. Standalone
+    # callers use the same rule, and only repeat normalization if an ID repeats.
+    if conflicting_ids is None:
+        conflicting_ids = set()
+        if len(identities) < sum(bool(r.get("activityId")) for r in rows):
+            normalize_activities(rows, target, conflicting_ids=conflicting_ids)
+    # Resolve child membership against the original parent list before exclusions.
+    rows = [r for r in rows if not child(r)
+            and not (conflicting_ids and str(r.get("activityId")) in conflicting_ids)]
     details = {}
     cutoff = (target - timedelta(days=89)).isoformat()
     for row in rows:
@@ -3843,7 +3929,7 @@ def overview_sweat(results, target):
         if isinstance(raw, dict):
             details[str(raw.get("activityId"))] = raw
     day = day_sweat(target.isoformat(), rows, details=details)
-    day["incomplete"] = bool(source.get("_incomplete", source.get("partial")))
+    day["incomplete"] = bool(conflicting_ids or source.get("_incomplete", source.get("partial")))
     # Reuse the already paginated raw response. Do not fetch 90 individual days.
     start = (target - timedelta(days=89)).isoformat()
     groups = {}
@@ -3923,7 +4009,7 @@ def _compatible_activity_versions(variants):
     return out, {"distance": distance, "startTimeLocal": stamp}
 
 
-def normalize_activities(value: object, target: date, *, dashboard_rows=None, conflicting_dates=None) -> list[dict[str, object]]:
+def normalize_activities(value: object, target: date, *, dashboard_rows=None, conflicting_dates=None, conflicting_ids=None) -> list[dict[str, object]]:
     # Keep the existing archive inputs, filtering and ordering. The browser-only
     # representation is produced alongside them, not written to SQLite/sync.
     pairs = [(normalize_activity_item(raw), raw) for raw in records(value) if isinstance(raw, dict)]
@@ -3942,6 +4028,8 @@ def normalize_activities(value: object, target: date, *, dashboard_rows=None, co
         merged = _compatible_activity_versions(variants)
         if merged is None:
             remove.update(indices)
+            if conflicting_ids is not None:
+                conflicting_ids.add(str(variants[0][0]["id"]))
             if conflicting_dates is not None:
                 for item, raw in variants:
                     d = str(item.get("date") or raw.get("startTimeLocal") or "")[:10]
@@ -4882,10 +4970,10 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         target=target,
     )
     dashboard_activities = []
-    conflict_days = set()
+    conflict_days, conflict_ids = set(), set()
     activity_source = results.get("activities", {})
     activities = normalize_activities(activity_source.get("data", {}), target, dashboard_rows=dashboard_activities,
-                                      conflicting_dates=conflict_days)
+                                      conflicting_dates=conflict_days, conflicting_ids=conflict_ids)
     if conflict_days:
         results["activities"] = {**activity_source, "partial": True, "_incomplete": True,
                                  "_conflictDays": sorted(conflict_days),
@@ -4893,7 +4981,9 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
                                  "freshness": "stale" if activity_source.get("freshness") == "stale" else "partial"}
     if archive_ready:
         try:
-            persist_activities(activities)
+            from studio_analytics.health import store_activities
+            store_activities(sys.modules[__name__], activities, results.get('activities', {}),
+                             activity_start, target, persist_base=True)
         except sqlite3.Error:
             archive_write_ok = False
             archive_message = "Garmin aktivnosti nisu spremljene u lokalnu arhivu."
@@ -5052,7 +5142,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
     recovery_contributions = contributions(target, contribution_sleep, sleep_debt, contribution_recovery, personal_baseline, garmin_training, source_status)
     if archive_ready:
         try:
-            from studio_analytics.health import store_results, store_activities
+            from studio_analytics.health import store_results
             # A range combines independently timestamped reads. Archive each chunk
             # under its own observation interval and successful fetch timestamp.
             core = sys.modules[__name__]
@@ -5060,7 +5150,6 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
                          for index, item in ranged_results[name]]
             store_results(core, {k: v for k, v in results.items() if k not in ranged_specs},
                           start56, target, sleep, rows=trends, intervals=intervals)
-            store_activities(sys.modules[__name__], activities, results.get('activities', {}), activity_start, target)
         except sqlite3.Error:
             archive_write_ok = False
     if target == iso_today():
@@ -5080,7 +5169,7 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             "activities": dashboard_activities[:12],
             "overviewScope": profile_scope(results.get("profile", {}), ARCHIVE_PATH),
             "vo2RatingProfile": rating_profile(results.get("profile"), results.get("fitnessAge"), target),
-            "overviewSweat": overview_sweat(results, target),
+            "overviewSweat": overview_sweat(results, target, conflicting_ids=conflict_ids),
             "overviewBatteryHistory": overview_battery_history(results, target),
             "activitiesOnDate": [item for item in dashboard_activities if str(item["date"])[:10] == target.isoformat()],
             "activityDetail": activity_detail,

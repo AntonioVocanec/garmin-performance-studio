@@ -49,6 +49,7 @@ class Fresh(qa.Runtime):
                     h.send_response(code);h.send_header('Content-Length',str(len(payload)));h.end_headers()
                     with contextlib.suppress(ConnectionError):
                         if mode in ('whole200','slow200'):
+                            if mode=='slow200':h.server.got.set();h.server.release.wait(4)
                             for i in range(0,len(payload),10):
                                 h.wfile.write(payload[i:i+10]);h.wfile.flush()
                                 time.sleep(.045 if mode=='slow200' else .001)
@@ -63,37 +64,56 @@ class Fresh(qa.Runtime):
         cls.stack.enter_context(patch.object(qa.Fake,'do_GET',serve))
 
     def test_round2_completed_length_split_across_reads(self):
-        self.up.mode='r2:whole200';self.assertEqual(self.source('kiwi'),[('usda','123')])
+        self.up.mode='r2:whole200';self.assertEqual(self.legacy_ids('kiwi'),['123'])
     def test_round2_completed_chunked_split_across_reads(self):
-        self.up.mode='r2:chunk200';self.assertEqual(self.source('kiwi'),[('usda','123')])
+        self.up.mode='r2:chunk200';self.assertEqual(self.legacy_ids('kiwi'),['123'])
+
+    def assert_legacy_error_auto_unchanged(self,mode):
+        self.up.mode=mode;self.assertEqual(self.get('kiwi','usda')[0],503)
+        self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+
     def test_round2_truncated_content_length_success(self):
-        self.up.mode='r2:short200';self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+        self.assert_legacy_error_auto_unchanged('r2:short200');self.assertEqual(self.up.calls,['kiwi'])
     def test_round2_truncated_chunked_success(self):
-        self.up.mode='r2:cut200';self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+        self.assert_legacy_error_auto_unchanged('r2:cut200');self.assertEqual(self.up.calls,['kiwi'])
     def test_round2_truncated_content_length_error(self):
-        self.up.mode='r2:short400';self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
-    def test_round2_slow_body_making_progress_does_not_hold_user_or_duplicate_calls(self):
-        with patch.object(qa.usda,'_AUTO_WAIT',.15):
-            self.up.mode='r2:slow200'
-            t=time.perf_counter();self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
-            self.assertLess(time.perf_counter()-t,.45)
-            self.assertEqual(self.source('sol')[0],('matvaretabellen','12.022'));self.assertEqual(len(self.up.calls),1)
-    def test_round2_stale_success_doesnt_close_new_outage(self):
+        self.assert_legacy_error_auto_unchanged('r2:short400');self.assertEqual(self.up.calls,['kiwi'])
+
+    def test_round2_slow_body_does_not_block_or_duplicate_manual_queries(self):
+        self.up.mode='r2:slow200'
+        with ThreadPoolExecutor(2) as pool:
+            legacy=pool.submit(self.legacy_ids,'kiwi')
+            try:
+                self.assertTrue(self.up.got.wait(2))
+                self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+                self.assertEqual(self.source('sol')[0],('matvaretabellen','12.022'))
+                self.assertFalse(legacy.done());self.assertEqual(self.up.calls,['kiwi'])
+            finally:self.up.release.set()
+            self.assertEqual(legacy.result(timeout=4),['123'])
+
+    def test_round2_earlier_success_does_not_obscure_failure_or_poison_local(self):
         self.up.mode='r2:race'
         with ThreadPoolExecutor(2) as pool:
-            earlier=pool.submit(self.source,'pear');self.assertTrue(self.up.got.wait(2))
-            self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
-            self.up.release.set();self.assertEqual(earlier.result(),[('usda','123')])
-        self.assertEqual(self.source('sol')[0],('matvaretabellen','12.022'));self.assertEqual(len(self.up.calls),2)
-    def test_round2_genuine_query_field_remains_validation(self):
+            earlier=pool.submit(self.legacy_ids,'pear')
+            try:
+                self.assertTrue(self.up.got.wait(2))
+                self.assertEqual(self.get('kiwi','usda')[0],503)
+                self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+            finally:self.up.release.set()
+            self.assertEqual(earlier.result(timeout=3),['123'])
+        self.assertEqual(self.source('sol')[0],('matvaretabellen','12.022'));self.assertEqual(self.up.calls,['pear','kiwi'])
+
+    def test_round2_invalid_remote_query_cannot_mark_valid_local_query_invalid(self):
         for mode in ('r2:field:query','r2:nested_query'):
-            self.up.mode=mode;self.assertEqual(self.get('jaje')[0],422)
-        self.up.mode='healthy';self.assertEqual(self.source('pear'),[('usda','123')])
+            self.assert_legacy_error_auto_unchanged(mode)
+        self.assertEqual(self.get('  ')[0],422)
+        self.up.mode='healthy';self.assertEqual(self.legacy_ids('pear'),['123']);self.assertEqual(self.up.calls,['kiwi','kiwi','pear'])
     def test_round2_error_envelope_only_does_not_blame_users_food_name(self):
-        self.up.mode='r2:plain_errors';self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+        self.assert_legacy_error_auto_unchanged('r2:plain_errors');self.assertEqual(self.up.calls,['kiwi'])
     def test_round2_provider_parameter_not_editable_by_user_does_not_hide_archive(self):
-        self.up.mode='r2:field:pageSize';self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
-    def test_round2_cold_index_single_snapshot_then_warm_cooldown(self):
+        self.assert_legacy_error_auto_unchanged('r2:field:pageSize');self.assertEqual(self.up.calls,['kiwi'])
+
+    def test_round2_cold_index_single_snapshot_then_warm_local_queries(self):
         qa.n._catalogue.cache_clear()
         with patch.object(qa.n,'_document',wraps=qa.n._document) as loader:
             self.up.mode='r2:http:503'
@@ -101,19 +121,16 @@ class Fresh(qa.Runtime):
                 results=list(pool.map(self.source,['jaje','sol','banana']))
             self.assertEqual([x[0][1] for x in results],['02.001','12.022','06.525'])
             self.assertEqual([c.args[0] for c in loader.call_args_list],['foods','nutrients'])
-            self.up.mode='healthy';warm=time.perf_counter();self.assertEqual(self.source('sol')[0][1],'12.022')
-            print('r2 simultaneous cold clients=3; snapshot read once; subsequent={:.3f}s'.format(time.perf_counter()-warm))
-    def test_round2_retry_epoch_with_persistent_and_healthy_empty_and_reopened(self):
-        with patch.object(qa.usda,'_AUTO_COOLDOWN',.06):
-            for i,code in enumerate((401,403,408,429,500,502,503,504)):
-                self.up.mode=f'r2:http:{code}'
-                self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
-                self.assertEqual(self.source('sol')[0],('matvaretabellen','12.022'))
-                self.assertEqual(len(self.up.calls),i+1)
-                time.sleep(.08)
-            self.up.mode='empty';self.assertEqual(self.source('kiwi'),[])
-            self.up.mode='healthy';self.assertEqual(self.source('pear'),[('usda','123')])
-            self.up.mode='bad_gateway';self.assertEqual(self.source('jaje')[0][1],'02.001')
+            self.assertEqual(self.source('sol')[0][1],'12.022')
+            self.assertEqual(loader.call_count,2);self.assertEqual(self.up.calls,[])
+
+    def test_round2_persistent_errors_then_healthy_empty_and_reopened(self):
+        for i,code in enumerate((401,403,408,429,500,502,503,504)):
+            self.assert_legacy_error_auto_unchanged(f'r2:http:{code}')
+            self.assertEqual(self.source('sol')[0],('matvaretabellen','12.022'))
+            self.assertEqual(len(self.up.calls),i+1)
+        self.up.mode='empty';self.assertEqual(self.legacy_ids('kiwi'),[])
+        self.up.mode='healthy';self.assertEqual(self.legacy_ids('pear'),['123'])
+        self.assert_legacy_error_auto_unchanged('bad_gateway');self.assertEqual(len(self.up.calls),11)
 
 if __name__=='__main__':unittest.main(verbosity=2)
-

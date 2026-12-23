@@ -608,7 +608,10 @@ function dateButtons(){
     if(activeView==='performance')nativePerformanceRanges.open(current,input.value)
     updateVo2()
     syncDate()
-    request?.abort()
+    // A cached dashboard can publish the selected date synchronously before
+    // this listener runs. Do not abort the new selection's admitted request.
+    const ownsDate=pending?.payload?.date===input.value && request && !request.signal.aborted
+    if(!ownsDate)request?.abort()
     weekRequest?.abort()
     if(ctx?.date!==input.value){
       resetLog()

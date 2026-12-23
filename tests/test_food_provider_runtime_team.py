@@ -1,13 +1,14 @@
 """Two real, ephemeral loopback HTTP servers; only synthetic fixtures, no real keys/db/network."""
-import contextlib, http.client, io, json, os, socket, sys, threading, time, unittest, urllib.error, urllib.parse, urllib.request
+import contextlib, json, os, socket, sqlite3, sys, tempfile, threading, time, unittest, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from fastapi import FastAPI
 import uvicorn
-from nutrition.providers import usda,matvaretabellen as n
+from nutrition.providers import usda, usda_local_store as store, matvaretabellen as n
 from nutrition.routes import create_router
 
 class Fake(BaseHTTPRequestHandler):
@@ -62,8 +63,11 @@ class Runtime(unittest.TestCase):
         n.catalogue()
     def setUp(self):
         self.up.release=threading.Event();self.up.got=threading.Event();self.up.calls=[];self.up.mode='healthy'
-        def no_db(): raise AssertionError('the search path must not use a database; test uses no external DB')
-        core=SimpleNamespace(initialize_archive=lambda:None, archive_connection=no_db,iso_today=lambda:date(2026,12,20),ENV={},OPENAI_API_KEY='',OPENAI_LAB_MODEL='qa')
+        temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup)
+        home=Path(temp.name);self.catalog=home/'usda-catalog'
+        env=patch.dict(os.environ,{'GPS_USDA_CATALOG_ROOT':''});env.start();self.addCleanup(env.stop)
+        def no_db(): raise AssertionError('public food search must not read the private user DB')
+        core=SimpleNamespace(ARCHIVE_PATH=home/'private-fixture.sqlite3',initialize_archive=lambda:None, archive_connection=no_db,iso_today=lambda:date(2026,12,20),ENV={},OPENAI_API_KEY='',OPENAI_LAB_MODEL='qa')
         app=FastAPI();app.include_router(create_router(core))
         sock=socket.socket();sock.bind(('127.0.0.1',0));port=sock.getsockname()[1];self.allowed.add(port)
         self.server=uvicorn.Server(uvicorn.Config(app,log_level='critical',lifespan='off',ws='none'))
@@ -87,69 +91,101 @@ class Runtime(unittest.TestCase):
     def source(self,q,provider='auto'):
         status,body=self.get(q,provider);self.assertEqual(status,200,body)
         self.assertTrue(body['ok']);return [(f['provider'],f['sourceId']) for f in body['data']]
-    def test_primary_vs_empty(self):
-        self.assertEqual(self.source('kiwi'),[('usda','123')])
-        self.up.mode='empty';self.assertEqual(self.source('jaje'),[])
-        self.assertEqual(len(self.up.calls),2)
-    def test_validation_code_without_complete_body_still_not_an_outage(self):
-        self.up.mode='cut_422';self.assertEqual(self.get('kiwi')[0],422)
-        self.up.mode='healthy';self.assertEqual(self.source('kiwi'),[('usda','123')])
-    def test_exact_outage_and_parallel_shared_cooldown(self):
-        self.up.mode='bad_gateway';self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+    def legacy_ids(self,q):
+        status,body=self.get(q,'usda')
+        self.assertEqual(status,200,body);self.assertTrue(body['ok'])
+        for hit in body['data']:
+            self.assertEqual((hit['name'],hit['dataType']),('QA food','Foundation'))
+        return [hit['sourceId'] for hit in body['data']]
+
+    def install_catalog(self):
+        version='v1-'+'a'*64
+        folder=self.catalog/'generations'/version;folder.mkdir(parents=True)
+        with contextlib.closing(sqlite3.connect(folder/'catalog.sqlite3')) as db:
+            store.initialize(db)
+            store.put_food(db,dict(fdcId=123,description='Bananas, raw',dataType='Foundation',
+                foodNutrients=[dict(nutrient=dict(id=1008,name='Energy',unitName='KCAL'),amount=89)]),version)
+            store.finish(db);db.commit()
+        (self.catalog/'active.json').write_text(json.dumps({'current':version}),'utf8')
+        return version
+
+    def test_local_primary_vs_no_matching_food(self):
+        self.install_catalog()
+        self.assertEqual(self.source('banana')[0],('usda','123'))
+        self.assertEqual(self.source('zzzzqsynqa'),[])
+        self.assertEqual(self.up.calls,[])
+
+    def test_validation_code_without_complete_body_does_not_affect_auto(self):
+        self.up.mode='cut_422';self.assertEqual(self.get('kiwi','usda')[0],503)
+        self.assertEqual(self.source('banana')[0],('matvaretabellen','06.525'))
+        self.up.mode='healthy';self.assertEqual(self.legacy_ids('kiwi'),['123'])
+        self.assertEqual(self.up.calls,['kiwi','kiwi'])
+
+    def test_outage_and_parallel_local_requests(self):
+        self.up.mode='bad_gateway';self.assertEqual(self.get('kiwi','usda')[0],503)
         with ThreadPoolExecutor(5) as pool:
             result=list(pool.map(self.source,['banana','sol','jaje','brokula','zobene']))
-        self.assertTrue(all(x[0][0]=='matvaretabellen' for x in result))
-        self.assertEqual(len(self.up.calls),1)
-    def test_local_and_remote_validation_do_not_open_circuit(self):
+        self.assertEqual([x[0] for x in result],[('matvaretabellen',k) for k in ('06.525','12.022','02.001','06.748','05.004')])
+        self.assertEqual(self.up.calls,['kiwi'])
+
+    def test_invalid_queries_and_explicit_provider_validation(self):
         for invalid in ('!', '  ', 'a\nb'):
-            self.assertEqual(self.get(invalid)[0],422)
+            for provider in ('auto','usda'):
+                self.assertEqual(self.get(invalid,provider)[0],422)
         self.assertEqual(self.up.calls,[])
         for mode in ('bad_field','validation'):
-            self.up.mode=mode;self.assertEqual(self.get('kiwi')[0],422)
-        self.up.mode='healthy';self.assertEqual(self.source('pear'),[('usda','123')])
+            self.up.mode=mode;self.assertEqual(self.get('kiwi','usda')[0],503)
+            self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+        self.assertEqual(self.up.calls,['kiwi','kiwi'])
+
     def test_legacy_endpoint_not_silently_substituted(self):
         self.up.mode='bad_gateway';self.assertEqual(self.get('jaje','usda')[0],503)
-        self.up.mode='healthy';self.assertEqual(self.source('kiwi'),[('usda','123')])
-    def test_timeout_budget_and_burst(self):
-        self.up.mode='slow'
-        with patch.object(usda,'_AUTO_WAIT',0.25):
-            t=time.perf_counter();self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'));elapsed=time.perf_counter()-t
-            self.assertTrue(self.up.got.is_set());self.assertLess(elapsed,1.0,elapsed)
-            with ThreadPoolExecutor(5) as pool:
-                self.assertEqual([x[0][1] for x in pool.map(self.source,['jaje']*5)],['02.001']*5)
-            self.assertEqual(len(self.up.calls),1)
-        self.up.release.set()
-    def test_single_half_open_and_recovery(self):
-        with patch.object(usda,'_AUTO_COOLDOWN',.10):
-            self.up.mode='bad_gateway';self.source('jaje');time.sleep(.13)
-            self.up.mode='slow'
-            with ThreadPoolExecutor(4) as pool:
-                leader=pool.submit(self.source,'kiwi')
-                self.assertTrue(self.up.got.wait(2))
-                self.assertEqual([x[0][1] for x in pool.map(self.source,['jaje','jaje','jaje'])],['02.001']*3)
-                self.assertEqual(len(self.up.calls),2);self.up.release.set()
-                self.assertEqual(leader.result(),[('usda','123')])
-            self.up.mode='healthy';self.assertEqual(self.source('kiwi'),[('usda','123')]);self.assertEqual(len(self.up.calls),3)
-    def test_malformed_page_uses_archive(self):
-        self.up.mode='malformed';self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
-    def test_disconnect_while_reading_error_uses_archive(self):
-        self.up.mode='cut_error';self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
-        self.assertEqual(self.source('sol')[0],('matvaretabellen','12.022'));self.assertEqual(len(self.up.calls),1)
+        self.up.mode='healthy';self.assertEqual(self.legacy_ids('kiwi'),['123'])
+        self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+        self.assertEqual(len(self.up.calls),2)
 
-    def test_default_budget_and_warm_cooldown_time(self):
+    def test_slow_provider_cannot_block_parallel_manual_queries(self):
         self.up.mode='slow'
-        t=time.perf_counter();self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'));cold=time.perf_counter()-t
-        t=time.perf_counter();self.assertEqual(self.source('sol')[0],('matvaretabellen','12.022'));warm=time.perf_counter()-t
-        self.assertLess(cold,usda._AUTO_WAIT+1.25,cold);self.assertLess(warm,0.9,warm)
-        self.assertEqual(len(self.up.calls),1)
-        print(f'  upstream wait budget {usda._AUTO_WAIT:.1f}s: first={cold:.3f}s subsequent={warm:.3f}s (warmed local index)')
-    def test_optional_timeout_keeps_healthy_primary(self):
-        self.up.mode=lambda q: 'slow' if q=='egg whole raw fresh' else 'healthy'
-        t=time.perf_counter();self.assertEqual(self.source('jaje'),[('usda','123')]);elapsed=time.perf_counter()-t
-        self.assertLess(elapsed,1.8,elapsed);self.assertEqual(len(self.up.calls),2)
-        self.assertEqual(self.source('kiwi'),[('usda','123')])
-        print(f'  slow optional enrichment: first={elapsed:.3f}s; healthy primary retained')
+        with ThreadPoolExecutor(6) as pool:
+            upstream=pool.submit(self.legacy_ids,'kiwi')
+            try:
+                self.assertTrue(self.up.got.wait(2))
+                pending=[pool.submit(self.source,'jaje') for _ in range(5)]
+                self.assertEqual([f.result(timeout=2)[0] for f in pending],[('matvaretabellen','02.001')]*5)
+                self.assertFalse(upstream.done());self.assertEqual(self.up.calls,['kiwi'])
+            finally:self.up.release.set()
+            self.assertEqual(upstream.result(timeout=3),['123'])
+
+    def test_missing_corrupt_then_installed_local_generation(self):
+        self.assertEqual(self.source('banana')[0],('matvaretabellen','06.525'))
+        self.catalog.mkdir();(self.catalog/'active.json').write_text('{','utf8')
+        self.assertEqual(self.source('banana')[0],('matvaretabellen','06.525'))
+        version=self.install_catalog();status,payload=self.get('banana');self.assertEqual(status,200)
+        hit=payload['data'][0];self.assertEqual((hit['provider'],hit['sourceId'],hit['release']),('usda','123',version))
+        self.assertEqual(self.up.calls,[])
+
+    def test_malformed_provider_page_keeps_local_archive_available(self):
+        self.up.mode='malformed';self.assertEqual(self.get('kiwi','usda')[0],502)
+        self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'));self.assertEqual(self.up.calls,['kiwi'])
+
+    def test_disconnect_while_reading_error_does_not_poison_auto(self):
+        self.up.mode='cut_error';self.assertEqual(self.get('kiwi','usda')[0],503)
+        self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+        self.assertEqual(self.source('sol')[0],('matvaretabellen','12.022'));self.assertEqual(self.up.calls,['kiwi'])
+
+    def test_cold_and_warm_auto_ignore_unresponsive_remote(self):
+        self.up.mode='slow'
+        for _ in range(2):
+            self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+            self.assertEqual(self.source('sol')[0],('matvaretabellen','12.022'))
+        self.assertFalse(self.up.got.is_set());self.assertEqual(self.up.calls,[])
+
+    def test_manual_food_enrichment_never_starts_optional_remote_search(self):
+        self.up.mode=lambda q:'slow' if q=='egg whole raw fresh' else 'healthy'
+        self.install_catalog()
+        self.assertEqual(self.source('jaje')[0],('matvaretabellen','02.001'))
+        self.assertEqual(self.source('banana')[0],('usda','123'))
+        self.assertFalse(self.up.got.is_set());self.assertEqual(self.up.calls,[])
 
 
 if __name__=='__main__':unittest.main(verbosity=2)
-

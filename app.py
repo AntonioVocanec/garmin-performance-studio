@@ -21,6 +21,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 import server as core
 from studio_analytics.hill_sync import HillSync
 from studio_analytics.readiness_sync import ReadinessSync
+from garmin_reads import finish_local_thread
 from weather_forecast import ForecastUnavailable, forecast
 
 logger = logging.getLogger("garmin-dashboard.backups")
@@ -50,7 +51,7 @@ async def _periodic_backups() -> None:
     while True:
         await asyncio.sleep(24 * 60 * 60)
         try:
-            path = await asyncio.to_thread(core.backup_archive)
+            path = await finish_local_thread(core.backup_archive)
             logger.info("SQLite backup completed: %s", path.name)
         except (OSError, sqlite3.Error):
             logger.exception("Automatic SQLite backup failed")
@@ -83,7 +84,7 @@ def _write_diagnostics():
 async def _report_diagnostics():
     while True:
         try:
-            await asyncio.to_thread(_write_diagnostics)
+            await finish_local_thread(_write_diagnostics)
         except (OSError, ValueError):
             logger.warning("Local diagnostics snapshot unavailable")
         await asyncio.sleep(60)
@@ -92,8 +93,8 @@ async def _report_diagnostics():
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     core.initialize_archive()
-    _app.state.hill = HillSync(core)
-    _app.state.readiness = ReadinessSync(core)
+    hill = _app.state.hill = HillSync(core)
+    readiness = _app.state.readiness = ReadinessSync(core)
     from studio_analytics.load_ratio_history import LoadRatioHistory
     mcp = core.garmin_mcp_source.client
     _app.state.load_ratio_history = LoadRatioHistory(core.ARCHIVE_PATH, core.iso_today, mcp.ratio_status,
@@ -102,7 +103,7 @@ async def lifespan(_app: FastAPI):
     with core.archive_connection() as db:
         db.execute("UPDATE nutrition_ai_requests SET state='interrupted',error='Prethodni proces je prekinut; provjeri ishod prije novog zahtjeva.' WHERE state='running'")
     try:
-        path = await asyncio.to_thread(core.backup_archive)
+        path = await finish_local_thread(core.backup_archive)
         logger.info("SQLite backup completed: %s", path.name)
     except (OSError, sqlite3.Error):
         logger.exception("Startup SQLite backup failed")
@@ -115,8 +116,10 @@ async def lifespan(_app: FastAPI):
         logger.warning("Activity sync unavailable, retained archive unchanged")
         history.sync = None
     _app.state.activity_sync = history.sync
+    history_task=asyncio.create_task(history.serve(),name="studio-run-history")
+    history.bind_activity_owner(history_task)
     tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics()),
-             asyncio.create_task(_analytics_router.run_history.serve()),
+             history_task,
              asyncio.create_task(_app.state.readiness.serve()),
              asyncio.create_task(_app.state.hill.serve())]
     if core.GARMIN_MCP_EXECUTABLE:
@@ -129,12 +132,18 @@ async def lifespan(_app: FastAPI):
     try:
         yield
     finally:
+        # Refuse new native reads/publications while the other owners close.
+        hill.stopping.set()
+        readiness.stopping.set()
+        await history.close_activity_owner()
         await _app.state.load_ratio_history.close()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        # Also cover a lifespan that closes before its serve tasks enter finally.
+        await asyncio.gather(hill.close(),readiness.close())
         try:
-            await asyncio.to_thread(core.diag.history.flush, core.ARCHIVE_PATH.with_suffix(".diagnostics.history"), {})
+            await finish_local_thread(core.diag.history.flush, core.ARCHIVE_PATH.with_suffix(".diagnostics.history"), {})
         except (OSError, ValueError):
             logger.warning("Final diagnostics write unavailable")
 
@@ -345,7 +354,9 @@ app.add_middleware(core.diag.RequestTiming)
 
 
 @app.get("/api/lab-reports", tags=["health"])
-def get_blood_lab_reports() -> dict[str, object]:
+def get_blood_lab_reports(response: Response = None) -> dict[str, object]:
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
     try:
         return {
             "ok": True,
@@ -410,7 +421,10 @@ def _analyze_lab_documents(documents: list[bytes], request_id: int) -> dict[str,
 def save_blood_lab_report(
     payload: BloodLabAnalysis,
     operation_id: Annotated[str | None, Header(alias="X-Studio-Save-Operation")] = None,
+    response: Response = None,
 ) -> dict[str, object]:
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
     if not payload.results:
         raise HTTPException(status_code=422, detail="Nema laboratorijskih stavki za spremanje.")
     try:
@@ -429,7 +443,10 @@ def correct_blood_lab_result(
     report_id: str,
     result_index: int,
     payload: BloodLabCorrectionInput,
+    response: Response = None,
 ) -> dict[str, object]:
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
     if len(report_id) != 32 or not report_id.isascii() or not all(char in "0123456789abcdef" for char in report_id):
         raise HTTPException(status_code=400, detail="ID nalaza nije valjan.")
     if not 0 <= result_index < 1000:
@@ -457,13 +474,21 @@ def correct_blood_lab_result(
 
 
 @app.delete("/api/lab-reports/{report_id}", tags=["health"])
-def remove_blood_lab_report(report_id: str) -> dict[str, bool]:
+def remove_blood_lab_report(
+    report_id: str,
+    expected_revision: Annotated[str | None, Header(alias="X-Studio-Report-Revision", pattern=r"^[a-f0-9]{64}$")] = None,
+    response: Response = None,
+) -> dict[str, bool]:
+    if response is not None:
+        response.headers["Cache-Control"] = "private, no-store"
     if len(report_id) != 32 or not report_id.isascii() or not all(char in "0123456789abcdef" for char in report_id):
         raise HTTPException(status_code=400, detail="ID nalaza nije valjan.")
     try:
-        if not core.delete_blood_lab_report(report_id):
+        if not core.delete_blood_lab_report(report_id, expected_revision=expected_revision if expected_revision is not None else ""):
             raise HTTPException(status_code=404, detail="Nalaz nije pronađen.")
         return {"ok": True}
+    except core.BloodLabRevisionConflict as exc:
+        raise HTTPException(status_code=409, detail=str(exc), headers={"Cache-Control": "private, no-store"}) from exc
     except sqlite3.Error as exc:
         raise HTTPException(status_code=500, detail="Nalaz nije moguće ukloniti iz arhive.") from exc
 
@@ -540,30 +565,50 @@ def get_training_status_history(day: date, response: Response, days: int = Query
                             headers={"Cache-Control": "private, no-store"}) from exc
 
 
+def _dated_chart_scope(request: Request, expected=None):
+    from studio_analytics import period_archive_retention as retention
+    active=getattr(getattr(request.app.state, "hill", None), "data", None)
+    try:
+        scope=retention.checked_bound_scope(retention.root(),core.ARCHIVE_PATH,active)
+        if expected is not None and scope!=expected:raise ValueError("Scope changed")
+        return scope
+    except (FileNotFoundError, ValueError, TypeError) as exc:
+        # Only definitive loss/change of binding revokes the prior representation.
+        raise HTTPException(503, "Lokalna arhiva nije dostupna za odabrani profil.",
+                            headers={"Cache-Control": "private, no-store",
+                                     "X-Studio-Archive-Scope": "unavailable"}) from exc
+    except OSError as exc:
+        raise HTTPException(503, "Lokalna arhiva trenutno nije dostupna.",
+                            headers={"Cache-Control": "private, no-store"}) from exc
+
+
 @app.get("/api/analytics/vo2-history", tags=["analytics"])
 def dated_running_vo2_history(day: date, response: Response, request: Request):
     from studio_analytics.vo2_dated_archive import private_destination, read_window
+    from studio_analytics.period_archive_retention import representation_scope
     if not 1900 <= day.year <= 2199 or day > core.iso_today():
         raise HTTPException(422, "Odaberi ispravan datum.")
     response.headers["Cache-Control"] = "private, no-store"
-    from studio_analytics import period_archive_retention as retention
-    active=getattr(getattr(request.app.state, "hill", None), "data", None)
-    if not retention.account_ok(retention.root(),core.ARCHIVE_PATH,active):
-        raise HTTPException(503, "Lokalna arhiva nije dostupna za odabrani profil.",
-                            headers={"Cache-Control": "private, no-store"})
+    scope = _dated_chart_scope(request)
+    representation = representation_scope(scope)
     private = private_destination()
     try:
         # Passive read only. Opening a chart never triggers a Garmin request.
         if private.is_file():
             from hashlib import sha256
             stat = private.stat()
-            revision = sha256(f"{day}:{stat.st_ino}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
+            # A matching file revision alone cannot authorize a different
+            # profile or Studio. Include only the validated binding in the hash.
+            revision = sha256(f"{representation}:{day}:{stat.st_dev}:{stat.st_ino}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
             etag = f'"{revision}"'
             response.headers["ETag"] = etag
             if request.headers.get("if-none-match") == etag:
+                _dated_chart_scope(request, scope)
                 return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, no-store"})
         result = read_window(private, str(day), 365, today=str(core.iso_today()))
-        return {**result, "initialized": private.is_file()}
+        initialized = private.is_file()
+        _dated_chart_scope(request, scope)
+        return {**result, "initialized": initialized, "representationScope": representation}
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "Lokalna arhiva trkackih procjena nije dostupna.",
                             headers={"Cache-Control": "private, no-store"}) from exc
@@ -679,17 +724,15 @@ def dated_hill_history(day: date, response: Response, request: Request):
     if not 1900 <= day.year <= 2199 or day > core.iso_today():
         raise HTTPException(422, "Odaberi ispravan datum.")
     response.headers["Cache-Control"] = "private, no-store"
-    from studio_analytics import period_archive_retention as retention
-    active=getattr(getattr(request.app.state, "hill", None), "data", None)
-    if not retention.account_ok(retention.root(),core.ARCHIVE_PATH,active):
-        raise HTTPException(503, "Lokalna arhiva nije dostupna za odabrani profil.",
-                            headers={"Cache-Control": "private, no-store"})
+    scope = _dated_chart_scope(request)
     try:
         try:
             oxygen = vo2.read_window(vo2.private_destination(), str(day), 365, today=str(core.iso_today()))["history"]
         except (OSError, ValueError):
             oxygen = []  # Independent series. No value invented if VO2 archive is missing.
-        return hill.read_window(hill.private_destination(), str(day), oxygen)
+        result = hill.read_window(hill.private_destination(), str(day), oxygen)
+        _dated_chart_scope(request, scope)
+        return result
     except (OSError, ValueError) as exc:
         raise HTTPException(503, "Lokalna arhiva za Hill Score nije dostupna.",
                             headers={"Cache-Control": "private, no-store"}) from exc

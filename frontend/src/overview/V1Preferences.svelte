@@ -1,15 +1,30 @@
 <script lang="ts">
+  import {onMount} from 'svelte';
+  import {openActivitySettings} from '../lib/activityWorkerStatus';
   import {options13} from './day13';
   const extraKeys=['bb','hrv','loss'] as const;
   import Mark from './Mark.svelte';
+  import ActivitySyncSettings from './ActivitySyncSettings.svelte';
   import {catalog, cards, indicators, signals, defaultProfile, move, toggle, normalize,
     type Device,type Profiles,type Card,type Indicator} from './presentation';
 
   let {profiles,current,persisted,save}:{profiles:Profiles;current:Device;persisted:boolean;save:(value:Profiles,reset:readonly Device[])=>void}=$props();
   const devices = ['desktop','mobile'] as const;
-  const tabs = ['Odjeljci','Pokazatelji','Prikaz'];
+  const tabs = ['Odjeljci','Pokazatelji','Prikaz','Garmin'];
   let device = $state<Device>('desktop');
   let dialog:HTMLDialogElement;
+  let shown=$state(false),fromNotice=false;
+  onMount(()=>openActivitySettings.subscribe(requested=>{
+    if(!requested||document.querySelector<HTMLElement>('main.shell')?.dataset.activeView!=='overview')return;
+    openActivitySettings.set(false);open();tab=3;fromNotice=true;
+  }));
+  function closed(){
+    shown=dialog.open;
+    if(!shown&&fromNotice){
+      fromNotice=false;
+      if(document.querySelector<HTMLElement>('main.shell')?.dataset.activeView==='overview')document.getElementById('v1-prefs')?.focus({preventScroll:true});
+    }
+  }
   let draft=$state<Profiles>(normalize());
   let tab=$state(0);
   let resetDevices=new Set<Device>();
@@ -37,7 +52,7 @@
       device=current; resetDevices=new Set(); draft=normalize(profiles); tab=0; feedback='';
     }
     detached=false;openingBaseline=saved;
-    dialog.showModal();dialog.scrollTop=0;
+    dialog.showModal();shown=true;dialog.scrollTop=0;
   }
   function changeMetric(k:Indicator){
     if(!profile.metrics.includes(k)&&profile.metrics.length===4){
@@ -53,12 +68,12 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="v1-sheet" aria-labelledby="pref-title" id="v1-preferences">
+<dialog bind:this={dialog} onclose={closed} class="v1-sheet" aria-labelledby="pref-title" id="v1-preferences">
   <header class="v1-modal-head"><h2 id="pref-title">Prilagodi Pregled</h2>
     <button class="v1-icon" aria-label="Zatvori postavke" onclick={()=>dialog.close()}><Mark name="close"/></button>
   </header>
   <div class="v1-modal-body">
-    <div class="tools">
+    {#if tab!==3}<div class="tools">
       <div class="segment" role="group" aria-label="Profil zaslona">
         {#each devices as d}
           <button data-device={d} aria-pressed={device===d} onclick={()=>{device=d;feedback=''}}><Mark name={d} size={16}/>{d==='desktop'?'Računalo':'Mobitel'}</button>
@@ -70,11 +85,15 @@
         {/each}
       </div>
     </div>
+    {/if}
     <div class="tabs" role="group" aria-label="Postavke Pregleda">
       {#each tabs as title,i}
-        <button data-settings={['cards','metrics','view'][i]} aria-pressed={tab===i} onclick={()=>{tab=i;feedback='';dialog.scrollTop=0}}>{title}</button>
+        <button data-settings={['cards','metrics','view','garmin'][i]} aria-pressed={tab===i} onclick={()=>{tab=i;feedback='';dialog.scrollTop=0}}>{title}</button>
       {/each}
     </div>
+    {#if tab===3}
+      {#if shown}<ActivitySyncSettings/>{/if}
+    {:else}
     {#if device!==current}
       <p class="notice">Uređuješ drugi raspored. Ovaj prozor trenutačno koristi profil „{current==='desktop'?'Računalo':'Mobitel'}”.</p>
     {/if}
@@ -149,11 +168,12 @@
       {/if}
     </div>
     <p>{persisted?'Postavke prikaza ostaju u ovom pregledniku.':'Spremanje u pregledniku nije dostupno. Postavke vrijede do ponovnog učitavanja.'}</p>
+    {/if}
   </div>
-  <footer class="v1-modal-foot">
+  {#if tab!==3}<footer class="v1-modal-foot">
     <button class="v1-link" id="prefs-reset" onclick={()=>{resetDevices.add(device);draft[device]=defaultProfile();feedback='Početni raspored je odabran. Potvrdi gumbom Spremi.'}}><Mark name="refresh" size={16}/>Vrati zadano</button>
     <button class="v1-primary" id="prefs-save" onclick={()=>{save(normalize(draft),[...resetDevices]);dialog.close()}}><Mark name="check"/>Spremi</button>
-  </footer>
+  </footer>{/if}
 </dialog>
 
 <style>

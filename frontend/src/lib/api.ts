@@ -95,6 +95,7 @@ export interface SavedBloodLabReport {
   id: string;
   analysis: BloodLabAnalysis;
   createdAt: string;
+  revision?: string;
 }
 
 export interface BloodLabReportsResponse {
@@ -293,6 +294,7 @@ export async function getBloodLabReports(signal?: AbortSignal): Promise<BloodLab
   // Never send an unrelated, partial or unusable response to archive reconciliation.
   if (typeof payload.aiConfigured !== "boolean" || !Array.isArray(payload.reports)
       || !payload.reports.every(row => isRecord(row) && typeof row.id === "string" && row.id.trim() !== ""
+        && (row.revision === undefined || (typeof row.revision === "string" && /^[a-f0-9]{64}$/.test(row.revision)))
         && isRecord(row.analysis) && Array.isArray(row.analysis.results) && row.analysis.results.every(isRecord))
       || new Set(payload.reports.map(row => row.id)).size !== payload.reports.length) {
     throw new DashboardApiError("Odgovor arhive nalaza nije potpun. Pokusaj ponovno.");
@@ -328,6 +330,7 @@ function broadcastLabRevision() {
 }
 function validLabReceipt(report: unknown, id: string): report is SavedBloodLabReport {
   return isRecord(report) && report.id === id && isRecord(report.analysis)
+    && (report.revision === undefined || (typeof report.revision === "string" && /^[a-f0-9]{64}$/.test(report.revision)))
     && Array.isArray(report.analysis.results) && report.analysis.results.every(row =>
       isRecord(row) && typeof row.testName === "string" && typeof row.valueText === "string");
 }
@@ -361,8 +364,12 @@ export async function correctBloodLabResult(reportId: string, resultIndex: numbe
   return receipt;
 }
 
-export async function deleteBloodLabReport(id: string): Promise<{ ok: true }> {
-  const receipt = await requestJson<{ok:true}>(`/api/lab-reports/${encodeURIComponent(id)}`, { method: "DELETE" });
+export async function deleteBloodLabReport(id: string, revision?: string): Promise<{ ok: true }> {
+  const receipt = await requestJson<{ok:true}>(`/api/lab-reports/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    // The version identifies an exact visible snapshot, never a later archive read.
+    headers: revision === undefined ? undefined : { "X-Studio-Report-Revision": revision },
+  });
   broadcastLabRevision();
   return receipt;
 }

@@ -1,13 +1,41 @@
 <script lang="ts">
   import type {OverviewHealth} from '../lib/overviewHealth';
-  import {duration,fmt,dateText,progress,type Snapshot} from './day';
+  import {daily,duration,fmt,dateText,progress,type Snapshot} from './day';
   import {openIndicator} from './presentation';
   import {sweatLoss} from './sweat';
   import Mark from './Mark.svelte';
+  import {scopeOf} from './vault132';
+  import {watchMeasurementVo2,type DatedVo2,type Vo2Receipt} from './measurementVo2';
+  import {isRepresentationScope,matchingRepresentation} from '../vo2/localArchive';
 
   let {h,s}:{h:OverviewHealth;s?:Snapshot} = $props();
   let active = $state(0);
   let week = $state(false);
+  let moveList=$state<HTMLDListElement>();
+  const day=$derived($daily?.payload.date??'');
+  const scope=$derived($daily?scopeOf($daily):'');
+  const key=$derived(scope+'/'+day);
+  let local=$state<{key:string;point:DatedVo2|null;receipt:Vo2Receipt}|null>(null);
+  $effect(()=>{
+    const owner=key;
+    if(active!==2 || !moveList || !scope || !day)return;
+    return watchMeasurementVo2(moveList,day,(point,receipt)=>{
+      const hadArchive=receipt.hadArchive||local?.key===owner&&local.receipt.hadArchive;
+      local={key:owner,point,receipt:{...receipt,hadArchive}};
+    });
+  });
+  const nativeScope=$derived(($daily?.payload.normalized.garminTraining as {vo2Max?:{representationScope?:unknown}}|undefined)?.vo2Max?.representationScope);
+  const own=$derived(local?.key===key?local:null);
+  const sameRepresentation=$derived(own!==null&&matchingRepresentation(own.receipt.representationScope,nativeScope));
+  // A same-profile native measurement for the same date remains authoritative.
+  // A newly confirmed different archive may not share its date with that old
+  // dashboard reading, including when the new archive has no measurement.
+  const nativeBlocked=$derived(own!==null&&(own.receipt.unavailable
+    ? !!own.receipt.hadArchive||isRepresentationScope(nativeScope)
+    : isRepresentationScope(own.receipt.representationScope)&&!sameRepresentation));
+  const newer=$derived(own&&!own.receipt.unavailable&&own.point&&
+    (nativeBlocked||sameRepresentation&&(!h.vo2Date||own.point.date>h.vo2Date))?own.point:null);
+  const vo2Date=$derived(newer?.date??(nativeBlocked?null:h.vo2Date));
   const tabs = ['San','Oporavak','Kretanje','Zone pulsa'];
   const stages = $derived([
     ['Duboki','deepSeconds',h.deepSeconds,'#9985fb'],
@@ -42,14 +70,14 @@
     ['Katovi dolje','floorsDescended',fmt(h.floorsDescended)],
     ['Body Battery · punjenje','bodyBatteryCharged',fmt(h.bodyBatteryCharged)],
     ['Body Battery · potrošnja','bodyBatteryDrained',fmt(h.bodyBatteryDrained)],
-    ['VO₂ max'+(h.vo2Date?' · '+dateText(h.vo2Date):''),'vo2Max',fmt(h.vo2Max,' ml/kg/min',1)]
+    ['VO₂ max'+(vo2Date?' · '+dateText(vo2Date):''),'vo2Max',fmt(newer?.value??(nativeBlocked?null:h.vo2Max),' ml/kg/min',1)]
   ]);
   const zoneKey = $derived(week?'seconds':'daySeconds');
   const totalZone = $derived(h.zones.some(z=>z[zoneKey]!=null)
     ? h.zones.reduce((sum,z)=>sum+(z[zoneKey]??0),0) : null);
   const zoneTime=(n:number|null)=>n==null?'—':Math.floor(Math.round(n)/60)+' min '+Math.round(n)%60+' s';
   const zoneRuns=$derived(week?h.zoneWeekRuns:h.zoneDayRuns);
-  const quality = (id:string) => h.coverage[id]==='stale'?'zadnji zapis':h.coverage[id]==='partial'?'djelomično':'';
+  const quality = (id:string) => id==='vo2Max'&&(newer||nativeBlocked)?'':h.coverage[id]==='stale'?'zadnji zapis':h.coverage[id]==='partial'?'djelomično':'';
 </script>
 
 {#snippet item(name:string,key:string,value:string,color='')}
@@ -89,7 +117,7 @@
       {/if}
     </div>
   {:else if active===2}
-    <dl>{#each movement as row}{@render item(row[0],row[1],row[2])}{/each}</dl>
+    <dl bind:this={moveList}>{#each movement as row}{@render item(row[0],row[1],row[2])}{/each}</dl>
     {#if s}<button class="v1-link" onclick={()=>openIndicator('bb')}>Tijek energije <Mark name="right"/></button>
     {:else}<a href="#body-battery-day">Tijek energije <Mark name="arrow"/></a>{/if}
   {:else}

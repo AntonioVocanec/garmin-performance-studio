@@ -113,12 +113,20 @@ for (const [link, target] of [
 ]) {
   test('nutrition startup resolves #' + link + ' without opening the overview', async ({page}) => {
     const {dashboardDates} = await mockDashboardApi(page);
+    const diaryDates:string[]=[];
+    await page.route('**/api/nutrition/profile',r=>r.fulfill({json:{ok:true,data:{version:1}}}));
+    await page.route('**/api/nutrition/diary?**',r=>{
+      const date=new URL(r.request().url()).searchParams.get('date')!;
+      diaryDates.push(date);
+      return r.fulfill({json:{ok:true,data:{date,complete:false,entries:[],nutrients:{},targets:{calories:2000}}}});
+    });
     await page.goto('/#' + link);
     await expect(page.locator('#startup-status')).toHaveCount(0);
     await expect(page.locator('#dashboard-tab-nutrition')).toHaveAttribute('aria-selected','true');
     await expect(page.locator('.nutrition-day')).toBeVisible();
     expect(new URL(page.url()).hash).toBe('#' + target);
     expect(dashboardDates).toEqual([]);
+    expect(diaryDates).toEqual([await page.locator('#date').inputValue()]);
   });
 }
 

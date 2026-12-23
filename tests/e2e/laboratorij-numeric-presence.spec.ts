@@ -22,10 +22,10 @@ for(const width of [390,1366]) test('Lab numeric provenance: unknown is not a me
   await page.route('**/api/lab-reports',r=>r.fulfill({json:{ok:true,reports,aiConfigured:false}}));
   await page.goto('/#blood-labs');await expect(page.locator('.saved-blood-result')).toHaveCount(cases.length*2);
   await page.locator('#blood-lab-comparisons > summary').click();const groups=page.locator('.blood-history-comparison');
-  await expect(groups).toHaveCount(positive.length);expect((await groups.locator('summary strong').allTextContents()).sort()).toEqual(positive);
-  const zero=groups.filter({has:page.locator('summary strong',{hasText:/^true zero$/})});await zero.locator('summary').click();
+  await expect(groups).toHaveCount(positive.length);expect((await groups.locator('summary strong').allTextContents()).sort()).toEqual(positive.map(name=>name+' · QA lab'));
+  const zero=groups.filter({has:page.locator('summary strong',{hasText:/^true zero · QA lab$/})});await zero.locator('summary').click();
   await expect(zero.locator(':scope > div > span').first()).toContainText(/29\.\s*02\..*0 g\/L/);
-  const dec=groups.filter({has:page.locator('summary strong',{hasText:/^decimal exponential$/})});await dec.locator('summary').click();
+  const dec=groups.filter({has:page.locator('summary strong',{hasText:/^decimal exponential · QA lab$/})});await dec.locator('summary').click();
   await expect(dec.locator(':scope > div > span').first()).toContainText('0,1 g/L');
   await page.locator('#blood-lab-status-filter').selectOption('review');await expect(page.locator('.saved-blood-result')).toHaveCount(cases.length);
   const unknown=page.locator('.saved-blood-result').filter({has:page.locator('.blood-result-top strong',{hasText:/^explicit null$/})});

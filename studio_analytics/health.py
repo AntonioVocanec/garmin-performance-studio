@@ -40,16 +40,16 @@ def finite(value):
 _UPSERT_OBSERVATION = """INSERT INTO health_observations VALUES (?,?,?,?,?)
     ON CONFLICT(observation_date,metric) DO UPDATE SET value=excluded.value,
     source=excluded.source,fetched_at=excluded.fetched_at
-    WHERE (julianday(excluded.fetched_at)<=julianday('now') AND
-      (julianday(health_observations.fetched_at) IS NULL OR julianday(health_observations.fetched_at)>julianday('now')))
-      OR excluded.fetched_at>health_observations.fetched_at OR (excluded.fetched_at=health_observations.fetched_at
-      AND (excluded.value IS NOT health_observations.value OR excluded.source IS NOT health_observations.source))"""
+    WHERE CASE gps_health_time_order(excluded.fetched_at,health_observations.fetched_at)
+      WHEN 1 THEN 1 WHEN 0 THEN
+      (excluded.value IS NOT health_observations.value OR excluded.source IS NOT health_observations.source)
+      ELSE 0 END"""
 _UPSERT_COVERAGE = """INSERT INTO health_fetches VALUES (?,?,?,?,?) ON CONFLICT(observation_date,source)
     DO UPDATE SET status=excluded.status,attempted_at=excluded.attempted_at,message=excluded.message
-    WHERE (julianday(excluded.attempted_at)<=julianday('now') AND
-      (julianday(health_fetches.attempted_at) IS NULL OR julianday(health_fetches.attempted_at)>julianday('now')))
-      OR excluded.attempted_at>health_fetches.attempted_at OR (excluded.attempted_at=health_fetches.attempted_at
-      AND (excluded.status IS NOT health_fetches.status OR excluded.message IS NOT health_fetches.message))"""
+    WHERE CASE gps_health_time_order(excluded.attempted_at,health_fetches.attempted_at)
+      WHEN 1 THEN 1 WHEN 0 THEN
+      (excluded.status IS NOT health_fetches.status OR excluded.message IS NOT health_fetches.message)
+      ELSE 0 END"""
 
 
 def instant(value):
@@ -59,6 +59,25 @@ def instant(value):
         return stamp.astimezone(timezone.utc) if stamp.tzinfo else None
     except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _health_time_order(db):
+    # Compare exact aware instants, including offsets and microseconds. SQLite
+    # julianday rounds sub-millisecond values and textual order is not UTC order.
+    # Preserve the existing equal-instant re-normalization and repair a legacy
+    # invalid/future stamp only with a valid observation.
+    def compare(incoming, previous):
+        # The actual conflict can occur after waiting for another writer's
+        # transaction. Judge future timestamps only at that point, not at
+        # registration of this SQLite function.
+        now = datetime.now(timezone.utc)
+        new, old = instant(incoming), instant(previous)
+        if new is None or new > now:
+            return None
+        if old is None or old > now:
+            return 1
+        return (new > old) - (new < old)
+    db.create_function('gps_health_time_order', 2, compare)
 
 
 def _observation_rows(day, values, source, fetched_at):
@@ -78,6 +97,7 @@ def _observation_rows(day, values, source, fetched_at):
 
 def store_observations(core, day, values, source, fetched_at):
     with core.archive_connection() as db:
+        _health_time_order(db)
         db.executemany(_UPSERT_OBSERVATION, _observation_rows(day, values, source, fetched_at))
 
 
@@ -151,6 +171,7 @@ def store_results(core, results, start, end, sleep=None, *, rows=None, intervals
         return
     with core.archive_connection() as db:
         opening = perf_counter()
+        _health_time_order(db)
         db.execute("BEGIN IMMEDIATE")
         locked = perf_counter()
         db.executemany(_UPSERT_OBSERVATION, observations)
@@ -193,16 +214,20 @@ def read_history(core, start, end, metrics):
         source,label,unit = METRICS[metric]
         available = [d for d in calendar if indexed[d][metric] is not None]
         missing = []
+        fetched_days = 0
         for day in calendar:
             record = fetched.get((day,source))
-            try:
-                age = (now-datetime.fromisoformat(record[3]).astimezone(timezone.utc)).total_seconds() if record else math.inf
-            except (ValueError,TypeError):
-                age = math.inf
-            if not record or record[2] != 'available' or age < 0 or age > (300 if day==str(core.iso_today()) else 86400):
+            stamp = instant(record[3]) if record else None
+            # A legacy status alone cannot prove when a read took place.
+            # Existing valid older attempts still count, even when stale.
+            verified = bool(record and record[2]=='available' and stamp is not None and stamp<=now)
+            if verified:
+                fetched_days += 1
+                age = (now-stamp).total_seconds()
+            if not verified or age > (300 if day==str(core.iso_today()) else 86400):
                 missing.append(day)
         coverage[metric] = {'label':label,'unit':unit,'source':source,'days':len(available),'expectedDays':len(calendar),
-            'fetchedDays':sum(fetched.get((d,source),(None,None,None))[2]=='available' for d in calendar),
+            'fetchedDays':fetched_days,
             'availableStart':available[0] if available else None,'availableEnd':available[-1] if available else None,
             'missingDates':missing,'stale':bool(missing)}
     return {'ok':True,'start':str(start),'end':str(end),'rows':list(indexed.values()),'coverage':coverage}
@@ -235,18 +260,72 @@ def fetch_chunk(core,start,end,metrics):
     return {'ok':True,'rateLimited':limited,'sources':{k:{'ok':bool(v.get('ok')),'partial':bool(v.get('partial')),'status':v.get('status')} for k,v in results.items()}}
 
 
-def store_activities(core,activities,source,start,end,*,connection=None):
+def store_activities(core,activities,source,start,end,*,connection=None,persist_base=False):
     if not source.get('ok') or source.get('freshness') == 'stale' or source.get('_noSourceRead'):
         return
-    stamp=source.get('_fetchedAt') or datetime.now(timezone.utc).isoformat(timespec='seconds')
+    supplied=source.get('_fetchedAt')
+    observed=instant(supplied)
+    if supplied is not None and observed is None:
+        return
+    stamp=supplied or datetime.now(timezone.utc).isoformat(timespec='microseconds')
+    def compare(prior):
+        old=instant(prior)
+        if observed is None or old is None:
+            return None  # No source order is proven. Never replace an established record.
+        return (observed>old)-(observed<old)
     from contextlib import nullcontext
     with (core.archive_connection() if connection is None else nullcontext(connection)) as db:
+        # The snapshot is the existing observation-time ledger. Only mirror a row
+        # accepted by it, on the same connection/transaction, before serving consumers.
+        if persist_base and not db.in_transaction:
+            db.execute('BEGIN IMMEDIATE')
+        db.create_function('gps_activity_observation_order',1,compare,deterministic=True)
+        accepted, anonymous, rejected = [], [], {}
+        def chunks(keys):
+            keys=list(keys)
+            return (keys[i:i+400] for i in range(0,len(keys),400))
+        unversioned_existing=set()
+        if persist_base and observed is None:
+            for keys in chunks({str(item['id']) for item in activities if item.get('id') is not None}):
+                marks=','.join('?'*len(keys))
+                unversioned_existing.update(row[0] for row in db.execute(
+                    f'SELECT activity_id FROM activities WHERE activity_id IN ({marks})',keys))
         for item in activities:
-            if item.get('id') is not None:
-                db.execute('''INSERT INTO analytics_activity_snapshots VALUES (?,?,?) ON CONFLICT(activity_id)
-                    DO UPDATE SET data_json=excluded.data_json,fetched_at=excluded.fetched_at
-                    WHERE excluded.fetched_at>analytics_activity_snapshots.fetched_at OR (excluded.fetched_at=analytics_activity_snapshots.fetched_at
-                    AND excluded.data_json IS NOT analytics_activity_snapshots.data_json)''',(str(item['id']),json.dumps(item,ensure_ascii=False),stamp))
+            if item.get('id') is None:
+                if persist_base:anonymous.append(item)
+                continue
+            key=str(item['id'])
+            if key in unversioned_existing:
+                continue
+            write=db.execute('''INSERT INTO analytics_activity_snapshots VALUES (?,?,?) ON CONFLICT(activity_id)
+                DO UPDATE SET data_json=excluded.data_json,fetched_at=excluded.fetched_at
+                WHERE gps_activity_observation_order(analytics_activity_snapshots.fetched_at)>0''',
+                (key,json.dumps(item,ensure_ascii=False),stamp))
+            if persist_base:
+                if write.rowcount:accepted.append(item)
+                elif observed is not None:rejected[key]=item
+        if accepted:core.persist_activities(accepted,connection=db)
+        # Some archives contain a confirmed snapshot without its base row. An
+        # equally timed, matching fresh read may restore that row, never replace it.
+        restored=[]
+        fields=('date','type','name','isRun','distanceMeters','durationSeconds','paceSecondsPerKm',
+                'avgHeartRate','trainingLoad','elevationGain')
+        for keys in chunks(rejected):
+            marks=','.join('?'*len(keys))
+            missing=db.execute(f'''SELECT s.activity_id,s.data_json,s.fetched_at
+                FROM analytics_activity_snapshots s LEFT JOIN activities a ON a.activity_id=s.activity_id
+                WHERE s.activity_id IN ({marks}) AND a.activity_id IS NULL''',keys)
+            for key,body,prior in missing:
+                if compare(prior)!=0:continue
+                try:saved=json.loads(body)
+                except (TypeError,ValueError):continue
+                if (isinstance(saved,dict) and str(saved.get('id'))==key
+                        and all(saved.get(field)==rejected[key].get(field) for field in fields)):
+                    restored.append(saved)
+        if restored:core.persist_activities(restored,connection=db,insert_only=True)
+        # Rows without a provider ID have no versioned snapshot. Preserve the existing
+        # fallback identity, but never let an unorderable update replace a stored row.
+        if anonymous:core.persist_activities(anonymous,connection=db,insert_only=True)
         # A partial page says nothing about omitted dates. Keep earlier complete
         # snapshots of those days, but mark every day it actually touched partial.
         touched = {str(item.get('date', ''))[:10] for item in activities}
@@ -258,5 +337,6 @@ def store_activities(core,activities,source,start,end,*,connection=None):
                 continue
             db.execute('''INSERT INTO analytics_activity_coverage VALUES (?,?,?) ON CONFLICT(activity_date)
                 DO UPDATE SET complete=excluded.complete,fetched_at=excluded.fetched_at
-                WHERE excluded.fetched_at>analytics_activity_coverage.fetched_at OR (excluded.fetched_at=analytics_activity_coverage.fetched_at
-                AND excluded.complete IS NOT analytics_activity_coverage.complete)''',(day,int(bool(source.get('ok') and not partial and day not in conflicts)),stamp))
+                WHERE gps_activity_observation_order(analytics_activity_coverage.fetched_at)>0
+                OR (gps_activity_observation_order(analytics_activity_coverage.fetched_at)=0
+                    AND excluded.complete<analytics_activity_coverage.complete)''',(day,int(bool(source.get('ok') and not partial and day not in conflicts)),stamp))

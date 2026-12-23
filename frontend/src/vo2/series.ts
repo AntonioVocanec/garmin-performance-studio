@@ -1,5 +1,5 @@
 type Day = {date: string, value: number | null, sport?: string};
-export type Snapshot = {sport: 'running', windowEnd: string, yearArchiveAvailable?: boolean, history: Day[], date?: string, watchValue?: number | null};
+export type Snapshot = {sport: 'running', windowEnd: string, yearArchiveAvailable?: boolean, history: Day[], date?: string, watchValue?: number | null; representationScope?:string|null};
 
 export function summarize(snapshot: Snapshot, length: number) {
   const end = Date.parse(snapshot.windowEnd);

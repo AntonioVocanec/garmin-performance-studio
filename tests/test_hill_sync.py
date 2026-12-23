@@ -20,7 +20,8 @@ class HillRefresh(unittest.TestCase):
         self.core.iso_today.return_value = self.today
         self.core._cooldown.return_value = 0
         self.api = self.core._get_garmin_connect_client.return_value
-        self.api.get_hill_score.return_value = dict(userProfilePK="demo", hillScoreDTOList=[
+        self.api.profile_id = 301
+        self.api.get_hill_score.return_value = dict(userProfilePK=301, hillScoreDTOList=[
             dict(calendarDate="2026-03-29", overallScore=34, primaryTrainingDevice=True, strengthScore=0),
             dict(calendarDate="2026-03-29", overallScore=82),
             dict(calendarDate="2026-03-28", overallScore=0),
@@ -93,7 +94,11 @@ class HillRefresh(unittest.TestCase):
         self.assertEqual(self.api.get_activity_details.call_count,3)
         self.assertEqual(self.sync.data["issues"],["VO₂ max"])
         self.assertEqual(self.sync.data["days"][-2]["vo2"],48)
+        before = self.sync.path.read_bytes()
         self.api.get_hill_score.return_value.pop("userProfilePK")
         self.sync._run()
-        self.assertIsNone(self.sync.data["days"][-2]["vo2"])
-        self.assertEqual(self.api.get_activity_details.call_count,5)
+        # Missing source ownership cannot evict or silently replace a confirmed snapshot.
+        self.assertIsNotNone(self.sync.error)
+        self.assertEqual(self.sync.path.read_bytes(), before)
+        self.assertEqual(self.sync.data["days"][-2]["vo2"],48)
+        self.assertEqual(self.api.get_activity_details.call_count,3)

@@ -6,6 +6,8 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from garmin_reads import await_local_completion, finish_local_thread
+
 from scripts.readiness_intelligence import build
 
 SCOPE = "garmin-connect-readiness"
@@ -34,6 +36,10 @@ class ReadinessSync:
         self.path = Path(str(core.ARCHIVE_PATH) + "-readiness.json")
         self.lock = threading.Lock()
         self.stopping = threading.Event()
+        self._publication = threading.RLock()
+        self._worker = None
+        self._closed = False
+        self._closing_task = None
         self.running = False
         self.attempt = self.retry = 0
         self.error = None
@@ -68,15 +74,16 @@ class ReadinessSync:
                 known = {d["date"] for d in self.data["days"] if d["readings"]}
                 if any(d["date"] in known and not d["readings"] for d in data["days"]):
                     raise ValueError("Incomplete history")
-            if self.stopping.is_set():
-                return
-            temp = self.path.with_suffix(".json.part")
-            temp.write_text(json.dumps(data, allow_nan=False, separators=(",", ":")), encoding="utf-8")
-            temp.replace(self.path)
-            with self.lock:
-                self.data = data
-                self.error = None
-                self.retry = 0
+            with self._publication:
+                if self.stopping.is_set():
+                    return
+                temp = self.path.with_suffix(".json.part")
+                temp.write_text(json.dumps(data, allow_nan=False, separators=(",", ":")), encoding="utf-8")
+                temp.replace(self.path)
+                with self.lock:
+                    self.data = data
+                    self.error = None
+                    self.retry = 0
         except Exception:
             with self.lock:
                 self.error = "Osvježavanje spremnosti nije uspjelo. Automatski ćemo pokušati ponovno."
@@ -98,9 +105,30 @@ class ReadinessSync:
                 self.attempt = now
                 wait = MIN_MANUAL
                 self.running = True
-                threading.Thread(target=self._run, name="readiness-sync", daemon=True).start()
+                self._worker = threading.Thread(target=self._run, name="readiness-sync", daemon=True)
+                self._worker.start()
             return dict(ok=True, snapshot=data, refreshing=self.running, message=self.error,
                         stale=bool(data and due), retryAfter=int(wait + .999))
+
+    def _drain_publication(self):
+        # Wait only for an already-entered local publication. Never hold the
+        # gate over authentication, source I/O or calculations.
+        with self._publication:
+            pass
+        with self.lock:
+            worker=self._worker
+        if worker is not None and worker.is_alive():
+            worker.join(timeout=1)
+        self._closed=True
+
+    async def close(self):
+        self.stopping.set()
+        if not self._closed:
+            # If a provider stalls, the old daemon may still finish later;
+            # it can no longer begin a local publication or another read.
+            if self._closing_task is None:
+                self._closing_task=asyncio.create_task(finish_local_thread(self._drain_publication))
+            await await_local_completion(self._closing_task)
 
     async def serve(self):
         try:
@@ -109,4 +137,4 @@ class ReadinessSync:
                     self.read()
                 await asyncio.sleep(60)
         finally:
-            self.stopping.set()
+            await self.close()

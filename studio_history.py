@@ -1,14 +1,15 @@
 """Bounded local UTC-hour rollups for the existing single-process diagnostics writer."""
 from bisect import bisect_left
 from datetime import datetime, timezone
-from math import ceil
+from math import ceil, isfinite
 import json
+import logging
 from threading import Lock
 from time import time
 
 BOUNDS = (1, 5, 10, 25, 50, 100, 200, 300, 500, 750, 1000, 2000, 5000, 10000)
 COUNTERS = {'source cache hit', 'source cache miss', 'source cooldown hit', 'source fetch',
-            'source 429', 'source stale fallback', 'health archive', 'health write lock', 'health sql', 'database backup', 'dashboard six sources complete',
+            'source 429', 'source stale fallback', 'health archive', 'health write lock', 'health sql', 'database backup', 'database backup companions', 'dashboard six sources complete',
             'dashboard incomplete', 'outbound HTTP'}
 SLOTS = 169
 
@@ -29,6 +30,32 @@ def combine(dest, src):
         for i, count in enumerate(row[4]):
             old[4][i] += count
     dest['slow'] = (dest['slow'] + src['slow'])[-32:]
+
+
+def read_bucket(path):
+    # This ring contains derived diagnostics only. A damaged slot must not take
+    # down the periodic writer or hide the intact hours in the local review.
+    # Filesystem errors still propagate so a temporary access problem isn't data loss.
+    try:
+        raw = json.loads(path.read_bytes())
+        hour = raw['hour']
+        if type(hour) is not int or type(raw['minutes']) is not int:
+            return None
+        for row in raw['metrics'].values():
+            if not isinstance(row,list) or len(row)!=5:
+                return None
+            count, errors, slow, peak, bins = row
+            if (any(type(n) is not int or n<0 for n in (count,errors,slow))
+                    or errors>count or slow>count or type(peak) not in (int,float)
+                    or not isfinite(peak) or peak<0 or not isinstance(bins,list)
+                    or len(bins)!=len(BOUNDS)+1 or any(type(n) is not int or n<0 for n in bins)
+                    or sum(bins)!=count):
+                return None
+        checked = empty(hour)
+        combine(checked, raw)
+        return checked
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
+        return None
 
 
 class HourlyHistory:
@@ -74,8 +101,10 @@ class HourlyHistory:
             try:
                 for hour in sorted(tuple(pending)):
                     path = directory/f'{hour % SLOTS:03}.json'
-                    prior = json.loads(path.read_bytes()) if path.exists() else empty(hour)
-                    if prior['hour'] != hour:
+                    prior = read_bucket(path) if path.exists() else empty(hour)
+                    if prior is None:
+                        logging.getLogger(__name__).warning('Rebuilding an unreadable local diagnostic hour.')
+                    if prior is None or prior['hour'] != hour:
                         prior = empty(hour)
                     combine(prior, pending[hour])
                     temp = path.with_suffix('.tmp')
@@ -94,8 +123,9 @@ def review(directory, hours, now=None):
     hour = int(time() if now is None else now)//3600
     total = empty(hour)
     minutes = 0
-    rows = sorted((json.loads(p.read_bytes()) for p in directory.glob('*.json')), key=lambda r:r['hour'])
-    for bucket in rows:
+    rows = [read_bucket(p) for p in directory.glob('*.json')]
+    unreadable = rows.count(None)
+    for bucket in sorted((r for r in rows if r is not None), key=lambda r:r['hour']):
         if hour-hours < bucket['hour'] <= hour:
             minutes += bucket['minutes'].bit_count()
             combine(total, bucket)
@@ -114,7 +144,7 @@ def review(directory, hours, now=None):
         denominator = metrics.get(b, {}).get('count', 0) + (first if inclusive else 0)
         return first / denominator if denominator else None
     return dict(hours=hours, startUTC=datetime.fromtimestamp((hour-hours+1)*3600, timezone.utc).isoformat(),
-                sampledMinutes=minutes, metrics=metrics, workerPeak=total['workerPeak'],
+                sampledMinutes=minutes, unreadableSlots=unreadable, metrics=metrics, workerPeak=total['workerPeak'],
                 source429PerFetch=ratio('source 429','source fetch'),
                 completeShare=ratio('dashboard six sources complete','dashboard incomplete',True),
                 cacheHitRate=ratio('source cache hit','source cache miss',True), recentSlow=total['slow'])

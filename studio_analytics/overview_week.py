@@ -294,7 +294,7 @@ def _totals(days, runs):
     observed = [d for d in days if d['activityCoverage'] != 'future']
     act_complete = all(d['activityCoverage'] == 'complete' for d in observed)
     km_complete = all(a['distanceMeters'] is not None for a in actual)
-    durations = [a['elapsedSeconds'] or a['durationSeconds'] for a in activities]
+    durations = [a['elapsedSeconds'] if a['elapsedSeconds'] is not None else a['durationSeconds'] for a in activities]
     known_seconds = [s for s in durations if s is not None]
     duration_complete = len(known_seconds) == len(durations)
     known_meters = [a['distanceMeters'] for a in actual if a['distanceMeters'] is not None]

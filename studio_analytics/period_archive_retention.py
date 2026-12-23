@@ -69,9 +69,19 @@ def stage_binding(directory,db,snapshot):
         else:
             with dst.open('xb') as f:
                 f.write(_binding(db,owner));f.flush();os.fsync(f.fileno())
+def checked_bound_scope(directory,db,snapshot):
+    """Verified immutable scope; distinguish invalid binding from read failure."""
+    pin=_pin(_get(Path(directory)/BIND,2048),db)
+    if pin['account']!=_owner(snapshot):raise ValueError('Different source owner')
+    return (pin['archive'],pin['account'])
+def bound_scope(directory,db,snapshot):
+    try:return checked_bound_scope(directory,db,snapshot)
+    except (OSError,ValueError,TypeError):return None
+def representation_scope(scope):
+    """Opaque VO2 representation tag from a verified database+account only."""
+    return hashlib.sha256(f'vo2-representation-v1:{scope[0]}:{scope[1]}'.encode()).hexdigest()
 def account_ok(directory,db,snapshot):
-    try:return _pin(_get(Path(directory)/BIND,2048),db)['account']==_owner(snapshot)
-    except (OSError,ValueError,TypeError):return False
+    return bound_scope(directory,db,snapshot) is not None
 def _capture_one(m,p,rows):
     # Only skip a conflicting *row*: it must not discard other genuine new days.
     with m._LOCK:

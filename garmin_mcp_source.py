@@ -104,6 +104,11 @@ class GarminMcp:
             raise SourceUnavailable from None
         if not isinstance(data, dict):
             raise SourceUnavailable
+        # A completed read may belong to a connection already retired by the
+        # shared MCP reconnect loop. Do not write its same-day values. The
+        # preceding error handling still honors a late upstream rate refusal.
+        if session is not self.session or not self.ratio_capability:
+            raise SourceUnavailable
         return data
 
     def read(self, tool, arguments):

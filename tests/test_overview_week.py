@@ -1,4 +1,5 @@
 """Isolated Overview end-to-end contracts. No real Garmin or Runna I/O."""
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -121,6 +122,47 @@ class WeekTests(unittest.TestCase):
         self.schedule(scheduled('a','🏃 Tempo'), scheduled('b','🏃 Tempo'), self.exact_report())
         self.activities(activity())
         self.assertEqual([p['link']['state'] for p in self.fetch()['days'][-1]['plans']], ['needsReview']*2)
+
+    def test_week_duration_keeps_measured_zero_and_falls_back_only_for_missing_elapsed(self):
+        app = FastAPI()
+        router = APIRouter(prefix='/api/analytics')
+        register_week(router, core)
+        app.include_router(router)
+        # Each past week has complete coverage and no overlapping activity IDs.
+        cases = [
+            ([(0, None)], 0, False),
+            ([(0, 60)], 0, False),
+            ([(None, 0)], 0, False),
+            ([(None, None)], None, True),
+            ([(None, 35)], 35, False),
+            ([(90, 85)], 90, False),
+            ([(0, None), (None, None)], 0, True),
+            ([(0, None), (None, 35), (70, 65)], 105, False),
+        ]
+        for n, (times, expected, partial) in enumerate(cases, 1):
+            start = D - (7*n) * DAY
+            with core.archive_connection() as db:
+                stamp = start.isoformat() + 'T09:00:00+01:00'
+                for k in range(7):
+                    day = str(start + k*DAY)
+                    db.execute('INSERT INTO analytics_activity_coverage VALUES (?,?,?)', (day, 1, stamp))
+                    db.execute('INSERT INTO overview_plan_coverage VALUES (?,?,?)', (day, stamp, 1))
+                for i, (elapsed, duration) in enumerate(times):
+                    ident = str(10*n + i)
+                    db.execute('INSERT INTO activities(activity_id,activity_date,name,sport,is_run,duration_seconds) '
+                               'VALUES (?,?,?,?,?,?)', (ident, str(start), 'Synthetic ride', 'cycling', 0, duration))
+                    db.execute('INSERT INTO analytics_activity_snapshots VALUES (?,?,?)',
+                               (ident, json.dumps(dict(date=stamp, elapsedSeconds=elapsed)), stamp))
+            with self.subTest(times=times):
+                with patch.object(core, 'iso_today', return_value=D), TestClient(app) as client:
+                    response = client.get('/api/analytics/overview-week', params={'start': str(start)})
+                self.assertEqual(response.status_code, 200)
+                week = response.json()
+                self.assertTrue(all(d['activityCoverage'] == 'complete' for d in week['days']))
+                self.assertCountEqual([(a['elapsedSeconds'], a['durationSeconds'])
+                                       for a in week['days'][0]['activities']], times)
+                self.assertEqual(week['totals']['seconds'], expected)
+                self.assertIs(week['totals']['partial'], partial)
 
     def test_calendar_has_exact_dates_and_seventh_future_day(self):
         self.seed()

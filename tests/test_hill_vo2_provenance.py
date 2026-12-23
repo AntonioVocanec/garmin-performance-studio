@@ -12,12 +12,15 @@ class MetricOutcome(unittest.TestCase):
     def fetch(self, response, at, previous=None, session="same"):
         def native(name,*args,**kwargs):
             if name=='get_hill_score':
-                return dict(userProfilePK='synthetic',hillScoreDTOList=[dict(calendarDate=str(self.day),overallScore=20)])
+                self.assertIs(kwargs.pop("_with_profile"),True)
+                return dict(userProfilePK='synthetic',hillScoreDTOList=[dict(calendarDate=str(self.day),overallScore=20)]),sha256(b"synthetic").hexdigest()
             if name=='get_max_metrics_range':
                 if isinstance(response,Exception): raise response
                 self.assertIs(kwargs.pop("_with_profile"),True)
                 return response,sha256(b"synthetic").hexdigest() if session=="same" else None
-            if name=='get_activities_by_date':return []
+            if name=='get_activities_by_date':
+                self.assertIs(kwargs.pop("_with_profile"),True)
+                return [],sha256(b"synthetic").hexdigest()
             self.fail(name)
         with patch('studio_analytics.hill_sync.time.time',return_value=at):
             return fetch_snapshot(native,self.day,previous,lambda:None,lambda *_:None)

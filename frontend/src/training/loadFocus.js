@@ -1,5 +1,6 @@
 import {plot,initPlots,choosePlotIndex} from './plots.js'
 import {analytics} from '../lib/analyticsApi'
+import {zagrebToday} from '../lib/api'
 import {esc,num} from './ui.js'
 import {daysThrough,focusBands,exerciseDays,trainingDays,validDay,confirmedFocusCue,GARMIN_RATIO_RANGE,classifyGarminRatio,HISTORY_PERIODS} from './loadFocusModel.js'
 import {addChronicBands} from './acuteChronicBand.js'
@@ -81,7 +82,7 @@ let ratioData, ratioRequest, ratioTimer, ratioNeedsRefresh=true, chosenAcute, ch
 const ratioVisible=()=>!document.hidden&&view==='training'&&validDay(day)&&host?.isConnected&&!host.closest('[hidden]')
 const ratioMessages={
   disabled:'Dohvat povijesti je isključen.',
-  offline:'Garmin trenutačno nije dostupan.',
+  offline:'Dohvat omjera trenutno nije dostupan.',
   contract_missing:'Trenutačna veza s Garminom ne podržava dohvat povijesti omjera.',
   archive_error:'Privatnu arhivu omjera trenutačno nije moguće pročitati ili spremiti.',
   rate_limited:'Garmin je privremeno ograničio dohvat. Možeš pokušati kasnije.',
@@ -94,17 +95,32 @@ function stopRatioPolling(){
   ratioRequest?.abort();ratioRequest=undefined
   ratioNeedsRefresh=true
 }
+const offlineRatio=prior=>({date:day,observations:prior?.date===day?prior.observations:[],
+  state:'offline',canStart:false,daily:prior?.date===day?prior.daily:false,
+  chronicObservations:prior?.date===day?prior.chronicObservations:[]})
 function checkRatioVisibility(){
   if(!ratioVisible()){stopRatioPolling();return}
+  if(!navigator.onLine){
+    stopRatioPolling()
+    if(ratioData?.state!=='offline'){ratioData=offlineRatio(ratioData);paint()}
+    return
+  }
   if((!ratioData||ratioNeedsRefresh)&&!ratioRequest)void readRatios(false)
   else if(ratioData?.state==='running'&&!ratioTimer&&!ratioRequest) scheduleRatio()
 }
 document.addEventListener('visibilitychange',checkRatioVisibility)
-function scheduleRatio(delay=4500){
-  if(ratioVisible())ratioTimer=setTimeout(()=>{ratioTimer=undefined;void readRatios(false)},delay)
+window.addEventListener('offline',checkRatioVisibility)
+window.addEventListener('online',checkRatioVisibility)
+window.addEventListener('focus',checkRatioVisibility)
+function scheduleRatio(delay=4500,dailyOnly=false){
+  const requested=day
+  if(ratioVisible()&&navigator.onLine)ratioTimer=setTimeout(()=>{
+    ratioTimer=undefined
+    if(requested===day&&(!dailyOnly||requested===zagrebToday()))void readRatios(false)
+  },delay)
 }
 async function readRatios(start){
-  if(!ratioVisible()||ratioRequest)return
+  if(!ratioVisible()||!navigator.onLine||ratioRequest)return
   const requested=day,controller=ratioRequest=new AbortController(),prior=ratioData
   ratioNeedsRefresh=false
   clearTimeout(ratioTimer);ratioTimer=undefined
@@ -113,10 +129,18 @@ async function readRatios(start){
     const reply=await analytics('/garmin-load-ratio-history?day='+encodeURIComponent(day),controller.signal,start?{}:undefined)
     if(controller.signal.aborted||requested!==day)return
     if(reply?.date!==day||!Array.isArray(reply.observations))throw Error('Invalid ratio archive')
-    ratioData=reply;poll=reply.state==='running'
+    // A transient archive error is not proof that confirmed dated readings
+    // have disappeared. Keep only the previous same-day projection and
+    // expose the error status; a successful empty reply still replaces it.
+    ratioData=reply.state==='archive_error'?{...reply,
+      observations:prior?.date===requested?prior.observations:[],
+      chronicObservations:prior?.date===requested?prior.chronicObservations:[],
+      daily:prior?.date===requested?prior.daily:reply.daily
+    }:reply
+    poll=reply.state==='running'
   }catch{
     if(controller.signal.aborted||requested!==day)return
-    ratioData={date:day,observations:ratioData?.observations??[],state:'offline',canStart:false,daily:prior?.daily,chronicObservations:prior?.chronicObservations}
+    ratioData=offlineRatio(prior)
   }finally{
     if(ratioRequest===controller)ratioRequest=undefined
   }
@@ -125,7 +149,8 @@ async function readRatios(start){
     ||JSON.stringify(prior?.chronicObservations)!==JSON.stringify(ratioData?.chronicObservations)
     ||JSON.stringify(prior?.observations)!==JSON.stringify(ratioData?.observations))paint()
   if(poll)scheduleRatio()
-  else if(ratioData?.daily)scheduleRatio(60_000)
+  else if(ratioData?.state==='archive_error'||ratioData?.state==='offline')scheduleRatio(60_000)
+  else if(ratioData?.daily&&day===zagrebToday())scheduleRatio(60_000,true)
 }
 
 function explainFocus(cue){

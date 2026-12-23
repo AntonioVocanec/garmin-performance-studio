@@ -90,9 +90,12 @@ class PassiveRetention(unittest.TestCase):
             self.assertFalse((target/r.BIND).exists())
     def test_source_hook_uses_existing_background_result_not_new_fetch(self):
         from studio_analytics.hill_sync import HillSync
-        import threading
-        s=HillSync.__new__(HillSync);s.core=SimpleNamespace(LOCAL_TZ=__import__('datetime').timezone.utc,ARCHIVE_PATH=self.db,iso_today=lambda:self.day)
-        s.path=self.dir/'native-hill.json';s.lock=threading.RLock();s.data=self.old;s.activity_recovery_enabled=False
+        core=SimpleNamespace(LOCAL_TZ=__import__('datetime').timezone.utc,ARCHIVE_PATH=self.db,iso_today=lambda:self.day)
+        # Construct the real service so its lifecycle/publication locks and
+        # stopping state match production. This fixture uses no source recovery.
+        with patch.dict('os.environ',{'GARMIN_ACTIVITY_COVERAGE_RECOVERY':'0'}):
+            s=HillSync(core)
+        s.path=self.dir/'native-hill.json';s.data=self.old
         with patch('studio_analytics.hill_sync.fetch_snapshot',return_value=self.new) as fetch,patch.object(r,'root',return_value=self.store):
             s._run()
         self.assertEqual(fetch.call_count,1);self.assertIsNone(s.error);self.assertFalse(s.running)
