@@ -3,7 +3,7 @@
 
 ## Odluke
 
-Status kandidata je lokalno provjeren. Osnovica je Git 434b3ecd i izdanje GPS-20261223-dot-final-02. Nalazi iz FINAL_REPORT_R2.md i GPS_REVIZIJA_PRILOZI_02.zip provjereni su na izdvojenoj radnoj kopiji. Privatni prilozi i stvarne vrijednosti mjerenja ostaju izvan Gita.
+Aktivirano GPS-20261223-r2-01, kod 1de4e61a. Osnovica je Git 434b3ecd i izdanje GPS-20261223-dot-final-02. Nalazi iz FINAL_REPORT_R2.md i GPS_REVIZIJA_PRILOZI_02.zip provjereni su na izdvojenoj radnoj kopiji. Privatni prilozi i stvarne vrijednosti mjerenja ostaju izvan Gita.
 
 ## Izmjene
 
@@ -23,6 +23,8 @@ Status kandidata je lokalno provjeren. Osnovica je Git 434b3ecd i izdanje GPS-20
 - Sintetički podaci i odvojene baze. Prošlo je 118 Python provjera zahvaćenih područja, 20 provjera izdavanja i 11 JS testova VO₂. Vite i svelte-check prošli su uz upozorenje Vitea o veličini paketa. Simuliran je puni dan s 256 termina, prethodno potrošenih 96, prelazak preko ponoći, restart i prekid.
 - Playwright bez automatskih ponavljanja. VO₂ 36/36 u dva prolaza kroz Chromium, Firefox i WebKit. Aktivnosti 15/15. Pregled i Laboratorij 85 prolaza i jedan preskok WebKit simulacije dodira koja traži Chromium CDP. Integrirani Chromium 48/48. Skupovi se preklapaju. Za WebKit simuliran je nepromijenjen odgovor s jednakom oznakom jer presretanje ne može proizvesti 304. Stvarni uvjetni odgovor provjeren je zasebno u API testu.
 - Prva pokretanja otkrila su dvostruko čitanje dovršene VO₂ povijesti, utrke pri promjeni datuma i prerano slanje tipke tijekom nastavka rada. Ispravci su provjereni ponovnim izvođenjem.
+
+- Produkcija nakon restarta. Na lokalnoj i Tailscale adresi provjereno je po 193 datoteka, OpenAPI i uvjetno čitanje VO₂ bez tijela odgovora (304). Brojilo aktivnosti zadržalo je 96 od 256. Jedna odobrena početna provjera VO₂ prošla je provjeru profila i završila statusom empty. Nema potvrđene točke za traženi datum. Obje adrese čuvaju prethodnu točku i prikazuju prazninu za provjereni dan.
 
 ## Otvoreno
 

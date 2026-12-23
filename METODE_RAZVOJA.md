@@ -73,7 +73,7 @@ GPS-20261223-dot-p1-02 i GPS-20261223-dot-final-02. Detalji svih 30 nalaza i pro
 
 ### 2026-12-23 | R2, sinkronizacija aktivnosti i VO₂
 
-Kandidat R2 provjeren lokalno. Detalji u REVIZIJA_R2.md i privatnom Wiki gps-revizija-r2.
+Aktivirano GPS-20261223-r2-01, kod 1de4e61a. Detalji u REVIZIJA_R2.md i privatnom Wiki gps-revizija-r2.
 
 - ActivitySync uzima lokalni dan spremljenog trčanja iz baze. Namjenska provjera dnevnog running VO₂ koristi potvrđeni profil, privatnu arhivu i odvojeni ograničeni red po datumu. Prazan odgovor ne popunjava graf starim mjerenjem. Otvoreni graf provjerava reviziju lokalne arhive svakih 30 s, bez poziva Garminu. Izvori u studio_analytics/activity_sync.py, hill_sync.py, vo2_dated_archive.py, server.py, app.py i frontend/src/vo2/localArchive.ts.
 - Arhiva aktivnosti ima do 256 zahtjeva po UTC danu. Razmak između početaka iznosi najmanje 337,5 s. Zadrži potrošnju i sljedeći termin kroz restart. Bez sustizanja propuštenih termina. Odgode izvora imaju prednost. Izvori u activity_sync.py i run_queue.py.
