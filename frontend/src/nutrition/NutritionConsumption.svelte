@@ -8,7 +8,8 @@
     oncreate: (items:{foodId:string;quantity:string}[])=>Promise<boolean>;
   } = $props();
   let selected = $state<string[]>([]);
-  const items = $derived(report.items.filter(item=>selected.includes(item.foodId))
+  const selectedIds = $derived(new Set(selected));
+  const items = $derived(report.items.filter(item=>selectedIds.has(item.foodId))
     .map(({foodId,quantity})=>({foodId,quantity})));
   const units = [{id:'g', label:'Grami', suffix:'g'}, {id:'ml', label:'Mililitri', suffix:'ml'}, {id:'piece', label:'Komadi', suffix:'kom'}];
   const groups = $derived(units.map(unit=>({...unit, items:report.items.filter(item=>item.unit===unit.id)})));
@@ -43,7 +44,7 @@
             <li>
               <label class="item">
                 <input type="checkbox" aria-label={item.name} bind:group={selected} value={item.foodId}
-                  disabled={busy||(selected.length>=100&&!selected.includes(item.foodId))}/>
+                  disabled={busy||(selected.length>=100&&!selectedIds.has(item.foodId))}/>
                 {@render itemInfo(item,group.suffix)}
               </label>
             </li>

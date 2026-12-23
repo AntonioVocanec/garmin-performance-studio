@@ -19,14 +19,13 @@
  let stock=$state<{bottle:Bottle;mode:'add'|'set'|'enable'}|null>(null), quantity=$state(''), busy=$state(false);
  let side=$state<'front'|'label'>('front'), original=$state(false), failed=$state(false);
  let frame=$state<HTMLDivElement>();
+ const searchable=$derived(bottles.map(({declaration:d})=>
+   normalizeSearchText([d.name,d.brand,...d.ingredients.map(item=>item.name)].join(' '))));
  const visible=$derived.by(()=>{
   const search=normalizeSearchText(query);
   if(!search)return bottles;
   const terms=search.split(' ');
-  return bottles.filter(({declaration:d})=>{
-   const text=normalizeSearchText([d.name,d.brand,...d.ingredients.map(item=>item.name)].join(' '));
-   return terms.every(term=>text.includes(term));
-  });
+  return bottles.filter((_,index)=>terms.every(term=>searchable[index].includes(term)));
  });
  function choose(next:typeof side,raw=false){
   side=next;original=raw;zoom=100;failed=false;

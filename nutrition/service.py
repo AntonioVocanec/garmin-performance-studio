@@ -424,7 +424,13 @@ class NutritionService:
         """, (food['id'], food['unit']))
         return prices[0] if prices else None
 
-    def recipe(self, db, recipe_id=None, version_id=None, *, include_prices=True):
+    def active_recipes(self, db):
+        # This cache includes absent prices and never outlives the list request.
+        prices = {}
+        return [self.recipe(db, recipe_id, price_cache=prices) for (recipe_id,) in
+                db.execute('SELECT id FROM nutrition_recipes WHERE archived=0 ORDER BY name')]
+
+    def recipe(self, db, recipe_id=None, version_id=None, *, include_prices=True, price_cache=None):
         v = one(db, 'SELECT v.*,r.name FROM nutrition_recipe_versions v JOIN nutrition_recipes r ON r.id=v.recipe_id WHERE '+('v.id=?' if version_id else 'r.id=?')+' ORDER BY v.version_number DESC LIMIT 1', (version_id or recipe_id,))
         data = json.loads(v['data_json'])
         if data.get('variantOf'):
@@ -445,7 +451,15 @@ class NutritionService:
             detail_parts.append(recipe_detail_nutrients(food, factor, micros))
             comparable_parts.append(scaled(comparable_snapshot(food), factor) if factor is not None else {k:None for k in KEYS})
             statuses.append(food.get('carbComparison', 'unavailable') if factor is not None else 'unavailable')
-            price = self.recipe_ingredient_price(db, food) if include_prices else None
+            price = None
+            if include_prices:
+                key = (food['id'], food['unit'])
+                if price_cache is not None and key in price_cache:
+                    price = price_cache[key]
+                else:
+                    price = self.recipe_ingredient_price(db, food)
+                    if price_cache is not None:
+                        price_cache[key] = price
             if price:
                 price_sources.append({'foodId':food['id'],'name':food['name'],'date':price['purchased_on']})
                 cost += decimal(price['cost'],10000)*Decimal(ingredient['quantity'])/decimal(price['quantity'])
@@ -1314,8 +1328,11 @@ class NutritionService:
         completed = {row['entry_date'] for row in rows(db, '''SELECT entry_date FROM nutrition_diary_days
                      WHERE entry_date BETWEEN ? AND ? AND complete=1''', bounds)}
         result = []
-        if intelligence:
-            versions = dict(db.execute('SELECT id,recipe_id FROM nutrition_recipe_versions'))
+        if intelligence and trend_details:
+            ids = {version for entry in fiber_rows if (version := fiber._ids(entry['nutrients'])[0])}
+            versions = dict(db.execute(
+                'SELECT id,recipe_id FROM nutrition_recipe_versions WHERE id IN (SELECT value FROM json_each(?))',
+                (json.dumps(sorted(ids)),))) if ids else {}
         for day, target in resolved.items():
             entries = snapshots.get(day, [])
             extra = supplement_macros(doses.get(day, []))

@@ -31,21 +31,9 @@ Potvrđena poboljšanja od 23. 12. 2026. u nastavku su aktivirana. Oznake izdanj
 | Ponovno otvaranje | Verzija skripte training-outbox.js određuje se po sadržaju. Skripta je uključena u izvanmrežnu navigaciju. | `vite.config.ts`. Nije ponovno preuzeta pri 32 testna učitavanja. `cache-01`, b496879f. |
 | Sva četiri modula | Server provjerava If-None-Match za / i /index.html. Aktualni ETag daje 304 bez tijela, promijenjeni HTML daje 200. | `app.py`, `tests/test_shell_revalidation.py`. Na obje adrese potvrđeno 21 805 na 0 bajtova tijela odgovora uz gzip. `repeat-02`, d42192c0. |
 
-### 2026-12-23 | I01 | Mrežni prekid nakon HTTP zaglavlja
+### 2026-12-23 | I01 i G03–G04
 
-- Problem: zahtjev je primio zaglavlja HTTP 200, ali je čitanje otvorenog tijela otkazano. Klijent je prijavljivao da je sadržaj neispravan; čak se i istek ograničenja predstavljao kao nevaljan JSON.
-- Uzrok i metoda: `frontend/src/lib/api.ts` sada pri obradi tijela razlikuje vlastito otkazivanje (`AbortError`), istek vremena (`TimeoutError`) i stvarno neispravan sadržaj. Metoda, ograničenja, pravo vlasnika na otkazivanje i broj slanja ostaju isti; nema ponavljanja nesigurnih upisa.
-- Prije: tri od tri ciljane regresije pale su iz očekivanog razloga. U Chromium testu stvarnog HTTP toka oba su otkazivanja (GET, POST) bila pogrešno prijavljena kao neispravan odgovor HTTP 200. Poslije: oba vraćaju `AbortError` u sva tri preglednika, uz po jedan zahtjev. Kontrole neispravnog JSON-a i HTTP 429 ostale su ispravne.
-- Dokaz: `tests/e2e/api-response-cancellation.spec.ts`, `tests/e2e/api-stream-abort.spec.ts` i postojeći testovi navigacije / dijeljenih zahtjeva; 42/42, Chromium/Firefox/WebKit. Vite build prošao; provjera tipova 0 grešaka i 0 upozorenja. Sintetički loopback, bez stvarnog Garmina, AI-a, korisničkih podataka ili upisa. To je poboljšanje ispravnosti, ne izmjereno ubrzanje.
-- Izdanje: GPS-20261223-perf-i01-01. Integracijska provjera prosla. Aktivno od 08:31:41 CET, bez restarta. Obje produkcijske adrese potvrdile 188/188 datoteka i nepromijenjen OpenAPI. Sluzbeni Wiki zapis potvrden; GitHub master 3766a8a4f16b6f93a4200b92114d0e840e500e8e potvrden ponovnim citanjem.
-
-### 2026-12-23 | G03 / G04 | Godišnja arhiva treninga: manje rada na glavnoj petlji
-
-- Problem: velik već JSON-kompatibilan odgovor prolazio je kroz FastAPI-jev ponovni rekurzivni obilazak nakon završetka sinkronog radnika, na glavnoj petlji ASGI-ja.
-- Metoda: `app.py:get_training_log` kodira isti objekt pomoću postojećeg `JSONResponse` u sinkronom radniku. Nema dodatnih procesa/dretvi. Čuvaju se sva polja, redoslijed, S/Š slova, nula i nepoznate vrijednosti, stara povijest, trenutačna kompresija i zaglavlje `private, no-store`. Baza i politika Garmina nisu promijenjene.
-- Na sintetičkom arhivu s 1.000 aktivnosti/500 dana, prije → poslije: bez kompresije medijan 44,069 → 22,871 ms (P95 46,842 → 23,394); uz gzip 45,647 → 24,124 ms (P95 46,858 → 24,932). Po 100 kontroliranih naizmjeničnih parova za svaki način. Svih 200 parova zadržalo je ista dekodirana tijela (272.167 B; gzip 11.225 B). To su vremena pojedinačne rute na lokalnom ASGI prijevozu, nisu ubrzanje otvaranja cijele aplikacije. U 100 odvojenih serija s četiri istodobna zahtjeva najveći zastoj mjerne petlje u medijanu 34,952 → 13,595 ms.
-- Izolirana zajednička provjera na roditelju prvog izdanja ciklusa: `tests/test_training_log_wire.py` i povezani testovi 61/61, bez preskakanja; isti cijeli generirani OpenAPI ugovor (176 putanja). Prethodni kod pada na novoj provjeri nepotrebnog obilaska. Probni kompozitni indeks nije prihvaćen: dobit oko 0,408 ms, rast baze za 28.672 B i sporiji upis.
-- Izdanje GPS-20261223-perf-g04-01 potvrđeno na obje adrese nakon restarta. Udaljeni master a9e957f2. Ponovljeno 61/61 testova backenda i 20/20 objave.
+Razlikuj prekid, istek i neispravan odgovor nakon primitka zaglavlja. Velike odgovore godišnje arhive pripremaj u radnoj dretvi uz očuvanje ugovora. [Dokazi i izdanja](METODE_RAZVOJA_I01_G04.md) i Wiki gps-metode-razvoja-i01-g04.
 
 ### 2026-12-23 | R3 | Pregled, Trening & Load, Prehrana, Laboratorij i PWA
 
@@ -71,6 +59,15 @@ Tijekom 30 minuta na početnom izdanju ovog nastavka odrađeno je 3.666 ciklusa.
 ### 2026-12-23 | Prehrana | Katalog i zalihe
 
 Aktivirano GPS-20261223-perf-nutrition-01. U nutrition/service.py grupiraj čitanje deklaracija i prometa uz očuvanje transakcije pozivatelja. nutrition/availability.py filtrira u SQL-u. tests/test_nutrition.py provjerava sadržaj i broj upita. Medijan 31 čitanja na sintetičkoj bazi u ms za 401 namirnicu 118,6 → 15,7, za 400 stavki zaliha 48,0 → 4,5. Detalji u gps-prehrana-brzina-20261223.
+
+### 2026-12-23 | Prehrana | Dnevnik, katalog, recepti i trendovi
+
+Testirano u kandidatu N2. Detalji u privatnom Wikiju gps-prehrana-brzina-20261223.
+
+- NutritionShell.svelte i vite.config.ts učitavaju prikaz kataloga tek na zahtjev. Materijale koje treba i dnevnik grupiraj u nutritionShared. Prekidaj samo zaostala čitanja izvora obroka pri promjeni izvora, zatvaranju ili uklanjanju obrasca. Test nutrition-source-abort.spec.ts pokriva tri GET zahtjeva i novo otvaranje u tri preglednika.
+- foodSearch.ts veže izvedene nazive i riječi uz objekt namirnice u WeakMap. Pri izmjeni naziva ili izvornog opisa obnovi unos. Poštuj postotke, marke i izvor opisa. Koristi se i kod prijedloga s fotografije. NutritionShell.svelte indeksira nedavne namirnice, SupplementStock.svelte pretraživi tekst, NutritionConsumption.svelte skup odabranih stavki.
+- nutrition/routes.py i service.py tijekom jednog popisa recepata ponovno koriste cijenu po namirnici i jedinici, uključujući nepoznatu cijenu. Trendovi dohvaćaju samo korištene verzije recepata. tests/test_nutrition.py provjerava granicu jednog čitanja.
+- Simulirani Chromium, 21 par, medijan prvog otvaranja 386 → 355 ms, preneseno 319396 → 304825 B uz jedan zahtjev više. Ponovno učitavanje 99 → 95 ms uz varijacije među serijama. Na 750 sintetičkih namirnica osam upita 38,66 → 6,73 ms. Kontrola 120 ciklusa bez JS pogrešaka. Pratiti rast memorije. Bez stvarnog telefona, privatnih podataka i vanjskog AI-ja.
 
 ## Provjere
 

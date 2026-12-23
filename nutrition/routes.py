@@ -222,7 +222,7 @@ def create_router(core):
         return run(lambda:service.lot_change(names[kind],idempotency_key,body.model_dump()))
 
     @router.get('/recipes', response_model=Response[list[m.RecipeResponse]])
-    def recipes(): return read(lambda db:[service.recipe(db,r['id']) for r in rows(db,'SELECT id FROM nutrition_recipes WHERE archived=0 ORDER BY name')])
+    def recipes(): return read(service.active_recipes)
 
     @router.post('/recipes/nutrition-preview', response_model=Response)
     def recipe_nutrition_preview(body: m.RecipeNutritionPreview):

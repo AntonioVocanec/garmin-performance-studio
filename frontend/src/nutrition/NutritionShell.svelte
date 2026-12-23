@@ -12,7 +12,6 @@
  import {dailyRevision,changedNutrition,dailyRead,forgetDaily,freshDaily,onRemoteNutritionChange} from '../lib/dailyNutritionCache';
  import {finishSourceRefresh} from '../lib/sourceRefresh';
  import {DashboardApiError, zagrebToday as receiptToday} from '../lib/api';
- import FoodCatalog from './FoodCatalog.svelte';
  import SupplementDialog from './SupplementDialog.svelte';
  import {recipeIcon} from './recipeIcons';
  import {nutritionApi as api,readProfile,readDiary,type prepareDiary,fmt,mealLabels,defaultMealEnabled,locationLabels,type Food,type Recipe,type Lot,type Entry,type Diary,type Profile,type ConsumptionReport,type Energy,type CookingPreview,type Nutrients,type BarcodeProduct,type FoodSearchDraft,type RecentFood,recipeMethodLabels,type AiRecipeBrief,type AiRecipeDraft,type AiSubstitutionOption,substitutionMinutes,substitutionSteps} from '../lib/nutritionApi';
@@ -202,7 +201,7 @@
  let mealPortions=$state<Lot[]>([]);
  let catalogueFailed=$state(false);
  let mealSourcesLoading=$state(false), profileReady=$state(false);
- let mealSourceRequest=0;
+ let mealSourceController:AbortController|undefined;
  let logSourceField=$state<HTMLSelectElement>();
  let logFoodSearch=$state<HTMLInputElement>();
  let logQuantityInput=$state<HTMLInputElement>();
@@ -289,9 +288,10 @@
  }
 
  const logFoodMatches=$derived(matchingFoods(foods,logQuery,logStock));
+ const foodsById=$derived(new Map(foods.map(food=>[food.id,food])));
  const recentChoices=$derived(recentFoods.flatMap(recent=>{
-   const food=foods.find(item=>item.id===recent.foodId&&item.unit===recent.unit);
-   return food?[{food,recent}]:[];
+   const food=foodsById.get(recent.foodId);
+   return food&&food.unit===recent.unit?[{food,recent}]:[];
  }).sort((a,b)=>(b.recent.meals[logMeal]??'').localeCompare(a.recent.meals[logMeal]??'')));
  const mealTabs=[{id:'recent',label:'Nedavne namirnice'},{id:'history',label:'Prethodni obroci'},{id:'recipes',label:'Recepti'}] as const;
  type MealTab=(typeof mealTabs)[number]['id'];
@@ -875,6 +875,7 @@
    input.addEventListener('change',changed);
    document.getElementById('refresh')?.addEventListener('click',refreshDashboard);
    return()=>{
+     mealSourceController?.abort();
      stopCapture();
      stopMealCapture();
      stopCacheListener();
@@ -941,15 +942,18 @@
  }
  async function loadMealSource(){
    pendingQuantityFood=null;
-   const request=++mealSourceRequest,kind=logKind,revision=contextRevision,day=date;
-   const current=()=>request===mealSourceRequest&&revision===contextRevision&&active&&isDailyView&&day===date;
+   mealSourceController?.abort();
+   mealSourceController=new AbortController();
+   const {signal}=mealSourceController;
+   const kind=logKind,revision=contextRevision,day=date;
+   const current=()=>!signal.aborted&&revision===contextRevision&&active&&isDailyView&&day===date;
    mealSourcesLoading=true;
    catalogueFailed=false;
    logError='';
    try{
      if(kind==='food'){
        logStock=null;
-       void api<RecentFood[]>(`/diary/recent-foods?date=${day}`).then(result=>{
+       void api<RecentFood[]>(`/diary/recent-foods?date=${day}`,'GET',undefined,signal).then(result=>{
          if(!current())return;
          recentFoods=result;
          const food=pendingQuantityFood;
@@ -958,16 +962,16 @@
            logQuantity=suggestedFoodQuantity(food);
          }
        }).catch(()=>{ /* The catalogue remains searchable without recent suggestions. */ });
-       void api<Lot[]>(`/inventory?asOf=${day}`).then(lots=>{
+       void api<Lot[]>(`/inventory?asOf=${day}`,'GET',undefined,signal).then(lots=>{
          if(current())logStock=stockByFood(lots);
        }).catch(()=>{ /* The catalogue remains searchable when stock is unavailable. */ });
-       const result=await api<Food[]>('/foods');
+       const result=await api<Food[]>('/foods','GET',undefined,signal);
        if(current())foods=result;
      }else if(kind==='recipe'){
-       const result=await api<Recipe[]>('/recipes');
+       const result=await api<Recipe[]>('/recipes','GET',undefined,signal);
        if(current())recipes=result;
      }else{
-       const result=await api<Lot[]>(`/prep/portions?asOf=${day}`);
+       const result=await api<Lot[]>(`/prep/portions?asOf=${day}`,'GET',undefined,signal);
        if(current())mealPortions=result;
      }
    }catch(e){
@@ -1035,6 +1039,8 @@
  }
  function mealClosed(){
    if(mealDialog.open)return;
+   mealSourceController?.abort();
+   mealSourcesLoading=false;
    savePhotoDraft(null);
    previousMealsOpen=false;
    repeatConfirmation=null;
@@ -1408,7 +1414,7 @@
      },
    });
  }
- function sourceName(id:string){return foods.find(f=>f.id===id)?.name??'Namirnica'}
+ function sourceName(id:string){return foodsById.get(id)?.name??'Namirnica'}
 
 </script>
 
@@ -1665,10 +1671,14 @@
  {/await}
  {:else if view==='catalog'}
  {#if !error}
- <FoodCatalog {foods} onreference={()=>load()} {loading} {busy} lots={inventoryLots} stockKnown={stockDate===receiptToday()}
+ {#await import('./FoodCatalog.svelte')}
+ <p role="status">Učitavam katalog…</p>
+ {:then catalog}
+ <catalog.default {foods} onreference={()=>load()} {loading} {busy} lots={inventoryLots} stockKnown={stockDate===receiptToday()}
    save={lotAction} retry={()=>physicalStockRetry?void refreshReturnedPhysicalStock(date):void load()} notice={catalogNotice} onreceive={openReceipt}
    onphoto={()=>{catalogNotice=null;foodEdit=null;photoFood=true}}
    onedit={food=>{catalogNotice=null;photoFood=false;foodEdit=food}}/>
+ {:catch}<p role="alert">Katalog nije dostupan. Ponovno učitaj stranicu.</p>{/await}
  {/if}
  {#if foodEdit||photoFood}
    <SupplementDialog title={photoFood?'Nova namirnica':'Uredi deklaraciju'} busy={savingDeclaration} close={()=>{foodEdit=null;photoFood=false}}>

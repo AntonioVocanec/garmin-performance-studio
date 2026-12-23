@@ -90,6 +90,17 @@ function savedSearchTerms(query:string){
     terms:withAliases(requested.rest).split(' ').filter(Boolean)};
 }
 
+// Keep derived text only while its catalogue object is alive. Edits can reuse that object.
+const searchLabels=new WeakMap<Food,{name:string;description:string;aliases:string[];words:string[]}>();
+function indexedLabels(food:Food,description:string){
+  const cached=searchLabels.get(food);
+  if(cached && cached.name===food.name && cached.description===description)return cached;
+  const aliases=[withAliases(food.name),description?withAliases(description):''];
+  const labels={name:food.name,description,aliases,words:aliases.flatMap(label=>label.split(' '))};
+  searchLabels.set(food,labels);
+  return labels;
+}
+
 export function matchingFoods(foods:Food[], query:string, stock:Map<string,number>|null=null){
   const original=savedSearchTerms(query);
   if(!original.terms.length&&!original.requested.values.size)return foods;
@@ -105,7 +116,7 @@ export function matchingFoods(foods:Food[], query:string, stock:Map<string,numbe
     }
     const labels=requested.values.size ? names.map(splitFoodPercentages) : null;
     if(labels&&!labels.some(label=>[...requested.values].every(value=>label.values.has(value))))return [];
-    const words=(labels ? labels.map(label=>label.rest) : names).flatMap(name=>withAliases(name).split(' '));
+    const words=labels ? labels.flatMap(label=>withAliases(label.rest).split(' ')) : indexedLabels(food,names[1]).words;
     let score=0;
     for(const term of terms){
       if(words.includes(term))score+=3;
@@ -125,8 +136,7 @@ export function matchingFoods(foods:Food[], query:string, stock:Map<string,numbe
 export function exactPhotoFood(foods: Food[], query: string): Food | undefined {
   const name = withAliases(query);
   if (!name) return undefined;
-  const matches = foods.filter(food => [food.name, food.nutritionData?.usda?.description ?? '']
-    .some(label => withAliases(label) === name));
+  const matches = foods.filter(food => indexedLabels(food,food.nutritionData?.usda?.description ?? '').aliases.includes(name));
   return matches.length === 1 && matches[0].unit === 'g' ? matches[0] : undefined;
 }
 

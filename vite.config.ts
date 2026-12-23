@@ -114,7 +114,7 @@ export default defineConfig({
           groups: [
             {
               name: "nutritionShared",
-              test: /[\\/]src[\\/](?:lib[\\/](?:foodSearch|energyBalance|fiber|nutritionTrends)|nutrition[\\/](?:foodIcons|recipeIcons|PhotoSourceActions|RecipeProgress))\.(?:ts|svelte)(?:\?|$)/,
+              test: /[\\/]src[\\/](?:lib[\\/](?:foodSearch|energyBalance|fiber|nutritionTrends)|nutrition[\\/](?:foodIcons|recipeIcons|PhotoSourceActions|RecipeProgress|MatvaretabellenCredit|SupplementDialog))\.(?:ts|svelte)(?:\?|$)/,
               includeDependenciesRecursively: false,
             },
             {

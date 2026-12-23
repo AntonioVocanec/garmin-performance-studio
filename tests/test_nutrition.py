@@ -818,6 +818,17 @@ class NutritionTests(unittest.TestCase):
         data={'foodId':self.food['id'],'quantity':quantity,'location':'pantry','cost':None,'receivedOn':received_on}
         return self.service.repo.operation('receipt',key,data,lambda db,op:self.service.receive(db,op,data))
 
+    def test_recipe_list_shares_prices_only_within_one_read(self):
+        self.service.save_recipe(Recipe(name='Another meal', portions='1', minutes=10,
+            ingredients=[{'foodId':self.food['id'], 'quantity':'25'}], steps=['Mix.']).model_dump())
+        with self.connection() as db, patch.object(self.service, 'recipe_ingredient_price',
+                wraps=self.service.recipe_ingredient_price) as lookup:
+            recipes = self.service.active_recipes(db)
+            self.assertEqual(lookup.call_count, 1)
+            self.assertEqual([r['cost'] for r in recipes], [None, None])
+            self.service.active_recipes(db)
+            self.assertEqual(lookup.call_count, 2)
+
     def test_bulk_catalogue_and_inventory_preserve_data_and_transaction(self):
         for i in range(6):
             self.service.save_food(Food(name=f'Sample {i}',source='Synthetic label',
