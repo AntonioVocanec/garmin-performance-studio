@@ -559,18 +559,18 @@ async def start_garmin_load_ratio_history(day: date, request: Request, response:
 
 
 @app.get("/api/analytics/training-log", tags=["analytics"])
-def get_training_log(day: date, request: Request, response: Response, calendarGoalStart: bool = False):
+def get_training_log(day: date, request: Request, calendarGoalStart: bool = False):
     from studio_analytics.chronic_snapshot import view as chronic_snapshot
     from studio_analytics.training_log import training_log
 
     if not 1900 <= day.year <= 2199:
         raise HTTPException(422, "Odaberi ispravan datum.")
-    response.headers["Cache-Control"] = "private, no-store"
     snapshot = getattr(getattr(request.app.state, "readiness", None), "data", None)
     with core.archive_connection() as db:
         db.execute("BEGIN")
         data = training_log(db, day, snapshot, calendar_goal_start=calendarGoalStart)
-    return {**data, **chronic_snapshot(day, core.iso_today())}
+    # The annual archive is already JSON-native; encode in this sync worker, not on the ASGI loop.
+    return JSONResponse({**data, **chronic_snapshot(day, core.iso_today())}, headers={"Cache-Control": "private, no-store"})
 
 
 @app.get("/api/activities/{activity_id}/archive", tags=["activities"])
