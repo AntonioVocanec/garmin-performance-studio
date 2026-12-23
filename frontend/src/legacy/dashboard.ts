@@ -2036,8 +2036,14 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
   let labFirstOnly=Boolean(initial.lab && !initial.response);
   let initialLabSettled=false;
   function revealInitialLab(){
-    if(initialLabSettled && initialGate && viewIsActive("lab") && document.getElementById("startup-status"))
-      window.dispatchEvent(new Event("dashboard:initial-ready"));
+    if(!initialLabSettled || !initialGate || !viewIsActive("lab") || !document.getElementById("startup-status"))return;
+    window.dispatchEvent(new Event("dashboard:initial-ready"));
+    // The usual daily read can now warm the shared cache without holding up Lab.
+    requestAnimationFrame(()=>{
+      if(labFirstOnly && viewIsActive("lab") && !document.hidden && navigator.onLine &&
+          bloodLabRetry.hidden && dateInput.value===initial.date)
+        void getDashboard(initial.date).catch(()=>{});
+    });
   }
   const load=async(forceRefresh=false, startup=null, recover=false)=>{
     const target=dateInput.value, view=shell.dataset.activeView;

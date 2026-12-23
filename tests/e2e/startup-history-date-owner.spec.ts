@@ -63,6 +63,7 @@ for(const fails of [false,true]) test('Back to direct Lab after an inactive arch
     if(fails)await page.locator('#blood-lab-retry').click();
     await expect(page.locator('#blood-lab-history')).toContainText('nema spremljenih nalaza');
     expect(reads).toBe(fails?2:1);
-    expect(dashboardDates).toEqual([]);
+    expect(dashboardDates.length).toBeLessThanOrEqual(fails ? 0 : 1);
+    for(const day of dashboardDates)expect(day).toBe(await page.locator('#date').inputValue());
   }finally{release();food()}
 });
