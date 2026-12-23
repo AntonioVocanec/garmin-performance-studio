@@ -16,13 +16,13 @@ if (clock.dateTime !== date) {
 const daily = document.documentElement.hasAttribute("data-daily-entry");
 const status = document.getElementById("startup-status")!;
 const controller = new AbortController();
-const response = daily ? null : getDashboard(date, false, controller.signal);
-if (!daily) status.dataset.waiting = "Čekamo odgovor poslužitelja za dnevni pregled.";
+const labEntry = !daily && ["#blood-labs", "#view-lab"].includes(location.hash);
+const response = daily || labEntry ? null : getDashboard(date, false, controller.signal);
+if (response) status.dataset.waiting = "Čekamo odgovor poslužitelja za dnevni pregled.";
 // The response may reject before the renderer is mounted.
 void response?.catch(() => {});
 // The Lab archive is independent of the selected date and its abort controller.
-const lab = ["#blood-labs", "#view-lab"].includes(location.hash)
-  ? getBloodLabReports() : undefined;
+const lab = labEntry ? getBloodLabReports() : undefined;
 void lab?.catch(() => {});
 const initial = { date, controller, response, linkedRun, lab };
 export type InitialDashboard = Omit<typeof initial, 'linkedRun' | 'lab'> & {linkedRun?: typeof linkedRun; lab?: typeof lab};

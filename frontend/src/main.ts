@@ -69,7 +69,10 @@ export function mountDashboard(initial: InitialDashboard, first: FirstView) {
     loading = true;
     let changed = false;
     const initialGate = !!document.getElementById('startup-status');
-    if (!opening.response || opening.date !== date.value) {
+    if (opening.lab && viewIsActive('lab') && !opening.response) {
+      // The archive has no selected-day dependency, including a date changed during import.
+      opening = {...opening, date:date.value};
+    } else if (!opening.response || opening.date !== date.value) {
       opening.controller.abort();
       const controller = new AbortController();
       opening = {date: date.value, controller, response: getDashboard(date.value, false, controller.signal)};

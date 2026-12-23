@@ -30,7 +30,13 @@ test('installed shell survives HTTP cache eviction and ignores an incomplete rel
  try{
    const page=await context.newPage();await page.goto(origin+'/#blood-labs');await expect(page.locator('.navigation-dock')).toBeVisible();await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>navigator.serviceWorker.controller!==null);
    const report=()=>page.evaluate(async()=>{const cache=await caches.open('garmin-performance-shell-v7');const urls=(await cache.keys()).map(x=>new URL(x.url).pathname);const text=await (await cache.match('/'))!.text();return {urls,release:new DOMParser().parseFromString(text,'text/html').querySelector('[name=qa-release]')?.getAttribute('content')}})
-   const {urls,release}=await report();expect(release).toBe('baseline');expect(urls.some(x=>x.startsWith('/assets/index-'))).toBe(true);expect(urls.some(x=>x.startsWith('/api/'))).toBe(false);
+   const {urls,release}=await report();expect(release).toBe('baseline');
+   // Vite can inline the entry. Every pinned JS and CSS file must survive HTTP cache eviction.
+   const pinned=(await page.locator('meta[name=gps-offline-assets]').getAttribute('content'))!.trim().split(/\s+/);
+   expect(pinned.some(url=>url.endsWith('.js'))).toBe(true);
+   expect(pinned.some(url=>url.endsWith('.css'))).toBe(true);
+   expect(urls).toEqual(expect.arrayContaining(pinned));
+   expect(urls.some(x=>x.startsWith('/api/'))).toBe(false);
    const cdp=await context.newCDPSession(page);await cdp.send('Network.clearBrowserCache');online=false;
    await page.reload({waitUntil:'domcontentloaded'});await expect(page.locator('.navigation-dock').getByRole('tab',{name:'Laboratorij'})).toBeVisible();
    online=true;mode='broken';

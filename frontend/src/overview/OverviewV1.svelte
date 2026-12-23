@@ -167,8 +167,10 @@
       if(trigger&&trigger!==document.activeElement&&!trigger.disabled)trigger.focus({preventScroll:true});
     };
     // A native dialog in a hidden dashboard panel still makes the destination inert.
+    const active=()=>document.querySelector<HTMLElement>('main.shell')?.dataset.activeView==='overview';
+    const updateTime=()=>{if(!document.hidden && active())nowStamp=currentMinute()};
     const leaveOverview=()=>{
-      if(document.querySelector<HTMLElement>('main.shell')?.dataset.activeView==='overview')return;
+      if(active()){updateTime();return}
       if(menu?.open)menu.close();
       week?.leaveView();
       editor?.leaveView();
@@ -182,17 +184,18 @@
     window.addEventListener('overview:jump',reveal);
     window.addEventListener('overview:more',more);
     window.addEventListener('overview:fold',foldBar);
-    const updateTime=()=>nowStamp=currentMinute();
+    window.addEventListener('dashboard:clock-minute',updateTime);
     document.addEventListener('visibilitychange',updateTime);
     window.addEventListener('pageshow',updateTime);
-    const timer=window.setInterval(updateTime,15000);
+    updateTime();
     const key=cards.find(k=>location.hash==='#'+catalog[k][2]);
     if(key)jump(key);
     return ()=>{
       document.removeEventListener('visibilitychange',updateTime);
       window.removeEventListener('pageshow',updateTime);
       window.removeEventListener('dashboard:navigation',leaveOverview);
-      clearInterval(timer);clearTimeout(dismiss);
+      window.removeEventListener('dashboard:clock-minute',updateTime);
+      clearTimeout(dismiss);
       document.removeEventListener('click',rememberTrigger,true);
       media.removeEventListener('change',resize);
       window.removeEventListener('overview:jump',reveal);

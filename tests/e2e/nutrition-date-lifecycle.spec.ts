@@ -15,12 +15,16 @@ for(const width of [390,1440])test('date lifecycle '+width,async({page,request})
  const input=page.locator('#date');
  await expect(input).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
  const today=await input.inputValue();
+ const selectDay=async(day:string)=>{
+   await input.fill(day);
+   await input.dispatchEvent('change');
+ };
  const name='QA '+crypto.randomUUID();
  const post=async(path:string,data:object)=>(await (await request.post('/api/nutrition'+path,{headers:{'Idempotency-Key':crypto.randomUUID()},data})).json()).data;
  const food=await post('/foods',{name,source:'Test',nutrients:{kcal:100}});
  await post('/inventory/receipts',{foodId:food.id,quantity:100,location:'pantry',receivedOn:'2025-01-01'});
  for(const date of ['2025-02-02',today,'2030-01-03']){
-   await input.fill('2025-02-01');await input.fill(date);
+   await selectDay('2025-02-01');await selectDay(date);
    await expect(page.getByRole('button',{name:'Dodaj unos · Ručak'})).toBeVisible();
    if(date<=today)await expect(page.getByRole('region',{name:'Kalorije po aktivnosti'})).toContainText('Trening '+date);
    else await expect(page.getByRole('region',{name:'Kalorije po aktivnosti'})).toHaveCount(0);
@@ -39,7 +43,7 @@ for(const width of [390,1440])test('date lifecycle '+width,async({page,request})
    await page.reload();
    await expect(page.getByRole('group',{name:'Datum dnevnika'}).locator('time')).toHaveAttribute('datetime',today);
    await expect(input).toHaveValue(today);
-   if(date!==today)await input.fill(date);
+   if(date!==today)await selectDay(date);
    await expect(input).toHaveValue(date);await item.click();
    await expect(editor.getByRole('textbox',{name:'Količina · g'})).toHaveValue('20');
    await editor.getByRole('button',{name:/Obriši/}).click();

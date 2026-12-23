@@ -174,6 +174,9 @@ export function getDashboard(date: string, force = false, signal?: AbortSignal, 
   const key = 'dashboard:' + date;
   return dailyRead(key, signal ?? new AbortController().signal, async shared => {
     const data = await requestJson<DashboardPayload>(`/api/dashboard?${query}`, {signal: shared});
+    if (!data?.normalized || typeof data.normalized !== 'object' || Array.isArray(data.normalized)) {
+      throw new DashboardApiError('Nedostaju podaci dnevnog pregleda. Pokušaj ponovno.');
+    }
     if (data.date !== date) throw new DashboardApiError('Datum odgovora ne odgovara odabranom danu.');
     return data;
   }, data => hasGarminSources(data) && !data.continuation && !data.continuationDeferred,
@@ -310,6 +313,11 @@ export async function analyzeBloodLabPdfs(files: readonly File[], signal?: Abort
 }
 
 // A generic successful envelope does not acknowledge the user's own report.
+export const labArchiveRevisionKey = 'gps:lab-archive-revision';
+function broadcastLabRevision() {
+  // Only an opaque revision crosses tabs, never filenames, IDs, dates or results.
+  try { localStorage.setItem(labArchiveRevisionKey, crypto.randomUUID()); } catch { /* explicit refresh still works */ }
+}
 function validLabReceipt(report: unknown, id: string): report is SavedBloodLabReport {
   return isRecord(report) && report.id === id && isRecord(report.analysis)
     && Array.isArray(report.analysis.results) && report.analysis.results.every(row =>
@@ -326,6 +334,7 @@ export async function saveBloodLabReport(analysis: BloodLabAnalysis, operationId
   });
   if (!validLabReceipt(receipt.report, operationId) || receipt.report.analysis.results.length !== analysis.results.length)
     throw new DashboardApiError("Odgovor nije potvrdio spremanje ovog nalaza. Provjerena polja su sačuvana za ponovni pokušaj.");
+  broadcastLabRevision();
   return receipt;
 }
 
@@ -340,11 +349,14 @@ export async function correctBloodLabResult(reportId: string, resultIndex: numbe
   });
   if (!validLabReceipt(receipt.report, reportId) || !receipt.report.analysis.results[resultIndex])
     throw new DashboardApiError("Odgovor nije potvrdio spremanje ove stavke nalaza. Provjeri stanje u arhivi.");
+  broadcastLabRevision();
   return receipt;
 }
 
-export function deleteBloodLabReport(id: string): Promise<{ ok: true }> {
-  return requestJson(`/api/lab-reports/${encodeURIComponent(id)}`, { method: "DELETE" });
+export async function deleteBloodLabReport(id: string): Promise<{ ok: true }> {
+  const receipt = await requestJson<{ok:true}>(`/api/lab-reports/${encodeURIComponent(id)}`, { method: "DELETE" });
+  broadcastLabRevision();
+  return receipt;
 }
 
 export interface ActivityRpeEntry {

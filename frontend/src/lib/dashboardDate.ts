@@ -46,6 +46,7 @@ export function watchDashboardDay(date: HTMLInputElement) {
   function schedule() {
     window.setTimeout(() => {
       check();
+      if (!document.hidden) window.dispatchEvent(new Event('dashboard:clock-minute'));
       schedule();
     }, 60_000 - Date.now() % 60_000);
   }

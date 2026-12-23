@@ -101,10 +101,13 @@ export function forgetDailyReads() { clear('*'); }
 export function forgetDaily(key: string) { clear(key); }
 
 export function changedNutrition(key: string, updatedDiary?: unknown) {
+  const target = key === 'diary:*' && updatedDiary ? 'diary:' + (updatedDiary as {date:string}).date : key;
+  const pendingRead = updatedDiary ? entries.get(target)?.flights?.get('normal') : undefined;
   clear(key);
   if (updatedDiary) {
-    const target = key === 'diary:*' ? 'diary:' + (updatedDiary as {date:string}).date : key;
     put(target, { value: updatedDiary, expires: Date.now() + 60_000 });
+    // The full write receipt replaces only this day's ordinary read, never a forced refresh.
+    pendingRead?.controller.abort();
   }
   try {
     localStorage.setItem(notification, JSON.stringify({ key, nonce: crypto.randomUUID() }));

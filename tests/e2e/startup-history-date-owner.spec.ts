@@ -1,8 +1,8 @@
 import {test, expect} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
-for (const primary of ['overview-today','blood-labs']) for(const fails of [false,true]) test('while the startup day is pending, Back from diary correctly '+(fails?'offers retry':'releases the gate')+' for '+primary,async({page})=>{
+for (const primary of ['overview-today','training-load']) for(const fails of [false,true]) test('while the startup day is pending, Back from diary correctly '+(fails?'offers retry':'releases the gate')+' for '+primary,async({page})=>{
   await mockDashboardApi(page);
-  await page.setViewportSize({width:primary==='blood-labs'?390:1366,height:840});
+  await page.setViewportSize({width:primary==='training-load'?390:1366,height:840});
   const latch=()=>{let open!:()=>void; const wait=new Promise<void>(r=>open=r);return {open,wait}};
   const old=latch(), replacement=latch(), food=latch(), oldSeen=latch(), nextSeen=latch(), foodSeen=latch();
   let count=0; const dates:string[]=[];
@@ -20,7 +20,7 @@ for (const primary of ['overview-today','blood-labs']) for(const fails of [false
     await page.goto('/?startup-return=1#nutrition-overview',{waitUntil:'commit'});await foodSeen.wait;
     await expect(page.locator('main.shell')).toHaveAttribute('data-active-view','nutrition');old.open();
     await page.goBack({waitUntil:'commit'});await nextSeen.wait;
-    await expect(page.locator('main.shell')).toHaveAttribute('data-active-view',primary==='blood-labs'?'lab':'overview');
+    await expect(page.locator('main.shell')).toHaveAttribute('data-active-view',primary==='training-load'?'performance':'overview');
     // Neither readiness nor failure from the now-inactive source may end the wait.
     await page.evaluate(()=>{window.dispatchEvent(new Event('nutrition:initial-ready'));window.dispatchEvent(new Event('nutrition:initial-error'))});
     await expect(page.locator('#startup-status')).toHaveCount(1);await expect(page.locator('#startup-status button')).toBeHidden();
@@ -30,4 +30,39 @@ for (const primary of ['overview-today','blood-labs']) for(const fails of [false
     await expect(page.locator('#startup-status')).toHaveCount(0,{timeout:8500});
     await expect(page.locator('#date')).toHaveValue(day);await page.locator('#dashboard-tab-performance').click();await expect(page.locator('#dashboard-tab-performance')).toHaveAttribute('aria-selected','true');
   }finally{old.open();replacement.open();food.open();}
+});
+
+// Lab has an independent gate. A completed archive must survive a temporary visit to Diary.
+for(const fails of [false,true]) test('Back to direct Lab after an inactive archive settles, failure='+fails,async({page})=>{
+  const {dashboardDates}=await mockDashboardApi(page);
+  let release!:()=>void, food!:()=>void, reads=0;
+  const archive=new Promise<void>(r=>release=r), diary=new Promise<void>(r=>food=r);
+  await page.route('**/api/lab-reports',async route=>{
+    if(++reads===1){
+      await archive;
+      if(fails)return route.fulfill({status:503,json:{ok:false}});
+    }
+    await route.fallback();
+  });
+  await page.route(/\/api\/nutrition\/diary\?/,async route=>{await diary;await route.fallback()});
+  try {
+    await page.goto('/?startup-return=1#blood-labs');
+    await expect.poll(()=>reads).toBe(1);
+    await expect(page.locator('#blood-lab-availability')).toContainText('Učitavam nalaze');
+    await expect(page.locator('main.shell')).toHaveAttribute('data-active-view','lab');
+    // Use the app's same-document history path. WebKit cancels pending requests on page.goto.
+    await page.locator('#dashboard-tab-nutrition').evaluate((tab: HTMLElement)=>tab.click());
+    await expect(page.locator('main.shell')).toHaveAttribute('data-active-view','nutrition');
+    release();
+    if(fails)await expect(page.locator('#blood-lab-retry')).toHaveJSProperty('hidden',false);
+    else await expect(page.locator('#blood-lab-history')).toContainText('nema spremljenih nalaza');
+    await expect(page.locator('#startup-status')).toHaveCount(1);
+    await page.goBack({waitUntil:'commit'});
+    await expect(page.locator('main.shell')).toHaveAttribute('data-active-view','lab');
+    await expect(page.locator('#startup-status')).toHaveCount(0);
+    if(fails)await page.locator('#blood-lab-retry').click();
+    await expect(page.locator('#blood-lab-history')).toContainText('nema spremljenih nalaza');
+    expect(reads).toBe(fails?2:1);
+    expect(dashboardDates).toEqual([]);
+  }finally{release();food()}
 });

@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 import asyncio
 import logging
+from itertools import count
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -24,12 +25,19 @@ from weather_forecast import ForecastUnavailable, forecast
 
 logger = logging.getLogger("garmin-dashboard.backups")
 _lab_ai_status_lock = threading.Lock()
+_lab_ai_request_ids = count(1)
+_lab_ai_visible_request = 0
 _lab_ai_last_status: dict[str, object] = {"state": "not_checked", "checkedAt": None, "message": None}
 
 
-def _record_lab_ai_status(state: str, message: str | None = None) -> None:
+def _record_lab_ai_status(request_id: int, state: str, message: str | None = None) -> None:
+    global _lab_ai_visible_request
     checked_at = core.datetime.now(core.LOCAL_TZ).isoformat(timespec="seconds")
     with _lab_ai_status_lock:
+        # A previous completion cannot clear the current request's busy/error status.
+        if request_id < _lab_ai_visible_request:
+            return
+        _lab_ai_visible_request = request_id
         _lab_ai_last_status.update({"state": state, "checkedAt": checked_at, "message": message})
 
 
@@ -367,19 +375,25 @@ async def analyze_blood_lab_report(
         documents = core.decode_blood_lab_upload(content_type, body)
     except core.LabUploadError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+    # A disconnected/cancelled request can outlive its coroutine in the worker.
+    # Let that worker finish its own status; it never writes a report on its own.
+    return await asyncio.to_thread(_analyze_lab_documents, documents, next(_lab_ai_request_ids))
+
+
+def _analyze_lab_documents(documents: list[bytes], request_id: int) -> dict[str, object]:
     try:
-        _record_lab_ai_status("checking", "Analiza je u tijeku.")
-        analysis = await asyncio.to_thread(core.analyze_blood_lab_pdfs, documents)
+        _record_lab_ai_status(request_id, "checking", "Analiza je u tijeku.")
+        analysis = core.analyze_blood_lab_pdfs(documents)
         validated = BloodLabAnalysis.model_validate(analysis)
-        _record_lab_ai_status("success", "Zadnja analiza uspješno je dovršena.")
+        _record_lab_ai_status(request_id, "success", "Zadnja analiza uspješno je dovršena.")
         return {"ok": True, "analysis": validated.model_dump(mode="json", by_alias=True, exclude_unset=True), "model": core.OPENAI_LAB_MODEL}
     except core.LabAnalysisError as exc:
         message = str(exc)
         state = "quota" if "kredita" in message.lower() or "kvote" in message.lower() or "limit potrošnje" in message.lower() else "access_error" if "ključ" in message.lower() or "pristup" in message.lower() else "request_error"
-        _record_lab_ai_status(state, message)
+        _record_lab_ai_status(request_id, state, message)
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
-        _record_lab_ai_status("invalid_response", "AI odgovor nije valjan. PDF nije spremljen.")
+        _record_lab_ai_status(request_id, "invalid_response", "AI odgovor nije valjan. PDF nije spremljen.")
         logger.error("Blood lab AI response could not be validated")
         raise HTTPException(status_code=502, detail="AI odgovor nije valjan. PDF nije spremljen.") from exc
 

@@ -60,16 +60,20 @@ async function saveShell(cache, response, sequence) {
   }
   const paths = tag ? [...new Set(tag[1].split(/\s+/))] : Object.keys(expected);
   if (!paths.length || paths.length > 64 || !paths.every(p => /^\/assets\/[A-Za-z0-9._-]+\.(?:css|js)$/.test(p))) return false;
-  await Promise.all(paths.map(async path => {
+  // Hold new public responses until every required asset passed validation. A broken
+  // manifest must not leave the successful subset behind for every failed release.
+  const pending = new AbortController();
+  const additions = await Promise.all(paths.map(async path => {
     const old = await cache.match(path);
     if (old && (!expected || await sha256(await old.arrayBuffer()) === expected[path])) return;
-    const asset = await fetch(new Request(path, {mode:"same-origin",redirect:"error"}));
+    const asset = await fetch(new Request(path, {mode:"same-origin",redirect:"error",signal:pending.signal}));
     if (!asset.ok || asset.type!=="basic" || !/javascript|text\/css/i.test(asset.headers.get("content-type") || ""))
       throw new Error("Required navigation asset unavailable.");
     if (expected && await sha256(await asset.clone().arrayBuffer()) !== expected[path])
       throw new Error("Old navigation asset content mismatch.");
-    await cache.put(path, asset);
-  }));
+    return {path, asset};
+  })).catch(error => { pending.abort(); throw error; });
+  await Promise.all(additions.filter(Boolean).map(({path, asset}) => cache.put(path, asset)));
   // Only fully prepared navigations compete. A later offline/failed tab must
   // not veto a previous success; an older success must not overwrite a newer one.
   const commit = shellCommit.then(async () => {

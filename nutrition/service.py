@@ -1,6 +1,6 @@
 import json
 import unicodedata
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_DOWN
 from .engine import KEYS, LABEL_KEYS, rescale_snapshot, decimal, fixed, nutrition_factor, quantity_units, scaled, text, total
@@ -1097,14 +1097,23 @@ class NutritionService:
     def diary_completion_summary(self, db, day, garmin=None):
         monday = day - timedelta(days=day.weekday())
         start = date.fromordinal(max(1, day.toordinal() - 27))
-        completed = {item['entry_date'] for item in rows(db, """
-            SELECT entry_date FROM nutrition_diary_days WHERE complete=1 AND entry_date<=?
-        """, (day.isoformat(),))}
-        streak = 0
-        for ordinal in range(day.toordinal(), 0, -1):
-            if date.fromordinal(ordinal).isoformat() not in completed:
-                break
-            streak += 1
+        # Only the selected week and its backwards streak are used in this summary.
+        # Walk the existing date index; a gap before Monday ends the scan.
+        completed = set()
+        monday_text = monday.isoformat()
+        next_day = day.toordinal()
+        wanted = day.isoformat()
+        with closing(db.execute("""SELECT entry_date FROM nutrition_diary_days
+                WHERE complete=1 AND entry_date<=? ORDER BY entry_date DESC""", (wanted,))) as cur:
+            for (day_text,) in cur:
+                if day_text >= monday_text:
+                    completed.add(day_text)
+                if day_text == wanted:
+                    next_day -= 1
+                    wanted = date.fromordinal(next_day).isoformat() if next_day else ''
+                elif day_text < wanted and day_text < monday_text:
+                    break
+        streak = day.toordinal() - next_day
         week = []
         for offset in range(7):
             current = monday + timedelta(days=offset)

@@ -30,7 +30,10 @@ const paths={
 }
 export const icon=(name,size=18)=>`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${name==='dots'?3:1.75}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]||paths.info}"/></svg>`
 export const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
-export const num=(n,d=0)=>Number.isFinite(n)?n.toLocaleString('hr-HR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—'
+// These three precisions are reused in Training tables, chart labels and summaries.
+const fixedNumbers=[0,1,2].map(d=>new Intl.NumberFormat('hr-HR',{minimumFractionDigits:d,maximumFractionDigits:d}))
+export const num=(n,d=0)=>!Number.isFinite(n)?'—':fixedNumbers[d]?.format(n)
+  ?? n.toLocaleString('hr-HR',{minimumFractionDigits:d,maximumFractionDigits:d})
 // A measured distance must remain distinguishable from a confirmed rest day.
 export const kmNumber=(km,digits=1)=>km>0&&km<0.005?'<0,01':num(km,km>0&&km<0.05?2:digits)
 export const signed=(n,d=1,unit=' %')=>Number.isFinite(n)?(n>0?'+':'')+num(n,d)+unit:'—'

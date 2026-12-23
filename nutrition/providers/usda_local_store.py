@@ -121,9 +121,15 @@ def search(conn, term, limit=60, *, data_types=None, accept_label=None, accept_r
             return []
         expr+=' AND kind : ('+' OR '.join(kinds)+')'
     if accept_label is None and accept_record is None:
-        ids=conn.execute('SELECT rowid FROM foods_fts WHERE foods_fts MATCH ? ORDER BY rank LIMIT ?',
-                         (expr,min(100,limit))).fetchall()
-        return [get_food(conn,row[0]) for row in ids]
+        # Keep FTS rank/limit and immutable generation; fetch declarations in the same cursor.
+        # LEFT JOIN preserves get_food's None for an orphaned FTS identity.
+        cur=conn.execute("""SELECT f.fdc_id, f.release, f.detail FROM foods_fts LEFT JOIN foods AS f
+            ON f.fdc_id=foods_fts.rowid WHERE foods_fts MATCH ? ORDER BY rank LIMIT ?""",
+            (expr,min(100,limit)))
+        try:
+            return [_decode(row) if row[0] is not None else None for row in cur]
+        finally:
+            cur.close()
     # The limit is a result limit, not a limit on mostly unrelated text hits.
     # Stream ranked identities/labels; inflate a declaration only for a candidate
     # passing the subject check. Never load a full Branded result set into memory.

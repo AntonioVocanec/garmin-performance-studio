@@ -114,7 +114,7 @@ const tools = {
 const nativeLinkGesture = e => e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey
 const compact = matchMedia('(max-width:1040px)')
 let current='training-load', initialized=false, ctx, request, week=0, page=0, activeId
-let activeView, nav, weekRequest
+let activeView, nav, weekRequest, archiveListDirty=false
 const usesLog = () => activeView==='performance' &&
   ['training-load','performance-plan','activity-details','training-trends','load-focus'].includes(current)
 
@@ -312,6 +312,7 @@ function navigate({detail:{view,hash}}){
     else a.removeAttribute('aria-current')
   }
   loadFocusPanel.checkRatioVisibility()
+  if(current==='activity-details' && archiveListDirty && ctx?.date===$('date').value)list()
   if(usesLog() && (entering || !ctx || ctx.payload!==dashboardSnapshot))update(dashboardSnapshot)
   repaint()
 }
@@ -342,6 +343,7 @@ function agenda(){
 }
 function list(locate=false){
   if(!ctx)return
+  archiveListDirty=false
   const host=$('ps-archive')
   const available=ctx.archiveRows.length>0
   $('activity-details').classList.toggle('has-log',available)
@@ -349,8 +351,8 @@ function list(locate=false){
   if(!available)return
   const text=host.querySelector('input').value.toLocaleLowerCase('hr').trim()
   const kind=host.querySelector('select').value
-  const items=ctx.archiveRows.filter(a=>(!kind||kind===archiveActivityKind(a))&&
-    [a.name,a.type,a.date,fmt(a.date)].join(' ').toLocaleLowerCase('hr').includes(text))
+  const items=!kind&&!text?ctx.archiveRows:ctx.archiveRows.filter(a=>(!kind||kind===archiveActivityKind(a))&&
+    (!text||[a.name,a.type,a.date,fmt(a.date)].join(' ').toLocaleLowerCase('hr').includes(text)))
   if(locate){
     const row=items.findIndex(a=>String(a.id)===String(activeId))
     if(row>=0)page=Math.floor(row/12)
@@ -447,6 +449,7 @@ async function openWeek(offset,planKey){
 }
 
 function resetLog(failed=false){
+  archiveListDirty=false
   ctx=null
   renderSummaryGoals(null,$('date').value,failed?'error':'loading')
   $('activity-details').classList.remove('has-log')
@@ -528,7 +531,9 @@ async function update(payload){
     renderSummaryGoals(ctx,payload.date,'ready')
     if(week)void openWeek(week)
     else agenda()
-    list()
+    // Keep source revalidation intact; the archive list is only needed in its own tool.
+    archiveListDirty=true
+    if(current==='activity-details')list()
     enhance(ctx)
     window.dispatchEvent(new CustomEvent('training:timeline-archive',{detail:{day:payload.date,log}}))
     coverageStatus(null)

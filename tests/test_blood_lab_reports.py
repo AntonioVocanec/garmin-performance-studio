@@ -228,6 +228,86 @@ class BloodLabReportTests(unittest.TestCase):
             with self.assertRaisesRegex(core.LabUploadError, "30 MB"):
                 core.validate_blood_lab_pdfs([pdf, pdf])
 
+    def test_interrupted_upload_never_starts_analysis_or_changes_archive(self):
+        from starlette.requests import ClientDisconnect
+        prior = core.save_blood_lab_report(SAMPLE_ANALYSIS)
+        chunks = iter([{"type": "http.request", "body": b"%PDF-1.7 partial", "more_body": True},
+                       {"type": "http.disconnect"}])
+        async def receive():
+            return next(chunks)
+        request = Request({"type": "http", "headers": [(b"content-type", b"application/pdf")]}, receive)
+        with patch.object(core, "OPENAI_API_KEY", "synthetic"), patch.object(core, "analyze_blood_lab_pdfs") as analyze:
+            with self.assertRaises(ClientDisconnect):
+                asyncio.run(analyze_blood_lab_report(request, "true"))
+            analyze.assert_not_called()
+        self.assertEqual(core.read_blood_lab_reports(), [prior])
+
+    def test_cancelled_request_does_not_leave_finished_analysis_permanently_checking(self):
+        import threading
+        import app
+        started, release = threading.Event(), threading.Event()
+        async def receive():
+            return {"type": "http.request", "body": b"%PDF-1.7 synthetic", "more_body": False}
+        def analyze(documents):
+            self.assertEqual(len(documents), 1)
+            started.set()
+            if not release.wait(5):
+                raise AssertionError("Synthetic gate was not released")
+            return SAMPLE_ANALYSIS
+        async def interrupt():
+            task = asyncio.create_task(analyze_blood_lab_report(Request(
+                {"type": "http", "headers": [(b"content-type", b"application/pdf")]}, receive), "true"))
+            try:
+                self.assertTrue(await asyncio.to_thread(started.wait, 5))
+                self.assertEqual(app._read_lab_ai_status()["state"], "checking")
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+            finally:
+                release.set()
+        prior = core.save_blood_lab_report(SAMPLE_ANALYSIS)
+        with patch.object(core, "OPENAI_API_KEY", "synthetic"), patch.object(core, "analyze_blood_lab_pdfs", side_effect=analyze) as analyzer, patch.object(app, "_lab_ai_last_status", {}):
+            asyncio.run(interrupt())  # waits for the executor to shut down before checking its final state
+            self.assertEqual(app._read_lab_ai_status()["state"], "success")
+            self.assertEqual(analyzer.call_count, 1)
+        self.assertEqual(core.read_blood_lab_reports(), [prior])
+
+    def test_older_completion_cannot_replace_newer_in_progress_status(self):
+        import app
+        import threading
+        first, second = b"%PDF-1.7 first", b"%PDF-1.7 second"
+        entered = {pdf: threading.Event() for pdf in (first, second)}
+        gates = {pdf: threading.Event() for pdf in (first, second)}
+        def analyze(documents):
+            pdf = bytes(documents[0])
+            entered[pdf].set()
+            if not gates[pdf].wait(5):
+                raise AssertionError("Synthetic gate was not released")
+            return SAMPLE_ANALYSIS
+        def submit(pdf):
+            async def receive():
+                return {"type": "http.request", "body": pdf, "more_body": False}
+            return asyncio.create_task(analyze_blood_lab_report(Request(
+                {"type": "http", "headers": [(b"content-type", b"application/pdf")]}, receive), "true"))
+        async def overlap():
+            a = submit(first)
+            try:
+                self.assertTrue(await asyncio.to_thread(entered[first].wait, 5))
+                b = submit(second)
+                self.assertTrue(await asyncio.to_thread(entered[second].wait, 5))
+                gates[first].set()
+                self.assertTrue((await a)["ok"])
+                self.assertEqual(app._read_lab_ai_status()["state"], "checking")
+                gates[second].set()
+                self.assertTrue((await b)["ok"])
+                self.assertEqual(app._read_lab_ai_status()["state"], "success")
+            finally:
+                for gate in gates.values():
+                    gate.set()
+        with patch.object(core, "OPENAI_API_KEY", "synthetic"), patch.object(core, "analyze_blood_lab_pdfs", side_effect=analyze), patch.object(app, "_lab_ai_last_status", {}):
+            asyncio.run(overlap())
+        self.assertEqual(core.read_blood_lab_reports(), [])
+
     def test_batch_endpoint_and_old_archives_remain_compatible(self) -> None:
         body = json.dumps({"files": [{"data": base64.b64encode(b"%PDF-1.7 test").decode()}]}).encode()
         async def receive():

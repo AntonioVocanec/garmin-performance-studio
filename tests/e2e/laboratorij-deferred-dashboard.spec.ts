@@ -21,8 +21,10 @@ for(const width of [390,1366])test('Visible focused Lab save during deferred das
     for(const ev of ['pointerdown','pointerup','click','dashboard:content-updated'])window.addEventListener(ev,(e:any)=>trace.push({event:e.type,target:e.target.id||e.target.tagName,t:Math.round(performance.now()),top:document.getElementById('app-content')?.scrollTop}),true);
   });
   try{
-    await page.goto('/#blood-labs');
+    // Start the day read on its owning tab; a direct Lab entry intentionally skips it.
+    await page.goto('/#overview-today');
     await expect.poll(()=>outstanding).toBe(true);
+    await page.locator('#dashboard-tab-lab').click();
     await page.locator('#blood-lab-file').setInputFiles({name:'QA.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 synthetic')});
     await page.locator('#blood-lab-consent').check();
     await page.locator('#blood-lab-analyze').click();

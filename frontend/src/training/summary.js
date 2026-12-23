@@ -287,6 +287,8 @@ export function renderSummary(root, ctx) {
       ])
       return
     }
+    // Re-selecting the active dataset/period must not rebuild the chart or collapse its table.
+    if (button.getAttribute('aria-pressed')==='true') return
     if (button.dataset.psSeries) state.mode = state.modes.find(v => v.key === button.dataset.psSeries)
     else if (button.dataset.psDuration) state.count = Number(button.dataset.psDuration)
     else return
