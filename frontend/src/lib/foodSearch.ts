@@ -34,7 +34,7 @@ function oneEditApart(term:string, word:string){
 
 // Percentages in a saved name/declaration identify a product. Keep exact values and
 // closed ranges separate; splitting the digits made 0.1% interchangeable with 1.0%.
-function splitFoodPercentages(value:string) {
+function splitFoodPercentages(value:string, sequence?:string[]) {
   const values=new Set<string>();
   const numberKey=(number:string)=>{
     const [whole,fraction='']=number.replace(',','.').split('.');
@@ -44,7 +44,9 @@ function splitFoodPercentages(value:string) {
   const rest=value.replace(/(?<![\d.,])(?:(<=|>=|[<>≤≥]|\bless\s+than|\bmore\s+than|\bat\s+least|\bat\s+most)\s*)?(\d+(?:[.,]\d+)?)(?:\s*[-\u2013\u2014]\s*(\d+(?:[.,]\d+)?))?\s*(?:vol\s*-\s*)?%/gi,(_,op:string|undefined,lo:string,hi?:string)=>{
     const symbols:Record<string,string>={'≤':'<=','≥':'>=','less than':'<','more than':'>','at least':'>=','at most':'<='};
     const qualifier=(op??'').toLowerCase().replace(/\s+/g,' ');
-    values.add((symbols[qualifier]??qualifier)+numberKey(lo)+(hi===undefined?'':'..'+numberKey(hi)));
+    const claim=(symbols[qualifier]??qualifier)+numberKey(lo)+(hi===undefined?'':'..'+numberKey(hi));
+    values.add(claim);
+    sequence?.push(claim);
     return ' ';
   });
   return {rest,values};
@@ -115,7 +117,7 @@ export function matchingFoods(foods:Food[], query:string, stock:Map<string,numbe
       if(ingredients.some(q=>declarations.some(d=>d.key===q.key && d.want!==q.want)
           && !declarations.some(d=>d.key===q.key && d.want===q.want)))return [];
     }
-    const labels=requested.values.size ? names.map(splitFoodPercentages) : null;
+    const labels=requested.values.size ? names.map(label=>splitFoodPercentages(label)) : null;
     if(labels&&!labels.some(label=>[...requested.values].every(value=>label.values.has(value))))return [];
     const words=labels ? labels.flatMap(label=>withAliases(label.rest).split(' ')) : indexedLabels(food,names[1]).words;
     let score=0;
@@ -137,7 +139,22 @@ export function matchingFoods(foods:Food[], query:string, stock:Map<string,numbe
 export function exactPhotoFood(foods: Food[], query: string): Food | undefined {
   const name = withAliases(query);
   if (!name) return undefined;
-  const matches = foods.filter(food => indexedLabels(food,food.nutritionData?.usda?.description ?? '').aliases.includes(name));
+  // A photo proposal may select and log a saved declaration. Punctuation-insensitive
+  // names alone would confuse 1–5% with 1.5%, or '<1%' with '1%'.
+  const claims:string[]=[];
+  if(query.includes('%'))splitFoodPercentages(query,claims);
+  const matches=foods.filter(food=>{
+    const description=food.nutritionData?.usda?.description??'';
+    const {aliases}=indexedLabels(food,description);
+    return aliases.some((alias,i)=>{
+      if(alias!==name)return false;
+      const label=i===0?food.name:description;
+      if(!label.includes('%')&&!query.includes('%'))return true;
+      const found:string[]=[];
+      splitFoodPercentages(label,found);
+      return found.length===claims.length && found.every((value,index)=>value===claims[index]);
+    });
+  });
   return matches.length === 1 && matches[0].unit === 'g' ? matches[0] : undefined;
 }
 

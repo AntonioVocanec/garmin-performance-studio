@@ -189,6 +189,20 @@ class FullArchiveTests(unittest.TestCase):
                     self.assertEqual(self.batch.status()['state'],'held')
                     self.assertEqual(self.batch.control('resume')['state'],'held')
                     self.assertEqual(to.call_count,1)
+    def test_manual_resume_respects_full_provider_hold(self):
+        self.batch.control('start')
+        exc=NativeHold(429,'http')
+        exc.retry_after=7200
+        with patch.object(self.reader,'read',side_effect=exc) as read:
+            self.batch.tick()
+            self.now+=7199
+            self.batch=self.restart()
+            self.assertEqual(self.batch.control('resume')['state'],'held')
+            self.assertFalse(self.batch.tick())
+            self.assertEqual(read.call_count,1)
+            self.now+=1
+            self.assertEqual(self.batch.control('resume')['state'],'running')
+
     def test_known_track_and_ratings_are_not_downloaded_again(self):
         # Existing revision explicitly confirms all needed fields; this goal never refreshes known absence.
         self.store.update(self.r,historicalMetrics=dict(contract='historical-exact-track-v1',status='partial'))

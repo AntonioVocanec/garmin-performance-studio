@@ -113,11 +113,26 @@ if(typeof window!=='undefined'){
     if(event.key!==linkSignal || !event.newValue)return;
     invalidateWeeks();
     dirty=true;
+    if(!document.hidden)away=false;
     publishChanges();
   });
-  document.addEventListener('visibilitychange',publishChanges);
-  window.addEventListener('pageshow',publishChanges);
-  window.addEventListener('focus',publishChanges);
+  let away=false;
+  const resume=()=>{
+    if(document.hidden)return;
+    if(away){
+      away=false;
+      // A peer may not be able to publish a revision (write quota, isolated storage).
+      // Its absence is not evidence that the week is unchanged. Active consumers
+      // share the local read; repeated focus/visibility events are not new visits.
+      if(!dirty){invalidateWeeks();dirty=true}
+    }
+    publishChanges();
+  };
+  window.addEventListener('blur',()=>{away=true});
+  window.addEventListener('pagehide',()=>{away=true});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)away=true;else resume()});
+  window.addEventListener('pageshow',resume);
+  window.addEventListener('focus',resume);
 }
 
 let revision=0;
@@ -142,6 +157,6 @@ export async function saveOverviewLink(start: string, plan: WeekPlan, activityId
       expectedVersion: plan.link.version, action})
   }).finally(invalidateWeeks);
   const updated=await readWeek(response,start);
-  try{localStorage.setItem(linkSignal,crypto.getRandomValues(new Uint32Array(4)).join('-'))}catch{/* Storage disabled: manual refresh still works. */}
+  try{localStorage.setItem(linkSignal,crypto.getRandomValues(new Uint32Array(4)).join('-'))}catch{/* Peers without storage recheck their local week when resumed. */}
   return updated;
 }

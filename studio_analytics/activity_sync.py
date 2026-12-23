@@ -5,14 +5,14 @@ from time import time, monotonic
 from hashlib import sha256
 from threading import RLock
 from statistics import mean
-import json,re
+import json,re,logging
 from .full_run_archive import token, verified_summary, OUTDOOR
 from .training import is_sauna_activity
 from .run_archive import LOCK
 from .run_queue import read_state, save_state
 
 from studio_analytics.run_archive import identity
-from studio_analytics.run_history_native_guard import NativeHold
+from studio_analytics.run_history_native_guard import NativeHold, _rate_wait, elapsed_remaining, restored_hold, UNBOUNDED_HOLD
 from studio_analytics.activity_quality import clock_value, columns, converter
 from studio_analytics.activity_review import decode
 
@@ -253,22 +253,44 @@ def legacy_sections(row,saved):
 
 
 class ActivitySync:
-    def __init__(self,history,quiet,clock=time,*,hill=None):
+    def __init__(self,history,quiet,clock=None,*,hill=None):
         self.hill=hill
         self.history=history
         self.core=history.core
         self.store=history.store
         self.batch=history.full_archive
         self.quiet=quiet
-        self.clock=clock
+        self.clock=clock or time
+        # The real worker needs elapsed time as well as a persistent UTC wall deadline.
+        # A supplied simulation clock drives both unless the test simulates clock correction.
+        self.elapsed=clock or monotonic
         self.lock=RLock()
         self.active=False
         self.state=read_state(self.store.folder,STATE)
-        self.started=self.clock()
+        self.started=self.elapsed()
+        # Monotonic time is shared across processes on Windows. After an OS reboot
+        # its origin can reset: wait at most one *additional* full spacing interval.
+        self.next_elapsed=self.started+elapsed_remaining(self.state,'nextActivityElapsed',self.started,SPACING)
         self.rows={}
         self.scan_due=0
         self.bound=False
         self.scan()
+        # The two archives share the activity transport. Restore either persisted refusal
+        # before other workers start; a restart must not move traffic to the other queue.
+        now=self.clock()
+        wait=(restored_hold(self.state,'rateUntil',now,self.started) if 'rateUntil' in self.state else
+              restored_hold(self.state,'until',now,self.started) if self.state.get('reason')=='limited' else 0)
+        if self.batch:
+            try:
+                other=self.batch._read()
+                if other.get('reason')=='rate_limit':
+                    wait=max(wait,restored_hold(other,'notBefore',now,self.started))
+            except (OSError,ValueError,TypeError,AttributeError):
+                # If an optional ledger is unreadable, its source refusal is unknown.
+                # Keep the application available but hold this source until repair/restart.
+                logging.getLogger(__name__).warning('Activity source paused: restore the optional archive ledger and restart Studio.')
+                wait=UNBOUNDED_HOLD
+        if wait>0:self.core._limit('garmin:activity-service',wait)
 
     def save(self):
         save_state(self.store.folder,STATE,self.state)
@@ -331,14 +353,26 @@ class ActivitySync:
         if any(self.core._cooldown(k) for k in ('garmin-connect-hill','garmin-connect-training','connect-login')):
             return None
         for day,job in sorted(self.state['vo2Checks'].items(),reverse=True):
-            if (self.state['vo2Runs'].get(day) and job['status'] in ('pending','error','limited')
+            retry_empty=(job['status']=='empty' and job.get('retryEmptyAt',float('inf'))<=now)
+            if (self.state['vo2Runs'].get(day) and (job['status'] in ('pending','error','limited') or retry_empty)
                     and job['attempts']<(1 if job['initial'] else 3) and now>=job.get('after',0)):
                 return day
 
     def _vo2_check(self,day):
         from . import period_archive_retention as retention, vo2_dated_archive as archive
+        from .hill_sync import INTERVAL as hill_interval
         core=self.core
         job=self.state['vo2Checks'][day]
+        def empty(checked):
+            first_verified='checked' not in job
+            job.pop('retryEmptyAt',None)
+            job.update(status='empty',checked=checked)
+            # For newly queued runs only. Prefer existing coverage; when no later regular
+            # refresh has covered the run, permit one delayed check (never a retry loop).
+            # Old imports outside the normal 90-day reader can wait a full day.
+            if first_verified and not job['initial'] and job['attempts']<3:
+                current_window=day>str(core.iso_today()-timedelta(days=89))
+                job['retryEmptyAt']=self.clock()+(6*3600 if current_window else 86400)
         folder=retention.root()
         dest=archive.private_destination()
         try:
@@ -348,7 +382,9 @@ class ActivitySync:
             # A normal refresh may already have covered this job while we waited.
             snapshot=self.hill.data
             exists=day in archive._load(dest)
-            covered=((snapshot.get('vo2Checked') or 0)>=job['since']
+            stamp=snapshot.get('vo2Checked') or 0
+            recent=job['status']!='empty' or stamp>=self.clock()-hill_interval-60
+            covered=(recent and stamp>=job['since'] and stamp>job.get('checked',0)
                      and snapshot['start']<=day<=snapshot['end']
                      and snapshot.get('datedSourceVerified',{}).get('vo2'))
             if exists and (covered or job['initial'] or job['attempts']>1):
@@ -359,7 +395,7 @@ class ActivitySync:
             if (covered and not job['initial'] and not any(
                     r['date']==day and r.get('vo2') is not None for r in snapshot['days'])):
                 self.state['vo2Used']-=1
-                job.update(status='empty',checked=snapshot['vo2Checked'])
+                empty(snapshot['vo2Checked'])
                 return
             with core._garmin_connect_api_lock:
                 if self.hill.running or any(core._cooldown(k) for k in ('garmin-connect-hill','garmin-connect-training','connect-login')):
@@ -385,7 +421,8 @@ class ActivitySync:
                         or self.hill.data['account']!=account or not retention._plain(dest).is_file()):
                     raise ValueError('binding changed')
                 if observations:archive.store(dest,observations)
-            job.update(status='confirmed' if observations else 'empty',checked=self.clock())
+            if observations:job.update(status='confirmed',checked=self.clock())
+            else:empty(self.clock())
         except Exception as exc:
             try:
                 core._native_limit(exc)
@@ -412,7 +449,7 @@ class ActivitySync:
                 measured+=any(entry.get(step) in ('saved','partial') for step in steps if step!='gear')
                 partial+=any(flag in ('partial','unchecked','unverified','error') for flag in flags)
             return dict(enabled=state['enabled'],running=self.active,total=len(self.rows),done=done,
-                        measured=measured,partial=partial,used=state['used'] if state['day']==self.day() else 0,
+                        measured=measured,partial=partial,used=state['used'] if state['day']>=self.day() else 0,
                         limit=LIMIT,reason=state.get('reason'),checked=state.get('checked'),
                         updated=state.get('updated'),wait=max(0,int(state['until']-self.clock())))
 
@@ -583,17 +620,20 @@ class ActivitySync:
     def tick(self):
         now=self.clock()
         if not self.state['enabled']:return None
-        if now<self.started+90:return None
+        if self.elapsed()<self.started+90:return None
         if self.scan_due<=now:self.scan()
         with self.lock:
             state=self.state
-            if state['day']!=self.day():
-                state.update(day=self.day(),used=0,vo2Used=0,reason=None)
+            today=self.day()
+            if state['day']>today:return None  # Never rewind an already-accounted UTC day.
+            if state['day']<today:
+                state.update(day=today,used=0,vo2Used=0)
+                if state['until']<=now:state['reason']=None
             day=self._vo2_due(now) if state.get('vo2Used',0)<VO2_LIMIT else None
             if not day and state['used']>=LIMIT:
                 state['reason']='budget'
                 return None
-            if not day and state.get('nextActivity',0)>now:return None
+            if not day and (state.get('nextActivity',0)>now or self.elapsed()<self.next_elapsed):return None
             if state['until']>now:return min(5,state['until']-now) if not state.get('reason') else None
             if not self.quiet() or self.history.foreground or self.history.resume_at>monotonic() or self.history.cooldown():
                 return 5
@@ -613,9 +653,14 @@ class ActivitySync:
                         break
                 else:return None
             # Reserve the slot before I/O. A restart, retry or missed slot cannot cause a burst.
-            if not day:state['nextActivity']=now+SPACING
+            if not day:
+                state['nextActivity']=now+SPACING
+                self.next_elapsed=self.elapsed()+SPACING
+                state['nextActivityElapsed']=self.next_elapsed
             counter='vo2Used' if day else 'used'
             state[counter]=state.get(counter,0)+1
+            for key in ('rateUntil','rateElapsed','rateDelay'):
+                state.pop(key,None)
             state.update(until=now+SOURCE_PAUSE,reason=None)
             self.save()
             self.active=True
@@ -634,8 +679,10 @@ class ActivitySync:
                 if result in ('saved','partial'):state['updated']=int(self.clock())
         except NativeHold as exc:
             if exc.status==429:
-                state.update(until=self.clock()+1800,reason='limited')
-                self.core._limit('garmin:activity-service','1800')
+                wait=_rate_wait(exc.retry_after)
+                deadline=self.clock()+wait
+                state.update(until=deadline,reason='limited',rateUntil=deadline,rateDelay=wait,rateElapsed=self.elapsed()+wait)
+                self.core._limit('garmin:activity-service',wait)
             elif exc.status in (401,403):
                 state.update(until=self.clock()+1800,reason='account')
                 self.bound=False

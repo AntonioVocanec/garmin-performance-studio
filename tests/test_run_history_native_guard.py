@@ -1,16 +1,16 @@
 from threading import RLock,BoundedSemaphore
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from studio_analytics.run_history_native_guard import ExistingActivitySession, NativeHold
 
 class PinnedReader(unittest.TestCase):
     def setUp(self):
-        self.core=SimpleNamespace(_garmin_connect_api_lock=RLock(),_external_reads=BoundedSemaphore(1),_cooldown=lambda k:0)
+        self.core=SimpleNamespace(_garmin_connect_api_lock=RLock(),_external_reads=BoundedSemaphore(1),_cooldown=lambda k:0,_limit=Mock())
         self.r=ExistingActivitySession(self.core)
         self.paths=[]
-    def mock_api(self,code,extra=False,wrong_host=False):
-        status=SimpleNamespace(status_code=code)
+    def mock_api(self,code,extra=False,wrong_host=False,headers=None):
+        status=SimpleNamespace(status_code=code,headers=headers or {})
         def request(method,url,**kw):
             self.paths.append((method,url,kw))
             return status
@@ -23,6 +23,19 @@ class PinnedReader(unittest.TestCase):
             if extra:sess.request('GET',host+endpoint,params=kw)
             return dict(activityId=id_)
         return SimpleNamespace(garmin_connect_activity='/activity-service/activity',client=client,get_activity_details=native)
+    def test_429_preserves_source_retry_after_for_all_archive_readers(self):
+        from email.utils import formatdate
+        self.core._limit=Mock()
+        now=1800000000
+        for header,expected in [('7200',7200),(formatdate(now+7500,usegmt=True),7500),
+                                ('2',1800),('not-a-date',1800),(None,1800)]:
+            with self.subTest(header=header), patch('time.time',return_value=now), patch.object(
+                    self.r,'_session',return_value=self.mock_api(429,headers={'Retry-After':header})):
+                with self.assertRaises(NativeHold) as err:self.r.read('track','123')
+                self.assertEqual(getattr(err.exception,'retry_after',None),expected)
+                self.core._limit.assert_called_with('garmin:activity-service',expected)
+        self.assertEqual(len(self.paths),5)
+
     def test_exact_native_get_guards_no_redirect(self):
         with patch.object(self.r,'_session',return_value=self.mock_api(200)):
             self.assertEqual(self.r.read('track','123')['activityId'],'123')

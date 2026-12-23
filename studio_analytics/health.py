@@ -250,10 +250,13 @@ def store_activities(core,activities,source,start,end,*,connection=None):
         # A partial page says nothing about omitted dates. Keep earlier complete
         # snapshots of those days, but mark every day it actually touched partial.
         touched = {str(item.get('date', ''))[:10] for item in activities}
+        conflicts = set(source.get('_conflictDays', ()))
+        touched.update(conflicts)
+        partial = source.get('partial') and not source.get('_conflictOnly')
         for day in days(start,end):
-            if source.get('partial') and day not in touched and day != str(end):
+            if partial and day not in touched and day != str(end):
                 continue
             db.execute('''INSERT INTO analytics_activity_coverage VALUES (?,?,?) ON CONFLICT(activity_date)
                 DO UPDATE SET complete=excluded.complete,fetched_at=excluded.fetched_at
                 WHERE excluded.fetched_at>analytics_activity_coverage.fetched_at OR (excluded.fetched_at=analytics_activity_coverage.fetched_at
-                AND excluded.complete IS NOT analytics_activity_coverage.complete)''',(day,int(bool(source.get('ok') and not source.get('partial'))),stamp))
+                AND excluded.complete IS NOT analytics_activity_coverage.complete)''',(day,int(bool(source.get('ok') and not partial and day not in conflicts)),stamp))

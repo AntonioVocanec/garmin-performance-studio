@@ -1,5 +1,8 @@
 """An explicit archive-only saved Garmin session. Never refresh, sign in or redirect."""
 from importlib.metadata import version
+from garmin_reads import retry_after_seconds, UNBOUNDED_HOLD
+from math import ceil
+import time
 import os
 from pathlib import Path
 import re
@@ -7,11 +10,37 @@ from threading import Lock
 from urllib.parse import urlsplit
 
 
+RATE_HOLD_SECONDS=1800
+
+def _rate_wait(header):
+    return max(RATE_HOLD_SECONDS,retry_after_seconds(header,time.time()) or 0)
+
+
+def elapsed_remaining(state, key, elapsed, maximum):
+    if key not in state:
+        return 0  # Old ledgers relied on the wall-clock deadline only.
+    old=state[key]
+    if type(old) not in (int,float) or not 0<=old<=2**53:
+        return maximum  # Damaged marker: never release early.
+    return min(maximum,max(0,old-elapsed))
+
+
+def restored_hold(state, deadline_key, wall, elapsed):
+    until=state.get(deadline_key)
+    if type(until) not in (int,float) or not 0<=until<=2**53:
+        return UNBOUNDED_HOLD
+    maximum=state.get('rateDelay',0)
+    if type(maximum) is not int or not 0<=maximum<=UNBOUNDED_HOLD:
+        return UNBOUNDED_HOLD
+    return min(UNBOUNDED_HOLD,ceil(max(0,until-wall,elapsed_remaining(state,'rateElapsed',elapsed,maximum))))
+
+
 class NativeHold(Exception):
-    def __init__(self,status,reason):
+    def __init__(self,status,reason,retry_after=None):
         super().__init__(reason)
         self.status=status
         self.reason=reason
+        self.retry_after=retry_after
 
 
 class ExistingActivitySession:
@@ -43,7 +72,7 @@ class ExistingActivitySession:
             with self.core._garmin_connect_api_lock:
                 cooldown=max(self.core._cooldown('garmin:activity-service'),self.core._cooldown('garmin-auth'))
                 if cooldown:
-                    raise NativeHold(429,'source_cooldown')
+                    raise NativeHold(429,'source_cooldown',cooldown)
                 if not self.core._external_reads.acquire(False):
                     raise NativeHold(503,'busy')
                 try:
@@ -86,7 +115,11 @@ class ExistingActivitySession:
             response=original(method,url,**kw)
             status=response.status_code
             if not 200<=status<300:
-                blocked=NativeHold(status,'http')
+                wait=None
+                if status==429:
+                    wait=_rate_wait(response.headers.get('Retry-After'))
+                    self.core._limit('garmin:activity-service',wait)
+                blocked=NativeHold(status,'http',wait)
                 raise blocked
             return response
         client._refresh_session=deny

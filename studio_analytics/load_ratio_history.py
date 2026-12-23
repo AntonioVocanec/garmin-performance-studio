@@ -201,6 +201,17 @@ class LoadRatioHistory:
     def running(self):
         return self.task is not None and not self.task.done()
 
+    def selected(self, day):
+        """One local point from the same Studio archive as the chart, without starting a job."""
+        if day not in self.days(day, window=1):
+            return {"ok": True, "date": str(day), "observations": []}
+        try:
+            record = self.archive.read().get(str(day))
+        except (OSError, ValueError, TypeError):
+            return {"ok": True, "date": str(day), "state": "archive_error", "observations": []}
+        rows = [{"date": str(day), "ratio": record["ratio"]}] if record else []
+        return {"ok": True, "date": str(day), "observations": rows}
+
     def result(self, end):
         try:
             data = self.archive.read()

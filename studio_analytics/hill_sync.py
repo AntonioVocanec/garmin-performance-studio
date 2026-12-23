@@ -54,10 +54,14 @@ def fetch_snapshot(call, today, previous, pause, progress, *, on_completed_list=
     account = sha256(str(owner).encode()).hexdigest() if owner else None
     old = previous if account and previous and previous.get("account") == account else {}
     issues = []
+    checked = time.time()
+    session_account, explicit_empty = None, False
     try:
         from .vo2_dated_archive import running_day
-        checked = time.time()
-        metrics = call("get_max_metrics_range", start, end, aggregation="daily", sport="running")
+        metrics, session_account = call("get_max_metrics_range", start, end, aggregation="daily", sport="running", _with_profile=True)
+        explicit_empty = isinstance(metrics, list) and not metrics and bool(account) and session_account == account
+        if session_account is not None and session_account != account:
+            raise ValueError("VO2 profile mismatch")
         if not isinstance(metrics, list) or not metrics:
             raise ValueError("VO2 unavailable")
         metrics = [e for e in metrics if isinstance(e,dict) and isinstance(e.get('generic'),dict)
@@ -66,7 +70,8 @@ def fetch_snapshot(call, today, previous, pause, progress, *, on_completed_list=
         metrics = []
         issues.append("VO₂ max")
     days = readings(raw, metrics, start, end)
-    if not any(d["vo2"] is not None for d in days):
+    measured = any(d["vo2"] is not None for d in days)
+    if not measured:
         if not issues:
             issues.append("VO₂ max")
         values = {r["date"]:r["vo2"] for r in old.get("days", [])}
@@ -107,7 +112,11 @@ def fetch_snapshot(call, today, previous, pause, progress, *, on_completed_list=
         return isinstance(row,dict) and (row.get("userProfilePK") is None or str(row["userProfilePK"])==str(owner))
     hill_owner_ok = bool(account) and all(owner_matches(row) for row in raw["hillScoreDTOList"])
     vo2_owner_ok = hill_owner_ok and all(owner_matches(e) and owner_matches(e.get("generic") or {}) for e in metrics)
+    outcome = "ok" if measured and vo2_owner_ok else "empty" if explicit_empty and hill_owner_ok else "unavailable"
+    # The last attempt is not the last successful response, and neither is a measurement date.
+    success = checked if outcome != "unavailable" else old.get("vo2LastSuccess", old.get("vo2Checked"))
     return dict(version=2, account=account, start=start, end=end, days=days, profiles=profiles, issues=issues,
+                vo2LastAttempt=checked, vo2LastSuccess=success, vo2Outcome=outcome,
                 vo2Checked=checked if metrics and vo2_owner_ok else None,
                 datedSourceVerified={"hill":hill_owner_ok,"vo2":vo2_owner_ok})
 
@@ -143,13 +152,19 @@ class HillSync:
             pass
         return None
 
-    def _call(self, name, *args, **kwargs):
+    def _call(self, name, *args, _with_profile=False, **kwargs):
         core = self.core
         with core._garmin_connect_api_lock:
             if self.stopping.is_set() or core._cooldown("garmin-connect-hill"):
                 raise RuntimeError("Not available")
             try:
-                return getattr(core._get_garmin_connect_client(), name)(*args, **kwargs)
+                client = core._get_garmin_connect_client()
+                rows = getattr(client, name)(*args, **kwargs)
+                if _with_profile:
+                    profile = getattr(client, "profile_id", None)
+                    digest = sha256(str(profile).encode()).hexdigest() if type(profile) is int and profile > 0 else None
+                    return rows, digest
+                return rows
             except Exception as exc:
                 try:
                     core._native_limit(exc)

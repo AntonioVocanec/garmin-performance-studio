@@ -354,3 +354,60 @@ test('a peer on Training & Load updates the active agenda without reloading the 
   expect(b.errors).toEqual([]);
   await peer.close();
 });
+
+test('blocked storage: returning to a peer shows confirmed Runna changes without losing its selected week or journal draft',async({page,context})=>{
+  const peer=await context.newPage();
+  const shared:Shared={state:'needsReview',version:3};
+  const a=await setup(page,{shared});
+  const b=await setup(peer,{shared});
+  await peer.locator('[data-wk-range="1"]').click();
+  await expect(peer.locator('.wk-stats dd').first()).toHaveText('10 km');
+  await peer.locator('[data-rp-candidate]').selectOption('1001');
+  await peer.locator('#v1-write').press('Enter');
+  const notes=peer.locator('#v1-note');
+  await notes.fill('R3 testna skica');
+  // Simulate denied origin storage after setup, independently of any saved layout in the fixture.
+  for(const tab of [page,peer])await tab.evaluate(()=>Object.defineProperty(window,'localStorage',{configurable:true,get(){throw new DOMException('Denied','SecurityError')}}));
+  await peer.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('blur'))});
+  const before=b.starts.length;
+  await page.locator('[data-rp-candidate]').selectOption(id);
+  await page.locator('[data-rp="match"]').click();
+  await expect(page.locator('.v1-runna')).toContainText('Ru\u010dno povezano');
+  expect(b.starts).toHaveLength(before);
+  await peer.bringToFront();
+  await peer.evaluate(()=>{Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('focus'))});
+  await expect(peer.locator('.v1-runna')).toContainText('Ru\u010dno povezano');
+  await expect(notes).toHaveValue('R3 testna skica');
+  await expect(peer.locator('#date')).toHaveValue(today);
+  expect(b.starts.slice(before)).toEqual(['2026-12-05']);
+  expect(a.writes).toHaveLength(1);
+  expect(b.writes).toEqual([]);
+  await peer.close();
+});
+
+test('writer quota failure: a peer with readable storage sees the confirmed link without polling',async({page,context})=>{
+  const peer=await context.newPage();
+  const shared:Shared={state:'needsReview',version:3};
+  const a=await setup(page,{shared});
+  const b=await setup(peer,{shared});
+  await expect(peer.locator('[data-wk-day]')).toHaveCount(7);
+  const marker='performance-studio.overview.link-change';
+  // This tab has readable storage and an ordinary focus alone must not trigger a new request.
+  expect(await peer.evaluate(k=>localStorage.getItem(k),marker)).toBeNull();
+  const before=b.starts.length;
+  await peer.evaluate(()=>{window.dispatchEvent(new FocusEvent('focus'));window.dispatchEvent(new FocusEvent('focus'))});
+  expect(b.starts.length).toBe(before);
+  await page.evaluate(k=>{
+    const real=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){if(key===k)throw new DOMException('Quota full','QuotaExceededError');return real.call(this,key,value)};
+  },marker);
+  await peer.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('blur'))});
+  await page.locator('[data-rp-candidate]').selectOption(id);
+  await page.locator('[data-rp="match"]').click();
+  await expect(page.locator('.v1-runna')).toContainText('Ru\u010dno povezano');
+  await peer.bringToFront();
+  await peer.evaluate(()=>{Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('focus'))});
+  await expect(peer.locator('.v1-runna')).toContainText('Ru\u010dno povezano');
+  expect(b.starts.slice(before)).toEqual(['2026-12-07']);expect(b.writes).toEqual([]);expect(a.writes).toHaveLength(1);
+  await peer.close();
+});

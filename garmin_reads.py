@@ -1,9 +1,39 @@
 """Bound the wait and concurrency of independent dashboard source reads."""
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from time import monotonic
+from email.utils import parsedate_to_datetime
+from math import ceil, isfinite
+from time import monotonic, time
 from uuid import uuid4
 from threading import RLock
 from contextvars import copy_context
+
+
+# Beyond the entire UTC calendar supported by datetime: an unrepresentable
+# refusal remains an operator hold, not a short retry or infinity in JSON.
+UNBOUNDED_HOLD = 1 << 40
+
+
+def retry_after_seconds(header, now=None):
+    """Parse a source wait without overflowing clocks, including large digit strings."""
+    if type(header) in (float, int):
+        if header < 0 or (type(header) is float and not isfinite(header)):
+            return None
+        return UNBOUNDED_HOLD if header >= UNBOUNDED_HOLD else ceil(header)
+    if not isinstance(header, str):
+        return None
+    value = header.strip()
+    if value.isascii() and value.isdigit():
+        digits = value.lstrip('0') or '0'
+        if len(digits) > len(str(UNBOUNDED_HOLD)):
+            return UNBOUNDED_HOLD
+        return min(UNBOUNDED_HOLD, int(digits))
+    try:
+        when = parsedate_to_datetime(value)
+        if when.tzinfo is None:
+            return None
+        return max(0, ceil(when.timestamp() - (time() if now is None else now)))
+    except (ValueError, TypeError, OverflowError, AttributeError, OSError):
+        return None
 
 
 class GarminReadPool:

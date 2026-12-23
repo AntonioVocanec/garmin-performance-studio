@@ -4,7 +4,6 @@ import json
 import math
 import logging
 import random
-from email.utils import parsedate_to_datetime
 import os
 import base64
 import binascii
@@ -20,8 +19,8 @@ import uuid
 from contextlib import closing, contextmanager
 from concurrent.futures import Future, ThreadPoolExecutor
 from functools import lru_cache, partial
-from garmin_reads import dashboard_reads
-from studio_analytics.training import is_sauna_activity
+from garmin_reads import dashboard_reads, retry_after_seconds
+from studio_analytics.training import is_display_run_type, is_sauna_activity
 from studio_analytics.overview_series import intraday, sleep_interval, order_activity_starts
 from studio_analytics.pulse_ox import analysis_payload, daily_profile, offline_profiles
 from datetime import date, datetime, time as datetime_time, timedelta, timezone
@@ -321,15 +320,11 @@ def _limit(scope, header):
     with _data_cache_lock:
         now = time.monotonic()
         until, previous = _source_limits.get(scope, (0, 0))
+        delay = retry_after_seconds(header, time.time())
         if until > now:
+            if delay is not None:
+                _source_limits[scope] = (max(until, now + delay), previous)
             return
-        try:
-            delay = int(header)
-        except (ValueError, TypeError):
-            try:
-                delay = parsedate_to_datetime(header).timestamp() - time.time()
-            except (TypeError, ValueError, OverflowError, AttributeError):
-                delay = None
         attempts = min(previous + 1, 6)
         wait = max(1, delay) if delay is not None else random.uniform(.75, 1) * min(300, 10 * 2 ** (attempts - 1))
         _source_limits[scope] = (now + wait, attempts)
@@ -3861,15 +3856,109 @@ def overview_sweat(results, target):
     return day
 
 
-def normalize_activities(value: object, target: date, *, dashboard_rows=None) -> list[dict[str, object]]:
+def _compatible_activity_versions(variants):
+    """Combine confirmed facts of one source ID, never pick a winning version."""
+    out = variants[0][0].copy()
+    zones = [None] * 5
+    distance = None
+    stamp = None
+    ignored = {"id", "date", "distanceMeters", "zoneSeconds", "paceSecondsPerKm", "isRun", "isSauna"}
+
+    def full_stamp(value):
+        if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?", value):
+            return None
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            return None
+
+    for item, raw in variants:
+        for field in out.keys() - ignored:
+            val = item.get(field)
+            if val is not None:
+                if out.get(field) is not None and val != out[field]:
+                    return None
+                out[field] = val
+        # The existing wire contract can recover a precise start from a date-only alias.
+        local = raw.get("startTimeLocal")
+        current = item.get("date")
+        if full_stamp(local) and (not current or current == local[:10]):
+            current = local
+        if current:
+            if not isinstance(current, str):
+                return None
+            if stamp and stamp != current:
+                if stamp[:10] != current[:10]:
+                    return None
+                if len(stamp) == 10 and full_stamp(current):
+                    stamp = current
+                elif not (len(current) == 10 and full_stamp(stamp)) and not (full_stamp(stamp) and full_stamp(stamp) == full_stamp(current)):
+                    return None
+            else:
+                stamp = current
+
+        raw_distance = as_number(find_value(raw, {"distance", "distanceinmeters"}))
+        if raw_distance is not None and raw_distance >= 0:
+            if distance is not None and distance != raw_distance:
+                return None
+            distance = raw_distance
+        for i in range(len(zones)):
+            v = as_number(find_value(raw, {"hrtimeinzone" + str(i+1)}))
+            if v is not None:
+                if zones[i] is not None and zones[i] != v:
+                    return None
+                zones[i] = v
+
+    # These derived fields use the same rules as normalize_activity_item. Do not
+    # infer an extra source call from a display-only running subtype.
+    out["isRun"] = any(item["isRun"] for item, _ in variants)
+    out["isSauna"] = is_sauna_activity(out.get("name"), out.get("type"), out["isRun"])
+    out["date"] = stamp
+    out["distanceMeters"] = distance if distance is not None and distance > 0 else None
+    out["zoneSeconds"] = [v if v is not None else 0 for v in zones]
+    duration = out.get("durationSeconds")
+    out["paceSecondsPerKm"] = duration * 1000 / distance if distance and duration else None
+    # Only the wire projection needs the original zero and exact start. Raw source
+    # records remain unchanged and accessible to independent zone and sweat readers.
+    return out, {"distance": distance, "startTimeLocal": stamp}
+
+
+def normalize_activities(value: object, target: date, *, dashboard_rows=None, conflicting_dates=None) -> list[dict[str, object]]:
     # Keep the existing archive inputs, filtering and ordering. The browser-only
     # representation is produced alongside them, not written to SQLite/sync.
     pairs = [(normalize_activity_item(raw), raw) for raw in records(value) if isinstance(raw, dict)]
+    # Resolve duplicate identities once, for archive writers and read-only views.
+    # An offset or input ordering is never evidence of a newer source revision.
+    groups = {}
+    for i, (item, _) in enumerate(pairs):
+        key = item.get("id")
+        if type(key) in (str, int) and str(key).strip():
+            groups.setdefault(str(key), []).append(i)
+    remove = set()
+    for indices in groups.values():
+        if len(indices) == 1:
+            continue
+        variants = [pairs[i] for i in indices]
+        merged = _compatible_activity_versions(variants)
+        if merged is None:
+            remove.update(indices)
+            if conflicting_dates is not None:
+                for item, raw in variants:
+                    d = str(item.get("date") or raw.get("startTimeLocal") or "")[:10]
+                    if not d or d <= target.isoformat():
+                        conflicting_dates.add(d)
+        else:
+            pairs[indices[0]] = merged
+            remove.update(indices[1:])
+    if remove:
+        pairs = [pair for i, pair in enumerate(pairs) if i not in remove]
     day = target.isoformat()
     pairs.sort(key=lambda pair: str(pair[0].get("date") or ""), reverse=True)
     if dashboard_rows is not None:
         for item, raw in pairs:
             wire = item
+            if is_display_run_type(item.get("type")) and not item.get("isSauna"):
+                wire = {**item, "isRun": True}
             # JSON key order can mask the local start with a null or date-only alias.
             # Do not move an activity to a different known day or manufacture a time.
             stamp = item.get("date")
@@ -3890,7 +3979,7 @@ def normalize_activities(value: object, target: date, *, dashboard_rows=None) ->
             if type(key) is int and key > 2**53 - 1:
                 wire = {**wire, "id": str(key)}
             # Recover a recorded zero for running, not a missing value, a negative, or a sauna.
-            if item.get("isRun") and not item.get("isSauna") and item.get("distanceMeters") is None:
+            if wire.get("isRun") and not wire.get("isSauna") and wire.get("distanceMeters") is None:
                 if as_number(find_value(raw, {"distanceinmeters", "distance"})) == 0:
                     wire = {**wire, "distanceMeters": 0}
             dashboard_rows.append(wire)
@@ -4000,7 +4089,7 @@ def median(values: list[float]) -> float | None:
 
 
 def summarize_training_patterns(
-    dated_activities: list[tuple[date, dict[str, object]]], target: date
+    dated_activities: list[tuple[date, dict[str, object]]], target: date, conflicting_dates=()
 ) -> dict[str, object]:
     """Build an activity calendar and Garmin-load-based monotony/strain summaries."""
     run_by_day: dict[date, list[dict[str, object]]] = {}
@@ -4016,15 +4105,13 @@ def summarize_training_patterns(
     for offset in range(91):
         day = calendar_start + timedelta(days=offset)
         sessions = run_by_day.get(day, [])
-        known_distances = [
-            distance for item in sessions
-            if (distance := as_number(item.get("distanceMeters"))) is not None and distance > 0
-        ]
+        distances = [as_number(item.get("distanceMeters")) for item in sessions]
+        complete = all(value is not None and value >= 0 for value in distances)
         calendar.append({
             "date": day.isoformat(),
-            "distanceKm": sum(known_distances) / 1000 if known_distances else (0 if not sessions else None)
-                if day <= target else None,
+            "distanceKm": sum(distances) / 1000 if day <= target and complete else None,
             "count": len(sessions) if day <= target else None,
+            **({"count": None, "distanceKm": None, "conflict": True} if day.isoformat() in conflicting_dates else {}),
             "sessions": [
                 {
                     "id": item.get("id"),
@@ -4048,18 +4135,21 @@ def summarize_training_patterns(
         for item in rows
     ]
     run_days = {day for day, _ in last28}
-    longest = max(
-        ((as_number(item.get("distanceMeters")) or 0, day) for day, item in last28),
-        default=(0.0, None),
-    )
+    distances = [(as_number(item.get("distanceMeters")), day) for day, item in last28]
+    # One unmeasured run can change both the 28-day total and the longest run.
+    complete = all(value is not None and value >= 0 for value, _ in distances)
+    longest = max(distances, default=(None, None)) if complete else (None, None)
     last28_summary = {
         "runDays": len(run_days),
         "restDays": 28 - len(run_days),
         "runCount": len(last28),
-        "distanceKm": sum(as_number(item.get("distanceMeters")) or 0 for _, item in last28) / 1000,
-        "longestRunKm": longest[0] / 1000 if longest[0] > 0 else None,
+        "distanceKm": sum(v for v, _ in distances) / 1000 if complete else None,
+        "longestRunKm": longest[0] / 1000 if longest[0] is not None else None,
         "longestRunDate": longest[1].isoformat() if longest[1] else None,
     }
+
+    if any((target - timedelta(days=27)).isoformat() <= d <= target.isoformat() for d in conflicting_dates):
+        last28_summary = dict.fromkeys(last28_summary)
 
     def load_window(start: date, end: date, by_day: dict[date, list[dict[str, object]]]) -> dict[str, object]:
         daily_values: list[float] = []
@@ -4071,7 +4161,7 @@ def summarize_training_patterns(
             if sessions:
                 activity_days += 1
             values = [as_number(item.get("trainingLoad")) for item in sessions]
-            if any(value is None for value in values):
+            if day.isoformat() in conflicting_dates or any(value is None for value in values):
                 missing_days += 1
             daily_values.append(sum(value for value in values if value is not None))
 
@@ -4252,6 +4342,7 @@ def _activity_pages(target, since, read_page):
     max_pages = 12
     items: list[object] = []
     page_results: list[dict[str, object]] = []
+    seen_versions = {}
     partial = False
     message = None
     failed = {}
@@ -4266,7 +4357,16 @@ def _activity_pages(target, since, read_page):
             message = f"Dostupno {len(items)} aktivnosti; stranica {page + 1} nije dohvaćena."
             break
         batch = records(result.get("data"))
-        items.extend(batch)
+        for raw in batch:
+            key = raw.get("activityId") if isinstance(raw, dict) else None
+            if type(key) in (str, int) and str(key).strip():
+                # Offset pagination can overlap. Only drop identical raw rows:
+                # adjacent versions may have complementary zone or sweat readings.
+                versions = seen_versions.setdefault(str(key), [])
+                if raw in versions:
+                    continue
+                versions.append(raw)
+            items.append(raw)
         page_results.append(result)
         if len(batch) < limit:
             break
@@ -4292,10 +4392,12 @@ def training_sport_group(item: dict[str, object]) -> tuple[str, str]:
     kind = str(item.get("type") or "").casefold().replace("-", "_")
     if is_sauna_activity(item.get("name"), kind, item.get("isRun") is True, item.get("isSauna")):
         return "sauna", "Sauna"
+    if is_display_run_type(kind):
+        return "running", "Trčanje"
     groups = {
         "running": ("running", "Trčanje"), "trail_running": ("running", "Trčanje"),
         "treadmill_running": ("running", "Trčanje"), "track_running": ("running", "Trčanje"),
-        "virtual_run": ("running", "Trčanje"), "cycling": ("cycling", "Biciklizam"),
+        "cycling": ("cycling", "Biciklizam"),
         "indoor_cycling": ("cycling", "Biciklizam"), "road_biking": ("cycling", "Biciklizam"),
         "mountain_biking": ("cycling", "Biciklizam"), "gravel_cycling": ("cycling", "Biciklizam"),
         "strength_training": ("strength", "Snaga i kondicija"), "cardio": ("strength", "Snaga i kondicija"),
@@ -4379,7 +4481,7 @@ def summarize_training_balance(activities: list[dict[str, object]], target: date
     }
 
 
-def summarize_training(activities: list[dict[str, object]], target: date) -> dict[str, object]:
+def summarize_training(activities: list[dict[str, object]], target: date, *, conflicting_dates=()) -> dict[str, object]:
     runs = [item for item in activities if item.get("isRun")]
     dated_runs: list[tuple[date, dict[str, object]]] = []
     dated_activities: list[tuple[date, dict[str, object]]] = []
@@ -4620,7 +4722,7 @@ def summarize_training(activities: list[dict[str, object]], target: date) -> dic
         "runningTrends90v365": running_trends,
         "dailyLoadTrend": load_trend,
         "loadHistoryDays": load_history_days,
-        "trainingPatterns": summarize_training_patterns(dated_activities, target),
+        "trainingPatterns": summarize_training_patterns(dated_activities, target, conflicting_dates),
         "heartRateZones7d": zones,
         "recentRuns": runs[:12],
         "activityCount365d": len(activities),
@@ -4780,14 +4882,22 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         target=target,
     )
     dashboard_activities = []
-    activities = normalize_activities(results.get("activities", {}).get("data", {}), target, dashboard_rows=dashboard_activities)
+    conflict_days = set()
+    activity_source = results.get("activities", {})
+    activities = normalize_activities(activity_source.get("data", {}), target, dashboard_rows=dashboard_activities,
+                                      conflicting_dates=conflict_days)
+    if conflict_days:
+        results["activities"] = {**activity_source, "partial": True, "_incomplete": True,
+                                 "_conflictDays": sorted(conflict_days),
+                                 "_conflictOnly": bool(all(conflict_days)) and not activity_source.get("partial"),
+                                 "freshness": "stale" if activity_source.get("freshness") == "stale" else "partial"}
     if archive_ready:
         try:
             persist_activities(activities)
         except sqlite3.Error:
             archive_write_ok = False
             archive_message = "Garmin aktivnosti nisu spremljene u lokalnu arhivu."
-    training = summarize_training(dashboard_activities, target)
+    training = summarize_training(dashboard_activities, target, conflicting_dates=conflict_days)
     garmin_training = results.get("garminTraining", {}).get("data")
     if not isinstance(garmin_training, dict):
         garmin_training = {

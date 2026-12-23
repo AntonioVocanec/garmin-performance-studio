@@ -1,6 +1,6 @@
 // Snapshots are keyed by resource and local date. Only invalidation keys cross tabs.
 type Flight = { controller: AbortController; result: Promise<unknown>; readers: number };
-type Slot = { value?: unknown; expires: number; flights?: Map<string, Flight>; latest?: Flight; invalidated?: boolean };
+type Slot = { value?: unknown; expires: number; elapsedExpires?: number; flights?: Map<string, Flight>; latest?: Flight; invalidated?: boolean };
 const entries = new Map<string, Slot>();
 const notification = 'nutrition-daily-change-v1';
 const capacity = 72;
@@ -21,14 +21,23 @@ function trim() {
   }
 }
 
+// Wall time covers system sleep; monotonic time prevents a backward clock correction
+// from keeping an old diary or dashboard response fresh after the allowed duration.
+function expiry(ttl: number) {
+  return {expires: Date.now() + ttl, elapsedExpires: performance.now() + ttl};
+}
+function live(slot: Slot, grace = 0) {
+  return slot.expires + grace > Date.now() && (slot.elapsedExpires ?? 0) + grace > performance.now();
+}
+
 export function freshDaily<T>(key: string): T | undefined {
   const prior = entries.get(key);
-  return prior && prior.expires > Date.now() ? prior.value as T : undefined;
+  return prior && live(prior) ? prior.value as T : undefined;
 }
 
 export function previousDaily<T>(key: string, maxStale: number): T | undefined {
   const prior = entries.get(key);
-  return prior && prior.expires + maxStale > Date.now() ? prior.value as T : undefined;
+  return prior && live(prior, maxStale) ? prior.value as T : undefined;
 }
 
 function subscribe<T>(flight: Flight, signal: AbortSignal): Promise<T> {
@@ -50,7 +59,7 @@ export async function dailyRead<T>(key: string, signal: AbortSignal, read: (shar
   channel = force ? 'force' : 'normal'): Promise<T> {
   signal.throwIfAborted();
   const slot = entries.get(key) ?? {expires: 0};
-  if (!force && slot.expires > Date.now()) return slot.value as T;
+  if (!force && live(slot)) return slot.value as T;
   const flights = slot.flights ??= new Map();
   let flight = flights.get(channel);
   if (!flight || flight.controller.signal.aborted) {
@@ -61,7 +70,7 @@ export async function dailyRead<T>(key: string, signal: AbortSignal, read: (shar
         controller.signal.throwIfAborted();
         if (!slot.invalidated && entries.get(key) === slot && slot.latest === current && valid(value)) {
           slot.value = value;
-          slot.expires = Date.now() + (typeof ttl === 'number' ? ttl : ttl(value));
+          Object.assign(slot, expiry(typeof ttl === 'number' ? ttl : ttl(value)));
         }
         return value;
       }).finally(() => {
@@ -105,7 +114,7 @@ export function changedNutrition(key: string, updatedDiary?: unknown) {
   const pendingRead = updatedDiary ? entries.get(target)?.flights?.get('normal') : undefined;
   clear(key);
   if (updatedDiary) {
-    put(target, { value: updatedDiary, expires: Date.now() + 60_000 });
+    put(target, { value: updatedDiary, ...expiry(60_000) });
     // The full write receipt replaces only this day's ordinary read, never a forced refresh.
     pendingRead?.controller.abort();
   }

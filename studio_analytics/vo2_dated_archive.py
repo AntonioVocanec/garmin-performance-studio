@@ -165,10 +165,14 @@ def private_destination():
     parent = Path(os.environ.get('LOCALAPPDATA') or Path.home()/'.local'/'share')
     return parent/'Garmin Performance Studio'/'Privatni podaci'/'garmin-running-vo2-dated-v1.json'
 
+def has_source_issue(issues):
+    # The producer uses the display label with subscript two; older saved inputs use ASCII.
+    return isinstance(issues, list) and any(x in ("VO\u2082 max", "VO2 max") for x in issues)
+
 def from_cached_hill(snapshot):
     """Same producer semantics: hill_sync.fetch_snapshot -> dated get_max_metrics_range daily/running.
     This cache intentionally contains no watch integer or device provenance."""
-    if not isinstance(snapshot,dict) or snapshot.get('version') != 2 or not isinstance(snapshot.get('issues'),list) or 'VO2 max' in snapshot['issues']:
+    if not isinstance(snapshot,dict) or snapshot.get('version') != 2 or not isinstance(snapshot.get('issues'),list) or has_source_issue(snapshot['issues']):
         raise ValueError('Unverified Hill VO2 data')
     start,end=snapshot.get('start'),snapshot.get('end')
     if not _scope(start,end) or (_date(end)-_date(start)).days!=89: raise ValueError('Invalid Hill window')

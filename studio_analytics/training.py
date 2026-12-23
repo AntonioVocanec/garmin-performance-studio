@@ -6,6 +6,15 @@ from statistics import median
 from .health import days,finite
 
 
+# Additional exact run types already offered by the Studio sport filter.
+# Display only; Garmin synchronization has an independent eligibility policy.
+_DISPLAY_RUN_TYPES = frozenset({"virtual_run", "ultra_run", "ultra_running", "indoor_running"})
+
+
+def is_display_run_type(kind):
+    return isinstance(kind, str) and kind.strip().casefold().replace("-", "_") in _DISPLAY_RUN_TYPES
+
+
 def is_sauna_activity(name, sport, is_run, legacy=False):
     """A route name can mention a sauna without making the recording a sauna."""
     title = str(name or '').strip().casefold()

@@ -196,7 +196,7 @@ function statusFor(payload:DashboardPayload,future:boolean) {
   const focus = text(dated(row(data.loadFocus)).feedback).toUpperCase();
   return {
     label:labels[name] ?? name, focus:focuses[focus] ?? focus.replaceAll('_',' '),
-    acute:value(status.acuteLoad), chronic:value(status.chronicLoad), ratio:value(status.loadRatio),
+    acute:value(status.acuteLoad), chronic:value(status.chronicLoad), ratio:dayOf(status.date)===payload.date?value(status.loadRatio):null,
   };
 }
 

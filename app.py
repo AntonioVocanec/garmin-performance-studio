@@ -570,11 +570,14 @@ def dated_running_vo2_history(day: date, response: Response, request: Request):
 
 
 @app.get("/api/analytics/garmin-load-ratio-history", tags=["analytics"])
-async def get_garmin_load_ratio_history(day: date, request: Request, response: Response):
+async def get_garmin_load_ratio_history(day: date, request: Request, response: Response, selected_only: bool = False):
     if not 1900 <= day.year <= 2199:
         raise HTTPException(422, "Odaberi ispravan datum.")
     response.headers["Cache-Control"] = "private, no-store"
-    return request.app.state.load_ratio_history.result(day)
+    service = request.app.state.load_ratio_history
+    if selected_only:
+        return await asyncio.to_thread(service.selected, day)
+    return service.result(day)
 
 
 @app.post("/api/analytics/garmin-load-ratio-history", tags=["analytics"])

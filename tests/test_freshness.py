@@ -178,6 +178,36 @@ class FreshnessTests(unittest.TestCase):
         self.assertEqual(rows['food']['state'], 'manual')
         self.assertNotIn('secret', json.dumps(rows))
 
+    def test_running_vo2_source_timestamp_is_not_hill_snapshot_timestamp(self):
+        # A complete Hill read can coexist with a failed optional VO2 sub-request.
+        self.state.hill.data = {'updated': STAMP, 'days': [], 'issues': ['VO2 max'], 'vo2Checked': None}
+        with patch('studio_analytics.period_archive_retention.account_ok', return_value=True), \
+             patch('studio_analytics.vo2_dated_archive.read_window', return_value={'history': [{'date': '2026-12-22', 'value': 51}]}):
+            rows = diag.freshness(self.core, self.state)
+            self.assertEqual(rows['vo2']['lastReading'], '2026-12-22')
+            self.assertIsNone(rows['vo2']['lastSuccess'])
+            self.assertEqual(rows['hill']['lastSuccess'], STAMP)
+            # Even a successful VO2 response arrived before the Hill batch finished.
+            self.state.hill.data.update(issues=[], vo2Checked=datetime.fromisoformat('2026-12-23T09:10:00+00:00').timestamp())
+            rows = diag.freshness(self.core, self.state)
+            self.assertEqual(rows['vo2']['lastSuccess'], '2026-12-23T09:10:00+00:00')
+            for label in ('VO2 max', 'VO\u2082 max'):
+                self.state.hill.data.update(issues=[label], vo2Checked=None,
+                    vo2Outcome='unavailable', vo2LastAttempt=datetime.fromisoformat(STAMP).timestamp(),
+                    vo2LastSuccess=datetime.fromisoformat('2026-12-23T09:10:00+00:00').timestamp())
+                failed = diag.freshness(self.core, self.state)['vo2']
+                self.assertEqual((failed['state'], failed['sourceOutcome'], failed['lastChecked'], failed['lastSuccess']),
+                    ('partial', 'unavailable', STAMP, '2026-12-23T09:10:00+00:00'))
+                self.state.hill.data.update(vo2Outcome='empty', vo2LastSuccess=datetime.fromisoformat(STAMP).timestamp())
+                empty = diag.freshness(self.core, self.state)['vo2']
+                self.assertEqual((empty['sourceOutcome'], empty['lastSuccess'], empty['lastReading']),
+                    ('empty', STAMP, '2026-12-22'))
+                self.assertNotEqual(empty['state'], 'partial')
+            self.state.hill.data.update(issues=['visinski profili'])
+            self.assertNotEqual(diag.freshness(self.core, self.state)['vo2']['state'], 'partial')
+            self.assertEqual(rows['hill']['lastSuccess'], STAMP)
+
+
     def test_dashboard_source_registry_matches_named_sources(self):
         dashboard = Path(__file__).resolve().parents[1] / 'frontend/src/legacy/dashboard.ts'
         names = dashboard.read_text(encoding='utf8').split('const sourceNames={', 1)[1].split('}', 1)[0]

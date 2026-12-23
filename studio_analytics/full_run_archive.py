@@ -11,7 +11,7 @@ from pathlib import Path
 from threading import RLock
 import json
 import re
-from time import time
+from time import time, monotonic
 from fastapi import HTTPException, Response, Request
 from pydantic import BaseModel, ConfigDict
 from typing import Literal
@@ -25,13 +25,12 @@ from .run_review import execution
 from .run_section_sources import OUTDOOR
 from .run_sections import prepare_source
 from .run_track import bounds
-from .run_history_native_guard import ExistingActivitySession, NativeHold
+from .run_history_native_guard import ExistingActivitySession, NativeHold, RATE_HOLD_SECONDS, _rate_wait, restored_hold
 
 WINDOW_LIMIT=1200
 METRICS=('pace','pulse','cadence','strideLength','ascent','power','groundContactTime')
 DAILY_GET_BUDGET=48
 CALL_SPACING_SECONDS=20
-RATE_HOLD_SECONDS=1800
 MAX_TRIES=2
 NAME='all-running-archive-v1.json'
 OPEN={'pending','retry'}
@@ -106,6 +105,7 @@ class FullRunArchive:
         self.core,self.store,self.all_runs=core,store,all_runs
         self.reader=reader or ExistingActivitySession(core)
         self.clock=clock
+        self.elapsed=monotonic if clock is time else clock
         self.lock=RLock()
         self.io=RLock()
 
@@ -178,7 +178,8 @@ class FullRunArchive:
                 state.update(state='running',scope=scope,notBefore=0,reason=None)
             elif action=='pause' and state['state']=='running':
                 state.update(state='paused',reason='requested')
-            elif action=='resume' and state['state'] in ('paused','held') and state.get('notBefore',0)<=self.clock():
+            elif (action=='resume' and state['state'] in ('paused','held') and state.get('notBefore',0)<=self.clock()
+                  and not (state.get('reason')=='rate_limit' and restored_hold(state,'notBefore',self.clock(),self.elapsed()))):
                 state.update(state='running',reason=None)
             else:
                 return self.status(state)
@@ -268,6 +269,7 @@ class FullRunArchive:
             item['tries'][step]=item['tries'].get(step,0)+1
             self._save(state)
         refund=False
+        hold_wait=RATE_HOLD_SECONDS
         try:
             raw=self.reader.read(step,str(run['id']))
             verdict,updates=self._apply(run,step,raw,item)
@@ -275,6 +277,7 @@ class FullRunArchive:
         except NativeHold as exc:
             updates={}
             refund=exc.reason=='busy'
+            if exc.status==429:hold_wait=_rate_wait(exc.retry_after)
             held=('authentication' if exc.status in (401,403) else 'rate_limit' if exc.status==429 else None)
             verdict=('confirmed-absent' if exc.status==404 and step!='summary' else
                      'unverified' if exc.status==404 or (not refund and not held and item['tries'][step]>=MAX_TRIES) else 'retry')
@@ -291,7 +294,9 @@ class FullRunArchive:
                 current['dayBudget'][today]=max(0,current['dayBudget'].get(today,0)-1)
             if step=='track' and verdict in COMPLETE:target.pop('nativeSummary',None)
             if held:
-                current.update(state='held',reason=held,notBefore=max(current['notBefore'],now+RATE_HOLD_SECONDS))
+                current.update(state='held',reason=held,notBefore=max(current['notBefore'],self.clock()+hold_wait))
+                if held=='rate_limit':
+                    current.update(rateDelay=hold_wait,rateElapsed=self.elapsed()+hold_wait)
             self._save(current)
         return True
 

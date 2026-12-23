@@ -10,6 +10,7 @@
   import {situation,arrange} from './day13';
   import {weekContext} from './weekApi';
   import {scopeOf} from './vault132';
+  import {watchSelectedRatio} from './selectedRatio';
   import {watchArchive} from './archive132';
   import SectionLine from './SectionLine.svelte';
   import V1Journal from './V1Journal.svelte';
@@ -30,7 +31,18 @@
   const scope=$derived(scopeOf(s));
   const monitor=$derived(scope&&day===s.today&&!s.payload.continuation&&!s.payload.continuationDeferred?day:'');
   $effect(()=>{if(monitor)return watchArchive(monitor)});
-  const t=$derived(overviewTraining(s.payload,s.today,$archived));
+  let primaryRatio=$state<{key:string;value:number}|null>(null);
+  const ratioKey=$derived(scope+'/'+day);
+  $effect(()=>{
+    const key=ratioKey, date=day, today=s.today;
+    if(!scope || date>today || profile.hidden.includes('opterecenje'))return;
+    return watchSelectedRatio(date,date===today,value=>{primaryRatio=value==null?null:{key,value}});
+  });
+  const t=$derived.by(()=>{
+    const data=overviewTraining(s.payload,s.today,$archived);
+    if(primaryRatio?.key===ratioKey && !profile.hidden.includes('opterecenje'))data.status.ratio=primaryRatio.value;
+    return data;
+  });
   const future=$derived(day>s.today);
   const media=window.matchMedia(layoutQuery);
   const initial=readProfiles();

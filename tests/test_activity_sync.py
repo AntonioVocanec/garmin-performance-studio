@@ -202,6 +202,94 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.reader.read.call_count,258)
         self.assertEqual(self.sync.state['nextActivity'],self.now-30+SPACING)
 
+    def test_clock_rollback_preserves_utc_budget(self):
+        # The worker is already old enough to run when the wall clock crosses midnight twice.
+        self.now += 2*86400
+        self.send(self.page)
+        self.sync.state['used']=97
+        self.sync.save()
+        recorded=self.sync.state['day']
+        self.now-=86400
+        self.sync.tick()
+        self.assertEqual((self.sync.state['day'],self.sync.state['used']),(recorded,97))
+        self.assertEqual(self.sync.status()['used'],97)
+        self.now+=86400
+        self.sync.tick()
+        self.assertEqual(self.sync.status()['used'],97)
+        self.assertEqual(self.reader.read.call_count,1)
+
+    def test_wall_clock_jump_does_not_spend_early(self):
+        # Different clocks: wall time is corrected but less than one real second elapsed.
+        elapsed=[self.now]
+        self.sync.elapsed=lambda:elapsed[0]
+        self.sync.tick()
+        self.assertEqual(self.reader.read.call_count,1)
+        self.sync.control('check')
+        self.now+=7200
+        elapsed[0]+=.001
+        self.sync.tick()
+        self.assertEqual(self.reader.read.call_count,1)
+        self.now+=SPACING
+        elapsed[0]+=SPACING
+        self.sync.tick()
+        self.assertEqual(self.reader.read.call_count,2)
+
+    def test_restart_after_forward_wall_adjustment_preserves_elapsed_spacing(self):
+        from unittest.mock import patch
+        elapsed=[50000.]
+        with patch('studio_analytics.activity_sync.monotonic',side_effect=lambda:elapsed[0]), patch(
+                'studio_analytics.activity_sync.time',side_effect=lambda:self.now):
+            self.sync=ActivitySync(self.history,lambda:True)
+            elapsed[0]+=91
+            self.now+=91
+            self.sync.tick()
+            self.assertEqual(self.reader.read.call_count,1)
+            self.now+=7200
+            elapsed[0]+=1
+            self.sync=ActivitySync(self.history,lambda:True)
+            self.sync.control('check')
+            elapsed[0]+=91
+            self.now+=91
+            self.sync.tick()
+            self.assertEqual(self.reader.read.call_count,1)
+            elapsed[0]+=SPACING-92
+            self.now+=SPACING-92
+            self.sync.tick()
+            self.assertEqual(self.reader.read.call_count,2)
+
+    def test_rate_limit_outlives_restart_and_manual_check(self):
+        limited=NativeHold(429,'http')
+        limited.retry_after=7200
+        self.send(limited)
+        deadline=self.now+7200
+        self.start()
+        self.sync.control('check')
+        self.reader.read.side_effect=None
+        self.reader.read.return_value=self.page
+        self.now=deadline-0.01
+        self.sync.tick()
+        self.assertEqual(self.reader.read.call_count,1)
+        self.now=deadline
+        self.sync.tick()
+        self.assertEqual(self.reader.read.call_count,2)
+
+    def test_restart_reinstates_shared_cooldown_from_either_existing_ledger(self):
+        for owner in ('all','running'):
+            with self.subTest(owner=owner):
+                deadline=self.now+7200.25
+                self.sync.state.update(reason='limited' if owner=='all' else None,
+                                       until=deadline if owner=='all' else 0)
+                self.sync.save()
+                other=self.history.full_archive._read()
+                other.update(reason='rate_limit' if owner=='running' else None,
+                             state='held' if owner=='running' else 'idle',
+                             notBefore=deadline if owner=='running' else 0)
+                self.history.full_archive._save(other)
+                self.core._limit.reset_mock()
+                self.start()
+                self.core._limit.assert_called_once_with('garmin:activity-service',7201)
+                self.reader.read.assert_not_called()
+
     def test_interrupted_request_counted(self):
         with self.assertRaises(KeyboardInterrupt):
             self.reader.read.side_effect=KeyboardInterrupt

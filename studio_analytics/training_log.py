@@ -4,12 +4,19 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .acute_snapshot import read_older_acute
 from .health import finite
-from .training import read_activities
+from .training import is_display_run_type, read_activities
 
 
 _FIELDS = ("date", "id", "name", "type", "isRun", "isSauna", "startedAt",
            "distanceMeters", "durationSeconds", "trainingLoad", "avgHeartRate",
            "paceSecondsPerKm", "elevationGain")
+
+
+def _wire_activity(item):
+    row = {key: item.get(key) for key in _FIELDS}
+    if is_display_run_type(row["type"]) and not row["isSauna"]:
+        row["isRun"] = True
+    return row
 
 
 def _measured_load(snapshot, day):
@@ -44,7 +51,7 @@ def _log_order(row):
 
 def training_log(db, day, snapshot=None, *, calendar_goal_start=False, include_older=True):
     start = day - timedelta(days=364)
-    activities = [{key: item.get(key) for key in _FIELDS}
+    activities = [_wire_activity(item)
                   for item in read_activities(db, start, day)]
     activities.sort(key=_log_order, reverse=True)
     coverage = {key: bool(complete) for key, complete in db.execute(
@@ -59,7 +66,7 @@ def training_log(db, day, snapshot=None, *, calendar_goal_start=False, include_o
     # The searchable list also includes older days. Keep analytics on the original window.
     oldest = db.execute("SELECT MIN(activity_date) FROM activities").fetchone()[0] if include_older else None
     if oldest and oldest < str(start):
-        older = [{key: item.get(key) for key in _FIELDS}
+        older = [_wire_activity(item)
                  for item in read_activities(db, oldest, start - timedelta(days=1))]
         result["olderActivities"] = sorted(older, key=_log_order, reverse=True)
     # Keep every rolling-series field on its original 365-day window. Only annual
@@ -70,7 +77,7 @@ def training_log(db, day, snapshot=None, *, calendar_goal_start=False, include_o
                          (str(jan1),)).fetchone()
         result["calendarGoalStart"] = {
             "date": str(jan1), "verified": bool(row and row[0]),
-            "activities": [{key: item.get(key) for key in _FIELDS}
+            "activities": [_wire_activity(item)
                            for item in read_activities(db, jan1, jan1)]
         }
     return result

@@ -261,11 +261,15 @@ def attach_energy_routes(router,core,service,run):
                         activity = core.cached_activity_history(date, activity, since=date)
                     if not summary.get('ok') and (summary.get('_pending') or summary.get('status') == 504):
                         summary = core._cached_snapshot(core.source_cache_key(source, params), summary)
+                    conflicts = set()
+                    workouts = core.normalize_activities(activity.get('data'), date, conflicting_dates=conflicts)
+                    if str(date) in conflicts or '' in conflicts:
+                        activity = {**activity, 'partial': True}
                     return energy_context({
                         'date': str(date),
                         'sources': {'activities': activity, 'dailySummaries': {**summary, 'fetchedAt': summary.get('_fetchedAt')}},
                         'normalized': {'dailySummary': core.normalize_daily_summary(summary.get('data'), date),
-                                       'activitiesOnDate': core.normalize_activities(activity.get('data'), date)},
+                                       'activitiesOnDate': workouts},
                     }, core.iso_today()) | {'continuation':token,'continuationDeferred':pending and token is None}
                 payload = core.build_dashboard(date, continuation=continuation) if continuation else core.build_dashboard(date,force_refresh=force)
                 return energy_context(payload,core.iso_today()) | {'continuation':payload.get('continuation'),'continuationDeferred':bool(payload.get('continuationDeferred'))}
