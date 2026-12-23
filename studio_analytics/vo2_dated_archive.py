@@ -56,6 +56,14 @@ def _row(day, value, watch, source):
     return dict(date=day, value=value, watchValue=watch, source=source,
                 sourceDate=day, sport='running', scope='account-sport')
 
+def running_day(entry, item, day):
+    """Reject explicit contradictory provenance even on a running-only request."""
+    return all(not part.get('carried_forward') and not part.get('carriedForward')
+               and str(part.get('sport') or 'running').lower() == 'running'
+               and all(part.get(k, day) == day for k in ('calendarDate', 'sourceDate', 'source_date'))
+               for part in (entry, item))
+
+
 def from_native(raw, *, start, end, requested_sport, aggregation):
     """Use ONLY result of get_max_metrics_range(start,end,aggregation='daily',sport='running')."""
     if requested_sport != 'running' or aggregation != 'daily' or not _scope(start,end) or not isinstance(raw,list):
@@ -69,12 +77,7 @@ def from_native(raw, *, start, end, requested_sport, aggregation):
         if not isinstance(day,str) or not start <= day <= end:
             continue
         _date(day)
-        if any(x.get('carried_forward') or x.get('carriedForward') for x in (entry,item)):
-            continue
-        sport = item.get('sport') or entry.get('sport')
-        if sport is not None and str(sport).lower() != 'running':
-            continue
-        if entry.get('calendarDate',day) != day:
+        if not running_day(entry,item,day):
             continue
         v, w = item.get('vo2MaxPreciseValue'), item.get('vo2MaxValue')
         if v is None:

@@ -80,11 +80,14 @@ class RatioArchive:
         self.path = Path(str(path) + "-load-ratio.json")
 
     def read(self):
+        return self.read_with_check()[0]
+
+    def read_with_check(self):
         try:
             with self.path.open("rb") as f:
                 raw = f.read(MAX_FILE_BYTES + 1)
         except FileNotFoundError:
-            return {}
+            return {}, None
         if len(raw) > MAX_FILE_BYTES:
             raise ValueError("Ratio archive too large")
         data = json.loads(raw)
@@ -99,7 +102,8 @@ class RatioArchive:
             stamp = datetime.fromisoformat(item["checkedAt"])
             if stamp.tzinfo is None:
                 raise ValueError("Undated ratio check")
-        return days
+        # Older envelopes only have per-day timestamps.
+        return days, data.get("lastChecked")
 
     def add(self, day, value, today, checked):
         start = today - timedelta(days=RETENTION - 1)
@@ -109,10 +113,10 @@ class RatioArchive:
         key = str(day)
         previous = state.get(key)
         # A null Garmin reading must not erase a verified prior ratio for the same date.
-        if previous is not None and previous["ratio"] is not None and value is None:
-            return
-        state[key] = {"ratio": value, "checkedAt": datetime.fromtimestamp(checked, timezone.utc).isoformat()}
-        self._write(self.path, {"contract":CONTRACT, "days":state})
+        stamp = datetime.fromtimestamp(checked, timezone.utc).isoformat()
+        if previous is None or previous["ratio"] is None or value is not None:
+            state[key] = {"ratio": value, "checkedAt": stamp}
+        self._write(self.path, {"contract":CONTRACT, "days":state, "lastChecked":stamp})
 
     @staticmethod
     def _write(path, data):
@@ -132,25 +136,31 @@ class RatioArchive:
     def chronic_path(self):
         return self.path.with_suffix('.chronic.json')
 
-    def add_chronic(self, day, value, today):
-        # Keep the original snapshot and the legacy ratio format readable on rollback.
-        first = today - timedelta(days=RETENTION - 1)
-        if not first <= day <= today or not chronic.native_number(value):
-            return
+    def read_chronic(self, today):
         try:
             with self.chronic_path.open('rb') as f:
                 raw = f.read(chronic.MAX_BYTES + 1)
             if len(raw) > chronic.MAX_BYTES:
                 raise ValueError('Chronic history too large')
-            _, end, prior = chronic.validate(json.loads(raw))
+            data = json.loads(raw)
+            _, end, prior = chronic.validate(data)
             if end > today:
                 raise ValueError('Chronic history contains a future date')
         except FileNotFoundError:
-            prior = {}
+            return {}, None
+        return prior, data.get("lastSuccess")
+
+    def add_chronic(self, day, value, today, checked=None):
+        # Keep the original snapshot and the legacy ratio format readable on rollback.
+        first = today - timedelta(days=RETENTION - 1)
+        if not first <= day <= today or not chronic.native_number(value):
+            return
+        prior, _ = self.read_chronic(today)
         prior[day] = dict(date=str(day), sourceDate=str(day), source=chronic.SOURCE,
                           primaryDeviceVerified=True, chronicLoad=value)
         self._write(self.chronic_path, dict(contract=chronic.YEAR_CONTRACT,
                     startDate=str(first), endDate=str(today),
+                    lastSuccess=datetime.fromtimestamp(checked, timezone.utc).isoformat() if checked is not None else None,
                     observations=[prior[d] for d in sorted(prior) if first <= d <= today]))
 
     def chronic_rows(self, end, today):
@@ -291,7 +301,7 @@ class LoadRatioHistory:
                     # Local file is tiny (at most one year) and written atomically, on the same writer.
                     today = self.today()
                     self.archive.add(day, ratio, today, now)
-                    self.archive.add_chronic(day, response.get("chronic_load"), today)
+                    self.archive.add_chronic(day, response.get("chronic_load"), today, now)
                     self.note("native_ratio_unavailable" if ratio is None else "verified")
                 else:
                     # Whitelist only anonymous finite categories; diagnostic text remains private.

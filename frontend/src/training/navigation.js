@@ -5,7 +5,7 @@ import {nativePerformanceRanges} from './nativePerformanceRanges.js'
 import {loadFocusPanel} from './loadFocus.js'
 import {enhance} from './coverage.js'
 import {rememberEconomyRest} from '../economy/restTrend'
-import {renderSummary,clearSummary,clearWeekIndicators,planLabel,planState} from './summary.js'
+import {schedule as summarySchedule,renderSummary,clearSummary,clearWeekIndicators,planLabel,planState} from './summary.js'
 import {archiveActivityKind,archiveActivityRow} from './activityArchiveRow.js'
 import {loadSummaryPortal} from './loadSummaryPortal.js'
 import {renderDailySummaryEnergy} from './summaryEnergy.js'
@@ -315,6 +315,7 @@ function navigate({detail:{view,hash}}){
   loadFocusPanel.checkRatioVisibility()
   if(current==='activity-details' && archiveListDirty && ctx?.date===$('date').value)list()
   if(usesLog() && (entering || !ctx || ctx.payload!==dashboardSnapshot || (needsOlder()&&!ctx.includeOlder)))update(dashboardSnapshot)
+  else if(linksDirty)void refreshLinks()
   repaint()
 }
 
@@ -418,7 +419,27 @@ function schedule(data, log){
   const incomplete=data.days.some(d=>d.planCoverage!=='complete')
   return {plans,totals:data.totals,today:data.today,notice:incomplete?'Plan za dio tjedna može biti nepotpun ili zastario.':''}
 }
-async function openWeek(offset,planKey){
+let linksDirty=false
+window.addEventListener('overview:links-changed',()=>{
+  linksDirty=true
+  void refreshLinks()
+})
+async function refreshLinks(){
+  const log=ctx
+  if(pending||!usesLog()||!log||log.date!==$('date').value)return
+  linksDirty=false
+  weekRequest?.abort()
+  const controller=weekRequest=new AbortController()
+  const data=await getOverviewWeek(mondayOf(log.date,0),controller.signal,weekContext(log.payload)).catch(()=>null)
+  if(controller!==weekRequest||controller.signal.aborted||log!==ctx)return
+  log.selectedWeek=schedule(data,log)
+  const card=$('ps-summary').querySelector('.ps-schedule')
+  if(card)card.outerHTML=summarySchedule(log.date,log.selectedWeek)
+  const expanded=$('ps-agenda').querySelector('details[open]')?.dataset.planKey
+  void openWeek(week,expanded,false)
+}
+
+async function openWeek(offset,planKey,focus=true){
   if(!ctx)return
   weekRequest?.abort()
   const controller=weekRequest=new AbortController()
@@ -436,6 +457,7 @@ async function openWeek(offset,planKey){
     const row=Array.from($('ps-agenda').querySelectorAll('details')).find(el=>el.dataset.planKey===planKey)
     if(row){
       row.open=true
+      if(!focus)return
       // The top-level hash navigation scrolls first. Follow the specific
       // workout in the next frame, including a second plan on the same day.
       requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -505,6 +527,7 @@ async function update(payload){
   weekRequest?.abort()
   const controller=request=new AbortController()
   const {signal}=controller
+  linksDirty=false
   pending={payload,includeOlder}
   coverageStatus('pending',payload)
   if(ctx?.date!==payload.date){
@@ -549,7 +572,10 @@ async function update(payload){
     window.dispatchEvent(new CustomEvent('training:timeline-archive',{detail:{day:payload.date,log:null}}))
     coverageStatus('failure',payload)
   }finally{
-    if(request===controller)pending=null
+    if(request===controller){
+      pending=null
+      if(linksDirty)void refreshLinks()
+    }
   }
 }
 

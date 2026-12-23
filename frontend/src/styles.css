@@ -476,7 +476,7 @@ html{scroll-padding-top:116px}
 .blood-lab-comparisons>summary{min-height:42px;padding:10px 12px;cursor:pointer;color:var(--cyan);font-size:var(--text-detail)}
 .blood-lab-comparisons>#blood-lab-comparison-list{display:grid;gap:7px;padding:0 10px 10px}
 .blood-history-comparison{border-top:1px solid rgba(148,169,174,.1)}
-.blood-history-comparison>summary{display:flex;justify-content:space-between;align-items:center;gap:9px;min-height:38px;cursor:pointer;font-size:var(--text-detail)}
+.blood-history-comparison>summary{overflow-wrap:anywhere;display:flex;justify-content:space-between;align-items:center;gap:9px;min-height:38px;cursor:pointer;font-size:var(--text-detail)}
 .blood-history-comparison>summary span{color:var(--muted)}
 .blood-history-comparison>div{display:grid;gap:5px;padding:0 0 8px;color:#b7c7c9;font-size:var(--text-detail)}
 .blood-history-comparison>div span{padding:7px 9px;border-radius:7px;background:rgba(255,255,255,.025)}

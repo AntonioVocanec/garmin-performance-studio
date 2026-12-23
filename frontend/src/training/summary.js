@@ -205,7 +205,7 @@ export function planLabel(p){
   return name.trim()||'Runna trening'
 }
 
-function schedule(day, {plans,notice}) {
+export function schedule(day, {plans,notice}) {
   const end = shift(day, (7-new Date(day).getUTCDay())%7)
   const week = days(end,7)
   const items = plans.filter(p => week.includes(p.date)).sort((a,b) =>

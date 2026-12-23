@@ -105,7 +105,8 @@ export function matchingFoods(foods:Food[], query:string, stock:Map<string,numbe
   const original=savedSearchTerms(query);
   if(!original.terms.length&&!original.requested.values.size)return foods;
   return foods.flatMap(food=>{
-    const remainder=unbrand(query,food.nutritionData?.usda?.brand);
+    const remainder=unbrand(query,food.nutritionData?.openFoodFacts?.brand)
+      ?? unbrand(query,food.nutritionData?.usda?.brand);
     const {direct,requested,ingredients,terms}=remainder===null?original:savedSearchTerms(remainder);
     // A locally renamed imported food is still searchable by its publisher's original name.
     const names=[food.name,food.nutritionData?.usda?.description??food.nutritionData?.matvaretabellen?.description??''];

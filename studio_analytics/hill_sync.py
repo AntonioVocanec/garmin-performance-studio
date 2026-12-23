@@ -55,9 +55,13 @@ def fetch_snapshot(call, today, previous, pause, progress, *, on_completed_list=
     old = previous if account and previous and previous.get("account") == account else {}
     issues = []
     try:
+        from .vo2_dated_archive import running_day
+        checked = time.time()
         metrics = call("get_max_metrics_range", start, end, aggregation="daily", sport="running")
         if not isinstance(metrics, list) or not metrics:
             raise ValueError("VO2 unavailable")
+        metrics = [e for e in metrics if isinstance(e,dict) and isinstance(e.get('generic'),dict)
+                   and running_day(e,e['generic'],e['generic'].get('calendarDate'))]
     except Exception:
         metrics = []
         issues.append("VO₂ max")
@@ -104,6 +108,7 @@ def fetch_snapshot(call, today, previous, pause, progress, *, on_completed_list=
     hill_owner_ok = bool(account) and all(owner_matches(row) for row in raw["hillScoreDTOList"])
     vo2_owner_ok = hill_owner_ok and all(owner_matches(e) and owner_matches(e.get("generic") or {}) for e in metrics)
     return dict(version=2, account=account, start=start, end=end, days=days, profiles=profiles, issues=issues,
+                vo2Checked=checked if metrics and vo2_owner_ok else None,
                 datedSourceVerified={"hill":hill_owner_ok,"vo2":vo2_owner_ok})
 
 

@@ -35,33 +35,89 @@ export function mergeCurrent(archive:Snapshot, current?:Snapshot|null):Snapshot 
   return {...archive,history,date:last,watchValue:watch};
 }
 
-export function withLocalArchive(app:{update:(day:string,p:Promise<Snapshot|null>,retry:()=>void)=>Promise<void>;destroy:()=>Promise<void>},load:(day:string,signal:AbortSignal)=>Promise<Snapshot|null>){
-  let seq=0,controller:AbortController|undefined,cachedDay='',cached:Promise<Snapshot|null>|undefined;
+type Local = Snapshot & {etag?:string};
+type Reader = (day:string, signal:AbortSignal, previous?:Local)=>Promise<Local|null>;
+
+export function withLocalArchive(
+  app:{update:(day:string,p:Promise<Snapshot|null>,retry:()=>void)=>Promise<void>;destroy:()=>Promise<void>},
+  load:Reader, target?:HTMLElement
+){
+  let seq=0, day='', controller:AbortController|undefined;
+  let cached:Local|undefined, pending:Promise<Local|null>|undefined;
+  let current:Snapshot|null|undefined, retry=()=>{};
+  function read(){
+    if(pending)return pending;
+    const job=controller=new AbortController();
+    const timeout=setTimeout(()=>job.abort(),10000);
+    pending=load(day,job.signal,cached).catch(()=>null).then(value=>{
+      if(controller!==job)return null;
+      if(value)cached=value;
+      return value;
+    }).finally(()=>{
+      clearTimeout(timeout);
+      if(controller===job)pending=undefined;
+    });
+    return pending;
+  }
+  // An unchanged local revision must not reset the graph, focus or selected range.
+  async function check(){
+    if(!day||pending||!target?.getClientRects().length||document.hidden||!navigator.onLine)return;
+    const previous=cached, version=seq;
+    const next=await read();
+    if(next&&next!==previous&&version===seq){
+      await app.update(day,Promise.resolve(mergeCurrent(next,current)),retry);
+    }
+  }
+  const timer=target?setInterval(check,30000):undefined;
+  if(target){
+    document.addEventListener('visibilitychange',check);
+    window.addEventListener('online',check);
+    document.getElementById('refresh')?.addEventListener('click',check,true);
+  }
   return {
-    update(day:string, shared:Promise<Snapshot|null>, retry:()=>void) {
-      const current=++seq;
-      const settled=shared.then(value=>({value}),()=>({value:undefined}));
-      if(cachedDay!==day||!cached) {
-        controller?.abort();controller=new AbortController();cachedDay=day;
-        cached=load(day,controller.signal).catch(()=>null);
+    update(nextDay:string, shared:Promise<Snapshot|null>, onRetry:()=>void) {
+      const version=++seq;
+      if(day!==nextDay){
+        controller?.abort();controller=undefined;cached=undefined;pending=undefined;day=nextDay;
       }
-      const result=cached.then(async archive=>{
+      current=undefined;
+      retry=()=>{void check();onRetry()};
+      const settled=shared.then(value=>{
+        if(version===seq)current=value;
+        return value;
+      },()=>null);
+      // Repeated publications during initial navigation reuse a confirmed day.
+      // Manual refresh and the visible chart still check the archive revision.
+      const source=pending??(cached?.date===day?Promise.resolve(cached):read());
+      const result=source.then(archive=>{
         if(!archive)return shared;
-        // Don't wait for dashboard or Garmin to serve verified local history.
-        void settled.then(({value})=>{
-          if(value&&current===seq)void app.update(day,Promise.resolve(mergeCurrent(archive,value)),retry);
+        // The dashboard may arrive after an even newer local revision.
+        void settled.then(value=>{
+          if(value&&version===seq)void app.update(day,Promise.resolve(mergeCurrent(cached??archive,value)),retry);
         });
         return archive;
       });
       return app.update(day,result,retry);
     },
-    async destroy(){ ++seq;controller?.abort();await app.destroy(); }
+    async destroy(){
+      ++seq;day='';controller?.abort();clearInterval(timer);
+      if(target){
+        document.removeEventListener('visibilitychange',check);
+        window.removeEventListener('online',check);
+        document.getElementById('refresh')?.removeEventListener('click',check,true);
+      }
+      await app.destroy();
+    }
   };
 }
 
-export async function fetchArchive(day:string,signal:AbortSignal){
-  const res=await fetch('/api/analytics/vo2-history?day='+encodeURIComponent(day),{signal,cache:'no-store'});
+export async function fetchArchive(day:string,signal:AbortSignal,previous?:Local){
+  const res=await fetch('/api/analytics/vo2-history?day='+encodeURIComponent(day),{
+    signal,cache:'no-store',headers:previous?.etag?{'If-None-Match':previous.etag}:{}
+  });
+  if(res.status===304&&previous)return previous;
   if(!res.ok)return null;
-  return parseArchive(await res.json(),day);
+  if(previous?.etag&&res.headers.get('etag')===previous.etag)return previous;
+  const snapshot=parseArchive(await res.json(),day);
+  return snapshot?{...snapshot,etag:res.headers.get('etag')??undefined}:null;
 }
-

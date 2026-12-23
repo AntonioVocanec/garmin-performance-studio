@@ -52,7 +52,7 @@ for(const width of [320,1366])test('automatic activity measurements and separate
     return r.fulfill({json:{ok:true,day:d,days:28,first:d,start:d,error:{pace:{n:0,value:null},pulse:{n:0,value:null}},saved:[],plan:null,comparisons:[],runs:[]}})
   })
   const data={ok:true,enabled:false,running:false,wait:0,days:90,total:4,done:2,partial:1,deferred:0,limited:false,failures:0,
-    activitySync:{enabled:true,total:10,done:7,partial:2,used:44,measured:6,limit:96}}
+    activitySync:{enabled:true,total:10,done:7,partial:2,used:44,measured:6,limit:256}}
   const actions:string[]=[]
   await page.route('**/api/analytics/run-history',route=>route.fulfill({json:data}))
   await page.route('**/api/analytics/activity-sync',route=>{
@@ -65,12 +65,13 @@ for(const width of [320,1366])test('automatic activity measurements and separate
   const outer=page.locator('details.backfill')
   await outer.locator(':scope > summary').click()
   const panel=outer.getByRole('region',{name:'Sve aktivnosti · V2'})
-  await expect(panel).toContainText('44/96')
+  await expect(panel).toContainText('44/256')
   await expect(panel).toContainText('čeka 3')
   await expect(panel).toContainText('s mjerenjima 6')
   await panel.getByRole('button',{name:'Pauziraj sve sportove'}).press('Enter')
   await expect(panel.getByRole('button',{name:'Provjeri nedostajuće'})).toBeDisabled()
   await panel.getByRole('button',{name:'Nastavi sve sportove'}).press('Enter')
+  await expect(panel.getByRole('button',{name:'Provjeri nedostajuće'})).toBeEnabled()
   await panel.getByRole('button',{name:'Provjeri nedostajuće'}).press('Enter')
   await expect.poll(()=>actions).toEqual(['pause','resume','check'])
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1)

@@ -412,6 +412,10 @@ class History:
             changed.clear()
             try:
                 delay=await asyncio.to_thread(self.tick)
+                # Keep the queue available to other work, but wake at the next activity slot.
+                if self.sync and self.sync.state.get('enabled'):
+                    remaining=self.sync.state.get('nextActivity',0)-time()
+                    if remaining>0:delay=min(delay,remaining)
             except Exception:
                 LOG.warning('Local history check deferred')
                 delay=120

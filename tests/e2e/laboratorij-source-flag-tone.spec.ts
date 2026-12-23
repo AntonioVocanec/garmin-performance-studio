@@ -15,8 +15,19 @@ for(const width of [390,1366])test('Lab preview uses whole affirmative source la
     const analysis={laboratory:'QA lab',reportDate:'2024-02-29',overview:'Sintetska proba',documents:[{documentNumber:1,reportDate:'2024-02-29',laboratory:'QA lab'}],results:labels.map((labFlag,i)=>({testName:'QA simbol '+i,category:'QA',valueText:'1',numericValue:1,unit:'qaU',labFlag,interpretation:'QA only',confidence:'high',needsReview:false,sourceDocument:1,pageNumber:1})),explicitAlerts:[],questionsForClinician:[],limitations:'Synthetic only'};
     await route.fulfill({json:{ok:true,analysis}});
   });
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve});
+  const opening=page.waitForRequest(req=>new URL(req.url()).pathname==='/api/lab-reports');
+  await page.route('**/api/lab-reports**',async route=>{
+    if(route.request().method()==='GET')await gate;
+    await route.fallback();
+  });
   await page.goto('/#blood-labs');const form=page.locator('#blood-lab-form');
-  await expect(page.locator('#dashboard-view-lab')).toHaveAttribute('data-ready-state','ready');
+  await opening;
+  await expect(page.locator('#blood-lab-history')).not.toContainText('Još nema spremljenih nalaza');
+  release();
+  await expect(page.locator('#blood-lab-history')).toContainText('Još nema spremljenih nalaza');
+  await expect(form).toBeVisible();
   await form.locator('#blood-lab-file').setInputFiles({name:'qa-flags.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 synthetic')});
   await form.locator('#blood-lab-consent').check();await form.locator('#blood-lab-analyze').click();
   const badge=page.locator('#blood-lab-review .blood-result-tag');await expect(badge).toHaveText(labels);

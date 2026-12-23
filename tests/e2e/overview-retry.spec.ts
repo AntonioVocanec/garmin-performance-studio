@@ -1,10 +1,16 @@
 import {test, expect, type Page} from '@playwright/test';
-import {dashboardPayload, mockDashboardApi} from './fixtures';
+import {dashboardPayload as payloadFor, mockDashboardApi} from './fixtures';
+
+function dashboardPayload(day:string){
+  const p=payloadFor(day);
+  // Scalar fallback is legitimate only when Garmin did not supply a dated curve.
+  Reflect.deleteProperty(p.normalized.recovery,'bodyBatteryHistory');
+  return p;
+}
 
 async function showDailySignals(page:Page) {
   await expect(page.locator('#day-summary h1')).toBeVisible();
-  await page.locator('.ov-more > summary').filter({hasText:'Garminovi dnevni signali'}).click();
-  await expect(page.locator('#today-energy')).toBeVisible();
+  await expect(page.locator('#day-summary [data-health=bb] strong')).toBeVisible();
 }
 
 test('retry after a failed manual refresh bypasses the still-fresh day snapshot', async ({page}) => {
@@ -20,39 +26,48 @@ test('retry after a failed manual refresh bypasses the still-fresh day snapshot'
   });
   await page.goto('/');
   await showDailySignals(page);
-  const battery = page.locator('#today-energy');
-  await expect(battery).toHaveText('70');
+  const battery = page.locator('#day-summary [data-health=bb] strong');
+  await expect(battery).toHaveText('70/100');
   await page.locator('#refresh').click();
   await expect(page.locator('main.shell')).toHaveAttribute('data-day-load','stale');
-  await expect(page.locator('#api-status')).toHaveText('Posljednji poznati podaci');
-  await expect(battery).toHaveText('70');
+  await expect(page.locator('.dashboard-day-feedback')).toContainText('Prikazani su posljednji podaci za odabrani dan');
+  await expect(battery).toHaveText('70/100');
   await page.locator('.dashboard-day-feedback button').click();
-  await expect(battery).toHaveText('68');
-  await expect(page.locator('#api-status')).toHaveText('Garmin povezan');
+  await expect(battery).toHaveText('68/100');
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state','ready');
   await expect(page.locator('.dashboard-day-feedback')).toBeHidden();
   expect(reads).toEqual(['normal','1','1']);
 });
 
 test('returning to a cached day after a failed date change restores the whole overview', async ({page}) => {
-  const {dashboardDates} = await mockDashboardApi(page);
+  await mockDashboardApi(page);
+  const dashboardDates:string[]=[];
+  await page.route('**/api/dashboard?**',route=>{
+    const d=new URL(route.request().url()).searchParams.get('date')!;
+    dashboardDates.push(d);
+    return route.fulfill({json:dashboardPayload(d)});
+  });
   await page.clock.setFixedTime(new Date('2026-12-09T12:00:00Z'));
   await page.route('**/api/dashboard?date=2026-12-08', route =>
     route.fulfill({status:503, json:{ok:false, error:'Nedostupno'}}));
   await page.goto('/');
   await showDailySignals(page);
-  await expect(page.locator('#today-energy')).toHaveText('70');
-  const title = page.locator('#today-interpretation');
+  await expect(page.locator('#day-summary [data-health=bb] strong')).toHaveText('70/100');
+  const title = page.locator('#day-summary [data-health=sleep]');
   const before = await title.innerText();
   const summary=page.locator('#day-summary h1');
   const summaryBefore=await summary.innerText();
-  await page.locator('#date').fill('2026-12-08');
+  await page.locator('.v1-date [aria-label="Prethodni dan"]').click();
   await expect(page.locator('main.shell')).toHaveAttribute('data-day-load','error');
-  await page.locator('#date').fill('2026-12-09');
+  await page.locator('#date').evaluate(node=>{
+    (node as HTMLInputElement).value='2026-12-09';
+    node.dispatchEvent(new Event('change',{bubbles:true}));
+  });
   await expect(title).toBeVisible();
   await expect(title).toHaveText(before);
   await expect(summary).toBeVisible();
   await expect(summary).toHaveText(summaryBefore);
-  await expect(page.locator('#api-status')).toHaveText('Garmin povezan');
+  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-ready-state','ready');
   expect(dashboardDates).toEqual(['2026-12-09']);
 });
 
@@ -74,21 +89,21 @@ for(const tab of ['lab','nutrition']) test('keeps new readings across '+tab+' du
     }
     await route.fulfill({json:payload});
   });
-  const battery = page.locator('#today-energy');
+  const battery = page.locator('#day-summary [data-health=bb] strong');
   try {
     await page.goto('/');
     await showDailySignals(page);
-    await expect(battery).toHaveText('70');
+    await expect(battery).toHaveText('70/100');
     await page.locator('#refresh').click();
-    await expect(battery).toHaveText('65');
+    await expect(battery).toHaveText('65/100');
     await expect.poll(()=>reads).toBe(3);
     await page.locator('#dashboard-tab-'+tab).click();
     if(tab==='nutrition')await expect(page.locator('.nutrition-day')).toBeVisible();
     await page.locator('#dashboard-tab-overview').click();
     await expect(battery).toBeVisible();
-    await expect(battery).toHaveText('65');
+    await expect(battery).toHaveText('65/100');
   } finally { release(); }
-  await expect(battery).toHaveText('64');
+  await expect(battery).toHaveText('64/100');
   expect(reads).toBe(tab==='nutrition'?4:3);
 });
 
@@ -109,6 +124,7 @@ for (const [link, target] of [
 
 test('overview skips layout of inactive panels before navigation initializes',async({page})=>{
   await mockDashboardApi(page);
+  await page.route('**/api/dashboard?**',route=>route.fulfill({json:dashboardPayload(new URL(route.request().url()).searchParams.get('date')!)}));
   let release!:()=>void;
   const pending=new Promise<void>(resolve=>{release=resolve});
   await page.route(/\/assets\/main-[^/]+\.js$/,async route=>{
@@ -121,6 +137,6 @@ test('overview skips layout of inactive panels before navigation initializes',as
     await expect(page.locator('main.shell')).toHaveCSS('display','none');
   } finally {release()}
   await showDailySignals(page);
-  await expect(page.locator('#today-energy')).toBeVisible();
-  await expect(page.locator('#today-energy')).toHaveText('70');
+  await expect(page.locator('#day-summary [data-health=bb] strong')).toBeVisible();
+  await expect(page.locator('#day-summary [data-health=bb] strong')).toHaveText('70/100');
 });

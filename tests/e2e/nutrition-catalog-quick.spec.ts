@@ -18,6 +18,7 @@ test('catalog searches a large local collection and opens only the selected decl
   foods[7].name='Mlijeko 1,5%';
   foods[8].name='Mlijeko 10%';
   foods[9].name='Mlijeko 0,1%';
+  Object.assign(foods[10],{name:'Zobeni napitak',nutritionData:{openFoodFacts:{name:'Zobeni napitak',brand:'100% Farma',code:'1234567890123'}}});
   Object.assign(foods[0],{nutritionData:{openFoodFacts:{brand:'Mljekara',code:'8881230456789'}}});
   foods[90].name='Lješnjaci i čokolada '+ 'proizvod'.repeat(12);
   Object.assign(foods[90],{nutritionData:{usda:{description:'Organic hazelnuts'}}});
@@ -41,9 +42,19 @@ test('catalog searches a large local collection and opens only the selected decl
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Grčki jogurt');
   }
-  await search.fill('mlijeko 1%');
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText('Mlijeko 1%');
+  for(const width of [1366,390]){
+    await page.setViewportSize({width,height:844});
+    for(const term of ['100% Farma','Farma','Zobeni napitak','1234567890123']){
+      await search.fill(term);
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText('Zobeni napitak');
+    }
+    for(const name of ['Mlijeko 1%','Mlijeko 1,5%','Mlijeko 10%']){
+      await search.fill(name.toLocaleLowerCase('hr'));
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText(name);
+    }
+  }
   await search.fill('mlijeko 9%');
   await expect(rows).toHaveCount(0);
   await search.fill('mlijeko');

@@ -60,5 +60,5 @@ export async function mountVo2(target: HTMLElement) {
   }, async () => {
     if (instance) await unmount(instance);
     instance = undefined;
-  }),fetchArchive);
+  }),fetchArchive,target);
 }

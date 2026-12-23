@@ -15,16 +15,17 @@ const runs:WeekActivity[]=['1001',id].map((id,i)=>({
 const interval='2km at a conversational pace\n4 × (800m at 4:35/km + 200m easy jog)\n2km cool down';
 const dialog='dialog.training-dialog';
 
-async function setup(page:Page,opts:{conflict?:boolean;initialFailure?:boolean;lostReply?:boolean}={}) {
+type Shared={state:WeekLink['state'];version:number};
+async function setup(page:Page,opts:{shared?:Shared;conflict?:boolean;initialFailure?:boolean;lostReply?:boolean}={}) {
   await page.clock.setFixedTime(new Date(today+'T11:15:00Z'));
   await mockDashboardApi(page,{expandedOverview:true});
   const errors:string[]=[];
   page.on('pageerror',err=>errors.push(err.message));
   const writes:Record<string,unknown>[]=[];
   const starts:string[]=[];
-  let state:WeekLink['state']='needsReview';
-  let version=3;
+  const shared:Shared=opts.shared??{state:'needsReview',version:3};
   function plan(date:string):WeekPlan{
+    const {state,version}=shared;
     const selected=date===today;
     return {
       id:'plan-'+date,revision:'r2',date,title:selected?'Promijenjena dužina':date===tomorrow?'Četiri intervala':'Lagano trčanje',
@@ -45,7 +46,7 @@ async function setup(page:Page,opts:{conflict?:boolean;initialFailure?:boolean;l
     const plans=days.flatMap(d=>d.plans);
     const plannedKm=plans.reduce((a,p)=>a+p.distanceKm!,0);
     const includes=days.some(d=>d.date===today);
-    const partial=includes && state!=='confirmed';
+    const partial=includes && shared.state!=='confirmed';
     const totals={plannedKm,actualKm:includes?8.22:null,remainingKm:partial?null:plannedKm-(includes?7.22:0),
       planned:plans.length,completed:partial?null:0,seconds:includes?2650:null,partial};
     return {ok:true,start,end:days[6].date,today,days,totals};
@@ -67,9 +68,9 @@ async function setup(page:Page,opts:{conflict?:boolean;initialFailure?:boolean;l
   await page.route('**/api/analytics/overview-links',route=>{
     const body=route.request().postDataJSON();
     writes.push(body);
-    if(opts.conflict || body.expectedVersion!==version)return route.fulfill({status:409,json:{ok:false}});
-    state=body.action==='confirm'?'confirmed':'revoked';
-    version++;
+    if(opts.conflict || body.expectedVersion!==shared.version)return route.fulfill({status:409,json:{ok:false}});
+    shared.state=body.action==='confirm'?'confirmed':'revoked';
+    shared.version++;
     if(opts.lostReply && writes.length===1)return route.abort();
     return route.fulfill({json:week(body.start)});
   });
@@ -264,4 +265,92 @@ for (const width of [1366,390]) test('Ctrl+click on a week activity opens Analys
   await link.click();
   await expect(page).toHaveURL(/#run-analysis$/);
   await expect(page.locator(dialog)).toHaveCount(0);
+});
+
+test('peer refreshes a confirmed and then revoked link without changing the selected week or drafts',async({page,context})=>{
+  const peer=await context.newPage();
+  const shared:Shared={state:'needsReview',version:3};
+  const a=await setup(page,{shared});
+  const b=await setup(peer,{shared});
+  await peer.locator('[data-wk-range="1"]').click();
+  await expect(peer.locator('.wk-stats dd').first()).toHaveText('10 km');
+  await peer.locator('[data-rp-candidate]').selectOption('1001');
+  await peer.locator('#v1-write').click();
+  const notes=peer.getByRole('textbox',{name:'Bilješka'});
+  await notes.fill('QA skica');
+  const before=b.starts.length;
+  await page.locator('[data-rp-candidate]').selectOption(id);
+  await page.locator('[data-rp="match"]').click();
+  await expect(page.locator('.v1-runna')).toContainText('Ručno povezano');
+  await peer.bringToFront();
+  await expect.poll(()=>b.starts.slice(before)).toEqual(['2026-12-05']);
+  await expect(notes).toHaveValue('QA skica');
+  await expect(peer.locator('.v1-runna')).toContainText('Ručno povezano');
+  await page.locator('[data-rp="match"]').click();
+  await expect(page.locator('.v1-runna')).toContainText('Veza je poništena');
+  await peer.bringToFront();
+  await expect(peer.locator('.v1-runna')).toContainText('Nepovezano');
+  await expect(peer.locator('[data-rp-candidate]')).toHaveValue('1001');
+  expect(b.starts.slice(before)).toEqual(['2026-12-05','2026-12-05']);
+  expect(b.writes).toEqual([]);
+  expect(a.writes).toHaveLength(2);
+  await peer.close();
+});
+
+test('hidden peer checks only its own date after success and ignores failed writes',async({page,context})=>{
+  const peer=await context.newPage();
+  const shared:Shared={state:'needsReview',version:3};
+  const opts={shared,conflict:true};
+  await setup(page,opts);
+  const b=await setup(peer,{shared});
+  await expect(peer.locator('[data-wk-day]')).toHaveCount(7);
+  await peer.locator('#date').evaluate(node=>{
+    (node as HTMLInputElement).value='2026-12-01';
+    node.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  await expect.poll(()=>b.starts.at(-1)).toBe('2026-11-30');
+  await expect(peer.locator('.wk-stats dd').first()).toHaveText('0 km');
+  const before=b.starts.length;
+  await peer.evaluate(()=>Object.defineProperty(document,'hidden',{value:true,configurable:true}));
+  await page.locator('[data-rp-candidate]').selectOption(id);
+  await page.locator('[data-rp="match"]').click();
+  await expect(page.locator('.v1-runna')).toContainText('Plan ili veza su promijenjeni');
+  expect(await page.evaluate(()=>localStorage.getItem('performance-studio.overview.link-change'))).toBeNull();
+  opts.conflict=false;
+  await page.locator('[data-rp="match"]').click();
+  await expect(page.locator('.v1-runna')).toContainText('Ručno povezano');
+  await page.close();
+  await expect.poll(()=>peer.evaluate(()=>localStorage.getItem('performance-studio.overview.link-change'))).toBeTruthy();
+  expect(b.starts).toHaveLength(before);
+  await peer.evaluate(()=>{Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'))});
+  await expect.poll(()=>b.starts.slice(before)).toEqual(['2026-11-30']);
+  await expect(peer.locator('#date')).toHaveValue('2026-12-01');
+  await peer.close();
+});
+
+test('a peer on Training & Load updates the active agenda without reloading the activity archive',async({page,context})=>{
+  const peer=await context.newPage();
+  const shared:Shared={state:'needsReview',version:3};
+  await setup(page,{shared});
+  const b=await setup(peer,{shared});
+  let logs=0;
+  await peer.route('**/api/analytics/training-log?**',route=>{
+    logs++;
+    return route.fulfill({json:{ok:true,date:today,activities:runs,coverage:{[today]:true},history:[]}});
+  });
+  await peer.goto('/#performance-plan');
+  const row=peer.locator('#ps-agenda [data-plan-key="plan-'+today+'"]');
+  await expect(row).toBeVisible();
+  await row.locator('summary').click();
+  const before=logs;
+  await page.locator('[data-rp-candidate]').selectOption(id);
+  await page.locator('[data-rp="match"]').click();
+  await expect(page.locator('.v1-runna')).toContainText('Ručno povezano');
+  await peer.bringToFront();
+  await expect(row).toContainText('Ručno potvrđeno');
+  await expect(row).toHaveJSProperty('open',true);
+  expect(logs).toEqual(before);
+  expect(b.writes).toEqual([]);
+  expect(b.errors).toEqual([]);
+  await peer.close();
 });

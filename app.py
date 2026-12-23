@@ -110,10 +110,11 @@ async def lifespan(_app: FastAPI):
     history = _analytics_router.run_history
     try:
         history.sync = await asyncio.to_thread(ActivitySync, history,
-            lambda: not (_app.state.hill.running or _app.state.readiness.running))
+            lambda: not (_app.state.hill.running or _app.state.readiness.running), hill=_app.state.hill)
     except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
         logger.warning("Activity sync unavailable, retained archive unchanged")
         history.sync = None
+    _app.state.activity_sync = history.sync
     tasks = [asyncio.create_task(_periodic_backups()), asyncio.create_task(_report_diagnostics()),
              asyncio.create_task(_analytics_router.run_history.serve()),
              asyncio.create_task(_app.state.readiness.serve()),
@@ -553,6 +554,14 @@ def dated_running_vo2_history(day: date, response: Response, request: Request):
     private = private_destination()
     try:
         # Passive read only. Opening a chart never triggers a Garmin request.
+        if private.is_file():
+            from hashlib import sha256
+            stat = private.stat()
+            revision = sha256(f"{day}:{stat.st_ino}:{stat.st_mtime_ns}:{stat.st_size}".encode()).hexdigest()
+            etag = f'"{revision}"'
+            response.headers["ETag"] = etag
+            if request.headers.get("if-none-match") == etag:
+                return Response(status_code=304, headers={"ETag": etag, "Cache-Control": "private, no-store"})
         result = read_window(private, str(day), 365, today=str(core.iso_today()))
         return {**result, "initialized": private.is_file()}
     except (OSError, ValueError) as exc:

@@ -60,6 +60,17 @@ class LocalVo2ReadTest(LocalArchiveFixture, unittest.TestCase):
         self.assertEqual(original, {f.name: f.read_bytes() for f in self.root.iterdir()})
         self.assertNotIn(self.owner, response.text)
 
+    def test_revision_invalidated_by_later_point_and_scoped_to_account(self):
+        url = "/api/analytics/vo2-history?day=2026-03-29"
+        headers = {"If-None-Match": self.get().headers["etag"]}
+        self.assertEqual(self.client.get(url, headers=headers).status_code,304)
+        self.put([self.rec, archive._row("2026-03-29",58.5,59,archive.NATIVE)])
+        response = self.client.get(url, headers=headers)
+        self.assertEqual(response.json()["dataDays"],2)
+        self.assertNotEqual(response.headers['etag'],headers['If-None-Match'])
+        self.pin.unlink()
+        self.assertEqual(self.client.get(url, headers=headers).status_code,503)
+
     def test_missing_or_different_studio_or_account_never_exposes_measurements(self):
         for patch_pin in [{"archive": "b" * 64}, {"account": "c" * 64}, {"kind": "other"}]:
             with self.subTest(patch_pin=tuple(patch_pin)):

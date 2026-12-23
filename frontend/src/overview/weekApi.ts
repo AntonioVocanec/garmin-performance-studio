@@ -100,6 +100,26 @@ export function weekContext(payload:DashboardPayload) {
     src?.activities?.fetchedAt&&src?.runna?.fetchedAt?null:payload.generatedAt]);
 }
 
+// An opaque nonce is the only data shared across windows. Re-read each window's own projection.
+const linkSignal='performance-studio.overview.link-change';
+let dirty=false;
+function publishChanges(){
+  if(!dirty || document.hidden)return;
+  dirty=false;
+  window.dispatchEvent(new Event('overview:links-changed'));
+}
+if(typeof window!=='undefined'){
+  window.addEventListener('storage',event=>{
+    if(event.key!==linkSignal || !event.newValue)return;
+    invalidateWeeks();
+    dirty=true;
+    publishChanges();
+  });
+  document.addEventListener('visibilitychange',publishChanges);
+  window.addEventListener('pageshow',publishChanges);
+  window.addEventListener('focus',publishChanges);
+}
+
 let revision=0;
 export function invalidateWeeks(){revision++}
 
@@ -121,5 +141,7 @@ export async function saveOverviewLink(start: string, plan: WeekPlan, activityId
     body: JSON.stringify({start, planId: plan.id, revision: plan.revision, activityId,
       expectedVersion: plan.link.version, action})
   }).finally(invalidateWeeks);
-  return readWeek(response,start);
+  const updated=await readWeek(response,start);
+  try{localStorage.setItem(linkSignal,crypto.getRandomValues(new Uint32Array(4)).join('-'))}catch{/* Storage disabled: manual refresh still works. */}
+  return updated;
 }

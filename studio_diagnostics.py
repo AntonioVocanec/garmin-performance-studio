@@ -203,6 +203,13 @@ def freshness(core, state):
         else:
             dates = [d['date'] for d in hill['days'] if d.get('score') is not None]
         result = synced(state.hill, dates, hill.get('updated'), daily=False)
+        if key == 'vo2' and (sync := getattr(state, 'activity_sync', None)):
+            with sync.lock:
+                job = sync.state.get('vo2Checks', {}).get(str(today), {}).copy()
+            if job.get('status') in ('pending', 'empty', 'error', 'limited', 'confirmed'):
+                result['runCheck'] = job['status']
+                if job.get('checked'):
+                    result['runCheckedAt'] = datetime.fromtimestamp(job['checked'], timezone.utc).isoformat(timespec='seconds')
         if hill.get('issues') and result['state'] not in ('running', 'error'):
             result['state'] = 'partial'
         return result
@@ -213,13 +220,17 @@ def freshness(core, state):
     def load(key):
         job = state.load_ratio_history
         archive = job.archive
-        data = archive.read()
+        data, checked = archive.read_with_check()
+        last_check = _stamp(checked) or max((_stamp(v['checkedAt']) for v in data.values()), default=None)
         if key == 'ratio':
             dates = [d for d, v in data.items() if v['ratio'] is not None]
+            stamp = max((_stamp(data[d]['checkedAt']) for d in dates), default=None)
         else:
-            dates = [v['date'] for v in chronic_snapshot.view(today, today)['chronicObservations']
-                     + archive.chronic_rows(today, today)]
-        stamp = max((_stamp(v['checkedAt']) for v in data.values()), default=None)
+            # A sealed historical point has no fetch timestamp. Only the private
+            # companion records receipt of a dated Chronic value, independently of Ratio.
+            daily, stamp = archive.read_chronic(today)
+            dates = [v['date'] for v in chronic_snapshot.view(today, today)['chronicObservations']]
+            dates.extend(str(d) for d in daily)
         wait = max(job.retry_at, job.request_after, job.recheck.get(today, 0))
         if str(today) in data:
             wait = max(wait, datetime.fromisoformat(data[str(today)]['checkedAt']).timestamp() + job.recheck_after(today))
@@ -227,11 +238,10 @@ def freshness(core, state):
                   job.state if job.state in ('contract_missing', 'archive_error', 'rate_limited', 'backoff') else
                   'offline' if not job.available() else 'contract_missing' if not job.contract_available() else
                   'no_reading' if str(today) in data and str(today) not in dates else None)
-        if key == 'chronic':
-            # Only a shared, dated response with both observations can date this check.
-            stamp = data.get(str(today), {}).get('checkedAt') if str(today) in dates else None
-        return _series(today, dates, state=status, success=stamp,
+        result = _series(today, dates, state=status, success=stamp,
             retry=datetime.fromtimestamp(wait, timezone.utc).isoformat(timespec='seconds') if wait > job.clock() else None)
+        result['lastChecked'] = last_check
+        return result
 
     for key in ('ratio', 'chronic'):
         probe(key, lambda: load(key))

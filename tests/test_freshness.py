@@ -128,13 +128,40 @@ class FreshnessTests(unittest.TestCase):
     def test_missed_day_is_independent_for_both_load_sources(self):
         for d in (date(2026, 12, 21), TODAY):
             self.job.archive.add(d, 1, TODAY, self.job.clock())
-        with patch.object(self.job.archive, 'chronic_rows', return_value=[{'date': '2026-12-21'}]):
-            rows = diag.freshness(self.core, self.state)
+        self.job.archive.add_chronic(date(2026, 12, 21), 330, TODAY)
+        rows = diag.freshness(self.core, self.state)
         self.assertEqual(rows['ratio']['gaps'], ['2026-12-22'])
         self.assertEqual(rows['ratio']['state'], 'current')
         self.assertEqual(rows['chronic']['state'], 'no_reading')
         self.assertIsNone(rows['chronic']['lastSuccess'])
         self.assertEqual(rows['ratio']['retryAfterUtc'], '2026-12-23T10:30:00+00:00')
+
+    def test_chronic_success_does_not_borrow_ratio_check(self):
+        archive = self.job.archive
+        now = self.job.clock()
+        archive.add(TODAY, .9, TODAY, now)
+        with patch('studio_analytics.chronic_snapshot.view', return_value={'chronicObservations':[{'date':str(TODAY)}]}):
+            sealed = diag.freshness(self.core, self.state)['chronic']
+        self.assertEqual(sealed['lastReading'], str(TODAY))
+        self.assertIsNone(sealed['lastSuccess'])
+        self.assertEqual(sealed['lastChecked'], STAMP)
+        archive.add_chronic(TODAY, 330, TODAY, now)
+        self.assertEqual(diag.freshness(self.core, self.state)['chronic']['lastSuccess'], STAMP)
+        archive.add(TODAY, .95, TODAY, now+60)
+        archive.add_chronic(TODAY, None, TODAY, now+60)
+        self.job.archive = type(archive)(self.core.ARCHIVE_PATH)  # restart after ratio-only refresh
+        rows = diag.freshness(self.core, self.state)
+        self.assertEqual(rows['chronic']['lastReading'], str(TODAY))
+        self.assertEqual(rows['chronic']['lastSuccess'], STAMP)
+        self.assertEqual(rows['chronic']['lastChecked'], '2026-12-23T09:31:00+00:00')
+        self.assertEqual(rows['ratio']['lastSuccess'], rows['chronic']['lastChecked'])
+        archive.add(TODAY, None, TODAY, now+120)
+        archive.add_chronic(TODAY, 0, TODAY, now+120)
+        rows = diag.freshness(self.core, self.state)
+        self.assertEqual(rows['chronic']['lastSuccess'], '2026-12-23T09:32:00+00:00')
+        self.assertEqual(rows['ratio']['lastChecked'], rows['chronic']['lastSuccess'])
+        self.assertEqual(rows['ratio']['lastSuccess'], '2026-12-23T09:31:00+00:00')
+        self.assertEqual(archive.read()[str(TODAY)]['ratio'], .95)
 
     def test_local_failures_are_isolated_and_manual_days_do_not_raise_alerts(self):
         db = sqlite3.connect(self.core.ARCHIVE_PATH)

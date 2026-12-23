@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import server
-from studio_analytics.activity_sync import ActivitySync, LIMIT, NativeHold, laps, sources
+from studio_analytics.activity_sync import ActivitySync, LIMIT, SPACING, NativeHold, laps, sources
 from studio_analytics.run_archive import LocalRuns
 from studio_analytics.full_run_archive import FullRunArchive
 from test_run_sections import example
@@ -47,7 +47,7 @@ class SyncTests(unittest.TestCase):
         self.now+=91
 
     def send(self,value):
-        self.now+=23
+        self.now+=SPACING
         self.reader.read.side_effect=value if isinstance(value,Exception) else None
         self.reader.read.return_value=value
         self.sync.tick()
@@ -68,6 +68,36 @@ class SyncTests(unittest.TestCase):
         self.send({})
         self.assertEqual(self.reader.read.call_args.args[0],'summary')
         self.assertEqual(self.store.read(row)['multisport']['gear'],['Bike'])
+
+    def test_watch_ratings_only_adopt_valid_decoded_values_including_zero(self):
+        from studio_analytics.activity_sync import legacy_sections, exact_summary
+        with self.db() as db:
+            db.execute("INSERT INTO activities(activity_id,activity_date,sport,is_run) VALUES('151','2026-03-10','cycling',0)")
+        self.sync.scan()
+        key,row=next(iter(self.sync.rows.items()))
+        for summary in ({}, {'watchFeel':10}, {'watchFeel':True}, {'watchRpe':-1},
+                        {'watchRpe':False}, {'watchRpe':10.1}, {'watchRpe':11}, {'watchRpe':'0'},
+                        {'watchFeel':None}, {'manualRpe':6}, {'watchRpe':2.5}):
+            self.assertEqual(legacy_sections(row,{'multisport':{'summary':summary}})['summary'],'unchecked')
+        for rating in ({'directWorkoutFeel':0}, {'directWorkoutRpe':0}, {'directWorkoutFeel':75},
+                       {'directWorkoutRpe':100}, {'directWorkoutRpe':60,'directWorkoutFeel':50}):
+            summary=exact_summary(row,dict(activityId=151,activityTypeKey='cycling',
+                summaryDTO=dict(startTimeLocal='2026-03-10T00:01:00',**rating)))
+            self.store.update(row,multisport={'summary':summary})
+            self.sync.state={}
+            self.sync.scan()
+            self.assertEqual(self.sync.state['items'][key]['summary'],'saved')
+            self.assertEqual([self.sync.status()[k] for k in ('done','measured','partial')],[0,1,1])
+        self.sync.state.pop('watchRatingsAdopted')
+        self.sync.state['items'][key].update(summary='unchecked',gear='saved')
+        self.sync.save()
+        self.start()
+        self.assertEqual(self.sync.state['items'][key]['summary'],'saved')
+        self.assertEqual(self.sync.state['items'][key]['gear'],'saved')
+        self.assertEqual(self.sync.state['items'][key]['track'],'unchecked')
+        self.sync.control('check')
+        self.assertEqual(self.sync.state['items'][key]['summary'],'saved')
+        self.reader.read.assert_not_called()
 
     def test_initial_partial_and_complete_legacy(self):
         with self.db() as db:
@@ -121,16 +151,56 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.reader.read.call_count,1)
         self.assertEqual(self.sync.status()['used'],1)
         self.sync.control('resume')
-        self.sync.state['used']=95
+        self.sync.state['used']=LIMIT-1
         self.send(self.page)
         self.sync.control('check')
         self.start()
         self.sync.tick()
         self.assertEqual(self.reader.read.call_count,2)
-        self.assertEqual(self.sync.status()['used'],96)
+        self.assertEqual(self.sync.status()['used'],LIMIT)
         self.now+=86400
         self.sync.tick()
         self.assertEqual(self.sync.status()['used'],1)
+
+    def test_previous_cap_preserves_consumption_and_reopens_only_remaining_budget(self):
+        self.send(self.page)
+        self.sync.state.update(used=96,reason='budget')
+        self.sync.save()
+        self.start()
+        self.assertEqual(self.sync.status()['used'],96)
+        self.send(self.page)
+        self.assertEqual(self.sync.status()['used'],97)
+        self.assertEqual(self.sync.status()['limit'],256)
+        self.assertIsNone(self.sync.status()['reason'])
+
+    def test_full_day_of_activity_slots_no_catchup_or_midnight_burst(self):
+        self.assertEqual(SPACING,337.5)
+        self.now=1797897600+86400
+        start=self.now
+        self.reader.read.return_value=self.page
+        for n in range(256):
+            self.sync.control('check')
+            self.sync.tick()
+            self.assertEqual(self.reader.read.call_count,n+1)
+            self.now+=SPACING-.125
+            self.sync.tick()
+            self.assertEqual(self.reader.read.call_count,n+1)
+            self.now+=.125
+        self.assertEqual(self.now-start,86400)
+        self.sync.control('check')
+        self.sync.tick()
+        self.assertEqual(self.sync.status()['used'],1)
+        self.start()
+        self.sync.control('check')
+        self.sync.tick()
+        self.assertEqual(self.reader.read.call_count,257)
+        self.now+=3600
+        self.sync.tick()
+        self.sync.control('check')
+        self.now+=30
+        self.sync.tick()
+        self.assertEqual(self.reader.read.call_count,258)
+        self.assertEqual(self.sync.state['nextActivity'],self.now-30+SPACING)
 
     def test_interrupted_request_counted(self):
         with self.assertRaises(KeyboardInterrupt):
@@ -148,9 +218,12 @@ class SyncTests(unittest.TestCase):
 
     def test_changed_activity(self):
         self.send(self.page)
+        self.now+=SPACING
         self.sync.scan()
         with self.db() as db:db.execute("UPDATE activities SET sport='walking'")
-        self.send(dict(activityId=151))
+        # Identity changes between the last catalogue scan and the reply.
+        self.reader.read.return_value=dict(activityId=151)
+        self.sync.tick()
         self.assertEqual(self.sync.status()['partial'],1)
         self.assertFalse(list(self.store.folder.glob('*.metrics.json')))
 
@@ -178,7 +251,7 @@ class SyncTests(unittest.TestCase):
             self.assertTrue({'summary','track'}<=set(sources(dict(category=kind))))
         self.assertEqual(laps(dict(lapDTOs=[dict(lengthDTOs=[dict(averageSwolf=32,totalNumberOfStrokes=14)])])),
                          [dict(lap=1,length=1,swolf=32,strokes=14)])
-        self.assertEqual(LIMIT,96)
+        self.assertEqual(LIMIT,256)
 
     def test_existing_readings_unchanged(self):
         self.send(self.page)

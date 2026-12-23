@@ -1,6 +1,6 @@
 """Background activity discovery and validated local measurements."""
 from collections import Counter, defaultdict
-from datetime import datetime, date, timezone
+from datetime import datetime, date, timezone, timedelta
 from time import time, monotonic
 from hashlib import sha256
 from threading import RLock
@@ -186,8 +186,10 @@ def parse_sets(row,raw):
                           nativeSetCount=len(a),unparsedSets=rejected)) if accepted else ('unverified',None)
 
 
-LIMIT=96
-SPACING=22
+LIMIT=256
+VO2_LIMIT=3  # Separate daily metrics endpoint, not an activity detail request.
+SPACING=86400/LIMIT  # Minimum interval between activity request starts, including across UTC midnight.
+SOURCE_PAUSE=22  # Short guard between different sources after a response.
 STATE='activity-sync-v2.json'
 LAP_FIELDS={'distance':'distanceMeters','duration':'durationSeconds','averageHR':'avgHeartRate',
             'maxHR':'maxHeartRate','averagePower':'power','averageSwolf':'swolf',
@@ -225,9 +227,13 @@ def legacy_sections(row,saved):
     entry={}
     if not isinstance(fields,dict):fields={}
     summary=fields.get('summary')
-    if isinstance(summary,dict) and any(number(summary.get(k),lo,hi) is not None
-            for k,(_,lo,hi) in FIELDS.items()):
-        entry['summary']='saved'
+    if isinstance(summary,dict):
+        # exact_summary stores decoded exertion (0–10) and the original five feel levels.
+        rpe,feel=summary.get('watchRpe'),summary.get('watchFeel')
+        if ((type(rpe) in (int,float) and rpe in range(11))
+                or (type(feel) in (int,float) and feel in (0,25,50,75,100))
+                or any(number(summary.get(k),lo,hi) is not None for k,(_,lo,hi) in FIELDS.items())):
+            entry['summary']='saved'
     track=fields.get('track')
     if (isinstance(track,dict) and track.get('source')=='native-activity-details'
             and isinstance(track.get('bins'),list) and any(isinstance(b,dict) and b.get('metrics') for b in track['bins'])):
@@ -247,7 +253,8 @@ def legacy_sections(row,saved):
 
 
 class ActivitySync:
-    def __init__(self,history,quiet,clock=time):
+    def __init__(self,history,quiet,clock=time,*,hill=None):
+        self.hill=hill
         self.history=history
         self.core=history.core
         self.store=history.store
@@ -284,7 +291,8 @@ class ActivitySync:
             initial='items' not in self.state
             if initial:
                 self.state.update(items={},enabled=True,used=0,day='',until=0,page=0)
-            changed=initial
+            adopt_ratings=not self.state.get('watchRatingsAdopted')
+            changed=self._queue_runs(rows) or initial or adopt_ratings
             for key,row in rows.items():
                 entry=self.state['items'].get(key,{})
                 if initial or entry.get('legacy'):
@@ -293,7 +301,103 @@ class ActivitySync:
                         entry.pop('legacy',None)
                         self.state['items'][key]={**legacy_sections(row,saved),**entry}
                         changed=True
+                elif adopt_ratings and entry.get('summary')=='unchecked':
+                    # Repair old ledgers once, without re-reading files on every scan.
+                    if legacy_sections(row,self.store.read(row)).get('summary')=='saved':
+                        entry['summary']='saved'
+            self.state['watchRatingsAdopted']=True
             if changed:self.save()
+
+    def _queue_runs(self, rows):
+        # Observe committed rows, including imports that beat the next catalogue page.
+        # On first install only today's runs need a catch-up, not the entire history.
+        if self.hill is None:return False
+        today=self.core.iso_today()
+        start=str(today-timedelta(days=364))
+        counts=Counter(r['date'] for r in rows.values()
+                       if r['category']=='run' and start<=r['date']<=str(today))
+        prior=self.state.get('vo2Runs')
+        checks=self.state.setdefault('vo2Checks',{})
+        for d in list(checks):
+            if d<start:del checks[d]
+        for day,n in counts.items():
+            if day not in checks and (day==str(today) if prior is None else n>prior.get(day,0)):
+                checks[day]=dict(status='pending',since=self.clock(),attempts=0,initial=prior is None)
+        self.state['vo2Runs']=dict(counts)
+        return prior!=counts
+
+    def _vo2_due(self,now):
+        if self.hill is None or not self.state.get('owner'):return None
+        if any(self.core._cooldown(k) for k in ('garmin-connect-hill','garmin-connect-training','connect-login')):
+            return None
+        for day,job in sorted(self.state['vo2Checks'].items(),reverse=True):
+            if (self.state['vo2Runs'].get(day) and job['status'] in ('pending','error','limited')
+                    and job['attempts']<(1 if job['initial'] else 3) and now>=job.get('after',0)):
+                return day
+
+    def _vo2_check(self,day):
+        from . import period_archive_retention as retention, vo2_dated_archive as archive
+        core=self.core
+        job=self.state['vo2Checks'][day]
+        folder=retention.root()
+        dest=archive.private_destination()
+        try:
+            if not retention.account_ok(folder,core.ARCHIVE_PATH,self.hill.data) or not dest.is_file():
+                raise ValueError('unbound')
+            account=self.hill.data['account']
+            # A normal refresh may already have covered this job while we waited.
+            snapshot=self.hill.data
+            exists=day in archive._load(dest)
+            covered=((snapshot.get('vo2Checked') or 0)>=job['since']
+                     and snapshot['start']<=day<=snapshot['end']
+                     and snapshot.get('datedSourceVerified',{}).get('vo2'))
+            if exists and (covered or job['initial'] or job['attempts']>1):
+                self.state['vo2Used']-=1
+                job.update(status='confirmed')
+                if covered:job['checked']=snapshot['vo2Checked']
+                return
+            if (covered and not job['initial'] and not any(
+                    r['date']==day and r.get('vo2') is not None for r in snapshot['days'])):
+                self.state['vo2Used']-=1
+                job.update(status='empty',checked=snapshot['vo2Checked'])
+                return
+            with core._garmin_connect_api_lock:
+                if self.hill.running or any(core._cooldown(k) for k in ('garmin-connect-hill','garmin-connect-training','connect-login')):
+                    self.state['vo2Used']-=1
+                    job.update(attempts=job['attempts']-1,after=self.clock()+SOURCE_PAUSE)
+                    return
+                api=core._get_garmin_connect_client()
+                profile=api.profile_id
+                if (type(profile) is not int or profile<=0 or sha256(str(profile).encode()).hexdigest()!=account
+                    or sha256(('studio-activity-v2:'+str(profile)).encode()).hexdigest()!=self.state['owner']):
+                    raise ValueError('account')
+                raw=api.get_max_metrics_range(day,day,aggregation='daily',sport='running')
+            if not isinstance(raw,list):raise ValueError('response')
+            for entry in raw:
+                if not isinstance(entry,dict):raise ValueError('entry')
+                for item in (entry,entry.get('generic') or {}):
+                    if not isinstance(item,dict) or any(item.get(k) is not None and str(item[k])!=str(profile)
+                            for k in ('userProfilePK','userProfileId','ownerId')):
+                        raise ValueError('owner')
+            observations=archive.from_native(raw,start=day,end=day,requested_sport='running',aggregation='daily')
+            with retention._lock(folder):
+                if (not retention.account_ok(folder,core.ARCHIVE_PATH,self.hill.data)
+                        or self.hill.data['account']!=account or not retention._plain(dest).is_file()):
+                    raise ValueError('binding changed')
+                if observations:archive.store(dest,observations)
+            job.update(status='confirmed' if observations else 'empty',checked=self.clock())
+        except Exception as exc:
+            try:
+                core._native_limit(exc)
+            except core.GarminError as limited:
+                core._limit('garmin-connect-hill',limited.retry_after or 300)
+                core._limit('garmin-connect-training',limited.retry_after or 300)
+                wait=max(300,core._cooldown('garmin-connect-hill'))
+                job.update(status='limited',after=self.clock()+wait)
+                self.state['until']=max(self.state['until'],job['after'])
+                self.state['reason']='limited'
+            else:
+                job.update(status='error',after=self.clock()+300*job['attempts'])
 
     def status(self):
         with self.lock:
@@ -484,17 +588,22 @@ class ActivitySync:
         with self.lock:
             state=self.state
             if state['day']!=self.day():
-                state.update(day=self.day(),used=0,reason=None)
-            if state['used']>=LIMIT:
+                state.update(day=self.day(),used=0,vo2Used=0,reason=None)
+            day=self._vo2_due(now) if state.get('vo2Used',0)<VO2_LIMIT else None
+            if not day and state['used']>=LIMIT:
                 state['reason']='budget'
                 return None
+            if not day and state.get('nextActivity',0)>now:return None
             if state['until']>now:return min(5,state['until']-now) if not state.get('reason') else None
             if not self.quiet() or self.history.foreground or self.history.resume_at>monotonic() or self.history.cooldown():
                 return 5
             entry={}
             offset=state.get('offset',0)
-            step='page'
-            if self.bound and now<state['page']:
+            step='vo2' if day else 'page'
+            if day:
+                job=state['vo2Checks'][day]
+                job.update(attempts=job['attempts']+1,after=now+300)
+            elif self.bound and now<state['page']:
                 for key,row in self.rows.items():
                     entry=state['items'].get(key,{})
                     if entry.get('retryAt',0)>now:continue
@@ -503,11 +612,17 @@ class ActivitySync:
                         state['items'][key]=entry
                         break
                 else:return None
-            state.update(used=state['used']+1,until=now+SPACING,reason=None)
+            # Reserve the slot before I/O. A restart, retry or missed slot cannot cause a burst.
+            if not day:state['nextActivity']=now+SPACING
+            counter='vo2Used' if day else 'used'
+            state[counter]=state.get(counter,0)+1
+            state.update(until=now+SOURCE_PAUSE,reason=None)
             self.save()
             self.active=True
         try:
-            if step=='page':
+            if step=='vo2':
+                self._vo2_check(day)
+            elif step=='page':
                 self.page(self.batch.reader.read('page',str(offset+1)),offset)
             else:
                 result=self.apply(row,step,self.request(row,step,entry),entry)
@@ -538,7 +653,7 @@ class ActivitySync:
             else:entry[step]='unverified'
         finally:
             with self.lock:
-                state['until']=max(state['until'],self.clock()+SPACING)
+                state['until']=max(state['until'],self.clock()+SOURCE_PAUSE)
                 self.active=False
                 self.save()
         return 5

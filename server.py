@@ -619,7 +619,10 @@ def _normalize_garmin_vo2max(raw: object, target: date, window_days: int = 90) -
         generic = row.get("generic")
         if not isinstance(generic, dict):
             continue
+        from studio_analytics.vo2_dated_archive import running_day
         raw_date = str(generic.get("calendarDate") or "")[:10]
+        if not running_day(row, generic, raw_date):
+            continue
         try:
             row_date = date.fromisoformat(raw_date)
         except ValueError:

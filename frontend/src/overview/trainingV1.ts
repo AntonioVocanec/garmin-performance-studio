@@ -84,9 +84,23 @@ export function connectTraining(s:Snapshot){
   }
   calendar.set({date,today:s.today,range,start:rangeStart(date,range),
     weeks:same?prev.weeks:{},loading:[],failed:[]});
+  // The same calendar instance owns the user's selection and any unsaved local edits.
+  let pendingChange=false;
+  const refreshPeer=()=>{
+    if(!pendingChange || get(linking) || document.hidden ||
+      document.querySelector('main.shell')?.getAttribute('data-active-view')!=='overview')return;
+    pendingChange=false;
+    linkMessage.set(null);
+    readCalendar();
+  };
+  window.addEventListener('overview:links-changed',()=>{pendingChange=true;refreshPeer()},{signal:token.signal});
+  window.addEventListener('dashboard:navigation',refreshPeer,{signal:token.signal});
+  document.addEventListener('visibilitychange',refreshPeer,{signal:token.signal});
+  const unsubscribe=linking.subscribe(active=>{if(!active)refreshPeer()});
   contextKey=weekContext(s.payload);
   readCalendar();
   return ()=>{
+    unsubscribe();
     token.abort();
     if(connection===token)stopRequests();
   };

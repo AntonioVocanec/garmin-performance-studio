@@ -1,155 +1,140 @@
 import {expect, test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
+// Historical aliases deliberately resolve to active V1 sections. No obsolete layout is enabled.
 test('all existing detail links stay in Overview and only reports use Laboratory', async ({page}) => {
-  await page.setViewportSize({width: 390, height: 844});
+  await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:'reduce'});
   await mockDashboardApi(page);
-  const requests:string[] = [];
+  const requests:string[]=[];
   page.on('request',req=>requests.push(new URL(req.url()).pathname));
-  const labRead = () => requests.filter(path => path.startsWith('/api/lab-reports'));
-  const overview = page.locator('#dashboard-view-overview');
-  const lab = page.locator('#dashboard-view-lab');
-  for (const [hash, selector] of [
-    ['lab-recovery-panel-sleep','#sleep-night'],
-    ['body-battery-day','#body-battery-latest'],
-    ['lab-recovery-panel-stress','#stress-trend-chart'],
-    ['lab-recovery-panel-baseline','#health-history-panel > summary'],
-    ['daily-check-in','#journal-form'],
-    ['skin-temperature','#skin-temperature-current'],
-    ['data-sources','#sources .source'],
-    ['running-zones','#running-zones-data'],
-    ['garmin-measurements','#weight-latest'],
-    ['correlation-lab','#correlation-x'],
-    ['lab-deep-dive','#monthly-review-grid'],
-  ]) {
+  const labRead=()=>requests.filter(path=>path.startsWith('/api/lab-reports'));
+  const overview=page.locator('#dashboard-view-overview'), lab=page.locator('#dashboard-view-lab');
+  for(const [hash,section] of [
+    ['lab-recovery-panel-sleep','day-measurements'],['body-battery-day','day-flow'],
+    ['lab-recovery-panel-stress','day-measurements'],['lab-recovery-panel-baseline','day-measurements'],
+    ['daily-check-in','overview-today'],['skin-temperature','day-measurements'],
+    ['data-sources','overview-today'],['running-zones','day-measurements'],
+    ['garmin-measurements','day-measurements'],['correlation-lab','overview-today'],['lab-deep-dive','overview-today']
+  ]){
     await page.goto('/#'+hash);
     await expect(overview).toBeVisible();
-    await expect(overview.locator(selector).first()).toBeVisible();
-    await expect(page.locator('.quick-nav-links a[href="#overview-details"]')).toHaveAttribute('aria-current','location');
+    await expect(overview.locator('#'+section)).toBeInViewport();
+    await expect(page.locator('#dashboard-tab-overview')).toHaveAttribute('aria-selected','true');
     await expect(lab).toBeHidden();
     expect(await page.locator('#app-content').evaluate(el=>el.scrollWidth-el.clientWidth)).toBe(0);
-    if (hash === 'lab-recovery-panel-baseline') {
-      await expect(overview.locator('#health-history-panel')).toHaveJSProperty('open',false);
-      expect(requests.filter(path=>path.startsWith('/api/analytics/health'))).toEqual([]);
-    }
+    expect(requests.filter(path=>path==='/api/analytics/health')).toEqual([]);
     expect(labRead()).toEqual([]);
   }
   await page.locator('#dashboard-tab-lab').click();
   await expect(lab.locator(':scope > [data-nav-group]')).toHaveCount(1);
   await expect(lab.locator('#blood-labs')).toBeVisible();
-  await expect(lab.locator('#ecg-exams')).toHaveCount(0);
-  await expect(lab.locator('#journal-form,#sleep-recovery,#data-sources,#garmin-measurements,#skin-temperature,#correlation-lab')).toHaveCount(0);
+  await expect(lab.locator('#ecg-exams,#journal-form,#sleep-recovery,#data-sources,#garmin-measurements,#skin-temperature,#correlation-lab')).toHaveCount(0);
   await expect.poll(labRead).toEqual(['/api/lab-reports']);
 });
 
-test('closed detail tools defer their reads and only load the currently selected date when reopened', async ({page}) => {
-  await mockDashboardApi(page);
-  const dates: string[]=[];
-  page.on('request',req=>{
-    const url=new URL(req.url());
-    if(url.pathname==='/api/journal')dates.push(url.searchParams.get('date')!);
-  });
-  // The classic layout has no visible diary state and can defer this read in full.
-  await page.goto('/?pregled=klasicni#overview-details');
-  const current=await page.locator('#date').inputValue();
-  await expect(page.locator('#overview-details')).toHaveJSProperty('open',true);
-  expect(dates).toEqual([]);
-  await page.locator('#journal-sources-disclosure > summary').click();
-  await expect(page.locator('#daily-check-in')).toHaveAttribute('data-date',current);
-  await page.locator('#overview-details > summary').click();
-  const previous=new Date(Date.parse(current+'T12:00Z')-86400000).toISOString().slice(0,10);
-  await page.locator('#date').fill(previous);
-  await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date',previous);
-  await expect(page.locator('#overview-details')).toHaveJSProperty('open',false);
-  expect(dates).toEqual([current]);
-  await page.locator('#overview-details > summary').click();
-  await expect(page.locator('#daily-check-in')).toHaveAttribute('data-date',previous);
-  await expect(page.locator('#journal-form')).toBeVisible();
-  expect(dates).toEqual([current,previous]);
-  // Two date changes while closed can return to a cached dashboard.
-  await page.locator('#journal-sources-disclosure > summary').click();
-  for (const date of [current,previous]) {
-    await page.locator('#date').fill(date);
-    await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date',date);
-  }
-  await page.locator('#journal-sources-disclosure > summary').click();
-  await expect(page.locator('#journal-form')).toBeVisible();
-  await expect(page.locator('#daily-check-in')).toHaveAttribute('data-date',previous);
-  // The cached form can already be visible before the disclosure's toggle event.
-  await expect.poll(()=>dates.slice()).toEqual([current,previous,previous]);
-});
-
-test('V1 summary and details share one journal read for the selected date', async ({page}) => {
+test('V1 history never reads closed graphs and only reads the selected day on reopen', async ({page}) => {
   await mockDashboardApi(page);
   const dates:string[]=[];
-  page.on('request',req=>{
-    const url=new URL(req.url());
-    if(url.pathname==='/api/journal')dates.push(url.searchParams.get('date')!);
+  await page.route('**/api/analytics/health?**',route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const start=params.get('start')!,end=params.get('end')!;
+    dates.push(end);
+    return route.fulfill({json:{ok:true,start,end,rows:[{date:end,sleepSeconds:23400}],coverage:{sleepSeconds:{missingDates:[]}}}});
   });
-  await page.goto('/');
-  const current=await page.locator('#date').inputValue();
-  await expect(page.locator('#v1-write')).toBeVisible();
-  await expect(page.locator('#overview-details')).toHaveJSProperty('open',false);
-  await expect(page.locator('#daily-check-in')).toHaveAttribute('data-date',current);
-  await page.locator('.quick-nav-links a[href="#overview-details"]').click();
-  await page.locator('#journal-sources-disclosure > summary').click();
-  await expect(page.locator('#journal-form')).toBeVisible();
-  expect(dates).toEqual([current]);
-  await page.locator('#overview-details > summary').click();
-  const previous=new Date(Date.parse(current+'T12:00Z')-86400000).toISOString().slice(0,10);
-  await page.locator('#date').fill(previous);
-  await expect(page.locator('#daily-check-in')).toHaveAttribute('data-date',previous);
-  await page.locator('#overview-details > summary').click();
-  await expect(page.locator('#journal-form')).toBeVisible();
+  await page.goto('/?pregled=klasicni#overview-details');
+  const summary=page.locator('[data-health=sleep]'), date=page.locator('#date');
+  const dialog=page.locator('dialog.v1-history');
+  await expect(summary).toBeVisible();
+  const current=await date.inputValue();
+  const previous=new Date(Date.parse(current)-86400000).toISOString().slice(0,10);
+  async function history(day:string){
+    await summary.click();
+    await dialog.locator('[data-hx-span="7"]').click();
+    await expect(dialog.getByRole('slider',{name:'Dan mjerenja'})).toBeVisible();
+    expect(dates.at(-1)).toBe(day);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+  }
+  expect(dates).toEqual([]);
+  await history(current);
+  for(const d of [previous,current,previous]){
+    await page.locator('.v1-date').getByRole('button',{name:d===current?'Sljedeći dan':'Prethodni dan'}).click();
+    await expect(page.locator('#dashboard-view-overview')).toHaveAttribute('data-rendered-date',d);
+    await expect(dialog).toBeHidden();
+    expect(dates).toEqual([current]);
+  }
+  await history(previous);
   expect(dates).toEqual([current,previous]);
 });
 
-test('open detail tools never display a future snapshot as a measurement', async ({page}) => {
+test('V1 summary reads the selected journal once and the editor checks its current revision on demand',async({page})=>{
   await mockDashboardApi(page);
+  const dates:string[]=[];
+  await page.route('**/api/journal?**',route=>{
+    const date=new URL(route.request().url()).searchParams.get('date')!;
+    dates.push(date);
+    return route.fulfill({json:{ok:true,date,entry:{date,mood:3,notes:'QA '+date,updatedAt:date+'T10:00:00Z'},history:[],events:[],eventHistory:[]}});
+  });
+  await page.goto('/');
+  const button=page.locator('#v1-write');
+  await expect(button).toBeVisible();
+  const current=await page.locator('#date').inputValue();
+  const previous=new Date(Date.parse(current)-86400000).toISOString().slice(0,10);
+  for(const day of [current,previous]){
+    if(day!==current)await page.locator('.v1-date [aria-label="Prethodni dan"]').click();
+    await expect.poll(()=>dates.filter(d=>d===day).length).toBe(1);
+    await button.click();
+    await expect(page.locator('#v1-note')).toHaveValue('QA '+day);
+    await page.keyboard.press('Escape');
+  }
+  expect(dates).toEqual([current,current,previous,previous]);
+});
+
+test('open detail tools never display a future snapshot as a measurement', async ({page})=>{
+  await mockDashboardApi(page,{expandedOverview:true});
   await page.goto('/#body-battery-day');
   const date=page.locator('#date'), original=await date.inputValue();
-  await expect(page.locator('#body-battery-latest')).toBeVisible();
+  const sleep=page.locator('[data-health=sleep]');
+  await expect(sleep).toContainText('6 h 30 min');
+  await expect(page.locator('#day-flow')).toBeVisible();
   await date.fill('2099-12-31');
-  await expect(page.locator('#lab-recovery-panel-recovery .overview-future-note')).toBeVisible();
-  await expect(page.locator('#body-battery-latest')).toBeHidden();
-  await page.locator('#lab-recovery-tab-sleep').click();
-  await expect(page.locator('#sleep-night')).toBeHidden();
+  await expect(page.locator('#day-summary')).toContainText('Pogled unaprijed');
+  await expect(page.locator('#day-flow')).toContainText('Raspored dana');
+  await expect(page.locator('#day-flow [data-activity]')).toHaveCount(0);
+  await expect(page.locator('#day-measurements')).toBeHidden();
+  await expect(sleep).toBeHidden();
   await date.fill(original);
-  await expect(page.locator('#sleep-night')).toBeVisible();
-  await expect(page.locator('#lab-recovery-panel-sleep .overview-future-note')).toBeHidden();
+  await expect(sleep).toContainText('6 h 30 min');
+  await expect(page.locator('#day-flow')).toBeVisible();
 });
 
 for (const mode of ['dan','tijek','trening']) {
-  test('the '+mode+' concept opens its details without visiting Laboratory', async ({page}) => {
+  test('legacy '+mode+' opens V1 details without visiting Laboratory', async ({page})=>{
     await page.emulateMedia({reducedMotion:'reduce'});
     await page.setViewportSize({width:320,height:760});
     await mockDashboardApi(page);
-    const labReads: string[]=[];
-    page.on('request',req=>{
-      if (new URL(req.url()).pathname.startsWith('/api/lab-reports')) labReads.push(req.url());
-    });
+    const labReads:string[]=[];
+    page.on('request',req=>{if(new URL(req.url()).pathname.startsWith('/api/lab-reports'))labReads.push(req.url())});
     await page.goto('/?pregled='+mode);
-    const concept=page.locator('#day-studio');
-    const today=page.locator('.navigation-dock a[href="#overview-today"]');
     const overview=page.locator('#dashboard-view-overview');
-    await expect(overview).toHaveAttribute('data-concept',mode);
-    for (const [hash, selector] of [
-      ['lab-recovery-panel-sleep','#sleep-night'],
-      ['body-battery-day','#body-battery-latest'],
-      ['lab-recovery-panel-baseline','#baseline-hrv'],
-      ['daily-check-in','#journal-form'],
-      ['skin-temperature','#skin-temperature-current'],
-      ['data-sources','#sources .source'],
-    ]) {
-      if (hash === 'skin-temperature') await concept.getByRole('button',{name:'Oporavak', exact:true}).click();
-      await concept.locator('a[href="#'+hash+'"]:visible').first().click();
-      await expect(overview.locator(selector).first()).toBeVisible();
-      await expect(page.locator('#dashboard-tab-overview')).toHaveAttribute('aria-selected','true');
-      await expect(page.locator('#dashboard-tab-lab')).toHaveAttribute('aria-selected','false');
-      await today.click();
-      await expect(concept.locator('.ov-controls .ov-switch')).toBeInViewport();
+    await expect(overview.locator('#day-summary')).toBeVisible();
+    await expect(overview).not.toHaveAttribute('data-concept',mode);
+    for(const key of ['sleep','bb','hrv']){
+      const trigger=overview.locator('[data-health='+key+']');
+      await trigger.click();
+      const dialog=page.locator('dialog.v1-history');
+      await expect(dialog.locator('[data-hx-key='+key+']')).toHaveAttribute('aria-pressed','true');
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
     }
+    await overview.locator('#v1-write').click();
+    await expect(page.locator('#v1-note')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await overview.locator('#v13-about').click();
+    await expect(page.locator('[data-archive-status]')).toBeVisible();
+    await expect(page.locator('#dashboard-tab-overview')).toHaveAttribute('aria-selected','true');
+    await expect(page.locator('#dashboard-tab-lab')).toHaveAttribute('aria-selected','false');
     expect(labReads).toEqual([]);
   });
 }

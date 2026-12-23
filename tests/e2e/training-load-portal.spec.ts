@@ -193,13 +193,13 @@ for(const width of [320,390,1366])test('one collapsed Trendovi entry retains mod
   expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),summaryKey)).toEqual({version:1,expanded:true,hidden:['zones']});
   await trend.locator('summary').first().click();
   const date=await page.locator('#date').inputValue();
-  const modes=[['Garmin','28 d',28,'Garmin-garmin','Akutno'],
-    ['Dnevni load','7 d',7,'Aktivnosti-load','Opterećenje'],
-    ['Trčanje','90 d',90,'Aktivnosti-km','Kilometri trčanja']] as const;
+  const modes=[['Garmin',28,'Garmin-garmin','"Akutno";"Kronično"','"612";"680"'],
+    ['Dnevni load',7,'Aktivnosti-load','"Opterećenje"','"100"'],
+    ['Trčanje',90,'Aktivnosti-km','"Kilometri trčanja"','"8"']] as const;
   await trend.getByText('Tablica mjerenja').click();
-  for(const [mode,range,count,title,header] of modes){
+  for(const [mode,count,title,header,last] of modes){
     await trend.getByRole('button',{name:mode,exact:true}).click();
-    await trend.getByRole('button',{name:range,exact:true}).click();
+    await trend.getByRole('button',{name:count+' dana',exact:true}).click();
     const table=trend.locator('.ps-measures');
     if(await table.getAttribute('open')===null)await trend.getByText('Tablica mjerenja').click();
     await expect(trend.locator('tbody > tr')).toHaveCount(count);
@@ -208,15 +208,20 @@ for(const width of [320,390,1366])test('one collapsed Trendovi entry retains mod
     const exported=await pending;
     expect(exported.suggestedFilename()).toBe(title+'-'+date+'-'+count+'d.csv');
     const data=await readFile((await exported.path())!,'utf8');
-    expect(data.split('\r\n')).toHaveLength(count+1);
-    expect(data).toContain('"Datum";"'+header+'"');
-    expect(data).toContain('"'+date+'"');
+    const lines=data.replace(/^\uFEFF/,'').split('\r\n');
+    expect(lines).toHaveLength(count+1);
+    expect(lines[0]).toBe('"Datum";'+header);
+    expect(lines[1]).toMatch(new RegExp('^"'+shift(date,1-count)+'";'));
+    expect(lines.at(-1)).toBe('"'+date+'";'+last);
+    if(mode==='Garmin')expect(lines[1]).toBe('"'+shift(date,-27)+'";"";""');
+    if(mode==='Dnevni load')expect(lines[2]).toBe('"'+shift(date,-5)+'";"0"');
+    if(mode==='Trčanje')expect(lines.at(-2)).toBe('"'+shift(date,-1)+'";"7,6"');
   }
   expect(await trend.locator('.ps-measures > div').evaluate(el=>getComputedStyle(el).overflowY)).not.toMatch(/auto|scroll/);
   expect(await trend.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   await page.locator('#ps-prev').click();
   await expect(page.locator('#date')).not.toHaveValue(date);
-  await expect(trend.getByRole('button',{name:'90 d',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(trend.getByRole('button',{name:'90 dana',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(trend.getByRole('button',{name:'Trčanje',exact:true})).toHaveAttribute('aria-pressed','true');
   const selected=await page.locator('#date').inputValue();
   await page.evaluate(()=>location.hash='training-load');
@@ -233,15 +238,27 @@ for(const width of [320,390,1366])test('one collapsed Trendovi entry retains mod
 
 test('invalid saved preferences and unavailable archive do not hide trustworthy native status or links',async({page})=>{
   await page.addInitScript(k=>localStorage.setItem(k,JSON.stringify({version:1,expanded:'true',hidden:['unknown',null,42,'unknown']})),summaryKey);
-  await stubPortal(page,()=> 'normal',()=>true);
+  let unavailable=true;
+  await stubPortal(page,()=> 'normal',()=>unavailable);
   await page.goto('/#training-load');
   const portal=page.locator('#ps-summary');
   await expect(portal.locator('#garmin-training-status')).toHaveText('Produktivan');
   await expect(portal.locator('.ps-verify')).toContainText('Arhiva nije učitana');
-  await expect(portal.locator('.ps-km')).toHaveCount(0);
+  await expect(portal.locator('.load-summary-week-note')).toContainText('nisu dostupni bez provjerene arhive');
+  for(const name of ['km','runs','load']){
+    const value=portal.locator('.ps-'+name+' strong');
+    await expect(value).toBeVisible();
+    await expect(value).toHaveText('—');
+  }
   await expect(portal.locator('.load-summary-disclosure[open]')).toHaveCount(0);
   await expect(portal.getByRole('link',{name:'Detalji za Load Focus'})).toBeVisible();
   await expect(portal.getByRole('link',{name:'Runna plan'})).toBeVisible();
+  unavailable=false;
+  await portal.locator('.ps-verify').getByRole('button',{name:'Pokušaj ponovno'}).click();
+  await expect(portal.locator('.ps-verify')).toHaveCount(0);
+  await expect(portal.locator('.ps-km strong')).toHaveText('42,6 km');
+  await expect(portal.locator('.ps-load strong')).toHaveText('538 bod.');
+  await expect(portal.locator('.ps-runs strong')).toHaveText('5');
 });
 
 
@@ -323,9 +340,11 @@ test('Sažetak does not claim a next Runna event from a partial week or invent a
 });
 
 
-for(const input of ['mouse','keyboard'])test('same-day dashboard continuation keeps the daily CSV disclosure in reach · '+input,async({page})=>{
+for(const input of ['mouse','drag','keyboard'])test('same-day dashboard continuation keeps the daily CSV disclosure in reach · '+input,async({page})=>{
   await page.setViewportSize({width:1366,height:900});
-  const {publish,finish,reads}=await stagedTrendUpdate(page);
+  const {publish,finish,reads}=await stagedTrendUpdate(page,157);
+  const errors:string[]=[];
+  page.on('pageerror',err=>errors.push(err.message));
   await page.goto('/#training-trends');
   const panel=page.locator('#daily-training-data'), summary=panel.locator('summary').first();
   await expect(panel.getByText('Tablica mjerenja')).toHaveCount(1);
@@ -339,9 +358,10 @@ for(const input of ['mouse','keyboard'])test('same-day dashboard continuation ke
     });
     observer.observe(el);
   }));
-  if(input==='mouse'){
+  if(input!=='keyboard'){
     await page.mouse.move(750,390);
     await page.mouse.wheel(0,(await summary.boundingBox())!.y-380);
+    await summary.hover();
   }else{
     for(let i=0;i<55&&!await summary.evaluate(el=>el===document.activeElement);i++)await page.keyboard.press('Tab');
     await expect(summary).toBeFocused();
@@ -354,26 +374,54 @@ for(const input of ['mouse','keyboard'])test('same-day dashboard continuation ke
     expect(now.hit).toBe(true);
     expect(now.ratio).toBeGreaterThanOrEqual(initial.ratio);
   };
+  const events:string[]=[];
+  await page.exposeFunction('recordDisclosure',(type:string)=>events.push(type));
+  await summary.evaluate(el=>{
+    const report=(type:string)=>(window as any).recordDisclosure(type);
+    el.addEventListener('pointerdown',e=>{if(e.isTrusted)report('down')});
+    el.parentElement!.addEventListener('toggle',()=>report('toggle'));
+  });
   const box=(await summary.boundingBox())!;
-  if(input==='mouse'){
-    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  if(input!=='keyboard'){
+    await summary.hover();
     await page.mouse.down();
+    await expect.poll(()=>events.slice()).toEqual(['down']);
   }
   try{
     publish();
     await expect.poll(reads).toBeGreaterThan(1);
     await expect(page.locator('#performance-timeline')).toBeHidden();
     await check();
-  }finally{finish();}
+    const response=page.waitForResponse(r=>r.url().includes('/api/analytics/training-log?')&&r.status()===200);
+    finish();
+    await (await response).finished();
+    if(input!=='keyboard'){
+      // Paint is intentionally held until release. Never wait for the chart to release the mouse.
+      await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+      await expect(page.locator('#performance-timeline')).toBeHidden();
+      await check();
+      if(input==='drag')await page.mouse.move(box.x+box.width/2,box.y-24,{steps:5});
+    }
+  }finally{
+    finish();
+    if(input!=='keyboard')await page.mouse.up();
+  }
   await expect(page.locator('#performance-timeline')).toBeVisible();
   await check();
-  if(input==='mouse')await page.mouse.up();
-  else{
-    await expect(summary).toBeFocused();
-    await page.keyboard.press('Enter');
+  await expect(summary).toBeFocused();
+  if(input==='drag'){
+    await expect(panel).not.toHaveAttribute('open','');
+    expect(events).toEqual(['down']);
   }
+  if(input!=='mouse')await page.keyboard.press('Enter');
   await expect(panel).toHaveAttribute('open','');
+  await expect.poll(()=>events.slice()).toEqual(input==='keyboard'?['toggle']:['down','toggle']);
   await expect(panel.getByText('Tablica mjerenja')).toBeVisible();
+  await panel.getByRole('button',{name:'Dnevni load',exact:true}).click();
+  await panel.getByText('Tablica mjerenja').click();
+  await expect(panel.locator('.ps-measures tbody td').first()).toHaveText('157');
+  await expect(page.locator('#date')).toHaveValue(day);
+  expect(errors).toEqual([]);
 });
 
 async function stagedTrendUpdate(page:Page,updatedLoad?:number){

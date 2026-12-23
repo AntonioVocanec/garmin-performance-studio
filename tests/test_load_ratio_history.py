@@ -92,6 +92,8 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
                    primaryDeviceVerified=True, source='garmin-primary-chronic-load-v1')
         self.assertEqual(s.result(END)['chronicObservations'], [row])
         self.assertEqual(s.result(END-timedelta(days=1))['chronicObservations'], [])
+        _, received = s.archive.read_chronic(END)
+        self.assertIsNotNone(received)
         for patch in [dict(chronic_load=None), dict(chronic_load=True), dict(chronic_load=-1),
                       dict(source_primary_tracker_verified=False), dict(source_calendar_date='2026-01-01')]:
             async def missing(day):
@@ -101,6 +103,7 @@ class QueueTests(unittest.IsolatedAsyncioTestCase):
             s.start_today()
             await s.task
             self.assertEqual(s.result(END)['chronicObservations'], [row])
+            self.assertEqual(s.archive.read_chronic(END)[1], received)
         self.assertEqual(s.result(END)['observations'][-1]['ratio'], .9)
 
     async def test_daily_only_today_resumes_after_restart_and_rolls_over(self):
