@@ -34,7 +34,7 @@ export default defineConfig({
       generateBundle() { this.emitFile({type:"asset",fileName:workerFile,source:workerBytes}); },
       transformIndexHtml: {
         order: "post",
-        handler(_html, { bundle }) {
+        handler(html, { bundle }) {
           if (!bundle) throw new Error("Cannot identify the built navigation shell.");
           const chunks = Object.values(bundle).filter(item => item.type === "chunk");
           const entry = chunks.find(c => c.isEntry && c.facadeModuleId?.replaceAll("\\", "/").endsWith("/index.html"));
@@ -58,13 +58,20 @@ export default defineConfig({
           const styles = [...assets].filter(a => !startup.has(a) && a.endsWith(".css"));
           const renderer = chunks.find(c => c.fileName === dashboardRendererFile);
           const dashboardStyles = [...(renderer?.viteMetadata?.importedCss ?? [])];
-          return [...dashboardStyles.map(css => ({
+          // Inline only Vite's one-import bootstrap, leaving larger or changed entries external.
+          const script = '<script type="module" crossorigin src="/' + entry.fileName + '"></script>';
+          const bootstrap = entry.code.trim();
+          if (html.includes(script) && /^import\{\w+ as (\w+)\}from"\.\/frontend-[\w-]+\.js";\1\(\);$/.test(bootstrap)) {
+            html = html.replace(script, '<script type="module">' + bootstrap.replace('"./', '"/assets/') + '</script>');
+            assets.delete(entry.fileName);
+          }
+          return {html, tags: [...dashboardStyles.map(css => ({
             tag: "meta", attrs: { name: "gps-dashboard-style", content: "/" + css },
             injectTo: "head-prepend" as const,
           })), ...styles.map(a => ({
             tag: "link", attrs: { rel: "preload", as: "style", crossorigin: "", href: "/" + a },
             injectTo: "head" as const,
-          })), {tag:"meta",attrs:{name:"gps-offline-assets",content:[...assets].sort().map(a=>"/"+a).join(" ")},injectTo:"head"}];
+          })), {tag:"meta",attrs:{name:"gps-offline-assets",content:[...assets].sort().map(a=>"/"+a).join(" ")},injectTo:"head"}]};
         },
       },
     },
