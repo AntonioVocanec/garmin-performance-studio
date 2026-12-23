@@ -42,7 +42,7 @@ def _log_order(row):
     return row['date'], at, str(row['id'])
 
 
-def training_log(db, day, snapshot=None, *, calendar_goal_start=False):
+def training_log(db, day, snapshot=None, *, calendar_goal_start=False, include_older=True):
     start = day - timedelta(days=364)
     activities = [{key: item.get(key) for key in _FIELDS}
                   for item in read_activities(db, start, day)]
@@ -57,7 +57,7 @@ def training_log(db, day, snapshot=None, *, calendar_goal_start=False):
     result = dict(ok=True, date=str(day), activities=activities, coverage=coverage,
                   history=[history[key] for key in sorted(history)])
     # The searchable list also includes older days. Keep analytics on the original window.
-    oldest = db.execute("SELECT MIN(activity_date) FROM activities").fetchone()[0]
+    oldest = db.execute("SELECT MIN(activity_date) FROM activities").fetchone()[0] if include_older else None
     if oldest and oldest < str(start):
         older = [{key: item.get(key) for key in _FIELDS}
                  for item in read_activities(db, oldest, start - timedelta(days=1))]

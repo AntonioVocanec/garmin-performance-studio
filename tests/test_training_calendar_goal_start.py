@@ -23,6 +23,9 @@ class CalendarGoalStartTest(unittest.TestCase):
                 if state is not None:
                     db.execute("INSERT OR REPLACE INTO analytics_activity_coverage VALUES ('2024-01-01',?,'QA')",(state,))
                 a=training_log(db,date(2024,12,31),calendar_goal_start=True)
+                chart=training_log(db,date(2024,12,31),calendar_goal_start=True,include_older=False)
+                self.assertEqual(chart,{k:v for k,v in a.items() if k!="olderActivities"})
+                self.assertEqual([x["id"] for x in a["olderActivities"]],["a"])
                 self.assertEqual([x["id"] for x in a["activities"]],["c","b"])
                 self.assertNotIn("2024-01-01",a["coverage"])
                 s=a["calendarGoalStart"]

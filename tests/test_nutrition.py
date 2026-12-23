@@ -821,13 +821,59 @@ class NutritionTests(unittest.TestCase):
     def test_recipe_list_shares_prices_only_within_one_read(self):
         self.service.save_recipe(Recipe(name='Another meal', portions='1', minutes=10,
             ingredients=[{'foodId':self.food['id'], 'quantity':'25'}], steps=['Mix.']).model_dump())
-        with self.connection() as db, patch.object(self.service, 'recipe_ingredient_price',
-                wraps=self.service.recipe_ingredient_price) as lookup:
+        with self.connection() as db:
+            queries = []
+            db.set_trace_callback(queries.append)
             recipes = self.service.active_recipes(db)
-            self.assertEqual(lookup.call_count, 1)
+            self.assertEqual(len(queries), 3)
             self.assertEqual([r['cost'] for r in recipes], [None, None])
-            self.service.active_recipes(db)
-            self.assertEqual(lookup.call_count, 2)
+            db.execute("INSERT INTO nutrition_price_history VALUES ('price',?,100000,'g',10000,'EUR','2026-10-10',NULL)", (self.food['id'],))
+            queries.clear()
+            priced = self.service.active_recipes(db)
+            self.assertEqual(len(queries), 3)
+            self.assertTrue(db.in_transaction)
+            self.assertEqual([r['cost'] for r in priced], ['0.25','1'])
+
+    def test_bulk_recipe_details_match_current_versions_with_frozen_variant_parent(self):
+        for i in range(8):
+            food = self.service.save_food(Food(name=f'Sample {i}',source='Synthetic label',
+                                               nutrients={'kcal':str(i)}).model_dump())
+            variant=Recipe(name=f'Variant {i}',portions=2,
+                ingredients=[{'foodId':food['id'],'quantity':'100'},{'foodId':self.food['id'],'quantity':'25'}],
+                steps=['Mix.']).model_dump()
+            self.service.save_recipe(dict(variant,variantOf=self.recipe['versionId']))
+        self.service.save_recipe(Recipe(name='Updated',expectedVersion=1,portions=2,
+            ingredients=[{'foodId':self.food['id'],'quantity':'150'}],steps=['Mix.']).model_dump(), self.recipe['id'])
+        with self.connection() as db:
+            db.execute("UPDATE nutrition_recipes SET archived=1 WHERE name='Variant 2'")
+            expected=[self.service.recipe(db, key) for key, in db.execute(
+                'SELECT id FROM nutrition_recipes WHERE archived=0 ORDER BY name')]
+            self.assertEqual(len(expected),8)
+            self.assertEqual(expected[1]['variantSourceName'],'Test meal')
+            queries=[]
+            db.set_trace_callback(queries.append)
+            self.assertEqual(self.service.active_recipes(db),expected)
+            self.assertEqual(len(queries),3)
+            queries.clear()
+            choices=self.service.active_recipes(db,choices=True)
+            self.assertEqual(len(queries),2)
+            self.assertEqual(choices,[{k:r[k] for k in ('versionId','name','portions','perPortion')} for r in expected])
+            self.assertLess(len(json.dumps(choices)), len(json.dumps(expected))//4)
+
+    def test_recipe_choices_route_precedes_recipe_id(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from nutrition.routes import create_router
+        core=SimpleNamespace(archive_connection=self.connection,iso_today=lambda:date(2026,11,14),
+            initialize_archive=lambda:None,ENV={},OPENAI_API_KEY='',OPENAI_LAB_MODEL='synthetic')
+        app=FastAPI()
+        app.include_router(create_router(core))
+        with TestClient(app) as client:
+            base='/api/nutrition/recipes'
+            choice=client.get(base+'/choices').json()['data'][0]
+            recipe=client.get(base+'/'+self.recipe['id']).json()['data']
+            self.assertEqual(choice,{k:recipe[k] for k in ('versionId','name','portions','perPortion')})
+            self.assertEqual(client.get(base+'/versions/'+choice['versionId']).json()['data'],recipe)
 
     def test_bulk_catalogue_and_inventory_preserve_data_and_transaction(self):
         for i in range(6):

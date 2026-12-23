@@ -1,3 +1,6 @@
+import type {DashboardPayload} from '../lib/api';
+import {dailyRead} from '../lib/dailyNutritionCache';
+
 /** Day keys are local calendar dates in Zagreb. Activity IDs never cross JSON as numbers. */
 export type WeekCoverage = 'complete' | 'partial' | 'missing' | 'stale' | 'future';
 export type WeekLink = {
@@ -88,17 +91,35 @@ async function readWeek(response: Response, start: string): Promise<OverviewWeek
   return data;
 }
 
-export async function getOverviewWeek(start: string, signal?: AbortSignal): Promise<OverviewWeek> {
-  return readWeek(await fetch('/api/analytics/overview-week?start=' + encodeURIComponent(start), {
-    signal, cache: 'no-store'
-  }), start);
+// Share only concurrent reads. A changed source, profile or date is a different projection.
+export function weekContext(payload:DashboardPayload) {
+  const src=payload.sources;
+  const evidence=[src?.activities,src?.runna,src?.runnaCalendar].map(v=>
+    [v?.ok,v?.configured,v?.pending,v?.partial,v?.freshness,v?.fetchedAt,v?.count]);
+  return JSON.stringify([payload.date,payload.normalized.overviewScope,evidence,
+    src?.activities?.fetchedAt&&src?.runna?.fetchedAt?null:payload.generatedAt]);
+}
+
+let revision=0;
+export function invalidateWeeks(){revision++}
+
+export async function getOverviewWeek(start:string,signal:AbortSignal,context:string):Promise<OverviewWeek> {
+  for (;;) {
+    const version=revision;
+    const week=await dailyRead('overview-week',signal,async shared=>readWeek(
+      await fetch('/api/analytics/overview-week?start='+encodeURIComponent(start),{signal:shared,cache:'no-store'}),
+      start
+    ),()=>false,0,false,version+':'+start+':'+context);
+    if(version===revision)return week;
+  }
 }
 
 export async function saveOverviewLink(start: string, plan: WeekPlan, activityId: string,
   action: 'confirm' | 'revoke'): Promise<OverviewWeek> {
-  return readWeek(await fetch('/api/analytics/overview-links', {
+  const response=await fetch('/api/analytics/overview-links', {
     method: 'POST', headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({start, planId: plan.id, revision: plan.revision, activityId,
       expectedVersion: plan.link.version, action})
-  }), start);
+  }).finally(invalidateWeeks);
+  return readWeek(response,start);
 }

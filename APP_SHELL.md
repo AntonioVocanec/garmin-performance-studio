@@ -1,5 +1,9 @@
 # App Shell i navigacija
 
+## Predmemorija javnih resursa
+
+Vite u HTML dodaje oznake sadržaja statičkih datoteka, uključujući module koji se učitavaju na zahtjev. Nakon uspješnog spremanja početne stranice service worker zadržava resurse trenutačne i neposredno prethodne izgradnje. Dok je otvorena druga kartica, uklanjanje starih datoteka čeka sljedeće uspješno otvaranje bez drugih kartica. Za prvo čišćenje potrebne su dvije različite izgradnje s novim oznakama. Povrat na starije izdanje bez tih oznaka odgađa čišćenje. Uklanjaju se samo prepoznatljive verzionirane datoteke iz mape assets u predmemoriji aplikacije. Izvanmrežni red za slanje i lokalne skice ostaju sačuvani.
+
 ## Trening & Load — zaštita Analize trčanja
 
 **Drugi razgovori smiju samo premjestiti cijelu Analizu trčanja i njezinu stavku u navigaciji.** Razvoj je pauziran. Izmjene koda, unutarnjeg izgleda i ponašanja alata dopuštene su isključivo u izvornom razgovoru za Analizu trčanja, označenom u lokalnom `AGENTS.md`. Ako ne možeš potvrditi da radiš u tom razgovoru, vrijedi samo dopuštenje za premještanje.

@@ -14,7 +14,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict
 
-from .run_archive import LOCK, LocalRuns
+from .run_archive import LOCK, LocalRuns, identity
 from .run_purpose import _PRIVATE, _save
 
 LOG = logging.getLogger(__name__)
@@ -130,6 +130,7 @@ class History:
     def __init__(self,core,store,outdoor,load):
         self.core,self.store,self.outdoor,self.load=core,store,outdoor,load
         self.busy=Lock()
+        self._status_metrics={}
         self.foreground=0
         self.resume_at=0
         self.next_prediction=0
@@ -201,6 +202,24 @@ class History:
         used=state.get('windUsed',0) if state.get('windDay')==day else 0
         return day,used,state.get('windLimit',12)
 
+    def _metrics(self, row, retained, budget):
+        # Only passive status reads share data. Recompute priority, diary, date and
+        # cooldown on every poll. LocalRuns replaces files atomically.
+        try:
+            path=self.store.path(row,'metrics')
+            stamp=path.stat(follow_symlinks=False)
+        except OSError:
+            return self.store.read(row),budget
+        key=(path,tuple(identity(row)),stamp.st_ino,stamp.st_size,stamp.st_mtime_ns,stamp.st_ctime_ns)
+        data=self._status_metrics.get(key)
+        if data is None:
+            data=self.store.read(row)
+        if data and stamp.st_size<=budget:
+            # Drop the raw multisport sections. Status uses the derived splits.
+            retained[key]={k:v for k,v in data.items() if k!='multisport'} if 'multisport' in data else data
+            budget-=stamp.st_size
+        return data,budget
+
     def status(self,now,fetch=False):
         with LOCK:
             s=self.state()
@@ -224,8 +243,14 @@ class History:
         archive={}
         rechecks=[]
         recovery=recovery_total=0
+        retained={}
+        budget=8*1024*1024
         for r in reversed(rows):
-            data=archive[r['id']]=self.store.read(r)
+            if fetch:
+                data=self.store.read(r)
+            else:
+                data,budget=self._metrics(r,retained,budget)
+            archive[r['id']]=data
             refresh=False
             if r['plan']['intent']=='intervals':
                 have,total,refresh=recovery_coverage(data)
@@ -267,6 +292,8 @@ class History:
                 deferred+=1
             else:
                 pending.append((r,key))
+        if not fetch:
+            self._status_metrics=retained
         _,used,limit=self.weather_budget(s)
         jobs=(pending+rechecks+(wind_jobs if used<limit else [])) if s['enabled'] else []
         if fetch and not jobs:

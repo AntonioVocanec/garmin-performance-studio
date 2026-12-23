@@ -26,6 +26,12 @@
   const selectedDay=$derived($calendar.date===date?headerDay($calendar):null);
   const dayRuns=$derived(t.activities.filter(a=>a.isRun));
   const cover=$derived(selectedDay?.planCoverage==='complete');
+  const schedule=$derived(s.payload.normalized.runnaSchedule as {configured?:boolean;ok?:boolean}|undefined);
+  const calendarSource=$derived(s.payload.sources?.runnaCalendar);
+  const unavailable=$derived(schedule?.configured===false || calendarSource?.configured===false
+    ? 'Runna kalendar nije povezan. Poveži kalendar za prikaz aktualnih treninga.'
+    : schedule?.ok===false || calendarSource?.ok===false
+      ? 'Runna kalendar trenutačno nije dostupan. Pokušaj ponovno kasnije.' : '');
   const records=$derived(day&&source?activityList(day,source):[]);
   const linked=$derived(source && ['confirmed','matched'].includes(source.link.state)?
     records.find(a=>a.id===source.link.activityId):undefined);
@@ -272,6 +278,7 @@
   {#if mode==='schedule'}
     <Sheet title="Raspored treninga" close={()=>mode=null}>
       <p class="lead">Runna · {dateText(date,true)}</p>
+      {#if unavailable}<p class="note">{unavailable}</p>{/if}
       {#if t.plan7d && date===s.today}
         <p class="note">Od danas kroz 7 dana · {t.plan7d.runCount} treninga · {fmt(t.plan7d.knownDistanceKm,' km',2)} za {t.plan7d.distanceCoverage} od {t.plan7d.runCount}</p>
       {/if}
@@ -285,7 +292,12 @@
           </span>
           <Mark name="right"/>
         </button>
-      {:else}<p class="note">Nema dostupnih planova za ovaj datum i dane u učitanom rasporedu.</p>{/each}
+      {:else}
+        {#if !unavailable}
+          <p class="note">{cover?'Nema zakazanog trčanja za odabrani dan.':$calendar.loading.length?
+            'Provjeravam raspored…':'Raspored nije dostupan. Pokušaj ponovno kasnije.'}</p>
+        {/if}
+      {/each}
       <a href="#performance-plan" onclick={()=>mode=null}>Cijeli plan i izvedba <Mark name="arrow" size={16}/></a>
     </Sheet>
   {:else if mode==='details' && selected}

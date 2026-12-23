@@ -42,12 +42,16 @@ class TrainingLogWireTests(unittest.IsolatedAsyncioTestCase):
               patch.object(routing, "jsonable_encoder", observe)):
             async with AsyncClient(transport=ASGITransport(app=app.app), base_url="http://fixture.invalid") as client:
                 good = await client.get("/api/analytics/training-log?day=2024-12-31&calendarGoalStart=true")
+                chart = await client.get("/api/analytics/training-log?day=2024-12-31&includeOlder=false")
                 bad = await client.get("/api/analytics/training-log?day=1850-01-01")
         self.assertEqual(good.status_code, 200)
         self.assertEqual(good.headers["cache-control"], "private, no-store")
         self.assertEqual(good.headers["content-type"], "application/json")
         self.assertEqual(good.json(), {**answer, **chronic})
         self.assertEqual(bad.status_code, 422)
-        self.assertEqual(local.call_count, 1)
-        self.assertTrue(local.call_args.kwargs["calendar_goal_start"])
+        self.assertEqual(chart.status_code, 200)
+        self.assertEqual(local.call_count, 2)
+        self.assertTrue(local.call_args_list[0].kwargs["calendar_goal_start"])
+        self.assertTrue(local.call_args_list[0].kwargs["include_older"])
+        self.assertFalse(local.call_args_list[1].kwargs["include_older"])
         self.assertEqual(loop_walks, [], "Do not recursively encode the annual archive on the event loop.")

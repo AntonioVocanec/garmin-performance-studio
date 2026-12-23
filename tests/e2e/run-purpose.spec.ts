@@ -461,7 +461,7 @@ test('interval sources refresh independently, compare the same transition and ke
   const work=Array.from({length:6},(_,i)=>({number:i+1,unit:'DISTANCE',meters:400,seconds:98,pace:245,pulse:146+i,
     rest:null,drop:null,target:i%2?290:240,planned:400,startHR:145,hr30:151,hr60:155,endHR:159}));
   const link={easy:2,fast:3,off:-7,start:154,end:146,nextStart:147,nextPace:243,nextOff:3,nextPulse:150,goal:240,easyGoal:290,hr30:151,hr60:155};
-  const series={snapshot:'a'.repeat(32),work,trends:[],planState:'unavailable',chartState:'ready',protocol:null,links:[]};
+  const series={snapshot:'a'.repeat(32),work,trends:[],planState:'unavailable',chartState:'ready',timing:{plan:23,pulse:31},protocol:null,links:[]};
   const updated={...series,planState:'ready',snapshot:'b'.repeat(32),protocol:['test'],links:[link]};
   const row=(n:number)=>({day:before(n),id:String(300+n),count:6,match:'same',food:{grams:300},
     links:[{...link,off:0,hr30:n===3?null:149,hr60:153},{...link,fast:5,easy:4,hr60:190}],work});
@@ -482,8 +482,11 @@ test('interval sources refresh independently, compare the same transition and ke
   });
   const {panel}=await setup(page,{known:true,intervals:true});
   const s=panel.getByRole('region',{name:'Analiza intervala'});
+  await expect(s.locator('.sources')).toContainText('Plan · nepotvrđen · Puls · dostupan');
+  await expect(s.locator('.sources')).not.toContainText(/(?:\d+|—) ms/);
   await s.getByText('Ponovi dohvat plana').click();
   await expect(s).toContainText('Plan je ponovno učitan');
+  await expect(s).not.toContainText('67 ms');
   await s.getByText(/Aktivni oporavak ·/).click();
   await s.getByText('Otvori #3').click();
   await s.getByLabel('Mjera ponavljanja').selectOption('hr60');

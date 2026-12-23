@@ -57,7 +57,10 @@ class RequestTiming:
                 status = message['status']
                 route = getattr(scope.get('route'), 'path', 'unmatched')
                 observe('headers '+route, monotonic()-started, threshold=1.)
-                message.setdefault('headers', []).append((b'x-request-id', ident.encode()))
+                headers = message.setdefault('headers', [])
+                headers.append((b'x-request-id', ident.encode()))
+                if not any(key.lower() == b'cache-control' for key, _ in headers):
+                    headers.append((b'cache-control', b'private, no-store'))
             await send(message)
 
         try:
@@ -85,36 +88,36 @@ def _stamp(value):
         pass
 
 
-TREND_FIELDS = {'hrv': 'hrv', 'bodyBattery': 'bodyBatteryCharged', 'stress': 'stress',
-                'steps': 'steps', 'sleepHistory': 'sleepSeconds', 'dailySummaries': 'restingHeartRate'}
+TREND_SOURCES = {'hrv', 'bodyBattery', 'stress', 'steps', 'sleepHistory', 'dailySummaries'}
 
 
-def observe_sources(sources, started, normalized=None, today=None):
-    """No payload, request identifier, exception text or user-defined label."""
+def observe_sources(sources, started, readings=None, today=None):
+    """Only receive dates attributed before the dashboard merges its trends."""
     if not isinstance(sources, dict):
         return
     now = datetime.now(timezone.utc)
-    readings = {}
-    trends = normalized.get('recoveryTrends') if isinstance(normalized, dict) else None
-    if isinstance(trends, list) and today:
-        for record in trends[-56:]:
-            if not isinstance(record, dict):
-                continue
-            for name, field in TREND_FIELDS.items():
-                if type(record.get(field)) in (int, float):
-                    readings.setdefault(name, []).append(record.get('date'))
+    readings = readings or {}
     for name in DASHBOARD.intersection(sources):
         item = sources[name]
         if not isinstance(item, dict):
             continue
         retry = item.get('retryAfter')
-        limited = type(retry) in (float, int) and 0 < retry <= 86400
+        timed = type(retry) in (float, int) and retry > 0
+        limited = item.get('status') == 429 or timed
+        deadline = None
+        if timed:
+            try:
+                deadline = (now + timedelta(seconds=retry)).isoformat(timespec='seconds')
+            except OverflowError:
+                pass
         state = ('disabled' if item.get('configured') is False else
                  'pending' if item.get('pending') else 'limited' if limited else
                  'error' if not item.get('ok') else 'stale' if item.get('freshness') == 'stale' else
                  'partial' if item.get('partial') else 'empty' if item.get('count') == 0 else 'ok')
         detail = {}
-        if name in TREND_FIELDS and today:
+        if name == 'runnaArchive':
+            detail['lastChecked'] = now.isoformat(timespec='seconds')
+        if name in TREND_SOURCES and today:
             try:
                 detail = _series(today, readings.get(name, []), success=item.get('fetchedAt') if state in ('ok', 'empty') else None)
                 detail['coverage'] = detail.pop('state')
@@ -133,7 +136,7 @@ def observe_sources(sources, started, normalized=None, today=None):
             if state in ('ok', 'empty'):
                 success = max(success or '', _stamp(item.get('fetchedAt')) or '') or None
             _sources[name] = started, dict(**detail, state=state, lastSuccess=success,
-                retryAfterUtc=(now + timedelta(seconds=retry)).isoformat(timespec='seconds') if limited else None)
+                retryAfterUtc=deadline)
 
 
 def _series(today, dates, *, daily=True, success=None, state=None, retry=None):
@@ -162,7 +165,7 @@ def freshness(core, state):
         rows = {k: dict(_sources.get(k, (None, {'state': 'unknown'}))[1]) for k in DASHBOARD}
     for name, row in rows.items():
         started = starts.get(name, 0)
-        stamp = row.get('lastSuccess')
+        stamp = row.get('lastChecked') if name == 'runnaArchive' else row.get('lastSuccess')
         if stamp and row['state'] in ('ok', 'empty') and datetime.fromisoformat(stamp).astimezone(core.LOCAL_TZ).date() < today:
             row['state'] = 'stale'
         if row.get('state') == 'pending' and monotonic() - started > 300:
@@ -233,16 +236,23 @@ def freshness(core, state):
     for key in ('ratio', 'chronic'):
         probe(key, lambda: load(key))
     probe('status', lambda: _series(today, (v['date'] for v in status_history.window(core.ARCHIVE_PATH, today, today)
-        if v['code'] not in ('UNKNOWN', 'NO_STATUS')), success=rows['garminTraining'].get('lastSuccess')))
+        if v['code'] not in ('UNKNOWN', 'NO_STATUS'))))
 
     def performance(metric):
         key = 'GARMIN_STUDIO_NATIVE_PERFORMANCE_HISTORY_PATH'
         snap, stamp = native.read_snapshot(os.environ.get(key) or core.ENV.get(key), checkout=core.ROOT)
         if not snap or snap['through'] > str(today):
             return {'state': 'unavailable'}
-        merged = with_observations(core, snap, stamp, metric)
-        return _series(today, (v['date'] for v in native.window(merged, metric, today)['rows']),
-                       success=rows['garminTraining'].get('lastSuccess'))
+        journal_error = False
+        try:
+            merged = with_observations(core, snap, stamp, metric)
+        except (OSError, ValueError, UnicodeError, RuntimeError):
+            journal_error = True
+            merged = snap
+        result = _series(today, (v['date'] for v in native.window(merged, metric, today)['rows']))
+        if journal_error:
+            result['journal'] = 'unavailable'
+        return result
 
     for key in ('endurance', 'tolerance'):
         probe(key, lambda: performance(key))

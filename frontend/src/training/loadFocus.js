@@ -82,7 +82,7 @@ const ratioVisible=()=>!document.hidden&&view==='training'&&validDay(day)&&host?
 const ratioMessages={
   disabled:'Dohvat povijesti je isključen.',
   offline:'Garmin trenutačno nije dostupan.',
-  contract_missing:'Provjeri primarni uređaj u Garmin Connectu.',
+  contract_missing:'Trenutačna veza s Garminom ne podržava dohvat povijesti omjera.',
   archive_error:'Privatnu arhivu omjera trenutačno nije moguće pročitati ili spremiti.',
   rate_limited:'Garmin je privremeno ograničio dohvat. Možeš pokušati kasnije.',
   backoff:'Garmin ne odgovara. Pokušaj kasnije.',

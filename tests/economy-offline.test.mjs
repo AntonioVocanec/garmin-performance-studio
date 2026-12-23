@@ -74,11 +74,14 @@ test('calendar windows, point selection and return paths work disconnected acros
     const plot=page.locator('.plot');
     const date=page.locator('#date');
     assert.equal(await score(),'202');
+    assert.equal(await delta(),'—');
+    assert.equal(await count(),'1 / 7');
+    await period(365);
     assert.match(await delta(),/^−8 /);
     assert.equal(await count(),'3 / 365');
     assert.equal(await page.locator('.plot i').count(),3);
     assert.ok(await plot.locator('.rule span').evaluateAll(labels=>labels.every(l=>l.offsetHeight<24)));
-    await page.getByLabel('Referentna točka').selectOption('2026-11-06');
+    await page.getByLabel(/^Referentna to[čc]ka$/).selectOption('2026-11-06');
     assert.match(await delta(),/^−3 /);
     await plot.press('ArrowLeft');
     assert.equal(await score(),'205');
@@ -94,7 +97,7 @@ test('calendar windows, point selection and return paths work disconnected acros
     await page.locator('.running-economy-panel a').click();
     await plot.waitFor();
     assert.equal(await score(),'205');
-    assert.equal(await page.getByLabel('Referentna točka').inputValue(),'2026-11-06');
+    assert.equal(await page.getByLabel(/^Referentna to[čc]ka$/).inputValue(),'2026-11-06');
     await page.locator('.last').click();
     assert.equal(await score(),'202');
     await period(90);

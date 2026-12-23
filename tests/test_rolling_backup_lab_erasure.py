@@ -47,6 +47,27 @@ class RollingLabBackupTests(unittest.TestCase):
             self.assertEqual(db.execute("PRAGMA quick_check").fetchall(), [("ok",)])
             return {r[0] for r in db.execute("SELECT report_id FROM blood_lab_reports")}
 
+    def test_read_during_backup_does_not_wait_for_publication(self):
+        staged,release=threading.Event(),threading.Event()
+        rename=core.os.replace
+        def hold(a,b):
+            if str(b).endswith('.sqlite3'):
+                staged.set()
+                if not release.wait(5):
+                    raise TimeoutError
+            return rename(a,b)
+        def read():
+            with core.archive_connection() as db:
+                return db.execute('SELECT 1').fetchone()
+        with patch.object(core,'_archive_lock',threading.RLock()), patch.object(core.os,'replace',hold), ThreadPoolExecutor(2) as pool:
+            backup=pool.submit(core.backup_archive)
+            try:
+                self.assertTrue(staged.wait(3))
+                self.assertEqual(pool.submit(read).result(timeout=2),(1,))
+            finally:
+                release.set()
+            self.assertEqual(self.ids(backup.result()),self.ids(self.prior))
+
     def test_backup_copied_before_delete_cannot_publish_deleted_report_afterward(self):
         staged, allow, trying = threading.Event(), threading.Event(), threading.Event()
         rename = core.os.replace

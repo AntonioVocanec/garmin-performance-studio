@@ -12,8 +12,8 @@ test('an incomplete shell does not leave unused prefetches, and older tabs retai
  const src=path.resolve('scripts/pwa/navigation-worker.js'), dist=path.resolve(process.env.GPS_PWA_DIST||'dist');
  let version=1, incomplete=0, offline=false;
  const bad=new Set<string>(), succeeded=new Set<string>();
- const seq=(n:number)=>'/assets/offline-bc-'+n+'.js';
- const root=()=>`<!doctype html><meta name="gps-offline-assets" content="${seq(version)}${incomplete?' /assets/candidate-'+incomplete+'.js /assets/bad-'+incomplete+'.js':''}"><meta name="version" content="${version}"><script>navigator.serviceWorker.register('/gps-bc-worker.js');</script>`;
+ const seq=(n:number)=>'/assets/offline-bc-'+String(n).padStart(8,'0')+'.js';
+ const root=()=>`<!doctype html><meta name="gps-offline-assets" content="${seq(version)}${incomplete?' /assets/candidate-'+incomplete+'.js /assets/bad-'+incomplete+'.js':''}"><meta name="gps-build-hashes" content="${String(version).padStart(8,'0')}"><meta name="version" content="${version}"><script>navigator.serviceWorker.register('/gps-bc-worker.js');</script>`;
  const server=createServer(async(req,res)=>{
   const loc=new URL(req.url!,'http://127.0.0.1').pathname;
   const send=(status:number,mime:string,bytes:string|Buffer)=>{res.writeHead(status,{'Content-Type':mime,'Cache-Control':'no-store'});res.end(bytes)};
@@ -32,8 +32,8 @@ test('an incomplete shell does not leave unused prefetches, and older tabs retai
  try{
   await old.goto(origin);await old.evaluate(()=>navigator.serviceWorker.ready);await old.waitForFunction(()=>!!navigator.serviceWorker.controller);
   const cdp=await context.newCDPSession(old);const peer=await context.newPage();
-  const report=()=>old.evaluate(async()=>{const c=await caches.open('garmin-performance-shell-v7');return {html:await(await c.match('/'))?.text(),keys:(await c.keys()).map(x=>new URL(x.url).pathname)}});
-  await old.evaluate(()=>fetch('/assets/optional-bc-1.js').then(r=>r.text()));await expect.poll(async()=>(await report()).keys).toContain('/assets/optional-bc-1.js');
+  const report=()=>(old.isClosed()?peer:old).evaluate(async()=>{const c=await caches.open('garmin-performance-shell-v7');return {html:await(await c.match('/'))?.text(),keys:(await c.keys()).map(x=>new URL(x.url).pathname)}});
+  await old.evaluate(()=>fetch('/assets/optional-bc-00000001.js').then(r=>r.text()));await expect.poll(async()=>(await report()).keys).toContain('/assets/optional-bc-00000001.js');
   const settled=async(v:number)=>{await expect.poll(async()=>(await report()).html).toContain('<meta name="version" content="'+v+'">')};
   await settled(1);
   // Distinct successful generations must coexist while this original tab remains open.
@@ -46,10 +46,15 @@ test('an incomplete shell does not leave unused prefetches, and older tabs retai
   incomplete=0;version=5;await peer.goto(origin);await settled(5);
   const info=await report();expect(info.keys.filter(p=>p.startsWith('/assets/candidate-'))).toEqual([]);expect(info.keys.some(p=>p.startsWith('/api/'))).toBe(false);
   await cdp.send('Network.clearBrowserCache');offline=true;
-  const before=await old.evaluate(async()=>({v:document.querySelector('[name=version]')?.getAttribute('content'),cached:await(await fetch('/assets/optional-bc-1.js')).text()}));
-  expect(before).toEqual({v:'1',cached:'/* /assets/optional-bc-1.js */'});
+  const before=await old.evaluate(async()=>({v:document.querySelector('[name=version]')?.getAttribute('content'),cached:await(await fetch('/assets/optional-bc-00000001.js')).text()}));
+  expect(before).toEqual({v:'1',cached:'/* /assets/optional-bc-00000001.js */'});
   await peer.reload({waitUntil:'domcontentloaded'});await expect(peer.locator('[name=version]')).toHaveAttribute('content','5');
   offline=false;version=1;await peer.reload();await settled(1);await cdp.send('Network.clearBrowserCache');offline=true;await peer.reload({waitUntil:'domcontentloaded'});
   await expect(peer.locator('[name=version]')).toHaveAttribute('content','1');expect((await report()).keys).toContain(seq(5));
+  offline=false;await old.close();version=6;await peer.reload();await settled(6);
+  await expect.poll(async()=>(await report()).keys).not.toContain(seq(5));
+  expect((await report()).keys).toEqual(expect.arrayContaining([seq(1),seq(6),'/assets/optional-bc-00000001.js']));
+  version=7;await peer.reload();await settled(7);
+  await expect.poll(async()=>(await report()).keys).not.toContain('/assets/optional-bc-00000001.js');
  }finally{await context.close();server.closeAllConnections();await new Promise<void>(r=>server.close(()=>r()))}
 });

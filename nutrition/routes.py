@@ -49,6 +49,13 @@ class Response(BaseModel, Generic[T]):
     data: T
 
 
+class RecipeChoice(BaseModel):
+    versionId: str
+    name: str
+    portions: Decimal
+    perPortion: m.CalculatedNutrients
+
+
 def create_router(core):
     router = APIRouter(prefix='/api/nutrition', tags=['nutrition'])
     service = NutritionService(core.archive_connection, core.iso_today, lambda days: garmin_calorie_goals(core, days))
@@ -223,6 +230,11 @@ def create_router(core):
 
     @router.get('/recipes', response_model=Response[list[m.RecipeResponse]])
     def recipes(): return read(service.active_recipes)
+
+    @router.get('/recipes/choices', response_model=Response[list[RecipeChoice]])
+    def recipe_choices():
+        """Diary picker for active versions. Use /recipes/versions/{version_id} for frozen details."""
+        return read(lambda db: service.active_recipes(db, choices=True))
 
     @router.post('/recipes/nutrition-preview', response_model=Response)
     def recipe_nutrition_preview(body: m.RecipeNutritionPreview):

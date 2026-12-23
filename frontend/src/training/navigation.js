@@ -14,7 +14,7 @@ import {icon,fmt,weekday,num,time,esc,download} from './ui.js'
 import {selectedRun} from '../lib/selectedRun'
 import {analytics, dashboardSnapshot, shift} from '../lib/analyticsApi'
 import {zagrebToday} from '../lib/api'
-import {getOverviewWeek} from '../overview/weekApi'
+import {getOverviewWeek,weekContext} from '../overview/weekApi'
 
 function measurementLink(a){
   return '<details class="ps-measured"><summary aria-label="Lokalna mjerenja · '+esc(a.name)+' · '+esc(a.date)+'">Lokalna mjerenja</summary><div></div></details>'
@@ -115,6 +115,7 @@ const nativeLinkGesture = e => e.button !== 0 || e.altKey || e.ctrlKey || e.meta
 const compact = matchMedia('(max-width:1040px)')
 let current='training-load', initialized=false, ctx, request, week=0, page=0, activeId
 let activeView, nav, weekRequest, archiveListDirty=false
+const needsOlder = () => current==='activity-details'||current==='performance-plan'
 const usesLog = () => activeView==='performance' &&
   ['training-load','performance-plan','activity-details','training-trends','load-focus'].includes(current)
 
@@ -313,7 +314,7 @@ function navigate({detail:{view,hash}}){
   }
   loadFocusPanel.checkRatioVisibility()
   if(current==='activity-details' && archiveListDirty && ctx?.date===$('date').value)list()
-  if(usesLog() && (entering || !ctx || ctx.payload!==dashboardSnapshot))update(dashboardSnapshot)
+  if(usesLog() && (entering || !ctx || ctx.payload!==dashboardSnapshot || (needsOlder()&&!ctx.includeOlder)))update(dashboardSnapshot)
   repaint()
 }
 
@@ -342,7 +343,7 @@ function agenda(){
   }).join('')}`
 }
 function list(locate=false){
-  if(!ctx)return
+  if(!ctx?.includeOlder)return
   archiveListDirty=false
   const host=$('ps-archive')
   const available=ctx.archiveRows.length>0
@@ -426,7 +427,7 @@ async function openWeek(offset,planKey){
   if(!week)log.schedule=log.selectedWeek
   else{
     $('ps-agenda').textContent='Učitavam tjedan…'
-    const data=await getOverviewWeek(mondayOf(log.date,week),controller.signal).catch(()=>null)
+    const data=await getOverviewWeek(mondayOf(log.date,week),controller.signal,weekContext(log.payload)).catch(()=>null)
     if(controller.signal.aborted||log!==ctx)return
     log.schedule=schedule(data,log)
   }
@@ -497,13 +498,14 @@ let pending
 async function update(payload){
   if(!usesLog() || !payload?.date || payload.date!==$('date').value)return
   renderDailySummaryEnergy(payload,$('date').value,zagrebToday())
-  if(pending===payload && !request?.signal.aborted)return
+  const includeOlder=needsOlder()
+  if(pending?.payload===payload && (!includeOlder||pending.includeOlder) && !request?.signal.aborted)return
   loadFocusPanel.dashboard(payload)
   request?.abort()
   weekRequest?.abort()
   const controller=request=new AbortController()
   const {signal}=controller
-  pending=payload
+  pending={payload,includeOlder}
   coverageStatus('pending',payload)
   if(ctx?.date!==payload.date){
     page=week=0
@@ -512,8 +514,8 @@ async function update(payload){
   const matches=()=>!signal.aborted && $('date').value===payload.date
   try{
     const [log,selected]=await Promise.all([
-      readChartArchive(payload.date,{refresh:true}),
-      getOverviewWeek(mondayOf(payload.date,0),signal).catch(()=>null)
+      readChartArchive(payload.date,{refresh:true,includeOlder}),
+      getOverviewWeek(mondayOf(payload.date,0),signal,weekContext(payload)).catch(()=>null)
     ])
     if(dailySummaryPress && current==='training-trends')await dailySummaryPress.promise
     if(!matches())return
@@ -526,14 +528,17 @@ async function update(payload){
     loadFocusPanel.history(payload.date,log)
     rememberEconomyRest(log,payload.date)
     const selectedWeek=schedule(selected,log)
-    ctx={...log,archiveRows:log.activities.concat(log.olderActivities||[]),payload,windows,selectedWeek,schedule:selectedWeek}
+    const planKey=ctx?.payload===payload&&!ctx.includeOlder&&includeOlder
+      ?$('ps-agenda').querySelector('details[open]')?.dataset.planKey:null
+    ctx={...log,includeOlder,archiveRows:log.activities.concat(log.olderActivities||[]),payload,windows,selectedWeek,schedule:selectedWeek}
     renderSummary($('ps-summary'),ctx)
     renderSummaryGoals(ctx,payload.date,'ready')
-    if(week)void openWeek(week)
+    if(week||planKey)void openWeek(week,planKey)
     else agenda()
     // Keep source revalidation intact; the archive list is only needed in its own tool.
     archiveListDirty=true
     if(current==='activity-details')list()
+    else if(!includeOlder)$('ps-archive').hidden=true
     enhance(ctx)
     window.dispatchEvent(new CustomEvent('training:timeline-archive',{detail:{day:payload.date,log}}))
     coverageStatus(null)

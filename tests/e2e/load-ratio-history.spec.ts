@@ -2,6 +2,20 @@ import {test,expect} from '@playwright/test'
 import {dashboardPayload,mockDashboardApi} from './fixtures'
 const shift=(day:string,n:number)=>new Date(Date.parse(day)+n*86400000).toISOString().slice(0,10)
 test.use({serviceWorkers:'block',reducedMotion:'reduce',hasTouch:true})
+test('an unsupported ratio connection does not blame the primary device',async({page})=>{
+  await mockDashboardApi(page)
+  await page.route('**/api/analytics/garmin-load-ratio-history?*',r=>{
+    const date=new URL(r.request().url()).searchParams.get('day')!
+    return r.fulfill({json:{ok:true,date,state:'contract_missing',canStart:false,observations:[]}})
+  })
+  await page.goto('/#load-focus-tool')
+  const root=page.locator('#load-focus-tool')
+  await root.getByRole('tab',{name:'Training Load'}).click()
+  const status=root.locator('.lf-ratio-history [role="status"]')
+  await expect(status).toContainText('veza s Garminom ne podržava dohvat povijesti omjera')
+  await expect(status).not.toContainText('primarni uređaj')
+})
+
 for(const width of [390,1366])test('Garmin ratio history is cached, date-bound and explicitly started '+width, async({page})=>{
   await page.setViewportSize({width,height:820})
   await mockDashboardApi(page)

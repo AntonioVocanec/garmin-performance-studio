@@ -1,11 +1,11 @@
 import json
 from unittest.mock import patch
 from studio_analytics import hill_dated_archive as hill
-from tests.test_vo2_dated_read_only import LocalVo2ReadTest
-import app
+from tests.test_vo2_dated_read_only import LocalArchiveFixture
+import unittest
 
 
-class HillArchiveReadTest(LocalVo2ReadTest):
+class HillArchiveReadTest(LocalArchiveFixture, unittest.TestCase):
     def setUp(self):
         super().setUp()
         self.hill = self.root / "fixture-hill.json"

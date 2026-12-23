@@ -2,7 +2,7 @@ import {derived, get, writable} from 'svelte/store';
 import {plan, workout, type OverviewPlan, type OverviewTraining} from '../lib/overviewTraining';
 import {dateText, fmt, shift, type Snapshot} from './day';
 import {
-  getOverviewWeek, saveOverviewLink, type OverviewWeek, type WeekDay, type WeekPlan
+  getOverviewWeek, saveOverviewLink, invalidateWeeks, weekContext, type OverviewWeek, type WeekDay, type WeekPlan
 } from './weekApi';
 
 export type PlanChoice = OverviewPlan & { key:string; source:WeekPlan|null; day:WeekDay|null };
@@ -21,6 +21,7 @@ export const pickedPlan = writable<string>('');
 export const linking = writable(false);
 export const linkMessage = writable<{key:string; text:string; failed:boolean}|null>(null);
 
+let contextKey = '';
 let connection:AbortController|undefined;
 const requests = new Map<string,AbortController>();
 export function rangeStart(date:string, range:CalendarRange){
@@ -39,7 +40,7 @@ async function loadWeek(start:string){
   requests.set(start,controller);
   calendar.update(c=>({...c,loading:[...c.loading,start],failed:c.failed.filter(x=>x!==start)}));
   try {
-    const data = await getOverviewWeek(start,controller.signal);
+    const data = await getOverviewWeek(start,controller.signal,contextKey);
     if (!controller.signal.aborted) {
       calendar.update(c=>({...c,weeks:{...c.weeks,[start]:data}}));
     }
@@ -54,6 +55,11 @@ async function loadWeek(start:string){
 }
 
 export function refreshCalendar(also?:string){
+  invalidateWeeks();
+  readCalendar(also);
+}
+
+function readCalendar(also?:string){
   const {start,date,weeks} = get(calendar);
   if (!date) return;
   void loadWeek(start);
@@ -78,7 +84,8 @@ export function connectTraining(s:Snapshot){
   }
   calendar.set({date,today:s.today,range,start:rangeStart(date,range),
     weeks:same?prev.weeks:{},loading:[],failed:[]});
-  refreshCalendar();
+  contextKey=weekContext(s.payload);
+  readCalendar();
   return ()=>{
     token.abort();
     if(connection===token)stopRequests();

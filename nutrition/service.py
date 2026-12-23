@@ -411,69 +411,99 @@ class NutritionService:
             return {'ok':True}
         return self.repo.operation(kind,key,data,action)
 
-    def recipe_ingredient_price(self, db, food):
+    def _ingredient_prices(self, db, keys):
         # Older receipts stamped the entry day in price history. Their ledger still
         # records the actual receipt day; undated legacy prices retain their own date.
         prices = rows(db, """
-            SELECT p.quantity, p.cost, COALESCE(t.event_date,p.purchased_on) AS purchased_on
-            FROM nutrition_price_history p
-            LEFT JOIN nutrition_operations o ON o.id=p.operation_id
-            LEFT JOIN nutrition_inventory_transactions t ON t.operation_id=p.operation_id AND t.reason='receipt'
-            WHERE p.food_id=? AND p.unit=? AND o.reversed_by IS NULL
-            ORDER BY COALESCE(t.event_date,p.purchased_on) DESC,p.rowid DESC LIMIT 1
-        """, (food['id'], food['unit']))
-        return prices[0] if prices else None
+            SELECT food_id, unit, quantity, cost, purchased_on FROM (
+                SELECT p.food_id, p.unit, p.quantity, p.cost,
+                       COALESCE(t.event_date,p.purchased_on) AS purchased_on,
+                       ROW_NUMBER() OVER (PARTITION BY p.food_id,p.unit
+                           ORDER BY COALESCE(t.event_date,p.purchased_on) DESC,p.rowid DESC) AS position
+                FROM nutrition_price_history p
+                LEFT JOIN nutrition_operations o ON o.id=p.operation_id
+                LEFT JOIN nutrition_inventory_transactions t ON t.operation_id=p.operation_id AND t.reason='receipt'
+                WHERE o.reversed_by IS NULL AND (p.food_id,p.unit) IN (
+                    SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?))
+            ) WHERE position=1
+        """, (dumps(list(keys)),))
+        return {(p.pop('food_id'), p.pop('unit')): p for p in prices}
 
-    def active_recipes(self, db):
-        # This cache includes absent prices and never outlives the list request.
-        prices = {}
-        return [self.recipe(db, recipe_id, price_cache=prices) for (recipe_id,) in
-                db.execute('SELECT id FROM nutrition_recipes WHERE archived=0 ORDER BY name')]
+    def recipe_ingredient_price(self, db, food):
+        key = (food['id'], food['unit'])
+        return self._ingredient_prices(db, [key]).get(key)
 
-    def recipe(self, db, recipe_id=None, version_id=None, *, include_prices=True, price_cache=None):
-        v = one(db, 'SELECT v.*,r.name FROM nutrition_recipe_versions v JOIN nutrition_recipes r ON r.id=v.recipe_id WHERE '+('v.id=?' if version_id else 'r.id=?')+' ORDER BY v.version_number DESC LIMIT 1', (version_id or recipe_id,))
+    def active_recipes(self, db, *, choices=False):
+        versions = rows(db, """
+            SELECT v.*, json_extract(parent.data_json,'$.name') AS parent_name
+            FROM nutrition_recipes r
+            JOIN nutrition_recipe_versions v ON v.recipe_id=r.id AND v.version_number=r.version
+            LEFT JOIN nutrition_recipe_versions parent ON parent.id=json_extract(v.data_json,'$.variantOf')
+            WHERE r.archived=0 ORDER BY r.name, r.rowid
+        """)
+        if not versions:
+            return []
+        foods = {v['id']: [] for v in versions}
+        for version, snapshot in db.execute("""
+            SELECT version_id, food_snapshot_json FROM nutrition_recipe_ingredients
+            WHERE version_id IN (SELECT value FROM json_each(?)) ORDER BY version_id, position
+        """, (dumps(list(foods)),)):
+            foods[version].append(usda_carbs.project(json.loads(snapshot)))
+        prices = {} if choices else self._ingredient_prices(db, {
+            (f['id'], f['unit']) for group in foods.values() for f in group})
+        return [self._recipe_details(v, foods[v['id']], prices, choice=choices) for v in versions]
+
+    def recipe(self, db, recipe_id=None, version_id=None, *, include_prices=True):
+        v = one(db, """
+            SELECT v.*, json_extract(parent.data_json,'$.name') AS parent_name
+            FROM nutrition_recipe_versions v JOIN nutrition_recipes r ON r.id=v.recipe_id
+            LEFT JOIN nutrition_recipe_versions parent ON parent.id=json_extract(v.data_json,'$.variantOf')
+            WHERE """ + ('v.id=?' if version_id else 'r.id=?') + ' ORDER BY v.version_number DESC LIMIT 1',
+            (version_id or recipe_id,))
+        foods = frozen_foods(db, v['id'])
+        prices = self._ingredient_prices(db, {(f['id'], f['unit']) for f in foods}) if include_prices else {}
+        return self._recipe_details(v, foods, prices)
+
+    def _recipe_details(self, v, foods, prices, *, choice=False):
         data = json.loads(v['data_json'])
         if data.get('variantOf'):
-            parent = one(db, 'SELECT data_json FROM nutrition_recipe_versions WHERE id=?', (data['variantOf'],))
-            data['variantSourceName'] = json.loads(parent['data_json'])['name']
+            if v.get('parent_name') is None:
+                raise DomainError('Zapis nije pronađen.', 404)
+            data['variantSourceName'] = v['parent_name']
         parts, comparable_parts, micro_parts, detail_parts, statuses = [], [], [], [], []
         cost = Decimal(0)
         cost_complete = True
         price_sources=[]
-        foods = frozen_foods(db, v['id'])
         for ingredient, food in zip(data['ingredients'], foods, strict=True):
             quantity = Decimal(ingredient['quantity'])
             factor = nutrition_factor(quantity, food)
-            micros = food_micros(food, quantity, linked=True)
             values = dict(food['nutrients'], fiber=fiber.declared(food['nutrients'], food.get('nutritionData') or {}))
             parts.append(scaled(values,factor) if factor is not None else {k:None for k in KEYS})
+            if choice:
+                continue
+            micros = food_micros(food, quantity, linked=True)
             micro_parts.append(micros)
             detail_parts.append(recipe_detail_nutrients(food, factor, micros))
             comparable_parts.append(scaled(comparable_snapshot(food), factor) if factor is not None else {k:None for k in KEYS})
             statuses.append(food.get('carbComparison', 'unavailable') if factor is not None else 'unavailable')
-            price = None
-            if include_prices:
-                key = (food['id'], food['unit'])
-                if price_cache is not None and key in price_cache:
-                    price = price_cache[key]
-                else:
-                    price = self.recipe_ingredient_price(db, food)
-                    if price_cache is not None:
-                        price_cache[key] = price
+            price = prices.get((food['id'], food['unit']))
             if price:
                 price_sources.append({'foodId':food['id'],'name':food['name'],'date':price['purchased_on']})
                 cost += decimal(price['cost'],10000)*Decimal(ingredient['quantity'])/decimal(price['quantity'])
             else:
                 cost_complete=False
         nutrients=total(parts)
-        comparable = total(comparable_parts)
         portions = Decimal(data['portions'])
+        per_portion = scaled(nutrients,1/portions)
+        if choice:
+            return dict(versionId=v['id'], name=data['name'], portions=data['portions'], perPortion=per_portion)
+        comparable = total(comparable_parts)
         nutrition_per_portion = self._recipe_nutrition_preview(parts, comparable_parts, micro_parts, detail_parts, statuses, portions)
         nutrition_per_portion['macroInfo'] = macros.recipe(
             [(food, Decimal(i['quantity'])) for food, i in zip(foods, data['ingredients'], strict=True)], portions)
         nutrition_per_portion['fiberInfo'].update(fiber.recipe_references(
             foods, (Decimal(i['quantity']) for i in data['ingredients']), parts, portions))
-        return {**data,'id':v['recipe_id'],'versionId':v['id'],'version':v['version_number'],'nutrients':nutrients,'perPortion':scaled(nutrients,1/Decimal(data['portions'])),'cost':text(cost) if cost_complete else None,'costPerPortion':text(cost/Decimal(data['portions'])) if cost_complete else None,'nutritionComplete':all(nutrients[k] is not None for k in ('kcal','protein','carbs','fat')),'priceSources':price_sources,
+        return {**data,'id':v['recipe_id'],'versionId':v['id'],'version':v['version_number'],'nutrients':nutrients,'perPortion':per_portion,'cost':text(cost) if cost_complete else None,'costPerPortion':text(cost/Decimal(data['portions'])) if cost_complete else None,'nutritionComplete':all(nutrients[k] is not None for k in ('kcal','protein','carbs','fat')),'priceSources':price_sources,
                 'ingredientSources': [ingredient_source(food) for food in foods],
                 'nutritionPerPortion': nutrition_per_portion,
                 'cookingIngredients': [{'name': food['name'], **recipe_display_quantity(item, food),

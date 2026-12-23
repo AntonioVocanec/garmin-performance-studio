@@ -1,6 +1,35 @@
 import {expect, test} from '@playwright/test';
 import {mockDashboardApi} from './fixtures';
 
+test('shopping from consumption displays Croatian pieces and keeps millilitres',async({page,request})=>{
+  const date='2015-04-16';
+  const suffix=crypto.randomUUID().slice(0,8);
+  async function save(path:string,data:object){
+    const r=await request.post('/api/nutrition/'+path,{data,headers:{'Idempotency-Key':crypto.randomUUID()}});
+    expect(r.ok(),await r.text()).toBe(true);
+    return (await r.json()).data;
+  }
+  const items=[
+    {name:'Jabuke '+suffix,unit:'piece',gramsPerUnit:'100',quantity:'5',label:'kom'},
+    {name:'Mlijeko '+suffix,unit:'ml',gramsPerUnit:'1',quantity:'750',label:'ml'},
+  ];
+  for(const {name,unit,gramsPerUnit,quantity} of items){
+    const food=await save('foods',{name,unit,gramsPerUnit,source:'Testna deklaracija',nutrients:{kcal:100}});
+    await save('inventory/receipts',{foodId:food.id,quantity,location:'pantry',receivedOn:date});
+    await save('diary/entries',{date,meal:'lunch',kind:'food',sourceId:food.id,quantity});
+  }
+  await mockDashboardApi(page);
+  await page.goto('/#nutrition-consumption');
+  await page.locator('#date').fill(date);
+  await page.locator('#date').press('Tab');
+  const report=page.getByRole('region',{name:'Potrošnja u 30 dana'});
+  for(const {name} of items)await report.getByRole('checkbox',{name}).check();
+  await report.getByRole('button',{name:'Izradi popis za kupovinu'}).click();
+  for(const {name,quantity,label} of items){
+    await expect(page.locator('summary').filter({hasText:name})).toHaveText(name+' · '+quantity+' '+label+' · za kupnju');
+  }
+});
+
 test('shopping from consumption includes selected items and stocks only the confirmed receipt', async ({page,request})=>{
   const date='2016-04-16';
   const suffix=crypto.randomUUID().slice(0,8);

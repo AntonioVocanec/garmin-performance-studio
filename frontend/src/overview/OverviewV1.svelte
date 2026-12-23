@@ -8,6 +8,7 @@
   import {hhmm,minute} from './signalsV1';
   import {connectTraining,calendar,planChoices,pickedPlan,headerDay,durationRange} from './trainingV1';
   import {situation,arrange} from './day13';
+  import {weekContext} from './weekApi';
   import {scopeOf} from './vault132';
   import {watchArchive} from './archive132';
   import SectionLine from './SectionLine.svelte';
@@ -143,12 +144,7 @@
   function foldBar(){profile.folded=!profile.folded;save()}
   function more(){menu.showModal();menu.scrollTop=0}
   // A continuation that changed only unrelated health sources needs no new week.
-  const calendarKey=$derived.by(()=>{
-    const src=s.payload.sources;
-    const evidence=[src?.activities,src?.runna].map(v=>[v?.ok,v?.pending,v?.partial,v?.freshness,v?.fetchedAt,v?.count]);
-    return JSON.stringify([day,s.today,scope,evidence,
-      src?.activities?.fetchedAt&&src?.runna?.fetchedAt?null:s.payload.generatedAt]);
-  });
+  const calendarKey=$derived(s.today+weekContext(s.payload));
   $effect(()=>{
     void calendarKey;
     return untrack(()=>connectTraining(s));

@@ -14,6 +14,10 @@ test('catalog searches a large local collection and opens only the selected decl
   foods[3].name='Mlijeko';
   foods[4].name='Banana, raw';
   foods[5].name='Šumsko voće';
+  foods[6].name='Mlijeko 1%';
+  foods[7].name='Mlijeko 1,5%';
+  foods[8].name='Mlijeko 10%';
+  foods[9].name='Mlijeko 0,1%';
   Object.assign(foods[0],{nutritionData:{openFoodFacts:{brand:'Mljekara',code:'8881230456789'}}});
   foods[90].name='Lješnjaci i čokolada '+ 'proizvod'.repeat(12);
   Object.assign(foods[90],{nutritionData:{usda:{description:'Organic hazelnuts'}}});
@@ -37,6 +41,13 @@ test('catalog searches a large local collection and opens only the selected decl
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText('Grčki jogurt');
   }
+  await search.fill('mlijeko 1%');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('Mlijeko 1%');
+  await search.fill('mlijeko 9%');
+  await expect(rows).toHaveCount(0);
+  await search.fill('mlijeko');
+  await expect(rows).toHaveCount(5);
   await search.fill('nema rezultata xyz');
   await expect(page.getByText('Nema rezultata za tu pretragu.')).toBeVisible();
   await page.getByRole('button',{name:'Očisti pretragu'}).click();
@@ -189,7 +200,7 @@ test('editing a USDA item keeps source metadata and the piece conversion',async(
   const sourceId=String(Math.floor(100000000+Math.random()*800000000));
   const nutrients={kcal:'52',fat:'0.65',carbs:'14.29',protein:'0',fiber:'3.2',sugars:'10.39',saturatedFat:'0'};
   const response=await request.post('/api/nutrition/foods',{data:{
-    name:'Jabuka',unit:'piece',gramsPerUnit:'185',minimumQuantity:'5',
+    name:'Jabuka '+sourceId,unit:'piece',gramsPerUnit:'185',minimumQuantity:'5',
     source:'USDA FoodData Central · /100 g',sourceId,nutrients,
     nutritionData:{usda:{description:'APPLE',dataType:'Branded',nutrients,carbDefinition:'unknown',energyMethod:'usda_1008'},
       carbDefinition:'unknown',energyMethod:'usda_1008',originalValues:[{nutrientId:'1008',unit:'kcal',value:'52'}]},
@@ -199,15 +210,23 @@ test('editing a USDA item keeps source metadata and the piece conversion',async(
   await page.setViewportSize({width:862,height:1261});
   await page.goto('/#nutrition-catalog');
   await page.getByRole('searchbox',{name:'Pretraži katalog'}).fill(sourceId);
-  await page.getByRole('button',{name:'Detalji namirnice · Jabuka',exact:true}).click();
+  await page.getByRole('button',{name:'Detalji namirnice · Jabuka '+sourceId,exact:true}).click();
   await page.getByRole('button',{name:'Uredi deklaraciju'}).click();
   const dialog=page.getByRole('dialog',{name:'Uredi deklaraciju'});
+  const basis=dialog.getByLabel('Prikaz i unos deklaracije');
+  await expect(basis).toHaveValue('piece');
+  await expect(dialog.getByLabel('Energija · kcal po komadu')).toHaveValue('96.2');
+  await basis.selectOption('100g');
   await expect(dialog.getByLabel('Energija · kcal na 100 g')).toHaveValue('52');
-  await expect(dialog.getByText(/zaliha|Inventarna jedinica|Grama po komadu/i)).toHaveCount(0);
+  await expect(dialog.getByLabel(/zaliha|Inventarna jedinica|Grama po komadu/i)).toHaveCount(0);
   await expect(dialog.getByText(/USDA FoodData/)).not.toBeVisible();
   for(const width of [862,390]){
     await page.setViewportSize({width,height:width===862?1261:844});
-    await expect(dialog.getByRole('button',{name:'Spremi novu verziju'})).toBeInViewport();
+    const save=dialog.getByRole('button',{name:'Spremi novu verziju'});
+    if(width===390)await save.scrollIntoViewIfNeeded();
+    await expect(save).toBeInViewport();
+    await expect(save).toBeEnabled();
+    expect(await dialog.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
     if(info.project.name==='chromium')await dialog.screenshot({path:info.outputPath('jabuka-'+width+'.png')});
   }
   await dialog.getByText('Izvor i način izračuna').click();
@@ -218,6 +237,6 @@ test('editing a USDA item keeps source metadata and the piece conversion',async(
   const foods=(await (await request.get('/api/nutrition/foods')).json()).data;
   expect(foods.find((f:{id:string})=>f.id===saved.id)).toMatchObject({
     sourceId,unit:'piece',gramsPerUnit:'185',minimumQuantity:'5',nutrients:{fiber:'3.4',protein:'0'},
-    nutritionData:{usda:{description:'APPLE',nutrients:{fiber:'3.2'}},energyMethod:'usda_1008'},
+    nutritionData:{preferredQuantityUnit:'g',usda:{description:'APPLE',nutrients:{fiber:'3.2'}},energyMethod:'usda_1008'},
   });
 });

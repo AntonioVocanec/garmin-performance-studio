@@ -580,7 +580,7 @@ async def start_garmin_load_ratio_history(day: date, request: Request, response:
 
 
 @app.get("/api/analytics/training-log", tags=["analytics"])
-def get_training_log(day: date, request: Request, calendarGoalStart: bool = False):
+def get_training_log(day: date, request: Request, calendarGoalStart: bool = False, includeOlder: bool = True):
     from studio_analytics.chronic_snapshot import view as chronic_snapshot
     from studio_analytics.training_log import training_log
 
@@ -589,7 +589,7 @@ def get_training_log(day: date, request: Request, calendarGoalStart: bool = Fals
     snapshot = getattr(getattr(request.app.state, "readiness", None), "data", None)
     with core.archive_connection() as db:
         db.execute("BEGIN")
-        data = training_log(db, day, snapshot, calendar_goal_start=calendarGoalStart)
+        data = training_log(db, day, snapshot, calendar_goal_start=calendarGoalStart, include_older=includeOlder)
     # The annual archive is already JSON-native; encode in this sync worker, not on the ASGI loop.
     today = core.iso_today()
     chronic = chronic_snapshot(day, today)
@@ -699,12 +699,9 @@ def get_dashboard(
     try:
         target = core.parse_requested_date({"date": [date_query or ""]})
         core.diag.observe("dashboard continuation" if continuation else "dashboard forced" if force else "dashboard normal")
-        started = core.time.monotonic()
         result = core.build_dashboard(target, continuation=continuation) if continuation else core.build_dashboard(target, force_refresh=force)
         sources = result.get("sources") or {}
         primary = ('dailySummaries', 'sleep', 'hrv', 'heartRate', 'sleepHistory', 'bodyBattery')
-        if target == core.iso_today():
-            core.diag.observe_sources(sources, started, result.get('normalized'), target)
         complete = all(sources.get(k, {}).get('ok') and not sources[k].get('partial') for k in primary)
         core.diag.observe("dashboard six sources complete" if complete else "dashboard incomplete")
         return result

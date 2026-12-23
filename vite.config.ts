@@ -77,7 +77,13 @@ export default defineConfig({
             html = html.replace(script, '<script type="module">' + bootstrap.replace('"./', '"/assets/') + '</script>');
             assets.delete(entry.fileName);
           }
+          // Keep the worker aware of lazy bundles without downloading or pre-caching them.
+          const assetHashes = Object.keys(bundle).flatMap(name => {
+            const hash = /^assets\/.+-([\w-]{8})\.[\w]+$/.exec(name);
+            return hash ? [hash[1]] : [];
+          });
           return {html, tags: [
+            {tag:"meta",attrs:{name:"gps-build-hashes",content:assetHashes.sort().join(" ")},injectTo:"head"},
             ...viewStyles(diary, "gps-diary-style"),
             ...viewStyles(renderer, "gps-dashboard-style"),
             ...styles.map(a => ({

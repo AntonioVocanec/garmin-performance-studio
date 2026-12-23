@@ -9,20 +9,20 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 import app as application
-from studio_analytics import vo2_dated_archive as archive
+from studio_analytics import period_archive_retention as retention, vo2_dated_archive as archive
 
 
-class LocalVo2ReadTest(unittest.TestCase):
+class LocalArchiveFixture:
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.db = self.root / "fixture.sqlite3"
         self.pack = self.root / "fixture-vo2.json"
-        self.pin = self.root / archive.BIND
+        self.pin = self.root / retention.BIND
         self.owner = "a" * 64
-        self.bind = dict(kind="dated-history-binding-v1", account=self.owner, archive=archive._ref(self.db))
-        self.pin.write_text(json.dumps(self.bind), encoding="utf-8")
+        self.pin.write_bytes(retention._binding(self.db, self.owner))
+        self.bind = json.loads(self.pin.read_bytes())
         self.rec = archive._row("2026-03-26", 58.5, 59, archive.NATIVE)
         self.put([self.rec])
         self.client = TestClient(application.app)  # No lifespan/background services.
@@ -40,6 +40,8 @@ class LocalVo2ReadTest(unittest.TestCase):
     def put(self, rows):
         self.pack.write_text(json.dumps(dict(contract=archive.CONTRACT, observations=rows)), encoding="utf-8")
 
+
+class LocalVo2ReadTest(LocalArchiveFixture, unittest.TestCase):
     def get(self, day="2026-03-29"):
         return self.client.get("/api/analytics/vo2-history", params={"day": day})
 

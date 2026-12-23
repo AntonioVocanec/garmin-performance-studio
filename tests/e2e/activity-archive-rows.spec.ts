@@ -112,6 +112,61 @@ for(const width of [320,390,1366])test('archive rows preserve actual time/load, 
 })
 
 
+test('switching a summary to the full plan preserves the open Runna workout',async({page})=>{
+ await stub(page)
+ const projections:string[]=[]
+ await page.route('**/api/analytics/training-log?*',r=>{
+  projections.push(new URL(r.request().url()).searchParams.get('includeOlder')??'true')
+  return r.fulfill({json:{ok:true,date:day,activities:[],history:[],coverage:{}}})
+ })
+ await page.route('**/api/analytics/overview-week?*',r=>{
+  const start=new URL(r.request().url()).searchParams.get('start')!
+  const days=Array.from({length:7},(_,i)=>({date:shift(start,i),activities:[],planCoverage:'complete',
+   plans:i===5?[{id:'p5',allDay:true,title:'Easy',distanceKm:6,description:'Lagano trčanje',
+    link:{state:'none',activityId:null}}]:[]}))
+  return r.fulfill({json:{ok:true,start,today:day,days,totals:{plannedKm:6}}})
+ })
+ await page.goto('/#training-load')
+ const summary=page.locator('#ps-summary [data-plan-key=p5]')
+ await expect(summary).toBeVisible()
+ await summary.click()
+ await expect.poll(()=>projections).toEqual(['false','true'])
+ await expect(page.locator('#ps-agenda details[open][data-plan-key=p5]')).toBeVisible()
+ await expect(page.locator('#ps-agenda > p').first()).toHaveText('U planu 1 · 6,0 km')
+})
+
+test('chart projections never truncate a concurrent archive search',async({page})=>{
+ await stub(page)
+ await page.setViewportSize({width:390,height:844})
+ const old={...examples[0],id:'999999',date:'2023-02-01',name:'Stariji trening'}
+ const requests:string[]=[]
+ let release!:()=>void
+ const held=new Promise<void>(resolve=>{release=resolve})
+ await page.route('**/api/analytics/training-log?*',async route=>{
+  const params=new URL(route.request().url()).searchParams
+  expect(params.get('day')).toBe(day)
+  const chart=params.get('includeOlder')==='false'
+  requests.push(chart?'chart':'full')
+  if(chart)await held
+  await route.fulfill({json:{ok:true,date:day,activities:[examples[0]],coverage:{},history:[],
+   ...(chart?{}:{olderActivities:[old]})}})
+ })
+ await page.goto('/#load-focus-tool')
+ await expect.poll(()=>requests).toEqual(['chart'])
+ await page.goto('/#activity-details')
+ const archive=page.locator('#ps-archive')
+ await archive.getByRole('searchbox').fill('Stariji trening')
+ const matches=archive.locator('.ps-archive-row')
+ await expect(matches).toHaveAttribute('data-ps-activity',old.id)
+ const late=page.waitForResponse(resp=>resp.url().includes('includeOlder=false'))
+ release()
+ await late
+ await page.goto('/#load-focus-tool')
+ await page.goto('/#activity-details')
+ await expect(matches).toHaveAttribute('data-ps-activity',old.id)
+ expect(requests).toEqual(['chart','full'])
+})
+
 test('old activity opens verified measurements without a new provider read',async({page})=>{
  await stub(page)
  const old={...examples[0],id:'999999',date:'2023-02-01',startedAt:'2023-02-01 11:10:00',name:'Stariji trening'}

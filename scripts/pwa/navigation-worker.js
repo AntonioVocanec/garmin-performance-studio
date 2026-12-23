@@ -44,10 +44,38 @@ async function readLegacyMap(cache) {
   if (map.entrySHA256 !== PREDECESSOR_ENTRY) throw new Error("Wrong predecessor entry");
   return map.assets;
 }
+// Only delete immutable public assets we can classify. Unknown older builds
+// without a lazy-asset list, and open peers of any age, postpone cleanup.
+const PREVIOUS_SHELL = '/.gps-previous-shell';
+function generation(html) {
+  const paths = html.match(/<meta\s+name="gps-offline-assets"\s+content="([^"]+)"/i)?.[1];
+  const hashes = html.match(/<meta\s+name="gps-build-hashes"\s+content="([\w -]+)"/i)?.[1];
+  return paths && hashes ? {paths:paths.split(/\s+/), hashes:hashes.split(/\s+/)} : null;
+}
+
+async function pruneShell(cache, current, previous, event, sequence) {
+  if (!event || !current || !previous || self.registration.installing || self.registration.waiting) return;
+  if (!Array.isArray(previous.paths) || !previous.paths.length || !Array.isArray(previous.hashes) ||
+      !previous.hashes.length || !previous.hashes.every(h=>/^[\w-]{8}$/.test(h))) return;
+  const tabs = await self.clients.matchAll({type:'window', includeUncontrolled:true});
+  if (tabs.some(tab => tab.id !== event.resultingClientId && tab.id !== event.replacesClientId)) return;
+  const keep = new Set([...current.paths, ...previous.paths]);
+  const hashes = new Set([...current.hashes, ...previous.hashes]);
+  const keys = await cache.keys();
+  if (sequence !== newestNavigation) return;
+  await Promise.all(keys.map(request => {
+    const url = new URL(request.url);
+    const hash = /^\/assets\/(?:.+-([\w-]{8})\.[\w]+|training-outbox-[a-f0-9]{20}\.js)$/.exec(url.pathname);
+    if (url.origin === self.location.origin && hash && !keep.has(url.pathname) && !hashes.has(hash[1]))
+      return cache.delete(request);
+  }));
+}
+
 let newestNavigation = 0;
 let newestSavedNavigation = -1;
 let shellCommit = Promise.resolve();
-async function saveShell(cache, response, sequence) {
+async function saveShell(cache, response, sequence, event) {
+  await shellCommit;
   if (!response.ok || response.redirected || !response.headers.get("content-type")?.startsWith("text/html")) return false;
   const html = await response.clone().text();
   const tag = html.match(/<meta\s+name="gps-offline-assets"\s+content="([^"]+)"\s*\/?>/i);
@@ -78,8 +106,22 @@ async function saveShell(cache, response, sequence) {
   // not veto a previous success; an older success must not overwrite a newer one.
   const commit = shellCommit.then(async () => {
     if (sequence < newestSavedNavigation) return false;
+    const current = generation(html);
+    const last = await cache.match('/');
+    const prior = last && generation(await last.text());
+    const changed = !!last && JSON.stringify(current) !== JSON.stringify(prior);
     await cache.put("/", response);
     newestSavedNavigation = sequence;
+    // Keep rollback history only after the new HTML is durable. If the
+    // metadata write fails, never prune based on a mismatched older record.
+    if (current) {
+      try {
+        const history = changed ? {current,previous:prior} : await (await cache.match(PREVIOUS_SHELL))?.json();
+        if (changed) await cache.put(PREVIOUS_SHELL, new Response(JSON.stringify(history)));
+        if (history && JSON.stringify(history.current) === JSON.stringify(current))
+          await pruneShell(cache, current, history.previous, event, sequence);
+      } catch { /* Cleanup can retry on a subsequent successful navigation. */ }
+    }
     return true;
   });
   // A transient cache write failure must not poison future navigations.
@@ -122,7 +164,7 @@ self.addEventListener("fetch", (event) => {
     event.waitUntil(live.then(async response => {
       const copy = response.clone();
       const cache = await caches.open(CACHE_NAME);
-      return saveShell(cache, copy, sequence);
+      return saveShell(cache, copy, sequence, event);
     }).catch(() => undefined));
     event.respondWith(live.catch(async () => (await caches.match("/")) || Response.error()));
     return;

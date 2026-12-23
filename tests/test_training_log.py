@@ -1,5 +1,6 @@
 import sqlite3
 import unittest
+from unittest.mock import patch
 from contextlib import closing
 from datetime import date
 
@@ -8,6 +9,9 @@ from studio_analytics.training_log import training_log
 
 
 class TrainingLogTest(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch("studio_analytics.training_log.read_older_acute", return_value={}))
+
     def test_calendar_boundaries_zero_missing_and_private_fields(self):
         with closing(sqlite3.connect(":memory:")) as db:
             migration_12(db)

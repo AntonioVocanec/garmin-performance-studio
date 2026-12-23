@@ -123,7 +123,9 @@
  let ingredientBarcode=$state<{code:string;product:BarcodeProduct|null;scanLabel?:boolean}|null>(null);
  let savingIngredient=$state(false);
  let acceptIngredient:((food:Food)=>void)|undefined;
- let logRecipe=$state<Recipe|null>(null);
+ type RecipeChoice=Pick<Recipe,'versionId'|'name'|'portions'|'perPortion'>;
+ let mealRecipes=$state<RecipeChoice[]>([]);
+ let logRecipe=$state<RecipeChoice|null>(null);
  let receiptError=$state('');
  let receiptFood=$state(''),receiptQuantity=$state(''),receiptLocation=$state('pantry'),receiptCost=$state(''),receiptDate=$state('');
  let logKind=$state('food'),logSource=$state(''),logQuantity=$state(''),logMeal=$state('lunch');
@@ -251,8 +253,8 @@
  const inventoryLots=$derived(stockDate===receiptToday()?lots:[]);
  const receiptItem=$derived(foods.find(f=>f.id===receiptFood));
  const receiptUnit=$derived(receiptItem?.unit==='piece'?'kom':receiptItem?.unit??'');
- function recipeChoices(frozen:{id:string;name:string}|null){
-   const choices=recipes.map(r=>({id:r.versionId,name:r.name}));
+ function recipeChoices(list:RecipeChoice[],frozen:{id:string;name:string}|null){
+   const choices=list.map(r=>({id:r.versionId,name:r.name}));
    if(frozen&&!choices.some(r=>r.id===frozen.id)){
      choices.push({id:frozen.id,name:frozen.name+' · spremljena verzija'});
    }
@@ -261,7 +263,7 @@
  const options=$derived(logKind==='food'
    ? foods.map(f=>({id:f.id,name:f.name,unit:f.unit}))
    : logKind==='recipe'
-     ? recipeChoices(logRecipe?{id:logRecipe.versionId,name:logRecipe.name}:null).map(r=>({...r,unit:'porcija'}))
+     ? recipeChoices(mealRecipes,logRecipe?{id:logRecipe.versionId,name:logRecipe.name}:null).map(r=>({...r,unit:'porcija'}))
      : mealPortions.map(l=>({id:l.id,name:`${l.name} · ${l.quantity} porcija`,unit:'porcija'})));
  const logHasQuery=$derived(Boolean(logQuery.trim()));
  const logFood=$derived(logKind==='food'?foods.find(food=>food.id===logSource):undefined);
@@ -299,7 +301,7 @@
  const quickMealFlow=$derived(mealTextOpen||photoOpen||logScanning||logAddingFood||logReceiving);
  const mealDialogBusy=$derived(busy||savingLogFood||photoSaving||mealTextSaving||repeatingMeal);
  const showMealTabs=$derived(!quickMealFlow&&!editingEntry&&logKind!=='portion');
- const sortedMealRecipes=$derived([...recipes].sort((a,b)=>a.name.localeCompare(b.name,'hr')));
+ const sortedMealRecipes=$derived([...mealRecipes].sort((a,b)=>a.name.localeCompare(b.name,'hr')));
  const visibleMealRecipes=$derived.by(()=>{
    const query=normalizeSearchText(logQuery);
    if(!query)return sortedMealRecipes;
@@ -340,7 +342,7 @@
    switchMealTab(tab);
    mealDialog.querySelector<HTMLButtonElement>('#meal-entry-tab-'+tab)?.focus();
  }
- function chooseLogRecipe(recipe:Recipe){
+ function chooseLogRecipe(recipe:RecipeChoice){
    logSource=recipe.versionId;
    logRecipe=recipe;
    logQuantity='1';
@@ -394,7 +396,7 @@
    }
    void tick().then(()=>logFoodSearch?.focus());
  }
- const prepChoices=$derived(recipeChoices(prepRecipeVersion?{id:prepRecipeVersion.versionId,name:prepRecipeVersion.name}:null));
+ const prepChoices=$derived(recipeChoices(recipes,prepRecipeVersion?{id:prepRecipeVersion.versionId,name:prepRecipeVersion.name}:null));
  const selectedPrepRecipe=$derived(recipes.find(r=>r.versionId===prepRecipe)??prepRecipeVersion);
  const portionCards=$derived(stockDate===date?lots.filter(l=>l.batch_id):[]);
  const prepBody=$derived({recipeVersionId:prepRecipe,portions:prepQuantity,location:prepLocation,asOf:date,cookedMass:prepMass||null,scheduleId,optionalIngredientPositions:[...prepOptionalPositions].sort((a,b)=>a-b)});
@@ -968,22 +970,22 @@
        const result=await api<Food[]>('/foods','GET',undefined,signal);
        if(current())foods=result;
      }else if(kind==='recipe'){
-       const result=await api<Recipe[]>('/recipes','GET',undefined,signal);
-       if(current())recipes=result;
+       const result=await api<RecipeChoice[]>('/recipes/choices','GET',undefined,signal);
+       if(current())mealRecipes=result;
      }else{
        const result=await api<Lot[]>(`/prep/portions?asOf=${day}`,'GET',undefined,signal);
        if(current())mealPortions=result;
      }
    }catch(e){
      if(current()){
-       if(kind==='food'){foods=[];catalogueFailed=true}else if(kind==='recipe')recipes=[];else mealPortions=[];
+       if(kind==='food'){foods=[];catalogueFailed=true}else if(kind==='recipe')mealRecipes=[];else mealPortions=[];
        logError=e instanceof Error?e.message:String(e);
      }
    }finally{if(current())mealSourcesLoading=false}
  }
  async function openMeal({
    source,entry,meal='lunch',trigger,deleteEntry=false,resumeSearch=false,keyboardAdd=false,
- }: {keyboardAdd?:boolean;resumeSearch?:boolean;source?:{portionId?:string;recipe?:Recipe;quantity?:number};entry?:Entry;meal?:string;trigger?:HTMLButtonElement;deleteEntry?:boolean}={}){
+ }: {keyboardAdd?:boolean;resumeSearch?:boolean;source?:{portionId?:string;recipe?:RecipeChoice;quantity?:number};entry?:Entry;meal?:string;trigger?:HTMLButtonElement;deleteEntry?:boolean}={}){
    previousMealsOpen=false;
    repeatConfirmation=null;
    mealDescription='';

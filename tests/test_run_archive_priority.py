@@ -36,6 +36,30 @@ class QueuePlan(TestCase):
         self.loads={f'2026-03-{n:02d}':dict(load=8) for n in range(1,6)}
         self.jobs=[(r,'wind:'+r['id']) for r in self.rows[1:4]]
 
+    def test_passive_metrics_reused_until_archive_or_identity_changes(self):
+        store=LocalRuns(self.root/'test.sqlite')
+        for row in self.rows:
+            store.update(row,**self.archive[row['id']])
+        q=History(self.core,store,lambda *_:self.rows,None)
+        with patch.object(store,'read',wraps=store.read) as read:
+            first=q.status(100)
+            self.assertEqual(read.call_count,len(self.rows))
+            self.assertEqual(first,q.status(100))
+            self.assertEqual(read.call_count,len(self.rows))
+            self.core._cooldown=lambda *_:60
+            self.assertEqual(q.status(101)['wait'],60)
+            self.assertEqual(read.call_count,len(self.rows))
+            store.write(self.rows[0],'metrics',{'km':[]})
+            read.reset_mock()
+            changed=q.status(102)
+            self.assertEqual(read.call_count,1)
+            self.assertEqual(changed['coverage']['km'],first['coverage']['km']-1)
+            self.rows[1]['durationSeconds']+=1
+            q.status(103)
+            self.assertEqual(read.call_count,2)
+            store.path(self.rows[2],'metrics').unlink()
+            self.assertEqual(q.status(104)['coverage']['km'],first['coverage']['km']-3)
+
     def plan(self):
         return choose(self.core,self.archive,self.rows,self.loads,'2026-03-01',self.jobs)
 

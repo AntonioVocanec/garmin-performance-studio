@@ -186,7 +186,6 @@
         await tick();if(!c.signal.aborted&&$watched){reading=null;opened=true;void load($watched.id)}
       }
     }
-    notice+=' · '+reply.elapsed+' ms';
    }catch(e){
     expired=e instanceof DashboardApiError&&e.status===409;
     notice=expired?'Prikaz je istekao. Ponovno učitaj trening.':'Dohvat nije uspio. Sačuvana su dostupna mjerenja.';
@@ -351,7 +350,7 @@
     <button class="btn" disabled={!!reading||loading||expired||remaining('plan')>0} onclick={()=>refreshPart('plan')}>Ponovi dohvat plana</button>
     <button class="btn" disabled={!!reading||loading||expired||remaining('pulse')>0} onclick={()=>refreshPart('pulse')}>Ponovi dohvat pulsa</button>
    </div>
-   <small>Plan · {series.planState==='ready'?'povezan':series.planState==='archived'?'iz arhive':'nepotvrđen'} {series.timing?.plan??'—'} ms · Puls · {series.chartState==='ready'?'dostupan':'nedostupan'} {series.timing?.pulse??'—'} ms</small>
+   <small>Plan · {series.planState==='ready'?'povezan':series.planState==='archived'?'iz arhive':'nepotvrđen'} · Puls · {series.chartState==='ready'?'dostupan':'nedostupan'}</small>
    {#if incomplete}<small>Nepotpuna očitanja na 30 ili 60 s · {incomplete}/{series.work.length} ponavljanja.</small>{/if}
    <p>Za procjenu vjetra Open-Meteo prima datum i područje zaokruženo na 0,1° bez GPS traga.</p>
    <button class="btn" disabled={!!reading||loading||expired} onclick={()=>refreshPart('terrain')}>{terrain.length?'Ponovi dohvat uvjeta':'Učitaj uspon i vjetar'}</button>

@@ -84,6 +84,8 @@
     const text=normalizeSearchText(query);
     if(!text)return foods;
     const ranked=matchingFoods(foods,query);
+    // Normalizing a percentage into a substring would also match 1.5% and 10% for 1%.
+    if(query.includes('%'))return ranked;
     const hits=new Set(ranked.map(food=>food.id));
     return ranked.concat(foods.filter(food=>!hits.has(food.id) && [
       food.name,food.sourceId,food.nutritionData?.openFoodFacts?.code,food.nutritionData?.openFoodFacts?.brand,

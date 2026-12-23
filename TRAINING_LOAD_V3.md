@@ -34,6 +34,10 @@ Na većem ekranu izbornik je lijevo. Gumb **Proširi prikaz** privremeno osloba�
 
 `GET /api/analytics/training-log?day=YYYY-MM-DD` vraća odabrani dan i prethodna 364 kalendarska dana iz arhive aktivnosti, oznake potpunosti i dostupnu povijest akutnog opterećenja do 90 dana. Čita postojeći objavljeni skup mjerenja. Otvaranje zapisnika ne pokreće dohvat s Garmina. Odgovor ima `Cache-Control: private, no-store`. Nema nove pohrane ni migracije.
 
+Grafovi i sažetak šalju `includeOlder=false` pa se starije aktivnosti ne čitaju. Plan i popis aktivnosti koriste zadani `includeOlder=true` i mogu dobiti `olderActivities`. Puni odgovor vrijedi i za graf. Pri prijelazu s grafa na popis učitava se puna arhiva. Na kraju prijestupne godine `calendarGoalStart=true` neovisno uključuje 1. siječnja za godišnji cilj bez promjene raspona grafa.
+
+Ako veza s Garminom ne podržava povijest omjera (`contract_missing`), Training Load prikazuje ograničenje veze. To stanje ne potvrđuje pogrešan odabir primarnog uređaja.
+
 - Potvrđeni dan bez treninga daje nulu. Nepotpuna arhiva ili nedostajuće mjerenje daje crticu i praznu vrijednost u CSV-u. Nedostajući kilometri i nedostajuće opterećenje vrednuju se odvojeno.
 - Udaljenost sažetka broji trčanja. Zbroj opterećenja obuhvaća treninge. Sauna je dostupna kao aktivnost i izostavlja se iz treninga. Garminovo akutno mjerenje razlikuje se od zbroja opterećenja aktivnosti i od eksponencijalnih prosjeka u Trendovima.
 - Za provjeru odaberi dva treninga istoga dana, otvori drugi iz Plana, pronađi ga u Aktivnostima i provjeri povratak nakon analize. U Usporedbama odaberi puls, otvori raniji trening i vrati se na isti redak. U Trendovima otvori Tjedni osvrt, prijeđi u Pregled i vrati se.

@@ -49,8 +49,7 @@ class FreshnessTests(unittest.TestCase):
     def test_transport_independent_of_measurement_and_anonymous(self):
         diag.observe_sources({'hrv': dict(ok=True, count=2, fetchedAt=STAMP, cacheHit=True),
                               'secret': {'message': 'secret'}}, 3,
-                             {'recoveryTrends': [{'date': '2026-12-21', 'hrv': 12345},
-                              {'date': '2026-12-22', 'hrv': None}]}, TODAY)
+                             {'hrv': ['2026-12-21']}, TODAY)
         row = diag.freshness(self.core, self.state)['hrv']
         self.assertEqual((row['state'], row['coverage'], row['lastReading']), ('ok', 'late', '2026-12-21'))
         diag.observe_sources({'hrv': dict(ok=False, message='secret', retryAfter=120)}, 5)
@@ -62,6 +61,69 @@ class FreshnessTests(unittest.TestCase):
         self.assertEqual(result['hrv']['lastReading'], '2026-12-21')
         self.assertNotRegex(json.dumps(result), '12345|secret')
         self.assertFalse(self.core.ARCHIVE_PATH.exists())
+
+    def test_source_dates_are_recorded_before_daily_merge(self):
+        import server
+        readings={}
+        trends=server.daily_trends({
+            'steps':{'data':[dict(date='2026-12-21',steps=0)]},
+            'dailySummaries':{'data':[dict(date=str(TODAY),movement={'steps':12})]}},
+            {},readings=readings)
+        self.assertEqual([r['steps'] for r in trends],[0,12])
+        self.assertEqual(readings,{'steps':{'2026-12-21'},'dailySummaries':{str(TODAY)}})
+        readings={}
+        server.daily_trends({'dailySummaries':{'data':[dict(date=str(TODAY),movement={'steps':0})]}},
+                            {},readings=readings)
+        diag.observe_sources(dict(steps=dict(ok=True,count=0,fetchedAt=STAMP),
+                                  dailySummaries=dict(ok=True,count=1,fetchedAt=STAMP)),1,readings,TODAY)
+        rows=diag.freshness(self.core,self.state)
+        self.assertEqual(rows['steps']['coverage'],'no_reading')
+        self.assertEqual(rows['dailySummaries']['coverage'],'current')
+
+    def test_optional_journal_and_batch_timestamp(self):
+        diag.observe_sources({'garminTraining':dict(ok=True,fetchedAt=STAMP)},1)
+        seed={'through':str(TODAY)}
+        with patch('studio_analytics.native_performance_history.read_snapshot',return_value=(seed,'stamp')), \
+             patch('studio_analytics.native_performance_observations.with_observations',side_effect=ValueError), \
+             patch('studio_analytics.native_performance_history.window',return_value={'rows':[dict(date=str(TODAY))]}), \
+             patch('studio_analytics.status_history.window',return_value=[dict(date=str(TODAY),code='OK')]):
+            rows=diag.freshness(self.core,self.state)
+            for name in ('endurance','tolerance','status'):
+                self.assertEqual(rows[name]['state'],'current')
+                self.assertIsNone(rows[name]['lastSuccess'])
+            self.assertEqual(rows['tolerance']['journal'],'unavailable')
+            self.assertEqual(rows['garminTraining']['lastSuccess'],STAMP)
+        self.assertEqual(diag.freshness(self.core,self.state)['endurance']['state'],'unavailable')
+
+    def test_rate_limit_deadlines_and_local_midnight(self):
+        for i,wait in enumerate([1,86400,86401,172800,10**18,'invalid']):
+            diag.observe_sources({'steps':dict(ok=False,status=429,retryAfter=wait)},i)
+            row=diag._sources['steps'][1]
+            self.assertEqual(row['state'],'limited')
+            if i<4:
+                delta=datetime.fromisoformat(row['retryAfterUtc'])-datetime.now(timezone.utc)
+                self.assertAlmostEqual(delta.total_seconds(),wait,delta=2)
+            else:
+                self.assertIsNone(row['retryAfterUtc'])
+        diag.observe_sources({'runnaArchive':dict(ok=True,count=1)},1)
+        local=diag._sources['runnaArchive'][1]
+        self.assertIsNone(local['lastSuccess'])
+        self.assertTrue(local['lastChecked'])
+        local['lastChecked']='2026-12-22T23:59:59+00:00'
+        self.assertEqual(diag.freshness(self.core,self.state)['runnaArchive']['state'],'stale')
+
+    def test_private_api_cache_policy(self):
+        from fastapi.testclient import TestClient
+        import app
+        client=TestClient(app.app)
+        with patch.object(app.core,'read_blood_lab_reports',return_value=[]), \
+             patch.object(app,'_read_lab_ai_status',return_value={}), \
+             patch.object(app.core,'build_dashboard',return_value={'ok':True}):
+            for url,expected in [('/api/dashboard',200),('/api/lab-reports',200),
+                                 ('/api/dashboard?force=invalid',422),('/api/unknown-route',404)]:
+                response=client.get(url)
+                self.assertEqual(response.status_code,expected)
+                self.assertEqual(response.headers['cache-control'],'private, no-store')
 
     def test_missed_day_is_independent_for_both_load_sources(self):
         for d in (date(2026, 12, 21), TODAY):

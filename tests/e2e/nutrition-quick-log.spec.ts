@@ -176,7 +176,7 @@ test('recipe search filters alphabetic recipes and keeps confirmation visible',a
   const manyRecipes=Array.from({length:24},(_,index)=>({
     versionId:'recipe-'+index,name:'Recept '+String(index+1).padStart(2,'0'),portions:'2',perPortion:{kcal:'150'},
   }));
-  await page.route('**/api/nutrition/recipes',route=>route.fulfill({json:{ok:true,data:[
+  await page.route('**/api/nutrition/recipes/choices',route=>route.fulfill({json:{ok:true,data:[
     {versionId:'z',name:'Zobena kaša',portions:'2',perPortion:{kcal:'215'}},
     {versionId:'p',name:'Palačinke',portions:'4',perPortion:{kcal:'100'}},
     {versionId:'a',name:'Aromatična riža',portions:'3',perPortion:{kcal:'200'}},

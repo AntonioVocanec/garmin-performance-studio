@@ -9,6 +9,7 @@
     onwrite:(work:()=>Promise<unknown>)=>Promise<void>;
   } = $props();
 
+  const unitLabel=(unit:string)=>unit==='piece'?'kom':unit==='portion'?'porcija':unit;
   let list=$state<Shopping>();
   let heading=$state<HTMLHeadingElement>();
   let failureNotice=$state<HTMLDivElement>();
@@ -108,7 +109,7 @@
     <h3 bind:this={heading} tabindex="-1">{list.name}</h3>
     {#each list.items as item (item.id)}
       <details class="nutrition-notice">
-        <summary>{item.name} · {fmt(item.quantity,3)} {item.unit} · {item.received?'zaprimljeno':item.checked?'kupljeno':'za kupnju'}</summary>
+        <summary>{item.name} · {fmt(item.quantity,3)} {unitLabel(item.unit)} · {item.received?'zaprimljeno':item.checked?'kupljeno':'za kupnju'}</summary>
         {#if !item.received}
           <form class="nutrition-form" oninput={event=>rememberDraft(event,item.id)} onsubmit={event=>edit(event,item)}>
             <label>Potrebna količina<input name="quantity" value={drafts[item.id]?.quantity??item.quantity} required inputmode="decimal"/></label>
@@ -122,7 +123,7 @@
             {#if item.archived}<p class="quiet">Primitak vraća namirnicu u aktivni katalog.</p>{/if}
             <form class="nutrition-form" onsubmit={event=>receive(event,item)}>
               <label>Datum stvarnog primitka<input type="date" name="receivedOn" value={calendarDay} required/></label>
-              <label>Stvarno primljena količina · {item.unit==='piece'?'kom':item.unit==='portion'?'porcija':item.unit}<input name="quantity" value={item.quantity} required inputmode="decimal"/></label>
+              <label>Stvarno primljena količina · {unitLabel(item.unit)}<input name="quantity" value={item.quantity} required inputmode="decimal"/></label>
               <label>Lokacija<select name="location">
                 {#each Object.entries(locationLabels) as [key,label]}<option value={key}>{label}</option>{/each}
               </select></label>

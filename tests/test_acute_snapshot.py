@@ -49,9 +49,14 @@ class AcuteSnapshotTests(unittest.TestCase):
         snapshot = {"days": [{"date": "2026-09-22", "readings": [{"primary": True, "time": "10:00", "load": 123}]}]}
         with sqlite3.connect(":memory:") as db:
             db.execute("CREATE TABLE analytics_activity_coverage (activity_date TEXT, complete INTEGER)")
+            db.execute("CREATE TABLE activities (activity_id TEXT PRIMARY KEY, activity_date TEXT)")
             db.execute("PRAGMA query_only=ON")
             with patch("studio_analytics.training_log.read_activities", return_value=[]):
                 result = training_log(db, DAY, snapshot)
+                snapshot["days"][0]["readings"].append({"primary": True, "time": "10:00", "load": 127})
+                ambiguous = training_log(db, DAY, snapshot)
+                self.assertEqual(ambiguous["history"], [ROWS[0], ROWS[2]])
+                self.assertEqual(db.total_changes, 0)
         self.assertEqual(result["history"], [ROWS[0], {"date": "2026-09-22", "acuteLoad": 123}])
         self.assertEqual(result["coverage"], {})
 

@@ -8,9 +8,10 @@ const html=names=>'<meta name="gps-offline-assets" content="'+names.map(n=>'/ass
 const response=(body,type,ok=true)=>Object.defineProperty(new Response(body,{status:ok?200:404,headers:{'content-type':type}}),'type',{value:'basic'});
 function world(){
   const handlers=new Map(), stored=new Map(), failed=new Set(), writeFailed=new Set(), gates=new Map();
-  const cache={match:async path=>stored.has(toPath(path))?stored.get(toPath(path)).clone():undefined,
+  const cache={keys:async()=>[...stored.keys()].map(path=>new Req(path)),
+    delete:async key=>stored.delete(toPath(key)),match:async path=>stored.has(toPath(path))?stored.get(toPath(path)).clone():undefined,
     put:async(path,value)=>{const key=toPath(path);if(writeFailed.has(key))throw Error('quota');stored.set(key,value.clone())}};
-  const state={document:'',fetches:0,offline:false};
+  const state={document:'',fetches:0,offline:false,tabs:[]};
   const fakeFetch=async request=>{
     if(state.offline)throw Error('offline');
     const key=toPath(request);
@@ -21,10 +22,10 @@ function world(){
   };
   class Req { constructor(value){this.url=new URL(value,origin).href;this.method='GET';this.mode='same-origin'} }
   runInNewContext(source,{URL,Uint8Array,TextDecoder,AbortController,Promise,Request:Req,Response,importScripts:()=>{},
-    self:{location:{origin},addEventListener:(type,fn)=>handlers.set(type,fn)},fetch:fakeFetch,
+    self:{location:{origin},registration:{},clients:{matchAll:async()=>state.tabs},addEventListener:(type,fn)=>handlers.set(type,fn)},fetch:fakeFetch,
     caches:{open:async()=>cache,match:async path=>cache.match(path)}});
-  async function navigate(names){
-    state.document=html(names);
+  async function navigate(names,hashes){
+    state.document=html(names)+(hashes?'<meta name="gps-build-hashes" content="'+hashes.join(' ')+'">':'');
     const request=new Req('/');request.mode='navigate';const until=[];
     handlers.get('fetch')({request,respondWith:p=>until.push(p),waitUntil:p=>until.push(p)});
     await Promise.all(until);
@@ -78,4 +79,32 @@ test('an oversized manifest is rejected before fetching any asset',async()=>{
   const w=world();
   await w.navigate(Array.from({length:65},(_,i)=>'static'+i));
   assert.equal(w.state.fetches,0);assert.equal(w.stored.size,0);
+});
+
+test('100 successful releases keep current, rollback and shared assets after older tabs close',async()=>{
+  const w=world(), hash=n=>String(n).padStart(8,'0');
+  const release=n=>w.navigate(['entry-'+hash(n),'common-AAAAAAAA'],[hash(n),'AAAAAAAA',hash(n+100)]);
+  const entry=n=>'/assets/entry-'+hash(n)+'.js';
+  const lazy=n=>'/assets/report-'+hash(n+100)+'.js';
+  const assets=()=>[...w.stored.keys()].filter(k=>k.startsWith('/assets/')).sort();
+  await release(1);
+  w.state.tabs=[{id:'peer'}];
+  for(let n=1;n<=10;n++){
+    await release(n);
+    await w.cache.put(lazy(n),response('lazy','text/javascript'));
+  }
+  assert.ok(w.stored.has(lazy(1))&&w.stored.has(entry(1)));
+  w.state.tabs=[];
+  for(let n=11;n<=100;n++){
+    await release(n);
+    await w.cache.put(lazy(n),response('lazy','text/javascript'));
+    assert.deepEqual(assets(),['/assets/common-AAAAAAAA.js',entry(n-1),entry(n),lazy(n-1),lazy(n)].sort());
+  }
+  w.writeFailed.add('/');await release(101);w.writeFailed.clear();
+  await release(100);
+  assert.ok(w.stored.has(lazy(99))&&w.stored.has(entry(99)));
+  await release(99);
+  w.state.offline=true;
+  assert.ok((await (await w.get('/','navigate')).text()).includes(entry(99)));
+  assert.ok(await w.get(lazy(100),'same-origin'));
 });

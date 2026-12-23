@@ -2008,8 +2008,12 @@ def _movement_number(value, field="value"):
     return number if number is not None and number >= 0 else None
 
 
-def daily_trends(results: dict[str, dict[str, object]], sleep: dict[str, object]) -> list[dict[str, object]]:
+def daily_trends(results: dict[str, dict[str, object]], sleep: dict[str, object], *, readings=None) -> list[dict[str, object]]:
     indexed: dict[str, dict[str, object]] = {}
+
+    def note(source, day):
+        if readings is not None:
+            readings.setdefault(source, set()).add(day)
 
     def put_records(source_name: str, fields: dict[str, tuple[set[str], float]]) -> None:
         source_data = results.get(source_name, {}).get("data", {})
@@ -2019,6 +2023,7 @@ def daily_trends(results: dict[str, dict[str, object]], sleep: dict[str, object]
             for output_name, (source_keys, divisor) in fields.items():
                 value = as_number(find_value(item, source_keys))
                 if value is not None:
+                    note(source_name, day)
                     row.setdefault(output_name, value / divisor)
 
     put_records("hrv", {"hrv": ({"lastnightavg"}, 1)})
@@ -2038,11 +2043,15 @@ def daily_trends(results: dict[str, dict[str, object]], sleep: dict[str, object]
                 value = (_movement_number(section.get(key)) if source_name == 'movement'
                          else as_number(section.get(key)))
                 if value is not None:
+                    note("dailySummaries", day)
                     row.setdefault(output_name, value)
     for observed, item in _dated_measurements(sleep.get("history", [])):
         day = observed.isoformat()
         row = indexed.setdefault(day, {"date": day})
-        row.setdefault("sleepSeconds", as_number(item.get("totalSeconds")))
+        seconds = as_number(item.get("totalSeconds"))
+        if seconds is not None:
+            note("sleepHistory", day)
+        row.setdefault("sleepSeconds", seconds)
         row.setdefault("sleepScore", as_number(item.get("score")))
     return [indexed[key] for key in sorted(indexed)]
 
@@ -2509,7 +2518,9 @@ def backup_archive() -> Path:
     # A local wall-clock timestamp is not a unique restore point (clock changes or simultaneous launches).
     destination = BACKUP_DIR / f"garmin-dashboard-{timestamp}-{uuid.uuid4().hex}.sqlite3"
     temporary = destination.with_suffix(".sqlite3.tmp")
-    with _archive_lock, _rolling_backup_guard():
+    # SQLite online backup owns a separate connection. Keep publication ordered
+    # with report erasure without serializing unrelated Studio reads.
+    with _rolling_backup_guard():
         source = sqlite3.connect(ARCHIVE_PATH, timeout=15)
         target = sqlite3.connect(temporary, timeout=15)
         try:
@@ -4617,6 +4628,7 @@ DASHBOARD_SOURCE_BUDGET = 5.0
 
 
 def build_dashboard(target: date, force_refresh: bool = False, *, continuation: str | None = None) -> dict[str, object]:
+    started = time.monotonic()
     archive_ready = True
     archive_write_ok = True
     archive_message = None
@@ -4916,7 +4928,8 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
         "bodyBattery": normalized_recovery.get("bodyBattery") if normalized_recovery.get("bodyBattery") is not None else daily_summary.get("bodyBatteryLatest"),
         "restingHeartRate": normalized_recovery.get("restingHeartRate") if normalized_recovery.get("restingHeartRate") is not None else daily_summary.get("summaryRestingHeartRate"),
     })
-    trends = daily_trends(results, sleep)
+    readings = {}
+    trends = daily_trends(results, sleep, readings=readings)
     from studio_analytics.overview_archive import profile_scope
     from studio_analytics.vo2_rating_reference import rating_profile
     from studio_analytics.recovery import contributions, dated_inputs
@@ -4937,6 +4950,8 @@ def build_dashboard(target: date, force_refresh: bool = False, *, continuation: 
             store_activities(sys.modules[__name__], activities, results.get('activities', {}), activity_start, target)
         except sqlite3.Error:
             archive_write_ok = False
+    if target == iso_today():
+        diag.observe_sources(source_status, started, readings, target)
     return {
         "ok": True,
         "date": target.isoformat(),

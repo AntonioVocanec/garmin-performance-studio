@@ -33,8 +33,11 @@ class FoodFallbackTests(unittest.TestCase):
         self.conn=connection
         with connection() as db:
             for m in MIGRATIONS.values():m(db)
-        self.core=SimpleNamespace(archive_connection=connection,iso_today=lambda:date(2026,12,20),
+        self.core=SimpleNamespace(ARCHIVE_PATH=path,archive_connection=connection,iso_today=lambda:date(2026,12,20),
             initialize_archive=lambda:None,ENV={'USDA_API_KEY':'synthetic-not-valid'},OPENAI_API_KEY='',OPENAI_LAB_MODEL='synthetic')
+        isolated=patch.dict('os.environ',{'GPS_USDA_CATALOG_ROOT':''})
+        isolated.start()
+        self.addCleanup(isolated.stop)
         self.routes=create_router(self.core).routes
     def endpoint(self,suffix,method='GET'):
         return next(r.endpoint for r in self.routes if r.path.endswith(suffix) and method in r.methods)
@@ -62,15 +65,16 @@ class FoodFallbackTests(unittest.TestCase):
         counts=sum(n.draft(i).sourceId==i for i in n.catalogue()[0])
         self.assertEqual(counts,2121)
 
-    def test_healthy_usda_and_empty_never_read_fallback(self):
+    def test_legacy_usda_and_empty_never_read_fallback(self):
         search=self.endpoint('/food-search')
-        for foods in ([],[{'fdcId':123,'description':'Healthy banana','dataType':'Foundation'}]):
-            with patch('nutrition.providers.usda.urlopen',return_value=BytesIO(json.dumps({'foods':foods}).encode())),patch.object(n,'search',side_effect=AssertionError('No fallback on healthy USDA')):
-                results=search('banana','auto')['data']
+        for foods in ([],[{'fdcId':123,'description':'Synthetic cereal','dataType':'Foundation'}]):
+            with patch('nutrition.providers.usda.urlopen',return_value=BytesIO(json.dumps({'foods':foods}).encode())) as net,patch.object(n,'search',side_effect=AssertionError('No fallback on healthy USDA')):
+                results=search('Synthetic cereal','usda')['data']
+                net.assert_called_once()
                 self.assertEqual(len(results),len(foods))
-                if results:self.assertEqual((results[0]['sourceId'],results[0]['provider']),('123','usda'))
+                if results:self.assertEqual((results[0]['sourceId'],results[0]['dataType']),('123','Foundation'))
 
-    def test_automatic_transport_quota_auth_and_exact_400_fail_over_legacy_unchanged(self):
+    def test_offline_auto_and_explicit_legacy_transport_failures(self):
         search=self.endpoint('/food-search')
         for error in (TimeoutError(),URLError('network unavailable'),
               *(HTTPError('https://api.nal.usda.gov',x,'synthetic',None,BytesIO()) for x in (400,401,403,429,500,503))):
@@ -82,9 +86,10 @@ class FoodFallbackTests(unittest.TestCase):
                     results=search('jaje','auto')['data']
                     self.assertEqual(results[0]['sourceId'],'02.001')
                     self.assertTrue(all(x['provider']==n.PROVIDER for x in results))
-                    self.assertEqual(net.call_count,1)
+                    net.assert_not_called()
                     with self.assertRaises(HTTPException) as legacy:search('jaje')
                     self.assertEqual(legacy.exception.status_code,503)
+                    self.assertEqual(net.call_count,1)
                 if isinstance(error,HTTPError):error.close()
         with patch('nutrition.providers.usda.urlopen',side_effect=TimeoutError),patch.object(n,'catalogue',side_effect=DomainError('missing snapshot',503)):
             with self.assertRaises(HTTPException) as both:search('banana','auto')
