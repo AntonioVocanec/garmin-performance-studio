@@ -1,5 +1,5 @@
 import {isOverviewRunFragment,readOverviewRun} from './lib/overviewRunRoute';
-import { getDashboard, zagrebToday } from "./lib/api";
+import { getBloodLabReports, getDashboard, zagrebToday } from "./lib/api";
 import "./styles.css";
 import "./nutrition/nutrition.css";
 
@@ -19,8 +19,12 @@ const response = daily ? null : getDashboard(date, false, controller.signal);
 if (!daily) status.dataset.waiting = "Čekamo odgovor poslužitelja za dnevni pregled.";
 // The response may reject before the renderer is mounted.
 void response?.catch(() => {});
-const initial = { date, controller, response, linkedRun };
-export type InitialDashboard = Omit<typeof initial, 'linkedRun'> & {linkedRun?: typeof linkedRun};
+// The Lab archive is independent of the selected date and its abort controller.
+const lab = ["#blood-labs", "#view-lab"].includes(location.hash)
+  ? getBloodLabReports() : undefined;
+void lab?.catch(() => {});
+const initial = { date, controller, response, linkedRun, lab };
+export type InitialDashboard = Omit<typeof initial, 'linkedRun' | 'lab'> & {linkedRun?: typeof linkedRun; lab?: typeof lab};
 
 // Fetch only the selected renderer in parallel with navigation. Mounting still belongs to main.
 const main = import("./main");

@@ -13,7 +13,7 @@ import {renderSessionComparison} from '../lib/sessionPacePulse';
 import {selectRun} from '../lib/selectedRun';
 import { zagrebToday, analyzeBloodLabPdfs, correctBloodLabResult, deleteBloodLabReport, deleteLifeEvent, getActivityDetails, getBloodLabReports, getDashboard, hasGarminSources, getEcgDetail, getGarminProfile, getJournal, getSkinTemperature, saveActivityRpe, saveBloodLabReport, saveJournal, saveLifeEvent } from "../lib/api";
 import { delayedDayFeedback } from "../lib/dayLoading";
-import { whenDashboardView } from "../lib/dashboardViews";
+import { viewIsActive, whenDashboardView } from "../lib/dashboardViews";
 import {publishDashboard} from '../lib/analyticsApi';
 import {useOverviewV1, daily, skin, checkIn} from '../overview/day';
 import {mountOverview} from '../overview/mount';
@@ -2498,14 +2498,14 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
         :state==="quota"?(bloodLabQuotaNotice(payload.aiStatus?.message)||"Očitanje je privremeno ograničeno. Pokušaj kasnije.")
         :state==="request_error"||state==="invalid_response"?"Posljednje očitanje nije uspjelo. Možeš pokušati ponovno.":"";
   };
-  const loadBloodLabReports=async(preserveUnchangedEditors=true,ownedDelete="")=>{
+  const loadBloodLabReports=async(preserveUnchangedEditors=true,ownedDelete="",openingRead=null)=>{
     const generation=++archiveReadGeneration,ticket=++archiveSnapshotSerial;
     const removedDuringRead=new Set();
     pendingArchiveReads.add(removedDuringRead);
     bloodLabRetry.disabled=true;
     bloodLabAvailability.textContent="Učitavam nalaze…";
     try{
-      const payload=await getBloodLabReports();
+      const payload=await (openingRead ?? getBloodLabReports());
       if(generation!==archiveReadGeneration || ticket<appliedArchiveSnapshot)return;
       appliedArchiveSnapshot=ticket;
       // Capture only current unsent edits, once, immediately before accepting this full snapshot.
@@ -2781,7 +2781,10 @@ let ecgSelectionController=null,selectedEcgId=null,ecgReadingsById=new Map(),ecg
     }catch(error){await bloodRowWriteError(error,notice,form.dataset.reportId)}
     finally{finishBloodRowWrite(key)}
   });
-  whenDashboardView("lab", () => {
+  // Consume the startup read only during this mount, never on a later visit or retry.
+  if(initial.lab && viewIsActive("lab") && !initial.controller.signal.aborted){
+    void loadBloodLabReports(true,"",initial.lab);
+  }else whenDashboardView("lab", () => {
     const section=$("blood-labs");
     if (typeof IntersectionObserver==="undefined") {
       void loadBloodLabReports();
